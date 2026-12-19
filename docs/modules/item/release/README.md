@@ -122,7 +122,7 @@ Out of scope:
 | BR6 | Item fields come from the old master: name, unit, description, `is_others`; FG also size and gender; RM also `min_stock`. `plan_purchase` is true for an FG that has a paired RM, false for every other FG. | `schema.prisma` models `FinishGood`, `RawMaterial`, `Item`; user Q17 | script | draft |
 | BR7 | Each `supplier_materials` row becomes an `item_suppliers` row of the mapped item with the same supplier, price, currency, MOQ, lead time, and preferred flag. | User Q2 | script | draft |
 | BR8 | Each FG recipe becomes the production recipe of its FG item. Each line keeps its quantity and size flag; its component is the mapped item (a paired RM maps to the FG item, BR2); its unit is the component item unit (F1 default). A line whose component maps to the recipe's own item is dropped; a recipe with no line left is not created. | User Q2, Q19; F1; CHECK `production_recipe_lines_not_self_check` | script | draft |
-| BR9 | For each item, Warehouse or outlet, and condition with a nonzero balance in the cutover month of `fg_stocks` or `rm_stocks`, the script posts one IN movement of that balance at the cutover time with the reason "Migrasi saldo". A negative balance is a blocker (BR3). Older months are not copied. | User Q5; ADR 0023 | script | draft |
+| BR9 | For each item, Warehouse or outlet, and condition, the script takes the balance of the latest month up to the cutover month in `fg_stocks` or `rm_stocks` (a key without a cutover-month row carries its last balance forward, Q38). A nonzero balance becomes one IN movement at the cutover time with the reason "Migrasi saldo". A negative balance is a blocker (BR3). Older months are not copied as history. | User Q5, Q38; ADR 0023 | script | draft |
 | BR10 | Each `fg_issuances` and `rm_issuances` row becomes an `item_issuances` row with the same channel, year, month, quantity, and lock state. | User Q2 | script | draft |
 | BR11 | On every table of ADR 0029, the script sets `item_id` and `item_type` from the old key by the map of BR1 and BR2 and clears the old key in the same row (CHECK `*_owner_check`: one owner per row, ADR 0029 item 3). The report file keeps the map of every old id to its item. Exception: lines of legacy transfer and opname documents (`stock_domain` = LEGACY) stay as they are, frozen history with their old keys. | User Q2, Q21, Q22; ADR 0029 items 3, 7 | script | draft |
 | BR12 | The script refuses to start when any item-world table holds a row, or when a legacy transfer, opname, or condition document is not closed. | User Q9, Q10 | script | draft |
@@ -323,6 +323,13 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   ACTIVE and FAVOURITE (safety 0 → 0.33). → A: Intended; the gate gets a value rule (user 2026-12-19). Also decided
   without a new question: `master.category` case merge is data.md ID3 (Q8), and the BOM need rows with MODEL M1 are
   rm-items ID6 (X1); both get a gate rule. Applied: plan S12c-2 T15.
+- Q38 (S12c-2 T20, QA black box): a stock key with a balance in an earlier month and no row in the cutover month starts
+  at 0 on items, because BR9 reads the cutover month only (`mandalika`: 211 RM keys, 2,838,742 units in November without
+  a December row; `performance`: 2 FG keys, 25,000). The gate does not see it: both sides export the cutover month only.
+  → A: Carry forward: per key (item, location, condition), the script posts the balance of the latest month up to the
+  cutover month (user 2026-12-19). Changes BR9. Applied: plan S12c-2 T25–T27.
+- Q39 (S12c-2 T20): the `performance` role slug `purchase-kontol-kepala-purchasing` (a typo of "kontrol")? → A: The runbook
+  adds a step before the window: rename the role in the old system; the release does not change it (user 2026-12-19).
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to
