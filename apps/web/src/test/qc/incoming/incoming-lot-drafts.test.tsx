@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 // jsdom has no IndexedDB, so a map stands in for the browser storage (lib/draft-store.test.ts covers the storage itself).
 const drafts = new Map<string, object>();
@@ -19,7 +19,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(), useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
 }));
 
-import { incomingWith, planFields, wireDecision, wireLot } from "./decision.fixtures";
+import { incomingWith, planFields, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 import { click, field, fillDefect, line, openDecision, openFinal, pick, total, type, typeTotal } from "./decision.render";
 import { countIncoming, countLot, openCount } from "./render-count-dialog";
 
@@ -102,5 +102,32 @@ describe.each(forms)("$name keeps its entries on this device (final-decision BR2
     await waitFor(() => expect(drafts.size).toBe(0));
     cleanup();
     expect(drafts.size).toBe(0);
+  });
+});
+
+describe("a restored Tolak seluruh lot waits for the supplier batch (final-decision BR43, ui.md → Batch gate)", () => {
+  const heldIncoming = (supplier_batch: string | null) => incomingWith([wireLot("lot-0012", {
+    version: 3, quality_status: "HOLD", decisions: [wireHold([wireBaFile()])], sampling_plan: planFields, supplier_batch,
+  })]);
+
+  it("AC59 the restored choice shows the Alert, its save is off, and Enter sends nothing", async () => {
+    // The entries of an earlier visit, while the lot still showed a batch.
+    openDecision(heldIncoming("B-2411"));
+    await kept();
+    pick("Tolak seluruh lot");
+    footerClose().click();
+    cleanup();
+
+    openDecision(heldIncoming(null));
+    expect(await screen.findByText(RESTORED)).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Tolak seluruh lot" }).getAttribute("aria-checked")).toBe("true"));
+    const alerts = screen.getAllByRole("alert").map((alert) => alert.textContent).join(" ");
+    expect(alerts).toContain("Batch supplier belum diisi");
+    expect(alerts).toContain("LOT-0012");
+    expect(alerts).toContain("Ubah Terima Fisik");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Simpan" }).disabled).toBe(true);
+    fireEvent.submit(screen.getByRole("radio", { name: "Tolak seluruh lot" }).closest("form")!);
+    await waitFor(() => expect(document.activeElement?.textContent).toContain("Batch supplier belum diisi"));
+    expect(decideMock).not.toHaveBeenCalled();
   });
 });

@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { PackageCheck } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
@@ -28,6 +27,7 @@ import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
 import { LotDraftNotice } from "./lot-draft-notice";
 import { sectionTitle, touchField } from "./lot-fields";
+import { SupplierBatchAlert } from "./supplier-batch-alert";
 
 const NOTES_MAX = 2000;
 
@@ -214,15 +214,5 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
       <LotDiscardDialog {...guard.discard} />
       <LotDiscardDialog {...guard.leave} />
     </>
-  );
-}
-
-/** ui.md → Batch gate: the save waits for the supplier batch, which only "Ubah Terima Fisik" changes (DS-M01: a section status is an `Alert`). */
-function SupplierBatchAlert({ alertRef, lotCode }: { alertRef: Ref<HTMLDivElement>; lotCode: string }) {
-  return (
-    <Alert variant="warning" tabIndex={-1} ref={alertRef}>
-      <AlertTitle>Batch supplier belum diisi</AlertTitle>
-      <AlertDescription>Isi batch supplier {lotCode} lewat Ubah Terima Fisik sebelum keputusan akhir.</AlertDescription>
-    </Alert>
   );
 }

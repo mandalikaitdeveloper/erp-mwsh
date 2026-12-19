@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
+import { canRejectLot } from "@erp/shared/qc/incoming/decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { apiErrorCode } from "@/lib/api";
 import { showQCApiError } from "../qc-form";
@@ -61,6 +62,9 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   // A saved lot whose fresh detail is not here yet. Each save changes the version of the Incoming.
   const [moving, setMoving] = useState<{ after: AfterSave; version: number; lot: string; order: string[] } | null>(null);
   const alert = useRef<HTMLDivElement>(null);
+  const batchAlert = useRef<HTMLDivElement>(null);
+  // BR43: a server refusal of the batch holds for the lot version that it refused, until the reload shows the batch.
+  const [batchRefused, setBatchRefused] = useState<{ lot: string; version: number } | null>(null);
   const choiceRun = useRef(0);
 
   const rows = confirmed && isHeldLot(confirmed) ? all.filter(({ lot }) => lot.slug === confirmed.lot.slug) : waitingRows;
@@ -89,6 +93,10 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const { plan, chosen } = row ? decisionLotPlan(row.lot.sampling_plan, values.standard, reads, row.lot.slug) : { plan: undefined, chosen: false };
   const context = row ? decisionContext(row.lot, row.item.rm.uom, plan, values.recheck) : null;
   check.current = context && decisionFormSchema(context, chosen);
+  // ui.md → Batch gate: the hold offers "Tolak seluruh lot" (BR28, lot-inspection AC66), and the lot has no supplier batch (BR43).
+  const batchMissing = Boolean(row && context?.stage === "HOLD" && context.counted && canRejectLot(context.lot)
+    && (row.lot.supplier_batch === null || (batchRefused?.lot === row.lot.slug && batchRefused.version === row.lot.version)));
+  const rejectBlocked = batchMissing && values.result === "REJECT_LOT";
 
   const versions = useIncomingSamplingPlans(incoming.slug, values.standard ? [values.standard] : [], canChoose);
   const { state: refresh, refreshing, start: refreshPlans } = useDecisionRefresh({ open: true, detail: detailRead, reads: versions.reads, choosing: pending !== null });
@@ -248,6 +256,13 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
       void refreshPlans(onPlanChanged());
       return;
     }
+    if (apiErrorCode(error) === "QC_SUPPLIER_BATCH_REQUIRED" && row) {
+      // A sure refusal (N11): the entries stay, the page reloads the lot, and the other choices stay open.
+      setBatchRefused({ lot: row.lot.slug, version: row.lot.version });
+      void refreshPlans(onRefused());
+      setTimeout(() => batchAlert.current?.focus(), 0);
+      return;
+    }
     if (isDecisionPlanFieldError(error)) form.setError("root", { type: "server", message: decisionReloadMessage });
     else showQCApiError(error, form.setError, decisionPathMapper(form.getValues(), context));
     setRefusals((count) => count + 1);
@@ -264,6 +279,8 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
 
   async function save(after: "next" | "close") {
     if (warning) { alert.current?.focus(); return; }
+    // Enter submits the form too: a rejection that waits for the batch sends nothing and points to the Alert.
+    if (batchMissing && form.getValues("result") === "REJECT_LOT") { batchAlert.current?.focus(); return; }
     if (uncertain || busy || waiting || !row || !context || defectSum(form.getValues(), context)?.matches === false) return;
     await form.handleSubmit(async (entered) => {
       if (context.stage === "FIRST" && !plan?.plan_key) {
@@ -304,6 +321,11 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     hasNext,
     /** The fresh detail of the next lot loads. */
     moving: moving !== null,
+    /** The held lot offers "Tolak seluruh lot" without its supplier batch: the choice is off and the `Alert` shows (BR43). */
+    batchMissing,
+    /** "Tolak seluruh lot" is chosen while it waits for the batch: the save is off. */
+    rejectBlocked,
+    batchAlert,
     /** A photo copy starts (+1) or ends (−1). */
     onPreparing: (change: 1 | -1) => setPreparing((count) => count + change),
     standard: {

@@ -106,10 +106,12 @@ type DecisionLotFormProps = {
   lot: IncomingLot;
   onPreparing: (change: 1 | -1) => void;
   onOpenPhoto: (photo: ShownDefectPhoto) => void;
+  /** "Tolak seluruh lot" waits for the supplier batch of the lot (final-decision BR43). */
+  rejectOff?: boolean;
 };
 
 /** The entries of one quality check: Total Reject, its lines, and what QC does with the lot (final-decision ui.md → Cek Kualitas). */
-export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpenPhoto }: DecisionLotFormProps) {
+export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpenPhoto, rejectOff = false }: DecisionLotFormProps) {
   const { stage, first } = context;
   const whole = context.lot.plan !== null;
   const held = stage === "HOLD";
@@ -127,7 +129,7 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
       ? `Semua sisa lot issue? Isi ${qty(startDecisionQuantities(context.lot).good_qty, context.uom)} pada Total Issue Hasil Sortir.`
       : (held ? HOLD_HINT : CHECK_HINT)[values.result]}
       options={held
-        ? [{ value: "RELEASED", label: "Release" }, ...(rejectable ? [{ value: "REJECT_LOT" as const, label: "Tolak seluruh lot" }] : [])]
+        ? [{ value: "RELEASED", label: "Release" }, ...(rejectable ? [{ value: "REJECT_LOT" as const, label: "Tolak seluruh lot", disabled: rejectOff }] : [])]
         : checkOutcomes(context.rechecks_left)} />
   );
   return (
