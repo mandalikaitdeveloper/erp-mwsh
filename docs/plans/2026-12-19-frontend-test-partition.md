@@ -12,6 +12,7 @@ Modules: `-`
 ## Design
 
 `scripts/__tests__/frontend-test-partition.test.ts:35` asserts existence (`ui.some(features/__tests__)`). The partition itself is already proven by `combined == all` (line 33). Replace the existence assertion with a rule: every colocated feature component test (`/features/**/__tests__/*.tsx`, not a `use.*` hook test) is in the UI suite. With no such file the rule holds; a future colocated test that lands in the wrong suite still fails. Same for the hook test line 34 (kept: the file exists).
+Coverage: the partition (`combined == all`), the hook rule (line 34), and the new colocated rule run in `bun run test:scripts` (CI job `workflow`); no production source changes, so no Fast security check (flow §2.1).
 
 ## Tasks
 
@@ -35,3 +36,13 @@ Modules: `-`
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:claude-opus-5-5 | `c3fa171ab` → `1d987a5a1` | `bun test scripts/__tests__/frontend-test-partition.test.ts`; `bun run test:scripts` | 0 | RED on staging (0 pass, 1 fail, line 35) → GREEN 1 pass; test:scripts 348 pass, 0 fail |
+| review | r1 | codex:gpt-6-luna high | `1d987a5a1` | 1 slice | REVISE: 1 medium (plan mini Coverage line and Record section) accepted | `docs/reviews/2026-12-19-frontend-test-partition-r1.md` |
+
+## Record
+
+Verify: `bun test scripts/__tests__/frontend-test-partition.test.ts` 1 pass, 0 fail; `bun run test:scripts` 348 pass, 0 fail. No production source, no web or API code.
+
+QA report: n/a — a CI check test only; no endpoint, screen, or form change.
+
+Lessons: none — the stale assertion is a direct consequence of S12b's deletion, caught by CI; no new rule.
