@@ -246,3 +246,6 @@ Notes:
 | self-review BE | T16 (re-review 2) | claude:claude-opus-5-5 | `324ad93dd` | backend-security-review on T30, T31 | pass | evidence updated, Status PASS |
 | verify | branch-finish (2) | claude:claude-opus-5-5 | `fbfdbe853` | API gate; full API suite | 0 | gate exit 0; suite 12166 pass, 0 fail |
 | task | T20, T21 (update) | claude:claude-opus-5-5 | `fbfdbe853` | QA report regenerated for the T32 state | – | 71 PASS, 0 FAIL, 30 n/a; Q5 (production data steps) fixed by Q42; WB2 covers PAIR rows; Result PENDING until the QA holder's sign-off |
+| review-QA | final r2 | codex:gpt-6-luna high | `cbbe2d9dc` | – | APPROVED | `docs/reviews/2026-12-19-item-s12c2-qa-final-r2.md` |
+| self-review QA | T22 | claude:claude-opus-5-5 | `cbbe2d9dc` | docs/qa/README.md checklist | pass | every AC1–AC35 has a BB row (n/a with a cited test where no production case), every BR1–BR21 a WB row (BR17 n/a, S12d), every finding has a status, QA final review APPROVED, sign-off by the QA holder 2026-12-19 |
+| hand-off | T23 | claude:claude-opus-5-5 | – | branch-finish: push + draft PR to `staging` | – | end stop: the user; production untouched, PR targets `staging` only |
