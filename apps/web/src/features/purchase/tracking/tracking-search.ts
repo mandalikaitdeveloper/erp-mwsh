@@ -7,7 +7,7 @@ import {
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingProductionItemDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
-import { StockSlugSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
+import { StockSlugSchema } from "@erp/shared/warehouse/stock/stock-condition.schema";
 
 const shape = QueryPurchaseTrackingSchema.shape;
 

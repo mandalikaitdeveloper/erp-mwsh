@@ -10,6 +10,7 @@ import {
 } from "../../../modules/application/prodev/recommendation/recommendation.schema.js";
 import { ACTOR, PRDV, cleanupProdev, createFgItem, createItemUnitConversion, createRmItem, pinSalesHistoryMonths } from "../prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection, setForecast } from "../prodev.seed.js";
+import { createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -192,8 +193,9 @@ describe("list", () => {
 
   test("AC28 and AB5: an old Projection returns 404, and an old rm_id Work Order of a Projection with item members is not listed", async () => {
     const { component, projection } = await seedAc13();
-    const oldRm = await prisma.rawMaterial.create({ data: { name: `${PRDV} old rm`, slug: `prdv-old-rec`, is_others: false } });
-    await createProdevWorkOrder({ rmId: oldRm.id, projectionId: projection.id, quantity: 9 });
+    // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+    const oldRm = await createLegacyRm("old-rec");
+    await createLegacyWorkOrder(oldRm.id, 9, { month: LAUNCH.month, year: LAUNCH.year, source: "PRODEV", projectionId: projection.id });
 
     const rows = (await list(projection.id)).items;
 

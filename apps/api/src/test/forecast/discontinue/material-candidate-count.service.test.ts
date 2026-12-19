@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { countMaterialCandidates } from "../../../modules/application/forecast/discontinue/material/material.service.js";
 import {
-  ACTOR, EXCLUDED_SKU, PERIOD, cleanupDiscontinue, createFg, createItemDiscontinueOrder, createItemFg, createItemRm, createItemWorkOrder, createRm, setAnchor,
-  setItemAnchor, setItemRecipe, setRecipe,
+  ACTOR, EXCLUDED_SKU, PERIOD, cleanupDiscontinue, createItemDiscontinueOrder, createItemFg, createItemRm, createItemWorkOrder,
+  setItemAnchor, setItemRecipe,
 } from "./discontinue.fixtures.js";
+import { createLegacyFg, createLegacyRecipe, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 beforeEach(cleanupDiscontinue);
 afterEach(cleanupDiscontinue);
@@ -51,10 +52,11 @@ describe("S18 material candidate count (the cap upper bound)", () => {
     await createItemDiscontinueOrder(orderOnly, 5);
     expect(await countMaterialCandidates(prisma, PERIOD)).toBe(2);
 
-    const oldFg = await createFg("C5");
-    const oldRm = await createRm("c5-a");
-    await setRecipe(oldFg.id, [{ rm_id: oldRm.id, quantity: 1 }]);
-    await setAnchor(oldFg.id, oldRm.id, 1);
+    // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d): an old anchor and an old rm_id Work Order add no candidate.
+    const oldFg = await createLegacyFg("C5");
+    const oldRm = await createLegacyRm("c5-a");
+    await createLegacyRecipe(oldFg.id, [oldRm.id]);
+    await prisma.discontinueAnchor.create({ data: { fg_id: oldFg.id, anchor_rm_id: oldRm.id, quantity: 1, ...PERIOD, created_by: ACTOR, updated_by: ACTOR } });
     await prisma.rMWorkOrder.create({ data: { rm_id: oldRm.id, ...PERIOD, quantity: 5, source: "DISCONTINUE", created_by: ACTOR } });
     await createItemWorkOrder("count", 7);
 

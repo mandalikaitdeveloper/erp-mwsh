@@ -6,7 +6,6 @@ import { BadRequestError } from "../../lib/errors.js";
 import { get as getForecastScreen, reportCsv, reportRows } from "../../modules/application/forecast/forecast.service.js";
 import { loadForecastItemOutletSafetyStock } from "../../modules/application/forecast/internal/forecast.outlet-safety-stock.shared.js";
 import { itemForecastFixture } from "./fixtures/item-forecast.fixture.js";
-import { loadBomProjection } from "../../modules/application/forecast/recipe/recipe-bom.shared.js";
 import { TOKO_120, useOutletSales, type OutletSalesFixture } from "./forecast.outlet-sales.fixture.js";
 
 // Forecast FG read with Safety Stock Gudang (docs/modules/forecast/fg-safety-stock, BR1–BR6, BR12, BR14).
@@ -57,10 +56,6 @@ async function setStock(itemId: string, qty: number) {
 
 async function cleanup() {
     warehouseId = undefined;
-    // The legacy FG of the BOM projection test (an old FG row, S3b) and its rows.
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
     await fixture.cleanup();
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: GROUP_PREFIX } } });
@@ -558,29 +553,6 @@ describe("Forecast FG of a Model FG after rm-model-safety (AC11)", () => {
             expect(row.monthly_data[0]?.final_forecast).toBe(300);
             expect(row).toMatchObject({ safety_stock: 70, total_forecast: 580, total_demand: 580, need_produce: 300 });
         }
-    });
-
-    // The BOM projection stays on the old FG rows until S3b (flow.md → Legacy helpers); it reads no item row.
-    test("a BOM projection read of an old FG changes no stored row (legacy until S3b)", async () => {
-        const code = `${FG_PREFIX}MS-AC11-OLD`;
-        const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: "FG safety addition AC11 old", status: "ACTIVE", updated_by: ACTOR } });
-        for (const [index, [month, year, final]] of MONTHS.entries()) {
-            await prisma.forecast.create({ data: forecastData(index, month, year, final, { fg_id: fg.id }) });
-        }
-        await prisma.fGSafetyStock.create({
-            data: { fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, z_value_used: 1.65, safety_stock_quantity: 70, safety_stock_ratio: 35, additional_ratio: 5 },
-        });
-        const storedRows = async () => ({
-            forecasts: await prisma.forecast.findMany({ where: { fg_id: fg.id }, orderBy: [{ year: "asc" }, { month: "asc" }] }),
-            safety: await prisma.fGSafetyStock.findMany({ where: { fg_id: fg.id } }),
-        });
-        const before = await storedRows();
-
-        const projection = (await loadBomProjection(prisma, [fg.id], NOV_PERIOD, new Map(), undefined, new Set([fg.id]))).get(fg.id);
-
-        expect(projection?.grossForecast?.[0]?.amount).toEqual({ available: true, value: 220 });
-        expect(projection?.projection.safety_stock).toEqual({ available: true, value: 80 });
-        expect(await storedRows()).toEqual(before);
     });
 });
 

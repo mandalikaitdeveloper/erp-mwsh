@@ -1,12 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { Route as supplierRoute } from "@/app/(application)/suppliers";
 import { Route as fragranceRoute } from "@/app/(application)/suppliers/fragrance";
-import { Route as rmStockRoute } from "@/app/(application)/inventory/rm/stock";
 import { Route as incomingRoute } from "@/app/(application)/qc/incoming";
 import { Route as issueRoute } from "@/app/(application)/qc/issue";
 import { supplierQueries } from "@/features/suppliers/supplier.queries";
 import { fragranceQueries } from "@/features/suppliers/fragrance/fragrance.queries";
-import { stockQueries } from "@/features/inventory/rm/stock/stock.queries";
 import { incomingQueries } from "@/features/qc/incoming/incoming.queries";
 import { issueQueries } from "@/features/qc/issue/issue.queries";
 
@@ -19,7 +17,6 @@ describe("searchable list route loaders", () => {
     it.each([
         ["Supplier", supplierRoute, supplierQueries.list(search)],
         ["Fragrance", fragranceRoute, fragranceQueries.list(search)],
-        ["RM Stock", rmStockRoute, stockQueries.list(search as Parameters<typeof stockQueries.list>[0])],
         ["QC Incoming", incomingRoute, incomingQueries.list(search)],
         ["QC Issue", issueRoute, issueQueries.list(search)],
     ])("starts %s prefetch without returning its promise", async (_name, route, expectedQuery) => {

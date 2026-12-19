@@ -29,8 +29,8 @@ vi.mock("@tanstack/react-router", () => ({
     useSearch: () => planningMocks.search,
 }));
 vi.mock("@/features/forecast/rm/planning.service", () => ({ report: vi.fn() }));
-vi.mock("@/features/master/rm-category/rm-category.service", () => ({
-    list: vi.fn().mockResolvedValue({ items: [{ slug: "botol", name: "Botol", created_at: new Date(), updated_at: new Date() }, { slug: "kemasan", name: "Kemasan", created_at: new Date(), updated_at: new Date() }], total: 2, page: 1, take: 500 }),
+vi.mock("@/features/item/category/category.service", () => ({
+    list: vi.fn().mockResolvedValue([{ id: 1, slug: "botol", name: "Botol" }, { id: 2, slug: "kemasan", name: "Kemasan" }]),
 }));
 vi.mock("@/features/forecast/rm/buffer.service", () => ({
     list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100, query: {} }),

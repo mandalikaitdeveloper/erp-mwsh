@@ -21,7 +21,8 @@ export type ForecastGroupSeedPlan = {
     name: string;
     name_key: string;
     members: Array<{
-        fg_code: string;
+        // SKU of the FG item (the fixture code is the SKU).
+        sku: string;
         role: ResponseForecastGroupMembershipDTO["role"];
     }>;
 };
@@ -32,8 +33,7 @@ export function buildForecastGroupSeedPlans(
     const codeBySlug = new Map(items.map((item) => [item.slug, item.code]));
     const suggestions = suggestForecastGroups(
         items.map((item) => ({
-            // The seed groups the old FG master rows (fg_id params, keyed by slug). It creates no member row for an
-            // FG item: items start fresh (BR4, N2 grant). Old rows keep their group and never count (AC10).
+            // The grouping engine needs a unique key per input; the fixture slug serves.
             key: item.slug,
             code: item.code,
             name: item.name,
@@ -53,14 +53,14 @@ export function buildForecastGroupSeedPlans(
             name: group.name,
             name_key: normalizeForecastGroupName(group.name),
             members: group.members.map((member) => {
-                const fgCode = codeBySlug.get(member.key);
-                if (!fgCode) {
+                const sku = codeBySlug.get(member.key);
+                if (!sku) {
                     throw new Error(
                         `Seed Forecast Group tidak menemukan kode untuk slug ${member.key}`,
                     );
                 }
                 return {
-                    fg_code: fgCode,
+                    sku,
                     role: member.role,
                 };
             }),
@@ -69,8 +69,8 @@ export function buildForecastGroupSeedPlans(
 }
 
 export type ForecastGroupSeedChange = {
-    fgId: string;
-    fgCode: string;
+    itemId: string;
+    sku: string;
     groupId: string | null;
     groupNameKey: string | null;
     role: ResponseForecastGroupMembershipDTO["role"] | null;
@@ -81,29 +81,30 @@ export type ForecastGroupSeedPreview = {
     changes: ForecastGroupSeedChange[];
 };
 
-/** The same complete mutation plan is used by dry-run and apply. */
+/** The same complete mutation plan is used by dry-run and apply. `managedSkus` are the SKUs of the FG items the seed owns. */
 export async function previewForecastGroupSeedPlans(
     tx: Prisma.TransactionClient,
     plans: ForecastGroupSeedPlan[],
-    managedFgCodes: string[],
+    managedSkus: string[],
     actorEmail: string,
 ): Promise<ForecastGroupSeedPreview> {
-    const plannedCodes = plans.flatMap((plan) => plan.members.map((member) => member.fg_code));
-    const requiredCodes = [...new Set([...managedFgCodes, ...plannedCodes])];
-    const finishGoods = await tx.finishGood.findMany({
-        where: { code: { in: requiredCodes } },
+    const plannedSkus = plans.flatMap((plan) => plan.members.map((member) => member.sku));
+    const requiredSkus = [...new Set([...managedSkus, ...plannedSkus])];
+    const rows = await tx.item.findMany({
+        where: { sku: { in: requiredSkus }, type: "FG" },
         select: {
-            id: true, code: true, deleted_at: true,
-            forecast_param: { select: {
+            id: true, sku: true, deleted_at: true,
+            // One forecast param per item (unique item_id); Prisma types the side as a list.
+            forecast_params: { select: {
                 forecast_group_id: true, forecast_role: true,
                 forecast_group: { select: { id: true, name_key: true, created_by: true } },
             } },
         },
     });
-    const byCode = new Map(finishGoods.map((row) => [row.code, row]));
-    for (const code of plannedCodes) {
-        if (!byCode.get(code)?.forecast_param) {
-            throw new Error(`Seed Forecast Group tidak menemukan Finish Good/param ${code}`);
+    const bySku = new Map(rows.map((row) => [row.sku, { ...row, forecast_param: row.forecast_params[0] ?? null }]));
+    for (const sku of plannedSkus) {
+        if (!bySku.get(sku)?.forecast_param) {
+            throw new Error(`Seed Forecast Group tidak menemukan item FG/param ${sku}`);
         }
     }
     const groups = await tx.forecastGroup.findMany({
@@ -119,24 +120,24 @@ export async function previewForecastGroupSeedPlans(
         if (group && group.created_by !== actorEmail) continue;
         let assignable = false;
         for (const member of plan.members) {
-            const fg = byCode.get(member.fg_code)!;
-            const param = fg.forecast_param!;
-            if (fg.deleted_at || (param.forecast_group && param.forecast_group.created_by !== actorEmail)) continue;
-            assignedIds.add(fg.id);
+            const item = bySku.get(member.sku)!;
+            const param = item.forecast_param!;
+            if (item.deleted_at || (param.forecast_group && param.forecast_group.created_by !== actorEmail)) continue;
+            assignedIds.add(item.id);
             assignable = true;
             if (param.forecast_group?.name_key === plan.name_key &&
                 param.forecast_role === member.role) continue;
-            changes.push({ fgId: fg.id, fgCode: fg.code, groupId: group?.id ?? null, groupNameKey: plan.name_key,
+            changes.push({ itemId: item.id, sku: item.sku, groupId: group?.id ?? null, groupNameKey: plan.name_key,
                 role: member.role });
         }
         if (!group && assignable) createGroups.push({ name: plan.name, name_key: plan.name_key });
     }
-    for (const code of managedFgCodes) {
-        const fg = byCode.get(code);
-        const param = fg?.forecast_param;
-        if (!fg || fg.deleted_at || !param?.forecast_group ||
-            param.forecast_group.created_by !== actorEmail || assignedIds.has(fg.id)) continue;
-        changes.push({ fgId: fg.id, fgCode: fg.code, groupId: null, groupNameKey: null,
+    for (const sku of managedSkus) {
+        const item = bySku.get(sku);
+        const param = item?.forecast_param;
+        if (!item || item.deleted_at || !param?.forecast_group ||
+            param.forecast_group.created_by !== actorEmail || assignedIds.has(item.id)) continue;
+        changes.push({ itemId: item.id, sku: item.sku, groupId: null, groupNameKey: null,
             role: null });
     }
     return { createGroups, changes };
@@ -145,10 +146,10 @@ export async function previewForecastGroupSeedPlans(
 export async function applyForecastGroupSeedPlans(
     tx: Prisma.TransactionClient,
     plans: ForecastGroupSeedPlan[],
-    managedFgCodes: string[],
+    managedSkus: string[],
     actorEmail: string,
 ): Promise<ForecastGroupSeedPreview> {
-    const preview = await previewForecastGroupSeedPlans(tx, plans, managedFgCodes, actorEmail);
+    const preview = await previewForecastGroupSeedPlans(tx, plans, managedSkus, actorEmail);
     if (preview.createGroups.length > 0) {
         await tx.forecastGroup.createMany({
             data: preview.createGroups.map((group) => ({ ...group, created_by: actorEmail, updated_by: actorEmail })),
@@ -174,11 +175,11 @@ export async function applyForecastGroupSeedPlans(
             "forecast_role" = "v"."forecast_role"::"ForecastRole",
             "updated_at" = NOW()
         FROM (SELECT * FROM unnest(
-            ${assignments.map((row) => row.fgId)}::text[],
+            ${assignments.map((row) => row.itemId)}::text[],
             ${assignments.map((row) => row.groupId)}::text[],
             ${assignments.map((row) => row.role)}::text[]
-        )) AS "v"("fg_id", "forecast_group_id", "forecast_role")
-        WHERE "p"."fg_id" = "v"."fg_id"
+        )) AS "v"("item_id", "forecast_group_id", "forecast_role")
+        WHERE "p"."item_id" = "v"."item_id"
             AND ("p"."forecast_group_id", "p"."forecast_role")
                 IS DISTINCT FROM ("v"."forecast_group_id", "v"."forecast_role"::"ForecastRole")
     `;

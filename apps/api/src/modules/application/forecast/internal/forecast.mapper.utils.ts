@@ -5,7 +5,6 @@ import { positiveSalesWindow, warehouseSafetyStock } from "../../../../lib/plann
 import type {
     ForecastPeriod,
     SalesHistory,
-    SelectedFG,
     SelectedItem,
 } from "./forecast.types.shared.js";
 
@@ -98,11 +97,8 @@ export const resolveScopedSafetyAddition = ({ gate, scope, fgCode, sales, outlet
     };
 };
 
-/** The identity fields of the response (BR18). A legacy FG (the BOM projection, until S3b) maps `id` and `code` to them. */
-const productIdentity = (fg: SelectedFG | SelectedItem) =>
-    "sku" in fg
-        ? { item_id: fg.id, sku: fg.sku, name: fg.name }
-        : { item_id: fg.id, sku: fg.code, name: fg.name };
+/** The identity fields of the response (BR18). */
+const productIdentity = (fg: SelectedItem) => ({ item_id: fg.id, sku: fg.sku, name: fg.name });
 
 // Forecast Sementara: %Safety + 100 percentage points, on read only.
 export const TEMPORARY_SAFETY_BOOST_PERCENTAGE = 100;
@@ -123,7 +119,7 @@ export const boostedSafetyStockQuantity = (
 };
 
 export function buildForecastResponse(
-    fg: SelectedFG | SelectedItem,
+    fg: SelectedItem,
     monthsWindow: { month: number; year: number }[],
     fgForecasts: ForecastRow[],
     ssByPeriod: Map<string, SafetyStockRow>,

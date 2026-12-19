@@ -62,7 +62,7 @@ const listSupplierOptionsMock = vi.fn();
 const listFragranceSuppliersMock = vi.fn();
 const itemOptionsMock = vi.fn();
 // The editor must never read `/inventory/rm` (user design Q1, N8): this mock stays uncalled.
-const inventoryRmMock = vi.fn();
+const itemRmListMock = vi.fn();
 const listWarehousesMock = vi.fn();
 const getRatesMock = vi.fn();
 const setAtomMock = vi.fn();
@@ -88,8 +88,8 @@ vi.mock("@/features/suppliers/supplier.service", () => ({
 vi.mock("@/features/suppliers/fragrance/fragrance.service", () => ({
     list: (...args: unknown[]) => listFragranceSuppliersMock(...args),
 }));
-vi.mock("@/features/inventory/rm/rm.service", () => ({
-    list: (...args: unknown[]) => inventoryRmMock(...args),
+vi.mock("@/features/item/rm/rm.service", () => ({
+    list: (...args: unknown[]) => itemRmListMock(...args),
 }));
 vi.mock("@/features/warehouse/warehouse.service", () => ({
     list: (...args: unknown[]) => listWarehousesMock(...args),
@@ -2171,11 +2171,11 @@ describe("PurchaseOrderEditor", () => {
             await waitFor(() => expect(unitSelect().textContent).toContain("PCS"));
         };
 
-        test("AC10: the picker reads the item options of the supplier, never /inventory/rm, and the line starts in the item unit", async () => {
+        test("AC10: the picker reads the item options of the supplier, never the RM item list, and the line starts in the item unit", async () => {
             await startShr10Line();
 
             expect(itemOptionsMock).toHaveBeenCalledWith(expect.objectContaining({ supplier_slug: "sup-a", take: 50 }));
-            expect(inventoryRmMock).not.toHaveBeenCalled();
+            expect(itemRmListMock).not.toHaveBeenCalled();
             expect(screen.getByRole("combobox", { name: /^item baris 1$/i }).textContent).toContain("SHR-10 - Sachet Shrink 10 (FG)");
             fireEvent.click(unitSelect());
             // BR6: the item unit first, then the conversion units with their factor.

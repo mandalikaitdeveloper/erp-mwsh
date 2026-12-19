@@ -4,8 +4,8 @@ import {
   DOCUMENT_ATTACHMENT_MAX_ACTIVE,
   DOCUMENT_ATTACHMENT_MAX_BYTES,
   DOCUMENT_ATTACHMENT_MIME_TYPES,
-} from "../../../inventory/document-attachment/document-attachment.schema.js";
-import { StockSlugSchema } from "../../../inventory/stock-condition/stock-condition.schema.js";
+} from "../document-attachment.schema.js";
+import { StockSlugSchema } from "../stock-condition.schema.js";
 
 // Attachments of an outlet return receipt (docs/modules/warehouse/item-stock/api.md → Attachments; data.md Data rule 12).
 // The limits reuse the constants of the old document attachment (BR21: constants only, never its DTOs).

@@ -1,3 +1,5 @@
+> History note (S12b, 2026-12-18): this file uses terms of the old FG and RM masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM). S12 removes those masters. Read each hit of these terms as history. Items replace them (`docs/modules/item/`).
+
 # RM Recommendation on items (item slice S3b)
 
 Status: S3b-1 (FG mode, BR1–BR21) implemented on `feature/item-s3b-rm-recommendation` (PR #856); S3b-2 (BR22–BR27) implemented on `feature/item-s3b2-rm-engine` ([plan S3b-2](../../../plans/2026-12-10-item-s3b2-rm-engine.md)). Module docs: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md))

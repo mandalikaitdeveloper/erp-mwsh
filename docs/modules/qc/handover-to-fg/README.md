@@ -1,3 +1,5 @@
+> History: the handover and the pair (FG with a paired RM) are removed (handover 2026-12-14, pair in S12). This folder describes the old behavior. See [`docs/modules/item/release/`](../../item/release/README.md).
+
 # QC — Handover to FG (Kertas Tester)
 
 Status: removed 2026-12-14 ([plan](../../../plans/2026-12-14-remove-qc-handover.md)); first implemented by [2026-10-22-kt-receive-to-fg](../../../plans/2026-10-22-kt-receive-to-fg.md). The handover code is gone; the forecast rules BR9 to BR12 ("Di QC") and the Kertas Tester pairing stay in force.

@@ -6,7 +6,7 @@ import type {
     ResponseForecastRmCountDTO,
     ResponseForecastRmMutationDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
+import { DEFAULT_RM_Z_VALUE } from "@erp/shared/forecast/rm/planning-constants";
 import type { ForecastRmMutationDb } from "./rm-forecast.db.shared.js";
 import { lockWritableItem, type WritableItem } from "./rm-write-eligibility.shared.js";
 import {

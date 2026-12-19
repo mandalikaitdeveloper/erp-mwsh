@@ -4,7 +4,7 @@ import type {
     RequestForecastRmDTO,
     ResponseForecastRmRunDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
+import { DEFAULT_RM_Z_VALUE } from "@erp/shared/forecast/rm/planning-constants";
 import type { ForecastModelDecisionReasonDTO } from "@erp/shared/enums";
 import { FORECAST_AUTO_SWITCH_MARGIN_DEFAULT } from "@erp/shared/forecast/settings/settings.schema";
 import {

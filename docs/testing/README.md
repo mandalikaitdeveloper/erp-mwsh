@@ -19,7 +19,7 @@ add a component-test duty for presentation changes.
 | Presentational UI | Browser or visual check, responsive, focus, required states | [Browser / UI](./browser-ui.md); `frontend-ui` |
 | Critical end-to-end flow | Browser run, only after the user says yes | [Browser / UI](./browser-ui.md) |
 | CI pipeline | Same gates as `backend-verify` and `frontend-verify` on a runner | [CI](./ci.md) |
-| Large-data performance | Latency, plans, imports, and integrity at 1M+ rows on an isolated instance, with pass/fail thresholds; manual, never in CI | [Large-data benchmark](./large-data-benchmark.md); `backend-database`, `backend-testing` |
+| Large-data performance | Latency, plans, imports, and integrity at 1M+ rows on an isolated instance, with pass/fail thresholds; manual, never in CI | [Large-data benchmark](./large-data-benchmark.md) (history: the script is removed in S12b); `backend-database`, `backend-testing` |
 
 Feature-specific UI test records (`*-fe-uit.md`, `*-uit.md`, `purchase-p2-permissions-ui-verification.md`)
 in this folder are history of earlier changes. Read the one for the screen you change.

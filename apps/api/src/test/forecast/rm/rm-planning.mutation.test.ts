@@ -11,6 +11,7 @@ import {
 } from "../../../modules/application/forecast/rm/internal/rm-planning.mutation.shared.js";
 import { finalizeForecastRmPeriod } from "../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 // Planning writes on items (S3b-1 T11, docs/modules/forecast/rm-items BR1, BR3, BR16, BR25, AB2). The anchor-lock cases left
 // with the anchor feature (BR12).
@@ -105,15 +106,15 @@ describe("setPlanningHorizon", () => {
     });
 
     test("BR3: an old RM parameter row never changes", async () => {
-        const old = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}OLD`, slug: `${PREFIX}old`.toLowerCase(), name: "RM old", is_others: false } });
+        // Guards the old-row rule that stays until S12d: an old rm_id parameter row is never written by the item path.
+        const old = await createLegacyRm("mut-old");
         await prisma.rawMaterialForecastParam.create({ data: { rm_id: old.id, total_need_horizon: 9 } });
         try {
             const a = await createRm("H-BR3");
             await setPlanningHorizon(prisma, { item_ids: [a.id], total_need_horizon: 2 }, ACTOR);
             expect((await prisma.rawMaterialForecastParam.findUniqueOrThrow({ where: { rm_id: old.id } })).total_need_horizon).toBe(9);
         } finally {
-            await prisma.rawMaterialForecastParam.deleteMany({ where: { rm_id: old.id } });
-            await prisma.rawMaterial.delete({ where: { id: old.id } });
+            await cleanupLegacyRows();
         }
     });
 });

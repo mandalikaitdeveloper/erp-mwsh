@@ -1,3 +1,5 @@
+> History note (S12b, 2026-12-18): this file uses terms of the old FG and RM masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM). S12 removes those masters. Read each hit of these terms as history. Items replace them (`docs/modules/item/`).
+
 # Forecast — Anchor groups — Data
 
 Source of truth after migration: `apps/api/prisma/schema.prisma` and

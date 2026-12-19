@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  SIDEBAR_GROUPS, filterSidebarGroups, type PermPredicate, type SidebarItemConfig,
+  SIDEBAR_GROUPS, type SidebarItemConfig,
 } from "@/components/layout/sidebar.config";
 import { navigationTarget } from "@/components/layout/navigation-target";
-import { PERMISSIONS } from "@/shared/permissions";
-
-const canFrom = (perms: string[]): PermPredicate => (perm) => (Array.isArray(perm) ? perm : [perm]).some((key) => perms.includes(key));
 
 function leaves(items: SidebarItemConfig[]): SidebarItemConfig[] {
   return items.flatMap((item) => [item, ...leaves(item.items ?? [])]);
@@ -23,11 +20,6 @@ describe("Forecast menu without the old recipe (BR16, AC22)", () => {
   it("lists Forecast, Forecast Others, and Sales Analytics under Forecast FG", () => {
     const group = all.find((item) => item.title === "Forecast FG");
     expect(group?.items?.map((item) => item.title)).toEqual(["Forecast", "Forecast Others", "Sales Analytics"]);
-  });
-
-  it("does not show Forecast FG for a user who holds only the old recipe key", () => {
-    const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecastRecipe.read]));
-    expect(leaves(groups.flatMap((group) => group.items)).some((item) => item.title === "Forecast FG")).toBe(false);
   });
 
   it("builds no special navigation search for a recipe url", () => {

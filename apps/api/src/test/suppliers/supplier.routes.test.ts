@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, spyOn } from "bun:test";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
+import { cleanupSupplierRmItems, createSupplierRmItem } from "./supplier-item.fixture.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { getAllPermissions } from "../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../setup.js";
@@ -223,25 +224,24 @@ describe("Supplier Routes Integration (/api/app/suppliers)", () => {
             expect(cleanBody.data.deleted).toBeGreaterThanOrEqual(1);
         });
 
-        // Security F4: the Restrict FK of supplier_materials refuses the purge. The route answers
+        // Security F4: the Restrict FK of item_suppliers refuses the purge. The route answers
         // 409 CONFLICT and the transaction rolls back, so the supplier stays in the Trash.
-        it("answers 409 CONFLICT when a trashed supplier still has a supplier material", async () => {
+        it("answers 409 CONFLICT when a trashed supplier still has an item link", async () => {
             const supplier = await supplierService.create(
                 { name: "Linked Material Target", source: "LOCAL", currency: "IDR" },
                 "test-actor@flamboyan.com",
             );
             const supplierRow = await prisma.supplier.findUniqueOrThrow({ where: { slug: supplier.slug } });
-            const rawMaterial = await prisma.rawMaterial.create({
-                data: { slug: "supplier-clean-linked-rm", name: "Supplier Clean Linked RM" },
-            });
+            const rmItem = await createSupplierRmItem("SUPCLEAN-LINKED-RM");
 
             try {
-                await prisma.supplierMaterial.create({
+                await prisma.itemSupplier.create({
                     data: {
                         supplier_id: supplierRow.id,
-                        raw_material_id: rawMaterial.id,
+                        item_id: rmItem.id,
                         unit_price: 10000,
                         currency: "IDR",
+                        is_preferred: true,
                     },
                 });
                 const trashed = await app.request(`/api/app/suppliers/${supplier.slug}`, {
@@ -264,10 +264,9 @@ describe("Supplier Routes Integration (/api/app/suppliers)", () => {
                 expect(
                     (await prisma.supplier.findUniqueOrThrow({ where: { id: supplierRow.id } })).deleted_at,
                 ).not.toBeNull();
-                expect(await prisma.supplierMaterial.count({ where: { supplier_id: supplierRow.id } })).toBe(1);
+                expect(await prisma.itemSupplier.count({ where: { supplier_id: supplierRow.id } })).toBe(1);
             } finally {
-                await prisma.supplierMaterial.deleteMany({ where: { supplier_id: supplierRow.id } });
-                await prisma.rawMaterial.deleteMany({ where: { id: rawMaterial.id } });
+                await cleanupSupplierRmItems("SUPCLEAN-");
             }
         });
     });

@@ -1,7 +1,7 @@
 import { Prisma, type ItemType, type StockCondition, type WarehouseStockRole } from "@prisma/client";
 import { BadRequestError, ConflictError, NotFoundError } from "./errors.js";
 import { isPrismaUniqueConflict, isPrismaUniqueErrorOn } from "./prisma-errors.js";
-import { assertWarehouseNotFrozen } from "./stock-ledger.js";
+import { assertWarehouseNotFrozen } from "./stock-lock.js";
 
 // Item stock posting primitive (docs/modules/warehouse/item-stock-live/flow.md → Ledger). One live balance row per
 // item, location (a Warehouse or, since S7f, an outlet), and condition, with no month (README BR1, BR76). The old ledger lib/stock-ledger.ts stays unchanged

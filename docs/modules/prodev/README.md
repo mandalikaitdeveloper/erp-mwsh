@@ -1,3 +1,5 @@
+> History note (S12b, 2026-12-18): this file uses terms of the old FG and RM masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM). S12 removes those masters. Read each hit of these terms as history. Items replace them (`docs/modules/item/`).
+
 # Prodev (New Launching FG planning)
 
 Status: implemented ([2026-11-05-prodev-new-launching](../../plans/2026-11-05-prodev-new-launching.md)); change implemented: new FG from the reference and group adoption (2026-11-06, BR1, BR17, BR23–BR27)

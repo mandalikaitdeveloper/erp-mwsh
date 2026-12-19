@@ -68,10 +68,6 @@ describe("Production recipe list route guard (BR12, AC14, FS01)", () => {
             .toMatchObject({ to: "/" });
     });
 
-    it("does not treat the old forecast:recipe:read key as the new production key (BR12)", () => {
-        expect(redirectOf(() => guardOf(ListRoute)(argsFor(makeUser([PERMISSIONS.forecastRecipe.read])))))
-            .toMatchObject({ to: "/" });
-    });
 });
 
 describe("Production recipe list route search (BR13, FD04)", () => {

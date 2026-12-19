@@ -268,7 +268,7 @@ describe("item issuance routes: channel master", () => {
         await put("fg", tokens.fgWrite, saveBody(fg.id));
         const channel = await prisma.issuanceChannel.findUniqueOrThrow({ where: { code: SHOPEE } });
 
-        const response = await app.request(`/api/app/inventory/issuance/channels/${channel.id}`, {
+        const response = await app.request(`/api/app/item/issuance/channels/${channel.id}`, {
             method: "DELETE",
             headers: auth(tokens.channelManage),
         });
@@ -280,7 +280,7 @@ describe("item issuance routes: channel master", () => {
 
     test("BR6 answers 200 on the channel list and detail for item:fg-issuance:read and item:rm-issuance:read", async () => {
         const channel = await prisma.issuanceChannel.findUniqueOrThrow({ where: { code: SHOPEE } });
-        const url = "/api/app/inventory/issuance/channels";
+        const url = "/api/app/item/issuance/channels";
 
         const statuses = [
             (await app.request(url, { headers: auth(tokens.fgRead) })).status,
@@ -294,7 +294,7 @@ describe("item issuance routes: channel master", () => {
 
     test("S01 answers 200 on the channel list and detail for a token with only a write or import key", async () => {
         const channel = await prisma.issuanceChannel.findUniqueOrThrow({ where: { code: SHOPEE } });
-        const url = "/api/app/inventory/issuance/channels";
+        const url = "/api/app/item/issuance/channels";
         const fgWriteOnly = tokens.fgWriteOnly;
         const rmImportOnly = await mint(["item:rm-issuance:import"], "item-iss-rm-importer@test.local");
 
@@ -311,7 +311,7 @@ describe("item issuance routes: channel master", () => {
     test("S01 answers 403 on the channel list for a token with only a lock key", async () => {
         const fgLockOnly = await mint(["item:fg-issuance:lock"], "item-iss-lock-only@test.local");
 
-        const response = await app.request("/api/app/inventory/issuance/channels", { headers: auth(fgLockOnly) });
+        const response = await app.request("/api/app/item/issuance/channels", { headers: auth(fgLockOnly) });
 
         expect(response.status).toBe(403);
     });

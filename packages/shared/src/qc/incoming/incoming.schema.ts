@@ -24,7 +24,7 @@ import {
   StockNotesSchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../inventory/stock-condition/stock-condition.schema.js";
+} from "../../warehouse/stock/stock-condition.schema.js";
 import { ResponseQCAttachmentSchema } from "../attachment/attachment.schema.js";
 
 // ─── QC primitives shared by the incoming and issue contracts ─────

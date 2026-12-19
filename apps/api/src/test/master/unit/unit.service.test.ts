@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { legacyFg } from "../../fixtures/legacy-rows.js";
 import { ConflictError } from "../../../lib/errors.js";
 import * as unitService from "../../../modules/application/master/unit/unit.service.js";
 
@@ -12,7 +13,7 @@ async function cleanup(): Promise<void> {
     await prisma.unitConversionLevel.deleteMany({ where: { conversion: { name: { startsWith: PREFIX } } } });
     await prisma.unitConversion.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: PREFIX.toLowerCase() } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await legacyFg.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: { startsWith: PREFIX } } });
 }
 
@@ -175,9 +176,10 @@ describe("master unit service", () => {
         await expect(unitService.detail(created.id)).resolves.toEqual(created);
     });
 
+    // FK-GUARD (legacy-rows.ts): the Restrict FK of the frozen FG table keeps a used unit. It may outlive S12d.
     test("rejects deleting a unit referenced by finish goods", async () => {
         const created = await unitService.create({ name: `${PREFIX} Referenced` }, ACTOR);
-        await prisma.finishGood.create({
+        await legacyFg.create({
             data: {
                 code: `${PREFIX}FG`,
                 slug: `${PREFIX}fg`.toLowerCase(),

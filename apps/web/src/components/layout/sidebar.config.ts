@@ -26,7 +26,6 @@ import {
   Logs,
   Receipt,
   FileText,
-  Tags,
   Factory,
   Layers,
   Package,
@@ -110,20 +109,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
   {
     label: "Data master",
     items: [
-      {
-        title: "Daftar Produk",
-        keywords: ["barang jadi", "finished goods", "fg"],
-        url: "/inventory/fg",
-        icon: Tags,
-        perm: PERMISSIONS.inventory.fgRead,
-      },
-      {
-        title: "Daftar RM",
-        keywords: ["bahan baku", "raw material"],
-        url: "/inventory/rm",
-        icon: Recycle,
-        perm: PERMISSIONS.inventory.rmRead,
-      },
       {
         title: "Finish Goods",
         url: "/item/fg",
@@ -444,104 +429,14 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     label: "Inventory",
     items: [
       {
-        title: "Produk Jadi (FG)",
-        keywords: ["barang jadi", "finished goods"],
-        icon: Boxes,
-        perm: [
-          PERMISSIONS.inventory.fgRead,
-          PERMISSIONS.inventory.fgStockRead,
-        ],
-        items: [
-          {
-            title: "Stok FG",
-            url: "/inventory/fg/stock",
-            icon: Warehouse,
-            perm: PERMISSIONS.inventory.fgStockRead,
-          },
-          {
-            title: "Summary Stok FG",
-            url: "/inventory/fg/stock/summary",
-            icon: TrendingUp,
-            perm: PERMISSIONS.inventory.fgStockRead,
-          },
-        ],
-      },
-      {
-        title: "Bahan Baku (RM)",
-        keywords: ["raw material"],
-        icon: Container,
-        perm: [
-          PERMISSIONS.inventory.rmRead,
-          PERMISSIONS.inventory.rmStockRead,
-        ],
-        items: [
-          {
-            title: "Stok RM",
-            url: "/inventory/rm/stock",
-            icon: Warehouse,
-            perm: PERMISSIONS.inventory.rmStockRead,
-          },
-          {
-            title: "Summary Stok RM",
-            url: "/inventory/rm/stock/summary",
-            icon: TrendingUp,
-            perm: PERMISSIONS.inventory.rmStockRead,
-          },
-        ],
-      },
-      // { label: "Monitoring" },
-      // {
-      //   title: "Stok FG",
-      //   icon: Warehouse,
-      //   perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
-      //   items: [
-      //     { label: "PRODUK JADI" },
-      //     {
-      //       title: "Stok FG",
-      //       url: "/inventory/fg/stock",
-      //       icon: Warehouse,
-      //       perm: PERMISSIONS.inventory.fgRead,
-      //     },
-      //     {
-      //       title: "Summary Stok FG",
-      //       url: "/inventory/fg/stock/summary",
-      //       icon: TrendingUp,
-      //       perm: PERMISSIONS.inventory.fgRead,
-      //     },
-      //   ],
-      // },
-      // {
-      //   title: "Stok RM",
-      //   icon: Warehouse,
-      //   perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
-      //   items: [
-      //     { label: "BAHAN BAKU" },
-      //     {
-      //       title: "Stok RM",
-      //       url: "/inventory/rm/stock",
-      //       icon: Warehouse,
-      //       perm: PERMISSIONS.inventory.rmRead,
-      //     },
-      //     {
-      //       title: "Summary Stok RM",
-      //       url: "/inventory/rm/stock/summary",
-      //       icon: TrendingUp,
-      //       perm: PERMISSIONS.inventory.rmRead,
-      //     },
-      //   ],
-      // },
-      {
         title: "Issuance",
         icon: PackageMinus,
         perm: [
           PERMISSIONS.item.fgIssuanceRead,
           PERMISSIONS.item.rmIssuanceRead,
-          PERMISSIONS.inventory.fgIssuanceRead,
-          PERMISSIONS.inventory.rmIssuanceRead,
           PERMISSIONS.inventory.issuanceChannelManage,
         ],
         items: [
-          // N7 (BR16): the two item issuance menus come first. The current menus stay "(Lama)" until the last slice.
           {
             title: "Finish Goods",
             keywords: ["barang jadi", "finished goods", "fg", "issuance item"],
@@ -558,23 +453,8 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             requiresRmIssuance: true,
           },
           {
-            title: "Finished Good (Lama)",
-            keywords: ["barang jadi", "finished goods", "fg"],
-            url: "/inventory/issuance/fg",
-            icon: Boxes,
-            perm: PERMISSIONS.inventory.fgIssuanceRead,
-          },
-          {
-            title: "Raw Material (Lama)",
-            keywords: ["bahan baku", "rm"],
-            url: "/inventory/issuance/rm",
-            icon: Recycle,
-            perm: PERMISSIONS.inventory.rmIssuanceRead,
-            requiresRmIssuance: true,
-          },
-          {
             title: "Channel",
-            url: "/inventory/issuance/channels",
+            url: "/item/issuance/channels",
             icon: RadioTower as LucideIcon,
             perm: PERMISSIONS.inventory.issuanceChannelManage,
           },

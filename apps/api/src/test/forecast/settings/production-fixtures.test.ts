@@ -61,7 +61,7 @@ describe("production two-family fixtures", () => {
         expect(plans.map((plan) => plan.name)).toEqual(["GORGEOUS TUBEROSE", "HOLY SWEET"]);
         for (const plan of plans) {
             expect(plan.members).toHaveLength(9);
-            expect(plan.members.every((member) => !member.fg_code.startsWith("KT"))).toBe(true);
+            expect(plan.members.every((member) => !member.sku.startsWith("KT"))).toBe(true);
             expect(plan.members.filter((member) => member.role === "VIAL")).not.toHaveLength(0);
         }
     });
@@ -72,7 +72,7 @@ describe("fixture validation before publishing or seeding", () => {
     const valid = () => ({
         "fg.json": [{ code: "FG-GOR", slug: "fg-gor", name: "GORGEOUS TUBEROSE", gender: "WOMEN", status: "ACTIVE", description: null, category: "EXT", size: 110, unit: null,
             forecast_param: { z_value: null, lead_time: null, distribution_percentage: 1, safety_percentage: 0, reference_distribution_percentage: null } }],
-        "rm.json": [{ slug: "material", name: "Material", barcode: null, min_stock: null, category: null, unit: null, is_others: false }],
+        "rm.json": [{ slug: "material", name: "Material", barcode: "MAT-1", min_stock: null, category: null, unit: null, is_others: false }],
         "suppliers.json": [], "supplier-materials.json": [],
         "fg-recipes.json": [{ fg_code: "FG-GOR", description: null, items: [{ rm_slug: "material", quantity: 1, use_size_calc: false }] }],
         "warehouses.json": [], "outlets.json": [], "outlet-warehouses.json": [],
@@ -98,6 +98,12 @@ describe("fixture validation before publishing or seeding", () => {
         const data = valid();
         data["fg-recipes.json"][0]!.items[0]!.rm_slug = "missing";
         expect(() => validateSeedFixtures(data)).toThrow("fg-recipes.json RM: missing reference missing");
+    });
+
+    test("rejects an RM without a barcode, because the barcode is the item SKU", () => {
+        const data = valid();
+        data["rm.json"][0]!.barcode = "";
+        expect(() => validateSeedFixtures(data)).toThrow("barcode");
     });
 
     test("rejects duplicate FG codes", () => {

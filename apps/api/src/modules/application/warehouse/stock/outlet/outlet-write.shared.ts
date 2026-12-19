@@ -4,7 +4,7 @@ import type {
     ResponseItemStockOutletAdjustDTO,
 } from "@erp/shared/warehouse/stock/outlet/outlet.schema";
 import { ConflictError } from "../../../../../lib/errors.js";
-import { stockRequestHash } from "../../../../../lib/stock-ledger.js";
+import { stockRequestHash } from "../../../../../lib/stock-lock.js";
 
 // Write helpers of the outlet adjust (docs/modules/warehouse/item-stock/api.md → S7f delta; README BR81; S11). The module client is passed
 // in, so the service stays the only file that imports config/prisma. The adjust has no month: the movement time is the posting time.

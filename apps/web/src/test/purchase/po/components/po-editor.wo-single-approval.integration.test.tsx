@@ -28,7 +28,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
 }));
 vi.mock("@/features/suppliers/supplier.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 50, query: {} }) }));
 vi.mock("@/features/suppliers/fragrance/fragrance.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 50, query: {} }) }));
-vi.mock("@/features/inventory/rm/rm.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 50, query: {} }) }));
+vi.mock("@/features/item/rm/rm.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 50, query: {} }) }));
 vi.mock("@/features/warehouse/warehouse.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100 }) }));
 vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({ getRates: vi.fn().mockResolvedValue({ id: "r", base: "IDR", rates: {}, fetched_at: new Date(), stale: false }) }));
 const chargeCategoryListMock = vi.fn();

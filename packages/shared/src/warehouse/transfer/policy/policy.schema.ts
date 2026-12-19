@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { zDate } from "../../../lib/boundary.js";
-import { StockReasonSchema } from "../../../inventory/stock-condition/stock-condition.schema.js";
+import { StockReasonSchema } from "../../stock/stock-condition.schema.js";
 
 // Approval switches of the warehouse transfer (BR21). Both are on at the first deploy.
 // A change needs `system:settings:manage`, a reason, and the revision that the admin saw.

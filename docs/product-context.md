@@ -28,9 +28,9 @@ middleware, dan test yang relevan tersedia.
 | Master data | Data referensi bisnis yang dipakai lintas workflow, seperti produk/material dan unit terkait. |
 | FG (finished goods) | Barang jadi yang dikelola oleh domain inventory. |
 | RM (raw materials) | Bahan baku yang dikelola oleh domain inventory dan purchase. |
-| Item | Satu barang dengan satu tipe, FG atau RM, di modul `item` (`docs/modules/item/`). Menggantikan master FG dan RM slice demi slice; selama transisi, master FG dan RM lama tetap berjalan. |
+| Item | Satu barang dengan satu tipe, FG atau RM, di modul `item` (`docs/modules/item/`). Menggantikan master FG dan RM lama. S12b menghapus kode master lama; tabel lamanya tetap di database sebagai riwayat beku. |
 | Tipe item (item type) | FG atau RM; ditetapkan saat item dibuat dan tidak bisa diubah. |
-| SKU | Kode unik satu item, lintas FG dan RM, termasuk item di Sampah; tidak bisa diubah setelah dibuat. Untuk barang yang sudah ada di FG atau RM, SKU = kode FG atau barcode RM lama (kunci pemetaan slice berikutnya). |
+| SKU | Kode unik satu item, lintas FG dan RM, termasuk item di Sampah; tidak bisa diubah setelah dibuat. (Catatan riwayat: migrasi S12 memberi SKU = kode FG atau barcode RM milik master lama, dan satu "paired RM" digabung ke item FG dengan SKU yang sama. Istilah master lama itu sudah dihapus.) |
 | Produksi (production) | Domain target untuk resep (BOM) dan, kelak, proses produksi. Modul pertamanya `production` dengan menu grup "Produksi" → "Resep (BOM)" (slice S3a-1 diimplementasikan di branch `feature/item-recipe`, QA belum selesai, belum di `staging`; `docs/modules/production/recipe/`). Hanya BOM yang ada; belum ada fitur produksi lain. |
 | Resep (BOM) | Daftar bahan satu item FG dengan kuantitas per baris dan flag "use size calc". Resep item ada di modul `production`; resep FG lama di `forecast/recipe` tetap berjalan selama transisi. |
 | Bahan (komponen resep) | Istilah UI untuk satu baris resep (di kode: component). Bahan adalah item RM, atau item FG yang bisa dibeli (setting "Rencanakan Pembelian" aktif). Kolom CSV-nya `RM SKU`: "bahan dengan peran RM". |

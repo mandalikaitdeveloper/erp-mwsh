@@ -20,7 +20,7 @@ import {
   StockNotesSchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../inventory/stock-condition/stock-condition.schema.js";
+} from "../stock/stock-condition.schema.js";
 import { WarehouseNextStepsSchema } from "../next-step.schema.js";
 
 // Warehouse transfer contract (docs/modules/warehouse/transfer/api.md). S7c1: a new draft holds ITEM lines,

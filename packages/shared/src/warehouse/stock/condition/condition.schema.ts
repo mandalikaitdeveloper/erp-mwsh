@@ -14,7 +14,7 @@ import {
   StockNotesSchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../../inventory/stock-condition/stock-condition.schema.js";
+} from "../stock-condition.schema.js";
 import { ResponseItemStockConditionAttachmentSchema } from "./condition-attachment.schema.js";
 
 // FG condition move on the live model (ADR 0027; docs/modules/warehouse/item-stock/api.md → Request rules).

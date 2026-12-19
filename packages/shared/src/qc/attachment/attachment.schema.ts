@@ -5,8 +5,8 @@ import {
   DOCUMENT_ATTACHMENT_MAX_ACTIVE,
   DOCUMENT_ATTACHMENT_MAX_BYTES,
   DOCUMENT_ATTACHMENT_MIME_TYPES,
-} from "../../inventory/document-attachment/document-attachment.schema.js";
-import { StockReasonSchema, StockSlugSchema } from "../../inventory/stock-condition/stock-condition.schema.js";
+} from "../../warehouse/stock/document-attachment.schema.js";
+import { StockReasonSchema, StockSlugSchema } from "../../warehouse/stock/stock-condition.schema.js";
 
 // Same limits as the term-document and stock document attachments (contract §10).
 export const QC_ATTACHMENT_MAX_BYTES = DOCUMENT_ATTACHMENT_MAX_BYTES;

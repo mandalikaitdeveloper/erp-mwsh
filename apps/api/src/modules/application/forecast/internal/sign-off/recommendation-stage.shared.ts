@@ -2,7 +2,6 @@ import { Prisma, type RecommendationSignOff, type RecommendationSignOffRole } fr
 import type { RecommendationStageDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { AppError } from "../../../../../lib/errors.js";
-import { fetchPlanningGroupMap } from "../../rm/internal/rm-planning.legacy.shared.js";
 import { resolveItemPlanningGroups } from "../../rm/internal/rm-planning.item-scope.shared.js";
 import { loadUnitContents, unitKeyOf, type SignOffUnit, type UnitContent } from "./sign-off-content.shared.js";
 
@@ -109,25 +108,21 @@ export type WorkOrderRef = {
 
 /**
  * The unit of each Work Order, in the order of `refs` (one batched group read, D09). A General WO takes the planning
- * group of its RM now; an RM with no group is in no unit, so the unit is null (that WO can never be signed).
+ * group of its item now; an item with no group is in no unit, so the unit is null (that WO can never be signed). A General
+ * ref that carries only an old `rm_id` has no unit either: after the S12a script every old row has an item (Q22, BR14).
  */
 export const unitsOfWorkOrders = async (
     db: Prisma.TransactionClient,
     refs: readonly WorkOrderRef[],
 ): Promise<Array<SignOffUnit | null>> => {
-    const generalRefs = refs.filter((ref) => ref.source === "GENERAL");
-    const generalRms = [...new Set(generalRefs.flatMap((ref) => (ref.item_id ? [] : ref.rm_id ? [ref.rm_id] : [])))];
-    const generalItems = [...new Set(generalRefs.flatMap((ref) => (ref.item_id ? [ref.item_id] : [])))];
-    const [groups, itemGroups] = await Promise.all([
-        fetchPlanningGroupMap(db, generalRms),
-        generalItems.length > 0 ? resolveItemGroupsOf(db, generalItems) : Promise.resolve(new Map<string, RmPlanningGroupDTO>()),
-    ]);
+    const generalItems = [...new Set(refs.flatMap((ref) => (ref.source === "GENERAL" && ref.item_id ? [ref.item_id] : [])))];
+    const itemGroups = generalItems.length > 0 ? await resolveItemGroupsOf(db, generalItems) : new Map<string, RmPlanningGroupDTO>();
     return refs.map((ref): SignOffUnit | null => {
         if (ref.source === "DISCONTINUE") return { scope: "DISCONTINUE", month: ref.month, year: ref.year };
         if (ref.source === "PRODEV") {
             return ref.prodev_projection_id ? { scope: "PRODEV", projectionId: ref.prodev_projection_id, month: ref.month, year: ref.year } : null;
         }
-        const group = ref.item_id ? itemGroups.get(ref.item_id) ?? null : ref.rm_id ? groups.get(ref.rm_id)?.group ?? null : null;
+        const group = ref.item_id ? itemGroups.get(ref.item_id) ?? null : null;
         return group ? { scope: "RM_GROUP", group, month: ref.month, year: ref.year } : null;
     });
 };

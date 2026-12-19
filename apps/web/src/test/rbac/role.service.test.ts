@@ -20,7 +20,7 @@ const role = {
     id: ROLE, slug: "produksi-staff", name: "Produksi · Staff",
     division: { id: DIV, name: "Produksi", slug: "produksi" },
     position: { id: POS, name: "Staff", slug: "staff", rank: 4, is_system: false, is_cross_division: false },
-    permissions: ["inventory:fg:read"], account_count: 3, created_at: ISO, updated_at: ISO,
+    permissions: ["item:fg:read"], account_count: 3, created_at: ISO, updated_at: ISO,
 };
 
 describe("roleService", () => {
@@ -30,7 +30,7 @@ describe("roleService", () => {
         expect(apiFetchMock).toHaveBeenCalledWith(BASE, {
             searchParams: { division_id: DIV, position_id: POS, search: "staff", page: 1, take: 20 },
         });
-        expect(result.items[0]?.permissions).toEqual(["inventory:fg:read"]);
+        expect(result.items[0]?.permissions).toEqual(["item:fg:read"]);
     });
 
     it("detail GETs /rbac/roles/:id and parses dates", async () => {
@@ -48,10 +48,10 @@ describe("roleService", () => {
 
     it("updatePermissions PUTs /:id/permissions with the full key list", async () => {
         apiFetchMock.mockResolvedValueOnce(role as never);
-        await roleService.updatePermissions(ROLE, { permissions: ["inventory:fg:read", "inventory:rm:read"] });
+        await roleService.updatePermissions(ROLE, { permissions: ["item:fg:read", "item:rm:read"] });
         expect(apiFetchMock).toHaveBeenCalledWith(`${BASE}/${ROLE}/permissions`, {
             method: "PUT",
-            json: { permissions: ["inventory:fg:read", "inventory:rm:read"] },
+            json: { permissions: ["item:fg:read", "item:rm:read"] },
         });
     });
 

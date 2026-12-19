@@ -1,6 +1,8 @@
+> History note (S12b, 2026-12-18): this file names the old FG and RM masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM) because it designs their removal. Read each hit of these terms as history.
+
 # Item S12 — flows
 
-Status: S12a implemented (QA PASS; [plan](../../../plans/2026-12-17-item-s12a-migration-script.md)): the script (§1–§4 of data.md, flow.md §2) and the gate tool (flow.md §4). S12c-1 implemented ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)): gate rules for the earlier slices, [gap analysis](gap-analysis.md), and the [runbook](runbook.md). S12b–S12d designed. Rules: [README](README.md). Data: [data.md](data.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c-1 implemented, QA PASS 2026-12-18 ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)): gate rules for the earlier slices, [gap analysis](gap-analysis.md), and the [runbook](runbook.md). S12c-2 planned, S12d designed. Rules: [README](README.md). Data: [data.md](data.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
 
 ## 1. Release timeline
 

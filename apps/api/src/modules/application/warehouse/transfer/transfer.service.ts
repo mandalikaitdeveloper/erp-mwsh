@@ -43,7 +43,7 @@ import {
     reasonRequired, pendingExists, resolveActor, serverPeriod, stateInvalid, transferNotFound, transferIdempotency, transferInvalid,
     assertSupplyRoute, assertTransferSide, assertWarehouseKey, assertOutletKey, scopeOfActor, slugInScope, transferVisibleWhere, type TransferSide, type TransferStepAccess,
     findReplay, storeResponse, writeEvent, assertLineInputs, assertWarehouseUsable, bumpCounters, decideReceipt, decideResolution, insertReceipt,
-    insertResolution, isClosed, lineOf, loadLines, markSent, postMoves, preparedTotal, preparerIds, readPolicySwitches,
+    insertResolution, isClosed, lineOf, loadLines, markSent, preparedTotal, preparerIds, readPolicySwitches,
     receiptCheckerIds, savePrepared, actorInvalid, systemWarehouseId, takeSharedPolicyLock, freeQty,
     type StockMove, type ItemSums, type LineRow, type LockedTransfer, type ResolvedActor, type TransferActor, type TransferClient,
     type TransferIdempotency, UNSENT_STATUSES, activeOpnamesAt, assertNotFrozen, frozenSidesOf, OUTLET_TRANSFER_KEY,
@@ -799,23 +799,15 @@ function assertRouteUsable(locked: LockedTransfer, route: Route, warehouses: Awa
     }
 }
 
-/** One posting group for the moves of a receipt, return, or loss, on the ledger of the document's domain (A30). */
-const postStep = (tx: TransferClient, locked: LockedTransfer, route: Route, moves: readonly StockMove[], actor: TransferActor, label: string): Promise<string> => {
-    const context = { actor: actor.email, reason: `Transfer ${route.document_number}: ${label}` };
-    return locked.stock_domain === "ITEM" ? postItemMoves(tx, locked.id, moves, context) : postMoves(tx, route.entity, moves, context);
+/** One posting group for the moves of a receipt, return, or loss on the item ledger. A LEGACY document has no posting path (S12b). */
+const postStep = async (tx: TransferClient, locked: LockedTransfer, route: Route, moves: readonly StockMove[], actor: TransferActor, label: string): Promise<string> => {
+    if (locked.stock_domain !== "ITEM") throw stateInvalid("Transfer lama tidak dapat diposting lagi");
+    return postItemMoves(tx, locked.id, moves, { actor: actor.email, reason: `Transfer ${route.document_number}: ${label}` });
 };
 
 /** The status after a step that changed the counters: COMPLETED when nothing is open or waiting (BR18). */
 async function statusAfterCounters(tx: TransferClient, transferId: string): Promise<StockTransferStatus> {
     return (await isClosed(tx, transferId)) ? "COMPLETED" : "IN_TRANSIT";
-}
-
-/** LEGACY Send: the prepared quantity of every line moves from the source to Dalam Perjalanan on the old ledger (A30). */
-async function sendLegacy(tx: TransferClient, locked: LockedTransfer, route: Route, actor: TransferActor): Promise<string> {
-    const lines = await loadLines(tx, locked.id);
-    const moves = lines.map((line) => ({ line, qty: line.prepared_qty, from: sourceOf(route), to: route.transit_id }));
-    if (!moves.some((move) => move.qty.greaterThan(0))) throw quantityInvalid("Belum ada qty yang disiapkan untuk dikirim");
-    return postMoves(tx, route.entity, moves, { actor: actor.email, reason: `Transfer ${route.document_number}: kirim` });
 }
 
 /**
@@ -853,9 +845,9 @@ export const send = async (slug: string, input: RequestStockTransferActionDTO, a
         await assertNotFrozen(tx, [sourceId]);
         if (locked.stock_domain === "ITEM") await assertNotHeld(tx, requireSourceWarehouse(locked), { alsoWarehouseIds: [route.transit_id] });
         // An ITEM document posts the prepared quantity and releases the rest of its reservation in one step (BR52, AC105).
-        const group = locked.stock_domain === "ITEM"
-            ? await postItemSend(tx, { id: locked.id, source_id: sourceId, transit_id: route.transit_id }, { actor: actor.email, reason: `Transfer ${route.document_number}: kirim` }, { locked: true })
-            : await sendLegacy(tx, locked, route, actor);
+        // S12b: a LEGACY document has no send path on the old ledger.
+        if (locked.stock_domain !== "ITEM") throw stateInvalid("Transfer lama tidak dapat dikirim lagi");
+        const group = await postItemSend(tx, { id: locked.id, source_id: sourceId, transit_id: route.transit_id }, { actor: actor.email, reason: `Transfer ${route.document_number}: kirim` }, { locked: true });
         await markSent(tx, locked.id);
         await transition(tx, locked, ["READY_TO_SEND"], "IN_TRANSIT", { send_posting_group_id: group, sent_by_id: actor.id, sent_by: actor.email, sent_at: new Date() });
         await writeEvent(tx, { transfer_id: locked.id, action: "SEND", status_before: "READY_TO_SEND", status_after: "IN_TRANSIT", actor: who, idempotency });

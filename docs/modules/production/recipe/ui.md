@@ -1,3 +1,5 @@
+> History note (S12b, 2026-12-18): this file uses terms of the old FG and RM masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM). S12 removes those masters. Read each hit of these terms as history. Items replace them (`docs/modules/item/`).
+
 # Production — Resep (BOM) — UI
 
 Slice S3a-1 of the item master, and Foundation F1 (section F1 delta). Requirements: [README.md](README.md) (BR, AC, Slices). Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/production/`. Routes: `apps/web/src/app/(application)/production/recipe/`. Status of every row: implemented on the branch `feature/item-recipe` (QA pending).

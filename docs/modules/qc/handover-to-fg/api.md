@@ -1,3 +1,5 @@
+> History: the handover and the pair (FG with a paired RM) are removed. This file describes the old behavior. See [`docs/modules/item/release/`](../../item/release/README.md).
+
 # QC — Handover to FG — API
 
 No new endpoint. Changed behavior of existing routes (paths from `qc.route.ts:12`, `handover.route.ts`, `po.route.ts`, `rm-forecast.route.ts`):

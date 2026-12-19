@@ -1,3 +1,5 @@
+> History: the pair (FG with a paired RM) and its screens are removed in S12. This record stays as history only. See [`docs/modules/item/release/`](../modules/item/release/README.md).
+
 # FG paired RM link FE UIT
 
 Status: 6 Pass, 0 Fail, 5 Not run on 2026-11-12 (U-01 to U-11). U-12 to U-18 (pair at create, delete option): 6 Pass, 1 Not run (U-16 needs a non-system account).

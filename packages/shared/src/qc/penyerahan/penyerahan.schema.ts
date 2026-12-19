@@ -8,7 +8,7 @@ import {
   RMStockQuantitySchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../inventory/stock-condition/stock-condition.schema.js";
+} from "../../warehouse/stock/stock-condition.schema.js";
 import {
   QCIdempotencyKeySchema,
   QCVersionSchema,

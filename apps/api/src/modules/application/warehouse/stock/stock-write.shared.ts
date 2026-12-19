@@ -5,7 +5,7 @@ import type {
     ResponseAdjustItemStockDTO,
 } from "@erp/shared/warehouse/stock/stock/stock.schema";
 import { ConflictError } from "../../../../lib/errors.js";
-import { stockRequestHash } from "../../../../lib/stock-ledger.js";
+import { stockRequestHash } from "../../../../lib/stock-lock.js";
 
 // Write helpers of the item stock module (api.md → Behavior rules, S11). The module client is passed in, so the
 // service stays the only file that imports config/prisma. This file holds the rules that every write shares.

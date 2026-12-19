@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { StockNotesSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
+import { StockNotesSchema } from "@erp/shared/warehouse/stock/stock-condition.schema";
 import {
     RequestStockTransferBaseSchema,
     StockTransferLineInputSchema,

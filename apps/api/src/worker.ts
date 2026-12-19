@@ -7,27 +7,20 @@ import { redisClient } from './config/redis.js';
 import { activityLogProcessor, bootstrapActivityLogCleanup } from './queues/activity-log.processor.js';
 import { ACTIVITY_LOG_QUEUE, releaseCleanLock } from './queues/activity-log.queue.js';
 import { bootstrapSheetFailureCleanup, sheetFailureCleanupProcessor } from './queues/sheet-failure-cleanup.processor.js';
-import { createFGSheetSyncWorker } from './modules/application/inventory/fg/sheet/sheet.worker.js';
-import { createFGImportWorker } from './modules/application/inventory/fg/import/queue/import.worker.js';
+import { removeLegacyRepeatableJobs } from './queues/legacy-repeatable-jobs.cleanup.js';
 import { createItemImportWorker } from './modules/application/item/import/queue/item-import.worker.js';
 import { createItemIssuanceImportWorker } from './modules/application/item/issuance/import/queue/issuance-import.worker.js';
 import { createItemStockImportWorker } from './modules/application/warehouse/stock/import/queue/item-stock-import.worker.js';
 import { createItemStockSalesImportWorker } from './modules/application/warehouse/stock/outlet-sales/queue/outlet-sales.worker.js';
 import { createItemRetentionWorker } from './modules/application/item/retention/item-retention.worker.js';
 import { bootstrapItemRetention } from './modules/application/item/retention/item-retention.queue.js';
-import { createRMImportWorker } from './modules/application/inventory/rm/import/queue/rm-import.worker.js';
 import { createSupplierImportWorker } from './modules/application/suppliers/import/queue/supplier-import.worker.js';
 import { createSupplierFragranceImportWorker } from './modules/application/suppliers/fragrance/import/queue/supplier-fragrance-import.worker.js';
 import { createSupplierSheetSyncWorker } from './modules/application/suppliers/sheet/sheet.worker.js';
 import { createSupplierFragranceSheetSyncWorker } from './modules/application/suppliers/fragrance/sheet/sheet.worker.js';
-import { createRMSheetSyncWorker } from './modules/application/inventory/rm/sheet/sheet.worker.js';
-import { createFGIssuanceImportWorker } from './modules/application/inventory/issuance/fg/import/queue/issuance-import.worker.js';
-import { createRMIssuanceImportWorker } from './modules/application/inventory/issuance/rm/import/queue/issuance-import.worker.js';
 import { createForecastRunWorker } from './modules/application/forecast/run/queue/run.worker.js';
 import { createForecastRmRunWorker } from './modules/application/forecast/rm/run/queue/run.worker.js';
 import { createProductionRecipeImportWorker } from './modules/application/production/recipe/import/queue/recipe-import.worker.js';
-import { createStockAttachmentPurgeWorker } from './modules/application/inventory/fg/stock/reject/purge/purge.worker.js';
-import { bootstrapStockAttachmentPurge } from './modules/application/inventory/fg/stock/reject/purge/purge.queue.js';
 import { createSsoEndWorker } from './modules/oidc/queue/sso-end.worker.js';
 import { createSsoLogoutWorker } from './modules/oidc/queue/sso-logout.worker.js';
 import { createSsoCleanupWorker } from './modules/oidc/queue/sso-cleanup.worker.js';
@@ -35,8 +28,6 @@ import { createSsoReconcileWorker } from './modules/oidc/queue/sso-reconcile.wor
 import { bootstrapSsoSessionCleanup, bootstrapSsoSessionReconcile } from './queues/sso-session.queue.js';
 import { createRefreshTokenCleanupWorker } from './modules/auth/cleanup/cleanup.worker.js';
 import { bootstrapRefreshTokenCleanup } from './modules/auth/cleanup/cleanup.queue.js';
-import { createTransferCarryWorker } from './modules/application/warehouse/transfer/carry/queue/carry.worker.js';
-import { bootstrapTransferCarry } from './modules/application/warehouse/transfer/carry/queue/carry.queue.js';
 
 const workers: Worker[] = [];
 
@@ -84,9 +75,6 @@ activityLogWorker.on('failed', async (job) => {
 attachWorkerLogging(ACTIVITY_LOG_QUEUE, activityLogWorker);
 registerQueue(QUEUES.SHEET_FAILURE_CLEANUP, sheetFailureCleanupProcessor);
 
-attachWorkerLogging(QUEUES.FG_SHEET_SYNC, createFGSheetSyncWorker());
-attachWorkerLogging(QUEUES.FG_IMPORT, createFGImportWorker());
-attachWorkerLogging(QUEUES.RM_IMPORT, createRMImportWorker());
 attachWorkerLogging(QUEUES.ITEM_IMPORT, createItemImportWorker());
 attachWorkerLogging(QUEUES.ITEM_ISSUANCE_IMPORT, createItemIssuanceImportWorker());
 attachWorkerLogging(QUEUES.ITEM_STOCK_IMPORT, createItemStockImportWorker());
@@ -97,9 +85,6 @@ bootstrapItemRetention().catch((error: unknown) =>
     error: error instanceof Error ? error.message : String(error),
   }),
 );
-attachWorkerLogging(QUEUES.RM_SHEET_SYNC, createRMSheetSyncWorker());
-attachWorkerLogging(QUEUES.FG_ISSUANCE_IMPORT, createFGIssuanceImportWorker());
-attachWorkerLogging(QUEUES.RM_ISSUANCE_IMPORT, createRMIssuanceImportWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_IMPORT, createSupplierImportWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_FRAGRANCE_IMPORT, createSupplierFragranceImportWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_SHEET_SYNC, createSupplierSheetSyncWorker());
@@ -107,9 +92,9 @@ attachWorkerLogging(QUEUES.SUPPLIER_FRAGRANCE_SHEET_SYNC, createSupplierFragranc
 attachWorkerLogging(QUEUES.FORECAST_RUN, createForecastRunWorker());
 attachWorkerLogging(QUEUES.RM_FORECAST_RUN, createForecastRmRunWorker());
 attachWorkerLogging(QUEUES.PRODUCTION_RECIPE_IMPORT, createProductionRecipeImportWorker());
-attachWorkerLogging(QUEUES.STOCK_ATTACHMENT_PURGE, createStockAttachmentPurgeWorker());
-bootstrapStockAttachmentPurge().catch((error: unknown) =>
-  logger.error('Stock attachment purge bootstrap failed', {
+// S12b BR14: the queues of the removed legacy features keep stored repeatable jobs; remove them (one place).
+removeLegacyRepeatableJobs().catch((error: unknown) =>
+  logger.error('Legacy repeatable job removal failed', {
     error: error instanceof Error ? error.message : String(error),
   }),
 );
@@ -117,13 +102,6 @@ bootstrapStockAttachmentPurge().catch((error: unknown) =>
 attachWorkerLogging(QUEUES.REFRESH_TOKEN_CLEANUP, createRefreshTokenCleanupWorker());
 bootstrapRefreshTokenCleanup().catch((error: unknown) =>
   logger.error('Refresh token cleanup bootstrap failed', {
-    error: error instanceof Error ? error.message : String(error),
-  }),
-);
-
-attachWorkerLogging(QUEUES.WAREHOUSE_TRANSFER_CARRY, createTransferCarryWorker());
-bootstrapTransferCarry().catch((error: unknown) =>
-  logger.error('Warehouse transfer month carry bootstrap failed', {
     error: error instanceof Error ? error.message : String(error),
   }),
 );

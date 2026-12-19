@@ -91,13 +91,10 @@ vi.mock("@/features/forecast/rm/sign-off/use.sign-off", async (importOriginal) =
     useRmSignOff: () => ({ data: undefined, isLoading: false, isFetching: false, refetch: vi.fn() }),
 }));
 vi.mock("@/features/forecast/rm/planning.service", () => ({ report: vi.fn() }));
-vi.mock("@/features/master/rm-category/rm-category.service", () => ({
-    list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 500 }),
+vi.mock("@/features/item/category/category.service", () => ({
+    list: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock("@/features/master/fg-category/use.fg-category-picker", () => ({
-    useFGCategorySelector: () => ({ options: [], isLoading: false, isError: false, refetch: vi.fn() }),
-}));
 vi.mock("@/features/master/size/use.size-picker", () => ({
     useSizeSelector: () => ({ options: [], isLoading: false, isError: false, refetch: vi.fn() }),
 }));

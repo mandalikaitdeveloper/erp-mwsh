@@ -4,10 +4,10 @@ import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import { loadItemSalesHistory, runForecast } from "../../modules/application/forecast/internal/forecast.run.shared.js";
 import { ITEM_FORECAST_ACTOR, itemForecastFixture, type FgItemInput } from "./fixtures/item-forecast.fixture.js";
+import { cleanupLegacyRows, createLegacyFg } from "../fixtures/legacy-rows.js";
 
 // S8 run on FG items (docs/modules/forecast/fg-items README BR1, BR2, BR5, BR8; AC1, AC2, AC11).
 const fixture = itemForecastFixture({ prefix: "FCRI-" });
-const OLD_FG_CODE = "FCRI-OLDFG";
 const START = { start_month: 1, start_year: 2027, horizon: 2 };
 const ANCHOR = { year: 2026, month: 12 };
 
@@ -15,8 +15,7 @@ let previousSetting: { forecast_method: "MODEL" | "PERCENTAGE"; fg_forecast_acti
 
 async function cleanup() {
     await fixture.cleanup();
-    await prisma.forecast.deleteMany({ where: { fg: { code: OLD_FG_CODE } } });
-    await prisma.finishGood.deleteMany({ where: { code: OLD_FG_CODE } });
+    await cleanupLegacyRows();
 }
 
 beforeAll(async () => {
@@ -162,7 +161,8 @@ describe("AC11, BR8: a FINALIZED row is kept", () => {
 describe("BR5: an old fg_id row stays unchanged", () => {
     test("a run neither reads, locks, nor writes the row of an old FG", async () => {
         await runnableItem("O");
-        const fg = await prisma.finishGood.create({ data: { code: OLD_FG_CODE, slug: OLD_FG_CODE.toLowerCase(), name: "Old FG", updated_by: ITEM_FORECAST_ACTOR } });
+        // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+        const fg = await createLegacyFg("run-items");
         const old = await prisma.forecast.create({
             data: {
                 fg_id: fg.id, month: 1, year: 2027, base_forecast: 7, final_forecast: 7, status: "FINALIZED",
@@ -180,7 +180,7 @@ describe("BR5: an old fg_id row stays unchanged", () => {
 
     test("an old FINALIZED row does not freeze a month of the item run", async () => {
         const item = await runnableItem("O2");
-        const fg = await prisma.finishGood.create({ data: { code: OLD_FG_CODE, slug: OLD_FG_CODE.toLowerCase(), name: "Old FG", updated_by: ITEM_FORECAST_ACTOR } });
+        const fg = await createLegacyFg("run-items2");
         await prisma.forecast.create({
             data: {
                 fg_id: fg.id, month: 2, year: 2027, base_forecast: 7, final_forecast: 7, status: "FINALIZED", is_others_snapshot: false,

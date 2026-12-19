@@ -26,8 +26,8 @@ vi.mock("@tanstack/react-router", () => ({
     useSearch: () => mocks.search,
 }));
 vi.mock("@/features/forecast/rm/planning.service", () => ({ report: vi.fn() }));
-vi.mock("@/features/master/rm-category/rm-category.service", () => ({
-    list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 500 }),
+vi.mock("@/features/item/category/category.service", () => ({
+    list: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("@/features/forecast/rm/buffer.service", () => ({
     list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100, query: {} }),

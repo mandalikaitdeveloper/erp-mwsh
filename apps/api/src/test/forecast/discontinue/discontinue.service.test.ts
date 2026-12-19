@@ -3,9 +3,10 @@ import prisma from "../../../config/prisma.js";
 import { ResponseDiscontinueFgSchema, ResponseDiscontinueLossSchema } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { getLoss, listFg, resetAnchor, saveAnchor } from "../../../modules/application/forecast/discontinue/discontinue.service.js";
 import {
-  ACTOR, EXCLUDED_SKU, PERIOD, cleanupDiscontinue, createFg, createItemConversion, createItemFg, createItemOpenPo, createItemRm, createPrismaCallCounter,
-  createRate, createRm, createSupplier, lockWaiters, setAnchor, setItemAnchor, setItemPreferredPrice, setItemRecipe, setItemStock, waitUntil,
+  ACTOR, EXCLUDED_SKU, PERIOD, cleanupDiscontinue, createItemConversion, createItemFg, createItemOpenPo, createItemRm, createPrismaCallCounter,
+  createRate, createSupplier, lockWaiters, setItemAnchor, setItemPreferredPrice, setItemRecipe, setItemStock, waitUntil,
 } from "./discontinue.fixtures.js";
+import { createLegacyFg, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 beforeEach(cleanupDiscontinue);
 afterEach(cleanupDiscontinue);
@@ -200,11 +201,12 @@ describe("BR4 anchor save", () => {
 });
 
 describe("BR4, BR5 anchor on read", () => {
+  // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d): an old anchor (fg_id) never shows.
   test("AC6, AB3: an old anchor (fg_id) does not show and gives no need", async () => {
     const { fg } = await seedFg("OLD");
-    const oldFg = await createFg("OLD");
-    const oldRm = await createRm("old");
-    await setAnchor(oldFg.id, oldRm.id, 100);
+    const oldFg = await createLegacyFg("OLD");
+    const oldRm = await createLegacyRm("old");
+    await prisma.discontinueAnchor.create({ data: { fg_id: oldFg.id, anchor_rm_id: oldRm.id, quantity: 100, ...PERIOD, created_by: ACTOR, updated_by: ACTOR } });
 
     const [row] = (await listFg(query())).items;
     const loss = await getLoss(fg.id, PERIOD);

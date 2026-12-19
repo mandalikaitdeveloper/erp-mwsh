@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { StockReasonSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
+import { StockReasonSchema } from "@erp/shared/warehouse/stock/stock-condition.schema";
 import { applyQCIssues, showQCApiError } from "../qc-form";
 import { useQCDialogSession } from "../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "./qc-ui";

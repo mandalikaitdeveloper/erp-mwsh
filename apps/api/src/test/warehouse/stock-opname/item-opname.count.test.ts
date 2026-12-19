@@ -178,11 +178,11 @@ describe("ITEM count save (BR11, BR12, BR59)", () => {
         expect((await prisma.stockOpnameItem.findUniqueOrThrow({ where: { id: foreignLine.id } })).counted_qty).toBeNull();
     });
 
-    test("a LEGACY opname refuses an ITEM body with 422", async () => {
+    test("a LEGACY opname refuses every count save with 409 (S12b)", async () => {
         const legacy = await createPlanRow({ warehouseId: (await newWarehouse({ slug: `${P}gfg-old`, name: "IOCT old", types: ["FINISH_GOODS"] })), pjId: pj.id, status: "COUNTING" });
 
         await expect(countService.saveCounts(legacy.slug, { items: [{ line_id: crypto.randomUUID(), counted_qty: 1 }] }, actorOf(pj), all))
-            .rejects.toMatchObject({ statusCode: 422 });
+            .rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
     });
 
     test("refuses a save outside COUNTING with 409 and a non-PJ with 403", async () => {

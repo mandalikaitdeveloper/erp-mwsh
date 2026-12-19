@@ -63,8 +63,6 @@ const _env = cleanEnv(process.env, {
     S3_ENDPOINT: str({ default: "" }),
     S3_PUBLIC_URL: url({ default: "https://cdn.example.com" }),
     S3_PRESIGNED_TTL_SEC: num({ default: 3600 }),
-    // Days a deleted stock document attachment keeps its S3 object before the purge job removes it (#136).
-    STOCK_ATTACHMENT_RETENTION_DAYS: positiveInt({ default: 30 }),
 
     // Postman
     POSTMAN_API_KEY: str({ default: "" }),
@@ -72,16 +70,6 @@ const _env = cleanEnv(process.env, {
 
     GOOGLE_SERVICE_ACCOUNT_EMAIL: str({ default: "" }),
     GOOGLE_PRIVATE_KEY: str({ default: "" }),
-
-    // RM
-    RM_SHEET_SYNC_ENABLED: bool({ default: false }),
-    GOOGLE_RM_SHEET_ID: str({ default: "" }),
-    GOOGLE_RM_TAB_NAME: str({ default: "RM" }),
-
-    // FG sheet sync
-    FG_SHEET_SYNC_ENABLED: bool({ default: false }),
-    GOOGLE_FG_SHEET_ID: str({ default: "" }),
-    GOOGLE_FG_TAB_NAME: str({ default: "FG" }),
 
     // Supplier sheet sync
     SUPPLIER_SHEET_SYNC_ENABLED: bool({ default: false }),

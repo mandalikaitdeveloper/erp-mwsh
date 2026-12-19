@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RMStockQuantitySchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
+import { RMStockQuantitySchema } from "@erp/shared/warehouse/stock/stock-condition.schema";
 import { ItemStockLineSchema } from "@erp/shared/warehouse/stock/item-line.schema";
 
 /** The quantity of a line is text in the form and a number on the wire. The messages match the condition panel. */

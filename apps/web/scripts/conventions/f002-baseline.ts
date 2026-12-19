@@ -18,12 +18,6 @@ export const F002_BASELINE: ReadonlySet<string> = new Set([
     "src/features/qc/issue/use.issue.ts#useIssueReverseReturn",
     "src/features/qc/issue/use.issue.ts#useIssueReverseSettlement",
     // Direct useMutation hooks:
-    "src/features/inventory/fg/import/use.import.ts#useFGImportActions",
-    "src/features/inventory/fg/sheet/use.sheet.ts#useFGResyncAll",
-    "src/features/inventory/fg/sheet/use.sheet.ts#useFGSheetSync",
-    "src/features/inventory/rm/import/use.import.ts#useRMImportActions",
-    "src/features/inventory/rm/sheet/use.sheet.ts#useRMResyncAll",
-    "src/features/inventory/rm/sheet/use.sheet.ts#useRMSheetSync",
     "src/features/outlet/upload/use.upload.ts#useOutletUploadState",
     "src/features/outlet/use.outlet.ts#useOutletActions",
     "src/features/outlet/use.outlet.ts#useOutletForm",

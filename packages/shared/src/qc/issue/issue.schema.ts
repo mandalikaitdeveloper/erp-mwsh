@@ -15,7 +15,7 @@ import {
   StockNotesSchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../inventory/stock-condition/stock-condition.schema.js";
+} from "../../warehouse/stock/stock-condition.schema.js";
 import { ResponseQCAttachmentSchema } from "../attachment/attachment.schema.js";
 import {
   QCIdempotencyKeySchema,

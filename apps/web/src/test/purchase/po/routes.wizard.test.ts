@@ -18,7 +18,7 @@ const context = (permissions: string[]) => {
     store.set(currentUserAtom, user(permissions));
     return { context: { store } };
 };
-const LOCAL_DRAFT = [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.supplier.read, PERMISSIONS.inventory.rmRead, PERMISSIONS.master.chargeCategoryRead];
+const LOCAL_DRAFT = [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.supplier.read, PERMISSIONS.master.chargeCategoryRead];
 
 const validate = (route: typeof NewRoute | typeof EditRoute, search: unknown) =>
     (route.options.validateSearch as (search: unknown) => Record<string, unknown>)(search);
@@ -83,7 +83,6 @@ describe("route guards during auth bootstrap and across permissions (B)", () => 
 
     it.each([
         ["supplier:read", PERMISSIONS.supplier.read],
-        ["inventory:rm:read", PERMISSIONS.inventory.rmRead],
         ["master:charge_category:read", PERMISSIONS.master.chargeCategoryRead],
     ])("refuses a writer who lacks the lookup permission %s", (_, missing) => {
         denied(() => NewRoute.options.beforeLoad?.({ ...context(LOCAL_DRAFT.filter((key) => key !== missing)), search: { category: "LOCAL" } } as never));
@@ -95,7 +94,7 @@ describe("route guards during auth bootstrap and across permissions (B)", () => 
     });
 
     it("refuses a user whose draft capability belongs to another category", () => {
-        const importDraft = [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite, PERMISSIONS.supplier.read, PERMISSIONS.inventory.rmRead, PERMISSIONS.master.chargeCategoryRead];
+        const importDraft = [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite, PERMISSIONS.supplier.read, PERMISSIONS.master.chargeCategoryRead];
         denied(() => NewRoute.options.beforeLoad?.({ ...context(importDraft), search: { category: "LOCAL" } } as never));
         expect(() => NewRoute.options.beforeLoad?.({ ...context(importDraft), search: { category: "IMPORT" } } as never)).not.toThrow();
     });

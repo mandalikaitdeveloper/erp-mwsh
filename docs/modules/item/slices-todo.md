@@ -1,3 +1,5 @@
+> History note (S12b, 2026-12-18): this file uses terms of the old FG and RM masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM). S12 removes those masters. Read each hit of these terms as history. Items replace them (`docs/modules/item/`).
+
 # Items (FG + RM) — module impact and TODO order
 
 Status: draft 2026-11-27, rev 2 (full sweep), for discussion. Not approved. It is not a `feature-plan` plan.
@@ -513,7 +515,7 @@ integration client owns. Branch `feature/item-s11-integration`. Status 2026-12-1
 
 ### S12 — Contract and release
 
-Status 2026-12-17: designed ([item release](release/README.md), ADR 0031), split into S12a–S12d (two releases). S12a (migration script `item:migrate` and release gate tool `item:gate`) implemented on branch `feature/item-s12-release`, QA pending; the development rehearsal moved 374 FG and 465 RM (77 paired) into 762 items with every control total equal. S12a merged to `staging` (PR #1004, QA PASS). S12c-1 (gate rules of the earlier slices, GAP analysis, [runbook](release/runbook.md)) implemented on `feature/item-s12c-gap` 2026-12-18: 0 GAP in production mode and in RM Issuance mode on development clones ([gap analysis](release/gap-analysis.md)); release 1 is forward-fix only. S12c-2 (production clone rehearsal, final gate run) and S12b (code removal) follow; S12d after the user sign-off. Item stock Follow-ups 4–7, 9, and 10 wait until S12 is done (part C).
+Status 2026-12-19: designed ([item release](release/README.md), ADR 0031), split into S12a–S12d (two releases). S12a (migration script `item:migrate` and release gate tool `item:gate`) merged to `staging` (PR #1004, QA PASS); the development rehearsal moved 374 FG and 465 RM (77 paired) into 762 items with every control total equal. S12c-1 (gate rules of the earlier slices, GAP analysis, [runbook](release/runbook.md)) merged to `staging` (PR #1012, QA PASS): 0 GAP in production mode and in RM Issuance mode on development clones ([gap analysis](release/gap-analysis.md)); release 1 is forward-fix only. S12b (removal of the FG and RM code, records) implemented, QA PASS (PR #1013, [plan](../../plans/2026-12-18-item-s12b-removal.md)). S12c-2 (production clone rehearsal, final gate run) follows; S12d after the user sign-off. Item stock Follow-ups 4–7, 9, and 10 wait until S12 is done (part C).
 
 - [ ] Drop every old `fg_id` / `rm_id` / `raw_material_id` / `anchor_rm_id` / `reference_fg_id` key that a slice replaced.
 - [ ] Decide the end shape of `finish_goods` / `raw_materials`: detail tables of `items`, or merged into it.

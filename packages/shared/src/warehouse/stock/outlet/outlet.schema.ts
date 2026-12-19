@@ -7,7 +7,7 @@ import {
   StockNotesSchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../../inventory/stock-condition/stock-condition.schema.js";
+} from "../stock-condition.schema.js";
 import { ResponseTableReportSchema } from "../../../report/report.schema.js";
 import { ResponseItemStockConditionDocumentSchema } from "../condition/condition.schema.js";
 import {

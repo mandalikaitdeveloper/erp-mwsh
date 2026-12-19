@@ -2,6 +2,7 @@ import { Prisma, type ItemStatus } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { createItem } from "../../../modules/application/item/item.service.js";
 import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
+import { cleanupLegacyRows } from "../../fixtures/legacy-rows.js";
 
 // Fixtures of the forecast/discontinue tests. Every row carries the FDISC prefix, so cleanup stays scoped.
 export const PREFIX = "FDISC";
@@ -15,15 +16,15 @@ export const EXCLUDED_SKU = "FO-ALK";
 const ITEM_WAREHOUSE_SLUG = `${SLUG}-iwh`;
 
 export async function cleanupDiscontinue(): Promise<void> {
-  const rmWhere = { rm: { slug: { startsWith: `${SLUG}-` } } };
+  await cleanupLegacyRows();
   // The excluded SKU `FO-ALK` has no prefix (BR2); a test that creates it leaves nothing behind.
   const itemWhere = { OR: [{ sku: { startsWith: `${PREFIX}-` } }, { sku: EXCLUDED_SKU }] };
   const ofItem = { item: itemWhere };
   // S9b: an anchor restricts its FG item and its anchor item, and a PO line, stock, a supplier row, a note, and a
   // Work Order restrict their item (L290). Every one of them goes before the items.
-  await prisma.discontinueAnchor.deleteMany({ where: { OR: [{ fg: { code: { startsWith: `${PREFIX}-` } } }, ofItem, { anchor_item: itemWhere }] } });
+  await prisma.discontinueAnchor.deleteMany({ where: { OR: [ofItem, { anchor_item: itemWhere }] } });
   await prisma.discontinueWorkOrderBatch.deleteMany({ where: { created_by: { startsWith: "fdisc." } } });
-  await prisma.pOWorkOrderAllocation.deleteMany({ where: { OR: [{ work_order: rmWhere }, { work_order: ofItem }] } });
+  await prisma.pOWorkOrderAllocation.deleteMany({ where: { work_order: ofItem } });
   await prisma.rMWorkOrderChange.deleteMany({ where: ofItem });
   await prisma.rMWorkOrder.deleteMany({ where: ofItem });
   await prisma.rMForecast.deleteMany({ where: ofItem });
@@ -40,93 +41,10 @@ export async function cleanupDiscontinue(): Promise<void> {
   await prisma.unit.deleteMany({ where: { slug: { startsWith: `${SLUG}-iu-` } } });
   await prisma.itemCategory.deleteMany({ where: { name: { startsWith: `${PREFIX}-CAT` } } });
   await prisma.unit.deleteMany({ where: { name: { startsWith: `${PREFIX}-UNIT` } } });
-  await prisma.rMWorkOrderChange.deleteMany({ where: rmWhere });
-  await prisma.rMWorkOrder.deleteMany({ where: rmWhere });
-  await prisma.rMForecast.deleteMany({ where: rmWhere });
-  await prisma.rmPlanningNoteRevision.deleteMany({ where: rmWhere });
-  await prisma.rmPlanningNote.deleteMany({ where: rmWhere });
-  await prisma.rMStock.deleteMany({ where: rmWhere });
-  await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: `${SLUG}-` } } } });
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: `${SLUG}-` } } });
-  await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: PREFIX } } });
-  await prisma.finishGood.deleteMany({ where: { code: { startsWith: `${PREFIX}-` } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: `${SLUG}-` } } });
   await prisma.unit.deleteMany({ where: { slug: `${SLUG}-unit` } });
   await prisma.exchangeRateHistory.deleteMany({ where: { fetched_at: { gte: RATE_FETCHED_FROM } } });
   await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: "fdisc." } } });
-}
-
-export async function createRm(key: string, options: { barcode?: string | null; is_others?: boolean; deleted?: boolean } = {}) {
-  const unit = await prisma.unit.upsert({ where: { slug: `${SLUG}-unit` }, create: { slug: `${SLUG}-unit`, name: "KG" }, update: {} });
-  return prisma.rawMaterial.create({
-    data: {
-      slug: `${SLUG}-rm-${key}`.toLowerCase(),
-      barcode: options.barcode === undefined ? `${PREFIX}-${key}` : options.barcode,
-      name: `${PREFIX} RM ${key}`,
-      unit_id: unit.id,
-      is_others: options.is_others ?? false,
-      deleted_at: options.deleted ? new Date() : null,
-      updated_by: ACTOR,
-    },
-  });
-}
-
-export async function createFg(
-  key: string,
-  options: { status?: "ACTIVE" | "DISCONTINUE" | "FAVOURITE"; size?: number; deleted?: boolean; name?: string } = {},
-) {
-  const size = options.size === undefined
-    ? null
-    : await prisma.finishGoodSize.upsert({ where: { size: options.size }, create: { size: options.size }, update: {} });
-  return prisma.finishGood.create({
-    data: {
-      code: `${PREFIX}-${key}`,
-      slug: `${SLUG}-fg-${key}`.toLowerCase(),
-      name: options.name ?? `${PREFIX} FG ${key}`,
-      status: options.status ?? "DISCONTINUE",
-      deleted_at: options.deleted ? new Date() : null,
-      updated_by: ACTOR,
-      ...(size ? { size_id: size.id } : {}),
-    },
-  });
-}
-
-export async function setRecipe(fgId: string, items: Array<{ rm_id: string; quantity: number | string; use_size_calc?: boolean }>) {
-  await prisma.fGRecipe.create({
-    data: {
-      fg_id: fgId,
-      updated_by: ACTOR,
-      items: { create: items.map((item) => ({ rm_id: item.rm_id, quantity: item.quantity, use_size_calc: item.use_size_calc ?? false })) },
-    },
-  });
-}
-
-/** An anchor group whose ANCHOR item is `anchorRmId`; members are not needed for BR2. */
-export async function createAnchorGroup(key: string, anchorRmId: string, stockPerAnchorUnit: number | string) {
-  return prisma.rmAnchorGroup.create({
-    data: {
-      name: `${PREFIX} ${key}`,
-      anchor_unit_label: "lembar",
-      units_per_pack: 100,
-      stock_per_anchor_unit: stockPerAnchorUnit,
-      items: { create: [{ rm_id: anchorRmId, role: "ANCHOR" }] },
-    },
-  });
-}
-
-/** Operational GOOD stock of the month on a non-QC location (`loadOperationalRmStock`). */
-export async function setStock(rmId: string, qty: number, period = PERIOD) {
-  await prisma.rMStock.create({
-    data: { rm_id: rmId, location_id: `${SLUG}-loc`, period_month: new Date(Date.UTC(period.year, period.month - 1, 1)), qty, updated_by: ACTOR },
-  });
-}
-
-/** Di QC (BR8): HOLD stock of the month in the one QC_INCOMING warehouse (BR35). */
-export async function setQcStock(rmId: string, qty: number, period = PERIOD) {
-  const warehouse = await ensureQcWarehouse();
-  await prisma.rMStock.create({
-    data: { rm_id: rmId, location_id: warehouse.id, stock_condition: "HOLD", period_month: new Date(Date.UTC(period.year, period.month - 1, 1)), qty, updated_by: ACTOR },
-  });
 }
 
 export async function createSupplier(key: string, currency: "IDR" | "USD" = "IDR") {
@@ -135,43 +53,12 @@ export async function createSupplier(key: string, currency: "IDR" | "USD" = "IDR
   });
 }
 
-export async function setPreferredPrice(rmId: string, supplierId: number, unitPrice: number | string) {
-  const supplier = await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } });
-  await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: rmId, unit_price: unitPrice, is_preferred: true } });
-}
-
 export async function createRate(usd: number, offsetDays = 0) {
   return prisma.exchangeRateHistory.create({
     data: {
       usd_sell: usd, cny_sell: 2000, eur_sell: 17000, jpy_sell: 100,
       fetched_at: new Date(RATE_FETCHED_FROM.getTime() + offsetDays * 86_400_000),
     },
-  });
-}
-
-/** An ORDERED PO line of `qty` with no receipt: all of it is Open PO. */
-export async function createOpenPo(key: string, rmId: string, supplierId: number, qty: number) {
-  return prisma.purchaseOrder.create({
-    data: {
-      slug: `${SLUG}-po-${key}`.toLowerCase(),
-      po_number: `${PREFIX}-PO-${key}`,
-      supplier_id: supplierId,
-      source: "MANUAL",
-      status: "ORDERED",
-      currency: "IDR",
-      exchange_rate: new Prisma.Decimal(1),
-      po_date: new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 2)),
-      total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
-      created_by: ACTOR, updated_by: ACTOR,
-      items: { create: [{ slug: `${SLUG}-poi-${key}`.toLowerCase(), rm_id: rmId, rm_name_snapshot: key, ordered_qty: qty, unit_price: 1 }] },
-    },
-    include: { items: true },
-  });
-}
-
-export async function setAnchor(fgId: string, anchorRmId: string, quantity: number | string, period = PERIOD) {
-  return prisma.discontinueAnchor.create({
-    data: { fg_id: fgId, anchor_rm_id: anchorRmId, quantity, ...period, created_by: ACTOR, updated_by: ACTOR },
   });
 }
 

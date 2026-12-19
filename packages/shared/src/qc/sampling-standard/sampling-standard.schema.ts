@@ -3,7 +3,7 @@ import { withListWindow, zDate, zListTake, zQueryNumber } from "../../lib/bounda
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import { zPaginated } from "../../lib/paginated.js";
 import { QCInspectionLevel, QCInspectionLevelEnumSchema, QCSamplingStandardStatusEnumSchema } from "../../enums.js";
-import { StockBusinessDateSchema, StockSlugSchema } from "../../inventory/stock-condition/stock-condition.schema.js";
+import { StockBusinessDateSchema, StockSlugSchema } from "../../warehouse/stock/stock-condition.schema.js";
 import { QCIdempotencyKeySchema, QCVersionSchema, refuseNulCharacter } from "../incoming/incoming.schema.js";
 
 // QC sampling standard: named versions of the AQL matrix (docs/modules/qc/sampling-standard/api.md, changed by

@@ -8,7 +8,7 @@ let token: string;
 let noPerm: string;
 beforeAll(async () => {
     const claims = { sub: TEST_STAFF_ID, role: "staff", is_system: false, email: "report-c@test.local" };
-    token = await encryptAccess({ ...claims, perms: ["forecast:read", "forecast:rm:read", "forecast:recipe:read"] });
+    token = await encryptAccess({ ...claims, perms: ["forecast:read", "forecast:rm:read", "production:recipe:read"] });
     noPerm = await encryptAccess({ ...claims, perms: [] });
 });
 for (const base of ["forecast", "forecast/others", "forecast/rm"]) {

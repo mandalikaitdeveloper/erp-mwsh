@@ -10,7 +10,7 @@ import { validateItemListSearch } from "@/features/item/item-search";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { PERMISSIONS } from "@/shared/permissions";
-import { seedRmIssuance } from "../../inventory/issuance/rm/rm-issuance-flag";
+import { seedRmIssuance } from "../issuance/rm-issuance-flag";
 import { CATEGORIES, READABLE_SUPPLIERS, itemRow, mutationStub, pageOf, queryStub, supplierLink } from "../fixtures";
 
 const state = vi.hoisted(() => ({

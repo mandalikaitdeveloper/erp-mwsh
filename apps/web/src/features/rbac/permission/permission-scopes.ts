@@ -19,24 +19,7 @@ export type PermissionScope = {
 type ScopeDefinition = Omit<PermissionScope, "items"> & { prefixes?: readonly string[]; exact?: readonly string[] };
 
 const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
-    { id: "inventory-fg-stock", module: "inventory", family: "fg", label: "Inventory — FG Stock", breadcrumb: ["Inventory", "FG", "Stock"], prefixes: ["inventory:fg-stock:"] },
-    { id: "inventory-rm-stock", module: "inventory", family: "rm", label: "Inventory — RM Stock", breadcrumb: ["Inventory", "RM", "Stock"], prefixes: ["inventory:rm-stock:"] },
-    { id: "inventory-stock-condition", module: "inventory", label: "Inventory — Stock Condition", breadcrumb: ["Inventory", "Stock Condition"], prefixes: ["inventory:stock-condition:"] },
-    {
-        id: "inventory-fg-forecast", module: "inventory", family: "fg", label: "Master FG — Parameter Forecast", breadcrumb: ["Inventory", "Master FG", "Parameter Forecast"], prefixes: ["inventory:fg-forecast:"],
-        description: "Izin baca menampilkan Z-value, lead time, persentase edar dan safety pada data Master FG. Akses halaman hasil Forecast diatur pada bagian Forecast — Operational.",
-        writeDescription: "Mengubah parameter Forecast FG membutuhkan izin ini serta Tambah/edit Finish Good pada bagian Inventory — FG Master.",
-    },
-    {
-        id: "inventory-rm-forecast", module: "inventory", family: "rm", label: "Master RM — Parameter Forecast", breadcrumb: ["Inventory", "Master RM", "Parameter Forecast"], prefixes: ["inventory:rm-forecast:"],
-        description: "Izin baca menampilkan Z-value untuk Safety Stock pada data Master RM. Akses halaman hasil Forecast diatur pada bagian Forecast — Operational.",
-        writeDescription: "Mengubah Z-value RM membutuhkan izin ini serta Tambah/edit Raw Material pada bagian Inventory — RM Master.",
-    },
-    { id: "inventory-fg-issuance", module: "inventory", family: "fg", label: "Inventory — FG Issuance", breadcrumb: ["Inventory", "FG", "Issuance"], prefixes: ["inventory:fg-issuance:"] },
-    { id: "inventory-rm-issuance", module: "inventory", family: "rm", label: "Inventory — RM Issuance", breadcrumb: ["Inventory", "RM", "Issuance"], prefixes: ["inventory:rm-issuance:"] },
     { id: "inventory-issuance-channel", module: "inventory", label: "Inventory — Issuance Channel", breadcrumb: ["Inventory", "Issuance", "Channel"], prefixes: ["inventory:issuance-channel:"] },
-    { id: "inventory-fg", module: "inventory", family: "fg", label: "Inventory — FG Master", breadcrumb: ["Inventory", "FG", "Master"], prefixes: ["inventory:fg:"] },
-    { id: "inventory-rm", module: "inventory", family: "rm", label: "Inventory — RM Master", breadcrumb: ["Inventory", "RM", "Master"], prefixes: ["inventory:rm:"] },
     { id: "item-fg-issuance", module: "item", family: "fg", label: "Item — FG Issuance", breadcrumb: ["Item", "FG", "Issuance"], prefixes: ["item:fg-issuance:"] },
     { id: "item-rm-issuance", module: "item", family: "rm", label: "Item — RM Issuance", breadcrumb: ["Item", "RM", "Issuance"], prefixes: ["item:rm-issuance:"] },
     { id: "item-fg", module: "item", family: "fg", label: "Item — Finish Good", breadcrumb: ["Item", "FG"], prefixes: ["item:fg:"] },
@@ -62,7 +45,6 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "forecast-rm-anchor-group", module: "forecast", family: "rm", label: "Forecast — Grup Anchor RM", breadcrumb: ["Forecast", "Grup Anchor RM"], prefixes: ["forecast:rm:anchor-groups"], exact: ["forecast:rm:anchor-groups"] },
     { id: "forecast-rm-buffer", module: "forecast", family: "rm", label: "Forecast — Buffer RM", breadcrumb: ["Forecast", "Buffer RM"], prefixes: ["forecast:rm:buffer"], exact: ["forecast:rm:buffer"] },
     { id: "forecast-configuration", module: "forecast", family: "configuration", label: "Forecast — Configuration", breadcrumb: ["Forecast", "Configuration"], exact: ["forecast:settings", "forecast:horizon-settings", "forecast:acuan-manage", "forecast:edar-manage", "forecast:history-clear"] },
-    { id: "forecast-recipe", module: "forecast", family: "recipe", label: "Forecast — Recipe", breadcrumb: ["Forecast", "Recipe"], prefixes: ["forecast:recipe:"] },
     { id: "production-recipe", module: "production", family: "recipe", label: "Produksi — Resep (BOM)", breadcrumb: ["Produksi", "Resep (BOM)"], prefixes: ["production:recipe:"] },
     { id: "forecast-operational", module: "forecast", family: "operational", label: "Forecast — Operational", breadcrumb: ["Forecast", "Operational"], prefixes: ["forecast:"] },
     { id: "prodev", module: "prodev", label: "Prodev", breadcrumb: ["Prodev"], prefixes: ["prodev:"] },

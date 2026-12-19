@@ -39,23 +39,11 @@ test("getAllPermissions returns every catalog entry with key/description/module"
 test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
   expect(PERMISSIONS.warehouse.read).toBe("warehouse:read");
   expect(PERMISSIONS.supplier.fragranceRead).toBe("supplier:fragrance:read");
-  expect(PERMISSIONS.inventory.fgRead).toBe("inventory:fg:read");
-  expect(PERMISSIONS.inventory.fgStockRead).toBe("inventory:fg-stock:read");
-  expect(PERMISSIONS.inventory.fgStockWrite).toBe("inventory:fg-stock:write");
-  expect(PERMISSIONS.inventory.rmStockRead).toBe("inventory:rm-stock:read");
-  expect(PERMISSIONS.inventory.rmStockWrite).toBe("inventory:rm-stock:write");
+  expect(PERMISSIONS.item.fgRead).toBe("item:fg:read");
   expect(PERMISSIONS.system.positionManage).toBe("system:position:manage");
-  expect(PERMISSIONS.inventory.rmIssuanceRead).toBe("inventory:rm-issuance:read");
+  expect(PERMISSIONS.item.rmIssuanceRead).toBe("item:rm-issuance:read");
   expect(PERMISSIONS.inventory.issuanceChannelManage).toBe("inventory:issuance-channel:manage");
-  expect(PERMISSIONS.inventory.fgIssuanceRead).toBe("inventory:fg-issuance:read");
-  expect(PERMISSIONS.inventory.fgIssuanceWrite).toBe("inventory:fg-issuance:write");
-  expect(PERMISSIONS.inventory.fgIssuanceLock).toBe("inventory:fg-issuance:lock");
-  expect(PERMISSIONS.inventory.fgIssuanceExport).toBe("inventory:fg-issuance:export");
-  expect(PERMISSIONS.inventory.fgIssuanceImport).toBe("inventory:fg-issuance:import");
-  expect(PERMISSIONS.inventory.rmIssuanceWrite).toBe("inventory:rm-issuance:write");
-  expect(PERMISSIONS.inventory.rmIssuanceLock).toBe("inventory:rm-issuance:lock");
-  expect(PERMISSIONS.inventory.rmIssuanceExport).toBe("inventory:rm-issuance:export");
-  expect(PERMISSIONS.inventory.rmIssuanceImport).toBe("inventory:rm-issuance:import");
+  expect(PERMISSIONS.item.fgIssuanceImport).toBe("item:fg-issuance:import");
   expect(PERMISSIONS.purchase.localDelete).toBe("purchase:po:local:delete");
   expect(PERMISSIONS.master.unitRead).toBe("master:unit:read");
   expect(PERMISSIONS.master.unitCreate).toBe("master:unit:create");
@@ -194,11 +182,6 @@ test("forecastRm permission keys are registered", () => {
   for (const key of keys) expect(isValidPermissionKey(key)).toBe(true);
 });
 
-test("PERMISSIONS exposes rmForecastRead/Write on inventory", () => {
-  expect(PERMISSIONS.inventory.rmForecastRead).toBe("inventory:rm-forecast:read");
-  expect(PERMISSIONS.inventory.rmForecastWrite).toBe("inventory:rm-forecast:write");
-});
-
 test("registers the Forecast FG horizon permission with its read dependency", () => {
   expect(PERMISSIONS.forecast.horizonSettings).toBe("forecast:horizon-settings");
   expect(isValidPermissionKey("forecast:horizon-settings")).toBe(true);
@@ -215,14 +198,6 @@ test("registers Forecast Settings field permissions", () => {
   ]));
 });
 
-test("forecastRecipe permission keys are registered", () => {
-  expect(PERMISSIONS.forecastRecipe.read).toBe("forecast:recipe:read");
-  expect(PERMISSIONS.forecastRecipe.write).toBe("forecast:recipe:write");
-  const keys = getAllPermissionKeys();
-  expect(keys).toContain("forecast:recipe:read");
-  expect(keys).toContain("forecast:recipe:write");
-});
-
 test("production recipe keys are registered in the new group production (BR12)", () => {
   expect(PERMISSIONS.production.recipeRead).toBe("production:recipe:read");
   expect(PERMISSIONS.production.recipeWrite).toBe("production:recipe:write");
@@ -234,9 +209,9 @@ test("production recipe keys are registered in the new group production (BR12)",
   for (const permission of production) expect(permission.description.trim().length).toBeGreaterThan(10);
   expect(isValidPermissionKey("production:recipe:read")).toBe(true);
   expect(isValidPermissionKey("production:recipe:delete")).toBe(false);
-  // The legacy keys stay: the old screen and the grant migration still use them.
-  expect(keys).toContain("forecast:recipe:read");
-  expect(keys).toContain("forecast:recipe:write");
+  // S12b removed the legacy recipe keys (ADR 0031 Key map).
+  expect(keys).not.toContain("forecast:recipe:read");
+  expect(keys).not.toContain("forecast:recipe:write");
 });
 
 test("prodev permission keys are registered with Indonesian descriptions", () => {
@@ -281,7 +256,7 @@ test("Import draft reports missing shared master lookups in stable order", () =>
     PERMISSIONS.purchase.importRead,
     PERMISSIONS.purchase.importWrite,
     PERMISSIONS.supplier.read,
-  ])).toEqual([PERMISSIONS.inventory.rmRead, PERMISSIONS.master.chargeCategoryRead]);
+  ])).toEqual([PERMISSIONS.master.chargeCategoryRead]);
 });
 
 test("Fragrance draft uses Fragrance Supplier permission regardless of source", () => {
@@ -289,16 +264,14 @@ test("Fragrance draft uses Fragrance Supplier permission regardless of source", 
     PERMISSIONS.purchase.fragranceRead,
     PERMISSIONS.purchase.fragranceWrite,
     PERMISSIONS.supplier.read,
-    PERMISSIONS.inventory.rmRead,
     PERMISSIONS.master.chargeCategoryRead,
   ])).toEqual([PERMISSIONS.supplier.fragranceRead]);
 });
 
-test("draft requires read, write, Supplier and RM permissions, and no Warehouse key (BR17)", () => {
+test("draft requires read, write, Supplier and charge category permissions, and no RM or Warehouse key (BR17)", () => {
   expect(missingPurchaseCapabilityPermissions("LOCAL", "draft", [
     PERMISSIONS.purchase.localRead,
     PERMISSIONS.supplier.read,
-    PERMISSIONS.inventory.rmRead,
     PERMISSIONS.master.chargeCategoryRead,
   ])).toEqual([PERMISSIONS.purchase.localWrite]);
 });
@@ -309,7 +282,6 @@ test("system bypass clears all dependencies but ordinary users need every key", 
     PERMISSIONS.purchase.importRead,
     PERMISSIONS.purchase.importWrite,
     PERMISSIONS.supplier.read,
-    PERMISSIONS.inventory.rmRead,
     PERMISSIONS.master.chargeCategoryRead,
   ]);
 });
@@ -331,7 +303,6 @@ test("all capability keys are registered and category grants do not cross-satisf
 test("draft capability requires the charge category read key", () => {
   expect(missingPurchaseCapabilityPermissions("LOCAL", "draft", [
     PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.supplier.read,
-    PERMISSIONS.inventory.rmRead,
   ])).toStrictEqual(["master:charge_category:read"]);
   expect(missingPurchaseCapabilityPermissions("LOCAL", "read", [PERMISSIONS.purchase.localRead])).toEqual([]);
 });
@@ -600,5 +571,12 @@ test("S7f outlet item stock keys: group, level, and read dependency (ADR 0028 D8
     expect(all.find((permission) => permission.key === key)).toMatchObject({ module: "outlet", group: "Outlet — Stok Item", description });
     expect(permissionLevel(key)).toBe(level);
     expect(permissionPrerequisites(key)).toEqual(key === "outlet:item-stock:read" ? [] : ["outlet:item-stock:read"]);
+  }
+});
+
+test("the registry holds only the issuance channel key under inventory: (S12b)", () => {
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("inventory:"))).toEqual(["inventory:issuance-channel:manage"]);
+  for (const removed of ["inventory:fg:read", "inventory:rm:read", "inventory:rm-issuance:read", "inventory:fg-issuance:read", "inventory:rm-issuance:write"]) {
+    expect(isValidPermissionKey(removed)).toBe(false);
   }
 });

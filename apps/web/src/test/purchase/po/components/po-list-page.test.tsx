@@ -91,7 +91,7 @@ beforeEach(() => {
     lineRows = [];
     heldPermissions.clear();
     for (const permission of [
-        "purchase:po:local:read", "purchase:po:local:write", "supplier:read", "inventory:rm:read", PERMISSIONS.master.chargeCategoryRead,
+        "purchase:po:local:read", "purchase:po:local:write", "supplier:read", PERMISSIONS.master.chargeCategoryRead,
     ]) heldPermissions.add(permission);
     Element.prototype.scrollIntoView = vi.fn();
 });
@@ -257,7 +257,6 @@ describe("category and tab patches carry only their own keys (D)", () => {
 describe("Buat PO needs every lookup the draft form reads (D)", () => {
     test.each([
         ["supplier:read", PERMISSIONS.supplier.read],
-        ["inventory:rm:read", PERMISSIONS.inventory.rmRead],
         ["master:charge_category:read", PERMISSIONS.master.chargeCategoryRead],
         ["purchase:po:local:write", PERMISSIONS.purchase.localWrite],
     ])("without %s there is no Buat PO and no Pilih supplier mutation", (_, missing) => {

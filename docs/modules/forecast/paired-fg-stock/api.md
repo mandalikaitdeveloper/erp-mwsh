@@ -1,3 +1,5 @@
+> History: the pair (FG with a paired RM) is removed in S12. This file describes the old behavior (status `removed`). See [`docs/modules/item/release/`](../../item/release/README.md).
+
 # Paired FG stock — API
 
 Status: implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md))

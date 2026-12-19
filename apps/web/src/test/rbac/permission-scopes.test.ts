@@ -17,17 +17,15 @@ describe("permission scope hierarchy", () => {
         expect(scopes[0]?.items).toHaveLength(8);
     });
 
-    test("identifies inventory forecast permissions as master parameters and preserves legacy assignments", () => {
-        const items = ["inventory:fg-forecast:read", "inventory:fg-forecast:write", "inventory:rm-forecast:read", "inventory:rm-forecast:write"].map(permission);
-        const scopes = getPermissionScopes(items);
-        expect(scopes.map((scope) => scope.label)).toEqual(["Master FG — Parameter Forecast", "Master RM — Parameter Forecast"]);
-        expect(scopes.flatMap((scope) => scope.items)).toEqual(items);
-        expect(searchPermissionScopes(scopes, "parameter forecast")).toHaveLength(2);
+    test("keeps the issuance channel key in its own scope and the registry holds no other inventory key (S12b)", () => {
+        expect(classifyPermission(permission("inventory:issuance-channel:manage")).id).toBe("inventory-issuance-channel");
+        const inventoryKeys = getAllPermissions().map((entry) => entry.key).filter((key) => key.startsWith("inventory:"));
+        expect(inventoryKeys).toEqual(["inventory:issuance-channel:manage"]);
     });
-    test("uses longest namespace so stock and forecast do not fall into the base family", () => {
-        expect(classifyPermission(permission("inventory:rm-stock:read")).id).toBe("inventory-rm-stock");
-        expect(classifyPermission(permission("inventory:rm-forecast:read")).id).toBe("inventory-rm-forecast");
-        expect(classifyPermission(permission("inventory:rm:read")).id).toBe("inventory-rm");
+
+    test("no longer has a forecast recipe scope; the removed key falls to the generic forecast prefix (S12b)", () => {
+        // The review asked for "unknown", but the `forecast:` prefix of forecast-operational still matches.
+        expect(classifyPermission(permission("forecast:recipe:read")).id).toBe("forecast-operational");
     });
 
     test("keeps supplier fragrance and PO categories independent", () => {
@@ -68,13 +66,13 @@ describe("permission scope hierarchy", () => {
 
     test("classifies every catalog item once and keeps unknown keys visible", () => {
         const scopes = getPermissionScopes([
-            permission("inventory:fg:read"),
-            permission("inventory:fg-stock:read"),
+            permission("item:fg:read"),
+            permission("inventory:issuance-channel:manage"),
             permission("system:position:manage"),
             permission("new:future:permission"),
         ]);
         expect(scopes.flatMap((scope) => scope.items).map((item) => item.key).sort()).toEqual([
-            "inventory:fg-stock:read", "inventory:fg:read", "new:future:permission", "system:position:manage",
+            "inventory:issuance-channel:manage", "item:fg:read", "new:future:permission", "system:position:manage",
         ]);
         expect(scopes.find((scope) => scope.items.some((item) => item.key === "new:future:permission"))?.id).toBe("unknown");
     });

@@ -1224,15 +1224,8 @@ export async function lockPublishResources(
     po: LockedPurchaseOrderRow,
     items: readonly LockedPurchaseOrderItemRow[],
 ): Promise<PublishLockState> {
-    const rmIds = [...new Set(items.flatMap((item) => (item.rm_id === null ? [] : [item.rm_id])))].sort();
     const itemIds = [...new Set(items.flatMap((item) => (item.item_id === null ? [] : [item.item_id])))].sort();
-    const rmRows = rmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: string; deleted_at: Date | null }>>(Prisma.sql`
-        SELECT id, deleted_at FROM "raw_materials"
-        WHERE id IN (${Prisma.join(rmIds)})
-        ORDER BY id
-        FOR UPDATE
-    `);
-    // An item line locks its `items` row the same way; the ids never overlap with RM ids.
+    // S12b: every line has an item (Q22); the `items` rows lock in id order (D14).
     const itemRows = itemIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: string; deleted_at: Date | null }>>(Prisma.sql`
         SELECT id, deleted_at FROM "items"
         WHERE id IN (${Prisma.join(itemIds)})
@@ -1244,7 +1237,7 @@ export async function lockPublishResources(
     const lockedWorkOrders = await lockWorkOrders(tx, workOrderIds, "ANY");
     const reserved = await fetchReservedByWorkOrder(tx, workOrderIds, po.id);
     return {
-        activeRmIds: new Set([...rmRows, ...itemRows].filter((row) => row.deleted_at === null).map((row) => row.id)),
+        activeRmIds: new Set(itemRows.filter((row) => row.deleted_at === null).map((row) => row.id)),
         allocations, lockedWorkOrders, reserved,
     };
 }
@@ -1267,25 +1260,21 @@ export function woOpenQtyByItem(
 export async function readCompletenessInput(
     tx: Prisma.TransactionClient,
     po: { id: string; supplier_id: number; currency: string; exchange_rate: Prisma.Decimal; expected_delivery_date: Date | null; supplier_payable_amount: Prisma.Decimal },
-    items: ReadonlyArray<{ id: string; slug: string; rm_id: string | null; item_id: string | null; unit_id: number | null; ordered_qty: Prisma.Decimal; unit_price: Prisma.Decimal; manual_reason: string | null }>,
+    items: ReadonlyArray<{ id: string; slug: string; item_id: string | null; unit_id: number | null; ordered_qty: Prisma.Decimal; unit_price: Prisma.Decimal; manual_reason: string | null }>,
     // `activeRmIds` holds the ids of the active RM rows and of the active items of the lines.
     state: { activeRmIds: ReadonlySet<string>; woOpenQty: ReadonlyMap<string, Prisma.Decimal> },
 ): Promise<CompletenessInput> {
-    const rmIds = items.flatMap((item) => (item.rm_id === null ? [] : [item.rm_id]));
     const itemIds = items.flatMap((item) => (item.item_id === null ? [] : [item.item_id]));
-    const [flags, supplier, extras, materials, itemSuppliers, lineItems, charges, terms] = await Promise.all([
+    const [flags, supplier, extras, itemSuppliers, lineItems, charges, terms] = await Promise.all([
         tx.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { no_additional_charges: true, vat_exempt: true } }),
         tx.supplier.findUnique({ where: { id: po.supplier_id }, select: { deleted_at: true } }),
         tx.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { id: true, override_reason: true } }),
-        tx.supplierMaterial.findMany({ where: { supplier_id: po.supplier_id, raw_material_id: { in: rmIds } }, select: { raw_material_id: true, unit_price: true, currency: true } }),
         tx.itemSupplier.findMany({ where: { supplier_id: po.supplier_id, item_id: { in: itemIds } }, select: { item_id: true, unit_price: true, currency: true } }),
         tx.item.findMany({ where: { id: { in: itemIds } }, select: { id: true, unit_id: true } }),
         tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, select: { treatment: true } }),
         tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, select: { amount: true } }),
     ]);
     const overrideById = new Map(extras.map((row) => [row.id, row.override_reason]));
-    // BR6: a line has a master price only when its link currency equals the PO currency.
-    const priceByRm = new Map(materials.filter((row) => row.currency === po.currency).map((row) => [row.raw_material_id, row.unit_price]));
     // BR12: an item line has a master price only in the item unit, and only when the currency matches.
     const priceByItem = new Map(itemSuppliers.filter((row) => row.currency === po.currency).map((row) => [row.item_id, row.unit_price]));
     const itemUnitById = new Map(lineItems.map((row) => [row.id, row.unit_id]));
@@ -1299,10 +1288,8 @@ export async function readCompletenessInput(
         noAdditionalCharges: flags.no_additional_charges,
         vatExempt: flags.vat_exempt,
         items: [...items].sort((a, b) => (a.id < b.id ? -1 : 1)).map((item) => ({
-            slug: item.slug, rmActive: state.activeRmIds.has(item.item_id ?? item.rm_id ?? ""), orderedQty: item.ordered_qty, unitPrice: item.unit_price,
-            masterPrice: item.item_id === null
-                ? priceByRm.get(item.rm_id ?? "")
-                : item.unit_id === itemUnitById.get(item.item_id) ? priceByItem.get(item.item_id) : undefined,
+            slug: item.slug, rmActive: state.activeRmIds.has(item.item_id ?? ""), orderedQty: item.ordered_qty, unitPrice: item.unit_price,
+            masterPrice: item.item_id !== null && item.unit_id === itemUnitById.get(item.item_id) ? priceByItem.get(item.item_id) : undefined,
             overrideReason: overrideById.get(item.id) ?? null, manualReason: item.manual_reason,
             woOpenQty: state.woOpenQty.get(item.id) ?? null,
         })),
@@ -1332,78 +1319,7 @@ export function assertWorkOrderCommitment(state: Pick<PublishLockState, "allocat
     }
 }
 type ValidatedDraftItem = ReturnType<typeof validateDraftItems>[number];
-/** BR-1 predicate: PO lines of these RM in a reserving Work Order PO dated in the calendar month of `poDate`. A MANUAL PO never holds an RM (issue #359). */
-const activePoLineWhere = (
-    rmIds: readonly string[],
-    poDate: Date,
-    excludePoId?: string,
-): Prisma.PurchaseOrderItemWhereInput => ({
-    rm_id: { in: [...rmIds] },
-    po: {
-        status: { in: [...RESERVING_PO_STATUSES] },
-        source: { not: "MANUAL" },
-        po_date: {
-            gte: new Date(Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth(), 1)),
-            lt: new Date(Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth() + 1, 1)),
-        },
-        ...(excludePoId ? { id: { not: excludePoId } } : {}),
-    },
-});
 export type ActivePoForRm = { slug: string; po_number: string | null; status: PurchaseOrderStatus; supplier_slug: string; category: PurchaseOrderCategoryDTO };
-/** Read-only BR-1 lookup for display: the active PO that holds each RM this month (one batched query). */
-export async function findActivePoByRm(
-    db: Pick<Prisma.TransactionClient, "purchaseOrderItem">,
-    rmIds: readonly string[],
-    poDate: Date,
-): Promise<Map<string, ActivePoForRm>> {
-    if (rmIds.length === 0) return new Map();
-    const lines = await db.purchaseOrderItem.findMany({
-        where: activePoLineWhere([...new Set(rmIds)], poDate),
-        orderBy: [{ created_at: "asc" }, { id: "asc" }],
-        select: { rm_id: true, po: { select: { slug: true, po_number: true, status: true, supplier: { select: { slug: true, is_fragrance: true, source: true } } } } },
-    });
-    const result = new Map<string, ActivePoForRm>();
-    for (const line of lines) {
-        // The RM variant: an item line (null `rm_id`) is found by `assertNoActivePoLineForItem` (BR11).
-        if (line.rm_id === null || result.has(line.rm_id)) continue;
-        const { supplier } = line.po;
-        result.set(line.rm_id, {
-            slug: line.po.slug, po_number: line.po.po_number, status: line.po.status, supplier_slug: supplier.slug,
-            category: derivePurchaseOrderCategory({ is_fragrance: supplier.is_fragrance, source: supplier.source }),
-        });
-    }
-    return result;
-}
-/** BR13 of the number edit: the target month of a moved free PO must still pass the one-active-PO rule (exported for amend). */
-export async function assertNoActivePoLineForRm(
-    tx: Prisma.TransactionClient,
-    rmIds: readonly string[],
-    poDate: Date,
-    excludePoId?: string,
-): Promise<void> {
-    // D14: every caller locks these rows in id order, so two transactions with overlapping RM sets
-    // cannot take the same rows in opposite orders and deadlock.
-    const ids = [...new Set(rmIds)].sort();
-    if (ids.length === 0) return;
-
-    await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-        SELECT id
-        FROM "raw_materials"
-        WHERE id IN (${Prisma.join(ids)})
-        ORDER BY id
-        FOR UPDATE
-    `);
-
-    const existing = await tx.purchaseOrderItem.findFirst({
-        where: activePoLineWhere(ids, poDate, excludePoId),
-        select: { rm_name_snapshot: true, po: { select: { slug: true } } },
-    });
-    if (existing) {
-        throw new ValidationError(
-            `RM ${existing.rm_name_snapshot} sudah masuk PO aktif ${existing.po.slug}; hapus draft PO tersebut dulu`,
-        );
-    }
-}
 /**
  * BR11 (S4-1): one active PO per item per month. The caller holds the `items` rows FOR UPDATE in id order
  * (`lockDraftResources`), so two buyers of the same item queue and the second sees the first line (AC30).

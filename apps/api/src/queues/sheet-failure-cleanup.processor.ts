@@ -1,5 +1,3 @@
-import { pruneFGSheetFailures } from "../modules/application/inventory/fg/sheet/sheet.service.js";
-import { pruneRMSheetFailures } from "../modules/application/inventory/rm/sheet/sheet.service.js";
 import { pruneSupplierSheetFailures } from "../modules/application/suppliers/sheet/sheet.service.js";
 import {
   SHEET_FAILURE_CLEANUP_PATTERN,
@@ -8,6 +6,7 @@ import {
   acquireSheetFailureLock,
   getSheetFailureCleanupQueue,
   isSheetFailureJobName,
+  REMOVED_SHEET_FAILURE_JOB_NAMES,
   refreshSheetFailureLock,
   releaseSheetFailureLock,
   sheetFailureCronJobId,
@@ -16,8 +15,6 @@ import {
 
 /** One owner function per job name (J06). Only the owning module's service touches its table (A-rules). */
 const OWNER_PRUNE: Record<SheetFailureJobName, (options: { keepLock: () => Promise<boolean> }) => Promise<{ deleted: number; batches: number; interrupted: boolean }>> = {
-  fg: pruneFGSheetFailures,
-  rm: pruneRMSheetFailures,
   supplier: pruneSupplierSheetFailures,
 };
 
@@ -46,10 +43,17 @@ export async function sheetFailureCleanupProcessor(job: SheetFailureCleanupJob):
 
 /**
  * J09: adds one repeatable entry per table at 03:30 Asia/Jakarta. The fixed job id per table keeps one schedule
- * across worker restarts, so a second bootstrap changes nothing.
+ * across worker restarts, so a second bootstrap changes nothing. S12b BR14: first removes the stored fg and rm
+ * entries; a name list alone does not remove a job that Redis already holds.
  */
 export async function bootstrapSheetFailureCleanup(): Promise<void> {
   const queue = getSheetFailureCleanupQueue();
+  const stored = await queue.getRepeatableJobs();
+  for (const entry of stored) {
+    if ((REMOVED_SHEET_FAILURE_JOB_NAMES as readonly string[]).includes(entry.name)) {
+      await queue.removeRepeatableByKey(entry.key);
+    }
+  }
   for (const name of SHEET_FAILURE_JOB_NAMES) {
     await queue.add(name, {}, {
       repeat: { pattern: SHEET_FAILURE_CLEANUP_PATTERN, tz: SHEET_FAILURE_CLEANUP_TZ },

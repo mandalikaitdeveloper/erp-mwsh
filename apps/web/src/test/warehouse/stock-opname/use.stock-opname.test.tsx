@@ -478,6 +478,9 @@ describe("useActionStockOpname FS10 post/approve lifecycle and invalidation", ()
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["warehouse.item-stock"], type: "all" });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["warehouse.item-stock.tab"], type: "all" });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["warehouse.transfer"], type: "all" });
+        // S12b: the legacy FG and RM stock roots are gone.
+        expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ["inventory.fg.stock"], type: "all" });
+        expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ["inventory.rm.stock"], type: "all" });
 
         // Approve key lifecycle: open -> fail -> payload (slug) change rotates key -> success resets key
         approveOpen = true;

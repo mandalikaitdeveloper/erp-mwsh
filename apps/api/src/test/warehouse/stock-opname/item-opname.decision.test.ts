@@ -251,6 +251,26 @@ describe("PJ with the approve key (BR60, AC116, AB26)", () => {
         expect(await movementsOf(opname.id)).toHaveLength(0);
     });
 
+    test("a replay of an approved opname with the same key answers 403 once the actor lost the approve key, and posts nothing twice", async () => {
+        const opname = await started([{ sku: "a", type: "FG", qty: 10 }]);
+        await countAll(opname, { a: 8 });
+        const idempotency_key = key();
+        const staleToken = actorOf(people.approver);
+        await decisionService.approve(opname.slug, { idempotency_key }, staleToken, all);
+        const role = await prisma.account.findUniqueOrThrow({ where: { id: people.approver.id }, select: { role_id: true, role: { select: { permissions: true } } } });
+
+        try {
+            await prisma.role.update({ where: { id: role.role_id }, data: { permissions: role.role.permissions.filter((permission) => permission !== PERM.approve) } });
+            await expect(decisionService.approve(opname.slug, { idempotency_key }, staleToken, all)).rejects.toMatchObject({ statusCode: 403 });
+        } finally {
+            await prisma.role.update({ where: { id: role.role_id }, data: { permissions: role.role.permissions } });
+        }
+
+        expect(await movementsOf(opname.id)).toHaveLength(1);
+        expect((await balanceOf("a")).qty).toBe(8);
+        expect(await statusOf(opname.id)).toBe("POSTED");
+    });
+
     test("a COUNTED opname still posts directly by its PJ and answers 403 for another write-key holder", async () => {
         const opname = await started([{ sku: "a", type: "FG", qty: 10 }], { tolerance: 20 });
         await countAll(opname, { a: 9 });

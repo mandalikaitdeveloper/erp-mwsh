@@ -5,11 +5,12 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { ResponseStockTransferListSchema } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
-import { actorOf, cleanupTransferFixtures, newLegacyTransfer, seedItemStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+import { transfers } from "../../fixtures/transfer-api.js";
+import { actorOf, cleanupTransferFixtures, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // Warehouse scope over HTTP (transfer README BR28-BR31; AC26, AC41, AC47, AB11): T1 goes from A to B, T2 from A to C.
-// T1 and T2 are LEGACY documents written by the fixture (the API creates ITEM documents only, BR49). A create request names item_id.
+// T1 and T2 are ITEM drafts of the item RM (S12b: the old RM fixture is gone). A create request names item_id.
 const BASE = "/api/app/warehouse/transfer";
 const P = PERMISSIONS.warehouse;
 const TRANSFER_KEYS = [P.transferRead, P.transferWrite, P.transferPrepare, P.transferApproveSend, P.transferSend, P.transferReceive, P.transferApproveReceive, P.transferApproveLoss];
@@ -32,15 +33,18 @@ beforeEach(async () => {
     await resetTransferPolicy();
     await ensureSystemWarehouse();
     fx = await seedTransferFixture();
-    await seedRmStock(fx.rm.id, fx.source.id, 100);
-    const c = await prisma.warehouse.create({ data: { slug: `trf-t-c-${fx.source.slug.slice(-8)}`, name: "TRF-T C", type: ["RAW_MATERIAL"] }, select: { id: true, slug: true } });
+    const c =await prisma.warehouse.create({ data: { slug: `trf-t-c-${fx.source.slug.slice(-8)}`, name: "TRF-T C", type: ["RAW_MATERIAL"] }, select: { id: true, slug: true } });
     await prisma.warehouseSupply.create({ data: { warehouse_id: c.id, supplier_warehouse_id: fx.source.id } });
     await seedItemStock(fx.itemRm, "RM", fx.source.id, 100);
-    const legacy = async (destination: { id: string }) => ({
-        ...(await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination, actor: maker, lines: [{ item_id: fx.rm.id, qty: 5 }] })), version: 1,
-    });
-    t1 = await legacy(fx.destination);
-    t2 = await legacy(c);
+    const itemDraft = async (destination: { slug: string }) => {
+        const created = await transfers.create({
+            entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: destination.slug,
+            items: [{ item_id: fx.itemRm.id, qty: 5 }], idempotency_key: key(),
+        }, maker);
+        return { slug: created.slug, version: created.version };
+    };
+    t1 = await itemDraft(fx.destination);
+    t2 = await itemDraft(c);
 });
 afterEach(async () => { await cleanupTransferFixtures(); await resetTransferPolicy(); });
 

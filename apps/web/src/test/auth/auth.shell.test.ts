@@ -256,12 +256,12 @@ describe("the RM Issuance flag (N6)", () => {
   describe("refreshMeFeatures", () => {
     it("reads /me with the live token, applies the flag, and keeps the other fields of the user", async () => {
       const store = signedIn("a");
-      store.set(currentUserAtom, { ...user("a"), permissions: ["inventory:rm-issuance:read"] });
+      store.set(currentUserAtom, { ...user("a"), permissions: ["item:rm-issuance:read"] });
       const me = vi.spyOn(authService, "me").mockResolvedValue(answer("a", true) as never);
       await refreshMeFeatures(store as never, newClient());
       expect(me.mock.calls).toEqual([["TOKEN-OF-a"]]);
       expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
-      expect(store.get(currentUserAtom)?.permissions).toEqual(["inventory:rm-issuance:read"]);
+      expect(store.get(currentUserAtom)?.permissions).toEqual(["item:rm-issuance:read"]);
     });
 
     it("keeps the /me cache current, so a later bootstrap does not bring an old flag back", async () => {

@@ -26,7 +26,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ hasAny: (keys: string[]) => keys.some(key => state.permissions.includes(key)) }),
 }));
 afterEach(cleanup);
-beforeEach(() => { state.location = { pathname: "/", search: {} }; state.permissions = [PERMISSIONS.inventory.fgStockRead]; state.fgActive = false; state.approvalEnabled = true; state.approvalReady = true; state.pending = 0; });
+beforeEach(() => { state.location = { pathname: "/", search: {} }; state.permissions = [PERMISSIONS.warehouse.itemStockFgRead]; state.fgActive = false; state.approvalEnabled = true; state.approvalReady = true; state.pending = 0; });
 
 describe("collapsed sidebar navigation", () => {
     it("removes master but keeps recommendations when FG activates", () => {
@@ -73,21 +73,22 @@ describe("collapsed sidebar navigation", () => {
     });
     it("opens nested navigation filtered by permission and closes after choosing a link", () => {
         const onNavigate = vi.fn();
+        state.permissions = [PERMISSIONS.item.fgIssuanceRead];
         render(<SidebarNav collapsed onNavigate={onNavigate} />);
-        expect(screen.queryByRole("button", { name: "Bahan Baku (RM)" })).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Produk Jadi (FG)" }));
+        expect(screen.queryByRole("button", { name: /^Gudang$/ })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Issuance" }));
         expect(screen.getByRole("dialog")).toBeTruthy();
-        expect(screen.queryByText("Bahan Baku (RM)")).toBeNull();
-        expect(screen.getByText("Stok FG")).toBeTruthy();
-        expect(screen.queryByText("Import Stok FG")).toBeNull();
-        fireEvent.click(screen.getByRole("link", { name: "Stok FG" }));
+        expect(screen.queryByText("Channel")).toBeNull();
+        expect(screen.getByText("Finish Goods")).toBeTruthy();
+        fireEvent.click(screen.getByRole("link", { name: "Finish Goods" }));
         expect(onNavigate).toHaveBeenCalledOnce();
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 
     it("closes the flyout with Escape and returns focus to its trigger", async () => {
+        state.permissions = [PERMISSIONS.item.fgIssuanceRead];
         render(<SidebarNav collapsed />);
-        const trigger = screen.getByRole("button", { name: "Produk Jadi (FG)" });
+        const trigger = screen.getByRole("button", { name: "Issuance" });
         fireEvent.click(trigger);
         fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
         expect(screen.queryByRole("dialog")).toBeNull();

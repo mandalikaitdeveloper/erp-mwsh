@@ -6,12 +6,9 @@ import * as warehouseService from "../../modules/application/warehouse/warehouse
 import { listUnits } from "../../modules/application/master/unit/unit.service.js";
 import * as chargeCategoryService from "../../modules/application/master/charge-category/charge-category.service.js";
 import { listDivisions } from "../../modules/application/rbac/division/division.service.js";
-import { listCategories } from "../../modules/application/master/fg-category/fg-category.service.js";
 import * as integrationClientService from "../../modules/application/integration-client/integration-client.service.js";
 import * as userService from "../../modules/application/user/user.service.js";
 import { listMasterUsers } from "../../modules/application/master/user/user.service.js";
-import * as stockConditionService from "../../modules/application/inventory/stock-condition/stock-condition.service.js";
-import * as rejectService from "../../modules/application/inventory/fg/stock/reject/reject.service.js";
 
 // D10: a paged list orders rows with equal sort values by a unique key, so a row never appears on
 // two pages and never drops between them. Each case inserts the later key first: without the
@@ -25,11 +22,9 @@ async function cleanup(): Promise<void> {
     await prisma.unit.deleteMany({ where: { slug: { startsWith: `${P}-` } } });
     await prisma.purchaseChargeCategory.deleteMany({ where: { slug: { startsWith: `${P}-` } } });
     await prisma.division.deleteMany({ where: { slug: { startsWith: `${P}-` } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: `${P}-` } } });
     await prisma.integrationClient.deleteMany({ where: { code: { startsWith: `${P.toUpperCase()}-` } } });
     await prisma.user.deleteMany({ where: { account: { email: { startsWith: `${P}-` } } } });
     await prisma.account.deleteMany({ where: { email: { startsWith: `${P}-` } } });
-    await prisma.stockConditionDocument.deleteMany({ where: { document_number: { startsWith: "LTB-" } } });
 }
 
 beforeEach(cleanup);
@@ -80,14 +75,6 @@ describe("paged lists break ties by a unique key", () => {
         expect(page.items.map((row) => row.slug)).toEqual([`${P}-a`, `${P}-z`]);
     });
 
-    test("FG category list sorted by name", async () => {
-        for (const key of ["z", "a"]) await prisma.finishGoodCategory.create({ data: { slug: `${P}-${key}`, name: "LTB Tie Category" } });
-
-        const page = await listCategories({ search: "LTB Tie Category", page: 1, take: 20 });
-
-        expect(page.items.map((row) => row.slug)).toEqual([`${P}-a`, `${P}-z`]);
-    });
-
     test("integration client list sorted by name", async () => {
         for (const key of ["Z", "A"]) {
             await prisma.integrationClient.create({ data: { code: `LTB-${key}`, name: "LTB Tie Client", created_by: "ltb@test.local" } });
@@ -123,27 +110,4 @@ describe("paged lists break ties by a unique key", () => {
         expect(page.items.map((row) => row.email)).toEqual([`${P}-a@test.local`, `${P}-z@test.local`]);
     });
 
-    const conditionDocument = (key: string) => ({
-        slug: `${P}-doc-${key}`, document_number: `LTB-${key.toUpperCase()}`, operation: "RECLASSIFY" as const,
-        entity_type: "FG" as const, entity_id: "ltb-fg", location_type: "WAREHOUSE" as const, location_id: "ltb-wh",
-        from_condition: "GOOD" as const, to_condition: "REJECT" as const, qty: 1, occurred_on: SAME, reason: "uji",
-        posting_group_id: crypto.randomUUID(), idempotency_scope: "ltb", idempotency_key: crypto.randomUUID(),
-        request_hash: "l".repeat(64), created_by: "ltb@test.local", created_at: SAME,
-    });
-
-    test("stock condition document list sorted by created_at", async () => {
-        for (const key of ["z", "a"]) await prisma.stockConditionDocument.create({ data: conditionDocument(key) });
-
-        const page = await stockConditionService.list({ search: "LTB-", sortBy: "created_at", sortOrder: "asc", page: 1, take: 25 });
-
-        expect(page.items.map((row) => row.document_number)).toEqual(["LTB-A", "LTB-Z"]);
-    });
-
-    test("FG reject list sorted by created_at", async () => {
-        for (const key of ["z", "a"]) await prisma.stockConditionDocument.create({ data: conditionDocument(key) });
-
-        const page = await rejectService.list({ search: "LTB-", sortBy: "created_at", sortOrder: "asc", page: 1, take: 25 });
-
-        expect(page.items.map((row) => row.document_number)).toEqual(["LTB-A", "LTB-Z"]);
-    });
 });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { loadItemPlanningSource, needOfMonth } from "../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 // The need source of the item planning (S3b-1 T10, BR4, BR5). The projection rules are tested in `recipe/recipe-bom.item.test.ts`;
 // this file covers the planning wrapper. Removed with the RM key (L234): `loadRmPlanningSource` tests (anchor groups, paired stock,
@@ -10,12 +11,12 @@ const PREFIX = "RMSR-";
 const fixture = itemPlanningFixture(PREFIX);
 
 beforeEach(async () => {
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await cleanupLegacyRows();
     await fixture.cleanup();
     await fixture.pinSetting();
 });
 afterEach(async () => {
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await cleanupLegacyRows();
     await fixture.cleanup();
     await fixture.restoreSetting();
 });
@@ -47,7 +48,8 @@ describe("loadItemPlanningSource", () => {
         await fixture.setForecast(b.id, 1, 2027, { base: 10 });
         await fixture.setRmForecast(r1.id, "RM", 1, 2027, { base: 5, final: 6 });
         await fixture.setRmForecast(c.id, "FG", 2, 2027, { base: 9 });
-        const oldRm = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}OLD`, slug: "rmsr-old", name: `${PREFIX}OLD`, updated_by: "rm-source@test.local" } });
+        // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d): an old rm_id forecast row is not read.
+        const oldRm = await createLegacyRm("rmsr-old");
         await prisma.rMForecast.create({
             data: { rm_id: oldRm.id, month: 1, year: 2027, base_forecast: 99, final_forecast: 99, forecast_for: new Date("2027-01-01T00:00:00.000Z"), generated_in: new Date("2027-01-01T00:00:00.000Z") },
         });

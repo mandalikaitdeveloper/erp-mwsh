@@ -172,11 +172,11 @@ describe("Role mutations", () => {
     });
 
     it("updatePermissions refreshes only Roles", async () => {
-        vi.mocked(roleService.updatePermissions).mockResolvedValue({ ...role, permissions: ["inventory:fg:read"] });
+        vi.mocked(roleService.updatePermissions).mockResolvedValue({ ...role, permissions: ["item:fg:read"] });
         const { invalidate, wrapper } = setup();
         const { result } = renderHook(() => useFormRole(), { wrapper });
-        await act(async () => { await result.current.updatePermissions.mutateAsync({ id: C, body: { permissions: ["inventory:fg:read"] } }); });
-        expect(roleService.updatePermissions).toHaveBeenCalledWith(C, { permissions: ["inventory:fg:read"] });
+        await act(async () => { await result.current.updatePermissions.mutateAsync({ id: C, body: { permissions: ["item:fg:read"] } }); });
+        expect(roleService.updatePermissions).toHaveBeenCalledWith(C, { permissions: ["item:fg:read"] });
         expect(keysOf(invalidate)).toEqual([["rbac.role"]]);
     });
 

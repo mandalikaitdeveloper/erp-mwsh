@@ -5,6 +5,7 @@ import * as projectionService from "../../../modules/application/prodev/projecti
 import { ResponseProdevForecastSchema, ResponseProdevRunSchema } from "../../../modules/application/prodev/forecast/forecast.schema.js";
 import { runForecastEngine, type ForecastModelKey } from "../../../lib/planning/forecast.engine.js";
 import { normalizeEngineForecast } from "../../../lib/planning/forecast.formula.utils.js";
+import { createLegacyFg } from "../../fixtures/legacy-rows.js";
 import { ACTOR, PRDV, addItemIssuance, cleanupProdev, createChannel, createFgItem, createGroup, createRmItem, itemSku, pinForecastSetting } from "../prodev.fixtures.js";
 
 let restoreSetting: () => Promise<void>;
@@ -283,7 +284,7 @@ describe("AC28: an old Projection", () => {
   async function seedOld() {
     const group = await createGroup("PRDV Old Fc");
     const reference = await createGroup("PRDV Old Fc Ref");
-    const fg = await prisma.finishGood.create({ data: { code: `OLDFC-${PRDV}`, slug: `oldfc-${PRDV}`.toLowerCase(), name: `${PRDV} old fc`, status: "NEW_LAUNCHING", updated_by: ACTOR } });
+    const fg = await createLegacyFg("OLDFC", { status: "NEW_LAUNCHING" });
     const projection = await prisma.prodevProjection.create({
       data: {
         forecast_group_id: group.id, reference_group_id: reference.id, launch_month: 6, launch_year: 2031, horizon: HORIZON, created_by: ACTOR,

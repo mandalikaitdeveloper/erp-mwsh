@@ -147,10 +147,14 @@ describe("refresh", () => {
         data: { usd_sell: 14000, cny_sell: 2000, eur_sell: 16000, jpy_sell: 99, fetched_at: new Date("2091-01-01T00:00:00Z") },
       });
       foreignId = foreign.id;
-      const rm = await prisma.rawMaterial.create({ data: { id: "exchange-rate-isolation-rm", slug: "exchange-rate-isolation-rm", name: "isolation", is_others: false, updated_by: actor } });
+      const [category, unit] = await Promise.all([
+        prisma.itemCategory.upsert({ where: { slug: "exchange-rate-isolation" }, update: {}, create: { slug: "exchange-rate-isolation", name: "isolation" } }),
+        prisma.unit.upsert({ where: { slug: "exchange-rate-isolation" }, update: {}, create: { slug: "exchange-rate-isolation", name: "isolation unit" } }),
+      ]);
+      const rm = await prisma.item.create({ data: { sku: "EXCHANGE-RATE-ISOLATION-RM", type: "RM", name: "isolation", category_id: category.id, unit_id: unit.id, updated_by: actor } });
       rmId = rm.id;
       const wo = await prisma.rMWorkOrder.create({ data: {
-        rm_id: rm.id, month: 1, year: 2091, quantity: 1, status: "APPROVED", approved_by: actor, approved_at: new Date(),
+        item_id: rm.id, item_type: "RM", month: 1, year: 2091, quantity: 1, status: "APPROVED", approved_by: actor, approved_at: new Date(),
         exchange_rate_history_id: foreign.id, created_by: actor,
       } });
       woId = wo.id;
@@ -164,9 +168,11 @@ describe("refresh", () => {
       expect(await prisma.exchangeRateHistory.findUnique({ where: { id: foreign.id } })).not.toBeNull();
       expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: wo.id } })).exchange_rate_history_id).toBe(foreign.id);
     } finally {
-      // FK order: Work Order -> raw material -> snapshot.
+      // FK order: Work Order -> item -> snapshot -> category and unit.
       if (woId) await prisma.rMWorkOrder.delete({ where: { id: woId } });
-      if (rmId) await prisma.rawMaterial.delete({ where: { id: rmId } });
+      if (rmId) await prisma.item.delete({ where: { id: rmId } });
+      await prisma.itemCategory.deleteMany({ where: { slug: "exchange-rate-isolation" } });
+      await prisma.unit.deleteMany({ where: { slug: "exchange-rate-isolation" } });
       if (foreignId) await prisma.exchangeRateHistory.delete({ where: { id: foreignId } });
     }
   });

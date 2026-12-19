@@ -18,6 +18,7 @@ import { z } from "zod";
 import { parse } from "csv-parse/sync";
 import { itemForecastFixture } from "./fixtures/item-forecast.fixture.js";
 import { TOKO_120, useOutletSales } from "./forecast.outlet-sales.fixture.js";
+import { cleanupLegacyRows, createLegacyFg } from "../fixtures/legacy-rows.js";
 import { GLOBAL_FORECAST_RUN_LOCK_KEY, getForecastRunQueue } from "../../modules/application/forecast/run/queue/run.queue.js";
 import { redisClient } from "../../config/redis.js";
 import { run as runForecast } from "../../modules/application/forecast/forecast.service.js";
@@ -72,8 +73,7 @@ async function cleanupRouteFixtures() {
     await prisma.loggingActivity.deleteMany({ where: { email: ROUTE_ACTOR_EMAIL } });
     warehouseId = undefined;
     // Old FG rows of the S8 tests (BR5): they carry `fg_id` only.
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await cleanupLegacyRows();
     await fixture.cleanup();
     await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: "fc-route-member-order-" } } });
     await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: "fc-route-filter-" } } });
@@ -1477,9 +1477,8 @@ async function seedItemForecastRow(itemId: string, month: number, year: number, 
 }
 
 async function seedOldFgForecastRow(suffix: string, month: number, year: number, status: "DRAFT" | "FINALIZED" = "DRAFT") {
-    const old = await prisma.finishGood.create({
-        data: { code: `${FG_PREFIX}${suffix}`, slug: `${FG_PREFIX}${suffix}`.toLowerCase(), name: `Forecast RT old ${suffix}`, status: "ACTIVE", updated_by: ROUTE_ACTOR_EMAIL },
-    });
+    // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d); the old FG keeps the file prefix so the searches meet it.
+    const old = await createLegacyFg(`rt-${suffix}`, { code: `${FG_PREFIX}${suffix}` });
     await prisma.forecast.create({
         data: {
             fg_id: old.id, month, year, status, base_forecast: 99, final_forecast: 99, need_produce: 99, is_actionable: true,

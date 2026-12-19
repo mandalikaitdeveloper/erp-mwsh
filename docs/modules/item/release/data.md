@@ -1,6 +1,8 @@
+> History note (S12b, 2026-12-18): this file names the old FG and RM masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM) because it designs their removal. Read each hit of these terms as history.
+
 # Item S12 — data
 
-Status: S12a implemented (QA PASS; [plan](../../../plans/2026-12-17-item-s12a-migration-script.md)): the script (§1–§4 of data.md, flow.md §2) and the gate tool (flow.md §4). S12c-1 implemented ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)): §2 gained the anchor conversion stage (Q27, Q30) and §8 the rules of the gate. S12b–S12d designed. Rules: [README](README.md) BR1–BR21. Decision record: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c-1 implemented, QA PASS 2026-12-18 ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)): §2 gained the anchor conversion stage (Q27, Q30) and §8 the rules of the gate. S12c-2 planned, S12d designed. Rules: [README](README.md) BR1–BR21. Decision record: [ADR 0031](../../../architecture/0031-item-release-migration.md).
 
 S12 adds no table and no endpoint. It moves rows from the legacy tables to the item tables (S12a), freezes the legacy
 tables (S12b), and drops the old keys (S12d).
@@ -123,15 +125,20 @@ resolves the supplier lead time (`LEAD_TIME`) and an invalid SKU (`SKU`); the us
 
 ## 5. Frozen legacy tables (S12b, BR14, ASSUMPTION A3)
 
-These tables keep their rows and their Prisma models after S12b. No source file outside `apps/api/prisma/`, the
-S12a script, and the gate tool names them. The frozen-table arch test holds the list.
+These tables keep their rows and their Prisma models after S12b. No source file names them outside the allowlist of README BR14: `apps/api/prisma/`, the S12a script and gate
+tool, the test setup and migration tests, the three history readers of Q23, the integration stock document id
+check, the warehouse role-change guard (`warehouse.service.ts`), and the legacy-rows test helper (`src/test/fixtures/legacy-rows.ts`: seed, cleanup, and read-back assertions of tests that guard a rule still in force; every use marked OLD-ROW or FK-GUARD). The frozen-table arch test holds the list.
 
 `finish_goods`, `raw_materials`, `finish_good_categories`, `raw_mat_categories`, `fg_stocks`, `rm_stocks`,
 `stock_movements`, `stock_condition_documents`, `stock_document_attachments` (legacy attachments; items use
 `item_stock_document_attachments`), `fg_issuances`,
 `rm_issuances`, `fg_recipes`, `fg_recipe_items`, `supplier_materials`, `fg_sheet_sync_failures`,
-`raw_material_sheet_sync_failures`, `rm_anchor_group_items`, `purchase_approval_corrections`, `qc_handover_items`,
-`forecast_config_histories` (legacy rows).
+`raw_material_sheet_sync_failures`, `rm_anchor_group_items`, `qc_handover_items`.
+
+Correction 2026-12-18 (S12b plan; ASSUMPTION A3 was wrong for two tables): `forecast_config_histories` and
+`purchase_approval_corrections` stay live tables, because item code writes them (`forecast/settings/settings.service.ts`,
+`item/item-forecast.service.ts`, `purchase/po/approval/approval.service.ts`). Only the column
+`purchase_approval_corrections.anchor_rm_id` is legacy; new rows leave it empty, and the arch test refuses its relation.
 
 The models stay in `schema.prisma`, so `prisma migrate dev` never generates a DROP for them. A later job drops them
 (user Q3).

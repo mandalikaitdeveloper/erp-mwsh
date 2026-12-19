@@ -1,3 +1,5 @@
+> History: the handover and the pair (FG with a paired RM) are removed. This file describes the old behavior. See [`docs/modules/item/release/`](../../item/release/README.md).
+
 # QC — Handover to FG — UI
 
 Design rules: `docs/DESIGN.md`.

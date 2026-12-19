@@ -39,8 +39,6 @@ import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.que
 import { STOCK_OPNAME_KEY, STOCK_OPNAME_LIST_TAKE, stockOpnameQueries } from "./stock-opname.queries";
 import * as stockOpnameService from "./stock-opname.service";
 import { WAREHOUSE_KEY, WAREHOUSE_STOCK_KEY } from "../warehouse.queries";
-import { INVENTORY_FG_STOCK_KEY } from "@/features/inventory/fg/stock/stock.queries";
-import { INVENTORY_RM_STOCK_KEY } from "@/features/inventory/rm/stock/stock.queries";
 
 const LIST_ROUTE_ID = "/(application)/warehouse/stock-opname/";
 const LIST_ROUTE_PATH = "/warehouse/stock-opname/";
@@ -222,8 +220,6 @@ export function useActionStockOpname(options?: { postOpen?: boolean; approveOpen
             qc.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }),
             qc.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }),
             qc.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" }),
-            qc.invalidateQueries({ queryKey: [INVENTORY_FG_STOCK_KEY], type: "all" }),
-            qc.invalidateQueries({ queryKey: [INVENTORY_RM_STOCK_KEY], type: "all" }),
         ]);
 
     const start = useMutation<ResponseStockOpnameDTO, ApiClientError, string>({

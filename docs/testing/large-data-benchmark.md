@@ -1,3 +1,5 @@
+> History: S12b removed the benchmark scripts (Q25) and the `bench:large` script. This playbook stays as the record of the runs in `docs/benchmarks/`. Do not run the commands below.
+
 # Large-data benchmark
 
 This playbook runs `bench:large` (ADR [0014](../architecture/0014-large-data-benchmark.md) and

@@ -5,17 +5,15 @@ import { encryptAccess } from "../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../setup.js";
 import { z } from "zod";
 import { parse } from "csv-parse/sync";
-import { FGImportRowSchema, FG_IMPORT_HEADERS } from "@erp/shared/inventory/fg/import/import.schema";
-import { RMImportRowSchema, RM_IMPORT_HEADERS } from "@erp/shared/inventory/rm/import/import.schema";
 import { SupplierImportRowSchema, SUPPLIER_IMPORT_HEADERS } from "@erp/shared/suppliers/import/import.schema";
 import { ResponseTableReportSchema } from "@erp/shared/report/report.schema";
 
 const reportEnvelope = z.object({ data: ResponseTableReportSchema });
 const PREFIX = "wave-a-report-";
 const RATE_FIXTURE_ID = "5cff0c79-a10b-4271-b148-11da927488fe";
+// The FG and RM master reports were removed with the legacy master (S12b). The item FG and RM reports have their own suite:
+// `src/test/item/item-report.test.ts` (scope ALL and SELECTED, stale 409, 401, 403, 413, 422, CSV framing, formula marker).
 const scopes = [
-  { path: "inventory/fg", perm: "inventory:fg:read", kind: "fg" },
-  { path: "inventory/rm", perm: "inventory:rm:read", kind: "rm" },
   { path: "suppliers", perm: "supplier:read", kind: "supplier" },
   { path: "suppliers/fragrance", perm: "supplier:fragrance:read", kind: "fragrance" },
 ] as const;
@@ -28,25 +26,16 @@ beforeAll(async () => {
 });
 async function cleanup() {
   await prisma.exchangeRateHistory.deleteMany({ where: { id: RATE_FIXTURE_ID } });
-  await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: PREFIX } } });
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-  await prisma.unit.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-  await prisma.rawMatCategories.deleteMany({ where: { slug: { startsWith: PREFIX } } });
   await prisma.loggingActivity.deleteMany({ where: { email: "report@test.local", description: { startsWith: "Report " } } });
 }
 beforeEach(async () => {
   await cleanup();
   await prisma.exchangeRateHistory.create({ data: { id: RATE_FIXTURE_ID, usd_sell: 16_000, cny_sell: 2200, eur_sell: 17_500, jpy_sell: 110, fetched_at: new Date() } });
-  const size = await prisma.finishGoodSize.upsert({ where: { size: 60 }, create: { size: 60 }, update: {} });
-  const category = await prisma.rawMatCategories.upsert({ where: { slug: PREFIX }, create: { slug: PREFIX, name: "Report Category" }, update: {} });
-  const unit = await prisma.unit.upsert({ where: { slug: PREFIX }, create: { slug: PREFIX, name: "Report Unit" }, update: {} });
   for (let i = 0; i < 6; i++) {
     const slug = `${PREFIX}${i}`;
     const name = i === 5 ? "decoy" : `${PREFIX}match`;
     const updated_at = new Date("2026-01-01T00:00:00Z");
-    await prisma.finishGood.create({ data: { slug, code: slug, name, updated_at, size_id: size.id, unit_id: unit.id } });
-    await prisma.rawMaterial.create({ data: { slug, barcode: slug, name, updated_at, raw_mat_categories_id: category.id, unit_id: unit.id } });
     await prisma.supplier.create({ data: { slug, code: `WVR${i}`, name, updated_at } });
     await prisma.supplier.create({ data: { slug: `${slug}-frag`, code: `WVF${i}`, name, is_fragrance: true, updated_at } });
   }
@@ -70,12 +59,8 @@ describe("master table POST reports", () => {
     });
     test(`${scope.kind}: scope filters, trash predicate, display projection and metadata logging`, async () => {
       const slug = `${PREFIX}4${scope.kind === "fragrance" ? "-frag" : ""}`;
-      let filter: Record<string, string | boolean>;
-      switch (scope.kind) {
-        case "fg": await prisma.finishGood.update({ where: { slug }, data: { is_others: true, deleted_at: new Date() } }); filter = { is_others: true }; break;
-        case "rm": await prisma.rawMaterial.update({ where: { slug }, data: { is_others: true, deleted_at: new Date() } }); filter = { is_others: true }; break;
-        case "supplier": case "fragrance": await prisma.supplier.update({ where: { slug }, data: { source: "IMPORT", deleted_at: new Date() } }); filter = { source: "IMPORT" }; break;
-      }
+      await prisma.supplier.update({ where: { slug }, data: { source: "IMPORT", deleted_at: new Date() } });
+      const filter = { source: "IMPORT" };
       const query = { search: `${PREFIX}match`, trash: true, ...filter };
       const filtered = await request("print", { scope: "ALL", query, columns: ["name"] });
       expect(filtered.status).toBe(200);
@@ -96,33 +81,6 @@ describe("master table POST reports", () => {
       }
 
     });
-    // BR13 (S8): the old FG master report has no forecast fields. A forecast column is not a column of this report at all.
-    if (scope.kind === "fg") test("fg: a forecast column is refused for every token (BR13)", async () => {
-      const forecastToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [scope.perm, "inventory:fg-forecast:read"], is_system: false, email: "report@test.local" });
-      for (const token of [undefined, forecastToken]) {
-        for (const column of ["safety", "distribution", "zValue", "leadTime"]) {
-          expect((await request("print", { scope: "ALL", query: { search: `${PREFIX}match` }, columns: [column, "name"] }, token)).status).toBe(422);
-        }
-      }
-    });
-    if (scope.kind === "rm") test(`${scope.kind}: requested forecast fields honor separate read permission`, async () => {
-      const field = "zValue";
-      const base = { scope: "ALL", query: { search: `${PREFIX}match` }, columns: [field, "name"] };
-      const restricted = await request("print", base);
-      expect(restricted.status).toBe(200);
-      const publicReport = reportEnvelope.parse(await restricted.json()).data;
-      expect(publicReport.columns.map((column) => column.key)).toEqual(["name"]);
-      for (const row of publicReport.rows) expect(Object.keys(row)).toEqual(["name"]);
-      expect((await request("print", { ...base, columns: [field] })).status).toBe(400);
-      const forecastToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [scope.perm, `inventory:${scope.kind}-forecast:read`], is_system: false, email: "report@test.local" });
-      const authorized = await request("print", base, forecastToken);
-      expect(authorized.status).toBe(200);
-      expect(reportEnvelope.parse(await authorized.json()).data.columns.map((column) => column.key)).toEqual([field, "name"]);
-      const restrictedCsv = await request("csv", base);
-      expect(restrictedCsv.status).toBe(200);
-      const records: Array<Record<string, string>> = parse(new Uint8Array(await restrictedCsv.arrayBuffer()), { bom: true, columns: true, skip_empty_lines: true });
-      expect(Object.keys(records[0] ?? {})).toEqual(["MATERIAL NAME"]);
-    });
     test(`${scope.kind}: read permission, strict body, body cap and CSV framing`, async () => {
       expect((await request("print", { scope: "ALL" }, deniedToken)).status).toBe(403);
       const unauth = await app.request(`/api/app/${scope.path}/report/print`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "ALL" }) });
@@ -137,12 +95,8 @@ describe("master table POST reports", () => {
       expect([...bytes.slice(0, 3)]).toEqual([239, 187, 191]);
       expect(new TextDecoder().decode(bytes)).toContain("\r\n");
       const records: Array<Record<string, string>> = parse(bytes, { bom: true, columns: true, skip_empty_lines: true });
-      const schema = scope.kind === "fg" ? FGImportRowSchema : scope.kind === "rm" ? RMImportRowSchema : SupplierImportRowSchema;
-      const importHeaders = scope.kind === "fg" ? FG_IMPORT_HEADERS : scope.kind === "rm" ? RM_IMPORT_HEADERS : SUPPLIER_IMPORT_HEADERS;
-      for (const record of records) expect(schema.safeParse(record).success).toBe(true);
-      // The RM forecast column is explicitly gated (the old FG master has none, BR13); every other canonical import header remains present.
-      const forecastHeaders = scope.kind === "rm" ? ["Z_VALUE"] : [];
-      for (const header of Object.values(importHeaders).filter((header) => !forecastHeaders.includes(header))) expect(Object.keys(records[0] ?? {})).toContain(header);
+      for (const record of records) expect(SupplierImportRowSchema.safeParse(record).success).toBe(true);
+      for (const header of Object.values(SUPPLIER_IMPORT_HEADERS)) expect(Object.keys(records[0] ?? {})).toContain(header);
     });
   }
 });

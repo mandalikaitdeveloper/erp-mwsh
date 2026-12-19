@@ -31,7 +31,7 @@ async function createAccount(email: string, roleId: string, firstName = "Test") 
 beforeAll(async () => {
   regular = await createRoleFixture(PREFIX, "finance", { permissions: ["supplier:read"] });
   other = await createRoleFixture(PREFIX, "other", { permissions: ["supplier:read"] });
-  rich = await createRoleFixture(PREFIX, "rich", { permissions: ["supplier:read", "inventory:fg:read"] });
+  rich = await createRoleFixture(PREFIX, "rich", { permissions: ["supplier:read", "item:fg:read"] });
   hidden = await createRoleFixture(PREFIX, "hidden", { hiddenDivision: true });
   protectedRole = await createRoleFixture(PREFIX, "protected", { isSystem: true });
   devRoleId = (await prisma.role.findUniqueOrThrow({ where: { slug: "developer" } })).id;
@@ -226,7 +226,7 @@ describe("changeRole", () => {
     await expect(UserService.changeRole(acc.id, { role_id: hidden.roleId }, TEST_SUPERADMIN_ID)).rejects.toMatchObject({
       code: "ROLE_DIVISION_HIDDEN",
     });
-    await expect(UserService.changeRole(acc.id, { role_id: rich.roleId }, actorId)).rejects.toThrow(/inventory:fg:read/);
+    await expect(UserService.changeRole(acc.id, { role_id: rich.roleId }, actorId)).rejects.toThrow(/item:fg:read/);
     expect((await prisma.account.findUniqueOrThrow({ where: { id: acc.id } })).role_id).toBe(regular.roleId);
   });
 

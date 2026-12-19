@@ -1,3 +1,5 @@
+> History note (S12b, 2026-12-18): this file uses terms of the old FG and RM masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM). S12 removes those masters. Read each hit of these terms as history. Items replace them (`docs/modules/item/`).
+
 # Production — Resep (BOM) on items
 
 Status: F2 (S3a-2, the step "Resep" in the item FG Builder) implemented, QA pending ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)), on `feature/item-fg-builder-recipe` (2026-12-07). F1 (unit on recipe lines) merged to `staging` (PR #797, 2026-12-07); earlier text: F1 implemented, QA pending ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) on `feature/item-recipe-line-unit` (2026-12-07). S3a-1 implemented on the branch, QA pending (2026-11-30); S3a-2 planned; slice S3a of the item master, split in two (see Slices). S3a-1 is on branch `feature/item-recipe`. S3a-2 gets its own branch after S3a-1 merges to `staging`.

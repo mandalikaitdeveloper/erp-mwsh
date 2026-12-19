@@ -19,7 +19,7 @@ test("R003: flags two unwrapped mutations", () => {
     const p = service(
         `export const create = async (data: any) => {
             await prisma.order.create({ data });
-            await prisma.stockMovement.create({ data });
+            await prisma.itemStockMovement.create({ data });
         };`,
     );
     const v = r003.check(p);
@@ -32,7 +32,7 @@ test("R003: passes when two mutations are inside $transaction", () => {
         `export const create = async (data: any) =>
             prisma.$transaction(async (tx: any) => {
                 await tx.order.create({ data });
-                await tx.stockMovement.create({ data });
+                await tx.itemStockMovement.create({ data });
             });`,
     );
     expect(r003.check(p)).toEqual([]);

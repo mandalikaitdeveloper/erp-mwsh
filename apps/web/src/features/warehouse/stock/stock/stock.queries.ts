@@ -1,4 +1,7 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
+import { forecastKeys } from "@/features/forecast/forecast.queries";
+import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
+import { ITEM_STOCK_TAB_QUERY_ROOT } from "../tab/tab.queries";
 import type { QueryItemStockDTO, QueryItemStockLocationsDTO, QueryItemStockSummaryDTO } from "@erp/shared/warehouse/stock/stock/stock.schema";
 import * as stockService from "./stock.service";
 import type { ItemStockType } from "./stock.service";
@@ -26,4 +29,14 @@ export const itemStockQueries = {
                 : [ITEM_STOCK_QUERY_ROOT, accountScope, type, "locations"],
             queryFn: () => (purpose ? stockService.locations(type, purpose) : stockService.locations(type)),
         }),
+};
+
+// A QC decision posts item stock, so the stock screens, the Detail Gudang tab, and the forecast views reload (FD05).
+export const invalidateItemStockCaches = async (queryClient: QueryClient): Promise<void> => {
+    await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: forecastKeys.all, type: "all" }),
+        queryClient.invalidateQueries({ queryKey: forecastOthersKeys.all, type: "all" }),
+    ]);
 };

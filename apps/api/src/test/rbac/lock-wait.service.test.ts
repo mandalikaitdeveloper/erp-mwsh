@@ -54,10 +54,10 @@ describe("lock wait — the real service waits for the held lock", () => {
     test("updateRolePermissions waits on RBAC_GRANT", async () => {
         const role = await createRoleFixture(PREFIX, "grant", { permissions: ["supplier:read"] });
         const { pendingWhileHeld, result } = await runBehindLock(RBAC_GRANT, () =>
-            updateRolePermissions(role.roleId, ["supplier:read", "inventory:fg:read"], TEST_SUPERADMIN_ID),
+            updateRolePermissions(role.roleId, ["supplier:read", "item:fg:read"], TEST_SUPERADMIN_ID),
         );
         expect(pendingWhileHeld).toBe(true);
-        expect(result.permissions.sort()).toEqual(["inventory:fg:read", "supplier:read"]);
+        expect(result.permissions.sort()).toEqual(["item:fg:read", "supplier:read"]);
     });
 
     test("changeVisibilitiesDivision hide waits on RBAC_GRANT", async () => {

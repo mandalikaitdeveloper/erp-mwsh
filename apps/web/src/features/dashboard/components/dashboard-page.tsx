@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Boxes, FileWarning, Package, ShoppingCart } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { usePageTitle } from "@/components/providers/page-title";
-import { inventoryFgQueries } from "@/features/inventory/fg/fg.queries";
-import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
+import { itemFgQueries } from "@/features/item/fg/fg.queries";
+import { itemRmQueries } from "@/features/item/rm/rm.queries";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { formatNumber } from "@/lib/utils";
@@ -18,17 +18,17 @@ export function DashboardPage() {
     });
 
     // Dashboard itself has no permission gate — any authenticated user lands here —
-    // but the KPI widgets query FG/RM data that DOES require its own read
+    // but the KPI widgets query FG/RM item data that DOES require its own read
     // permission. Gate the queries by permission so a staff account without
-    // inventory:fg:read/inventory:rm:read never issues a request that 403s;
+    // item:fg:read/item:rm:read never issues a request that 403s;
     // otherwise an unauthorized query would fail on every dashboard visit.
     const { has } = usePermissions();
-    const canViewFg = has(PERMISSIONS.inventory.fgRead);
-    const canViewRm = has(PERMISSIONS.inventory.rmRead);
+    const canViewFg = has(PERMISSIONS.item.fgRead);
+    const canViewRm = has(PERMISSIONS.item.rmRead);
 
-    // Real counts from the live master endpoints (only `len` is used).
-    const fg = useQuery({ ...inventoryFgQueries.list({ take: 1 }), enabled: canViewFg });
-    const rm = useQuery({ ...inventoryRmQueries.list({ take: 1 }), enabled: canViewRm });
+    // Real counts from the live item endpoints (only `total` is used).
+    const fg = useQuery({ ...itemFgQueries.list({ take: 1 }), enabled: canViewFg });
+    const rm = useQuery({ ...itemRmQueries.list({ take: 1 }), enabled: canViewRm });
 
     return (
         <div className="flex w-full flex-col gap-6">

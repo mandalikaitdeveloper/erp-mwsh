@@ -110,12 +110,12 @@ describe("Role routes — behaviour", () => {
     });
 
     test("PUT permissions: 422 unknown key, 422 system Role, 403 key not held, 200 held key and removal", async () => {
-        const target = await createRoleFixture(PREFIX, "put", { permissions: ["inventory:fg:read"] });
+        const target = await createRoleFixture(PREFIX, "put", { permissions: ["item:fg:read"] });
         expect((await send("PUT", `/${target.roleId}/permissions`, managerToken, { permissions: ["x:y:z"] })).status).toBe(422);
         const system = await prisma.role.findUniqueOrThrow({ where: { slug: "superadmin" } });
         expect((await send("PUT", `/${system.id}/permissions`, superToken, { permissions: [] })).status).toBe(422);
 
-        const denied = await send("PUT", `/${target.roleId}/permissions`, managerToken, { permissions: ["inventory:fg:read", "user:create"] });
+        const denied = await send("PUT", `/${target.roleId}/permissions`, managerToken, { permissions: ["item:fg:read", "user:create"] });
         expect(denied.status).toBe(403);
         expect(((await denied.json()) as { message: string }).message).toContain("user:create");
 
@@ -414,7 +414,7 @@ describe("Role routes: satellite sessions after a key-list edit (BR21, AC27)", (
     test("an edit that changes no satellite key and no access key queues nothing, even when the Jabatan holds them", async () => {
         const b = await holder("plain", [drp.accessKey, drp.key("integration:read"), "supplier:read"]);
 
-        const res = await send("PUT", `/${b.roleId}/permissions`, superToken, { permissions: [drp.accessKey, drp.key("integration:read"), "inventory:fg:read"] });
+        const res = await send("PUT", `/${b.roleId}/permissions`, superToken, { permissions: [drp.accessKey, drp.key("integration:read"), "item:fg:read"] });
 
         expect(res.status).toBe(200);
         expect(await endJobs()).toEqual([]);
@@ -447,10 +447,10 @@ describe("Role routes: satellite sessions after a key-list edit (BR21, AC27)", (
 // BR4 (server part), AC30, AC38: while FG Forecast is active, the save keeps the stored RM Issuance keys. The web
 // payload carries the loaded keys; a grant made after the load must survive a save made after FG Forecast turns active.
 describe("Role routes — RM Issuance keys and FG Forecast (BR4, AC30, AC38)", () => {
-    const RM_READ = "inventory:rm-issuance:read";
-    const RM_WRITE = "inventory:rm-issuance:write";
-    const RM_LOCK = "inventory:rm-issuance:lock";
-    const FG_READ = "inventory:fg-issuance:read";
+    const RM_READ = "item:rm-issuance:read";
+    const RM_WRITE = "item:rm-issuance:write";
+    const RM_LOCK = "item:rm-issuance:lock";
+    const FG_READ = "item:fg-issuance:read";
 
     // T06: the settings singleton outlives this file. Save it before the tests and restore it after them.
     let forecastSettingBefore: ForecastSettingSnapshot | undefined;

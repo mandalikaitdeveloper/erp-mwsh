@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { WAREHOUSE_SAFETY_DEFAULTS } from "@erp/shared/forecast/settings/settings.schema";
 import type { ForecastReadDb } from "./forecast.db.shared.js";
 import type { ForecastRow, SafetyScopeSettings } from "./forecast.mapper.utils.js";
-import { DEFAULT_OUTLET_SERVICE_LEVEL, loadForecastItemOutletSafetyStock, loadForecastOutletSafetyStock } from "./forecast.outlet-safety-stock.shared.js";
+import { DEFAULT_OUTLET_SERVICE_LEVEL, loadForecastItemOutletSafetyStock } from "./forecast.outlet-safety-stock.shared.js";
 import { shiftMonth } from "./forecast.period.utils.js";
 import type { ForecastPeriod } from "./forecast.types.shared.js";
 
@@ -39,26 +39,8 @@ export type ForecastSafetyContext = ForecastSafetySettings & {
     outletSafetyStock: ReadonlyMap<string, number>;
 };
 
-export const groupSalesJoin = (period: ForecastPeriod): Prisma.Sql => Prisma.sql`
-    LEFT JOIN (
-        SELECT "sales_param"."forecast_group_id" AS "group_id",
-               SUM("sales"."qty") AS "total_sales"
-        FROM "fg_issuances" AS "sales"
-        JOIN "finish_goods" AS "sales_fg" ON "sales_fg"."id" = "sales"."fg_id"
-        JOIN "finish_good_forecast_params" AS "sales_param"
-          ON "sales_param"."fg_id" = "sales_fg"."id"
-        WHERE "sales"."year" = ${period.year}
-          AND "sales"."month" = ${period.month}
-          AND "sales_fg"."deleted_at" IS NULL
-          AND "sales_fg"."is_others" = FALSE
-          AND "sales_fg"."status" IN ('ACTIVE', 'FAVOURITE')
-          AND "sales_param"."forecast_group_id" IS NOT NULL
-        GROUP BY "sales_param"."forecast_group_id"
-    ) AS "group_sales" ON "group_sales"."group_id" = "fg_group"."id"
-`;
-
 /**
- * Item variant of `groupSalesJoin` (S8 BR2, BR5): item issuance of live ACTIVE FG items with an item parameter row.
+ * Sales of each forecast group (S8 BR2, BR5): item issuance of live ACTIVE FG items with an item parameter row.
  * `mainBottleOnly` sums only Main Bottle members (PP/PW/PU): it orders the list, never the rank.
  */
 export const itemGroupSalesJoin = (period: ForecastPeriod, mainBottleOnly = false): Prisma.Sql => Prisma.sql`
@@ -100,20 +82,14 @@ const rankQuery = async (
     return new Map(rows.map((row) => [row.group_id, Number(row.rank)]));
 };
 
-/** Item variant of `loadForecastGroupRanks`: the sales of the groups come from item issuance. */
+/**
+ * Rank of every group with Sales M−1 above zero (group-top6 BR1, BR2) for the anchor period; the sales of the groups come
+ * from item issuance. It covers all groups, so search, status, sort, and paging do not change it (BR3).
+ */
 export const loadForecastItemGroupRanks = (
     db: Pick<ForecastReadDb, "$queryRaw">,
     anchor: ForecastPeriod,
 ): Promise<Map<string, number>> => rankQuery(db, itemGroupSalesJoin(shiftMonth(anchor.year, anchor.month, -1)));
-
-/**
- * Rank of every group with Sales M−1 above zero (group-top6 BR1, BR2) for the anchor period. It covers all groups,
- * so search, status, sort, and paging do not change it (BR3).
- */
-export const loadForecastGroupRanks = (
-    db: Pick<ForecastReadDb, "$queryRaw">,
-    anchor: ForecastPeriod,
-): Promise<Map<string, number>> => rankQuery(db, groupSalesJoin(shiftMonth(anchor.year, anchor.month, -1)));
 
 const SAFETY_SETTING_SELECT = {
     sales_history_months: true,
@@ -168,25 +144,9 @@ export type ForecastSafetyContextOptions = {
 };
 
 /**
- * One settings read (none when `settings` is given), one rank query (unless `withRanks` is false), and one Toko load
- * (none when `outletSafetyStock` is given) for the anchor period.
- */
-export const loadForecastSafetyContext = async (
-    db: Pick<ForecastReadDb, "forecastSetting" | "outlet" | "$queryRaw">,
-    anchor: ForecastPeriod,
-    options: ForecastSafetyContextOptions = {},
-): Promise<ForecastSafetyContext> => {
-    const settings = options.settings ?? await loadForecastSafetySettings(db);
-    const [ranks, outletSafetyStock] = await Promise.all([
-        options.withRanks === false ? new Map<string, number>() : loadForecastGroupRanks(db, anchor),
-        options.outletSafetyStock ?? loadForecastOutletSafetyStock(db, anchor.year, anchor.month, settings.outletServiceLevel),
-    ]);
-    return { ...settings, ranks, outletSafetyStock };
-};
-
-/**
- * Item variant of `loadForecastSafetyContext` (S8): ranks from item issuance, Toko from the outlet sales codes that match
- * the SKUs given. `outletSafetyStock` is keyed by SKU.
+ * One settings read (none when `settings` is given), one rank query from item issuance (unless `withRanks` is false), and
+ * one Toko load (none when `outletSafetyStock` is given) for the anchor period. Toko comes from the outlet sales codes that
+ * match the SKUs given; `outletSafetyStock` is keyed by SKU.
  */
 export const loadForecastItemSafetyContext = async (
     db: Pick<ForecastReadDb, "forecastSetting" | "outlet" | "$queryRaw">,
@@ -200,16 +160,6 @@ export const loadForecastItemSafetyContext = async (
         options.outletSafetyStock ?? loadForecastItemOutletSafetyStock(db, anchor.year, anchor.month, settings.outletServiceLevel, skus),
     ]);
     return { ...settings, ranks, outletSafetyStock };
-};
-
-/** The same context for every caller of one request, loaded on the first call only. */
-export const lazyForecastSafetyContext = (
-    db: Pick<ForecastReadDb, "forecastSetting" | "outlet" | "$queryRaw">,
-    anchor: ForecastPeriod,
-    options: ForecastSafetyContextOptions = {},
-): (() => Promise<ForecastSafetyContext>) => {
-    let loaded: Promise<ForecastSafetyContext> | undefined;
-    return () => (loaded ??= loadForecastSafetyContext(db, anchor, options));
 };
 
 /**

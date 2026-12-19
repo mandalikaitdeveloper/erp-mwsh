@@ -14,7 +14,7 @@ import {
   StockBusinessDateSchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../inventory/stock-condition/stock-condition.schema.js";
+} from "../../warehouse/stock/stock-condition.schema.js";
 import { purchaseItemIdentityFields } from "../po/item-options.schema.js";
 
 // Purchase Order Tracking wire contract (docs/modules/purchase/tracking/api.md).

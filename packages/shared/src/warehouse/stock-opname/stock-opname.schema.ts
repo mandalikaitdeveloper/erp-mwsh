@@ -17,7 +17,7 @@ import {
   StockBusinessDateSchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../inventory/stock-condition/stock-condition.schema.js";
+} from "../stock/stock-condition.schema.js";
 import { WarehouseNextStepsSchema } from "../next-step.schema.js";
 
 // Wire contract of the warehouse stock opname (docs/modules/warehouse/stock-opname/api.md).

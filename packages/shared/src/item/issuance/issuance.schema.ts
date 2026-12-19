@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { withListWindow, zDate, zQueryNumber } from "../../lib/boundary.js";
 import { zPaginated } from "../../lib/paginated.js";
-import { RMIssuanceQtySchema } from "../../inventory/issuance/rm/quantity.schema.js";
+import { RMIssuanceQtySchema } from "./quantity.schema.js";
 
 // Item issuance wire contract (docs/modules/item/issuance/api.md). One shape for FG and RM; only the
 // quantity rule differs by type (BR5). The item is `item_id` (UUID), never a slug, code, or barcode.

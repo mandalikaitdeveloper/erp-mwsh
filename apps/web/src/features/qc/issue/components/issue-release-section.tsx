@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
-import { StockReasonSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
+import { StockReasonSchema } from "@erp/shared/warehouse/stock/stock-condition.schema";
 import { QC_ISSUE_RELEASE_ERROR_CODE, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { qcQty } from "@/features/qc/components/qc-item-display";
 import { formatAuditTime, formatBusinessDate } from "@/features/qc/components/qc-ui";

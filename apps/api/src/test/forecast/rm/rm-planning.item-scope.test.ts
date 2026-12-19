@@ -6,6 +6,7 @@ import {
     resolveItemPlanningGroups,
 } from "../../../modules/application/forecast/rm/internal/rm-planning.item-scope.shared.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
+import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
 
 // Item scope of RM Recommendation (S3b-1 T9, docs/modules/forecast/rm-items BR1, BR10, BR11, BR17).
 // Real Postgres; no app import. The need source is the item BOM projection (T8).
@@ -97,19 +98,20 @@ describe("fetchPlannedItems (BR1, BR17)", () => {
         expect(await plannedSkus()).toEqual([`${PREFIX}C`, `${PREFIX}R1`]);
     });
 
-    test("AC2: an old RM X (raw_materials, no item) never shows", async () => {
+    test("AC2: an old RM X (legacy row, no item) never shows", async () => {
         const r1 = await fixture.createRm({ sku: `${PREFIX}R1` });
         const a = await fixture.createFg({ sku: `${PREFIX}A` });
         await fixture.setRecipe(a.id, [{ componentId: r1.id, quantity: 1 }]);
         await fixture.setForecast(a.id, 1, 2027, { base: 10 });
-        const oldRm = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}X`, slug: `${PREFIX}x`.toLowerCase(), name: "Old X" } });
+        // Guards the old-row filter (`item_id IS NOT NULL`, kept until S12d).
+        const oldRm = await createLegacyRm("scope-x");
         try {
             const planned = await fetchPlannedItems(prisma, {});
             expect(planned.map((item) => item.id)).not.toContain(oldRm.id);
-            expect(planned.map((item) => item.sku)).not.toContain(`${PREFIX}X`);
+            expect(planned.map((item) => item.sku)).not.toContain(oldRm.barcode!);
             expect(await plannedSkus()).toEqual([`${PREFIX}R1`]);
         } finally {
-            await prisma.rawMaterial.delete({ where: { id: oldRm.id } });
+            await cleanupLegacyRows();
         }
     });
 

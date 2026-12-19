@@ -1,13 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn(), apiFetchBlob: vi.fn() }));
 import { apiFetch, apiFetchBlob } from "@/lib/api";
-import * as fg from "@/features/inventory/fg/fg.service";
-import * as rm from "@/features/inventory/rm/rm.service";
 import * as supplier from "@/features/suppliers/supplier.service";
 import * as fragrance from "@/features/suppliers/fragrance/fragrance.service";
 
 beforeEach(() => vi.resetAllMocks());
-for (const [path, service] of [["/inventory/fg", fg], ["/inventory/rm", rm], ["/suppliers", supplier], ["/suppliers/fragrance", fragrance]] as const) {
+for (const [path, service] of [["/suppliers", supplier], ["/suppliers/fragrance", fragrance]] as const) {
     describe(`${path} report transport`, () => {
         it("POSTs a validated selected snapshot through the authenticated blob transport", async () => {
             const blob = new Blob(["NAME\r\nExample"]);

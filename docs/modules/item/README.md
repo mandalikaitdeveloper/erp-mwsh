@@ -1,3 +1,5 @@
+> History note (S12b, 2026-12-18): this file uses terms of the old FG and RM masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM). S12 removes those masters. Read each hit of these terms as history. Items replace them (`docs/modules/item/`).
+
 # Item
 
 Status: implemented (plan 1 and plan 1a, PR #494; on `staging` since 2026-11-28, reverted from `main` by PR #499)

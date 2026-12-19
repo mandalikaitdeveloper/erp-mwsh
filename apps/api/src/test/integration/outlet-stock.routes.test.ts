@@ -38,8 +38,6 @@ const get = async (query = "", code = OUTLET_CODE, headers = stockAuth): Promise
 const sku = (key: string) => `ITSTK-${key.toUpperCase()}`;
 
 const cleanup = async () => {
-    await prisma.fGStock.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await cleanupItemStock(sku(""));
     await prisma.outlet.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await cleanupIntegrationClients();
@@ -153,10 +151,7 @@ describe("GET /outlets/{code}/stock — without fg_codes (BR7, BR8)", () => {
         }
     });
 
-    test("BR18: an old fg_stocks row of the outlet is ignored", async () => {
-        const fg = await prisma.finishGood.create({ data: { code: "ITSTK-OLD", slug: `${PREFIX}old`, name: "IT Old FG" } });
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: outletId, period_month: new Date(Date.UTC(2026, 0, 1)), qty: 9, updated_at: at(90), stock_condition: "GOOD" } });
-
+    test("BR18: a code that is no item answers 422 and does not enter the list", async () => {
         const list = await get();
         const named = await get("fg_codes=ITSTK-OLD");
 
