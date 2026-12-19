@@ -347,50 +347,64 @@ describe("the photo rules (final-decision BR50, BR53)", () => {
     });
     /**
      * AB26: an older server version saved requests that BR50 and BR53 refuse now. Saved photo rows refuse a delete and an
-     * update, so the fixture only adds rows. An older check with 6 photos: the saved check of the same lines with one photo more in
-     * its first line.
+     * update, so the fixture only adds rows, with the values that the service stores for a file.
+     * An older check with 6 photos: the saved check of the same lines, plus the sixth file of the older request in the last line.
      */
-    const addOlderPhoto = async (lotId: string) => {
+    const addOlderPhoto = async (lotId: string, file: File) => {
         const [decision] = await decisionsOf(lotId);
-        const [line] = decision!.defects;
+        const line = decision!.defects.at(-1)!;
+        const buffer = Buffer.from(await file.arrayBuffer());
         await prisma.qCDecisionDefectPhoto.create({
-            data: { ...line!.photos[0]!, id: undefined, slug: `qdp-${crypto.randomUUID()}`, position: line!.photos.length + 1, defect_id: line!.id, created_at: undefined },
-        });
-    };
-    /** An older Hold of 9 with one baris cacat without a photo, written as that version stored it. */
-    const seedOlderHold = async (lotId: string) => {
-        const hold = await seedHold(lotId, 9);
-        await prisma.qCDecisionDefect.create({ data: { decision_id: hold.id, position: 1, source: "SAMPLE", defect_qty: 9, reason: "Kemasan rusak" } });
-    };
-    /** The first answer that the older version stored: the detail of the shaped data. */
-    const firstAnswerOf = (slug: string) => incomingService.detail(slug, SYSTEM_ACTOR);
-    const resultPayload = (payload: unknown, answer: object) =>
-        ({ ...(payload !== null && typeof payload === "object" && !Array.isArray(payload) ? payload : {}), result: toQcResultJson(answer) });
-    /** Moves the audit event of the saved request (key `savedKey`) to the key, the hash, and the first answer of `older`. */
-    const storeAsOlder = async (
-        client: Pick<typeof prisma, "qCAuditEvent">, savedKey: string, slug: string, older: DecideIncomingInput, answer: object,
-    ) => {
-        const event = await client.qCAuditEvent.findFirstOrThrow({ where: { idempotency_key: savedKey }, select: { id: true, payload: true } });
-        await client.qCAuditEvent.update({
-            where: { id: event.id },
-            data: { idempotency_key: older.idempotency_key, request_hash: await requestHashOf(slug, older), payload: resultPayload(event.payload, answer) },
-        });
-    };
-    /** The audit event of an older request on another lot, as a copy of the event of a saved request (key `templateKey`). */
-    const addOlderEvent = async (templateKey: string, lotId: string, slug: string, older: DecideIncomingInput, answer: object) => {
-        const { id: _id, slug: _slug, created_at: _at, payload, ...event } = await prisma.qCAuditEvent.findFirstOrThrow({ where: { idempotency_key: templateKey } });
-        await prisma.qCAuditEvent.create({
             data: {
-                ...event, slug: `qae-${crypto.randomUUID()}`, lot_id: lotId, idempotency_key: older.idempotency_key,
-                request_hash: await requestHashOf(slug, older), payload: resultPayload(payload, answer),
+                slug: `qdp-${crypto.randomUUID()}`, defect_id: line.id, position: line.photos.length + 1,
+                file_key: `qc-fixture/${crypto.randomUUID()}.jpg`, original_name: file.name, mime_type: "image/jpeg",
+                size_bytes: file.size, sha256: createHash("sha256").update(buffer).digest("hex"),
             },
         });
     };
-    /** The photo count of each line of the decision of one lot in an answer. */
+    /** The first answer of a request: the detail after its rows and its audit event exist. */
+    const firstAnswerOf = (slug: string) => incomingService.detail(slug, SYSTEM_ACTOR);
+    const withResult = (payload: unknown, answer: object) =>
+        ({ ...(payload !== null && typeof payload === "object" && !Array.isArray(payload) ? payload : {}), result: toQcResultJson(answer) });
+    /** Moves the audit event of the saved request (key `savedKey`) to the key and the hash of `older`. */
+    const moveEvent = async (client: Pick<typeof prisma, "qCAuditEvent">, savedKey: string, slug: string, older: DecideIncomingInput) => {
+        const moved = await client.qCAuditEvent.updateMany({
+            where: { idempotency_key: savedKey }, data: { idempotency_key: older.idempotency_key, request_hash: await requestHashOf(slug, older) },
+        });
+        expect(moved.count).toBe(1);
+    };
+    /** Stores `answer` as the first answer of the request with key `key`. */
+    const storeAnswer = async (client: Pick<typeof prisma, "qCAuditEvent">, key: string, answer: object) => {
+        const event = await client.qCAuditEvent.findFirstOrThrow({ where: { idempotency_key: key }, select: { id: true, payload: true } });
+        await client.qCAuditEvent.update({ where: { id: event.id }, data: { payload: withResult(event.payload, answer) } });
+    };
+    /**
+     * An older Hold of 9 with one baris cacat without a photo, and its audit event, as that version stored them
+     * (`incoming-decision-posting.shared.ts` → INCOMING_DECIDED). `scope` is the scope of the actor that sends it.
+     */
+    const seedOlderHold = async (lotId: string, slug: string, older: DecideIncomingInput, scope: string) => {
+        const hold = await seedHold(lotId, 9);
+        await prisma.qCDecisionDefect.create({ data: { decision_id: hold.id, position: 1, source: "SAMPLE", defect_qty: 9, reason: "Kemasan rusak" } });
+        const stored = await prisma.qCDecision.findUniqueOrThrow({ where: { id: hold.id }, select: { incoming_id: true, held_qty: true, ba_number: true } });
+        await prisma.qCAuditEvent.create({
+            data: {
+                slug: `qae-${crypto.randomUUID()}`, event_type: "INCOMING_DECIDED", incoming_id: stored.incoming_id, lot_id: lotId,
+                source_type: "QC_DECISION", source_id: hold.id, idempotency_scope: scope, idempotency_key: older.idempotency_key,
+                request_hash: await requestHashOf(slug, older), actor_id: SYSTEM_ACTOR.id, actor_email: SYSTEM_ACTOR.email,
+                payload: { result: "HOLD", good_qty: "0.00", reject_qty: "0.00", held_qty: stored.held_qty!.toFixed(2), ba_number: stored.ba_number, defect_qty: "9.00" },
+            },
+        });
+    };
+    const scopeOf = async (key: string) => (await prisma.qCAuditEvent.findFirstOrThrow({ where: { idempotency_key: key }, select: { idempotency_scope: true } })).idempotency_scope!;
+    /** The photo names of each line of the decision of one lot in an answer. */
     const answerPhotos = (incoming: Awaited<ReturnType<typeof firstAnswerOf>>, lotSlug: string) =>
-        incoming.items!.flatMap((item) => item.lots).find((lot) => lot.slug === lotSlug)!.decisions.at(-1)!.defects.map((defect) => defect.photos.length);
-    /** 5 lines of one unit, with 6 photos: two in the first line. The saved request has the same lines with one photo each. */
-    const sixPhotos = (): DefectItem[] => [defectItem(1, "Cacat 1", [1, 2]), ...[2, 3, 4, 5].map((line) => defectItem(1, `Cacat ${line}`, [line + 1]))];
+        incoming.items!.flatMap((item) => item.lots).find((lot) => lot.slug === lotSlug)!.decisions.at(-1)!.defects
+            .map((defect) => defect.photos.map((photo) => photo.original_name));
+    /** The photo names of each line of a request. */
+    const requestPhotos = (request: DecideIncomingInput) =>
+        (request.decision_items[0]!.defects ?? []).map((defect) => defect.photos.map((photo) => request.photos![("file_position" in photo ? photo.file_position : 0) - 1]!.name));
+    /** 5 lines of one unit with 6 photos, two in the last line. The saved request has the same lines with one photo each. */
+    const sixPhotos = (): DefectItem[] => [...[1, 2, 3, 4].map((line) => defectItem(1, `Cacat ${line}`, [line])), defectItem(1, "Cacat 5", [5, 6])];
     const photoCount = async (lotId: string) => (await decisionsOf(lotId)).flatMap((decision) => decision.defects.flatMap((defect) => defect.photos)).length;
 
     test("AC65, AB23: a Hold with a line without a photo is refused at that line; nothing is saved, no BA number, the new photo is deleted", async () => {
@@ -471,22 +485,27 @@ describe("the photo rules (final-decision BR50, BR53)", () => {
         expect(await decisionsOf(seeded.lot_ids[0]!)).toHaveLength(1);
     });
 
-    test("AB26: a resend of an older saved Hold without a photo, and of an older check with 6 photos, replays the first answer", async () => {
+    test("AB26: a resend of an older saved Hold without a photo, and of an older check with 6 photos, replays its own first answer", async () => {
         const seeded = await seedSampledLot(observer, { lots: 2 });
         const saved = await requestOf(seeded, { defects: lines(5) }, 1);
         await decide(seeded, saved);
-        await addOlderPhoto(seeded.lot_ids[1]!);
-        await seedOlderHold(seeded.lot_ids[0]!);
-        const older = [await requestOf(seeded, { result: "HOLD", defects: [bare(9, "Kemasan rusak")] }), await requestOf(seeded, { defects: sixPhotos() }, 1)];
-        const answer = await firstAnswerOf(seeded.slug);
-        await storeAsOlder(prisma, saved.idempotency_key, seeded.slug, older[1]!, answer);
-        await addOlderEvent(older[1]!.idempotency_key, seeded.lot_ids[0]!, seeded.slug, older[0]!, answer);
+        const check = await requestOf(seeded, { defects: sixPhotos() }, 1);
+        await addOlderPhoto(seeded.lot_ids[1]!, check.photos![5]!);
+        await moveEvent(prisma, saved.idempotency_key, seeded.slug, check);
+        const checkAnswer = await firstAnswerOf(seeded.slug);
+        await storeAnswer(prisma, check.idempotency_key, checkAnswer);
+        const hold = await requestOf(seeded, { result: "HOLD", defects: [bare(9, "Kemasan rusak")] });
+        await seedOlderHold(seeded.lot_ids[0]!, seeded.slug, hold, await scopeOf(check.idempotency_key));
+        const holdAnswer = await firstAnswerOf(seeded.slug);
+        await storeAnswer(prisma, hold.idempotency_key, holdAnswer);
+        expect(holdAnswer).not.toEqual(checkAnswer);
         put.mockClear();
 
-        const resent = [await decide(seeded, older[0]!), await decide(seeded, older[1]!)];
+        const resent = [await decide(seeded, hold), await decide(seeded, check)];
 
-        expect(resent).toEqual([{ incoming: answer, replayed: true }, { incoming: answer, replayed: true }]);
-        expect(seeded.lot_slugs.map((lot) => answerPhotos(resent[0]!.incoming, lot))).toEqual([[0], [2, 1, 1, 1, 1]]);
+        expect(resent).toEqual([{ incoming: holdAnswer, replayed: true }, { incoming: checkAnswer, replayed: true }]);
+        expect(answerPhotos(resent[0]!.incoming, seeded.lot_slugs[0]!)).toEqual([[]]);
+        expect(answerPhotos(resent[1]!.incoming, seeded.lot_slugs[1]!)).toEqual(requestPhotos(check));
         for (const id of seeded.lot_ids) expect(await decisionsOf(id)).toHaveLength(1);
         expect([await photoCount(seeded.lot_ids[0]!), await photoCount(seeded.lot_ids[1]!)]).toEqual([0, 6]);
         expect(storedKeys()).toEqual([]);
@@ -497,14 +516,15 @@ describe("the photo rules (final-decision BR50, BR53)", () => {
         const saved = await requestOf(seeded, { defects: lines(5) });
         await decide(seeded, saved);
         const older = await requestOf(seeded, { defects: sixPhotos() });
-        await addOlderPhoto(seeded.lot_ids[0]!);
+        await addOlderPhoto(seeded.lot_ids[0]!, older.photos![5]!);
         const answer = await firstAnswerOf(seeded.slug);
         put.mockClear();
         del.mockClear();
         // The older request holds the Incoming lock and commits its audit event only after the resend waits on that lock.
         const lock = await holdLock(async (tx) => {
             await tx.$queryRaw`SELECT id FROM qc_incomings WHERE slug = ${seeded.slug} FOR UPDATE`;
-            await storeAsOlder(tx, saved.idempotency_key, seeded.slug, older, answer);
+            await moveEvent(tx, saved.idempotency_key, seeded.slug, older);
+            await storeAnswer(tx, older.idempotency_key, answer);
         });
 
         const resend = decide(seeded, older);
@@ -512,8 +532,8 @@ describe("the photo rules (final-decision BR50, BR53)", () => {
         await lock.release();
 
         expect(await resend).toEqual({ incoming: answer, replayed: true });
+        expect(answerPhotos(answer, seeded.lot_slugs[0]!)).toEqual(requestPhotos(older));
         expect(await decisionsOf(seeded.lot_ids[0]!)).toHaveLength(1);
-        expect(await photoCount(seeded.lot_ids[0]!)).toBe(6);
         // The resend stored its 6 photos before the lock and deletes them after the replay.
         expect(storedKeys()).toHaveLength(6);
         expect(deletedKeys()).toEqual(storedKeys());
@@ -544,23 +564,27 @@ describe("the photo rules (final-decision BR50, BR53)", () => {
         // AB26 through the route: an older check with 6 photos (lot 1) and an older Hold without a photo (lot 2).
         const saved = await requestOf(seeded, { defects: lines(5) });
         expect((await sendDecision(local, path, saved)).status).toBe(201);
-        await addOlderPhoto(seeded.lot_ids[0]!);
-        await seedOlderHold(seeded.lot_ids[1]!);
         // The route hashes the parsed item.
-        const parsed = async (request: DecideIncomingInput): Promise<DecideIncomingInput> => {
+        const parsed = (request: DecideIncomingInput): DecideIncomingInput => {
             const { photos: _files, ...payload } = request;
             return { ...request, decision_items: RequestQCIncomingDecisionSchema.parse(payload).decision_items };
         };
-        const older = [await requestOf(seeded, { defects: sixPhotos() }), await requestOf(seeded, { result: "HOLD", defects: [bare(9, "Kemasan rusak")] }, 1)];
-        const answer = await firstAnswerOf(seeded.slug);
-        await storeAsOlder(prisma, saved.idempotency_key, seeded.slug, await parsed(older[0]!), answer);
-        await addOlderEvent(older[0]!.idempotency_key, seeded.lot_ids[1]!, seeded.slug, await parsed(older[1]!), answer);
-        for (const request of older) {
+        const check = await requestOf(seeded, { defects: sixPhotos() });
+        await addOlderPhoto(seeded.lot_ids[0]!, check.photos![5]!);
+        await moveEvent(prisma, saved.idempotency_key, seeded.slug, parsed(check));
+        const checkAnswer = await firstAnswerOf(seeded.slug);
+        await storeAnswer(prisma, check.idempotency_key, checkAnswer);
+        const hold = await requestOf(seeded, { result: "HOLD", defects: [bare(9, "Kemasan rusak")] }, 1);
+        await seedOlderHold(seeded.lot_ids[1]!, seeded.slug, parsed(hold), await scopeOf(check.idempotency_key));
+        const holdAnswer = await firstAnswerOf(seeded.slug);
+        await storeAnswer(prisma, hold.idempotency_key, holdAnswer);
+        for (const [request, answer] of [[check, checkAnswer], [hold, holdAnswer]] as const) {
             const resend = await sendDecision(local, path, request);
             expect(resend.status).toBe(200);
             expect(((await resend.json()) as { data: unknown }).data).toEqual({ ...toQcResultJson(answer), replayed: true });
         }
-        expect(seeded.lot_slugs.map((lot) => answerPhotos(answer, lot))).toEqual([[2, 1, 1, 1, 1], [0]]);
+        expect(answerPhotos(checkAnswer, seeded.lot_slugs[0]!)).toEqual(requestPhotos(check));
+        expect(answerPhotos(holdAnswer, seeded.lot_slugs[1]!)).toEqual([[]]);
         for (const id of seeded.lot_ids) expect(await decisionsOf(id)).toHaveLength(1);
     });
 });
