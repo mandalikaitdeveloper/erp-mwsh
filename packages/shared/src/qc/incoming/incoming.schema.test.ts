@@ -728,6 +728,10 @@ describe("RequestQCIncomingSupplierBatchSchema (api.md → Supplier batch reques
     ]);
   });
 
+  test("lot_slug with a NUL character is refused at the line, so PostgreSQL never receives it (CODE review be r1 S1-F1)", () => {
+    expect(issueAt(request([line(1, { lot_slug: "qcl-\u0000a" })]), "lots.0.lot_slug")).toEqual(["Teks tidak boleh berisi karakter NUL"]);
+  });
+
   test("expected_supplier_batch is required: null names a lot without a batch, an omitted value is refused", () => {
     const { expected_supplier_batch: _omitted, ...withoutExpected } = line(1);
     expect(request([line(1, { expected_supplier_batch: null })]).success).toBe(true);
