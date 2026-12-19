@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
+import { isLotBatchOpen } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QCQty, QCStatusBadge } from "../../components/qc-ui";
 import { round2 } from "../../qc-form";
@@ -14,7 +15,7 @@ type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type Lot = Item["lots"][number];
 
 /** Where the stock of a lot is (lot-release BR1, BR5). A lot of the direct flow is at its destination; a lot without stock names no place. */
-function LotPlace({ lot, qcWarehouse }: { lot: Lot; qcWarehouse: string }) {
+export function LotPlace({ lot, qcWarehouse }: { lot: Lot; qcWarehouse: string }) {
   const destination = lot.destination_warehouse;
   const atDestination = lot.stock_place === "DESTINATION";
   const inStock = lot.hold_qty + lot.good_qty + lot.reject_qty > 0;
@@ -68,7 +69,8 @@ export function IncomingLotQuantities({ incoming, item, locked, actions }: { inc
             <TableRow className="border-b-0 hover:bg-transparent max-md:grid max-md:grid-cols-2 max-md:pt-2">
               <TableCell className="whitespace-normal break-words max-md:col-span-2">
                 <strong>{lot.lot_code}</strong>
-                {lot.supplier_batch && <span className="block text-xs text-muted-foreground">Batch {lot.supplier_batch}</span>}
+                {lot.supplier_batch ? <span className="block whitespace-pre-wrap text-xs text-muted-foreground">Batch {lot.supplier_batch}</span>
+                  : isLotBatchOpen(lot) && <span className="block text-xs text-muted-foreground">Batch belum diisi</span>}
                 <LotPlace lot={lot} qcWarehouse={incoming.qc_warehouse.name} />
               </TableCell>
               <TableCell className="md:text-right">

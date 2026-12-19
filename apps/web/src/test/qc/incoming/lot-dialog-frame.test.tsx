@@ -21,18 +21,19 @@ const LOTS = [
   { slug: "lot-2", label: "BOX PARFUM 50 ML · LOT-0012" },
   { slug: "lot-3", label: "BOX PARFUM 100 ML · LOT-0013" },
 ];
-const on = { close: vi.fn(), lot: vi.fn(), submit: vi.fn(), resend: vi.fn(), check: vi.fn() };
+const on = { close: vi.fn(), lot: vi.fn(), submit: vi.fn(), resend: vi.fn(), check: vi.fn(), preview: vi.fn() };
 
-type State = { lots?: typeof LOTS; lot?: string; busy?: boolean; uncertain?: boolean; canResend?: boolean; loading?: boolean };
+type State = { lots?: typeof LOTS; lot?: string; busy?: boolean; uncertain?: boolean; canResend?: boolean; loading?: boolean; documents?: boolean; notice?: boolean };
 
-function Dialog({ lots = LOTS, lot = "lot-2", busy = false, uncertain = false, canResend = true, loading = false }: State) {
+function Dialog({ lots = LOTS, lot = "lot-2", busy = false, uncertain = false, canResend = true, loading = false, documents = false, notice = true }: State) {
   const form = useForm({ defaultValues: { boxes: "34" } });
   return (
     <LotDialogFrame
       icon={ClipboardCheck} title="Cek Kuantitas" description="Hitung lot dari isi per box."
       lots={lots} lot={lot} onLotChange={on.lot} fact="Jumlah diterima 1.000 Pcs" onClose={on.close}
       methods={form} onSubmit={form.handleSubmit(on.submit)} locked={busy || uncertain} loading={loading}
-      notice={uncertain && <Button onClick={on.check}>Periksa Data</Button>}
+      notice={uncertain && notice && <Button onClick={on.check}>Periksa Data</Button>}
+      reference={documents && <Button type="button" onClick={on.preview}>Lihat surat-jalan.pdf</Button>}
       summary="Hasil hitung 998 · Selisih −2"
       actions={<LotSaveActions saveLabel="Simpan Koreksi" busy={busy} waiting={loading}
         uncertain={uncertain} canResend={canResend} onResend={on.resend} onClose={on.close} />}
@@ -126,6 +127,15 @@ describe("LotDialogFrame: loading and focus", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("Jumlah Box Fisik"));
   });
 
+  // F5 (r2, FU05): a locked field cannot take the focus, so the dialog keeps its own first focus.
+  it.each([["with its notice", true], ["without a notice", false]])("an uncertain save opens with the focus on an enabled control of the dialog, %s", (_name, notice) => {
+    render(<Dialog uncertain notice={notice} />);
+    const active = document.activeElement as HTMLElement;
+    expect(dialog().contains(active)).toBe(true);
+    expect(active.matches(":disabled")).toBe(false);
+    expect(active).not.toBe(screen.getByLabelText("Jumlah Box Fisik"));
+  });
+
   it.each([["the opener", true], ["the page title when the opener is gone", false]])("returns the focus to %s", async (_name, keepOpener) => {
     function Page() {
       const [open, setOpen] = useState(false);
@@ -202,5 +212,20 @@ describe("LotDiscardDialog (D5, DS-W04, DS-M07)", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Batal" })); });
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(document.activeElement).toBe(field);
+  });
+});
+
+// F6 (r2, AC51): the stored documents stay usable while the save is uncertain.
+describe("LotDialogFrame: the reference slot", () => {
+  it("renders in the scrolling body outside the locked fields, so Lihat works while the fields are locked", () => {
+    render(<Dialog uncertain documents />);
+    const view = screen.getByRole<HTMLButtonElement>("button", { name: "Lihat surat-jalan.pdf" });
+
+    expect(view.closest(".overflow-y-auto")).not.toBeNull();
+    expect(view.closest("fieldset")).toBeNull();
+    expect(view.matches(":disabled")).toBe(false);
+    expect(screen.getByLabelText("Jumlah Box Fisik").matches(":disabled")).toBe(true);
+    fireEvent.click(view);
+    expect(on.preview).toHaveBeenCalledTimes(1);
   });
 });

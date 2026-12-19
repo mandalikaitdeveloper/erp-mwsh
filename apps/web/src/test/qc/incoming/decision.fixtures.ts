@@ -39,8 +39,9 @@ export const wireHold = (files: Wire[] = []): Wire => wireDecision("qcd-hold", {
     result: "HOLD", sample_defect_qty: 9, recommendation: "HOLD", defects: [wireDefect(1, 9, "Tutup bocor")], sampling_plan: planFields,
     ba_number: "BAH-202612-00001", held_qty: 1000, ba_files: files,
 });
+/** A lot with its own supplier batch, which the final decision and "Tolak seluruh lot" need (final-decision BR43). A gate case sets `supplier_batch: null`. */
 export const wireLot = (slug: string, fields: Wire = {}): Wire => ({
-    slug, lot_code: slug.toUpperCase(), version: 2, supplier_batch: null, receipt_item_slug: `receipt-${slug}`, received_qty: 1000, accepted_qty: 1000,
+    slug, lot_code: slug.toUpperCase(), version: 2, supplier_batch: `B-${slug.toUpperCase()}`, receipt_item_slug: `receipt-${slug}`, received_qty: 1000, accepted_qty: 1000,
     counted_at: AT, good_qty: 0, hold_qty: 1000, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0, surplus_remainder_qty: 0,
     counts: [], decisions: [], corrections: [], sampling_plan: livePlan, ...plainLot, ...fields,
 });

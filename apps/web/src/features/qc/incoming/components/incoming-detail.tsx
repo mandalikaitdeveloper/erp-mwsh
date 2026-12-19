@@ -11,9 +11,8 @@ import { ApiClientError } from "@/lib/api";
 import { usePageTitle } from "@/components/providers/page-title";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
-import { PERMISSIONS } from "@/shared/permissions";
+import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { notificationAtom } from "@/shared/store";
-import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { canCancelIncoming, useIncomingCancel, useIncomingCorrect, useIncomingReceive, useIncomingReceiveSlot } from "../use.incoming";
@@ -43,11 +42,12 @@ import { IssueCreateNotice, IssueDialog } from "@/features/qc/issue/components/i
 import { useIssueCreate, type IssueCreate } from "@/features/qc/issue/use.issue";
 import { useIncomingBaUpload } from "../use.ba-upload";
 import { BaUploadNotice, BaUploadProvider, useBaUpload } from "./ba-upload-provider";
+import { IncomingBatchOpener, IncomingBatchPart, useIncomingBatchPart, type IncomingBatchPartState } from "./incoming-batch-part";
 
 type Dialog = "receive" | "cancel" | "attach" | "issue" | "sj" | null;
 
 type IncomingDetailViewProps = {
-  incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; decision: IncomingDecisionPart; count: IncomingCountPart;
+  incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; decision: IncomingDecisionPart; count: IncomingCountPart; batch: IncomingBatchPartState;
   receive: ReturnType<typeof useIncomingReceive>;
   // True once Periksa Data found the uncertain receive landed: its dialog closes as a success (FS12-1).
   receiveLanded: boolean;
@@ -57,7 +57,7 @@ type IncomingDetailViewProps = {
   work: RefObject<IncomingWorkSearch>;
 };
 
-function IncomingDetailView({ incoming, listSearch, decision, count, receive, receiveLanded, reload, issue, work }: IncomingDetailViewProps) {
+function IncomingDetailView({ incoming, listSearch, decision, count, receive, receiveLanded, reload, issue, batch, work }: IncomingDetailViewProps) {
   usePageTitle(incoming.incoming_number);
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -91,7 +91,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const decisionUncertain = decision.recovery.command.attempt?.replay ?? false;
   const upload = useBaUpload();
   // An open command keeps its own button, because that button opens its attempt again.
-  const locked = count.uncertain || decisionUncertain || upload.uncertain || issue.uncertain;
+  const locked = count.uncertain || decisionUncertain || upload.uncertain || issue.uncertain || batch.uncertain;
   const otherThan = (own: boolean) => locked && !own;
   const canCount = received && uncounted > 0 && countAllowed;
   const decisionAttempt = decision.recovery.command.attempt?.payload;
@@ -127,9 +127,11 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   else if (received && released > 0) inspectionTitle = "Menunggu keputusan rilis Kepala QC";
   else if (received && heldLots > 0) inspectionTitle = "Lot di-hold, menunggu keputusan rilis";
 
+  // The automatic open checks what the manual buttons check: no other dialog, and no other write with an unknown result.
   useAfterLastCount(count, incoming, (lotSlug) => {
     const isReady = finalLots(incoming).some(({ lot }) => lot.slug === lotSlug);
-    if (canFinish && isReady && dialog === null && correction === null) decision.show("FINAL", lotSlug);
+    const free = dialog === null && correction === null && !batch.dialogOpen && !locked;
+    if (canFinish && isReady && free) decision.show("FINAL", lotSlug);
   });
 
   // BR28: each lot has its own buttons, so the two checks do not wait for each other.
@@ -156,9 +158,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
     if (target.kind === "COUNT") count.open({ kind: "CORRECTION", sourceSlug: target.sourceSlug, lotSlug: target.lotSlug });
     else setCorrection(target);
   };
-  const close = (open: boolean) => {
-    if (!open) setDialog(null);
-  };
+  const close = (open: boolean) => { if (!open) setDialog(null); };
 
   return (
     <div className="flex w-full flex-col gap-5">
@@ -249,6 +249,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
                   <PackageCheck className="mr-1.5 size-3.5" aria-hidden /> Terima Fisik
                 </Button>
               )}
+              <IncomingBatchOpener batch={batch} incoming={incoming} locked={locked} />
               <ArrivalPrintButton incoming={incoming} />
             </div>
           </section>
@@ -359,8 +360,9 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
   const count = useIncomingCountPart(slug);
   const upload = useIncomingBaUpload(slug);
   const issue = useIssueCreate();
+  const batch = useIncomingBatchPart(slug);
   const { detail, command, decision: recovery, decisionOpen, decisionLot, showDecision, hideDetail, showDetail, saved, reload } = useIncomingDecisionRecovery(slug, {
-    pending: Boolean(receive.attempt || receiveStale || count.recovery.pending || upload.pending || issue.pending),
+    pending: Boolean(receive.attempt || receiveStale || count.recovery.pending || upload.pending || issue.pending || batch.pending),
     // The Periksa Data reload learns whether an uncertain receive landed. A received Incoming ends the attempt as a
     // confirmed success, so no resend can commit it again (FS12-1).
     onReloaded: (incoming) => {
@@ -402,7 +404,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
       {receiveStale && <MutationOutcomeNotice title="Terima fisik tersimpan. Data terbaru gagal dimuat."
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
-      <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} receiveLanded={receiveLanded} reload={reload} issue={issue} work={work} />
+      <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} receiveLanded={receiveLanded} reload={reload} issue={issue} batch={batch} work={work} />
     </>;
   } else if (hideDetail && count.uncertain) {
     content = <CountStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
@@ -411,7 +413,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
   } else {
     content = detail.isLoading ? <QCLoading /> : error;
   }
-  return <BaUploadProvider upload={upload}>{content}
+  return <BaUploadProvider upload={upload}><IncomingBatchPart batch={batch} incoming={showDetail ? detail.data : undefined} readAt={detail.dataUpdatedAt} onReload={reload} />{content}
     {detail.data && <IncomingDecisionDialogs decision={decision} incoming={detail.data} visible={showDetail} />}
   </BaUploadProvider>;
 }

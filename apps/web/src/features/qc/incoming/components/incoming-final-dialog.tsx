@@ -27,6 +27,7 @@ import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
 import { LotDraftNotice } from "./lot-draft-notice";
 import { sectionTitle, touchField } from "./lot-fields";
+import { SupplierBatchAlert } from "./supplier-batch-alert";
 
 const NOTES_MAX = 2000;
 
@@ -51,6 +52,9 @@ function OpenFinalDialog({ incoming, recovery, initialLot, sent, onSend, onClose
   const uncertainRow = recovery.command.attempt?.replay ? rows.find(({ lot }) => lot.slug === sent?.row.lot.slug) ?? sent?.row : undefined;
   const row = uncertainRow ?? rows.find(({ lot }) => lot.slug === slug) ?? rows[0];
 
+  // FS10: a new open without an active or uncertain attempt starts with a new key, also after a sure refusal.
+  useEffect(() => { if (!recovery.command.attempt) recovery.command.discard(); }, []);
+
   if (!row) return <CountDoneDialog title="Keputusan Akhir" message="Tidak ada lot yang menunggu keputusan akhir." onClose={onClose} onCloseAutoFocus={returnFocus} />;
   return (
     <FinalLotDialog key={row.lot.slug} incoming={incoming} recovery={recovery} rows={uncertainRow ? [uncertainRow] : rows} row={row} sent={sent} onSend={onSend} onClose={onClose}
@@ -74,6 +78,11 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   // Each sample is a Goods Issue, so it needs the key of that screen too (final-decision BR16).
   const canSample = has(PERMISSIONS.qc.issueWrite);
   const body = useRef<HTMLDivElement>(null);
+  const batchAlert = useRef<HTMLDivElement>(null);
+  // BR43: the lot needs its supplier batch. A server refusal holds for the detail read that it refused: the batch write raises
+  // no lot version (api.md), so the next successful read decides from its own batch.
+  const [batchRefusedAt, setBatchRefusedAt] = useState<number | null>(null);
+  const batchMissing = lot.supplier_batch === null || batchRefusedAt === recovery.readAt;
   const stored = lot.destination_warehouse ?? item.destination_warehouse ?? incoming.destination_warehouse;
   const form = useForm<FinalFormValues>({ defaultValues: blankFinalValues(stored?.slug), resolver: zodResolver(finalFormSchema(row, canSample)), shouldFocusError: false });
   const values = form.watch();
@@ -97,6 +106,13 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
       void recovery.reload();
       return;
     }
+    if (apiErrorCode(error) === "QC_SUPPLIER_BATCH_REQUIRED") {
+      // A sure refusal (N11): the entries stay, the page reloads the lot, and its other writes stay open.
+      setBatchRefusedAt(recovery.readAt);
+      void recovery.onRefused();
+      setTimeout(() => batchAlert.current?.focus(), 0);
+      return;
+    }
     if (apiErrorCode(error) === "STALE_VERSION") form.setError("root", { type: "server", message: "Data Incoming berubah. Periksa lagi isian Anda." });
     else showQCApiError(error, form.setError, finalPathMapper(form.getValues(), canSample));
     if (error.status === 409) void recovery.onRefused();
@@ -108,7 +124,8 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
     draft.clear();
     onClose();
   };
-  const save = form.handleSubmit(async (entered) => {
+  // Enter in a field submits the form too: a lot without a batch sends nothing and shows no field message.
+  const save = batchMissing ? (event?: { preventDefault: () => void }) => event?.preventDefault() : form.handleSubmit(async (entered) => {
     if (busy || uncertain) return;
     onSend({ row, values: entered });
     try {
@@ -144,10 +161,11 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
         onClose={guard.requestClose} methods={form} onSubmit={save} locked={busy || uncertain}
         notice={<>
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
+          {batchMissing && !uncertain && <SupplierBatchAlert alertRef={batchAlert} lotCode={lot.lot_code} />}
           {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues(stored?.slug)); }} />}
         </>}
         summary={overdrawn ? "Total Good — · Total Issue —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Issue ${qty(summary.total_reject_qty, uom)}`}
-        actions={<LotSaveActions saveLabel="Simpan" busy={busy}
+        actions={<LotSaveActions saveLabel="Simpan" busy={busy} waiting={batchMissing}
           uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept />}
       >
         <div ref={body} className="flex flex-col gap-4">

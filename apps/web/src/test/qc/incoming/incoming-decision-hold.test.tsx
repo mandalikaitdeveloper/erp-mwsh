@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { ApiClientError } from "@/lib/api";
 
 const { decideMock, uploadMock, removeMock, printMock } = vi.hoisted(() => ({ decideMock: vi.fn(), uploadMock: vi.fn(), removeMock: vi.fn(), printMock: vi.fn() }));
 vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
@@ -14,7 +15,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 }));
 
 import { incomingWith, livePlan, noPlan, planFields, PLAN_KEY, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
-import { click, DECIDE_GRANTS, field, fillDefect, openDecision, pick, total, type, typeTotal } from "./decision.render";
+import { click, DECIDE_GRANTS, field, fillDefect, openDecision, pick, reload, total, type, typeTotal } from "./decision.render";
 
 const SAVE = "Simpan";
 const NO_BA = "BA bertanda tangan belum ada. Lot tetap bisa dilanjutkan.";
@@ -240,5 +241,71 @@ describe("a lot on HOLD with its signed BA", () => {
   it("five files leave no Unggah BA", () => {
     openDecision(held([1, 2, 3, 4, 5].map((n) => wireBaFile(`ba-${n}`))));
     expect(screen.queryByRole("button", { name: "Unggah BA" })).toBeNull();
+  });
+});
+
+describe("the batch gate of Tolak seluruh lot (final-decision BR43, ui.md → Batch gate)", () => {
+  const BATCH_ALERT = "Batch supplier belum diisi";
+  const REFUSAL = "Batch supplier belum diisi: isi batch supplier LOT-0012 lewat Ubah Terima Fisik sebelum keputusan akhir.";
+  const withBatch = (supplier_batch: string | null) => incomingWith([heldLot([wireBaFile()], { supplier_batch })]);
+  const radio = (name: string) => screen.getByRole<HTMLButtonElement>("radio", { name });
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+  const alertText = () => screen.queryAllByRole("alert").map((alert) => alert.textContent).join(" ");
+
+  it("AC59 a lot without a batch: Tolak seluruh lot is off with the Alert, and Mulai Cek 2 and Release stay", async () => {
+    openDecision(withBatch(null));
+    expect(alertText()).toContain(BATCH_ALERT);
+    expect(alertText()).toContain("LOT-0012");
+    expect(alertText()).toContain("Ubah Terima Fisik");
+    expect(radio("Tolak seluruh lot").disabled).toBe(true);
+    expect(radio("Release").disabled).toBe(false);
+    expect(button("Mulai Cek 2").disabled).toBe(false);
+    expect(button("Tutup").disabled).toBe(false);
+
+    pick("Release");
+    typeTotal("0");
+    const reason = screen.queryByRole("textbox", { name: /^Alasan release/ });
+    if (reason) fireEvent.change(reason, { target: { value: "Disetujui pembeli" } });
+    click(SAVE);
+    await waitFor(() => expect(item()).toMatchObject({ lot_slug: "lot-0012", result: "RELEASED", total_reject_qty: 0 }));
+  });
+
+  it("AC59 with the batch B-2412 the lot has no Alert and saves the rejection", async () => {
+    openDecision(withBatch("B-2412"));
+    expect(alertText()).not.toContain(BATCH_ALERT);
+    expect(radio("Tolak seluruh lot").disabled).toBe(false);
+    pick("Tolak seluruh lot");
+    click(SAVE);
+    await waitFor(() => expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "REJECT_LOT" }));
+  });
+
+  it("a held rest that cannot be rejected whole shows no batch Alert (lot-inspection AC66)", () => {
+    openDecision(incomingWith([heldLot([wireBaFile()], { supplier_batch: null, good_qty: 600, hold_qty: 400 })]));
+    expect(alertText()).not.toContain(BATCH_ALERT);
+  });
+
+  it("BR36 without the release key the follow-up shows no batch Alert", () => {
+    openDecision(withBatch(null), DECIDE_GRANTS);
+    expect(alertText()).not.toContain(BATCH_ALERT);
+  });
+
+  it("a server 422 QC_SUPPLIER_BATCH_REQUIRED keeps the entries, reloads, names the lot and Ubah Terima Fisik, and leaves the other actions usable", async () => {
+    decideMock.mockRejectedValueOnce(new ApiClientError(422, REFUSAL, { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
+    openDecision(withBatch("B-2411"));
+    pick("Tolak seluruh lot");
+    click(SAVE);
+
+    await waitFor(() => expect(alertText()).toContain(BATCH_ALERT));
+    expect(alertText()).toContain("LOT-0012");
+    expect(alertText()).toContain("Ubah Terima Fisik");
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(radio("Tolak seluruh lot").getAttribute("aria-checked")).toBe("true");
+    expect(radio("Tolak seluruh lot").disabled).toBe(true);
+    expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+    await waitFor(() => expect(radio("Release").disabled).toBe(false));
+    expect(button("Mulai Cek 2").disabled).toBe(false);
+    expect(button(SAVE).disabled).toBe(true);
+    expect(button("Tutup").disabled).toBe(false);
+    expect(decideMock).toHaveBeenCalledTimes(1);
   });
 });

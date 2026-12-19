@@ -63,7 +63,7 @@ function IncomingDecisionDialog(props: { open: boolean; onOpenChange: (open: boo
   // The page reads the detail, so the refresh after a save has a read to wait for. `incoming` is its answer.
   useQuery({ queryKey: qcIncomingKeys.scopedDetail(props.incoming.slug, useQCSession().scope), queryFn: () => null });
   // The page passes the promise of its detail read (FE-fix-r3 F1). The page layer of a refusal: incoming-detail-decision.test.tsx.
-  return <WithBaUpload slug={props.incoming.slug}><DecisionDialog {...props} onFinal={onFinal} command={command} saved={saved} planChanged={planChanged} detailRead="ready"
+  return <WithBaUpload slug={props.incoming.slug}><DecisionDialog {...props} onFinal={onFinal} command={command} saved={saved} planChanged={planChanged} detailRead="ready" readAt={1}
     onPlanChanged={() => { setPlanChanged(true); return reload(); }} onRefused={() => reload()}
     onAccept={() => setPlanChanged(false)} reload={reload} /></WithBaUpload>;
 }

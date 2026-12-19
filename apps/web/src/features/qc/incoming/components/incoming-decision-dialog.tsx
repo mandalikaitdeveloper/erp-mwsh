@@ -27,6 +27,7 @@ import { LotBaDialogs, type HoldDialog } from "./lot-ba-section";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
 import { LotDraftNotice } from "./lot-draft-notice";
+import { SupplierBatchAlert } from "./supplier-batch-alert";
 
 const lotLabel = ({ item, lot }: DecisionLotRow) => ({ slug: lot.slug, label: `${lot.lot_code} · ${item.rm.name}` });
 
@@ -114,7 +115,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
           </>}
         summary={context && decisionSummary(values, context)}
         actions={row && (!closedHold || uncertain)
-          ? <LotSaveActions saveLabel="Simpan" busy={busy} waiting={waiting || unbalanced}
+          ? <LotSaveActions saveLabel="Simpan" busy={busy} waiting={waiting || unbalanced || decision.rejectBlocked}
             uncertain={uncertain} canResend={recovery.command.canResend} onResend={() => void decision.resend()} onClose={guard.requestClose} kept={onHold} />
           : <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>}
       >
@@ -123,7 +124,8 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
           {row && context && (
             <>
               {onHold && <DecisionHoldPanel context={context} row={row} onOpen={setHoldDialog} onOpenPhoto={setPhoto} printing={printing}
-                onPrint={(hold) => void print(() => renderBaHold({ incoming, item: row.item, lot: row.lot, hold }))} />}
+                onPrint={(hold) => void print(() => renderBaHold({ incoming, item: row.item, lot: row.lot, hold }))}
+                notice={decision.batchMissing && !closedHold && !uncertain && <SupplierBatchAlert alertRef={decision.batchAlert} lotCode={row.lot.lot_code} />} />}
               {onHold && canRecheck(row) && <HoldRecheckCard checkNumber={context.check_number} example="Pakai bila barang sudah disortir atau diganti supplier."
                 disabled={waiting || busy || uncertain} onStart={decision.startRecheck} />}
               {!onHold && (
@@ -131,7 +133,8 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
                   {picks && <DecisionStandardField form={form} standard={standard} open={pickerOpen} onOpen={() => setPickerFor(row.lot.slug)} disabled={uncertain || busy} search={search} />}
                 </DecisionPlanCard>
               )}
-              {closedHold ? <ReleaseKeyNotice /> : <DecisionLotForm form={form} values={values} context={context} lot={row.lot} onPreparing={decision.onPreparing} onOpenPhoto={setPhoto} />}
+              {closedHold ? <ReleaseKeyNotice /> : <DecisionLotForm form={form} values={values} context={context} lot={row.lot} onPreparing={decision.onPreparing} onOpenPhoto={setPhoto}
+                rejectOff={decision.batchMissing} />}
             </>
           )}
           {rootError && (
