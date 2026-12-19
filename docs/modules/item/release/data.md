@@ -37,6 +37,7 @@ The item id is a new UUID. No item id equals an old FG or RM id (item master fre
 | `unit_conversion_id` | NULL | NULL |
 | `deleted_at` | `deleted_at` (ASSUMPTION A1) | `deleted_at` |
 | `updated_by` | the script actor `system:item-migration` | same |
+| `created_at`, `updated_at` | `created_at`, `updated_at` (S12e BR25, planned ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)); a paired RM merge keeps the FG values) | `created_at`, `updated_at` |
 
 An FG or RM column without a row above has no item twin: `slug`, `count_fg_stock_in_rm_planning`, `paired_fg_id`. Their
 values stay in the frozen tables. The release gate lists the effect of `count_fg_stock_in_rm_planning` as an intended
@@ -52,8 +53,8 @@ the item module. Category rows that no FG or RM uses are copied too, so a later 
 
 | Legacy table | Target | Key of the target row | Notes |
 |---|---|---|---|
-| `supplier_materials` | `item_suppliers` | `(item_id, supplier_id)` | Same price, currency, MOQ, lead time, preferred. A paired RM row goes to the FG item (BR2). A collision of `(item_id, supplier_id)` is a blocker (BR3) |
-| `fg_recipes` | `production_recipes` | `item_id` | `description` copied; `created_by` = script actor. Not created when no line is left after the self-line drop (dev: 9 recipes) |
+| `supplier_materials` | `item_suppliers` | `(item_id, supplier_id)` | Same price, currency, MOQ, lead time, preferred, `created_at`, `updated_at` (S12e BR25). A paired RM row goes to the FG item (BR2). A collision of `(item_id, supplier_id)` is a blocker (BR3) |
+| `fg_recipes` | `production_recipes` | `item_id` | `description`, `created_at`, `updated_at` copied (S12e BR25); `created_by` = script actor. Not created when no line is left after the self-line drop (dev: 9 recipes) |
 | `fg_recipe_items` | `production_recipe_lines` | new id | `component_item_id` from the map; `quantity`, `use_size_calc` copied; `unit_id` NULL (= component item unit, F1). A line whose component maps to the recipe's own item is dropped (BR8, Q19; CHECK `production_recipe_lines_not_self_check`). Two lines with the same component stay two lines (dev: 8 pairs, one fixed and one size-based quantity; the table has no unique key on the component) |
 | `fg_stocks`, `rm_stocks` (carried balance: latest month up to the cutover month, BR9, Q38; an item in Trash is skipped and listed, Q40) | `item_stock_balances` + `item_stock_movements` | `(item_id, location, condition)` | One IN entry per nonzero row through `postItemStockEntries` (`lib/item-stock-ledger.ts:304`), reason "Migrasi saldo", one posting group per run. A paired RM row and its FG row on the same key add up; the control total (BR13) checks the sum |
 | `fg_issuances`, `rm_issuances` | `item_issuances` | `(item_id, channel_id, year, month)` | `qty`, `locked_at`, `locked_by`, `created_by`, `updated_by` copied. A collision on the target key (an FG and its paired RM in one channel and month) is a blocker that the user fixes in the old system (BR3, Q20); the mapping file has no row kind for it |
@@ -200,6 +201,8 @@ The legacy tables themselves stay (section 5). `@erp/shared` and the readers dro
 | ID5 | SKUs from the mapping file | Old code or barcode | The mapping file SKU | User Q4 |
 | ID7 | FG Forecast of a paired FG | Allocates the gross forecast against the FG stock only | Allocates against the FG item stock, which holds the paired RM stock too (D4); for example GS15-P final 156 on `main`, 0 on items with 3,320 in stock | User 2026-12-18 (S12c-1 T7, X2) |
 | ID6 | Recipe of a paired FG | Holds its paired RM × 1 | The self line is dropped; the BOM of a paired FG no longer asks for the paired RM; the FG item is planned through "Rencanakan Pembelian" | User Q19, Q17 |
+| ID8 | `min_stock` of a paired RM | The RM row holds `min_stock` (85 paired RM on `mandalika`, 82 with 1,000) | The FG item has no `min_stock` (§1); the value stays in the frozen RM row | User Q49 (S12e, 2026-12-19) |
+| ID9 | Name and category of a paired RM | The RM keeps its own name and category (24 names, 20 categories differ on `mandalika`) | The FG item name and category show (BR2, one item) | User Q52 (S12e) |
 
 The gate tool also reads the intended differences of every earlier slice from its module docs (BR20). Since S12c-1 it loads
 `apps/api/scripts/item-gate/intended-slices.json` for them: one entry per ID row of every slice doc, a value relation (plan note
@@ -214,5 +217,11 @@ Rules of this section that the gate applies (the report names them `item/release
 | `ID7-X4` | A component of paired FGs follows that allocation | Q26 |
 | `ID7-X2-ANCHOR-NEED`, `ID7-X2-ANCHOR-RECOMMENDATION` | KA need and recommendation from the stock and open PO of the KT members | Q26, Q31 |
 | `ID3` (S12 file) | A category name that differs only in case or spaces (BR5: one item category per name) | Q8; S12c-2 Q37 |
+
+S12e changes of the gate tool (BR27, planned ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md))):
+- Relation `need_from_issuance` (rm-items ID1-Y3, ID2-Y3) matches only a component that is a Kertas Absorb anchor: the anchor of
+  an `anchor_members` row of the side A export, or a SKU with the prefix `KA-` (`KERTAS_TESTER_SKU_PREFIXES.RM`).
+- The report lists, for each removed GAP, every intended rule that it obeys; the count of a rule counts every GAP that obeys it,
+  and a GAP still leaves the report once (the first rule removes it). A new table "GAPs with several rules" names each such GAP.
 
 The corrected KT lines of Q30 are intended under `forecast/rm-items` ID6 (rule `ID6-Z1`). The report lists each one with both values ("Corrected lines (Q30)").

@@ -18,8 +18,17 @@ permission key (BR20). Mount: `/api/app/forecast/rm` (`forecast.route.ts:46`).
   `paired_fg_stock` (ID5). `ResponseRmPlanningSchema.anchor` leaves (BR12). Every other field keeps its name and
   meaning on item rows. `lead_time` and `moq` come from the preferred `item_suppliers` row (`lead_time`, `min_buy`);
   `z_value`, `safety_percentage`, and `total_need_horizon` from the item parameter row (defaults without a row, as today).
-- `open_po_quantity`, `open_po_monthly`, `work_order_po_gaps`, and `prodev_reservation` stay in the wire; they are 0
-  or empty for items until S4 and S9 (BR9).
+- `open_po_quantity`, `open_po_monthly`, `work_order_po_gaps`, and `prodev_reservation` stay in the wire. Since S4,
+  `open_po_quantity` sums the open item PO lines (po-qc-items BR17). S12e (release BR23, planned ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md))): `open_po_monthly`
+  and `work_order_po_gaps` come from the item PO lines too, with the queries of `main` (`fetchOpenPoMonthlyMap`: open
+  quantity per `po_date` month in the window of `OPEN_PO_HISTORY_MONTHS` before and `OPEN_PO_HORIZON_MONTHS` after the
+  anchor; `fetchWorkOrderPoGapMap`: approved GENERAL Work Order months whose allocated PO quantity, minus cancelled, is
+  above 0 and differs from the Work Order quantity), in the item unit through the frozen line factor (`itemUnitQuantitySql`).
+- S12e (release BR24, planned ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md))): with FG Forecast active, `sales_history` and `recipe_safety_stock_avg` hold the BOM usage
+  (FG item issuance × item recipe line, BR23 without the RM issuance), as the `main` source `BOM_ONLY`. They are display
+  fields in this mode: the planning step still sets `effective_safety_stock`, `net_stock`, `available_stock`, and
+  `recommendation_quantity` from the BOM need (`rm-planning.read.shared.ts:123-128`), so no planned value changes.
+- The detail adds `note` (the list already holds it); additive, no client breaks (release Q52).
 - `sortBy: "code"` becomes `sortBy: "sku"`. `category_slugs` lists item category slugs.
 - The shared constant `KERTAS_TESTER_SKU_PREFIXES = { FG: "KT", RM: "KA-" }` lives in `packages/shared/src/forecast/rm/`
   (BR11). The excluded SKU list `EXCLUDED_FORECAST_SKUS = ["FO-ALK"]` moves next to it (BR17).
@@ -32,7 +41,7 @@ permission key (BR20). Mount: `/api/app/forecast/rm` (`forecast.route.ts:46`).
 |---|---|---|---|---|---|---|
 | GET | `/`, `/export` | item rows only (BR1, BR3); identity per Contract rule; stock per BR8; query `temporary_view` stays (BR18) | `forecast:rm:read` | 200 | 401, 403 | implemented (S3b-1) |
 | GET | `/:item_id` | renamed from `/:rm_slug`; detail of a planned item | `forecast:rm:read` | 200 | 401, 403, 404 | implemented (S3b-1) |
-| GET | `/:item_id/model-history`, `/:item_id/open-po` | renamed from `/:rm_slug/…` | `forecast:rm:read` | 200 | 401, 403, 404 | implemented (S3b-1) |
+| GET | `/:item_id/model-history`, `/:item_id/open-po` | renamed from `/:rm_slug/…`. S12e (release BR23): `/open-po` lists the open item PO lines of the item whose `po_date` is in the queried month, with the columns, filter (open quantity above 0), and order of `main` (`po_date`, `po_number_sort`, line id); quantities and `uom` in the line unit as on `main` | `forecast:rm:read` | 200 | 401, 403, 404 | implemented (S3b-1); open-po lines planned ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
 | GET | `/planning/report`, POST `/report/print`, `/report/csv` | `selected_item_ids`; columns per Contract rule; `temporary_view` stays | `forecast:rm:read` | 200 | 401, 403, 422 | implemented (S3b-1) |
 | GET | `/workorders`, `/workorder/:item_id/history` | item Work Orders only; allocation info keeps `rm_slug` only on old rows (none for items until S4) | `forecast:rm:read` | 200 | 401, 403, 404 | implemented (S3b-1) |
 | PUT | `/workorder` | body `item_id` replaces `rm_slug`; GENERAL Work Order of an item (BR13) | `forecast:rm:workorder-write` | 200 | 401, 403, 404, 409, 422 | implemented (S3b-1) |

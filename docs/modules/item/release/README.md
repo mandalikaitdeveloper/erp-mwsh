@@ -271,6 +271,10 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | S02 | One activity log row per script run with the counts | flow.md §2 |
 | S09 | No organization boundary: the script moves every row | `AGENTS.md` → Open decisions |
 | H06 | Breaking for API clients that still call `/inventory/*`: removed in S12b; Rollout note | flow.md §3 |
+| H06 (S12e) | No wire change: BR22 maps the old audit entry into the existing item entry schema; BR23 and BR24 fill fields that are already in `ResponseForecastRmSchema`; BR26 returns the same row shape with zero cells | README BR22–BR26 |
+| D09 (S12e) | BR23 ports the `main` queries as one batched statement per page (no query per item); BR22 takes the line snapshots from the PO detail rows already loaded (no extra query per audit entry); BR26 pages the item ids before the cells | backend rules D09 |
+| S05 (S12e) | BR22 looks up the line snapshot only among the lines of the same PO (AB7) | AB7 |
+| D14 (S12e) | BR25 copies the timestamps inside the script transaction of BR13; no new write path | BR13 |
 
 ## Coverage
 
