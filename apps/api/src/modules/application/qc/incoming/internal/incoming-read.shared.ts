@@ -17,6 +17,11 @@ import type { ResponseQCIncomingDTO } from "../incoming.schema.js";
 // The reads of an Incoming: the list row, the detail, and the answer of each write. The count part and the decision
 // part of a lot come from their own view files.
 
+/** The source type of the audit event of a batch change (final-decision flow.md → "Change the supplier batch"). */
+export const SUPPLIER_BATCH_SOURCE = "QC_SUPPLIER_BATCH";
+/** The detail shows the newest changes of the batch of each lot; older rows stay in qc_lot_batch_changes (api.md, BR45). */
+const BATCH_HISTORY_LIMIT = 20;
+
 // ─── Response projection (list rows and detail) ──────────────────────────────
 // The list projection loads only the header and the lot balances of the summary. The detail adds the item
 // references, counts, decisions, corrections, audit events, and attachments.
@@ -71,6 +76,12 @@ const incomingInclude = {
                     receipt_item: { select: { slug: true } },
                     receive_corrections: { select: { id: true } },
                     packing_lines: { orderBy: { position: "asc" }, select: { box_content_qty: true, box_count: true } },
+                    // final-decision BR45: the newest changes of the batch, in one read for all lots (D09); mapLot shows them oldest first.
+                    batch_changes: {
+                        orderBy: [{ changed_at: "desc" }, { id: "desc" }],
+                        take: BATCH_HISTORY_LIMIT,
+                        select: { slug: true, old_value: true, new_value: true, changed_by: true, changed_at: true },
+                    },
                     ...countLotInclude,
                     ...decisionLotInclude,
                     ...lastHandoverSelect,
@@ -86,7 +97,10 @@ const incomingInclude = {
             decision: { select: { slug: true, lot_id: true } },
         },
     },
+    // The batch changes have their own history on the lot, so the timeline and the stored answers do not grow with them (S22).
+    // A plain `not` would also drop the events without a source type.
     audit_events: {
+        where: { OR: [{ source_type: null }, { source_type: { not: SUPPLIER_BATCH_SOURCE } }] },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         select: { slug: true, event_type: true, actor_email: true, created_at: true, lot: { select: { slug: true } } },
     },
@@ -186,6 +200,9 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
         permanent_issue_qty: toQty(lot.issued_permanent_qty),
         outstanding_loan_qty: toQty(lot.loan_outstanding_qty),
         packing_lines: lot.packing_lines.map((line) => ({ box_content_qty: toQty(line.box_content_qty), box_count: line.box_count })),
+        batch_changes: [...lot.batch_changes].reverse().map((change) => ({
+            slug: change.slug, from: change.old_value, to: change.new_value, changed_by: change.changed_by, changed_at: change.changed_at,
+        })),
         corrections: row.corrections.filter((correction) => correctionLotId(correction) === lot.id).map((correction) => ({
             slug: correction.slug,
             kind: correction.kind,

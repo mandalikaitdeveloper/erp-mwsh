@@ -31,6 +31,7 @@ import {
     type Outcome,
     type ReplayAccess,
 } from "./internal/incoming-lock.shared.js";
+import { SUPPLIER_BATCH_SOURCE } from "./internal/incoming-read.shared.js";
 
 // QC Incoming, Ubah Terima Fisik: the supplier batch of the open lots (docs/modules/qc/final-decision/flow.md → "Change the
 // supplier batch", BR41-BR47). Lock order: Incoming, then every lot of the requested items (a part of "PO, Incoming, lot",
@@ -41,7 +42,6 @@ type SupplierBatchLine = SupplierBatchInput["lots"][number];
 
 const ITEM_BATCH_KEY = "qc_lots_item_supplier_batch_key";
 const AUDIT_KEY = "qc_audit_events_idempotency_scope_idempotency_key_key";
-const SUPPLIER_BATCH_SOURCE = "QC_SUPPLIER_BATCH";
 
 const DUPLICATE_MESSAGE = "Item PO dan batch supplier tidak boleh duplikat";
 const UNCHANGED_MESSAGE = "Tidak ada batch yang berubah";

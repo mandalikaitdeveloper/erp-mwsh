@@ -4,6 +4,7 @@ import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import type { FinalDecisionInput } from "../../../modules/application/qc/incoming/incoming.final-decision.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { changeSupplierBatches } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
@@ -37,9 +38,12 @@ const sampleOf = (qty: number, purpose: Sample["purpose"] = "SAMPLING"): Sample 
 const AC16 = [sampleOf(5), sampleOf(10, "PRODEV"), sampleOf(2, "OTHER")];
 
 /** A counted lot in Gudang QC with its destination, before the quality check. */
-const seedCounted = async (input: { counted?: string; fg?: boolean; destination?: boolean } = {}) => {
+const seedCounted = async (input: { counted?: string; fg?: boolean; destination?: boolean; batch?: string | null } = {}) => {
     await publishNamedVersion(observer, 1, { name: "Umum AQL 4,0", aql: 4 });
-    const lot = await seedPlanIncoming([pcsItem({ received: "1000", counted: input.counted ?? "998" })], { coverage_rule: "COUNT", hold_balance: true });
+    const lot = await seedPlanIncoming(
+        [pcsItem({ received: "1000", counted: input.counted ?? "998", ...(input.batch !== undefined && { supplier_batch: input.batch }) })],
+        { coverage_rule: "COUNT", hold_balance: true },
+    );
     await prisma.qCIncoming.update({ where: { id: lot.id }, data: { coverage_rule: "DIRECT" } });
     const gudang = await seedWarehouse(input.fg ? "Gudang FG" : "Gudang RM", [input.fg ? "FINISH_GOODS" : "RAW_MATERIAL"]);
     if (input.destination !== false) {
@@ -233,6 +237,103 @@ describe("refusals store nothing", () => {
         await expect(finish(lot, { ...request, expected_lot_version: request.expected_lot_version - 1 })).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
         await finish(lot, request);
         await expect(finish(lot, await finalRequestOf(lot))).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
+    });
+});
+
+describe("supplier batch gate (final-decision BR43, BR44, AB20)", () => {
+    const REQUIRED = { statusCode: 422, code: "QC_SUPPLIER_BATCH_REQUIRED" };
+    const RELEASED_STOCK = { destination: 0, good: 995, hold: 0, reject: 3 };
+    const refusalOf = (call: Promise<unknown>) => call.then(() => null, (error: unknown) => error as { statusCode: number; code: string; message: string });
+    const changeBatch = (lot: { slug: string; lot_slugs: string[] }, from: string | null, to: string, index = 0) =>
+        changeSupplierBatches(lot.slug, { idempotency_key: crypto.randomUUID(), lots: [{ lot_slug: lot.lot_slugs[index]!, expected_supplier_batch: from, supplier_batch: to }] }, SYSTEM_ACTOR);
+    const batchOf = async (lotId: string) => (await prisma.qCLot.findUniqueOrThrow({ where: { id: lotId } })).supplier_batch;
+    /** The history rows, the batch audit events, and the keyed audit events (one per saved command) of the Incoming. */
+    const trailOf = async (lot: Pick<Lot, "id" | "lot_ids">) => ({
+        history: await prisma.qCLotBatchChange.count({ where: { lot_id: { in: lot.lot_ids } } }),
+        batch_events: await prisma.qCAuditEvent.count({ where: { incoming_id: lot.id, source_type: "QC_SUPPLIER_BATCH" } }),
+        keyed_events: await prisma.qCAuditEvent.count({ where: { incoming_id: lot.id, idempotency_key: { not: null } } }),
+    });
+    const versionsOf = async (lot: Pick<Lot, "id" | "lot_ids">) => [
+        (await prisma.qCIncoming.findUniqueOrThrow({ where: { id: lot.id } })).version,
+        (await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_ids[0]! } })).version,
+    ];
+    const holdLot = (lotId: string) => holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ${lotId}::uuid FOR UPDATE`; });
+
+    test("AC53: a lot without a batch answers 422 that names the lot and Ubah Terima Fisik, and no stock moves; after B-2412 the save passes", async () => {
+        const lot = await seedReleased({ batch: null });
+        const { lot_code } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_ids[0]! } });
+        const request = await finalRequestOf(lot);
+        const before = [await everything(lot), await prisma.stockMovement.count(), await trailOf(lot)];
+
+        const refused = await refusalOf(finish(lot, request));
+
+        expect(refused).toMatchObject(REQUIRED);
+        expect([refused!.message.includes(lot_code), refused!.message.includes("Ubah Terima Fisik")]).toEqual([true, true]);
+        expect([await everything(lot), await prisma.stockMovement.count(), await trailOf(lot)]).toEqual(before);
+
+        await changeBatch(lot, null, "B-2412");
+        const { incoming, replayed } = await finish(lot, request);
+        expect([replayed, incoming.status]).toEqual([false, "INSPECTION_COMPLETED"]);
+        expect(await lot.stock()).toEqual(RELEASED_STOCK);
+        expect(await batchOf(lot.lot_ids[0]!)).toBe("B-2412");
+    });
+
+    test("AC54: of two ready lots, the one with B-2411 passes and the one without a batch is still refused", async () => {
+        await publishNamedVersion(observer, 1, { name: "Umum AQL 4,0", aql: 4 });
+        const both = await seedPlanIncoming(
+            [pcsItem({ received: "1000", counted: "998", supplier_batch: "B-2411" }, { received: "1000", counted: "998", supplier_batch: null })],
+            { coverage_rule: "COUNT", hold_balance: true },
+        );
+        for (const index of [0, 1]) await decide(both, await requestOf(both, { defects: THREE }, index));
+
+        await finish(both, await finalRequestOf(both, {}, 0));
+
+        expect(await refusalOf(finish(both, await finalRequestOf(both, {}, 1)))).toMatchObject(REQUIRED);
+        const lots = await prisma.qCLot.findMany({ where: { id: { in: both.lot_ids } } });
+        const lotOf = (index: number) => lots.find((row) => row.id === both.lot_ids[index])!;
+        expect([0, 1].map((index) => [lotOf(index).supplier_batch, Number(lotOf(index).hold_qty), lotOf(index).quality_status])).toEqual([
+            ["B-2411", 0, "RELEASE"],
+            [null, 998, null],
+        ]);
+    });
+
+    test("races: a batch change that waits behind the final decision sees the closed lot and adds no history", async () => {
+        const lot = await seedReleased({ batch: "B-2411" });
+        const request = await finalRequestOf(lot);
+        const before = await trailOf(lot);
+        const held = await holdLot(lot.lot_ids[0]!);
+        const decided = finish(lot, request);
+        await waitForLockWaiters(1);
+        const changed = refusalOf(changeBatch(lot, "B-2411", "B-2412"));
+        await waitForLockWaiters(2);
+        await held.release();
+
+        const { incoming, replayed } = await decided;
+        expect(replayed).toBe(false);
+        expect(await changed).toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
+        expect(await lot.stock()).toEqual(RELEASED_STOCK);
+        expect(await batchOf(lot.lot_ids[0]!)).toBe("B-2411");
+        expect(await versionsOf(lot)).toEqual([incoming.version, incoming.items![0]!.lots[0]!.version]);
+        expect(await trailOf(lot)).toEqual({ ...before, keyed_events: before.keyed_events + 1 });
+    });
+
+    test("races: a final decision that waits behind a batch change sees the batch and saves", async () => {
+        const lot = await seedReleased({ batch: null });
+        const request = await finalRequestOf(lot);
+        const before = await trailOf(lot);
+        const held = await holdLot(lot.lot_ids[0]!);
+        const changed = changeBatch(lot, null, "B-2412");
+        await waitForLockWaiters(1);
+        const decided = finish(lot, request);
+        await waitForLockWaiters(2);
+        await held.release();
+
+        expect((await changed).replayed).toBe(false);
+        const { incoming, replayed } = await decided;
+        expect([replayed, incoming.items![0]!.lots[0]!.supplier_batch]).toEqual([false, "B-2412"]);
+        expect(await lot.stock()).toEqual(RELEASED_STOCK);
+        expect(await versionsOf(lot)).toEqual([incoming.version, incoming.items![0]!.lots[0]!.version]);
+        expect(await trailOf(lot)).toEqual({ history: before.history + 1, batch_events: before.batch_events + 1, keyed_events: before.keyed_events + 2 });
     });
 });
 

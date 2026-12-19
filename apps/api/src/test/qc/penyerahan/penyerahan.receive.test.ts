@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { ResponseQCPenyerahanSchema, type ResponseQCPenyerahanDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
@@ -6,16 +6,24 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { changeSupplierBatches } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { cleanupQcIncoming, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { decide, finalRequestOf, finish, requestOf, seedSampledLot, THREE } from "../incoming/incoming.decision-lot.fixture.js";
+import { seedWarehouse } from "../incoming/incoming.direct.fixture.js";
+import { staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { cleanupPlanIncoming } from "../incoming/incoming.sampling-plan.fixture.js";
 import { lotState } from "../qc-flow.fixture.js";
+import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { pairFg, receiveAll, receiveBody, RECEIVER, seedDocument, seedWaitingLot, sendOver, stockOf, type WaitingLot } from "./penyerahan.fixture.js";
 
-// The receipt of a Penyerahan by its warehouse (final-decision BR37 to BR40, AC46 to AC50, AB13 to AB15).
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+// The receipt of a Penyerahan by its warehouse (final-decision BR37 to BR40, AC46 to AC50, AB13 to AB15), and the batch that
+// its document shows (AC58). cleanupPlanIncoming is cleanupQcIncoming plus the units of the sampled lot of AC58.
+const observer = await connectTestClient();
+afterAll(async () => { await observer.end(); });
+beforeEach(cleanupPlanIncoming);
+afterEach(cleanupPlanIncoming);
 
 const P = PERMISSIONS.qc;
 const refusal = (call: Promise<unknown>) => call.then(() => null, (error: unknown) => error as { statusCode: number; code: string; message: string; details?: unknown });
@@ -243,5 +251,25 @@ describe("POST /qc/penyerahan/:slug/receive", () => {
         expect(await first.json()).toMatchObject({ data: { status: "RECEIVED", replayed: false } });
         expect(await (await sendTo(path, body, warehouse)).json()).toMatchObject({ data: { replayed: true } });
         expect(await prisma.loggingActivity.count({ where: { description: { contains: sent.slug } } })).toBe(1);
+    });
+});
+
+describe("the batch of the Penyerahan (final-decision BR44, AC58)", () => {
+    test("AC58: a lot in Gudang QC with a destination changes from B-2411 to B-2412 before its final decision, and its Penyerahan gives B-2412", async () => {
+        const lot = await seedSampledLot(observer, { place: "QC_WAREHOUSE" });
+        const gudang = await seedWarehouse("Gudang RM", ["RAW_MATERIAL"]);
+        await prisma.qCIncomingItem.updateMany({ where: { incoming_id: lot.id }, data: { destination_warehouse_id: gudang.id, destination_kind: "RM" } });
+        await prisma.qCLot.updateMany({ where: { incoming_id: lot.id }, data: { destination_warehouse_id: gudang.id, supplier_batch: "B-2411" } });
+        await decide(lot, await requestOf(lot, { defects: THREE }));
+
+        await changeSupplierBatches(lot.slug, {
+            idempotency_key: crypto.randomUUID(), lots: [{ lot_slug: lot.lot_slugs[0]!, expected_supplier_batch: "B-2411", supplier_batch: "B-2412" }],
+        }, SYSTEM_ACTOR);
+        await finish(lot, await finalRequestOf(lot));
+
+        const handover = await prisma.qCHandover.findFirstOrThrow({ where: { items: { some: { lot_id: lot.lot_ids[0]! } } } });
+        const document = ResponseQCPenyerahanSchema.parse(await penyerahanService.detail(handover.slug, SYSTEM_ACTOR));
+        expect(document.items!.map((item) => [item.lot.lot_code, item.lot.supplier_batch, item.qty])).toEqual([[expect.any(String), "B-2412", 997]]);
+        expect(document.destination_warehouse.slug).toBe(gudang.slug);
     });
 });

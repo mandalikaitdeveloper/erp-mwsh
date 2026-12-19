@@ -25,7 +25,7 @@ const bodyOf = (seeded: SeededPlanIncoming, extra: Line = {}, line: Line = {}) =
     idempotency_key: crypto.randomUUID(), lots: [lineOf(seeded, line)], ...extra,
 });
 /** One received Incoming with one open counted lot of 100 and no supplier batch. */
-const seedOpen = () => seedPlanIncoming([pcsItem(countedLot("100"))]);
+const seedOpen = () => seedPlanIncoming([pcsItem({ ...countedLot("100"), supplier_batch: null })]);
 
 /** Batches, history rows, batch audit events, and activity log rows of the Incoming. */
 const stateOf = async (seeded: SeededPlanIncoming) => ({

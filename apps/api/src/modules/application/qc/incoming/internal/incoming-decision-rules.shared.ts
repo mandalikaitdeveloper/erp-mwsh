@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { activeDecisions, decisionsBeforeRecheck, findQualityCheckIssues, findSampleDecision, type DecisionLot, type LotDecision, type QualityCheckEntry } from "@erp/shared/qc/incoming/decision-calculation";
 import { rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
-import { ValidationError } from "../../../../../lib/errors.js";
+import { AppError, ValidationError } from "../../../../../lib/errors.js";
 import { recheckLimit, samplingPlanChanged, stateInvalid, toQty, type LockedLot, type QCClient } from "../../internal/qc.shared.js";
 import { readLotUnits } from "../../internal/lot-unit.shared.js";
 import { computeSamplingPlan } from "../../internal/sampling-plan.calc.utils.js";
@@ -59,6 +59,17 @@ export function assertCheckAllowed(lot: LockedLot, history: DecisionHistory, res
         if (!starts && (result === "HOLD" || result === "RECHECK")) throw stateInvalid(`Lot ${lot.lot_code} sudah HOLD. Mulai cek baru dari Tindak Lanjut Hold`);
     } else if (result === "REJECT_LOT") throw stateInvalid(`Seluruh lot ${lot.lot_code} hanya bisa ditolak sesudah HOLD`);
     if (result === "RECHECK" && rechecksLeft(history.rows.map((row) => ({ result: row.result, reversed: false }))) === 0) throw recheckLimit(lot.lot_code);
+}
+
+/**
+ * final-decision BR43, I16: the final decision and the rejection of the whole lot need the supplier batch of the lot. The caller
+ * holds the lock of the lot and has checked the replay, so the answer is a sure refusal. Only "Ubah Terima Fisik" sets the batch.
+ */
+export function assertLotBatch(lot: Pick<LockedLot, "lot_code" | "supplier_batch">): void {
+    if (lot.supplier_batch !== null) return;
+    throw new AppError(
+        `Batch supplier belum diisi: isi batch supplier ${lot.lot_code} lewat Ubah Terima Fisik sebelum keputusan akhir.`, 422, "QC_SUPPLIER_BATCH_REQUIRED",
+    );
 }
 
 /** What the calculation rules read from the locked lot. */
