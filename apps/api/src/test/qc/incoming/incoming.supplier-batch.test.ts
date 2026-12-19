@@ -1,8 +1,10 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { RequestQCIncomingDecisionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import { isPrismaUniqueViolationOn } from "../../../lib/prisma-errors.js";
 import * as s3Lib from "../../../lib/s3.js";
+import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.decision.service.js";
 import { RequestQCIncomingSupplierBatchSchema } from "../../../modules/application/qc/incoming/incoming.schema.js";
 import { changeSupplierBatches, type SupplierBatchInput } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
 import { loadIncoming } from "../../../modules/application/qc/incoming/internal/incoming-read.shared.js";
@@ -12,7 +14,7 @@ import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { statementsOf } from "../../fixtures/statements.js";
 import { seedCountedLot } from "../qc-flow.fixture.js";
 import { connectTestClient, sql } from "../sampling-standard/sampling-standard.fixture.js";
-import { defectItem } from "./incoming.decision-body.fixture.js";
+import { decisionBody, defectItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, requestOf, seedSampledLot, THREE, type Entry } from "./incoming.decision-lot.fixture.js";
 import { seedBaFiles } from "./incoming.decision-place.fixture.js";
 import { LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
@@ -91,13 +93,24 @@ const seedReleased = async (): Promise<SeededPlanIncoming> => {
     await decide(seeded, await requestOf(seeded, { defects: THREE }));
     return seeded;
 };
+/**
+ * The AC59 body of REJECT_LOT on a fresh detail read: no totals and no defects (incoming.decision-hold.test.ts). The route
+ * schema parses it, so the setup sends only a body that the route also accepts (BR1-S1-07).
+ */
+const rejectLotRequestOf = async (seeded: Pick<Seeded, "id" | "slug" | "lot_slugs">): Promise<DecideIncomingInput> => {
+    const view = await loadIncoming(prisma, seeded.id);
+    const row = view.items?.flatMap((item) => item.lots).find((lot) => lot.slug === seeded.lot_slugs[0]);
+    if (row === undefined) throw new Error(`rejectLotRequestOf: the detail of ${seeded.slug} shows no lot ${seeded.lot_slugs[0]}`);
+    const { photos, ...payload } = decisionBody(view, [{ lot_slug: row.slug, expected_lot_version: row.version, result: "REJECT_LOT" }]);
+    return { ...RequestQCIncomingDecisionSchema.parse(payload), photos };
+};
 /** The lot of AC59 held by the quality check, with "B-2411", then rejected whole (REJECT_LOT). */
 const seedRejectedWhole = async (): Promise<SeededPlanIncoming> => {
     const seeded = await seedSampledLot(observer);
     await setBatches(seeded, ["B-2411"]);
     await decide(seeded, await requestOf(seeded, HOLD_9));
     await seedBaFiles((await decisionsOf(seeded.lot_ids[0]!)).at(-1)!);
-    await decide(seeded, await requestOf(seeded, { result: "REJECT_LOT" }));
+    await decide(seeded, await rejectLotRequestOf(seeded));
     return seeded;
 };
 
