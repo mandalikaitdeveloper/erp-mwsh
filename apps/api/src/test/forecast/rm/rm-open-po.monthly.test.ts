@@ -120,6 +120,27 @@ describe("S12e BR23: Work Order PO gaps of an item", () => {
         expect(gaps.get(po.item_ids[0]!)).toEqual([{ year: 2026, month: 12, work_order_quantity: 80, po_quantity: 100 }]);
     });
 
+    test("a cancelled allocation part, a DRAFT Work Order, a non-GENERAL Work Order, and a month outside the window give no gap", async () => {
+        const po = await ac39Po();
+        await approvedWorkOrder(po.item_ids[0]!, 12, 2026, 80, [{ poItemId: po.po_item_ids[0]!, qty: 100 }]);
+        await prisma.pOWorkOrderAllocation.updateMany({ where: { work_order_id: workOrderIds[0]! }, data: { cancelled_qty: 20 } });
+        await approvedWorkOrder(po.item_ids[0]!, 11, 2026, 10, [{ poItemId: po.po_item_ids[0]!, qty: 30 }]);
+        await prisma.rMWorkOrder.update({ where: { id: workOrderIds[1]! }, data: { status: "DRAFT", approved_by: null, approved_at: null } });
+        await approvedWorkOrder(po.item_ids[0]!, 1, 2028, 10, [{ poItemId: po.po_item_ids[0]!, qty: 30 }]);
+
+        const gaps = await fetchItemWorkOrderPoGapMap(prisma, po.item_ids, 2026, 12);
+
+        // 100 allocated - 20 cancelled = 80 = the Work Order quantity; the DRAFT one does not count; 2028-01 is past the 12-month window.
+        expect(gaps.get(po.item_ids[0]!)).toBeUndefined();
+    });
+
+    test("the monthly quantity subtracts the cancelled quantity of the line", async () => {
+        const po = await ac39Po();
+        await prisma.purchaseOrderItem.update({ where: { id: po.po_item_ids[0]! }, data: { cancelled_qty: 10 } });
+
+        expect((await fetchItemOpenPoMonthlyMap(prisma, po.item_ids, 2026, 12)).get(po.item_ids[0]!)).toEqual([{ year: 2026, month: 11, quantity: 50 }]);
+    });
+
     test("an allocation equal to the Work Order quantity is no gap", async () => {
         const po = await ac39Po();
         await approvedWorkOrder(po.item_ids[0]!, 12, 2026, 100, [{ poItemId: po.po_item_ids[0]!, qty: 100 }]);

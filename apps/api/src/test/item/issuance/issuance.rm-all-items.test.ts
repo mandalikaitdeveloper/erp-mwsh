@@ -3,7 +3,7 @@ import { QueryItemIssuanceSchema, ResponseItemIssuanceSchema } from "@erp/shared
 import prisma from "../../../config/prisma.js";
 import { createItem } from "../../../modules/application/item/item.service.js";
 import { listItemIssuance, rekapItemIssuance, saveItemIssuance } from "../../../modules/application/item/issuance/issuance.service.js";
-import { reportIssuancePeriodRows, reportIssuanceRekapRows } from "../../../modules/application/item/issuance/issuance-report.shared.js";
+import { reportIssuancePeriodCsv, reportIssuancePeriodRows, reportIssuanceRekapCsv, reportIssuanceRekapRows } from "../../../modules/application/item/issuance/issuance-report.shared.js";
 import { QueryItemIssuanceRekapSchema } from "@erp/shared/item/issuance/issuance.schema";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../forecast/rm/forecast-setting.snapshot.js";
 import { setFgForecastActive } from "./issuance-mode.fixture.js";
@@ -145,5 +145,21 @@ describe("S12e BR26: the RM rekap and the exports follow the screen", () => {
         expect(period.rows.map((row) => row.sku).sort()).toEqual([`${PREFIX}FO-A`, `${PREFIX}FO-B`]);
         expect(period.rows.find((row) => row.sku === `${PREFIX}FO-B`)).toMatchObject({ total_qty: 0 });
         expect(rekap.rows.map((row) => row.sku).sort()).toEqual([`${PREFIX}FO-A`, `${PREFIX}FO-B`]);
+    });
+
+    test("the RM period CSV and rekap CSV hold the item without rows with a zero total", async () => {
+        const a = await seedRm(`${PREFIX}FO-A`);
+        await seedRm(`${PREFIX}FO-B`);
+        await save("RM", a.id, SHOPEE, 4);
+
+        const period = (await reportIssuancePeriodCsv("RM", { scope: "ALL", query: { start_year: CLOSED.year, start_month: CLOSED.month, end_year: CLOSED.year, end_month: CLOSED.month, search: PREFIX } })).toString("utf8");
+        const rekap = (await reportIssuanceRekapCsv("RM", { scope: "ALL", query: { year: CLOSED.year, month: CLOSED.month, search: PREFIX } })).toString("utf8");
+
+        for (const csv of [period, rekap]) {
+            expect(csv).toContain(`${PREFIX}FO-A`);
+            const line = csv.split(/\r?\n/).find((row) => row.startsWith(`${PREFIX}FO-B`));
+            expect(line).toBeDefined();
+            expect(line!.split(",").slice(1).every((cell) => cell === "0" || cell === "")).toBe(true);
+        }
     });
 });

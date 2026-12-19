@@ -77,4 +77,15 @@ describe("S12e BR25: source timestamps", () => {
         expect(iso(line.created_at)).toBe(CREATED.toISOString());
         expect(iso(line.updated_at)).toBe(UPDATED.toISOString());
     });
+
+    test("AC42: an RM with NULL updated_at gives its item the RM created_at as updated_at", async () => {
+        const rm = await seedRm("BTL-70");
+        await prisma.$executeRaw`UPDATE raw_materials SET created_at = ${CREATED}, updated_at = NULL WHERE id = ${rm.id}`;
+
+        await runApply(prisma, { mapping: null });
+
+        const item = await itemBySku("BTL-70");
+        expect(iso(item?.created_at)).toBe(CREATED.toISOString());
+        expect(iso(item?.updated_at)).toBe(CREATED.toISOString());
+    });
 });
