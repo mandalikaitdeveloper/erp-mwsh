@@ -765,6 +765,13 @@ describe("C: RM planning counts the carried stock balance (rm-items ID11, BR9, Q
     test("removes max(0, total + safety - stock - open PO) on each side, without a paired FG", async () => {
         expect(await remaining(a(), b())).toEqual([]);
     });
+    test("a value at the .xx5 boundary obeys the relation whatever the float sum order (mandalika FO-FEE: 31478 + 7792.925 - 8627 - 20000)", async () => {
+        const aEdge = makeExport("A", { openPo: [{ sku: "FO-FEE", quantity: "20000", src_type: "RM", src_id: "id-FO-FEE" }], data: { stock: [GOOD("FO-FEE", "29604.00")] },
+            rm: [rmRow({ sku: "FO-FEE", src: "id-FO-FEE", need: [7870, 7870, 7869, 7869], total: 31478, recommendation: 10643.925, safety: 7792.924999999999, stock: 8627 })] });
+        const bEdge = makeExport("B", { openPo: [{ sku: "FO-FEE", quantity: "20000" }], data: twin({ stock: [GOOD("FO-FEE", "29604.00")] }),
+            rm: [rmRow({ sku: "FO-FEE", need: [7870, 7870, 7869, 7869], total: 31478, recommendation: 0, safety: 7792.924999999999, stock: 29604 })] });
+        expect(await remaining(aEdge, bEdge)).toEqual([]);
+    });
     test("keeps a recommendation that the carried stock does not explain", async () => {
         expect(view(await remaining(a(), b(20)))).toEqual(["rm_recommendation|BTL-1|-|recommendation_quantity|45->20"]);
     });

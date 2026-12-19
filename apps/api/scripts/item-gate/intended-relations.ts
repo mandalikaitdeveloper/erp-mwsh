@@ -377,6 +377,10 @@ function ownGrossTotals(sku: string, a: RmFacts, b: RmFacts, facts: RelationFact
     return equals(normalizeValue(a.total), totalA) && equals(normalizeValue(b.total), totalB);
 }
 
+/**
+ * Rules R, S, and C compare the recommendation with TOLERANCE, not the rounded text: the API sums its decimals in another order,
+ * so a value at a .xx5 boundary can round the other way (mandalika FO-FEE: 10643.925 against 10643.925000000003).
+ */
 /** Recommendation of one side from its exported fields: max(0, total + safety - stock - open PO - Di QC (side A, ID4)). Null when a field is missing. */
 function recommendationOf(row: RmFacts, openPo: ReadonlyMap<string, number> | undefined, sku: string): number | null {
     if (row.total === null || row.safety === undefined || row.stock === undefined || openPo === undefined) return null;
@@ -398,7 +402,7 @@ function pairedOwnStockRecommendation(gap: Gap, facts: RelationFacts): boolean {
     if (normalizeValue(a.total) !== normalizeValue(b.total) && !ownGrossTotals(gap.sku, a, b, facts)) return false;
     const expectedA = recommendationOf(a, facts.openPoA, gap.sku);
     const expectedB = recommendationOf(b, facts.openPoB, gap.sku);
-    return expectedA !== null && expectedB !== null && equals(gap.a, expectedA) && equals(gap.b, expectedB);
+    return expectedA !== null && expectedB !== null && close(num(gap.a), expectedA) && close(num(gap.b), expectedB);
 }
 
 /**
@@ -424,7 +428,7 @@ function ownIssuanceSafety(gap: Gap, facts: RelationFacts): boolean {
     if (!close(b.safety - a.safety, issued / window)) return false;
     const expectedA = recommendationOf(a, facts.openPoA, gap.sku);
     const expectedB = recommendationOf(b, facts.openPoB, gap.sku);
-    return expectedA !== null && expectedB !== null && equals(gap.a, expectedA) && equals(gap.b, expectedB);
+    return expectedA !== null && expectedB !== null && close(num(gap.a), expectedA) && close(num(gap.b), expectedB);
 }
 
 /**
@@ -442,7 +446,7 @@ function carriedStockRecommendation(gap: Gap, facts: RelationFacts): boolean {
     if (!close(b.stock, facts.stockB.get(gap.sku) ?? 0) || !(b.stock > a.stock)) return false;
     const expectedA = recommendationOf(a, facts.openPoA, gap.sku);
     const expectedB = recommendationOf(b, facts.openPoB, gap.sku);
-    return expectedA !== null && expectedB !== null && equals(gap.a, expectedA) && equals(gap.b, expectedB);
+    return expectedA !== null && expectedB !== null && close(num(gap.a), expectedA) && close(num(gap.b), expectedB);
 }
 
 /** ID3 (T24, data.md ID3, BR5): one item category per name, compared case-insensitive after trim; the side B name is one of the merged spellings. */
