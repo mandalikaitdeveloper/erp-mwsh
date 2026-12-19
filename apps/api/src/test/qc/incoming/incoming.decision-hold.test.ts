@@ -368,8 +368,8 @@ describe("supplier batch gate of the rejection of the lot (final-decision BR43, 
         const refused = await sendDecision(kepalaQc, path, body);
 
         expect(refused.status).toBe(422);
-        const answer = (await refused.json()) as { code?: string; message?: string };
-        expect(answer.code).toBe(REQUIRED.code);
+        const answer = (await refused.json()) as { error?: string; code?: string; message?: string };
+        expect([answer.error, answer.code]).toEqual(["ValidationError", REQUIRED.code]);
         expect([answer.message?.includes(row.lot_code), answer.message?.includes("Ubah Terima Fisik")]).toEqual([true, true]);
         expect([await lotState(lot.lot_slugs[0]!), await prisma.stockMovement.count(), await decisionsOf(lot.lot_ids[0]!).then((rows) => rows.length)]).toEqual(before);
 

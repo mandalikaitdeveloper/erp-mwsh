@@ -468,3 +468,19 @@ test("the route: 401, 403 without each key (BR36: qc:incoming:decide alone does 
     expect(await prisma.loggingActivity.count({ where: { description: { contains: lot.lot_slugs[0]! } } })).toBe(1);
     expect((await lot.stock()).good).toBe(995);
 });
+
+test("the route, AC53, E01: a lot without a batch answers a 422 ValidationError QC_SUPPLIER_BATCH_REQUIRED that names the lot and Ubah Terima Fisik", async () => {
+    const { local } = await routeTokens();
+    const lot = await seedReleased({ batch: null });
+    const { lot_code } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_ids[0]! } });
+    const { samples: _samples, ...request } = await finalRequestOf(lot);
+    const before = await everything(lot);
+
+    const refused = await send(local, "POST", `${BASE}/${lot.slug}/final-decisions`, request);
+
+    expect(refused.status).toBe(422);
+    const answer = (await refused.json()) as { error?: string; code?: string; message?: string };
+    expect([answer.error, answer.code]).toEqual(["ValidationError", "QC_SUPPLIER_BATCH_REQUIRED"]);
+    expect([answer.message?.includes(lot_code), answer.message?.includes("Ubah Terima Fisik")]).toEqual([true, true]);
+    expect(await everything(lot)).toEqual(before);
+});

@@ -46,10 +46,12 @@ describe("resetDatabase with Surat Jalan arrivals left in the test database", ()
 // refuses a row delete (final-decision I14). Both test resets delete every lot, so each must remove the history first.
 const seedLotWithBatchChange = async (): Promise<void> => {
     const seeded = await seedPlanIncoming([{ lots: [{ received: "10" }] }]);
+    const [lotId] = seeded.lot_ids;
+    if (lotId === undefined) throw new Error("seedLotWithBatchChange: seedPlanIncoming gave no lot");
     await prisma.qCLotBatchChange.create({
         data: {
             slug: `qclbc-reset-${crypto.randomUUID().slice(0, 8)}`,
-            lot_id: seeded.lot_ids[0]!,
+            lot_id: lotId,
             old_value: null,
             new_value: "B-2412",
             changed_by: "gudang@test.local",

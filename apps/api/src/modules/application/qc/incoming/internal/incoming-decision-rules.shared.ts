@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { activeDecisions, decisionsBeforeRecheck, findQualityCheckIssues, findSampleDecision, type DecisionLot, type LotDecision, type QualityCheckEntry } from "@erp/shared/qc/incoming/decision-calculation";
 import { rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
-import { AppError, ValidationError } from "../../../../../lib/errors.js";
+import { ValidationError } from "../../../../../lib/errors.js";
 import { recheckLimit, samplingPlanChanged, stateInvalid, toQty, type LockedLot, type QCClient } from "../../internal/qc.shared.js";
 import { readLotUnits } from "../../internal/lot-unit.shared.js";
 import { computeSamplingPlan } from "../../internal/sampling-plan.calc.utils.js";
@@ -67,8 +67,8 @@ export function assertCheckAllowed(lot: LockedLot, history: DecisionHistory, res
  */
 export function assertLotBatch(lot: Pick<LockedLot, "lot_code" | "supplier_batch">): void {
     if (lot.supplier_batch !== null) return;
-    throw new AppError(
-        `Batch supplier belum diisi: isi batch supplier ${lot.lot_code} lewat Ubah Terima Fisik sebelum keputusan akhir.`, 422, "QC_SUPPLIER_BATCH_REQUIRED",
+    throw new ValidationError(
+        `Batch supplier belum diisi: isi batch supplier ${lot.lot_code} lewat Ubah Terima Fisik sebelum keputusan akhir.`, undefined, 422, "QC_SUPPLIER_BATCH_REQUIRED",
     );
 }
 
