@@ -196,3 +196,4 @@ Notes:
 | incident | T8 | claude:claude-opus-5-5 | – | worker side A on clone A | – | `rm-sheet-sync` read the real Google Sheet (clone holds production sheet ids, dev env holds Google credentials); 8 jobs failed on the header check, nothing written. Fix: every clone process runs with empty `GOOGLE_*` and supplier sync off. Lesson to write |
 | task | T7–T12 flamboyan | claude:claude-opus-5-5 | – | same chain; 0 blockers; header-only mapping; apply (0.46 s, 71/71 OK) | 0 | 0 GAP in both modes (production setting MODEL, FG Forecast off) |
 | task | T7–T12 performance | claude:claude-opus-5-5 | – | 8 SKU collisions → Q36 pairs (unit PCS for 3, same SQL on both clones), apply (0.50 s, 53/53 OK) | – | production mode 35 GAP, RM Issuance 14 GAP; classes under investigation |
+| approval | T24 | user | `2ec183257` | Plan stop T24 | – | approved 2026-12-19, executor this session; mandalika Others pairs (73) stay, runbook notes a planner check of `safety_percentage` |
