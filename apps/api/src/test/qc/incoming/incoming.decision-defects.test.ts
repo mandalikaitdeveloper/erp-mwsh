@@ -380,22 +380,25 @@ describe("the photo rules (final-decision BR50, BR53)", () => {
     };
     /**
      * An older Hold of 9 with one baris cacat without a photo, and its audit event, as that version stored them
-     * (`incoming-decision-posting.shared.ts` → INCOMING_DECIDED). `scope` is the scope of the actor that sends it.
+     * (`incoming-decision-posting.shared.ts` → INCOMING_DECIDED). `sender` is the scope and the identity of the actor that sends it.
      */
-    const seedOlderHold = async (lotId: string, slug: string, older: DecideIncomingInput, scope: string) => {
+    const seedOlderHold = async (lotId: string, slug: string, older: DecideIncomingInput, sender: Awaited<ReturnType<typeof senderOf>>) => {
         const hold = await seedHold(lotId, 9);
         await prisma.qCDecisionDefect.create({ data: { decision_id: hold.id, position: 1, source: "SAMPLE", defect_qty: 9, reason: "Kemasan rusak" } });
         const stored = await prisma.qCDecision.findUniqueOrThrow({ where: { id: hold.id }, select: { incoming_id: true, held_qty: true, ba_number: true } });
         await prisma.qCAuditEvent.create({
             data: {
                 slug: `qae-${crypto.randomUUID()}`, event_type: "INCOMING_DECIDED", incoming_id: stored.incoming_id, lot_id: lotId,
-                source_type: "QC_DECISION", source_id: hold.id, idempotency_scope: scope, idempotency_key: older.idempotency_key,
-                request_hash: await requestHashOf(slug, older), actor_id: SYSTEM_ACTOR.id, actor_email: SYSTEM_ACTOR.email,
+                source_type: "QC_DECISION", source_id: hold.id, ...sender, idempotency_key: older.idempotency_key,
+                request_hash: await requestHashOf(slug, older),
                 payload: { result: "HOLD", good_qty: "0.00", reject_qty: "0.00", held_qty: stored.held_qty!.toFixed(2), ba_number: stored.ba_number, defect_qty: "9.00" },
             },
         });
     };
-    const scopeOf = async (key: string) => (await prisma.qCAuditEvent.findFirstOrThrow({ where: { idempotency_key: key }, select: { idempotency_scope: true } })).idempotency_scope!;
+    /** The scope and the identity of the actor of a saved request: production takes all three from the same actor. */
+    const senderOf = (key: string) => prisma.qCAuditEvent.findFirstOrThrow({
+        where: { idempotency_key: key }, select: { idempotency_scope: true, actor_id: true, actor_email: true },
+    });
     /** The photo names of each line of the decision of one lot in an answer. */
     const answerPhotos = (incoming: Awaited<ReturnType<typeof firstAnswerOf>>, lotSlug: string) =>
         incoming.items!.flatMap((item) => item.lots).find((lot) => lot.slug === lotSlug)!.decisions.at(-1)!.defects
@@ -495,7 +498,7 @@ describe("the photo rules (final-decision BR50, BR53)", () => {
         const checkAnswer = await firstAnswerOf(seeded.slug);
         await storeAnswer(prisma, check.idempotency_key, checkAnswer);
         const hold = await requestOf(seeded, { result: "HOLD", defects: [bare(9, "Kemasan rusak")] });
-        await seedOlderHold(seeded.lot_ids[0]!, seeded.slug, hold, await scopeOf(check.idempotency_key));
+        await seedOlderHold(seeded.lot_ids[0]!, seeded.slug, hold, await senderOf(check.idempotency_key));
         const holdAnswer = await firstAnswerOf(seeded.slug);
         await storeAnswer(prisma, hold.idempotency_key, holdAnswer);
         expect(holdAnswer).not.toEqual(checkAnswer);
@@ -534,6 +537,8 @@ describe("the photo rules (final-decision BR50, BR53)", () => {
         expect(await resend).toEqual({ incoming: answer, replayed: true });
         expect(answerPhotos(answer, seeded.lot_slugs[0]!)).toEqual(requestPhotos(older));
         expect(await decisionsOf(seeded.lot_ids[0]!)).toHaveLength(1);
+        // The replay adds no photo row to the stored decision.
+        expect(await photoCount(seeded.lot_ids[0]!)).toBe(6);
         // The resend stored its 6 photos before the lock and deletes them after the replay.
         expect(storedKeys()).toHaveLength(6);
         expect(deletedKeys()).toEqual(storedKeys());
@@ -575,9 +580,11 @@ describe("the photo rules (final-decision BR50, BR53)", () => {
         const checkAnswer = await firstAnswerOf(seeded.slug);
         await storeAnswer(prisma, check.idempotency_key, checkAnswer);
         const hold = await requestOf(seeded, { result: "HOLD", defects: [bare(9, "Kemasan rusak")] }, 1);
-        await seedOlderHold(seeded.lot_ids[1]!, seeded.slug, parsed(hold), await scopeOf(check.idempotency_key));
+        await seedOlderHold(seeded.lot_ids[1]!, seeded.slug, parsed(hold), await senderOf(check.idempotency_key));
         const holdAnswer = await firstAnswerOf(seeded.slug);
         await storeAnswer(prisma, hold.idempotency_key, holdAnswer);
+        // The Hold event carries the route actor, as the event of its sibling request.
+        expect(await senderOf(hold.idempotency_key)).toEqual(await senderOf(check.idempotency_key));
         for (const [request, answer] of [[check, checkAnswer], [hold, holdAnswer]] as const) {
             const resend = await sendDecision(local, path, request);
             expect(resend.status).toBe(200);
