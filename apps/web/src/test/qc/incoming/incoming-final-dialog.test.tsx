@@ -268,6 +268,30 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
     expect(alertText()).toContain(BATCH_ALERT);
   });
 
+  // CODE branch r4 F1: a 422 refusal of a lot that still shows a batch holds through a lot change until a read succeeds.
+  it("AC54 a 422 whose read fails keeps lot A refused through a lot change; lot B still saves, and A stays off until a read", async () => {
+    const { update } = openFinal(incomingWith([finalLot("lot-0012", { supplier_batch: "B-2411" }), finalLot("lot-0013", { supplier_batch: "B-2412" })]));
+    fill("Sampel QC", "8", "Uji segel");
+    reload.mockResolvedValueOnce(false);
+    decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Batch supplier belum diisi", { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
+    click(SAVE);
+    await waitFor(() => expect(alertText()).toContain("Data terbaru gagal dimuat. Coba lagi."));
+
+    pickLot("Lot 1 dari 2", /^LOT-0013/);
+    await waitFor(() => expect(button(SAVE).disabled).toBe(false));
+    expect(screen.queryByText(BATCH_ALERT)).toBeNull();
+    pickLot("Lot 2 dari 2", /^LOT-0012/);
+    await waitFor(() => expect(alertText()).toContain(BATCH_ALERT));
+    expect(alertText()).toContain("Data terbaru gagal dimuat. Coba lagi.");
+    expect(button(SAVE).disabled).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(decideFinalMock).toHaveBeenCalledTimes(1);
+
+    update(incomingWith([finalLot("lot-0012", { supplier_batch: "B-2411" }), finalLot("lot-0013", { supplier_batch: "B-2412" })]));
+    await waitFor(() => expect(button(SAVE).disabled).toBe(false));
+    expect(screen.queryByText(BATCH_ALERT)).toBeNull();
+  });
+
   it("AC54 'Simpan' is off for the lot without a batch; the lot select moves to the lot with a batch, whose save is on", async () => {
     openFinal(incomingWith([noBatch(), finalLot("lot-0013", { supplier_batch: "B-2411" })]));
     expect(button("Simpan").disabled).toBe(true);

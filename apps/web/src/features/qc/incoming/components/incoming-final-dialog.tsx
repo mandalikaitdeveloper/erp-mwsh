@@ -61,6 +61,9 @@ function OpenFinalDialog({ incoming, recovery, initialLot, sent, onSend, onClose
     setBatchReadFailedAt(fresh ? null : readAt);
     return fresh;
   };
+  // BR43: a server refusal holds for the detail read that it refused, per lot: the batch write raises no lot version (api.md),
+  // so the next successful read decides from its own batch. It lives above the lot key too (CODE branch r4 F1).
+  const [batchRefusedAt, setBatchRefusedAt] = useState<Readonly<Record<string, number>>>({});
 
   // FS10: a new open without an active or uncertain attempt starts with a new key, also after a sure refusal.
   useEffect(() => { if (!recovery.command.attempt) recovery.command.discard(); }, []);
@@ -68,7 +71,9 @@ function OpenFinalDialog({ incoming, recovery, initialLot, sent, onSend, onClose
   if (!row) return <CountDoneDialog title="Keputusan Akhir" message="Tidak ada lot yang menunggu keputusan akhir." onClose={onClose} onCloseAutoFocus={returnFocus} />;
   return (
     <FinalLotDialog key={row.lot.slug} incoming={incoming} recovery={recovery} rows={uncertainRow ? [uncertainRow] : rows} row={row} sent={sent} onSend={onSend} onClose={onClose}
-      onLotChange={setSlug} readBatch={readBatch} batchReadFailed={batchReadFailedAt === recovery.readAt} />
+      onLotChange={setSlug} onReadBatch={readBatch} batchReadFailed={batchReadFailedAt === recovery.readAt}
+      batchRefused={batchRefusedAt[row.lot.slug] === recovery.readAt}
+      onBatchRefused={() => setBatchRefusedAt((refused) => ({ ...refused, [row.lot.slug]: recovery.readAt }))} />
   );
 }
 
@@ -77,12 +82,16 @@ type FinalLotDialogProps = OpenFinalDialogProps & {
   row: DecisionLotRow;
   onLotChange: (slug: string) => void;
   /** Reads the Incoming again for the batch; false when the read failed. */
-  readBatch: () => Promise<boolean>;
+  onReadBatch: () => Promise<boolean>;
   /** The last read for the batch failed and no read succeeded since (BR2-F1). */
   batchReadFailed: boolean;
+  /** The server refused this lot for a missing batch, and no read succeeded since (BR43). */
+  batchRefused: boolean;
+  /** Records a `QC_SUPPLIER_BATCH_REQUIRED` refusal of this lot against the present read. */
+  onBatchRefused: () => void;
 };
 
-function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, onLotChange, readBatch, batchReadFailed }: FinalLotDialogProps) {
+function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, onLotChange, onReadBatch, batchReadFailed, batchRefused, onBatchRefused }: FinalLotDialogProps) {
   const { item, lot } = row;
   const uom = item.rm.uom;
   const { command } = recovery;
@@ -93,10 +102,8 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   const canSample = has(PERMISSIONS.qc.issueWrite);
   const body = useRef<HTMLDivElement>(null);
   const batchAlert = useRef<HTMLDivElement>(null);
-  // BR43: the lot needs its supplier batch. A server refusal holds for the detail read that it refused: the batch write raises
-  // no lot version (api.md), so the next successful read decides from its own batch.
-  const [batchRefusedAt, setBatchRefusedAt] = useState<number | null>(null);
-  const batchMissing = lot.supplier_batch === null || batchRefusedAt === recovery.readAt;
+  // BR43: the lot needs its supplier batch; a server refusal counts until the next successful read (OpenFinalDialog).
+  const batchMissing = lot.supplier_batch === null || batchRefused;
   const stored = lot.destination_warehouse ?? item.destination_warehouse ?? incoming.destination_warehouse;
   const form = useForm<FinalFormValues>({ defaultValues: blankFinalValues(stored?.slug), resolver: zodResolver(finalFormSchema(row, canSample)), shouldFocusError: false });
   const values = form.watch();
@@ -122,8 +129,8 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
     }
     if (apiErrorCode(error) === "QC_SUPPLIER_BATCH_REQUIRED") {
       // A sure refusal (N11): the entries stay, the page reloads the lot, and its other writes stay open.
-      setBatchRefusedAt(recovery.readAt);
-      void readBatch();
+      onBatchRefused();
+      void onReadBatch();
       setTimeout(() => batchAlert.current?.focus(), 0);
       return;
     }
@@ -176,7 +183,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
         notice={<>
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
           {/* The read of a refusal: the page keeps the dialog through a failed read, so the entries stay (L472). */}
-          {batchMissing && !uncertain && <SupplierBatchAlert alertRef={batchAlert} lotCode={lot.lot_code} onReload={readBatch}
+          {batchMissing && !uncertain && <SupplierBatchAlert alertRef={batchAlert} lotCode={lot.lot_code} onReload={onReadBatch}
             readFailed={batchReadFailed} />}
           {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues(stored?.slug)); }} />}
         </>}
