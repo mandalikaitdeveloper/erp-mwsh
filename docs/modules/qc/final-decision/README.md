@@ -164,12 +164,13 @@ Change 2026-12-19 (BA number and defect photos):
   `incoming-count-posting.shared.ts:267`.
 - A baris cacat has 0–5 photos. A photo is a new file or an earlier photo of a corrected decision
   (`packages/shared/src/qc/incoming/incoming-decision.schema.ts:32`, `:44`). A decision has at most 50 lines and 30 photos (`:24`, `:27`).
-- A Hold needs a Total Reject above 0 (`validateQCDecisionItem`, `incoming-decision.schema.ts:100`). A Hold therefore always has at
-  least one baris cacat.
+- A Hold request needs a Total Reject above 0 (`validateQCDecisionItem`, `incoming-decision.schema.ts:100`). A Hold through the route
+  therefore always has at least one baris cacat. A test can save a held rest without lines through the service
+  (`apps/api/src/test/qc/incoming/incoming.decision-hold.test.ts:154`); it has no line to check.
 - `GET /api/app/qc/incoming/:slug/defect-photos/:photoSlug` returns one presigned link (`incoming.decision.route.ts:27`,
   `incoming.decision.service.ts:118`). The BA print calls it once per photo (`apps/web/src/features/qc/incoming/use.ba-hold-print.ts:18`).
 - The BA of a held rest prints the cacat sampel of the first decision, not the lines of the Hold
-  (`apps/web/src/features/qc/incoming/prints/ba-hold-print.ts:14`, `incoming-decision-forms.ts:108`; lot-inspection BR57).
+  (`apps/web/src/features/qc/incoming/prints/ba-hold-print.ts:14`, `incoming-decision-forms.ts:108`; lot-inspection BR44).
 - The decision service reads the replay before it saves (`incoming.decision.service.ts:166`), but the route parses the schema and
   `checkDecisionPhotos` runs before that read (`incoming.decision.service.ts:153`).
 - The count service takes its business date before the locks (`incoming.count.service.ts:66`); `nextQcNumbers` reads the clock
@@ -261,7 +262,7 @@ second to the warehouse staff before the release, else only a system account can
 | BR49 | A BA that exists keeps its number. The BA print and the screens show it as before | user 2026-12-19 (round 1); ISO 9001:2015 §7.5.2 | service | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
 | BR50 | Each baris cacat of a quality Hold has at least one photo: a new file or an earlier photo. Release and Cek ulang keep the photo optional (BR10) | user 2026-12-19 (round 1, the recommendation) | contract, service, form | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
 | BR51 | The photo part of a baris cacat shows no "opsional" text | user 2026-12-19 (round 1: "jangan tambahkan tulisan opsional di label") | form | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
-| BR52 | The BA print reads the links of all photos that it prints in one request. For a held rest these are the photos of its first decision (lot-inspection BR57). The request needs the same keys as one photo link | user 2026-12-19 (scope "Endpoint batch tautan foto"); `docs/reviews/2026-12-19-qc-print-form-templates-fe-security.md` finding 1 | route, service, print | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
+| BR52 | The BA print reads the links of all photos that it prints in one request. For a held rest these are the photos of its first decision (lot-inspection BR44). The request needs the same keys as one photo link | user 2026-12-19 (scope "Endpoint batch tautan foto"); `docs/reviews/2026-12-19-qc-print-form-templates-fe-security.md` finding 1 | route, service, print | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
 | BR53 | A decision has at most 5 photos together, also a Release and a Cek ulang (was 30). A Hold therefore has at most 5 baris cacat. A decision that exists keeps its photos | user 2026-12-19 (round 2: "biasanya 2 foto aja di ba. paling maksimal 5"; round 3: "Semua keputusan: maks 5 foto") | contract, service, form | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
 
 Example for BR38: QC sends 997 and 970 arrive. The warehouse gets 970, and 27 wait in "Siap Diserahkan" again.
@@ -357,18 +358,22 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC62 | BR48 | Given the last quality Hold `BA-QC-KUA-26-12-19-002`, when QC saves a quality Hold on 20 December 2026 (WIB), then its number is `BA-QC-KUA-26-12-20-001` | Cek Kualitas | API test |
 | AC63 | BR48 | Given `BA-QC-KUA-26-12-19-999`, when QC saves the next quality Hold of that day, then its number is `BA-QC-KUA-26-12-19-1000` | – | API test |
 | AC64 | BR49 | Given a decision with `BAH-202612-00001`, when QC saves a new quality Hold, then the old decision keeps `BAH-202612-00001`, and its BA print shows it | Riwayat, BA print | API test |
-| AC65 | BR50 | Given Total Reject 10 in two baris cacat, the second without a photo, when QC chooses Hold, then the second line shows an error at its photo and nothing is sent. A direct request answers 422 `QC_DEFECT_PHOTO_INVALID` at `decision_items.0.defects.1.photos`; no decision and no BA number are saved | Cek Kualitas | FE UI test, shared test, API test |
+| AC65 | BR50 | Given Total Reject 10 in two baris cacat, the second without a photo, when QC chooses Hold, then the second line shows an error at its photo and nothing is sent. A direct request answers 422 `QC_HOLD_PHOTO_REQUIRED` at `decision_items.0.defects.1.photos`; no decision and no BA number are saved | Cek Kualitas | FE UI test, shared test, API test |
 | AC66 | BR50 | Given the first check of a lot with Total Reject 5 in two lines (3 and 2), the second without a photo, when QC chooses Cek ulang, then it is saved. In a second case with the same lines, when QC chooses Release (5 is below Re 8, so no reason is asked), then it is saved | Cek Kualitas | API test |
 | AC67 | BR50 | Given a corrected Hold whose baris cacat keeps only its earlier photo, when QC saves the new Hold, then it is saved | Cek Kualitas | API test |
 | AC68 | BR51 | Given the quality check with Total Reject above 0, when QC sees a baris cacat, then its photo part shows no "opsional" text | Cek Kualitas | FE UI test |
 | AC69 | BR52 | Given a quality Hold with 3 photos, when QC prints its BA, then the page sends one link request and prints 3 photos in "III. Dokumentasi" | BA print | FE logic test (exact call list), API test |
 | AC70 | BR52 | Given an account without the PO category `read` key, or a Hold of another Incoming, when it asks the photo links, then it gets 403, or 404, and no link | – | API test |
-| AC71 | BR53 | Given a check with 5 photos in its baris cacat, when QC adds a sixth photo, then the form refuses it with "Paling banyak 5 foto per keputusan". A direct request with 6 photos answers 422, and nothing is saved | Cek Kualitas | FE UI test, shared test, API test |
+| AC71 | BR53 | Given a check with 5 photos in its baris cacat, when QC adds a sixth photo, then the form refuses it with "Paling banyak 5 foto per keputusan". A direct request with 6 photos in several lines answers 422 `QC_DEFECT_PHOTO_LIMIT`; 6 photos in one line answer 422 `VALIDATION_ERROR` at that line, as before. Nothing is saved | Cek Kualitas | FE UI test, shared test, API test |
 | AC72 | BR53 | Given a Hold with 6 baris cacat, each with one photo, when QC saves it, then it is refused as AC71 | Cek Kualitas | API test |
 | AC73 | BR52 | Given a held rest whose BA prints the 2 photos of the first decision, when QC prints its BA, then the page sends one link request for the first decision and prints those 2 photos | BA print | FE logic test, API test |
 | AC74 | BR48 | Given a Hold saved on 19 December 2026 (WIB), then the date in its BA number equals its check date (`occurred_on`), also when the save waits for a lock past midnight | – | API test |
 
 QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
+
+Change 2026-12-19 (BA number and defect photos): report `docs/qa/2026-12-19-qc-ba-number-photos.md`: black box AC60–AC74 and
+AB23–AB26, white box BR48–BR53, plus the re-run rows of the plan note N8. AC1–AC59 and BR1–BR47 keep the evidence of
+`docs/qa/2026-12-19-qc-supplier-batch.md` at `ccfb0a603`, except the re-run rows.
 
 ## Abuse cases
 
@@ -429,7 +434,7 @@ QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 | Dialog with lot lines | "Ubah Terima Fisik" mirrors the `Terima Fisik` dialog: a DS-F04 deviation (`ui.md` → Known deviations) | DS-F03, DS-F04 |
 | Batch gate | In the final decision and `REJECT_LOT` services, under the lot lock. The client shows the `Alert` from `lots[].supplier_batch`, and treats 422 `QC_SUPPLIER_BATCH_REQUIRED` as a sure refusal after the replay check | S10, FS12 |
 | BA number (2026-12-19) | One generator for the QC numbers; the BA heads get a daily form per type, from the business date that the caller stored on the check. The advisory lock of the head serializes the sequence, and the unique key of `ba_number` guards it. Old numbers stay | D14, BR49 |
-| Hold photo rule and cap | One pure function in `@erp/shared` that the service runs after the replay lookup and the form runs before the send. The parse schema keeps its structural limits (30 files), so a resend of a request saved before the change replays. Every refusal answers 422 `QC_DEFECT_PHOTO_INVALID` | H01, S10, S11, FS12 |
+| Hold photo rule and cap | One pure function in `@erp/shared` that the service runs after the replay lookup and the form runs before the send. The parse schema and the checks before the replay keep their structural limits (30 files, 5 per line), so a resend of a request saved before the change replays. The two new refusals have their own codes, `QC_HOLD_PHOTO_REQUIRED` and `QC_DEFECT_PHOTO_LIMIT`; the form treats them as sure refusals after a replay | H01, S10, S11, FS12 |
 | Photo links of a BA | Its own read endpoint per decision, not an extra field in the detail: the links expire, and the detail stays cacheable. The print asks the decision whose lines it prints. One Incoming check, one photo query, local presign | H06, FD06, D09 |
 
 ## Coverage

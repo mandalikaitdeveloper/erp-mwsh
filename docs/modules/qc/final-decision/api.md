@@ -19,7 +19,7 @@ Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans
 | `POST /qc/incoming/:slug/final-decisions`, `POST /qc/incoming/:slug/decisions` with `REJECT_LOT` | as above | implemented: a lot without a supplier batch answers 422 `QC_SUPPLIER_BATCH_REQUIRED` before any write (BR43) | Keputusan Akhir, Tindak Lanjut Hold |
 | `GET /qc/incoming/:slug` | as above | implemented, additive and optional: `lots[].batch_changes[]` with `slug`, `from`, `to`, `changed_by`, `changed_at`: the 20 newest changes of the lot by `changed_at` and then `id`, shown oldest first, from one history query for all lots (`LATERAL` with `LIMIT 20` per lot, BR45, D09, BE-SEC-01). Older rows stay in `qc_lot_batch_changes`. The `timeline` leaves out the audit events of batch changes | Incoming detail, Riwayat of the lot |
 | `GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos` | `qc:incoming:read` + PO category `read` (service) | planned, new: the short-lived links of every photo of one decision of this Incoming, ordered by line and photo position. The BA print asks the decision whose lines it prints (BR52). A decision of another Incoming answers 404 (AB24) | BA print of a quality Hold |
-| `POST /qc/incoming/:slug/decisions` | as above | planned: after the replay lookup, a `HOLD` with a baris cacat without a photo answers 422 `QC_DEFECT_PHOTO_INVALID` at `decision_items.0.defects.<i>.photos`, and a decision with more than 5 photos answers the same code at `decision_items.0.defects` (BR50, BR53). A resend of a request saved before the change replays (AB26). The `ba_number` of a new `HOLD` has the form of BR48 | Cek Kualitas |
+| `POST /qc/incoming/:slug/decisions` | as above | planned: after the replay lookup, a `HOLD` with a baris cacat without a photo answers 422 `QC_HOLD_PHOTO_REQUIRED` at `decision_items.0.defects.<i>.photos`, and a decision with more than 5 photos answers 422 `QC_DEFECT_PHOTO_LIMIT` at `decision_items.0.defects` (BR50, BR53). More than 5 photos in one line stay a parse error (422 `VALIDATION_ERROR` at that line). A resend of a request saved before the change replays (AB26). The `ba_number` of a new `HOLD` has the form of BR48 | Cek Kualitas |
 | `POST /qc/incoming/:slug/counts` | as above | planned: the `ba_number` of a new quantity `HOLD` has the form of BR48 | Cek Kuantitas |
 
 ## Boxes of the Packing List
@@ -116,8 +116,9 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
 - Hold photo (BR50): one shared function refuses a `HOLD` line with no photo. The service runs it after the replay lookup; the form
   runs it before the send. A photo is a new file or an earlier photo of a corrected decision. `RECHECK` and `RELEASED` keep 0 to 5
   photos per line. A held rest saved without lines through the service has no line to check.
-- Photo cap (BR53): a decision has at most 5 photos together; a line keeps at most 5. The service checks the cap after the replay
-  lookup with the same code. The parse schema keeps its structural limit of 30 files, so an older request still parses and replays.
+- Photo cap (BR53): a decision has at most 5 photos together; a line keeps at most 5. The service checks the decision cap after the
+  replay lookup. The parse schema and `checkDecisionPhotos`, which run before the lookup, keep the structural limit of 30 files, so
+  an older request still parses and replays.
   A file stays at most 10 MB; the total limit and the body limit of the route stay.
 - Photo links (BR52): the response holds `photos[]` with `slug`, `url`, and `expires_at`, the same link as the one-photo endpoint. A
   decision without photos gives an empty list. The service checks the Incoming and the PO category once, reads the photos of the
@@ -128,6 +129,8 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
 | Code | Status | When |
 |---|---|---|
 | `QC_RECHECK_LIMIT` | 409 | a fourth Cek ulang (BR5, BR12) |
+| `QC_HOLD_PHOTO_REQUIRED` | 422 | planned: a `HOLD` line without a photo, after the replay lookup (BR50) |
+| `QC_DEFECT_PHOTO_LIMIT` | 422 | planned: more than 5 photos in one decision, after the replay lookup (BR53) |
 | `QC_RECEIVER_INVALID` | 409 | the sender, or the person who released a lot, receives the goods (AB13) |
 | `QC_SUPPLIER_BATCH_REQUIRED` | 422 | implemented: a final decision or a `REJECT_LOT` of a lot without a supplier batch. The message names the lot and "Ubah Terima Fisik" (BR43, AB20) |
 | `QC_SUPPLIER_BATCH_DUPLICATE` | 400 | implemented (rules: a duplicate is 400; both the service check and the index give it): two lots of one item with the same batch after a batch change; field `lots[i].supplier_batch` (AC57) |
