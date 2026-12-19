@@ -2,7 +2,7 @@ import { ItemSkuSchema } from "@erp/shared/item/item.schema";
 import { ITEM_MAX_SUPPLIERS } from "@erp/shared/item/item-supplier.schema";
 import { buildIdentityMap, type IdentityMap, type ItemStatusValue, type LegacyFg, type LegacyRm, type PlannedItem } from "./identity-map.js";
 import { itemDescription, rmWithoutBarcodeLabel } from "./item-label.js";
-import { sanitizeEcho, splitLeadTime, type MappingRefusal, type MappingRow } from "./mapping-file.js";
+import { isOverlayKind, sanitizeEcho, splitLeadTime, type MappingRefusal, type MappingRow } from "./mapping-file.js";
 
 export type SupplierRow = { rm_id: string; supplier_code: string; is_preferred: boolean; lead_time: number | null };
 /** `item_suppliers_lead_time_check` and `_max_check`: NULL, or 1 to 36500. */
@@ -233,7 +233,9 @@ export function resolveMapping(rows: readonly MappingRow[], snapshot: LegacySnap
     const givenSku = new Map<string, number>();
     const givenKey = new Map<string, number>();
 
+    // PAIR, UNIT, and OTHERS rows are checked and applied before the snapshot is read (`pair-overlay.ts`).
     for (const row of rows) {
+        if (isOverlayKind(row.kind)) continue;
         const reason = checkRow(row);
         if (reason !== null) refusals.push({ line: row.line, reason: sanitizeEcho(reason) });
     }
@@ -299,7 +301,9 @@ export function resolveMapping(rows: readonly MappingRow[], snapshot: LegacySnap
 type Source = { kind: "FG"; fg: LegacyFg } | { kind: "RM"; rm: LegacyRm };
 
 /** FG by code; RM by barcode, or by `id:<uuid>` for an RM without a barcode. */
-function sourceLookup(snapshot: LegacySnapshot): (type: "FG" | "RM", code: string) => Source | null {
+export function sourceLookup<F extends { id: string; code: string }, R extends { id: string; barcode: string | null }>(
+    snapshot: { fgs: readonly F[]; rms: readonly R[] },
+): (type: "FG" | "RM", code: string) => ({ kind: "FG"; fg: F } | { kind: "RM"; rm: R }) | null {
     const fgByCode = new Map(snapshot.fgs.map((fg) => [fg.code.trim(), fg] as const));
     const rmByBarcode = new Map(snapshot.rms.filter((rm) => (rm.barcode?.trim() ?? "") !== "").map((rm) => [rm.barcode!.trim(), rm] as const));
     const rmById = new Map(snapshot.rms.map((rm) => [rm.id, rm] as const));

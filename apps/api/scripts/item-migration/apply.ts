@@ -4,6 +4,7 @@ import { formatSkippedTrashStock } from "./carried-stock.js";
 import { ControlTotalMismatch, findMismatches, formatTotals, type ControlTotal } from "./control-totals.js";
 import { ITEM_KEY_TABLES } from "./item-key-tables.js";
 import { parseMappingFile } from "./mapping-file.js";
+import { formatAppliedOverlay, prepareOverlay } from "./pair-overlay.js";
 import { readPlan } from "./plan.js";
 import { checkPreconditions } from "./preconditions.js";
 import { formatBlockers, formatCounts, formatMappingRefusals, formatPreconditionRefusals, type RunReport } from "./report.js";
@@ -90,12 +91,14 @@ export async function runApply(db: TransactionRunner, options: { mapping: Buffer
             // Review finding 1 and CODE review r1: one statement holds every source and target table; names are constants.
             await tx.$executeRaw(Prisma.sql`LOCK TABLE ${Prisma.raw(LOCKED_TABLES.map((table) => `"${table}"`).join(", "))} IN SHARE ROW EXCLUSIVE MODE`);
 
+            // PAIR, UNIT, and OTHERS rows act on every read below, the preconditions included (Q42).
+            const prepared = await prepareOverlay(tx, parsed.rows);
             const preconditionRefusals = await checkPreconditions(tx);
             if (preconditionRefusals.length > 0) {
                 return { exitCode: 1 as const, lines: formatPreconditionRefusals(preconditionRefusals), report: { ...base, refusals: preconditionRefusals } };
             }
 
-            const plan = await readPlan(tx, parsed);
+            const plan = await readPlan(tx, parsed, prepared);
             if (plan.refusals.length > 0 || plan.blockers.length > 0) {
                 const lines = [...formatMappingRefusals(plan.refusals), ...(plan.blockers.length > 0 ? formatBlockers(plan.blockers) : [])];
                 return {
@@ -104,7 +107,7 @@ export async function runApply(db: TransactionRunner, options: { mapping: Buffer
                 };
             }
 
-            const context: StageContext = { tx, month: plan.month, snapshot: plan.snapshot, applied: plan.applied, identity: plan.identity, itemIdByRef: new Map(), itemMap: [], keyRowsBefore: new Map() };
+            const context: StageContext = { tx, month: plan.month, snapshot: plan.snapshot, applied: plan.applied, overlay: plan.overlay, identity: plan.identity, itemIdByRef: new Map(), itemMap: [], keyRowsBefore: new Map() };
             // Stages write in order and share one connection: no concurrent statement (D03).
             for (const stage of stages) await stage.run(context);
 
@@ -121,7 +124,7 @@ export async function runApply(db: TransactionRunner, options: { mapping: Buffer
 
             return {
                 exitCode: 0 as const,
-                lines: ["APPLY: selesai.", ...formatCounts(planned), ...formatSkippedTrashStock(plan.stock_skipped_trash), ...formatTotals(totals)],
+                lines: ["APPLY: selesai.", ...formatAppliedOverlay(plan.overlay), ...formatCounts(planned), ...formatSkippedTrashStock(plan.stock_skipped_trash), ...formatTotals(totals)],
                 report: { ...base, cutover_month: plan.month, counts: planned, stock_skipped_trash: plan.stock_skipped_trash, control_totals: totals, item_map: context.itemMap },
             };
         }, { maxWait: 10_000, timeout: 900_000 });

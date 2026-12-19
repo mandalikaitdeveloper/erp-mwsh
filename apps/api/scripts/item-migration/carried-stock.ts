@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { rmLabelSql } from "./item-label.js";
+import { pairedFgSql } from "./pair-sql.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
 
@@ -35,7 +36,7 @@ export const carriedOnlyRmStock = (month: string | Prisma.Sql): Prisma.Sql => Pr
  * True when the item that a carried RM row lands on is live (Q40). A paired RM follows its FG (BR2), so its own `deleted_at` does not
  * count; an unpaired RM uses its own. Needs the aliases `rm` and `pfg` (LEFT JOIN of the paired FG). An FG row tests `fg.deleted_at IS NULL`.
  */
-export const rmItemIsLive: Prisma.Sql = Prisma.sql`(CASE WHEN rm.paired_fg_id IS NULL THEN rm.deleted_at ELSE pfg.deleted_at END IS NULL)`;
+export const rmItemIsLive: Prisma.Sql = Prisma.sql`(CASE WHEN ${pairedFgSql()} IS NULL THEN rm.deleted_at ELSE pfg.deleted_at END IS NULL)`;
 
 /** A carried balance that the script does not post because its item is in Trash (Q40). `sku` is the legacy label, before the mapping file. */
 export type SkippedStock = { sku: string; location_id: string; stock_condition: string; qty: string };
@@ -52,7 +53,7 @@ export async function loadSkippedTrashStock(db: Db, month: string): Promise<Skip
             WHERE fg.deleted_at IS NOT NULL
             UNION ALL
             SELECT ${rmLabelSql({ paired: true })}, s.location_id, s.stock_condition::text, s.qty
-            FROM ${carriedRmStock(month)} s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+            FROM ${carriedRmStock(month)} s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = ${pairedFgSql()}
             WHERE NOT ${rmItemIsLive}
         ) trash_balance
         GROUP BY sku, location_id, stock_condition HAVING sum(qty) <> 0

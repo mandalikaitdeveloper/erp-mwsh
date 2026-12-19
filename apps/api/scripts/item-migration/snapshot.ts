@@ -4,6 +4,8 @@ import { rmLabelSql } from "./item-label.js";
 import type { IssuanceCollision, LegacySnapshot, SupplierRow, UnknownLocation } from "./blockers.js";
 import { loadIncompleteItems, loadKeyCollisions, loadLongCategoryNames } from "./snapshot-items.js";
 import { loadFractionalIssuances, loadFractionalStock, loadInvalidRecipeQuantities, loadRefusedStock } from "./snapshot-quantities.js";
+import { emptyOverlay, type PairOverlay } from "./pair-overlay.js";
+import { pairedFgSql } from "./pair-sql.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw" | "finishGood" | "rawMaterial" | "supplierMaterial">;
 
@@ -24,7 +26,7 @@ export type SourceCounts = {
  * Reads the legacy rows that the identity map and the blockers need, in the read-only transaction of the dry run.
  * Masters and supplier rows are small; the two collision checks and the counts are set-based SQL (D09).
  */
-export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: LegacySnapshot; counts: SourceCounts; stock_skipped_trash: SkippedStock[] }> {
+export async function loadSnapshot(db: Db, month: string, overlay: PairOverlay = emptyOverlay()): Promise<{ snapshot: LegacySnapshot; counts: SourceCounts; stock_skipped_trash: SkippedStock[] }> {
     const fgs = await db.finishGood.findMany({
         select: { id: true, code: true, name: true, status: true, deleted_at: true }, orderBy: { code: "asc" },
     });
@@ -44,7 +46,7 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
         SELECT fg.code AS sku, ic.code AS channel_code, f.year::int AS year, f.month::int AS month
         FROM fg_issuances f
         JOIN finish_goods fg ON fg.id = f.fg_id
-        JOIN raw_materials rm ON rm.paired_fg_id = f.fg_id
+        JOIN raw_materials rm ON ${pairedFgSql()} = f.fg_id
         JOIN rm_issuances r ON r.rm_id = rm.id AND r.channel_id = f.channel_id AND r.year = f.year AND r.month = f.month
         JOIN issuance_channels ic ON ic.id = f.channel_id
         ORDER BY fg.code, ic.code, f.year, f.month`;
@@ -61,7 +63,7 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
             SELECT ${rmLabelSql({ paired: true })}, s.location_id, s.stock_condition::text
             FROM ${carriedRmStock(month)} s
             JOIN raw_materials rm ON rm.id = s.rm_id
-            LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+            LEFT JOIN finish_goods pfg ON pfg.id = ${pairedFgSql()}
             WHERE s.qty <> 0 AND ${rmItemIsLive}
               AND NOT EXISTS (SELECT 1 FROM warehouses w WHERE w.id = s.location_id)
               AND NOT EXISTS (SELECT 1 FROM outlets o WHERE o.id = s.location_id)
@@ -71,7 +73,7 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
         SELECT
             (SELECT count(*) FROM finish_goods)::int AS fg,
             (SELECT count(*) FROM raw_materials)::int AS rm,
-            (SELECT count(*) FROM raw_materials WHERE paired_fg_id IS NOT NULL)::int AS rm_paired,
+            (SELECT count(*) FROM raw_materials rm WHERE ${pairedFgSql()} IS NOT NULL)::int AS rm_paired,
             (SELECT count(DISTINCT lower(btrim(name))) FROM (
                 SELECT name FROM finish_good_categories UNION ALL SELECT name FROM raw_mat_categories) category)::int AS categories,
             (SELECT count(*) FROM supplier_materials)::int AS supplier_rows,
@@ -81,12 +83,12 @@ export async function loadSnapshot(db: Db, month: string): Promise<{ snapshot: L
             ((SELECT count(*) FROM ${carriedFgStock(month)} fg_carried JOIN finish_goods fg ON fg.id = fg_carried.fg_id
                     WHERE fg_carried.qty <> 0 AND fg.deleted_at IS NULL)
                 + (SELECT count(*) FROM ${carriedRmStock(month)} rm_carried JOIN raw_materials rm ON rm.id = rm_carried.rm_id
-                    LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id WHERE rm_carried.qty <> 0 AND ${rmItemIsLive}))::int AS stock_rows`;
+                    LEFT JOIN finish_goods pfg ON pfg.id = ${pairedFgSql()} WHERE rm_carried.qty <> 0 AND ${rmItemIsLive}))::int AS stock_rows`;
 
     return {
         snapshot: {
             fgs: fgs.map((fg) => ({ id: fg.id, code: fg.code, name: fg.name, status: fg.status, deleted_at: fg.deleted_at })),
-            rms: rms.map((rm) => ({ id: rm.id, barcode: rm.barcode, name: rm.name, paired_fg_id: rm.paired_fg_id, deleted_at: rm.deleted_at })),
+            rms: rms.map((rm) => ({ id: rm.id, barcode: rm.barcode, name: rm.name, paired_fg_id: rm.paired_fg_id ?? overlay.pairs.get(rm.id) ?? null, deleted_at: rm.deleted_at })),
             supplier_rows,
             issuance_collisions,
             unknown_locations,

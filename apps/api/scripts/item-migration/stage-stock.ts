@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { carriedFgStock, carriedRmStock, loadSkippedTrashStock, rmItemIsLive } from "./carried-stock.js";
 import type { ControlTotal } from "./control-totals.js";
 import { asTotal, chunksOf, SCRIPT_ACTOR, type ItemMapEntry, type Stage, type StageContext } from "./stage.js";
+import { pairedFgSql } from "./pair-sql.js";
 
 /** The reason of every opening movement (BR9). */
 export const OPENING_STOCK_REASON = "Migrasi saldo";
@@ -64,7 +65,7 @@ async function readLegacyKeys(tx: Tx, month: string, inTrash: boolean): Promise<
             FROM ${carriedFgStock(month)} s JOIN finish_goods fg ON fg.id = s.fg_id
             UNION ALL
             SELECT 'RM', s.rm_id::text, s.location_id, s.stock_condition::text, s.qty, NOT ${rmItemIsLive}
-            FROM ${carriedRmStock(month)} s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+            FROM ${carriedRmStock(month)} s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = ${pairedFgSql()}
         ) s WHERE s.qty <> 0 AND s.in_trash = ${inTrash}`;
 }
 
@@ -134,7 +135,7 @@ export const stockStage: Stage = {
                 FROM ${carriedFgStock(month)} s JOIN finish_goods fg ON fg.id = s.fg_id WHERE fg.deleted_at IS NULL
                 UNION ALL
                 SELECT s.location_id, s.stock_condition::text, s.qty
-                FROM ${carriedRmStock(month)} s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+                FROM ${carriedRmStock(month)} s JOIN raw_materials rm ON rm.id = s.rm_id LEFT JOIN finish_goods pfg ON pfg.id = ${pairedFgSql()}
                 WHERE ${rmItemIsLive}
             ) legacy GROUP BY location_id, stock_condition`;
         const postedBalances = await tx.$queryRaw<KeyLine[]>`

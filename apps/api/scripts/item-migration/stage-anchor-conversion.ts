@@ -1,6 +1,7 @@
 import { planAnchorConversions } from "./anchor-conversion.js";
 import type { ControlTotal } from "./control-totals.js";
 import { asTotal, MigrationRefusal, SCRIPT_ACTOR, type Stage } from "./stage.js";
+import { pairedFgSql } from "./pair-sql.js";
 
 /**
  * Stage 2b (Q27, X5): the unit conversion of each KA item and the line unit of each KT recipe line that uses it.
@@ -10,8 +11,8 @@ import { asTotal, MigrationRefusal, SCRIPT_ACTOR, type Stage } from "./stage.js"
 export const anchorConversionStage: Stage = {
     name: "anchor-conversion",
 
-    async run({ tx, identity, itemIdByRef }) {
-        const plan = await planAnchorConversions(tx, identity);
+    async run({ tx, identity, itemIdByRef, overlay }) {
+        const plan = await planAnchorConversions(tx, identity, overlay.units);
         if (plan.problems.length > 0) {
             throw new MigrationRefusal([`DITOLAK: ${plan.problems.length} konversi KA tidak bisa dibuat, tidak ada yang ditulis.`, ...plan.problems]);
         }
@@ -90,13 +91,13 @@ export const anchorConversionStage: Stage = {
                     SELECT 1 FROM rm_anchor_group_items i WHERE i.group_id = g.id AND i.role = 'ANCHOR'))::int AS conversions,
                 (SELECT count(*) FROM fg_recipe_items line
                     JOIN raw_materials rm ON rm.id = line.rm_id
-                    WHERE rm.paired_fg_id IS DISTINCT FROM line.fg_id
+                    WHERE ${pairedFgSql()} IS DISTINCT FROM line.fg_id
                       AND line.rm_id IN (SELECT rm_id FROM rm_anchor_group_items WHERE role = 'ANCHOR'))::int AS line_units,
                 -- Q30: a line of a member with a yield and a unit, to the anchor of its own group.
                 (SELECT count(*) FROM fg_recipe_items line
                     JOIN rm_anchor_group_items anchor ON anchor.rm_id = line.rm_id AND anchor.role = 'ANCHOR'
                     JOIN rm_anchor_group_items member ON member.group_id = anchor.group_id AND member.role = 'MEMBER' AND member.yield_per_anchor_unit IS NOT NULL
-                    JOIN raw_materials member_rm ON member_rm.id = member.rm_id AND member_rm.unit_id IS NOT NULL AND member_rm.paired_fg_id = line.fg_id)::int AS line_pieces`;
+                    JOIN raw_materials member_rm ON member_rm.id = member.rm_id AND member_rm.unit_id IS NOT NULL AND ${pairedFgSql("member_rm")} = line.fg_id)::int AS line_pieces`;
         // The item table is empty before the run (precondition), so every conversion that an item selects belongs to this stage.
         // A piece line: quantity 1 and a unit that is the child of a non-base level of the component's conversion.
         const [target] = await tx.$queryRaw<Array<{ conversions: number; line_units: number; line_pieces: number }>>`

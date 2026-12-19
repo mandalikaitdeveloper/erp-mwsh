@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { ITEM_KEY_TABLES } from "./item-key-tables.js";
 import { carriedFgStock, carriedRmStock, rmItemIsLive } from "./carried-stock.js";
 import { rmLabelSql } from "./item-label.js";
+import { pairedFgSql } from "./pair-sql.js";
 
 type Db = Pick<Prisma.TransactionClient, "$queryRaw">;
 
@@ -72,7 +73,7 @@ export async function checkNegativeBalances(db: Db, month: string): Promise<Refu
         SELECT ${rmLabelSql({ paired: true })} AS sku, s.location_id, s.stock_condition::text AS stock_condition
         FROM ${carriedRmStock(month)} s
         JOIN raw_materials rm ON rm.id = s.rm_id
-        LEFT JOIN finish_goods pfg ON pfg.id = rm.paired_fg_id
+        LEFT JOIN finish_goods pfg ON pfg.id = ${pairedFgSql()}
         WHERE s.qty < 0 AND ${rmItemIsLive}
         UNION ALL
         SELECT fg.code, s.location_id, s.stock_condition::text

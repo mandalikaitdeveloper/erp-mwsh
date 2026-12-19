@@ -4,6 +4,7 @@ import { ITEM_CATEGORY_NAME_MAX } from "./blockers.js";
 import type { ControlTotal } from "./control-totals.js";
 import type { PlannedItem } from "./identity-map.js";
 import { itemDescription, rmWithoutBarcodeLabel } from "./item-label.js";
+import { pairedFgSql } from "./pair-sql.js";
 import { asTotal, chunksOf, MigrationRefusal, SCRIPT_ACTOR, type Stage, type StageContext } from "./stage.js";
 
 /** Stage 1 (data.md §1, BR1, BR2, BR5, BR6): item categories, then one item per FG and per unpaired RM. */
@@ -11,12 +12,13 @@ export const itemsStage: Stage = {
     name: "items",
 
     async run(context) {
-        const { tx, identity } = context;
+        const { tx, identity, overlay, snapshot } = context;
         const source = await loadItemSource(tx);
         assertRequiredFields(identity.items, source);
 
         const categoryIdByName = await writeCategories(tx, source);
-        const hasLivePairedRm = new Set(source.rms.filter((rm) => rm.paired_fg_id !== null && rm.deleted_at === null).map((rm) => rm.paired_fg_id!));
+        // The snapshot holds the pairs of the PAIR rows too (Q42); the legacy table is not changed.
+        const hasLivePairedRm = new Set(snapshot.rms.filter((rm) => rm.paired_fg_id !== null && rm.deleted_at === null).map((rm) => rm.paired_fg_id!));
 
         const rows: Prisma.ItemCreateManyInput[] = identity.items.map((item) => {
             const id = crypto.randomUUID();
@@ -25,8 +27,8 @@ export const itemsStage: Stage = {
             if (item.type === "FG") {
                 const fg = source.fgById.get(item.source_id)!;
                 return {
-                    ...base, type: "FG", category_id: categoryIdByName.get(nameKey(source.fgCategoryName.get(fg.category_id!)!))!, unit_id: fg.unit_id!,
-                    description: fg.description, size_id: fg.size_id!, gender: fg.gender, is_others: fg.is_others,
+                    ...base, type: "FG", category_id: categoryIdByName.get(nameKey(source.fgCategoryName.get(fg.category_id!)!))!, unit_id: overlay.units.get(`FG:${fg.id}`) ?? fg.unit_id!,
+                    description: fg.description, size_id: fg.size_id!, gender: fg.gender, is_others: fg.is_others && !overlay.not_others.has(fg.id),
                     plan_purchase: hasLivePairedRm.has(fg.id),
                 };
             }
@@ -42,9 +44,9 @@ export const itemsStage: Stage = {
     async totals({ tx }) {
         const [source] = await tx.$queryRaw<Array<Record<string, number>>>`
             SELECT
-                ((SELECT count(*) FROM finish_goods) + (SELECT count(*) FROM raw_materials WHERE paired_fg_id IS NULL))::int AS items,
+                ((SELECT count(*) FROM finish_goods) + (SELECT count(*) FROM raw_materials rm WHERE ${pairedFgSql()} IS NULL))::int AS items,
                 (SELECT count(*) FROM finish_goods)::int AS items_fg,
-                (SELECT count(*) FROM raw_materials WHERE paired_fg_id IS NULL)::int AS items_rm,
+                (SELECT count(*) FROM raw_materials rm WHERE ${pairedFgSql()} IS NULL)::int AS items_rm,
                 (SELECT count(DISTINCT lower(btrim(name))) FROM (
                     SELECT name FROM finish_good_categories UNION ALL SELECT name FROM raw_mat_categories) category)::int AS categories`;
         const [target] = await tx.$queryRaw<Array<Record<string, number>>>`

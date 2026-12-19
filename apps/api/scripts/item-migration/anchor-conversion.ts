@@ -53,7 +53,7 @@ function checkExistingUnit(slug: string, name: string, existing: ReadonlyMap<str
     }
 }
 
-export async function planAnchorConversions(db: PlanDb, identity: IdentityMap): Promise<AnchorPlan> {
+export async function planAnchorConversions(db: PlanDb, identity: IdentityMap, unitOverrides: ReadonlyMap<string, number> = new Map()): Promise<AnchorPlan> {
     const groups = await db.rmAnchorGroup.findMany({
         orderBy: { id: "asc" },
         select: {
@@ -62,6 +62,8 @@ export async function planAnchorConversions(db: PlanDb, identity: IdentityMap): 
         },
     });
     if (groups.length === 0) return { conversions: [], problems: [] };
+    // A UNIT row of the mapping file sets the unit of an RM that joins an FG (Q36): the base unit of a KA follows it.
+    for (const group of groups) for (const row of group.items) row.rm.unit_id = unitOverrides.get(`RM:${row.rm.id}`) ?? row.rm.unit_id;
 
     const unitIds = new Set<number>();
     for (const group of groups) for (const row of group.items) if (row.rm.unit_id !== null) unitIds.add(row.rm.unit_id);

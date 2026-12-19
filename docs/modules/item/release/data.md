@@ -88,12 +88,25 @@ KIND,SOURCE_TYPE,SOURCE_CODE,VALUE
 | `PREFERRED_SUPPLIER` | `FG` or `RM` | code or barcode | supplier code | supplier rows without a preferred row |
 | `DROP_SUPPLIER` | `FG` or `RM` | code or barcode | supplier code | more than 5 supplier rows |
 | `LEAD_TIME` | `FG` or `RM` | code or barcode | `<supplier code>:<days>` with days a whole number of at least 1, or `<supplier code>:-` for no lead time | a supplier row whose lead time breaks CHECK `item_suppliers_lead_time_check` (NULL or at least 1; dev: 4 rows with 0; S12a T10) |
+| `PAIR` | `RM` | RM barcode, or `id:<uuid>` | FG code, equal to the RM barcode | SKU collision of an RM and an FG (S12c-2 Q34, Q42) |
+| `UNIT` | `FG` or `RM` | FG code, or RM barcode or `id:<uuid>` | name of an existing unit | different units of an FG and its paired RM (Q36) |
+| `OTHERS` | `FG` | FG code | `false` | Others FG that is paired with an RM that is not Others (Q37) |
 
 Validation, all before any write:
 - Each row resolves exactly one open blocker. A row for a source that has no blocker is refused (AB3).
 - `VALUE` of `SKU` passes the item SKU schema of `@erp/shared` and is not used by another item or another mapping row.
 - A cell that starts with `=`, `+`, `-`, `@`, tab, or CR is refused (ADR 0024 formula guard).
 - A refusal names the file line number. One refused row stops the run.
+
+The kinds `PAIR`, `UNIT`, and `OTHERS` replace data steps that the rehearsal did in the old system (S12c-2 Q42). The production data stays as it is
+until the cutover. The script reads the legacy tables and never writes them. It applies the three kinds inside its one transaction, before the
+preconditions: the RM joins the FG item like a legacy pair (`raw_materials.paired_fg_id`, D4, BR2) in every stage, control total, and blocker, and
+`plan_purchase` is true (BR6). The dry run lists the rows it applied.
+- `PAIR` is refused when: the RM is already paired; the FG already has a paired RM (legacy or another `PAIR` row); the RM is Others; the RM barcode is not
+  equal to the FG code; or the units differ and no `UNIT` row makes them equal.
+- `UNIT` sets the unit of that source for the pair check and for the item. It is valid only for an FG or RM in a pair (legacy or `PAIR`) whose two units
+  differ, with a `VALUE` that is another unit than the current one. Unit names are matched without case; a name used by two units is refused.
+- `OTHERS` is valid only for an Others FG that is paired (legacy or `PAIR`) with an RM that is not Others. The item is not Others; the FG row stays as it is.
 
 ## 4. Preconditions (BR12)
 
