@@ -314,6 +314,15 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   differ in unit (`GB-3ML` FG ML / RM CC, `KT-PP` and `PP-01` FG PCS / RM CC): set PCS on both sides first, because `main`
   refuses a pair with two units (`pair-invariant.shared.ts:32`) (user 2026-12-19). The rehearsal runs the same unit SQL on
   both clones, then the `main` pair endpoint; the runbook adds "set the unit, then pair" before the window.
+- Q37 (S12c-2 T14, `performance` gate): (O) `GB-3ML`: the FG is Others and its paired RM is not; the item takes Others
+  from the FG, so its safety is the usage average × `safety_percentage` 0 = 0 (recommendation 1670.67 on `main`, 1245 on
+  items). → A: Data fix: bottles and bought materials are not Others; remove the Others flag of every paired FG whose RM
+  is not Others in `performance` (17 FG) before the window (user 2026-12-19). No gate rule. The `mandalika` pairs of this
+  shape (73, mostly KT testers) stay as they are (Q28) and give no GAP. (S) `PP60ABS-URB`: a paired FG in NEW_LAUNCHING;
+  items count the item's own issuance whatever its status (rm-items BR24), `main` skips the issuance of an FG outside
+  ACTIVE and FAVOURITE (safety 0 → 0.33). → A: Intended; the gate gets a value rule (user 2026-12-19). Also decided
+  without a new question: `master.category` case merge is data.md ID3 (Q8), and the BOM need rows with MODEL M1 are
+  rm-items ID6 (X1); both get a gate rule. Applied: plan S12c-2 T15.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to
