@@ -381,6 +381,10 @@ describe("QueryQCIncomingSchema and ParamQCIncomingSchema", () => {
     expect(ParamQCIncomingSchema.safeParse({ slug: "incoming-a" }).success).toBe(true);
     expect(ParamQCIncomingSchema.safeParse({ slug: "" }).success).toBe(false);
   });
+
+  test("a path slug with a NUL character is refused at the slug, so PostgreSQL never receives it (CODE review branch r1 BR1-S1-01)", () => {
+    expect(issueAt(ParamQCIncomingSchema.safeParse({ slug: "qci-\u0000a" }), "slug")).toEqual(["Teks tidak boleh berisi karakter NUL"]);
+  });
 });
 
 describe("arrival document limits (used by the arrival command)", () => {
