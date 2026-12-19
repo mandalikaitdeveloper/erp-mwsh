@@ -155,7 +155,8 @@ export type ResponseQCDefectPhotoLinkDTO = z.infer<typeof ResponseQCDefectPhotoL
 
 // GET /api/app/qc/incoming/:slug/decisions/:decisionSlug/defect-photos (final-decision BR52): every photo of one decision of the
 // Incoming, in line and photo order. The BA print asks the decision whose lines it prints.
-export const ParamQCDecisionPhotosSchema = z.strictObject({ slug: StockSlugSchema, decisionSlug: StockSlugSchema });
+// Hono decodes the path, so an encoded NUL reaches the schema: refuse it here instead of a 500 at the read.
+export const ParamQCDecisionPhotosSchema = z.strictObject({ slug: refuseNulCharacter(StockSlugSchema), decisionSlug: refuseNulCharacter(StockSlugSchema) });
 export type ParamQCDecisionPhotosDTO = z.infer<typeof ParamQCDecisionPhotosSchema>;
 
 export const ResponseQCDecisionPhotoLinksSchema = z.strictObject({

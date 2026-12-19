@@ -145,6 +145,9 @@ describe("photo links of one decision (final-decision BR52)", () => {
   test("the param names the Incoming and the decision", () => {
     expect(ParamQCDecisionPhotosSchema.safeParse({ slug: "qci-a", decisionSlug: "qcd-a" }).success).toBe(true);
     expect(ParamQCDecisionPhotosSchema.safeParse({ slug: "qci-a" }).success).toBe(false);
+    // Hono decodes the path, so an encoded NUL reaches the schema (BE-SEC-01).
+    expect(ParamQCDecisionPhotosSchema.safeParse({ slug: "qci-a\u0000", decisionSlug: "qcd-a" }).success).toBe(false);
+    expect(ParamQCDecisionPhotosSchema.safeParse({ slug: "qci-a", decisionSlug: "qcd-a\u0000" }).success).toBe(false);
   });
 
   test("the response holds one link per photo with its slug", () => {

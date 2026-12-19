@@ -102,6 +102,9 @@ describe("GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos", () => {
         expect((await read(pathOf(other.incoming.slug, decision!.slug))).status).toBe(404);
         expect((await read(pathOf(lot.slug, "qcd-unknown"))).status).toBe(404);
         expect((await read(pathOf("qci-unknown", decision!.slug))).status).toBe(404);
+        // BE-SEC-01: an encoded NUL is refused by the param schema, not by the database.
+        expect((await read(pathOf(lot.slug, "qcd-a%00"))).status).toBe(422);
+        expect((await read(pathOf("qci-a%00", decision!.slug))).status).toBe(422);
         expect(presign).not.toHaveBeenCalled();
     });
 });
