@@ -169,8 +169,8 @@ the other in this worktree. Another agent session also commits on this branch; e
   AB23–AB26, white box BR48–BR53, plus the re-run rows of N8
 - Browser check (FQ06): not asked yet; the BA print layout is checked on paper by the user
 - Contract SHA: PENDING (T7)
-- Base commit: PENDING (`feature-execute` §2)
-- Environment per track: PENDING (`feature-execute` §2)
+- Base commit: `3a20e5205` (merge base with `origin/main`); execution starts at `7acedfa97`
+- Environment per track: this worktree; API tests on `flamboyan_ridgehead_test`, test Redis port 6380 `REDIS_DB` 9 (shared with the other session on this branch: check for a running suite before each API run, L031); web tests need no database
 
 ## Ledger
 

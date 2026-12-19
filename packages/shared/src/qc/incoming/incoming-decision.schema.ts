@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { zDate } from "../../lib/boundary.js";
-import { QCIssuePurposeEnumSchema, QCQualityCheckResultEnumSchema } from "../../enums.js";
+import { QCIssuePurposeEnumSchema, QCQualityCheckResultEnumSchema, type QCQualityCheckResultDTO } from "../../enums.js";
 import {
   RMStockNonnegativeQuantitySchema,
   RMStockQuantitySchema,
@@ -23,8 +23,13 @@ export const QC_DECISION_MAX_TOTAL_PHOTO_BYTES = 100 * 1024 * 1024;
 export const QC_DECISION_PHOTO_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const QC_DECISION_MAX_DEFECTS = 50;
 export const QC_DECISION_MAX_PHOTOS_PER_DEFECT = 5;
-/** New and earlier photos of one decision together. */
+/**
+ * New and earlier photos of one request together: the structural limit of the parse and of the checks before the replay lookup.
+ * It stays at 30, so a request saved before final-decision BR53 still parses and replays (AB26).
+ */
 export const QC_DECISION_MAX_PHOTOS = 30;
+/** Photos of one decision together (final-decision BR53). `qcDecisionPhotoRuleIssues` checks it after the replay lookup. */
+export const QC_DECISION_PHOTO_LIMIT = 5;
 export const QC_DECISION_MAX_SAMPLES = 10;
 
 const DecisionReasonSchema = refuseNulCharacter(StockReasonSchema);
@@ -111,6 +116,25 @@ export function validateQCDecisionItem(value: z.output<typeof QCDecisionItemFiel
 }
 
 export const QCDecisionItemInputSchema = QCDecisionItemFieldsSchema.superRefine(validateQCDecisionItem);
+
+export type QCDecisionPhotoRuleCode = "QC_HOLD_PHOTO_REQUIRED" | "QC_DEFECT_PHOTO_LIMIT";
+export type QCDecisionPhotoRuleIssue = { code: QCDecisionPhotoRuleCode; path: (string | number)[]; message: string };
+type PhotoRuleItem = { result: QCQualityCheckResultDTO; defects?: ReadonlyArray<{ photos: readonly unknown[] }> | undefined };
+
+/**
+ * The photo rules of final-decision BR50 and BR53, with paths from the item. They are not in the parse schema: the service runs
+ * them under the locks after the replay lookup, so a resend of an older request replays; the form runs them before the send.
+ */
+export function qcDecisionPhotoRuleIssues({ result, defects = [] }: PhotoRuleItem): QCDecisionPhotoRuleIssue[] {
+  const total = defects.reduce((sum, defect) => sum + defect.photos.length, 0);
+  if (total > QC_DECISION_PHOTO_LIMIT) {
+    return [{ code: "QC_DEFECT_PHOTO_LIMIT", path: ["defects"], message: `Paling banyak ${QC_DECISION_PHOTO_LIMIT} foto per keputusan` }];
+  }
+  if (result !== "HOLD") return [];
+  return defects.flatMap((defect, index): QCDecisionPhotoRuleIssue[] => defect.photos.length > 0
+    ? []
+    : [{ code: "QC_HOLD_PHOTO_REQUIRED", path: ["defects", index, "photos"], message: "Foto wajib untuk Hold" }]);
+}
 export type QCDecisionItemInputDTO = z.input<typeof QCDecisionItemInputSchema>;
 
 // The part `payload` of POST /api/app/qc/incoming/:slug/decisions. One save decides one lot.
@@ -128,6 +152,16 @@ export type ParamQCDefectPhotoDTO = z.infer<typeof ParamQCDefectPhotoSchema>;
 
 export const ResponseQCDefectPhotoLinkSchema = z.strictObject({ url: z.url(), expires_at: zDate });
 export type ResponseQCDefectPhotoLinkDTO = z.infer<typeof ResponseQCDefectPhotoLinkSchema>;
+
+// GET /api/app/qc/incoming/:slug/decisions/:decisionSlug/defect-photos (final-decision BR52): every photo of one decision of the
+// Incoming, in line and photo order. The BA print asks the decision whose lines it prints.
+export const ParamQCDecisionPhotosSchema = z.strictObject({ slug: StockSlugSchema, decisionSlug: StockSlugSchema });
+export type ParamQCDecisionPhotosDTO = z.infer<typeof ParamQCDecisionPhotosSchema>;
+
+export const ResponseQCDecisionPhotoLinksSchema = z.strictObject({
+  photos: z.array(z.strictObject({ slug: z.string(), url: z.url(), expires_at: zDate })),
+});
+export type ResponseQCDecisionPhotoLinksDTO = z.infer<typeof ResponseQCDecisionPhotoLinksSchema>;
 
 // POST /api/app/qc/incoming/:slug/final-decisions (final-decision BR15–BR19). It names the samples and the warehouse;
 // the server computes GOOD, REJECT, and every total (S10). Without a warehouse, the goods go to the destination of the lot.

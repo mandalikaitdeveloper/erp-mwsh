@@ -4,10 +4,14 @@ import {
   QC_DECISION_MAX_DEFECTS,
   QC_DECISION_MAX_PHOTOS,
   QC_DECISION_MAX_SAMPLES,
+  QC_DECISION_PHOTO_LIMIT,
   QCDecisionItemInputSchema,
+  ParamQCDecisionPhotosSchema,
   ParamQCDefectPhotoSchema,
+  qcDecisionPhotoRuleIssues,
   RequestQCIncomingDecisionSchema,
   RequestQCIncomingFinalDecisionSchema,
+  ResponseQCDecisionPhotoLinksSchema,
   ResponseQCDefectPhotoLinkSchema,
 } from "./incoming-decision.schema.js";
 
@@ -96,6 +100,59 @@ describe("QCDecisionItemInputSchema", () => {
     for (const key of [digest.slice(1), `${digest}0`, `A${digest.slice(1)}`, `F${digest.slice(1)}`, `g${digest.slice(1)}`]) {
       expect(itemPaths({ ...item, sampling_plan_key: key })).toEqual(["sampling_plan_key"]);
     }
+  });
+});
+
+describe("qcDecisionPhotoRuleIssues (final-decision BR50, BR53)", () => {
+  const bare = { ...line, photos: [] };
+  const photos = (count: number, from = 1) => Array.from({ length: count }, (_value, index) => ({ file_position: from + index }));
+
+  test("a Hold line without a photo is refused at its photos (AC65); a new file or an earlier photo counts (AC67)", () => {
+    expect(qcDecisionPhotoRuleIssues({ result: "HOLD", defects: [line, bare] })).toEqual([
+      { code: "QC_HOLD_PHOTO_REQUIRED", path: ["defects", 1, "photos"], message: "Foto wajib untuk Hold" },
+    ]);
+    expect(qcDecisionPhotoRuleIssues({ result: "HOLD", defects: [line, { ...line, photos: [{ photo_slug: "qdp-a" }] }] })).toEqual([]);
+  });
+
+  test("Cek ulang and Release keep the photo optional (AC66)", () => {
+    for (const result of ["RECHECK", "RELEASED"] as const) expect(qcDecisionPhotoRuleIssues({ result, defects: [bare, bare] })).toEqual([]);
+  });
+
+  test("a decision has at most 5 photos together: new files, earlier photos, and a mix (AC71, AC72)", () => {
+    expect(QC_DECISION_PHOTO_LIMIT).toBe(5);
+    const limit = { code: "QC_DEFECT_PHOTO_LIMIT" as const, path: ["defects"], message: "Paling banyak 5 foto per keputusan" };
+    expect(qcDecisionPhotoRuleIssues({ result: "RELEASED", defects: [{ ...line, photos: photos(5) }] })).toEqual([]);
+    expect(qcDecisionPhotoRuleIssues({ result: "RELEASED", defects: [{ ...line, photos: photos(3) }, { ...line, photos: photos(3, 4) }] })).toEqual([limit]);
+    const slugs = Array.from({ length: 6 }, (_value, index) => ({ photo_slug: `qdp-${index}` }));
+    expect(qcDecisionPhotoRuleIssues({ result: "RECHECK", defects: [{ ...line, photos: slugs.slice(0, 3) }, { ...line, photos: slugs.slice(3) }] })).toEqual([limit]);
+    expect(qcDecisionPhotoRuleIssues({ result: "HOLD", defects: [{ ...line, photos: [...photos(3), ...slugs.slice(0, 2)] }, { ...line, photos: [{ photo_slug: "qdp-x" }] }] })).toEqual([limit]);
+    expect(qcDecisionPhotoRuleIssues({ result: "HOLD", defects: Array.from({ length: 6 }, (_value, index) => ({ ...line, photos: [{ file_position: index + 1 }] })) })).toEqual([limit]);
+  });
+
+  test("the rejection of the lot and a check without lines have nothing to check", () => {
+    expect(qcDecisionPhotoRuleIssues({ result: "REJECT_LOT" })).toEqual([]);
+    expect(qcDecisionPhotoRuleIssues({ result: "HOLD", defects: [] })).toEqual([]);
+  });
+
+  test("the parse schema keeps the structural limits, so an older request still parses and replays (AB26)", () => {
+    expect(itemPaths({ ...item, result: "HOLD", defects: [bare] })).toEqual([]);
+    const sixLines = Array.from({ length: 6 }, (_value, index) => ({ ...line, defect_qty: 1, photos: [{ file_position: index + 1 }] }));
+    expect(itemPaths({ ...item, total_reject_qty: 6, defects: sixLines })).toEqual([]);
+  });
+});
+
+describe("photo links of one decision (final-decision BR52)", () => {
+  test("the param names the Incoming and the decision", () => {
+    expect(ParamQCDecisionPhotosSchema.safeParse({ slug: "qci-a", decisionSlug: "qcd-a" }).success).toBe(true);
+    expect(ParamQCDecisionPhotosSchema.safeParse({ slug: "qci-a" }).success).toBe(false);
+  });
+
+  test("the response holds one link per photo with its slug", () => {
+    const link = { slug: "qdp-a", url: "https://files.example/a.jpg", expires_at: "2026-12-19T03:00:00.000Z" };
+    expect(ResponseQCDecisionPhotoLinksSchema.safeParse({ photos: [link] }).success).toBe(true);
+    expect(ResponseQCDecisionPhotoLinksSchema.safeParse({ photos: [] }).success).toBe(true);
+    expect(ResponseQCDecisionPhotoLinksSchema.safeParse({ photos: [{ ...link, slug: undefined }] }).success).toBe(false);
+    expect(ResponseQCDecisionPhotoLinksSchema.safeParse({ photos: [link], extra: 1 }).success).toBe(false);
   });
 });
 
