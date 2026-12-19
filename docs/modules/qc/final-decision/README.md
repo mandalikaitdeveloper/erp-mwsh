@@ -1,6 +1,6 @@
 # QC checks with an outcome, and the final decision (S4)
 
-Status: implemented ([plan](../../../plans/2026-12-17-qc-final-decision.md)); change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented ([plan](../../../plans/2026-12-19-qc-supplier-batch.md)); change 2026-12-19 (BA number and defect photos): planned ([plan](../../../plans/2026-12-19-qc-ba-number-photos.md))
+Status: implemented ([plan](../../../plans/2026-12-17-qc-final-decision.md)); change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented ([plan](../../../plans/2026-12-19-qc-supplier-batch.md)); change 2026-12-19 (BA number and defect photos): implemented ([plan](../../../plans/2026-12-19-qc-ba-number-photos.md))
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, contract `packages/shared/src/qc/incoming/`, frontend `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/qc`
 Plans: [2026-12-17-qc-final-decision](../../../plans/2026-12-17-qc-final-decision.md), [2026-12-19-qc-supplier-batch](../../../plans/2026-12-19-qc-supplier-batch.md), [2026-12-19-qc-ba-number-photos](../../../plans/2026-12-19-qc-ba-number-photos.md)
@@ -258,12 +258,12 @@ second to the warehouse staff before the release, else only a system account can
 | BR45 | A batch change needs no reason. The lot history shows the old and the new value, the account, and the time | user 2026-12-19 (round 2); SAP batch master change log, AX 2012 "Reset vendor batch details" | service, page | implemented |
 | BR46 | Only a holder of `qc:incoming:receive` and the PO category `read` and `receive` keys changes the batch, as for `Terima Fisik` | user 2026-12-19 (round 1); arrival-document BR4 | route, service | implemented |
 | BR47 | The batch stays on the lot, not on a box line. Two supplier batches of one item are two lots | user 2026-12-19 ("Tetap per lot"); ISO 2859-1 §6.1, ASTM E2234 | contract, form | implemented |
-| BR48 | A new BA gets the number `BA-QC-<type>-YY-MM-DD-NNN`. The type is KUA for a quality Hold and KTS for a quantity Hold. YY-MM-DD is the server date (WIB) of the save. NNN starts at 001 each day for each type and has 3 digits or more | user 2026-12-19 (round 1: "jadikan seperti yang FRM berita acara itu", "Kode jenis: KUA / KTS"); FRM-QC-11 | service | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
-| BR49 | A BA that exists keeps its number. The BA print and the screens show it as before | user 2026-12-19 (round 1); ISO 9001:2015 §7.5.2 | service | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
-| BR50 | Each baris cacat of a quality Hold has at least one photo: a new file or an earlier photo. Release and Cek ulang keep the photo optional (BR10) | user 2026-12-19 (round 1, the recommendation) | contract, service, form | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
-| BR51 | The photo part of a baris cacat shows no "opsional" text | user 2026-12-19 (round 1: "jangan tambahkan tulisan opsional di label") | form | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
-| BR52 | The BA print reads the links of all photos that it prints in one request. For a held rest these are the photos of its first decision (lot-inspection BR44). The request needs the same keys as one photo link | user 2026-12-19 (scope "Endpoint batch tautan foto"); `docs/reviews/2026-12-19-qc-print-form-templates-fe-security.md` finding 1 | route, service, print | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
-| BR53 | A decision has at most 5 photos together, also a Release and a Cek ulang (was 30). A Hold therefore has at most 5 baris cacat. A decision that exists keeps its photos | user 2026-12-19 (round 2: "biasanya 2 foto aja di ba. paling maksimal 5"; round 3: "Semua keputusan: maks 5 foto") | contract, service, form | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
+| BR48 | A new BA gets the number `BA-QC-<type>-YY-MM-DD-NNN`. The type is KUA for a quality Hold and KTS for a quantity Hold. YY-MM-DD is the server date (WIB) of the save. NNN starts at 001 each day for each type and has 3 digits or more | user 2026-12-19 (round 1: "jadikan seperti yang FRM berita acara itu", "Kode jenis: KUA / KTS"); FRM-QC-11 | service | implemented |
+| BR49 | A BA that exists keeps its number. The BA print and the screens show it as before | user 2026-12-19 (round 1); ISO 9001:2015 §7.5.2 | service | implemented |
+| BR50 | Each baris cacat of a quality Hold has at least one photo: a new file or an earlier photo. Release and Cek ulang keep the photo optional (BR10) | user 2026-12-19 (round 1, the recommendation) | contract, service, form | implemented |
+| BR51 | The photo part of a baris cacat shows no "opsional" text | user 2026-12-19 (round 1: "jangan tambahkan tulisan opsional di label") | form | implemented |
+| BR52 | The BA print reads the links of all photos that it prints in one request. For a held rest these are the photos of its first decision (lot-inspection BR44). The request needs the same keys as one photo link | user 2026-12-19 (scope "Endpoint batch tautan foto"); `docs/reviews/2026-12-19-qc-print-form-templates-fe-security.md` finding 1 | route, service, print | implemented |
+| BR53 | A decision has at most 5 photos together, also a Release and a Cek ulang (was 30). A Hold therefore has at most 5 baris cacat. A decision that exists keeps its photos | user 2026-12-19 (round 2: "biasanya 2 foto aja di ba. paling maksimal 5"; round 3: "Semua keputusan: maks 5 foto") | contract, service, form | implemented |
 
 Example for BR38: QC sends 997 and 970 arrive. The warehouse gets 970, and 27 wait in "Siap Diserahkan" again.
 
@@ -401,10 +401,10 @@ AB23–AB26, white box BR48–BR53, plus the re-run rows of the plan note N8. AC
 | AB20 | Gate bypass | A direct final decision or "Tolak seluruh lot" of a lot without a batch | 422; no stock moves | BR43 | API test | implemented |
 | AB21 | Double submit | The same batch request twice at the same time, with one key. The same key and body sent to another Incoming, or by another account | One change and one history row; the second answer is the replay of the first, not a 409. Another path or account does not get the replay: 409 `IDEMPOTENCY_CONFLICT`, or its own result for another account | S11, BR45 | API test | implemented |
 | AB22 | Bad text | A batch with a NUL character, or a body over 2 MiB | 422 at the field; 413 before the parse | S06, H02 | API test | implemented |
-| AB23 | Photo bypass | A direct Hold request with a baris cacat without a photo | 422; no decision, no BA number | BR50, S10 | API test | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
-| AB24 | Cross-scope | Ask the photo links of a Hold of another Incoming, or without the PO category `read` key | 404 or 403; no link | S05, BR52 | API test | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
-| AB25 | Number race | Two Holds of one type at the same time | Two numbers, each unique; one waits for the other | D14, BR48 | API test | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
-| AB26 | Replay across the change | A client resends, with the same key and body, a Hold without a photo or a check with 6 photos that the server saved before this change | The first answer replays; no 422 and no second decision | S11, FS12, BR50, BR53 | API test | planned (docs/plans/2026-12-19-qc-ba-number-photos.md) |
+| AB23 | Photo bypass | A direct Hold request with a baris cacat without a photo | 422; no decision, no BA number | BR50, S10 | API test | implemented |
+| AB24 | Cross-scope | Ask the photo links of a Hold of another Incoming, or without the PO category `read` key | 404 or 403; no link | S05, BR52 | API test | implemented |
+| AB25 | Number race | Two Holds of one type at the same time | Two numbers, each unique; one waits for the other | D14, BR48 | API test | implemented |
+| AB26 | Replay across the change | A client resends, with the same key and body, a Hold without a photo or a check with 6 photos that the server saved before this change | The first answer replays; no 422 and no second decision | S11, FS12, BR50, BR53 | API test | implemented |
 
 ## SOP decisions
 

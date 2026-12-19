@@ -1,7 +1,7 @@
 # QC final decision (S4) — API
 
 Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19
-(BA number and defect photos): planned (docs/plans/2026-12-19-qc-ba-number-photos.md). Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
+(BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md). Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
 
 | Method and path | Permission | Change | Consumer |
 |---|---|---|---|
@@ -18,9 +18,9 @@ Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans
 | `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` (BR46) | new, implemented: the supplier batch of open lots (BR41–BR47) | Ubah Terima Fisik |
 | `POST /qc/incoming/:slug/final-decisions`, `POST /qc/incoming/:slug/decisions` with `REJECT_LOT` | as above | implemented: a lot without a supplier batch answers 422 `QC_SUPPLIER_BATCH_REQUIRED` before any write (BR43) | Keputusan Akhir, Tindak Lanjut Hold |
 | `GET /qc/incoming/:slug` | as above | implemented, additive and optional: `lots[].batch_changes[]` with `slug`, `from`, `to`, `changed_by`, `changed_at`: the 20 newest changes of the lot by `changed_at` and then `id`, shown oldest first, from one history query for all lots (`LATERAL` with `LIMIT 20` per lot, BR45, D09, BE-SEC-01). Older rows stay in `qc_lot_batch_changes`. The `timeline` leaves out the audit events of batch changes | Incoming detail, Riwayat of the lot |
-| `GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos` | `qc:incoming:read` + PO category `read` (service) | planned, new: the short-lived links of every photo of one decision of this Incoming, ordered by line and photo position. The BA print asks the decision whose lines it prints (BR52). A decision of another Incoming answers 404 (AB24) | BA print of a quality Hold |
-| `POST /qc/incoming/:slug/decisions` | as above | planned: under the locks, after the replay reads, a `HOLD` with a baris cacat without a photo answers 422 `QC_HOLD_PHOTO_REQUIRED` at `decision_items.0.defects.<i>.photos`, and a decision with more than 5 photos answers 422 `QC_DEFECT_PHOTO_LIMIT` at `decision_items.0.defects` (BR50, BR53). More than 5 photos in one line stay a parse error (422 `VALIDATION_ERROR` at that line). A resend of a request saved before the change replays (AB26). The `ba_number` of a new `HOLD` has the form of BR48 | Cek Kualitas |
-| `POST /qc/incoming/:slug/counts` | as above | planned: the `ba_number` of a new quantity `HOLD` has the form of BR48 | Cek Kuantitas |
+| `GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos` | `qc:incoming:read` + PO category `read` (service) | implemented, new: the short-lived links of every photo of one decision of this Incoming, ordered by line and photo position. The BA print asks the decision whose lines it prints (BR52). A decision of another Incoming answers 404 (AB24) | BA print of a quality Hold |
+| `POST /qc/incoming/:slug/decisions` | as above | implemented: under the locks, after the replay reads, a `HOLD` with a baris cacat without a photo answers 422 `QC_HOLD_PHOTO_REQUIRED` at `decision_items.0.defects.<i>.photos`, and a decision with more than 5 photos answers 422 `QC_DEFECT_PHOTO_LIMIT` at `decision_items.0.defects` (BR50, BR53). More than 5 photos in one line stay a parse error (422 `VALIDATION_ERROR` at that line). A resend of a request saved before the change replays (AB26). The `ba_number` of a new `HOLD` has the form of BR48 | Cek Kualitas |
+| `POST /qc/incoming/:slug/counts` | as above | implemented: the `ba_number` of a new quantity `HOLD` has the form of BR48 | Cek Kuantitas |
 
 ## Boxes of the Packing List
 
@@ -107,7 +107,7 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
   their expected values. The same key replays, also when it arrives while the first request holds the lock; the same key
   with another body answers 409 `IDEMPOTENCY_CONFLICT` (S11).
 
-## BA number and defect photos (change 2026-12-19, planned)
+## BA number and defect photos (change 2026-12-19, implemented)
 
 - BA number (BR48, BR49): `BA-QC-<type>-YY-MM-DD-NNN`, type `KUA` for `qc_decisions` and `KTS` for `qc_counts`. The date is the
   business date (WIB) that the service stores as `occurred_on` of the check; the caller passes it to the generator (AC74). The sequence reads the highest number with that head in the same table under the advisory lock of the head, as the
@@ -129,8 +129,8 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
 | Code | Status | When |
 |---|---|---|
 | `QC_RECHECK_LIMIT` | 409 | a fourth Cek ulang (BR5, BR12) |
-| `QC_HOLD_PHOTO_REQUIRED` | 422 | planned: a `HOLD` line without a photo, after the replay lookup (BR50) |
-| `QC_DEFECT_PHOTO_LIMIT` | 422 | planned: more than 5 photos in one decision, after the replay lookup (BR53) |
+| `QC_HOLD_PHOTO_REQUIRED` | 422 | implemented: a `HOLD` line without a photo, after the replay lookup (BR50) |
+| `QC_DEFECT_PHOTO_LIMIT` | 422 | implemented: more than 5 photos in one decision, after the replay lookup (BR53) |
 | `QC_RECEIVER_INVALID` | 409 | the sender, or the person who released a lot, receives the goods (AB13) |
 | `QC_SUPPLIER_BATCH_REQUIRED` | 422 | implemented: a final decision or a `REJECT_LOT` of a lot without a supplier batch. The message names the lot and "Ubah Terima Fisik" (BR43, AB20) |
 | `QC_SUPPLIER_BATCH_DUPLICATE` | 400 | implemented (rules: a duplicate is 400; both the service check and the index give it): two lots of one item with the same batch after a batch change; field `lots[i].supplier_batch` (AC57) |

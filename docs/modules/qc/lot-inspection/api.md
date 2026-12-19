@@ -92,9 +92,9 @@ The request changes from JSON to multipart, as `Terima Fisik` does. `decision_it
 
 HOLD (BR39, BR49):
 
-- The item names its result: decided or HOLD. A HOLD sends no GOOD, REJECT, or samples. The server makes the BA number
-  (`BAH-<year><month>-<number>`, as the other QC numbers). A new BA gets `BA-QC-KUA-YY-MM-DD-NNN` since final-decision BR48
-  (planned, docs/plans/2026-12-19-qc-ba-number-photos.md); an existing number stays.
+- The item names its result: decided or HOLD. A HOLD sends no GOOD, REJECT, or samples. The server makes the BA number. A new BA gets
+  `BA-QC-KUA-YY-MM-DD-NNN` (final-decision BR48, implemented by docs/plans/2026-12-19-qc-ba-number-photos.md); an existing number
+  keeps its form `BAH-<year><month>-<number>`.
 - At or above Re, the first decision must be a HOLD. Otherwise the answer is 422 `QC_HOLD_REQUIRED` (AB15).
 - A HOLD without the recommendation HOLD needs the typed reason.
 - A decision of a lot on HOLD is a later decision. It needs no BA file since 2026-12-17 (final-decision BR13).
