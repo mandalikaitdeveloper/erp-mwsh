@@ -109,6 +109,8 @@ const fgRow = ({ sku, gross, final }: FgInput): FgResultRow => ({
 type RmInput = {
     sku: string; need: number[]; total: number; recommendation: number; src?: string; safety?: number; stock?: number; anchor_base?: number; anchor_yield?: number;
     anchor_stock?: number;
+    /** T24 r1: side A "Di QC" (GOOD and HOLD in QC) of the API row. */
+    in_qc?: number;
     /** The months the row holds (the item's own horizon); the FG forecast keeps all 4. Default 4. */
     months?: number;
     /** `total_need_horizon_effective` of the API row: the months that the total sums (default: every month of the row). */
@@ -123,6 +125,7 @@ const rmRow = (input: RmInput): RmResultRow => ({
     ...(input.anchor_base !== undefined ? { anchor_base: input.anchor_base } : {}),
     ...(input.anchor_yield !== undefined ? { anchor_yield: input.anchor_yield } : {}),
     ...(input.anchor_stock !== undefined ? { anchor_stock: input.anchor_stock } : {}),
+    ...(input.in_qc !== undefined ? { in_qc: input.in_qc } : {}),
     ...(input.total_horizon !== undefined ? { total_horizon: input.total_horizon } : {}),
 });
 
@@ -683,7 +686,7 @@ describe("P: a component of an FG item with Rencanakan Pembelian nets the stock 
         paired: ["AT-1"], data, fg: fgs(), openPo: [{ sku: "AT-1", quantity: "1000", src_type: "FG", src_id: null }],
         rm: [rmRow({ sku: "BOX-1", src: "id-BOX-1", need: [243, 343, 343, 343], total: 1272, recommendation: 1272, safety: 0, stock: 0 })],
     });
-    const b = (need = [43, 43, 43, 143], po: OpenPoOutstanding[] | undefined = openPo) => makeExport("B", {
+    const b = (need = [43, 43, 43, 143], po: OpenPoOutstanding[] | null = openPo) => makeExport("B", {
         data: twin(data), fg: fgs(), ...(po ? { openPo: po } : {}),
         rm: [rmRow({ sku: "BOX-1", need, total: need.reduce((sum, value) => sum + value, 0), recommendation: need.reduce((sum, value) => sum + value, 0), safety: 0, stock: 0 })],
     });
@@ -693,11 +696,12 @@ describe("P: a component of an FG item with Rencanakan Pembelian nets the stock 
     test("keeps a month that the netting does not give", async () => {
         expect(view(await remaining(a(), b([43, 43, 44, 143])))).toContain("bom_need|BOX-1|2027-02|effective_need|343->44");
     });
-    test("ID4: side A covers the need with its QC stock apart; side B counts it in the stock, so A recommendation uses the side B stock", async () => {
-        const aQc = makeExport("A", {
+    test("ID4: side A covers the need with its QC stock apart (in_qc); side B counts it in the stock", async () => {
+        const aWith = (inQc?: number) => makeExport("A", {
             paired: ["AT-1"], data, fg: fgs(), openPo: [{ sku: "AT-1", quantity: "1000", src_type: "FG", src_id: null }],
-            rm: [rmRow({ sku: "BOX-1", src: "id-BOX-1", need: [243, 343, 343, 343], total: 1272, recommendation: 1072, safety: 0, stock: 0 })],
+            rm: [rmRow({ sku: "BOX-1", src: "id-BOX-1", need: [243, 343, 343, 343], total: 1272, recommendation: 1072, safety: 0, stock: 0, ...(inQc !== undefined ? { in_qc: inQc } : {}) })],
         });
+        const aQc = aWith(200);
         const bQc = makeExport("B", {
             data: twin(data), fg: fgs(), openPo,
             rm: [rmRow({ sku: "BOX-1", need: [43, 43, 43, 143], total: 272, recommendation: 72, safety: 0, stock: 200 })],
@@ -705,15 +709,17 @@ describe("P: a component of an FG item with Rencanakan Pembelian nets the stock 
         expect(await remaining(aQc, bQc)).toEqual([]);
         const wrong = makeExport("B", { data: twin(data), fg: fgs(), openPo, rm: [rmRow({ sku: "BOX-1", need: [43, 43, 43, 143], total: 272, recommendation: 80, safety: 0, stock: 200 })] });
         expect(view(await remaining(aQc, wrong))).toEqual(["rm_recommendation|BOX-1|-|recommendation_quantity|1072->80"]);
+        // Without the exported "Di QC" of side A, the larger side B stock alone explains nothing.
+        expect(view(await remaining(aWith(), bQc))).toEqual(["rm_recommendation|BOX-1|-|recommendation_quantity|1072->72"]);
     });
     test("keeps the rows when side B exports no open PO (the netting cannot be rebuilt)", async () => {
-        expect(view(await remaining(a(), b(undefined, [])))).toContain("bom_need|BOX-1|2026-12|effective_need|243->43");
+        expect(view(await remaining(a(), b(undefined, null)))).toContain("bom_need|BOX-1|2026-12|effective_need|243->43");
     });
 });
 
 describe("R: a paired FG without the stock flag counts its own item stock (rm-items ID5)", () => {
-    const a = () => makeExport("A", { paired: ["AT-2"], openPo: [], rm: [rmRow({ sku: "AT-2", src: "id-AT-2", need: [10, 10, 10, 10], total: 40, recommendation: 45, safety: 5, stock: 0 })] });
-    const b = (recommendation = 15, safety = 5) => makeExport("B", { openPo: [], rm: [rmRow({ sku: "AT-2", need: [10, 10, 10, 10], total: 40, recommendation, safety, stock: 30 })] });
+    const a = () => makeExport("A", { paired: ["AT-2"], openPo: [], data: { stock: [GOOD("AT-2", "30.00")] }, rm: [rmRow({ sku: "AT-2", src: "id-AT-2", need: [10, 10, 10, 10], total: 40, recommendation: 45, safety: 5, stock: 0 })] });
+    const b = (recommendation = 15, safety = 5, itemStock = "30.00") => makeExport("B", { openPo: [], data: twin({ stock: [GOOD("AT-2", itemStock)] }), rm: [rmRow({ sku: "AT-2", need: [10, 10, 10, 10], total: 40, recommendation, safety, stock: 30 })] });
     test("removes max(0, total + safety - stock - open PO) on each side", async () => {
         expect(await remaining(a(), b())).toEqual([]);
     });
@@ -722,10 +728,13 @@ describe("R: a paired FG without the stock flag counts its own item stock (rm-it
     });
     test("X3 with R: side B plans the item's own gross (total 182) and counts its stock (275)", async () => {
         const fg = fgRow({ sku: "AT-2", gross: [91, 91, 91, 91], final: [0, 0, 0, 0] });
-        const a3 = makeExport("A", { paired: ["AT-2"], openPo: [], fg: [fg], rm: [rmRow({ sku: "AT-2", src: "id-AT-2", need: [0, 0, 0, 0], total: 0, recommendation: 43, safety: 43, stock: 0, total_horizon: 2 })] });
-        const b3 = (recommendation: number) => makeExport("B", { openPo: [], fg: [fg], rm: [rmRow({ sku: "AT-2", need: [91, 91, 91, 91], total: 182, recommendation, safety: 43, stock: 275, total_horizon: 2 })] });
+        const a3 = makeExport("A", { paired: ["AT-2"], openPo: [], fg: [fg], data: { stock: [GOOD("AT-2", "275.00")] }, rm: [rmRow({ sku: "AT-2", src: "id-AT-2", need: [0, 0, 0, 0], total: 0, recommendation: 43, safety: 43, stock: 0, total_horizon: 2 })] });
+        const b3 = (recommendation: number) => makeExport("B", { openPo: [], fg: [fg], data: twin({ stock: [GOOD("AT-2", "275.00")] }), rm: [rmRow({ sku: "AT-2", need: [91, 91, 91, 91], total: 182, recommendation, safety: 43, stock: 275, total_horizon: 2 })] });
         expect(view(await remaining(a3, b3(0))).filter((row) => row.startsWith("rm_recommendation"))).toEqual([]);
         expect(view(await remaining(a3, b3(5))).filter((row) => row.startsWith("rm_recommendation"))).toEqual(["rm_recommendation|AT-2|-|recommendation_quantity|43->5"]);
+    });
+    test("keeps the row when the RM row stock is not the exported item stock", async () => {
+        expect(view(await remaining(a(), b(15, 5, "25.00"))).filter((row) => row.startsWith("rm_recommendation"))).toEqual(["rm_recommendation|AT-2|-|recommendation_quantity|45->15"]);
     });
     test("keeps the row when the safety differs too", async () => {
         expect(view(await remaining(a(), b(16, 6)))).toEqual(["rm_recommendation|AT-2|-|recommendation_quantity|45->16"]);
@@ -770,6 +779,16 @@ describe("X1 with the MODEL M1 read in FG Forecast mode (rm-items ID6)", () => {
     });
     test("keeps an M1 need that the M1 read does not give", async () => {
         expect(view(await remaining(a(), b(56)))).toContain("bom_need|FO-1|2026-12|effective_need|55->56");
+    });
+    test("keeps the rows when the export lacks the additional ratio of an actionable M1 row (an export without the field)", async () => {
+        const noAdd = (): FgResultRow => {
+            const row = fg();
+            const { add_ss_ratio: _dropped, ...first } = row.monthly[0]!;
+            return { ...row, monthly: [first, ...row.monthly.slice(1)] };
+        };
+        const aNo = makeExport("A", { data: data(), settings, fg: [noAdd()], openPo: [], rm: [rmRow({ sku: "FO-1", src: "id-FO-1", need: [55, 15, 15, 15], total: 100, recommendation: 100, safety: 0, stock: 0 })] });
+        const bNo = makeExport("B", { data: twin(data()), settings, fg: [noAdd()], openPo: [], rm: [rmRow({ sku: "FO-1", need: [55.5, 15, 15, 15], total: 100.5, recommendation: 100.5, safety: 0, stock: 0 })] });
+        expect(view(await remaining(aNo, bNo))).toContain("bom_need|FO-1|2026-12|effective_need|55->55.5");
     });
     test("keeps the rows when the FG holds stock (the exported final is after the stock allocation)", async () => {
         const stock = [GOOD("FG-1", "5.00")];

@@ -91,5 +91,11 @@ describe("exportResults: inputs of the slice rules (T8)", () => {
         const result = await exportResults(client(fetchFake), RUN);
         expect(result.settings).toEqual({ forecast_method: "MODEL", fg_forecast_active: true, safety_window_months: 3 });
     });
-});
 
+    test("T24 r1: the Di QC of a side A row (in_qc_quantity) is exported as in_qc; a row without it leaves the key out", async () => {
+        const withQc = await exportResults(client(fakeApi({ sku: "RM-1", in_qc_quantity: 1000000, planning: { total_need: 0, recommendation_quantity: 0, monthly: [] } }).fetchFake), RUN);
+        expect(withQc.rm[0]!.in_qc).toBe(1000000);
+        const without = await exportResults(client(fakeApi({ sku: "RM-1", planning: { total_need: 0, recommendation_quantity: 0, monthly: [] } }).fetchFake), RUN);
+        expect("in_qc" in without.rm[0]!).toBe(false);
+    });
+});

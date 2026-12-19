@@ -33,7 +33,7 @@ type FgMonthFacts = {
 };
 type FgFacts = ReadonlyMap<string, FgMonthFacts>;
 /** `horizon`: the months that the total sums (`total_need_horizon_effective`); absent in an old export, then the total sums every month of the row. */
-type RmFacts = { months: number; firstPeriod?: string; horizon?: number; total: number | null; safety?: number; stock?: number; anchorStock?: number; base?: number; yield?: number };
+type RmFacts = { months: number; firstPeriod?: string; inQc?: number; horizon?: number; total: number | null; safety?: number; stock?: number; anchorStock?: number; base?: number; yield?: number };
 /** A member of an anchor group by its side B SKU (T8g): its anchor SKU, its pieces per sheet, and the KG per sheet of the group. */
 type AnchorFact = { anchor: string; yield: number; kg: number };
 /** BR8: the member stock and open PO cover the months before this horizon first, then the member safety, then the later months (A; the group horizon of the dev clones). */
@@ -105,6 +105,7 @@ function rmFacts(rows: readonly RmResultRow[], rename: (row: RmResultRow) => str
         ...(row.stock !== undefined ? { stock: row.stock } : {}),
         ...(row.anchor_stock !== undefined ? { anchorStock: row.anchor_stock } : {}),
         ...(row.total_horizon !== undefined ? { horizon: row.total_horizon } : {}),
+        ...(row.in_qc !== undefined ? { inQc: row.in_qc } : {}),
         ...(row.anchor_base !== undefined ? { base: row.anchor_base } : {}),
         ...(row.anchor_yield !== undefined ? { yield: row.anchor_yield } : {}),
     }]));
@@ -235,7 +236,8 @@ function bomInput(sku: string, period: string, side: BomSide): number | null {
     if (!readsModelM1(sku, period, months, side)) return entry.final;
     if ((side.stock.get(sku) ?? 0) !== 0 || entry.actionable === undefined || entry.actionable === null) return null;
     const hasRatio = entry.ratio !== undefined && entry.ratio !== null;
-    if (entry.actionable && hasRatio && (entry.base === undefined || entry.base === null)) return null;
+    // An actionable row with a safety ratio needs its base and its additional ratio (null is 0; a missing key is an older export): else refuse.
+    if (entry.actionable && hasRatio && (entry.base === undefined || entry.base === null || entry.addRatio === undefined)) return null;
     const part = entry.actionable && hasRatio ? Math.max(0, entry.base! * (entry.ratio! + (entry.addRatio ?? 0)) / 100) : 0;
     return Math.max(0, entry.final - part);
 }
@@ -346,12 +348,10 @@ function wholeUnitRelation(gap: Gap, facts: RelationFacts, netFlagged: boolean):
     // An open PO line without an exported outstanding quantity has no exact supply: the relation refuses it.
     const exact = facts.openPoA !== undefined && facts.openPoB !== undefined;
     if (!exact && facts.openPoSkus.has(gap.sku)) return false;
-    const coverA = (stock: number): number => Math.max(0, totalA + rowA.safety! - stock - (facts.openPoA?.get(gap.sku) ?? 0));
+    // ID4 (rm-items): side A also subtracts its "Di QC" (exported `in_qc`, 0 when absent); side B counts the QC stock in its one live GOOD total.
+    const recommendationA = Math.max(0, totalA + rowA.safety - rowA.stock - (facts.openPoA?.get(gap.sku) ?? 0) - (rowA.inQc ?? 0));
     const recommendationB = Math.max(0, totalB + rowB.safety - rowB.stock - (facts.openPoB?.get(gap.sku) ?? 0));
-    // ID4 (rm-items): side A covers the need with its QC stock ("Di QC") apart from its stock; side B counts the QC stock in its one live GOOD total.
-    // So side A also obeys the relation with the side B stock as its cover (T24, mandalika FO-GOR: 201,750 + 1,000,000 in QC).
-    const aObeys = equals(gap.a, coverA(rowA.stock)) || (rowB.stock > rowA.stock && equals(gap.a, coverA(rowB.stock)));
-    return aObeys && equals(gap.b, recommendationB);
+    return equals(gap.a, recommendationA) && equals(gap.b, recommendationB);
 }
 
 const wholeUnitFloor = (gap: Gap, facts: RelationFacts): boolean => wholeUnitRelation(gap, facts, false);
@@ -375,10 +375,10 @@ function ownGrossTotals(sku: string, a: RmFacts, b: RmFacts, facts: RelationFact
     return equals(normalizeValue(a.total), totalA) && equals(normalizeValue(b.total), totalB);
 }
 
-/** Recommendation of one side from its exported fields: max(0, total + safety - stock - open PO). Null when a field is missing. */
+/** Recommendation of one side from its exported fields: max(0, total + safety - stock - open PO - Di QC (side A, ID4)). Null when a field is missing. */
 function recommendationOf(row: RmFacts, openPo: ReadonlyMap<string, number> | undefined, sku: string): number | null {
     if (row.total === null || row.safety === undefined || row.stock === undefined || openPo === undefined) return null;
-    return Math.max(0, row.total + row.safety - row.stock - (openPo.get(sku) ?? 0));
+    return Math.max(0, row.total + row.safety - row.stock - (openPo.get(sku) ?? 0) - (row.inQc ?? 0));
 }
 
 /**
@@ -391,7 +391,8 @@ function pairedOwnStockRecommendation(gap: Gap, facts: RelationFacts): boolean {
     const a = facts.rmA.get(gap.sku);
     const b = facts.rmB.get(gap.sku);
     if (a === undefined || b === undefined || a.total === null || b.total === null || a.safety === undefined || b.safety === undefined) return false;
-    if (!close(a.safety, b.safety) || a.stock === b.stock) return false;
+    // The side B row stock must be the exported GOOD item stock, so a wrong stock value of the API row stays a GAP.
+    if (!close(a.safety, b.safety) || a.stock === b.stock || b.stock === undefined || !close(b.stock, facts.stockB.get(gap.sku) ?? 0)) return false;
     if (normalizeValue(a.total) !== normalizeValue(b.total) && !ownGrossTotals(gap.sku, a, b, facts)) return false;
     const expectedA = recommendationOf(a, facts.openPoA, gap.sku);
     const expectedB = recommendationOf(b, facts.openPoB, gap.sku);

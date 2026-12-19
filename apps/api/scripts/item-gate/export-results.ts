@@ -32,6 +32,8 @@ export type RmResultRow = {
     anchor_stock?: number; paired_fg_stock?: number;
     /** `total_need_horizon_effective` of the API row: the first months of the monthly list that `total_need` sums. Absent in an export made before T9 rerun 6. */
     total_horizon?: number;
+    /** T24 r1: "Di QC" of a side A row (`in_qc_quantity`, GOOD and HOLD in QC); `main` subtracts it like open PO (rm-items ID4). Absent on side B and in older exports. */
+    in_qc?: number;
 };
 /** `skipped_fg_forecast_mode`: the build refused the RM run because FG Forecast mode is active (code RM_RUN_FG_FORECAST_ACTIVE). */
 export type RunState = "completed" | "skipped_fg_forecast_mode";
@@ -68,6 +70,7 @@ type Page<T> = { items: T[]; total: number };
 type RawFgRow = { sku?: string | null; fg_code?: string | null; monthly_data?: Array<Partial<FgMonth>> };
 type RawRmRow = {
     sku?: string | null; rm_code?: string | null; rm_slug?: string | null; total_need?: number; recommendation_quantity?: number; current_stock?: number;
+    in_qc_quantity?: number;
     total_need_horizon_effective?: number;
     planning?: {
         total_need?: number; recommendation_quantity?: number; safety_stock?: number; monthly?: Array<{ month: number; year: number; effective_need: number }>;
@@ -78,7 +81,7 @@ type RawRmRow = {
 const finite = (value: number | null | undefined): value is number => typeof value === "number" && Number.isFinite(value);
 
 /** The optional fields of an RM row that the slice rules read. A field the API row lacks is left out, never read as 0. */
-function relationInputs(row: RawRmRow): Pick<RmResultRow, "safety_stock" | "stock" | "anchor_base" | "anchor_yield" | "anchor_stock" | "paired_fg_stock" | "total_horizon"> {
+function relationInputs(row: RawRmRow): Pick<RmResultRow, "safety_stock" | "stock" | "anchor_base" | "anchor_yield" | "anchor_stock" | "paired_fg_stock" | "total_horizon" | "in_qc"> {
     const anchor = row.planning?.anchor;
     const stock = finite(anchor?.paired_fg_stock) ? anchor.paired_fg_stock : row.current_stock;
     return {
@@ -86,6 +89,7 @@ function relationInputs(row: RawRmRow): Pick<RmResultRow, "safety_stock" | "stoc
         ...(finite(stock) ? { stock } : {}),
         ...(finite(row.current_stock) ? { anchor_stock: row.current_stock } : {}),
         ...(finite(row.total_need_horizon_effective) ? { total_horizon: row.total_need_horizon_effective } : {}),
+        ...(finite(row.in_qc_quantity) ? { in_qc: row.in_qc_quantity } : {}),
         ...(finite(anchor?.paired_fg_stock) ? { paired_fg_stock: anchor.paired_fg_stock } : {}),
         ...(finite(anchor?.base_recommendation_quantity) ? { anchor_base: anchor.base_recommendation_quantity } : {}),
         ...(finite(anchor?.yield_per_anchor_unit) ? { anchor_yield: anchor.yield_per_anchor_unit } : {}),
