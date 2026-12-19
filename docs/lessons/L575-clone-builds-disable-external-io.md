@@ -6,8 +6,8 @@ Keywords: clone, production, dump, worker, google, sheet, sync, credentials, s3,
 ## Symptom
 
 In the S12c-2 rehearsal, the side A worker ran on a clone of the production database with the development env file.
-A pair call queued `rm-sheet-sync` jobs. The jobs opened the real Google Sheet of the deployment, because the clone
-holds the production sheet ids and the development env file holds valid Google credentials. All 8 jobs failed on the
+A pair call queued `rm-sheet-sync` jobs. The jobs opened the real Google Sheet of the deployment. The clone holds the
+production sheet ids, and the development env file holds valid Google credentials. All 8 jobs failed on the
 header check, so nothing was written. A matching header would have written clone data to a production sheet.
 
 ## Cause
@@ -17,7 +17,7 @@ file carries working credentials. The S12c-1 harness blanked only the S3 setting
 
 ## Rule
 
-Start every API and worker on a production clone with empty `GOOGLE_*` credentials, sheet sync off, and dummy S3 values.
+Start every API and worker on a production clone with empty Google credentials, sheet sync off, and dummy S3 values.
 
 ## Guard
 
