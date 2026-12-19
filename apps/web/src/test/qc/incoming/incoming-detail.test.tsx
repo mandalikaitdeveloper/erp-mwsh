@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { Provider } from "jotai";
+import { QueryQCIncomingSchema, ResponseQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 
 // Radix measures its popovers; jsdom has no ResizeObserver.
@@ -42,17 +43,29 @@ vi.mock("@/components/auth/can", async (importOriginal) => {
         ),
     };
 });
-vi.mock("@/features/qc/incoming/use.incoming", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/features/qc/incoming/use.incoming")>()),
-    useIncomingDetail: () => ({ data: incoming, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
-    useIncomingCorrect: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}));
+// A page case of a save with its refresh reads the real detail through the spied service (realDetail).
+let realDetail = false;
+vi.mock("@/features/qc/incoming/use.incoming", async (importOriginal) => {
+    const real = await importOriginal<typeof import("@/features/qc/incoming/use.incoming")>();
+    return {
+        ...real,
+        useIncomingDetail: (slug: string) => realDetail ? real.useIncomingDetail(slug)
+            : { data: incoming, isLoading: false, isError: false, error: null, refetch: vi.fn() },
+        useIncomingCorrect: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    };
+});
 
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { PERMISSIONS } from "@/shared/permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
-import { plainDecision, wireIncoming } from "../qc.fixtures";
-import { setupQueryClient } from "../qc.render";
+import { ApiOutcomeUnknownError } from "@/lib/api";
+import { notificationAtom } from "@/shared/store";
+import * as incomingService from "@/features/qc/incoming/incoming.service";
+import { formatAuditTime } from "@/features/qc/qc-format";
+import { signInWith } from "../../purchase/tracking/render-with-store";
+import { plainDecision, wireBatchIncoming, wireBatchLot, wireDecidedLot, wireIncoming } from "../qc.fixtures";
+import { leaveUnknown, setupQueryClient } from "../qc.render";
+import { UUID } from "./render-incoming-hook";
 
 const attachment = (slug: string, title: string): ResponseQCAttachmentDTO => ({
     slug,
@@ -503,5 +516,178 @@ describe("IncomingDetailPage linked to a shipment (AC14, AC24)", () => {
         expect(screen.getByRole("button", { name: "Batalkan" })).toBeTruthy();
         expect(screen.queryByText(HINT)).toBeNull();
         expect(screen.queryByText("Dalam Perjalanan")).toBeNull();
+    });
+});
+
+// "Ubah Terima Fisik" on the Incoming page (final-decision ui.md → Incoming detail, change 2026-12-19).
+const LOT_A = "LOT-202612-00019";
+const LOT_B = "LOT-202612-00020";
+const batchIncoming = (lots: readonly Record<string, unknown>[]) => ResponseQCIncomingSchema.parse(wireBatchIncoming(lots));
+const grantReceive = () => receiveKeys().forEach((key) => heldPermissions.add(key));
+
+describe("IncomingDetailPage Ubah Terima Fisik (AC51, AC55, AC56)", () => {
+    it("AC51 the Lot / Batch cell shows Batch belum diisi for an open lot without a batch, and the batch of a lot with one", () => {
+        incoming = batchIncoming([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-b", LOT_B, { supplier_batch: "B-2411" })]);
+        renderDetail();
+        expect(within(screen.getByRole("row", { name: new RegExp(`^${LOT_A}`) })).getByText("Batch belum diisi")).toBeDefined();
+        const withBatch = within(screen.getByRole("row", { name: new RegExp(`^${LOT_B}`) }));
+        expect(withBatch.getByText("Batch B-2411")).toBeDefined();
+        expect(withBatch.queryByText("Batch belum diisi")).toBeNull();
+    });
+
+    it.each([0, 1, 2])("AC51 hides Ubah Terima Fisik without receive key %i", (missing) => {
+        incoming = batchIncoming([wireBatchLot("lot-a", LOT_A)]);
+        receiveKeys().filter((_, index) => index !== missing).forEach((key) => heldPermissions.add(key));
+        renderDetail();
+        expect(screen.queryByRole("button", { name: "Ubah Terima Fisik" })).toBeNull();
+    });
+
+    it("AC51 shows Ubah Terima Fisik in place of Terima Fisik with all three receive keys", () => {
+        incoming = batchIncoming([wireBatchLot("lot-a", LOT_A)]);
+        grantReceive();
+        renderDetail();
+        expect(screen.getByRole("button", { name: "Ubah Terima Fisik" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Terima Fisik" })).toBeNull();
+    });
+
+    it("AC56 with no open lot the page has no Ubah Terima Fisik", () => {
+        incoming = batchIncoming([wireDecidedLot("lot-b", LOT_B, { supplier_batch: "B-2411" })]);
+        grantReceive();
+        renderDetail();
+        expect(screen.queryByRole("button", { name: "Ubah Terima Fisik" })).toBeNull();
+    });
+
+    it("AC56 an open sibling of a decided lot keeps Ubah Terima Fisik", () => {
+        incoming = batchIncoming([wireDecidedLot("lot-b", LOT_B, { supplier_batch: "B-2411" }), wireBatchLot("lot-a", LOT_A)]);
+        grantReceive();
+        renderDetail();
+        expect(screen.getByRole("button", { name: "Ubah Terima Fisik" })).toBeDefined();
+    });
+
+    it("AC55 Riwayat shows each batch change with the account and the time; a first batch shows - → B-2411", () => {
+        const first = { slug: "bc-1", from: null, to: "B-2411", changed_by: "gudang@example.com", changed_at: "2026-12-18T03:00:00.000Z" };
+        const second = { slug: "bc-2", from: "B-2411", to: "B-2412", changed_by: "gudang2@example.com", changed_at: "2026-12-19T04:30:00.000Z" };
+        incoming = batchIncoming([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2412", batch_changes: [first, second] })]);
+        renderDetail("Riwayat");
+        expect(screen.getByText(`Batch supplier - → B-2411 · gudang@example.com · ${formatAuditTime(new Date(first.changed_at))}`)).toBeDefined();
+        expect(screen.getByText(`Batch supplier B-2411 → B-2412 · gudang2@example.com · ${formatAuditTime(new Date(second.changed_at))}`)).toBeDefined();
+    });
+});
+
+// Page cases with the real dialog and the real attempt hook; the service is spied (FS12, DS-M07, N12).
+describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => {
+    const open = batchIncoming([wireBatchLot("lot-a", LOT_A, { counted_at: "2026-12-18T03:00:00.000Z" })]);
+    // Periksa Data finds the lot decided: no lot is open any more, so the button is gone (ui.md Elements).
+    const closed = batchIncoming([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B-2412" })]);
+    const body = { lots: [{ lot_slug: "lot-a", expected_supplier_batch: null, supplier_batch: "B-2412" }] };
+    const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
+    const uncertainTitle = "Status penyimpanan belum pasti";
+
+    const pageView = () => {
+        realDetail = true;
+        incoming = open;
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        grantReceive();
+        heldPermissions.add(PERMISSIONS.qc.issueWrite);
+        const store = signInWith([...heldPermissions]);
+        const read = vi.spyOn(incomingService, "detail").mockResolvedValue(open);
+        const save = vi.spyOn(incomingService, "updateSupplierBatches");
+        const toasts: unknown[] = [];
+        store.sub(notificationAtom, () => toasts.push(store.get(notificationAtom)));
+        const { wrapper } = setupQueryClient();
+        render(<Provider store={store}><IncomingDetailPage slug="inc-1" /></Provider>, { wrapper });
+        return { read, save, toasts };
+    };
+    const batchDialog = () => within(screen.getByRole("dialog", { name: "Ubah Terima Fisik" }));
+    const batchField = () => batchDialog().getByRole<HTMLInputElement>("textbox", { name: `Batch supplier ${LOT_A}` });
+    const saveBatch = async () => {
+        fireEvent.click(await screen.findByRole("button", { name: "Ubah Terima Fisik" }));
+        fireEvent.change(batchField(), { target: { value: "B-2412" } });
+        fireEvent.click(batchDialog().getByRole("button", { name: "Simpan" }));
+    };
+    const pageAlert = () => within(screen.getByText(uncertainTitle).closest("[role=alert]") as HTMLElement);
+    // A modal dialog takes the page out of the accessibility tree, so the page button is found by its text.
+    const issueButton = () => screen.getByText("Keluarkan Barang").closest("button") as HTMLButtonElement;
+    const closeUncertain = async () => {
+        await batchDialog().findByText(uncertainTitle);
+        fireEvent.click(batchDialog().getByRole("button", { name: "Tutup" }));
+        await leaveUnknown();
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ubah Terima Fisik" })).toBeNull());
+    };
+
+    afterEach(() => {
+        realDetail = false;
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it("closes while the outcome is unknown, reopens read-only, and resends with the same key and body", async () => {
+        const { save } = pageView();
+        save.mockRejectedValueOnce(lost()).mockResolvedValueOnce(open);
+        await saveBatch();
+        await closeUncertain();
+
+        expect(pageAlert().getByRole("button", { name: "Periksa Data" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Terima Fisik" }));
+        expect(batchField().value).toBe("B-2412");
+        expect(batchField().matches(":disabled")).toBe(true);
+        fireEvent.click(batchDialog().getByRole("button", { name: "Kirim Ulang" }));
+
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ubah Terima Fisik" })).toBeNull());
+        const [first, second] = save.mock.calls;
+        expect(first?.[1]).toEqual(body);
+        expect(second?.[1]).toEqual(body);
+        expect(first?.[2]).toMatch(UUID);
+        expect(second?.[2]).toBe(first?.[2]);
+    });
+
+    it("a save shows one toast and no notice", async () => {
+        const { save, toasts } = pageView();
+        save.mockResolvedValueOnce(open);
+        await saveBatch();
+
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ubah Terima Fisik" })).toBeNull());
+        await waitFor(() => expect(toasts).toEqual([{ title: "Batch supplier tersimpan", message: "" }]));
+        expect(screen.queryByText("Batch supplier tersimpan. Data terbaru gagal dimuat.")).toBeNull();
+        expect(screen.queryByText(uncertainTitle)).toBeNull();
+    });
+
+    it("a save whose refresh fails shows the notice with Muat Ulang", async () => {
+        const { read, save, toasts } = pageView();
+        await screen.findByRole("button", { name: "Ubah Terima Fisik" });
+        read.mockRejectedValue(new TypeError("Failed to fetch"));
+        save.mockResolvedValueOnce(open);
+        await saveBatch();
+
+        const notice = await screen.findByText("Batch supplier tersimpan. Data terbaru gagal dimuat.");
+        expect(within(notice.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Muat Ulang" })).toBeDefined();
+        expect(toasts).toEqual([{ title: "Batch supplier tersimpan", message: "" }]);
+    });
+
+    it("N12 a lost answer: Periksa Data finds no open lot, the button is gone, the Alert keeps Periksa Data and Kirim Ulang, other writes stay locked, and Kirim Ulang sends the first key and body until the result is sure", async () => {
+        const { read, save, toasts } = pageView();
+        save.mockRejectedValueOnce(lost()).mockRejectedValueOnce(lost()).mockResolvedValueOnce(closed);
+        await saveBatch();
+        await closeUncertain();
+        expect(issueButton().disabled).toBe(true);
+
+        read.mockResolvedValue(closed);
+        fireEvent.click(pageAlert().getByRole("button", { name: "Periksa Data" }));
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Ubah Terima Fisik" })).toBeNull());
+        expect(pageAlert().getByRole("button", { name: "Periksa Data" })).toBeDefined();
+        expect(issueButton().disabled).toBe(true);
+
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await batchDialog().findByText(uncertainTitle);
+        expect(issueButton().disabled).toBe(true);
+        fireEvent.click(batchDialog().getByRole("button", { name: "Kirim Ulang" }));
+
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ubah Terima Fisik" })).toBeNull());
+        expect(save.mock.calls.map(([, sent]) => sent)).toEqual([body, body, body]);
+        expect(new Set(save.mock.calls.map(([, , key]) => key)).size).toBe(1);
+        await waitFor(() => expect(screen.queryByText(uncertainTitle)).toBeNull());
+        expect(issueButton().disabled).toBe(false);
+        expect(toasts).toEqual([{ title: "Batch supplier tersimpan", message: "" }]);
     });
 });

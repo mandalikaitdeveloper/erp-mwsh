@@ -64,6 +64,12 @@ export function IncomingCountHistory({ lot, uom, ...actions }: IncomingHistoryAc
         corrected={lot.corrections.some((correction) => correction.source_event_slug === lot.slug)}>
         Terima awal {qty(lot.received_qty, uom)}
       </IncomingHistoryRow>
+      {/* final-decision BR45: each change of the supplier batch, oldest first; a first batch comes from "-". */}
+      {(lot.batch_changes ?? []).map((change) => (
+        <li key={change.slug} className="rounded-md bg-muted/40 px-3 py-2.5 text-xs break-words">
+          Batch supplier {change.from ?? "-"} → {change.to} · {change.changed_by} · {formatAuditTime(change.changed_at)}
+        </li>
+      ))}
       {lot.counts.map((count) => (
         <IncomingHistoryRow key={count.slug} {...actions} corrected={count.reversed}
           target={{ kind: "COUNT", sourceSlug: count.slug, lotSlug: lot.slug, label: `hitung lot ${lot.lot_code} ${formatAuditTime(count.created_at)}` }}>

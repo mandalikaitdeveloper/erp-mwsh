@@ -137,3 +137,48 @@ export const wirePage = <T>(item: T, query: Record<string, unknown>) => ({
     take: 25,
     query: { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc", ...query },
 });
+
+// "Ubah Terima Fisik" (final-decision BR41–BR47, AC51–AC57): a received Incoming of BOX PARFUM with its Surat Jalan.
+const rmDestination = { slug: "wh-rm", name: "Gudang RM", kind: "RM" };
+
+/** One received lot that is open (an undecided quantity), in Gudang QC with its destination: 40 boxes of 25 Pcs. Overrides come last. */
+export const wireBatchLot = (slug: string, lotCode: string, overrides: Record<string, unknown> = {}) => ({
+    slug, lot_code: lotCode, version: 1, supplier_batch: null, receipt_item_slug: `rci-${slug}`,
+    received_qty: 1000, accepted_qty: 1000, counted_at: null, good_qty: 0, hold_qty: 1000, reject_qty: 0,
+    allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0,
+    counts: [], decisions: [], corrections: [], destination_warehouse: rmDestination, surplus_remainder_qty: 0,
+    quality_status: null, stock_place: "QC_WAREHOUSE", available_qty: 0, handed_over_qty: 0, total_box_count: null,
+    packing_lines: [{ box_count: 40, box_content_qty: 25 }], batch_changes: [],
+    ...overrides,
+});
+
+/** A lot with a saved final decision, at its destination: closed (BR44). */
+export const wireDecidedLot = (slug: string, lotCode: string, overrides: Record<string, unknown> = {}) => wireBatchLot(slug, lotCode, {
+    counted_at: "2026-12-18T03:00:00.000Z", hold_qty: 0, good_qty: 1000, quality_status: "RELEASE", stock_place: "DESTINATION", ...overrides,
+});
+
+const batchAttachment = (slug: string, documentType: "PACKING_LIST" | "SURAT_JALAN", name: string) => ({
+    ...wireAttachment, slug, document_type: documentType, title: name, original_name: name, mime_type: "application/pdf",
+});
+
+/** The Incoming with BOX PARFUM in the given lots, and BOTOL KACA that did not come. */
+export const wireBatchIncoming = (lots: readonly Record<string, unknown>[] = [wireBatchLot("lot-a", "LOT-202612-00019")]) => ({
+    ...wireIncoming,
+    status: "QUANTITY_CHECK",
+    sj_number: "SJ-0912",
+    sj_date: "2026-12-18",
+    shipment: { slug: "ship-1", reference: "BL-001", po_slug: "po-1", eta_date: null, overdue_days: null },
+    items: [
+        {
+            slug: "item-box", po_item_slug: "po-item-box", rm: { slug: "rm-box", code: "BOX01", name: "BOX PARFUM", uom: "Pcs" },
+            sj_qty: 1000, allocated_qty: 1000, received_qty: 1000, accepted_qty: 1000, difference_qty: 0,
+            destination_warehouse: rmDestination, lots,
+        },
+        {
+            slug: "item-glass", po_item_slug: "po-item-glass", rm: { slug: "rm-glass", code: "GLS01", name: "BOTOL KACA", uom: "Pcs" },
+            sj_qty: 500, allocated_qty: 500, received_qty: 0, accepted_qty: 0, difference_qty: -500, destination_warehouse: rmDestination, lots: [],
+        },
+    ],
+    timeline: [],
+    attachments: [batchAttachment("att-pl", "PACKING_LIST", "packing-list.pdf"), batchAttachment("att-sj", "SURAT_JALAN", "surat-jalan.pdf")],
+});

@@ -65,7 +65,8 @@ function UploadArea({ stored, ...area }: ComponentProps<typeof ArrivalFileAreaFi
   );
 }
 
-function StoredDocuments({ title, documents, onPreview }: {
+/** The stored files of an arrival as text, each with "Lihat" when the user may download (also "Ubah Terima Fisik"). */
+export function StoredDocuments({ title, documents, onPreview }: {
   title: string;
   documents: readonly ResponseQCAttachmentDTO[];
   onPreview: ((attachment: ResponseQCAttachmentDTO) => void) | undefined;
