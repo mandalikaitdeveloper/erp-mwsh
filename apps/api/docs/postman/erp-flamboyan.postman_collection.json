@@ -20265,6 +20265,48 @@
               "response": []
             },
             {
+              "name": "Links of every photo of one decision",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions/{{qc_decision_slug}}/defect-photos",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "decisions",
+                    "{{qc_decision_slug}}",
+                    "defect-photos"
+                  ]
+                },
+                "description": "Short-lived links of every photo of one decision, in line and photo order, for the BA print (final-decision BR52). Requires qc:incoming:read and the category read key. 200 { photos: [{ slug, url, expires_at }] }; 403 without a key; 404 for a decision of another Incoming; 400 QC_STATE_INVALID above 30 photos; 502 S3_PRESIGN_ERROR when a link cannot be signed."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
               "name": "Correct QC Incoming event",
               "request": {
                 "method": "POST",

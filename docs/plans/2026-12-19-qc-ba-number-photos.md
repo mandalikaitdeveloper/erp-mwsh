@@ -172,6 +172,36 @@ the other in this worktree. Another agent session also commits on this branch; e
 - Base commit: `3a20e5205` (merge base with `origin/main`); execution starts at `7acedfa97`
 - Environment per track: this worktree; API tests on `flamboyan_ridgehead_test`, test Redis port 6380 `REDIS_DB` 9 (shared with the other session on this branch: check for a running suite before each API run, L031); web tests need no database
 
+## Handoff 2026-12-19 (session change)
+
+The builder session stopped here; the next session continues on another device. Run `bun run team:whoami` first (Kujangga holds
+SA, ARC, BE, FE, QA). Code reviewer: codex `gpt-6.3-astra`, effort high, cap 5, read-only
+(`codex exec -s read-only -m gpt-6.3-astra -c model_reasoning_effort=high -o <reply> - < <prompt>`). The user asked for a push of
+this branch; push again only on the user's go-ahead.
+
+State: be track closed (CODE be r5 APPROVED, T12 hand-off BE). fe track: security PASS; CODE fe r1 REVISE with 8 accepted findings.
+The Postman item of the photo links endpoint is committed (`postman:validate` passed); the rest of T17 is not.
+
+Next, in order:
+
+1. Fix CODE fe r1 test-first. The finding list and the planned fix per finding:
+   `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r1.md` → Dispositions. Checks: `bun run --cwd apps/web test:logic src/test/qc`,
+   `test:ui src/test/qc`, `test src/test/lib/print-report.test.ts`, `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web check`,
+   `bun .agents/skills/frontend-verify/scripts/verify-greps.ts`. Update the FE security file (F8), commit, add a ledger row.
+2. CODE fe r2 on the apps/web delta since `0664f7c9b`. Reuse the prompt in the fe r1 record (→ Prompt), set round 2 and the delta.
+   Loop until APPROVED, then the ledger row T16 `hand-off FE`.
+3. T17 (ARC): in `docs/modules/qc/final-decision/*.md` and `docs/modules/qc/lot-inspection/api.md`, replace each
+   `planned (docs/plans/2026-12-19-qc-ba-number-photos.md)`, `(planned, docs/plans/...)`, `planned ([plan](../../../plans/2026-12-19-qc-ba-number-photos.md))`,
+   and the two `ui.md` permission rows `..., planned |` with `implemented`. Set the PRD row (`docs/prd/README.md`, the
+   "QC final decision (S4)" row) from `contract-locked` / `BE, FE` to `qa` / `QA`. Write the deploy decision in the README SOP row
+   "Deploy of the change" (user: "Terima risikonya", no drain step). Verification of T17, then T18.
+4. Whole-branch CODE review after `bun scripts/check-parity.ts --strict`, on `git diff 7acedfa97..HEAD`.
+5. QA T19–T22: `docs/qa/2026-12-19-qc-ba-number-photos.md`, the full gate (`AGENTS.md` → Definition of done, both sides),
+   `branch-finish`. Report to the user in Indonesian.
+
+Environment of the old device (set your own on the new one): test DB `flamboyan_ridgehead_test`, test Redis port 6380 db 9.
+Stage explicit paths only. Deferred: CODE be r1 F7 (README SOP follow-up row).
+
 ## Ledger
 
 | Task | Skill | Input | Output or evidence | Verification result |
@@ -198,3 +228,4 @@ the other in this worktree. Another agent session also commits on this branch; e
 | CODE be r5 | `backend-code-review` (codex `gpt-6.3-astra` high) | – | `docs/reviews/2026-12-19-qc-ba-number-photos-code-be-r5.md`: APPROVED, no finding; F7 stays deferred | – |
 | T12 / hand-off BE | none (hand-off) | – | be track closed on `1de6ac25f`: security PASS, CODE be r5 APPROVED. Next: ARC (Kujangga) after the fe track | – |
 | CODE fe r1 | `frontend-code-review` (codex `gpt-6.3-astra` high) | – | `docs/reviews/2026-12-19-qc-ba-number-photos-code-fe-r1.md`: REVISE, F1 F2 F4 medium, F3 F5 F6 F7 F8 low; all accepted, fixes open (session handoff 2026-12-19) | Branch pushed on `1de6ac25f` at the user's request. No lesson yet |
+| handoff | none (hand-off) | – | Session handoff to another device: plan → Handoff 2026-12-19 | – |

@@ -114,3 +114,71 @@ Open. The builder session handed off before the fixes (see the plan ledger row `
 - F4 (medium): accept. In `renderDocumentPrintHtml` the load script prints only when every `.photo img` has `naturalWidth > 0`; else it adds `photo-missing` to the body, shows a hidden note ("Foto tidak termuat. Tutup halaman ini, lalu cetak lagi."), hides the print button, and prints only the note. Test in `src/test/lib/print-report.test.ts` with `new JSDOM(html, { runScripts: "dangerously", beforeParse })` (jsdom is a web dev dependency): a stubbed `naturalWidth` of 0 → no `print()`; of 100 → one `print()`.
 - F5, F6, F7 (low): accept. Strengthen the tests as the reply says.
 - F8 (low): accept. Write the actual scan result on the `Re-review:` line of `docs/reviews/2026-12-19-qc-ba-number-photos-fe-security.md`, and add a section for the r1 fixes.
+
+## Prompt (round 1)
+
+````text
+You are an independent reviewer. Do not change, create, or delete any file. Do not run any
+command that writes to the repository.
+
+Review stage: CODE
+Reviewed commit: 0664f7c9b
+Author or builder: Claude Code (claude-opus-5-5)
+
+Target:
+- Module docs: docs/modules/qc/final-decision/ (README.md BR48–BR53, AC60–AC74, AB23–AB26 and SOP "Old pages during the change"; ui.md → "Change 2026-12-19" rows and "Permission matrix (change 2026-12-19)"; api.md)
+- Plan: docs/plans/2026-12-19-qc-ba-number-photos.md (track fe: T13, T14; notes N5, N6)
+- Bug report: -
+- Diff: /tmp/qc-ba-number-photos/review-fe.diff (git diff 6d587a21b..0664f7c9b -- apps/web; the fe track commits are 0d3e94821 T13 and ed4a5bba7 T14)
+- Round: 1; earlier findings and their dispositions: -
+- Delta: -
+
+Required:
+1. Read `AGENTS.md`, `CLAUDE.md`, and `docs/product-context.md`.
+2. Read the module docs and the full plan. Then open every changed or new file of the diff, including tests, and the components
+   that call the changed hooks (`hold-ba-button.tsx`, `lot-documents-menu.tsx`, `incoming-decision-dialog.tsx`,
+   `incoming-decision-lot.tsx`, `use.incoming-decision-form.ts`, `penyerahan/use.penyerahan.ts`).
+3. Apply `.agents/skills/frontend-dev-flow/references/rules.md` and the files it points to, `docs/DESIGN.md` for the UI parts,
+   and `docs/conventions/testing-policy.md`. Use the checklists of `frontend-code-review`, `frontend-security-review`, and
+   `frontend-auth`. Check the routes the frontend calls against the real backend routes on this branch
+   (`apps/api/src/modules/application/qc/incoming/incoming.decision.route.ts`: method, path, `validate(...)`, `requirePerm(...)`).
+4. CODE: look for bugs, regressions, violations of the module docs, the plan, or the rules; UI text and states against ui.md;
+   contract drift (a local copy of a wire schema); tests that only confirm the implementation; changed files without tests.
+   Always check the three integrity classes, with a scenario for each finding:
+   - Idempotency (FS10, FS12): one key per dialog open, the uncertain state keeps the key and the body; only post-replay codes unlock.
+   - Race conditions: double submit; two photo copies at once; a photo removed during a copy.
+   - N+1 (FD06): an API call per row or per photo.
+   Then check every row of `.agents/skills/backend-dev-flow/references/rules/owasp.md` for the frontend. In Coverage, copy its
+   report block and fill every line: found (as findings), not found (what you checked), or n/a (why).
+   Specific points for this change: the BA print reads every photo link of its decision in one call and refuses a duplicate or a
+   missing link; the decision slug for a held rest (first decision) vs a Hold; the form runs the shared photo rule function; the
+   cap hint and the alert below the lines; every "Tambah Foto" off at 5; the count checked again after each copy; an older entry
+   set with 6 photos cannot be saved; the two new codes as post-replay codes; no "opsional" text in the photo part.
+5. Every finding needs concrete evidence: `path:line`, a quote, or a scenario (input → result). Do not invent findings. Zero
+   findings is a valid result. Report ALL findings in this reply. Do not stop at the first finding, and do not keep a finding for
+   a later round. Each extra round costs a review cycle.
+6. Do not run tests or gates. Evidence from the author: T13 `bun run --cwd apps/web test:logic src/test/qc` 767 pass and
+   `test:ui src/test/qc` 1003 pass; T14 (ed4a5bba7) `test:logic src/test/qc` 774 pass, `test:ui src/test/qc` 1010 pass, web
+   `check` exit 0 (3 warn in files T14 did not touch), typecheck green, `verify-greps` no hit; break-run: without the recount after
+   the copy, the "two lines that copy at once" test fails; FE security evidence
+   `docs/reviews/2026-12-19-qc-ba-number-photos-fe-security.md` PASS; `bun run check:security` PASS. Browser checks: not requested.
+
+Reply in exactly this format:
+
+Verdict: APPROVED | REVISE | BLOCKED
+Summary: [1–3 sentences]
+
+Findings:
+- id: F1
+  severity: high | medium | low
+  rule: [rule ID, or "-"]
+  path: [path:line]
+  evidence: [evidence]
+  fix: [suggested fix]
+
+Coverage: [files, requirements, and sections that you actually checked]
+Limitations: [what you could not check, and why]
+
+Answer APPROVED only when no high or medium finding is open.
+Answer BLOCKED when evidence you need is not available.
+````
