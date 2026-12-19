@@ -56,9 +56,9 @@ const isAuditKeyRace = (err: unknown): boolean => !(err instanceof AppError) && 
 
 type ChangedLine = { index: number; lot: LockedLot; line: SupplierBatchLine };
 
-// The body below stays one function (G11 exception): the checks read the rows that its own locks hold, and the clear, the
-// set, the history, and the keyed event are the writes of one transaction. A split would pass the locked rows and the
-// changed lines between steps that are only valid in this order.
+/** The answer of a change; `changed_lots` counts the lots whose batch changed, 0 on a replay (BE1-08, S02). */
+export type SupplierBatchResult = IncomingResult & { changed_lots: number };
+
 /**
  * Changes the supplier batch of open lots of one Incoming. A replay of the same key returns the first answer (S11).
  * Refusals: 404 `QC_DOCUMENT_NOT_FOUND` for an unknown Incoming or a lot of another Incoming; 403 without the PO category
@@ -67,7 +67,7 @@ type ChangedLine = { index: number; lot: LockedLot; line: SupplierBatchLine };
  * (D12); 400 `QC_SUPPLIER_BATCH_UNCHANGED` when no line changes; 400 `QC_SUPPLIER_BATCH_DUPLICATE` at each line whose batch
  * another lot of its item has (I12, BR47); 409 `IDEMPOTENCY_CONFLICT` for the same key with another request.
  */
-export const changeSupplierBatches = async (slug: string, data: SupplierBatchInput, actor: QCActor): Promise<IncomingResult> => {
+export const changeSupplierBatches = async (slug: string, data: SupplierBatchInput, actor: QCActor): Promise<SupplierBatchResult> => {
     const idempotency: QCIdempotency = {
         scope: qcScope("QC_INCOMING_SUPPLIER_BATCH", actor.id),
         key: data.idempotency_key,
@@ -78,18 +78,27 @@ export const changeSupplierBatches = async (slug: string, data: SupplierBatchInp
     };
     const access: ReplayAccess = { actor, action: "receive" };
     const replay = await storedReplay(prisma, idempotency, access);
-    if (replay) return replay;
+    if (replay) return { ...replay, changed_lots: 0 };
     const identity = await findIncomingIdentity(prisma, slug);
-    return settleMutation(prisma, idempotency, access, () => prisma.$transaction((tx) => changeBatches(tx, { incomingId: identity.id, data, actor, idempotency }), TX_OPTIONS), isAuditKeyRace);
+    let changedLots = 0;
+    const result = await settleMutation(prisma, idempotency, access, async () => {
+        const saved = await prisma.$transaction((tx) => changeBatches(tx, { incomingId: identity.id, data, actor, idempotency }), TX_OPTIONS);
+        changedLots = saved.changed_lots;
+        return saved.incoming;
+    }, isAuditKeyRace);
+    return { ...result, changed_lots: result.replayed ? 0 : changedLots };
 };
 
+// The body below stays one function (G11 exception): the checks read the rows that its own locks hold, and the clear, the
+// set, the history, and the keyed event are the writes of one transaction. A split would pass the locked rows and the
+// changed lines between steps that are only valid in this order.
 async function changeBatches(
     tx: QCClient, { incomingId, data, actor, idempotency }: { incomingId: string; data: SupplierBatchInput; actor: QCActor; idempotency: QCIdempotency },
-): Promise<Outcome> {
+): Promise<{ incoming: Outcome; changed_lots: number }> {
     const incoming = await lockIncoming(tx, incomingId);
     // A concurrent identical request that committed first makes a replay, not a refusal (L232).
     const concurrent = await findQcReplay(tx, idempotency);
-    if (concurrent?.incoming_id) return null;
+    if (concurrent?.incoming_id) return { incoming: null, changed_lots: 0 };
     const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: incoming.po_id }, select: { supplier: { select: { is_fragrance: true, source: true } } } });
     assertPurchaseCategory(actor, po.supplier, "read");
     assertPurchaseCategory(actor, po.supplier, "receive");
@@ -137,7 +146,7 @@ async function changeBatches(
             lots: changed.map(({ lot, line }) => ({ lot_slug: lot.slug, lot_code: lot.lot_code, from: lot.supplier_batch, to: line.supplier_batch })),
         },
     }]);
-    return storeResult(tx, idempotency, incoming.id);
+    return { incoming: await storeResult(tx, idempotency, incoming.id), changed_lots: changed.length };
 }
 
 /**

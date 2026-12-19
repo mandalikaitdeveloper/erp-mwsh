@@ -184,4 +184,36 @@ describe("PATCH /qc/incoming/:slug/supplier-batches: the request (BR41, BR42, AC
         expect(await stateOf(seeded)).toEqual(UNCHANGED);
         expect(await stateOf(other)).toEqual(UNCHANGED);
     });
+
+    test("AB22, BE1-01: a NUL character in lot_slug answers 422 at lots.0.lot_slug before any lookup; no lot, history, or audit change", async () => {
+        const seeded = await seedOpen();
+
+        const res = await send(await token(RECEIVER_KEYS), "PATCH", pathOf(seeded), bodyOf(seeded, {}, { lot_slug: `${seeded.lot_slugs[0]}\u0000` }));
+
+        expect(res.status).toBe(422);
+        expect(await res.json()).toMatchObject({
+            code: "VALIDATION_ERROR", details: [{ path: ["lots", 0, "lot_slug"], message: "Teks tidak boleh berisi karakter NUL" }],
+        });
+        expect(await stateOf(seeded)).toEqual(UNCHANGED);
+    });
+});
+
+describe("PATCH /qc/incoming/:slug/supplier-batches: the activity log (S02)", () => {
+    test("BE1-08: the log counts the changed lots, not the request lines; a replay writes none", async () => {
+        const seeded = await seedPlanIncoming([pcsItem({ ...countedLot("100"), supplier_batch: "B-2411" }, { ...countedLot("100"), supplier_batch: null })]);
+        const receiver = await token(RECEIVER_KEYS);
+        const body = {
+            idempotency_key: crypto.randomUUID(),
+            lots: [
+                { lot_slug: seeded.lot_slugs[0], expected_supplier_batch: "B-2411", supplier_batch: "B-2411" },
+                { lot_slug: seeded.lot_slugs[1], expected_supplier_batch: null, supplier_batch: "B-2412" },
+            ],
+        };
+
+        const statuses = [(await send(receiver, "PATCH", pathOf(seeded), body)).status, (await send(receiver, "PATCH", pathOf(seeded), body)).status];
+
+        expect(statuses).toEqual([200, 200]);
+        const logs = await prisma.loggingActivity.findMany({ where: { description: { contains: seeded.slug } }, select: { description: true } });
+        expect(logs.map((log) => log.description)).toEqual([expect.stringMatching(/: 1 lot$/)]);
+    });
 });

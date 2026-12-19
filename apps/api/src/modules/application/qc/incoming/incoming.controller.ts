@@ -100,7 +100,8 @@ export const correctionHandler = async (c: QCContext) => {
 export const supplierBatchHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
     const body = getValidated<incomingSupplierBatchService.SupplierBatchInput>(c, "json");
-    const { incoming, replayed } = await incomingSupplierBatchService.changeSupplierBatches(slug, body, c.get("user"));
-    if (!replayed) await logActivity(c, "UPDATE", `Changed the supplier batch of QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.lots.length} lot`);
+    const { incoming, replayed, changed_lots } = await incomingSupplierBatchService.changeSupplierBatches(slug, body, c.get("user"));
+    // The count of the changed lots: an unchanged line of the request changes nothing (BE1-08).
+    if (!replayed) await logActivity(c, "UPDATE", `Changed the supplier batch of QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${changed_lots} lot`);
     return sendSuccess(c, { ...incoming, replayed }, 200);
 };

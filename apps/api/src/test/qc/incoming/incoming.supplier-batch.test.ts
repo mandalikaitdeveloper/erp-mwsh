@@ -133,12 +133,13 @@ describe("save", () => {
     test("AC57: a swap of \"B-2411\" and \"B-2412\" saves both with exactly two history rows; an unchanged line adds none", async () => {
         const seeded = await seedOpen([["B-2411", "B-2412", "B-2413"]]);
 
-        await change(seeded, bodyOf(seeded, [
+        const { changed_lots } = await change(seeded, bodyOf(seeded, [
             { lot: 0, expected: "B-2411", to: "B-2412" },
             { lot: 1, expected: "B-2412", to: "B-2411" },
             { lot: 2, expected: "B-2413", to: "B-2413" },
         ]));
 
+        expect(changed_lots).toBe(2);
         expect(await batchesOf(seeded)).toEqual(["B-2412", "B-2411", "B-2413"]);
         expect(await historyOf(seeded)).toEqual([[0, "B-2411", "B-2412", SYSTEM_ACTOR.email], [1, "B-2412", "B-2411", SYSTEM_ACTOR.email]]);
         expect((await batchEventsOf(seeded))[0]!.payload).toMatchObject({ lots: [{ from: "B-2411", to: "B-2412" }, { from: "B-2412", to: "B-2411" }] });
@@ -273,7 +274,8 @@ describe("idempotency key (AB21, S11)", () => {
 
         const again = await change(seeded, body);
 
-        expect(again).toEqual({ incoming: first.incoming, replayed: true });
+        expect(first.changed_lots).toBe(1);
+        expect(again).toEqual({ incoming: first.incoming, replayed: true, changed_lots: 0 });
         expect([(await historyOf(seeded)).length, (await batchEventsOf(seeded)).length]).toEqual([1, 1]);
     });
 
