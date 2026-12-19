@@ -200,5 +200,6 @@ Rules of this section that the gate applies (the report names them `item/release
 | `ID7-X2` | FG Forecast of a paired FG allocates against the stock that holds the paired RM stock | Q26 |
 | `ID7-X4` | A component of paired FGs follows that allocation | Q26 |
 | `ID7-X2-ANCHOR-NEED`, `ID7-X2-ANCHOR-RECOMMENDATION` | KA need and recommendation from the stock and open PO of the KT members | Q26, Q31 |
+| `ID3` (S12 file) | A category name that differs only in case or spaces (BR5: one item category per name) | Q8; S12c-2 Q37 |
 
 The corrected KT lines of Q30 are intended under `forecast/rm-items` ID6 (rule `ID6-Z1`). The report lists each one with both values ("Corrected lines (Q30)").
