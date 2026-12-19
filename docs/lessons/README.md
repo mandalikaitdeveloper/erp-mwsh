@@ -515,3 +515,4 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L575 | 2026-12-19 | frontend | Keep state that outlives a row change in the parent above the keyed child; test a change away and back. | key, remount, useState, lot, dialog, readAt, refusal, keyed | active |
 | L576 | 2026-12-19 | tooling | Without a browser tool, link cached playwright offline and launch the cached Chromium; log in per script. | playwright, browser, chromium, executablePath, bun | active |
 | L577 | 2026-12-19 | process | Start every merge commit subject with Merge; check-commit-msg rejects a merge: prefix. | merge, commit | active |
+| L578 | 2026-12-19 | backend | Run a new request refusal after the replay lookup, so a resend of an older saved request still replays. | request, rule, replay, idempotency, S11, FS12, schema | active |
