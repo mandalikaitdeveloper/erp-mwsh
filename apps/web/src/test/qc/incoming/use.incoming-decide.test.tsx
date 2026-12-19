@@ -292,3 +292,37 @@ it("FS10 another photo starts a new key; the same photo keeps it", async () => {
     expect(retry).toBe(first);
     expect(other).not.toBe(first);
 });
+
+// "Tolak seluruh lot": a REJECT_LOT has no total and no defect lines.
+const rejectLot: CheckCommand = {
+    kind: "CHECK", lot_code: "LOT-0012", expected_version: 3, photos: [],
+    decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, result: "REJECT_LOT", sampling_plan_key: "a".repeat(64) }],
+};
+const batchRequired = () => new ApiClientError(422, "Batch supplier belum diisi: isi batch supplier LOT-0012 lewat Ubah Terima Fisik sebelum keputusan akhir.", { code: "QC_SUPPLIER_BATCH_REQUIRED" });
+it.each([
+    { name: "a final decision", sent: final, service: () => vi.mocked(incomingDecisionService.decideFinal) },
+    { name: "a REJECT_LOT", sent: rejectLot, service: () => vi.mocked(incomingDecisionService.decide) },
+])("N11 $name refused with 422 QC_SUPPLIER_BATCH_REQUIRED after a lost answer is a sure refusal that unlocks the page (BR43)", async ({ sent, service }) => {
+    const { result } = mountDecide();
+    const refusal = batchRequired();
+    service().mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(refusal);
+
+    await act(() => expect(result.current.submit(sent)).rejects.toThrow("Lost"));
+    await act(() => expect(result.current.resend()).rejects.toBe(refusal));
+
+    const rejected = result.current.postReplayRejection;
+    expect(rejected?.error).toBe(refusal);
+    act(() => expect(result.current.acknowledge(rejected!.key)).toBe(true));
+    expect(result.current.attempt).toBeNull();
+    expect(service()).toHaveBeenCalledTimes(2);
+});
+it("N11 a first send refused with 422 QC_SUPPLIER_BATCH_REQUIRED is a confirmed failure, not an unknown result", async () => {
+    const { result } = mountDecide();
+    const refusal = batchRequired();
+    vi.mocked(incomingDecisionService.decideFinal).mockRejectedValueOnce(refusal);
+
+    await act(() => expect(result.current.submit(final)).rejects.toBe(refusal));
+
+    expect(result.current.firstSendFailure?.error).toBe(refusal);
+    expect(result.current.attempt?.replay ?? false).toBe(false);
+});

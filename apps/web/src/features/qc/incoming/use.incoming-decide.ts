@@ -15,6 +15,8 @@ import { useLotCommandRecovery } from "./use.lot-command-recovery";
 const POST_REPLAY_CODES = [
   "STALE_VERSION", "SAMPLING_PLAN_CHANGED", "QC_STATE_INVALID", "QC_RECHECK_LIMIT", "WAREHOUSE_ARCHIVED", "WAREHOUSE_STOCK_ROLE_INVALID",
   "STOCK_WAREHOUSE_FROZEN", "STOCK_INSUFFICIENT", "QC_FG_QTY_NOT_WHOLE",
+  // The batch gate of the final decision and REJECT_LOT runs under the lot lock (final-decision BR43, ui.md → Batch gate).
+  "QC_SUPPLIER_BATCH_REQUIRED",
 ];
 
 /**

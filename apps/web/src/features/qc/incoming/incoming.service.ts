@@ -14,6 +14,7 @@ import {
   type QCIncomingItemInputDTO,
   type QueryQCIncomingDTO,
   type RequestQCIncomingDTO,
+  type RequestQCIncomingSupplierBatchDTO,
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { INCOMING_BASE, INCOMING_INVALID, incomingPath, parseIncoming } from "./incoming-request";
@@ -71,6 +72,18 @@ export const receive = async (
     ...(isCurrent ? { isCurrent } : {}),
   }));
 };
+
+// "Ubah Terima Fisik": only the supplier batch of open lots (final-decision api.md → Supplier batch request, BR41–BR47).
+// A lost answer is reported as ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
+export const updateSupplierBatches = async (
+  slug: string,
+  body: Omit<RequestQCIncomingSupplierBatchDTO, "idempotency_key">,
+  idempotency_key: string,
+  isCurrent: () => boolean,
+): Promise<ResponseQCIncomingDTO> =>
+  parseIncoming(await apiFetch<unknown>(incomingPath(slug, "supplier-batches"), {
+    method: "PATCH", json: { idempotency_key, ...body }, isCurrent, throwOnUnknownOutcome: true,
+  }));
 
 // A RECEIVE correction needs expected_po_version; the API rejects it without it. Koreksi Hitung: incoming-count.service.ts.
 export const correct = (

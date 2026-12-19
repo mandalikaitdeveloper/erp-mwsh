@@ -189,3 +189,41 @@ describe("incomingService destination lookup (FS01-B1)", () => {
         expect(res).toEqual(warehouses);
     });
 });
+
+describe("incomingService supplier batches (final-decision api.md → Supplier batch request, N12)", () => {
+    const batchBody: Parameters<typeof incomingService.updateSupplierBatches>[1] = {
+        lots: [
+            { lot_slug: "lot-1", expected_supplier_batch: null, supplier_batch: "B-2412" },
+            { lot_slug: "lot-2", expected_supplier_batch: "B-2411", supplier_batch: "B-2413" },
+        ],
+    };
+
+    it("PATCHes the encoded supplier-batches path once with the key, isCurrent, and throwOnUnknownOutcome, and parses the detail", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const isCurrent = () => true;
+
+        const res = await incomingService.updateSupplierBatches("inc/1", batchBody, KEY_1, isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([[
+            "/qc/incoming/inc%2F1/supplier-batches",
+            { method: "PATCH", json: { idempotency_key: KEY_1, lots: batchBody.lots }, isCurrent, throwOnUnknownOutcome: true },
+        ]]);
+        expect(res.updated_at).toBeInstanceOf(Date);
+    });
+
+    it("throws ApiClientError(502) when the response fails the shared schema", async () => {
+        apiFetchMock.mockResolvedValueOnce({ ...wireIncoming, status: "UNKNOWN" });
+
+        await expect(incomingService.updateSupplierBatches("inc-1", batchBody, KEY_1, () => true)).rejects.toMatchObject({ status: 502 });
+    });
+
+    it("propagates a sure refusal unchanged (400 QC_SUPPLIER_BATCH_DUPLICATE at its line)", async () => {
+        const refusal = new ApiClientError(400, "Item PO dan batch supplier tidak boleh duplikat", {
+            code: "QC_SUPPLIER_BATCH_DUPLICATE",
+            details: [{ path: "lots.1.supplier_batch", message: "Item PO dan batch supplier tidak boleh duplikat" }],
+        });
+        apiFetchMock.mockRejectedValueOnce(refusal);
+
+        await expect(incomingService.updateSupplierBatches("inc-1", batchBody, KEY_1, () => true)).rejects.toBe(refusal);
+    });
+});

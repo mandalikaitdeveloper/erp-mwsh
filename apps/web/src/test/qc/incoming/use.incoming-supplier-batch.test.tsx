@@ -1,0 +1,188 @@
+/** @vitest-environment jsdom */
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn(), updateSupplierBatches: vi.fn() }));
+
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { notificationAtom } from "@/shared/store";
+import { authScopeFromStore } from "@/features/auth/auth-scope";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import * as incomingService from "@/features/qc/incoming/incoming.service";
+import { useIncomingDetail } from "@/features/qc/incoming/use.incoming";
+import {
+    SUPPLIER_BATCH_POST_REPLAY_CODES,
+    useIncomingSupplierBatch,
+    type SupplierBatchCommand,
+} from "@/features/qc/incoming/use.incoming-supplier-batch";
+import { testUser } from "../../purchase/tracking/render-with-store";
+import { wireIncoming } from "../qc.fixtures";
+import { invalidatedKeys, keySet } from "../qc.render";
+import { DETAIL, LISTS, UUID, signedIn } from "./render-incoming-hook";
+
+const incoming = ResponseQCIncomingSchema.parse(wireIncoming);
+const send = vi.mocked(incomingService.updateSupplierBatches);
+const detail = vi.mocked(incomingService.detail);
+const command: SupplierBatchCommand = {
+    lots: [{ lot_slug: "lot-1", expected_supplier_batch: "B-2411", supplier_batch: "B-2412" }],
+};
+const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
+/** What the service gets for one attempt: the path slug, the body, the key, and the per-send guard. */
+const sentWith = (key: unknown) => ["inc-1", command, key, expect.any(Function)];
+
+beforeEach(() => {
+    send.mockReset();
+    detail.mockReset();
+    send.mockResolvedValue(incoming);
+    detail.mockResolvedValue(incoming);
+});
+
+/** The page owns the attempt next to its detail read, as incoming-detail.tsx does (L472). */
+const mount = async () => {
+    const { wrapper, store, client } = signedIn();
+    const view = renderHook(() => ({ detail: useIncomingDetail("inc-1"), batch: useIncomingSupplierBatch("inc-1") }), { wrapper });
+    await waitFor(() => expect(view.result.current.detail.isSuccess).toBe(true));
+    detail.mockClear();
+    return { ...view, store, client };
+};
+
+describe("useIncomingSupplierBatch (FS10, FS12, N12)", () => {
+    it("a save sends one UUID key, toasts once, invalidates the lists, refreshes the scoped detail, and resets", async () => {
+        const { result, store, client } = await mount();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        // The refresh cancels and refetches exactly the scoped detail of the page (lib/query-refresh.ts).
+        const cancel = vi.spyOn(client, "cancelQueries");
+
+        await act(async () => { expect(await result.current.batch.command.submit(command)).toEqual({ sent: true, response: incoming }); });
+
+        expect(send.mock.calls).toEqual([sentWith(expect.stringMatching(UUID))]);
+        expect(store.get(notificationAtom)).toEqual({ title: "Batch supplier tersimpan", message: "" });
+        expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL]));
+        expect(cancel.mock.calls.map(([filters]) => filters)).toEqual([{ queryKey: [...DETAIL, authScopeFromStore(store)], exact: true, type: "all" }]);
+        await waitFor(() => expect(result.current.batch.saved).toBeNull());
+        expect(detail).toHaveBeenCalledTimes(1);
+        expect(result.current.batch.command.attempt).toBeNull();
+        expect(result.current.batch.pending).toBe(false);
+    });
+
+    it("a new save after a confirmed change sends a new key, also with the same body", async () => {
+        const { result } = await mount();
+
+        await act(async () => { await result.current.batch.command.submit(command); });
+        await act(async () => { await result.current.batch.command.submit(command); });
+
+        const [first, second] = send.mock.calls.map(([, , key]) => key);
+        expect(first).toMatch(UUID);
+        expect(second).toMatch(UUID);
+        expect(second).not.toBe(first);
+    });
+
+    it("a lost answer keeps the attempt; 'Kirim Ulang' sends the same key and body and its replay ends the attempt", async () => {
+        const { result, store } = await mount();
+        send.mockRejectedValueOnce(lost());
+
+        await act(() => expect(result.current.batch.command.submit(command)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
+        const key = result.current.batch.command.attempt?.key;
+        expect(key).toMatch(UUID);
+        expect(result.current.batch.command.attempt).toMatchObject({ phase: "uncertain", payload: command });
+        expect(result.current.batch.uncertain).toBe(true);
+        expect(result.current.batch.pending).toBe(true);
+        await act(async () => { expect(await result.current.batch.command.submit({ lots: [{ ...command.lots[0]!, supplier_batch: "B-9" }] })).toEqual({ sent: false, reason: "blocked" }); });
+
+        await act(async () => { expect(await result.current.batch.command.resend()).toMatchObject({ sent: true }); });
+
+        expect(send.mock.calls).toEqual([sentWith(key), sentWith(key)]);
+        expect(result.current.batch.command.attempt).toBeNull();
+        expect(store.get(notificationAtom)).toEqual({ title: "Batch supplier tersimpan", message: "" });
+    });
+
+    it.each([[429, "RATE_LIMITED"], [422, "VALIDATION_ERROR"]] as const)("a resend answered %i %s stays uncertain with the same key and body", async (status, code) => {
+        const { result } = await mount();
+        send.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(status, code, { code }));
+
+        await act(() => expect(result.current.batch.command.submit(command)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
+        const key = result.current.batch.command.attempt?.key;
+        await act(() => expect(result.current.batch.command.resend()).rejects.toThrow(code));
+
+        expect(result.current.batch.command.attempt).toMatchObject({ phase: "uncertain", key, payload: command });
+        expect(result.current.batch.command.postReplayRejection).toBeNull();
+        expect(result.current.batch.uncertain).toBe(true);
+        expect(send.mock.calls).toEqual([sentWith(key), sentWith(key)]);
+    });
+
+    it("lists exactly the four refusals that the server gives after its replay check", () => {
+        expect([...SUPPLIER_BATCH_POST_REPLAY_CODES].sort()).toEqual([
+            "QC_STATE_INVALID", "QC_SUPPLIER_BATCH_DUPLICATE", "QC_SUPPLIER_BATCH_UNCHANGED", "STALE_VERSION",
+        ]);
+    });
+
+    it.each([
+        [409, "STALE_VERSION"], [400, "QC_STATE_INVALID"], [400, "QC_SUPPLIER_BATCH_DUPLICATE"], [400, "QC_SUPPLIER_BATCH_UNCHANGED"],
+    ] as const)("a resend answered %i %s is a sure refusal that unlocks the page", async (status, code) => {
+        const { result } = await mount();
+        const refusal = new ApiClientError(status, "Ditolak", { code });
+        send.mockRejectedValueOnce(lost()).mockRejectedValueOnce(refusal);
+
+        await act(() => expect(result.current.batch.command.submit(command)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
+        await act(() => expect(result.current.batch.command.resend()).rejects.toBe(refusal));
+
+        const rejected = result.current.batch.command.postReplayRejection;
+        expect(rejected?.error).toBe(refusal);
+        act(() => expect(result.current.batch.command.acknowledge(rejected!.key)).toBe(true));
+        expect(result.current.batch.command.attempt).toBeNull();
+        await waitFor(() => expect(result.current.batch.pending).toBe(false));
+    });
+
+    it("a first send refused at its line is a confirmed failure, and the corrected body gets a new key", async () => {
+        const { result } = await mount();
+        const refusal = new ApiClientError(400, "Item PO dan batch supplier tidak boleh duplikat", { code: "QC_SUPPLIER_BATCH_DUPLICATE" });
+        send.mockRejectedValueOnce(refusal);
+
+        await act(() => expect(result.current.batch.command.submit(command)).rejects.toBe(refusal));
+        expect(result.current.batch.uncertain).toBe(false);
+        act(() => expect(result.current.batch.command.acknowledge(result.current.batch.command.firstSendFailure!.key)).toBe(true));
+        const corrected: SupplierBatchCommand = { lots: [{ ...command.lots[0]!, supplier_batch: "B-2415" }] };
+        await act(async () => { expect(await result.current.batch.command.submit(corrected)).toMatchObject({ sent: true }); });
+
+        const [first, second] = send.mock.calls.map(([, , key]) => key);
+        expect(second).not.toBe(first);
+        expect(send.mock.calls[1]?.[1]).toEqual(corrected);
+    });
+
+    it.each(["online", "queued offline"])("an identity change before the %s resend sends no request", async (mode) => {
+        const { result, store, client } = await mount();
+        send.mockRejectedValueOnce(lost());
+        await act(() => expect(result.current.batch.command.submit(command)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
+        const resend = result.current.batch.command.resend;
+        let queued: Promise<unknown> | undefined;
+        try {
+            if (mode === "queued offline") {
+                onlineManager.setOnline(false);
+                act(() => { queued = resend().catch(() => undefined); });
+                await waitFor(() => expect(client.getMutationCache().getAll().some((entry) => entry.state.isPaused)).toBe(true));
+            }
+            act(() => store.set(currentUserAtom, testUser([], { id: "other" })));
+            onlineManager.setOnline(true);
+            await act(async () => { await (queued ?? resend()); });
+
+            expect(send).toHaveBeenCalledTimes(1);
+            expect(result.current.batch.command.attempt).toBeNull();
+        } finally { onlineManager.setOnline(true); }
+    });
+
+    it("a save whose detail refresh fails stays saved: one toast, no attempt, and the stale notice", async () => {
+        const { result, store } = await mount();
+        // A 403 is not retried, so the one refresh of the save fails.
+        detail.mockRejectedValueOnce(new ApiClientError(403, "Refused"));
+
+        await act(async () => { expect(await result.current.batch.command.submit(command)).toEqual({ sent: true, response: incoming }); });
+
+        await waitFor(() => expect(result.current.batch.saved).toBe("failed"));
+        expect(result.current.batch.command.attempt).toBeNull();
+        expect(result.current.batch.pending).toBe(true);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(store.get(notificationAtom)).toEqual({ title: "Batch supplier tersimpan", message: "" });
+    });
+});
