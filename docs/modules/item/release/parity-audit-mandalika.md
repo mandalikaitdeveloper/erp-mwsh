@@ -63,7 +63,10 @@ ID7-LEAD_TIME 4, ID7-PREFERRED_SUPPLIER 3.
 ## 5. Intended differences found (record and scope)
 
 Each class below has a record: an existing row of the release or slice docs (an ID, BR, or Q row from S12a–S12c) or a new
-S12e decision (Q49–Q54). The S12e GAPs and their decisions are in §4.
+S12e decision (Q49–Q54). The classes that the audit summaries marked "no record" are the S12e GAPs of §4, each with its
+decision: for example master C4 (paired RM `min_stock`) is G-M2 (Q49, data.md ID8), master C6 (RM z value) is G-M3 (Q50,
+rm-items ID12), readers C6 is G-R1 (BR26), forecast C19 is G-F1 (BR24), forecast C20 and PO P14, P15 are G-P2 (BR23), PO
+P03 is G-P1 (BR22), PO P13 is G-P4 (Q51), behavior R08 is BR29, behavior B13 and B09 are Q54.
 
 | Class | Count | Record | Scope |
 |---|---|---|---|
