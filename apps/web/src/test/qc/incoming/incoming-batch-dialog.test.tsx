@@ -516,6 +516,55 @@ describe("Ubah Terima Fisik: an attempt whose lot closed", () => {
   });
 });
 
+// BR1-S2-06 (DS-M06, FU10): a server message at a field is checked again when the user corrects that field.
+describe("Ubah Terima Fisik: a corrected field after a server refusal", () => {
+  const DUPLICATE = "Item PO dan batch supplier tidak boleh duplikat";
+  const duplicateAtFirstLine = () => new ApiClientError(400, DUPLICATE, {
+    code: "QC_SUPPLIER_BATCH_DUPLICATE", details: [{ path: ["lots", 0, "supplier_batch"], message: DUPLICATE }],
+  });
+  const twoOpen = () => incomingWith([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2411" }), wireBatchLot("lot-d", LOT_D)]);
+  const expectNeutral = async (lotCode: string) => {
+    await waitFor(() => expect(batchField(lotCode).getAttribute("aria-invalid")).not.toBe("true"));
+    expect(fieldError(lotCode) ?? "").not.toContain(DUPLICATE);
+  };
+
+  it("a refused Simpan: the corrected batch clears its message without a new save", async () => {
+    openDialog(twoOpen());
+    save.mockRejectedValueOnce(duplicateAtFirstLine());
+    typeBatch(LOT_D, "B-2411");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(fieldError(LOT_D)).toBe(DUPLICATE));
+
+    typeBatch(LOT_D, "B-2412");
+
+    await expectNeutral(LOT_D);
+    expect(saveButton().disabled).toBe(false);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("a reopen and a refused Kirim Ulang: the corrected batch clears its message, and a too long one shows its own", async () => {
+    openDialog(twoOpen());
+    save.mockRejectedValueOnce(lost()).mockRejectedValueOnce(duplicateAtFirstLine());
+    typeBatch(LOT_D, "B-2411");
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+    fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await screen.findByText("Dialog tertutup");
+
+    await reopen();
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(fieldError(LOT_D)).toBe(DUPLICATE));
+    expect(batchField(LOT_D).matches(":disabled")).toBe(false);
+
+    typeBatch(LOT_D, "B".repeat(101));
+    await waitFor(() => expect(fieldError(LOT_D)).toBe("Batch supplier maksimal 100 karakter"));
+    typeBatch(LOT_D, "B-2412");
+    await expectNeutral(LOT_D);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+});
+
 // FE1-05 (FU05, DS-O04): the focus on open, on a refusal, and on close.
 describe("Ubah Terima Fisik: focus", () => {
   it("opens on the first batch field", async () => {

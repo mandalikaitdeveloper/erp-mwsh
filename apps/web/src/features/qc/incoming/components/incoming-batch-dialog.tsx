@@ -112,6 +112,15 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
     setReadFailed(false);
   }, [incoming, resync]);
 
+  // DS-M06: react-hook-form checks a change again only after handleSubmit. A refusal resets the form, and "Kirim Ulang"
+  // after a reopen never passes handleSubmit, so a field that shows a message is checked again at each change (BR1-S2-06).
+  useEffect(() => {
+    const subscription = form.watch((_values, { name }) => {
+      if (name && /^lots\.\d+\.supplier_batch$/.test(name) && form.getFieldState(name).error) void form.trigger(name);
+    });
+    return () => subscription.unsubscribe();
+  }, [form]);
+
   // The error text needs one render before its field can be found (DS-O04).
   const focusFirstError = () => {
     setTimeout(() => body.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(), 0);
