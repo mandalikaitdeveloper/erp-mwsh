@@ -100,3 +100,16 @@ Position: BE holder session (orchestrator), 2026-12-19. Skill: backend-security-
 - Findings of this re-review: none.
 
 Checks on 2b41269c4: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0; `bun run --cwd apps/api test src/test/qc/incoming` 574 pass, 0 fail.
+
+## Re-review of the CODE branch r1 fix deltas (966bbac73..63d0ca3ec)
+
+Position: BE holder session (orchestrator), 2026-12-19. Skill: backend-security-review, applied to the deltas of the CODE branch review r1.
+
+- Deltas: `a24e5c4af` (`ParamQCIncomingSchema` refuses a NUL slug), `cc6c716d0` (AB17 test setup), `b2a350093` (the migration test binds its values with `sql`), and `63d0ca3ec` (no non-null assertion; a missing lot throws `qcNotFound`).
+- A04, A05: every QC Incoming route with a `:slug` path now refuses a decoded NUL with 422 before the read, so PostgreSQL never receives it (BR1-S1-01). The refusal is a tightening; it opens no path.
+- A01: no route, `requirePerm`, or category check changed. The new `qcNotFound` branch is unreachable after `lockItemLots`; it answers 404 with the same text as the existing lot refusal and leaks no other data.
+- A03: the migration test moves from interpolated values to bound `sql` values. The service SQL is unchanged.
+- No new route, header, log field, env read, or queue.
+- Findings of this re-review: none.
+
+Checks on 160d5e89e (plan branch after the merges): `bun scripts/check-parity.ts --strict` 0 errors, 0 warnings; the API typecheck exit 0. The full gate runs again at branch-finish.

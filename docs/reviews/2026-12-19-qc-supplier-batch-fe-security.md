@@ -188,3 +188,16 @@ Position: FE holder session (orchestrator), 2026-12-19. Skill: frontend-security
 - Findings of this re-review: none.
 
 Checks on 3040ec717: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exit 0 (0 error, 3 warn: F005, F003 ×2; 5115 logic tests); `vitest.ui.config.ts src/test/qc` 44 files, 987 tests passed; `verify-greps.ts --include-ui` no hit.
+
+## Re-review of the CODE branch fix deltas (966bbac73..c4073f6fb)
+
+Position: FE holder session (orchestrator), 2026-12-19. Skill: frontend-security-review, applied to the deltas of the CODE branch reviews r1 and r2.
+
+- Deltas: the branch r1 fixes `07564f1f2` (the batch Alert gets "Muat Ulang"), `7261cd71c` (the batch dialog reads again after `QC_STATE_INVALID` and shows a failed read), `1fb2acfaa` (the Penyerahan batch cell wraps), `cbaa438cf` (an errored batch field validates again on change), and the branch r2 fixes `0c657b4ed` (the Keputusan Akhir Alert shows a failed read) and `c4073f6fb` (the hold Alert "Muat Ulang" runs the plan refresh cycle).
+- A01: no gate changed. "Muat Ulang" runs the same `GET /qc/incoming/:slug` as the page, under the same keys; no new endpoint or write.
+- A03: the batch stays React text; `whitespace-pre-wrap` changes only the layout. The new failure lines are constant text.
+- A04, A08: a failed read never counts as an answer. The Alert keeps the gate closed and shows the failure, and the hold dialog keeps "Simpan" off until a read succeeds. The entries stay (L472). The request body, the key per open, and the kept payload of an unknown attempt are unchanged (FS10, FS12).
+- No new storage, URL parameter, redirect, raw HTML, or env read.
+- Findings of this re-review: none.
+
+Checks on 2073efdaa (plan branch after the r2 merges): `bun scripts/check-parity.ts --strict` 0 errors, 0 warnings; web typecheck exit 0; `vitest.ui.config.ts src/test/qc` 44 files, 1001 tests passed. The worker ran the web gate on c4073f6fb: exit 0 (5127 logic tests).
