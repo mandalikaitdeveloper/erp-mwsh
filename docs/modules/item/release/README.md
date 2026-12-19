@@ -238,14 +238,15 @@ SKUs below are examples in the shape of the development data.
 | AC38 | BR22 | Given an AMENDED audit item entry with neither `rm_name` nor `item_name`, when the detail loads, then the read refuses as today (no partial entry) | `/purchase/po/:slug` | service test |
 | AC39 | BR23 | Given RM item `FO-X` with one ORDERED item PO line of 100 KG (40 received, open 60) and the same data on `main`, when the RM Recommendation detail and `GET /forecast/rm/:item_id/open-po` load, then the dialog lists that PO line with open 60, and `open_po_monthly` and `work_order_po_gaps` equal the `main` values for that data | `/forecast/rm` | service test |
 | AC40 | BR23 | Given RM item `FO-Z` without an open item PO line, when the Open PO dialog loads, then it is empty and `open_po_monthly` is `[]` | `/forecast/rm` | service test |
-| AC41 | BR24 | Given FG Forecast active, FG item `GOR-30` issued 100 in 2026-11 and its recipe line `FO-GOR` × 0.3, when the RM Recommendation of `FO-GOR` loads with a Sales History of 1 month, then the 2026-11 history value is 30, and the need, safety, and recommendation equal the values before this change | `/forecast/rm` | service test |
+| AC41 | BR24 | Given FG Forecast active, a Sales History of 1 month and a safety window of 4 months (anchor 2026-12), FG item `GOR-30` issued 60 on ONLINE and 40 on OFFLINE in 2026-11 (100 in all) and nothing in 2026-08 to 2026-10, and its only recipe line `FO-GOR` × 0.3 in the `FO-GOR` item unit (no conversion), when the RM Recommendation of `FO-GOR` loads, then the 2026-11 history value is 30 (100 × 0.3) and `recipe_safety_stock_avg` is 7.5 (30 / 4) | `/forecast/rm` | service test |
+| AC47 | BR24 | Given the data of AC41, plus an Others RM item `FO-OTH` with `safety_percentage` 50 used by `GOR-30` × 0.1, when the RM Recommendation loads before and after the change, then `need`, `safety_stock`, `effective_safety_stock`, `net_stock`, `available_stock`, and `recommendation_quantity` of `FO-GOR` and `FO-OTH` are equal before and after (only `sales_history` and `recipe_safety_stock_avg` change) | `/forecast/rm` | service test |
 | AC42 | BR25 | Given FG `GOR-30` created 2026-10-07 and updated 2026-11-20, when the script runs, then item `GOR-30` has `created_at` 2026-10-07 and `updated_at` 2026-11-20, and its supplier rows and recipe keep their source timestamps | - | script test |
 | AC43 | BR26 | Given live RM items `FO-A` with issuance in 2026-11 and `FO-B` without issuance, and RM item `FO-T` in Trash, when the RM list of 2026-06 to 2026-11 loads, then it shows `FO-A` and `FO-B` (zero cells) and not `FO-T` | `/item/issuance/rm` | service test |
 | AC44 | BR27 | Given a bom_need GAP of component `PB10M-GP` (not an anchor, no `KA-` prefix) with side B 0 and no issuance of its recipe items, when the gate compares, then rule `ID1-Y3` does not remove it | - | tool test |
 | AC45 | BR27 | Given a GAP that obeys `ID6-X1-RECOMMENDATION` and `ID11`, when the report is written, then the row of each rule counts it and the report names both rules for that GAP | - | tool test |
 | AC46 | BR29 | Given QC incoming I with events INCOMING_CREATED and ATTACHMENT_ADDED written in one transaction (same `created_at`) and an ATTACHMENT_ADDED id that sorts first, when the QC detail loads, then the timeline shows INCOMING_CREATED before ATTACHMENT_ADDED | `/qc/incoming/:slug` | service test |
 
-QA scope: report needed: black box AC1–AC35 on a production clone (S12c), white box BR1–BR21. S12e: black box AC36–AC45 and the parity audit rerun on the `mandalika` clone, white box BR22–BR29.
+QA scope: report needed: black box AC1–AC35 on a production clone (S12c), white box BR1–BR21. S12e: black box AC36–AC47 and the parity audit rerun on the `mandalika` clone, white box BR22–BR29.
 
 ## Abuse cases
 
@@ -283,7 +284,7 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | C1 | Problem and outcome | Clear | Brief 2026-12-17; slices-todo §6 item 8 |
 | C2 | Actors, permissions, scope | Clear | BR15 (Q12); the script and gate are run by the deployer (user owns deploy) |
 | C3 | Scope and non-goals | Clear | Q3, Q5, Q6, Q7 |
-| C4 | Rules and examples | Clear | BR1–BR29, AC1–AC46 (S12e: Q43–Q54) |
+| C4 | Rules and examples | Clear | BR1–BR29, AC1–AC47 (S12e: Q43–Q54) |
 | C5 | Data, lifecycle, delete strategy | Clear | Q3 (freeze), Q5 (opening balance), BR1 (Trash) |
 | C6 | States and transitions | Clear | Q9 (open documents), Q11 (status map) |
 | C7 | UX flow and list mode | N/A | No new screen; S12b removes legacy screens and menus |
@@ -292,7 +293,7 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | C10 | Non-functional, privacy, compliance | Clear | BR13 control totals; stock invariant AB5; no personal data moves |
 | C11 | Impact on modules and the contract | Clear | Codebase findings |
 | C12 | Terminology | Clear | Q16 |
-| C13 | Completion signal | Clear | AC1–AC46; release gate BR20, BR21; S12e parity audit rerun (BR28) |
+| C13 | Completion signal | Clear | AC1–AC47; release gate BR20, BR21; S12e parity audit rerun (BR28) |
 
 ## Clarifications
 
@@ -474,9 +475,9 @@ Ready (S12e parity audit): 2026-12-19, user (Mikael).
 
 - SA executor: claude:claude-opus-5-5 (this session); audit slices by subagents (claude sonnet for master data and readers,
   claude opus for forecast, Purchase Order, and behavior), all read-only except behavior writes on the local clones.
-- Self-review SA: every BR22–BR29 has at least one AC (AC36–AC46); BR22 has negative examples (AC37, AC38) and an abuse
+- Self-review SA: every BR22–BR29 has at least one AC (AC36–AC47); BR22 has negative examples (AC37, AC38) and an abuse
   case (AB7); AC40 is the empty case of BR23; no screen element (S12e changes no screen: the Open PO dialog, the Sales
-  History column, and the issuance list already exist). Every number in AC36–AC46 was computed against its rule. Result: pass.
+  History column, and the issuance list already exist). Every number in AC36–AC47 was computed against its rule. Result: pass.
 - Open for ARC: (1) the old-entry parse of BR22 keeps the response contract (`PurchaseOrderAmendAuditSchema` stays) — the
   mapper needs the PO line snapshots; (2) BR23 ports the `main` Open PO dialog, monthly, and gap queries to item lines with
   the frozen line factor (`itemUnitQuantitySql`); (3) BR24 must not change `effective_safety_stock` of Others items in FG
