@@ -14,7 +14,7 @@ Findings: none
 Remediation: none needed
 Re-review: the checklist again on the CODE fe r1 fixes (F1, F2, F3, F4), the CODE fe r2 fix of F4, and the CODE fe r3 fixes
 (sections "CODE fe r1 fixes", "CODE fe r2 fixes", and "CODE fe r3 fixes"), no new finding. Scan
-`bun run check:security -- --base 3a20e5205 --head HEAD`: PENDING (after the fix commit).
+`bun run check:security -- --base 3a20e5205 --head HEAD` on `8fc2aaca2`: `security-quality: PASS (638 changed files, 2 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed
