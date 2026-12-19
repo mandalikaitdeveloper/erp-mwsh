@@ -15,11 +15,14 @@ export type IncomingBatchPartState = SupplierBatchRecovery & {
   setDialogOpen: (open: boolean) => void;
 };
 
-/** Call it in the page that stays mounted while the detail hides, so the attempt outlives the dialog (FS12, L472). */
+/**
+ * Call it in the page that stays mounted while the detail hides, so the attempt outlives the dialog (FS12, L472). The page
+ * keeps its data through a temporary read failure while the dialog is open, so the entries and their messages stay.
+ */
 export function useIncomingBatchPart(slug: string): IncomingBatchPartState {
   const batch = useIncomingSupplierBatch(slug);
   const [dialogOpen, setDialogOpen] = useState(false);
-  return { ...batch, dialogOpen, setDialogOpen };
+  return { ...batch, pending: batch.pending || dialogOpen, dialogOpen, setDialogOpen };
 }
 
 /** BR46: the keys of Terima Fisik, with the PO category keys (contract §5). */
@@ -46,14 +49,15 @@ type IncomingBatchPartProps = {
 export function IncomingBatchPart({ batch, incoming, readAt, onReload }: IncomingBatchPartProps) {
   const { has } = usePermissions();
   const allowed = useReceiveAllowed(incoming);
-  const { clearSaved, setDialogOpen } = batch;
+  const { clearSaved, setDialogOpen, setStale } = batch;
   const hidden = incoming === undefined;
   // A successful read shows the saved batch, so its "Muat Ulang" notice ends.
   useEffect(() => { clearSaved(); }, [readAt]);
-  // A hidden detail ends the notice of a saved batch and the dialog.
+  // A hidden detail ends the notice of a saved batch, the 409 warning, and the dialog. An attempt with an unknown result stays.
   useEffect(() => {
     if (!hidden) return;
     clearSaved();
+    setStale(false);
     setDialogOpen(false);
   }, [hidden]);
   const open = batch.dialogOpen && incoming !== undefined && allowed;

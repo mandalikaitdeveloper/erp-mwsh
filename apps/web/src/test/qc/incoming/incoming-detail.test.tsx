@@ -588,14 +588,14 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
     const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
     const uncertainTitle = "Status penyimpanan belum pasti";
 
-    const pageView = () => {
+    const pageView = (start = open) => {
         realDetail = true;
-        incoming = open;
+        incoming = start;
         vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
         grantReceive();
         heldPermissions.add(PERMISSIONS.qc.issueWrite);
         const store = signInWith([...heldPermissions]);
-        const read = vi.spyOn(incomingService, "detail").mockResolvedValue(open);
+        const read = vi.spyOn(incomingService, "detail").mockResolvedValue(start);
         const save = vi.spyOn(incomingService, "updateSupplierBatches");
         const toasts: unknown[] = [];
         store.sub(notificationAtom, () => toasts.push(store.get(notificationAtom)));
@@ -662,6 +662,60 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
         await waitFor(() => expect(batchField().matches(":disabled")).toBe(false));
         expect(batchField().value).toBe("B-2412");
         expect(batchDialog().getByText(stale)).toBeDefined();
+    });
+
+    // F3 (r2): the open dialog outlives a temporary read failure, apart from the attempt and the 409 message (L472).
+    it("a duplicate refusal after a failed Muat Ulang keeps the dialog, the entries, and the field message", async () => {
+        const two = batchIncoming([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2411" }), wireBatchLot("lot-b", LOT_B)]);
+        const { read, save } = pageView(two);
+        const fieldOf = (lotCode: string) => batchDialog().getByRole<HTMLInputElement>("textbox", { name: `Batch supplier ${lotCode}` });
+        const duplicate = "Item PO dan batch supplier tidak boleh duplikat";
+        save.mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }))
+            .mockRejectedValueOnce(new ApiClientError(400, duplicate, {
+                code: "QC_SUPPLIER_BATCH_DUPLICATE", details: [{ path: "lots.0.supplier_batch", message: duplicate }],
+            }));
+        fireEvent.click(await screen.findByRole("button", { name: "Ubah Terima Fisik" }));
+        fireEvent.change(fieldOf(LOT_A), { target: { value: "B-2413" } });
+        fireEvent.click(batchDialog().getByRole("button", { name: "Simpan" }));
+        await batchDialog().findByText("Batch sudah diubah. Muat ulang untuk melihat batch terbaru.");
+        read.mockClear();
+        read.mockRejectedValue(new TypeError("Failed to fetch"));
+        fireEvent.click(batchDialog().getByRole("button", { name: "Muat Ulang" }));
+        await waitFor(() => expect(read).toHaveBeenCalled());
+        await waitFor(() => expect(fieldOf(LOT_A).matches(":disabled")).toBe(false));
+
+        fireEvent.change(fieldOf(LOT_A), { target: { value: "B-2411" } });
+        fireEvent.change(fieldOf(LOT_B), { target: { value: "B-2411" } });
+        fireEvent.click(batchDialog().getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+
+        await waitFor(() => {
+            const id = fieldOf(LOT_B).getAttribute("aria-describedby");
+            expect(id ? document.getElementById(id)?.textContent : undefined).toBe(duplicate);
+        });
+        expect(fieldOf(LOT_B).value).toBe("B-2411");
+        expect(save.mock.calls[1]?.[1]).toEqual({ lots: [{ lot_slug: "lot-b", expected_supplier_batch: null, supplier_batch: "B-2411" }] });
+    });
+
+    // F4 (r2): a terminal hide ends the 409 warning with the dialog; an attempt with an unknown result is not touched.
+    it("a 409, a Muat Ulang with 403, and a read with 200: the reopened dialog has no 409 warning", async () => {
+        const { read, save } = pageView();
+        save.mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
+        await saveBatch();
+        const stale = "Batch sudah diubah. Muat ulang untuk melihat batch terbaru.";
+        await batchDialog().findByText(stale);
+
+        read.mockRejectedValue(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
+        fireEvent.click(batchDialog().getByRole("button", { name: "Muat Ulang" }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ubah Terima Fisik" })).toBeNull());
+        expect(screen.queryByRole("button", { name: "Ubah Terima Fisik" })).toBeNull();
+
+        read.mockResolvedValue(open);
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Ubah Terima Fisik" }));
+
+        expect(batchDialog().queryByText(stale)).toBeNull();
+        expect(batchField().value).toBe("");
     });
 
     it("a save shows one toast and no notice", async () => {
