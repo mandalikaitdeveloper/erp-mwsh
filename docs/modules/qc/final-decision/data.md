@@ -8,7 +8,7 @@ Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans
 |---|---|---|
 | `QCCountOutcome` | new enum: `RECHECK`, `HOLD`, `RELEASED` | BR4 |
 | `qc_counts.outcome` | `QCCountOutcome`, required, default `RELEASED`. Every present count is a Release | BR4 |
-| `qc_counts.ba_number` | text, unique, only with `HOLD` | BR7 |
+| `qc_counts.ba_number` | text, unique, only with `HOLD`. A new value has the form `BA-QC-KTS-YY-MM-DD-NNN`, an older one `BAK-YYYYMM-NNNNN` (BR48, BR49; no migration, the column holds 30 characters) | BR7 |
 | `QCDecisionResult` | new values `RECHECK` and `RELEASED`. `DECIDED` is the final decision | BR12, BR14 |
 | `QCAttachmentOwnerType` | new value `COUNT` | BR7 |
 | `qc_attachments.count_id` | foreign key to `qc_counts`, with an index on (`count_id`, `deleted_at`) | BR7 |

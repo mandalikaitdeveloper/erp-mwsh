@@ -419,6 +419,9 @@ QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 | Batch field | One shared field schema for the receive and the batch request: trimmed, 1 to 100 characters, no NUL | H02, S06 |
 | Dialog with lot lines | "Ubah Terima Fisik" mirrors the `Terima Fisik` dialog: a DS-F04 deviation (`ui.md` → Known deviations) | DS-F03, DS-F04 |
 | Batch gate | In the final decision and `REJECT_LOT` services, under the lot lock. The client shows the `Alert` from `lots[].supplier_batch`, and treats 422 `QC_SUPPLIER_BATCH_REQUIRED` as a sure refusal after the replay check | S10, FS12 |
+| BA number (2026-12-19) | One generator for the QC numbers; the BA heads get a daily form per type. The advisory lock of the head serializes the sequence, and the unique key of `ba_number` guards it. Old numbers stay | D14, BR49 |
+| Hold photo rule | In the shared item rule, so the service and a direct request refuse it with the same path. The form checks it before the send | H01, S10 |
+| Photo links of a BA | Its own read endpoint per decision, not an extra field in the detail: the links expire, and the detail stays cacheable | H06, FD06 |
 
 ## Coverage
 
@@ -541,6 +544,7 @@ Design review r1 (2026-12-19, codex), decisions derived from the answers above, 
   ini biasanya 2 foto aja di ba. paling maksimal 5" (user)
 - Q: Is the cap of 5 only for a Hold, or for every decision? → A: "Semua keputusan: maks 5 foto" (user, BR53)
 - ASSUMPTION: the total photo size per save stays at most 10 MB per photo; the design sets the total for 5 photos
+- Design (no question): the total limit of 100 MB and the route body limit stay; 5 photos of 10 MB reach 50 MB at most (api.md)
 - Q: Review roster? → A: codex:gpt-6.3-astra effort high for design, plan, and code; review cap 5; GitHub tracking no; finish stop
   before push; inline, this session builds (user)
 

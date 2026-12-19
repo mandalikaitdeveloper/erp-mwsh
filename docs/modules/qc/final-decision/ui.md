@@ -168,6 +168,13 @@ Simpan @success | Batal @muted
 | Hasil pilihan, Alasan | as above; a red notice at or above Re; the reason of BR12 | – | same | AC10, AC11 |
 | Tindak Lanjut Hold | without `qc:incoming:release` only "Mulai Cek N" and "Menunggu keputusan rilis" (BR36); with it: the result of the Hold; BA download and optional upload, with "BA bertanda tangan belum ada"; "Mulai Cek N"; "Release" with a reason and optional sorted defects, or "Tolak seluruh lot". Cek Kuantitas has the same dialog with "Mulai Cek N" and "Release" with a reason. A held rest of a partly GOOD lot shows only "Release", with a hint | `POST /qc/incoming/:slug/decisions` | same | AC12, AC13, AC43, AC44 |
 
+Change 2026-12-19 (BA number and defect photos), planned (docs/plans/2026-12-19-qc-ba-number-photos.md):
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Photo of a baris issue | the photos of the line, as today. No "opsional" text anywhere in the photo part (BR51). With Hold chosen, "Simpan" checks each line: a line without a photo shows "Foto wajib untuk Hold" below its photo buttons, and nothing is sent. Cek ulang and Release send lines without a photo (BR50) | Simpan → `POST /qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | AC65, AC66, AC67, AC68 |
+| Tambah Foto | at 5 photos in the whole check, "Tambah Foto" of every line is off and the hint "Paling banyak 5 foto per keputusan" shows below the lines. A file picked past the cap is not added (BR53) | – | same | AC71, AC72 |
+
 ### Keputusan Akhir dialog
 
 ```wireframe
@@ -235,7 +242,7 @@ Status labels: "Menunggu diterima gudang", "Diterima gudang", "Ditolak gudang", 
 |---|---|---|
 | Laporan Kuantitas | a Release of the quantity check | lot data, boxes, opened boxes, Good, Issue, the missing boxes, and the reasons. An older count also shows why fewer boxes were opened |
 | BA Kuantitas | a quantity Hold | the Berita Acara layout below, with II = the boxes not as expected, the count fields in the identity block, and two empty photo boxes (a count has no photos) |
-| BA (quality Hold) | a quality Hold | the Berita Acara layout below, with II = the baris cacat and III = their photos. Each photo gets a new short-lived link before the print; a failed link stops the print |
+| BA (quality Hold) | a quality Hold | the Berita Acara layout below, with II = the baris cacat and III = their photos. Before the print, one request `GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos` gives a new short-lived link for every photo of the Hold (planned, BR52, AC69); a failed request stops the print. A Hold without photos (an older one) sends no request |
 | Laporan Kualitas | after the final decision | as today, plus the reason of BR12, the samples, Total Good, and Total Issue |
 
 Berita Acara layout (form FRM-QC-11, user decision 2026-12-19; implemented by [2026-12-19-qc-print-form-templates](../../../plans/2026-12-19-qc-print-form-templates.md)): A4 portrait, title "Berita Acara
@@ -243,8 +250,9 @@ Pemeriksaan Barang", the BA number of the server, the sentence "Pada hari …, t
 II Hasil Temuan, III Dokumentasi, IV Tindakan Perbaikan and Tindakan Pencegahan as empty lines, V Akar Masalah dan Kesimpulan from the
 Catatan of the check (empty lines without one), the form statement, and the boxes "Dibuat Oleh" Quality Control, "Diperiksa Oleh"
 Kepala Unit QC, and "Diketahui Oleh" without a role. The ERP fields (PO, Supplier, SJ, Lot, Batch, n and Ac/Re) stay in the identity
-block. No company name, logo, or form number prints (AGENTS.md → Project). Open for a Standard change: the number format
-`BA-QC-XXX-YY-MM-DD-001`, a required photo, and one request for all photo links of a BA.
+block. No company name, logo, or form number prints (AGENTS.md → Project). The BA number is the stored `ba_number`: a new BA has
+`BA-QC-KUA-YY-MM-DD-NNN` (quality) or `BA-QC-KTS-YY-MM-DD-NNN` (quantity), an older BA keeps `BAH-` or `BAK-YYYYMM-NNNNN`
+(planned, BR48, BR49). The print does not build or change the number.
 
 ## Permission matrix (change 2026-12-19)
 
@@ -254,6 +262,8 @@ block. No company name, logo, or form number prints (AGENTS.md → Project). Ope
 | See the batch and its rows in "Riwayat" (`qc:incoming:read` + PO category `read`) | allow | allow | allow | allow |
 | Keputusan Akhir of a lot with a batch (`qc:incoming:release` + PO category `read`) | deny | deny | allow | deny |
 | "Tolak seluruh lot" of a lot with a batch (`qc:incoming:decide` + `qc:incoming:release` + PO category `read`; a missing key answers 403) | deny | deny | allow | deny |
+| Hold in Cek Kualitas with a photo on each baris issue (`qc:incoming:decide` + PO category `read`), planned | deny | allow | allow | deny |
+| Print the BA of a quality Hold with its photos (`qc:incoming:read` + PO category `read`), planned | allow | allow | allow | allow |
 
 Roles are table-driven. The columns name the usual grants; an account with both keys can do both actions.
 
