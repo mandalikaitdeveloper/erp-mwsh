@@ -34,6 +34,8 @@ export type MappingValues = {
     leadTime: ReadonlyMap<string, string | null>;
     preferred: ReadonlySet<string>;
     drop: ReadonlySet<string>;
+    /** Side B SKUs of the FGs that a PAIR row joins to an RM (Q42). The paired set of the gate is these plus the pairs of the side A export. */
+    pairedFgSkus: ReadonlySet<string>;
 };
 
 export type BuiltMapping = { skuMapping: SkuMapping; values: MappingValues };
@@ -49,6 +51,10 @@ function splitLead(value: string): { supplier: string; days: string | null } {
  * Builds the SKU map and the intended values from parsed mapping rows. A refused file never reaches this step.
  * `pairedRms` (side A export) resolve a row of a paired RM to its FG item: the script applies such a row to the FG item,
  * and side A reports the rows of a paired RM as rows of the FG SKU (ID7, q2-F2).
+ * A PAIR row (Q42) is a pair that the old data does not hold yet: the script reads it as `paired_fg_id`, so the gate reads it
+ * as a pair too. The RM rows of side A take the FG SKU, and the other rows of that RM apply to the FG item, like a legacy paired RM.
+ * UNIT and OTHERS rows need no rename: they change a unit and an Others flag, never a SKU, and a row of those kinds names a source
+ * that a PAIR row or a legacy pair already holds.
  */
 export function buildMapping(rows: readonly MappingRow[], pairedRms: readonly PairedRm[] = []): BuiltMapping {
     const skuMapping = new Map<string, string>();
@@ -59,6 +65,11 @@ export function buildMapping(rows: readonly MappingRow[], pairedRms: readonly Pa
         pairedFgByRm.set(`id:${rm.rm_id}`, rm.fg_sku);
         if (rm.barcode !== null && rm.barcode !== "") pairedFgByRm.set(rm.barcode, rm.fg_sku);
     }
+    // PAIR rows: SOURCE_CODE is the RM barcode or `id:<uuid>`, VALUE the FG code (the same code as the barcode, data.md §3).
+    const pairRows = rows.filter((row) => row.kind === "PAIR");
+    for (const row of pairRows) pairedFgByRm.set(row.source_code, row.value);
+    const fgSkuOf = (fgCode: string): string => skuMapping.get(skuMappingKey("FG", fgCode)) ?? fgCode;
+    for (const row of pairRows) skuMapping.set(skuMappingKey("RM", row.source_code), fgSkuOf(row.value));
 
     // The item of a source after the SKU rows. A paired RM source is its FG item (renamed by the FG row, if any).
     // An RM `id:` source without a SKU row has no known side B SKU.
@@ -74,6 +85,7 @@ export function buildMapping(rows: readonly MappingRow[], pairedRms: readonly Pa
     const leadTime = new Map<string, string | null>();
     const preferred = new Set<string>();
     const drop = new Set<string>();
+    const pairedFgSkus = new Set(pairRows.map((row) => fgSkuOf(row.value)));
     for (const row of rows) {
         const sku = skuOf(row);
         if (sku === null) continue;
@@ -84,5 +96,5 @@ export function buildMapping(rows: readonly MappingRow[], pairedRms: readonly Pa
         } else if (row.kind === "PREFERRED_SUPPLIER") preferred.add(supplierRowKey(sku, row.value));
         else if (row.kind === "DROP_SUPPLIER") drop.add(supplierRowKey(sku, row.value));
     }
-    return { skuMapping, values: { status, leadTime, preferred, drop } };
+    return { skuMapping, values: { status, leadTime, preferred, drop, pairedFgSkus } };
 }

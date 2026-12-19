@@ -135,6 +135,8 @@ export type IntendedContext = {
 export function buildIntendedContext(a: GateExport, b: GateExport, skuMapping: SkuMapping = new Map(), mappingValues?: MappingValues): IntendedContext {
     // The paired FG SKUs are side A FG codes; a GAP carries the side B SKU, so they pass the FG mapping rows too.
     const pairedFgSkus = new Set((a.paired_fg_skus ?? []).map((sku) => renameSku(skuMapping, sku, "FG", null)));
+    // A PAIR row of the mapping file is a pair too (Q42); its FG SKU is a side B SKU already.
+    for (const sku of mappingValues?.pairedFgSkus ?? []) pairedFgSkus.add(sku);
     const countFgStockSkus = new Set((a.count_fg_stock_skus ?? []).map((sku) => renameSku(skuMapping, sku, "FG", null)));
     return {
         pairedFgSkus, countFgStockSkus, selfLineContribution: selfLineContributions(a, skuMapping),
