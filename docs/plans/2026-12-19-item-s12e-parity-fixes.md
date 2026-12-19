@@ -117,7 +117,7 @@ Notes (decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-12-19; boundary questions ARC→BE and BE→ARC→QA answered by the mode: continue)
 - Transport: `inline` (Orca terminals for the Codex reviewers)
 - Orchestrator: `none`
 - Doc author: `claude:claude-opus-5-5`
@@ -133,15 +133,15 @@ Notes (decisions a skill template cannot show):
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=n/a; QA=Mikael` (user 2026-12-19; Kujangga also assigned on #1021)
 - QA report: `docs/qa/2026-12-19-item-s12e.md` (README QA scope: black box AC36–AC47 and the parity rerun on the `mandalika` clone, white box BR22–BR29)
 - Contract SHA: `n/a` (no contract lock)
-- Fork SHA: `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING`
+- Fork SHA: `92eaf9537` (inline, one branch)
+- Base commit: `dc69952c8` (`origin/staging`, unchanged at the approval)
+- Environment per track (all tracks, this worktree): development DB `flamboyan_s12_gate_b` (local production clone; `.env`, Redis 6382 index 15); test DB `flamboyan_parity_test` (`.env.test`, Redis 6382 index 12 for serial runs; parallel workers on Redis 6380); API port 3102 (clone build); no Vite
 
 ## GitHub
 
 - Milestone: #89 (`item-legacy-parity`)
 - Phase issues: SA #1018 (closed), ARC #1019, BE #1020, QA #1021
-- Issues: `PENDING` (track issues after the approval)
+- Issues: be #1022, be-forecast #1023, be-item #1024
 - Branch cleanup: ask after merge (`POLICY.md`: auto-delete off)
 
 ## Ledger
@@ -150,3 +150,4 @@ Notes (decisions a skill template cannot show):
 |---|---|---|---|---|---|---|
 | self-review SA | T2 | claude:claude-opus-5-5 | `95163783e` | SA hand-off note (S12e) in `docs/modules/item/release/README.md` | 0 | every BR22–BR29 has an AC; BR22 negative AC37, AC38 and AB7; AC numbers computed; no screen element. Result: pass |
 | self-review ARC | T4 | claude:claude-opus-5-5 | `ec563509d` | plan checklist; `references/plan-checks.md` greps (L174 test hits in N9; no constraint, enum, route, or permission change; no file in two tracks) | 0 | DESIGN review r4 APPROVED at `06f39bfb9`; every BR22–BR29 and AC36–AC47 maps to T6–T12 or T16; no contract lock (models inspected, change brief). Result: pass |
+| approval | T5 | claude:claude-opus-5-5 | `92eaf9537` | start bundle (design + plan) approved by the user, mode 1; `bun scripts/base-branch.ts --fetch --require` | 0 | base `origin/staging` unchanged (`dc69952c8`); track issues #1022–#1024 |
