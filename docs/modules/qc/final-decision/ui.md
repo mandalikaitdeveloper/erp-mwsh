@@ -103,8 +103,7 @@ Hanya batch supplier yang dapat diubah. @muted
 Packing List: packing-list.pdf | Lihat
 Surat Jalan: SJ-0912 · 18/12/2026 · surat-jalan.pdf | Lihat
 HARDBOX 120ML NO1 PARFUM: Jumlah dikirim supplier 5.470 Pcs @card
-Masuk ke Gudang QC
-LOT-202612-00019: 54 box @ 100 · 1 box @ 70 = 5.470 Pcs
+LOT-202612-00019: 54 box @ 100 · 1 box @ 70 = 5.470 Pcs · Stok di Gudang QC
 Batch supplier [B-2412]
 LOT-202612-00020: 10 box @ 100 = 1.000 Pcs · RELEASE
 Batch supplier: B-2411 @muted
@@ -115,8 +114,8 @@ Simpan @success | Batal @muted
 |---|---|---|---|---|
 | Hint | "Hanya batch supplier yang dapat diubah." | – | `qc:incoming:receive` + PO category `read` and `receive` | AC51 |
 | Packing List, Surat Jalan | the stored files with "Lihat", `sj_number`, `sj_date`; text only, no upload area | Lihat: the file preview of the page | same | AC51 |
-| Item | the RM name, "Jumlah dikirim supplier", "Masuk ke Gudang QC"; text only, no "Item ini tidak datang" | – | same | AC51 |
-| Lot | `lot_code`, `packing_lines` as "54 box @ 100", `received_qty`; text only | – | same | AC51 |
+| Item | the RM name, "Jumlah dikirim supplier"; text only, no "Item ini tidak datang". An item that did not come shows only its name and "Tidak datang", without a warehouse | – | same | AC51 |
+| Lot | `lot_code`, `packing_lines` as "54 box @ 100", `received_qty`, and the place of the lot from `stock_place` with the labels of the detail (`incoming-lot-quantities.tsx:17-31`: "Stok di" the QC warehouse, or "Stok di" or "Tujuan" the destination); text only | – | same | AC51 |
 | Batch supplier, open lot | input with the stored `supplier_batch`, at most 100 characters. A lot without a batch may stay empty. A lot with a batch cannot be emptied: "Batch supplier wajib diisi" (BR42). A refusal shows at the field: "Batch supplier maksimal 100 karakter", "Teks tidak boleh berisi karakter NUL", "Item PO dan batch supplier tidak boleh duplikat" | – | same | AC52, AC57 |
 | Batch supplier, closed lot | text, "-" when empty, beside the status badge of the lot as the page shows it (`IncomingLotStatus`: "RELEASE", "ISSUE", "Selesai diperiksa"; or "Penerimaan dikoreksi") | – | same | AC56 |
 | Simpan | sends only the changed lots; off while nothing changed. A changed batch of another account answers 409: an `Alert` "Batch sudah diubah. Muat ulang untuk melihat batch terbaru." `STALE_VERSION`, `QC_STATE_INVALID`, `QC_SUPPLIER_BATCH_DUPLICATE`, and `QC_SUPPLIER_BATCH_UNCHANGED` are sure refusals; another lost answer follows the uncertain-save rule | `PATCH /qc/incoming/:slug/supplier-batches` | same | AC52, AC55, AC57 |
