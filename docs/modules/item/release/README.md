@@ -291,6 +291,10 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 - Q32 (S12c-1 T9): In RM Issuance mode a KT anchor member has need 0 on items (own issuance 0), while `main` forced the
   BOM path? → A: Intended (production runs the FG Forecast mode); the runbook notes that a switch to RM Issuance mode
   gives KT need 0 until KT issuance exists (user). Applied: rm-items ID1, plan T8f, runbook.
+- Q33 (S12c-2 T6): The production server holds three deployments (`mandalika`, `flamboyan`, `performance`) on the same
+  `main` build. Which ones does the rehearsal cover? → A: All three, one at a time, in that order; each gets its own dump,
+  dry run, mapping file, apply, and gate run; release 1 may be decided per deployment (user 2026-12-19). Applied: plan
+  S12c-2 N13.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to

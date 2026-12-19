@@ -10,7 +10,8 @@ development clones in both forecast modes ([gap-analysis.md §1](../modules/item
 The runbook (§2 step 1) requires the same run on a fresh production clone before release 1. BR21 applies again there.
 
 S12c-2 does five things:
-1. Take one read-only dump of the production database (the user types the SSH password).
+1. Take one read-only dump of each production database (the user types the SSH password). The server holds three
+   deployments, `mandalika`, `flamboyan`, and `performance`, all on the same `main` build (N13).
 2. Restore it into the two gate clones: side A keeps the production schema (`origin/main` build); side B gets every
    `staging` migration and then `item:migrate --apply` with the production mapping file.
 3. Write the production mapping file with the user (runbook §5) from the dry-run blocker list.
@@ -51,7 +52,7 @@ Hand-off order: SA → ARC → BE → ARC (records) → QA. `FE` is `n/a`.
 | T7 | be | BE | clones | `/tmp/item-s12c2/` (logs) | `backend-database` | D09 | `flamboyan_s12_gate_a` and `flamboyan_s12_gate_b` restored from the T6 dump (N3); `prisma migrate status` of the `origin/main` checkout on clone A says up to date (production schema = `main`), or the difference is listed and goes to T13; row counts of every table equal on both clones | T6 |
 | T8 | be | BE | side A build | detached worktree of `origin/main` under `/tmp/item-s12c2/side-a/` (N4) | `backend-dev-flow` | – | API on port 3101 with its worker against clone A answers `GET /health` 200; log shows the worker connected; Redis on 6382 index 13 (N4); dummy S3 settings (L058) | T7 |
 | T9 | be | BE | migrations and dry run | `/tmp/item-s12c2/b/` (logs, dry-run report) | `backend-database` | D09 | Target check before each command (N12): host `localhost` or `127.0.0.1` and database `flamboyan_s12_gate_b`, else stop; `prisma migrate deploy` of this branch on clone B (timed, N5); `migrate status` up to date; `bun run --cwd apps/api item:migrate` dry run (timed) writes nothing (row count of `items` 0 after the run); the blocker list is saved with one row per blocker and its code from data.md §4 | T7 |
-| T10 | be | BE | mapping file | `/tmp/item-s12c2/mapping.csv` (mode 0600; not committed, runbook §5) | `backend-database` | – | One row per blocker that the mapping file resolves, from the user's T13 answers; the dry run with `--mapping` lists 0 blockers; a row for a source without a blocker is refused (the script check), so no extra row exists | T13 |
+| T10 | be | BE | mapping file | `/tmp/item-s12c2/<deployment>/mapping.csv` (mode 0600; not committed, runbook §5) | `backend-database` | – | One row per blocker that the mapping file resolves, from the user's T13 answers; the dry run with `--mapping` lists 0 blockers; a row for a source without a blocker is refused (the script check), so no extra row exists | T13 |
 | T11 | be | BE | script apply and side B build | `/tmp/item-s12c2/b/` (apply report, control totals) | `backend-database` | D09 | Target check of N12 passes first; `item:migrate --apply --confirm-db flamboyan_s12_gate_b --mapping <file> --report <file>` (timed) exits 0; source and target control totals equal per stage (BR13); a second apply refuses with "Tabel item sudah berisi" (BR12); API on port 3102 with its worker on clone B answers `GET /health` 200 (Redis 6382 index 14) | T10 |
 | T12 | be | BE | release gate | `/tmp/item-s12c2/gate/` (exports, reports) | `backend-testing` | – | Runbook §6 steps 4–8: token file for a system account on the clones only (mode 0600, N6); export and compare in production mode, then in RM Issuance mode (method `MODEL` and `fg_forecast_active` false together), with `--mapping`; saved settings restored on both clones and checked; every row of the "Intended differences applied" table of rule `ID1` read and explained by FG stock (N7); the "Corrected lines (Q30)" table read; the GAP count of each mode recorded | T11 |
 | T13 | docs | ARC | decision stop | `docs/modules/item/release/README.md` (Clarifications) | none (decision stop) | – | Blocker round through AskUserQuestion after T9: one answer per blocker (mapping row value, or a fix in the old system with the rehearsal choice of N8), and one answer per T7 schema difference. Each answer is a Q row in the README Clarifications, committed before T10 | T7, T9 |
@@ -113,6 +114,12 @@ Notes:
 - N11: Cleanup at T23 removes only what this session created: both clones, the dump, the token file, the mapping copy,
   the Redis 6382 instance, and the side A worktree. Each needs the user's yes. The mapping file goes to the deploy
   owner's storage first (runbook §5).
+- N13: Three deployments (user 2026-12-19, Q33). T6 dumps all three in one production session. T7–T15 run once per
+  deployment, in the order `mandalika`, `flamboyan`, `performance`. Each run reuses the clone names
+  `flamboyan_s12_gate_a` and `flamboyan_s12_gate_b` (the gate allow list); before the next deployment, the session saves
+  the results under `/tmp/item-s12c2/<deployment>/` and drops only its own two clones. Each deployment has its own
+  mapping file, its own T13 and T14 rounds, and its own section in `rehearsal.md`. T20 runs the black box on each clone;
+  a case that needs a live clone runs before that clone is dropped. The user may decide release 1 per deployment.
 - N12: `item:migrate` checks only the database name against `--confirm-db` (`apps/api/scripts/item-migration/args.ts:62`),
   not the host. Before T9, T11, and every rerun, the session parses the `DATABASE_URL` it passes with a URL parser and
   prints only host, port, and database name (L372). The run stops unless the host is `localhost` or `127.0.0.1` and the
@@ -164,3 +171,5 @@ Notes:
 | review-PLAN | r2 | codex:gpt-6-luna high | `c1b6de0ef` | delta | REVISE, 1 medium (rerun order) accepted | `docs/reviews/2026-12-19-item-s12c2-plan-r2.md` |
 | review-PLAN | r3 | codex:gpt-6-luna high | `dba8215f4` | delta | APPROVED, 0 open | `docs/reviews/2026-12-19-item-s12c2-plan-r3.md` |
 | approval | T5 | user | `a30bf1d6b` | start bundle | – | plan approved, mode 1 (2026-12-19); milestone #88, issues #1014, #1015 |
+| decision | T6 | user | `ab7467a0b` | deployment scope (Q33) | – | all three deployments, in the order mandalika, flamboyan, performance (N13) |
+| task | T6 | claude:claude-opus-5-5 | – | read-only `pg_dump --format=custom` per database through the SSH master; master closed after | 0 | 3 dumps, mode 0600: mandalika 2.38 MB (1430 entries), flamboyan 0.79 MB (1425), performance 0.94 MB (1425); production: Postgres 18.6, build `210467dea`, last migration `20261214130000_tracking_production_batches` on all three |
