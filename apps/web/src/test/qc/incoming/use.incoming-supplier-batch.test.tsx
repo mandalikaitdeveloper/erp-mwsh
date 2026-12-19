@@ -81,7 +81,11 @@ describe("useIncomingSupplierBatch (FS10, FS12, N12)", () => {
 
     it("a lost answer keeps the attempt; 'Kirim Ulang' sends the same key and body and its replay ends the attempt", async () => {
         const { result, store } = await mount();
-        send.mockRejectedValueOnce(lost());
+        // The server committed the first send: the resend gets its replay (S11).
+        const replay = ResponseQCIncomingSchema.parse({ ...wireIncoming, replayed: true });
+        send.mockRejectedValueOnce(lost()).mockResolvedValueOnce(replay);
+        const toasts: unknown[] = [];
+        store.sub(notificationAtom, () => toasts.push(store.get(notificationAtom)));
 
         await act(() => expect(result.current.batch.command.submit(command)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
         const key = result.current.batch.command.attempt?.key;
@@ -91,11 +95,12 @@ describe("useIncomingSupplierBatch (FS10, FS12, N12)", () => {
         expect(result.current.batch.pending).toBe(true);
         await act(async () => { expect(await result.current.batch.command.submit({ lots: [{ ...command.lots[0]!, supplier_batch: "B-9" }] })).toEqual({ sent: false, reason: "blocked" }); });
 
-        await act(async () => { expect(await result.current.batch.command.resend()).toMatchObject({ sent: true }); });
+        await act(async () => { expect(await result.current.batch.command.resend()).toEqual({ sent: true, response: replay }); });
 
         expect(send.mock.calls).toEqual([sentWith(key), sentWith(key)]);
         expect(result.current.batch.command.attempt).toBeNull();
-        expect(store.get(notificationAtom)).toEqual({ title: "Batch supplier tersimpan", message: "" });
+        expect(result.current.batch.uncertain).toBe(false);
+        expect(toasts).toEqual([{ title: "Batch supplier tersimpan", message: "" }]);
     });
 
     it.each([[429, "RATE_LIMITED"], [422, "VALIDATION_ERROR"]] as const)("a resend answered %i %s stays uncertain with the same key and body", async (status, code) => {
