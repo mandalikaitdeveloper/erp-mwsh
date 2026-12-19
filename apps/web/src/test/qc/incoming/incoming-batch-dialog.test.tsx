@@ -8,6 +8,7 @@ import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/share
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import * as service from "@/features/qc/incoming/incoming.service";
+import * as attachmentService from "@/features/qc/attachment/attachment.service";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { useIncomingSupplierBatch } from "@/features/qc/incoming/use.incoming-supplier-batch";
 import { useQCSession } from "@/features/qc/use.qc-session";
@@ -103,6 +104,23 @@ describe("Ubah Terima Fisik: the receipt as text (AC51)", () => {
     expect(view.getByRole("button", { name: /^Lihat ?surat-jalan\.pdf$/ })).toBeDefined();
     expect(lotGroup(LOT_A).getByText(/40 box @ 25/)).toBeDefined();
     expect(lotGroup(LOT_A).getByText(/1\.000 Pcs/)).toBeDefined();
+  });
+
+  // F6 (r2): the stored documents sit outside the locked fields (final-decision ui.md:116).
+  it("AC51 Lihat opens the preview while the batch input is locked by an uncertain save", async () => {
+    vi.spyOn(attachmentService, "download").mockResolvedValue({ url: "https://files.example.com/preview", expires_at: new Date() });
+    const view = openDialog(incomingWith([wireBatchLot("lot-a", LOT_A)]));
+    save.mockRejectedValueOnce(lost());
+    typeBatch(LOT_A, "B-2412");
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+    expect(batchField(LOT_A).matches(":disabled")).toBe(true);
+
+    const lihat = view.getByRole<HTMLButtonElement>("button", { name: /^Lihat ?surat-jalan\.pdf$/ });
+    expect(lihat.matches(":disabled")).toBe(false);
+    fireEvent.click(lihat);
+
+    expect(await screen.findByRole("dialog", { name: "Pratinjau Lampiran" })).toBeDefined();
   });
 
   it("AC51 names the place of each lot, and an item that did not come shows its name and Tidak datang without a warehouse", () => {
@@ -448,6 +466,27 @@ describe("Ubah Terima Fisik: focus", () => {
     typeBatch(LOT_D, "B-2411");
     fireEvent.click(saveButton());
     await waitFor(() => expect(document.activeElement).toBe(batchField(LOT_D)));
+  });
+
+  // F5 (r2): the batch field is locked at a reopen of an uncertain save, so the focus goes to an enabled control.
+  it("a reopen of an uncertain save puts the focus on an enabled control of the dialog", async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A)]));
+    save.mockRejectedValueOnce(lost());
+    typeBatch(LOT_A, "B-2412");
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+    fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await screen.findByText("Dialog tertutup");
+
+    await reopen();
+
+    expect(batchField(LOT_A).matches(":disabled")).toBe(true);
+    await waitFor(() => {
+      const active = document.activeElement as HTMLElement;
+      expect(screen.getByRole("dialog", { name: "Ubah Terima Fisik" }).contains(active)).toBe(true);
+      expect(active.matches(":disabled")).toBe(false);
+    });
   });
 
   it("a close gives the focus back to the opener, or to the page title when the opener is gone", async () => {

@@ -165,11 +165,8 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
           <MutationOutcomeNotice description="Batch sudah diubah. Muat ulang untuk melihat batch terbaru." actionLabel="Muat Ulang" disabled={busy || reading}
             onAction={() => void readAgain()} />
         )}
-        summary={null}
-        actions={<LotSaveActions saveLabel="Simpan" busy={busy} waiting={reading || !changed} uncertain={uncertain} canResend={command.canResend}
-          onResend={() => void resend()} onClose={guard.requestClose} />}
-      >
-        <div ref={body} className="flex flex-col gap-4">
+        // "Lihat" stays usable while the batch input is locked (ui.md:116).
+        reference={(
           <section aria-label="Dokumen" className="flex flex-col gap-3 rounded-md border border-border p-3">
             <div>
               <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Surat Jalan</p>
@@ -178,6 +175,12 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
             <StoredDocuments title="Packing List" documents={attachments.filter((file) => file.document_type === "PACKING_LIST")} onPreview={preview} />
             <StoredDocuments title="Surat Jalan dan dokumen lain" documents={attachments.filter((file) => file.document_type !== "PACKING_LIST")} onPreview={preview} />
           </section>
+        )}
+        summary={null}
+        actions={<LotSaveActions saveLabel="Simpan" busy={busy} waiting={reading || !changed} uncertain={uncertain} canResend={command.canResend}
+          onResend={() => void resend()} onClose={guard.requestClose} />}
+      >
+        <div ref={body} className="flex flex-col gap-4">
           {(incoming.items ?? []).map((item) => (
             <div key={item.slug} role="group" aria-label={`Item ${item.rm.name}`} className="flex flex-col gap-3 rounded-md border border-border p-3">
               {/* An item that did not come shows only its name and "Tidak datang" (ui.md:117). */}

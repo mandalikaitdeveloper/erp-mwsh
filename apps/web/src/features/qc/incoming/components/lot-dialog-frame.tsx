@@ -35,6 +35,8 @@ type LotDialogFrameProps = Pick<ComponentProps<typeof QCForm>, "methods" | "onSu
   loading?: boolean;
   /** A status with its own action, for example an uncertain save. It stays usable while the fields are locked. */
   notice?: ReactNode;
+  /** Read-only content above the fields, for example the stored documents. It stays usable while the fields are locked. */
+  reference?: ReactNode;
   /** The result of the entries (D7). */
   summary: ReactNode;
   actions: ReactNode;
@@ -46,14 +48,15 @@ type LotDialogFrameProps = Pick<ComponentProps<typeof QCForm>, "methods" | "onSu
  * and only the body scrolls. Mount it while the dialog is open.
  */
 export function LotDialogFrame({ icon, title, description, lots, lot, onLotChange, fact, checks = [], currentTab, onClose, methods, onSubmit, locked, loading = false,
-  notice, summary, actions, children }: LotDialogFrameProps) {
+  notice, reference, summary, actions, children }: LotDialogFrameProps) {
   const body = useRef<HTMLFieldSetElement>(null);
   const opener = useRef<Element | null>(null);
   const wasLoading = useRef(loading);
+  // A locked field cannot take the focus; the dialog then keeps its own first focus (FU05).
   const focusFirstField = () => {
     const field = body.current?.querySelector<HTMLElement>(FIRST_FIELD);
     field?.focus();
-    return Boolean(field);
+    return field !== null && field !== undefined && document.activeElement === field;
   };
 
   // The next check of a Cek ulang waits for the fresh Incoming; its button lost the focus meanwhile.
@@ -107,6 +110,7 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4 max-sm:px-4">
             {notice}
+            {reference}
             {loading ? <QCLoading /> : checks.length === 0 ? fields : (
               <Tabs value={earlier?.slug ?? CURRENT} onValueChange={showTab} className="gap-4">
                 <TabsList aria-label="Riwayat cek" className="max-w-full justify-start overflow-x-auto max-sm:h-11">
