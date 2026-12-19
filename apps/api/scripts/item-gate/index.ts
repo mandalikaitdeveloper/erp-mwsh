@@ -73,9 +73,9 @@ async function runCompare(argv: readonly string[]): Promise<number> {
     if (a.side !== "A" || b.side !== "B") throw new ArgsError("Argumen pertama harus ekspor sisi A, argumen kedua ekspor sisi B");
     const intended = await loadIntendedFiles(args.intendedPaths);
     const { skuMapping, values: mappingValues } = await readMapping(args.mappingPath, a.paired_rms ?? []);
-    const { gaps, applied } = applyIntended(compareExports(a, b, { skuMapping }), intended, buildIntendedContext(a, b, skuMapping, mappingValues));
+    const { gaps, applied, multiRule } = applyIntended(compareExports(a, b, { skuMapping }), intended, buildIntendedContext(a, b, skuMapping, mappingValues));
     const runStates = { a: { fg_run: a.results.fg_run, rm_run: a.results.rm_run }, b: { fg_run: b.results.fg_run, rm_run: b.results.rm_run } };
-    await writeFile(args.outPath, renderGapReport({ gaps, applied, runStates }));
+    await writeFile(args.outPath, renderGapReport({ gaps, applied, multiRule, runStates }));
     console.log(`Laporan GAP: ${gaps.length} GAP, ${args.outPath}`);
     return gaps.length === 0 ? 0 : 1;
 }

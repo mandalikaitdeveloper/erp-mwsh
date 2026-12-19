@@ -30,6 +30,21 @@ RM code, and ends with the `staging` → `main` release. After S12, every module
   item-world files that still read legacy tables), web (about 190 legacy files), `@erp/shared` (about 40 files),
   scripts, seeds, about 380 test files.
 
+### Parity audit (S12e, 2026-12-19)
+
+- **Problem.** The release gate (BR20) compares aggregates and removes intended differences with rules. On a fresh
+  `mandalika` production clone (dumped read-only 2026-12-19) it gives 0 GAP in both modes, but a field-level audit of
+  master data, forecast, Purchase Order, behavior, and the other item readers found differences that no record
+  explains. One of them breaks a screen: the PO detail answers 500 for 74 of 152 POs on the `staging` build.
+- **Who has it.** Purchase users (PO detail), planners (RM Recommendation Open PO and history), item list users, the
+  integration catalog clients, and the release owner (the gate report).
+- **Outcome.** Every difference between side A (`main`) and side B (`staging` after the script) on the `mandalika`
+  clone is fixed or has a written decision. The audit report is [parity-audit-mandalika.md](parity-audit-mandalika.md).
+- **Success signal.** The parity audit rerun on the clone finds no difference without a record, and the release gate
+  stays at 0 GAP in both modes.
+- **Non-goals.** A new screen, endpoint, migration, or `@erp/shared` contract change. The other deployments
+  (`flamboyan`, `performance`) are not audited in this job. Production data is never changed.
+
 ## Codebase findings
 
 ### Production data shape (development database `flamboyan`, schema of `main`, 178 migrations, 2026-12-17)
@@ -93,6 +108,39 @@ RM code, and ends with the `staging` → `main` release. After S12, every module
   reads it. [Prisma: data migration](https://www.prisma.io/docs/guides/data-migration),
   [GitLab: dropping columns](https://archives.docs.gitlab.com/14.10/ee/development/database/avoiding_downtime_in_migrations.html)
 
+### Parity audit findings (`mandalika` clone, 2026-12-19)
+
+Full report and counts: [parity-audit-mandalika.md](parity-audit-mandalika.md). Harness and diffs stay in
+`/tmp/item-parity-mandalika/`.
+
+- PO timeline: `main` writes an AMENDED audit item as `{item_slug, rm_name, unit_price, ordered_qty?}`
+  (`main` `packages/shared/src/purchase/po/po.schema.ts:463`). `staging` parses it with `PurchaseOrderAmendAuditSchema`,
+  whose item entry is `.strict()` and needs `sku`, `item_name`, `unit_name` (`packages/shared/src/purchase/po/po.schema.ts:467-474`;
+  `apps/api/src/modules/application/purchase/internal/purchase-order.mapper.shared.ts:544,594`). On the clone, 158
+  AMENDED rows on 93 POs; 753 item entries of the old shape on 74 POs, each with an `item_slug` that a PO line still has.
+- RM Recommendation Open PO: `main` fills the Open PO dialog, `open_po_monthly`, and `work_order_po_gaps`
+  (`main` `forecast/rm/internal/rm-forecast.read.shared.ts:454-456`: `fetchOpenPoQuantityMap`, `fetchOpenPoMonthlyMap`,
+  `fetchWorkOrderPoGapMap`). `staging` fills only the quantity; the other two are `[]` and the dialog is a stub
+  "until S4" (`apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts:173,176,342-355`).
+  On the clone: dialog rows on 7 SKUs (244 rows), monthly rows on 177 of 310 items, gaps on 5 items; the quantity is equal on 620 of 620 rows.
+- RM history in FG mode: `main` reads the usage source `BOM_ONLY` (FG issuance × recipe) when FG Forecast is active
+  (`main` `forecast/rm/internal/rm-usage.shared.ts:21`) for the Sales History and the recipe safety average.
+  `staging` sets every history period to 0 in FG mode (`forecast/rm/internal/rm-forecast.read.shared.ts:146-155`).
+  282 SKUs show 0 on the clone.
+- Item timestamps: the script inserts items, supplier rows, and recipes without their source `created_at`/`updated_at`
+  (`apps/api/scripts/item-migration/stage-items.ts`). The 756 items hold 2 distinct timestamps. The item list sorts by
+  `updated_at` desc, then `id` (`item/item.service.ts:293-299`); `main` FG and RM lists sort by `updated_at` too.
+- RM issuance list: `main` lists every live RM with zero cells (`main` `inventory/issuance/rm/issuance.service.ts:164-199`,
+  LEFT JOIN). `staging` lists only items with rows (`item/issuance/issuance.service.ts:133-141`, INNER JOIN). The FG
+  list is an INNER JOIN on both builds and equal (254 rows).
+- Gate rules: relation `need_from_issuance` (rm-items ID1-Y3, ID2-Y3) has no Kertas Absorb restriction
+  (`apps/api/scripts/item-gate/intended-relations.ts:565-582`) and removed 5 gaps of `PB10M-GP` and `PB10M-R` (each also
+  obeys ID9). `applyIntended` credits only the first matching rule (`apps/api/scripts/item-gate/intended.ts:238-255`):
+  65 gaps match two or more rules.
+- Kandidat WO: `main` shows the active PO of the current month while add-to-draft uses the Work Order month;
+  `staging` uses the Work Order month for both (review `docs/reviews/2026-12-11-item-s4-1-po-be-code-r1.md` BE1-b3-F1).
+- Practice: the parity source is the `main` build behavior on the same data (brief 2026-12-19; slices-todo §6 item 8).
+
 ## Scope
 
 Sub-slices, one PR each into `staging` (user 2026-12-17, Q7). Release 1 ships S12a–S12c; release 2 ships S12d (Q6).
@@ -135,6 +183,14 @@ Out of scope:
 | BR19 | "FG item" and "RM item" stay as item types. The terms of the old masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM) are removed or marked history in `docs/product-context.md` and the module docs. | User Q16 | docs | implemented (S12b) |
 | BR20 | The release gate tool reads data in a read-only transaction and writes nothing except the forecast runs it starts on the clone builds. It exports, per SKU, the master, stock per Warehouse and condition, issuance per month, recipe lines, suppliers, open PO lines, and Work Orders, and per SKU and month the FG Forecast, BOM need, and RM Recommendation, from side A (`main` build) and side B (`staging` build after the script) on one clone. Each difference not on the intended differences list is a GAP. | User Q13; slices-todo §6 item 8 | tool | draft |
 | BR21 | A GAP blocks release 1 until it is fixed or the user adds it to the intended differences list. | slices-todo §6 item 8 | runbook | draft |
+| BR22 | The PO detail reads an AMENDED audit item entry of the `main` shape `{item_slug, rm_name, unit_price, ordered_qty?}`: `item_name` = `rm_name`; `sku` and `unit_name` = the snapshots of the PO line with that `item_slug` (empty text when no line has it). The stored audit row is never changed. An entry that has neither shape still refuses. | User Q43 (2026-12-19) | purchase mapper | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR23 | The RM Recommendation Open PO dialog, `open_po_monthly`, and `work_order_po_gaps` of an item come from its item PO lines with the Open PO rules of po-qc-items BR17, in the item unit, and give the values of `main` for the same PO data. | User Q44 | forecast rm read | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR24 | With FG Forecast active, the Sales History and the recipe safety average of an RM item use the BOM usage only (FG item issuance × item recipe line, rm-items BR23 without the RM issuance), as `main` (`BOM_ONLY`). Display only: need, safety, and recommendation do not change. | User Q45 | forecast rm read | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR25 | The script copies `created_at` and `updated_at` of each FG and RM to its item (a paired RM merge keeps the FG values), of each supplier row to `item_suppliers`, and of each recipe to `production_recipes`. The actor columns stay as data.md §1–§2 say. | User Q46 | script | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR26 | The RM issuance list "Per Periode" shows every live RM item (not in Trash) in the period range, also without issuance rows (zero cells), with the search, sort, and paging of BR12 and BR20, as `main`; with a channel filter it shows only the RM items with rows in that channel, as `main`. The RM "Rekap Bulanan" of a month and the CSV and print of both tabs hold the same rows as their screens. The FG lists do not change. | User Q47; item/issuance BR10 | item issuance service | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR27 | Gate rule relation `need_from_issuance` matches only a component that is a Kertas Absorb anchor (the anchor of an `anchor_members` row, or SKU prefix `KA-`). The GAP report lists, for each removed GAP, every intended rule that it obeys, so the count of each rule shows all its rows. | User Q48 | gate tool | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR28 | Each difference class of the parity audit has a record: a fix of BR22–BR27 and BR29, or a decision row of Q49–Q52 and Q54 in the module docs of its area. | User Q49–Q52, Q54 | docs | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR29 | The QC incoming timeline orders events with the same `created_at` by the order of the arrival flow (the creation event first), then by `id`, so the order does not depend on random ids. The same code on `main` has the same tie; this is an improvement, not a parity break. | User Q53 (2026-12-19) | qc incoming read | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
 
 ## Acceptance criteria
 
@@ -177,8 +233,20 @@ SKUs below are examples in the shape of the development data.
 | AC31 | BR20, BR21 | Given side B shows an FG Forecast of 95 and side A 100 for `GOR-30` in 2027-01, and no intended difference covers it, when the gate tool runs, then one GAP is reported and the release is blocked | - | tool test, QA black box |
 | AC32 | BR18 | Given S12b is merged, when a reader opens `docs/modules/forecast/paired-fg-stock/README.md`, then its first line says the pair is history (removed in S12) | - | QA black box (docs) |
 | AC33 | BR19 | Given S12b is merged, when `rg -i "daftar produk\|barcode rm\|paired rm"` runs on `docs/product-context.md`, then each hit is inside a history note | - | QA black box (docs) |
+| AC36 | BR22 | Given PO P with an AMENDED audit row whose `after.items` holds `{item_slug: L, rm_name: "STICKER X", unit_price: 2.3}` and PO line L with SKU snapshot `STK-X` and unit snapshot `Pcs`, when `GET /purchase/po/:slug` runs, then it answers 200 and the AMENDED entry shows item `STK-X`, name "STICKER X", unit `Pcs`, price 2.3; the audit row is unchanged | `/purchase/po/:slug` | service test |
+| AC37 | BR22 | Given an AMENDED audit item entry `{item_slug: L2, rm_name: "Y", unit_price: 1}` and no PO line L2, when the detail loads, then the entry shows name "Y" with empty SKU and unit | `/purchase/po/:slug` | service test |
+| AC38 | BR22 | Given an AMENDED audit item entry with neither `rm_name` nor `item_name`, when the detail loads, then the read refuses as today (no partial entry) | `/purchase/po/:slug` | service test |
+| AC39 | BR23 | Given RM item `FO-X` (unit KG) with one item PO line of PO P (status PARTIALLY_RECEIVED, `po_date` 2026-11-10): 100 KG ordered, 40 received and counted (open 60), and an APPROVED GENERAL Work Order of `FO-X` for 2026-12 of 80 KG with an active allocation of 100 KG from that line, and the same data on `main`, when the RM Recommendation detail of anchor 2026-12 and `GET /forecast/rm/:item_id/open-po?year=2026&month=11` load, then the dialog lists the line of P with ordered 100, received 40, open 60; `open_po_monthly` is `[{year: 2026, month: 11, quantity: 60}]`; `work_order_po_gaps` is `[{year: 2026, month: 12, work_order_quantity: 80, po_quantity: 100}]`; each value equals the `main` value for that data | `/forecast/rm` | service test |
+| AC40 | BR23 | Given RM item `FO-Z` without an open item PO line, when the Open PO dialog loads, then it is empty and `open_po_monthly` is `[]` | `/forecast/rm` | service test |
+| AC41 | BR24 | Given FG Forecast active, a Sales History of 1 month and a safety window of 4 months (anchor 2026-12), FG item `GOR-30` issued 60 on ONLINE and 40 on OFFLINE in 2026-11 (100 in all) and nothing in 2026-08 to 2026-10, and its only recipe line `FO-GOR` × 0.3 in the `FO-GOR` item unit (no conversion), when the RM Recommendation of `FO-GOR` loads, then the 2026-11 history value is 30 (100 × 0.3) and `recipe_safety_stock_avg` is 7.5 (30 / 4) | `/forecast/rm` | service test |
+| AC47 | BR24 | Given the data of AC41, plus an Others RM item `FO-OTH` with `safety_percentage` 50 used by `GOR-30` × 0.1, when the RM Recommendation loads, then the 2026-11 issuance rows of `GOR-30` are deleted and it loads again: the second read shows history 0 and average 0 for both items, and `need`, `safety_stock`, `effective_safety_stock`, `net_stock`, `available_stock`, and `recommendation_quantity` of `FO-GOR` and `FO-OTH` are equal in both reads (in FG mode the plan comes from the BOM need and the stored FG safety, not from the issuance) | `/forecast/rm` | service test |
+| AC42 | BR25 | Given FG `GOR-30` created 2026-10-07 and updated 2026-11-20, when the script runs, then item `GOR-30` has `created_at` 2026-10-07 and `updated_at` 2026-11-20, and its supplier rows and recipe keep their source timestamps | - | script test |
+| AC43 | BR26 | Given live RM items `FO-A` with issuance in 2026-11 and `FO-B` without issuance, and RM item `FO-T` in Trash, when the RM list of 2026-06 to 2026-11 loads, then it shows `FO-A` and `FO-B` (zero cells) and not `FO-T` | `/item/issuance/rm` | service test |
+| AC44 | BR27 | Given a bom_need GAP of component `PB10M-GP` (not an anchor, no `KA-` prefix) with side B 0 and no issuance of its recipe items, when the gate compares, then rule `ID1-Y3` does not remove it | - | tool test |
+| AC45 | BR27 | Given a GAP that obeys `ID6-X1-RECOMMENDATION` and `ID11`, when the report is written, then the row of each rule counts it and the report names both rules for that GAP | - | tool test |
+| AC46 | BR29 | Given QC incoming I with events INCOMING_CREATED and ATTACHMENT_ADDED written in one transaction (same `created_at`) and an ATTACHMENT_ADDED id that sorts first, when the QC detail loads, then the timeline shows INCOMING_CREATED before ATTACHMENT_ADDED | `/qc/incoming/:slug` | service test |
 
-QA scope: report needed: black box AC1–AC35 on a production clone (S12c), white box BR1–BR21.
+QA scope: report needed: black box AC1–AC35 on a production clone (S12c), white box BR1–BR21. S12e: black box AC36–AC47 and the parity audit rerun on the `mandalika` clone, white box BR22–BR29.
 
 ## Abuse cases
 
@@ -190,6 +258,7 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | AB4 | Key escalation | The key map adds a key that the role did not have an equivalent for | Only mapped keys are added; a role without a legacy key does not change | BR15 | migration test | implemented (S12b) |
 | AB5 | Stock inflation | A mapped pair sums the stock of the FG and its paired RM twice at one location | Source and target control totals must be equal, else the script refuses | BR9, BR13 | script test | planned |
 | AB6 | Gate writes | The gate data export changes data on a clone or on production | The export SQL runs in a `READ ONLY` transaction; the only writes are the forecast runs that the tool starts through the API of each clone build (user D1); the tool refuses a database or API URL that is not on its clone allow list | BR20 | tool test | planned |
+| AB7 | Old audit reader leaks another PO | An old AMENDED audit entry names an `item_slug` of a line of another PO | The reader takes the SKU and unit snapshots only from the lines of the same PO; an unknown slug gives empty SKU and unit (BR22, AC37) | BR22 | service test | planned |
 
 ## SOP decisions
 
@@ -203,6 +272,10 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | S02 | One activity log row per script run with the counts | flow.md §2 |
 | S09 | No organization boundary: the script moves every row | `AGENTS.md` → Open decisions |
 | H06 | Breaking for API clients that still call `/inventory/*`: removed in S12b; Rollout note | flow.md §3 |
+| H06 (S12e) | No wire change: BR22 maps the old audit entry into the existing item entry schema; BR23 and BR24 fill fields that are already in `ResponseForecastRmSchema`; BR26 returns the same row shape with zero cells | README BR22–BR26 |
+| D09 (S12e) | BR23 ports the `main` queries as one batched statement per page (no query per item); BR22 takes the line snapshots from the PO detail rows already loaded (no extra query per audit entry); BR26 pages the item ids before the cells | backend rules D09 |
+| S05 (S12e) | BR22 looks up the line snapshot only among the lines of the same PO (AB7) | AB7 |
+| D14 (S12e) | BR25 copies the timestamps inside the script transaction of BR13; no new write path | BR13 |
 
 ## Coverage
 
@@ -211,7 +284,7 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | C1 | Problem and outcome | Clear | Brief 2026-12-17; slices-todo §6 item 8 |
 | C2 | Actors, permissions, scope | Clear | BR15 (Q12); the script and gate are run by the deployer (user owns deploy) |
 | C3 | Scope and non-goals | Clear | Q3, Q5, Q6, Q7 |
-| C4 | Rules and examples | Clear | BR1–BR21, AC1–AC35 |
+| C4 | Rules and examples | Clear | BR1–BR29, AC1–AC47 (S12e: Q43–Q54) |
 | C5 | Data, lifecycle, delete strategy | Clear | Q3 (freeze), Q5 (opening balance), BR1 (Trash) |
 | C6 | States and transitions | Clear | Q9 (open documents), Q11 (status map) |
 | C7 | UX flow and list mode | N/A | No new screen; S12b removes legacy screens and menus |
@@ -220,7 +293,7 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | C10 | Non-functional, privacy, compliance | Clear | BR13 control totals; stock invariant AB5; no personal data moves |
 | C11 | Impact on modules and the contract | Clear | Codebase findings |
 | C12 | Terminology | Clear | Q16 |
-| C13 | Completion signal | Clear | AC1–AC35; release gate BR20, BR21 |
+| C13 | Completion signal | Clear | AC1–AC47; release gate BR20, BR21; S12e parity audit rerun (BR28) |
 
 ## Clarifications
 
@@ -343,6 +416,33 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   `OTHERS` (the Others flag of a paired FG); the script applies them inside the migration transaction at the cutover, and
   the legacy rows stay untouched (user 2026-12-19). The role rename of Q39 is a manual step after the release (not item
   data). Applied: plan S12c-2 T30–T32.
+### Session 2026-12-19 (S12e parity audit)
+
+- Q43 (G-P1): the PO detail answers 500 on 74 POs because of old AMENDED audit rows. → A: Fix on this branch: the
+  reader accepts the old entry; no migration and no change of the stored rows (user 2026-12-19). Applied: BR22.
+- Q44 (G-P2): Open PO dialog, monthly Open PO, and Work Order PO gaps are empty on items. → A: Fix on this branch (user). Applied: BR23.
+- Q45 (G-F1): RM Sales History is 0 in FG mode. → A: Fix on this branch (user). Applied: BR24.
+- Q46 (G-M1): items start with the cutover time. → A: Fix in `item:migrate` (user). Applied: BR25.
+- Q47 (G-R1): the RM issuance list is empty on items. → A: Fix on this branch (user). Applied: BR26.
+- Q48 (gate tool): rule scope and attribution. → A: Fix on this branch (user). Applied: BR27.
+- Q49 (G-M2): the `min_stock` of a paired RM is not carried to its FG item (85 rows; FG items have no `min_stock`, data.md
+  §1). → A: Intended (user). Recorded in data.md §8 (ID8).
+- Q50 (G-M3): the RM z value no longer shows on the item detail; it stays stored and used. → A: Intended (user).
+  Recorded in forecast/rm-items README.
+- Q51 (G-P4): Kandidat WO shows the active PO of the Work Order month (the add-to-draft target), not of the current
+  month as `main`. → A: Keep `staging`, record the decision (user). Recorded in purchase/po-qc-items README ID8.
+- Q52 (small classes): G-P3 unit label of 2 old PO lines (POI20260926003, RECEIVED), PO line list snapshots, 404
+  wording, RM detail `note`, `hold_qty` 0 instead of null, outlet stock list rows per item, paired RM name and category
+  from the FG, FG `distribution_percentage` not on the item detail, supplier order, rm-items ID6 effect on the Safety
+  column, and the carried-stock counts of rehearsal.md. → A: Intended; record each in the module docs of its area
+  (user). Recorded: see parity-audit-mandalika.md §4.
+
+- Q53 (behavior R08): two QC timeline events with the same `created_at` show in a random order (same code on both
+  builds). → A: Fix on this branch (user). Applied to BR29 (implemented).
+- Q54 (behavior B13, B09): `STOCK_INSUFFICIENT` on items adds `details` (on hand, reserved, available); the activity log
+  texts of item create, stock, and issuance use the item pattern (SKU, old → new) instead of the `main` texts. → A:
+  Intended: keep the `staging` behavior; the item edit log already follows item BR17 and AC20 (user, after the agent
+  advised against a change that drops information). Recorded in warehouse/item-stock and item README.
 - ASSUMPTION A1: A soft-deleted FG or RM becomes an item in Trash (BR1), so its history rows keep an owner. The
   start bundle shows it.
 - ASSUMPTION A2: The cutover month is the month of the cutover time; the location id of `fg_stocks`/`rm_stocks` maps to
@@ -367,6 +467,23 @@ Ready: 2026-12-17, user (Mikael) — the Definition of Ready holds (`feature-dis
   type CHECKs); (3) the mapping file format and its validation (BR3, AB3); (4) the legacy → item key map (BR15);
   (5) where the moved shared pieces go (issuance channel, stock-condition schemas, `lib/stock-ledger.ts`,
   `MOVEMENT_ENTITY_TYPE`, `DEFAULT_RM_Z_VALUE`, `PAIR_UNIT_LOCKED`).
+- Next: ARC (Mikael).
+
+Ready (S12e parity audit): 2026-12-19, user (Mikael).
+
+### SA hand-off note (S12e, 2026-12-19)
+
+- SA executor: claude:claude-opus-5-5 (this session); audit slices by subagents (claude sonnet for master data and readers,
+  claude opus for forecast, Purchase Order, and behavior), all read-only except behavior writes on the local clones.
+- Self-review SA: every BR22–BR29 has at least one AC (AC36–AC47); BR22 has negative examples (AC37, AC38) and an abuse
+  case (AB7); AC40 is the empty case of BR23; no screen element (S12e changes no screen: the Open PO dialog, the Sales
+  History column, and the issuance list already exist). Every number in AC36–AC47 was computed against its rule. Result: pass.
+- Open for ARC: (1) the old-entry parse of BR22 keeps the response contract (`PurchaseOrderAmendAuditSchema` stays) — the
+  mapper needs the PO line snapshots; (2) BR23 ports the `main` Open PO dialog, monthly, and gap queries to item lines with
+  the frozen line factor (`itemUnitQuantitySql`); (3) BR24 must not change `effective_safety_stock` of Others items in FG
+  mode (`rm-forecast.mapper.utils.ts:68-72`) — prove "display only" with a before/after test; (4) BR25 copies timestamps
+  in the script stages; (5) BR27 changes the gate report format; (6) the decision rows of Q49–Q52, Q54 go to the module docs
+  of their area.
 - Next: ARC (Mikael).
 
 ## Rollout notes (S12b)

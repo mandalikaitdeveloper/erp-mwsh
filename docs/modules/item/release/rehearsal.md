@@ -29,7 +29,7 @@ Build under test: side A `origin/main` at `3a20e5205` (production runs `210467de
 | Supplier rows / recipes (lines) | 689 / 256 (1,283) | 0 / 0 | 250 / 104 (518) |
 | Issuance rows | 11,060 | 2,145 | 640 |
 | Stock rows in the cutover month | 1,093 | 0 | 40 |
-| Keys carried from an earlier month (Q38) | 211 RM, 2,838,742 units | 0 | 0 (the 2 FG keys are in Trash) |
+| Keys carried from an earlier month (Q38) | 211 RM, 2,838,742 units (the S12e audit of 2026-12-19 also counts 39 FG keys last in 2026-07 to 2026-09, 557,225 units, 10 paired: 250 keys in all; [parity-audit-mandalika.md](parity-audit-mandalika.md)) | 0 | 0 (the 2 FG keys are in Trash) |
 | Keys skipped for Trash (Q40) | 0 | 0 | 2 FG, 25,000 units |
 
 ## 3. Blockers and mapping files

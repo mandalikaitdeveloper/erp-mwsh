@@ -40,7 +40,7 @@ Reuse (AGENTS.md → Coding guidelines 3): the supplier row object of the RM con
 | Field | Shape | Source |
 |---|---|---|
 | `plan_purchase` | boolean; always false on RM items | `items.plan_purchase` |
-| `suppliers[]` | readable rows only (BR8), preferred first, then by supplier name: `supplier_slug`, `supplier_name`, `supplier_country`, `supplier_source`, `supplier_currency`, `currency`, `unit_price`, `min_buy`, `lead_time`, `is_preferred` | `item_suppliers` + `suppliers` |
+| `suppliers[]` | readable rows only (BR8), preferred first, then by supplier name: `supplier_slug`, `supplier_name`, `supplier_country`, `supplier_source`, `supplier_currency`, `currency`, `unit_price`, `min_buy`, `lead_time`, `is_preferred` | `item_suppliers` + `suppliers` `main` had no order; the order is intended (release Q52). |
 | `can_edit_suppliers` (detail only) | false when the item has a fragrance row and the actor lacks `supplier:fragrance:read`; true otherwise | BR8 (as RM `can_edit`, `rm.service.ts:61`) |
 
 The list column "Supplier" derives the "Utama" name and the count from `suppliers[]` on the client. A row has at most 5 suppliers, so the list stays one query with an include (no N+1).

@@ -128,11 +128,15 @@ export const listItemIssuance = async (type: IssuanceType, query: QueryItemIssua
     const channelJoin = query.channel_code
         ? Prisma.sql`INNER JOIN issuance_channels ch ON ch.id = iss.channel_id AND ch.code = ${query.channel_code}`
         : Prisma.empty;
+    // S12e BR26: the RM list shows every live RM item, also without rows in the range, as `main` (LEFT JOIN). With a
+    // channel filter `main` keeps only the RM with rows in that channel, so the join stays INNER; the FG list is unchanged.
+    const everyRm = type === "RM" && !query.channel_code;
+    const issuanceJoin = everyRm ? Prisma.sql`LEFT JOIN` : Prisma.sql`INNER JOIN`;
     const { ids, total } = await pagedItemIds(
         Prisma.sql`
             SELECT it.id, it.sku, ${LIST_ORDER_EXPR[query.sortBy]} AS sort_value
             FROM items it
-            INNER JOIN item_issuances iss
+            ${issuanceJoin} item_issuances iss
                     ON iss.item_id = it.id
                    AND iss.item_type = ${type}::"ItemType"
                    AND (iss.year > ${startYear} OR (iss.year = ${startYear} AND iss.month >= ${startMonth}))
@@ -148,7 +152,7 @@ export const listItemIssuance = async (type: IssuanceType, query: QueryItemIssua
     );
 
     const [items, issuances] = await Promise.all([
-        prisma.item.findMany({ where: { id: { in: ids } }, select: itemSelect }),
+        prisma.item.findMany({ where: { id: { in: ids } }, select: { ...itemSelect, updated_at: true } }),
         prisma.itemIssuance.findMany({
             where: {
                 item_id: { in: ids },
@@ -170,7 +174,7 @@ export const listItemIssuance = async (type: IssuanceType, query: QueryItemIssua
         items: ids.flatMap((id) => {
             const item = itemById.get(id);
             const rows = grouped.get(id) ?? [];
-            if (!item || rows.length === 0) return [];
+            if (!item || (rows.length === 0 && !everyRm)) return [];
             const periods = new Map<string, { year: number; month: number; qty: number }>();
             const channels = new Map<string, string>();
             let totalQty = 0;
@@ -193,7 +197,8 @@ export const listItemIssuance = async (type: IssuanceType, query: QueryItemIssua
                 channels: [...channels].map(([code, name]) => ({ code, name })),
                 total_qty: totalQty,
                 ...lockOf(rows),
-                updated_at: rows.reduce((latest, row) => (row.updated_at > latest ? row.updated_at : latest), rows[0]!.updated_at),
+                // An RM item without rows shows its own update time, as `main` (`rm.updated_at`).
+                updated_at: rows.reduce((latest, row) => (row.updated_at > latest ? row.updated_at : latest), rows[0]?.updated_at ?? item.updated_at),
             }];
         }),
         total,
@@ -207,11 +212,13 @@ export const listItemIssuance = async (type: IssuanceType, query: QueryItemIssua
 export const rekapItemIssuance = async (type: IssuanceType, query: QueryItemIssuanceRekapDTO): Promise<ResponseItemIssuanceRekapDTO> => {
     const page = Number(query.page);
     const window = GetPagination(page, Number(query.take));
+    // S12e BR26: the RM rekap shows every live RM item of the month, also without rows, as `main` (LEFT JOIN).
+    const everyRm = type === "RM";
     const { ids, total } = await pagedItemIds(
         Prisma.sql`
             SELECT it.id, it.sku, ${REKAP_ORDER_EXPR[query.sortBy]} AS sort_value
             FROM items it
-            INNER JOIN item_issuances iss
+            ${everyRm ? Prisma.sql`LEFT JOIN` : Prisma.sql`INNER JOIN`} item_issuances iss
                     ON iss.item_id = it.id
                    AND iss.item_type = ${type}::"ItemType"
                    AND iss.year = ${query.year}
@@ -240,7 +247,7 @@ export const rekapItemIssuance = async (type: IssuanceType, query: QueryItemIssu
         items: ids.flatMap((id) => {
             const item = itemById.get(id);
             const rows = grouped.get(id) ?? [];
-            if (!item || rows.length === 0) return [];
+            if (!item || (rows.length === 0 && !everyRm)) return [];
             const channels = rows.map((row) => ({ channel_code: row.channel.code, channel_name: row.channel.name, qty: Number(row.qty) }));
             return [{
                 item_id: item.id,

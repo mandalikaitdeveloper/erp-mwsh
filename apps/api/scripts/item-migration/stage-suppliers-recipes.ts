@@ -16,7 +16,7 @@ export const suppliersRecipesStage: Stage = {
 
         // BR7: one item_suppliers row per supplier_materials row, minus the rows of a DROP_SUPPLIER mapping row.
         const materials = await tx.supplierMaterial.findMany({
-            select: { raw_material_id: true, supplier_id: true, unit_price: true, currency: true, min_buy: true, lead_time: true, is_preferred: true, supplier: { select: { code: true } } },
+            select: { raw_material_id: true, supplier_id: true, unit_price: true, currency: true, min_buy: true, lead_time: true, is_preferred: true, created_at: true, updated_at: true, supplier: { select: { code: true } } },
             orderBy: { id: "asc" },
         });
         const supplierRows: Prisma.ItemSupplierCreateManyInput[] = [];
@@ -29,24 +29,27 @@ export const suppliersRecipesStage: Stage = {
                 // A LEAD_TIME mapping row replaces a lead time that breaks the item rule (BR3); the dry run lists every such row.
                 lead_time: applied.lead_time.has(leadTimeKey(item.ref, row.supplier.code)) ? applied.lead_time.get(leadTimeKey(item.ref, row.supplier.code)) : row.lead_time,
                 is_preferred: row.is_preferred || applied.preferred.get(item.ref) === row.supplier.code,
+                // S12e BR25: the supplier row keeps its source timestamps.
+                created_at: row.created_at, updated_at: row.updated_at,
             });
         }
         for (const chunk of chunksOf(supplierRows)) await tx.itemSupplier.createMany({ data: chunk });
 
         // BR8: a line whose component maps to the recipe's own item is dropped; a recipe with no line left is not created.
         // The unit stays NULL: the unit of the component item (F1 default).
-        const recipes = await tx.fGRecipe.findMany({ select: { fg_id: true, description: true } });
-        const lines = await tx.fGRecipeItem.findMany({ select: { fg_id: true, rm_id: true, quantity: true, use_size_calc: true }, orderBy: { id: "asc" } });
+        const recipes = await tx.fGRecipe.findMany({ select: { fg_id: true, description: true, created_at: true, updated_at: true } });
+        const lines = await tx.fGRecipeItem.findMany({ select: { fg_id: true, rm_id: true, quantity: true, use_size_calc: true, created_at: true, updated_at: true }, orderBy: { id: "asc" } });
         const keptLines: Prisma.ProductionRecipeLineCreateManyInput[] = [];
         for (const line of lines) {
             const recipeItem = identity.itemOfFg(line.fg_id);
             const component = identity.itemOfRm(line.rm_id);
             if (component.ref === recipeItem.ref) continue;
-            keptLines.push({ recipe_item_id: itemId(recipeItem.ref), component_item_id: itemId(component.ref), quantity: line.quantity, use_size_calc: line.use_size_calc });
+            // S12e BR25: a line keeps the timestamps of its source line (QA class C22).
+            keptLines.push({ recipe_item_id: itemId(recipeItem.ref), component_item_id: itemId(component.ref), quantity: line.quantity, use_size_calc: line.use_size_calc, created_at: line.created_at, updated_at: line.updated_at });
         }
         const recipesWithLines = new Set(keptLines.map((line) => line.recipe_item_id));
         const recipeRows: Prisma.ProductionRecipeCreateManyInput[] = recipes
-            .map((recipe) => ({ item_id: itemId(identity.itemOfFg(recipe.fg_id).ref), item_type: "FG" as const, description: recipe.description, created_by: SCRIPT_ACTOR }))
+            .map((recipe) => ({ item_id: itemId(identity.itemOfFg(recipe.fg_id).ref), item_type: "FG" as const, description: recipe.description, created_by: SCRIPT_ACTOR, created_at: recipe.created_at, updated_at: recipe.updated_at }))
             .filter((recipe) => recipesWithLines.has(recipe.item_id));
         for (const chunk of chunksOf(recipeRows)) await tx.productionRecipe.createMany({ data: chunk });
         for (const chunk of chunksOf(keptLines)) await tx.productionRecipeLine.createMany({ data: chunk });

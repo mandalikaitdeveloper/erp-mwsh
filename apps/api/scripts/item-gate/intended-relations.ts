@@ -1,3 +1,4 @@
+import { KERTAS_TESTER_SKU_PREFIXES } from "@erp/shared/forecast/rm/planning-constants";
 import { allocateStock } from "../../src/lib/planning/forecast.stock-allocation.utils.js";
 import { normalizeValue, type Gap } from "./compare.js";
 import type { DataRow } from "./export-data.js";
@@ -566,6 +567,8 @@ function needFromIssuance(gap: Gap, facts: RelationFacts): boolean {
     const slot = slotOf(gap);
     const lines = facts.linesB.get(gap.sku);
     if (slot === null || lines === undefined || lines.length === 0 || gap.b !== "0" || !(num(gap.a) > 0)) return false;
+    // S12e BR27: Y3 is the Kertas Absorb class only: the anchor of an anchor member, or an RM SKU with the KA prefix.
+    if (!isKertasAbsorb(gap.sku, facts)) return false;
     let expected = 0;
     for (const line of lines) {
         const months = facts.issuanceB.get(line.recipe);
@@ -574,6 +577,13 @@ function needFromIssuance(gap: Gap, facts: RelationFacts): boolean {
         else for (const value of months.values()) expected += value * line.quantity;
     }
     return Math.abs(expected) < 0.005;
+}
+
+/** S12e BR27: a Kertas Absorb SKU is the anchor of a member row of the side A export, or an RM SKU with the `KA-` prefix. */
+function isKertasAbsorb(sku: string, facts: RelationFacts): boolean {
+    if (sku.startsWith(KERTAS_TESTER_SKU_PREFIXES.RM)) return true;
+    for (const member of facts.anchorMembers.values()) if (member.anchor === sku) return true;
+    return false;
 }
 
 /**

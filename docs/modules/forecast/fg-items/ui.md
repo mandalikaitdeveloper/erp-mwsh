@@ -95,7 +95,7 @@ Table: SKU | Nama (kategori · ukuran · satuan, grup) | M1 … Mn @table
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Member picker "Tambah anggota" | FG item options: `item_id`, `sku`, `name`, `status`, stored percentages (seed the new member card) | `GET /api/app/forecast/settings/item-options?search` | `forecast:read` | AC8, AC9 |
-| Member card | `sku`, `name`, `role`, `reference_distribution_percentage`, `distribution_percentage`, `safety_percentage` | `PUT /api/app/forecast/settings/groups/:id` (members by `item_id`) | `forecast:settings` (or `acuan-manage`, `edar-manage` for their fields) | AC8 |
+| Member card | `sku`, `name`, `role`, `reference_distribution_percentage`, `distribution_percentage`, `safety_percentage` | `PUT /api/app/forecast/settings/groups/:id` (members by `item_id`) | `forecast:settings` (or `acuan-manage`, `edar-manage` for their fields) | AC8 The item detail does not show `distribution_percentage`; the member card here is its only screen (release Q52, intended). |
 | Group list, member count | `name`, `member_count` (FG item members only) | `GET /api/app/forecast/settings/groups` | `forecast:read` | AC10 |
 | Bootstrap preview | suggested groups from item names; Others from `is_others` | `POST …/groups/bootstrap-preview`, `…/bootstrap-confirm` | `forecast:read` / `forecast:settings` | AC15 |
 | Audit History | old entries show the stored FG code and name; new entries show SKU and name | `GET …/history` | `forecast:read` | – |

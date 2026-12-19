@@ -294,6 +294,8 @@ The arrival posts to the item stock ledger. The existing module, routes, menu, a
 | ID5 | Prodev and Discontinue Work Orders reach a PO | Not until S9 | User, 2026-12-11 |
 | ID6 | `Terima Fisik` posts GOOD at the destination Warehouse; no handover | `Terima Fisik` posts GOOD at the QC Warehouse; `Penyerahan` moves it to the main Warehouse | User, 2026-12-15 (points 1, 4) |
 | ID7 | Any live STANDARD RM Warehouse (and FG for Kertas Tester) is a destination | Only the main RM Warehouse, and the main FG Warehouse for an FG item line | User, 2026-12-15 (point 2) |
+| ID8 | Kandidat WO shows the active PO of the current month; add-to-draft uses the Work Order month | Both use the PO of the Work Order month, so the screen names the PO that add-to-draft fills (review S4-1 BE1-b3-F1) | User, 2026-12-19 (release Q51) |
+| ID9 | The PO line list shows the live RM master code, name, and unit; the 404 of an unknown RM says "RM tidak ditemukan" | The line list and the receipt lines of the PO detail show the line snapshots (SKU, name, unit name, BR23), as the PO detail lines; an old line whose unit snapshot differs from the item unit shows the snapshot name (2 RECEIVED lines on `mandalika`); the 404 says "Item tidak ditemukan" | User, 2026-12-19 (release Q52) |
 
 ## Business rules
 

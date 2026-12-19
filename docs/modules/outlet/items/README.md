@@ -124,6 +124,7 @@ These findings describe the code before S10 (discovery, 2026-12-16, base `5eaa57
 | ID4 | Menu "Stok Outlet" (old FG stock) and "Stok Item Outlet" | One menu entry at `/outlet/stock`: the item outlet stock | Decision 2026-12-08 item 4 |
 | ID5 | Outlet detail page shows an FG stock card | Outlet detail page has an action to the item outlet stock of that outlet | user Q2 |
 | ID6 | Key `outlet:stock:read` exists | Key removed from the registry and from every role | user Q3 |
+| ID7 | The outlet stock list shows one row per outlet (zero rows too) | One row per outlet and item with a balance; no row without a balance | User, 2026-12-19 (release Q52) |
 
 ## Actors and permissions
 

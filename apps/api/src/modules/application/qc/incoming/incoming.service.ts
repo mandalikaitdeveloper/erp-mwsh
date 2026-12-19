@@ -426,7 +426,11 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
                 })),
             };
         }),
-        timeline: row.audit_events.map((event) => ({
+        // S12e BR29: events of the same time follow the arrival flow (creation first), then the loaded id order; a stable sort.
+        timeline: [...row.audit_events].sort((a, b) =>
+            a.created_at.getTime() - b.created_at.getTime()
+            || Number(b.event_type === "INCOMING_CREATED") - Number(a.event_type === "INCOMING_CREATED"),
+        ).map((event) => ({
             slug: event.slug,
             event_type: event.event_type,
             lot_slug: event.lot?.slug ?? null,

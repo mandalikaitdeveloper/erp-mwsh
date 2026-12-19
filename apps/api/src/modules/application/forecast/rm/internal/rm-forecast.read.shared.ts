@@ -20,7 +20,7 @@ import { fetchItemPlanningScope, splitRmCategorySlugs } from "./rm-planning.scop
 import { loadItemPlanningSource, needOfMonth, type ItemPlanningNeed } from "./rm-planning.source.shared.js";
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadLiveStockOfItems } from "../../internal/forecast.stock.shared.js";
-import { fetchItemOpenPoQuantityMap, fetchProdevSupplyMap } from "./rm-open-po.shared.js";
+import { fetchItemOpenPoLines, fetchItemOpenPoMonthlyMap, fetchItemOpenPoQuantityMap, fetchItemWorkOrderPoGapMap, fetchProdevSupplyMap } from "./rm-open-po.shared.js";
 import {
     PLAN_ITEM_SELECT,
     toSelectedPlanItem,
@@ -50,16 +50,22 @@ type RowContext = {
      * where the safety comes from the BOM source and the usage history is not read.
      */
     engineSafetyWindowMonths: number | null;
+    /** The safety window of Forecast Settings in every mode: the FG mode reads it for the display average (S12e BR24). */
+    safetyWindowMonths: number;
     /** The buffer of the request (BA1, BA2): enabled only in RM_ENGINE (FG Forecast inactive); the FG mode never buffers. */
     buffer: RmForecastBufferContext;
 };
 
-/** The usage of the planned items for the history months and the safety window, in one batched read (D09, BR8). */
+/**
+ * The usage of the planned items for the history months and the safety window, in one batched read (D09, BR8).
+ * `BOM_ONLY` (S12e BR24, the `main` source of the FG mode) counts only the FG item issuance × the item recipe line.
+ */
 const loadEngineUsage = async (
     db: ForecastRmReadDb,
     ids: string[],
     ctx: RowContext,
     windowMonths: number,
+    source: "ISSUANCE_AND_BOM" | "BOM_ONLY" = "ISSUANCE_AND_BOM",
 ): Promise<{ history: Map<string, SalesHistory>; averages: Map<string, number> }> => {
     const { anchor } = ctx;
     const back = (count: number): ForecastRmPeriod[] =>
@@ -67,7 +73,10 @@ const loadEngineUsage = async (
     const historyPeriods = back(ctx.salesHistoryMonths);
     const windowPeriods = back(windowMonths);
     const unique = new Map([...historyPeriods, ...windowPeriods].map((period) => [`${period.year}|${period.month}`, period] as const));
-    const usage = await loadItemUsageMap(db, ids, [...unique.values()]);
+    const loaded = await loadItemUsageMap(db, ids, [...unique.values()]);
+    const usage = source === "BOM_ONLY"
+        ? new Map([...loaded].map(([key, parts]) => [key, { issuance: 0, component_usage: parts.component_usage }] as const))
+        : loaded;
     const asParts = new Map([...usage].map(([key, parts]) => [key, { rm_issuance: parts.issuance, bom_usage: parts.component_usage }] as const));
     const averages = new Map(ids.map((id) => [
         id,
@@ -93,7 +102,7 @@ const buildItemRows = async (
     const { anchor } = ctx;
     const anchorPeriod = { month: anchor.month, year: anchor.year };
 
-    const [forecasts, safetyStocks, stockById, suppliers, workOrders, corrections, visibilities, notes, overrides, locked, groups, openPoById, prodevSupplyById] =
+    const [forecasts, safetyStocks, stockById, suppliers, workOrders, corrections, visibilities, notes, overrides, locked, groups, openPoById, prodevSupplyById, openPoMonthlyById, workOrderPoGapsById] =
         await Promise.all([
             db.rMForecast.findMany({ where: { item_id: { in: ids }, OR: readPeriods } }),
             db.rMSafetyStock.findMany({ where: { item_id: { in: ids }, OR: readPeriods } }),
@@ -119,6 +128,9 @@ const buildItemRows = async (
             resolveItemPlanningGroups(db, items.map((item) => ({ id: item.id, sku: item.sku, type: item.type, plan_purchase: item.plan_purchase }))),
             fetchItemOpenPoQuantityMap(db, ids),
             fetchProdevSupplyMap(db, ids),
+            // S12e BR23: the monthly Open PO and the Work Order PO gaps of `main`, on item PO lines (one read each per page).
+            fetchItemOpenPoMonthlyMap(db, ids, anchor.year, anchor.month),
+            fetchItemWorkOrderPoGapMap(db, ids, anchor.year, anchor.month),
         ]);
 
     const forecastsByItem = new Map<string, typeof forecasts>();
@@ -148,11 +160,11 @@ const buildItemRows = async (
     const engineUsage = ctx.engineSafetyWindowMonths === null
         ? null
         : await loadEngineUsage(db, ids, ctx, ctx.engineSafetyWindowMonths);
-    const historyByItem = engineUsage?.history ?? buildSalesHistoryMap(
-        ids,
-        Array.from({ length: ctx.salesHistoryMonths }, (_, index) => shiftMonth(anchor.year, anchor.month, -(ctx.salesHistoryMonths - index))),
-        new Map(),
-    );
+    // S12e BR24: the FG mode shows the BOM usage (FG item issuance × recipe line) in the history and the recipe safety
+    // average, as `main` (BOM_ONLY). Display only: the mapper still gets 0 for the average, so `applyRmPlanning` plans
+    // from the BOM need and the stored FG safety, and `engineUsage` stays null as the FG mode flag.
+    const displayUsage = engineUsage ?? await loadEngineUsage(db, ids, ctx, ctx.safetyWindowMonths, "BOM_ONLY");
+    const historyByItem = displayUsage.history;
 
     return items.map((item) => {
         const workOrder = workOrderByItem.get(item.id) ?? null;
@@ -170,12 +182,13 @@ const buildItemRows = async (
             workOrder,
             engineUsage === null,
             openPoById.get(item.id) ?? 0,
-            [],
+            openPoMonthlyById.get(item.id) ?? [],
             correctionByItem.get(item.id) ?? null,
             ctx.buffer,
-            [],
+            workOrderPoGapsById.get(item.id) ?? [],
         );
         response.note = notes.get(item.id) ?? null;
+        if (engineUsage === null) response.recipe_safety_stock_avg = displayUsage.averages.get(item.id) ?? 0;
         const groupInfo = groups.get(item.id);
         applyRmPlanning(response, {
             item,
@@ -278,6 +291,7 @@ export const getForecastRm = async (
     const rowContext: RowContext = {
         monthsWindow, readMonths, anchor: { month: anchorMonth, year: anchorYear }, salesHistoryMonths, needs,
         engineSafetyWindowMonths: engine ? Math.max(settings.safetyWindowMonths, 1) : null,
+        safetyWindowMonths: Math.max(settings.safetyWindowMonths, 1),
         buffer,
     };
     const items: ResponseForecastRmDTO[] = [];
@@ -333,6 +347,7 @@ export const getForecastRmDetail = async (
     const [row] = await buildItemRows(db, [item], {
         monthsWindow, readMonths, anchor: { month, year }, salesHistoryMonths: DISPLAY_SALES_HISTORY_MONTHS, needs,
         engineSafetyWindowMonths: engine ? Math.max(settings.safetyWindowMonths, 1) : null,
+        safetyWindowMonths: Math.max(settings.safetyWindowMonths, 1),
         buffer: await loadRmForecastBufferContext(db, settings.fgForecastActive),
     });
     if (!row) throw new NotFoundError(ITEM_NOT_FOUND);
@@ -340,8 +355,8 @@ export const getForecastRmDetail = async (
 };
 
 /**
- * Open PO drill-down of an item. An item has no Open PO until S4 (BR9), so the page is empty; the item must be a planned
- * item (404 otherwise), as the detail read.
+ * Open PO drill-down of an item (S12e BR23): the open item PO lines of the POs dated in the queried month, as `main`. The
+ * item must be a planned item (404 otherwise), as the detail read.
  */
 export const getForecastRmOpenPo = async (
     db: ForecastRmReadDb,
@@ -351,5 +366,6 @@ export const getForecastRmOpenPo = async (
     await loadPlannedItem(db, itemId);
     const page = Number(query.page ?? 1);
     const { take } = GetPagination(page, Number(query.take ?? 25));
-    return { items: [], total: 0, page, take, query };
+    const { items, total } = await fetchItemOpenPoLines(db, itemId, { year: Number(query.year), month: Number(query.month), page, take });
+    return { items, total, page, take, query };
 };

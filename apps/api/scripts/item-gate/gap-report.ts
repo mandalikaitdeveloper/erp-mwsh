@@ -1,5 +1,5 @@
 import type { Gap } from "./compare.js";
-import type { AppliedDifference } from "./intended.js";
+import type { AppliedDifference, MultiRuleGap } from "./intended.js";
 import type { RunState } from "./export-results.js";
 
 export type SideRunState = { fg_run?: RunState; rm_run?: RunState };
@@ -11,7 +11,7 @@ const cell = (value: string | null): string => (value === null ? "-" : value.rep
  * The GAP report (BR20, BR21): one Markdown table row per GAP, then the intended differences that removed GAPs.
  * Group, SKU, month, key, field, and the two side values; a value is the normalized text that the compare used.
  */
-export function renderGapReport(input: { gaps: readonly Gap[]; applied: readonly AppliedDifference[]; runStates?: { a: SideRunState; b: SideRunState } }): string {
+export function renderGapReport(input: { gaps: readonly Gap[]; applied: readonly AppliedDifference[]; multiRule?: readonly MultiRuleGap[]; runStates?: { a: SideRunState; b: SideRunState } }): string {
     const lines: string[] = ["# Release gate: GAP report", ""];
     // The run state of each side (Q1): a skipped RM run means that side served the RM planning of the active FG mode.
     if (input.runStates) {
@@ -36,6 +36,15 @@ export function renderGapReport(input: { gaps: readonly Gap[]; applied: readonly
         for (const row of input.applied) lines.push(`| ${cell(row.id)} | ${cell(row.area)} | ${row.count} |`);
     }
     lines.push("");
+
+    // S12e BR27: a removed GAP that obeys two or more rows; each of those rows counts it above.
+    if (input.multiRule && input.multiRule.length > 0) {
+        lines.push("## GAPs with several rules", "", "| SKU | Group | Key | Field | Side A | Side B | Rules |", "|---|---|---|---|---|---|---|");
+        for (const { gap, rules } of input.multiRule) {
+            lines.push(`| ${cell(gap.sku)} | ${cell(gap.group)} | ${cell(gap.key === "" ? null : gap.key)} | ${cell(gap.field)} | ${cell(gap.a)} | ${cell(gap.b)} | ${cell(rules.join(", "))} |`);
+        }
+        lines.push("");
+    }
 
     // T8h (Q30): a rule with `list_values` lists each GAP it removed with both values, so a corrected value stays visible to a reader.
     const listed = input.applied.flatMap((row) => (row.removed ?? []).map((value) => ({ id: row.id, ...value })));

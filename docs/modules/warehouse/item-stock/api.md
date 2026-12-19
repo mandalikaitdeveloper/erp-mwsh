@@ -166,7 +166,7 @@ The Zod fields live in `@erp/shared`. The names below are the Consumer rule data
 
 | Endpoint | Top-level fields |
 |---|---|
-| Daftar | `items[]` (`item_id`, `sku`, `name`, `balances[]` (`location_slug`, `good_qty`, `hold_qty`, `reject_qty`, `total_qty`), `good_qty`, `hold_qty`, `reject_qty`, `total_qty`, `last_balance` (`period_month`, `total_qty`; null when the month has a row)), `locations[]` (`slug`, `name`: the Warehouses that have stock on the page, in name order), `period_month`, `total`, `page`, `take` |
+| Daftar | `items[]` (`item_id`, `sku`, `name`, `balances[]` (`location_slug`, `good_qty`, `hold_qty`, `reject_qty`, `total_qty`), `good_qty`, `hold_qty`, `reject_qty`, `total_qty`, `last_balance` (`period_month`, `total_qty`; null when the month has a row)), `locations[]` (`slug`, `name`: the Warehouses that have stock on the page, in name order), `period_month`, `total`, `page`, `take` `hold_qty` is 0 where the `main` FG tab sent null (release Q52, intended). |
 | Ringkasan | `items[]` (`item_id`, `sku`, `name`, `months[]` (`period_month`, `total_qty`, `available_qty`, `good_qty`, `hold_qty`, `reject_qty`)), `period_month`, `period_month_to`, `total`, `page`, `take` |
 | Tab | the old tab shape for one Warehouse with `item_type` of each row: `items[]` (`item_id`, `sku`, `name`, `item_type`, `good_qty`, `hold_qty`, `reject_qty`, `total_qty`, `updated_at`), `warehouse` (`slug`, `name`), `totals`, `period_month`, `total`, `page`, `take`. Query: `item_type` (both when omitted), `search`, `period_month`, `include_zero`, `page`, `take`, `sortBy`, `sortOrder` |
 | Adjust | `movement` (`id`, `item_id`, `location_slug`, `period_month`, `movement_type`, `qty`, `qty_before`, `qty_after`), `replayed` |
@@ -351,7 +351,7 @@ Decisions:
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `STOCK_INSUFFICIENT` | an OUT, a reject, or a reversal would make the live balance negative (BR5). Changed for S7b on the live model (2026-12-02): the live row of the key only; the message names the condition of the entry, for example "Saldo REJECT di gudang ini 4. Jumlah 5 melebihi saldo itu." | implemented (S7a; raised in `lib/item-stock-ledger.ts`) |
+| 400 | `STOCK_INSUFFICIENT` | an OUT, a reject, or a reversal would make the live balance negative (BR5). Changed for S7b on the live model (2026-12-02): the live row of the key only; the message names the condition of the entry, for example "Saldo REJECT di gudang ini 4. Jumlah 5 melebihi saldo itu." | implemented (S7a; raised in `lib/item-stock-ledger.ts`) The response carries `details` (on hand, reserved, available); `main` sent none. Intended (release Q54). |
 | 400 | `STOCK_QTY_INVALID` | the service refuses a qty that is 0, negative, or not finite (`stock.service.ts` `adjust`), and the ledger refuses a value Decimal cannot read. A qty with too many decimals or an FG qty that is not whole never reaches the service: the route answers 422 `VALIDATION_ERROR` (see below). The 400 stays as the backstop (BR3) | implemented (S7a) |
 | 400 | `STOCK_QTY_OUT_OF_RANGE` | the change or the balance would exceed `QTY_LIMIT` 9,999,999,999,999.99 (lowered in S7c2, decision u, so refusal details stay exact) | implemented (S7a; limit S7c2) |
 | 400 | `STOCK_PERIOD_INVALID` | the month is in the future or older than the 6 months before the current month (BR14) | implemented (S7a) |

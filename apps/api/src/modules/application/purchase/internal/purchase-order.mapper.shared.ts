@@ -542,6 +542,39 @@ const ApprovedBeforeSchema = z.object({ status: z.literal("PENDING_APPROVAL"), v
 const CorrectionAfterSchema = z.object({ status: z.literal("DRAFT"), version: z.number() });
 // Migrated audits carry internal metadata that must not enter the public response.
 const PersistedAmendPayloadSchema = PurchaseOrderAmendAuditSchema.strip();
+
+/** SKU and unit name snapshots of the lines of one PO, by line slug (S12e BR22, AB7). */
+export type AmendAuditLineSnapshots = ReadonlyMap<string, { sku: string; unit_name: string }>;
+
+// The item entry that `main` wrote before S4-1 (BR18): it names the RM, not the SKU and the line unit.
+const OldAmendAuditItemSchema = z.object({
+    item_slug: z.string(),
+    rm_name: z.string(),
+    unit_price: z.number().nonnegative(),
+    ordered_qty: z.number().positive().optional(),
+}).strict();
+
+/**
+ * S12e BR22: maps each old item entry of one audit side to the item entry of the contract. The SKU and the unit come
+ * from the line of the same PO with that slug, else empty text (AB7). Any other entry is left for the schema to judge.
+ */
+const upgradeOldAmendItems = (side: unknown, lines: AmendAuditLineSnapshots): unknown => {
+    if (typeof side !== "object" || side === null || !("items" in side) || !Array.isArray(side.items)) return side;
+    const items = side.items.map((entry: unknown) => {
+        const old = OldAmendAuditItemSchema.safeParse(entry);
+        if (!old.success) return entry;
+        const line = lines.get(old.data.item_slug);
+        return {
+            item_slug: old.data.item_slug,
+            sku: line?.sku ?? "",
+            item_name: old.data.rm_name,
+            unit_name: line?.unit_name ?? "",
+            unit_price: old.data.unit_price,
+            ...(old.data.ordered_qty === undefined ? {} : { ordered_qty: old.data.ordered_qty }),
+        };
+    });
+    return { ...side, items };
+};
 const CancelledBodySchema = z.object({ version: z.number(), status: z.enum(PurchaseOrderStatus) });
 const SUPPORTED_TIMELINE_TYPES = new Set([
     "SUBMITTED",
@@ -564,6 +597,7 @@ export const hasSkippedPurchaseOrderTimeline = (rows: TimelinePayload): boolean 
 
 export function mapPurchaseOrderTimeline(
     rows: TimelinePayload,
+    lines: AmendAuditLineSnapshots = new Map(),
 ): ResponsePurchaseOrderDTO["timeline"] {
     return rows.map((row): PurchaseOrderTimelineEntry | null => {
         switch (row.type) {
@@ -591,8 +625,8 @@ export function mapPurchaseOrderTimeline(
                 return null;
             case "AMENDED": {
                 if (!row.reason?.trim()) throw new ValidationError("Timeline AMENDED wajib memiliki catatan");
-                const before = PersistedAmendPayloadSchema.parse(row.before);
-                const after = PersistedAmendPayloadSchema.parse(row.after);
+                const before = PersistedAmendPayloadSchema.parse(upgradeOldAmendItems(row.before, lines));
+                const after = PersistedAmendPayloadSchema.parse(upgradeOldAmendItems(row.after, lines));
                 return { type: "AMENDED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
             }
             case "PAYMENT_TERMS_AMENDED": {

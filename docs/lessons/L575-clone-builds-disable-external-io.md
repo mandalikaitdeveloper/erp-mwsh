@@ -27,3 +27,11 @@ No repo check yet; the runbook §6 and plan N4 name the rule.
 ## Evidence
 
 Plan `docs/plans/2026-12-19-item-s12c2-rehearsal.md` ledger (incident row, T8); worker log of the mandalika run.
+
+## Update 2026-12-19 (S12e parity audit)
+
+A dead `HTTP_PROXY`/`HTTPS_PROXY` on the API process of a clone was meant to block every outbound call. It also blocked
+the Bun S3 client inside the server. Every upload answered 502 `S3_UPLOAD_ERROR`, and no request reached the local fake S3,
+even with `NO_PROXY=localhost,127.0.0.1`. A standalone script with the same env reached it. Rule addition: block outbound
+HTTP only in the worker process, where the exchange-rate fetch lives. Point the API at a local fake S3 or MinIO through
+`S3_ENDPOINT` instead of a proxy. Evidence: plan `docs/plans/2026-12-19-item-s12e-parity-fixes.md` (behavior slice).

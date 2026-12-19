@@ -499,6 +499,17 @@ describe("Y3: Kertas Absorb need is 0 on side B (rm-items ID1, ID2)", () => {
         const gaps = await remaining(makeExport("A", { rm: aRows() }), b("0.00", true));
         expect(gaps.filter((gap) => gap.sku === "KA-1").length).toBeGreaterThan(0);
     });
+    test("AC44 (S12e BR27): a component that is no Kertas Absorb anchor keeps its GAP, also with no issuance of its recipe items", async () => {
+        const a = makeExport("A", { rm: [rmRow({ sku: "PB10M-GP", src: "id-PB10M-GP", need: [2160, 6629, 8357, 7690], total: 24836, recommendation: 900 })] });
+        const bSide = makeExport("B", {
+            data: { recipe_lines: [{ sku: "KT-1", component_sku: "PB10M-GP", quantity: "1", use_size_calc: false }], issuance: kt("0.00") },
+            rm: [rmRow({ sku: "PB10M-GP", need: [0, 0, 0, 0], total: 0, recommendation: 0 })],
+        });
+
+        const gaps = await remaining(a, bSide);
+
+        expect(gaps.filter((gap) => gap.sku === "PB10M-GP").length).toBeGreaterThan(0);
+    });
 });
 
 describe("Q32: KT anchor member in RM Issuance mode has need 0 on side B (rm-items ID1)", () => {
