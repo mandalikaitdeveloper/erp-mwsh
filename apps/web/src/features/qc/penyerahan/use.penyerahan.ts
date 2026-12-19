@@ -12,9 +12,9 @@ import { invalidateAllFGStockCaches } from "@/features/inventory/fg/stock/reject
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { incomingQueries, qcIncomingKeys } from "../incoming/incoming.queries";
-import { renderBaHoldPrint } from "../incoming/prints/ba-hold-print";
 import { renderCountPrint } from "../incoming/prints/count-report-print";
 import { renderQualityReportPrint } from "../incoming/prints/quality-report-print";
+import { useBaHoldRender } from "../incoming/use.ba-hold-print";
 import { useActionLotPrint } from "../incoming/use.lot-print";
 import { useBaUploadPart } from "../incoming/use.ba-upload";
 import { useQCCommand } from "../use.qc-command";
@@ -33,6 +33,7 @@ export function useActionBaPrint() {
   const store = useStore();
   const scope = useAuthScope();
   const { print, isPending } = useActionLotPrint();
+  const renderBaHold = useBaHoldRender();
   const printBa = ({ incoming, slug }: ResponseQCPenyerahanLotDTO, hold: RowHold) =>
     print(async () => {
       const detail = await client.query({ ...incomingQueries.detail(incoming.slug, scope, () => authScopeFromStore(store)), staleTime: 0 });
@@ -41,7 +42,7 @@ export function useActionBaPrint() {
       if (found && count) return renderCountPrint({ incoming: detail, ...found, count });
       const decision = found?.lot.decisions.find((entry) => entry.slug === hold.slug);
       if (!found || !decision) throw new ApiClientError(404, "BA tidak ditemukan. Muat ulang daftar.");
-      return renderBaHoldPrint({ incoming: detail, ...found, hold: decision });
+      return renderBaHold({ incoming: detail, ...found, hold: decision });
     });
   return { printBa, isPending };
 }

@@ -11,8 +11,8 @@ import { baHoldOf, canRecheck, defectSum, type DecisionLotRow } from "../incomin
 import { decisionReloadMessage } from "../incoming-errors";
 import { useIncomingDecisionForm, type DecisionDraft } from "../use.incoming-decision-form";
 import type { DecisionRecovery } from "../use.incoming-decision-recovery";
-import { renderBaHoldPrint } from "../prints/ba-hold-print";
 import { useLotDialogGuard } from "../use.lot-dialog-guard";
+import { useBaHoldRender } from "../use.ba-hold-print";
 import { useActionLotPrint } from "../use.lot-print";
 import { useBaUpload } from "./ba-upload-provider";
 import { DecisionHoldPanel } from "./decision-hold-panel";
@@ -70,6 +70,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
   const [photo, setPhoto] = useState<ShownDefectPhoto | null>(null);
   const [holdDialog, setHoldDialog] = useState<HoldDialog | null>(null);
   const { print, isPending: printing } = useActionLotPrint();
+  const renderBaHold = useBaHoldRender();
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const entries = useRef<HTMLDivElement>(null);
 
@@ -122,7 +123,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
           {row && context && (
             <>
               {onHold && <DecisionHoldPanel context={context} row={row} onOpen={setHoldDialog} onOpenPhoto={setPhoto} printing={printing}
-                onPrint={(hold) => void print(() => renderBaHoldPrint({ incoming, item: row.item, lot: row.lot, hold }))} />}
+                onPrint={(hold) => void print(() => renderBaHold({ incoming, item: row.item, lot: row.lot, hold }))} />}
               {onHold && canRecheck(row) && <HoldRecheckCard checkNumber={context.check_number} example="Pakai bila barang sudah disortir atau diganti supplier."
                 disabled={waiting || busy || uncertain} onStart={decision.startRecheck} />}
               {!onHold && (

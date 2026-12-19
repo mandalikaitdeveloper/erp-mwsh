@@ -180,4 +180,38 @@ describe("renderDocumentPrintHtml (document print: metadata, items, watermark, s
         expect(html).toContain('<h2 class="table-title">Cacat &lt;b&gt;</h2>');
         expect(html.indexOf("Tutup")).toBeLessThan(html.indexOf('class="signature-area"'));
     });
+
+    test("a form print is A4 portrait; other prints stay landscape", () => {
+        expect(renderDocumentPrintHtml(base)).toContain("size: A4 landscape");
+        expect(renderDocumentPrintHtml({ ...base, orientation: "portrait" })).toContain("size: A4 portrait");
+    });
+
+    test("intro, blocks, photos, and statement print in form order, escaped", () => {
+        const html = renderDocumentPrintHtml({
+            ...base,
+            intro: "Pada hari <Senin>",
+            photos: { title: "III. Dokumentasi", items: [{ src: "https://files.example.com/a.jpg?x=1&y=2", caption: "Foto 1. Tutup <bocor>" }] },
+            blocks: [
+                { title: "IV. Tindakan", lines: [{ label: "Tindakan Perbaikan", text: null }] },
+                { title: "V. Kesimpulan", lines: [{ text: "Supplier <kirim> ulang" }] },
+            ],
+            statement: "Demikian <BA> ini",
+        });
+        const order = ["Pada hari &lt;Senin&gt;", "<table>", "III. Dokumentasi", "IV. Tindakan", "V. Kesimpulan", "Demikian &lt;BA&gt; ini", 'class="signature-area"'];
+        const positions = order.map((text) => html.indexOf(text));
+        expect(positions.every((position) => position >= 0)).toBe(true);
+        expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+        expect(html).toContain('<img src="https://files.example.com/a.jpg?x=1&amp;y=2" alt="Foto 1. Tutup &lt;bocor&gt;"');
+        expect(html).toContain("Supplier &lt;kirim&gt; ulang");
+        expect(html).toContain('<span class="block-label">Tindakan Perbaikan</span><span class="block-blank"></span>');
+    });
+
+    test("a document without photos prints two empty paste boxes; an unsafe photo address prints none", () => {
+        const empty = renderDocumentPrintHtml({ ...base, photos: { title: "Dokumentasi", items: [] } });
+        expect(empty.match(/class="photo-paste"/g)).toHaveLength(2);
+        expect(empty).toContain("Foto 1. ……………………");
+        const unsafe = renderDocumentPrintHtml({ ...base, photos: { title: "Dokumentasi", items: [{ src: "javascript:alert(1)", caption: "Foto 1" }] } });
+        expect(unsafe).not.toContain("javascript:");
+        expect(unsafe.match(/class="photo-paste"/g)).toHaveLength(1);
+    });
 });

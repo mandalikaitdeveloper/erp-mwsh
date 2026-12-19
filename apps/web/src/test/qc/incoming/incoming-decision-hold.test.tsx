@@ -6,6 +6,7 @@ const { decideMock, uploadMock, removeMock, printMock } = vi.hoisted(() => ({ de
 vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
 vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
   ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), decide: decideMock,
+  defectPhotoLink: vi.fn(async (_slug: string, photo: string) => ({ url: `https://files.example.com/${photo}.jpg`, expires_at: new Date() })),
 }));
 vi.mock("@/features/qc/attachment/attachment.service", () => ({ upload: uploadMock, download: vi.fn(), remove: removeMock }));
 vi.mock("@tanstack/react-router", async (original) => ({
@@ -122,7 +123,9 @@ describe("a lot on HOLD without a signed BA", () => {
     openDecision(held());
     click("Unduh BA");
     await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
-    expect(await printMock.mock.calls[0]![0]()).toContain("BAH-202612-00001");
+    const html = await printMock.mock.calls[0]![0]();
+    expect(html).toContain("BAH-202612-00001");
+    expect(html).toContain('<img src="https://files.example.com/photo-1.jpg"');
   });
 
   it("a deleted BA file does not count", () => {

@@ -1,8 +1,8 @@
-import type { PrintDocumentField, PrintDocumentSignature } from "@/lib/utils/print-report";
+import type { PrintDocumentField, PrintDocumentOptions, PrintDocumentSignature } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
 import { activeDecisions as countingDecisions } from "@erp/shared/qc/incoming/decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { formatSjDate, formatSjNumber } from "../../qc-format";
+import { formatBusinessDayAndDate, formatSjDate, formatSjNumber } from "../../qc-format";
 import type { DecisionLotRow, IncomingLot } from "../incoming-decision-forms";
 
 /** What every document of a lot prints from. */
@@ -17,6 +17,9 @@ export const lotSourceFields = ({ incoming, item, lot }: LotPrint): PrintDocumen
   { label: "Lot", value: lot.lot_code },
   { label: "Batch supplier", value: lot.supplier_batch },
 ];
+
+/** The source fields of a form that has its own item table: the item is in the table, not in the identity block. */
+export const lotSourceFieldsWithoutItem = (source: LotPrint): PrintDocumentField[] => lotSourceFields(source).filter(({ label }) => label !== "Item");
 
 type ShownPlan = { sample_size: number; ac: number; re: number } | null;
 
@@ -33,3 +36,31 @@ export const signatureBox = (title: string, role: string): PrintDocumentSignatur
 
 /** The decisions that are a result of the lot: no corrected one, and no "Cek ulang" (final-decision BR12). */
 export const activeDecisions = (lot: IncomingLot) => countingDecisions(lot.decisions);
+
+/**
+ * The parts of form FRM-QC-11 that both Berita Acara share: the sentence with the day, I Data Barang, IV and V, the
+ * statement, and the signatures. The third box has no printed role, as on the paper form. The Catatan of the check is
+ * "Akar Masalah dan Kesimpulan" (user decision 2026-12-19); without one, two empty lines are left to fill in by hand.
+ */
+export function baForm({ item, occurredOn, heldQty, note }: {
+  item: LotPrint["item"]; occurredOn: string; heldQty: string; note: string | null;
+}): Pick<PrintDocumentOptions, "title" | "orientation" | "intro" | "tableTitle" | "columns" | "rows" | "blocks" | "statement" | "signatures"> {
+  const { day, date } = formatBusinessDayAndDate(occurredOn);
+  return {
+    title: "Berita Acara Pemeriksaan Barang",
+    orientation: "portrait",
+    intro: `Pada hari ${day}, tanggal ${date}, telah dilakukan pemeriksaan oleh Quality Control terhadap barang berikut dan ditemukan ketidaksesuaian dengan rincian sebagai berikut:`,
+    tableTitle: "I. Data Barang",
+    columns: [{ key: "no", label: "No" }, { key: "name", label: "Nama Barang" }, { key: "code", label: "Kode Barang" }, { key: "qty", label: "Jumlah", align: "right" }],
+    rows: [{ no: 1, name: item.rm.name, code: item.rm.code, qty: heldQty }],
+    blocks: [
+      { title: "IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan)", lines: [{ label: "Tindakan Perbaikan", text: null }, { label: "Tindakan Pencegahan", text: null }] },
+      { title: "V. Akar Masalah dan Kesimpulan", lines: note?.trim() ? [{ text: note }] : [{ text: null }, { text: null }] },
+    ],
+    statement: "Demikian Berita Acara ini dibuat dengan sebenar-benarnya untuk dapat dipergunakan sebagaimana mestinya.",
+    signatures: [signatureBox("Dibuat Oleh", "Quality Control"), signatureBox("Diperiksa Oleh", "Kepala Unit QC"), signatureBox("Diketahui Oleh", "")],
+  };
+}
+
+export const BA_FINDINGS_TITLE = "II. Hasil Temuan";
+export const BA_PHOTOS_TITLE = "III. Dokumentasi";

@@ -14,6 +14,21 @@ export const formatBusinessDate = (value: string | null | undefined): string => 
     .format(new Date(Date.UTC(year, month - 1, day)));
 };
 
+const businessDate = (value: string): Date | null => {
+  const [year, month, day] = value.split("-").map(Number);
+  return year && month && day ? new Date(Date.UTC(year, month - 1, day)) : null;
+};
+
+/** "Rabu" and "16 Desember 2026": the day and the date of a form sentence ("Pada hari …, tanggal …"). */
+export const formatBusinessDayAndDate = (value: string): { day: string; date: string } => {
+  const date = businessDate(value);
+  if (!date) return { day: "……………", date: value };
+  return {
+    day: new Intl.DateTimeFormat("id-ID", { weekday: "long", timeZone: "UTC" }).format(date),
+    date: new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(date),
+  };
+};
+
 // An empty SJ number or SJ date shows "-" until the receive fills it (BR2, AC5).
 export const formatSjNumber = (value: string | null | undefined): string => value || "-";
 export const formatSjDate = (value: string | null | undefined): string => (value ? formatBusinessDate(value) : "-");

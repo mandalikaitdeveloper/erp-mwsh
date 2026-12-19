@@ -305,6 +305,18 @@ export interface PrintDocumentSection {
     rows: Array<Record<string, string | number | null | undefined>>;
 }
 
+/** One photo of a form print. Only an http or https address prints; another one prints as an empty paste box. */
+export interface PrintDocumentPhoto {
+    src: string;
+    caption: string;
+}
+
+/** A titled text part of a form. A line without text prints as an empty ruled line to fill in by hand. */
+export interface PrintDocumentBlock {
+    title: string;
+    lines: Array<{ label?: string; text: string | null }>;
+}
+
 export interface PrintDocumentOptions {
     title: string;
     documentNumber: string;
@@ -323,7 +335,37 @@ export interface PrintDocumentOptions {
     signatures: PrintDocumentSignature[];
     footnote?: string;
     generatedAt?: Date;
+    /** A paper form is A4 portrait. Default landscape. */
+    orientation?: "landscape" | "portrait";
+    /** Paragraph between the identity block and the first table. */
+    intro?: string;
+    /** Photos after the tables. Without photos it prints two empty paste boxes. */
+    photos?: { title: string; items: PrintDocumentPhoto[] };
+    /** Text parts after the photos. */
+    blocks?: PrintDocumentBlock[];
+    /** Closing paragraph above the signatures. */
+    statement?: string;
 }
+
+const isPrintableImage = (src: string): boolean => /^https?:\/\//i.test(src);
+
+const PHOTO_PASTE_BOXES = 2;
+
+function renderPhotos({ title, items }: NonNullable<PrintDocumentOptions["photos"]>): string {
+    const shown = items.length > 0 ? items : Array.from({ length: PHOTO_PASTE_BOXES }, (_value, index) => ({ src: "", caption: `Foto ${index + 1}. ……………………` }));
+    const boxes = shown
+        .map(({ src, caption }) => `<figure class="photo">${isPrintableImage(src)
+            ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(caption)}" />`
+            : '<div class="photo-paste">[Tempel foto]</div>'}<figcaption>${escapeHtml(caption)}</figcaption></figure>`)
+        .join("");
+    return `<h2 class="table-title">${escapeHtml(title)}</h2><div class="photo-grid">${boxes}</div>`;
+}
+
+const renderBlock = ({ title, lines }: PrintDocumentBlock): string => `<section class="text-block"><h2 class="table-title">${escapeHtml(title)}</h2>${lines
+    .map(({ label, text }) => `<p class="block-line">${label ? `<span class="block-label">${escapeHtml(label)}</span>` : ""}${text
+        ? `<span class="block-text">${escapeHtml(text)}</span>`
+        : '<span class="block-blank"></span>'}</p>`)
+    .join("")}</section>`;
 
 /**
  * HTML for one A4 landscape, grayscale document: header with number, revision and status, an
@@ -344,6 +386,11 @@ export function renderDocumentPrintHtml({
     signatures,
     footnote,
     generatedAt = new Date(),
+    orientation = "landscape",
+    intro,
+    photos,
+    blocks = [],
+    statement,
 }: PrintDocumentOptions): string {
     const printedAt = generatedAt.toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" });
     const cellClass = (column: PrintDocumentColumn) => (column.align === "right" ? ' class="num"' : "");
@@ -405,12 +452,23 @@ export function renderDocumentPrintHtml({
         .sig-role { margin: 0; font-size: 9px; font-weight: 700; text-transform: uppercase; color: #334155; }
         .sig-detail { margin: 2px 0 0; min-height: 12px; font-size: 9px; color: #475569; }
         .footnote { margin-top: 16px; font-size: 9px; color: #475569; }
+        .intro, .statement { margin: 8px 0 12px; line-height: 1.5; }
+        .photo-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; break-inside: avoid; page-break-inside: avoid; }
+        .photo { margin: 0; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+        .photo img { display: block; width: 100%; height: 200px; object-fit: contain; border: 1px solid #94a3b8; }
+        .photo-paste { display: flex; align-items: center; justify-content: center; height: 200px; border: 1px dashed #64748b; color: #475569; }
+        .photo figcaption { margin-top: 4px; font-size: 10px; }
+        .text-block { break-inside: avoid; page-break-inside: avoid; }
+        .block-line { display: flex; gap: 8px; align-items: flex-end; margin: 6px 0; min-height: 16px; }
+        .block-label { min-width: 140px; font-weight: 700; }
+        .block-text { flex: 1; white-space: pre-wrap; }
+        .block-blank { flex: 1; border-bottom: 1px dotted #0f172a; height: 14px; }
         .watermark { position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%) rotate(-24deg); font-size: 72px; font-weight: 900; color: #0f172a; opacity: 0.08; white-space: nowrap; pointer-events: none; z-index: 0; }
         .toolbar { display: flex; gap: 8px; margin-bottom: 16px; }
         .toolbar button { font-family: inherit; font-size: 12px; font-weight: 600; padding: 6px 14px; border: 1px solid #cbd5e1; background: #fff; border-radius: 4px; cursor: pointer; }
         .toolbar button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
         @media print {
-            @page { size: A4 landscape; margin: 10mm 8mm; }
+            @page { size: A4 ${orientation}; margin: 10mm 8mm; }
             body { padding: 0; font-size: 10px; }
             .toolbar { display: none !important; }
             thead { display: table-header-group; }
@@ -434,7 +492,11 @@ export function renderDocumentPrintHtml({
         <p class="print-date">Tanggal cetak: ${escapeHtml(printedAt)} WIB</p>
     </div>
     <div class="doc-meta">${meta}</div>
+    ${intro ? `<p class="intro">${escapeHtml(intro)}</p>` : ""}
     ${[{ title: tableTitle, columns, rows }, ...sections].map(table).join("")}
+    ${photos ? renderPhotos(photos) : ""}
+    ${blocks.map(renderBlock).join("")}
+    ${statement ? `<p class="statement">${escapeHtml(statement)}</p>` : ""}
     <div class="signature-area">${signatureBoxes}</div>
     ${footnote ? `<p class="footnote">${escapeHtml(footnote)}</p>` : ""}
     <script>

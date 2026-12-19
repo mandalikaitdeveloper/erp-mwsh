@@ -8,10 +8,10 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { isCountableLot, openCountHold } from "../incoming-count-forms";
 import { activeBaFiles, baCountHoldOf, baHoldOf, decisionContext } from "../incoming-decision-forms";
-import { renderBaHoldPrint } from "../prints/ba-hold-print";
 import { renderCountPrint } from "../prints/count-report-print";
 import type { LotPrint } from "../prints/lot-document";
 import { renderQualityReportPrint } from "../prints/quality-report-print";
+import { useBaHoldRender } from "../use.ba-hold-print";
 import { useActionLotPrint, useCanPrintLot } from "../use.lot-print";
 import { useBaUpload } from "./ba-upload-provider";
 import { LotLabelDialog } from "./lot-label-dialog";
@@ -27,6 +27,7 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
   const { has } = usePermissions();
   const canPrint = useCanPrintLot(incoming);
   const { print, isPending } = useActionLotPrint();
+  const renderBaHold = useBaHoldRender();
   const upload = useBaUpload();
   const [labels, setLabels] = useState(false);
   // A corrected receive leaves nothing to check or to print.
@@ -60,7 +61,7 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
           ))}
           {countHold && canUploadCount && <DropdownMenuItem onSelect={() => upload.open(baCountHoldOf({ item, lot }, countHold))}><Upload aria-hidden /> Unggah BA Kuantitas</DropdownMenuItem>}
           {holds.map((decision) => (
-            <DropdownMenuItem key={decision.slug} disabled={isPending} onSelect={() => void print(() => renderBaHoldPrint({ ...source, hold: decision }))}>
+            <DropdownMenuItem key={decision.slug} disabled={isPending} onSelect={() => void print(() => renderBaHold({ ...source, hold: decision }))}>
               <FileText aria-hidden /> Unduh BA {decision.ba_number}{decision.reversed && " (Dibatalkan)"}
             </DropdownMenuItem>
           ))}

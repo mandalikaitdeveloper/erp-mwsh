@@ -7,6 +7,9 @@ import { ApiClientError } from "@/lib/api";
 const { printMock, uploadMock } = vi.hoisted(() => ({ printMock: vi.fn(), uploadMock: vi.fn() }));
 vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
 vi.mock("@/features/qc/attachment/attachment.service", () => ({ upload: uploadMock, download: vi.fn(), remove: vi.fn() }));
+vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
+  ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), defectPhotoLink: vi.fn(async (_slug: string, photo: string) => ({ url: `https://files.example.com/${photo}.jpg`, expires_at: new Date() })),
+}));
 
 import { LotDocumentsMenu } from "@/features/qc/incoming/components/lot-documents-menu";
 import { errorAtom } from "@/shared/store";
@@ -39,6 +42,7 @@ it("AC61 D14 a HOLD offers its BA and the upload, and the BA goes to the print t
   const html = await printMock.mock.calls[0]![0]();
   expect(html).toContain("BAH-202612-00001");
   expect(html).toContain("Tutup bocor");
+  expect(html).toContain('<img src="https://files.example.com/photo-1.jpg" alt="Foto 1. Tutup bocor"');
 });
 
 it("BR51 an ended and a corrected HOLD keep their BA, without an upload", () => {

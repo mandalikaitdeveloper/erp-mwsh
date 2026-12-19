@@ -26,11 +26,30 @@ describe("the documents of Cek Kuantitas (final-decision BR6, BR7)", () => {
     expect(values(data)).toMatchObject({ Good: "1.005 Pcs", "Issue (barang kurang)": "0 Pcs", "Barang lebih": "5 Pcs", "Alasan jumlah melebihi sisa PO": "Bonus pemasok" });
   });
 
-  test("a Hold prints the Berita Acara with its number and the signature of Purchasing; a corrected one has the watermark", () => {
-    const document = buildCountDocument(printOf({ outcome: "HOLD", ba_number: "BAK-202612-00001" }));
-    expect(document).toMatchObject({ title: "Berita Acara Kuantitas", documentNumber: "BAK-202612-00001", status: "HOLD" });
-    expect(document.signatures.map(({ role }) => role)).toEqual(["QC", "Kepala QC", "Purchasing"]);
+  test("a Hold prints the Berita Acara of FRM-QC-11 with its number; a corrected one has the watermark", () => {
+    const data = printOf({ outcome: "HOLD", ba_number: "BAK-202612-00001", note: "Box 3 kurang 2" });
+    const document = buildCountDocument(data);
+    expect(document).toMatchObject({
+      title: "Berita Acara Pemeriksaan Barang", documentNumber: "BAK-202612-00001", status: "HOLD", orientation: "portrait", tableTitle: "I. Data Barang",
+    });
+    expect(document.intro).toMatch(/^Pada hari \w+, tanggal /);
+    expect(document.rows).toEqual([{ no: 1, name: "Box Parfum 50 ml", code: "RM01", qty: "1.000 Pcs" }]);
+    expect(document.sections).toEqual([expect.objectContaining({
+      title: "II. Hasil Temuan", rows: [{ no: 1, kind: "Box isi", boxes: "1", content: "25 Pcs", good: "23 Pcs", reject: "2 Pcs", more: null }],
+    })]);
+    expect(document.photos).toEqual({ title: "III. Dokumentasi", items: [] });
+    expect(document.blocks?.[1]).toEqual({ title: "V. Akar Masalah dan Kesimpulan", lines: [{ text: "Box 3 kurang 2" }] });
+    expect(values(data)).not.toHaveProperty("Rincian selisih");
+    expect(values(data)).not.toHaveProperty("Item");
+    expect(values(data)).toMatchObject({ Lot: "LOT-0012", "Jumlah diterima": "1.000 Pcs", Good: "998 Pcs" });
+    expect(document.signatures.map(({ title, role }) => [title, role])).toEqual([["Dibuat Oleh", "Quality Control"], ["Diperiksa Oleh", "Kepala Unit QC"], ["Diketahui Oleh", ""]]);
     expect(renderCountPrint(printOf({ outcome: "HOLD", ba_number: "BAK-202612-00001", reversed: true }))).toContain("DIBATALKAN");
+  });
+
+  test("the Laporan Kuantitas stays landscape and keeps Rincian selisih", () => {
+    const data = printOf({ note: "Box 3 kurang 2" });
+    expect(buildCountDocument(data).orientation).toBeUndefined();
+    expect(values(data)).toMatchObject({ "Rincian selisih": "Box 3 kurang 2" });
   });
 
   test("a count from before the count by boxes prints without boxes", () => {

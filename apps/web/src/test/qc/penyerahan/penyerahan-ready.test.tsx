@@ -7,6 +7,9 @@ const { printMock, uploadMock, incomingDetail } = vi.hoisted(() => ({ printMock:
 vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
 vi.mock("@/features/qc/attachment/attachment.service", () => ({ upload: uploadMock, download: vi.fn(async () => ({ url: "https://files.example.com/ba.pdf", expires_at: new Date() })), remove: vi.fn() }));
 vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: incomingDetail }));
+vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
+  ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), defectPhotoLink: vi.fn(async (_slug: string, photo: string) => ({ url: `https://files.example.com/${photo}.jpg`, expires_at: new Date() })),
+}));
 vi.mock("@/features/qc/penyerahan/penyerahan.service", () => ({ listLots: vi.fn(), list: vi.fn(), detail: vi.fn(), create: vi.fn(), reverse: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
@@ -95,6 +98,7 @@ it("AC13 Unduh BA prints the BA of the HOLD from its Incoming", async () => {
   expect(incomingDetail.mock.calls[0]![0]).toBe("inc-1");
   expect(html).toContain("BAH-202612-00001");
   expect(html).toContain("Tutup bocor");
+  expect(html).toContain('<img src="https://files.example.com/photo-1.jpg"');
 });
 
 it("BR14 Laporan prints the result of the quality check of a lot on HOLD, and says when the count has none", async () => {
