@@ -441,6 +441,24 @@ describe("Ubah Terima Fisik: an attempt whose lot closed", () => {
     await screen.findByText("Dialog tertutup");
     expect(sentBodies().at(-1)).toEqual({ lots: [{ lot_slug: "lot-d", expected_supplier_batch: null, supplier_batch: "B-2412" }] });
   });
+
+  // CODE review fe r3 F1 (DS-M06, FU10): the rematch keeps the submitted state, so a corrected field is checked again at once.
+  it("a read that closes another lot after a refused save keeps the live field check: the corrected batch clears its message", async () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B1" }), wireBatchLot("lot-d", LOT_D)]));
+    typeBatch(LOT_D, "B".repeat(101));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(fieldError(LOT_D)).toBe("Batch supplier maksimal 100 karakter"));
+
+    update(incomingWith([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B1" }), wireBatchLot("lot-d", LOT_D)]));
+    await waitFor(() => expect(lotGroup(LOT_A).queryByRole("textbox")).toBeNull());
+    expect(fieldError(LOT_D)).toBe("Batch supplier maksimal 100 karakter");
+
+    typeBatch(LOT_D, "B".repeat(100));
+    await waitFor(() => expect(batchField(LOT_D).getAttribute("aria-invalid")).not.toBe("true"));
+    expect(fieldError(LOT_D) ?? "").not.toContain("maksimal 100 karakter");
+    expect(saveButton().disabled).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+  });
 });
 
 // FE1-05 (FU05, DS-O04): the focus on open, on a refusal, and on close.

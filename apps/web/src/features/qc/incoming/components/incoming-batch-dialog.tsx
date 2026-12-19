@@ -92,7 +92,8 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
     const { errors } = form.formState;
     const messages = current.lots.map((row, index) => [row.lot_slug, errors.lots?.[index]?.supplier_batch?.message] as const);
     const root = errors.root?.message;
-    form.reset(next);
+    // A refused save stays submitted, so a corrected field is checked again at once (DS-M06).
+    form.reset(next, { keepIsSubmitted: true });
     for (const [slug, message] of messages) {
       const index = next.lots.findIndex((row) => row.lot_slug === slug);
       if (message && index >= 0) form.setError(`lots.${index}.supplier_batch`, { type: "server", message });
