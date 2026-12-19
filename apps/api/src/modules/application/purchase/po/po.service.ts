@@ -344,7 +344,8 @@ export async function resolveDetail(
         qc: summarizeSupplierCoverage(coverageRows),
         item_quantities: Object.fromEntries(po.items.map((item) => [item.slug, toItemQuantities(coverageByItemId.get(item.id))])),
         reject_followups: await loadRejectFollowups(db, po, actor),
-        timeline: mapPurchaseOrderTimeline(po.changes),
+        // S12e BR22: an old AMENDED entry reads the SKU and unit snapshots of this PO's own lines (AB7).
+        timeline: mapPurchaseOrderTimeline(po.changes, new Map(detailItems.map((line) => [line.slug, { sku: line.item.sku, unit_name: line.unit.name }]))),
         timeline_legacy_skipped: hasSkippedPurchaseOrderTimeline(po.changes),
         charges: po.charges,
         payment_terms: po.payment_terms.map((term) => ({
