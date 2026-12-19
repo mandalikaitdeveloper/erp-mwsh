@@ -1,10 +1,11 @@
 import { Hono } from "hono";
-import { ParamQCDecisionPhotosSchema, ParamQCDefectPhotoSchema, RequestQCIncomingFinalDecisionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import { ParamQCDefectPhotoSchema, RequestQCIncomingFinalDecisionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
+    ParamQCDecisionPhotosSchema,
     ParamQCIncomingSchema,
     QueryQCIncomingSamplingPlansSchema,
 } from "./incoming.schema.js";

@@ -4,12 +4,14 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
+import { statementsOf } from "../../fixtures/statements.js";
 import { seedCountedLot } from "../qc-flow.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { defectItem } from "./incoming.decision-body.fixture.js";
 import { decide, decisionsOf, requestOf, seedSampledLot } from "./incoming.decision-lot.fixture.js";
 import { seedHold, seedLaterDecision } from "./incoming.decision-place.fixture.js";
 import { LOCAL_PURCHASE_KEYS } from "./incoming.fixture.js";
+import { StorageError } from "../../../lib/errors.js";
 import { auth, BASE, token } from "./incoming.routes.fixture.js";
 import { cleanupPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
@@ -27,7 +29,8 @@ afterAll(async () => {
 beforeEach(cleanupPlanIncoming);
 afterEach(cleanupPlanIncoming);
 
-const READ = [PERMISSIONS.qc.incomingRead, ...LOCAL_PURCHASE_KEYS];
+// Exactly the two keys that the route and the service ask: the read key and the PO category read key.
+const READ = [PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead];
 const pathOf = (incomingSlug: string, decisionSlug: string) => `${BASE}/${incomingSlug}/decisions/${decisionSlug}/defect-photos`;
 const read = async (path: string, keys: string[] = READ) => app.request(path, { headers: auth(await token(keys)) });
 const linksOf = async (res: Response) => {
@@ -69,24 +72,72 @@ describe("GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos", () => {
         expect(await linksOf(await read(pathOf(lot.slug, later.slug)))).toEqual([]);
     });
 
-    test("an older decision with 30 photos gives 30 links", async () => {
-        const lot = await seedSampledLot(observer);
-        const hold = await seedHold(lot.lot_ids[0]!);
-        await prisma.qCDecisionDefect.create({
-            data: {
-                decision_id: hold.id, position: 1, source: "SAMPLE", defect_qty: 9, reason: "Tutup bocor",
-                photos: {
-                    create: Array.from({ length: 30 }, (_value, index) => ({
-                        slug: `qdp-${crypto.randomUUID()}`, position: index + 1, file_key: `qc-fixture/defect-${index}.jpg`, original_name: `foto-${index}.jpg`,
-                        mime_type: "image/jpeg", size_bytes: 1024, sha256: "a".repeat(64),
-                    })),
+    /** An older Hold with `count` photos spread over `lines` lines, written directly (the save allows 5 since BR53). */
+    const seedOlderHold = async (count: number, lines = 1, seeded?: { lot: Awaited<ReturnType<typeof seedSampledLot>>; index: number }) => {
+        // seedSampledLot publishes its sampling standard, so a second Incoming of one test is a second lot of the first one.
+        const lot = seeded?.lot ?? await seedSampledLot(observer);
+        const hold = await seedHold(lot.lot_ids[seeded?.index ?? 0]!);
+        const perLine = Math.ceil(count / lines);
+        for (let line = 0; line < lines; line += 1) {
+            const positions = Array.from({ length: Math.min(perLine, count - line * perLine) }, (_value, index) => line * perLine + index);
+            await prisma.qCDecisionDefect.create({
+                data: {
+                    decision_id: hold.id, position: line + 1, source: "SAMPLE", defect_qty: 1, reason: `Cacat ${line + 1}`,
+                    photos: {
+                        create: positions.map((photo, index) => ({
+                            slug: `qdp-${crypto.randomUUID()}`, position: index + 1, file_key: `qc-fixture/defect-${photo}.jpg`, original_name: `foto-${photo}.jpg`,
+                            mime_type: "image/jpeg", size_bytes: 1024, sha256: "a".repeat(64),
+                        })),
+                    },
                 },
-            },
-        });
+            });
+        }
+        return { lot, hold };
+    };
+
+    test("an older decision with 30 photos over 3 lines gives 30 links in line and photo order", async () => {
+        const { lot, hold } = await seedOlderHold(30, 3);
 
         const links = await linksOf(await read(pathOf(lot.slug, hold.slug)));
 
         expect(links.map(({ url }) => url)).toEqual(Array.from({ length: 30 }, (_value, index) => `https://s3.test/qc-fixture/defect-${index}.jpg`));
+    });
+
+    test("S22: a decision with more than 30 photos is refused before any presign", async () => {
+        const { lot, hold } = await seedOlderHold(31);
+        presign.mockClear();
+
+        const res = await read(pathOf(lot.slug, hold.slug));
+
+        expect(res.status).toBe(400);
+        expect(((await res.json()) as { code: string }).code).toBe("QC_STATE_INVALID");
+        expect(presign).not.toHaveBeenCalled();
+    });
+
+    test("D09, T09: one photo and 30 photos over 3 lines read with the same number of statements", async () => {
+        const lot = await seedSampledLot(observer, { lots: 2 });
+        const one = await seedOlderHold(1, 1, { lot, index: 0 });
+        const many = await seedOlderHold(30, 3, { lot, index: 1 });
+        const reader = await token(READ);
+        const statements = (seeded: typeof one) => statementsOf(async () => {
+            expect((await app.request(pathOf(seeded.lot.slug, seeded.hold.slug), { headers: auth(reader) })).status).toBe(200);
+        });
+
+        expect(await statements(many)).toBe(await statements(one));
+    });
+
+    test("a failed presign answers 502 S3_PRESIGN_ERROR without a partial list", async () => {
+        const { lot, hold } = await seedOlderHold(3);
+        presign.mockImplementationOnce((key: string) => `https://s3.test/${key}`).mockImplementationOnce(() => {
+            throw new StorageError("Gagal membuat tautan file. Coba lagi.", "S3_PRESIGN_ERROR");
+        });
+
+        const res = await read(pathOf(lot.slug, hold.slug));
+
+        expect(res.status).toBe(502);
+        const body = (await res.json()) as { code: string; data?: unknown };
+        expect(body.code).toBe("S3_PRESIGN_ERROR");
+        expect(body.data).toBeUndefined();
     });
 
     test("AC70, AB24: 401 without a token, 403 without the read key or the PO category key, 404 for a decision of another Incoming or an unknown slug", async () => {
@@ -99,6 +150,7 @@ describe("GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos", () => {
         expect((await app.request(pathOf(lot.slug, decision!.slug))).status).toBe(401);
         expect((await read(pathOf(lot.slug, decision!.slug), LOCAL_PURCHASE_KEYS)).status).toBe(403);
         expect((await read(pathOf(lot.slug, decision!.slug), [PERMISSIONS.qc.incomingRead])).status).toBe(403);
+        expect((await read(pathOf(lot.slug, decision!.slug), [PERMISSIONS.purchase.localRead])).status).toBe(403);
         expect((await read(pathOf(other.incoming.slug, decision!.slug))).status).toBe(404);
         expect((await read(pathOf(lot.slug, "qcd-unknown"))).status).toBe(404);
         expect((await read(pathOf("qci-unknown", decision!.slug))).status).toBe(404);

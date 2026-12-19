@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { activeDecisions, decisionsBeforeRecheck, entryRecommendation, needsDeviationReason, type QualityCheckEntry } from "@erp/shared/qc/incoming/decision-calculation";
-import type { RequestQCIncomingDecisionSchema, ResponseQCDecisionPhotoLinksDTO, ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import { QC_DECISION_MAX_PHOTOS, type RequestQCIncomingDecisionSchema, type ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import { presignedFileLink } from "../../../../lib/file-link.js";
@@ -17,6 +17,7 @@ import {
     qcScope,
     refreshIncomingStatuses,
     serverBusinessDate,
+    stateInvalid,
     ZERO,
     type QCActor,
     type QCClient,
@@ -47,7 +48,7 @@ import {
     type IncomingResult,
     type Outcome,
 } from "./internal/incoming-lock.shared.js";
-import type { QueryQCIncomingSamplingPlansDTO, ResponseQCIncomingSamplingPlansDTO } from "./incoming.schema.js";
+import type { QueryQCIncomingSamplingPlansDTO, ResponseQCDecisionPhotoLinksDTO, ResponseQCIncomingSamplingPlansDTO } from "./incoming.schema.js";
 
 // QC Incoming, decision part: the quality check of the lots (Cek Kualitas) and the plans of a chosen sampling version. The final
 // decision stands in incoming.final-decision.service.ts, and the decision correction in
@@ -130,7 +131,7 @@ export const defectPhotoLink = async (slug: string, photoSlug: string, actor: QC
 
 /**
  * The short-lived links of every photo of one decision of the Incoming, in line and photo order (final-decision BR52). The BA print
- * asks the decision whose lines it prints. One Incoming read, one photo read, and a decision read only when no photo is found;
+ * asks the decision whose lines it prints. One Incoming read, one photo read (at most 31 rows), and a decision read only when no photo is found;
  * each link is signed locally (D09). 404 for a decision of another Incoming (AB24), 403 without the PO category read key.
  */
 export const decisionPhotoLinks = async (slug: string, decisionSlug: string, actor: QCActor): Promise<ResponseQCDecisionPhotoLinksDTO> => {
@@ -142,7 +143,10 @@ export const decisionPhotoLinks = async (slug: string, decisionSlug: string, act
         where: { defect: { decision } },
         orderBy: [{ defect: { position: "asc" } }, { position: "asc" }],
         select: { slug: true, file_key: true, original_name: true },
+        // S22: a decision has at most 30 photos (the structural limit); one more row shows broken data, refused before any presign.
+        take: QC_DECISION_MAX_PHOTOS + 1,
     });
+    if (photos.length > QC_DECISION_MAX_PHOTOS) throw stateInvalid(`Keputusan ini punya lebih dari ${QC_DECISION_MAX_PHOTOS} foto`);
     if (photos.length === 0 && (await prisma.qCDecision.count({ where: decision })) === 0) throw qcNotFound("Keputusan tidak ditemukan");
     return { photos: photos.map((photo) => ({ slug: photo.slug, ...presignedFileLink(photo) })) };
 };

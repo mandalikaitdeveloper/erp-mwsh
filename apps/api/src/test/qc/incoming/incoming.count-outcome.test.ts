@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -148,6 +148,28 @@ describe("Cek ulang (BR5, AC4)", () => {
 });
 
 describe("Hold (BR7, AC6)", () => {
+    test("AC74: the BA number carries the date of its count when midnight (WIB) passes while the count waits on a lock", async () => {
+        const lot = await seedReceived();
+        const today = jakartaDate();
+        const request = await requestFor(lot, "HOLD");
+        const lock = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_incomings WHERE slug = ${lot.slug} FOR UPDATE`; });
+        try {
+            setSystemTime(new Date(`${today}T16:59:50.000Z`)); // 23:59:50 WIB
+
+            const saved = save(lot, request);
+            await waitForLockWaiters(1);
+            setSystemTime(new Date(`${today}T17:00:30.000Z`)); // 00:00:30 WIB of the next day
+            await lock.release();
+            await saved;
+        } finally {
+            setSystemTime();
+        }
+
+        const [held] = await prisma.qCCount.findMany({ where: { lot_id: lot.lotId }, select: { ba_number: true, occurred_on: true } });
+        expect(held!.occurred_on.toISOString().slice(0, 10)).toBe(today);
+        expect(held!.ba_number).toStartWith(`BA-QC-KTS-${today.slice(2)}-`);
+    });
+
     test("AC6, AC43: it keeps 1.000 and gets a BA number; a Release of the same quantity needs a reason and no signed BA", async () => {
         const lot = await seedReceived();
         await count(lot, "HOLD");

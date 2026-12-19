@@ -67,6 +67,7 @@ describe("QCDecisionItemInputSchema", () => {
     const withPhoto = (value: unknown) => QCDecisionItemInputSchema.safeParse({ ...item, defects: [{ ...line, photos: [value] }] }).success;
     expect(withPhoto({ file_position: QC_DECISION_MAX_PHOTOS })).toBe(true);
     expect(withPhoto({ photo_slug: "qdp-a" })).toBe(true);
+    expect(withPhoto({ photo_slug: "qdp-a\u0000" })).toBe(false);
     expect(withPhoto({})).toBe(false);
     expect(withPhoto({ file_position: 1, photo_slug: "qdp-a" })).toBe(false);
     expect(withPhoto({ file_position: 0 })).toBe(false);

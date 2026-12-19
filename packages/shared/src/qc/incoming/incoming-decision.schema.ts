@@ -38,7 +38,7 @@ const DecisionReasonSchema = refuseNulCharacter(StockReasonSchema);
 // lot (AB11). The service answers QC_DEFECT_PHOTO_INVALID for a photo that is named twice or not at all.
 export const QCDefectPhotoInputSchema = z.union([
   z.strictObject({ file_position: z.number().int().min(1, "Foto tidak valid").max(QC_DECISION_MAX_PHOTOS, "Maksimal 30 foto") }),
-  z.strictObject({ photo_slug: StockSlugSchema }),
+  z.strictObject({ photo_slug: refuseNulCharacter(StockSlugSchema) }),
 ]);
 export type QCDefectPhotoInputDTO = z.input<typeof QCDefectPhotoInputSchema>;
 

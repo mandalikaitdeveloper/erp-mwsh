@@ -77,9 +77,11 @@ describe("save a HOLD", () => {
         for (let round = 0; round < 2; round += 1) {
             await save(lot, HOLD_9);
             const hold = await newestOf(lot);
-            numbers.push(Number(hold.ba_number!.split("-")[2]));
+            // The daily sequence is the last part of BA-QC-KUA-YY-MM-DD-NNN (final-decision BR48).
+            numbers.push(Number(hold.ba_number!.slice(hold.ba_number!.lastIndexOf("-") + 1)));
             await correctDecisionOf(lot, hold.slug);
         }
+        expect(numbers.every(Number.isInteger)).toBe(true);
         expect(numbers[1]).toBe(numbers[0]! + 1);
     });
 

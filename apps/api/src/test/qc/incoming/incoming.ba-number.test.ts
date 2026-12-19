@@ -2,10 +2,12 @@ import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, spyOn
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { nextBaNumber } from "../../../modules/application/qc/internal/qc.shared.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { defectItem } from "./incoming.decision-body.fixture.js";
 import { decide, decisionsOf, requestOf, seedSampledLot, type Entry } from "./incoming.decision-lot.fixture.js";
 import { seedHold } from "./incoming.decision-place.fixture.js";
+import { jakartaDate } from "./incoming.fixture.js";
 import { cleanupPlanIncoming, countedLot, pcsItem, seedPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
 // The BA number of the QC form FRM-QC-11 (final-decision BR48, BR49, AC60–AC64, AC74, AB25). The dates of the generator cases are
@@ -84,6 +86,25 @@ describe("a saved Hold", () => {
         const hold = (await decisionsOf(lot.lot_ids[0]!)).at(-1)!;
         const date = hold.occurred_on.toISOString().slice(2, 10);
         expect(hold.ba_number).toMatch(new RegExp(`^BA-QC-KUA-${date}-\\d{3,}$`));
+    });
+
+    test("AC74: a quality Hold that waits on the lot lock past midnight (WIB) takes the date of its save for both the date and the number", async () => {
+        const lot = await seedSampledLot(observer);
+        const today = jakartaDate();
+        const request = await requestOf(lot, HOLD_9);
+        const lock = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ${lot.lot_ids[0]!}::uuid FOR UPDATE`; });
+        setSystemTime(new Date(`${today}T16:59:50.000Z`)); // 23:59:50 WIB
+
+        const saved = decide(lot, request);
+        await waitForLockWaiters(1);
+        setSystemTime(new Date(`${today}T17:00:30.000Z`)); // 00:00:30 WIB of the next day
+        await lock.release();
+        await saved;
+
+        const hold = (await decisionsOf(lot.lot_ids[0]!)).at(-1)!;
+        const date = hold.occurred_on.toISOString().slice(0, 10);
+        expect(date).not.toBe(today);
+        expect(hold.ba_number).toStartWith(`BA-QC-KUA-${date.slice(2)}-`);
     });
 
     test("AB25: two quality Holds of independent lots at the same time get two consecutive numbers", async () => {

@@ -10,12 +10,12 @@ Scope: apps/api (qc/internal `nextBaNumber`; qc/incoming the photo rules of the 
 Skill: backend-security-review
 Findings: 1 found, 0 open. Severity count: High 0, Medium 0, Low 1. BE-SEC-01 (low, S05, H02, A10): fixed in the T11 commit.
 Remediation: BE-SEC-01 was fixed test first (shared schema case and route case RED, then GREEN). Details under the finding.
-Re-review: after the fix: `packages/shared` test of the decision schema 20 pass, 0 fail; `incoming.decision-photos.routes.test.ts` 5 pass, 0 fail; the T11 commit runs the shared gate, `check:parity`, the API gate, and the scan (ledger row T11).
+Re-review: after the fix: `packages/shared` test of the decision schema 20 pass, 0 fail; `incoming.decision-photos.routes.test.ts` 5 pass, 0 fail. On `6d587a21b`: shared gate 2651 pass, `check:parity` 0 warn, API gate exit 0, `bun run check:security` PASS (`security-quality: PASS (619 changed files, 2 security scope(s))`). The CODE review be r1 fixes are re-checked below.
 Status: PASS
 
 ## Routes reviewed
 
-16 routes of `qc/incoming` (`incoming.route.ts`, `incoming.decision.route.ts`). New: `GET /:slug/decisions/:decisionSlug/defect-photos`
+15 routes of `qc/incoming` (10 in `incoming.route.ts`, 5 in `incoming.decision.route.ts`). New: `GET /:slug/decisions/:decisionSlug/defect-photos`
 (`requirePerm(qc:incoming:read)` first, then `validate("param")`). Changed in behavior: `POST /:slug/decisions` (photo rules
 after the replay read), `POST /:slug/counts` (BAK number only). The other routes keep `requirePerm` or `requireAnyPerm` first (BSEC001).
 
@@ -42,11 +42,10 @@ after the replay read), `POST /:slug/counts` (BAK number only). The other routes
   midnight between the date and the number cannot split them (AC74).
 - N+1: not found. The photo links read: one Incoming read, one photo read (join photo → line → decision, scoped by decision slug
   and Incoming id), and a decision count only when no photo is found. Each link is signed locally (`presignedFileLink`, no network
-  call). `EXPLAIN ANALYZE` on the development database (139 decisions, 126 photos): 0.187 ms; the planner uses
+  call). Since the CODE review be r1 (F5), `statementsOf` shows the same statement count for 1 photo and for 30 photos over 3 lines. `EXPLAIN ANALYZE` on the development database (139 decisions, 126 photos): 0.187 ms; the planner uses
   `qc_decision_defect_photos_defect_id_position_key`; with `enable_seqscan=off` it also uses
-  `qc_decisions_incoming_id_created_at_idx` and `qc_decision_defects_decision_id_position_key`. `T09 helper missing`: no statement
-  counter exists for this read; the count is fixed by the code shape above.
-- A01 Access control / API1 / API5: not found. `requirePerm(qc:incoming:read)` first; the service checks the PO category `read`
+  `qc_decisions_incoming_id_created_at_idx` and `qc_decision_defects_decision_id_position_key`.
+- A01 Access control / API1 / API5 / API7: not found. API7: the read signs stored keys locally and fetches no URL from a user. `requirePerm(qc:incoming:read)` first; the service checks the PO category `read`
   key of the Incoming before any photo read; a decision of another Incoming answers 404 (AB24); no presign happens on a refusal
   (tested). Route tests: 401, 403 without the read key, 403 without the category key, 404 for another Incoming, an unknown decision,
   and an unknown Incoming.
@@ -64,8 +63,8 @@ after the replay read), `POST /:slug/counts` (BAK number only). The other routes
 - A10 Exceptional conditions: BE-SEC-01 (low), fixed. The new refusals are `ValidationError` 422 with fixed Indonesian messages.
 - API3 Object properties: not found. The response is a strict object: `photos[]` with `slug`, `url`, `expires_at`; no file key or
   storage path.
-- API4 Resource consumption: not found. A decision has at most 30 photos (older requests) and at most 5 now; the read returns at
-  most that many links. The number suffix grows past 999 without a width cap; `ba_number` is `VarChar(30)` and the head has 19
+- API4 Resource consumption: not found. A decision has at most 30 photos (older requests) and at most 5 now. Since the CODE review
+  be r1 (F4), the read takes at most 31 rows and refuses 31 with 400 `QC_STATE_INVALID` before any presign. The number suffix grows past 999 without a width cap; `ba_number` is `VarChar(30)` and the head has 19
   characters.
 - API9 Inventory: not found. One new route, documented in `docs/modules/qc/final-decision/api.md`. The Postman request is T17 (ARC).
 - API10 Third-party APIs: n/a.
@@ -88,3 +87,15 @@ after the replay read), `POST /:slug/counts` (BAK number only). The other routes
 | POST `/incoming/:slug/decisions` (photo rules) | ok: a Hold line without a photo or more than 5 photos is refused on the server (AB23) | ok: replay before the rules, also under the lot lock (AB26) | ok: keys unchanged | ok: earlier photos only of a corrected decision of the same lot (AB11, unchanged) | ok: 5 per decision, 5 per line, 30 structural | ok: unchanged | ok: magic bytes and size checks unchanged (S19) |
 | POST `/incoming/:slug/counts` (BAK number) | ok: the number is computed by the server | ok: unchanged S11 | ok | ok | n/a | ok | n/a |
 | GET `/incoming/:slug/decisions/:decisionSlug/defect-photos` | n/a | n/a | ok: 403 without the read key or the category key (AC70) | ok: 404 for another Incoming (AB24) | ok: at most 30 links | n/a | ok: presigned private links, inline disposition with the encoded original name |
+
+## Re-review of the CODE review be r1 fixes
+
+Position: BE (inline session), 2026-12-19. Skill: backend-security-review, applied to the r1 fix delta.
+
+- F4 (S22): the photo read is bounded (`take` 31) and refuses broken data before any presign (test). F8 (A10, S05): an earlier
+  photo slug with NUL is refused by the parse (shared and route tests). F9: the positive token holds only the two keys; a presign
+  failure answers 502 `S3_PRESIGN_ERROR` with no partial list.
+- F3: the AB26 tests no longer switch the rule off; they build the older saved request in the database (L579).
+- No new route, header, log field, env read, or queue. F7 (count request hash) predates this branch and is recorded as a follow-up
+  in the module README → SOP decisions.
+- Findings of this re-review: none.

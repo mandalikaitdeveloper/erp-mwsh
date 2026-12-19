@@ -5,7 +5,6 @@ import {
     QC_DECISION_PAYLOAD_FIELD,
     QC_DECISION_PHOTOS_FIELD,
     RequestQCIncomingDecisionSchema,
-    type ParamQCDecisionPhotosDTO,
     type ParamQCDefectPhotoDTO,
     type RequestQCIncomingFinalDecisionSchema,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
@@ -13,7 +12,7 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
-import type { ParamQCIncomingDTO, QueryQCIncomingSamplingPlansDTO } from "./incoming.schema.js";
+import type { ParamQCDecisionPhotosDTO, ParamQCIncomingDTO, QueryQCIncomingSamplingPlansDTO } from "./incoming.schema.js";
 import * as incomingDecisionService from "./incoming.decision.service.js";
 import * as incomingFinalDecisionService from "./incoming.final-decision.service.js";
 import { filesOf, readMultipartPayload } from "./internal/incoming-multipart.shared.js";
