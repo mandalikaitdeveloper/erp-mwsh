@@ -186,11 +186,20 @@ The module folder `docs/modules/qc/final-decision/` arrives with the merge commi
    - Insert one `qc_handovers` row per non-DRAFT line (BR10): `source_warehouse_id` = the line's `qc_warehouse_id`, `destination_warehouse_id` and `destination_kind` from the document, `occurred_on` = `submitted_at::date`, `created_by`/`created_by_id` = `submitted_by`/`submitted_by_id` (NOT NULL by `qc_penyerahan_submit_check`), `surrendered_by_id`/`surrendered_by_name` = the same, reversal fields from the document.
    - Insert its one `qc_handover_items` row: `qty`, `received_qty` = `qty`, `fg_id` NULL (BR13).
    - Target CHECKs that each row must meet, proved by the prechecks: `qc_handovers_receive_check` (`20261216094251` lines 171-176), `qc_handovers_sent_check` and `qc_handovers_receiver_check` (`20261217140100`), `qc_handover_items_received_qty_check`.
-   - Remap audit rows (BR12): `handover_id` = the new document of the event's line (`source_id`), kind per BR12.
+   - Remap audit rows (BR12, F11 of DESIGN r2): staging writes `source_id` = the source document and `posting_group_id` = the line's group (`penyerahan.service.ts:300-304`, `:364-369` at HEAD). Match a `PENYERAHAN_POSTED` row by its `posting_group_id` to the line's `posting_group_id`, and a `PENYERAHAN_REVERSED` row to the line's `reverse_posting_group_id`. Set `handover_id` to that line's new document, `source_type` and `source_id` to the new document, and the kind per BR12. Precheck: every such row matches exactly one moved line; else `RAISE EXCEPTION`.
    - Drop `qc_penyerahan_lines`, `qc_penyerahan`, `QCPenyerahanStatus`.
 3. New `20261221100100_qc_audit_event_type_main_values`: rebuild `QCAuditEventType` without `PENYERAHAN_POSTED` and `PENYERAHAN_REVERSED` (create the new type, alter the column with a cast, drop the old type, rename). It runs after step 2, because no row may hold a removed value. `ISSUE_RELEASED` and `ISSUE_RELEASE_REVERSED` stay (A1).
 
-Final enum sets (F7): Prisma `QCAuditEventType` = main's values + `ISSUE_RELEASED`, `ISSUE_RELEASE_REVERSED`. `packages/shared` `enums.ts` mirrors exactly that set (parity). `QCPenyerahanStatus` is gone from both. `QCHandoverStatus` = main's set (with `SENT`). Every other QC enum = main's set plus any staging-only value that a dormant A1 column holds.
+Final enum sets (F7, F12). Inventory of the QC enums that differ between HEAD and `ed062d6ff` (2026-12-21, parsed from both `schema.prisma`):
+
+| Enum | Staging-only values | Main-only values | Final set (Prisma and `packages/shared`) |
+|---|---|---|---|
+| `QCAuditEventType` | `PENYERAHAN_POSTED`, `PENYERAHAN_REVERSED`, `ISSUE_RELEASED`, `ISSUE_RELEASE_REVERSED` | `LOT_PLACE_DECIDED` | Main's set + `ISSUE_RELEASED`, `ISSUE_RELEASE_REVERSED` (A1: `qc_audit_events` rows of the dormant release flow keep them). `PENYERAHAN_*` removed by migration 3 after the remap |
+| `QCPenyerahanStatus` | `DRAFT`, `POSTED`, `REVERSED` | – | Removed (migration 2) |
+| `QCHandoverStatus`, `QCIssuePurpose`, `QCAttachmentOwnerType`, `QCAttachmentDocumentType` | none | `SENT`; `PRODEV`; `DECISION`, `COUNT`; `BERITA_ACARA` | Main's set |
+| `QCCountOutcome`, `QCDecisionRecommendation`, `QCDecisionResult`, `QCDefectSource`, `QCLotQualityStatus`, `QCLotStockPlace` | – (new on main) | all | Main's set |
+
+Every other QC enum is equal on both sides. No staging-only value other than those above exists, so no other cast or backfill is needed.
 
 Migration name map (F8). Each runs after `20261218120000_remove_legacy_permission_keys`. The 12 main migrations touch only QC tables, `notifications`, and enums; none touches an object that a staging migration after `3a20e5205` changed (checked 2026-12-21 for `notifications_source_check`, `qc_attachments_*_check`, `qc_arrival_sj_document_check`, `qc_counts_*`, `qc_decisions_*`, `NotificationType`, `QCAttachmentOwnerType`). T-migration proves it with `test:migration` on an empty `_test` database.
 
@@ -229,6 +238,11 @@ Migration name map (F8). Each runs after `20261218120000_remove_legacy_permissio
 | `internal/qc.shared.ts:146` | comment | Keep staging item fields (`LockedItemLot`, `:299-332` at HEAD) with main's additions |
 
 Outside qc (main did not change them since `3a20e5205`): keep staging. Readers of `qc_penyerahan` move to `qc_handovers`: `test/item/item-trash.open-documents.test.ts`, `warehouse/stock-opname`, `forecast/rm` (2 tests), `purchase/tracking`, `setup.ts`, `setup.reset.test.ts`; migration tests `qc-item-flow-penyerahan` and `qc-warehouse-reject-flows` stay for the history and add the drop.
+
+### Frozen legacy tables (staging S12b)
+
+- `qc_handover_items` is on the frozen list (`apps/api/src/test/arch/frozen-legacy-tables.arch.test.ts:29`, `docs/modules/item/release/data.md` §5). It becomes live again: T-port removes it from `FROZEN_TABLES` and from data.md §5, with a correction note that names this plan. `qc_handovers` is not on the list.
+- The #995 code must name no other frozen table (`finishGood`, `rawMaterial`, `stockMovement`, `rMStock`, `fGStock`, ...). The FG pairing reads (`RawMaterial.paired_fg_id`, `FinishGood`) go with BR13. The arch test is the check.
 
 ### Contract and permissions
 
