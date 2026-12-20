@@ -263,3 +263,96 @@ Outside qc (main did not change them since `3a20e5205`): keep staging. Readers o
 | Data migration hand-written, enum rebuild in its own migration | `backend-database`; L072 |
 | HOLD move as an idempotent script, not SQL | Item ledger month rows (L238); idempotency S11 |
 | Lock order Warehouse then items | `item-stock-ledger.ts` lock order |
+
+## Change brief
+
+- Merge `ed062d6ff` (PR #995) into this branch. The #995 QC model wins (BR1, BR5, BR9). Its stock posting moves to the item ledger through one `qc/internal` adapter (BR2, D3, D4).
+- Rename the 12 #995 migrations after `20261218120000` (BR8). Add a data migration from `qc_penyerahan` to `qc_handovers` and an enum rebuild (BR6, BR10, BR12). Add the one-off HOLD script (BR14).
+- Remove the staging `qc_penyerahan` and S4-2c QC code (BR5). Make `qc_handover_items` live again (Design → Frozen legacy tables).
+- Design: `## Design` above (DESIGN review APPROVED at `e07830be6`). The module folder `docs/modules/qc/final-decision/` arrives with T1; T13 writes the item ledger delta there.
+- Non-goals: no new #995 behavior, no change to `main`, no deploy, no drop of the S4-2c schema (A1).
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | – (discovery done) | Ready stop passed; SA hand-off note in `## Discovery` | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T1–T4, T13–T14 | Start bundle approved; merge commit; contract lock SHA; records | BE, FE (Mikael Aditya N); after T14: QA |
+| BE | Mikael Aditya N | T5–T12 | `be` tasks in the ledger, affected tests and API typecheck green, security evidence, CODE track review APPROVED, merged | ARC (records) |
+| FE | Mikael Aditya N | T15–T17 | `fe` task in the ledger, web gate and `test:ui` qc green, security evidence, CODE track review APPROVED, merged | ARC (records) |
+| QA | Mikael Aditya N | T18–T21 | CODE branch review APPROVED, QA report PASS, sign-off | User (end stop) |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | contract | ARC | merge | merge commit of `ed062d6ff`: all 135 paths of `/tmp/qc-back-merge/conflicts.txt` resolved by the rules of Design → Conflict resolution per layer; `purchase/tracking/internal/*.shared.ts` moved; colliding lesson ids renumbered | `backend-dev-flow`, `frontend-dev-flow` | A08 | `git diff --name-only --diff-filter=U` prints nothing; `rg -n -e '^<<<<<<< ' -e '^>>>>>>> ' apps packages docs` finds nothing (positive control: `rg -c -e '^#' AGENTS.md` finds lines); the resolution list per group is in the ledger. Typecheck is expected red until T2–T10 (see N1) | – |
+| T2 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`; `apps/api/prisma/migrations/2026122109*` (12 renamed folders), `20261221100000_qc_penyerahan_to_handovers/`, `20261221100100_qc_audit_event_type_main_values/`; `packages/shared/src/qc/**` (main schemas; staging `qc/penyerahan` and S4-2c schemas removed), `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts`, their `.test.ts` | `backend-database`, `backend-auth` | D01, D06, D13, H01, S01 | One contract-lock commit (L111), two phases (O4; hand-written data SQL, L072). From `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration`. Then `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` with errors only in the caller list of the hand-off (N1, L566) | T1, T3 |
+| T3 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review SA` (copied from the SA hand-off note) and `self-review ARC`: plan checklist and plan-checks greps | – |
+| T4 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA, the typecheck caller list, next BE and FE (Mikael Aditya N). ARC stops | T2 |
+| T5 | be | BE | service | `apps/api/src/modules/application/qc/internal/qc-item-stock.shared.ts`, `apps/api/src/test/qc/internal/qc-item-stock.shared.test.ts` | `backend-database`, `backend-testing` | A08, D03, D09, S11 | `bun run --cwd apps/api test src/test/qc/internal/qc-item-stock.shared.test.ts` fails first: unit conversion by the frozen factor, sum per key, zero sum dropped, lock order (N2), STOCK_INSUFFICIENT message, caller idempotency context passed through; then green; `bun run --cwd apps/api typecheck` limited to this file's errors (N1) | T4 |
+| T6 | be | BE | service | `qc/incoming/**` (receive, service, arrival, decision-posting, undecided-stock), `qc/internal/direct-stock.shared.ts`, `qc/internal/release-step.shared.ts`, `qc/internal/qc.shared.ts`; tests `apps/api/src/test/qc/incoming/` (main's tests ported to items) | `backend-endpoint`, `backend-database`, `backend-testing` | D03, D13, S11, T07 | Ported main tests of `src/test/qc/incoming/` fail first on the old ledger import, then green: receipt HOLD + (AC6), decision buckets, DIRECT release with freeze 409 (AC12); `bun run --cwd apps/api typecheck` (errors only outside T6 files) | T5 |
+| T7 | be | BE | endpoint | `qc/internal/goods-issue.shared.ts`, `qc/internal/handover.shared.ts`, `qc/issue/**`, `qc/penyerahan/**`, `qc/qc.route.ts`, `qc/attachment/**`; staging `qc_penyerahan` and S4-2c code removed; `qc/internal/fg-pair.shared.ts` stays deleted; tests `apps/api/src/test/qc/{issue,penyerahan,attachment}/` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S05, S11, D12, T07 | Tests fail first, then green: AC1–AC4 (SENT reserves, receive 8 of 10 with reason, sender refused 403/409 per main, reversal on the item ledger), AC11 (S4-2c routes 404), 401/403 per route, held-lock race of the receive; `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | service | readers outside qc: `apps/api/src/modules/application/{warehouse,item,forecast,purchase}/**` only where they read `qc_penyerahan`; `apps/api/src/test/setup.ts`, `setup.reset.test.ts`, `src/test/{item,warehouse,forecast,purchase}/**` hits; `apps/api/src/test/arch/frozen-legacy-tables.arch.test.ts` (`qc_handover_items` removed) | `backend-database`, `backend-testing` | A08, D09 | `rg -n -e qc_penyerahan -e qCPenyerahan apps/api/src packages/shared/src` finds only migration tests (positive control: `rg -c qc_handovers apps/api/prisma/schema.prisma`); affected tests green one by one; `bun run --cwd apps/api test src/test/arch/`; `bun run --cwd apps/api typecheck` green | T7 |
+| T9 | be | BE | tests | `apps/api/src/test/migration/qc-penyerahan-to-handovers.migration.test.ts`, `qc-audit-event-type-main-values.migration.test.ts`; `qc-item-flow-penyerahan.migration.test.ts`, `qc-warehouse-reject-flows.migration.test.ts` adjusted | `backend-database`, `backend-testing` | D13 | `bun run --cwd apps/api test:migration`: AC5, AC7 (2 lines → `QCP-001`, `QCP-001-2`, DRAFT dropped with notice), AC8 (`stock_place` QC_WAREHOUSE with `handed_over_qty`), AC9 (audit remap by group, enum without `PENYERAHAN_*`), each precheck raises on a bad row; `bun run --cwd apps/api typecheck` | T8 |
+| T10 | be | BE | jobs | `apps/api/scripts/qc-hold-backfill.ts`, `apps/api/package.json` (`qc:hold-backfill`), `apps/api/src/test/scripts/qc-hold-backfill.test.ts` | `backend-database`, `backend-testing` | D03, D13, S11 | Test fails first, then green: AC10 (move 10 once, second run posts nothing; lot with downstream listed, exit 1), frozen warehouse listed; `bun run --cwd apps/api typecheck` | T8 |
+| T11 | be | BE | self-review | – | `backend-security-review` | – | Affected tests, `bun run --cwd apps/api gate`, security evidence file `docs/reviews/2026-12-21-back-merge-qc-final-decision-be-security.md`; ledger row `self-review BE` | T9, T10 |
+| T12 | be | BE | hand-off | – | none (hand-off) | – | CODE track review (codex:gpt-6-luna) APPROVED; track merged into the branch; next ARC. BE stops | T11 |
+| T15 | fe | FE | ui, api-client | `apps/web/src/features/qc/**`, `apps/web/src/app/(application)/qc/**`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/test/{qc,layout,rbac}/**`; staging Penyerahan and S4-2c UI removed | `frontend-dev-flow`, `frontend-api-client`, `frontend-auth`, `frontend-testing` | FA02, F002, FT02, DS-N01 | Main's qc web tests fail first on the removed staging DTOs, then green: `bun run --cwd apps/web test:logic src/test/qc`, `bun run --cwd apps/web test:ui src/test/qc`, `src/test/layout/sidebar.permissions.test.ts`, `src/test/rbac/permission-scopes.test.ts`; `bun run --cwd apps/web typecheck`; `bun run --cwd apps/web build`; `bun run check:parity` | T4 |
+| T16 | fe | FE | self-review | – | `frontend-security-review` | – | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; security evidence file `docs/reviews/2026-12-21-back-merge-qc-final-decision-fe-security.md`; ledger row `self-review FE`; visual: Penyerahan list, detail, receive dialog (main's screens unchanged) | T15 |
+| T17 | fe | FE | hand-off | – | none (hand-off) | – | CODE track review APPROVED; track merged; next ARC. FE stops | T16 |
+| T13 | docs | ARC | docs | `docs/modules/qc/final-decision/{data,flow}.md` (item ledger delta, adapter, migrations), `docs/modules/purchase/po-qc-items/README.md` (S4-2b/S4-2c superseded), `docs/modules/item/release/data.md` §5 (correction note), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Links resolve; statuses `implemented`; `bun run --cwd apps/api postman:validate`; `bun scripts/check-parity.ts --strict`; committed before the CODE branch review | T12, T17 |
+| T14 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; rollout note (BR8 order, then `bun run qc:hold-backfill` per environment) in the PR draft; next QA. ARC stops | T13 |
+| T18 | qa | QA | black box | `docs/qa/2026-12-21-back-merge-qc-final-decision.md` → Black box | `backend-testing`, `frontend-testing` | – | One BB case per AC1–AC12 with negative and permission cases; every row PASS | T14 |
+| T19 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR14 with `path:line` and its test; security evidence PASS; CODE branch review APPROVED | T14 |
+| T20 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round APPROVED | T18, T19 |
+| T21 | qa | QA | hand-off | same file → Sign-off | none (hand-off) | – | QA sign-off; `branch-finish`; push + draft PR to `staging` + CI check; end stop to the user | T20 |
+
+Notes:
+
+- N1. A merge commit cannot hold the port: #995 QC code imports the deleted `lib/stock-ledger.ts` (Design → Caller matrix). T1 is red by design. The branch is green only after T10 and T15. Each track task checks the typecheck of its own files; T11 and T16 run the full gates. The T2 hand-off lists the remaining typecheck errors per file as the caller list.
+- N2. Lock order: caller document → incoming → lots (id order) → Warehouses (id order, `lockItemStockWarehouse`) → items (sorted, `lockItemStockItems`) (Design → Item ledger adapter).
+- N3. Fork SHA = the T2 contract SHA. `be` and `fe` run in parallel worktrees from it. `fe` imports only `@erp/shared` (locked in T2).
+
+## Ownership
+
+| Track | May write | Owner |
+|---|---|---|
+| contract | everything in T1 (merge commit only); then `apps/api/prisma/**`, `packages/shared/src/**` | ARC |
+| be | `apps/api/src/**`, `apps/api/scripts/qc-hold-backfill.ts`, `apps/api/package.json` | BE |
+| fe | `apps/web/**` | FE |
+| docs | `docs/modules/**`, `docs/prd/README.md`, `apps/api/docs/postman/**`, the plan ledger | ARC |
+| qa | `docs/qa/2026-12-21-back-merge-qc-final-decision.md`, `docs/reviews/*qa*` | QA |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: PENDING
+- Transport: orca (Orca 1.x session `term_064c461c…`)
+- Orchestrator: claude:opus-5-5 (this session)
+- Doc author: claude:opus-5-5 (this session; SA and ARC)
+- Doc reviewer: codex:gpt-6-luna, effort medium (user 2026-12-21)
+- Contract executor (ARC): claude:sonnet-5-5 (user: "sonnet")
+- be executor (BE): claude:sonnet-5-5
+- fe executor (FE): claude:sonnet-5-5
+- Code reviewer: codex:gpt-6-luna, effort medium; fallback agy:gemini-4-neon-high
+- Review cap: none, loop until APPROVED (user 2026-12-21)
+- Finish: push + draft PR + CI check (after APPROVED)
+- GitHub tracking: no
+- Team mode: team
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
+- QA report: docs/qa/2026-12-21-back-merge-qc-final-decision.md (AC1–AC12, BR1–BR14)
+- Base commit: PENDING
+- Contract SHA: PENDING; Fork SHA: PENDING
+- Environment per track: PENDING (O3)
+
+## Ledger
+
+| # | When | Who | What | Result |
+|---|---|---|---|---|
+| 1 | 2026-12-21 | orchestrator | Transport orca; CLIs claude 2.1.353, codex 0.170.0, agy 1.5.18, opencode 2.1.4 | – |
+| 2 | 2026-12-21 | SA (claude:opus-5-5) | self-review SA: 14 BR, 12 AC, coverage Clear (copied from the SA hand-off note) | pass |
+| 3 | 2026-12-21 | codex:gpt-6-luna medium | DESIGN r1 at `f40a476bc` | REVISE (F1–F10, all accepted) |
+| 4 | 2026-12-21 | codex:gpt-6-luna medium | DESIGN r2 at `bd6bbfb1e` | REVISE (F11, F12 accepted) |
+| 5 | 2026-12-21 | codex:gpt-6-luna medium | DESIGN r3 at `e07830be6` | APPROVED |
+| 6 | 2026-12-21 | ARC (claude:opus-5-5) | self-review ARC: every task has Owner, skill, rules, Verification; AC1–AC4, AC11 → T7; AC5, AC7–AC9 → T9; AC6, AC12 → T6; AC10 → T10; BR1–BR14 each map to a task; tracks share no path (T1 merge is the only cross-path commit, before fan-out; one holder holds every position) | pass |
