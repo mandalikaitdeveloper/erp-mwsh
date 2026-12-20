@@ -136,7 +136,7 @@ Order inside the sub-slice, so each commit keeps the gates green:
 
 ## 6. Pre-cutover history and English names (S12f)
 
-Planned (README BR30–BR39, ADR 0032, [data.md §9–§10](data.md#9-pre-cutover-history-on-item-keys-s12f-br30br35-adr-0032)).
+Planned ([plan](../../../plans/2026-12-21-item-s12f-full-history.md); README BR30–BR39, ADR 0032, [data.md §9–§10](data.md#9-pre-cutover-history-on-item-keys-s12f-br30br35-adr-0032)).
 
 ### Script stages
 

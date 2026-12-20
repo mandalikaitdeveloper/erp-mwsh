@@ -232,7 +232,7 @@ The corrected KT lines of Q30 are intended under `forecast/rm-items` ID6 (rule `
 
 ## 9. Pre-cutover history on item keys (S12f, BR30–BR35, ADR 0032)
 
-Planned. The S12f stages run inside the `item:migrate` transaction, after stage 5 (stock openings). The identity map
+Planned ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)). The S12f stages run inside the `item:migrate` transaction, after stage 5 (stock openings). The identity map
 of §1 (paired RM → FG item, BR2) and the location rule of §2 apply to every stage.
 
 ### `item_stock_history_movements` (new, BR30)
@@ -326,7 +326,7 @@ content, as the S12a `stock_key_hash` does (DESIGN review r2 B22).
 
 ## 10. English names (S12f, BR36, BR37)
 
-Planned. One migration renames with `ALTER TABLE … RENAME COLUMN`, `ALTER TYPE … RENAME VALUE`, `ALTER FUNCTION …
+Planned ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)). One migration renames with `ALTER TABLE … RENAME COLUMN`, `ALTER TYPE … RENAME VALUE`, `ALTER FUNCTION …
 RENAME`, and `ALTER TRIGGER … RENAME`. The generated Prisma SQL (DROP and ADD) is replaced by these statements (AB9).
 `ALTER TABLE … RENAME CONSTRAINT` and `ALTER INDEX … RENAME` rename the constraint and index names, which a column
 rename keeps. The function body that names the old columns is recreated with the new names. Source of the list: the

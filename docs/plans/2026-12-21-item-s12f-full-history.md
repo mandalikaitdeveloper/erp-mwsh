@@ -88,14 +88,14 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user start bundle 2026-12-21). Code starts after the N0 gate
 - Transport: `orca` (reviewers on the `cli` row `codex exec -s read-only`: Orca cuts long `worker_done` bodies of `gpt-6-luna`, probe 2026-12-10)
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5` (this session)
 - Doc reviewer: `codex:gpt-6-luna`, effort medium (user), `CODEX_HOME=~/.codex`
 - Main executor (contract): `claude:sonnet` (user: "sonnet writes, opus instructs")
 - Parallel executors: `be = claude:sonnet; fe = claude:sonnet`
-- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = claude:sonnet; be run shape = Orca worker per track; fe run shape = Orca worker per track; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = PENDING` (asked in the start bundle; PLAN review r1 P11)
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = claude:sonnet; be run shape = Orca worker per track; fe run shape = Orca worker per track; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium` (user start bundle 2026-12-21)
 - Code reviewer: `codex:gpt-6-luna` medium; fallback `agy:gemini-4-neon-high`
 - Review cap: 5 per stage (Full)
 - Finish: push + draft PR into `staging` + one CI check
@@ -121,3 +121,4 @@ Notes:
 | review PLAN r1 | – | codex:gpt-6-luna medium | `34aa030ef` → `bae5a3f77` | 2 slices | 0 | REVISE; P21 accepted, P11 rejected (PENDING fields by design). `docs/reviews/2026-12-21-item-s12f-plan-r1.md` |
 | review PLAN r2 | – | codex:gpt-6-luna medium | `bae5a3f77` → `02798ae86` | 2 slices | 0 | REVISE; Q21, Q22 accepted. `docs/reviews/2026-12-21-item-s12f-plan-r2.md` |
 | review PLAN r3 | – | codex:gpt-6-luna medium | `02798ae86` | 1 delta slice | 0 | APPROVED. `docs/reviews/2026-12-21-item-s12f-plan-r3.md` |
+| start bundle | – | user | `360f6e116` | – | – | Module docs and plan approved; mode 1; QA final reviewer `codex:gpt-6-luna` medium; executors as Execution Context |

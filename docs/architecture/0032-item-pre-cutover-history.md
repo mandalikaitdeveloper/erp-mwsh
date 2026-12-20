@@ -1,6 +1,6 @@
 # 0032 Pre-cutover stock history on item keys
 
-Status: Proposed (S12f design, 2026-12-21). Module docs: [item release](../modules/item/release/README.md) (BR30–BR39),
+Status: Accepted (user start bundle, 2026-12-21; [plan](../plans/2026-12-21-item-s12f-full-history.md)). Module docs: [item release](../modules/item/release/README.md) (BR30–BR39),
 [data §9–§10](../modules/item/release/data.md), [flow §6](../modules/item/release/flow.md).
 Amends [ADR 0031](0031-item-release-migration.md) item 4 (the frozen legacy tables are no longer the history store).
 Keeps ADR 0031 item 5 and README BR17 (the drop waits for a written sign-off).
