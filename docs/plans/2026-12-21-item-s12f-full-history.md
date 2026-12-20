@@ -63,7 +63,7 @@ The full gate (`backend-verify`, `frontend-verify`) runs once on the final commi
 Notes:
 - N0 (start gate): T4 waits until `feature/qc-back-merge-items` merges into `staging`. Then step 9 of `feature-plan`
   merges `staging` into this branch, runs the AC58 check of the port's `sj` rename (the catalog names of schema `public` on the contract test
-  database after `migrate deploy`, and `rg` of `apps/api/src` without `src/test/migration/`, `apps/web/src`, `packages/shared/src`, `schema.prisma`;
+  database after `migrate deploy`, and `rg` of `apps/api/src` without `src/test/migration/`, `apps/web/src`, `packages/shared/src`, `apps/api/prisma/schema.prisma`, as README AC58;
   migration SQL and migration tests keep the old names as history), reruns the `pj`
   catalog query and `rg` of data.md §10 and the LEGACY `rg`
   of flow.md §6, and updates those lists in an ARC docs commit before T4 (the port drops `qc_penyerahan` and can add
@@ -128,3 +128,4 @@ Notes:
 | scope change | – | user | `1425db521` | – | – | Q66: the QC `sj` → `delivery_note` rename moved to the #995 port (confirmed by the user in both sessions); T4, T7, T13, AC58, AC66, data.md §10 narrowed to `pj` |
 | review DESIGN+PLAN r4 | – | codex:gpt-6-luna medium | `4c1d502b7` → `04ce93817` | 1 delta slice | 0 | REVISE; R41, R42 accepted. `docs/reviews/2026-12-21-item-s12f-design-plan-r4.md` |
 | review DESIGN+PLAN r5 | – | codex:gpt-6-luna medium | `04ce93817` | 1 delta slice | 0 | APPROVED. `docs/reviews/2026-12-21-item-s12f-design-plan-r5.md` |
+| review DESIGN+PLAN r6 | – | codex:gpt-6-luna medium | `0082c5620` | 1 delta slice | 0 | Low only (R61, fixed: full `schema.prisma` path in N0); counts as APPROVED. `docs/reviews/2026-12-21-item-s12f-design-plan-r6.md` |
