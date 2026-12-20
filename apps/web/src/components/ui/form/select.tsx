@@ -29,6 +29,8 @@ type SelectFormProps = {
     description?: string;
     options?: Option[];
     className?: string;
+    /** Extra classes of the button, for example a larger size on a phone. `className` is for the whole field. */
+    triggerClassName?: string;
     placeholder?: string;
     required?: boolean;
     isLoading?: boolean;
@@ -49,6 +51,7 @@ export function SelectForm({
     placeholder = "Pilih opsi",
     required = false,
     className,
+    triggerClassName,
     isLoading = false,
     canSearching = false,
     disabled = false,
@@ -105,6 +108,7 @@ export function SelectForm({
                                     className={cn(
                                         "w-full justify-between border-border shadow-none h-9 text-sm focus:ring-1 focus:ring-primary/40 font-medium",
                                         error && "border-destructive",
+                                        triggerClassName,
                                     )}
                                 >
                                     <span className="truncate">{selectedLabel || placeholder}</span>

@@ -17,9 +17,9 @@ CHECK `received_on IS NULL OR received_on >= sj_date` (migration `20261019090000
 
 | ID | Invariant | Database constraint | Old rows |
 |---|---|---|---|
-| I1 | An incoming past the receive has an SJ number and an SJ date (BR3). | New CHECK `qc_incomings_sj_after_receipt_check`: `status IN ('AWAITING_RECEIPT', 'CANCELLED') OR (sj_number IS NOT NULL AND sj_date IS NOT NULL)` | Every existing row has both values (NOT NULL today), so the CHECK validates at once |
+| I1 | An incoming past the receive has an SJ number and an SJ date (BR3). | New CHECK `qc_incomings_sj_after_receipt_check`: `status IN ('AWAITING_RECEIPT', 'CANCELLED') OR (sj_number IS NOT NULL AND sj_date IS NOT NULL)` | Every existing row has both values (NOT NULL today), so the CHECK validates at once. Replaced by final-decision I8 |
 | I2 | An arrival with `sj_document_required = true` in `AWAITING_RECEIPT` or `CANCELLED` keeps at least one active `SURAT_JALAN` or `PACKING_LIST` file (BR1, BR5). | Changed deferred constraint trigger `qc_arrival_sj_document_check` | Rows with the flag `false` (before arrival-sj-document) stay outside the trigger until their receive sets the flag (A1, L223) |
-| I3 | An arrival with `sj_document_required = true` in any other status keeps at least one active `SURAT_JALAN` file (BR3). | Same trigger, status branch | as I2 |
+| I3 | An arrival with `sj_document_required = true` in any other status keeps at least one active `SURAT_JALAN` file (BR3). | Same trigger, status branch | as I2. Replaced by final-decision I8 |
 | I4 | `sj_document_required` never goes from true to false. | Same trigger (unchanged) | – |
 
 ### Trigger change (I2, I3)

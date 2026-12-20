@@ -3,7 +3,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { DataTable } from "@/components/ui/table/data";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { QCQty, QCStatusBadge, formatSjDate, formatSjNumber } from "../../components/qc-ui";
+import { QCQty, QCStatusBadge } from "../../components/qc-ui";
+import { formatSjDate, formatSjNumber } from "../../qc-format";
 import { formatShipmentEta, incomingStatusView } from "../incoming-status";
 
 type Row = ResponseQCIncomingDTO;
@@ -107,7 +108,7 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
       ),
     },
     { id: "good", header: "GOOD", cell: ({ row }) => num(row.original.summary.good_qty, "text-success") },
-    { id: "reject", header: "REJECT", cell: ({ row }) => num(row.original.summary.reject_qty, "text-destructive") },
+    { id: "reject", header: "ISSUE", cell: ({ row }) => num(row.original.summary.reject_qty, "text-destructive") },
     { id: "issue", header: "Pemakaian", cell: ({ row }) => num(row.original.summary.permanent_issue_qty) },
     { id: "loan", header: "Pinjaman", cell: ({ row }) => num(row.original.summary.outstanding_loan_qty) },
     { id: "supplier_open", header: "Sisa Supplier", cell: ({ row }) => num(row.original.summary.supplier_open_qty, "text-info") },

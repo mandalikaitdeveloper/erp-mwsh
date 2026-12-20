@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
@@ -8,15 +8,18 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({ list: vi.fn(), detai
 vi.mock("@/features/qc/issue/issue.service", () => ({ create: vi.fn() }));
 
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { ApiClientError } from "@/lib/api";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
-import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
+import * as issueService from "@/features/qc/issue/issue.service";
+import { IssueCreateNotice, IssueDialog as Dialog } from "@/features/qc/issue/components/issue-dialog";
+import { useIssueCreate } from "@/features/qc/issue/use.issue";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { getDefaultStore } from "jotai";
 import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { testUser } from "../../purchase/tracking/render-with-store";
-import { wireIncoming } from "../qc.fixtures";
-import { setupQueryClient } from "../qc.render";
+import { plainLot, wireIncoming } from "../qc.fixtures";
+import { leaveUnknown, setupQueryClient, stayUnknown } from "../qc.render";
 
 const counted = ResponseQCIncomingSchema.parse({
     ...wireIncoming,
@@ -27,11 +30,22 @@ const counted = ResponseQCIncomingSchema.parse({
         lots: [{
             slug: "lot-1", lot_code: "LOT-0001", version: 3, supplier_batch: null, receipt_item_slug: "rci-1",
             received_qty: 100, accepted_qty: 100, counted_at: "2026-10-17T10:00:00.000Z", good_qty: 100, hold_qty: 0, reject_qty: 0,
-            allocated_good_qty: 0, free_good_qty: 100, permanent_issue_qty: 0, outstanding_loan_qty: 0,
+            allocated_good_qty: 0, free_good_qty: 100, permanent_issue_qty: 0, outstanding_loan_qty: 0, surplus_remainder_qty: 0, ...plainLot,
             counts: [], decisions: [], corrections: [],
         }],
     }],
 });
+
+/** The page part that owns the attempt. */
+function IssueDialog(props: { open: boolean; onOpenChange: (open: boolean) => void; incomingSlug: string }) {
+    const create = useIssueCreate();
+    return (
+        <>
+            {create.uncertain && !props.open && <IssueCreateNotice create={create} onOpen={() => props.onOpenChange(true)} />}
+            <Dialog {...props} create={create} />
+        </>
+    );
+}
 
 const store = getDefaultStore();
 const detailKey = (slug: string) => [...qcIncomingKeys.detail(slug), authScopeFromStore(store)];
@@ -102,7 +116,7 @@ describe("IssueDialog", () => {
 
         fireEvent.click(screen.getByRole("combobox", { name: "Kondisi" }));
 
-        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["GOOD", "HOLD"]);
+        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["GOOD", "Belum diputuskan"]);
     });
 
     // Review r1 F2: a new lot row starts on the condition that has a free balance.
@@ -117,13 +131,94 @@ describe("IssueDialog", () => {
 
     it.each([
         { free_good_qty: 60, hold_qty: 0, expected: "GOOD" },
-        { free_good_qty: 0, hold_qty: 40, expected: "HOLD" },
-        { free_good_qty: 60, hold_qty: 40, expected: "HOLD" },
-        { free_good_qty: 0, hold_qty: 0, expected: "HOLD" },
+        { free_good_qty: 0, hold_qty: 40, expected: "Belum diputuskan" },
+        { free_good_qty: 60, hold_qty: 40, expected: "Belum diputuskan" },
+        { free_good_qty: 0, hold_qty: 0, expected: "Belum diputuskan" },
     ])("starts a lot row with free GOOD $free_good_qty and HOLD $hold_qty on $expected", async ({ free_good_qty, hold_qty, expected }) => {
         await openWith(withBalance(free_good_qty, hold_qty));
 
         expect(conditionTrigger().textContent).toContain(expected);
-        expect(screen.getByText(new RegExp(`tersedia ${expected}`))).toBeTruthy();
+        expect(screen.getByText(new RegExp(`tersedia ${expected === "GOOD" ? free_good_qty : hold_qty} KG`))).toBeTruthy();
+    });
+
+    it("BR50: an undecided quantity is Belum diputuskan, and only a lot on HOLD says HOLD", async () => {
+        const undecided = withBalance(60, 40);
+        await openWith(undecided);
+        expect(screen.getByText(/^Belum diputuskan 40 · GOOD bebas 60/)).toBeTruthy();
+        expect(screen.queryByText(/HOLD/)).toBeNull();
+        cleanup();
+        await openWith(ResponseQCIncomingSchema.parse({
+            ...undecided,
+            items: undecided.items!.map((item) => ({ ...item, lots: item.lots.map((lot) => ({ ...lot, quality_status: "HOLD" })) })),
+        }));
+        expect(screen.getByText(/^HOLD 40 · GOOD bebas 60/)).toBeTruthy();
+    });
+
+    const fillLoan = () => {
+        fireEvent.change(screen.getByLabelText("Penerima"), { target: { value: "Rina" } });
+        fireEvent.change(screen.getByLabelText("Lokasi penguasaan barang"), { target: { value: "Lab" } });
+        fireEvent.change(screen.getByLabelText("Jumlah"), { target: { value: "10" } });
+    };
+
+    it("DS-M07 FS12: a lost answer keeps the entries read-only through a close, and Kirim Ulang sends the same request", async () => {
+        vi.mocked(issueService.create).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        const { client, wrapper } = setupQueryClient();
+        client.setQueryData(detailKey(counted.slug), counted);
+        const onOpenChange = vi.fn();
+        const ui = (open: boolean) => <IssueDialog open={open} onOpenChange={onOpenChange} incomingSlug={counted.slug} />;
+        const { rerender } = render(ui(true), { wrapper });
+        await screen.findByText("LOT-0001");
+        fillLoan();
+        fireEvent.click(postButton());
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Posting Pengeluaran" })).toBeNull();
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        await stayUnknown();
+        expect(onOpenChange).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        await leaveUnknown();
+        expect(onOpenChange).toHaveBeenLastCalledWith(false);
+        rerender(ui(false));
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Pengeluaran" }));
+        expect(onOpenChange).toHaveBeenLastCalledWith(true);
+        rerender(ui(true));
+
+        await screen.findByText("LOT-0001");
+        const quantity = screen.getByLabelText<HTMLInputElement>("Jumlah");
+        expect(quantity.value).toBe("10");
+        expect(quantity.closest("fieldset")?.disabled).toBe(true);
+        vi.mocked(issueService.create).mockResolvedValueOnce({ slug: "iss-1", issue_number: "QCG-1" } as never);
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
+        const [first, second] = vi.mocked(issueService.create).mock.calls;
+        expect(second![0]).toEqual(first![0]);
+    });
+
+    it("a refusal shows at its field, and the next save has a new key", async () => {
+        vi.mocked(issueService.create).mockRejectedValue(new ApiClientError(422, "Periksa isian", { code: "VALIDATION_ERROR", details: [{ path: "items.0.qty", message: "Melebihi sisa" }] }));
+        await openWith(counted);
+        fillLoan();
+        fireEvent.click(postButton());
+        expect(await screen.findByText("Melebihi sisa")).toBeTruthy();
+        fireEvent.change(screen.getByLabelText("Jumlah"), { target: { value: "5" } });
+        fireEvent.click(postButton());
+        await waitFor(() => expect(issueService.create).toHaveBeenCalledTimes(2));
+        const [first, second] = vi.mocked(issueService.create).mock.calls;
+        expect(second![0].idempotency_key).not.toBe(first![0].idempotency_key);
+    });
+
+    it("AC64: a loan of 10 with the purpose Prodev is sent", async () => {
+        vi.mocked(issueService.create).mockRejectedValue(new Error("the request is enough here"));
+        await openWith(counted);
+        fireEvent.click(screen.getByRole("combobox", { name: "Tujuan" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Prodev" }));
+        fireEvent.change(screen.getByLabelText("Penerima"), { target: { value: "Rina" } });
+        fireEvent.change(screen.getByLabelText("Lokasi penguasaan barang"), { target: { value: "Lab Prodev" } });
+        fireEvent.change(screen.getByLabelText("Jumlah"), { target: { value: "10" } });
+        fireEvent.click(postButton());
+        await waitFor(() => expect(issueService.create).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(issueService.create).mock.calls[0]![0]).toMatchObject({
+            type: "LOAN", purpose: "PRODEV", recipient_name: "Rina", items: [{ lot_slug: "lot-1", source_condition: "GOOD", qty: 10 }],
+        });
     });
 });

@@ -11,7 +11,8 @@ Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 
 After a supplier payment, nobody is told to start or check the production tracking of the PO.
 This module stores one unread notification per eligible account and shows it in a topbar bell.
-It serves one event only: a payment recorded on a PO (user 2026-12-11: "Bell minimal").
+It serves two events. The first is a payment recorded on a PO (user 2026-12-11: "Bell minimal").
+The second is a QC count with a difference ([lot-inspection](../qc/lot-inspection/README.md) BR34). Its rules, recipients, and text are there.
 
 ## Problem and impact
 

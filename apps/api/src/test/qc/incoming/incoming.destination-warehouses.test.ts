@@ -19,10 +19,11 @@ const token = (perms: string[]) =>
     encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: "staff@test.local" });
 const get = (path: string, t?: string) => app.request(path, t ? { headers: { Authorization: `Bearer ${t}` } } : {});
 
-const tokens = { receiveOnly: "", noReceive: "", trackingOnly: "", none: "" };
+const tokens = { receiveOnly: "", decideOnly: "", noReceive: "", trackingOnly: "", none: "" };
 
 beforeAll(async () => {
     tokens.receiveOnly = await token([QC.incomingReceive]);
+    tokens.decideOnly = await token([QC.incomingDecide]);
     tokens.noReceive = await token([QC.incomingRead, QC.incomingCreate]);
     tokens.trackingOnly = await token([P.trackingWrite, P.trackingRead]);
     tokens.none = await token([]);
@@ -59,7 +60,7 @@ describe("GET /qc/incoming/destination-warehouses: 401 and 403 (FS01-B1)", () =>
         expect((await get(ENDPOINT)).status).toBe(401);
     });
 
-    test("FS01-B1: 403 without qc:incoming:receive, even with the read and create keys", async () => {
+    test("FS01-B1: 403 without qc:incoming:receive and qc:incoming:decide, even with the read and create keys", async () => {
         expect((await get(ENDPOINT, tokens.noReceive)).status).toBe(403);
     });
 
@@ -73,9 +74,10 @@ describe("GET /qc/incoming/destination-warehouses: 200 (FS01-B1, BR14)", () => {
     test("FS01-B1: 200 for a token with qc:incoming:receive only (no tracking key)", async () => {
         await seed("Gudang RM");
 
-        const data = await readList(ENDPOINT, tokens.receiveOnly);
-
-        expect(mine(data)).toEqual([{ slug: `${PREFIX}gudang-rm`, name: `${PREFIX}Gudang RM`, kind: "RM" }]);
+        // Keputusan Akhir reads it with qc:incoming:decide (final-decision BR26).
+        for (const reader of [tokens.receiveOnly, tokens.decideOnly]) {
+            expect(mine(await readList(ENDPOINT, reader))).toEqual([{ slug: `${PREFIX}gudang-rm`, name: `${PREFIX}Gudang RM`, kind: "RM" }]);
+        }
     });
 
     test("FS01-B1: lists the same destinations as the Tandai Tiba lookup, with kind RM or FG", async () => {

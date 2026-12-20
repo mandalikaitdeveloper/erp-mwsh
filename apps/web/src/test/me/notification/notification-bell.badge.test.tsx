@@ -26,6 +26,7 @@ const unreadRow = {
     message: MESSAGE,
     po: { slug: "po-1", po_number: "PO-1" },
     payment: { amount: 600000, currency: "IDR" as const },
+    count_difference: null,
     created_at: new Date("2026-03-04T08:40:00.000Z"),
     read_at: null,
 };

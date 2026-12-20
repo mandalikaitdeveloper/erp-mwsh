@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import prisma from "../../../config/prisma.js";
 import { getForecastRmDetail } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import { arriveShipmentOf, cleanupCoverage, COVERAGE_WAREHOUSE_PREFIX, countLot, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
+import { countedAs } from "../../qc/incoming/incoming.count-body.fixture.js";
 import { jakartaPeriod } from "../../qc/incoming/incoming.fixture.js";
 import type { TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
@@ -86,7 +87,7 @@ describe("AC16: the QC count moves the quantity from Di QC to Open PO (BR6)", ()
         const warehouse = await seedCoverageWarehouse();
         const { incomingSlug } = await arriveShipmentOf(po, 60, warehouse);
         await receivePhysical(po, incomingSlug, 60);
-        await countLot(incomingSlug, { matches_sj: false, actual_qty: 58, reason: "Kurang 2 saat hitung" });
+        await countLot(incomingSlug, countedAs(58, "Kurang 2 saat hitung"));
 
         const rm = await readRm(po);
 

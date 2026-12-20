@@ -33,7 +33,7 @@ Foreign keys restrict deletion of referenced PO data. Retain current tracking re
 - For an active PO without a shipment record, show zero shipped and the net ordered quantity remaining. For a history PO without a shipment record, mark shipment quantities unavailable. Show available production, PO and receipt facts.
 - Use supplier coverage for physically received quantity and the remaining supplier obligation. Read the existing coverage path for corrections, reversals and settled missing quantities.
 - Display payment state from the PO. Use calendar days in Asia/Jakarta for overdue, with `jakartaDay` from `purchase/internal/purchase-order.shared.ts:749`.
-- For active POs, flag follow-up for overdue arrival, a production blocker or excess shipped quantity. Show a missing ETA separately. History shows recorded facts and the quantity discrepancy.
+- For active POs, flag follow-up for overdue arrival or a production blocker. Show a missing ETA separately. History shows recorded facts and the quantity flags of [lot-inspection](../../qc/lot-inspection/README.md) (BR28–BR31).
 - Keep the unit on each quantity. Scope first, then group totals by unit. Index the PO history and shipment list access paths and use stable paging.
 
 ## Change 2026-12-14 (implemented: production batches)

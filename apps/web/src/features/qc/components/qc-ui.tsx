@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form as BaseForm } from "@/components/ui/form/main";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn, formatQuantity, formatWib } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import type { QCTimelineEventDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { formatAuditTime, qty } from "../qc-format";
 import { AUDIT_EVENT, type QCTone } from "./qc-labels";
 
 // reason: Form spreads ...rest to the native <form>, but FormProps omits standard form attributes.
@@ -17,12 +18,12 @@ export function QCForm(props: ComponentProps<typeof BaseForm>) {
 
 export function QCDialogHeader({ icon: Icon, title, description }: { icon: LucideIcon; title: string; description: string }) {
   return (
-    <DialogHeader className="flex flex-row items-center gap-3">
+    <DialogHeader className="flex flex-row items-center gap-3 pr-6 text-left">
       <div className="rounded-md bg-primary/10 p-2.5">
         <Icon className="size-5 text-primary" aria-hidden />
       </div>
-      <div>
-        <DialogTitle className="text-base font-bold text-foreground">{title}</DialogTitle>
+      <div className="min-w-0">
+        <DialogTitle className="break-words text-base font-bold text-foreground">{title}</DialogTitle>
         <DialogDescription className="text-[11px] text-muted-foreground">{description}</DialogDescription>
       </div>
     </DialogHeader>
@@ -55,28 +56,9 @@ export function QCStatusBadge({ label, tone }: { label: string; tone: QCTone }) 
   );
 }
 
-export const qty = (value: number | null | undefined, uom?: string | null): string =>
-  `${formatQuantity(value)}${uom ? ` ${uom}` : ""}`;
-
 export function QCQty({ value, uom, className }: { value: number | null | undefined; uom?: string | null; className?: string }) {
   return <span className={cn("font-mono tabular-nums", className)}>{qty(value, uom)}</span>;
 }
-
-// Business dates (YYYY-MM-DD) show as calendar dates; they carry no time zone.
-export const formatBusinessDate = (value: string | null | undefined): string => {
-  if (!value) return "—";
-  const [year, month, day] = value.split("-").map(Number);
-  if (!year || !month || !day) return value;
-  return new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" })
-    .format(new Date(Date.UTC(year, month - 1, day)));
-};
-
-// An empty SJ number or SJ date shows "-" until the receive fills it (BR2, AC5).
-export const formatSjNumber = (value: string | null | undefined): string => value || "-";
-export const formatSjDate = (value: string | null | undefined): string => (value ? formatBusinessDate(value) : "-");
-
-// Audit times are server UTC; the UI shows Asia/Jakarta (contract §2).
-export const formatAuditTime = (value: Date | null | undefined): string => (value ? formatWib(value) : "—");
 
 export function QCStat({ label, value, uom, tone = "text-foreground", hint }: {
   label: string;

@@ -41,12 +41,12 @@ const QC_TABLES = [
 const QC_ENUMS: Record<string, string[]> = {
   QCApprovalDecision: ["APPROVED", "REJECTED"],
   QCApprovalStage: ["QC", "RM"],
-  QCAttachmentOwnerType: ["INCOMING", "ISSUE", "HANDOVER"],
-  QCHandoverStatus: ["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"],
+  QCAttachmentOwnerType: ["INCOMING", "ISSUE", "HANDOVER", "DECISION", "COUNT"],
+  QCHandoverStatus: ["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "SENT", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"],
   QCIncomingCorrectionKind: ["RECEIVE", "COUNT", "DECISION"],
   QCIncomingStatus: ["AWAITING_RECEIPT", "QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED", "CANCELLED"],
   QCIssueCorrectionKind: ["ISSUE", "RETURN", "SETTLEMENT"],
-  QCIssuePurpose: ["SAMPLING", "CUSTOMS", "OTHER"],
+  QCIssuePurpose: ["SAMPLING", "CUSTOMS", "OTHER", "PRODEV"],
   QCIssueStatus: ["POSTED", "PARTIALLY_RETURNED", "RETURNED", "SETTLED", "REVERSED"],
   QCIssueType: ["CONSUMPTION", "LOAN"],
 };
@@ -103,10 +103,10 @@ const FIXTURE = `
   INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "sj_qty", "received_qty", "updated_at") VALUES
     ('${ITEM_A1}', 'qcmig-item-a1', '${INC_A}', 'qcmig-po-a', 'qcmig-poi-a1', 'qcmig-rm-1', 70, 70, now()),
     ('${ITEM_A2}', 'qcmig-item-a2', '${INC_A}', 'qcmig-po-a', 'qcmig-poi-a2', 'qcmig-rm-2', 40, 40, now());
-  INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id",
+  INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id", "stock_place",
     "destination_warehouse_id", "receipt_item_id", "received_qty", "accepted_qty", "hold_qty", "updated_at") VALUES
-    ('${LOT_A1}', 'qcmig-lot-a1', 'QCMIG-LOT-A1', '${INC_A}', '${ITEM_A1}', 'qcmig-poi-a1', 'qcmig-rm-1', 'qcmig-wh-qc', 'qcmig-wh-rm', 'qcmig-ri-a1', 60, 60, 60, now()),
-    ('${LOT_A2}', 'qcmig-lot-a2', 'QCMIG-LOT-A2', '${INC_A}', '${ITEM_A2}', 'qcmig-poi-a2', 'qcmig-rm-2', 'qcmig-wh-qc', 'qcmig-wh-rm', 'qcmig-ri-a2', 40, 40, 40, now());
+    ('${LOT_A1}', 'qcmig-lot-a1', 'QCMIG-LOT-A1', '${INC_A}', '${ITEM_A1}', 'qcmig-poi-a1', 'qcmig-rm-1', 'qcmig-wh-qc', 'QC_WAREHOUSE', 'qcmig-wh-rm', 'qcmig-ri-a1', 60, 60, 60, now()),
+    ('${LOT_A2}', 'qcmig-lot-a2', 'QCMIG-LOT-A2', '${INC_A}', '${ITEM_A2}', 'qcmig-poi-a2', 'qcmig-rm-2', 'qcmig-wh-qc', 'QC_WAREHOUSE', 'qcmig-wh-rm', 'qcmig-ri-a2', 40, 40, 40, now());
 `;
 
 let savepoint = 0;
@@ -205,10 +205,10 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
       VALUES (gen_random_uuid(), 'x-3', '${INC_A}', 'qcmig-po-a', 'qcmig-poi-a1', 'qcmig-rm-1', 5, now())`)).toBe(UNIQUE_VIOLATION);
     // Lot whose PO item is not the PO item of its Incoming item.
     const lot = (slug: string, values: { item?: string; poItem?: string; rm?: string; qc?: string; dest?: string; receiptItem?: string }) => `
-      INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id",
+      INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id", "stock_place",
         "destination_warehouse_id", "receipt_item_id", "received_qty", "accepted_qty", "hold_qty", "updated_at")
       VALUES (gen_random_uuid(), '${slug}', '${slug}', '${INC_A}', '${values.item ?? ITEM_A1}', '${values.poItem ?? "qcmig-poi-a1"}',
-        '${values.rm ?? "qcmig-rm-1"}', '${values.qc ?? "qcmig-wh-qc"}', '${values.dest ?? "qcmig-wh-rm"}',
+        '${values.rm ?? "qcmig-rm-1"}', '${values.qc ?? "qcmig-wh-qc"}', 'QC_WAREHOUSE', '${values.dest ?? "qcmig-wh-rm"}',
         '${values.receiptItem ?? "qcmig-ri-a1b"}', 10, 10, 10, now())`;
     expect(await sqlState(lot("lot-x1", { poItem: "qcmig-poi-a2", rm: "qcmig-rm-2" }))).toBe(FK_VIOLATION);
     // Lot in a QC warehouse that is not the QC warehouse of its Incoming.

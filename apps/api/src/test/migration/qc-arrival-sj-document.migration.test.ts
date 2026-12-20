@@ -105,7 +105,7 @@ describe("columns (BR1)", () => {
     const { rows } = await client.query<{ label: string }>(`
       SELECT e.enumlabel AS label FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
       WHERE t.typname = 'QCAttachmentDocumentType' ORDER BY e.enumsortorder`);
-    expect(rows.map((row) => row.label)).toEqual(["SURAT_JALAN", "PACKING_LIST", "OTHER"]);
+    expect(rows.map((row) => row.label)).toEqual(["SURAT_JALAN", "PACKING_LIST", "OTHER", "BERITA_ACARA"]);
   });
 });
 

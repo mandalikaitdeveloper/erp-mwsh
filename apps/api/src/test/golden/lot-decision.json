@@ -1,0 +1,1794 @@
+{
+  "calculation": "QC lot quality decision",
+  "rules_doc": "docs/modules/qc/lot-inspection/README.md",
+  "note": "Hand-computed expected values of the approved table D1 to D17. Never copy a value from the implementation. A change needs a new change_reason and approved_on; never delete a case, retire it. A case with two results has the suffix -a or -b. Re is Ac + 1. D18 to D21 are the result of the final decision (docs/modules/qc/final-decision/README.md). D15 is also S3 AC6 (lot-release BR6).",
+  "inventory": [
+    {
+      "rule": "BR43, BR44 a lot with a decision from before the release (A15)",
+      "test": "packages/shared/src/qc/incoming/final-decision-calculation.test.ts → summarizeFinalDecision"
+    },
+    {
+      "rule": "BR44 and final-decision BR11, BR12 the refusals of a check",
+      "test": "packages/shared/src/qc/incoming/decision-calculation.test.ts → rules of a check"
+    }
+  ],
+  "cases": [
+    {
+      "id": "D1",
+      "ac": "AC43",
+      "rules": [
+        "BR36",
+        "BR37"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 1000,
+          "decisions": [],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "RELEASED",
+          "total_reject_qty": 7,
+          "defects": [
+            {
+              "defect_qty": 4
+            },
+            {
+              "defect_qty": 3
+            }
+          ]
+        }
+      },
+      "intermediate": [
+        {
+          "step": "4 + 3",
+          "value": 7,
+          "rounding": "none"
+        },
+        {
+          "step": "7 ≤ Ac 7: Terima",
+          "value": 7,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "sample_defect_qty": {
+          "value": 7,
+          "precision": 2
+        },
+        "is_accept": {
+          "value": true
+        },
+        "is_hold": {
+          "value": false
+        },
+        "needs_reason": {
+          "value": false
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "final-decision BR11-BR15 (user decision of 2026-12-17): QC enters Total Reject and an outcome, and the server computes GOOD and REJECT"
+    },
+    {
+      "id": "D2",
+      "ac": "AC43",
+      "rules": [
+        "BR36",
+        "BR37"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 1000,
+          "decisions": [],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "RELEASED",
+          "total_reject_qty": 8,
+          "defects": [
+            {
+              "defect_qty": 4
+            },
+            {
+              "defect_qty": 4
+            }
+          ]
+        }
+      },
+      "intermediate": [
+        {
+          "step": "4 + 4",
+          "value": 8,
+          "rounding": "none"
+        },
+        {
+          "step": "8 ≥ Re 8: HOLD",
+          "value": 8,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "sample_defect_qty": {
+          "value": 8,
+          "precision": 2
+        },
+        "is_accept": {
+          "value": false
+        },
+        "is_hold": {
+          "value": true
+        },
+        "needs_reason": {
+          "value": true
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "final-decision BR11-BR15 (user decision of 2026-12-17): QC enters Total Reject and an outcome, and the server computes GOOD and REJECT"
+    },
+    {
+      "id": "D3",
+      "ac": "AC44",
+      "rules": [
+        "BR37",
+        "BR38",
+        "BR40"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 1000,
+          "decisions": [],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "RELEASED",
+          "total_reject_qty": 3,
+          "defects": [
+            {
+              "defect_qty": 2
+            },
+            {
+              "defect_qty": 1
+            }
+          ]
+        }
+      },
+      "intermediate": [
+        {
+          "step": "2 + 1",
+          "value": 3,
+          "rounding": "none"
+        },
+        {
+          "step": "1.000 − 3",
+          "value": 997,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "sample_defect_qty": {
+          "value": 3,
+          "precision": 2
+        },
+        "is_accept": {
+          "value": true
+        },
+        "final_reject_qty": {
+          "value": 3,
+          "precision": 2
+        },
+        "final_good_qty": {
+          "value": 997,
+          "precision": 2
+        },
+        "needs_reason": {
+          "value": false
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "final-decision BR11-BR15 (user decision of 2026-12-17): QC enters Total Reject and an outcome, and the server computes GOOD and REJECT"
+    },
+    {
+      "id": "D4",
+      "ac": "AC50",
+      "rules": [
+        "BR36",
+        "BR38"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 1000,
+          "decisions": [],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "RELEASED",
+          "total_reject_qty": 0,
+          "defects": []
+        }
+      },
+      "intermediate": [
+        {
+          "step": "no baris cacat",
+          "value": 0,
+          "rounding": "none"
+        },
+        {
+          "step": "1.000 − 0",
+          "value": 1000,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "sample_defect_qty": {
+          "value": 0,
+          "precision": 2
+        },
+        "is_accept": {
+          "value": true
+        },
+        "final_reject_qty": {
+          "value": 0,
+          "precision": 2
+        },
+        "final_good_qty": {
+          "value": 1000,
+          "precision": 2
+        },
+        "needs_reason": {
+          "value": false
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "final-decision BR11-BR15 (user decision of 2026-12-17): QC enters Total Reject and an outcome, and the server computes GOOD and REJECT"
+    },
+    {
+      "id": "D5",
+      "ac": "AC46",
+      "rules": [
+        "BR40"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 1000,
+          "decisions": [],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "DECIDED",
+          "good_qty": 1000,
+          "reject_qty": 0,
+          "defects": [
+            {
+              "source": "SAMPLE",
+              "defect_qty": 3
+            }
+          ]
+        }
+      },
+      "intermediate": [
+        {
+          "step": "1.000 − 3",
+          "value": 997,
+          "rounding": "none"
+        },
+        {
+          "step": "GOOD 1.000 > 997",
+          "value": 1000,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "needs_reason": {
+          "value": true
+        }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table D1 to D17 of docs/plans/2026-12-16-qc-lot-quality-release.md in the start bundle",
+      "retired": {
+        "reason": "QC no longer types GOOD, so a GOOD above the lot without its baris cacat cannot be entered (final-decision BR18)",
+        "approved_on": "2026-12-17"
+      }
+    },
+    {
+      "id": "D6",
+      "ac": "AC49",
+      "rules": [
+        "BR38",
+        "BR40",
+        "BR44"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 400,
+          "decisions": [
+            {
+              "result": "DECIDED",
+              "good_qty": 597,
+              "reject_qty": 3,
+              "sample_defect_qty": 3,
+              "uses_earlier_sample": false,
+              "recommendation": "ACCEPT",
+              "defects": [
+                {
+                  "source": "SAMPLE",
+                  "defect_qty": 3
+                }
+              ]
+            }
+          ],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "RELEASED",
+          "total_reject_qty": 0,
+          "defects": []
+        }
+      },
+      "intermediate": [
+        {
+          "step": "1.000 − 597 − 3",
+          "value": 400,
+          "rounding": "none"
+        },
+        {
+          "step": "3 cacat − 3 REJECT",
+          "value": 0,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "final_good_qty": {
+          "value": 400,
+          "precision": 2
+        },
+        "final_reject_qty": {
+          "value": 0,
+          "precision": 2
+        },
+        "needs_reason": {
+          "value": false
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "final-decision BR11-BR15 (user decision of 2026-12-17): QC enters Total Reject and an outcome, and the server computes GOOD and REJECT"
+    },
+    {
+      "id": "D7",
+      "ac": "AC46",
+      "rules": [
+        "BR40"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 1000,
+          "decisions": [
+            {
+              "result": "HOLD",
+              "good_qty": 0,
+              "reject_qty": 0,
+              "sample_defect_qty": 9,
+              "uses_earlier_sample": false,
+              "recommendation": "HOLD",
+              "defects": [
+                {
+                  "source": "SAMPLE",
+                  "defect_qty": 9
+                }
+              ]
+            }
+          ],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "RELEASED",
+          "total_reject_qty": 0,
+          "defects": []
+        }
+      },
+      "intermediate": [
+        {
+          "step": "a Release against HOLD",
+          "value": 9,
+          "rounding": "none"
+        },
+        {
+          "step": "1.000 − 9",
+          "value": 991,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "is_hold": {
+          "value": true
+        },
+        "final_good_qty": {
+          "value": 991,
+          "precision": 2
+        },
+        "final_reject_qty": {
+          "value": 9,
+          "precision": 2
+        },
+        "needs_reason": {
+          "value": true
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "final-decision BR11-BR15 (user decision of 2026-12-17): QC enters Total Reject and an outcome, and the server computes GOOD and REJECT"
+    },
+    {
+      "id": "D8",
+      "ac": "AC53",
+      "rules": [
+        "BR38",
+        "BR40",
+        "BR47"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 1000,
+          "decisions": [
+            {
+              "result": "HOLD",
+              "good_qty": 0,
+              "reject_qty": 0,
+              "sample_defect_qty": 9,
+              "uses_earlier_sample": false,
+              "recommendation": "HOLD",
+              "defects": [
+                {
+                  "source": "SAMPLE",
+                  "defect_qty": 9
+                }
+              ]
+            }
+          ],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "RELEASED",
+          "total_reject_qty": 51,
+          "defects": [
+            {
+              "defect_qty": 51
+            }
+          ]
+        }
+      },
+      "intermediate": [
+        {
+          "step": "9 + 51",
+          "value": 60,
+          "rounding": "none"
+        },
+        {
+          "step": "1.000 − 60",
+          "value": 940,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "sample_defect_qty": {
+          "value": 9,
+          "precision": 2
+        },
+        "final_reject_qty": {
+          "value": 60,
+          "precision": 2
+        },
+        "final_good_qty": {
+          "value": 940,
+          "precision": 2
+        },
+        "needs_reason": {
+          "value": true
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "final-decision BR11-BR15 (user decision of 2026-12-17): QC enters Total Reject and an outcome, and the server computes GOOD and REJECT"
+    },
+    {
+      "id": "D9",
+      "ac": "AC53",
+      "rules": [
+        "BR47"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 1000,
+          "decisions": [
+            {
+              "result": "HOLD",
+              "good_qty": 0,
+              "reject_qty": 0,
+              "sample_defect_qty": 9,
+              "uses_earlier_sample": false,
+              "recommendation": "HOLD",
+              "defects": [
+                {
+                  "source": "SAMPLE",
+                  "defect_qty": 9
+                }
+              ]
+            }
+          ],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "DECIDED",
+          "good_qty": 940,
+          "reject_qty": 60,
+          "defects": []
+        }
+      },
+      "intermediate": [
+        {
+          "step": "cacat sampel only",
+          "value": 9,
+          "rounding": "none"
+        },
+        {
+          "step": "60 > 9",
+          "value": 60,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "reject_limit_qty": {
+          "value": 9,
+          "precision": 2
+        },
+        "is_reject_allowed": {
+          "value": false
+        }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table D1 to D17 of docs/plans/2026-12-16-qc-lot-quality-release.md in the start bundle",
+      "retired": {
+        "reason": "QC no longer types REJECT, so it cannot exceed the baris cacat (final-decision BR18)",
+        "approved_on": "2026-12-17"
+      }
+    },
+    {
+      "id": "D10-a",
+      "ac": "AC56",
+      "rules": [
+        "BR47"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 1000,
+          "decisions": [
+            {
+              "result": "HOLD",
+              "good_qty": 0,
+              "reject_qty": 0,
+              "sample_defect_qty": 9,
+              "uses_earlier_sample": false,
+              "recommendation": "HOLD",
+              "defects": [
+                {
+                  "source": "SAMPLE",
+                  "defect_qty": 9
+                }
+              ]
+            }
+          ],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "DECIDED",
+          "good_qty": 0,
+          "reject_qty": 9,
+          "defects": []
+        }
+      },
+      "intermediate": [
+        {
+          "step": "9 ≤ 9",
+          "value": 9,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "is_reject_allowed": {
+          "value": true
+        }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table D1 to D17 of docs/plans/2026-12-16-qc-lot-quality-release.md in the start bundle",
+      "retired": {
+        "reason": "A part of a lot is no longer rejected alone (final-decision BR13)",
+        "approved_on": "2026-12-17"
+      }
+    },
+    {
+      "id": "D10-b",
+      "ac": "AC56",
+      "rules": [
+        "BR47"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 991,
+          "decisions": [
+            {
+              "result": "HOLD",
+              "good_qty": 0,
+              "reject_qty": 0,
+              "sample_defect_qty": 9,
+              "uses_earlier_sample": false,
+              "recommendation": "HOLD",
+              "defects": [
+                {
+                  "source": "SAMPLE",
+                  "defect_qty": 9
+                }
+              ]
+            },
+            {
+              "result": "DECIDED",
+              "good_qty": 0,
+              "reject_qty": 9,
+              "sample_defect_qty": null,
+              "uses_earlier_sample": true,
+              "recommendation": null,
+              "defects": []
+            }
+          ],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "DECIDED",
+          "good_qty": 0,
+          "reject_qty": 991,
+          "defects": []
+        }
+      },
+      "intermediate": [
+        {
+          "step": "9 + 991 = the whole lot",
+          "value": 1000,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "is_reject_allowed": {
+          "value": true
+        }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table D1 to D17 of docs/plans/2026-12-16-qc-lot-quality-release.md in the start bundle",
+      "retired": {
+        "reason": "A part of a lot is no longer rejected alone (final-decision BR13)",
+        "approved_on": "2026-12-17"
+      }
+    },
+    {
+      "id": "D11-a",
+      "ac": "AC66",
+      "rules": [
+        "BR47",
+        "BR49"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 400,
+          "decisions": [
+            {
+              "result": "DECIDED",
+              "good_qty": 600,
+              "reject_qty": 0,
+              "sample_defect_qty": 0,
+              "uses_earlier_sample": false,
+              "recommendation": "ACCEPT",
+              "defects": []
+            },
+            {
+              "result": "HOLD",
+              "good_qty": 0,
+              "reject_qty": 0,
+              "sample_defect_qty": null,
+              "uses_earlier_sample": true,
+              "recommendation": null,
+              "defects": []
+            }
+          ],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "DECIDED",
+          "good_qty": 0,
+          "reject_qty": 400,
+          "defects": []
+        }
+      },
+      "intermediate": [
+        {
+          "step": "no baris cacat",
+          "value": 0,
+          "rounding": "none"
+        },
+        {
+          "step": "400 > 0",
+          "value": 400,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "reject_limit_qty": {
+          "value": 0,
+          "precision": 2
+        },
+        "is_reject_allowed": {
+          "value": false
+        }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table D1 to D17 of docs/plans/2026-12-16-qc-lot-quality-release.md in the start bundle",
+      "retired": {
+        "reason": "QC no longer types REJECT, so it cannot exceed the baris cacat (final-decision BR18)",
+        "approved_on": "2026-12-17"
+      }
+    },
+    {
+      "id": "D11-b",
+      "ac": "AC66",
+      "rules": [
+        "BR47",
+        "BR49"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 400,
+          "decisions": [
+            {
+              "result": "DECIDED",
+              "good_qty": 600,
+              "reject_qty": 0,
+              "sample_defect_qty": 0,
+              "uses_earlier_sample": false,
+              "recommendation": "ACCEPT",
+              "defects": []
+            },
+            {
+              "result": "HOLD",
+              "good_qty": 0,
+              "reject_qty": 0,
+              "sample_defect_qty": null,
+              "uses_earlier_sample": true,
+              "recommendation": null,
+              "defects": []
+            }
+          ],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "RELEASED",
+          "total_reject_qty": 400,
+          "defects": [
+            {
+              "defect_qty": 400
+            }
+          ]
+        }
+      },
+      "intermediate": [
+        {
+          "step": "cacat sortir",
+          "value": 400,
+          "rounding": "none"
+        },
+        {
+          "step": "400 − 400",
+          "value": 0,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "final_reject_qty": {
+          "value": 400,
+          "precision": 2
+        },
+        "final_good_qty": {
+          "value": 0,
+          "precision": 2
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "final-decision BR11-BR15 (user decision of 2026-12-17): QC enters Total Reject and an outcome, and the server computes GOOD and REJECT"
+    },
+    {
+      "id": "D12",
+      "ac": "AC48",
+      "rules": [
+        "BR38",
+        "BR42"
+      ],
+      "tags": [
+        "missing_data"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 100,
+          "undecided_qty": 100,
+          "decisions": [],
+          "plan": null
+        },
+        "entry": {
+          "result": "RELEASED",
+          "total_reject_qty": 5,
+          "defects": [
+            {
+              "defect_qty": 5
+            }
+          ]
+        }
+      },
+      "intermediate": [
+        {
+          "step": "no plan, so no recommendation",
+          "value": 0,
+          "rounding": "none"
+        },
+        {
+          "step": "100 − 5",
+          "value": 95,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "is_accept": {
+          "value": false
+        },
+        "is_hold": {
+          "value": false
+        },
+        "final_reject_qty": {
+          "value": 5,
+          "precision": 2
+        },
+        "final_good_qty": {
+          "value": 95,
+          "precision": 2
+        },
+        "needs_reason": {
+          "value": false
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "final-decision BR11-BR15 (user decision of 2026-12-17): QC enters Total Reject and an outcome, and the server computes GOOD and REJECT"
+    },
+    {
+      "id": "D13",
+      "ac": "AC48",
+      "rules": [
+        "BR38",
+        "BR42"
+      ],
+      "tags": [
+        "rounding"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 100.1,
+          "undecided_qty": 100.1,
+          "decisions": [],
+          "plan": null
+        },
+        "entry": {
+          "result": "RELEASED",
+          "total_reject_qty": 0.3,
+          "defects": [
+            {
+              "defect_qty": 0.1
+            },
+            {
+              "defect_qty": 0.2
+            }
+          ]
+        }
+      },
+      "intermediate": [
+        {
+          "step": "0,10 + 0,20",
+          "value": 0.3,
+          "rounding": "exact, 2 decimals"
+        },
+        {
+          "step": "100,10 − 0,30",
+          "value": 99.8,
+          "rounding": "exact, 2 decimals"
+        }
+      ],
+      "expected": {
+        "sample_defect_qty": {
+          "value": 0.3,
+          "precision": 2
+        },
+        "final_reject_qty": {
+          "value": 0.3,
+          "precision": 2
+        },
+        "final_good_qty": {
+          "value": 99.8,
+          "precision": 2
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "final-decision BR11-BR15 (user decision of 2026-12-17): QC enters Total Reject and an outcome, and the server computes GOOD and REJECT"
+    },
+    {
+      "id": "D14-a",
+      "ac": "AC43",
+      "rules": [
+        "BR36",
+        "BR37",
+        "BR38"
+      ],
+      "tags": [
+        "large_value"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 600000,
+          "undecided_qty": 600000,
+          "decisions": [],
+          "plan": {
+            "sample_size": 315,
+            "ac": 21
+          }
+        },
+        "entry": {
+          "result": "RELEASED",
+          "total_reject_qty": 21,
+          "defects": [
+            {
+              "defect_qty": 21
+            }
+          ]
+        }
+      },
+      "intermediate": [
+        {
+          "step": "21 ≤ Ac 21: Terima",
+          "value": 21,
+          "rounding": "none"
+        },
+        {
+          "step": "600.000 − 21",
+          "value": 599979,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "is_accept": {
+          "value": true
+        },
+        "final_reject_qty": {
+          "value": 21,
+          "precision": 2
+        },
+        "final_good_qty": {
+          "value": 599979,
+          "precision": 2
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "final-decision BR11-BR15 (user decision of 2026-12-17): QC enters Total Reject and an outcome, and the server computes GOOD and REJECT"
+    },
+    {
+      "id": "D14-b",
+      "ac": "AC43",
+      "rules": [
+        "BR36",
+        "BR37",
+        "BR38"
+      ],
+      "tags": [
+        "large_value"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 600000,
+          "undecided_qty": 600000,
+          "decisions": [],
+          "plan": {
+            "sample_size": 315,
+            "ac": 21
+          }
+        },
+        "entry": {
+          "result": "RELEASED",
+          "total_reject_qty": 22,
+          "defects": [
+            {
+              "defect_qty": 22
+            }
+          ]
+        }
+      },
+      "intermediate": [
+        {
+          "step": "22 ≥ Re 22: HOLD",
+          "value": 22,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "is_hold": {
+          "value": true
+        },
+        "needs_reason": {
+          "value": true
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "final-decision BR11-BR15 (user decision of 2026-12-17): QC enters Total Reject and an outcome, and the server computes GOOD and REJECT"
+    },
+    {
+      "id": "D15-a",
+      "ac": "AC53",
+      "rules": [
+        "BR50",
+        "BR53"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "lotStatus",
+      "inputs": {
+        "lot_qty": 1000,
+        "decisions": [
+          {
+            "result": "HOLD",
+            "good_qty": 0,
+            "reject_qty": 0,
+            "sample_defect_qty": 9,
+            "uses_earlier_sample": false,
+            "recommendation": "HOLD",
+            "defects": [
+              {
+                "source": "SAMPLE",
+                "defect_qty": 9
+              }
+            ]
+          },
+          {
+            "result": "DECIDED",
+            "good_qty": 900,
+            "reject_qty": 100,
+            "sample_defect_qty": null,
+            "uses_earlier_sample": true,
+            "recommendation": null,
+            "defects": [
+              {
+                "source": "SORTING",
+                "defect_qty": 91
+              }
+            ]
+          }
+        ]
+      },
+      "intermediate": [
+        {
+          "step": "GOOD above 0, and the HOLD ended",
+          "value": 900,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "is_hold": {
+          "value": false
+        },
+        "is_release": {
+          "value": true
+        },
+        "is_reject": {
+          "value": false
+        },
+        "has_open_hold": {
+          "value": false
+        }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table D1 to D17 of docs/plans/2026-12-16-qc-lot-quality-release.md in the start bundle"
+    },
+    {
+      "id": "D15-b",
+      "ac": "AC45",
+      "rules": [
+        "BR50",
+        "BR53"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "lotStatus",
+      "inputs": {
+        "lot_qty": 1000,
+        "decisions": [
+          {
+            "result": "HOLD",
+            "good_qty": 0,
+            "reject_qty": 0,
+            "sample_defect_qty": 9,
+            "uses_earlier_sample": false,
+            "recommendation": "HOLD",
+            "defects": [
+              {
+                "source": "SAMPLE",
+                "defect_qty": 9
+              }
+            ]
+          },
+          {
+            "result": "DECIDED",
+            "good_qty": 0,
+            "reject_qty": 1000,
+            "sample_defect_qty": null,
+            "uses_earlier_sample": true,
+            "recommendation": null,
+            "defects": []
+          }
+        ]
+      },
+      "intermediate": [
+        {
+          "step": "REJECT = the whole lot",
+          "value": 1000,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "is_hold": {
+          "value": false
+        },
+        "is_release": {
+          "value": false
+        },
+        "is_reject": {
+          "value": true
+        },
+        "has_open_hold": {
+          "value": false
+        }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table D1 to D17 of docs/plans/2026-12-16-qc-lot-quality-release.md in the start bundle"
+    },
+    {
+      "id": "D16-a",
+      "ac": "AC67",
+      "rules": [
+        "BR53",
+        "BR57"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "lotStatus",
+      "inputs": {
+        "lot_qty": 1000,
+        "decisions": [
+          {
+            "result": "HOLD",
+            "good_qty": 0,
+            "reject_qty": 0,
+            "sample_defect_qty": 9,
+            "uses_earlier_sample": false,
+            "recommendation": "HOLD",
+            "defects": [
+              {
+                "source": "SAMPLE",
+                "defect_qty": 9
+              }
+            ]
+          },
+          {
+            "result": "DECIDED",
+            "good_qty": 0,
+            "reject_qty": 991,
+            "sample_defect_qty": null,
+            "uses_earlier_sample": true,
+            "recommendation": null,
+            "defects": []
+          }
+        ]
+      },
+      "intermediate": [
+        {
+          "step": "REJECT 991 < 1.000, no GOOD",
+          "value": 991,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "is_hold": {
+          "value": false
+        },
+        "is_release": {
+          "value": false
+        },
+        "is_reject": {
+          "value": false
+        },
+        "has_open_hold": {
+          "value": false
+        }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table D1 to D17 of docs/plans/2026-12-16-qc-lot-quality-release.md in the start bundle"
+    },
+    {
+      "id": "D16-b",
+      "ac": "AC67",
+      "rules": [
+        "BR53",
+        "BR57"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "lotStatus",
+      "inputs": {
+        "lot_qty": 1000,
+        "decisions": [
+          {
+            "result": "HOLD",
+            "good_qty": 0,
+            "reject_qty": 0,
+            "sample_defect_qty": 9,
+            "uses_earlier_sample": false,
+            "recommendation": "HOLD",
+            "defects": [
+              {
+                "source": "SAMPLE",
+                "defect_qty": 9
+              }
+            ]
+          }
+        ]
+      },
+      "intermediate": [
+        {
+          "step": "the HOLD is the newest active decision",
+          "value": 0,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "is_hold": {
+          "value": true
+        },
+        "is_release": {
+          "value": false
+        },
+        "is_reject": {
+          "value": false
+        },
+        "has_open_hold": {
+          "value": true
+        }
+      },
+      "approved_by": "Kujangga",
+      "approved_on": "2026-12-16",
+      "change_reason": "First approval: table D1 to D17 of docs/plans/2026-12-16-qc-lot-quality-release.md in the start bundle"
+    },
+    {
+      "id": "D17",
+      "ac": "AC45",
+      "rules": [
+        "BR39",
+        "BR40",
+        "BR47"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "evaluateEntry",
+      "inputs": {
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 1000,
+          "decisions": [
+            {
+              "result": "HOLD",
+              "good_qty": 0,
+              "reject_qty": 0,
+              "sample_defect_qty": 9,
+              "uses_earlier_sample": false,
+              "recommendation": "HOLD",
+              "defects": [
+                {
+                  "source": "SAMPLE",
+                  "defect_qty": 9
+                }
+              ]
+            }
+          ],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "entry": {
+          "result": "REJECT_LOT",
+          "total_reject_qty": 0,
+          "defects": []
+        }
+      },
+      "intermediate": [
+        {
+          "step": "REJECT = the whole lot",
+          "value": 1000,
+          "rounding": "none"
+        },
+        {
+          "step": "total GOOD",
+          "value": 0,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "needs_reason": {
+          "value": false
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "final-decision BR11-BR15 (user decision of 2026-12-17): QC enters Total Reject and an outcome, and the server computes GOOD and REJECT"
+    },
+    {
+      "id": "D18",
+      "ac": "final-decision BR17",
+      "rules": [
+        "BR15",
+        "BR17"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "finalDecision",
+      "inputs": {
+        "received_qty": 1000,
+        "lot": {
+          "lot_qty": 990,
+          "undecided_qty": 990,
+          "decisions": [
+            {
+              "result": "RELEASED",
+              "good_qty": 0,
+              "reject_qty": 0,
+              "sample_defect_qty": 5,
+              "uses_earlier_sample": false,
+              "recommendation": "ACCEPT",
+              "defects": [
+                {
+                  "source": "SAMPLE",
+                  "defect_qty": 5
+                }
+              ]
+            }
+          ],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "samples": [
+          5,
+          10
+        ]
+      },
+      "intermediate": [
+        {
+          "step": "1.000 − 990",
+          "value": 10,
+          "rounding": "none"
+        },
+        {
+          "step": "990 − 5",
+          "value": 985,
+          "rounding": "none"
+        },
+        {
+          "step": "985 − 15",
+          "value": 970,
+          "rounding": "none"
+        },
+        {
+          "step": "10 + 5 + 15",
+          "value": 30,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "good_qty": {
+          "value": 985,
+          "precision": 2
+        },
+        "reject_quantity_qty": {
+          "value": 10,
+          "precision": 2
+        },
+        "reject_quality_qty": {
+          "value": 5,
+          "precision": 2
+        },
+        "total_good_qty": {
+          "value": 970,
+          "precision": 2
+        },
+        "total_reject_qty": {
+          "value": 30,
+          "precision": 2
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "New: the result of the final decision (final-decision BR15-BR17)"
+    },
+    {
+      "id": "D19",
+      "ac": "final-decision AC16",
+      "rules": [
+        "BR15",
+        "BR17"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "finalDecision",
+      "inputs": {
+        "received_qty": 1000,
+        "lot": {
+          "lot_qty": 998,
+          "undecided_qty": 998,
+          "decisions": [
+            {
+              "result": "RELEASED",
+              "good_qty": 0,
+              "reject_qty": 0,
+              "sample_defect_qty": 3,
+              "uses_earlier_sample": false,
+              "recommendation": "ACCEPT",
+              "defects": [
+                {
+                  "source": "SAMPLE",
+                  "defect_qty": 3
+                }
+              ]
+            }
+          ],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "samples": [
+          5,
+          10,
+          2
+        ]
+      },
+      "intermediate": [
+        {
+          "step": "998 − 3",
+          "value": 995,
+          "rounding": "none"
+        },
+        {
+          "step": "995 − 17",
+          "value": 978,
+          "rounding": "none"
+        },
+        {
+          "step": "2 + 3 + 17",
+          "value": 22,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "good_qty": {
+          "value": 995,
+          "precision": 2
+        },
+        "reject_quantity_qty": {
+          "value": 2,
+          "precision": 2
+        },
+        "reject_quality_qty": {
+          "value": 3,
+          "precision": 2
+        },
+        "total_good_qty": {
+          "value": 978,
+          "precision": 2
+        },
+        "total_reject_qty": {
+          "value": 22,
+          "precision": 2
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "New: the result of the final decision (final-decision BR15-BR17)"
+    },
+    {
+      "id": "D20",
+      "ac": "final-decision AC12",
+      "rules": [
+        "BR13",
+        "BR15"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "finalDecision",
+      "inputs": {
+        "received_qty": 1000,
+        "lot": {
+          "lot_qty": 1000,
+          "undecided_qty": 1000,
+          "decisions": [
+            {
+              "result": "HOLD",
+              "good_qty": 0,
+              "reject_qty": 0,
+              "sample_defect_qty": 9,
+              "uses_earlier_sample": false,
+              "recommendation": "HOLD",
+              "defects": [
+                {
+                  "source": "SAMPLE",
+                  "defect_qty": 9
+                }
+              ]
+            },
+            {
+              "result": "RELEASED",
+              "good_qty": 0,
+              "reject_qty": 0,
+              "sample_defect_qty": null,
+              "uses_earlier_sample": true,
+              "recommendation": null,
+              "defects": [
+                {
+                  "source": "SORTING",
+                  "defect_qty": 91
+                }
+              ]
+            }
+          ],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "samples": []
+      },
+      "intermediate": [
+        {
+          "step": "9 + 91",
+          "value": 100,
+          "rounding": "none"
+        },
+        {
+          "step": "1.000 − 100",
+          "value": 900,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "good_qty": {
+          "value": 900,
+          "precision": 2
+        },
+        "reject_quality_qty": {
+          "value": 100,
+          "precision": 2
+        },
+        "total_good_qty": {
+          "value": 900,
+          "precision": 2
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "New: the result of the final decision (final-decision BR15-BR17)"
+    },
+    {
+      "id": "D21",
+      "ac": "final-decision AC24",
+      "rules": [
+        "BR3",
+        "BR15"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "finalDecision",
+      "inputs": {
+        "received_qty": 1000,
+        "lot": {
+          "lot_qty": 1010,
+          "undecided_qty": 1010,
+          "decisions": [
+            {
+              "result": "RELEASED",
+              "good_qty": 0,
+              "reject_qty": 0,
+              "sample_defect_qty": 3,
+              "uses_earlier_sample": false,
+              "recommendation": "ACCEPT",
+              "defects": [
+                {
+                  "source": "SAMPLE",
+                  "defect_qty": 3
+                }
+              ]
+            }
+          ],
+          "plan": {
+            "sample_size": 80,
+            "ac": 7
+          }
+        },
+        "samples": []
+      },
+      "intermediate": [
+        {
+          "step": "1.010 − 3",
+          "value": 1007,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "good_qty": {
+          "value": 1007,
+          "precision": 2
+        },
+        "reject_quantity_qty": {
+          "value": 0,
+          "precision": 2
+        },
+        "total_reject_qty": {
+          "value": 3,
+          "precision": 2
+        }
+      },
+      "approved_by": "Kujangga (rules decided 2026-12-17; the user waived the approval stop for the values)",
+      "approved_on": "2026-12-17",
+      "change_reason": "New: the result of the final decision (final-decision BR15-BR17)"
+    }
+  ]
+}

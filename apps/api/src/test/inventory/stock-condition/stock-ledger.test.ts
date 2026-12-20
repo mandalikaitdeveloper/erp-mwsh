@@ -67,6 +67,21 @@ async function rmQty(location_id: string, stock_condition: StockCondition, perio
 const seedFG = (location_id: string, stock_condition: StockCondition, qty: number, period = "2026-10") =>
     prisma.fGStock.create({ data: { fg_id: ids.fg, location_id, stock_condition, period_month: month(period), qty } });
 
+test("postStockEntries gives an entry the posting group and the reason of its own document, and the context covers the others", async () => {
+    await prisma.rMStock.create({ data: { rm_id: ids.rm, location_id: ids.whA, stock_condition: "GOOD", period_month: month("2026-10"), qty: 10 } });
+    const document = { posting_group_id: crypto.randomUUID(), reason: "Document B" };
+    const ctx = context("Document A");
+
+    await post([rmEntry(ids.whA, "GOOD", -3), { ...rmEntry(ids.whA, "GOOD", -4), document }], ctx);
+
+    const rows = await prisma.stockMovement.findMany({ where: { created_by: ACTOR }, orderBy: { id: "asc" } });
+    expect(rows.map((row) => [row.posting_group_id, row.reason, Number(row.qty), Number(row.qty_after)])).toEqual([
+        [ctx.posting_group_id, "Document A", 3, 7],
+        [document.posting_group_id, "Document B", 4, 3],
+    ]);
+    expect(await rmQty(ids.whA, "GOOD")).toBe("3.00");
+});
+
 describe("postStockEntries — reclassify and transfer", () => {
     test("reclassifies GOOD 50 into GOOD 47 and REJECT 3 with one posting group", async () => {
         await seedFG(ids.whA, "GOOD", 50);

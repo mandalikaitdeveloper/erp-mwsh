@@ -49,6 +49,9 @@ bunx prisma migrate dev
 bunx prisma migrate status                                           # nothing pending, no drift
 ```
 
+`--create-only` first applies every pending migration. Run it once. For a second file in the same change, clean
+and apply the first one, then write the second with `prisma migrate diff` (L072, L085; command: `orchestrator` O4).
+
 Before a migration reuses a data statement of an older migration, read that table in the current `schema.prisma` (L096).
 A later migration can move a column to another table, and the old statement then fails halfway.
 

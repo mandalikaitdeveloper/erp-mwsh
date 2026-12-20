@@ -57,9 +57,9 @@ const FIXTURE = `
   INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "sj_qty", "received_qty", "updated_at") VALUES
     ('${ITEM_A1}', 'prfmig-item-a1', '${INC_A}', 'prfmig-po-a', 'prfmig-poi-a1', 'prfmig-rm-1', 60, 60, now()),
     ('${ITEM_A2}', 'prfmig-item-a2', '${INC_A}', 'prfmig-po-a', 'prfmig-poi-a2', 'prfmig-rm-2', 40, 40, now());
-  INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id",
+  INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id", "stock_place",
     "destination_warehouse_id", "receipt_item_id", "received_qty", "accepted_qty", "hold_qty", "updated_at") VALUES
-    ('${LOT_A1}', 'prfmig-lot-a1', 'PRFMIG-LOT-A1', '${INC_A}', '${ITEM_A1}', 'prfmig-poi-a1', 'prfmig-rm-1', 'prfmig-wh-qc', 'prfmig-wh-rm', 'prfmig-ri-a1', 60, 60, 60, now());
+    ('${LOT_A1}', 'prfmig-lot-a1', 'PRFMIG-LOT-A1', '${INC_A}', '${ITEM_A1}', 'prfmig-poi-a1', 'prfmig-rm-1', 'prfmig-wh-qc', 'QC_WAREHOUSE', 'prfmig-wh-rm', 'prfmig-ri-a1', 60, 60, 60, now());
 `;
 
 let savepoint = 0;
@@ -175,9 +175,9 @@ describe(`Migrations ${FLOW_MIGRATION} and ${NULLABLE_MIGRATION}: constraints`, 
     expect(row).toEqual({ destination_warehouse_id: null, destination_kind: null, coverage_rule: "COUNT" });
 
     const lot = (slug: string, incomingId: string, qcWarehouse: string, destination: string | null, receiptItem: string) => `
-      INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id",
+      INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id", "stock_place",
         "destination_warehouse_id", "receipt_item_id", "received_qty", "accepted_qty", "hold_qty", "updated_at")
-      VALUES (gen_random_uuid(), '${slug}', '${slug}', '${incomingId}', '${ITEM_A2}', 'prfmig-poi-a2', 'prfmig-rm-2', '${qcWarehouse}',
+      VALUES (gen_random_uuid(), '${slug}', '${slug}', '${incomingId}', '${ITEM_A2}', 'prfmig-poi-a2', 'prfmig-rm-2', '${qcWarehouse}', 'QC_WAREHOUSE',
         ${destination ? `'${destination}'` : "NULL"}, '${receiptItem}', 40, 40, 40, now())`;
     // The incoming item belongs to the first incoming, so the item key rejects a lot of the second incoming.
     expect(await sqlState(lot("prfmig-lot-x1", second, "prfmig-wh-qc", null, "prfmig-ri-a2"))).toBe(FK_VIOLATION);

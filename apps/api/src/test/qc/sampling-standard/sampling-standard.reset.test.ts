@@ -3,8 +3,8 @@ import type { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { isPrismaForeignKeyError } from "../../../lib/prisma-errors.js";
 import { cleanupTracking } from "../../purchase/tracking/tracking.fixture.js";
-import { resetDatabase } from "../../setup.js";
-import { cleanupQcCoverageWarehouses, cleanupQcRows } from "../qc.fixture.js";
+import { resetDatabase, TEST_STAFF_ID } from "../../setup.js";
+import { cleanupQcCoverageWarehouses, cleanupQcRows, seedCountBoxes, seedCountNotification } from "../qc.fixture.js";
 import {
     commitSamplingGraph,
     connectTestClient,
@@ -178,6 +178,43 @@ describe("T9.15 cleanupQcRows()", () => {
         await cleanupQcRows();
 
         expect(await samplingCounts()).toEqual(EMPTY);
+    });
+});
+
+// docs/plans/2026-12-16-qc-lot-quantity.md N11: the rows of a count from boxes refuse a delete and restrict their count.
+describe("the rows of a count from boxes", () => {
+    const seedCount = async () => {
+        const fixture = await seedDecisionFixture();
+        const count = await prisma.qCCount.findFirstOrThrow({ where: { lot_id: fixture.lot_id }, select: { id: true } });
+        await seedCountNotification({ count_id: count.id, po_id: fixture.po_id, account_id: TEST_STAFF_ID });
+        return { fixture, countId: count.id };
+    };
+
+    test("cleanupQcRows() removes a count with its baris isi, its baris temuan, and its notification", async () => {
+        const { countId } = await seedCount();
+        await seedCountBoxes(countId);
+
+        await cleanupQcRows();
+
+        expect(await prisma.qCCountBoxFinding.count()).toBe(0);
+        expect(await prisma.qCCountBoxLine.count()).toBe(0);
+        expect(await prisma.notification.count({ where: { count_id: { not: null } } })).toBe(0);
+        expect(await prisma.qCCount.count()).toBe(0);
+    });
+
+    test("cleanupTracking() removes the notifications of its own counts, and refuses a count with baris isi", async () => {
+        const first = await seedCount();
+        await cleanupTracking();
+        expect(await fixtureRows(first.fixture)).toEqual(FIXTURE_GONE);
+        expect(await prisma.notification.count({ where: { count_id: first.countId } })).toBe(0);
+
+        const second = await seedCount();
+        await seedCountBoxes(second.countId);
+        const failure = await failureOf(cleanupTracking());
+
+        expect(isPrismaForeignKeyError(failure)).toBe(true);
+        expect(String(failure)).toContain("qc_count_box_lines_count_id_fkey");
+        expect(await fixtureRows(second.fixture)).toEqual(FIXTURE_PRESENT);
     });
 });
 

@@ -1,0 +1,139 @@
+/** @vitest-environment jsdom */
+import { afterEach, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Provider } from "jotai";
+import { ApiClientError } from "@/lib/api";
+
+const { printMock, uploadMock } = vi.hoisted(() => ({ printMock: vi.fn(), uploadMock: vi.fn() }));
+vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
+vi.mock("@/features/qc/attachment/attachment.service", () => ({ upload: uploadMock, download: vi.fn(), remove: vi.fn() }));
+vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
+  ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), defectPhotoLink: vi.fn(async (_slug: string, photo: string) => ({ url: `https://files.example.com/${photo}.jpg`, expires_at: new Date() })),
+  // The BA print reads every link of its decision in one call (final-decision BR52).
+  // The link of the one photo of wireHold: the BA prints exactly the photos of its decision (final-decision BR52).
+  decisionPhotoLinks: vi.fn(async () => ({ photos: [{ slug: "photo-1", url: "https://files.example.com/photo-1.jpg", expires_at: new Date() }] })),
+}));
+
+import { LotDocumentsMenu } from "@/features/qc/incoming/components/lot-documents-menu";
+import { errorAtom } from "@/shared/store";
+import { signInWith } from "../../purchase/tracking/render-with-store";
+import { setupQueryClient } from "../qc.render";
+import { incomingWith, wireBaFile, wireCount, wireDecision, wireHold, wireLot } from "./decision.fixtures";
+import { WithBaUpload } from "./ba-upload.render";
+import { DECIDE_GRANTS } from "./decision.render";
+
+function show(decisions: Record<string, unknown>[], { grants = DECIDE_GRANTS, locked = false, lot = {} }: { grants?: string[]; locked?: boolean; lot?: Record<string, unknown> } = {}) {
+  const store = signInWith(grants);
+  const ui = (next: Record<string, unknown>[], changed: Record<string, unknown> = {}) => {
+    const incoming = incomingWith([wireLot("lot-0012", { decisions: next, ...lot, ...changed })]);
+    const item = incoming.items![0]!;
+    return <Provider store={store}><WithBaUpload><LotDocumentsMenu incoming={incoming} item={item} lot={item.lots[0]!} locked={locked} /></WithBaUpload></Provider>;
+  };
+  const { rerender } = render(ui(decisions), { wrapper: setupQueryClient().wrapper });
+  return { store, update: (next: Record<string, unknown>[], changed?: Record<string, unknown>) => rerender(ui(next, changed)) };
+}
+const openMenu = () => fireEvent.keyDown(screen.getByRole("button", { name: "Dokumen LOT-0012" }), { key: "Enter" });
+const items = () => screen.getAllByRole("menuitem").map((entry) => entry.textContent?.trim());
+afterEach(() => { vi.resetAllMocks(); });
+
+it("AC61 D14 a HOLD offers its BA and the upload, and the BA goes to the print tab", async () => {
+  show([wireHold()]);
+  openMenu();
+  expect(items()).toEqual(["Unduh BA BAH-202612-00001", "Unggah BA", "Unduh Laporan Kualitas"]);
+  fireEvent.click(screen.getByRole("menuitem", { name: /^Unduh BA/ }));
+  await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
+  const html = await printMock.mock.calls[0]![0]();
+  expect(html).toContain("BAH-202612-00001");
+  expect(html).toContain("Tutup bocor");
+  expect(html).toContain('<img src="https://files.example.com/photo-1.jpg" alt="Foto 1. Tutup bocor"');
+});
+
+it("BR51 an ended and a corrected HOLD keep their BA, without an upload", () => {
+  show([{ ...wireHold([wireBaFile()]), reversed: true }]);
+  openMenu();
+  expect(items()).toEqual(["Unduh BA BAH-202612-00001 (Dibatalkan)"]);
+});
+
+it("after a sort the BA has no upload", () => {
+  show([wireHold([wireBaFile()]), wireDecision("qcd-2", { good_qty: 900, reject_qty: 100 })]);
+  openMenu();
+  expect(items()).toEqual(["Unduh BA BAH-202612-00001"]);
+});
+
+it("final-decision AC34 a lot without a document has no menu, also before the count", () => {
+  show([], { lot: { counted_at: null, hold_qty: 0 } });
+  expect(screen.queryByRole("button", { name: /^Dokumen/ })).toBeNull();
+});
+
+it("AC9 AC10 a RELEASE lot has its report and its labels", async () => {
+  show([wireDecision("qcd-1", { good_qty: 997, reject_qty: 3 })], { lot: { hold_qty: 0, quality_status: "RELEASE", total_box_count: 40 } });
+  openMenu();
+  expect(items()).toEqual(["Unduh Laporan Kualitas", "Cetak Label QC"]);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Cetak Label QC" }));
+  expect(await screen.findByRole("dialog", { name: "Cetak Label QC" })).toBeTruthy();
+});
+
+it("final-decision BR6 a released count has its Laporan Kuantitas, and a corrected one has none", async () => {
+  show([], { lot: { counts: [wireCount("c-1", { reversed: true }), wireCount("c-2")] } });
+  openMenu();
+  expect(items()).toEqual(["Unduh Laporan Kuantitas"]);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Unduh Laporan Kuantitas" }));
+  await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
+  expect(await printMock.mock.calls[0]![0]()).toContain("Laporan Kuantitas");
+});
+
+const COUNT_GRANTS = ["qc:incoming:read", "qc:incoming:count", "purchase:po:local:read", "purchase:po:local:receive"];
+it.each([["with the count keys", COUNT_GRANTS, true], ["without qc:incoming:count", DECIDE_GRANTS, false]])("final-decision BR7 a count on HOLD has its BA, and the upload %s: %s", (_case, grants, uploads) => {
+  show([], { grants, lot: { counted_at: null, hold_qty: 0, counts: [wireCount("c-1", { outcome: "HOLD", ba_number: "BAK-202612-00001" })] } });
+  openMenu();
+  expect(items()).toEqual(["Unduh BA Kuantitas BAK-202612-00001", ...(uploads ? ["Unggah BA Kuantitas"] : [])]);
+});
+
+it("BR10 the label dialog ends when the lot is no longer RELEASE", async () => {
+  const released = wireDecision("qcd-1", { good_qty: 997, reject_qty: 3 });
+  const { update } = show([released], { lot: { hold_qty: 0, quality_status: "RELEASE" } });
+  openMenu();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Cetak Label QC" }));
+  await screen.findByRole("dialog", { name: "Cetak Label QC" });
+  update([released, wireHold()], { quality_status: "HOLD" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it.each(["HOLD", "REJECT", null])("AC9 AC10 status %s without a quality check has no Laporan Kualitas and no label", (quality_status) => {
+  show([], { lot: { quality_status, counts: [wireCount("c-1")] } });
+  openMenu();
+  expect(items()).toEqual(["Unduh Laporan Kuantitas"]);
+});
+
+it("a reader without the PO category key, and a corrected receive, have no menu", () => {
+  show([wireHold()], { grants: ["qc:incoming:read", "qc:incoming:decide"] });
+  const corrections = [{ slug: "c-1", kind: "RECEIVE", source_event_slug: "lot-0012", reason: "Salah", occurred_on: "2026-12-16", created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" }];
+  show([], { lot: { counted_at: null, hold_qty: 0, corrections } });
+  expect(screen.queryByRole("button", { name: /^Dokumen/ })).toBeNull();
+});
+
+it.each([["without qc:incoming:decide", { grants: ["qc:incoming:read", "purchase:po:local:read"] }], ["while a save is uncertain", { locked: true }]])("FS01 %s only the BA and the report show", (_case, options) => {
+  show([wireHold()], options);
+  openMenu();
+  expect(items()).toEqual(["Unduh BA BAH-202612-00001", "Unduh Laporan Kualitas"]);
+});
+
+it("a refused upload keeps its message after the refresh ended the HOLD", async () => {
+  uploadMock.mockRejectedValue(new ApiClientError(409, "HOLD sudah dikoreksi", { code: "QC_ATTACHMENT_LOCKED" }));
+  const { update } = show([wireHold()]);
+  openMenu();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Unggah BA" }));
+  fireEvent.change(await screen.findByLabelText("File BA bertanda tangan"), { target: { files: [new File(["%PDF"], "ba.pdf", { type: "application/pdf" })] } });
+  fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
+  await screen.findByText("HOLD sudah dikoreksi");
+  update([{ ...wireHold(), reversed: true }]);
+  expect(screen.getByText("HOLD sudah dikoreksi")).toBeTruthy();
+});
+
+it("a blocked print tab shows its message", async () => {
+  printMock.mockRejectedValue(new ApiClientError(0, "Pop-up diblokir browser."));
+  const { store } = show([wireHold()]);
+  openMenu();
+  fireEvent.click(screen.getByRole("menuitem", { name: /^Unduh BA/ }));
+  await waitFor(() => expect(store.get(errorAtom)?.message).toBe("Pop-up diblokir browser."));
+});

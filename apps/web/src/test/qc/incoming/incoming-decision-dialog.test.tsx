@@ -1,23 +1,24 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Provider } from "jotai";
-import { onlineManager } from "@tanstack/react-query";
+import { onlineManager, useQuery } from "@tanstack/react-query";
+import { useQCSession } from "@/features/qc/use.qc-session";
 import { ApiClientError } from "@/lib/api";
-import { useIncomingDecide } from "@/features/qc/incoming/use.incoming";
+import { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
 import type { QCSamplingPlanLiveDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
-import { KEY_1, KEY_2, wireIncoming } from "@/test/qc/qc.fixtures";
+import { KEY_1, KEY_2, plainLot, wireIncoming } from "@/test/qc/qc.fixtures";
 import { setupQueryClient } from "@/test/qc/qc.render";
 import { signInWith } from "@/test/purchase/tracking/render-with-store";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { samplingStandardKeys } from "@/features/qc/sampling-standard/sampling-standard.queries";
 import type { ResponseQCSamplingStandardListItemDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 
-const { decideMock, samplingPlansMock, listMock } = vi.hoisted(() => ({ decideMock: vi.fn(), samplingPlansMock: vi.fn(), listMock: vi.fn() }));
-vi.mock("@/features/qc/incoming/incoming.service", async (original) => ({
-  ...await original<typeof import("@/features/qc/incoming/incoming.service")>(),
+const { decideMock, samplingPlansMock, listMock } = vi.hoisted(() => ({ decideMock: vi.fn(async (..._sent: [string, { decision_items: object[]; idempotency_key: string }, ...unknown[]]): Promise<unknown> => ({ version: 4 })), samplingPlansMock: vi.fn(), listMock: vi.fn() }));
+vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
+  ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(),
   decide: decideMock,
   samplingPlans: samplingPlansMock,
 }));
@@ -32,11 +33,21 @@ class ResizeObserverMock {
   disconnect() {}
 }
 vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+const { useBlocker } = vi.hoisted(() => ({ useBlocker: vi.fn(() => ({ status: "idle" })) }));
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...await original<typeof import("@tanstack/react-router")>(), useBlocker, Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+}));
 
+import { WithBaUpload } from "./ba-upload.render";
 import { IncomingDecisionDialog as DecisionDialog } from "@/features/qc/incoming/components/incoming-decision-dialog";
 
 const planKey = "a".repeat(64);
 const nextKey = "b".repeat(64);
+const SAVE = "Simpan";
+/** Finds the list of "Rumus pengecekan" by its units and limits. */
+const limits = (size: number, ac: number) => (_text: string, node: Element | null) =>
+  node?.tagName === "DL" && node.textContent!.includes(`Diperiksa${size} Pcs`)
+  && node.textContent!.includes(`Diterima${ac > 0 ? "Issue 0–" : "Issue "}${ac} Pcs (Ac ${ac})DitahanIssue ${ac + 1} Pcs atau lebih (Re ${ac + 1})`);
 const reasonPlan = (unit: string, plan_key = planKey): QCSamplingPlanLiveDTO => ({ state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit, plan_key });
 const applicable = (sample_size: number, ac: number, plan_key = planKey): QCSamplingPlanLiveDTO => ({
   state: "APPLICABLE", standard: { slug: "std-1", version_number: plan_key === planKey ? 1 : 2, document_code: "STD", revision: "01" },
@@ -45,124 +56,57 @@ const applicable = (sample_size: number, ac: number, plan_key = planKey): QCSamp
 });
 
 const reload = vi.fn(async () => true);
+const onFinal = vi.fn();
 function IncomingDecisionDialog(props: { open: boolean; onOpenChange: (open: boolean) => void; incoming: ResponseQCIncomingDTO }) {
-  const command = useIncomingDecide(props.incoming.slug);
+  const { command, saved } = useIncomingDecide(props.incoming.slug);
   const [planChanged, setPlanChanged] = useState(false);
+  // The page reads the detail, so the refresh after a save has a read to wait for. `incoming` is its answer.
+  useQuery({ queryKey: qcIncomingKeys.scopedDetail(props.incoming.slug, useQCSession().scope), queryFn: () => null });
   // The page passes the promise of its detail read (FE-fix-r3 F1). The page layer of a refusal: incoming-detail-decision.test.tsx.
-  return <DecisionDialog {...props} command={command} planChanged={planChanged} detailRead="ready"
+  return <WithBaUpload slug={props.incoming.slug}><DecisionDialog {...props} onFinal={onFinal} command={command} saved={saved} planChanged={planChanged} detailRead="ready" readAt={1}
     onPlanChanged={() => { setPlanChanged(true); return reload(); }} onRefused={() => reload()}
-    onAccept={() => setPlanChanged(false)} reload={reload} />;
+    onAccept={() => setPlanChanged(false)} reload={reload} /></WithBaUpload>;
 }
-const incoming = (holds: number[] = [10]): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
-  ...wireIncoming,
-  items: [{
-    slug: "item-1", po_item_slug: "po-item-1", rm: { slug: "rm-1", code: "RM1", name: "Bahan A", uom: "KG" },
-    sj_qty: 10, allocated_qty: 10, received_qty: 10, accepted_qty: 10, difference_qty: 0,
-    lots: holds.map((hold_qty, index) => ({
-      slug: `lot-${index + 1}`, lot_code: `LOT-00${index + 1}`, version: 2, supplier_batch: null, receipt_item_slug: `receipt-${index + 1}`, received_qty: 10, sampling_plan: reasonPlan("KG", hold_qty === 88 ? nextKey : planKey),
-      accepted_qty: 10, counted_at: "2026-10-17T11:00:00.000Z", good_qty: 0, hold_qty, reject_qty: 0,
-      allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0,
-      counts: [], decisions: [], corrections: [],
-    })),
-  }],
-  timeline: [], attachments: [],
-});
+/** The undecided quantity of each lot. A lot starts with 150, or with more when its hold is above that. */
+function planned(plans: QCSamplingPlanLiveDTO[], holds = plans.map(() => 150), uncounted: number[] = []) {
+  return ResponseQCIncomingSchema.parse({
+    ...wireIncoming,
+    items: [{
+      slug: "item-1", po_item_slug: "po-item-1", rm: { slug: "rm-1", code: "RM1", name: "Bahan A", uom: "Pcs" },
+      sj_qty: 150, allocated_qty: 150, received_qty: 150, accepted_qty: 150, difference_qty: 0,
+      lots: holds.map((hold_qty, index) => ({
+        slug: `lot-${index + 1}`, lot_code: `LOT-00${index + 1}`, version: 2, supplier_batch: null, receipt_item_slug: `receipt-${index + 1}`,
+        received_qty: Math.max(150, hold_qty), accepted_qty: Math.max(150, hold_qty), sampling_plan: plans[index],
+        counted_at: uncounted.includes(index) ? null : "2026-10-17T11:00:00.000Z", good_qty: 0, hold_qty, reject_qty: 0,
+        allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0, surplus_remainder_qty: 0, ...plainLot, counts: [], decisions: [], corrections: [],
+      })),
+    }],
+    timeline: [], attachments: [],
+  });
+}
 
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); });
 
-describe("IncomingDecisionDialog", () => {
-  it("keeps each lot off until selected and submits only selected rows", async () => {
-    const { wrapper } = setupQueryClient();
-    decideMock.mockResolvedValueOnce(incoming());
-    render(<IncomingDecisionDialog open onOpenChange={vi.fn()} incoming={incoming()} />, { wrapper });
-    const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.getByRole("button", { name: "Simpan" }).className).toContain("bg-success");
-    expect(dialog.queryByRole("spinbutton", { name: "GOOD" })).toBeNull();
-    fireEvent.click(dialog.getByRole("button", { name: "Simpan" }));
-    expect(await dialog.findByText("Centang minimal satu lot yang diputuskan")).toBeDefined();
-
-    fireEvent.click(dialog.getByRole("checkbox", { name: "Putuskan lot ini" }));
-    expect((dialog.getByRole("spinbutton", { name: "GOOD" }) as HTMLInputElement).value).toBe("10");
-    fireEvent.change(dialog.getByRole("spinbutton", { name: "REJECT" }), { target: { value: "3" } });
-    expect((dialog.getByRole("spinbutton", { name: "GOOD" }) as HTMLInputElement).value).toBe("7");
-    fireEvent.change(dialog.getByRole("spinbutton", { name: "GOOD" }), { target: { value: "4" } });
-    fireEvent.change(dialog.getByRole("spinbutton", { name: "REJECT" }), { target: { value: "2" } });
-    expect((dialog.getByRole("spinbutton", { name: "GOOD" }) as HTMLInputElement).value).toBe("4");
-    fireEvent.change(dialog.getByRole("textbox", { name: "Alasan reject" }), { target: { value: "Rusak" } });
-    fireEvent.click(dialog.getByRole("button", { name: "Simpan" }));
-
-    await waitFor(() => expect(decideMock).toHaveBeenCalledWith("inc-1", expect.objectContaining({
-      decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, sampling_plan_key: planKey, good_qty: 4, reject_qty: 2, reason: "Rusak" }],
-    }), expect.any(Function)));
-  });
-
-  it("marks a negative remaining HOLD with destructive text", () => {
-    const { wrapper } = setupQueryClient();
-    render(<IncomingDecisionDialog open onOpenChange={vi.fn()} incoming={incoming()} />, { wrapper });
-    const dialog = within(screen.getByRole("dialog"));
-    fireEvent.click(dialog.getByRole("checkbox", { name: "Putuskan lot ini" }));
-    fireEvent.change(dialog.getByRole("spinbutton", { name: "GOOD" }), { target: { value: "11" } });
-    const remaining = dialog.getByText(/Sisa HOLD sesudah keputusan/).querySelector("span");
-    expect(remaining?.className).toContain("text-destructive");
-  });
-
-  it("shows the full HOLD as remaining for a lot that is off", () => {
-    const { wrapper } = setupQueryClient();
-    render(<IncomingDecisionDialog open onOpenChange={vi.fn()} incoming={incoming([30])} />, { wrapper });
-    const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "HOLD 30 KG · Sisa HOLD sesudah keputusan 30 KG")).toBeDefined();
-  });
-
-  it("updates untouched GOOD after accepting a reload that changes HOLD", async () => {
-    const { wrapper } = setupQueryClient();
-    const onOpenChange = vi.fn();
-    const { rerender } = render(<IncomingDecisionDialog open onOpenChange={onOpenChange} incoming={incoming([98])} />, { wrapper });
-    const dialog = within(screen.getByRole("dialog"));
-    fireEvent.click(dialog.getByRole("checkbox", { name: "Putuskan lot ini" }));
-    expect((dialog.getByRole("spinbutton", { name: "GOOD" }) as HTMLInputElement).value).toBe("98");
-    rerender(<IncomingDecisionDialog open onOpenChange={onOpenChange} incoming={incoming([88])} />);
-    fireEvent.click(dialog.getByRole("button", { name: "Tampilkan Rencana Terbaru" }));
-    await waitFor(() => expect((dialog.getByRole("spinbutton", { name: "GOOD" }) as HTMLInputElement).value).toBe("88"));
-  });
-
-  it("submits only the checked lot from a two-lot decision dialog", async () => {
-    const { wrapper } = setupQueryClient();
-    decideMock.mockResolvedValueOnce(incoming([10, 20]));
-    render(<IncomingDecisionDialog open onOpenChange={vi.fn()} incoming={incoming([10, 20])} />, { wrapper });
-    const dialog = within(screen.getByRole("dialog"));
-    const choices = dialog.getAllByRole("checkbox", { name: "Putuskan lot ini" });
-    fireEvent.click(choices[1]!);
-    fireEvent.click(dialog.getByRole("button", { name: "Simpan" }));
-    await waitFor(() => expect(decideMock).toHaveBeenCalledWith("inc-1", expect.objectContaining({
-      decision_items: [{ lot_slug: "lot-2", expected_lot_version: 2, sampling_plan_key: planKey, good_qty: 20, reject_qty: 0 }],
-    }), expect.any(Function)));
-  });
-});
 const warning = "Lot atau rencana sampling berubah sejak dialog dibuka. Periksa data terbaru sebelum menyimpan.";
 const changed = new ApiClientError(409, "Rencana sampling berubah", { code: "SAMPLING_PLAN_CHANGED" });
-function planned(plans: QCSamplingPlanLiveDTO[], holds = plans.map(() => 150), uncounted: number[] = []) {
-  const data = incoming(holds);
-  const item = data.items![0]!;
-  item.rm.uom = "Pcs";
-  item.lots.forEach((lot, i) => {
-    lot.sampling_plan = plans[i]!;
-    if (uncounted.includes(i)) lot.counted_at = null;
-  });
-  return data;
-}
 function openDialog(data: ResponseQCIncomingDTO) {
   const { wrapper } = setupQueryClient();
   const onOpenChange = vi.fn();
   const ui = (incoming: ResponseQCIncomingDTO, open = true) => <IncomingDecisionDialog open={open} incoming={incoming} onOpenChange={onOpenChange} />;
   const { rerender } = render(ui(data), { wrapper });
-  return (next: ResponseQCIncomingDTO, open = true) => rerender(ui(next, open));
+  return Object.assign((next: ResponseQCIncomingDTO, open = true) => rerender(ui(next, open)), { onOpenChange });
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-const select = (i = 0) => fireEvent.click(screen.getAllByRole("checkbox")[i]!);
-const typeGood = (value = "73") => fireEvent.change(screen.getByRole("spinbutton", { name: "GOOD" }), { target: { value } });
-const itemBody = (sampling_plan_key: string, good_qty = 73) => ({ lot_slug: "lot-1", expected_lot_version: 2, sampling_plan_key, good_qty, reject_qty: 0 });
-const body = (key: string, good = 73) => ({ expected_version: 3, decision_items: [itemBody(key, good)], idempotency_key: expect.stringMatching(/^[a-f0-9-]{36}$/) });
-const expectSent = async (...bodies: object[]) => waitFor(() => expect(decideMock.mock.calls).toEqual(bodies.map(b => ["inc-1", b, expect.any(Function)])));
+const total = () => screen.getByRole("textbox", { name: /^Total Issue/ });
+/** The shortest complete check: no reject, so the lot is released (final-decision BR12). */
+const noReject = (value = "0") => fireEvent.change(total(), { target: { value } });
+const notes = () => screen.getByRole("textbox", { name: "Catatan (opsional)" });
+const typeNotes = (value = "73 pcs") => fireEvent.change(notes(), { target: { value } });
+const itemBody = (sampling_plan_key: string, text: string | null = "73 pcs") =>
+  ({ lot_slug: "lot-1", expected_lot_version: 2, result: "RELEASED", total_reject_qty: 0, sampling_plan_key, ...(text && { notes: text }) });
+const body = (key: string, text?: string | null) =>
+  ({ expected_version: 3, decision_items: [itemBody(key, text)], idempotency_key: expect.stringMatching(/^[a-f0-9-]{36}$/) });
+const expectSent = async (...bodies: object[]) => waitFor(() => expect(decideMock.mock.calls).toEqual(bodies.map(b => ["inc-1", b, [], expect.any(Function)])));
 // A server answer that the test releases, so the order of the answers is fixed.
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -171,127 +115,142 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+describe("one lot per save (D2, D3, D5)", () => {
+  const two = (first = 150) => planned([applicable(32, 3), applicable(50, 5)], [first, 150]);
+  const bar = () => screen.getByRole("combobox", { name: /^Lot \d dari \d$/ });
+  const toLot2 = async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    fireEvent.keyDown(bar(), { key: "ArrowDown" });
+    fireEvent.keyDown(await screen.findByRole("option", { name: "LOT-002 · Bahan A" }), { key: "Enter" });
+  };
+
+  it("shows one lot, its undecided quantity, and only 'Simpan' and 'Batal', also with another lot after it", () => {
+    openDialog(two());
+    expect(bar().textContent).toBe("LOT-001 · Bahan A");
+    expect(screen.getByText("Cek ke-1 · Hasil hitung 150 Pcs")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Simpan" }).className).toContain("bg-success");
+    expect(screen.getByRole("button", { name: "Batal" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Simpan & Lanjut" })).toBeNull();
+  });
+
+  it("'Simpan' stores the lot and closes the dialog", async () => {
+    const update = openDialog(two());
+    decideMock.mockResolvedValue({ ...two(0), version: 4 });
+    noReject();
+    click("Simpan");
+    await waitFor(() => expect(update.onOpenChange.mock.calls).toEqual([[false]]));
+    expect(decideMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks before a lot change and a close drop entries", async () => {
+    const update = openDialog(two());
+    await toLot2();
+    expect(bar().textContent).toBe("LOT-002 · Bahan A");
+    noReject();
+    click("Batal");
+    const question = within(screen.getByRole("dialog", { name: "Buang perubahan?" }));
+    expect(update.onOpenChange).not.toHaveBeenCalled();
+    fireEvent.click(question.getByRole("button", { name: "Batal" }));
+    expect(total()).toHaveProperty("value", "0");
+    noReject("");
+    click("Batal");
+    expect(update.onOpenChange.mock.calls).toEqual([[false]]);
+  });
+
+  it("states that no lot is left", () => {
+    openDialog(planned([applicable(32, 3)], [0]));
+    expect(screen.getByText("Tidak ada lot yang menunggu cek kualitas.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tutup" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
+  });
+});
+
 it.each([
-  [applicable(32, 3), "Sampel 32 pcs · Ac 3 / Re 4"],
-  [reasonPlan("ROLL"), "Rencana sampling tidak berlaku: Satuan ROLL"],
-  [reasonPlan(""), "Rencana sampling tidak berlaku: Satuan kosong"],
+  [reasonPlan("ROLL"), "Satuan ROLL"],
+  [reasonPlan(""), "Satuan kosong"],
   ...([["QTY_NOT_WHOLE", "Qty lot PCS bukan bilangan bulat"], ["QTY_ABOVE_LIMIT", "Qty lot di luar batas hitung"], ["NO_ACTIVE_STANDARD", "Standar sampling belum berlaku"]] as const)
-    .map(([reason, label]) => [{ state: "NOT_APPLICABLE", reason, plan_key: planKey }, "Rencana sampling tidak berlaku: " + label] as const),
-] as const)("T24.4 renders %j as %s", (plan, line) => {
+    .map(([reason, label]) => [{ state: "NOT_APPLICABLE", reason, plan_key: planKey }, label] as const),
+] as const)("T24.4 a lot with %j has no plan: %s", (plan, line) => {
   openDialog(planned([plan]));
+  expect(screen.getByText("Lot ini tidak memakai rencana sampling.")).toBeTruthy();
   expect(screen.getByText(line)).toBeTruthy();
 });
 
 describe.each(["T24.5 server refusal", "T24.7 background reload"])("%s", source => {
   beforeEach(async () => {
     const update = openDialog(planned([applicable(315, 21)], [10000]));
-    select(); typeGood();
+    noReject(); typeNotes();
     if (source.startsWith("T24.5")) {
       decideMock.mockRejectedValueOnce(changed);
-      click("Simpan");
+      click(SAVE);
       await screen.findByText(warning);
       expect(reload).toHaveBeenCalledTimes(1);
     }
     update(planned([applicable(200, 14, nextKey)], [10000]));
   });
-  it("retains the confirmed 315 pcs line", () => { expect(screen.getByText(/Sampel 315 pcs/)).toBeTruthy(); });
+  it("retains the confirmed plan of 315 units", () => { expect(screen.getByText(limits(315, 21))).toBeTruthy(); });
   it("shows the plan warning", () => { expect(screen.getByText(warning)).toBeTruthy(); });
-  it("blocks the write and focuses the alert on Simpan", async () => {
-    click("Simpan");
+  it("blocks the write and focuses the alert on a save", async () => {
+    click(SAVE);
     await waitFor(() => expect(screen.getByRole("alert")).toBe(document.activeElement));
     expect(decideMock).toHaveBeenCalledTimes(source.startsWith("T24.5") ? 1 : 0);
   });
 });
 
 describe.each([
-  ["T24.6 version 2", applicable(315, 21), applicable(200, 14, nextKey), "Sampel 200 pcs · Ac 14 / Re 15"],
-  ["T24.8 PCS to ROLL", applicable(32, 3), reasonPlan("ROLL", nextKey), "Rencana sampling tidak berlaku: Satuan ROLL"],
-  ["T24.9 ROLL to ML", reasonPlan("ROLL"), reasonPlan("ML", nextKey), "Rencana sampling tidak berlaku: Satuan ML"],
-  ["T24.9 empty to ROLL", reasonPlan(""), reasonPlan("ROLL", nextKey), "Rencana sampling tidak berlaku: Satuan ROLL"],
+  ["T24.6 version 2", applicable(315, 21), applicable(200, 14, nextKey), limits(200, 14)],
+  ["T24.8 PCS to ROLL", applicable(32, 3), reasonPlan("ROLL", nextKey), "Satuan ROLL"],
+  ["T24.9 ROLL to ML", reasonPlan("ROLL"), reasonPlan("ML", nextKey), "Satuan ML"],
+  ["T24.9 empty to ROLL", reasonPlan(""), reasonPlan("ROLL", nextKey), "Satuan ROLL"],
 ] as const)("%s", (_name, first, latest, text) => {
   beforeEach(async () => {
     const holds = [_name.startsWith("T24.6") ? 10000 : 150];
     const update = openDialog(planned([first], holds));
     vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(KEY_1).mockReturnValueOnce(KEY_2);
-    select(); typeGood();
+    noReject(); typeNotes();
     decideMock.mockRejectedValueOnce(changed);
-    click("Simpan");
+    click(SAVE);
     await screen.findByText(warning);
     update(planned([latest], holds));
     click("Tampilkan Rencana Terbaru");
   });
-  it("displays the accepted line and marks the change", () => {
+  it("displays the accepted plan and marks the change", () => {
     expect(screen.getByText(text)).toBeTruthy();
     expect(screen.getByText("Rencana berubah")).toBeTruthy();
     expect(screen.queryByText(warning)).toBeNull();
   });
-  it("preserves the typed quantity", () => { expect(screen.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "73"); });
-  it("sends exactly one new decision with the accepted key and original quantities", async () => {
-    click("Simpan");
+  it("preserves the entries", () => { expect(notes()).toHaveProperty("value", "73 pcs"); expect(total()).toHaveProperty("value", "0"); });
+  it("sends exactly one new decision with the accepted key and the original entries", async () => {
+    click(SAVE);
     await expectSent({ ...body(planKey), idempotency_key: KEY_1 }, { ...body(nextKey), idempotency_key: KEY_2 });
-    expect(decideMock.mock.calls[0]![1].idempotency_key).not.toBe(decideMock.mock.calls[1]![1].idempotency_key);
   });
 });
 
-describe.each(["T24.10 exhausted HOLD", "T24.13 reversed count"])("%s", variant => {
-  beforeEach(() => {
-    // AC39 (QA Q15): two counted PCS lots, each with its plan; T24.13 keeps a lot of another unit.
-    const plans = variant.startsWith("T24.10") ? [applicable(32, 3), applicable(50, 5)] : [applicable(32, 3), reasonPlan("ROLL")];
+describe("another lot of the Incoming changes", () => {
+  const plans = [applicable(32, 3), applicable(50, 5)];
+  // Each save decides one lot, so only a change of the shown lot needs a review.
+  it.each([
+    ["T24.10 it is decided elsewhere", planned(plans), planned(plans, [150, 0])],
+    ["T24.13 its count is reversed", planned(plans), planned(plans, [150, 150], [1])],
+    ["T24.12 it is counted meanwhile", planned(plans, [150, 150], [1]), planned(plans)],
+  ])("%s: the shown lot keeps its entries and is saved without a warning", async (_case, first, latest) => {
+    const update = openDialog(first);
+    noReject(); typeNotes();
+    update(latest);
+    expect(screen.queryByText(warning)).toBeNull();
+    click(latest.items![0]!.lots.filter(lot => lot.hold_qty > 0 && lot.counted_at).length > 1 ? "Simpan" : SAVE);
+    await expectSent(body(planKey));
+  });
+
+  it("T24.10 the shown lot is decided elsewhere: the acceptance opens the other lot", async () => {
     const update = openDialog(planned(plans));
-    select(); typeGood(); select(1);
-    update(variant.startsWith("T24.10") ? planned(plans, [150, 0]) : planned(plans, [150, 150], [1]));
-  });
-  it("keeps both lots with the warning until acceptance", () => {
-    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    noReject(); typeNotes();
+    update(planned(plans, [0, 150]));
     expect(screen.getByText(warning)).toBeTruthy();
-  });
-  it("blocks Simpan until acceptance", async () => {
-    click("Simpan");
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("alert")));
-    expect(decideMock).not.toHaveBeenCalled();
-  });
-  it("removes B and retains A's quantity on acceptance", () => {
     click("Tampilkan Rencana Terbaru");
-    expect(screen.queryByText("LOT-002")).toBeNull();
-    expect(screen.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "73");
-  });
-  it("sends only lot A with its confirmed key", async () => {
-    click("Tampilkan Rencana Terbaru");
-    click("Simpan");
-    await expectSent(body(planKey));
-  });
-});
-
-function countChanged(counted: boolean) {
-  const plans = [applicable(32, 3), reasonPlan("ROLL")];
-  const update = openDialog(planned(plans, [150, 150], [1]));
-  select(); typeGood();
-  update(planned(plans, [150, 150], counted ? [] : [1]));
-}
-describe("T24.11 still uncounted", () => {
-  beforeEach(() => countChanged(false));
-  it("shows A only", () => { expect(screen.queryByText("LOT-002")).toBeNull(); });
-  it("keeps the form free of a warning", () => { expect(screen.queryByText(warning)).toBeNull(); });
-  it("sends A only", async () => { click("Simpan"); await expectSent(body(planKey)); });
-});
-describe("T24.12 counted meanwhile", () => {
-  beforeEach(() => countChanged(true));
-  it("warns and keeps A checked with its typed quantity", () => {
-    expect(screen.getByText(warning)).toBeTruthy();
-    expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "73");
-  });
-  it("blocks submit", async () => {
-    click("Simpan");
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("alert")));
-    expect(decideMock).not.toHaveBeenCalled();
-  });
-  it("adds B unchecked and preserves A after acceptance", async () => {
-    click("Tampilkan Rencana Terbaru");
-    expect(screen.getAllByRole("checkbox").map(box => box.getAttribute("aria-checked"))).toEqual(["true", "false"]);
-    expect(screen.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "73");
-    click("Simpan");
-    await expectSent(body(planKey));
+    expect(screen.getByText("LOT-002 · Bahan A")).toBeTruthy();
+    expect(total()).toHaveProperty("value", "");
+    expect(screen.queryByText(warning)).toBeNull();
   });
 });
 
@@ -299,56 +258,40 @@ describe("T24.24 concurrent partial decision", () => {
   const plan = applicable(32, 3);
   function reloadLot(hold: number, lotVersion: number, incomingVersion = 4) {
     const update = openDialog(planned([plan]));
-    select();
-    typeGood("50");
-    fireEvent.change(screen.getByRole("spinbutton", { name: "REJECT" }), { target: { value: "7" } });
-    fireEvent.change(screen.getByRole("textbox", { name: "Alasan reject" }), { target: { value: "Rusak" } });
+    noReject();
+    typeNotes("50 pcs");
     const latest = planned([plan], [hold]);
     latest.version = incomingVersion;
     latest.items![0]!.lots[0]!.version = lotVersion;
     update(latest);
   }
-  function expectedBody(lotVersion: number) {
-    return { ...body(planKey), expected_version: 4, decision_items: [{
-      ...itemBody(planKey, 50), expected_lot_version: lotVersion, reject_qty: 7, reason: "Rusak",
-    }] };
-  }
-  it("keeps HOLD 150 and warns before review", () => {
+  const expectedBody = (lotVersion: number) =>
+    ({ ...body(planKey), expected_version: 4, decision_items: [{ ...itemBody(planKey, "50 pcs"), expected_lot_version: lotVersion }] });
+  it("keeps the undecided 150 and warns before the review", () => {
     reloadLot(100, 3);
-    expect(screen.getByText(/^HOLD 150 Pcs · Sisa HOLD/)).toBeTruthy();
+    expect(screen.getByText("Cek ke-1 · Hasil hitung 150 Pcs")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain(warning);
   });
-  it("blocks Simpan before review", async () => {
-    reloadLot(100, 3);
-    click("Simpan");
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("alert")));
-    expect(decideMock.mock.calls).toEqual([]);
-  });
-  it("shows HOLD 100 and preserves the check and typed REJECT after review", () => {
+  it("shows the undecided 100 and keeps the entries after the review", () => {
     reloadLot(100, 3);
     click("Tampilkan Rencana Terbaru");
-    expect(screen.getByText(/^HOLD 100 Pcs · Sisa HOLD/)).toBeTruthy();
-    expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("spinbutton", { name: "REJECT" })).toHaveProperty("value", "7");
+    expect(screen.getByText("Cek ke-1 · Hasil hitung 100 Pcs")).toBeTruthy();
+    expect(notes()).toHaveProperty("value", "50 pcs");
   });
-  it("sends the reviewed lot version after acceptance", async () => {
+  it("sends the reviewed lot version after the acceptance", async () => {
     reloadLot(100, 3);
     click("Tampilkan Rencana Terbaru");
-    click("Simpan");
+    click(SAVE);
     await expectSent(expectedBody(3));
   });
-  it("warns when only the lot version changes", () => {
-    reloadLot(150, 3, 3);
+  it.each([["only the lot version", 150, 3], ["only the undecided quantity", 100, 2]])("warns when %s changes", (_case, hold, version) => {
+    reloadLot(hold, version, 3);
     expect(screen.getByRole("alert").textContent).toContain(warning);
   });
-  it("warns when only HOLD changes", () => {
-    reloadLot(100, 2, 3);
-    expect(screen.getByRole("alert").textContent).toContain(warning);
-  });
-  it("sends the shown lot version and new Incoming version without a warning", async () => {
+  it("sends the shown lot version and the new Incoming version without a warning", async () => {
     reloadLot(150, 2);
     expect(screen.queryByRole("alert")).toBeNull();
-    click("Simpan");
+    click(SAVE);
     await expectSent(expectedBody(2));
   });
 });
@@ -358,13 +301,13 @@ describe("T24.14 lost answer", () => {
   const data = planned([applicable(32, 3)]);
   beforeEach(async () => {
     update = openDialog(data);
-    select(); typeGood("100");
+    noReject(); typeNotes("100 pcs");
     decideMock.mockRejectedValueOnce(new TypeError("Lost"));
-    click("Simpan");
+    click(SAVE);
     await screen.findByText("Status penyimpanan belum pasti");
   });
   it("locks the form and offers Kirim Ulang", () => {
-    expect(screen.getByRole("spinbutton", { name: "GOOD" }).matches(":disabled,[readonly]")).toBe(true);
+    expect(total().matches(":disabled,[readonly]")).toBe(true);
     expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
   });
   it("asks before closing", () => { click("Tutup"); expect(screen.getByText("Tutup tanpa memastikan status?")).toBeTruthy(); });
@@ -377,13 +320,14 @@ describe("T24.14 lost answer", () => {
   }
   it("restores the typed attempt after close and reopen", async () => {
     await reopen();
-    expect(screen.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "100");
+    expect(notes()).toHaveProperty("value", "100 pcs");
+    expect(total().matches(":disabled,[readonly]")).toBe(true);
     expect(decideMock).toHaveBeenCalledTimes(1);
   });
   it("replays exactly once with the original key and payload", async () => {
     await reopen();
     click("Kirim Ulang");
-    await expectSent(body(planKey, 100), body(planKey, 100));
+    await expectSent(body(planKey, "100 pcs"), body(planKey, "100 pcs"));
     expect(decideMock.mock.calls[1]![1]).toEqual(decideMock.mock.calls[0]![1]);
     await waitFor(() => expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull());
   });
@@ -398,21 +342,23 @@ describe("T24.14 lost answer", () => {
   });
 });
 
-it("T24.15 hidden key validation error shows the reload instruction", async () => {
+it("T24.15 hidden key validation error shows the reload instruction and takes the focus", async () => {
   openDialog(planned([reasonPlan("ROLL")]));
-  select();
+  noReject();
   decideMock.mockRejectedValueOnce(new ApiClientError(422, "Invalid", { code: "VALIDATION_ERROR", details: [{ path: ["decision_items", 0, "sampling_plan_key"], message: "Invalid key" }] }));
-  click("Simpan");
-  expect((await screen.findByText("Keputusan tidak dapat disimpan. Muat ulang halaman, lalu coba lagi.")).closest('[role="alert"]')).toBeTruthy();
+  click(SAVE);
+  const text = await screen.findByText("Keputusan tidak dapat disimpan. Muat ulang halaman, lalu coba lagi.");
+  expect(text.closest('[role="alert"]')).toBeTruthy();
+  await waitFor(() => expect(document.activeElement?.contains(text)).toBe(true));
 });
 it("T24.7 waits for explicit confirmation even when the background plan changes back", async () => {
   const first = planned([applicable(315, 21)], [10000]);
   const update = openDialog(first);
-  select();
+  noReject();
   update(planned([applicable(200, 14, nextKey)], [10000]));
   expect(screen.getByText(warning)).toBeTruthy();
   update(first);
-  click("Simpan");
+  click(SAVE);
   await waitFor(() => expect(screen.getByRole("alert")).toBe(document.activeElement));
   expect(decideMock).not.toHaveBeenCalled();
   click("Tampilkan Rencana Terbaru");
@@ -421,24 +367,23 @@ it("T24.7 waits for explicit confirmation even when the background plan changes 
 it("T24.3 starts a new key on reopen after a confirmed refusal", async () => {
   const data = planned([reasonPlan("ROLL")]);
   const update = openDialog(data);
-  select();
+  noReject();
   decideMock.mockRejectedValueOnce(new ApiClientError(422, "Diperiksa", { code: "VALIDATION_ERROR" }));
-  click("Simpan");
+  click(SAVE);
   await screen.findByText("Diperiksa");
   update(data, false);
   update(data);
-  select();
-  click("Simpan");
-  await expectSent(body(planKey, 150), body(planKey, 150));
+  noReject();
+  click(SAVE);
+  await expectSent(body(planKey, null), body(planKey, null));
   expect(decideMock.mock.calls[1]![1].idempotency_key).not.toBe(decideMock.mock.calls[0]![1].idempotency_key);
 });
 
-// ─── T18: version choice in "Keputusan Kualitas" (sampling-standard-simplify ui.md, plan N9) ─────────────────────────
+// ─── T18: version choice in "Cek Kualitas" (sampling-standard-simplify ui.md, plan N9) ─────────────────────────
 const CHOOSER = ["qc:incoming:read", "qc:incoming:decide", "qc:incoming:sampling-choose", "qc:sampling-standard:read", "purchase:po:local:read"];
 const DECIDER = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];
 const umumKey = "c".repeat(64);
 const kritisKey = "d".repeat(64);
-const mlKey = "e".repeat(64);
 const standardOf = (slug: string, name: string, version_number: number, is_default: boolean) => ({ slug, name, version_number, is_default });
 const umum = standardOf("umum", "Umum AQL 4,0", 1, true);
 const kritis = standardOf("kritis", "Kritis AQL 1,0", 2, false);
@@ -449,7 +394,6 @@ const versionPlan = (standard: typeof umum, ac: number, plan_key: string, sample
 });
 const umumPlan = versionPlan(umum, 7, umumKey);
 const kritisPlan = versionPlan(kritis, 2, kritisKey);
-const mlPlan = reasonPlan("ML", mlKey);
 const listRow = ({ slug, name, version_number, is_default }: typeof umum): ResponseQCSamplingStandardListItemDTO => ({
   slug, name, status: "PUBLISHED", is_default, iso_based: true, version_number, document_code: "", revision: "", basis: "", aql: 4,
   default_level: "II", full_inspection_limit: 0, effective_from: "2026-12-09", notes: "", version: 1, created_by: "kepala@example.test",
@@ -461,7 +405,6 @@ const plansOf = (standard: typeof umum, plans: Record<string, QCSamplingPlanLive
   ({ standard, lots: Object.entries(plans).map(([lot_slug, sampling_plan]) => ({ lot_slug, sampling_plan })) });
 const listQuery = (page = 1, search?: string) => ({ status: "PUBLISHED", search, page, take: 25 });
 const combobox = (name = "Standar sampling") => screen.getByRole("combobox", { name });
-const lotGroup = (code: string) => within(screen.getByRole("group", { name: new RegExp(code) }));
 const typeIn = (name: string | RegExp, value: string, scope = within(document.body)) => fireEvent.change(scope.getByRole("textbox", { name }), { target: { value } });
 // The required mark follows the label (DS-O01).
 const reasonLabel = /^Alasan memakai standar ini/;
@@ -471,24 +414,28 @@ async function pick(option: string, name = "Standar sampling") {
   fireEvent.click(combobox(name));
   fireEvent.click(await screen.findByRole("option", { name: option }));
 }
-function openChoice(data: ResponseQCIncomingDTO, grants = CHOOSER) {
+function openChoice(data: ResponseQCIncomingDTO, grants = CHOOSER, opens = true) {
   const store = signInWith(grants);
   const { wrapper, client } = setupQueryClient();
   const ui = (next: ResponseQCIncomingDTO, open = true) =>
     <Provider store={store}><IncomingDecisionDialog open={open} incoming={next} onOpenChange={vi.fn()} /></Provider>;
   const { rerender } = render(ui(data), { wrapper });
+  // The picker is closed at first (ui.md → "Ubah Standar").
+  const choose = screen.queryByRole("button", { name: "Ubah Standar" });
+  if (choose && opens) fireEvent.click(choose);
   return { client, update: (next: ResponseQCIncomingDTO, open = true) => rerender(ui(next, open)) };
 }
-const decided = (lot: string, key: string, extra: object = {}) => ({ lot_slug: lot, expected_lot_version: 2, good_qty: 1000, reject_qty: 0, sampling_plan_key: key, ...extra });
+const decided = (lot: string, key: string, extra: object = {}) => ({ lot_slug: lot, expected_lot_version: 2, result: "RELEASED", total_reject_qty: 0, sampling_plan_key: key, ...extra });
 const sent = (...items: object[]) => ({ expected_version: 3, decision_items: items, idempotency_key: expect.stringMatching(/^[a-f0-9-]{36}$/) });
 const chosen = (reason = "Botol kaca, supplier baru") => ({ sampling_standard_slug: "kritis", sampling_reason: reason });
+const kritisRead = () => plansOf(kritis, { "lot-1": kritisPlan, "lot-2": kritisPlan });
 const oneLot = () => planned([umumPlan], [1000]);
 
 describe("T18 version choice", () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
     listMock.mockResolvedValue(listPage([umum, kritis]));
-    samplingPlansMock.mockResolvedValue(plansOf(kritis, { "lot-1": kritisPlan, "lot-2": kritisPlan }));
+    samplingPlansMock.mockResolvedValue(kritisRead());
   });
 
   it("T18.1 AC9 preselects the default, and after a default move the new default", async () => {
@@ -496,28 +443,30 @@ describe("T18 version choice", () => {
     expect(combobox().textContent).toBe("Umum AQL 4,0 (Default)");
     update(oneLot(), false);
     update(planned([versionPlan({ ...kritis, is_default: true }, 2, kritisKey)], [1000]));
+    expect(screen.queryByRole("combobox")).toBeNull();
+    click("Ubah Standar");
     expect(combobox().textContent).toBe("Kritis AQL 1,0 (Default)");
   });
 
   it("T18.2 AC15 shows the version as text without the choose key", () => {
     openChoice(oneLot(), DECIDER);
-    expect(screen.getByText("Standar sampling: Umum AQL 4,0 (Default)")).toBeTruthy();
+    expect(screen.getByText("Umum AQL 4,0 (Default)")).toBeTruthy();
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Ubah standar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ubah Standar" })).toBeNull();
     expect(listMock).not.toHaveBeenCalled();
   });
 
   it("T18.3 AC14 reads the plans of the chosen version and sends its slug, reason, and plan key", async () => {
     openChoice(oneLot());
-    expect(screen.getByText("Sampel 80 pcs · Ac 7 / Re 8")).toBeTruthy();
+    expect(screen.getByText(limits(80, 7))).toBeTruthy();
     await pick("Kritis AQL 1,0");
-    await screen.findByText("Sampel 80 pcs · Ac 2 / Re 3");
+    await screen.findByText(limits(80, 2));
     expect(combobox().textContent).toBe("Kritis AQL 1,0");
     expect(samplingPlansMock.mock.calls).toEqual([["inc-1", "kritis", expect.any(Function)]]);
     expect(listMock.mock.calls).toEqual([[listQuery()]]);
-    select();
+    noReject();
     typeIn(reasonLabel, "Botol kaca, supplier baru");
-    click("Simpan");
+    click(SAVE);
     await expectSent(sent(decided("lot-1", kritisKey, chosen())));
   });
 
@@ -536,62 +485,23 @@ describe("T18 version choice", () => {
   it("T18.5 AC16 requires the reason of a chosen version and sends nothing", async () => {
     openChoice(oneLot());
     await pick("Kritis AQL 1,0");
-    await screen.findByText("Sampel 80 pcs · Ac 2 / Re 3");
-    select();
-    click("Simpan");
+    await screen.findByText(limits(80, 2));
+    noReject();
+    click(SAVE);
     expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
     expect(decideMock).not.toHaveBeenCalled();
-  });
-
-  it("T18.6 Ubah standar gives one lot its own version and reason with the same combobox", async () => {
-    openChoice(planned([umumPlan, umumPlan], [1000, 1000]));
-    fireEvent.click(lotGroup("LOT-002").getByRole("button", { name: "Ubah standar" }));
-    await pick("Kritis AQL 1,0", "Standar sampling LOT-002");
-    await lotGroup("LOT-002").findByText("Sampel 80 pcs · Ac 2 / Re 3");
-    expect(lotGroup("LOT-001").getByText("Sampel 80 pcs · Ac 7 / Re 8")).toBeTruthy();
-    expect(screen.getAllByRole("textbox", { name: reasonLabel })).toHaveLength(1);
-    typeIn(reasonLabel, "Lot retur supplier", lotGroup("LOT-002"));
-    select(0); select(1);
-    click("Simpan");
-    await expectSent(sent(decided("lot-1", umumKey), decided("lot-2", kritisKey, chosen("Lot retur supplier"))));
-  });
-
-  it("T18.6 Pakai standar dialog returns the lot to the dialog choice", async () => {
-    openChoice(planned([umumPlan, umumPlan], [1000, 1000]));
-    fireEvent.click(lotGroup("LOT-002").getByRole("button", { name: "Ubah standar" }));
-    await pick("Kritis AQL 1,0", "Standar sampling LOT-002");
-    await lotGroup("LOT-002").findByText("Sampel 80 pcs · Ac 2 / Re 3");
-    fireEvent.click(lotGroup("LOT-002").getByRole("button", { name: "Pakai standar dialog" }));
-    expect(lotGroup("LOT-002").getByText("Sampel 80 pcs · Ac 7 / Re 8")).toBeTruthy();
-    expect(lotGroup("LOT-002").queryByRole("combobox")).toBeNull();
-    select(1);
-    click("Simpan");
-    await expectSent(sent(decided("lot-2", umumKey)));
-  });
-
-  it("T18.7 AC29 gives the chosen version only to the lot with a plan", async () => {
-    samplingPlansMock.mockResolvedValue(plansOf(kritis, { "lot-1": kritisPlan, "lot-2": reasonPlan("ML", "f".repeat(64)) }));
-    openChoice(planned([umumPlan, mlPlan], [1000, 1000]));
-    expect(lotGroup("LOT-002").queryByRole("button", { name: "Ubah standar" })).toBeNull();
-    await pick("Kritis AQL 1,0");
-    await lotGroup("LOT-001").findByText("Sampel 80 pcs · Ac 2 / Re 3");
-    expect(lotGroup("LOT-002").getByText("Rencana sampling tidak berlaku: Satuan ML")).toBeTruthy();
-    typeIn(reasonLabel, "Botol kaca, supplier baru");
-    select(0); select(1);
-    click("Simpan");
-    await expectSent(sent(decided("lot-1", kritisKey, chosen()), decided("lot-2", mlKey)));
   });
 
   describe("T18.8 AC18 a chosen version archived in another session", () => {
     beforeEach(async () => {
       openChoice(oneLot());
       await pick("Kritis AQL 1,0");
-      await screen.findByText("Sampel 80 pcs · Ac 2 / Re 3");
-      select();
+      await screen.findByText(limits(80, 2));
+      noReject();
       typeIn(reasonLabel, "Botol kaca, supplier baru");
       decideMock.mockRejectedValueOnce(changed);
       samplingPlansMock.mockRejectedValueOnce(notPublished);
-      click("Simpan");
+      click(SAVE);
       await screen.findByText(warning);
     });
     it("shows Rencana sampling berubah and reads the chosen version again", async () => {
@@ -602,11 +512,11 @@ describe("T18 version choice", () => {
     it("falls back to the default with Rencana berubah and without the reason", async () => {
       await waitFor(() => expect(samplingPlansMock).toHaveBeenCalledTimes(2));
       click("Tampilkan Rencana Terbaru");
-      expect(screen.getByText("Sampel 80 pcs · Ac 7 / Re 8")).toBeTruthy();
+      expect(screen.getByText(limits(80, 7))).toBeTruthy();
       expect(screen.getByText("Rencana berubah")).toBeTruthy();
       expect(combobox().textContent).toBe("Umum AQL 4,0 (Default)");
       expect(screen.queryByRole("textbox", { name: reasonLabel })).toBeNull();
-      click("Simpan");
+      click(SAVE);
       await expectSent(sent(decided("lot-1", kritisKey, chosen())), sent(decided("lot-1", umumKey)));
     });
   });
@@ -614,14 +524,14 @@ describe("T18 version choice", () => {
   it("T18.9 BR14 compares each chosen version with a new read and takes it on Tampilkan Rencana Terbaru", async () => {
     const { client } = openChoice(oneLot());
     await pick("Kritis AQL 1,0");
-    await screen.findByText("Sampel 80 pcs · Ac 2 / Re 3");
+    await screen.findByText(limits(80, 2));
     typeIn(reasonLabel, "Botol kaca, supplier baru");
     samplingPlansMock.mockResolvedValueOnce(plansOf(kritis, { "lot-1": versionPlan(kritis, 3, "f".repeat(64), 125) }));
     await act(() => client.invalidateQueries({ queryKey: qcIncomingKeys.all }));
     await screen.findByText(warning);
-    expect(screen.getByText("Sampel 80 pcs · Ac 2 / Re 3")).toBeTruthy();
+    expect(screen.getByText(limits(80, 2))).toBeTruthy();
     click("Tampilkan Rencana Terbaru");
-    expect(screen.getByText("Sampel 125 pcs · Ac 3 / Re 4")).toBeTruthy();
+    expect(screen.getByText(limits(125, 3))).toBeTruthy();
     expect(screen.getByText("Rencana berubah")).toBeTruthy();
     expect(screen.getByRole("textbox", { name: reasonLabel })).toHaveProperty("value", "Botol kaca, supplier baru");
     expect(combobox().textContent).toBe("Kritis AQL 1,0");
@@ -629,24 +539,24 @@ describe("T18 version choice", () => {
 
   it("T18.10 AC19 a 409 on a lot on the default shows Rencana sampling berubah and reloads the plans", async () => {
     openChoice(oneLot());
-    select();
+    noReject();
     decideMock.mockRejectedValueOnce(changed);
-    click("Simpan");
+    click(SAVE);
     await screen.findByText(warning);
     expect(screen.getByText("Rencana sampling berubah")).toBeTruthy();
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it("T18.11 DS-M04 shows a busy lot line and holds Simpan while the plans of a choice load", async () => {
+  it("T18.11 DS-M04 shows a busy plan line and holds Simpan while the plans of a choice load", async () => {
     let answer: (value: unknown) => void = () => undefined;
     samplingPlansMock.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
     openChoice(oneLot());
     await pick("Kritis AQL 1,0");
     expect(await screen.findByText("Memuat rencana sampling...")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: SAVE })).toHaveProperty("disabled", true);
     await act(async () => answer(plansOf(kritis, { "lot-1": kritisPlan })));
-    await screen.findByText("Sampel 80 pcs · Ac 2 / Re 3");
-    expect(screen.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", false);
+    await screen.findByText(limits(80, 2));
+    expect(screen.getByRole("button", { name: SAVE })).toHaveProperty("disabled", false);
   });
 
   it("T18.12 keeps the previous choice with an inline error when the plans of a choice fail", async () => {
@@ -655,9 +565,9 @@ describe("T18 version choice", () => {
     await pick("Kritis AQL 1,0");
     expect(await screen.findByText("Rencana sampling gagal dimuat.")).toBeTruthy();
     expect(combobox().textContent).toBe("Umum AQL 4,0 (Default)");
-    expect(screen.getByText("Sampel 80 pcs · Ac 7 / Re 8")).toBeTruthy();
+    expect(screen.getByText(limits(80, 7))).toBeTruthy();
     click("Coba Lagi");
-    await screen.findByText("Sampel 80 pcs · Ac 2 / Re 3");
+    await screen.findByText(limits(80, 2));
     expect(screen.queryByText("Rencana sampling gagal dimuat.")).toBeNull();
   });
 
@@ -665,16 +575,16 @@ describe("T18 version choice", () => {
     listMock.mockRejectedValueOnce(new ApiClientError(503, "Unavailable"));
     openChoice(oneLot());
     expect(await screen.findByText("Standar sampling gagal dimuat.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: SAVE })).toHaveProperty("disabled", true);
     click("Coba Lagi");
     await waitFor(() => expect(screen.queryByText("Standar sampling gagal dimuat.")).toBeNull());
-    expect(screen.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: SAVE })).toHaveProperty("disabled", false);
   });
 
   it("T18.14 states that no version is published when no standard applies", () => {
     openChoice(planned([{ state: "NOT_APPLICABLE", reason: "NO_ACTIVE_STANDARD", plan_key: planKey }], [1000]));
-    expect(screen.getByText("Standar sampling belum terbit")).toBeTruthy();
-    expect(screen.getByText("Rencana sampling tidak berlaku: Standar sampling belum berlaku")).toBeTruthy();
+    expect(screen.getByText("Lot ini tidak memakai rencana sampling.")).toBeTruthy();
+    expect(screen.getByText("Standar sampling belum berlaku")).toBeTruthy();
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 
@@ -710,8 +620,6 @@ describe("T18 version choice", () => {
   const kritisDefault = { ...kritis, is_default: true };
   const kritisDefaultKey = "8".repeat(64);
   const kritisDefaultPlan = versionPlan(kritisDefault, 2, kritisDefaultKey);
-  const ketatDefaultKey = "7".repeat(64);
-  const ketatDefaultPlan = versionPlan({ ...ketat, is_default: true }, 1, ketatDefaultKey);
   const unavailable = () => new ApiClientError(503, "Unavailable");
   const hint = "Alasan tampil di Riwayat. Jangan isi data pribadi.";
   // clearAllMocks keeps the once-queues: a case that stops early must not hand its queued answers to the next case.
@@ -719,17 +627,13 @@ describe("T18 version choice", () => {
     for (const mock of [decideMock, samplingPlansMock, listMock, reload]) mock.mockReset();
     reload.mockImplementation(async () => true);
     listMock.mockResolvedValue(listPage([umum, kritis]));
-    samplingPlansMock.mockResolvedValue(plansOf(kritis, { "lot-1": kritisPlan, "lot-2": kritisPlan }));
+    samplingPlansMock.mockResolvedValue(kritisRead());
   }
   async function chooseKritis(data = oneLot()) {
     const view = openChoice(data);
     await pick("Kritis AQL 1,0");
-    await screen.findAllByText("Sampel 80 pcs · Ac 2 / Re 3");
+    await screen.findAllByText(limits(80, 2));
     return view;
-  }
-  async function lotChoice(option: string, code = "LOT-002") {
-    fireEvent.click(lotGroup(code).getByRole("button", { name: "Ubah standar" }));
-    await pick(option, `Standar sampling ${code}`);
   }
   async function reloadWith(view: ReturnType<typeof openChoice>, next: ResponseQCIncomingDTO) {
     view.update(next);
@@ -742,11 +646,11 @@ describe("T18 version choice", () => {
 
     it("F2 BR14 after a 409 and a 503 read of the chosen version, offers Coba Lagi and takes the plans only after the reads end", async () => {
       await chooseKritis();
-      select();
+      noReject();
       typeIn(reasonLabel, "Botol kaca, supplier baru");
       decideMock.mockRejectedValueOnce(changed);
       samplingPlansMock.mockRejectedValueOnce(unavailable());
-      click("Simpan");
+      click(SAVE);
       await screen.findByText(warning);
       expect(await screen.findByText("Rencana sampling terbaru gagal dimuat.")).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Tampilkan Rencana Terbaru" })).toBeNull();
@@ -755,18 +659,18 @@ describe("T18 version choice", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
       expect(reload).toHaveBeenCalledTimes(2);
       expect(samplingPlansMock).toHaveBeenCalledTimes(3);
-      expect(screen.getByText("Sampel 80 pcs · Ac 7 / Re 8")).toBeTruthy();
+      expect(screen.getByText(limits(80, 7))).toBeTruthy();
       expect(combobox().textContent).toBe("Umum AQL 4,0 (Default)");
-      click("Simpan");
+      click(SAVE);
       await expectSent(sent(decided("lot-1", kritisKey, chosen())), sent(decided("lot-1", umumKey)));
     });
 
     it("F2 another 409 reloads the detail and the chosen versions together", async () => {
       await chooseKritis();
-      select();
+      noReject();
       typeIn(reasonLabel, "Botol kaca, supplier baru");
       decideMock.mockRejectedValueOnce(new ApiClientError(409, "Data Incoming berubah", { code: "STALE_VERSION" }));
-      click("Simpan");
+      click(SAVE);
       await waitFor(() => expect(samplingPlansMock).toHaveBeenCalledTimes(2));
       expect(reload).toHaveBeenCalledTimes(1);
     });
@@ -774,31 +678,17 @@ describe("T18 version choice", () => {
     it("F3 BR14 reads a version again when it is chosen again, and keeps the default when it left PUBLISHED", async () => {
       await chooseKritis();
       await pick("Umum AQL 4,0 (Default)");
-      await screen.findByText("Sampel 80 pcs · Ac 7 / Re 8");
+      await screen.findByText(limits(80, 7));
       samplingPlansMock.mockRejectedValueOnce(notPublished);
       await pick("Kritis AQL 1,0");
       expect(await screen.findByText("Rencana sampling gagal dimuat.")).toBeTruthy();
       expect(samplingPlansMock.mock.calls).toEqual(Array(2).fill(["inc-1", "kritis", expect.any(Function)]));
       expect(combobox().textContent).toBe("Umum AQL 4,0 (Default)");
-      expect(screen.getByText("Sampel 80 pcs · Ac 7 / Re 8")).toBeTruthy();
+      expect(screen.getByText(limits(80, 7))).toBeTruthy();
       expect(screen.queryByRole("textbox", { name: reasonLabel })).toBeNull();
-      select();
-      click("Simpan");
+      noReject();
+      click(SAVE);
       await expectSent(sent(decided("lot-1", umumKey)));
-    });
-
-    it("F3 merges a choice read with the running read of the same version", async () => {
-      const view = openChoice(planned([umumPlan, umumPlan], [1000, 1000]));
-      await lotChoice("Kritis AQL 1,0");
-      await lotGroup("LOT-002").findByText("Sampel 80 pcs · Ac 2 / Re 3");
-      let answer: (value: unknown) => void = () => undefined;
-      samplingPlansMock.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
-      void view.client.invalidateQueries({ queryKey: qcIncomingKeys.all });
-      await waitFor(() => expect(samplingPlansMock).toHaveBeenCalledTimes(2));
-      await pick("Kritis AQL 1,0");
-      await act(async () => answer(plansOf(kritis, { "lot-1": kritisPlan, "lot-2": kritisPlan })));
-      await lotGroup("LOT-001").findByText("Sampel 80 pcs · Ac 2 / Re 3");
-      expect(samplingPlansMock).toHaveBeenCalledTimes(2);
     });
 
     it("F4 BR13 AC16 clears the reason when the chosen version changes, and sends the new version with its own reason", async () => {
@@ -807,14 +697,14 @@ describe("T18 version choice", () => {
       typeIn(reasonLabel, "Botol kaca, supplier baru");
       samplingPlansMock.mockResolvedValueOnce(plansOf(ketat, { "lot-1": ketatPlan }));
       await pick("Ketat AQL 0,65");
-      await screen.findByText("Sampel 80 pcs · Ac 1 / Re 2");
+      await screen.findByText(limits(80, 1));
       expect(screen.getByRole("textbox", { name: reasonLabel })).toHaveProperty("value", "");
-      select();
-      click("Simpan");
+      noReject();
+      click(SAVE);
       expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
       expect(decideMock).not.toHaveBeenCalled();
       typeIn(reasonLabel, "Uji ketat supplier baru");
-      click("Simpan");
+      click(SAVE);
       await expectSent(sent(decided("lot-1", ketatPlan.plan_key, { sampling_standard_slug: "ketat", sampling_reason: "Uji ketat supplier baru" })));
     });
 
@@ -826,24 +716,9 @@ describe("T18 version choice", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
       expect(combobox().textContent).toBe("Kritis AQL 1,0 (Default)");
       expect(screen.queryByRole("textbox", { name: reasonLabel })).toBeNull();
-      select();
-      click("Simpan");
+      noReject();
+      click(SAVE);
       await expectSent(sent(decided("lot-1", kritisDefaultKey)));
-    });
-
-    it("F4 BR13 a lot choice that became the default after a reload is sent as the default, without its reason", async () => {
-      const view = openChoice(planned([umumPlan, umumPlan], [1000, 1000]));
-      await lotChoice("Kritis AQL 1,0");
-      await lotGroup("LOT-002").findByText("Sampel 80 pcs · Ac 2 / Re 3");
-      typeIn(reasonLabel, "Lot retur supplier", lotGroup("LOT-002"));
-      samplingPlansMock.mockResolvedValue(plansOf(kritisDefault, { "lot-1": kritisDefaultPlan, "lot-2": kritisDefaultPlan }));
-      await reloadWith(view, planned([kritisDefaultPlan, kritisDefaultPlan], [1000, 1000]));
-      fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
-      expect(combobox("Standar sampling LOT-002").textContent).toBe("Kritis AQL 1,0 (Default)");
-      expect(screen.queryByRole("textbox", { name: reasonLabel })).toBeNull();
-      select(1);
-      click("Simpan");
-      await expectSent(sent(decided("lot-2", kritisDefaultKey)));
     });
 
     it("F6 FD06 reads no chosen version while the dialog is closed and the detail is invalidated", async () => {
@@ -879,41 +754,23 @@ describe("T18 version choice", () => {
       expect(screen.getByText("Memuat standar sampling...")).toBeTruthy();
       await act(async () => refuse(unavailable()));
       expect(await screen.findByText("Standar sampling gagal dimuat.")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Simpan", hidden: true })).toHaveProperty("disabled", true);
+      expect(screen.getByRole("button", { name: SAVE, hidden: true })).toHaveProperty("disabled", true);
       listMock.mockImplementation(async () => listPage([kritis]));
       click("Coba Lagi");
       expect(await screen.findByRole("option", { name: "Kritis AQL 1,0" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Simpan", hidden: true })).toHaveProperty("disabled", false);
+      expect(screen.getByRole("button", { name: SAVE, hidden: true })).toHaveProperty("disabled", false);
     });
 
-    it("F8 marks Rencana berubah only on the lot on the default when the default moves", async () => {
-      const view = openChoice(planned([umumPlan, umumPlan], [1000, 1000]));
-      await lotChoice("Kritis AQL 1,0");
-      await lotGroup("LOT-002").findByText("Sampel 80 pcs · Ac 2 / Re 3");
-      typeIn(reasonLabel, "Lot retur supplier", lotGroup("LOT-002"));
-      await reloadWith(view, planned([ketatDefaultPlan, ketatDefaultPlan], [1000, 1000]));
-      fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
-      expect(lotGroup("LOT-001").getByText("Rencana berubah")).toBeTruthy();
-      expect(lotGroup("LOT-002").queryByText("Rencana berubah")).toBeNull();
-      select(0); select(1);
-      click("Simpan");
-      await expectSent(sent(decided("lot-1", ketatDefaultKey), decided("lot-2", kritisKey, chosen("Lot retur supplier"))));
-    });
-
-    it("F9 C10 tells the user to keep personal data out of the dialog and the lot reason", async () => {
-      await chooseKritis(planned([umumPlan, umumPlan], [1000, 1000]));
-      await lotChoice("Kritis AQL 1,0");
-      const fields = await screen.findAllByRole("textbox", { name: reasonLabel });
-      expect(fields).toHaveLength(2);
-      for (const field of fields) {
-        expect(document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent).toBe(hint);
-      }
+    it("F9 C10 tells the user to keep personal data out of the reason", async () => {
+      await chooseKritis();
+      const field = await screen.findByRole("textbox", { name: reasonLabel });
+      expect(document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent).toBe(hint);
     });
   });
 
   // ─── FE-fix-r2: CODE review r2 of the fe track, findings F1–F4 ──────────────────────────────────────────────────
   describe("FE-fix-r2", () => {
-    const saveButton = () => screen.getByRole("button", { name: "Simpan", hidden: true });
+    const saveButton = () => screen.getByRole("button", { name: SAVE, hidden: true });
     const refreshFailed = "Rencana sampling terbaru gagal dimuat.";
     const optionNames = () => screen.queryAllByRole("option").map(option => option.textContent);
     beforeEach(() => { resetChoiceMocks(); });
@@ -927,14 +784,14 @@ describe("T18 version choice", () => {
 
     it("F1 BR14 AC18 after a generic 409, holds Simpan until the detail and the chosen version load, offers Coba Lagi on a 503, then sends the new Incoming version", async () => {
       const view = await chooseKritis();
-      select();
+      noReject();
       typeIn(reasonLabel, "Botol kaca, supplier baru");
       const detail = deferred<boolean>();
       const plans = deferred<unknown>();
       reload.mockImplementationOnce(() => detail.promise);
       samplingPlansMock.mockReturnValueOnce(plans.promise);
       decideMock.mockRejectedValueOnce(new ApiClientError(409, "Data Incoming berubah", { code: "STALE_VERSION" }));
-      click("Simpan");
+      click(SAVE);
       await waitFor(() => expect(samplingPlansMock).toHaveBeenCalledTimes(2));
       // The detail answers first: a new Incoming version with the same lots. The read of the chosen version then fails.
       view.update({ ...oneLot(), version: 4 });
@@ -949,16 +806,16 @@ describe("T18 version choice", () => {
       expect(screen.queryByText(refreshFailed)).toBeNull();
       expect(reload).toHaveBeenCalledTimes(2);
       expect(samplingPlansMock).toHaveBeenCalledTimes(3);
-      click("Simpan");
+      click(SAVE);
       await expectSent(sent(decided("lot-1", kritisKey, chosen())), { ...sent(decided("lot-1", kritisKey, chosen())), expected_version: 4 });
     });
 
     it("F1 BR14 AC19 keeps Tampilkan Rencana Terbaru back while the read of the chosen version is paused offline", async () => {
       await chooseKritis();
-      select();
+      noReject();
       typeIn(reasonLabel, "Botol kaca, supplier baru");
       decideMock.mockImplementationOnce(async () => { onlineManager.setOnline(false); throw changed; });
-      click("Simpan");
+      click(SAVE);
       await screen.findByText("Rencana sampling berubah");
       expect(screen.queryByRole("button", { name: "Tampilkan Rencana Terbaru" })).toBeNull();
       expect(saveButton()).toHaveProperty("disabled", true);
@@ -966,32 +823,8 @@ describe("T18 version choice", () => {
       act(() => onlineManager.setOnline(true));
       fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
       expect(samplingPlansMock).toHaveBeenCalledTimes(2);
-      click("Simpan");
+      click(SAVE);
       await expectSent(sent(decided("lot-1", kritisKey, chosen())), sent(decided("lot-1", kritisKey, chosen())));
-    });
-
-    it("F2 BR12 BR13 a lot choice that became the default stays on the default when the dialog choice changes later", async () => {
-      listMock.mockResolvedValue(listPage([umum, kritis, ketat]));
-      const view = openChoice(planned([umumPlan, umumPlan], [1000, 1000]));
-      await lotChoice("Kritis AQL 1,0");
-      await lotGroup("LOT-002").findByText("Sampel 80 pcs · Ac 2 / Re 3");
-      typeIn(reasonLabel, "Lot retur supplier", lotGroup("LOT-002"));
-      samplingPlansMock.mockResolvedValue(plansOf(kritisDefault, { "lot-1": kritisDefaultPlan, "lot-2": kritisDefaultPlan }));
-      await reloadWith(view, planned([kritisDefaultPlan, kritisDefaultPlan], [1000, 1000]));
-      fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
-      samplingPlansMock.mockResolvedValueOnce(plansOf(ketat, { "lot-1": ketatPlan, "lot-2": ketatPlan }));
-      await pick("Ketat AQL 0,65");
-      await lotGroup("LOT-001").findByText("Sampel 80 pcs · Ac 1 / Re 2");
-      expect(lotGroup("LOT-002").getByText("Sampel 80 pcs · Ac 2 / Re 3")).toBeTruthy();
-      expect(combobox("Standar sampling LOT-002").textContent).toBe("Kritis AQL 1,0 (Default)");
-      expect(screen.getAllByRole("textbox", { name: reasonLabel })).toHaveLength(1);
-      typeIn(reasonLabel, "Uji ketat supplier baru");
-      select(0); select(1);
-      click("Simpan");
-      await expectSent(sent(
-        decided("lot-1", ketatPlan.plan_key, { sampling_standard_slug: "ketat", sampling_reason: "Uji ketat supplier baru" }),
-        decided("lot-2", kritisDefaultKey),
-      ));
     });
 
     it("F3 BR13 BR14 holds Tampilkan Rencana Terbaru while the plans of a choice load, then takes the new default without a reason", async () => {
@@ -1007,8 +840,8 @@ describe("T18 version choice", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
       expect(combobox().textContent).toBe("Kritis AQL 1,0 (Default)");
       expect(screen.queryByRole("textbox", { name: reasonLabel })).toBeNull();
-      select();
-      click("Simpan");
+      noReject();
+      click(SAVE);
       await expectSent(sent(decided("lot-1", kritisDefaultKey)));
     });
 
@@ -1057,13 +890,13 @@ describe("T18 version choice", () => {
   // Rounds 1–3 each found a response order of the 409 recovery or the version choice that one patch missed. One table
   // drives every order through the one refresh cycle and the one apply point, and checks the payload of Simpan.
   describe("FE-fix-r3 response orders", () => {
-    const saveButton = () => screen.getByRole("button", { name: "Simpan", hidden: true });
+    const saveButton = () => screen.getByRole("button", { name: SAVE, hidden: true });
     const acceptButton = () => screen.queryByRole("button", { name: "Tampilkan Rencana Terbaru" });
     const refreshFailed = "Rencana sampling terbaru gagal dimuat.";
     const choiceFailed = "Rencana sampling gagal dimuat.";
     const conflict = () => new ApiClientError(409, "Data Incoming berubah", { code: "STALE_VERSION" });
     // The answer of the chosen version that the choice read gave: the same plans, so only the order of the answers matters.
-    const kritisPlans = () => plansOf(kritis, { "lot-1": kritisPlan, "lot-2": kritisPlan });
+    const kritisPlans = () => kritisRead();
     const keptChoice = sent(decided("lot-1", kritisKey, chosen()));
     const nextIncoming = () => ({ ...oneLot(), version: 4 });
     beforeEach(() => { resetChoiceMocks(); });
@@ -1078,14 +911,14 @@ describe("T18 version choice", () => {
       { round: "r3 F1", refusal: "STALE_VERSION", first: "plans", fails: "detail" },
     ] as const)("$round BR14 a 409 $refusal: the $first read answers, the $fails read fails, Coba Lagi reruns both", async ({ refusal, first, fails }) => {
       const view = await chooseKritis();
-      select();
+      noReject();
       typeIn(reasonLabel, "Botol kaca, supplier baru");
       const detail = deferred<boolean>();
       const plans = deferred<unknown>();
       reload.mockImplementationOnce(() => detail.promise);
       samplingPlansMock.mockReturnValueOnce(plans.promise);
       decideMock.mockRejectedValueOnce(refusal === "SAMPLING_PLAN_CHANGED" ? changed : conflict());
-      click("Simpan");
+      click(SAVE);
       await waitFor(() => expect(samplingPlansMock).toHaveBeenCalledTimes(2));
       expect(reload).toHaveBeenCalledTimes(1);
       const answer = {
@@ -1111,26 +944,24 @@ describe("T18 version choice", () => {
       expect(reload).toHaveBeenCalledTimes(2);
       expect(samplingPlansMock).toHaveBeenCalledTimes(3);
       if (refusal === "SAMPLING_PLAN_CHANGED") click("Tampilkan Rencana Terbaru");
-      click("Simpan");
+      click(SAVE);
       await expectSent(keptChoice, { ...keptChoice, expected_version: 4 });
     });
 
     // Each row: the detail moved the default to "Kritis AQL 1,0" while the dialog shows "Umum AQL 4,0". The user picks
-    // Kritis in the dialog or for the lot, its read is pending or fails, then the user accepts the new default (BR13).
+    // Kritis, its read is pending or fails, then the user accepts the new default (BR13).
     it.each([
-      { round: "r2 F3", target: "dialog", read: "pending" },
-      { round: "r3 F2", target: "dialog", read: "failed" },
-      { round: "r3 F2", target: "dialog", read: "failed, then pending on Coba Lagi" },
-      { round: "r3 F2", target: "lot", read: "failed" },
-    ] as const)("$round BR13 a $target choice read $read when a new default is accepted sends the default without a reason", async ({ target, read }) => {
+      { round: "r2 F3", read: "pending" },
+      { round: "r3 F2", read: "failed" },
+      { round: "r3 F2", read: "failed, then pending on Coba Lagi" },
+    ] as const)("$round BR13 a choice read $read when a new default is accepted sends the default without a reason", async ({ read }) => {
       const view = openChoice(oneLot());
       await reloadWith(view, planned([kritisDefaultPlan], [1000]));
       await screen.findByText(warning);
       const plans = deferred<unknown>();
       if (read === "pending") samplingPlansMock.mockReturnValueOnce(plans.promise);
       else samplingPlansMock.mockRejectedValueOnce(unavailable());
-      if (target === "lot") await lotChoice("Kritis AQL 1,0", "LOT-001");
-      else await pick("Kritis AQL 1,0");
+      await pick("Kritis AQL 1,0");
       if (read !== "pending") expect(await screen.findByText(choiceFailed)).toBeTruthy();
       if (read.endsWith("Coba Lagi")) {
         samplingPlansMock.mockReturnValueOnce(plans.promise);
@@ -1145,10 +976,10 @@ describe("T18 version choice", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
       // The accepted snapshot clears the failed choice and settles each choice against its default.
       expect(screen.queryByText(choiceFailed)).toBeNull();
-      expect(combobox(target === "lot" ? "Standar sampling LOT-001" : "Standar sampling").textContent).toBe("Kritis AQL 1,0 (Default)");
+      expect(combobox().textContent).toBe("Kritis AQL 1,0 (Default)");
       expect(screen.queryByRole("textbox", { name: reasonLabel })).toBeNull();
-      select();
-      click("Simpan");
+      noReject();
+      click(SAVE);
       await expectSent(sent(decided("lot-1", kritisDefaultKey)));
     });
 
@@ -1166,20 +997,20 @@ describe("T18 version choice", () => {
         expect(saveButton()).toHaveProperty("disabled", true);
         expect(samplingPlansMock).not.toHaveBeenCalled();
         act(() => onlineManager.setOnline(true));
-        await screen.findByText("Sampel 80 pcs · Ac 2 / Re 3");
-        select();
+        await screen.findByText(limits(80, 2));
+        noReject();
         typeIn(reasonLabel, "Botol kaca, supplier baru");
-        click("Simpan");
+        click(SAVE);
         await expectSent(keptChoice);
         return;
       }
       await chooseKritis();
-      select();
+      noReject();
       typeIn(reasonLabel, "Botol kaca, supplier baru");
       const detail = deferred<boolean>();
       if (paused.startsWith("the detail")) reload.mockImplementationOnce(() => detail.promise);
       decideMock.mockImplementationOnce(async () => { onlineManager.setOnline(false); throw changed; });
-      click("Simpan");
+      click(SAVE);
       await screen.findByText("Rencana sampling berubah");
       expect(acceptButton()).toBeNull();
       expect(saveButton()).toHaveProperty("disabled", true);
@@ -1194,7 +1025,7 @@ describe("T18 version choice", () => {
         await act(async () => detail.resolve(true));
       }
       fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
-      click("Simpan");
+      click(SAVE);
       await expectSent(keptChoice, keptChoice);
     });
 
@@ -1217,34 +1048,6 @@ describe("T18 version choice", () => {
       expect(await screen.findByRole("option", { name: "Kritis AQL 1,0" })).toBeTruthy();
       expect(screen.queryByText(paused)).toBeNull();
       expect(listMock.mock.calls).toEqual([[listQuery()], [listQuery(1, "kri")]]);
-    });
-  });
-
-  // ─── FE-fix-r4: CODE review r4 of the fe track, finding F2 ───────────────────────────────────────────────────────
-  describe("FE-fix-r4", () => {
-    const busyLine = "Memuat rencana sampling...";
-    beforeEach(() => { resetChoiceMocks(); });
-
-    it("F2 FU04 DS-M04 a dialog choice read without a busy lot line shows its wait at the dialog picker", async () => {
-      listMock.mockResolvedValue(listPage([umum, kritis, ketat]));
-      const view = openChoice(oneLot());
-      await lotChoice("Kritis AQL 1,0", "LOT-001");
-      await lotGroup("LOT-001").findByText("Sampel 80 pcs · Ac 2 / Re 3");
-      typeIn(reasonLabel, "Lot retur supplier", lotGroup("LOT-001"));
-      // The HOLD changed in another session, so the warning opens.
-      await reloadWith(view, planned([umumPlan], [990]));
-      await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" });
-      const plans = deferred<unknown>();
-      samplingPlansMock.mockReturnValueOnce(plans.promise);
-      await pick("Ketat AQL 0,65");
-      // The only lot keeps its own choice: no lot line waits for this read, so the dialog picker shows the wait.
-      expect((await screen.findByText(busyLine)).getAttribute("role")).toBe("status");
-      expect(lotGroup("LOT-001").queryByText(busyLine)).toBeNull();
-      expect(screen.queryByRole("button", { name: "Tampilkan Rencana Terbaru" })).toBeNull();
-      expect(screen.getByRole("button", { name: "Simpan", hidden: true })).toHaveProperty("disabled", true);
-      await act(async () => plans.resolve(plansOf(ketat, { "lot-1": ketatPlan })));
-      expect(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" })).toBeTruthy();
-      expect(screen.queryByText(busyLine)).toBeNull();
     });
   });
 });

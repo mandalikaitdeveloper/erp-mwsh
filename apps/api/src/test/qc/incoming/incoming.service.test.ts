@@ -4,7 +4,7 @@ import { loadSupplierCoverage, loadSupplierCoverageForItems } from "../../../mod
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { QueryQCIncomingSchema } from "../../../modules/application/qc/incoming/incoming.schema.js";
 import { seedCountedLot } from "../qc-flow.fixture.js";
-import { attachSjFile } from "../qc.fixture.js";
+import { attachReceiveDocuments } from "../qc.fixture.js";
 import { seedOrderedPo } from "../../purchase/receipt/receipt.fixtures.js";
 import {
     cleanupQcIncoming,
@@ -220,6 +220,18 @@ describe("QC Incoming Purchase category access (QC-24)", () => {
         expect(cancelledOnly.items).toHaveLength(0);
         expect(bySj.items[0]?.items).toBeUndefined();
     });
+
+    test("list puts an arrival without a SJ date last in both directions (arrival-document AC5)", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const make = () => incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
+        const dated = (await make()).incoming.slug;
+        const undated = (await make()).incoming.slug;
+        await prisma.qCIncoming.update({ where: { slug: undated }, data: { sj_number: null, sj_date: null } });
+        for (const sortOrder of ["asc", "desc"] as const) {
+            const list = await incomingService.list({ page: 1, take: 25, sortBy: "sj_date", sortOrder, po_slug: ctx.po.po_slug }, SYSTEM_ACTOR);
+            expect(list.items.map((item) => item.slug)).toEqual([dated, undated]);
+        }
+    });
 });
 
 describe("QC Incoming PO quantity", () => {
@@ -245,7 +257,7 @@ describe("QC Incoming list rows (ADR 0026 §3: the list read stays equal to the 
         // C: received, then the RECEIVE correction cancels the document and drops its lot from the summary.
         const ctxC = await seedQcContext({ ordered: [100] });
         const created = (await incomingService.create(createInput(ctxC, { items: [{ po_item_slug: ctxC.po.po_item_slugs[0]!, sj_qty: 20 }] }), SYSTEM_ACTOR)).incoming;
-        await attachSjFile(created.slug);
+        await attachReceiveDocuments(created.slug);
         const received = (await incomingService.receive(created.slug, {
             expected_version: 1, expected_po_version: ctxC.po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctxC.po.po_item_slugs[0]!, received_qty: 20 }],

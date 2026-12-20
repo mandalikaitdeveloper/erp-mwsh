@@ -64,7 +64,7 @@ export function AttachmentDeleteDialog({
           if (!isCurrent()) return;
           // The two guards of an arrival document show the wording of ui.md; the rest follows the server.
           const code = apiErrorCode(error);
-          const message = code ? GUARD_MESSAGE[code] : undefined;
+          const message = code && ownerType === "INCOMING" ? GUARD_MESSAGE[code] : undefined;
           if (message) form.setError("root", { type: "server", message });
           else showQCApiError(error, form.setError, (path) => (path === "reason" ? "reason" : null));
         },

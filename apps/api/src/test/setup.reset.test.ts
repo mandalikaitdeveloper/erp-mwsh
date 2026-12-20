@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import prisma from "../config/prisma.js";
-import { resetDatabase } from "./setup.js";
+import { seedDecisionFixture } from "./qc/sampling-standard/sampling-standard.fixture.js";
+import { cleanupQcRows, seedCountBoxes, seedCountNotification } from "./qc/qc.fixture.js";
+import { seedBaFiles, seedDefect, seedHold, seedLaterDecision } from "./qc/incoming/incoming.decision-place.fixture.js";
+import { resetDatabase, TEST_STAFF_ID } from "./setup.js";
 
 describe("resetDatabase", () => {
     test("removes anchor groups and their items before the raw materials they restrict", async () => {
@@ -130,6 +133,41 @@ describe("resetDatabase", () => {
         expect(await prisma.stockTransfer.count()).toBe(0);
         expect(await prisma.rawMaterial.count({ where: { barcode: "RESET-TRF-RM" } })).toBe(0);
     });
+
+    test("removes a QC count with its baris isi, its baris temuan, and its notification", async () => {
+        const fixture = await seedDecisionFixture();
+        const count = await prisma.qCCount.findFirstOrThrow({ where: { lot_id: fixture.lot_id }, select: { id: true } });
+        await seedCountBoxes(count.id);
+        await seedCountNotification({ count_id: count.id, po_id: fixture.po_id, account_id: TEST_STAFF_ID });
+
+        await resetDatabase();
+
+        expect(await prisma.qCCountBoxFinding.count()).toBe(0);
+        expect(await prisma.qCCountBoxLine.count()).toBe(0);
+        expect(await prisma.notification.count()).toBe(0);
+        expect(await prisma.qCCount.count()).toBe(0);
+        expect(await prisma.purchaseOrder.count()).toBe(0);
+    });
+
+    // Plan N14: the baris cacat and the photos refuse a row delete, and a later decision restricts the first one.
+    test.each([["resetDatabase", resetDatabase], ["cleanupQcRows", cleanupQcRows]] as const)(
+        "%s removes a HOLD with its baris cacat, its photo, its BA file, and a later decision",
+        async (_name, reset) => {
+            const fixture = await seedDecisionFixture();
+            const hold = await seedHold(fixture.lot_id);
+            await seedDefect(hold.id);
+            await seedBaFiles(hold);
+            await seedLaterDecision(fixture.lot_id, hold, { good: 1, reject: 9 });
+
+            await reset();
+
+            expect(await prisma.qCDecisionDefectPhoto.count()).toBe(0);
+            expect(await prisma.qCDecisionDefect.count()).toBe(0);
+            expect(await prisma.qCDecision.count()).toBe(0);
+            expect(await prisma.qCLot.count()).toBe(0);
+            await resetDatabase();
+        },
+    );
 
     test("puts the singleton forecast settings back to the schema defaults", async () => {
         // 27 test files write this singleton row and it outlives a per-file reset. A leftover

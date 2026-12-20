@@ -2,7 +2,6 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.service.js";
-import { toQcResultJson } from "../../../modules/application/qc/internal/qc.shared.js";
 import { seedLegacyReceipt } from "../../purchase/receipt/receipt.fixtures.js";
 import type { Client } from "pg";
 import type { TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
@@ -20,6 +19,8 @@ import {
     type StandardRow,
 } from "../sampling-standard/sampling-standard.fixture.js";
 import { arriveShipmentOf, countLot, receivePhysical, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
+import { MATCHES_SJ } from "./incoming.count-body.fixture.js";
+import { checkItem, decisionBody, defectItem } from "./incoming.decision-body.fixture.js";
 import { cleanupQcIncoming, jakartaDate, jakartaPeriod, seedQcContext, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // Builders of the sampling plan cases of the Incoming detail and the decision write (plan 2026-12-04-qc-sampling-standard,
@@ -46,8 +47,9 @@ export type PlanDecisionInput = { plan?: StoredPlanInput; corrected?: boolean };
 /**
  * One lot. `received` is `received_qty`. `counted` is `accepted_qty` after the count; without it the lot is not counted.
  * A lot with a decision that is not corrected has its whole accepted quantity in GOOD; any other lot keeps it in HOLD.
+ * `supplier_batch` is the batch of the lot: absent gives `B-<position>` (final-decision BR43), null gives a lot without a batch.
  */
-export type PlanLotInput = { received: string; counted?: string; decisions?: readonly PlanDecisionInput[] };
+export type PlanLotInput = { received: string; counted?: string; decisions?: readonly PlanDecisionInput[]; supplier_batch?: string | null };
 
 /**
  * One Incoming item on its own RM. `rm_unit` names the unit of the RM (null: the RM has no unit; absent: the fixture
@@ -155,8 +157,10 @@ export const seedPlanIncoming = async (items: readonly PlanItemInput[], input: P
             po_item_id: itemRows[itemIndex]!.po_item_id,
             rm_id: itemRows[itemIndex]!.rm_id,
             qc_warehouse_id: ctx.qcWarehouse.id,
+            stock_place: "QC_WAREHOUSE" as const,
             destination_warehouse_id: ctx.destination.id,
             receipt_item_id: receipt.items[index]!.id,
+            supplier_batch: lot.supplier_batch === undefined ? `B-${index + 1}` : lot.supplier_batch,
             received_qty: dec(lot.received),
             accepted_qty: dec(accepted),
             good_qty: decided ? dec(accepted) : dec(0),
@@ -365,12 +369,11 @@ export const planKeysOf = async (seeded: SeededPlanIncoming, indexes: readonly n
 };
 
 /**
- * One decision item: the lot by input index, the quantities, and the plan key to send (absent: no field). A chosen
+ * One released check: the lot by input index, Total Reject, and the plan key to send (absent: no field). A chosen
  * version and its reason (plan 2026-12-09, BR12, BR13) are sent only when given.
  */
 export type DecisionRow = {
     lot: number;
-    good: number;
     reject?: number;
     sampling_plan_key?: string;
     sampling_standard_slug?: string;
@@ -379,7 +382,7 @@ export type DecisionRow = {
 
 /**
  * The decision request of the given rows on a fresh detail read: the current Incoming and lot versions, the given
- * idempotency key or a new one, and a reason for each REJECT.
+ * idempotency key or a new one, and one line for a Total Reject.
  */
 export const decisionRequestOf = async (
     seeded: SeededPlanIncoming,
@@ -388,24 +391,17 @@ export const decisionRequestOf = async (
 ): Promise<DecideIncomingInput> => {
     const view = await incomingService.detail(seeded.slug, SYSTEM_ACTOR);
     const lots = (view.items ?? []).flatMap((item) => item.lots);
-    return {
-        expected_version: view.version,
-        idempotency_key: idempotencyKey,
-        decision_items: rows.map((row) => {
-            const lot = lots.find((candidate) => candidate.slug === seeded.lot_slugs[row.lot]);
-            if (!lot) throw new Error(`the detail has no lot ${row.lot}`);
-            return {
-                lot_slug: lot.slug,
-                expected_lot_version: lot.version,
-                good_qty: row.good,
-                reject_qty: row.reject ?? 0,
-                ...(row.reject !== undefined && row.reject > 0 && { reason: "Kemasan rusak" }),
-                ...(row.sampling_plan_key !== undefined && { sampling_plan_key: row.sampling_plan_key }),
-                ...(row.sampling_standard_slug !== undefined && { sampling_standard_slug: row.sampling_standard_slug }),
-                ...(row.sampling_reason !== undefined && { sampling_reason: row.sampling_reason }),
-            };
-        }),
-    };
+    const items = rows.map((row) => {
+        const lot = lots.find((candidate) => candidate.slug === seeded.lot_slugs[row.lot]);
+        if (!lot) throw new Error(`the detail has no lot ${row.lot}`);
+        return checkItem(lot, {
+            ...(row.reject !== undefined && row.reject > 0 && { defects: [defectItem(row.reject)] }),
+            ...(row.sampling_plan_key !== undefined && { sampling_plan_key: row.sampling_plan_key }),
+            ...(row.sampling_standard_slug !== undefined && { sampling_standard_slug: row.sampling_standard_slug }),
+            ...(row.sampling_reason !== undefined && { sampling_reason: row.sampling_reason }),
+        });
+    });
+    return { ...decisionBody(view, items), idempotency_key: idempotencyKey };
 };
 
 /**
@@ -440,43 +436,6 @@ export const decisionStateOf = async (seeded: SeededPlanIncoming) => {
     };
 };
 
-/** The idempotency key, the request hash, and the actor of an old decision replay row (T15.14). */
-export type OldDecisionReplay = { actor: { id: string; email: string }; idempotency_key: string; request_hash: string; decision_index: number };
-
-/**
- * Stores the replay row of a seeded decision as the code before T15 writes it (T15.14, AB15, L464): the INCOMING_DECIDED
- * event with the scope `QC_INCOMING_DECIDE:<actor id>`, the key, the request hash, and the quantities, then the first
- * result in its payload (`writeAuditEvents`, then `storeQcResult`). The result is the detail after the event. Returns it.
- */
-export const storeDecisionReplay = async (seeded: SeededPlanIncoming, input: OldDecisionReplay): Promise<Prisma.InputJsonObject> => {
-    const decision = await prisma.qCDecision.findUniqueOrThrow({
-        where: { slug: seeded.decision_slugs[input.decision_index]! },
-        select: { id: true, lot_id: true, posting_group_id: true, good_qty: true, reject_qty: true },
-    });
-    const quantities = { good_qty: decision.good_qty.toFixed(2), reject_qty: decision.reject_qty.toFixed(2) };
-    const event = await prisma.qCAuditEvent.create({
-        data: {
-            slug: `qca-${crypto.randomUUID()}`,
-            event_type: "INCOMING_DECIDED",
-            incoming_id: seeded.id,
-            lot_id: decision.lot_id,
-            source_type: "QC_DECISION",
-            source_id: decision.id,
-            posting_group_id: decision.posting_group_id,
-            idempotency_scope: `QC_INCOMING_DECIDE:${input.actor.id}`,
-            idempotency_key: input.idempotency_key,
-            request_hash: input.request_hash,
-            payload: quantities,
-            actor_id: input.actor.id,
-            actor_email: input.actor.email,
-        },
-        select: { id: true },
-    });
-    const result = toQcResultJson(await incomingService.detail(seeded.slug, SYSTEM_ACTOR));
-    await prisma.qCAuditEvent.update({ where: { id: event.id }, data: { payload: { ...quantities, result } } });
-    return result;
-};
-
 /**
  * T15.18 (plan N2): one counted lot of a `seedTrackingPo` PO through the coverage helpers: an arrival of 600, the physical
  * receipt of 600, and a count without a difference. The PO item snapshot is `PCS`, so the effective unit of the lot is
@@ -488,6 +447,6 @@ export const seedTrackingDecisionLot = async (): Promise<{ po: TrackingPoFixture
     const warehouse = await seedCoverageWarehouse();
     const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
     await receivePhysical(po, incomingSlug, 600);
-    await countLot(incomingSlug, { matches_sj: true });
+    await countLot(incomingSlug, MATCHES_SJ);
     return { po, incomingSlug };
 };

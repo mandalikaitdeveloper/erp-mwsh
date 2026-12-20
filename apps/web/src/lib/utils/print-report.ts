@@ -18,7 +18,7 @@ export interface PrintReportIdentity {
     division: string;
 }
 
-function escapeHtml(s: string | number | null | undefined): string {
+export function escapeHtml(s: string | number | null | undefined): string {
     if (s == null) return "";
     return String(s)
         .replace(/&/g, "&amp;")
@@ -298,6 +298,25 @@ export interface PrintDocumentSignature {
     detail: string | null;
 }
 
+/** One more table below the item table, with its own title. */
+export interface PrintDocumentSection {
+    title: string;
+    columns: PrintDocumentColumn[];
+    rows: Array<Record<string, string | number | null | undefined>>;
+}
+
+/** One photo of a form print. Only an http or https address prints; another one prints as an empty paste box. */
+export interface PrintDocumentPhoto {
+    src: string;
+    caption: string;
+}
+
+/** A titled text part of a form. A line without text prints as an empty ruled line to fill in by hand. */
+export interface PrintDocumentBlock {
+    title: string;
+    lines: Array<{ label?: string; text: string | null }>;
+}
+
 export interface PrintDocumentOptions {
     title: string;
     documentNumber: string;
@@ -307,13 +326,62 @@ export interface PrintDocumentOptions {
     fields: PrintDocumentField[];
     columns: PrintDocumentColumn[];
     rows: Array<Record<string, string | number | null | undefined>>;
+    /** Title of the item table, for a document with more than one table. */
+    tableTitle?: string;
+    sections?: PrintDocumentSection[];
     /** Large diagonal status mark, for example "BELUM DISETUJUI". */
     watermark?: string | null;
     /** Signature boxes in print order, three per row. */
     signatures: PrintDocumentSignature[];
     footnote?: string;
     generatedAt?: Date;
+    /** A paper form is A4 portrait. Default landscape. */
+    orientation?: "landscape" | "portrait";
+    /** Paragraph between the identity block and the first table. */
+    intro?: string;
+    /** Photos after the tables. Without photos it prints two empty paste boxes. */
+    photos?: { title: string; items: PrintDocumentPhoto[] };
+    /** Text parts after the photos. */
+    blocks?: PrintDocumentBlock[];
+    /** Closing paragraph above the signatures. */
+    statement?: string;
 }
+
+/** The print shows an image only at an absolute http(s) address; any other address prints a paste box. */
+export const isPrintableImage = (src: string): boolean => /^https?:\/\//i.test(src);
+
+const PHOTO_PASTE_BOXES = 2;
+const PHOTO_PENDING_NOTE = "Foto belum termuat. Tunggu sebentar, lalu cetak lagi.";
+const PHOTO_MISSING_NOTE = "Foto tidak termuat. Tutup halaman ini, lalu cetak lagi.";
+/**
+ * A document with a photo part prints only when every photo loaded (final-decision BR52). It starts as `photo-pending`: the print
+ * button is off, and a manual print shows only the waiting note. The load script then prints, or sets `photo-missing`: the note
+ * shows, the print button goes, and a manual print shows only that note.
+ */
+const PHOTO_CHECK_CSS = `
+        .photo-note { display: none; margin: 0 0 16px; padding: 8px 12px; border: 2px solid #0f172a; font-size: 13px; font-weight: 700; }
+        body.photo-missing .photo-missing-note { display: block; }
+        body.photo-missing .toolbar .primary { display: none; }
+        @media print {
+            body.photo-pending > :not(.photo-pending-note), body.photo-missing > :not(.photo-missing-note) { display: none !important; }
+            body.photo-pending .photo-pending-note { display: block; }
+        }`;
+
+function renderPhotos({ title, items }: NonNullable<PrintDocumentOptions["photos"]>): string {
+    const shown = items.length > 0 ? items : Array.from({ length: PHOTO_PASTE_BOXES }, (_value, index) => ({ src: "", caption: `Foto ${index + 1}. ……………………` }));
+    const boxes = shown
+        .map(({ src, caption }) => `<figure class="photo">${isPrintableImage(src)
+            ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(caption)}" />`
+            : '<div class="photo-paste">[Tempel foto]</div>'}<figcaption>${escapeHtml(caption)}</figcaption></figure>`)
+        .join("");
+    return `<h2 class="table-title">${escapeHtml(title)}</h2><div class="photo-grid" data-photos="${escapeHtml(items.length)}">${boxes}</div>`;
+}
+
+const renderBlock = ({ title, lines }: PrintDocumentBlock): string => `<section class="text-block"><h2 class="table-title">${escapeHtml(title)}</h2>${lines
+    .map(({ label, text }) => `<p class="block-line">${label ? `<span class="block-label">${escapeHtml(label)}</span>` : ""}${text
+        ? `<span class="block-text">${escapeHtml(text)}</span>`
+        : '<span class="block-blank"></span>'}</p>`)
+    .join("")}</section>`;
 
 /**
  * HTML for one A4 landscape, grayscale document: header with number, revision and status, an
@@ -328,20 +396,33 @@ export function renderDocumentPrintHtml({
     fields,
     columns,
     rows,
+    tableTitle,
+    sections = [],
     watermark,
     signatures,
     footnote,
     generatedAt = new Date(),
+    orientation = "landscape",
+    intro,
+    photos,
+    blocks = [],
+    statement,
 }: PrintDocumentOptions): string {
     const printedAt = generatedAt.toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" });
     const cellClass = (column: PrintDocumentColumn) => (column.align === "right" ? ' class="num"' : "");
     const meta = fields
         .map((field) => `<div class="meta-row"><span class="meta-label">${escapeHtml(field.label)}</span><span class="meta-value">${escapeHtml(field.value ?? "—")}</span></div>`)
         .join("");
-    const thead = columns.map((column) => `<th${cellClass(column)}>${escapeHtml(column.label)}</th>`).join("");
-    const tbody = rows
-        .map((row) => `<tr>${columns.map((column) => `<td${cellClass(column)}>${escapeHtml(row[column.key] ?? "—")}</td>`).join("")}</tr>`)
-        .join("");
+    const table = (section: Pick<PrintDocumentSection, "columns" | "rows"> & { title?: string }) => {
+        const thead = section.columns.map((column) => `<th${cellClass(column)}>${escapeHtml(column.label)}</th>`).join("");
+        const tbody = section.rows
+            .map((row) => `<tr>${section.columns.map((column) => `<td${cellClass(column)}>${escapeHtml(row[column.key] ?? "—")}</td>`).join("")}</tr>`)
+            .join("");
+        return `${section.title ? `<h2 class="table-title">${escapeHtml(section.title)}</h2>` : ""}<table>
+        <thead><tr>${thead}</tr></thead>
+        <tbody>${tbody}</tbody>
+    </table>`;
+    };
     const signatureBoxes = signatures
         .map((signature) => `<div class="sig-box">
             <p class="sig-title">${escapeHtml(signature.title)}</p>
@@ -377,6 +458,7 @@ export function renderDocumentPrintHtml({
         tbody td { padding: 5px 8px; border: 1px solid #94a3b8; vertical-align: top; }
         tbody tr:nth-child(even) td { background: #f8fafc; }
         .num { text-align: right; font-variant-numeric: tabular-nums; }
+        .table-title { margin: 12px 0 4px; font-size: 11px; font-weight: 700; break-after: avoid; page-break-after: avoid; }
         .signature-area { margin-top: 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 24px; break-inside: avoid; page-break-inside: avoid; }
         .sig-box { text-align: center; }
         .sig-title { margin: 0; font-weight: 700; font-size: 10px; text-transform: uppercase; }
@@ -386,12 +468,23 @@ export function renderDocumentPrintHtml({
         .sig-role { margin: 0; font-size: 9px; font-weight: 700; text-transform: uppercase; color: #334155; }
         .sig-detail { margin: 2px 0 0; min-height: 12px; font-size: 9px; color: #475569; }
         .footnote { margin-top: 16px; font-size: 9px; color: #475569; }
+        .intro, .statement { margin: 8px 0 12px; line-height: 1.5; }
+        .photo-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; break-inside: avoid; page-break-inside: avoid; }
+        .photo { margin: 0; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+        .photo img { display: block; width: 100%; height: 200px; object-fit: contain; border: 1px solid #94a3b8; }
+        .photo-paste { display: flex; align-items: center; justify-content: center; height: 200px; border: 1px dashed #64748b; color: #475569; }
+        .photo figcaption { margin-top: 4px; font-size: 10px; }
+        .text-block { break-inside: avoid; page-break-inside: avoid; }
+        .block-line { display: flex; gap: 8px; align-items: flex-end; margin: 6px 0; min-height: 16px; }
+        .block-label { min-width: 140px; font-weight: 700; }
+        .block-text { flex: 1; white-space: pre-wrap; }
+        .block-blank { flex: 1; border-bottom: 1px dotted #0f172a; height: 14px; }
         .watermark { position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%) rotate(-24deg); font-size: 72px; font-weight: 900; color: #0f172a; opacity: 0.08; white-space: nowrap; pointer-events: none; z-index: 0; }
         .toolbar { display: flex; gap: 8px; margin-bottom: 16px; }
         .toolbar button { font-family: inherit; font-size: 12px; font-weight: 600; padding: 6px 14px; border: 1px solid #cbd5e1; background: #fff; border-radius: 4px; cursor: pointer; }
-        .toolbar button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
+        .toolbar button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }${photos ? PHOTO_CHECK_CSS : ""}
         @media print {
-            @page { size: A4 landscape; margin: 10mm 8mm; }
+            @page { size: A4 ${orientation}; margin: 10mm 8mm; }
             body { padding: 0; font-size: 10px; }
             .toolbar { display: none !important; }
             thead { display: table-header-group; }
@@ -400,11 +493,12 @@ export function renderDocumentPrintHtml({
         }
     </style>
 </head>
-<body>
+<body${photos ? ' class="photo-pending"' : ""}>
     <div class="toolbar">
-        <button class="primary" onclick="window.print()">Cetak / Simpan PDF</button>
+        <button class="primary" onclick="window.print()"${photos ? " disabled" : ""}>Cetak / Simpan PDF</button>
         <button onclick="window.close()">Tutup</button>
     </div>
+    ${photos ? `<p class="photo-note photo-pending-note">${PHOTO_PENDING_NOTE}</p><p class="photo-note photo-missing-note" role="alert">${PHOTO_MISSING_NOTE}</p>` : ""}
     ${watermark ? `<div class="watermark" aria-hidden="true">${escapeHtml(watermark)}</div>` : ""}
     <div class="header">
         <div>
@@ -415,14 +509,25 @@ export function renderDocumentPrintHtml({
         <p class="print-date">Tanggal cetak: ${escapeHtml(printedAt)} WIB</p>
     </div>
     <div class="doc-meta">${meta}</div>
-    <table>
-        <thead><tr>${thead}</tr></thead>
-        <tbody>${tbody}</tbody>
-    </table>
+    ${intro ? `<p class="intro">${escapeHtml(intro)}</p>` : ""}
+    ${[{ title: tableTitle, columns, rows }, ...sections].map(table).join("")}
+    ${photos ? renderPhotos(photos) : ""}
+    ${blocks.map(renderBlock).join("")}
+    ${statement ? `<p class="statement">${escapeHtml(statement)}</p>` : ""}
     <div class="signature-area">${signatureBoxes}</div>
     ${footnote ? `<p class="footnote">${escapeHtml(footnote)}</p>` : ""}
     <script>
         window.addEventListener("load", () => {
+            const images = Array.from(document.querySelectorAll(".photo img"));
+            // A photo whose address the page cannot show has no image, so fewer images than photos is a missing photo too.
+            const expected = Number(document.querySelector(".photo-grid")?.dataset.photos ?? 0);
+            const missing = images.length < expected || images.some((image) => !image.complete || image.naturalWidth === 0);
+            document.body.classList.remove("photo-pending");
+            if (missing) {
+                document.body.classList.add("photo-missing");
+                return;
+            }
+            document.querySelector(".toolbar .primary")?.removeAttribute("disabled");
             setTimeout(() => window.print(), 200);
         });
     </script>

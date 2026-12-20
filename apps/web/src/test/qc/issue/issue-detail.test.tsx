@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import type { ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
+import { ResponseQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { wireIssue } from "@/test/qc/qc.fixtures";
 import { setupQueryClient } from "@/test/qc/qc.render";
 
@@ -17,7 +17,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 vi.mock("@/features/qc/issue/use.issue", () => ({
   useIssueDetail: issueDetailMock,
-  useIssueReturn: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useIssueReturn: () => ({ uncertain: false, saved: null, pending: false, check: vi.fn(), command: { attempt: null, isSaving: false, firstSendFailure: null, postReplayRejection: null } }),
   useIssueSettle: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useIssueReverse: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useIssueReverseReturn: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -70,5 +70,22 @@ describe("IssueDetailPage correction history", () => {
     expect(history).not.toContain("Koreksi ISSUE");
     expect(history).not.toContain("Koreksi RETURN");
     expect(history).not.toContain("Koreksi SETTLEMENT");
+  });
+});
+
+describe("IssueDetailPage purpose and condition", () => {
+  it("shows Prodev, and Belum diputuskan for an undecided source (lot-inspection AC64, BR50)", () => {
+    issueDetailMock.mockReturnValue({
+      data: ResponseQCIssueSchema.parse({
+        ...wireIssue, purpose: "PRODEV", items: wireIssue.items.map((item) => ({ ...item, source_condition: "HOLD" })), corrections: [], timeline: [], attachments: [],
+      }),
+      isLoading: false, isError: false, error: null, refetch: vi.fn(),
+    });
+    const { wrapper } = setupQueryClient();
+    render(<IssueDetailPage slug="iss-1" />, { wrapper });
+
+    expect(screen.getByText("Pinjaman · Prodev")).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "Belum diputuskan" })).toBeTruthy();
+    expect(screen.queryByText(/HOLD/)).toBeNull();
   });
 });

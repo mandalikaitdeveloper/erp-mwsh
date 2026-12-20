@@ -1,4 +1,6 @@
 import { ApiClientError, apiFetch } from "@/lib/api";
+import { isSafeFileUrl } from "@/lib/file-url";
+import { ResponseQCDefectPhotoLinkSchema, type ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import {
     ResponsePurchaseRejectFollowupDecisionSchema,
     type RequestPurchaseRejectFollowupDTO,
@@ -263,6 +265,15 @@ export const deleteTermDocument = (
 export const getTermDocumentDownload = (slug: string, termSlug: string, documentSlug: string): Promise<ResponsePurchaseOrderTermDocumentDownloadDTO> =>
     apiFetch<ResponsePurchaseOrderTermDocumentDownloadDTO>(`${termDocumentsPath(slug, termSlug)}/${encodeURIComponent(documentSlug)}/download`, { method: "GET" })
         .then((response) => ResponsePurchaseOrderTermDocumentDownloadSchema.parse(response));
+
+/** The short-lived link of one photo of a baris cacat (lot-inspection AB12). An unsafe address is refused before a component shows it. */
+export const rejectFollowupPhotoLink = async (slug: string, photoSlug: string): Promise<ResponseQCDefectPhotoLinkDTO> => {
+    const link = ResponseQCDefectPhotoLinkSchema.parse(
+        await apiFetch<unknown>(`${BASE}/${encodeURIComponent(slug)}/reject-followups/photos/${encodeURIComponent(photoSlug)}`),
+    );
+    if (!isSafeFileUrl(link.url)) throw new ApiClientError(502, "Tautan foto tidak aman.");
+    return link;
+};
 
 /** Tindak Lanjut REJECT: Purchasing records "minta pengganti" or "tutup kurang" for one REJECT follow-up (receipt flow BR6). */
 export const decideRejectFollowup = (

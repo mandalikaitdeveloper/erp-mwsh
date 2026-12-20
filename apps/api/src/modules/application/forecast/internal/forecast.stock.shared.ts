@@ -93,9 +93,23 @@ export const loadLastOperationalRmStock = async (
 };
 
 /**
- * RM still in QC for one month ("Di QC", README handover-to-fg BR9): HOLD + GOOD on QC_INCOMING
- * warehouses, the exact month like the operational stock. REJECT is not counted.
+ * HOLD + GOOD per RM on the QC_INCOMING warehouses at the end of a month: the newest balance row up to that month per
+ * warehouse and condition (lot-release BR21). Gudang QC has no stock opname, so a month without a posting has no row of its own.
  */
+const qcStockRows = (rmIds: string[], month: number, year: number): Prisma.Sql => Prisma.sql`
+    SELECT latest.rm_id, SUM(latest.qty) AS qty
+    FROM (
+        SELECT DISTINCT ON (s.rm_id, s.location_id, s.stock_condition) s.rm_id, s.qty
+        FROM "rm_stocks" AS s
+        JOIN "warehouses" AS w ON w.id = s.location_id AND w.stock_role = 'QC_INCOMING'
+        WHERE s.rm_id IN (${Prisma.join(rmIds)})
+          AND s.period_month <= ${monthDate(year, month)}
+          AND s.stock_condition IN ('HOLD', 'GOOD')
+        ORDER BY s.rm_id, s.location_id, s.stock_condition, s.period_month DESC
+    ) AS latest
+    GROUP BY latest.rm_id`;
+
+/** RM still in QC at the end of one month ("Di QC", handover-to-fg BR9, lot-release BR4). REJECT is not counted. */
 export const loadQcRmStock = async (
     db: Pick<PrismaClient, "$queryRaw">,
     rmIds: string[],
@@ -104,23 +118,16 @@ export const loadQcRmStock = async (
 ): Promise<Map<string, number>> => {
     if (rmIds.length === 0) return new Map();
     const rows = await db.$queryRaw<Array<{ rm_id: string; qty: number }>>`
-        SELECT s.rm_id, SUM(s.qty)::float8 AS qty
-        FROM "rm_stocks" AS s
-        JOIN "warehouses" AS w ON w.id = s.location_id AND w.stock_role = 'QC_INCOMING'
-        WHERE s.rm_id IN (${Prisma.join(rmIds)})
-          AND s.period_month = ${monthDate(year, month)}
-          AND s.stock_condition IN ('HOLD', 'GOOD')
-        GROUP BY s.rm_id
+        SELECT qc_stock.rm_id, qc_stock.qty::float8 AS qty FROM (${qcStockRows(rmIds, month, year)}) AS qc_stock
     `;
     return new Map(rows.map((row) => [row.rm_id, Number(row.qty)]));
 };
 
 /**
- * Kertas Tester member RM in QC that becomes FG (README handover-to-fg BR11): the exact-month RM in
- * QC (BR9 snapshot) less the current HOLD + GOOD of lots of kind RM received by the end of the read
- * month. A lot of kind RM is not counted, so RM that stays RM does not change the cover.
- * When every lot of the RM is of kind FG, the value equals the month snapshot; a later receive does
- * not change a past month. A KT lot of kind RM is a setup mistake (anchor-group BR8).
+ * Kertas Tester member RM in QC that becomes FG (README handover-to-fg BR11): the RM in QC at the end of the read month
+ * less the current HOLD + GOOD of the lots for an RM warehouse that are in Gudang QC and were received by then. RM that stays RM
+ * does not change the cover. A lot of the direct flow is not in that balance, so it lowers nothing (lot-release AC27). The kind
+ * is the one of the item; an older lot has it on its Incoming. A KT lot of kind RM is a setup mistake (anchor-group BR8).
  */
 export const loadQcFgLotStock = async (
     db: Pick<PrismaClient, "$queryRaw">,
@@ -131,22 +138,17 @@ export const loadQcFgLotStock = async (
     if (rmIds.length === 0) return new Map();
     const next = shiftMonth(year, month, 1);
     const rows = await db.$queryRaw<Array<{ rm_id: string; qty: number }>>`
-        WITH qc_stock AS (
-            SELECT s.rm_id, SUM(s.qty) AS qty
-            FROM "rm_stocks" AS s
-            JOIN "warehouses" AS w ON w.id = s.location_id AND w.stock_role = 'QC_INCOMING'
-            WHERE s.rm_id IN (${Prisma.join(rmIds)})
-              AND s.period_month = ${monthDate(year, month)}
-              AND s.stock_condition IN ('HOLD', 'GOOD')
-            GROUP BY s.rm_id
-        ), rm_lots AS (
+        WITH qc_stock AS (${qcStockRows(rmIds, month, year)}), rm_lots AS (
             SELECT lot.rm_id, SUM(lot.hold_qty + lot.good_qty) AS qty
             FROM "qc_lots" AS lot
-            JOIN "qc_incomings" AS incoming ON incoming.id = lot.incoming_id AND incoming.destination_kind = 'RM'
+            JOIN "qc_incomings" AS incoming ON incoming.id = lot.incoming_id
+            JOIN "qc_incoming_items" AS item ON item.id = lot.incoming_item_id
             JOIN "purchase_receipt_items" AS receipt_item ON receipt_item.id = lot.receipt_item_id
             JOIN "purchase_receipts" AS receipt ON receipt.id = receipt_item.receipt_id
             WHERE lot.rm_id IN (${Prisma.join(rmIds)})
               AND receipt.receipt_date < ${monthDate(next.year, next.month)}
+              AND COALESCE(item.destination_kind, incoming.destination_kind) = 'RM'
+              AND lot.stock_place = 'QC_WAREHOUSE'
             GROUP BY lot.rm_id
         )
         SELECT qc_stock.rm_id, GREATEST(qc_stock.qty - COALESCE(rm_lots.qty, 0), 0)::float8 AS qty

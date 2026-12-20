@@ -73,6 +73,8 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.purchaseRejectFollowup.deleteMany({ where: { po_id: inPos } });
     await prisma.qCIncomingCorrection.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCDecision.deleteMany({ where: { incoming_id: { in: incomingIds } } });
+    // A count difference restricts its count (L290). A count with baris isi needs `cleanupQcRows` first: its rows refuse a delete.
+    await prisma.notification.deleteMany({ where: { count: { incoming_id: { in: incomingIds } } } });
     await prisma.qCCount.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCLot.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCIncomingItem.deleteMany({ where: { incoming_id: { in: incomingIds } } });

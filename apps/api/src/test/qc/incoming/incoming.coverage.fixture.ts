@@ -5,6 +5,7 @@ import { loadSupplierCoverage } from "../../../modules/application/purchase/inte
 import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import { jakartaDate, saveShipmentDocuments, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { countBody, countItem, type CountRow } from "./incoming.count-body.fixture.js";
 
 // Receipt flow T5 support: COUNT incomings are created through the Tracking arrival (the only create path after the
 // release), then received and counted through the QC service. One PO item per PO keeps the quantities readable.
@@ -17,8 +18,9 @@ export const ARRIVER = trackingActor(
 
 const seededPos: TrackingPoFixture[] = [];
 
-export const seedCountPo = async (ordered: number): Promise<TrackingPoFixture> => {
-    const po = await seedTrackingPo({ quantities: [ordered] });
+/** One PO item per quantity. The arrive, receive, and count helpers below act on the first item. */
+export const seedCountPo = async (...ordered: number[]): Promise<TrackingPoFixture> => {
+    const po = await seedTrackingPo({ quantities: ordered });
     seededPos.push(po);
     return po;
 };
@@ -71,34 +73,44 @@ export const arriveRaw = async (po: TrackingPoFixture, shipmentSlug: string, war
     return result;
 };
 
+/**
+ * One shipment of `qty` for the first PO item with its documents, not received yet. The Incoming keeps the rule DIRECT of
+ * every new shipment, and `unit` is the unit that the count uses. Returns the slug of the Incoming.
+ */
+export const arriveDirect = async (po: TrackingPoFixture, qty: number, warehouse: string, unit = "PCS"): Promise<string> => {
+    const reference = `SJ-${crypto.randomUUID().slice(0, 6)}`;
+    const shipment = await seedShipment(po, { reference, shipped_on: day("2026-11-10"), items: [{ index: 0, qty }] });
+    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: warehouse, sj_number: reference, sj_date: jakartaDate() });
+    await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: arrival.qc_incoming.slug } }, data: { uom_snapshot: unit } });
+    return arrival.qc_incoming.slug;
+};
+
 export type IncomingView = Awaited<ReturnType<typeof incomingService.detail>>;
 
 export const incomingOf = (slug: string): Promise<IncomingView> => incomingService.detail(slug, SYSTEM_ACTOR);
 
-export const receivePhysical = async (po: TrackingPoFixture, incomingSlug: string, qty: number): Promise<IncomingView> => {
+/** Receives `qty` of the first PO item. The new lot gets the batch `B-<position>` of its place in the Incoming (final-decision BR43). */
+export const receivePhysical = async (po: TrackingPoFixture, incomingSlug: string, qty: number, over_receipt_reason?: string): Promise<IncomingView> => {
     const current = await incomingOf(incomingSlug);
+    const position = (current.items ?? []).flatMap((item) => item.lots).length + 1;
     return (await incomingService.receive(incomingSlug, {
         expected_version: current.version,
         expected_po_version: current.po.version,
         idempotency_key: crypto.randomUUID(),
         received_on: jakartaDate(),
-        items: [{ po_item_slug: po.po_item_slugs[0]!, received_qty: qty }],
+        items: [{ po_item_slug: po.po_item_slugs[0]!, received_qty: qty, supplier_batch: `B-${position}`, ...(over_receipt_reason !== undefined && { over_receipt_reason }) }],
     }, SYSTEM_ACTOR)).incoming;
 };
 
-export const countInputOf = (current: IncomingView, item: { matches_sj: boolean; actual_qty?: number; reason?: string }) => {
-    const lot = current.items![0]!.lots[0]!;
-    return {
-        expected_version: current.version,
-        expected_po_version: current.po.version,
-        idempotency_key: crypto.randomUUID(),
-        count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, ...item }],
-    };
+/** The row takes the unit of the item, so a KG lot gets its weight. */
+export const countInputOf = (current: IncomingView, row: CountRow) => {
+    const item = current.items![0]!;
+    return countBody(current, [countItem(item.lots[0]!, { unit: item.rm.uom ?? "", ...row })]);
 };
 
-export const countLot = async (incomingSlug: string, item: { matches_sj: boolean; actual_qty?: number; reason?: string }): Promise<IncomingView> => {
+export const countLot = async (incomingSlug: string, row: CountRow): Promise<IncomingView> => {
     const current = await incomingOf(incomingSlug);
-    return (await incomingService.recordCounts(incomingSlug, countInputOf(current, item), SYSTEM_ACTOR)).incoming;
+    return (await incomingService.recordCounts(incomingSlug, countInputOf(current, row), SYSTEM_ACTOR)).incoming;
 };
 
 /** Supplier coverage of the PO item, read through the one coverage source. */

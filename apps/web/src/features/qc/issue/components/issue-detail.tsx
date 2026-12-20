@@ -10,12 +10,16 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QueryQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
-import { useIssueDetail, useIssueReverse, useIssueReverseReturn, useIssueReverseSettlement } from "../use.issue";
+import { useIssueDetail, useIssueReturn, useIssueReverse, useIssueReverseReturn, useIssueReverseSettlement, type IssueReturn } from "../use.issue";
+import { QCCommandNotice, QCSavedNotice } from "@/features/qc/components/qc-command-notice";
+import { terminalIncomingError } from "@/features/qc/incoming/incoming-errors";
+import { useQCSession } from "@/features/qc/use.qc-session";
 import { loanOverdue } from "../issue-forms";
 import { AttachmentList, AttachmentUploadDialog } from "../../attachment/components";
-import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "../../components/qc-labels";
+import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "../../components/qc-labels";
 import { QCReasonDialog } from "../../components/qc-reason-dialog";
-import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline, formatAuditTime, formatBusinessDate, qty } from "../../components/qc-ui";
+import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline } from "../../components/qc-ui";
+import { formatAuditTime, formatBusinessDate, qty, sjLabel } from "../../qc-format";
 import { todayInJakarta } from "../../qc-form";
 import { IssueReturnDialog } from "./issue-return-dialog";
 import { IssueSettlementDialog } from "./issue-settlement-dialog";
@@ -26,7 +30,9 @@ type EventTarget = { kind: "return" | "settlement"; slug: string; label: string 
 const head = "border border-border bg-muted px-2 py-1.5 text-[9px] uppercase text-muted-foreground";
 const num = "border border-border px-2 py-1.5 text-right font-mono text-xs tabular-nums";
 
-function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
+type IssueDetailViewProps = { issue: ResponseQCIssueDTO; recordReturn: IssueReturn };
+
+function IssueDetailView({ issue, recordReturn }: IssueDetailViewProps) {
   usePageTitle(issue.issue_number);
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -34,11 +40,13 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
   const reverse = useIssueReverse(issue.slug);
   const reverseReturn = useIssueReverseReturn(issue.slug);
   const reverseSettlement = useIssueReverseSettlement(issue.slug);
+  // One unknown save at a time: the other writes of this document wait for its result (DS-M07).
+  const locked = recordReturn.uncertain;
   const status = ISSUE_STATUS[issue.status];
   const items = issue.items ?? [];
   const active = issue.status !== "REVERSED";
   const openLoan = active && issue.type === "LOAN" && issue.summary.outstanding_qty > 0;
-  const canReverseEvent = active && has(PERMISSIONS.qc.issueReverse);
+  const canReverseEvent = active && !locked && has(PERMISSIONS.qc.issueReverse);
   const overdue = loanOverdue({ ...issue, outstanding_qty: issue.summary.outstanding_qty }, todayInJakarta());
   const attachments = (issue.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
   const close = (open: boolean) => {
@@ -47,6 +55,8 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
 
   return (
     <div className="flex w-full flex-col gap-5">
+      {locked && dialog !== "return" && <QCCommandNotice command={recordReturn.command} subject="pengembalian" onCheck={() => void recordReturn.check()} open={{ label: "Lihat Pengembalian", onClick: () => setDialog("return") }} />}
+      {recordReturn.saved === "failed" && <QCSavedNotice what="Pengembalian" onReload={() => void recordReturn.check()} />}
       <Link to="/qc/issue" search={QueryQCIssueSchema.parse({})} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" aria-hidden /> Kembali ke daftar Goods Issue
       </Link>
@@ -83,17 +93,17 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
           )}
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
             {active && has(PERMISSIONS.qc.issueReverse) && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setDialog("reverse")}>
+              <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setDialog("reverse")}>
                 <RotateCcw className="mr-1.5 size-3.5" aria-hidden /> Balik Pengeluaran
               </Button>
             )}
             {openLoan && has(PERMISSIONS.qc.issueSettle) && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setDialog("settle")}>
+              <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setDialog("settle")}>
                 <FileCheck2 className="mr-1.5 size-3.5" aria-hidden /> Selesaikan Pinjaman
               </Button>
             )}
             {openLoan && has(PERMISSIONS.qc.issueReturn) && (
-              <Button type="button" size="sm" onClick={() => setDialog("return")}>
+              <Button type="button" size="sm" disabled={recordReturn.saved !== null} onClick={() => setDialog("return")}>
                 <Undo2 className="mr-1.5 size-3.5" aria-hidden /> Catat Pengembalian
               </Button>
             )}
@@ -103,7 +113,7 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <QCStat label="Keluar" value={issue.summary.issued_qty} />
-        <QCStat label="Kembali (HOLD)" value={issue.summary.returned_qty} />
+        <QCStat label="Kembali" value={issue.summary.returned_qty} />
         <QCStat label="Diselesaikan" value={issue.summary.settled_qty} />
         <QCStat label="Outstanding" value={issue.summary.outstanding_qty} tone={issue.summary.outstanding_qty > 0 ? "text-warning" : "text-foreground"} />
       </div>
@@ -138,9 +148,9 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
                       ) : (
                         <span className="font-mono">{item.lot.incoming_number}</span>
                       )}
-                      <span className="block text-[10px] text-muted-foreground">{item.lot.po_number ?? "—"} · SJ {item.lot.sj_number}</span>
+                      <span className="block text-[10px] text-muted-foreground">{item.lot.po_number ?? "—"} · {sjLabel(item.lot.sj_number)}</span>
                     </TableCell>
-                    <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{item.source_condition}</TableCell>
+                    <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{CONDITION_LABEL[item.source_condition]}</TableCell>
                     <TableCell className={num}>{qty(item.issued_qty, item.lot.rm.uom)}</TableCell>
                     <TableCell className={num}>{qty(item.returned_qty)}</TableCell>
                     <TableCell className={num}>{qty(item.settled_qty)}</TableCell>
@@ -180,14 +190,14 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
           <CardTitle className="text-sm font-bold">Lampiran</CardTitle>
           <Can perm={PERMISSIONS.qc.issueWrite}>
             {active && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setDialog("attach")}>
+              <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setDialog("attach")}>
                 <Paperclip className="mr-1.5 size-3.5" aria-hidden /> Tambah Lampiran
               </Button>
             )}
           </Can>
         </CardHeader>
         <CardContent>
-          <AttachmentList attachments={attachments} ownerType="ISSUE" ownerSlug={issue.slug} ownerVersion={issue.version} canDelete={active && has(PERMISSIONS.qc.issueWrite)} />
+          <AttachmentList attachments={attachments} ownerType="ISSUE" ownerSlug={issue.slug} ownerVersion={issue.version} canDelete={active && !locked && has(PERMISSIONS.qc.issueWrite)} />
         </CardContent>
       </Card>
 
@@ -200,7 +210,7 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
         </CardContent>
       </Card>
 
-      <IssueReturnDialog open={dialog === "return"} onOpenChange={close} issue={issue} />
+      <IssueReturnDialog open={dialog === "return"} onOpenChange={close} issue={issue} recordReturn={recordReturn} />
       <IssueSettlementDialog open={dialog === "settle"} onOpenChange={close} issue={issue} />
       <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="ISSUE" ownerSlug={issue.slug} ownerVersion={issue.version} />
       <QCReasonDialog
@@ -232,12 +242,23 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
   );
 }
 
-export function IssueDetailPage({ slug }: { slug: string }) {
+type IssueDetailPageProps = { slug: string };
+
+export function IssueDetailPage({ slug }: IssueDetailPageProps) {
+  const { revision } = useQCSession();
+  return <ScopedIssueDetail key={JSON.stringify([slug, revision])} slug={slug} />;
+}
+
+function ScopedIssueDetail({ slug }: IssueDetailPageProps) {
   const { data, isLoading, isError, error, refetch } = useIssueDetail(slug);
+  // The attempt lives on this page, so it outlives its dialog (L472).
+  const recordReturn = useIssueReturn(slug);
   if (isLoading && !data) return <QCLoading />;
-  if (isError || !data) {
+  // A temporary read failure keeps the document while a return needs an answer. A lost access never does.
+  const keep = recordReturn.pending && !terminalIncomingError(error);
+  if (!data || (isError && !keep)) {
     const notFound = error instanceof ApiClientError && error.status === 404;
     return <QCError message={notFound ? "Goods Issue tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Goods Issue."} onRetry={notFound ? undefined : () => void refetch()} />;
   }
-  return <IssueDetailView issue={data} />;
+  return <IssueDetailView issue={data} recordReturn={recordReturn} />;
 }

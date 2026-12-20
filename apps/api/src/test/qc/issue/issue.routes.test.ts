@@ -70,6 +70,29 @@ describe("POST /qc/issue", () => {
 });
 
 describe("GET and event routes /qc/issue", () => {
+    const POSTING = { expected_version: 1, idempotency_key: crypto.randomUUID() };
+    const REVERSAL = { ...POSTING, reason: "Salah" };
+    const EVENT = { ...POSTING, reason: "Rusak", event_items: [{ issue_item_slug: "qcgi-any", qty: 1, expected_lot_version: 1 }] };
+    const { issueRead, issueWrite, issueReturn, issueSettle, issueReverse } = PERMISSIONS.qc;
+    test.each([
+        ["list", "", null, issueRead], ["detail", "/:slug", null, issueRead], ["create", "", POSTING, issueWrite],
+        ["return", "/:slug/returns", EVENT, issueReturn], ["settlement", "/:slug/settlements", EVENT, issueSettle],
+        ["reversal", "/:slug/reverse", REVERSAL, issueReverse], ["reversal of a return", "/:slug/returns/qcgr-any/reverse", REVERSAL, issueReverse],
+        ["reversal of a settlement", "/:slug/settlements/qcgs-any/reverse", REVERSAL, issueReverse],
+    ] as const)("%s: 401 without a token, 403 without its own key, and nothing changes", async (_name, route, payload, key) => {
+        const { data } = await (await send(tokens.staff, BASE, loanBody())).json() as IssueBody;
+        const path = `${BASE}${route.replace(":slug", data.slug)}`;
+        const request = (headers: Record<string, string>) =>
+            app.request(path, payload ? { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(payload) } : { headers });
+        const stateOf = async () => [await prisma.qCIssue.findMany({ select: { status: true, version: true } }), await prisma.stockMovement.count()];
+        const before = await stateOf();
+        const others = await token([...ISSUE_KEYS.filter((candidate) => candidate !== key), ...LOCAL_PURCHASE_KEYS]);
+
+        expect((await request({})).status).toBe(401);
+        expect((await request(auth(others))).status).toBe(403);
+        expect(await stateOf()).toEqual(before);
+    });
+
     test("list take: 500 is accepted, 501 is 422 VALIDATION_ERROR, and no take answers 25 (ADR 0026)", async () => {
         const take = (search: string) => app.request(`${BASE}${search}`, { headers: auth(tokens.readOnly) });
         const max = await take("?take=500");

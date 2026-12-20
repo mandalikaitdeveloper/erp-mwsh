@@ -9,7 +9,8 @@ import * as issueService from "../../modules/application/qc/issue/issue.service.
 import { TEST_STAFF_ID } from "../setup.js";
 import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "./incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "./qc-flow.fixture.js";
-import { attachSjFile } from "./qc.fixture.js";
+import { recordSplit, splitBody } from "./incoming/incoming.split-decision.fixture.js";
+import { attachReceiveDocuments } from "./qc.fixture.js";
 
 // UIT D1: every QC raw write must store UTC in the timestamp columns that Prisma reads as UTC, whatever the session time zone is.
 // Each service transaction starts with SET LOCAL TIME ZONE 'Asia/Jakarta', so the result does not depend on the server default.
@@ -56,7 +57,7 @@ describe("QC raw writes in a non-UTC session time zone (UIT D1)", () => {
     test("Incoming receive stores UTC in qc_incoming_items.updated_at", async () => {
         const ctx = await seedQcContext({ ordered: [10] });
         const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
-        await attachSjFile(incoming.slug);
+        await attachReceiveDocuments(incoming.slug);
         const startedAt = Date.now();
         await incomingService.receive(incoming.slug, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
@@ -77,10 +78,7 @@ describe("QC raw writes in a non-UTC session time zone (UIT D1)", () => {
     test("a decision stores UTC in qc_lots.updated_at", async () => {
         const lot = await seedCountedLot({ qty: 10 });
         const startedAt = Date.now();
-        await incomingService.recordDecisions(lot.incoming.slug, {
-            expected_version: lot.incoming.version, idempotency_key: crypto.randomUUID(),
-            decision_items: [{ lot_slug: lot.lotSlug, expected_lot_version: 2, good_qty: 5, reject_qty: 0 }],
-        }, SYSTEM_ACTOR);
+        await recordSplit(lot.incoming.slug, splitBody(lot.incoming, { slug: lot.lotSlug, version: 2 }, { good: 5, reject: 0 }), SYSTEM_ACTOR);
         expectUtcSince((await lotTimes(lot.lotSlug)).updated_at, startedAt);
     });
 

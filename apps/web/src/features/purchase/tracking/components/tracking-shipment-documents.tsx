@@ -24,7 +24,7 @@ export const SJ_OPTIONAL_HINT = "Surat Jalan opsional. Gudang dapat mengunggah S
 const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang tujuan gagal dimuat.";
 // The Packing List is the main document of a shipment; the menu lists it first and keeps every kind of `ARRIVAL_DOCUMENT_KINDS`. Any kind still counts as the one required document.
 const KIND_ORDER = [...ARRIVAL_DOCUMENT_KINDS].sort((a, b) => Number(b === "PACKING_LIST") - Number(a === "PACKING_LIST"));
-const KIND_LABEL = { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya" } as const;
+const KIND_LABEL = { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya", BERITA_ACARA: "Berita Acara" } as const;
 const INCOMING_STATUS_LABEL: Record<string, string> = { AWAITING_RECEIPT: "Dalam Perjalanan" };
 
 type DestinationOptions = ReturnType<typeof useDestinationWarehouseOptions>;

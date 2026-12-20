@@ -94,10 +94,15 @@ it("T17 AC23 hides Standar Sampling with Incoming read and without the standard 
     expect(itemsByUrl(groups, "/qc/sampling-standard")).toEqual([]);
     expect(itemsByUrl(groups, "/qc/incoming").map(item => item.title)).toEqual(["Incoming"]);
 });
-it("T20.2 places Standar Sampling third after Goods Issue, and the menu has no Penyerahan RM", () => {
-    expect(groupNamed(SIDEBAR_GROUPS, "QC Incoming")?.items.slice(1, 3).map(item => item.title))
-        .toEqual(["Goods Issue & Pinjaman", "Standar Sampling"]);
+it("T20.2 places Penyerahan after Goods Issue and before Standar Sampling, and the menu has no Penyerahan RM", () => {
+    expect(groupNamed(SIDEBAR_GROUPS, "QC Incoming")?.items.map(item => item.title))
+        .toEqual(["Incoming", "Goods Issue & Pinjaman", "Penyerahan", "Standar Sampling"]);
     expect(itemsByUrl(SIDEBAR_GROUPS, "/qc/handover")).toEqual([]);
+});
+it("lot-release shows Penyerahan only with its read key", () => {
+    const groups = (permissions: string[]) => filterSidebarGroups(SIDEBAR_GROUPS, canFrom(permissions));
+    expect(itemsByUrl(groups([PERMISSIONS.qc.penyerahanRead]), "/qc/penyerahan").map(item => item.title)).toEqual(["Penyerahan"]);
+    expect(itemsByUrl(groups([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.penyerahanSubmit]), "/qc/penyerahan")).toEqual([]);
 });
 it("T20.2 hides Standar Sampling without Incoming read", () => {
     expect(itemsByUrl(SIDEBAR_GROUPS, "/qc/sampling-standard")).toHaveLength(1);
@@ -173,7 +178,7 @@ describe("sidebar permission filtering", () => {
             PPIC: ["Forecast FG", "Forecast RM", "Sementara", "Discontinue", "Pengaturan Forecast"],
             Prodev: ["Proyeksi New Launching"],
             Purchasing: ["Approval PO", "Pesanan Pembelian", "PO Tracking", "PO Delivery", "Draft Logs"],
-            "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Standar Sampling"],
+            "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan", "Standar Sampling"],
             Inventory: ["Produk Jadi (FG)", "Bahan Baku (RM)", "Issuance"],
             "Outlet and Sales": ["Stok Outlet", "Sales", "Barang Datang"],
             Administrasi: ["Manajemen User", "Struktur Organisasi", "Pengaturan System", "Integrasi API", "Log Aktivitas"],

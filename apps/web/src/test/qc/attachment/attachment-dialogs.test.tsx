@@ -107,7 +107,7 @@ describe("AttachmentUploadDialog slow upload", () => {
         await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(1));
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         expect(onOpenChange.mock.calls).toEqual([[false]]);
-        // The page closes the upload dialog and opens another dialog (for example Hitung Kuantitas).
+        // The page closes the upload dialog and opens another dialog (for example Cek Kuantitas).
         view.rerender(<AttachmentUploadDialog open={false} onOpenChange={onOpenChange} {...props} />);
 
         await act(async () => finish({ slug: "att-9", title: "sj" } as ResponseQCAttachmentDTO));
@@ -329,7 +329,7 @@ describe("AttachmentList", () => {
         const rows = screen.getAllByRole("row").slice(1);
         expect(rows.map((row) => within(row).getAllByRole("cell").slice(0, 5).map((cell) => cell.textContent))).toEqual(
             [sj, packing, other].map((attachment) => [
-                { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya" }[attachment.document_type],
+                { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya", BERITA_ACARA: "Berita Acara" }[attachment.document_type],
                 attachment.title,
                 attachment.original_name,
                 "purchase@example.com",

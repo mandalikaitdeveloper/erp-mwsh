@@ -15,6 +15,8 @@ import {
   PURCHASE_TRACKING_DELIVERY_STATUS,
   PURCHASE_TRACKING_DELIVERY_TAB,
   PURCHASE_TRACKING_ARRIVAL_STATUS,
+  PURCHASE_TRACKING_FOLLOW_UP,
+  PURCHASE_TRACKING_QUANTITY_FLAG,
   PURCHASE_TRACKING_TIMELINE_STATUS,
   QueryPurchaseTrackingChangeSchema,
   QueryPurchaseTrackingDeliverySchema,
@@ -324,7 +326,7 @@ describe("responses", () => {
     overdue_days: null,
     missing_eta: true,
     revision: 1,
-    items: [{ po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Botol", unit: "pcs", quantity: 600 }],
+    items: [{ po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Botol", unit: "pcs", quantity: 600, count_result: null }],
     created_by: "buyer@example.test",
     updated_by: "buyer@example.test",
     created_at: "2026-11-18T10:00:00.000Z",
@@ -342,7 +344,8 @@ describe("responses", () => {
     next_eta_date: "2026-11-20",
     overdue_days: null,
     missing_eta: false,
-    follow_up: ["EXCESS_SHIPPED"],
+    follow_up: ["OVERDUE_ARRIVAL"],
+    quantity_flags: [],
     totals: [{ unit: "pcs", ordered_qty: 1000, shipped_qty: 1025, remaining_to_ship_qty: 0, excess_shipped_qty: 25, received_qty: 0, supplier_open_qty: 1000 }],
   };
   const detail = {
@@ -362,6 +365,8 @@ describe("responses", () => {
       received_qty: 0,
       supplier_open_qty: 1000,
       shippable_qty: 0,
+      quantity_flag: null,
+      count_surplus_qty: 0,
       production,
     }],
     capabilities: { mode: "EDIT", can_write: true },
@@ -528,7 +533,7 @@ describe("tracking additive fields (receipt flow)", () => {
   const shipment = {
     slug: "ship-1", po_slug: "po-1", transport_method: "SEA", reference: null, shipped_on: "2026-11-19", eta_date: null, arrived_on: null,
     is_shipped: true, overdue_days: null, missing_eta: true, revision: 1,
-    items: [{ po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Botol", unit: "pcs", quantity: 600 }],
+    items: [{ po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Botol", unit: "pcs", quantity: 600, count_result: null }],
     created_by: "buyer@example.test", updated_by: "buyer@example.test",
     created_at: "2026-11-18T10:00:00.000Z", updated_at: "2026-11-18T10:00:00.000Z",
   };
@@ -569,9 +574,52 @@ describe("tracking additive fields (receipt flow)", () => {
   });
 });
 
+describe("quantity flags and count result (lot-inspection BR27 to BR33)", () => {
+  const itemSchema = ResponsePurchaseTrackingItemSchema;
+  const shipmentItem = { po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Kartu Garansi", unit: "pcs", quantity: 1_800 };
+  const countResult = {
+    received_qty: 1_800, counted_qty: 1_860, difference_qty: 60,
+    lots: [{ lot_code: "LOT-0012", note: "2 box lebih (+60)", opened_box_reason: null, over_receipt_reason: "Bonus supplier" }],
+  };
+
+  test("the flags are a surplus, a surplus over the tolerance, or a shortage", () => {
+    expect([...PURCHASE_TRACKING_QUANTITY_FLAG]).toEqual(["SURPLUS", "SURPLUS_OVER_TOLERANCE", "SHORTAGE"]);
+  });
+
+  test("the follow-up of a PO has no shipped excess: the item flag replaces it", () => {
+    expect([...PURCHASE_TRACKING_FOLLOW_UP]).toEqual(["OVERDUE_ARRIVAL", "PRODUCTION_BLOCKER"]);
+  });
+
+  test("an item has one flag or none, and its count surplus", () => {
+    for (const flag of [...PURCHASE_TRACKING_QUANTITY_FLAG, null]) expect(itemSchema.shape.quantity_flag.safeParse(flag).success).toBe(true);
+    expect(itemSchema.shape.quantity_flag.safeParse("EXCESS_SHIPPED").success).toBe(false);
+    expect(itemSchema.shape.count_surplus_qty.safeParse(60).success).toBe(true);
+    expect(itemSchema.shape.count_surplus_qty.safeParse(-60).success).toBe(false);
+  });
+
+  test("a PO row and a delivery row have the flags of their items", () => {
+    for (const schema of [ResponsePurchaseTrackingRowSchema.shape.quantity_flags, ResponsePurchaseTrackingDeliverySchema.shape.quantity_flags]) {
+      expect(schema.safeParse(["SURPLUS", "SHORTAGE"]).success).toBe(true);
+      expect(schema.safeParse([]).success).toBe(true);
+      expect(schema.safeParse(undefined).success).toBe(false);
+      expect(schema.safeParse(["X"]).success).toBe(false);
+    }
+  });
+
+  test("a shipment item has no count result before the receive, and no counted quantity before every lot is counted", () => {
+    const schema = ResponsePurchaseTrackingShipmentSchema.shape.items.element;
+    expect(schema.safeParse(shipmentItem).success).toBe(false);
+    expect(schema.parse({ ...shipmentItem, count_result: null }).count_result).toBeNull();
+    expect(schema.parse({ ...shipmentItem, count_result: countResult }).count_result).toEqual(countResult);
+    const waiting = { ...countResult, counted_qty: null, difference_qty: null, lots: [] };
+    expect(schema.parse({ ...shipmentItem, count_result: waiting }).count_result).toEqual(waiting);
+    expect(schema.safeParse({ ...shipmentItem, count_result: { ...countResult, counted_qty: -1 } }).success).toBe(false);
+  });
+});
+
 describe("tracking paired FG (part B, BR13)", () => {
   const pair = { slug: "fg-tester", name: "Kertas Tester FG" };
-  const shipmentItem = { po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Kertas Tester", unit: "pcs", quantity: 600 };
+  const shipmentItem = { po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Kertas Tester", unit: "pcs", quantity: 600, count_result: null };
   const shipment = {
     slug: "ship-1", po_slug: "po-1", transport_method: "SEA", reference: null, shipped_on: "2026-11-19", eta_date: null, arrived_on: null,
     is_shipped: true, overdue_days: null, missing_eta: true, revision: 1, items: [shipmentItem],
@@ -592,7 +640,7 @@ describe("tracking paired FG (part B, BR13)", () => {
     const base = {
       slug: "poi-1", rm: { slug: "rm-1", code: "RM-1", name: "Kertas Tester", uom: "PCS" }, unit: "pcs",
       ordered_qty: 10, cancelled_qty: 0, net_ordered_qty: 10, shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null,
-      received_qty: 0, supplier_open_qty: 10, shippable_qty: 10, production: null,
+      received_qty: 0, supplier_open_qty: 10, shippable_qty: 10, quantity_flag: null, count_surplus_qty: 0, production: null,
     };
     expect(item(base).paired_fg).toBeUndefined();
     expect(item({ ...base, paired_fg: null }).paired_fg).toBeNull();
@@ -692,14 +740,14 @@ describe("shipment arrival in one form: response additions (N2)", () => {
   const shipment = {
     slug: "ship-1", po_slug: "po-1", transport_method: "SEA", reference: null, shipped_on: "2026-11-19", eta_date: null, arrived_on: null,
     is_shipped: true, overdue_days: null, missing_eta: true, revision: 1,
-    items: [{ po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Botol", unit: "pcs", quantity: 600 }],
+    items: [{ po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Botol", unit: "pcs", quantity: 600, count_result: null }],
     created_by: "buyer@example.test", updated_by: "buyer@example.test",
     created_at: "2026-11-18T10:00:00.000Z", updated_at: "2026-11-18T10:00:00.000Z",
   };
   const row = {
     slug: "po-1", po_number: "PO-2026-0001", category: "IMPORT", status: "ORDERED", payment_status: "UNPAID",
     supplier: { slug: "sup-1", name: "Supplier A" }, po_date: "2026-11-01", tracking_available: true, next_eta_date: null,
-    overdue_days: null, missing_eta: false, follow_up: [], totals: [],
+    overdue_days: null, missing_eta: false, follow_up: [], quantity_flags: [], totals: [],
   };
   const remark = { text: "Menunggu dokumen", version: 1, updated_by: "buyer@example.test", updated_at: "2026-12-11T10:00:00.000Z" };
 
@@ -890,7 +938,7 @@ describe("termin-tracking S2 and S3 contract lock", () => {
     const row = {
       slug: "shp-1", transport_method: "SEA", reference: null, shipped_on: "2027-03-01", eta_date: "2027-04-05", transit_days: 35, arrived_on: null,
       po: { slug: "po-1", po_number: "PO-1", category: "IMPORT", status: "ORDERED", supplier: { slug: "sup-1", name: "Supplier A" } },
-      item_count: 2, status: "IN_TRANSIT", late_days: 0,
+      item_count: 2, status: "IN_TRANSIT", late_days: 0, quantity_flags: [],
     };
     const body = { items: [row, { ...row, slug: "shp-2", status: "ARRIVED", arrived_on: "2027-04-07", late_days: 2 }], total: 2, page: 1, take: 50 };
     expect(ResponsePurchaseTrackingDeliveryListSchema.safeParse(body).success).toBe(true);

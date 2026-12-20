@@ -212,6 +212,22 @@
       "value": ""
     },
     {
+      "key": "qc_defect_photo_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_penyerahan_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_penyerahan_version",
+      "value": "1"
+    },
+    {
+      "key": "qc_penyerahan_item_slug",
+      "value": ""
+    },
+    {
       "key": "anchor_group_id",
       "value": "1"
     },
@@ -18125,6 +18141,48 @@
                 }
               },
               "response": []
+            },
+            {
+              "name": "Link of a defect photo of a REJECT",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/reject-followups/photos/{{qc_defect_photo_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "reject-followups",
+                    "photos",
+                    "{{qc_defect_photo_slug}}"
+                  ]
+                },
+                "description": "A short-lived link of one photo of a baris cacat (lot-inspection AB12). Requires the read access of the PO detail and the category read key. 200 { url, expires_at }; 403 without a key; 404 for a photo that does not belong to a REJECT follow-up of this PO."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
             }
           ]
         }
@@ -19397,7 +19455,7 @@
                     "{{qc_incoming_slug}}"
                   ]
                 },
-                "description": "Requires qc:incoming:read and the PO category read key. 200 detail with items, lots, counts, decisions, corrections, timeline, attachments. 404 QC_DOCUMENT_NOT_FOUND. Additive (sampling standard api.md): each lot carries an optional sampling_plan. A lot with HOLD shows the live plan of the default version, APPLICABLE or NOT_APPLICABLE, with its plan_key; its standard carries name and is_default (sampling-standard-simplify api.md). A lot without HOLD and each decision show the stored plan, without plan_key; its standard carries name, and the plan carries was_default (the default at the decision; null on a plan stored before that change) and chosen_reason (null for the default). The test script stores plan_key of the first lot as qc_sampling_plan_key."
+                "description": "Requires qc:incoming:read and the PO category read key. 200 detail with items, lots, counts, decisions, corrections, timeline, attachments. 404 QC_DOCUMENT_NOT_FOUND. Additive (sampling standard api.md): each lot carries an optional sampling_plan. A lot with HOLD shows the live plan of the default version, APPLICABLE or NOT_APPLICABLE, with its plan_key; its standard carries name and is_default (sampling-standard-simplify api.md). A lot without HOLD and each decision show the stored plan, without plan_key; its standard carries name, and the plan carries was_default (the default at the decision; null on a plan stored before that change) and chosen_reason (null for the default). The test script stores plan_key of the first lot as qc_sampling_plan_key. Additive and optional (final-decision api.md, change 2026-12-19): each lot carries batch_changes[] with slug, from, to, changed_by, and changed_at: the 20 newest supplier batch changes of the lot, shown oldest first (BR45). The timeline leaves out the audit events of batch changes."
               },
               "event": [
                 {
@@ -19444,7 +19502,7 @@
                         "{{qc_incoming_slug}}"
                       ]
                     },
-                    "description": "Requires qc:incoming:read and the PO category read key. 200 detail with items, lots, counts, decisions, corrections, timeline, attachments. 404 QC_DOCUMENT_NOT_FOUND. Additive (sampling standard api.md): each lot carries an optional sampling_plan. A lot with HOLD shows the live plan of the default version, APPLICABLE or NOT_APPLICABLE, with its plan_key; its standard carries name and is_default (sampling-standard-simplify api.md). A lot without HOLD and each decision show the stored plan, without plan_key; its standard carries name, and the plan carries was_default (the default at the decision; null on a plan stored before that change) and chosen_reason (null for the default). The test script stores plan_key of the first lot as qc_sampling_plan_key."
+                    "description": "Requires qc:incoming:read and the PO category read key. 200 detail with items, lots, counts, decisions, corrections, timeline, attachments. 404 QC_DOCUMENT_NOT_FOUND. Additive (sampling standard api.md): each lot carries an optional sampling_plan. A lot with HOLD shows the live plan of the default version, APPLICABLE or NOT_APPLICABLE, with its plan_key; its standard carries name and is_default (sampling-standard-simplify api.md). A lot without HOLD and each decision show the stored plan, without plan_key; its standard carries name, and the plan carries was_default (the default at the decision; null on a plan stored before that change) and chosen_reason (null for the default). The test script stores plan_key of the first lot as qc_sampling_plan_key. Additive and optional (final-decision api.md, change 2026-12-19): each lot carries batch_changes[] with slug, from, to, changed_by, and changed_at: the 20 newest supplier batch changes of the lot, shown oldest first (BR45). The timeline leaves out the audit events of batch changes."
                   },
                   "status": "OK",
                   "code": 200,
@@ -19455,7 +19513,7 @@
                       "value": "application/json"
                     }
                   ],
-                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"qci-5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b\",\n    \"incoming_number\": \"QCI-202612-00003\",\n    \"version\": 5,\n    \"status\": \"QUALITY_CHECK\",\n    \"po\": {\n      \"slug\": \"po-2026-0042\",\n      \"po_number\": \"PO-202611-000042\",\n      \"category\": \"LOCAL\",\n      \"status\": \"PARTIALLY_RECEIVED\",\n      \"version\": 4\n    },\n    \"supplier\": {\n      \"slug\": \"supplier-kemasan-a\",\n      \"code\": \"SUP-014\",\n      \"name\": \"Pemasok Kemasan A\"\n    },\n    \"sj_number\": \"SJ-778\",\n    \"sj_date\": \"2026-12-03\",\n    \"received_on\": \"2026-12-04\",\n    \"qc_warehouse\": {\n      \"slug\": \"gudang-qc\",\n      \"name\": \"Gudang QC\"\n    },\n    \"destination_warehouse\": null,\n    \"shipment\": {\n      \"slug\": \"trk-9575325a-8193-4537-a206-eea82aeb3114\",\n      \"reference\": \"SHIP-001\",\n      \"po_slug\": \"po-2026-0042\"\n    },\n    \"coverage_rule\": \"COUNT\",\n    \"destination_kind\": \"RM\",\n    \"receipt\": {\n      \"slug\": \"receipt-4e5f6a7b-8c9d-4e0f-8a1b-2c3d4e5f6a7b\",\n      \"receipt_number\": \"RCV-202612-000002\"\n    },\n    \"notes\": null,\n    \"cancel_reason\": null,\n    \"cancelled_by\": null,\n    \"cancelled_at\": null,\n    \"created_by\": \"buyer@example.com\",\n    \"created_at\": \"2026-12-03T08:00:00.000Z\",\n    \"updated_at\": \"2026-12-04T07:30:00.000Z\",\n    \"summary\": {\n      \"sj_qty\": 10307,\n      \"received_qty\": 10307,\n      \"accepted_qty\": 10307,\n      \"count_adjustment_qty\": 0,\n      \"good_qty\": 150,\n      \"hold_qty\": 10157,\n      \"reject_qty\": 0,\n      \"allocated_good_qty\": 0,\n      \"permanent_issue_qty\": 0,\n      \"outstanding_loan_qty\": 0,\n      \"handed_over_qty\": 0,\n      \"supplier_open_qty\": 0,\n      \"lot_count\": 4,\n      \"counted_lot_count\": 3\n    },\n    \"items\": [\n      {\n        \"slug\": \"qcii-5f6a7b8c-9d0e-4f1a-9b2c-3d4e5f6a7b8c\",\n        \"po_item_slug\": \"po-item-1\",\n        \"rm\": {\n          \"slug\": \"rm-botol-30\",\n          \"code\": \"RM-BTL-030\",\n          \"name\": \"Botol Kaca 30 ml\",\n          \"uom\": \"Pcs\"\n        },\n        \"sj_qty\": 10302,\n        \"allocated_qty\": 0,\n        \"received_qty\": 10302,\n        \"accepted_qty\": 10302,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n            \"lot_code\": \"LOT-202612-00004\",\n            \"version\": 2,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d\",\n            \"received_qty\": 10000,\n            \"accepted_qty\": 10000,\n            \"counted_at\": \"2026-12-04T06:00:00.000Z\",\n            \"good_qty\": 0,\n            \"hold_qty\": 10000,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f\",\n                \"matches_sj\": true,\n                \"expected_qty\": 10000,\n                \"previous_qty\": 10000,\n                \"actual_qty\": 10000,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:00:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 3201,\n              \"lot_max\": 10000,\n              \"lot_qty\": 10000,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 315,\n              \"cell_ac\": 21,\n              \"sample_size\": 315,\n              \"ac\": 21,\n              \"re\": 22,\n              \"full_inspection\": null,\n              \"plan_key\": \"7da0eb36ffc391626941a1f836eeb967a0dc6ad46b8151585a7e6b2b1cda70f6\"\n            },\n            \"fg\": null\n          },\n          {\n            \"slug\": \"qcl-2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e\",\n            \"lot_code\": \"LOT-202612-00005\",\n            \"version\": 1,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-1b2c3d4e-5f6a-4b7c-9d8e-9f0a1b2c3d4e\",\n            \"received_qty\": 152,\n            \"accepted_qty\": 152,\n            \"counted_at\": null,\n            \"good_qty\": 0,\n            \"hold_qty\": 152,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 151,\n              \"lot_max\": 280,\n              \"lot_qty\": 152,\n              \"is_provisional\": true,\n              \"cell_sample_size\": 50,\n              \"cell_ac\": 5,\n              \"sample_size\": 50,\n              \"ac\": 5,\n              \"re\": 6,\n              \"full_inspection\": null,\n              \"plan_key\": \"15ab1c941f5f1658caf3d88042ba225023824184d43a1118cbad4d0c179b4542\"\n            },\n            \"fg\": null\n          },\n          {\n            \"slug\": \"qcl-3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f\",\n            \"lot_code\": \"LOT-202612-00006\",\n            \"version\": 3,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-2c3d4e5f-6a7b-4c8d-8e9f-0a1b2c3d4e5f\",\n            \"received_qty\": 150,\n            \"accepted_qty\": 150,\n            \"counted_at\": \"2026-12-04T06:20:00.000Z\",\n            \"good_qty\": 150,\n            \"hold_qty\": 0,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 150,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a\",\n                \"matches_sj\": true,\n                \"expected_qty\": 150,\n                \"previous_qty\": 150,\n                \"actual_qty\": 150,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:20:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [\n              {\n                \"slug\": \"qcd-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d\",\n                \"good_qty\": 150,\n                \"reject_qty\": 0,\n                \"reason\": null,\n                \"notes\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T07:30:00.000Z\",\n                \"reversed\": false,\n                \"sampling_plan\": {\n                  \"state\": \"APPLICABLE\",\n                  \"standard\": {\n                    \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                    \"version_number\": 1,\n                    \"document_code\": \"IK.QC.01.01\",\n                    \"revision\": \"00\"\n                  },\n                  \"level\": \"III\",\n                  \"lot_min\": 91,\n                  \"lot_max\": 150,\n                  \"lot_qty\": 150,\n                  \"is_provisional\": false,\n                  \"cell_sample_size\": 32,\n                  \"cell_ac\": 3,\n                  \"sample_size\": 32,\n                  \"ac\": 3,\n                  \"re\": 4,\n                  \"full_inspection\": null\n                }\n              }\n            ],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 91,\n              \"lot_max\": 150,\n              \"lot_qty\": 150,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 32,\n              \"cell_ac\": 3,\n              \"sample_size\": 32,\n              \"ac\": 3,\n              \"re\": 4,\n              \"full_inspection\": null\n            },\n            \"fg\": null\n          }\n        ]\n      },\n      {\n        \"slug\": \"qcii-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9e\",\n        \"po_item_slug\": \"po-item-2\",\n        \"rm\": {\n          \"slug\": \"rm-label-roll\",\n          \"code\": \"RM-LBL-001\",\n          \"name\": \"Label Roll\",\n          \"uom\": \"ROLL\"\n        },\n        \"sj_qty\": 5,\n        \"allocated_qty\": 0,\n        \"received_qty\": 5,\n        \"accepted_qty\": 5,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a\",\n            \"lot_code\": \"LOT-202612-00007\",\n            \"version\": 2,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-3d4e5f6a-7b8c-4d9e-9f0a-1b2c3d4e5f6a\",\n            \"received_qty\": 5,\n            \"accepted_qty\": 5,\n            \"counted_at\": \"2026-12-04T06:40:00.000Z\",\n            \"good_qty\": 0,\n            \"hold_qty\": 5,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-0e1f2a3b-4c5d-4e6f-8a7b-8c9d0e1f2a3b\",\n                \"matches_sj\": true,\n                \"expected_qty\": 5,\n                \"previous_qty\": 5,\n                \"actual_qty\": 5,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:40:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"NOT_APPLICABLE\",\n              \"reason\": \"UNIT_NOT_PCS\",\n              \"unit\": \"ROLL\",\n              \"plan_key\": \"c596a6b7b4df1979aeaa1c7777df0353fbf784797b475a36e50a46b4b696789d\"\n            },\n            \"fg\": null\n          }\n        ]\n      }\n    ],\n    \"timeline\": [\n      {\n        \"slug\": \"qca-0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f\",\n        \"event_type\": \"INCOMING_CREATED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-1e2d3c4b-5a69-4877-8665-4b3c2d1e0f1a\",\n        \"event_type\": \"INCOMING_RECEIVED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T03:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-2d3c4b5a-6978-4766-9554-3c2d1e0f1a2b\",\n        \"event_type\": \"INCOMING_COUNTED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T06:40:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-3c4b5a69-7887-4655-8443-2d1e0f1a2b3c\",\n        \"event_type\": \"INCOMING_DECIDED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T07:30:00.000Z\"\n      }\n    ],\n    \"attachments\": [\n      {\n        \"slug\": \"qcat-7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0f\",\n        \"owner_type\": \"INCOMING\",\n        \"document_type\": \"SURAT_JALAN\",\n        \"title\": \"Surat Jalan SJ-778\",\n        \"original_name\": \"sj-778.pdf\",\n        \"mime_type\": \"application/pdf\",\n        \"size_bytes\": 248311,\n        \"uploaded_by\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\",\n        \"deleted_at\": null\n      }\n    ]\n  }\n}"
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"qci-5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b\",\n    \"incoming_number\": \"QCI-202612-00003\",\n    \"version\": 5,\n    \"status\": \"QUALITY_CHECK\",\n    \"po\": {\n      \"slug\": \"po-2026-0042\",\n      \"po_number\": \"PO-202611-000042\",\n      \"category\": \"LOCAL\",\n      \"status\": \"PARTIALLY_RECEIVED\",\n      \"version\": 4\n    },\n    \"supplier\": {\n      \"slug\": \"supplier-kemasan-a\",\n      \"code\": \"SUP-014\",\n      \"name\": \"Pemasok Kemasan A\"\n    },\n    \"sj_number\": \"SJ-778\",\n    \"sj_date\": \"2026-12-03\",\n    \"received_on\": \"2026-12-04\",\n    \"qc_warehouse\": {\n      \"slug\": \"gudang-qc\",\n      \"name\": \"Gudang QC\"\n    },\n    \"destination_warehouse\": null,\n    \"shipment\": {\n      \"slug\": \"trk-9575325a-8193-4537-a206-eea82aeb3114\",\n      \"reference\": \"SHIP-001\",\n      \"po_slug\": \"po-2026-0042\"\n    },\n    \"coverage_rule\": \"COUNT\",\n    \"destination_kind\": \"RM\",\n    \"receipt\": {\n      \"slug\": \"receipt-4e5f6a7b-8c9d-4e0f-8a1b-2c3d4e5f6a7b\",\n      \"receipt_number\": \"RCV-202612-000002\"\n    },\n    \"notes\": null,\n    \"cancel_reason\": null,\n    \"cancelled_by\": null,\n    \"cancelled_at\": null,\n    \"created_by\": \"buyer@example.com\",\n    \"created_at\": \"2026-12-03T08:00:00.000Z\",\n    \"updated_at\": \"2026-12-04T07:30:00.000Z\",\n    \"summary\": {\n      \"sj_qty\": 10307,\n      \"received_qty\": 10307,\n      \"accepted_qty\": 10307,\n      \"count_adjustment_qty\": 0,\n      \"good_qty\": 150,\n      \"hold_qty\": 10157,\n      \"reject_qty\": 0,\n      \"allocated_good_qty\": 0,\n      \"permanent_issue_qty\": 0,\n      \"outstanding_loan_qty\": 0,\n      \"handed_over_qty\": 0,\n      \"supplier_open_qty\": 0,\n      \"lot_count\": 4,\n      \"counted_lot_count\": 3\n    },\n    \"items\": [\n      {\n        \"slug\": \"qcii-5f6a7b8c-9d0e-4f1a-9b2c-3d4e5f6a7b8c\",\n        \"po_item_slug\": \"po-item-1\",\n        \"rm\": {\n          \"slug\": \"rm-botol-30\",\n          \"code\": \"RM-BTL-030\",\n          \"name\": \"Botol Kaca 30 ml\",\n          \"uom\": \"Pcs\"\n        },\n        \"sj_qty\": 10302,\n        \"allocated_qty\": 0,\n        \"received_qty\": 10302,\n        \"accepted_qty\": 10302,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n            \"lot_code\": \"LOT-202612-00004\",\n            \"version\": 2,\n            \"supplier_batch\": \"B-2412\",\n            \"receipt_item_slug\": \"receipt-item-0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d\",\n            \"received_qty\": 10000,\n            \"accepted_qty\": 10000,\n            \"counted_at\": \"2026-12-04T06:00:00.000Z\",\n            \"good_qty\": 0,\n            \"hold_qty\": 10000,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f\",\n                \"matches_sj\": true,\n                \"expected_qty\": 10000,\n                \"previous_qty\": 10000,\n                \"actual_qty\": 10000,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:00:00.000Z\",\n                \"reversed\": false,\n                \"opened_box_count\": 2,\n                \"minimum_opened_box_count\": 2,\n                \"opened_box_reason\": null,\n                \"over_receipt_reason\": null,\n                \"note\": null,\n                \"box_lines\": [\n                  {\n                    \"position\": 1,\n                    \"box_content_qty\": 5000,\n                    \"box_count\": 2,\n                    \"remainder_qty\": null,\n                    \"normal_box_count\": 2,\n                    \"average_weight_qty\": null,\n                    \"is_average_below\": false,\n                    \"findings\": []\n                  }\n                ],\n                \"outcome\": \"RELEASED\",\n                \"ba_number\": null,\n                \"ba_files\": []\n              }\n            ],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 3201,\n              \"lot_max\": 10000,\n              \"lot_qty\": 10000,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 315,\n              \"cell_ac\": 21,\n              \"sample_size\": 315,\n              \"ac\": 21,\n              \"re\": 22,\n              \"full_inspection\": null,\n              \"plan_key\": \"7da0eb36ffc391626941a1f836eeb967a0dc6ad46b8151585a7e6b2b1cda70f6\"\n            },\n            \"fg\": null,\n            \"surplus_remainder_qty\": 0,\n            \"quality_status\": null,\n            \"stock_place\": \"QC_WAREHOUSE\",\n            \"available_qty\": 0,\n            \"total_box_count\": 2,\n            \"packing_lines\": [],\n            \"batch_changes\": [\n              {\n                \"slug\": \"qcbc-5f0c2a9e-1d3b-4c7a-9e21-6b8f4d2a7c10\",\n                \"from\": null,\n                \"to\": \"B-2412\",\n                \"changed_by\": \"gudang@example.com\",\n                \"changed_at\": \"2026-12-04T07:00:00.000Z\"\n              }\n            ]\n          },\n          {\n            \"slug\": \"qcl-2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e\",\n            \"lot_code\": \"LOT-202612-00005\",\n            \"version\": 1,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-1b2c3d4e-5f6a-4b7c-9d8e-9f0a1b2c3d4e\",\n            \"received_qty\": 152,\n            \"accepted_qty\": 152,\n            \"counted_at\": null,\n            \"good_qty\": 0,\n            \"hold_qty\": 152,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 151,\n              \"lot_max\": 280,\n              \"lot_qty\": 152,\n              \"is_provisional\": true,\n              \"cell_sample_size\": 50,\n              \"cell_ac\": 5,\n              \"sample_size\": 50,\n              \"ac\": 5,\n              \"re\": 6,\n              \"full_inspection\": null,\n              \"plan_key\": \"15ab1c941f5f1658caf3d88042ba225023824184d43a1118cbad4d0c179b4542\"\n            },\n            \"fg\": null,\n            \"surplus_remainder_qty\": 0,\n            \"quality_status\": null,\n            \"stock_place\": \"QC_WAREHOUSE\",\n            \"available_qty\": 0,\n            \"total_box_count\": null,\n            \"packing_lines\": [],\n            \"batch_changes\": []\n          },\n          {\n            \"slug\": \"qcl-3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f\",\n            \"lot_code\": \"LOT-202612-00006\",\n            \"version\": 3,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-2c3d4e5f-6a7b-4c8d-8e9f-0a1b2c3d4e5f\",\n            \"received_qty\": 150,\n            \"accepted_qty\": 150,\n            \"counted_at\": \"2026-12-04T06:20:00.000Z\",\n            \"good_qty\": 150,\n            \"hold_qty\": 0,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 150,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a\",\n                \"matches_sj\": true,\n                \"expected_qty\": 150,\n                \"previous_qty\": 150,\n                \"actual_qty\": 150,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:20:00.000Z\",\n                \"reversed\": false,\n                \"opened_box_count\": 2,\n                \"minimum_opened_box_count\": 2,\n                \"opened_box_reason\": null,\n                \"over_receipt_reason\": null,\n                \"note\": null,\n                \"box_lines\": [\n                  {\n                    \"position\": 1,\n                    \"box_content_qty\": 75,\n                    \"box_count\": 2,\n                    \"remainder_qty\": null,\n                    \"normal_box_count\": 2,\n                    \"average_weight_qty\": null,\n                    \"is_average_below\": false,\n                    \"findings\": []\n                  }\n                ],\n                \"outcome\": \"RELEASED\",\n                \"ba_number\": null,\n                \"ba_files\": []\n              }\n            ],\n            \"decisions\": [\n              {\n                \"slug\": \"qcd-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d\",\n                \"good_qty\": 150,\n                \"reject_qty\": 0,\n                \"reason\": null,\n                \"notes\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T07:30:00.000Z\",\n                \"reversed\": false,\n                \"sampling_plan\": {\n                  \"state\": \"APPLICABLE\",\n                  \"standard\": {\n                    \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                    \"version_number\": 1,\n                    \"document_code\": \"IK.QC.01.01\",\n                    \"revision\": \"00\"\n                  },\n                  \"level\": \"III\",\n                  \"lot_min\": 91,\n                  \"lot_max\": 150,\n                  \"lot_qty\": 150,\n                  \"is_provisional\": false,\n                  \"cell_sample_size\": 32,\n                  \"cell_ac\": 3,\n                  \"sample_size\": 32,\n                  \"ac\": 3,\n                  \"re\": 4,\n                  \"full_inspection\": null\n                },\n                \"result\": \"DECIDED\",\n                \"defects\": [],\n                \"sample_defect_qty\": 0,\n                \"recommendation\": \"ACCEPT\",\n                \"deviation_reason\": null,\n                \"sample_decision_slug\": null,\n                \"ba_number\": null,\n                \"held_qty\": null,\n                \"ba_files\": [],\n                \"samples\": []\n              }\n            ],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 91,\n              \"lot_max\": 150,\n              \"lot_qty\": 150,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 32,\n              \"cell_ac\": 3,\n              \"sample_size\": 32,\n              \"ac\": 3,\n              \"re\": 4,\n              \"full_inspection\": null\n            },\n            \"fg\": null,\n            \"surplus_remainder_qty\": 0,\n            \"quality_status\": \"RELEASE\",\n            \"stock_place\": \"QC_WAREHOUSE\",\n            \"available_qty\": 150,\n            \"total_box_count\": 2,\n            \"packing_lines\": [],\n            \"batch_changes\": []\n          }\n        ]\n      },\n      {\n        \"slug\": \"qcii-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9e\",\n        \"po_item_slug\": \"po-item-2\",\n        \"rm\": {\n          \"slug\": \"rm-label-roll\",\n          \"code\": \"RM-LBL-001\",\n          \"name\": \"Label Roll\",\n          \"uom\": \"ROLL\"\n        },\n        \"sj_qty\": 5,\n        \"allocated_qty\": 0,\n        \"received_qty\": 5,\n        \"accepted_qty\": 5,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a\",\n            \"lot_code\": \"LOT-202612-00007\",\n            \"version\": 2,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-3d4e5f6a-7b8c-4d9e-9f0a-1b2c3d4e5f6a\",\n            \"received_qty\": 5,\n            \"accepted_qty\": 5,\n            \"counted_at\": \"2026-12-04T06:40:00.000Z\",\n            \"good_qty\": 0,\n            \"hold_qty\": 5,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-0e1f2a3b-4c5d-4e6f-8a7b-8c9d0e1f2a3b\",\n                \"matches_sj\": true,\n                \"expected_qty\": 5,\n                \"previous_qty\": 5,\n                \"actual_qty\": 5,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:40:00.000Z\",\n                \"reversed\": false,\n                \"opened_box_count\": 2,\n                \"minimum_opened_box_count\": 2,\n                \"opened_box_reason\": null,\n                \"over_receipt_reason\": null,\n                \"note\": null,\n                \"box_lines\": [\n                  {\n                    \"position\": 1,\n                    \"box_content_qty\": 2.5,\n                    \"box_count\": 2,\n                    \"remainder_qty\": null,\n                    \"normal_box_count\": 2,\n                    \"average_weight_qty\": null,\n                    \"is_average_below\": false,\n                    \"findings\": []\n                  }\n                ],\n                \"outcome\": \"RELEASED\",\n                \"ba_number\": null,\n                \"ba_files\": []\n              }\n            ],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"NOT_APPLICABLE\",\n              \"reason\": \"UNIT_NOT_PCS\",\n              \"unit\": \"ROLL\",\n              \"plan_key\": \"c596a6b7b4df1979aeaa1c7777df0353fbf784797b475a36e50a46b4b696789d\"\n            },\n            \"fg\": null,\n            \"surplus_remainder_qty\": 0,\n            \"quality_status\": null,\n            \"stock_place\": \"QC_WAREHOUSE\",\n            \"available_qty\": 0,\n            \"total_box_count\": 2,\n            \"packing_lines\": [],\n            \"batch_changes\": []\n          }\n        ]\n      }\n    ],\n    \"timeline\": [\n      {\n        \"slug\": \"qca-0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f\",\n        \"event_type\": \"INCOMING_CREATED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-1e2d3c4b-5a69-4877-8665-4b3c2d1e0f1a\",\n        \"event_type\": \"INCOMING_RECEIVED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T03:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-2d3c4b5a-6978-4766-9554-3c2d1e0f1a2b\",\n        \"event_type\": \"INCOMING_COUNTED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T06:40:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-3c4b5a69-7887-4655-8443-2d1e0f1a2b3c\",\n        \"event_type\": \"INCOMING_DECIDED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T07:30:00.000Z\"\n      }\n    ],\n    \"attachments\": [\n      {\n        \"slug\": \"qcat-7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0f\",\n        \"owner_type\": \"INCOMING\",\n        \"document_type\": \"SURAT_JALAN\",\n        \"title\": \"Surat Jalan SJ-778\",\n        \"original_name\": \"sj-778.pdf\",\n        \"mime_type\": \"application/pdf\",\n        \"size_bytes\": 248311,\n        \"uploaded_by\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\",\n        \"deleted_at\": null\n      }\n    ]\n  }\n}"
                 }
               ]
             },
@@ -19594,14 +19652,19 @@
                     "receive"
                   ]
                 },
-                "description": "Terima Fisik: multipart/form-data with part payload (JSON, at most 16 KiB; sj_number and sj_date required; items[] rows with received_qty, optional supplier_batch, optional destination_warehouse_slug to change the destination, BR14) and 0-5 parts sj_files (Surat Jalan; PDF/JPEG/PNG/WebP, 50 MB each, 100 MB total). The incoming must hold at least one active Surat Jalan file after the request. For a DIRECT incoming (every arrival after the part B release) the receive posts GOOD on each item destination (RM item, or the paired FG for a Kertas Tester item with an FG destination) and lowers the PO Open at once; an old COUNT incoming keeps the old flow (HOLD on the QC warehouse, Open falls at the QC count). Requires qc:incoming:receive and the category receive key. 201 new, 200 replay; 400 QC_SJ_DOCUMENT_REQUIRED, QC_STATE_INVALID, QC_QUANTITY_MISMATCH, STOCK_DATE_INVALID, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT (same key, other payload, files, or destinations), STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_NOT_ALLOWED. For an incoming from a shipment the receive also locks the shipment, refuses received_on before the shipment shipped_on with 422 at received_on, and sets the shipment ATA (arrived_on) to received_on (shipment-arrival BR15, BR16).",
+                "description": "Terima Fisik: multipart/form-data with part payload (JSON, at most 128 KiB; sj_number, sj_date, and a sj_files part are required unless the incoming has them, else 400 QC_SJ_REQUIRED; items[] rows with received_qty, optional packing_lines (1-20 box lines of the Packing List; their total must equal received_qty, else 422), optional supplier_batch, optional destination_warehouse_slug to change the destination, BR14) 0-5 parts packing_list_files (Packing List), and 0-5 parts sj_files (Surat Jalan); PDF/JPEG/PNG/WebP, 50 MB each, 100 MB total. The incoming must hold at least one active Packing List file after the request (final-decision BR24). The receive posts HOLD in Gudang QC and lowers the PO Open at once (lot-release BR1). The destination of each item stays on its lot; a Penyerahan moves the GOOD there. An old COUNT incoming lowers the PO Open at its QC count. Requires qc:incoming:receive and the category receive key. 201 new, 200 replay; 400 QC_PACKING_LIST_REQUIRED, QC_STATE_INVALID, QC_QUANTITY_MISMATCH, STOCK_DATE_INVALID, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT (same key, other payload, files, or destinations), STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_NOT_ALLOWED. For an incoming from a shipment the receive also locks the shipment, refuses received_on before the shipment shipped_on with 422 at received_on, and sets the shipment ATA (arrived_on) to received_on (shipment-arrival BR15, BR16).",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
                     {
                       "key": "payload",
                       "type": "text",
-                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"received_on\": \"{{qc_today}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"received_qty\": 10,\n      \"supplier_batch\": \"BATCH-A\",\n      \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"received_on\": \"{{qc_today}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"received_qty\": 10,\n      \"packing_lines\": [{ \"box_count\": 2, \"box_content_qty\": 5 }],\n      \"supplier_batch\": \"BATCH-A\",\n      \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                    },
+                    {
+                      "key": "packing_list_files",
+                      "type": "file",
+                      "src": []
                     },
                     {
                       "key": "sj_files",
@@ -19643,6 +19706,114 @@
               "response": []
             },
             {
+              "name": "Change the supplier batch (Ubah Terima Fisik)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/supplier-batches",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "supplier-batches"
+                  ]
+                },
+                "description": "Ubah Terima Fisik (final-decision BR41-BR47): changes only the supplier batch of open lots. JSON body, strict: idempotency_key and lots (1-200 lines with different lot_slug; each line has lot_slug, expected_supplier_batch = the batch that the dialog showed or null, and supplier_batch = 1-100 characters after trim, without NUL, never null, BR42). A quantity, box line, item, or Surat Jalan field answers 422 (AB16). The change raises no lot or Incoming version and adds one history row per changed lot (lots[].batch_changes of the detail). Requires qc:incoming:receive and the PO category read and receive keys (BR46). 200 the Incoming detail with replayed (also for a replay of the same key); 400 QC_STATE_INVALID (the lot is decided or rejected whole, BR44), QC_SUPPLIER_BATCH_DUPLICATE at lots[i].supplier_batch (two lots of one item with one batch, BR47), QC_SUPPLIER_BATCH_UNCHANGED at lots (no line changes); 404 a lot of another Incoming, or an unknown Incoming; 409 STALE_VERSION (the stored batch is not expected_supplier_batch), IDEMPOTENCY_CONFLICT (same key, other body); 413 body over 2 MiB; 422 VALIDATION_ERROR. The example follows \"Receive QC Incoming (Terima Fisik)\", which sets BATCH-A on the lot of qc_lot_slug; send the batch that the detail shows as expected_supplier_batch.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"lots\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_supplier_batch\": \"BATCH-A\",\n      \"supplier_batch\": \"B-2412\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.eql(200));",
+                      "pm.test(\"Answers the Incoming detail\", () => pm.expect(pm.response.json().data.slug).to.eql(pm.collectionVariables.get(\"qc_incoming_slug\")));"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "400 QC_SUPPLIER_BATCH_DUPLICATE: a sibling lot of the item has the batch",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/supplier-batches",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "incoming",
+                        "{{qc_incoming_slug}}",
+                        "supplier-batches"
+                      ]
+                    },
+                    "description": "Ubah Terima Fisik (final-decision BR41-BR47): changes only the supplier batch of open lots. JSON body, strict: idempotency_key and lots (1-200 lines with different lot_slug; each line has lot_slug, expected_supplier_batch = the batch that the dialog showed or null, and supplier_batch = 1-100 characters after trim, without NUL, never null, BR42). A quantity, box line, item, or Surat Jalan field answers 422 (AB16). The change raises no lot or Incoming version and adds one history row per changed lot (lots[].batch_changes of the detail). Requires qc:incoming:receive and the PO category read and receive keys (BR46). 200 the Incoming detail with replayed (also for a replay of the same key); 400 QC_STATE_INVALID (the lot is decided or rejected whole, BR44), QC_SUPPLIER_BATCH_DUPLICATE at lots[i].supplier_batch (two lots of one item with one batch, BR47), QC_SUPPLIER_BATCH_UNCHANGED at lots (no line changes); 404 a lot of another Incoming, or an unknown Incoming; 409 STALE_VERSION (the stored batch is not expected_supplier_batch), IDEMPOTENCY_CONFLICT (same key, other body); 413 body over 2 MiB; 422 VALIDATION_ERROR. The example follows \"Receive QC Incoming (Terima Fisik)\", which sets BATCH-A on the lot of qc_lot_slug; send the batch that the detail shows as expected_supplier_batch.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"lots\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_supplier_batch\": \"BATCH-A\",\n      \"supplier_batch\": \"B-2412\"\n    }\n  ]\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Item PO dan batch supplier tidak boleh duplikat\",\n  \"code\": \"QC_SUPPLIER_BATCH_DUPLICATE\",\n  \"details\": [\n    {\n      \"path\": [\n        \"lots\",\n        0,\n        \"supplier_batch\"\n      ],\n      \"message\": \"Item PO dan batch supplier tidak boleh duplikat\"\n    }\n  ],\n  \"requestId\": \"example-request-id\"\n}"
+                }
+              ]
+            },
+            {
               "name": "Record QC counts",
               "request": {
                 "method": "POST",
@@ -19672,10 +19843,10 @@
                     "counts"
                   ]
                 },
-                "description": "Count lots on the server date. A non-zero delta writes a PurchaseReceiptQuantityCorrection and moves HOLD. matches_sj=true is valid only for an item with one lot (else 400 QC_QUANTITY_MISMATCH). A reason is required only when actual_qty differs from the reference quantity (item SJ for a one-lot item, else the lot received quantity); a missing reason gives 422 VALIDATION_ERROR on count_items.<n>.reason. A lot that already has an active count is refused with 409 QC_LOT_ALREADY_COUNTED; correct its last count first. Requires qc:incoming:count and the category receive key. 201 new, 200 replay; 400 QC_DOWNSTREAM_EXISTS, QC_QUANTITY_MISMATCH (count NO_REMAINING, OVER_TOLERANCE), STOCK_INSUFFICIENT; a count above the PO remainder (inside the tolerance) without over_receipt_reason gives 422 VALIDATION_ERROR on count_items.<n>.over_receipt_reason of the excess rows of the item (else its last row with a positive coverage change); 409 IDEMPOTENCY_CONFLICT (same key, other payload), QC_LOT_ALREADY_COUNTED, STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "description": "Count one lot from its boxes on the server date (lot-inspection BR1 to BR25). count_items holds exactly one lot: its box lines, the opened boxes, and the findings. A KG lot sends weights, one net weight per opened box, and no findings. The server computes the counted quantity, the difference, and the note; a typed quantity is refused with 422. opened_box_count is ceil(sqrt(N)) + 1 of the N physical boxes (at most N), or the boxes of the findings when they are more (else 422, final-decision BR1). over_receipt_reason is required when a surplus is above the PO remainder. outcome is required when the count differs from the received quantity: RECHECK (Cek ulang, at most 3) and HOLD store the count and move no stock, and RELEASED posts it (final-decision BR4 to BR7). A HOLD gets a BA number. A RELEASED count with the quantity of the open HOLD needs release_reason (final-decision BR35). confirm_over_tolerance is required above 110% of the received quantity (else 422 QC_COUNT_CONFIRMATION_REQUIRED with both quantities). A non-zero delta writes a PurchaseReceiptQuantityCorrection, moves the stock, and notifies Purchasing. Requires qc:incoming:count and the category read and receive keys. 201 new, 200 replay; 400 QC_DOWNSTREAM_EXISTS, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), QC_LOT_ALREADY_COUNTED, QC_RECHECK_LIMIT, STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"count_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"matches_sj\": false,\n      \"actual_qty\": 9,\n      \"reason\": \"Kurang 1 dari SJ\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"count_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"box_lines\": [{ \"box_content_qty\": 5, \"box_count\": 2, \"has_remainder_box\": false }],\n      \"opened_box_count\": 2,\n      \"findings\": [{ \"line_position\": 1, \"box_count\": 1, \"content_qty\": 4 }],\n      \"outcome\": \"RELEASED\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -19713,10 +19884,117 @@
                     "key": "Authorization",
                     "value": "Bearer {{access_token}}",
                     "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "decisions"
+                  ]
+                },
+                "description": "Cek Kualitas of one lot (final-decision BR8 to BR14): multipart/form-data with part payload (JSON, at most 256 KiB) and 0-30 parts photos (JPEG/PNG/WebP, 10 MB each, 100 MB total). 30 is the structural limit, so a request saved before final-decision BR53 still replays. A new decision has at most 5 photos together, and each HOLD line needs at least one photo; the server checks both after the replay lookup (final-decision BR50, BR53, AB26). decision_items holds exactly one lot. result is RECHECK (Cek ulang, at most 3), HOLD, RELEASED, or REJECT_LOT (only after a HOLD and after the count). The lot does not need its count first (final-decision BR28). total_reject_qty must equal the sum of defects[].defect_qty. After a HOLD a body with sampling_plan_key is a new check that replaces the HOLD (final-decision BR34). Without it the lines are the defects found while sorting, and RELEASED needs deviation_reason. A RELEASED at or above Re needs deviation_reason too. The lot then waits for \"Record the final decision\". defects[].photos names a new file by file_position (from 1) or a photo of a corrected decision by photo_slug. The server computes GOOD, Ac, Re, the recommendation, and the source of each line; a body with one of them answers 422. Requires qc:incoming:decide and the category read key; REJECT_LOT, and RELEASED on a held lot without a new sampling_plan_key, also need qc:incoming:release (final-decision BR36), and a missing key answers 403. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, SAMPLING_PLAN_CHANGED, QC_RECHECK_LIMIT; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, QC_DEFECT_PHOTO_INVALID; 422 QC_HOLD_PHOTO_REQUIRED (a HOLD line without a photo, at decision_items.0.defects.<i>.photos); 422 QC_DEFECT_PHOTO_LIMIT (more than 5 photos in one decision, at decision_items.0.defects); 422 QC_SUPPLIER_BATCH_REQUIRED: a REJECT_LOT line (Tolak seluruh lot) of a lot without a supplier batch, before any write; the message names the lot and Ubah Terima Fisik (final-decision BR43, AB20).",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "payload",
+                      "type": "text",
+                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"result\": \"RELEASED\",\n      \"total_reject_qty\": 1,\n      \"defects\": [\n        {\n          \"defect_qty\": 1,\n          \"reason\": \"Segel rusak\",\n          \"photos\": [{ \"file_position\": 1 }]\n        }\n      ],\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                    },
+                    {
+                      "key": "photos",
+                      "type": "file",
+                      "src": []
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_incoming_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_po_version\", String(d.po.version));",
+                      "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
+                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
+                      "if (lot && lot.counts.length) pm.collectionVariables.set(\"qc_count_slug\", lot.counts[lot.counts.length - 1].slug);",
+                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "422 QC_SUPPLIER_BATCH_REQUIRED: REJECT_LOT (Tolak seluruh lot) of a counted HOLD lot without a supplier batch; no totals, no defects, no photo part (AC59)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "incoming",
+                        "{{qc_incoming_slug}}",
+                        "decisions"
+                      ]
+                    },
+                    "description": "Cek Kualitas of one lot (final-decision BR8 to BR14): multipart/form-data with part payload (JSON, at most 256 KiB) and 0-30 parts photos (JPEG/PNG/WebP, 10 MB each, 100 MB total). 30 is the structural limit, so a request saved before final-decision BR53 still replays. A new decision has at most 5 photos together, and each HOLD line needs at least one photo; the server checks both after the replay lookup (final-decision BR50, BR53, AB26). decision_items holds exactly one lot. result is RECHECK (Cek ulang, at most 3), HOLD, RELEASED, or REJECT_LOT (only after a HOLD and after the count). The lot does not need its count first (final-decision BR28). total_reject_qty must equal the sum of defects[].defect_qty. After a HOLD a body with sampling_plan_key is a new check that replaces the HOLD (final-decision BR34). Without it the lines are the defects found while sorting, and RELEASED needs deviation_reason. A RELEASED at or above Re needs deviation_reason too. The lot then waits for \"Record the final decision\". defects[].photos names a new file by file_position (from 1) or a photo of a corrected decision by photo_slug. The server computes GOOD, Ac, Re, the recommendation, and the source of each line; a body with one of them answers 422. Requires qc:incoming:decide and the category read key; REJECT_LOT, and RELEASED on a held lot without a new sampling_plan_key, also need qc:incoming:release (final-decision BR36), and a missing key answers 403. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, SAMPLING_PLAN_CHANGED, QC_RECHECK_LIMIT; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, QC_DEFECT_PHOTO_INVALID; 422 QC_HOLD_PHOTO_REQUIRED (a HOLD line without a photo, at decision_items.0.defects.<i>.photos); 422 QC_DEFECT_PHOTO_LIMIT (more than 5 photos in one decision, at decision_items.0.defects); 422 QC_SUPPLIER_BATCH_REQUIRED: a REJECT_LOT line (Tolak seluruh lot) of a lot without a supplier batch, before any write; the message names the lot and Ubah Terima Fisik (final-decision BR43, AB20).",
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "payload",
+                          "type": "text",
+                          "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"result\": \"REJECT_LOT\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                        }
+                      ]
+                    }
                   },
+                  "status": "Unprocessable Entity",
+                  "code": 422,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Batch supplier belum diisi: isi batch supplier LOT-202612-00019 lewat Ubah Terima Fisik sebelum keputusan akhir.\",\n  \"code\": \"QC_SUPPLIER_BATCH_REQUIRED\",\n  \"requestId\": \"example-request-id\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Record QC decisions with a chosen sampling standard",
+              "request": {
+                "method": "POST",
+                "header": [
                   {
-                    "key": "Content-Type",
-                    "value": "application/json",
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
                     "type": "text"
                   }
                 ],
@@ -19734,10 +20012,136 @@
                     "decisions"
                   ]
                 },
-                "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md → Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key. Additive (sampling-standard-simplify api.md → Decision item): an item of a lot with a plan may carry sampling_standard_slug (the PUBLISHED version that the user chose; a slug of the default stores no reason) with sampling_reason (1 to 500 characters, no NUL character); it needs qc:incoming:sampling-choose (else 403) and a lot whose plan applies (else 409 SAMPLING_PLAN_CHANGED). A reason without a slug, or a slug without a reason or without sampling_plan_key, answers 422. The request log keeps no body of this route.",
+                "description": "\"Cek Kualitas\" with a version other than the default (sampling-standard-simplify BR12, BR13). Run \"QC Incoming sampling plans of a chosen version\" first: it stores the plan_key of the chosen version as qc_sampling_plan_key. Requires qc:incoming:decide, qc:incoming:sampling-choose, and the PO category read key. Each item with sampling_standard_slug needs sampling_reason (1 to 500 characters, not only spaces, no NUL character). The stored plan keeps the version, was_default, and chosen_reason. 201 new, 200 replay; 403 FORBIDDEN without qc:incoming:sampling-choose (nothing stored); 409 SAMPLING_PLAN_CHANGED (the chosen version is not PUBLISHED, the lot has no plan, or the plan is not the plan of its sampling_plan_key; nothing stored), STALE_VERSION, IDEMPOTENCY_CONFLICT; 422 VALIDATION_ERROR (a reason without a slug, a slug without a reason, a reason above 500 characters or with a NUL character). The body is multipart, as in \"Record QC decisions\". Only the first decision of a lot takes a version.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "payload",
+                      "type": "text",
+                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"result\": \"RELEASED\",\n      \"total_reject_qty\": 1,\n      \"defects\": [\n        {\n          \"defect_qty\": 1,\n          \"reason\": \"Segel rusak\",\n          \"photos\": [{ \"file_position\": 1 }]\n        }\n      ],\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\",\n      \"sampling_standard_slug\": \"{{qc_sampling_standard_slug}}\",\n      \"sampling_reason\": \"Botol kaca, supplier baru\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                    },
+                    {
+                      "key": "photos",
+                      "type": "file",
+                      "src": []
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_po_version\", String(d.po.version));",
+                      "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
+                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
+                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Hold a lot (HOLD)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "decisions"
+                  ]
+                },
+                "description": "Puts the undecided quantity of the lot on HOLD (final-decision BR12, BR13). It moves no stock and makes the number of the Berita Acara (BA-QC-KUA-YY-MM-DD-NNN, final-decision BR48). Each line needs at least one photo (final-decision BR50). Below Re, or without a sampling plan, deviation_reason is required. Same parts, keys, and errors as \"Record QC decisions\".",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "payload",
+                      "type": "text",
+                      "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"result\": \"HOLD\",\n      \"total_reject_qty\": 9,\n      \"defects\": [\n        {\n          \"defect_qty\": 9,\n          \"reason\": \"Tutup bocor\",\n          \"photos\": [{ \"file_position\": 1 }]\n        }\n      ],\n      \"deviation_reason\": \"Tunggu jawaban supplier\",\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                    },
+                    {
+                      "key": "photos",
+                      "type": "file",
+                      "src": []
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
+                      "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
+                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
+                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Record the final decision (Keputusan Akhir)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/final-decisions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "final-decisions"
+                  ]
+                },
+                "description": "Keputusan Akhir of a lot that Cek Kuantitas and Cek Kualitas both released (final-decision BR15 to BR20, BR28). samples[] (at most 10) are the pcs for QC (SAMPLING), Prodev (PRODEV), or OTHER, and each one makes a Goods Issue that does not come back. The server computes Good, Reject, and the totals, posts GOOD and REJECT, and makes one Penyerahan of Total Good to destination_warehouse_slug (optional; without it, the stored destination of the lot), all or nothing. A total in the body answers 422. Requires qc:incoming:release (Kepala QC, final-decision BR36) and the category read key; with samples also qc:issue:write. 201 new, 200 replay; 400 QC_STATE_INVALID (no count, or no release from Cek Kualitas), WAREHOUSE_STOCK_ROLE_INVALID; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 422 VALIDATION_ERROR (samples above Good), WAREHOUSE_STOCK_ROLE_INVALID or QC_DESTINATION_NOT_ALLOWED (the chosen warehouse); 422 QC_SUPPLIER_BATCH_REQUIRED: a final decision of a lot without a supplier batch, before any write; the message names the lot and Ubah Terima Fisik (final-decision BR43, AB20).",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"good_qty\": 8,\n      \"reject_qty\": 1,\n      \"reason\": \"Segel rusak\",\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"lot_slug\": \"{{qc_lot_slug}}\",\n  \"expected_lot_version\": {{qc_lot_version}},\n  \"samples\": [{ \"purpose\": \"SAMPLING\", \"recipient_name\": \"QC\", \"purpose_detail\": \"Uji segel\", \"qty\": 1 }],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -19766,7 +20170,7 @@
               ],
               "response": [
                 {
-                  "name": "Created: the decided lot and its decision hold the stored plan",
+                  "name": "422 QC_SUPPLIER_BATCH_REQUIRED: a final decision of a lot without a supplier batch",
                   "originalRequest": {
                     "method": "POST",
                     "header": [
@@ -19782,7 +20186,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions",
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/final-decisions",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -19792,13 +20196,13 @@
                         "qc",
                         "incoming",
                         "{{qc_incoming_slug}}",
-                        "decisions"
+                        "final-decisions"
                       ]
                     },
-                    "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md → Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key. Additive (sampling-standard-simplify api.md → Decision item): an item of a lot with a plan may carry sampling_standard_slug (the PUBLISHED version that the user chose; a slug of the default stores no reason) with sampling_reason (1 to 500 characters, no NUL character); it needs qc:incoming:sampling-choose (else 403) and a lot whose plan applies (else 409 SAMPLING_PLAN_CHANGED). A reason without a slug, or a slug without a reason or without sampling_plan_key, answers 422. The request log keeps no body of this route.",
+                    "description": "Keputusan Akhir of a lot that Cek Kuantitas and Cek Kualitas both released (final-decision BR15 to BR20, BR28). samples[] (at most 10) are the pcs for QC (SAMPLING), Prodev (PRODEV), or OTHER, and each one makes a Goods Issue that does not come back. The server computes Good, Reject, and the totals, posts GOOD and REJECT, and makes one Penyerahan of Total Good to destination_warehouse_slug (optional; without it, the stored destination of the lot), all or nothing. A total in the body answers 422. Requires qc:incoming:release (Kepala QC, final-decision BR36) and the category read key; with samples also qc:issue:write. 201 new, 200 replay; 400 QC_STATE_INVALID (no count, or no release from Cek Kualitas), WAREHOUSE_STOCK_ROLE_INVALID; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 422 VALIDATION_ERROR (samples above Good), WAREHOUSE_STOCK_ROLE_INVALID or QC_DESTINATION_NOT_ALLOWED (the chosen warehouse); 422 QC_SUPPLIER_BATCH_REQUIRED: a final decision of a lot without a supplier batch, before any write; the message names the lot and Ubah Terima Fisik (final-decision BR43, AB20).",
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n  \"expected_version\": 5,\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n      \"expected_lot_version\": 2,\n      \"good_qty\": 9990,\n      \"reject_qty\": 10,\n      \"reason\": \"Segel rusak\",\n      \"sampling_plan_key\": \"7da0eb36ffc391626941a1f836eeb967a0dc6ad46b8151585a7e6b2b1cda70f6\"\n    }\n  ],\n  \"idempotency_key\": \"4f1c2b7e-9a3d-4e8b-b6c5-2d1e0f9a8b7c\"\n}",
+                      "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"lot_slug\": \"{{qc_lot_slug}}\",\n  \"expected_lot_version\": {{qc_lot_version}},\n  \"samples\": [{ \"purpose\": \"SAMPLING\", \"recipient_name\": \"QC\", \"purpose_detail\": \"Uji segel\", \"qty\": 1 }],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
                       "options": {
                         "raw": {
                           "language": "json"
@@ -19806,8 +20210,8 @@
                       }
                     }
                   },
-                  "status": "Created",
-                  "code": 201,
+                  "status": "Unprocessable Entity",
+                  "code": 422,
                   "_postman_previewlanguage": "json",
                   "header": [
                     {
@@ -19815,132 +20219,23 @@
                       "value": "application/json"
                     }
                   ],
-                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"qci-5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b\",\n    \"incoming_number\": \"QCI-202612-00003\",\n    \"version\": 6,\n    \"status\": \"QUALITY_CHECK\",\n    \"po\": {\n      \"slug\": \"po-2026-0042\",\n      \"po_number\": \"PO-202611-000042\",\n      \"category\": \"LOCAL\",\n      \"status\": \"PARTIALLY_RECEIVED\",\n      \"version\": 4\n    },\n    \"supplier\": {\n      \"slug\": \"supplier-kemasan-a\",\n      \"code\": \"SUP-014\",\n      \"name\": \"Pemasok Kemasan A\"\n    },\n    \"sj_number\": \"SJ-778\",\n    \"sj_date\": \"2026-12-03\",\n    \"received_on\": \"2026-12-04\",\n    \"qc_warehouse\": {\n      \"slug\": \"gudang-qc\",\n      \"name\": \"Gudang QC\"\n    },\n    \"destination_warehouse\": null,\n    \"shipment\": {\n      \"slug\": \"trk-9575325a-8193-4537-a206-eea82aeb3114\",\n      \"reference\": \"SHIP-001\",\n      \"po_slug\": \"po-2026-0042\"\n    },\n    \"coverage_rule\": \"COUNT\",\n    \"destination_kind\": \"RM\",\n    \"receipt\": {\n      \"slug\": \"receipt-4e5f6a7b-8c9d-4e0f-8a1b-2c3d4e5f6a7b\",\n      \"receipt_number\": \"RCV-202612-000002\"\n    },\n    \"notes\": null,\n    \"cancel_reason\": null,\n    \"cancelled_by\": null,\n    \"cancelled_at\": null,\n    \"created_by\": \"buyer@example.com\",\n    \"created_at\": \"2026-12-03T08:00:00.000Z\",\n    \"updated_at\": \"2026-12-05T04:10:00.000Z\",\n    \"summary\": {\n      \"sj_qty\": 10307,\n      \"received_qty\": 10307,\n      \"accepted_qty\": 10307,\n      \"count_adjustment_qty\": 0,\n      \"good_qty\": 10140,\n      \"hold_qty\": 157,\n      \"reject_qty\": 10,\n      \"allocated_good_qty\": 0,\n      \"permanent_issue_qty\": 0,\n      \"outstanding_loan_qty\": 0,\n      \"handed_over_qty\": 0,\n      \"supplier_open_qty\": 0,\n      \"lot_count\": 4,\n      \"counted_lot_count\": 3\n    },\n    \"items\": [\n      {\n        \"slug\": \"qcii-5f6a7b8c-9d0e-4f1a-9b2c-3d4e5f6a7b8c\",\n        \"po_item_slug\": \"po-item-1\",\n        \"rm\": {\n          \"slug\": \"rm-botol-30\",\n          \"code\": \"RM-BTL-030\",\n          \"name\": \"Botol Kaca 30 ml\",\n          \"uom\": \"Pcs\"\n        },\n        \"sj_qty\": 10302,\n        \"allocated_qty\": 0,\n        \"received_qty\": 10302,\n        \"accepted_qty\": 10302,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n            \"lot_code\": \"LOT-202612-00004\",\n            \"version\": 3,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d\",\n            \"received_qty\": 10000,\n            \"accepted_qty\": 10000,\n            \"counted_at\": \"2026-12-04T06:00:00.000Z\",\n            \"good_qty\": 9990,\n            \"hold_qty\": 0,\n            \"reject_qty\": 10,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 9990,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f\",\n                \"matches_sj\": true,\n                \"expected_qty\": 10000,\n                \"previous_qty\": 10000,\n                \"actual_qty\": 10000,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:00:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [\n              {\n                \"slug\": \"qcd-7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e\",\n                \"good_qty\": 9990,\n                \"reject_qty\": 10,\n                \"reason\": \"Segel rusak\",\n                \"notes\": null,\n                \"occurred_on\": \"2026-12-05\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-05T04:10:00.000Z\",\n                \"reversed\": false,\n                \"sampling_plan\": {\n                  \"state\": \"APPLICABLE\",\n                  \"standard\": {\n                    \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                    \"version_number\": 1,\n                    \"document_code\": \"IK.QC.01.01\",\n                    \"revision\": \"00\"\n                  },\n                  \"level\": \"III\",\n                  \"lot_min\": 3201,\n                  \"lot_max\": 10000,\n                  \"lot_qty\": 10000,\n                  \"is_provisional\": false,\n                  \"cell_sample_size\": 315,\n                  \"cell_ac\": 21,\n                  \"sample_size\": 315,\n                  \"ac\": 21,\n                  \"re\": 22,\n                  \"full_inspection\": null\n                }\n              }\n            ],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 3201,\n              \"lot_max\": 10000,\n              \"lot_qty\": 10000,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 315,\n              \"cell_ac\": 21,\n              \"sample_size\": 315,\n              \"ac\": 21,\n              \"re\": 22,\n              \"full_inspection\": null\n            },\n            \"fg\": null\n          },\n          {\n            \"slug\": \"qcl-2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e\",\n            \"lot_code\": \"LOT-202612-00005\",\n            \"version\": 1,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-1b2c3d4e-5f6a-4b7c-9d8e-9f0a1b2c3d4e\",\n            \"received_qty\": 152,\n            \"accepted_qty\": 152,\n            \"counted_at\": null,\n            \"good_qty\": 0,\n            \"hold_qty\": 152,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 151,\n              \"lot_max\": 280,\n              \"lot_qty\": 152,\n              \"is_provisional\": true,\n              \"cell_sample_size\": 50,\n              \"cell_ac\": 5,\n              \"sample_size\": 50,\n              \"ac\": 5,\n              \"re\": 6,\n              \"full_inspection\": null,\n              \"plan_key\": \"15ab1c941f5f1658caf3d88042ba225023824184d43a1118cbad4d0c179b4542\"\n            },\n            \"fg\": null\n          },\n          {\n            \"slug\": \"qcl-3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f\",\n            \"lot_code\": \"LOT-202612-00006\",\n            \"version\": 3,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-2c3d4e5f-6a7b-4c8d-8e9f-0a1b2c3d4e5f\",\n            \"received_qty\": 150,\n            \"accepted_qty\": 150,\n            \"counted_at\": \"2026-12-04T06:20:00.000Z\",\n            \"good_qty\": 150,\n            \"hold_qty\": 0,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 150,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a\",\n                \"matches_sj\": true,\n                \"expected_qty\": 150,\n                \"previous_qty\": 150,\n                \"actual_qty\": 150,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:20:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [\n              {\n                \"slug\": \"qcd-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d\",\n                \"good_qty\": 150,\n                \"reject_qty\": 0,\n                \"reason\": null,\n                \"notes\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T07:30:00.000Z\",\n                \"reversed\": false,\n                \"sampling_plan\": {\n                  \"state\": \"APPLICABLE\",\n                  \"standard\": {\n                    \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                    \"version_number\": 1,\n                    \"document_code\": \"IK.QC.01.01\",\n                    \"revision\": \"00\"\n                  },\n                  \"level\": \"III\",\n                  \"lot_min\": 91,\n                  \"lot_max\": 150,\n                  \"lot_qty\": 150,\n                  \"is_provisional\": false,\n                  \"cell_sample_size\": 32,\n                  \"cell_ac\": 3,\n                  \"sample_size\": 32,\n                  \"ac\": 3,\n                  \"re\": 4,\n                  \"full_inspection\": null\n                }\n              }\n            ],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 91,\n              \"lot_max\": 150,\n              \"lot_qty\": 150,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 32,\n              \"cell_ac\": 3,\n              \"sample_size\": 32,\n              \"ac\": 3,\n              \"re\": 4,\n              \"full_inspection\": null\n            },\n            \"fg\": null\n          }\n        ]\n      },\n      {\n        \"slug\": \"qcii-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9e\",\n        \"po_item_slug\": \"po-item-2\",\n        \"rm\": {\n          \"slug\": \"rm-label-roll\",\n          \"code\": \"RM-LBL-001\",\n          \"name\": \"Label Roll\",\n          \"uom\": \"ROLL\"\n        },\n        \"sj_qty\": 5,\n        \"allocated_qty\": 0,\n        \"received_qty\": 5,\n        \"accepted_qty\": 5,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a\",\n            \"lot_code\": \"LOT-202612-00007\",\n            \"version\": 2,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-3d4e5f6a-7b8c-4d9e-9f0a-1b2c3d4e5f6a\",\n            \"received_qty\": 5,\n            \"accepted_qty\": 5,\n            \"counted_at\": \"2026-12-04T06:40:00.000Z\",\n            \"good_qty\": 0,\n            \"hold_qty\": 5,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-0e1f2a3b-4c5d-4e6f-8a7b-8c9d0e1f2a3b\",\n                \"matches_sj\": true,\n                \"expected_qty\": 5,\n                \"previous_qty\": 5,\n                \"actual_qty\": 5,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:40:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"NOT_APPLICABLE\",\n              \"reason\": \"UNIT_NOT_PCS\",\n              \"unit\": \"ROLL\",\n              \"plan_key\": \"c596a6b7b4df1979aeaa1c7777df0353fbf784797b475a36e50a46b4b696789d\"\n            },\n            \"fg\": null\n          }\n        ]\n      }\n    ],\n    \"timeline\": [\n      {\n        \"slug\": \"qca-0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f\",\n        \"event_type\": \"INCOMING_CREATED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-1e2d3c4b-5a69-4877-8665-4b3c2d1e0f1a\",\n        \"event_type\": \"INCOMING_RECEIVED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T03:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-2d3c4b5a-6978-4766-9554-3c2d1e0f1a2b\",\n        \"event_type\": \"INCOMING_COUNTED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T06:40:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-3c4b5a69-7887-4655-8443-2d1e0f1a2b3c\",\n        \"event_type\": \"INCOMING_DECIDED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T07:30:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-4b5a6978-8796-4544-9332-1e0f1a2b3c4d\",\n        \"event_type\": \"INCOMING_DECIDED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-05T04:10:00.000Z\"\n      }\n    ],\n    \"attachments\": [\n      {\n        \"slug\": \"qcat-7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0f\",\n        \"owner_type\": \"INCOMING\",\n        \"document_type\": \"SURAT_JALAN\",\n        \"title\": \"Surat Jalan SJ-778\",\n        \"original_name\": \"sj-778.pdf\",\n        \"mime_type\": \"application/pdf\",\n        \"size_bytes\": 248311,\n        \"uploaded_by\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\",\n        \"deleted_at\": null\n      }\n    ],\n    \"replayed\": false\n  }\n}"
-                },
-                {
-                  "name": "Replay: same key and payload, the first result",
-                  "originalRequest": {
-                    "method": "POST",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{access_token}}",
-                        "type": "text"
-                      },
-                      {
-                        "key": "Content-Type",
-                        "value": "application/json",
-                        "type": "text"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions",
-                      "host": [
-                        "{{base_url}}"
-                      ],
-                      "path": [
-                        "api",
-                        "app",
-                        "qc",
-                        "incoming",
-                        "{{qc_incoming_slug}}",
-                        "decisions"
-                      ]
-                    },
-                    "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md → Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key. Additive (sampling-standard-simplify api.md → Decision item): an item of a lot with a plan may carry sampling_standard_slug (the PUBLISHED version that the user chose; a slug of the default stores no reason) with sampling_reason (1 to 500 characters, no NUL character); it needs qc:incoming:sampling-choose (else 403) and a lot whose plan applies (else 409 SAMPLING_PLAN_CHANGED). A reason without a slug, or a slug without a reason or without sampling_plan_key, answers 422. The request log keeps no body of this route.",
-                    "body": {
-                      "mode": "raw",
-                      "raw": "{\n  \"expected_version\": 5,\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n      \"expected_lot_version\": 2,\n      \"good_qty\": 9990,\n      \"reject_qty\": 10,\n      \"reason\": \"Segel rusak\",\n      \"sampling_plan_key\": \"7da0eb36ffc391626941a1f836eeb967a0dc6ad46b8151585a7e6b2b1cda70f6\"\n    }\n  ],\n  \"idempotency_key\": \"4f1c2b7e-9a3d-4e8b-b6c5-2d1e0f9a8b7c\"\n}",
-                      "options": {
-                        "raw": {
-                          "language": "json"
-                        }
-                      }
-                    }
-                  },
-                  "status": "OK",
-                  "code": 200,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"qci-5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b\",\n    \"incoming_number\": \"QCI-202612-00003\",\n    \"version\": 6,\n    \"status\": \"QUALITY_CHECK\",\n    \"po\": {\n      \"slug\": \"po-2026-0042\",\n      \"po_number\": \"PO-202611-000042\",\n      \"category\": \"LOCAL\",\n      \"status\": \"PARTIALLY_RECEIVED\",\n      \"version\": 4\n    },\n    \"supplier\": {\n      \"slug\": \"supplier-kemasan-a\",\n      \"code\": \"SUP-014\",\n      \"name\": \"Pemasok Kemasan A\"\n    },\n    \"sj_number\": \"SJ-778\",\n    \"sj_date\": \"2026-12-03\",\n    \"received_on\": \"2026-12-04\",\n    \"qc_warehouse\": {\n      \"slug\": \"gudang-qc\",\n      \"name\": \"Gudang QC\"\n    },\n    \"destination_warehouse\": null,\n    \"shipment\": {\n      \"slug\": \"trk-9575325a-8193-4537-a206-eea82aeb3114\",\n      \"reference\": \"SHIP-001\",\n      \"po_slug\": \"po-2026-0042\"\n    },\n    \"coverage_rule\": \"COUNT\",\n    \"destination_kind\": \"RM\",\n    \"receipt\": {\n      \"slug\": \"receipt-4e5f6a7b-8c9d-4e0f-8a1b-2c3d4e5f6a7b\",\n      \"receipt_number\": \"RCV-202612-000002\"\n    },\n    \"notes\": null,\n    \"cancel_reason\": null,\n    \"cancelled_by\": null,\n    \"cancelled_at\": null,\n    \"created_by\": \"buyer@example.com\",\n    \"created_at\": \"2026-12-03T08:00:00.000Z\",\n    \"updated_at\": \"2026-12-05T04:10:00.000Z\",\n    \"summary\": {\n      \"sj_qty\": 10307,\n      \"received_qty\": 10307,\n      \"accepted_qty\": 10307,\n      \"count_adjustment_qty\": 0,\n      \"good_qty\": 10140,\n      \"hold_qty\": 157,\n      \"reject_qty\": 10,\n      \"allocated_good_qty\": 0,\n      \"permanent_issue_qty\": 0,\n      \"outstanding_loan_qty\": 0,\n      \"handed_over_qty\": 0,\n      \"supplier_open_qty\": 0,\n      \"lot_count\": 4,\n      \"counted_lot_count\": 3\n    },\n    \"items\": [\n      {\n        \"slug\": \"qcii-5f6a7b8c-9d0e-4f1a-9b2c-3d4e5f6a7b8c\",\n        \"po_item_slug\": \"po-item-1\",\n        \"rm\": {\n          \"slug\": \"rm-botol-30\",\n          \"code\": \"RM-BTL-030\",\n          \"name\": \"Botol Kaca 30 ml\",\n          \"uom\": \"Pcs\"\n        },\n        \"sj_qty\": 10302,\n        \"allocated_qty\": 0,\n        \"received_qty\": 10302,\n        \"accepted_qty\": 10302,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n            \"lot_code\": \"LOT-202612-00004\",\n            \"version\": 3,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d\",\n            \"received_qty\": 10000,\n            \"accepted_qty\": 10000,\n            \"counted_at\": \"2026-12-04T06:00:00.000Z\",\n            \"good_qty\": 9990,\n            \"hold_qty\": 0,\n            \"reject_qty\": 10,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 9990,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f\",\n                \"matches_sj\": true,\n                \"expected_qty\": 10000,\n                \"previous_qty\": 10000,\n                \"actual_qty\": 10000,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:00:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [\n              {\n                \"slug\": \"qcd-7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e\",\n                \"good_qty\": 9990,\n                \"reject_qty\": 10,\n                \"reason\": \"Segel rusak\",\n                \"notes\": null,\n                \"occurred_on\": \"2026-12-05\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-05T04:10:00.000Z\",\n                \"reversed\": false,\n                \"sampling_plan\": {\n                  \"state\": \"APPLICABLE\",\n                  \"standard\": {\n                    \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                    \"version_number\": 1,\n                    \"document_code\": \"IK.QC.01.01\",\n                    \"revision\": \"00\"\n                  },\n                  \"level\": \"III\",\n                  \"lot_min\": 3201,\n                  \"lot_max\": 10000,\n                  \"lot_qty\": 10000,\n                  \"is_provisional\": false,\n                  \"cell_sample_size\": 315,\n                  \"cell_ac\": 21,\n                  \"sample_size\": 315,\n                  \"ac\": 21,\n                  \"re\": 22,\n                  \"full_inspection\": null\n                }\n              }\n            ],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 3201,\n              \"lot_max\": 10000,\n              \"lot_qty\": 10000,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 315,\n              \"cell_ac\": 21,\n              \"sample_size\": 315,\n              \"ac\": 21,\n              \"re\": 22,\n              \"full_inspection\": null\n            },\n            \"fg\": null\n          },\n          {\n            \"slug\": \"qcl-2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e\",\n            \"lot_code\": \"LOT-202612-00005\",\n            \"version\": 1,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-1b2c3d4e-5f6a-4b7c-9d8e-9f0a1b2c3d4e\",\n            \"received_qty\": 152,\n            \"accepted_qty\": 152,\n            \"counted_at\": null,\n            \"good_qty\": 0,\n            \"hold_qty\": 152,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 151,\n              \"lot_max\": 280,\n              \"lot_qty\": 152,\n              \"is_provisional\": true,\n              \"cell_sample_size\": 50,\n              \"cell_ac\": 5,\n              \"sample_size\": 50,\n              \"ac\": 5,\n              \"re\": 6,\n              \"full_inspection\": null,\n              \"plan_key\": \"15ab1c941f5f1658caf3d88042ba225023824184d43a1118cbad4d0c179b4542\"\n            },\n            \"fg\": null\n          },\n          {\n            \"slug\": \"qcl-3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f\",\n            \"lot_code\": \"LOT-202612-00006\",\n            \"version\": 3,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-2c3d4e5f-6a7b-4c8d-8e9f-0a1b2c3d4e5f\",\n            \"received_qty\": 150,\n            \"accepted_qty\": 150,\n            \"counted_at\": \"2026-12-04T06:20:00.000Z\",\n            \"good_qty\": 150,\n            \"hold_qty\": 0,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 150,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a\",\n                \"matches_sj\": true,\n                \"expected_qty\": 150,\n                \"previous_qty\": 150,\n                \"actual_qty\": 150,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:20:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [\n              {\n                \"slug\": \"qcd-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d\",\n                \"good_qty\": 150,\n                \"reject_qty\": 0,\n                \"reason\": null,\n                \"notes\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T07:30:00.000Z\",\n                \"reversed\": false,\n                \"sampling_plan\": {\n                  \"state\": \"APPLICABLE\",\n                  \"standard\": {\n                    \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                    \"version_number\": 1,\n                    \"document_code\": \"IK.QC.01.01\",\n                    \"revision\": \"00\"\n                  },\n                  \"level\": \"III\",\n                  \"lot_min\": 91,\n                  \"lot_max\": 150,\n                  \"lot_qty\": 150,\n                  \"is_provisional\": false,\n                  \"cell_sample_size\": 32,\n                  \"cell_ac\": 3,\n                  \"sample_size\": 32,\n                  \"ac\": 3,\n                  \"re\": 4,\n                  \"full_inspection\": null\n                }\n              }\n            ],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"APPLICABLE\",\n              \"standard\": {\n                \"slug\": \"qcs-3f2a9c1e-5b7d-4e8a-9c6f-1d2e3f4a5b6c\",\n                \"version_number\": 1,\n                \"document_code\": \"IK.QC.01.01\",\n                \"revision\": \"00\"\n              },\n              \"level\": \"III\",\n              \"lot_min\": 91,\n              \"lot_max\": 150,\n              \"lot_qty\": 150,\n              \"is_provisional\": false,\n              \"cell_sample_size\": 32,\n              \"cell_ac\": 3,\n              \"sample_size\": 32,\n              \"ac\": 3,\n              \"re\": 4,\n              \"full_inspection\": null\n            },\n            \"fg\": null\n          }\n        ]\n      },\n      {\n        \"slug\": \"qcii-6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9e\",\n        \"po_item_slug\": \"po-item-2\",\n        \"rm\": {\n          \"slug\": \"rm-label-roll\",\n          \"code\": \"RM-LBL-001\",\n          \"name\": \"Label Roll\",\n          \"uom\": \"ROLL\"\n        },\n        \"sj_qty\": 5,\n        \"allocated_qty\": 0,\n        \"received_qty\": 5,\n        \"accepted_qty\": 5,\n        \"difference_qty\": 0,\n        \"lots\": [\n          {\n            \"slug\": \"qcl-4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a\",\n            \"lot_code\": \"LOT-202612-00007\",\n            \"version\": 2,\n            \"supplier_batch\": null,\n            \"receipt_item_slug\": \"receipt-item-3d4e5f6a-7b8c-4d9e-9f0a-1b2c3d4e5f6a\",\n            \"received_qty\": 5,\n            \"accepted_qty\": 5,\n            \"counted_at\": \"2026-12-04T06:40:00.000Z\",\n            \"good_qty\": 0,\n            \"hold_qty\": 5,\n            \"reject_qty\": 0,\n            \"allocated_good_qty\": 0,\n            \"free_good_qty\": 0,\n            \"permanent_issue_qty\": 0,\n            \"outstanding_loan_qty\": 0,\n            \"handed_over_qty\": 0,\n            \"counts\": [\n              {\n                \"slug\": \"qcc-0e1f2a3b-4c5d-4e6f-8a7b-8c9d0e1f2a3b\",\n                \"matches_sj\": true,\n                \"expected_qty\": 5,\n                \"previous_qty\": 5,\n                \"actual_qty\": 5,\n                \"delta_qty\": 0,\n                \"reason\": null,\n                \"occurred_on\": \"2026-12-04\",\n                \"created_by\": \"qc.staff@example.com\",\n                \"created_at\": \"2026-12-04T06:40:00.000Z\",\n                \"reversed\": false\n              }\n            ],\n            \"decisions\": [],\n            \"corrections\": [],\n            \"sampling_plan\": {\n              \"state\": \"NOT_APPLICABLE\",\n              \"reason\": \"UNIT_NOT_PCS\",\n              \"unit\": \"ROLL\",\n              \"plan_key\": \"c596a6b7b4df1979aeaa1c7777df0353fbf784797b475a36e50a46b4b696789d\"\n            },\n            \"fg\": null\n          }\n        ]\n      }\n    ],\n    \"timeline\": [\n      {\n        \"slug\": \"qca-0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f\",\n        \"event_type\": \"INCOMING_CREATED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-1e2d3c4b-5a69-4877-8665-4b3c2d1e0f1a\",\n        \"event_type\": \"INCOMING_RECEIVED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T03:00:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-2d3c4b5a-6978-4766-9554-3c2d1e0f1a2b\",\n        \"event_type\": \"INCOMING_COUNTED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T06:40:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-3c4b5a69-7887-4655-8443-2d1e0f1a2b3c\",\n        \"event_type\": \"INCOMING_DECIDED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-04T07:30:00.000Z\"\n      },\n      {\n        \"slug\": \"qca-4b5a6978-8796-4544-9332-1e0f1a2b3c4d\",\n        \"event_type\": \"INCOMING_DECIDED\",\n        \"lot_slug\": null,\n        \"actor_email\": \"qc.staff@example.com\",\n        \"created_at\": \"2026-12-05T04:10:00.000Z\"\n      }\n    ],\n    \"attachments\": [\n      {\n        \"slug\": \"qcat-7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0f\",\n        \"owner_type\": \"INCOMING\",\n        \"document_type\": \"SURAT_JALAN\",\n        \"title\": \"Surat Jalan SJ-778\",\n        \"original_name\": \"sj-778.pdf\",\n        \"mime_type\": \"application/pdf\",\n        \"size_bytes\": 248311,\n        \"uploaded_by\": \"buyer@example.com\",\n        \"created_at\": \"2026-12-03T08:00:00.000Z\",\n        \"deleted_at\": null\n      }\n    ],\n    \"replayed\": true\n  }\n}"
-                },
-                {
-                  "name": "Sampling plan changed: another version became active",
-                  "originalRequest": {
-                    "method": "POST",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{access_token}}",
-                        "type": "text"
-                      },
-                      {
-                        "key": "Content-Type",
-                        "value": "application/json",
-                        "type": "text"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions",
-                      "host": [
-                        "{{base_url}}"
-                      ],
-                      "path": [
-                        "api",
-                        "app",
-                        "qc",
-                        "incoming",
-                        "{{qc_incoming_slug}}",
-                        "decisions"
-                      ]
-                    },
-                    "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION, SAMPLING_PLAN_CHANGED (the plan of a lot is not the plan of its sampling_plan_key; nothing is stored); 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Additive (sampling standard api.md → Plan key): each item may carry sampling_plan_key, the plan_key of the plan that the operator saw (64 lower-case hexadecimal characters; another form answers 422). An item without it skips the plan check. The server stores its own plan of each decided lot, never the key. Additive (sampling-standard-simplify api.md → Decision item): an item of a lot with a plan may carry sampling_standard_slug (the PUBLISHED version that the user chose; a slug of the default stores no reason) with sampling_reason (1 to 500 characters, no NUL character); it needs qc:incoming:sampling-choose (else 403) and a lot whose plan applies (else 409 SAMPLING_PLAN_CHANGED). A reason without a slug, or a slug without a reason or without sampling_plan_key, answers 422. The request log keeps no body of this route.",
-                    "body": {
-                      "mode": "raw",
-                      "raw": "{\n  \"expected_version\": 5,\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"qcl-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\n      \"expected_lot_version\": 2,\n      \"good_qty\": 9990,\n      \"reject_qty\": 10,\n      \"reason\": \"Segel rusak\",\n      \"sampling_plan_key\": \"7da0eb36ffc391626941a1f836eeb967a0dc6ad46b8151585a7e6b2b1cda70f6\"\n    }\n  ],\n  \"idempotency_key\": \"4f1c2b7e-9a3d-4e8b-b6c5-2d1e0f9a8b7c\"\n}",
-                      "options": {
-                        "raw": {
-                          "language": "json"
-                        }
-                      }
-                    }
-                  },
-                  "status": "Conflict",
-                  "code": 409,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Rencana sampling sudah berubah. Tampilkan rencana terbaru, lalu simpan lagi.\",\n  \"code\": \"SAMPLING_PLAN_CHANGED\"\n}"
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Batch supplier belum diisi: isi batch supplier LOT-202612-00019 lewat Ubah Terima Fisik sebelum keputusan akhir.\",\n  \"code\": \"QC_SUPPLIER_BATCH_REQUIRED\",\n  \"requestId\": \"example-request-id\"\n}"
                 }
               ]
             },
             {
-              "name": "Record QC decisions with a chosen sampling standard",
+              "name": "Link of a defect photo",
               "request": {
-                "method": "POST",
+                "method": "GET",
                 "header": [
                   {
                     "key": "Authorization",
                     "value": "Bearer {{access_token}}",
                     "type": "text"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json",
-                    "type": "text"
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions",
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/defect-photos/{{qc_defect_photo_slug}}",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -19950,19 +20245,11 @@
                     "qc",
                     "incoming",
                     "{{qc_incoming_slug}}",
-                    "decisions"
+                    "defect-photos",
+                    "{{qc_defect_photo_slug}}"
                   ]
                 },
-                "description": "\"Keputusan Kualitas\" with a version other than the default (sampling-standard-simplify BR12, BR13). Run \"QC Incoming sampling plans of a chosen version\" first: it stores the plan_key of the chosen version as qc_sampling_plan_key. Requires qc:incoming:decide, qc:incoming:sampling-choose, and the PO category read key. Each item with sampling_standard_slug needs sampling_reason (1 to 500 characters, not only spaces, no NUL character). The stored plan keeps the version, was_default, and chosen_reason. 201 new, 200 replay; 403 FORBIDDEN without qc:incoming:sampling-choose (nothing stored); 409 SAMPLING_PLAN_CHANGED (the chosen version is not PUBLISHED, the lot has no plan, or the plan is not the plan of its sampling_plan_key; nothing stored), STALE_VERSION, IDEMPOTENCY_CONFLICT; 422 VALIDATION_ERROR (a reason without a slug, a slug without a reason, a reason above 500 characters or with a NUL character).",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"good_qty\": 8,\n      \"reject_qty\": 1,\n      \"reason\": \"Segel rusak\",\n      \"sampling_plan_key\": \"{{qc_sampling_plan_key}}\",\n      \"sampling_standard_slug\": \"{{qc_sampling_standard_slug}}\",\n      \"sampling_reason\": \"Botol kaca, supplier baru\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
+                "description": "A short-lived link of one photo of a baris cacat (lot-inspection AB12). Requires qc:incoming:read and the category read key. 200 { url, expires_at }; 403 without a key; 404 for a photo of another Incoming."
               },
               "event": [
                 {
@@ -19970,13 +20257,49 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
-                      "const d = pm.response.json().data;",
-                      "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
-                      "pm.collectionVariables.set(\"qc_po_version\", String(d.po.version));",
-                      "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
-                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
-                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Links of every photo of one decision",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions/{{qc_decision_slug}}/defect-photos",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "decisions",
+                    "{{qc_decision_slug}}",
+                    "defect-photos"
+                  ]
+                },
+                "description": "Short-lived links of every photo of one decision, in line and photo order, for the BA print (final-decision BR52). Requires qc:incoming:read and the category read key. 200 { photos: [{ slug, url, expires_at }] }; 403 without a key; 404 for a decision of another Incoming; 400 QC_STATE_INVALID above 30 photos; 502 S3_PRESIGN_ERROR when a link cannot be signed."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
                     ]
                   }
                 }
@@ -20075,10 +20398,10 @@
                     "corrections"
                   ]
                 },
-                "description": "Koreksi Hitung: reverses the active count of a lot and records its replacement count in one transaction (BR12, BR13). Requires qc:incoming:count and the category receive key (BR15). count_items holds exactly one row for the lot of the source count, in the shape of a count row; a row for another lot, more than one row, or count_items on RECEIVE or DECISION gives 422 VALIDATION_ERROR. The replacement passes the count checks (reason against the reference quantity, over-receipt reason, tolerance). Any refusal rolls back both steps. 201 new, 200 replay; 409 IDEMPOTENCY_CONFLICT when the same key carries another replacement.",
+                "description": "Koreksi Hitung: reverses the active count of a lot and records its replacement count in one transaction (count-decision-ux BR12, BR13; lot-inspection BR14). Requires qc:incoming:count and the category read and receive keys. count_items holds exactly one row for the lot of the source count, with the box entry of a count; a row for another lot, more than one row, or count_items on RECEIVE or DECISION gives 422 VALIDATION_ERROR. The replacement passes the count checks (opened boxes, surplus reason, confirmation above 110%). Any refusal rolls back both steps. 201 new, 200 replay; 409 IDEMPOTENCY_CONFLICT when the same key carries another replacement.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"correction_kind\": \"COUNT\",\n  \"source_event_slug\": \"{{qc_count_slug}}\",\n  \"reason\": \"Salah hitung, aktual 9\",\n  \"count_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"matches_sj\": false,\n      \"actual_qty\": 9,\n      \"reason\": \"Salah hitung, aktual 9\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"correction_kind\": \"COUNT\",\n  \"source_event_slug\": \"{{qc_count_slug}}\",\n  \"reason\": \"Salah hitung, aktual 9\",\n  \"count_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"box_lines\": [{ \"box_content_qty\": 5, \"box_count\": 2, \"has_remainder_box\": false }],\n      \"opened_box_count\": 2,\n      \"findings\": [{ \"line_position\": 1, \"box_count\": 1, \"content_qty\": 4 }],\n      \"outcome\": \"RELEASED\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -20185,7 +20508,7 @@
                     "destination-warehouses"
                   ]
                 },
-                "description": "The same destination list for the Terima Fisik dialog (arrival-document BR14, security FS01-B1). Requires qc:incoming:receive. 200; 401; 403."
+                "description": "The same destination list for the Terima Fisik dialog (arrival-document BR14, security FS01-B1) and the Keputusan Akhir dialog (final-decision BR26). Requires qc:incoming:receive or qc:incoming:decide. 200; 401; 403."
               },
               "response": []
             }
@@ -20270,7 +20593,7 @@
                     "issue"
                   ]
                 },
-                "description": "Issue from a counted lot. items[].source_condition is GOOD or HOLD only; REJECT returns 422. CONSUMPTION needs reason and refuses due_date; OTHER needs purpose_detail. Requires qc:issue:write and the category read key of every lot. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_ISSUE_CONDITION_INVALID, STOCK_INSUFFICIENT (free quantity), WAREHOUSE_STOCK_ROLE_INVALID, STOCK_DATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "description": "Issue from a counted lot. purpose PRODEV is a request of Prodev (lot-inspection BR55). items[].source_condition is GOOD or HOLD only; REJECT returns 422. CONSUMPTION needs reason and refuses due_date; OTHER needs purpose_detail. Requires qc:issue:write and the category read key of every lot. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_ISSUE_CONDITION_INVALID, STOCK_INSUFFICIENT (free quantity), WAREHOUSE_STOCK_ROLE_INVALID, STOCK_DATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"type\": \"LOAN\",\n  \"purpose\": \"SAMPLING\",\n  \"occurred_on\": \"{{qc_today}}\",\n  \"recipient_name\": \"Lab R&D\",\n  \"custodian_location\": \"Lab lantai 2\",\n  \"due_date\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"source_condition\": \"GOOD\",\n      \"qty\": 2\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
@@ -20669,6 +20992,322 @@
           ]
         },
         {
+          "name": "Penyerahan",
+          "item": [
+            {
+              "name": "List lots that wait for a Penyerahan",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan/lots?page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan",
+                    "lots"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Lots that wait for the release decision (status WAITING: a HOLD of either check in holds[], or both checks released), and RELEASE lots with Dapat diserahkan above 0 (lot-release BR13, final-decision BR36). Requires qc:penyerahan:read; lots of a category without its read key are left out. Query: search, status (WAITING or RELEASE), lots (1-40 lot slugs with a comma between them), page, take. 200; 401; 403; 422."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const lot = pm.response.json().data.items.find((row) => row.status === \"RELEASE\");",
+                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "List Penyerahan",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan?page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Documents, newest first (lot-release BR18). Requires qc:penyerahan:read. Query: search, status (RECEIVED or REVERSED), page, take. 200; 401; 403; 422."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Detail Penyerahan",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan/{{qc_penyerahan_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan",
+                    "{{qc_penyerahan_slug}}"
+                  ]
+                },
+                "description": "Detail and print data. Requires qc:penyerahan:read and the category read key of each lot. 200; 401; 403; 404."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_penyerahan_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_penyerahan_version\", String(d.version));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Create Penyerahan (Serahkan)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan"
+                  ]
+                },
+                "description": "Sends GOOD of 1-50 RELEASE lots to their RM or FG warehouse (lot-release BR12, BR14-BR17). The document is SENT and the goods are reserved in Gudang QC until the warehouse receives them (final-decision BR37). The body is strict: a warehouse, a date, or a net quantity answers 422. Requires qc:penyerahan:submit and the category read key of each lot. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_DESTINATION_MISMATCH, WAREHOUSE_STOCK_ROLE_INVALID; 403; 404; 409 STALE_VERSION, IDEMPOTENCY_CONFLICT, FG_PAIR_INVALID, WAREHOUSE_ARCHIVED, STOCK_WAREHOUSE_FROZEN; 422 VALIDATION_ERROR (above Dapat diserahkan), QC_FG_QTY_NOT_WHOLE.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"qty\": 1\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_penyerahan_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_penyerahan_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_penyerahan_item_slug\", d.items[0].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Receive Penyerahan (Terima)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan/{{qc_penyerahan_slug}}/receive",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan",
+                    "{{qc_penyerahan_slug}}",
+                    "receive"
+                  ]
+                },
+                "description": "The destination warehouse receives a SENT document once (final-decision BR37-BR39). The received quantity moves from Gudang QC; a difference needs a reason and is free in Gudang QC again; 0 on every line gives REJECTED without a posting. Requires qc:penyerahan:receive and access to the destination warehouse; the sender and the person who released a lot cannot receive it. 200 (new or replay); 400 QC_STATE_INVALID, WAREHOUSE_STOCK_ROLE_INVALID; 403; 404; 409 STALE_VERSION, IDEMPOTENCY_CONFLICT, QC_RECEIVER_INVALID, FG_PAIR_INVALID, WAREHOUSE_ARCHIVED, STOCK_WAREHOUSE_FROZEN; 422 VALIDATION_ERROR, QC_FG_QTY_NOT_WHOLE.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_penyerahan_version}},\n  \"items\": [\n    {\n      \"item_slug\": \"{{qc_penyerahan_item_slug}}\",\n      \"received_qty\": 1\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_penyerahan_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_penyerahan_version\", String(d.version));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Reverse Penyerahan",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/penyerahan/{{qc_penyerahan_slug}}/reverse",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "penyerahan",
+                    "{{qc_penyerahan_slug}}",
+                    "reverse"
+                  ]
+                },
+                "description": "Takes a document back, once and with a reason (lot-release BR19). Before the receipt it only frees the goods (CANCELLED, final-decision BR40); after it, the received quantity goes back to Gudang QC (REVERSED). Requires qc:penyerahan:reverse and the category read key of each lot. 200 (new or replay); 400 QC_STATE_INVALID (reversed before), STOCK_INSUFFICIENT (the warehouse holds less now); 403; 404; 409 STALE_VERSION, IDEMPOTENCY_CONFLICT; 422.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_penyerahan_version}},\n  \"reason\": \"Salah gudang\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_penyerahan_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_penyerahan_version\", String(d.version));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            }
+          ]
+        },
+        {
           "name": "Attachment",
           "item": [
             {
@@ -20844,6 +21483,209 @@
                       "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
                       "const d = pm.response.json().data;",
                       "if (d.owner_version) pm.collectionVariables.set(\"qc_incoming_version\", String(d.owner_version));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Upload a signed BA of a HOLD",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/attachment/DECISION/{{qc_decision_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "attachment",
+                    "DECISION",
+                    "{{qc_decision_slug}}"
+                  ]
+                },
+                "description": "Upload one PDF/JPEG/PNG/WebP file (at most 10 MB, at most 5 active) to the HOLD {{qc_decision_slug}} (lot-inspection BR52). expected_version and owner_version are the version of the lot. Requires qc:incoming:decide and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 when the decision is no HOLD; 409 QC_ATTACHMENT_LOCKED (a corrected HOLD), STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "document_type",
+                      "value": "BERITA_ACARA",
+                      "type": "text"
+                    },
+                    {
+                      "key": "title",
+                      "value": "BA HOLD bertanda tangan",
+                      "type": "text"
+                    },
+                    {
+                      "key": "expected_version",
+                      "value": "{{qc_lot_version}}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "idempotency_key",
+                      "value": "{{$guid}}",
+                      "type": "text"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_attachment_slug\", d.slug);",
+                      "if (d.owner_version) pm.collectionVariables.set(\"qc_lot_version\", String(d.owner_version));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Upload a signed BA of a quantity HOLD",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/attachment/COUNT/{{qc_count_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "attachment",
+                    "COUNT",
+                    "{{qc_count_slug}}"
+                  ]
+                },
+                "description": "Upload one PDF/JPEG/PNG/WebP file (at most 10 MB, at most 5 active) to the HOLD {{qc_count_slug}} (final-decision BR7). expected_version and owner_version are the version of the lot. Requires qc:incoming:count and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 when the count is no HOLD; 409 QC_ATTACHMENT_LOCKED (a corrected HOLD), STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "document_type",
+                      "value": "BERITA_ACARA",
+                      "type": "text"
+                    },
+                    {
+                      "key": "title",
+                      "value": "BA HOLD bertanda tangan",
+                      "type": "text"
+                    },
+                    {
+                      "key": "expected_version",
+                      "value": "{{qc_lot_version}}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "idempotency_key",
+                      "value": "{{$guid}}",
+                      "type": "text"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_attachment_slug\", d.slug);",
+                      "if (d.owner_version) pm.collectionVariables.set(\"qc_lot_version\", String(d.owner_version));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Delete a signed BA of a HOLD",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/attachment/DECISION/{{qc_decision_slug}}/{{qc_attachment_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "attachment",
+                    "DECISION",
+                    "{{qc_decision_slug}}",
+                    "{{qc_attachment_slug}}"
+                  ]
+                },
+                "description": "Tombstone delete while the HOLD is open (lot-inspection BR53). Requires qc:incoming:decide and the category read key. 200 (new or replay); 404; 409 QC_ATTACHMENT_LOCKED after a later decision, STALE_VERSION, IDEMPOTENCY_CONFLICT; 422.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_lot_version}},\n  \"reason\": \"Salah unggah\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "if (d.owner_version) pm.collectionVariables.set(\"qc_lot_version\", String(d.owner_version));"
                     ]
                   }
                 }

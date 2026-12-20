@@ -20,49 +20,13 @@ const editBody: Parameters<typeof incomingService.edit>[1] = {
     sj_number: "SJ-001A",
     items: [{ po_item_slug: "poi-1", sj_qty: 90 }],
 };
-const countBody: Parameters<typeof incomingService.count>[1] = {
-    expected_version: 3,
-    expected_po_version: 5,
-    idempotency_key: KEY_1,
-    count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: false, actual_qty: 98, reason: "Kurang 2" }],
-};
-const decideBody: Parameters<typeof incomingService.decide>[1] = {
-    expected_version: 3,
-    idempotency_key: KEY_1,
-    decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 90, reject_qty: 8, reason: "Kemasan rusak", sampling_plan_key: "a".repeat(64) }],
-};
-// sampling-standard-simplify BR12, BR13: a lot with a chosen version carries its slug and the reason.
-const chosenDecideBody: Parameters<typeof incomingService.decide>[1] = {
-    expected_version: 3,
-    idempotency_key: KEY_1,
-    decision_items: [
-        {
-            lot_slug: "lot-1", expected_lot_version: 2, good_qty: 80, reject_qty: 0, sampling_plan_key: "b".repeat(64),
-            sampling_standard_slug: "kritis-aql-1", sampling_reason: "Bahan kritis untuk produk ekspor",
-        },
-        { lot_slug: "lot-2", expected_lot_version: 1, good_qty: 50, reject_qty: 0, sampling_plan_key: "c".repeat(64) },
-    ],
-};
-const plan = {
-    state: "APPLICABLE", level: "II", lot_min: 501, lot_max: 1200, lot_qty: 1000, is_provisional: false,
-    cell_sample_size: 80, cell_ac: 2, sample_size: 80, ac: 2, re: 3, full_inspection: null, plan_key: "b".repeat(64),
-    standard: { slug: "kritis-aql-1", version_number: 2, document_code: "", revision: "", name: "Kritis AQL 1,0", is_default: false },
-};
-const samplingPlans = {
-    standard: { slug: "kritis-aql-1", version_number: 2, name: "Kritis AQL 1,0", is_default: false },
-    lots: [
-        { lot_slug: "lot-1", sampling_plan: plan },
-        { lot_slug: "lot-2", sampling_plan: { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "Kg", plan_key: "d".repeat(64) } },
-    ],
-};
 const correctBody: Parameters<typeof incomingService.correct>[1] = {
     expected_version: 3,
     expected_po_version: 5,
     idempotency_key: KEY_1,
-    correction_kind: "COUNT",
-    source_event_slug: "cnt-1",
-    reason: "Salah hitung",
-    count_items: [{ lot_slug: "lot-1", expected_lot_version: 4, matches_sj: false, actual_qty: 28, reason: "Salah hitung" }],
+    correction_kind: "RECEIVE",
+    source_event_slug: "rcv-1",
+    reason: "Salah terima",
 };
 const cancelBody: Parameters<typeof incomingService.cancel>[1] = {
     expected_version: 3,
@@ -93,31 +57,11 @@ describe("incomingService reads", () => {
         expect(res.slug).toBe("inc-1");
         expect(res.updated_at).toBeInstanceOf(Date);
     });
-
-    it("T16 sampling-plans reads the plans of one chosen version with the guard (AC14)", async () => {
-        apiFetchMock.mockResolvedValueOnce(samplingPlans);
-
-        const isCurrent = () => true;
-        const res = await incomingService.samplingPlans("inc/1", "kritis-aql-1", isCurrent);
-
-        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/inc%2F1/sampling-plans", { searchParams: { standard: "kritis-aql-1" }, isCurrent }]]);
-        expect(res).toEqual(samplingPlans);
-    });
-
-    it("T16 sampling-plans refuses an answer outside the contract", async () => {
-        apiFetchMock.mockResolvedValueOnce({ ...samplingPlans, lots: [{ lot_slug: "lot-1", sampling_plan: { ...plan, plan_key: undefined } }] });
-
-        await expect(incomingService.samplingPlans("inc-1", "kritis-aql-1", () => true)).rejects.toMatchObject({ status: 502 });
-    });
 });
 
 describe("incomingService mutations", () => {
-    const isCurrent = () => true;
     const cases = [
         { name: "edit", call: () => incomingService.edit("inc-1", editBody), path: "/qc/incoming/inc-1", method: "PATCH", body: editBody },
-        { name: "count", call: () => incomingService.count("inc-1", countBody), path: "/qc/incoming/inc-1/counts", method: "POST", body: countBody },
-        { name: "T24.1 decide", call: () => incomingService.decide("inc-1", decideBody, isCurrent), path: "/qc/incoming/inc-1/decisions", method: "POST", body: decideBody },
-        { name: "T16 decide with a chosen version", call: () => incomingService.decide("inc-1", chosenDecideBody, isCurrent), path: "/qc/incoming/inc-1/decisions", method: "POST", body: chosenDecideBody },
         { name: "correct", call: () => incomingService.correct("inc-1", correctBody), path: "/qc/incoming/inc-1/corrections", method: "POST", body: correctBody },
         { name: "cancel", call: () => incomingService.cancel("inc-1", cancelBody), path: "/qc/incoming/inc-1/cancel", method: "POST", body: cancelBody },
     ];
@@ -128,8 +72,7 @@ describe("incomingService mutations", () => {
         const res = await call();
 
         expect(apiFetchMock).toHaveBeenCalledTimes(1);
-        const outcome = body === decideBody || body === chosenDecideBody ? { isCurrent, throwOnUnknownOutcome: true } : {};
-        expect(apiFetchMock.mock.calls).toEqual([[path, { method, json: body, ...outcome }]]);
+        expect(apiFetchMock.mock.calls).toEqual([[path, { method, json: body }]]);
         expect(res.created_at).toBeInstanceOf(Date);
     });
 
@@ -154,11 +97,13 @@ describe("incomingService receive (multipart)", () => {
         sj_date: "2026-12-08",
         items: [{ po_item_slug: "poi-1", received_qty: 60 }],
     };
-    it("AC7: sends one payload part and one sj_files part per file, in order, with no JSON body", async () => {
+    it("AC7: sends one payload part and one sj_files or packing_list_files part per file, in order, with no JSON body", async () => {
         apiFetchMock.mockResolvedValueOnce(wireIncoming);
         const sj_files = [sjFile("sel-1", "sj-1.pdf"), sjFile("sel-2", "sj-2.pdf")];
 
-        await incomingService.receive("inc-1", { ...receiveWithFiles, sj_files });
+        const packing_list_files = [sjFile("sel-3", "pl-1.pdf")];
+
+        await incomingService.receive("inc-1", { ...receiveWithFiles, sj_files, packing_list_files });
 
         expect(apiFetchMock).toHaveBeenCalledTimes(1);
         const [url, init] = apiFetchMock.mock.calls[0] ?? [];
@@ -167,7 +112,8 @@ describe("incomingService receive (multipart)", () => {
         expect(init?.method).toBe("POST");
         expect(init?.throwOnUnknownOutcome).toBe(true);
         const form = init?.formData as FormData;
-        expect([...form.keys()]).toEqual(["payload", "sj_files", "sj_files"]);
+        expect([...form.keys()]).toEqual(["payload", "sj_files", "sj_files", "packing_list_files"]);
+        expect((form.getAll("packing_list_files") as File[]).map((file) => file.name)).toEqual(["pl-1.pdf"]);
         expect(JSON.parse(form.get("payload") as string)).toEqual(receiveWithFiles);
         expect((form.getAll("sj_files") as File[]).map((file) => file.name)).toEqual(["sj-1.pdf", "sj-2.pdf"]);
     });
@@ -241,5 +187,43 @@ describe("incomingService destination lookup (FS01-B1)", () => {
 
         expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/destination-warehouses"]]);
         expect(res).toEqual(warehouses);
+    });
+});
+
+describe("incomingService supplier batches (final-decision api.md → Supplier batch request, N12)", () => {
+    const batchBody: Parameters<typeof incomingService.updateSupplierBatches>[1] = {
+        lots: [
+            { lot_slug: "lot-1", expected_supplier_batch: null, supplier_batch: "B-2412" },
+            { lot_slug: "lot-2", expected_supplier_batch: "B-2411", supplier_batch: "B-2413" },
+        ],
+    };
+
+    it("PATCHes the encoded supplier-batches path once with the key, isCurrent, and throwOnUnknownOutcome, and parses the detail", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const isCurrent = () => true;
+
+        const res = await incomingService.updateSupplierBatches("inc/1", batchBody, KEY_1, isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([[
+            "/qc/incoming/inc%2F1/supplier-batches",
+            { method: "PATCH", json: { idempotency_key: KEY_1, lots: batchBody.lots }, isCurrent, throwOnUnknownOutcome: true },
+        ]]);
+        expect(res.updated_at).toBeInstanceOf(Date);
+    });
+
+    it("throws ApiClientError(502) when the response fails the shared schema", async () => {
+        apiFetchMock.mockResolvedValueOnce({ ...wireIncoming, status: "UNKNOWN" });
+
+        await expect(incomingService.updateSupplierBatches("inc-1", batchBody, KEY_1, () => true)).rejects.toMatchObject({ status: 502 });
+    });
+
+    it("propagates a sure refusal unchanged (400 QC_SUPPLIER_BATCH_DUPLICATE at its line)", async () => {
+        const refusal = new ApiClientError(400, "Item PO dan batch supplier tidak boleh duplikat", {
+            code: "QC_SUPPLIER_BATCH_DUPLICATE",
+            details: [{ path: "lots.1.supplier_batch", message: "Item PO dan batch supplier tidak boleh duplikat" }],
+        });
+        apiFetchMock.mockRejectedValueOnce(refusal);
+
+        await expect(incomingService.updateSupplierBatches("inc-1", batchBody, KEY_1, () => true)).rejects.toBe(refusal);
     });
 });

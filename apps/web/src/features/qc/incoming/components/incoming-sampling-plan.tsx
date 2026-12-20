@@ -43,7 +43,7 @@ function SamplingSteps({ plan, result }: { plan: ApplicablePlan; result: string 
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs">Langkah Hitung</Button>
+        <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs max-sm:min-h-11">Langkah Hitung</Button>
       </PopoverTrigger>
       <PopoverContent aria-label="Langkah Hitung" align="end"
         className="max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto text-sm">
@@ -73,16 +73,15 @@ function SamplingSteps({ plan, result }: { plan: ApplicablePlan; result: string 
 export function IncomingSamplingPlan({ plan }: { plan?: QCSamplingPlanDTO }) {
   if (!plan) return <>—</>;
   if (plan.state === "NOT_APPLICABLE") {
-    return <div className="text-right">Tidak berlaku<span className="block text-xs text-muted-foreground">{samplingPlanReason(plan)}</span></div>;
+    return <div>Tidak berlaku<span className="block text-xs text-muted-foreground">{samplingPlanReason(plan)}</span></div>;
   }
   const size = formatNumber(plan.sample_size);
   const result = `${size} pcs${plan.full_inspection ? " (100%)" : ""} · ${samplingLimits(plan)}`;
   return (
     <div className="space-y-1">
-      <p className="text-right tabular-nums">{result}</p>
-      <div className="flex flex-wrap items-center justify-end gap-1">
-        {plan.is_provisional && <QCStatusBadge label="Sementara" tone="info" />}
-        <span className="text-xs text-muted-foreground">{versionLabel(plan)}</span>
+      <p className="flex flex-wrap items-center gap-2 tabular-nums">{result}{plan.is_provisional && <QCStatusBadge label="Sementara" tone="info" />}</p>
+      <div className="flex flex-wrap items-center gap-x-2 text-xs">
+        <span className="text-muted-foreground">{versionLabel(plan)}</span>
         <SamplingSteps plan={plan} result={result} />
       </div>
     </div>

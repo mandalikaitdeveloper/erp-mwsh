@@ -343,7 +343,7 @@ test("registers QC Incoming and Goods Issue permissions, and no handover permiss
   expect(PERMISSIONS.qc.issueSettle).toBe("qc:issue:settle");
   expect(PERMISSIONS.qc.issueReverse).toBe("qc:issue:reverse");
   const qcKeys = getAllPermissions().filter((permission) => permission.module === "qc");
-  expect(qcKeys).toHaveLength(16);
+  expect(qcKeys).toHaveLength(21);
   // AC5 (remove-qc-handover): no key of the removed handover remains.
   expect(qcKeys.some((permission) => permission.key.startsWith("qc:handover:"))).toBe(false);
   expect(Object.keys(PERMISSIONS.qc).some((name) => name.startsWith("handover"))).toBe(false);
@@ -383,11 +383,29 @@ describe("T4 sampling standard keys (BR15, BR16)", () => {
     ]);
   });
 
+  test("final-decision BR36: qc:incoming:release is a full Incoming key that needs both check keys", () => {
+    expect(PERMISSIONS.qc.incomingRelease).toBe("qc:incoming:release");
+    expect(group("qc:incoming:release")).toBe("QC — Incoming");
+    expect(permissionLevel("qc:incoming:release")).toBe("full");
+    expect(permissionPrerequisites("qc:incoming:release")).toEqual(["qc:incoming:read", "qc:incoming:count", "qc:incoming:decide"]);
+  });
+
   test("T4 AB8: qc:sampling-standard:manage is no longer a key, so a role update that sends it is refused", () => {
     expect(isValidPermissionKey("qc:sampling-standard:manage")).toBe(false);
     expect(getAllPermissionKeys()).not.toContain("qc:sampling-standard:manage");
     expect(Object.keys(PERMISSIONS.qc)).not.toContain("samplingStandardManage");
   });
+});
+
+// docs/modules/qc/lot-release/README.md → Actors and permissions.
+test("registers the Penyerahan keys: submit, receive, and reverse need read", () => {
+  const keys = { penyerahanRead: "qc:penyerahan:read", penyerahanSubmit: "qc:penyerahan:submit", penyerahanReceive: "qc:penyerahan:receive", penyerahanReverse: "qc:penyerahan:reverse" } as const;
+  for (const [name, key] of Object.entries(keys)) {
+    expect(PERMISSIONS.qc[name as keyof typeof keys]).toBe(key);
+    expect(getAllPermissions().find((permission) => permission.key === key)?.group).toBe("QC — Penyerahan");
+  }
+  expect(Object.values(keys).map((key) => permissionLevel(key))).toEqual(["view", "manage", "manage", "full"]);
+  expect(Object.values(keys).map((key) => permissionPrerequisites(key))).toEqual([[], ["qc:penyerahan:read"], ["qc:penyerahan:read"], ["qc:penyerahan:read"]]);
 });
 
 test("QC permissions do not replace the Purchase category boundary", () => {

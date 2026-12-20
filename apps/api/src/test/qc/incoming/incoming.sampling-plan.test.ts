@@ -632,7 +632,7 @@ describe("T11 AC14 the plans of a chosen version", () => {
         });
     });
 
-    test("T11 only the decidable lots (counted, HOLD above 0) are in the answer; a decidable ML lot gets UNIT_NOT_PCS", async () => {
+    test("T11 only the lots with HOLD above 0 are in the answer, counted or not (final-decision BR28); a decidable ML lot gets UNIT_NOT_PCS", async () => {
         const { kritis } = await publishUmumAndKritis();
         const seeded = await seedPlanIncoming([
             pcsItem(countedLot("1000"), { received: "500" }, { ...countedLot("150"), decisions: [{}] }),
@@ -642,20 +642,21 @@ describe("T11 AC14 the plans of a chosen version", () => {
         const answer = await samplingPlansOf(seeded, kritis);
         const bySlug = new Map(answer.lots.map((lot) => [lot.lot_slug, lot.sampling_plan]));
 
-        expect([...bySlug.keys()].sort()).toEqual([seeded.lot_slugs[0]!, seeded.lot_slugs[3]!].sort());
+        expect([...bySlug.keys()].sort()).toEqual([0, 1, 3].map((index) => seeded.lot_slugs[index]!).sort());
+        expect(bySlug.get(seeded.lot_slugs[1]!)).toMatchObject({ state: "APPLICABLE", lot_qty: 500, is_provisional: true, sample_size: 50, ac: 1, re: 2 });
         expect(bySlug.get(seeded.lot_slugs[0]!)).toMatchObject({ state: "APPLICABLE", sample_size: 80, ac: 2, re: 3 });
         expect(bySlug.get(seeded.lot_slugs[3]!)).toEqual(notApplicable("UNIT_NOT_PCS", "ML"));
     });
 
     test("T11 the default version gives each decidable lot the plan and the plan_key of the Incoming detail (flow.md → one calculation)", async () => {
         const { umum } = await publishUmumAndKritis();
-        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"), countedLot("150")), { rm_unit: "ML", lots: [countedLot("150")] }]);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"), countedLot("150"), { received: "500" }), { rm_unit: "ML", lots: [countedLot("150")] }]);
 
         const answer = await samplingPlansOf(seeded, umum);
         const view = await detailOf(seeded.slug);
 
         expect(answer.standard).toEqual({ slug: umum.slug, version_number: 1, name: "Umum AQL 4,0", is_default: true });
-        expect(answer.lots).toHaveLength(3);
+        expect(answer.lots).toHaveLength(4);
         for (const lot of answer.lots) expect(lot.sampling_plan).toEqual(lotOf(view, lot.lot_slug).sampling_plan as typeof lot.sampling_plan);
     });
 
@@ -748,7 +749,7 @@ describe("T11 no N+1 in the plans of a chosen version (D09)", () => {
         })();
         await cleanupPlanIncoming();
 
-        // Large input: five items of five RMs, ten lots: decidable PCS lots, an ML lot, a lot not counted, and a decided lot.
+        // Large input: five items of five RMs, ten lots: a decided lot, and nine that wait: decidable PCS lots, an ML lot, a lot not counted, and a decided lot.
         const { kritis } = await publishUmumAndKritis();
         const seeded = await seedPlanIncoming([
             pcsItem(countedLot("1000"), countedLot("150")),
@@ -760,7 +761,7 @@ describe("T11 no N+1 in the plans of a chosen version (D09)", () => {
         const large = await traceStatements(() => samplingPlansOf(seeded, kritis));
 
         expect(small.result.lots).toHaveLength(1);
-        expect(large.result.lots).toHaveLength(8);
+        expect(large.result.lots).toHaveLength(9);
         expect(small.statements.length).toBeGreaterThan(0);
         expect(large.statements.length).toBe(small.statements.length);
         for (const trace of [small, large]) {

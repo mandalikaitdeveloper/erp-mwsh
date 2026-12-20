@@ -1,8 +1,10 @@
 import prisma from "../../config/prisma.js";
-import { attachSjFile } from "./qc.fixture.js";
+import { attachReceiveDocuments } from "./qc.fixture.js";
 import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
 import type { ResponseQCIncomingDTO } from "../../modules/application/qc/incoming/incoming.schema.js";
 import { createArrivalWithFile, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR, type QcContext } from "./incoming/incoming.fixture.js";
+import { countBody, countItem, MATCHES_SJ } from "./incoming/incoming.count-body.fixture.js";
+import { recordSplit, splitBody } from "./incoming/incoming.split-decision.fixture.js";
 
 // End-to-end QC fixture through the real services: arrival, receive, count, and optional decision.
 export type CountedLot = { ctx: QcContext; incoming: ResponseQCIncomingDTO; lotSlug: string; lotId: string };
@@ -23,25 +25,19 @@ export const receiveAndCount = async (
         : await incomingService.create(createInput(ctx, {
             items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: qty }], expected_po_version: po.version,
         }), SYSTEM_ACTOR);
-    // BR3: a legacy incoming (no arrival file) needs one active Surat Jalan file before its receive.
-    if (!viaArrival) await attachSjFile(incoming.slug);
+    // final-decision BR24: a legacy incoming (no arrival file) needs one active Packing List file before its receive.
+    if (!viaArrival) await attachReceiveDocuments(incoming.slug);
     let current = (await incomingService.receive(incoming.slug, {
         expected_version: 1, expected_po_version: po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: qty }],
     }, SYSTEM_ACTOR)).incoming;
     const lot = current.items![0]!.lots[0]!;
-    current = (await incomingService.recordCounts(incoming.slug, {
-        expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(),
-        count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: true }],
-    }, SYSTEM_ACTOR)).incoming;
+    current = (await incomingService.recordCounts(incoming.slug, countBody(current, [countItem(lot, MATCHES_SJ)]), SYSTEM_ACTOR)).incoming;
     const good = decision.good ?? 0;
     const reject = decision.reject ?? 0;
     if (good + reject > 0) {
         const counted = current.items![0]!.lots[0]!;
-        current = (await incomingService.recordDecisions(incoming.slug, {
-            expected_version: current.version, idempotency_key: crypto.randomUUID(),
-            decision_items: [{ lot_slug: counted.slug, expected_lot_version: counted.version, good_qty: good, reject_qty: reject, ...(reject > 0 && { reason: "Reject fixture" }) }],
-        }, SYSTEM_ACTOR)).incoming;
+        current = (await recordSplit(incoming.slug, splitBody(current, counted, { good, reject, reason: "Reject fixture" }), SYSTEM_ACTOR)).incoming;
     }
     const row = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lot.slug }, select: { id: true } });
     return { incoming: current, lotSlug: lot.slug, lotId: row.id };

@@ -7,6 +7,7 @@ import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { RequestUser } from "../../../../types/index.js";
 import {
     NOTIFICATION_MESSAGE,
+    type NotificationCountDifferenceDTO,
     type QueryNotificationDTO,
     type ResponseNotificationDTO,
     type ResponseNotificationListDTO,
@@ -35,16 +36,42 @@ const notificationSelect = {
     slug: true, type: true, created_at: true, read_at: true,
     po: { select: { slug: true, po_number: true, currency: true } },
     payment: { select: { amount: true } },
+    count: {
+        select: {
+            delta_qty: true,
+            lot: {
+                select: {
+                    incoming: { select: { tracking_shipment: { select: { transport_method: true, reference: true } } } },
+                    incoming_item: {
+                        select: {
+                            uom_snapshot: true,
+                            po_item: { select: { rm_name_snapshot: true, rm: { select: { name: true, unit: { select: { name: true } } } } } },
+                        },
+                    },
+                },
+            },
+        },
+    },
 } satisfies Prisma.NotificationSelect;
 
 type NotificationRow = Prisma.NotificationGetPayload<{ select: typeof notificationSelect }>;
+
+/** Lot-inspection BR34. Item name and unit follow the QC Incoming detail (`qc/internal/lot-unit.shared.ts`), which `me` cannot import (A02). */
+const toCountDifference = ({ delta_qty, lot: { incoming, incoming_item: item } }: NonNullable<NotificationRow["count"]>): NotificationCountDifferenceDTO => ({
+    transport_method: incoming.tracking_shipment?.transport_method ?? null,
+    shipment_reference: incoming.tracking_shipment?.reference ?? null,
+    item_name: item.po_item.rm_name_snapshot || item.po_item.rm.name,
+    unit: item.uom_snapshot ?? item.po_item.rm.unit?.name ?? null,
+    difference_qty: delta_qty.toNumber(),
+});
 
 const toNotification = (row: NotificationRow): ResponseNotificationDTO => ({
     slug: row.slug,
     type: row.type,
     message: NOTIFICATION_MESSAGE[row.type],
     po: { slug: row.po.slug, po_number: row.po.po_number },
-    payment: { amount: row.payment.amount.toNumber(), currency: row.po.currency },
+    payment: row.payment && { amount: row.payment.amount.toNumber(), currency: row.po.currency },
+    count_difference: row.count && toCountDifference(row.count),
     created_at: row.created_at,
     read_at: row.read_at,
 });

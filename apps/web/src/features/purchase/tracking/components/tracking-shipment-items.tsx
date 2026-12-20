@@ -1,6 +1,6 @@
 import type { Control } from "react-hook-form";
 import type { ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
-import { FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
+import { FormControl, FormDescription, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { SelectForm } from "@/components/ui/form/select";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -50,6 +50,10 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
                     const index = rowSlugs.indexOf(item.slug);
                     if (index === -1) return null;
                     const live = liveItems.find((candidate) => candidate.slug === item.slug) ?? item;
+                    const shippable = shipmentItemShippableQty(live, savedShipment);
+                    const surplus = live.count_surplus_qty;
+                    // BR27: the count surplus of another shipment does not lower the room. A received shipment cannot change any more.
+                    const showSurplusHint = !isStale && savedShipment?.arrived_on == null && surplus > 0 && shippable > 0;
                     return (
                         <TableRow key={item.slug}>
                             {/* Cells are nowrap by default; the name and the field message wrap so the table fits the sheet. */}
@@ -68,13 +72,18 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
                                             <FormControl>
                                                 <Input {...field} inputMode="decimal" disabled={disabled} aria-label={`Kuantitas ${item.rm.name}`} className="ml-auto w-32 text-right tabular-nums" />
                                             </FormControl>
+                                            {showSurplusHint && (
+                                                <FormDescription className="ml-auto max-w-56 text-xs">
+                                                    Sisa PO {formatQuantity(live.open_qty ?? live.supplier_open_qty)}. Kelebihan hitung {formatQuantity(surplus)} tidak mengurangi jumlah yang dapat dikirim.
+                                                </FormDescription>
+                                            )}
                                             <FormMessage className="break-words" />
                                         </FormItem>
                                     )}
                                 />
                             </TableCell>
                             <TableCell className="text-sm">{item.unit ?? "—"}</TableCell>
-                            <TableCell className="text-right tabular-nums">{isStale ? UNAVAILABLE : `${formatQuantity(shipmentItemShippableQty(live, savedShipment))}${item.unit ? ` ${item.unit}` : ""}`}</TableCell>
+                            <TableCell className="text-right tabular-nums">{isStale ? UNAVAILABLE : `${formatQuantity(shippable)}${item.unit ? ` ${item.unit}` : ""}`}</TableCell>
                             {showDestination && (
                                 <TableCell className="whitespace-normal">
                                     {item.paired_fg ? (

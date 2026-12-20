@@ -788,7 +788,7 @@ describe("existing shipment", () => {
 
     test("adds the saved allocation back to Sisa dapat dikirim while editing", () => {
         setDetail({ items: [trackingItem({ shippable_qty: 0 })] });
-        setShipment({ items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 40 }] });
+        setShipment({ items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 40, count_result: null }] });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText("40 KG")).toBeTruthy();
     });
@@ -1380,7 +1380,7 @@ describe("read-only summary shows the latest records (BR28)", () => {
         expect(items().getByRole("columnheader", { name: "Sisa Kirim" })).toBeTruthy();
         expect(items().getByText("60")).toBeTruthy();
         setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false }, items: [trackingItem({ remaining_to_ship_qty: 12.5 })] });
-        setShipment({ eta_date: "2026-12-30T00:00:00.000Z", transit_days: 48, items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 45 }] });
+        setShipment({ eta_date: "2026-12-30T00:00:00.000Z", transit_days: 48, items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 45, count_result: null }] });
         view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText("30 Des 2026")).toBeTruthy();
         expect(items().getByText("45")).toBeTruthy();
@@ -1665,7 +1665,7 @@ describe("documents in the shipment sheet (BR1, BR3, BR4)", () => {
     });
 
     test("AC7: with an incoming, a quantity change is one update; the hint names the QC document", async () => {
-        setShipment({ qc_incoming: INCOMING, documents: [STORED], destination: { slug: "gudang-rm-a", name: "Gudang RM A" }, items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 60 }] });
+        setShipment({ qc_incoming: INCOMING, documents: [STORED], destination: { slug: "gudang-rm-a", name: "Gudang RM A" }, items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 60, count_result: null }] });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText(/Dokumen QC QCI-0001/)).toBeTruthy();
         fill("Kuantitas Bahan A", "50");
@@ -1682,7 +1682,7 @@ describe("documents in the shipment sheet (BR1, BR3, BR4)", () => {
     });
 
     test("a saved shipment without a ship date and with a stored document still saves: the date is not a form field (BR35)", async () => {
-        setShipment({ shipped_on: null, eta_date: null, transit_days: null, qc_incoming: INCOMING, documents: [STORED], destination: { slug: "gudang-rm-a", name: "Gudang RM A" }, items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 60 }] });
+        setShipment({ shipped_on: null, eta_date: null, transit_days: null, qc_incoming: INCOMING, documents: [STORED], destination: { slug: "gudang-rm-a", name: "Gudang RM A" }, items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 60, count_result: null }] });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByTestId("shipment-ship-date").textContent).toBe("—");
         fill("Kuantitas Bahan A", "50");
@@ -1701,7 +1701,7 @@ describe("locked state after Terima Fisik (BR6, AC9)", () => {
         qc_incoming: { ...INCOMING, status: "QUANTITY_CHECK" },
         documents: [STORED],
         destination: { slug: "gudang-rm-a", name: "Gudang RM A" },
-        items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 60 }],
+        items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 60, count_result: null }],
     });
     beforeEach(() => { qcGrant = true; received(); });
 
@@ -1768,5 +1768,43 @@ describe("uncertain save keeps the chosen files", () => {
         expect(screen.getByText("packing-list.pdf")).toBeTruthy();
         expect(screen.getByRole<HTMLButtonElement>("button", { name: /Pilih file/ }).disabled).toBe(true);
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+    });
+});
+
+describe("count surplus and the shippable quantity (lot-inspection BR27, AC30)", () => {
+    const HINT = "Sisa PO 7.140. Kelebihan hitung 60 tidak mengurangi jumlah yang dapat dikirim.";
+    const counted = (overrides: Record<string, unknown> = {}) =>
+        setDetail({ items: [trackingItem({ net_ordered_qty: 9000, shippable_qty: 7200, open_qty: 7140, supplier_open_qty: 7140, count_surplus_qty: 60, ...overrides })] });
+    const open = () => render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+
+    test("AC30: 7.200 stays shippable, and the hint names the PO remainder and the surplus", () => {
+        counted();
+        open();
+        expect(screen.getByText("7.200 KG")).toBeTruthy();
+        const hint = screen.getByText(HINT);
+        expect(input("Kuantitas Bahan A").getAttribute("aria-describedby")?.split(" ")).toContain(hint.id);
+    });
+
+    test("AC30: 7.201 shows the refusal of the server at the quantity, with the hint", async () => {
+        const message = "Kuantitas melebihi sisa yang dapat dikirim (7200)";
+        counted();
+        createMutate.mockImplementationOnce((_variables, options) => {
+            options.onError?.(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR", details: [{ path: ["items", 0, "quantity"], message }] }));
+        });
+        open();
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "7201");
+        save();
+        expect(await screen.findByText(message)).toBeTruthy();
+        expect(screen.getByText(HINT)).toBeTruthy();
+    });
+
+    test.each([
+        ["no count surplus", { count_surplus_qty: 0 }],
+        ["nothing left to ship (A4)", { shippable_qty: 0, open_qty: 0 }],
+    ])("no hint with %s", (_name, overrides) => {
+        counted(overrides);
+        open();
+        expect(screen.queryByText(/Kelebihan hitung/)).toBeNull();
     });
 });

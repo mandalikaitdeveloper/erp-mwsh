@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { Prisma, type QCAuditEventType, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
+import { Prisma, type QCAttachmentDocumentType, type QCAttachmentOwnerType, type QCAuditEventType, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
 import { PurchaseOrderCategory, type PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { ResponseQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
+import { QC_MAX_RECHECKS } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { QCLotReferenceDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
@@ -12,7 +13,7 @@ import type { RequestUser } from "../../../../types/index.js";
 // Helpers take the caller's Prisma.TransactionClient; only services import config/prisma.
 
 export type QCClient = Prisma.TransactionClient;
-export type QCActor = Pick<RequestUser, "id" | "email" | "perms" | "is_system">;
+export type QCActor = Pick<RequestUser, "id" | "email" | "perms" | "is_system" | "act">;
 
 // ─── Errors (contract §12) ───────────────────────────────────────────────────
 export const qcNotFound = (message = "Dokumen QC tidak ditemukan") => new NotFoundError(message, "QC_DOCUMENT_NOT_FOUND");
@@ -27,12 +28,14 @@ export const quantityMismatch = (message: string) => new BadRequestError(message
 export const downstreamExists = (message: string) => new BadRequestError(message, "QC_DOWNSTREAM_EXISTS");
 export const insufficientBalance = (message = "Saldo kondisi stok tidak mencukupi") => new BadRequestError(message, "STOCK_INSUFFICIENT");
 export const destinationMismatch = (message: string) => new BadRequestError(message, "QC_DESTINATION_MISMATCH");
-// Arrival Surat Jalan document (BR1, BR6, BR7): the file guards of an Incoming.
+// The file guard of a received Incoming (arrival-sj-document BR7).
 export const attachmentLocked = (message: string) => new ConflictError(message, "QC_ATTACHMENT_LOCKED");
-export const sjDocumentRequired = (message = "Minimal satu file Surat Jalan wajib ada") => new BadRequestError(message, "QC_SJ_DOCUMENT_REQUIRED");
 // Arrival document (BR1, BR5): one file of type Surat Jalan or Packing List must stay on an arrival before the receive.
 export const arrivalDocumentRequired = (message = "Lampirkan minimal 1 file Surat Jalan atau Packing List") =>
     new BadRequestError(message, "QC_ARRIVAL_DOCUMENT_REQUIRED");
+// A lot has at most QC_MAX_RECHECKS "Cek ulang" per check (final-decision BR5, BR12).
+export const recheckLimit = (lotCode: string) =>
+    new ConflictError(`Lot ${lotCode} sudah dicek ulang ${QC_MAX_RECHECKS} kali. Pilih hold atau release.`, "QC_RECHECK_LIMIT");
 // A decision item names a sampling plan that is not the plan of its locked lot (sampling standard BR12, AB13).
 export const samplingPlanChanged = () =>
     new ConflictError("Rencana sampling sudah berubah. Tampilkan rencana terbaru, lalu simpan lagi.", "SAMPLING_PLAN_CHANGED");
@@ -65,21 +68,22 @@ const CATEGORY_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record<PurchaseCate
 export const purchaseCategoryOf = (supplier: SupplierCategory): PurchaseOrderCategoryDTO =>
     supplier.is_fragrance ? "FRAGRANCE" : supplier.source === "IMPORT" ? "IMPORT" : "LOCAL";
 
-const holds = (actor: QCActor, key: PermissionKey) => actor.is_system || actor.perms.includes(key);
+/** True when the actor has the key (is_system bypasses keys only). */
+export const holdsPermission = (actor: QCActor, key: PermissionKey): boolean => actor.is_system || actor.perms.includes(key);
 
 /** Every QC action shows the PO references, so receive and reverse also need the category read key. */
 export function assertPurchaseCategory(actor: QCActor, supplier: SupplierCategory, action: PurchaseCategoryAction): void {
     const keys = CATEGORY_PERMISSIONS[purchaseCategoryOf(supplier)];
     for (const key of action === "read" ? [keys.read] : [keys.read, keys[action]]) {
-        if (!holds(actor, key)) throw new ForbiddenError(`Permission required: ${key}`);
+        if (!holdsPermission(actor, key)) throw new ForbiddenError(`Permission required: ${key}`);
     }
 }
 
 export const hasPurchaseCategory = (actor: QCActor, supplier: SupplierCategory, action: PurchaseCategoryAction): boolean =>
-    holds(actor, CATEGORY_PERMISSIONS[purchaseCategoryOf(supplier)][action]);
+    holdsPermission(actor, CATEGORY_PERMISSIONS[purchaseCategoryOf(supplier)][action]);
 
 export const readablePurchaseCategories = (actor: QCActor): PurchaseOrderCategoryDTO[] =>
-    (Object.keys(CATEGORY_PERMISSIONS) as PurchaseOrderCategoryDTO[]).filter((category) => holds(actor, CATEGORY_PERMISSIONS[category].read));
+    (Object.keys(CATEGORY_PERMISSIONS) as PurchaseOrderCategoryDTO[]).filter((category) => holdsPermission(actor, CATEGORY_PERMISSIONS[category].read));
 
 /** True when the actor reads every PO category, so a category filter on a list matches every row. */
 export const readsEveryPurchaseCategory = (categories: readonly PurchaseOrderCategoryDTO[]): boolean =>
@@ -128,6 +132,12 @@ const NUMBER_TARGETS = {
     QCI: { table: Prisma.raw("qc_incomings"), column: Prisma.raw("incoming_number") },
     LOT: { table: Prisma.raw("qc_lots"), column: Prisma.raw("lot_code") },
     QCG: { table: Prisma.raw("qc_issues"), column: Prisma.raw("issue_number") },
+    // Berita Acara of a HOLD (lot-inspection BR51).
+    BAH: { table: Prisma.raw("qc_decisions"), column: Prisma.raw("ba_number") },
+    // Berita Acara of a quantity HOLD (final-decision BR7).
+    BAK: { table: Prisma.raw("qc_counts"), column: Prisma.raw("ba_number") },
+    // Penyerahan (lot-release BR18).
+    QCH: { table: Prisma.raw("qc_handovers"), column: Prisma.raw("handover_number") },
 } as const;
 export type QCNumberPrefix = keyof typeof NUMBER_TARGETS;
 
@@ -136,9 +146,27 @@ export type QCNumberPrefix = keyof typeof NUMBER_TARGETS;
  * the unique key guards it. Callers take it after their domain locks (lock order in lib/stock-ledger.ts).
  * The suffix has 5 digits or more; a longer number sorts first, so 100000 follows 99999.
  */
-export async function nextQcNumbers(tx: QCClient, prefix: QCNumberPrefix, count = 1): Promise<string[]> {
+export async function nextQcNumbers(tx: QCClient, prefix: Exclude<QCNumberPrefix, BaKind>, count = 1): Promise<string[]> {
+    return nextInSequence(tx, prefix, `${prefix}-${jakartaToday().slice(0, 7).replace("-", "")}-`, 5, count);
+}
+
+type BaKind = "BAH" | "BAK";
+// The type code of a Berita Acara in the number of form FRM-QC-11 (final-decision BR48): quality and quantity.
+const BA_TYPE_CODES: Record<BaKind, string> = { BAH: "KUA", BAK: "KTS" };
+
+/**
+ * The number of a new Berita Acara: BA-QC-<type>-YY-MM-DD-001, daily per type (final-decision BR48). The date is the business date
+ * that the caller stores on the check, so the number and the check date agree (AC74). The suffix grows past 999. An older number
+ * (BAH-YYYYMM-00001) keeps its form and does not share the head (BR49).
+ */
+export async function nextBaNumber(tx: QCClient, kind: BaKind, businessDate: string): Promise<string> {
+    const [year, month, day] = businessDate.split("-");
+    const [number] = await nextInSequence(tx, kind, `BA-QC-${BA_TYPE_CODES[kind]}-${year!.slice(2)}-${month}-${day}-`, 3, 1);
+    return number!;
+}
+
+async function nextInSequence(tx: QCClient, prefix: QCNumberPrefix, head: string, width: number, count: number): Promise<string[]> {
     const target = NUMBER_TARGETS[prefix];
-    const head = `${prefix}-${jakartaToday().slice(0, 7).replace("-", "")}-`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${head}))`;
     const [last] = await tx.$queryRaw<Array<{ number: string }>>`
         SELECT ${target.column} AS number FROM ${target.table}
@@ -147,7 +175,7 @@ export async function nextQcNumbers(tx: QCClient, prefix: QCNumberPrefix, count 
         LIMIT 1
     `;
     const start = last ? Number(last.number.slice(head.length)) + 1 : 1;
-    return Array.from({ length: count }, (_value, index) => `${head}${String(start + index).padStart(5, "0")}`);
+    return Array.from({ length: count }, (_value, index) => `${head}${String(start + index).padStart(width, "0")}`);
 }
 
 // ─── Idempotency and business audit ──────────────────────────────────────────
@@ -170,7 +198,7 @@ export const qcRequestHash = (payload: { [key: string]: CanonicalValue | undefin
 export const qcScope = (operation: string, actorId: string): string => `${operation}:${actorId}`;
 
 export type QCIdempotency = { scope: string; key: string; hash: string };
-export type QCAuditOwner = { incoming_id: string } | { issue_id: string };
+export type QCAuditOwner = { incoming_id: string } | { issue_id: string } | { handover_id: string };
 
 export type QCAuditInput = {
     event_type: QCAuditEventType;
@@ -193,6 +221,7 @@ export async function writeAuditEvents(tx: QCClient, events: readonly QCAuditInp
             event_type: event.event_type,
             incoming_id: "incoming_id" in event.owner ? event.owner.incoming_id : null,
             issue_id: "issue_id" in event.owner ? event.owner.issue_id : null,
+            handover_id: "handover_id" in event.owner ? event.owner.handover_id : null,
             lot_id: event.lot_id ?? null,
             source_type: event.source_type ?? null,
             source_id: event.source_id ?? null,
@@ -208,7 +237,7 @@ export async function writeAuditEvents(tx: QCClient, events: readonly QCAuditInp
 }
 
 export type QCReplay = {
-    incoming_id: string | null; issue_id: string | null; source_id: string | null;
+    incoming_id: string | null; issue_id: string | null; handover_id: string | null; source_id: string | null;
     /** The first response of the mutation, in its wire form (contract §4: a replay returns the first result). */
     result: Prisma.JsonValue | null;
 };
@@ -224,12 +253,12 @@ const jsonObject = (value: Prisma.JsonValue): Prisma.JsonObject =>
 export async function findQcReplay(client: Pick<QCClient, "qCAuditEvent">, idempotency: QCIdempotency): Promise<QCReplay | null> {
     const event = await client.qCAuditEvent.findUnique({
         where: idempotencyWhere(idempotency),
-        select: { request_hash: true, incoming_id: true, issue_id: true, source_id: true, payload: true },
+        select: { request_hash: true, incoming_id: true, issue_id: true, handover_id: true, source_id: true, payload: true },
     });
     if (!event) return null;
     if (event.request_hash !== idempotency.hash) throw idempotencyConflict();
     return {
-        incoming_id: event.incoming_id, issue_id: event.issue_id, source_id: event.source_id,
+        incoming_id: event.incoming_id, issue_id: event.issue_id, handover_id: event.handover_id, source_id: event.source_id,
         result: qcResultOf(event.payload),
     };
 }
@@ -252,6 +281,22 @@ export async function storeQcResult(tx: QCClient, idempotency: QCIdempotency, re
     await tx.qCAuditEvent.update({ where, data: { payload: { ...jsonObject(event.payload), result: toQcResultJson(result) } } });
 }
 
+/**
+ * Settles one mutation. `run` gives null when it finds that a concurrent identical request committed first; a unique
+ * violation means the same. Both answer with the stored result of that request.
+ */
+export async function settleQcMutation<R>(run: () => Promise<R | null>, storedReplay: () => Promise<R | null>): Promise<R> {
+    try {
+        const result = await run();
+        if (result) return result;
+    } catch (err) {
+        if (!isConcurrentUniqueViolation(err)) throw err;
+    }
+    const replay = await storedReplay();
+    if (!replay) throw postingConflict();
+    return replay;
+}
+
 // ─── Quantities ──────────────────────────────────────────────────────────────
 export const dec = (value: Prisma.Decimal.Value): Prisma.Decimal => new Prisma.Decimal(value);
 // "+ 0" turns a negative zero into 0 on the wire.
@@ -263,7 +308,7 @@ export const sumDecimal = <T>(rows: readonly T[], pick: (row: T) => Prisma.Decim
 // ─── Attachments on aggregate responses ──────────────────────────────────────
 // owner_type is the Prisma enum, which keeps the dormant HANDOVER value. An owner query never returns such a row, and the response schema refuses it.
 type AttachmentRow = {
-    slug: string; owner_type: "INCOMING" | "ISSUE" | "HANDOVER"; document_type: "SURAT_JALAN" | "PACKING_LIST" | "OTHER";
+    slug: string; owner_type: QCAttachmentOwnerType; document_type: QCAttachmentDocumentType;
     title: string; original_name: string; mime_type: string;
     size_bytes: number; uploaded_by: string; created_at: Date; deleted_at: Date | null;
 };
@@ -283,21 +328,25 @@ export async function lockLots(tx: QCClient, ids: readonly string[]) {
     await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ANY(${unique}::uuid[]) ORDER BY id FOR UPDATE`;
     return tx.qCLot.findMany({
         where: { id: { in: unique } },
-        include: { receive_corrections: { select: { id: true } }, incoming: { select: { destination_kind: true, coverage_rule: true } } },
+        include: {
+            receive_corrections: { select: { id: true } },
+            incoming: { select: { destination_kind: true, coverage_rule: true } },
+            incoming_item: { select: { destination_kind: true } },
+        },
         orderBy: { id: "asc" },
     });
 }
 
 /**
  * README handover-to-fg BR6: a lot of an FG incoming becomes FG stock, which is whole, so every
- * quantity that moves it must be whole. No silent rounding.
+ * quantity that moves it must be whole. No silent rounding. `path` names the field of the request.
  */
-export function assertFgWholeQuantities(kind: QCDestinationKind | null,quantities: ReadonlyArray<Prisma.Decimal.Value>): void {
+export function assertFgWholeQuantities(kind: QCDestinationKind | null, quantities: ReadonlyArray<Prisma.Decimal.Value>, path: Array<string | number> = ["qty"]): void {
     if (kind !== "FG") return;
     if (quantities.some((value) => !new Prisma.Decimal(value).isInteger())) {
         throw new ValidationError(
             "Lot Kertas Tester ke gudang FG wajib berjumlah bulat",
-            [{ path: ["qty"], message: "Jumlah harus bilangan bulat" }],
+            [{ path, message: "Jumlah harus bilangan bulat" }],
             422,
             "QC_FG_QTY_NOT_WHOLE",
         );
@@ -306,12 +355,44 @@ export function assertFgWholeQuantities(kind: QCDestinationKind | null,quantitie
 export type LockedLot = Awaited<ReturnType<typeof lockLots>>[number];
 
 /**
- * Custody outside HOLD (decision, Goods Issue, loan, allocation, or a handover made before the handover was removed) blocks a
- * recount or a correction. `handed_over_qty` is a dormant column: it stays 0 on every new lot and keeps its value on an old lot.
+ * Custody outside HOLD (decision, Goods Issue, loan, allocation, or a Penyerahan) blocks a recount or a correction.
  */
 export const hasDownstream = (lot: Pick<LockedLot, "good_qty" | "reject_qty" | "issued_permanent_qty" | "loan_outstanding_qty" | "handed_over_qty" | "allocated_good_qty">): boolean =>
     [lot.good_qty, lot.reject_qty, lot.issued_permanent_qty, lot.loan_outstanding_qty, lot.handed_over_qty, lot.allocated_good_qty]
         .some((value) => new Prisma.Decimal(value).gt(0));
+
+/**
+ * BR20 (lot-release): a lot with a Penyerahan that is not taken back keeps its receive, count, and decisions, also while the
+ * document waits for its warehouse. The caller holds the lot lock.
+ */
+export async function assertNotHandedOver(tx: QCClient, lot: Pick<LockedLot, "id" | "handed_over_qty" | "allocated_good_qty">): Promise<void> {
+    if (!lot.handed_over_qty.gt(0) && !lot.allocated_good_qty.gt(0)) return;
+    const documents = await tx.qCHandover.findMany({
+        where: { status: { in: ["SENT", "RECEIVED"] }, items: { some: { lot_id: lot.id } } }, orderBy: { handover_number: "asc" }, select: { handover_number: true },
+    });
+    // GOOD that only a draft of the old handover reserves; the balance checks of the caller refuse it.
+    if (documents.length === 0 && !lot.handed_over_qty.gt(0)) return;
+    throw downstreamExists(`Lot sudah diserahkan dengan ${documents.map((row) => row.handover_number).join(", ")}. Batalkan penyerahan itu dulu.`);
+}
+
+/**
+ * A correction of the count or of the receipt needs the whole lot undecided. A Penyerahan refuses it with its number (lot-release
+ * BR20). An active decision refuses it also when the balances do not show it: a HOLD moves no quantity (lot-inspection flow.md,
+ * Koreksi Hitung), and the loan of an older lot returns as HOLD. The caller holds the lot lock.
+ */
+export async function assertUndecided(tx: QCClient, lot: LockedLot): Promise<void> {
+    await assertNotHandedOver(tx, lot);
+    if (hasDownstream(lot) || (await tx.qCDecision.count({ where: { lot_id: lot.id, corrections: { none: {} } } })) > 0) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
+}
+
+/**
+ * A quality check moves no stock, so it does not block the correction of the count (final-decision BR28). A decision that gave GOOD or
+ * REJECT does. The caller holds the lot lock.
+ */
+export async function assertCountCorrectable(tx: QCClient, lot: LockedLot): Promise<void> {
+    await assertNotHandedOver(tx, lot);
+    if (hasDownstream(lot) || (await tx.qCDecision.count({ where: { lot_id: lot.id, result: "DECIDED", corrections: { none: {} } } })) > 0) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
+}
 
 type StatusLot = { counted_at: Date | null; hold_qty: Prisma.Decimal.Value; loan_outstanding_qty: Prisma.Decimal.Value; corrected: boolean };
 
@@ -363,18 +444,6 @@ export async function lockLotsWithIncomings(tx: QCClient, lotIds: readonly strin
     return lockLots(tx, unique);
 }
 
-/**
- * SJ number and date of an incoming past the receive. The CHECK qc_incomings_sj_after_receipt_check refuses
- * a NULL here (data.md I1), so a NULL means a broken invariant: throw a plain Error. errorHandler logs it once
- * and answers the generic 500, so no internal text reaches the client (BE-SEC-02).
- */
-export const receivedSjOf = (incoming: { sj_number: string | null; sj_date: Date | null }): { sj_number: string; sj_date: Date } => {
-    if (incoming.sj_number === null || incoming.sj_date === null) {
-        throw new Error("QC_SJ_DATA_MISSING: received incoming has no SJ number or SJ date");
-    }
-    return { sj_number: incoming.sj_number, sj_date: incoming.sj_date };
-};
-
 // ─── Lot reference for issue responses ──────────────────────────
 export const lotReferenceSelect = {
     id: true,
@@ -384,7 +453,7 @@ export const lotReferenceSelect = {
     version: true,
     incoming: {
         select: {
-            slug: true, incoming_number: true, sj_number: true, sj_date: true, destination_kind: true,
+            slug: true, incoming_number: true, sj_number: true, destination_kind: true,
             qc_warehouse: { select: { slug: true, name: true } },
             destination_warehouse: { select: { slug: true, name: true } },
             po: { select: { slug: true, po_number: true, supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } } } },
@@ -408,7 +477,7 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => ({
     incoming_number: lot.incoming.incoming_number,
     po_slug: lot.incoming.po.slug,
     po_number: lot.incoming.po.po_number,
-    sj_number: receivedSjOf(lot.incoming).sj_number,
+    sj_number: lot.incoming.sj_number,
     rm: {
         slug: lot.incoming_item.po_item.rm.slug,
         code: lot.incoming_item.po_item.rm_code_snapshot ?? lot.incoming_item.po_item.rm.barcode,
@@ -430,5 +499,5 @@ export function assertLotCategories(actor: QCActor, lots: ReadonlyArray<{ incomi
 
 /** Permission check inside a service, for a key chosen by business state (is_system bypasses keys only). */
 export function assertPermission(actor: QCActor, key: PermissionKey): void {
-    if (!holds(actor, key)) throw new ForbiddenError(`Permission required: ${key}`);
+    if (!holdsPermission(actor, key)) throw new ForbiddenError(`Permission required: ${key}`);
 }

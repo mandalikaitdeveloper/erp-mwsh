@@ -1,8 +1,11 @@
+import { z } from "zod";
 import { QCAttachmentDocumentType } from "@erp/shared/enums";
 import type { QCSamplingPlanNotApplicableDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCPenyerahanLotStatusDTO, QCPenyerahanStatusDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import type {
   QCAttachmentDocumentTypeDTO,
   QCAuditEventTypeDTO,
+  QCCountOutcomeDTO,
   QCFullInspectionReasonDTO,
   QCIncomingCorrectionKindDTO,
   QCIncomingStatusDTO,
@@ -10,6 +13,7 @@ import type {
   QCIssuePurposeDTO,
   QCIssueStatusDTO,
   QCIssueTypeDTO,
+  QCLotQualityStatusDTO,
 } from "@erp/shared/enums";
 
 // Badge tones map to semantic tokens in QCStatusBadge.
@@ -34,10 +38,32 @@ export const FULL_INSPECTION_REASON: Record<QCFullInspectionReasonDTO, string> =
 
 export const INCOMING_STATUS: Record<QCIncomingStatusDTO, StatusLabel> = {
   AWAITING_RECEIPT: { label: "Menunggu Terima", tone: "neutral" },
-  QUANTITY_CHECK: { label: "Hitung Kuantitas", tone: "info" },
+  QUANTITY_CHECK: { label: "Cek Kuantitas", tone: "info" },
   QUALITY_CHECK: { label: "Cek Kualitas", tone: "warning" },
   INSPECTION_COMPLETED: { label: "Pemeriksaan Selesai", tone: "success" },
   CANCELLED: { label: "Dibatalkan", tone: "destructive" },
+};
+
+// The quality status of a lot (lot-release BR6). Its words are the ones of the BA, the labels, and the reports.
+export const LOT_QUALITY_STATUS: Record<QCLotQualityStatusDTO, StatusLabel> = {
+  HOLD: { label: "HOLD", tone: "warning" },
+  RELEASE: { label: "RELEASE", tone: "success" },
+  REJECT: { label: "ISSUE", tone: "destructive" },
+};
+
+// A lot of "Siap Diserahkan" (lot-release BR13, final-decision BR36).
+export const PENYERAHAN_LOT_STATUS: Record<QCPenyerahanLotStatusDTO, StatusLabel> = {
+  WAITING: { label: "Menunggu keputusan rilis", tone: "warning" },
+  RELEASE: LOT_QUALITY_STATUS.RELEASE,
+};
+
+// A Penyerahan waits for its warehouse, and QC can take it back before and after the receipt (final-decision BR37 to BR40).
+export const PENYERAHAN_STATUS: Record<QCPenyerahanStatusDTO, StatusLabel> = {
+  SENT: { label: "Menunggu diterima gudang", tone: "warning" },
+  RECEIVED: { label: "Diterima gudang", tone: "success" },
+  REJECTED: { label: "Ditolak gudang", tone: "destructive" },
+  CANCELLED: { label: "Dibatalkan", tone: "destructive" },
+  REVERSED: { label: "Dibatalkan", tone: "destructive" },
 };
 
 export const ISSUE_STATUS: Record<QCIssueStatusDTO, StatusLabel> = {
@@ -57,13 +83,21 @@ export const ISSUE_PURPOSE: Record<QCIssuePurposeDTO, string> = {
   SAMPLING: "Sampling",
   CUSTOMS: "Bea Cukai",
   OTHER: "Lainnya",
+  PRODEV: "Prodev",
 };
+
+// The peminta of a sample of "Keputusan Akhir" (final-decision BR16). A sample for QC has the purpose SAMPLING.
+export const SAMPLE_PURPOSE: Record<QCIssuePurposeDTO, string> = { ...ISSUE_PURPOSE, SAMPLING: "QC" };
+
+// The result of a quantity or a quality check (final-decision BR4, BR12).
+export const CHECK_OUTCOME: Record<QCCountOutcomeDTO, string> = { RECHECK: "Cek ulang", HOLD: "Hold", RELEASED: "Release" };
 
 // Attachment document type (FU07): a new enum value fails typecheck here.
 export const QC_DOCUMENT_TYPE: Record<QCAttachmentDocumentTypeDTO, string> = {
   SURAT_JALAN: "Surat Jalan",
   PACKING_LIST: "Packing List",
   OTHER: "Lainnya",
+  BERITA_ACARA: "Berita Acara",
 };
 
 export const QC_INCOMING_CORRECTION_KIND: Record<QCIncomingCorrectionKindDTO, string> = {
@@ -78,13 +112,16 @@ export const QC_ISSUE_CORRECTION_KIND: Record<QCIssueCorrectionKindDTO, string> 
   SETTLEMENT: "penyelesaian",
 };
 
+// A file of an Incoming. The Berita Acara belongs to a HOLD and has its own dialog (lot-inspection BR52).
+export const QCIncomingDocumentTypeSchema = z.enum(QCAttachmentDocumentType, { error: "Tipe dokumen wajib dipilih" }).exclude(["BERITA_ACARA"], { error: "Tipe dokumen wajib dipilih" });
 export const QC_INCOMING_DOCUMENT_TYPE_OPTIONS: ReadonlyArray<{ value: QCAttachmentDocumentTypeDTO; label: string }> =
-  QCAttachmentDocumentType.map((value) => ({ value, label: QC_DOCUMENT_TYPE[value] }));
+  QCIncomingDocumentTypeSchema.options.map((value) => ({ value, label: QC_DOCUMENT_TYPE[value] }));
 
+// The stock condition HOLD is an undecided quantity. "HOLD" names only a lot with an open HOLD (lot-inspection BR50).
 export const CONDITION_LABEL: Record<"GOOD" | "HOLD" | "REJECT", string> = {
   GOOD: "GOOD",
-  HOLD: "HOLD",
-  REJECT: "REJECT",
+  HOLD: "Belum diputuskan",
+  REJECT: "ISSUE",
 };
 
 export const AUDIT_EVENT: Record<QCAuditEventTypeDTO, string> = {
@@ -92,8 +129,8 @@ export const AUDIT_EVENT: Record<QCAuditEventTypeDTO, string> = {
   INCOMING_UPDATED: "Kedatangan diubah",
   INCOMING_CANCELLED: "Kedatangan dibatalkan",
   INCOMING_RECEIVED: "Diterima di gudang QC",
-  INCOMING_COUNTED: "Hitung kuantitas",
-  INCOMING_DECIDED: "Keputusan kualitas",
+  INCOMING_COUNTED: "Cek kuantitas",
+  INCOMING_DECIDED: "Cek kualitas atau keputusan akhir",
   INCOMING_CORRECTED: "Koreksi",
   ISSUE_POSTED: "Pengeluaran diposting",
   ISSUE_RETURNED: "Pengembalian pinjaman",
@@ -112,4 +149,5 @@ export const AUDIT_EVENT: Record<QCAuditEventTypeDTO, string> = {
   HANDOVER_REVERSED: "Penyerahan dibalik",
   ATTACHMENT_ADDED: "Lampiran ditambahkan",
   ATTACHMENT_DELETED: "Lampiran dihapus",
+  LOT_PLACE_DECIDED: "Lokasi stok lot ditetapkan",
 };

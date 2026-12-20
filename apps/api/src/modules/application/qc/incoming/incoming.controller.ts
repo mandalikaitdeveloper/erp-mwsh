@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { QC_INCOMING_RECEIVE_PAYLOAD_FIELD, QC_INCOMING_RECEIVE_SJ_FILES_FIELD } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, QC_INCOMING_RECEIVE_PAYLOAD_FIELD, QC_INCOMING_RECEIVE_SJ_FILES_FIELD } from "@erp/shared/qc/incoming/incoming.schema";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { ConflictError } from "../../../../lib/errors.js";
@@ -7,13 +7,12 @@ import { withoutControlChars } from "../../../../lib/log-text.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { filesOf, readMultipartPayload } from "./internal/incoming-multipart.shared.js";
-import { ReceiveIncomingPayloadSchema } from "./internal/incoming-receive.shared.js";
-import {
-    type ParamQCIncomingDTO,
-    type QueryQCIncomingDTO,
-    type QueryQCIncomingSamplingPlansDTO,
-} from "./incoming.schema.js";
+import { RECEIVE_MAX_PAYLOAD_BYTES, ReceiveIncomingPayloadSchema } from "./internal/incoming-receive.shared.js";
+import type { ParamQCIncomingDTO, QueryQCIncomingDTO } from "./incoming.schema.js";
+import * as incomingCountService from "./incoming.count.service.js";
+import * as incomingReceiveService from "./incoming.receive.service.js";
 import * as incomingService from "./incoming.service.js";
+import * as incomingSupplierBatchService from "./incoming.supplier-batch.service.js";
 
 type QCContext = Context<{ Variables: { user: RequestUser } }>;
 
@@ -24,18 +23,11 @@ export const listHandler = async (c: QCContext) => {
 
 // FS01-B1: Terima Fisik destinations (BR14). The route guard is qc:incoming:receive.
 export const listDestinationWarehousesHandler = async (c: QCContext) =>
-    sendSuccess(c, await incomingService.listDestinationWarehouses(), 200);
+    sendSuccess(c, await incomingReceiveService.listDestinationWarehouses(), 200);
 
 export const detailHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
     return sendSuccess(c, await incomingService.detail(slug, c.get("user")), 200);
-};
-
-// sampling-standard-simplify BR12: the plans of one PUBLISHED version for the version choice of "Keputusan Kualitas".
-export const samplingPlansHandler = async (c: QCContext) => {
-    const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
-    const query = getValidated<QueryQCIncomingSamplingPlansDTO>(c, "query");
-    return sendSuccess(c, await incomingService.samplingPlans(slug, query, c.get("user")), 200);
 };
 
 // Receipt flow BR12, AB5: an arrival starts from a Tracking shipment ("Tandai Tiba"). This route stays only to refuse
@@ -63,17 +55,21 @@ export const cancelHandler = async (c: QCContext) => {
     return sendSuccess(c, { ...incoming, replayed }, 200);
 };
 
-// T26: the receive is multipart (api.md → Receive request). Part `payload` holds the JSON fields; `sj_files` holds the new files.
+// T26: the receive is multipart (api.md → Receive request). Part `payload` holds the JSON fields; `sj_files` and `packing_list_files` hold the new files.
 export const receiveHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
     const { payload, parts } = await readMultipartPayload(c, {
         payloadField: QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
-        knownParts: [QC_INCOMING_RECEIVE_SJ_FILES_FIELD],
+        knownParts: [QC_INCOMING_RECEIVE_SJ_FILES_FIELD, QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD],
         schema: ReceiveIncomingPayloadSchema,
+        payloadMaxBytes: RECEIVE_MAX_PAYLOAD_BYTES,
         invalidMessage: "Data penerimaan tidak valid",
     });
-    const sjFiles = filesOf(parts[QC_INCOMING_RECEIVE_SJ_FILES_FIELD], QC_INCOMING_RECEIVE_SJ_FILES_FIELD);
-    const { incoming, replayed } = await incomingService.receive(slug, { ...payload, sj_files: sjFiles }, c.get("user"));
+    const { incoming, replayed } = await incomingReceiveService.receive(slug, {
+        ...payload,
+        sj_files: filesOf(parts[QC_INCOMING_RECEIVE_SJ_FILES_FIELD], QC_INCOMING_RECEIVE_SJ_FILES_FIELD),
+        packing_list_files: filesOf(parts[QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD], QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD),
+    }, c.get("user"));
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
     await logActivity(c, "CREATE",
         `Received QC Incoming ${incoming.incoming_number} (${incoming.slug}) into HOLD, receipt ${incoming.receipt?.receipt_number ?? "-"}, SJ ${withoutControlChars(incoming.sj_number ?? "-")}`);
@@ -82,8 +78,8 @@ export const receiveHandler = async (c: QCContext) => {
 
 export const countHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
-    const body = getValidated<incomingService.CountIncomingInput>(c, "json");
-    const { incoming, replayed } = await incomingService.recordCounts(slug, body, c.get("user"));
+    const body = getValidated<incomingCountService.CountIncomingInput>(c, "json");
+    const { incoming, replayed } = await incomingCountService.recordCounts(slug, body, c.get("user"));
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
     await logActivity(c, "CREATE", `Counted QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.count_items.length} lot`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
@@ -99,11 +95,13 @@ export const correctionHandler = async (c: QCContext) => {
     return sendSuccess(c, { ...incoming, replayed }, 201);
 };
 
-export const decisionHandler = async (c: QCContext) => {
+// Ubah Terima Fisik (final-decision flow.md → "Change the supplier batch", step 8): one activity log row after a first save, none
+// after a replay (S02). The answer is the Incoming detail with `replayed`, status 200, as the other edits.
+export const supplierBatchHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
-    const body = getValidated<incomingService.DecideIncomingInput>(c, "json");
-    const { incoming, replayed } = await incomingService.recordDecisions(slug, body, c.get("user"));
-    if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
-    await logActivity(c, "CREATE", `Decided QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.decision_items.length} lot`);
-    return sendSuccess(c, { ...incoming, replayed }, 201);
+    const body = getValidated<incomingSupplierBatchService.SupplierBatchInput>(c, "json");
+    const { incoming, replayed, changed_lots } = await incomingSupplierBatchService.changeSupplierBatches(slug, body, c.get("user"));
+    // The count of the changed lots: an unchanged line of the request changes nothing (BE1-08).
+    if (!replayed) await logActivity(c, "UPDATE", `Changed the supplier batch of QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${changed_lots} lot`);
+    return sendSuccess(c, { ...incoming, replayed }, 200);
 };

@@ -19,6 +19,9 @@ afterAll(async () => {
 
 type DbError = Error & { code?: string; constraint?: string };
 
+// ON DELETE RESTRICT answers 23001 or 23503, by PostgreSQL version (L358).
+const RESTRICTED = /^(23001|23503)$/;
+
 type Fixture = { accountId: string; poId: string; paymentId: string };
 
 /** Inserts division, position, role, account, supplier, PO (no terms), and one payment in the open transaction. */
@@ -130,8 +133,7 @@ describe("20261211190100_notifications", () => {
       await insertNotification(f, "n1");
       await client.query(`DELETE FROM "purchase_order_payments" WHERE "id" = $1`, [f.paymentId]);
     });
-    // 23001 = restrict_violation (ON DELETE RESTRICT).
-    expect(error?.code).toBe("23001");
+    expect(error?.code).toMatch(RESTRICTED);
     expect(error?.constraint).toBe("notifications_payment_id_fkey");
   });
 
@@ -140,7 +142,7 @@ describe("20261211190100_notifications", () => {
       await insertNotification(f, "n1");
       await client.query(`DELETE FROM "purchase_orders" WHERE "id" = $1`, [f.poId]);
     });
-    expect(error?.code).toBe("23001");
+    expect(error?.code).toMatch(RESTRICTED);
   });
 
   it("keeps the delete rules in the catalog: account Cascade, PO and payment Restrict", async () => {

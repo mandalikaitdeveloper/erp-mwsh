@@ -12,19 +12,24 @@ import { actAsOwnUserAtom, actAsTokenAtom, currentUserAtom } from "@/features/au
 import { registerAuthBridge } from "@/features/auth/auth.bridge";
 import { watchIncomingScope } from "@/features/qc/incoming/incoming-scope";
 import * as service from "@/features/qc/incoming/incoming.service";
+import * as decisionService from "@/features/qc/incoming/incoming-decision.service";
+import * as attachmentService from "@/features/qc/attachment/attachment.service";
 import * as standardService from "@/features/qc/sampling-standard/sampling-standard.service";
-import type { useIncomingDecide } from "@/features/qc/incoming/use.incoming";
+import type { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
+import type { IncomingWorkSearch } from "@/features/qc/incoming/incoming-work-search";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
-import { wireIncoming } from "../qc.fixtures";
+import { plainLot, wireIncoming } from "../qc.fixtures";
+import { leaveUnknown } from "../qc.render";
+import { incomingWith, noPlan, planFields, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 
 vi.mock("@tanstack/react-router", async original => ({ ...await original<typeof import("@tanstack/react-router")>(),
-  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>, useNavigate: () => vi.fn(),
+  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>, useNavigate: () => vi.fn(), useBlocker: () => ({ status: "idle" }),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
 let observed: ReturnType<typeof useIncomingDecide>;
-vi.mock("@/features/qc/incoming/use.incoming", async original => {
-  const real = await original<typeof import("@/features/qc/incoming/use.incoming")>();
+vi.mock("@/features/qc/incoming/use.incoming-decide", async original => {
+  const real = await original<typeof import("@/features/qc/incoming/use.incoming-decide")>();
   return { ...real, useIncomingDecide: (...args: Parameters<typeof real.useIncomingDecide>) => {
     observed = real.useIncomingDecide(...args);
     return observed;
@@ -47,31 +52,45 @@ function detail(hold = 150, lot = "LOT-PRIVATE") {
       accepted_qty: 150, counted_at: "2026-10-17T12:00:00.000Z", good_qty: 150 - hold, hold_qty: hold, reject_qty: 0,
       allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0,
       sampling_plan: hold ? { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "ROLL-PRIVATE", plan_key: key } : undefined,
-      counts: [], decisions: [], corrections: [] }],
+      surplus_remainder_qty: 0, ...plainLot, counts: [], decisions: [], corrections: [] }],
   }], timeline: [], attachments: [] });
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const stops: Array<() => void> = [];
-function page(store = signInWith(grants), frame = () => {}, data = detail()) {
+function page(store = signInWith(grants), frame = () => {}, data = detail(), work?: IncomingWorkSearch) {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const read = vi.spyOn(service, "detail").mockResolvedValue(data);
-  const write = vi.spyOn(service, "decide").mockResolvedValue(detail(0));
+  const write = vi.spyOn(decisionService, "decide").mockResolvedValue(detail(0));
   stops.push(watchIncomingScope(client, store), () => client.clear());
   render(<Provider store={store}><QueryClientProvider client={client}><Profiler id="incoming" onRender={frame}>
-    <IncomingDetailPage slug="inc-1" />
+    <IncomingDetailPage slug="inc-1" work={work} />
   </Profiler></QueryClientProvider></Provider>);
   return { store, read, write, client };
 }
-async function decide() {
-  fireEvent.click(await screen.findByRole("button", { name: "Keputusan Kualitas" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "Putuskan lot ini" }));
+describe("the release decision (final-decision BR36)", () => {
+  const released = () => incomingWith([wireLot("lot-0012", { decisions: [wireDecision("qcd-1", { result: "RELEASED", good_qty: 0, reject_qty: 0 })] })]);
+  const work = { lot: "lot-0012", step: "final" } as const;
+  it("Putuskan of Penyerahan opens Keputusan Akhir of its lot for a holder of the release key", async () => {
+    page(signInWith([...grants, "qc:incoming:release"]), undefined, released(), work);
+    expect(await screen.findByRole("dialog", { name: "Keputusan Akhir" })).toBeTruthy();
+  });
+  it("without the key the lot waits, and nothing opens", async () => {
+    page(signInWith(grants), undefined, released(), work);
+    expect(await screen.findByText("Menunggu keputusan rilis Kepala QC")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Keputusan Akhir" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+async function decide(save = "Simpan") {
+  fireEvent.click((await screen.findAllByRole("button", { name: "Cek Kualitas" }))[0]!);
+  fireEvent.change(screen.getByRole("textbox", { name: /^Total Issue/ }), { target: { value: "0" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Catatan (opsional)" }), { target: { value: "payload-private" } });
-  click("Simpan");
+  click(save);
 }
-async function lost(p: ReturnType<typeof page>) {
+async function lost(p: ReturnType<typeof page>, save?: string) {
   p.write.mockRejectedValueOnce(new TypeError("Lost"));
-  await decide();
+  await decide(save);
   await screen.findByText(uncertain);
 }
 async function closeUnknown() {
@@ -80,9 +99,9 @@ async function closeUnknown() {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 }
 function privateValuesHidden() {
-  return !document.body.textContent?.match(/LOT-PRIVATE|ROLL-PRIVATE|payload-private|QCI-2026-0001/) &&
-    !screen.queryByDisplayValue("150") && !screen.queryByDisplayValue("payload-private") && !document.querySelector('[role="dialog"]') &&
-    !screen.queryByRole("button", { name: "Keputusan Kualitas" });
+  return !document.body.textContent?.match(/LOT-PRIVATE|ROLL-PRIVATE|payload-private|QCI-2026-0001|150 Pcs/) &&
+    !screen.queryByDisplayValue("payload-private") && !document.querySelector('[role="dialog"]') &&
+    !screen.queryByRole("button", { name: "Cek Kualitas" });
 }
 afterEach(() => {
   cleanup();
@@ -107,7 +126,7 @@ describe("T24.16 temporary read failure after a 409", () => {
     expect(screen.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
     expect(screen.queryByRole("button", { name: "Tampilkan Rencana Terbaru" })).toBeNull();
   });
-  it("acknowledges the 409 and releases the slot", () => { expect(observed.attempt).toBeNull(); });
+  it("acknowledges the 409 and releases the slot", () => { expect(observed.command.attempt).toBeNull(); });
   it("keeps the dialog with its confirmed line and warning", () => {
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText(planWarning)).toBeTruthy();
@@ -145,9 +164,9 @@ describe("FE-fix-r4 F1 BR14 a 409 STALE_VERSION, then a temporary detail read fa
     expect(await dialog.findByRole("button", { name: "Coba Lagi" })).toBeTruthy();
     expect(dialog.getByText("Rencana sampling terbaru gagal dimuat.")).toBeTruthy();
     expect(dialog.getByDisplayValue("payload-private")).toBeTruthy();
-    expect(dialog.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "150");
+    expect(dialog.getByRole("status", { name: "Good" }).textContent).toBe("150 Pcs");
     expect(dialog.getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
-    expect(observed.attempt).toBeNull();
+    expect(observed.command.attempt).toBeNull();
   });
   it("Coba Lagi reads the latest detail and sends the kept values with its version", async () => {
     const retry = await screen.findByRole("button", { name: "Coba Lagi" });
@@ -157,7 +176,7 @@ describe("FE-fix-r4 F1 BR14 a 409 STALE_VERSION, then a temporary detail read fa
     click("Simpan");
     await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
     expect(p.write.mock.calls[1]?.[1]).toMatchObject({ expected_version: 4,
-      decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, sampling_plan_key: key, good_qty: 150, reject_qty: 0, notes: "payload-private" }] });
+      decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, sampling_plan_key: key, total_reject_qty: 0, notes: "payload-private" }] });
   });
   it.each([403, 404])("a terminal %i on Coba Lagi closes the dialog and hides the private values", async status => {
     const retry = await screen.findByRole("button", { name: "Coba Lagi" });
@@ -168,6 +187,8 @@ describe("FE-fix-r4 F1 BR14 a 409 STALE_VERSION, then a temporary detail read fa
   });
   it("Batal ends the recovery, and the page shows only its read error", async () => {
     fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Batal" }));
+    // D5: the entries are not saved, so the close asks first.
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Buang perubahan?" })).getByRole("button", { name: "Buang" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByText("Gagal memuat Incoming.")).toBeTruthy();
     expect(privateValuesHidden()).toBe(true);
@@ -187,24 +208,93 @@ describe.each(["T24.17 exhausted HOLD", "T24.18 temporary failure"])("%s", varia
   });
   it("retains the detail and decision entry", () => {
     expect(screen.getByText("LOT-PRIVATE")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Keputusan Kualitas" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cek Kualitas" })).toBeTruthy();
     if (variant.startsWith("T24.18")) expect(screen.getByText("Gagal memuat Incoming.")).toBeTruthy();
   });
   it("reopens the original attempt", () => {
-    click("Keputusan Kualitas");
+    click("Cek Kualitas");
     expect(screen.getByDisplayValue("payload-private")).toBeTruthy();
-    expect(screen.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "150");
+    expect(screen.getByRole("status", { name: "Good" }).textContent).toBe("150 Pcs");
   });
   it("resends the whole first payload and key exactly once", async () => {
-    click("Keputusan Kualitas");
+    click("Cek Kualitas");
     click("Kirim Ulang");
+    // No lot has both checks done in the new data, so the dialog only closes (final-decision BR28).
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const first = { idempotency_key: expect.stringMatching(/^[a-f0-9-]{36}$/), expected_version: 3,
-      decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 150, reject_qty: 0, notes: "payload-private", sampling_plan_key: key }] };
-    expect(p.write.mock.calls).toEqual(Array(2).fill(["inc-1", first, expect.any(Function)]));
+      decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, result: "RELEASED", total_reject_qty: 0, notes: "payload-private", sampling_plan_key: key }] };
+    expect(p.write.mock.calls).toEqual(Array(2).fill(["inc-1", first, [], expect.any(Function)]));
     expect(p.write.mock.calls[1]![1]).toEqual(p.write.mock.calls[0]![1]);
   });
 });
+it("ui.md Uncertain save: while a decision is uncertain, another lot on HOLD offers no Unggah BA", async () => {
+  const held = wireLot("lot-hold", { quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields });
+  const p = page(signInWith(grants), undefined, incomingWith([wireLot("lot-open", { sampling_plan: noPlan }), held]));
+  const documents = async () => {
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Dokumen LOT-HOLD" }), { key: "Enter" });
+    const names = screen.getAllByRole("menuitem").map((entry) => entry.textContent?.trim());
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    return names;
+  };
+  expect(await documents()).toContain("Unggah BA");
+  // BR34: the held lot is no next lot of the check.
+  await lost(p);
+  await closeUnknown();
+  expect(await documents()).toEqual(["Unduh BA BAH-202612-00001", "Unduh Laporan Kualitas"]);
+});
+
+const WRITER = [...grants, "qc:issue:write", "qc:incoming:create", "qc:incoming:correct"];
+// The fieldset around a button can disable it too.
+const disabled = (name: string) => screen.getByRole("button", { name }).matches(":disabled");
+const openTab = (name: RegExp) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+
+it("DS-M07 an uncertain decision stops every other write of the Incoming", async () => {
+  const decided = wireLot("lot-done", { hold_qty: 0, quality_status: "RELEASE", sampling_plan: planFields, decisions: [wireDecision("qcd-1", { good_qty: 1000, reject_qty: 0 })] });
+  const p = page(signInWith(WRITER), undefined, incomingWith([wireLot("lot-open", { sampling_plan: noPlan }), decided]));
+  await screen.findByRole("button", { name: "Keluarkan Barang" });
+  expect(disabled("Keluarkan Barang")).toBe(false);
+  openTab(/Riwayat/);
+  expect(screen.getAllByRole("button", { name: /^Koreksi/ }).length).toBeGreaterThan(0);
+  openTab(/Pemeriksaan/);
+  await lost(p);
+  await closeUnknown();
+
+  expect(disabled("Keluarkan Barang")).toBe(true);
+  expect(disabled("Cek Kualitas")).toBe(false);
+  openTab(/Dokumen/);
+  expect(disabled("Tambah Lampiran")).toBe(true);
+  openTab(/Riwayat/);
+  expect(screen.queryByRole("button", { name: /^Koreksi/ })).toBeNull();
+});
+
+it("DS-M07 an uncertain Unggah BA from Cek Kualitas stays on the page and stops the other writes", async () => {
+  const upload = vi.spyOn(attachmentService, "upload").mockRejectedValueOnce(new TypeError("Lost"));
+  const held = wireLot("lot-hold", { quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields });
+  page(signInWith(WRITER), undefined, incomingWith([held]));
+  fireEvent.click(await screen.findByRole("button", { name: "Tindak Lanjut Hold" }));
+  click("Unggah BA");
+  const dialog = () => within(screen.getByRole("dialog", { name: "Unggah BA BAH-202612-00001" }));
+  fireEvent.change(dialog().getByLabelText("File BA bertanda tangan"), { target: { files: [new File(["%PDF"], "ba.pdf", { type: "application/pdf" })] } });
+  fireEvent.click(dialog().getByRole("button", { name: "Unggah" }));
+  await dialog().findByText(uncertain);
+  fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+  await leaveUnknown();
+  const decision = within(await screen.findByRole("dialog", { name: "Tindak Lanjut Hold" }));
+  expect(decision.getByText(uncertain)).toBeTruthy();
+  expect(decision.queryByRole("button", { name: "Unggah BA" })).toBeNull();
+  fireEvent.click(decision.getByRole("button", { name: "Tutup" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  expect(disabled("Tindak Lanjut Hold")).toBe(true);
+  expect(disabled("Keluarkan Barang")).toBe(true);
+  click("Lihat Unggahan BA");
+  upload.mockResolvedValueOnce({ owner_version: 4 } as Awaited<ReturnType<typeof attachmentService.upload>>);
+  fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(upload.mock.calls[1]!.slice(0, 3)).toEqual(upload.mock.calls[0]!.slice(0, 3));
+  await waitFor(() => expect(disabled("Tindak Lanjut Hold")).toBe(false));
+});
+
 it("T24.18 no recovery shows only QCError after a temporary failure", async () => {
   const p = page();
   await screen.findByText("LOT-PRIVATE");
@@ -227,7 +317,7 @@ describe("T24.19 confirmed whole HOLD with a failed refresh", () => {
     expect(screen.getByText("LOT-PRIVATE")).toBeTruthy();
   });
   it("shows the success toast without an error toast", () => {
-    expect(p.store.get(notificationAtom).title).toBe("Keputusan tersimpan");
+    expect(p.store.get(notificationAtom).title).toBe("Cek kualitas LOT-PRIVATE tersimpan");
     expect(p.store.get(errorAtom).message).toBeFalsy();
   });
   it("shows the saved warning with Muat Ulang", () => {
@@ -247,21 +337,21 @@ it.each([["decide", [grants[0]!, grants[2]!], false], ["category read", grants.s
   ["both grants", grants, true]] as const)("T24.20 permission case %s", async (_label, permissions, allowed) => {
   page(signInWith([...permissions]));
   await screen.findByText("LOT-PRIVATE");
-  expect(Boolean(screen.queryByRole("button", { name: "Keputusan Kualitas" }))).toBe(allowed);
+  expect(Boolean(screen.queryByRole("button", { name: "Cek Kualitas" }))).toBe(allowed);
 });
 describe.each([403, 404])("T24.21 terminal %i", status => {
   let p: ReturnType<typeof page>;
-  let held: NonNullable<typeof observed.attempt>;
+  let held: NonNullable<typeof observed.command.attempt>;
   beforeEach(async () => {
     p = page();
     await lost(p);
-    held = observed.attempt!;
+    held = observed.command.attempt!;
     p.read.mockRejectedValue(refused(status));
     click("Periksa Data");
     await screen.findByRole("button", { name: "Periksa Akses" });
   });
   it("hides detail, lots, plan, entry, dialog and private payload", () => { expect(privateValuesHidden()).toBe(true); });
-  it("retains the original key and payload in the slot", () => { expect(observed.attempt).toMatchObject({ key: held.key, payload: held.payload }); });
+  it("retains the original key and payload in the slot", () => { expect(observed.command.attempt).toMatchObject({ key: held.key, payload: held.payload }); });
   it("offers only Periksa Akses and never sends another decision", async () => {
     expect(screen.getByText(uncertain)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
@@ -285,7 +375,7 @@ it.each(["plan changed", "saved refresh"])("T24.21 terminal 403 clears %s mark",
   await waitFor(() => expect(privateValuesHidden()).toBe(true));
   expect(screen.queryByText(planWarning)).toBeNull();
   expect(screen.queryByText(saved)).toBeNull();
-  expect(observed.attempt).toBeNull();
+  expect(observed.command.attempt).toBeNull();
   click("Coba lagi");
   await screen.findByText("LOT-PRIVATE");
   expect(screen.queryByText(planWarning)).toBeNull();
@@ -296,7 +386,7 @@ it.each(["account", "act-as", "grants", "returning grants", "batched returning g
   const store = signInWith(grants);
   let recording = false;
   const frames: boolean[] = [];
-  const p = page(store, () => { if (recording) frames.push(privateValuesHidden() && observed.attempt === null); });
+  const p = page(store, () => { if (recording) frames.push(privateValuesHidden() && observed.command.attempt === null); });
   await lost(p);
   const user = store.get(currentUserAtom)!;
   const held = Promise.withResolvers<ReturnType<typeof detail>>();
@@ -311,7 +401,7 @@ it.each(["account", "act-as", "grants", "returning grants", "batched returning g
   expect(screen.getByLabelText("Memuat data")).toBeTruthy();
   expect(frames.length).toBeGreaterThan(0);
   expect(frames.every(Boolean)).toBe(true);
-  expect(observed.attempt).toBeNull();
+  expect(observed.command.attempt).toBeNull();
   recording = false;
   if (change === "grants") {
     held.reject(refused(403));
@@ -328,7 +418,7 @@ it("T24.23 a real act-as 401 clears the attempt and private values while the pag
   jotaiStore.set(actAsOwnUserAtom, testUser(grants, { id: "owner" }));
   jotaiStore.set(actAsTokenAtom, "acting");
   const frames: boolean[] = [];
-  const p = page(jotaiStore, () => { if (!jotaiStore.get(actAsTokenAtom)) frames.push(privateValuesHidden() && observed.attempt === null); });
+  const p = page(jotaiStore, () => { if (!jotaiStore.get(actAsTokenAtom)) frames.push(privateValuesHidden() && observed.command.attempt === null); });
   try {
     await lost(p);
     p.read.mockImplementationOnce(originalDetail).mockImplementation(() => new Promise(() => {}));
@@ -338,7 +428,7 @@ it("T24.23 a real act-as 401 clears the attempt and private values while the pag
     await waitFor(() => expect(jotaiStore.get(actAsTokenAtom)).toBeNull());
     await waitFor(() => expect(frames.length).toBeGreaterThan(0));
     expect(frames.every(Boolean)).toBe(true);
-    expect(observed.attempt).toBeNull();
+    expect(observed.command.attempt).toBeNull();
     expect(p.write).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/qc/incoming/inc-1"))).toHaveLength(1);
   } finally {
@@ -356,9 +446,9 @@ it("T24.21 restored access reopens the original payload after the whole HOLD was
   await screen.findByRole("button", { name: "Periksa Akses" });
   p.read.mockResolvedValue(detail(0));
   click("Periksa Akses");
-  fireEvent.click(await screen.findByRole("button", { name: "Keputusan Kualitas" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Cek Kualitas" }));
   expect(screen.getByDisplayValue("payload-private")).toBeTruthy();
-  expect(screen.getByRole("spinbutton", { name: "GOOD" })).toHaveProperty("value", "150");
+  expect(screen.getByRole("status", { name: "Good" }).textContent).toBe("150 Pcs");
   expect(p.write).toHaveBeenCalledTimes(1);
 });
 describe("T18 AC19 a chosen version refused at the detail page", () => {
@@ -386,18 +476,19 @@ describe("T18 AC19 a chosen version refused at the detail page", () => {
     vi.spyOn(standardService, "list").mockResolvedValue({
       items: [listRow(umum), listRow(kritis)], total: 2, page: 1, take: 25, query: { status: "PUBLISHED", page: 1, take: 25 },
     });
-    const plans = vi.spyOn(service, "samplingPlans")
+    const plans = vi.spyOn(decisionService, "samplingPlans")
       .mockResolvedValueOnce(plansOf(plan(kritis, 0, "d".repeat(64))))
       .mockResolvedValue(plansOf(plan(kritis, 1, "e".repeat(64), 20)));
     p.write.mockRejectedValueOnce(changed);
-    fireEvent.click(await screen.findByRole("button", { name: "Keputusan Kualitas" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cek Kualitas" }));
+    click("Ubah Standar");
     const standard = screen.getByRole("combobox", { name: "Standar sampling" });
     await waitFor(() => expect(standard.hasAttribute("disabled")).toBe(false));
     fireEvent.click(standard);
     fireEvent.click(await screen.findByRole("option", { name: "Kritis AQL 1,0" }));
-    await screen.findByText("Sampel 13 pcs · Ac 0 / Re 1");
+    await waitFor(() => expect(screen.getByRole("dialog").textContent).toContain("Diperiksa13 Pcs"));
     fireEvent.change(screen.getByRole("textbox", { name: /^Alasan memakai standar ini/ }), { target: { value: "Lot kaca" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Putuskan lot ini" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Total Issue/ }), { target: { value: "0" } });
     click("Simpan");
 
     await screen.findByText("Rencana sampling berubah");
@@ -407,7 +498,7 @@ describe("T18 AC19 a chosen version refused at the detail page", () => {
     await waitFor(() => expect(p.read.mock.calls.length).toBeGreaterThanOrEqual(2));
     await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" });
     click("Tampilkan Rencana Terbaru");
-    expect(within(screen.getByRole("dialog")).getByText("Sampel 20 pcs · Ac 1 / Re 2")).toBeTruthy();
+    expect(screen.getByRole("dialog").textContent).toContain("Diperiksa20 Pcs");
     expect(screen.getByText("Rencana berubah")).toBeTruthy();
     expect(p.write).toHaveBeenCalledTimes(1);
   });
@@ -427,5 +518,5 @@ it("FE-fix-r3 F1 BR14 a detail read paused offline after SAMPLING_PLAN_CHANGED h
   click("Simpan");
   await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
   expect(p.write.mock.calls[1]?.[1]).toMatchObject({ expected_version: 3,
-    decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, sampling_plan_key: key, good_qty: 150, reject_qty: 0, notes: "payload-private" }] });
+    decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, sampling_plan_key: key, total_reject_qty: 0, notes: "payload-private" }] });
 });

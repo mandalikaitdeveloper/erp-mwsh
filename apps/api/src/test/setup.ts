@@ -42,12 +42,20 @@ export async function resetDatabase(): Promise<void> {
     // Reject follow-ups restrict their decision, lot, and voiding correction (L144).
     await tx.purchaseRejectFollowup.deleteMany();
     await tx.qCIncomingCorrection.deleteMany();
-    // The sampling guards refuse a row delete, and a plan row restricts its decision (L144, L290).
+    // The sampling guards and the guard of the count lines and the baris cacat refuse a row delete, a plan row or a baris cacat
+    // restricts its decision, and a line restricts its count (L144, L290). A batch change restricts its lot, and its guard refuses
+    // a row delete (final-decision I14).
     // TRUNCATE fires no row trigger and rolls back with this transaction, so it runs before the decision delete.
     await tx.$executeRaw`
       TRUNCATE TABLE "qc_sampling_cells", "qc_sampling_ranges", "qc_decision_sampling_plans",
-        "qc_sampling_standard_events", "qc_sampling_standards"`;
+        "qc_sampling_standard_events", "qc_sampling_standards",
+        "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines",
+        "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_batch_changes"`;
+    // A later decision restricts the decision with its cacat sampel.
+    await tx.qCDecision.deleteMany({ where: { sample_decision_id: { not: null } } });
     await tx.qCDecision.deleteMany();
+    // A count difference restricts its count (L290). The notifications of payments go with the PO rows below.
+    await tx.notification.deleteMany({ where: { count_id: { not: null } } });
     await tx.qCCount.deleteMany();
     await tx.qCLot.deleteMany();
     await tx.qCIncomingItem.deleteMany();

@@ -53,6 +53,21 @@ middleware, dan test yang relevan tersedia.
 | Toleransi SO | Persentase selisih per item yang boleh diposting PJ tanpa approval; diatur per Warehouse (default 0 %) dan disalin ke plan saat dibuat. |
 | Freeze (SO) | Sejak "Mulai hitung" sampai posting atau batal, semua posting stok lain ke Warehouse itu ditolak (409). |
 | Projection (Proyeksi) | Rencana Prodev untuk satu FG Grouping New Launching: grup referensi, bulan launch, dan horizon. |
+| Baris isi | Satu baris hitung QC untuk box dengan isi yang sama: "Isi per box" dan "Jumlah box fisik" (`docs/modules/qc/lot-inspection/`). Satu lot bisa punya beberapa baris isi. |
+| Box dibuka | Box yang QC buka untuk memeriksa isinya. Sistem menghitungnya: ⌈√N⌉ + 1 dari N box fisik, dan naik kalau box tidak sesuai lebih banyak. |
+| Baris temuan | Box dibuka yang isinya berbeda dari "Isi per box". Lot `KG` memakai berat bersih tiap box dibuka, dengan toleransi OIML R 87. |
+| Box sisa | Satu box dengan sisa isi, bila Jumlah diterima bukan kelipatan "Isi per box". |
+| Hasil hitung | Jumlah dari semua box menurut hitungan QC. Di Incoming, Selisih = Hasil hitung − Jumlah diterima. Di PO Delivery, Selisih = Hasil hitung − Dikirim. |
+| Ada kelebihan / Ada kekurangan | Penanda untuk Purchasing per item PO, dari jumlah diterima dan hasil hitung. Di atas 110% dari jumlah pesanan bersih: "Kelebihan lebih dari 10%". |
+| Baris cacat | Satu baris temuan mutu: jumlah unit cacat, alasan, dan foto. "Cacat sampel" ditemukan di sampel, "cacat sortir" saat lot disortir (`docs/modules/qc/lot-inspection/`). |
+| Jumlah cacat | Jumlah semua cacat sampel satu lot. Sampai Ac, ERP menyarankan "Terima". Mulai Re, ERP menyarankan "HOLD". |
+| HOLD (lot) | Hasil keputusan yang menahan lot. QC mencetak Berita Acara (BA) HOLD dan mengunggah BA bertanda tangan. Sesudah itu lot disortir atau ditolak. Jumlah tanpa keputusan disebut "Belum diputuskan", bukan HOLD. |
+| RELEASE (lot) | Lot dengan GOOD dari keputusan dan tanpa HOLD yang terbuka. Hanya lot ini yang bisa diserahkan dan punya Laporan Kualitas serta Label QC. |
+| Gudang QC | Warehouse dengan peran `QC_INCOMING`. Semua barang datang menunggu di sini sejak `Terima Fisik` (`docs/modules/qc/lot-release/`). |
+| Gudang Reject QC | Stok REJECT di dalam Gudang QC. Bukan Warehouse sendiri. Layar QC menyebutnya "Gudang Issue QC". |
+| Issue | Kata di layar QC untuk barang reject (kondisi stok REJECT). Bukan Goods Issue, yaitu pengeluaran barang. |
+| Penyerahan | Dokumen QC yang memindahkan GOOD dari Gudang QC ke satu Warehouse RM atau FG. Stok pindah saat disimpan, tanpa approval penerima. |
+| Dapat diserahkan | GOOD satu lot yang masih ada di Gudang QC setelah sampel, pinjaman, dan Penyerahan sebelumnya. |
 | Standar Sampling | Kumpulan versi matriks AQL bernama yang dipelihara Kepala QC di modul `qc` (`docs/modules/qc/sampling-standard/`, `docs/modules/qc/sampling-standard-simplify/`). Menu "Standar Sampling" ada di grup sidebar "QC Incoming" dan tampil dengan key `qc:sampling-standard:read`. Status: target sampai QA final PR #753 dan QA final cabang `feature/qc-sampling-standard-simplify` lulus. |
 | Versi (Standar Sampling) | Satu versi standar sampling dengan nama versi, berstatus "Draft", "Terbit", atau "Arsip". Isi dan matriks versi terbit atau arsip tidak pernah berubah atau dihapus; hanya status dan tanda "Default" yang berubah. Perubahan isi dibuat sebagai versi baru. Nomor versi (1, 2, 3, …) diberikan saat "Terbitkan". |
 | Nama versi | Nama wajib satu versi standar sampling, paling banyak 100 karakter, unik tanpa memperhatikan huruf besar-kecil dan spasi di tepi. Rencana sampling dan "Riwayat" menampilkan nama ini. |
@@ -165,7 +180,9 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
   kedatangan dari PO, penerimaan fisik ke HOLD gudang QC, hitung dan koreksi
   coverage supplier, keputusan kualitas GOOD/REJECT per lot, Goods Issue
   (pemakaian permanen dan pinjaman), serta penyerahan GOOD ke gudang RM dengan
-  approval dua tahap. Receipt PO baru wajib melalui QC Incoming. Capability ini
+  approval dua tahap. Sejak 2026-12-16 (branch `feature/qc-lot-inspection`, belum
+  di-deploy) `Penyerahan` memindahkan stok sekali simpan, dan berlaku juga ke gudang
+  FG (`docs/modules/qc/lot-release/`). Receipt PO baru wajib melalui QC Incoming. Capability ini
   tidak mencakup klaim, retur, atau penggantian ke supplier, status
   `IN_TRANSIT`, dan stok QC sebagai stok RM operasional. Kontrak:
   `apps/api/docs/application/qc/`.

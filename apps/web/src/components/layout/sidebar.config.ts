@@ -12,6 +12,7 @@ import {
   Store,
   History,
   ClipboardList,
+  PackageCheck,
   PackageSearch,
   TrendingUp,
   TrendingUpDown,
@@ -392,6 +393,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/qc/issue",
         icon: PackageSearch,
         perm: PERMISSIONS.qc.issueRead,
+      },
+      {
+        title: "Penyerahan",
+        url: "/qc/penyerahan",
+        icon: PackageCheck,
+        perm: PERMISSIONS.qc.penyerahanRead,
       },
       {
         title: "Standar Sampling",
