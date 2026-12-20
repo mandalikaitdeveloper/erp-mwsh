@@ -1,0 +1,120 @@
+# Plan: item S12f — pre-cutover history on item keys, last legacy readers, English names
+
+Date: 2026-12-21 · Branch: `feature/item-s12f-full-history` (flow §2.0) · Tier: Full
+Modules: [item release](../modules/item/release/README.md) (S12f: BR30–BR39, AC48–AC66, AB8–AB10),
+[data §9–§10](../modules/item/release/data.md), [flow §6](../modules/item/release/flow.md),
+[ADR 0032](../architecture/0032-item-pre-cutover-history.md)
+
+## Change brief
+
+- `item:migrate` gets the S12f stages: every legacy stock movement and monthly stock row moves to two item-keyed
+  history tables outside the live ledger; LEGACY opnames and transfers become ITEM documents in place; legacy
+  condition documents and live attachments copy to the item tables; receipt lines point at history movements
+  (BR30–BR33, BR35; data.md §9; flow.md §6).
+- Every product reader of a frozen table or of `stock_domain` LEGACY moves to the item path; the arch-test allowlist
+  shrinks (BR34; flow.md §6 "Readers after S12f").
+- `sj` → `delivery_note` and `pj` → `pic` in the database, Prisma, `@erp/shared`, API, and web; company terms stay
+  (BR36, BR37; data.md §10).
+- Non-goals: the drop of the legacy tables, old keys, pair objects, and backup tables (BR38); a history screen (Q60);
+  renames of `opname`, `penyerahan`, `bardat`, `rekap`, `acuan`, `edar`; the `flamboyan` and `performance` rehearsal (A6).
+- Start gate: no contract task before the #995 port (`feature/qc-back-merge-items`) merges into `staging` (Q65, N0).
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. One holder holds every position (`docs/team.md`).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Ready (`3f86adbe4`); SA hand-off note with the self-review | ARC (Mikael) |
+| ARC | Mikael | T4–T6, T17–T18 | Start bundle approved; `self-review ARC`; contract SHA with the `packages/shared` gate green and app type errors only in the listed callers. Records: module docs `implemented`, PRD row, runbook, Postman | BE, FE (Mikael); after T18: QA (Mikael) |
+| BE | Mikael | T7–T12 | `be` tasks in the ledger, affected tests and API type check green, security self-review, track merged | ARC (Mikael) |
+| FE | Mikael | T13–T16 | `fe` tasks in the ledger, affected tests and web type check green, security self-review, track merged | ARC (Mikael) |
+| QA | Mikael | T19–T22 | CODE branch review `APPROVED`, QA report PASS (with the `mandalika` clone run of AC61), sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/item/release/README.md` (S12f) | `feature-discovery`, `module-documentation` | – | Ready recorded at `3f86adbe4` | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` copied from the SA hand-off note (S12f) | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note at `3f86adbe4`, next ARC (Mikael) | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma` (models `ItemStockHistoryMovement`, `ItemStockHistorySnapshot`, `PurchaseReceiptItem`, `StockOpname`, `QCIncoming`, `QCIncomingItem`, `QCCount`, `Account`, enum `QCAttachmentDocumentType`), `apps/api/prisma/migrations/<ts>_item_s12f_history/migration.sql`, `apps/api/prisma/migrations/<ts>_item_s12f_english_names/migration.sql`, `apps/api/src/test/migration/item-s12f.migration.test.ts`, `packages/shared/src/enums.ts`, `packages/shared/src/qc/incoming/`, `packages/shared/src/qc/attachment/`, `packages/shared/src/qc/issue/`, `packages/shared/src/purchase/tracking/`, `packages/shared/src/warehouse/stock-opname/` (each `*.schema.ts` with its `*.schema.test.ts`) | `backend-database`, `backend-endpoint` | D01, D02, D11, D13, H06 | Two phases (`orchestrator` O4), see N1. From `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration` with `item-s12f.migration.test.ts` red first (AC62: legacy and backup tables keep 374 and 59 rows; AC66: no object name of data.md §10 keeps `sj`, `pj`, `SURAT_JALAN`, rows equal; AB9). `bun run --cwd packages/shared gate` (schema tests red first for the renamed fields). `bun run check:parity`. `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` with errors only in the caller folders of N3 | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, plan checks of `feature-plan/references/plan-checks.md`, every BR30–BR39 and AC48–AC66 mapped to a Verification | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded; next BE and FE (Mikael) | T4, T5 |
+| T7 | be | BE | endpoint, tests | `apps/api/src/modules/application/qc/` (incoming, attachment, internal), `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/modules/application/warehouse/stock-opname/` (route `/pic-options`), their tests under `apps/api/src/test/qc/`, `apps/api/src/test/purchase/`, `apps/api/src/test/warehouse/stock-opname/` | `backend-endpoint`, `backend-testing` | H06, A04, S01 | First task of `be`: `bun run --cwd apps/api typecheck` green (the N3 callers). `bun run --cwd apps/api test src/test/qc/ src/test/purchase/tracking/ src/test/warehouse/stock-opname/` with the route test of AC59 red first (`/pic-options` 200 with the opname permission, 401 without a token, 403 without the key; `/pj-options` 404) and AC58 (`delivery_note_number` in the QC detail, no `sj_number`) | T6 |
+| T8 | be | BE | jobs (script) | `apps/api/scripts/item-migration/` (new `stage-history.ts`, `blockers.ts`, `control-totals.ts`, `stage.ts`, `report.ts`), `apps/api/src/test/scripts/item-migration/apply-history.test.ts`, `history-blockers.test.ts` | `backend-database`, `backend-testing` | D09, D13, D14, T07 | `bun run --cwd apps/api test src/test/scripts/item-migration/` with these red first: AC48, AC49 (history movement and paired RM), AC50 (snapshots, none merged), AC51 (opname to ITEM, no new ledger row), AC52 (open LEGACY opname refuses), AC53 (receipt link), AC57 (one missing history row refuses, nothing written), AC63 (transfer), AC64 (condition document, one live attachment, deleted one listed), AB8 (`live_balance_hash` equal), AB1 (second run refused with the history stages); blockers `HISTORY_LINE_COLLISION`, `HISTORY_QTY_FRACTIONAL`, `HISTORY_LOCATION_UNKNOWN`, `HISTORY_TRANSFER_CONDITION` each listed by the dry run. `bun run --cwd apps/api typecheck`. See N2 | T7 |
+| T9 | be | BE | service | `apps/api/src/modules/application/warehouse/warehouse.service.ts`, `apps/api/src/modules/integration/stock-document/stock-document.service.ts`, `apps/api/src/test/warehouse/warehouse.service.test.ts`, `apps/api/src/test/integration/stock-document/` | `backend-endpoint`, `backend-testing`, `backend-security-review` | S11, D14, A04 | `bun run --cwd apps/api test src/test/warehouse/warehouse.service.test.ts src/test/integration/stock-document/` with AC55 (422 issue "movement_id sudah dipakai dokumen lain" at `lines.0.movement_id` for a history key, case-insensitive) and AC56 (400 `WAREHOUSE_STOCK_ROLE_LOCKED` from one history row) red first; `bun run --cwd apps/api typecheck` | T8 |
+| T10 | be | BE | service | `apps/api/src/modules/application/warehouse/stock-opname/` (`stock-opname.shared.ts`, `plan/plan.service.ts`, `count/count.service.ts`, `decision/decision.service.ts`), `apps/api/src/modules/application/warehouse/transfer/` (`internal/transfer.shared.ts`, `transfer.service.ts`, `internal/transfer-next-steps.shared.ts`), `apps/api/src/test/warehouse/stock-opname/`, `apps/api/src/test/warehouse/transfer/`, `apps/api/src/test/arch/frozen-legacy-tables.arch.test.ts`, `apps/api/src/test/fixtures/legacy-rows.ts` | `backend-endpoint`, `backend-testing` | A08, D03 | `bun run --cwd apps/api test src/test/warehouse/stock-opname/ src/test/warehouse/transfer/ src/test/arch/` with AC54 and AC65 (converted opname lines and transfer detail 200 with item SKU and name) red first and the arch allowlist of flow.md §6 (positive control: a probe reference to `finish_goods` in a module file fails the arch test); `rg -l -e "stock_domain: \"LEGACY\"" -e "=== \"LEGACY\"" apps/api/src/modules` prints nothing (positive control: the same `rg` on `2997cb497` prints the 8 files); `bun run --cwd apps/api typecheck` | T9 |
+| T11 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and API type check green; security evidence file `docs/reviews/2026-12-2x-item-s12f-be-security.md`; ledger row `self-review BE` | T10 |
+| T12 | be | BE | hand-off | – | none (hand-off) | – | Track `feature/item-s12f-full-history-be` merged into the branch after the per-track CODE review; next ARC | T11 |
+| T13 | fe | FE | api-client, ui | `apps/web/src/features/qc/` (incoming, attachment, issue, components), `apps/web/src/features/purchase/tracking/`, `apps/web/src/features/warehouse/stock-opname/` (the `/pic-options` service and the plan dialog), `apps/web/src/test/qc/`, `apps/web/src/test/purchase/tracking/`, `apps/web/src/test/warehouse/stock-opname/` | `frontend-api-client`, `frontend-ui`, `frontend-testing` | FA02, FT02, FQ01 | First task of `fe`: `bun run --cwd apps/web typecheck` green (the N3 callers). `bun run --cwd apps/web test:logic src/test/qc src/test/purchase/tracking src/test/warehouse/stock-opname` with the service test of `/pic-options` red first (exact call list); `bun run --cwd apps/web test:ui src/test/qc src/test/warehouse/stock-opname` (labels "Surat Jalan" and "PJ" unchanged); visual: QC incoming detail and Stock Opname plan dialog | T6 |
+| T14 | fe | FE | ui | `apps/web/src/features/warehouse/stock-opname/components/list/columns.tsx`, `apps/web/src/features/warehouse/transfer/components/transfer-detail.tsx`, `transfer-form.tsx`, `transfer-list-table.tsx`, `apps/web/src/test/warehouse/` | `frontend-ui`, `frontend-testing` | FA01, FQ01 | `bun run --cwd apps/web test:ui src/test/warehouse` and `test:logic src/test/warehouse` (no LEGACY case rendered); `rg -n "LEGACY" apps/web/src/features/warehouse` prints nothing (positive control: on `2997cb497` it prints the 4 files); `bun scripts/check-parity.ts --strict` after the `be` merge | T13 |
+| T15 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and web type check green; security evidence file; ledger row `self-review FE` | T14 |
+| T16 | fe | FE | hand-off | – | none (hand-off) | – | Track `feature/item-s12f-full-history-fe` merged after the per-track CODE review; next ARC | T15 |
+| T17 | docs | ARC | docs | `docs/modules/item/release/` (README status S12f `implemented`, runbook §2 and §4 for the S12f stages and A8, flow §6 status), `docs/modules/qc/`, `docs/modules/warehouse/stock-opname/` (renamed fields and route), `docs/architecture/0032-item-pre-cutover-history.md` (Accepted), `docs/prd/README.md` (S12f `qa`, Next QA), `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (`/pic-options`, renamed fields) | `module-documentation` | – | Links resolve; `bun run --cwd apps/api postman:validate`; `rg -n -e "sj_number" -e "pj_account_id" -e "pj-options" docs/modules/qc docs/modules/warehouse apps/api/docs/postman` prints only history notes (positive control: before T17 it prints the API docs rows); committed before the CODE branch review | T12, T16 |
+| T18 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (Mikael) | T17 |
+| T19 | qa | QA | black box | `docs/qa/2026-12-2x-item-s12f.md` → Black box | `backend-testing`, `frontend-testing` | – | One BB case per AC48–AC66. AC61 runs on fresh `mandalika` clones (dump 2026-12-20 or newer, runbook §6): dry run, apply, release gate in both modes 0 GAP, the items-only role sweep of every GET route without a permission error, control totals and hashes equal | T18 |
+| T20 | qa | QA | white box | `docs/qa/2026-12-2x-item-s12f.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR30–BR39 with `path:line` and its test; security evidence PASS; CODE branch review `APPROVED` | T18 |
+| T21 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T19, T20 |
+| T22 | qa | QA | hand-off | `docs/qa/2026-12-2x-item-s12f.md` → Sign-off | none (hand-off) | – | Sign-off, then `branch-finish` (push, draft PR into `staging`, one CI check), end stop to the user | T21 |
+
+Notes:
+- N0 (start gate): T4 waits until `feature/qc-back-merge-items` merges into `staging`. Then step 9 of `feature-plan`
+  merges `staging` into this branch, reruns the `sj`/`pj` catalog query and `rg` of data.md §10 and the LEGACY `rg`
+  of flow.md §6, and updates those lists in an ARC docs commit before T4 (the port drops `qc_penyerahan` and can add
+  callers).
+- N1 (rename SQL): Prisma writes DROP and ADD for each renamed field. In phase B the contract worker replaces them
+  with `RENAME COLUMN`, `RENAME VALUE`, `RENAME CONSTRAINT`, `ALTER INDEX … RENAME`, `ALTER TRIGGER … RENAME`, and
+  `ALTER FUNCTION … RENAME` plus `CREATE OR REPLACE FUNCTION` with the new column names (data.md §10). Phase B
+  checks the generated SQL for any `DROP` outside data.md §9–§10.
+- N2 (script stages): order and FKs of flow.md §6 (6a–6g). Hashes as `stock_key_hash`
+  (`apps/api/scripts/item-migration/stage-stock.ts:159`): sorted tuples as text, md5. No `await` in a loop over rows.
+- N3 (contract callers): T4 renames fields that `apps/api/src/modules` (16 files in `qc/`, `purchase/tracking/`,
+  `warehouse/stock-opname/`), `apps/api/src/test` (81 files), `apps/web/src/features` (25 files in `qc/`,
+  `purchase/tracking/`, `warehouse/stock-opname/`), and `apps/web/src/test` (35 files) use, counted on `2997cb497`.
+  T7 and T13 fix them as the first task of each track; N0 recounts them.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC (Mikael): `claude:sonnet` worker, instructed by the orchestrator | `feature/item-s12f-full-history` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/item-s12f.migration.test.ts`, `packages/shared/src/enums.ts`, `packages/shared/src/qc/`, `packages/shared/src/purchase/tracking/`, `packages/shared/src/warehouse/stock-opname/` | `apps/web/`, other `apps/api/src/` |
+| be | BE (Mikael): `claude:sonnet` worker | `feature/item-s12f-full-history-be` | `apps/api/src/modules/application/qc/`, `purchase/tracking/`, `warehouse/`, `apps/api/src/modules/integration/stock-document/`, `apps/api/scripts/item-migration/`, `apps/api/src/test/` except the contract migration test | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | FE (Mikael): `claude:sonnet` worker | `feature/item-s12f-full-history-fe` | `apps/web/src/features/qc/`, `purchase/tracking/`, `warehouse/`, `apps/web/src/test/qc/`, `purchase/tracking/`, `warehouse/` | `apps/api/`, `packages/` |
+| docs | ARC (orchestrator session) | `feature/item-s12f-full-history`, after the tracks merge | `docs/modules/`, `docs/architecture/0032-*`, `docs/prd/README.md`, Postman collection, the ledger | `apps/*/src/`, `packages/` |
+| qa | QA (Mikael) | `feature/item-s12f-full-history`, after the records commit | `docs/qa/2026-12-2x-item-s12f.md`, its review records, the ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca` (reviewers on the `cli` row `codex exec -s read-only`: Orca cuts long `worker_done` bodies of `gpt-6-luna`, probe 2026-12-10)
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5` (this session)
+- Doc reviewer: `codex:gpt-6-luna`, effort medium (user), `CODEX_HOME=~/.codex`
+- Main executor (contract): `claude:sonnet` (user: "sonnet writes, opus instructs")
+- Parallel executors: `be = claude:sonnet; fe = claude:sonnet`
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = claude:sonnet; be run shape = Orca worker per track; fe run shape = Orca worker per track; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = PENDING`
+- Code reviewer: `codex:gpt-6-luna` medium; fallback `agy:gemini-4-neon-high`
+- Review cap: 5 per stage (Full)
+- Finish: push + draft PR into `staging` + one CI check
+- GitHub tracking: `no`
+- Team mode: `team`
+- Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
+- QA report: `docs/qa/2026-12-2x-item-s12f.md` (black box AC48–AC66 on the `mandalika` clone, white box BR30–BR39)
+- Contract SHA: `PENDING` (after N0)
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (O3)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `3f86adbe4` | – | – | Copied from the SA hand-off note (S12f): every BR30–BR39 has an AC (AC48–AC66 after DESIGN r1), negative examples AC52, AC57, AC59, abuse cases AB8–AB10; no `ui.md` (no screen change). Pass |
+| design | – | claude:claude-opus-5-5 | `3f86adbe4` → `493ec9268` | – | – | ADR 0032, data.md §9–§10, flow.md §6 |
+| review DESIGN r1 | – | codex:gpt-6-luna medium | `493ec9268` → `e37ba648b` | `codex exec -s read-only`, 1 + 3 slices | 0 | REVISE; A1, A2, B1 accepted; B2 rejected (unread), C incomplete. `docs/reviews/2026-12-21-item-s12f-design-r1.md` |
+| review DESIGN r2 | – | codex:gpt-6-luna medium | `e37ba648b` → `013724f71` | 4 slices | 0 | REVISE; AD1, B21, B22, C11, C12, C21, C22 accepted. `docs/reviews/2026-12-21-item-s12f-design-r2.md` |
+| review DESIGN r3 | – | codex:gpt-6-luna medium | `013724f71` | 2 delta slices | 0 | APPROVED. `docs/reviews/2026-12-21-item-s12f-design-r3.md` |
+| self-review ARC | T5 | claude:claude-opus-5-5 | `d84dd7d5d` | `feature-plan` checklist and `plan-checks.md` | – | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; QA group has black box, white box, sign-off; BR30–BR39 and AC48–AC66 each map to T4, T7–T10, T13–T14, or T19; no two tracks share a path (contract owns the one migration test file; be owns the rest of `apps/api/src/test/`); N3 lists the contract callers by folder; every test path and script in a Verification exists on `d84dd7d5d`; no pipe in a cell. Pass |
