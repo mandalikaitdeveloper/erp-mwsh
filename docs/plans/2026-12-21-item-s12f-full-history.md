@@ -62,7 +62,8 @@ The full gate (`backend-verify`, `frontend-verify`) runs once on the final commi
 
 Notes:
 - N0 (start gate): T4 waits until `feature/qc-back-merge-items` merges into `staging`. Then step 9 of `feature-plan`
-  merges `staging` into this branch, runs the AC58 check of the port's `sj` rename (catalog and `rg`), reruns the `pj`
+  merges `staging` into this branch, runs the AC58 check of the port's `sj` rename (the catalog names of schema `public` on the contract test
+  database after `migrate deploy`, and `rg` of `apps/api/src`, `apps/web/src`, `packages/shared/src`, `schema.prisma`), reruns the `pj`
   catalog query and `rg` of data.md §10 and the LEGACY `rg`
   of flow.md §6, and updates those lists in an ARC docs commit before T4 (the port drops `qc_penyerahan` and can add
   callers).

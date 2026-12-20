@@ -71,7 +71,8 @@ RM code, and ends with the `staging` → `main` release. After S12, every module
   (delivery note fields), stock opname (person in charge), `@erp/shared` schemas of QC and stock opname, the web
   features of QC and stock opname.
 - **Dependency.** The #995 port (`feature/qc-back-merge-items`, another session) merges into `staging` first. It drops
-  `qc_penyerahan`, makes `qc_handovers` and `qc_handover_items` live, and keeps `sj_*` and `pj_account_id`. S12f writes
+  `qc_penyerahan`, makes `qc_handovers` and `qc_handover_items` live, keeps `pj_account_id`, and renames the QC `sj`
+  identifiers to `delivery_note` (Q66). S12f writes
   only planning docs until that merge (user 2026-12-21, Q65).
 
 ## Codebase findings
@@ -206,7 +207,7 @@ Schema names (166 tables, 2,040 columns, 90 enums with 343 values, 61 functions,
   `qc_counts.matches_sj`; value `SURAT_JALAN` of `QCAttachmentDocumentType`; function
   `qc_arrival_sj_document_check` and triggers `qc_arrival_sj_document_attachment`,
   `qc_arrival_sj_document_incoming_insert`, `qc_arrival_sj_document_incoming_update`; `stock_opnames.pj_account_id`
-  (route `/warehouse/stock-opname/pj-options`). About 105 files use `sj_`, 38 use `SURAT_JALAN`, 22 use `pj_account`. [Certain]
+  (route `/warehouse/stock-opname/pj-options`). About 105 files use `sj_`, 38 use `SURAT_JALAN`, 22 use `pj_account` (on `2997cb497`; the `sj` rename belongs to the #995 port since Q66, S12f keeps `pj`). [Certain]
 - Company terms (Q58, Q59): `opname` (`stock_opnames`, `warehouse:opname:*`), `penyerahan` (`qc:penyerahan:*`;
   the #995 port drops the tables), `bardat` (`outlet:bardat:*`), `rekap` (routes), `acuan` and `edar`
   (`forecast:acuan-manage`, `forecast:edar-manage`; the columns are already `reference_distribution_percentage` and
@@ -352,7 +353,7 @@ SKUs below are examples in the shape of the development data.
 | AC55 | BR34 | Given a history row with idempotency scope `integration:<client id>` and key `k1`, when that client posts a stock document with a nonzero line whose `movement_id` is `K1`, then the answer is 422 `VALIDATION_ERROR` with the issue "movement_id sudah dipakai dokumen lain" at `lines.0.movement_id` | - | route test |
 | AC56 | BR34 | Given Warehouse W whose only stock history is one history row, when an administrator changes its stock role, then the answer is 400 `WAREHOUSE_STOCK_ROLE_LOCKED` | `/warehouse/:slug` | route test |
 | AC57 | BR35 | Given a source of 4,875 movements and a history stage that writes 4,874, when the script compares, then it refuses the run, names the stage, and writes nothing | - | script test |
-| AC58 | BR36 | Given `staging` after the #995 port merged, when the N0 check of the S12f plan reads the catalog and `rg` of the repo, then `qc_incomings.delivery_note_number` exists, no column, enum value, function, trigger, index, or constraint keeps `sj_` or `SURAT_JALAN` in its name, and `rg -e "sj_number" -e "SURAT_JALAN"` finds no product code. The port's own tests prove the values (Q66) | - | N0 check |
+| AC58 | BR36 | Given `staging` after the #995 port merged and `migrate deploy` on the S12f contract test database, when the N0 check runs, then (1) the catalog query of the S12f plan N0 (`pg_attribute`, `pg_enum`, `pg_proc`, `pg_trigger`, `pg_class`, `pg_constraint` names in schema `public`) finds `qc_incomings.delivery_note_number` and no name with `sj_` or `SURAT_JALAN`, and (2) `rg -e "sj_number" -e "SURAT_JALAN" apps/api/src apps/web/src packages/shared/src apps/api/prisma/schema.prisma` finds nothing (positive control: the same `rg` on `2997cb497` finds files). Docs, review records, and migration history are out of this check. The port's own tests prove the values (Q66) | - | N0 check |
 | AC59 | BR36 | Given a stock opname with a person in charge, when `GET /warehouse/stock-opname/pic-options?warehouse=<slug>` runs, then it answers 200; `GET /warehouse/stock-opname/pj-options` answers 404 | `/warehouse/stock-opname` | route test |
 | AC60 | BR37 | Given a role that holds `qc:penyerahan:read` and `warehouse:opname:read`, when the release runs, then the role keeps both keys and reads the same screens | - | migration test |
 | AC61 | BR39 | Given the `mandalika` clone after the script, when the gate runs in both modes and the items-only role sweep calls every GET route, then the gate reports 0 GAP and no response is a permission error | - | QA |
@@ -590,7 +591,7 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 - Q58: English name for `opname`. → A: Keep `opname`; it is the company term (user). Applied: BR37.
 - Q59: Rename scope beyond the tables. → A: `sj` → `delivery_note`, `pj` → `pic`, permission keys, routes, and folders;
   then BARDAT, Penyerahan, Rekap, ACUAN, and EDAR stay as company terms (user). Net: only `sj`, `SURAT_JALAN`, `pj`,
-  and `/pj-options` change. Applied: BR36, BR37.
+  and `/pj-options` change. Applied: BR36, BR37. Later Q66 moved the `sj` part to the #995 port; S12f keeps `pj`.
 - Q60: Who reads the moved history? → A: Data only, no new screen (user). Applied: non-goal.
 - Q61: Where does the history move run? → A: Inside `item:migrate`: same dry run, mapping file, transaction, control
   totals, and second-run refusal (user). Applied: BR30–BR35.
