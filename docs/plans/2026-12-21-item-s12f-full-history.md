@@ -125,3 +125,5 @@ Notes:
 | review PLAN r3 | – | codex:gpt-6-luna medium | `02798ae86` | 1 delta slice | 0 | APPROVED. `docs/reviews/2026-12-21-item-s12f-plan-r3.md` |
 | start bundle | – | user | `360f6e116` | – | – | Module docs and plan approved; mode 1; QA final reviewer `codex:gpt-6-luna` medium; executors as Execution Context |
 | scope change | – | user | `1425db521` | – | – | Q66: the QC `sj` → `delivery_note` rename moved to the #995 port (confirmed by the user in both sessions); T4, T7, T13, AC58, AC66, data.md §10 narrowed to `pj` |
+| review DESIGN+PLAN r4 | – | codex:gpt-6-luna medium | `4c1d502b7` → `04ce93817` | 1 delta slice | 0 | REVISE; R41, R42 accepted. `docs/reviews/2026-12-21-item-s12f-design-plan-r4.md` |
+| review DESIGN+PLAN r5 | – | codex:gpt-6-luna medium | `04ce93817` | 1 delta slice | 0 | APPROVED. `docs/reviews/2026-12-21-item-s12f-design-plan-r5.md` |
