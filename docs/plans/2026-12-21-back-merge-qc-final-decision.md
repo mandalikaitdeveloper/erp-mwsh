@@ -332,8 +332,8 @@ Notes:
 
 ## Execution Context
 
-- Plan approved: PENDING
-- Execution mode: PENDING
+- Plan approved: user 2026-12-21 (start bundle: "Setuju"; DESIGN r3 and PLAN r2 APPROVED)
+- Execution mode: 1 (Full execution)
 - Transport: orca (Orca 1.x session `term_064c461c…`)
 - Orchestrator: claude:opus-5-5 (this session)
 - Doc author: claude:opus-5-5 (this session; SA and ARC)
@@ -348,7 +348,7 @@ Notes:
 - Team mode: team
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
 - QA report: docs/qa/2026-12-21-back-merge-qc-final-decision.md (AC1–AC12, BR1–BR14)
-- Base commit: PENDING
+- Base commit: 2997cb497 (origin/staging, checked 2026-12-21 with `bun scripts/base-branch.ts --fetch --require`)
 - Contract SHA: PENDING; Fork SHA: PENDING
 - Environment per track: PENDING (O3)
 
@@ -364,3 +364,4 @@ Notes:
 | 6 | 2026-12-21 | ARC (claude:opus-5-5) | self-review ARC: every task has Owner, skill, rules, Verification; AC1–AC4, AC11 → T7; AC5, AC7–AC9 → T9; AC6, AC12 → T6; AC10 → T10; BR1–BR14 each map to a task; tracks share no path (T1 merge is the only cross-path commit, before fan-out; one holder holds every position) | pass |
 | 7 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r1 at `4f6a3c19e` | REVISE (P1 partly, P2 partly, P3–P7 accepted) |
 | 8 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r2 at `b1926b525` | APPROVED |
+| 9 | 2026-12-21 | user | Start bundle: design + plan approved, mode 1 | approved |
