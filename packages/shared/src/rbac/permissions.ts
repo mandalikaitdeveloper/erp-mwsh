@@ -213,6 +213,7 @@ const CATALOG = {
     // S4-2 Penyerahan (po-qc-items api.md → Permission keys (S4-2)). Each route also checks the PO category key (S05).
     penyerahanRead: { key: "qc:penyerahan:read", description: "Lihat Penyerahan QC ke gudang utama", group: "QC — Penyerahan" },
     penyerahanSubmit: { key: "qc:penyerahan:submit", description: "Ajukan Penyerahan QC ke gudang utama", group: "QC — Penyerahan" },
+    penyerahanReceive: { key: "qc:penyerahan:receive", description: "Terima barang penyerahan di gudang tujuan", group: "QC — Penyerahan" },
     penyerahanReverse: { key: "qc:penyerahan:reverse", description: "Balik Penyerahan QC", group: "QC — Penyerahan" },
     samplingStandardRead: { key: "qc:sampling-standard:read", description: "Lihat versi standar sampling", group: "QC — Standar Sampling" },
     samplingStandardWrite: { key: "qc:sampling-standard:write", description: "Buat, ubah, dan hapus draft standar sampling", group: "QC — Standar Sampling" },

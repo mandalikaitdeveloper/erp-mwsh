@@ -7,7 +7,7 @@ import {
   StockNotesSchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../inventory/stock-condition/stock-condition.schema.js";
+} from "../../warehouse/stock/stock-condition.schema.js";
 import { QCIdempotencyKeySchema, QCSamplingPlanKeySchema, QCVersionSchema, refuseNulCharacter } from "./incoming.schema.js";
 
 // Quality check of one lot, and its final decision (docs/modules/qc/final-decision/api.md). The check is multipart: the part

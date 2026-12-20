@@ -332,7 +332,7 @@ describe("responses", () => {
     overdue_days: null,
     missing_eta: true,
     revision: 1,
-    items: [{ po_item_slug: "item-1", ...ROW_ITEM_FIELDS, unit: "pcs", quantity: 600 }],
+    items: [{ po_item_slug: "item-1", ...ROW_ITEM_FIELDS, unit: "pcs", quantity: 600, count_result: null }],
     created_by: "buyer@example.test",
     updated_by: "buyer@example.test",
     created_at: "2026-11-18T10:00:00.000Z",
@@ -539,7 +539,7 @@ describe("tracking additive fields (receipt flow)", () => {
   const shipment = {
     slug: "ship-1", po_slug: "po-1", transport_method: "SEA", reference: null, shipped_on: "2026-11-19", eta_date: null, arrived_on: null,
     is_shipped: true, overdue_days: null, missing_eta: true, revision: 1,
-    items: [{ po_item_slug: "item-1", ...ROW_ITEM_FIELDS, unit: "pcs", quantity: 600 }],
+    items: [{ po_item_slug: "item-1", ...ROW_ITEM_FIELDS, unit: "pcs", quantity: 600, count_result: null }],
     created_by: "buyer@example.test", updated_by: "buyer@example.test",
     created_at: "2026-11-18T10:00:00.000Z", updated_at: "2026-11-18T10:00:00.000Z",
   };
@@ -577,6 +577,49 @@ describe("tracking additive fields (receipt flow)", () => {
     expect(itemSchema.shape.open_qty.safeParse(50).success).toBe(true);
     expect(itemSchema.shape.open_qty.safeParse(-1).success).toBe(false);
     expect(itemSchema.shape.in_qc_qty.safeParse(undefined).success).toBe(true);
+  });
+});
+
+describe("quantity flags and count result (lot-inspection BR27 to BR33)", () => {
+  const itemSchema = ResponsePurchaseTrackingItemSchema;
+  const shipmentItem = { po_item_slug: "item-1", ...ROW_ITEM_FIELDS, unit: "pcs", quantity: 1_800 };
+  const countResult = {
+    received_qty: 1_800, counted_qty: 1_860, difference_qty: 60,
+    lots: [{ lot_code: "LOT-0012", note: "2 box lebih (+60)", opened_box_reason: null, over_receipt_reason: "Bonus supplier" }],
+  };
+
+  test("the flags are a surplus, a surplus over the tolerance, or a shortage", () => {
+    expect([...PURCHASE_TRACKING_QUANTITY_FLAG]).toEqual(["SURPLUS", "SURPLUS_OVER_TOLERANCE", "SHORTAGE"]);
+  });
+
+  test("the follow-up of a PO has no shipped excess: the item flag replaces it", () => {
+    expect([...PURCHASE_TRACKING_FOLLOW_UP]).toEqual(["OVERDUE_ARRIVAL", "PRODUCTION_BLOCKER"]);
+  });
+
+  test("an item has one flag or none, and its count surplus", () => {
+    for (const flag of [...PURCHASE_TRACKING_QUANTITY_FLAG, null]) expect(itemSchema.shape.quantity_flag.safeParse(flag).success).toBe(true);
+    expect(itemSchema.shape.quantity_flag.safeParse("EXCESS_SHIPPED").success).toBe(false);
+    expect(itemSchema.shape.count_surplus_qty.safeParse(60).success).toBe(true);
+    expect(itemSchema.shape.count_surplus_qty.safeParse(-60).success).toBe(false);
+  });
+
+  test("a PO row and a delivery row have the flags of their items", () => {
+    for (const schema of [ResponsePurchaseTrackingRowSchema.shape.quantity_flags, ResponsePurchaseTrackingDeliverySchema.shape.quantity_flags]) {
+      expect(schema.safeParse(["SURPLUS", "SHORTAGE"]).success).toBe(true);
+      expect(schema.safeParse([]).success).toBe(true);
+      expect(schema.safeParse(undefined).success).toBe(false);
+      expect(schema.safeParse(["X"]).success).toBe(false);
+    }
+  });
+
+  test("a shipment item has no count result before the receive, and no counted quantity before every lot is counted", () => {
+    const schema = ResponsePurchaseTrackingShipmentItemSchema;
+    expect(schema.safeParse(shipmentItem).success).toBe(false);
+    expect(schema.parse({ ...shipmentItem, count_result: null }).count_result).toBeNull();
+    expect(schema.parse({ ...shipmentItem, count_result: countResult }).count_result).toEqual(countResult);
+    const waiting = { ...countResult, counted_qty: null, difference_qty: null, lots: [] };
+    expect(schema.parse({ ...shipmentItem, count_result: waiting }).count_result).toEqual(waiting);
+    expect(schema.safeParse({ ...shipmentItem, count_result: { ...countResult, counted_qty: -1 } }).success).toBe(false);
   });
 });
 
@@ -680,7 +723,7 @@ describe("shipment arrival in one form: response additions (N2)", () => {
   const shipment = {
     slug: "ship-1", po_slug: "po-1", transport_method: "SEA", reference: null, shipped_on: "2026-11-19", eta_date: null, arrived_on: null,
     is_shipped: true, overdue_days: null, missing_eta: true, revision: 1,
-    items: [{ po_item_slug: "item-1", ...ROW_ITEM_FIELDS, unit: "pcs", quantity: 600 }],
+    items: [{ po_item_slug: "item-1", ...ROW_ITEM_FIELDS, unit: "pcs", quantity: 600, count_result: null }],
     created_by: "buyer@example.test", updated_by: "buyer@example.test",
     created_at: "2026-11-18T10:00:00.000Z", updated_at: "2026-11-18T10:00:00.000Z",
   };
@@ -760,9 +803,9 @@ describe("S4-1: item identity on tracking rows", () => {
   const trackingItem = {
     slug: "poi-1", unit: "ROLL",
     ordered_qty: 3, cancelled_qty: 0, net_ordered_qty: 3, shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null,
-    received_qty: 0, supplier_open_qty: 3, shippable_qty: 3, production: null,
+    received_qty: 0, supplier_open_qty: 3, shippable_qty: 3, quantity_flag: null, count_surplus_qty: 0, production: null,
   };
-  const shipmentItem = { po_item_slug: "poi-1", unit: "ROLL", quantity: 1 };
+  const shipmentItem = { po_item_slug: "poi-1", unit: "ROLL", quantity: 1, count_result: null };
   const itemKeys = ["item", "unit_id", "item_unit_ratio", "item_unit", "item_unit_qty"] as const;
   const withoutKey = (row: object, key: (typeof itemKeys)[number]) => {
     const { [key]: _omitted, ...rest } = { ...row, ...itemFields };

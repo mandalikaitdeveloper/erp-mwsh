@@ -180,6 +180,7 @@ export const PERMISSION_PREREQUISITES = {
   "qc:issue:release": ["qc:issue:read"],
   "qc:penyerahan:read": [],
   "qc:penyerahan:submit": ["qc:penyerahan:read"],
+  "qc:penyerahan:receive": ["qc:penyerahan:read"],
   "qc:penyerahan:reverse": ["qc:penyerahan:read"],
   "qc:sampling-standard:read": [],
   "qc:sampling-standard:write": ["qc:sampling-standard:read"],

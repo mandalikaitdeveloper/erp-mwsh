@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RMStockNonnegativeQuantitySchema, RMStockQuantitySchema, StockReasonSchema, StockSlugSchema } from "../../inventory/stock-condition/stock-condition.schema.js";
+import { RMStockNonnegativeQuantitySchema, RMStockQuantitySchema, StockReasonSchema, StockSlugSchema } from "../../warehouse/stock/stock-condition.schema.js";
 import { QCCountOutcomeEnumSchema } from "../../enums.js";
 import { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE, QCIdempotencyKeySchema, QCVersionSchema, refuseNulCharacter } from "./incoming.schema.js";
 

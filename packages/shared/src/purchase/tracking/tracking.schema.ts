@@ -418,6 +418,8 @@ export const ResponsePurchaseTrackingShipmentItemSchema = z.object({
   arrival_room_qty: z.number().nonnegative().optional(),
   // Additive (single form): the destination of this item; null when the shipment destination applies.
   destination: z.object({ slug: z.string(), name: z.string(), kind: QCDestinationKindEnumSchema }).nullable().optional(),
+  // lot-inspection BR32: null before `Terima Fisik`.
+  count_result: ResponsePurchaseTrackingCountResultSchema.nullable(),
   // S4-1: `quantity` is in the line unit; item_unit_qty is that quantity in the item unit.
   ...trackingItemLineFields,
 });

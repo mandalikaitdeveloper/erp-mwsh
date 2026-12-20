@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zListTake, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zPaginated } from "../../lib/paginated.js";
 import { QCHandoverStatusEnumSchema } from "../../enums.js";
 import {
   RMStockBalanceQuantitySchema,
@@ -8,7 +9,7 @@ import {
   StockBusinessDateSchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../inventory/stock-condition/stock-condition.schema.js";
+} from "../../warehouse/stock/stock-condition.schema.js";
 import {
   QCDestinationWarehouseReferenceSchema,
   QCFinishedGoodReferenceSchema,
@@ -196,20 +197,8 @@ export const ResponseQCPenyerahanSchema = z.object({
 export type ResponseQCPenyerahanDTO = z.infer<typeof ResponseQCPenyerahanSchema>;
 
 // The list endpoints return PaginatedResponse<row, query>.
-export const ResponseQCPenyerahanLotListSchema = z.object({
-  items: z.array(ResponseQCPenyerahanLotSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryQCPenyerahanLotSchema,
-});
+export const ResponseQCPenyerahanLotListSchema = zPaginated(ResponseQCPenyerahanLotSchema, QueryQCPenyerahanLotSchema);
 export type ResponseQCPenyerahanLotListDTO = z.infer<typeof ResponseQCPenyerahanLotListSchema>;
 
-export const ResponseQCPenyerahanListSchema = z.object({
-  items: z.array(ResponseQCPenyerahanSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryQCPenyerahanSchema,
-});
+export const ResponseQCPenyerahanListSchema = zPaginated(ResponseQCPenyerahanSchema, QueryQCPenyerahanSchema);
 export type ResponseQCPenyerahanListDTO = z.infer<typeof ResponseQCPenyerahanListSchema>;

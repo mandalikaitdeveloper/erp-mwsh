@@ -166,12 +166,24 @@ export const QCAuditEventType = [
   "INCOMING_CORRECTED", "ISSUE_POSTED", "ISSUE_RETURNED", "ISSUE_SETTLED", "ISSUE_REVERSED", "ISSUE_RETURN_REVERSED",
   "ISSUE_SETTLEMENT_REVERSED", "HANDOVER_CREATED", "HANDOVER_REVISED", "HANDOVER_SUBMITTED", "HANDOVER_QC_APPROVED",
   "HANDOVER_RM_APPROVED", "HANDOVER_REJECTED", "HANDOVER_CANCELLED", "HANDOVER_RECEIVED", "HANDOVER_REVERSED",
-  "ATTACHMENT_ADDED", "ATTACHMENT_DELETED", "PENYERAHAN_POSTED", "PENYERAHAN_REVERSED",
-  // S4-2c release "Lepas ke Good" (BR48, M3).
+  "ATTACHMENT_ADDED", "ATTACHMENT_DELETED", "LOT_PLACE_DECIDED",
+  // S4-2c release "Lepas ke Good" (BR48, M3). The release flow is dormant; its rows keep these values (A1).
   "ISSUE_RELEASED", "ISSUE_RELEASE_REVERSED",
 ] as const;
-// S4-2 Penyerahan (po-qc-items data.md → Penyerahan tables): one step, no approval, no cancel (BR40, BR42).
-export const QCPenyerahanStatus = ["DRAFT", "POSTED", "REVERSED"] as const;
+// Quality decision and place of a lot (docs/modules/qc/lot-inspection/data.md and docs/modules/qc/lot-release/data.md → Enums).
+// DECIDED is the final decision; the other three are outcomes of the quality check (docs/modules/qc/final-decision/data.md).
+export const QCDecisionResult = ["DECIDED", "HOLD", "RECHECK", "RELEASED"] as const;
+export const QCCountOutcome = ["RECHECK", "HOLD", "RELEASED"] as const;
+// Request values of a quality check (no Prisma enum): REJECT_LOT stores a DECIDED decision that rejects the whole lot (BR13).
+export const QCQualityCheckResult = ["RECHECK", "HOLD", "RELEASED", "REJECT_LOT"] as const;
+export const QCDecisionRecommendation = ["ACCEPT", "HOLD"] as const;
+export const QCDefectSource = ["SAMPLE", "SORTING"] as const;
+export const QCLotQualityStatus = ["HOLD", "RELEASE", "REJECT"] as const;
+export const QCLotStockPlace = ["QC_WAREHOUSE", "DESTINATION"] as const;
+// Prisma enum QCHandoverStatus. DRAFT, PENDING_*, and APPROVED belong to the removed handover.
+export const QCHandoverStatus = [
+  "DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "SENT", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED",
+] as const;
 // QC sampling standard (docs/modules/qc/sampling-standard/data.md → Enums; sampling-standard-simplify/data.md adds ARCHIVED
 // and the three event types). Each array matches the Prisma enum with the same name.
 export const QCSamplingStandardStatus = ["DRAFT", "PUBLISHED", "ARCHIVED"] as const;
@@ -278,7 +290,14 @@ export const QCApprovalDecisionEnumSchema = z.enum(QCApprovalDecision);
 export const QCAttachmentOwnerTypeEnumSchema = z.enum(["INCOMING", "ISSUE", "DECISION", "COUNT"], { error: "Pemilik lampiran harus INCOMING, ISSUE, DECISION, atau COUNT" });
 export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentType, { error: "Jenis dokumen harus SURAT_JALAN, PACKING_LIST, OTHER, atau BERITA_ACARA" });
 export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
-export const QCPenyerahanStatusEnumSchema = z.enum(QCPenyerahanStatus, { error: "Status Penyerahan harus DRAFT, POSTED, atau REVERSED" });
+export const QCDecisionResultEnumSchema = z.enum(QCDecisionResult, { error: "Hasil pemeriksaan tidak valid" });
+export const QCQualityCheckResultEnumSchema = z.enum(QCQualityCheckResult, { error: "Pilih cek ulang, hold, atau release" });
+export const QCCountOutcomeEnumSchema = z.enum(QCCountOutcome, { error: "Pilih cek ulang, hold, atau release" });
+export const QCDecisionRecommendationEnumSchema = z.enum(QCDecisionRecommendation);
+export const QCDefectSourceEnumSchema = z.enum(QCDefectSource, { error: "Sumber cacat harus SAMPLE atau SORTING" });
+export const QCLotQualityStatusEnumSchema = z.enum(QCLotQualityStatus);
+export const QCLotStockPlaceEnumSchema = z.enum(QCLotStockPlace);
+export const QCHandoverStatusEnumSchema = z.enum(QCHandoverStatus);
 export const QCSamplingStandardStatusEnumSchema = z.enum(QCSamplingStandardStatus, { error: "Status standar sampling harus DRAFT, PUBLISHED, atau ARCHIVED" });
 export const QCInspectionLevelEnumSchema = z.enum(QCInspectionLevel, { error: "Level inspeksi harus S1, S2, S3, S4, I, II, atau III" });
 export const QCFullInspectionReasonEnumSchema = z.enum(QCFullInspectionReason, { error: "Alasan inspeksi penuh tidak valid" });
@@ -369,7 +388,14 @@ export type QCApprovalDecisionDTO = z.infer<typeof QCApprovalDecisionEnumSchema>
 export type QCAttachmentOwnerTypeDTO = z.infer<typeof QCAttachmentOwnerTypeEnumSchema>;
 export type QCAttachmentDocumentTypeDTO = z.infer<typeof QCAttachmentDocumentTypeEnumSchema>;
 export type QCAuditEventTypeDTO = z.infer<typeof QCAuditEventTypeEnumSchema>;
-export type QCPenyerahanStatusDTO = z.infer<typeof QCPenyerahanStatusEnumSchema>;
+export type QCDecisionResultDTO = z.infer<typeof QCDecisionResultEnumSchema>;
+export type QCQualityCheckResultDTO = z.infer<typeof QCQualityCheckResultEnumSchema>;
+export type QCCountOutcomeDTO = z.infer<typeof QCCountOutcomeEnumSchema>;
+export type QCDecisionRecommendationDTO = z.infer<typeof QCDecisionRecommendationEnumSchema>;
+export type QCDefectSourceDTO = z.infer<typeof QCDefectSourceEnumSchema>;
+export type QCLotQualityStatusDTO = z.infer<typeof QCLotQualityStatusEnumSchema>;
+export type QCLotStockPlaceDTO = z.infer<typeof QCLotStockPlaceEnumSchema>;
+export type QCHandoverStatusDTO = z.infer<typeof QCHandoverStatusEnumSchema>;
 export type QCSamplingStandardStatusDTO = z.infer<typeof QCSamplingStandardStatusEnumSchema>;
 export type QCInspectionLevelDTO = z.infer<typeof QCInspectionLevelEnumSchema>;
 export type QCFullInspectionReasonDTO = z.infer<typeof QCFullInspectionReasonEnumSchema>;

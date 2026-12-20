@@ -205,6 +205,7 @@ export const PERMISSION_LEVELS = {
   "qc:issue:release": "full",
   "qc:penyerahan:read": "view",
   "qc:penyerahan:submit": "manage",
+  "qc:penyerahan:receive": "manage",
   "qc:penyerahan:reverse": "full",
   "qc:sampling-standard:read": "view",
   "qc:sampling-standard:write": "manage",

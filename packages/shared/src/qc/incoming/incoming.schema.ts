@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow, zListTake } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
+import { zPaginated } from "../../lib/paginated.js";
 import {
   PurchaseOrderCategory,
   PurchaseOrderStatus,
@@ -27,7 +28,7 @@ import {
   StockNotesSchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../inventory/stock-condition/stock-condition.schema.js";
+} from "../../warehouse/stock/stock-condition.schema.js";
 import { ResponseQCAttachmentSchema } from "../attachment/attachment.schema.js";
 import { ResponseQCDecisionDefectSchema } from "./decision-defect.schema.js";
 
@@ -605,13 +606,7 @@ export type QueryQCIncomingDTO = z.infer<typeof QueryQCIncomingSchema>;
 
 // ─── Response: Paginated list wrapper (shared BE↔FE contract) ────────────────
 // The list endpoint returns PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>.
-export const ResponseQCIncomingListSchema = z.object({
-  items: z.array(ResponseQCIncomingSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryQCIncomingSchema,
-});
+export const ResponseQCIncomingListSchema = zPaginated(ResponseQCIncomingSchema, QueryQCIncomingSchema);
 export type ResponseQCIncomingListDTO = z.infer<typeof ResponseQCIncomingListSchema>;
 
 // Hono decodes the path, so an encoded NUL reaches the schema; refuse it here instead of a 500 at the read (BR1-S1-01).

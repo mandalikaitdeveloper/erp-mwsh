@@ -916,7 +916,6 @@ model Warehouse {
   stock_opnames                    StockOpname[]
   qc_handovers_as_source           QCHandover[]     @relation("QCHandoverSourceWarehouse")
   qc_handovers_as_destination      QCHandover[]     @relation("QCHandoverDestinationWarehouse")
-  qc_penyerahan_as_destination     QCPenyerahan[]   @relation("QCPenyerahanDestinationWarehouse")
 
   stock_transfers_as_source      StockTransfer[] @relation("StockTransferSourceWarehouse")
   stock_transfers_as_destination StockTransfer[] @relation("StockTransferDestinationWarehouse")
@@ -3533,19 +3532,10 @@ enum QCAuditEventType {
   HANDOVER_REVERSED
   ATTACHMENT_ADDED
   ATTACHMENT_DELETED
-  // S4-2 Penyerahan (BR43): owner incoming_id, source_type 'QC_PENYERAHAN', source_id, lot_id.
-  PENYERAHAN_POSTED
-  PENYERAHAN_REVERSED
+  LOT_PLACE_DECIDED
   // S4-2 release "Lepas ke Good" (BR48, M3): owner issue_id, one event per release and per reversal.
   ISSUE_RELEASED
   ISSUE_RELEASE_REVERSED
-}
-
-// S4-2 Penyerahan (po-qc-items data.md, Penyerahan tables): one step, no approval, no cancel (BR40, BR42).
-enum QCPenyerahanStatus {
-  DRAFT
-  POSTED
-  REVERSED
 }
 
 // QC sampling standard (docs/modules/qc/sampling-standard/data.md).
@@ -3624,7 +3614,6 @@ model QCIncoming {
   corrections  QCIncomingCorrection[]
   attachments  QCAttachment[]
   audit_events QCAuditEvent[]
-  penyerahan   QCPenyerahan[]
 
   @@unique([id, po_id])
   // Target of the composite shipment key: the arrival and its shipment stay in one PO.
@@ -3744,7 +3733,6 @@ model QCLot {
   reject_followups    PurchaseRejectFollowup[]
   issue_items         QCIssueItem[]
   handover_items      QCHandoverItem[]
-  penyerahan_lines    QCPenyerahanLine[]
   audit_events        QCAuditEvent[]
   batch_changes       QCLotBatchChange[]
 
@@ -3753,6 +3741,8 @@ model QCLot {
   @@unique([id, qc_warehouse_id, destination_warehouse_id])
   // Two lots of one item never share a batch; NULL values are distinct (final-decision I12).
   @@unique([incoming_item_id, supplier_batch], map: "qc_lots_item_supplier_batch_key")
+  // The Penyerahan list: lots on HOLD and RELEASE lots with GOOD left in Gudang QC (lot-release BR13).
+  @@index([quality_status], where: raw("stock_place = 'QC_WAREHOUSE' AND (quality_status = 'HOLD' OR (quality_status = 'RELEASE' AND good_qty > 0))"), map: "qc_lots_handover_list_idx")
   @@index([incoming_id])
   @@index([incoming_item_id])
   @@index([po_item_id])
@@ -4298,79 +4288,6 @@ model QCHandoverItem {
   @@index([lot_id])
   @@index([fg_id])
   @@map("qc_handover_items")
-}
-
-// S4-2 Penyerahan: GOOD of item lots from the QC Warehouse of the incoming to the main Warehouse of one type
-// (po-qc-items data.md, Penyerahan tables). The system keeps one DRAFT per incoming and destination type; the submit
-// sets the number and the Warehouse (BR40, BR44); the reverse runs once, whole (BR42). Hand-written SQL in the
-// migration (D13): CHECKs qc_penyerahan_draft_check, qc_penyerahan_submit_check, qc_penyerahan_reversal_check,
-// qc_penyerahan_warehouses_check, qc_penyerahan_version_check; the deferred constraint trigger qc_penyerahan_state_guard;
-// the BEFORE DELETE trigger qc_penyerahan_delete_guard (a POSTED or REVERSED row is never deleted, D11).
-model QCPenyerahan {
-  id                       String             @id @default(uuid()) @db.Uuid
-  slug                     String             @unique @db.VarChar(255)
-  // Null in DRAFT; prefix QCP, set at submit.
-  penyerahan_number        String?            @unique @db.VarChar(30)
-  status                   QCPenyerahanStatus @default(DRAFT)
-  version                  Int                @default(1)
-  incoming_id              String             @db.Uuid
-  // The QC Warehouse of the incoming (FK pair with qc_incomings).
-  qc_warehouse_id          String             @db.VarChar(255)
-  destination_kind         QCDestinationKind
-  // Null in DRAFT; the main Warehouse of the type that the submit posted to (BR44).
-  destination_warehouse_id String?            @db.VarChar(255)
-  submitted_by             String?            @db.VarChar(100)
-  submitted_by_id          String?            @db.VarChar(36)
-  submitted_at             DateTime?
-  reversed_by              String?            @db.VarChar(100)
-  reversed_by_id           String?            @db.VarChar(36)
-  reversed_at              DateTime?
-  reverse_reason           String?            @db.VarChar(500)
-  created_at               DateTime           @default(now())
-  updated_at               DateTime           @updatedAt
-
-  incoming              QCIncoming         @relation(fields: [incoming_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_penyerahan_incoming_warehouse_fkey")
-  destination_warehouse Warehouse?         @relation("QCPenyerahanDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
-  lines                 QCPenyerahanLine[]
-
-  // Target of the line key: each line stays on the QC Warehouse of its document.
-  @@unique([id, qc_warehouse_id])
-  // One open DRAFT per QC incoming and destination type (BR40).
-  @@unique([incoming_id, destination_kind], where: raw("status = 'DRAFT'"), map: "qc_penyerahan_one_draft_key")
-  @@index([status, created_at])
-  @@index([incoming_id])
-  @@index([destination_warehouse_id, created_at])
-  @@index([created_at])
-  @@index([penyerahan_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_penyerahan_penyerahan_number_trgm_idx")
-  @@map("qc_penyerahan")
-}
-
-// One lot of a Penyerahan, in the line unit of its PO line. No item, unit, or item-unit quantity is stored: the lot and
-// the PO line carry them (BR8). qty, posting_group_id, and reverse_posting_group_id stay null while the document is a
-// DRAFT. Hand-written SQL (D13): CHECKs qc_penyerahan_lines_qty_check, qc_penyerahan_lines_posting_check,
-// qc_penyerahan_lines_reverse_check; the deferred constraint trigger qc_penyerahan_state_guard checks each line against
-// its header.
-model QCPenyerahanLine {
-  id                       String   @id @default(uuid()) @db.Uuid
-  slug                     String   @unique @db.VarChar(255)
-  penyerahan_id            String   @db.Uuid
-  lot_id                   String   @db.Uuid
-  qc_warehouse_id          String   @db.VarChar(255)
-  // Line unit; null in DRAFT. The submit is its only writer.
-  qty                      Decimal? @db.Decimal(18, 2)
-  // One posting group per line (BR32): GOOD out at the QC Warehouse, GOOD in at the main Warehouse.
-  posting_group_id         String?  @unique @db.Uuid
-  reverse_posting_group_id String?  @unique @db.Uuid
-  created_at               DateTime @default(now())
-  updated_at               DateTime @updatedAt
-
-  // Cascade: a DRAFT line goes with its DRAFT. qc_penyerahan_delete_guard refuses a delete of a posted header.
-  penyerahan QCPenyerahan @relation(fields: [penyerahan_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Cascade, map: "qc_penyerahan_lines_penyerahan_warehouse_fkey")
-  lot        QCLot        @relation(fields: [lot_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_penyerahan_lines_lot_warehouse_fkey")
-
-  @@unique([penyerahan_id, lot_id])
-  @@index([lot_id])
-  @@map("qc_penyerahan_lines")
 }
 
 // Immutable approval record per handover revision and stage, with an actor snapshot and server time.
@@ -5461,9 +5378,9 @@ enum NotificationType {
   QC_COUNT_DIFFERENCE
 }
 
-// BR31 bell inbox. One row per account, payment, and type.
-// SQL only (migration): CHECK category IN ('FRAGRANCE', 'IMPORT', 'LOCAL') and the partial
-// unread index (account_id, category) WHERE read_at IS NULL (L546).
+// BR31 bell inbox. One row per account and source: a payment (PO_PAYMENT_RECORDED) or a count (QC_COUNT_DIFFERENCE).
+// SQL only (migration): CHECK category IN ('FRAGRANCE', 'IMPORT', 'LOCAL'), CHECK notifications_source_check (exactly the
+// source of the type), and the partial unread index (account_id, category) WHERE read_at IS NULL (L546).
 model Notification {
   id         String           @id @default(uuid())
   slug       String           @unique @db.VarChar(255)
