@@ -332,6 +332,19 @@ RENAME`, and `ALTER TRIGGER … RENAME`. The generated Prisma SQL (DROP and ADD)
 rename keeps. The function body that names the old columns is recreated with the new names. Source of the list: the
 catalog of the `mandalika` clone and `rg` of `apps/api/prisma/migrations/` (DESIGN review r1 B1).
 
+S12f renames (BR36):
+
+| Object | Old | New |
+|---|---|---|
+| `stock_opnames` column | `pj_account_id` | `pic_account_id` |
+| `stock_opnames` index and FK | `stock_opnames_pj_account_id_idx`, `stock_opnames_pj_account_id_fkey` | `stock_opnames_pic_account_id_idx`, `stock_opnames_pic_account_id_fkey` |
+| named NOT NULL constraint (PostgreSQL 18) | `stock_opnames_pj_account_id_not_null` | `stock_opnames_pic_account_id_not_null` |
+| Prisma relation | `StockOpname.pj`, `Account.stock_opnames_as_pj`, relation name `StockOpnamePj` | `StockOpname.pic`, `Account.stock_opnames_as_pic`, `StockOpnamePic` |
+| route | `GET /warehouse/stock-opname/pj-options` | `GET /warehouse/stock-opname/pic-options` |
+
+Moved to the #995 port (`feature/qc-back-merge-items`, README Q66). Same rules (RENAME, data kept, no alias); S12f
+checks the result at N0 (AC58):
+
 | Object | Old | New |
 |---|---|---|
 | `qc_incomings` column | `sj_number` | `delivery_note_number` |
@@ -343,15 +356,10 @@ catalog of the `mandalika` clone and `rg` of `apps/api/prisma/migrations/` (DESI
 | function | `qc_arrival_sj_document_check` | `qc_arrival_delivery_note_document_check` |
 | constraint triggers | `qc_arrival_sj_document_attachment`, `qc_arrival_sj_document_incoming_insert`, `qc_arrival_sj_document_incoming_update` | `qc_arrival_delivery_note_document_attachment`, `qc_arrival_delivery_note_document_incoming_insert`, `qc_arrival_delivery_note_document_incoming_update` |
 | `qc_incomings` index | `qc_incomings_sj_date_idx`, `qc_incomings_sj_number_trgm_idx` (Prisma `map`) | `qc_incomings_delivery_note_date_idx`, `qc_incomings_delivery_note_number_trgm_idx` |
-| `qc_incomings` CHECK | `qc_incomings_sj_after_receipt_check` (body names `sj_number`, `sj_date`) | `qc_incomings_delivery_note_after_receipt_check` (body follows the column rename) |
-| named NOT NULL constraints (PostgreSQL 18) | `qc_incomings_sj_document_required_not_null`, `qc_incoming_items_sj_qty_not_null`, `qc_counts_matches_sj_not_null`, `stock_opnames_pj_account_id_not_null` | the same names with `delivery_note` / `pic_account_id` |
-| `stock_opnames` column | `pj_account_id` | `pic_account_id` |
-| `stock_opnames` index and FK | `stock_opnames_pj_account_id_idx`, `stock_opnames_pj_account_id_fkey` | `stock_opnames_pic_account_id_idx`, `stock_opnames_pic_account_id_fkey` |
-| Prisma relation | `StockOpname.pj`, `Account.stock_opnames_as_pj`, relation name `StockOpnamePj` | `StockOpname.pic`, `Account.stock_opnames_as_pic`, `StockOpnamePic` |
-| route | `GET /warehouse/stock-opname/pj-options` | `GET /warehouse/stock-opname/pic-options` |
+| `qc_incomings` CHECK | `qc_incomings_sj_after_receipt_check` (body names `sj_number`, `sj_date`) | `qc_incomings_delivery_note_after_receipt_check` |
+| named NOT NULL constraints (PostgreSQL 18) | `qc_incomings_sj_document_required_not_null`, `qc_incoming_items_sj_qty_not_null`, `qc_counts_matches_sj_not_null` | the same names with `delivery_note` |
 
-Wire: every `@erp/shared` field with an old name takes the new name (for example `sj_number` → `delivery_note_number`,
-`pj_account_id` → `pic_account_id`, `pj` → `pic`). No old name stays as an alias: the web app is the only client of
+Wire: every `@erp/shared` field with an old name takes the new name (`pj_account_id` → `pic_account_id`, `pj` → `pic`). No old name stays as an alias: the web app is the only client of
 these fields (no integration path or field uses them, README Codebase findings S12f). The UI text stays Indonesian.
 The company terms of BR37 keep their names. The list is final only after the #995 port merges: the plan checks the
-port's new columns for `sj` and `pj` again (README Q65).
+port's new columns for `pj` again and the port's `sj` result (README Q65, Q66).
