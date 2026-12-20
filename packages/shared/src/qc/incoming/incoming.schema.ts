@@ -82,6 +82,19 @@ export type QCRawMaterialReferenceDTO = z.infer<typeof QCRawMaterialReferenceSch
 export const QCFinishedGoodReferenceSchema = z.object({ code: z.string(), name: z.string() });
 export type QCFinishedGoodReferenceDTO = z.infer<typeof QCFinishedGoodReferenceSchema>;
 
+// Error codes of the item flow (staging S4-2, api.md → Error codes (S4-2)); kept after the #995 back-merge (plan N8).
+export const QC_ITEM_FLOW_ERROR_CODE = {
+  // 422: a destination that is not the main holder of an allowed type (BR13).
+  QC_DESTINATION_NOT_ALLOWED: "QC_DESTINATION_NOT_ALLOWED",
+  // 409 "Gudang utama belum diatur": the main holder of a needed type is missing (BR34). Terima Fisik never answers it.
+  WAREHOUSE_MAIN_NOT_SET: "WAREHOUSE_MAIN_NOT_SET",
+  // 422: the item-unit quantity is not whole for an FG item or has more than 2 decimals for an RM item (BR15).
+  QC_ITEM_UNIT_QTY_INVALID: "QC_ITEM_UNIT_QTY_INVALID",
+  // 409: a decision correction on a lot that a Penyerahan handed over and that is not reversed (BR45).
+  QC_LOT_HANDED_OVER: "QC_LOT_HANDED_OVER",
+} as const;
+export type QCItemFlowErrorCode = (typeof QC_ITEM_FLOW_ERROR_CODE)[keyof typeof QC_ITEM_FLOW_ERROR_CODE];
+
 // Lot identity with its Incoming, PO, SJ, and warehouse snapshots (issue items).
 export const QCLotReferenceSchema = z.object({
   slug: z.string(),
