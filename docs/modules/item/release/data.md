@@ -250,7 +250,7 @@ One row per `stock_movements` row. No live reader of balances, availability, res
 | `reason`, `ref_type`, `ref_id` | same | |
 | `correction_of_id` | same | self FK, Restrict |
 | `condition_document_id` | same id, now in `item_stock_condition_documents` | FK Restrict |
-| `posting_group_id`, `idempotency_scope`, `idempotency_key`, `request_hash` | same | UNIQUE (`idempotency_scope`, `idempotency_key`) |
+| `posting_group_id`, `idempotency_scope`, `idempotency_key`, `request_hash` | same | nullable as in the source (`StockMovement`); UNIQUE (`idempotency_scope`, `idempotency_key`) as in the source |
 | `period_month` | same | Date |
 | `actor`, `created_at` | `created_by`, `created_at` | |
 
@@ -263,11 +263,11 @@ One row per `fg_stocks` and `rm_stocks` row, every month (also the cutover month
 | Column | Source | Constraint |
 |---|---|---|
 | `id` | new uuid | PK |
-| `source_type`, `source_id` | `FG` + `fg_stocks.id`, or `RM` + `rm_stocks.id` | UNIQUE (`source_type`, `source_id`) |
+| `source_type`, `source_id` Int | `FG` + `fg_stocks.id`, or `RM` + `rm_stocks.id` (both Int and both start at 1, so the id alone can repeat) | UNIQUE (`source_type`, `source_id`) |
 | `item_id`, `item_type` | identity map | FK `items(id, type)` Restrict |
 | `warehouse_id`, `outlet_id` | `location_id` by its location kind | FKs Restrict; CHECK `num_nonnulls(...) = 1` |
-| `stock_condition`, `period_month`, `qty`, `qty_before` | same | |
-| `actor`, `recorded_at` | `updated_by`, `updated_at` | |
+| `stock_condition`, `period_month`, `qty`, `qty_before` | same; `qty` and `qty_before` are Decimal, because `fg_stocks` holds Int and `rm_stocks` holds Decimal | |
+| `actor`, `recorded_at` | `updated_by` (nullable in the source), `updated_at` | `actor` nullable |
 
 Index: (`item_id`, `period_month`).
 
@@ -320,7 +320,9 @@ On the `mandalika` clone (2026-12-20) each count is 0 (README Codebase findings 
 
 Planned. One migration renames with `ALTER TABLE … RENAME COLUMN`, `ALTER TYPE … RENAME VALUE`, `ALTER FUNCTION …
 RENAME`, and `ALTER TRIGGER … RENAME`. The generated Prisma SQL (DROP and ADD) is replaced by these statements (AB9).
-The function body that names the old columns is recreated with the new names.
+`ALTER TABLE … RENAME CONSTRAINT` and `ALTER INDEX … RENAME` rename the constraint and index names, which a column
+rename keeps. The function body that names the old columns is recreated with the new names. Source of the list: the
+catalog of the `mandalika` clone and `rg` of `apps/api/prisma/migrations/` (DESIGN review r1 B1).
 
 | Object | Old | New |
 |---|---|---|
@@ -331,9 +333,13 @@ The function body that names the old columns is recreated with the new names.
 | `qc_counts` column | `matches_sj` | `matches_delivery_note` |
 | `QCAttachmentDocumentType` value | `SURAT_JALAN` | `DELIVERY_NOTE` |
 | function | `qc_arrival_sj_document_check` | `qc_arrival_delivery_note_document_check` |
-| triggers | `qc_arrival_sj_document_attachment`, `_incoming_insert`, `_incoming_update` | `qc_arrival_delivery_note_document_attachment`, `_incoming_insert`, `_incoming_update` |
-| `stock_opnames` column | `pj_account_id` (and its index and FK names) | `pic_account_id` |
-| Prisma relation | `StockOpname.pj` | `StockOpname.pic` |
+| constraint triggers | `qc_arrival_sj_document_attachment`, `qc_arrival_sj_document_incoming_insert`, `qc_arrival_sj_document_incoming_update` | `qc_arrival_delivery_note_document_attachment`, `qc_arrival_delivery_note_document_incoming_insert`, `qc_arrival_delivery_note_document_incoming_update` |
+| `qc_incomings` index | `qc_incomings_sj_date_idx`, `qc_incomings_sj_number_trgm_idx` (Prisma `map`) | `qc_incomings_delivery_note_date_idx`, `qc_incomings_delivery_note_number_trgm_idx` |
+| `qc_incomings` CHECK | `qc_incomings_sj_after_receipt_check` (body names `sj_number`, `sj_date`) | `qc_incomings_delivery_note_after_receipt_check` (body follows the column rename) |
+| named NOT NULL constraints (PostgreSQL 18) | `qc_incomings_sj_document_required_not_null`, `qc_incoming_items_sj_qty_not_null`, `qc_counts_matches_sj_not_null`, `stock_opnames_pj_account_id_not_null` | the same names with `delivery_note` / `pic_account_id` |
+| `stock_opnames` column | `pj_account_id` | `pic_account_id` |
+| `stock_opnames` index and FK | `stock_opnames_pj_account_id_idx`, `stock_opnames_pj_account_id_fkey` | `stock_opnames_pic_account_id_idx`, `stock_opnames_pic_account_id_fkey` |
+| Prisma relation | `StockOpname.pj`, `Account.stock_opnames_as_pj`, relation name `StockOpnamePj` | `StockOpname.pic`, `Account.stock_opnames_as_pic`, `StockOpnamePic` |
 | route | `GET /warehouse/stock-opname/pj-options` | `GET /warehouse/stock-opname/pic-options` |
 
 Wire: every `@erp/shared` field with an old name takes the new name (for example `sj_number` → `delivery_note_number`,

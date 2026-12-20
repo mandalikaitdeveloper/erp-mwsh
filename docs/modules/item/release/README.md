@@ -356,8 +356,12 @@ SKUs below are examples in the shape of the development data.
 | AC60 | BR37 | Given a role that holds `qc:penyerahan:read` and `warehouse:opname:read`, when the release runs, then the role keeps both keys and reads the same screens | - | migration test |
 | AC61 | BR39 | Given the `mandalika` clone after the script, when the gate runs in both modes and the items-only role sweep calls every GET route, then the gate reports 0 GAP and no response is a permission error | - | QA |
 | AC62 | BR38 | Given the `mandalika` clone with `finish_goods` 374 rows and `fg_recipe_items_bak_20261123_shr` 59 rows, when every S12f migration and the script run, then both tables still exist with 374 and 59 rows | - | migration test |
+| AC63 | BR32 | Given LEGACY transfer `TRF-202610-00001`, COMPLETED, with line RM `FO-GOR` GOOD sent 100 and received 100 and line FG `GOR-30` GOOD sent 20 and received 20, when the script runs, then it is an item transfer with the same number and status, its lines name items `FO-GOR` and `GOR-30` with the same quantities and `reserved_qty` 0, and the count of `item_stock_movements` does not change | `/warehouse/transfer/:slug` | script test |
+| AC64 | BR32 | Given legacy condition document `RJF-202611-00001`, POSTED, RECLASSIFY 5 of FG `GOR-30` GOOD → REJECT at `gfg-sby`, with one live attachment and one attachment with `deleted_at` set, when the script runs, then `item_stock_condition_documents` holds a row with the same id and number for item `GOR-30` at `gfg-sby`, it has one attachment with the same `file_key`, and the dry run lists the deleted attachment (ASSUMPTION A7) | - | script test |
+| AC65 | BR34 | Given the converted transfer of AC63 and an API that has no grant on the frozen tables, when `GET /warehouse/transfer/trf-202610-00001` runs, then it answers 200 with two lines that show the item SKU and name | `/warehouse/transfer/:slug` | route test |
+| AC66 | BR36 | Given the database after the rename migration, when the catalog is read (`pg_attribute`, `pg_index`, `pg_constraint`, `pg_trigger`, `pg_proc`, `pg_enum`), then no column, index, constraint, trigger, function, or enum value of data.md §10 has `sj`, `pj`, or `SURAT_JALAN` in its name, and the rows of `qc_incomings`, `qc_incoming_items`, `qc_counts`, and `stock_opnames` have equal counts and values before and after | - | migration test |
 
-QA scope: report needed: black box AC1–AC35 on a production clone (S12c), white box BR1–BR21. S12e: black box AC36–AC47 and the parity audit rerun on the `mandalika` clone, white box BR22–BR29. S12f: black box AC48–AC62 on the `mandalika` clone, white box BR30–BR39.
+QA scope: report needed: black box AC1–AC35 on a production clone (S12c), white box BR1–BR21. S12e: black box AC36–AC47 and the parity audit rerun on the `mandalika` clone, white box BR22–BR29. S12f: black box AC48–AC66 on the `mandalika` clone, white box BR30–BR39.
 
 ## Abuse cases
 
@@ -405,7 +409,7 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | C1 | Problem and outcome | Clear | Brief 2026-12-17; slices-todo §6 item 8; S12f: user 2026-12-21 (Q55) |
 | C2 | Actors, permissions, scope | Clear | BR15 (Q12); the script and gate are run by the deployer (user owns deploy) |
 | C3 | Scope and non-goals | Clear | Q3, Q5, Q6, Q7; S12f: Q56, Q58–Q60, Q63 |
-| C4 | Rules and examples | Clear | BR1–BR39, AC1–AC62 (S12e: Q43–Q54; S12f: Q55–Q65) |
+| C4 | Rules and examples | Clear | BR1–BR39, AC1–AC66 (S12e: Q43–Q54; S12f: Q55–Q65) |
 | C5 | Data, lifecycle, delete strategy | Clear | Q3 (freeze), Q5 (opening balance), BR1 (Trash); S12f: Q56 (drop later), Q57 (item-keyed history), Q62 (LEGACY documents converted) |
 | C6 | States and transitions | Clear | Q9 (open documents), Q11 (status map) |
 | C7 | UX flow and list mode | N/A | No new screen; S12b removes legacy screens and menus |
@@ -414,7 +418,7 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | C10 | Non-functional, privacy, compliance | Clear | BR13 control totals; stock invariant AB5; no personal data moves |
 | C11 | Impact on modules and the contract | Clear | Codebase findings |
 | C12 | Terminology | Clear | Q16; S12f: Q58, Q59 (company terms), Q64 |
-| C13 | Completion signal | Clear | AC1–AC62; release gate BR20, BR21; S12e parity audit rerun (BR28); S12f: BR39 (gate and items-only sweep) |
+| C13 | Completion signal | Clear | AC1–AC66; release gate BR20, BR21; S12e parity audit rerun (BR28); S12f: BR39 (gate and items-only sweep) |
 
 ## Clarifications
 
@@ -643,8 +647,8 @@ Ready (S12f full history and English names): 2026-12-21, user (Mikael).
 ### SA hand-off note (S12f, 2026-12-21)
 
 - SA executor: claude:claude-opus-5-5 (this session, orchestrator).
-- Self-review SA: every BR30–BR39 has at least one AC (AC48–AC62); the rejecting rules have negative examples (AC52, AC57,
-  AC59); abuse cases AB8–AB10 cover stock, data loss, and key reuse. Every number in AC48–AC62 was checked against its
+- Self-review SA: every BR30–BR39 has at least one AC (AC48–AC66, AC63–AC66 added after DESIGN review r1); the rejecting rules have negative examples (AC52, AC57,
+  AC59); abuse cases AB8–AB10 cover stock, data loss, and key reuse. Every number in AC48–AC66 was checked against its
   rule and the `mandalika` clone counts. No screen changes (the route `/pic-options` replaces `/pj-options`), so no
   `ui.md` requirement. Result: pass.
 - Open for ARC: (1) the shape of the item-keyed history tables for movements and snapshots (BR30, BR31): one row per
