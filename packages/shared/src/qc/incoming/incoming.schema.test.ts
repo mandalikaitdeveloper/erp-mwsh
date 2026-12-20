@@ -857,7 +857,7 @@ describe("lots[].batch_changes (api.md → GET /qc/incoming/:slug, BR45)", () =>
 
 describe("QC_ITEM_FLOW_ERROR_CODE (item flow codes kept after the #995 back-merge, plan N8)", () => {
   test("holds the four item flow codes", async () => {
-    const schema = await import("./incoming.schema");
+    const schema = await import("./incoming.schema.js");
     expect(Object.keys((schema as Record<string, unknown>).QC_ITEM_FLOW_ERROR_CODE ?? {}).sort()).toEqual([
       "QC_DESTINATION_NOT_ALLOWED",
       "QC_ITEM_UNIT_QTY_INVALID",
