@@ -81,14 +81,56 @@ describe("list queries", () => {
 });
 
 const warehouse = { slug: "gudang-rm", name: "Kandangan", kind: "RM" };
-const rm = { slug: "rm-a", code: "RM-1", name: "BOX PARFUM", uom: "PCS" };
+// Back-merge R1 (T2c): the item fields replace main's rm object; fg is dropped (BR13).
+const itemFields = {
+  item: { id: "7b0e1d2c-3f4a-4b5c-8d6e-9f0a1b2c3d4e", sku: "BOX-1", name: "BOX PARFUM", type: "RM" as const },
+  unit: { id: 12, name: "DUS" },
+  item_unit_ratio: { n: "10", d: "1" },
+  item_unit: { id: 3, name: "PCS" },
+  item_unit_qty: 9820,
+};
+const legacy = { rm: { slug: "rm-a", code: "RM-1", name: "BOX PARFUM", uom: "PCS" }, fg: { code: "FG-1", name: "FG 1" } };
 const lotRow = {
   slug: "lot-a", lot_code: "LOT-0012", version: 3, supplier_batch: null, incoming: { slug: "qci-a", incoming_number: "QCI-1" },
-  po: { slug: "po-a", po_number: "PO-0012" }, supplier: { slug: "sup", name: "PT Box" }, rm, fg: null, destination_warehouse: warehouse,
+  po: { slug: "po-a", po_number: "PO-0012" }, supplier: { slug: "sup", name: "PT Box" }, ...itemFields, destination_warehouse: warehouse,
   status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 15, sent_qty: 0, handed_over_qty: 0, available_qty: 982, holds: [],
 };
 
 describe("responses", () => {
+  test("R1 (T2c): a lot row carries the item fields and no rm or fg", () => {
+    const parsed = ResponseQCPenyerahanLotSchema.parse({ ...lotRow, ...legacy });
+    expect(parsed.item.sku).toBe("BOX-1");
+    expect(parsed.item_unit_qty).toBe(9820);
+    expect(parsed.unit).toEqual({ id: 12, name: "DUS" });
+    expect(parsed).not.toHaveProperty("rm");
+    expect(parsed).not.toHaveProperty("fg");
+    for (const key of Object.keys(itemFields)) {
+      const { [key]: _field, ...without } = lotRow as Record<string, unknown>;
+      expect(ResponseQCPenyerahanLotSchema.safeParse(without).success).toBe(false);
+    }
+  });
+
+  test("R1 (T2c): a document line carries the item fields and no rm or fg", () => {
+    const document = {
+      slug: "qch-a", handover_number: "QCH-202612-00001", version: 1, status: "RECEIVED", occurred_on: "2026-12-16",
+      source_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: warehouse, lot_count: 1, handed_over_by: "Sari", received_by: null, received_at: null, difference_reason: null,
+      reversed_by: null, reversed_at: null, reverse_reason: null, created_at: "2026-12-16T02:00:00.000Z",
+    };
+    const item = {
+      slug: "qchi-a", lot: { slug: "lot-a", lot_code: "LOT-0012", supplier_batch: "B-77" }, incoming_slug: "qci-a",
+      po: { slug: "po-a", po_number: "PO-0012" }, ...itemFields, qty: 982, received_qty: null,
+    };
+    const parsed = ResponseQCPenyerahanSchema.parse({ ...document, items: [{ ...item, ...legacy }] }).items?.[0];
+    expect(parsed?.item.sku).toBe("BOX-1");
+    expect(parsed?.item_unit_qty).toBe(9820);
+    expect(parsed).not.toHaveProperty("rm");
+    expect(parsed).not.toHaveProperty("fg");
+    for (const key of Object.keys(itemFields)) {
+      const { [key]: _field, ...without } = item as Record<string, unknown>;
+      expect(ResponseQCPenyerahanSchema.safeParse({ ...document, items: [without] }).success).toBe(false);
+    }
+  });
+
   test("a lot on HOLD names its BA and the number of its files (BR14)", () => {
     expect(paths(ResponseQCPenyerahanLotSchema.safeParse(lotRow))).toEqual([]);
     const hold = { owner: "DECISION", slug: "qcd-a", ba_number: "BAH-202612-00001", held_qty: 1000, ba_file_count: 0 };
@@ -106,7 +148,7 @@ describe("responses", () => {
     expect(paths(ResponseQCPenyerahanSchema.safeParse(document))).toEqual([]);
     const item = {
       slug: "qchi-a", lot: { slug: "lot-a", lot_code: "LOT-0012", supplier_batch: "B-77" }, incoming_slug: "qci-a",
-      po: { slug: "po-a", po_number: "PO-0012" }, rm, fg: null, qty: 982, received_qty: null,
+      po: { slug: "po-a", po_number: "PO-0012" }, ...itemFields, qty: 982, received_qty: null,
     };
     expect(paths(ResponseQCPenyerahanSchema.safeParse({ ...document, items: [item], replayed: true }))).toEqual([]);
     expect(paths(ResponseQCPenyerahanSchema.safeParse({ ...document, status: "SENT", items: [item], can_receive: true }))).toEqual([]);
