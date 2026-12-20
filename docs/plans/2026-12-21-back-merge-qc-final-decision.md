@@ -386,3 +386,4 @@ Notes:
 | 15 | 2026-12-21 | ARC (claude:sonnet-5-5) | T2 contract lock `da9c11958`: shared gate 3153 pass (rerun by orchestrator), parity green, typecheck red per N1 (API 457 errors in 91 files, web 124 in 38, each with an owner task); `test:migration` red only in owner files of T6, T8, T9 | done |
 | 16 | 2026-12-21 | orchestrator | Plan delta: BR15 and AC13 (QC English names, user scope decision), T2b, T8c, N8 | PLAN r5 REVISE (P12 accepted) |
 | 17 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r5 at `c30544f6d` | REVISE (P12 accepted: QA scope AC13, BR15) |
+| 18 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r6 at `f0b22272d` | APPROVED |
