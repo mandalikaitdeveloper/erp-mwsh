@@ -311,8 +311,8 @@ Outside qc (main did not change them since `3a20e5205`): keep staging. Readers o
 | T22 | contract | ARC | shared contract | `packages/shared/src/qc/issue/issue.schema.ts`, `issue.schema.test.ts`, `packages/shared/src/qc/incoming/incoming.schema.test.ts`, `packages/shared/src/enums.ts` (S4-2c wire schemas and DTOs removed; Prisma enum values stay, A1) | `backend-endpoint` | H01, H06 | After both tracks merge (L246): `rg -n -e IssueRelease -e issueRelease packages/shared/src apps/api/src apps/web/src` finds nothing (positive control: `rg -c QCIssue packages/shared/src/enums.ts`); `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` green; `bun scripts/check-parity.ts --strict` | T12, T17 |
 | T13 | docs | ARC | docs | `docs/modules/qc/final-decision/{data,flow}.md` (item ledger delta, adapter, migrations), `docs/modules/purchase/po-qc-items/README.md` (S4-2b/S4-2c superseded), `docs/modules/item/release/data.md` §5 (correction note) and §10 (QC rows done here, BR15), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Links resolve; statuses `implemented`; `bun run --cwd apps/api postman:validate`; `bun scripts/check-parity.ts --strict`; committed before the CODE branch review | T22 |
 | T14 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; rollout note (BR8 order, then `bun run qc:hold-backfill` per environment) in the PR draft; next QA. ARC stops | T13 |
-| T18 | qa | QA | black box | `docs/qa/2026-12-21-back-merge-qc-final-decision.md` → Black box | `backend-testing`, `frontend-testing` | – | One BB case per AC1–AC12 with negative and permission cases; every row PASS | T14 |
-| T19 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR14 with `path:line` and its test; security evidence PASS; CODE branch review APPROVED | T14 |
+| T18 | qa | QA | black box | `docs/qa/2026-12-21-back-merge-qc-final-decision.md` → Black box | `backend-testing`, `frontend-testing` | – | One BB case per AC1–AC13 with negative and permission cases; every row PASS | T14 |
+| T19 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR15 with `path:line` and its test; security evidence PASS; CODE branch review APPROVED | T14 |
 | T20 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round APPROVED | T18, T19 |
 | T21 | qa | QA | hand-off | same file → Sign-off | none (hand-off) | – | QA sign-off; `branch-finish`; push + draft PR to `staging` + CI check; end stop to the user | T20 |
 
@@ -354,7 +354,7 @@ Notes:
 - GitHub tracking: no
 - Team mode: team
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
-- QA report: docs/qa/2026-12-21-back-merge-qc-final-decision.md (AC1–AC12, BR1–BR14)
+- QA report: docs/qa/2026-12-21-back-merge-qc-final-decision.md (AC1–AC13, BR1–BR15)
 - Base commit: 2997cb497 (origin/staging, checked 2026-12-21 with `bun scripts/base-branch.ts --fetch --require`)
 - Contract SHA: PENDING (T2 `da9c11958`, then T2b); Fork SHA: PENDING
 - Environment per track (O3, 2026-12-21; local Postgres 127.0.0.1:5432, Redis 6379; parallel test Redis 6380):
@@ -384,4 +384,5 @@ Notes:
 | 13 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r3 at `0e450a11f` | REVISE (P9 rejected with evidence; P10 and the T8b command note accepted) |
 | 14 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r4 at `2bf77397b` | APPROVED |
 | 15 | 2026-12-21 | ARC (claude:sonnet-5-5) | T2 contract lock `da9c11958`: shared gate 3153 pass (rerun by orchestrator), parity green, typecheck red per N1 (API 457 errors in 91 files, web 124 in 38, each with an owner task); `test:migration` red only in owner files of T6, T8, T9 | done |
-| 16 | 2026-12-21 | orchestrator | Plan delta: BR15 and AC13 (QC English names, user scope decision), T2b, T8c, N8 | PLAN r5 pending |
+| 16 | 2026-12-21 | orchestrator | Plan delta: BR15 and AC13 (QC English names, user scope decision), T2b, T8c, N8 | PLAN r5 REVISE (P12 accepted) |
+| 17 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r5 at `c30544f6d` | REVISE (P12 accepted: QA scope AC13, BR15) |
