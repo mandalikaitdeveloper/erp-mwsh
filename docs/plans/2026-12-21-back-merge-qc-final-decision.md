@@ -377,3 +377,4 @@ Notes:
 | 11 | 2026-12-21 | ARC (orchestrator session, claude:opus-5-5) | T1 merge commit `f60aa5fc0` (L056: merges run in the orchestrator): 135 paths; 86 main file, 41 staging hunks, 4 deleted, 4 union; Postman staging file; lessons L569–L576 of main renumbered L598–L605 with their citations | done |
 | 12 | 2026-12-21 | orchestrator | Plan delta after T1: N7 (main #995 hunks outside qc), T8b added, T2 and T15 files extended | PLAN r3 REVISE (P9 rejected, P10 accepted) |
 | 13 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r3 at `0e450a11f` | REVISE (P9 rejected with evidence; P10 and the T8b command note accepted) |
+| 14 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r4 at `2bf77397b` | APPROVED |
