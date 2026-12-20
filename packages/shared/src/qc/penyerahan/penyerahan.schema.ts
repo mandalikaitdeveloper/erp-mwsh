@@ -2,6 +2,7 @@ import { z } from "zod";
 import { zDate, zListTake, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { zPaginated } from "../../lib/paginated.js";
 import { QCHandoverStatusEnumSchema } from "../../enums.js";
+import { purchaseItemLineFields } from "../../purchase/po/item-options.schema.js";
 import {
   RMStockBalanceQuantitySchema,
   RMStockNonnegativeQuantitySchema,
@@ -12,9 +13,7 @@ import {
 } from "../../warehouse/stock/stock-condition.schema.js";
 import {
   QCDestinationWarehouseReferenceSchema,
-  QCFinishedGoodReferenceSchema,
   QCIdempotencyKeySchema,
-  QCRawMaterialReferenceSchema,
   QCVersionSchema,
   QCWarehouseReferenceSchema,
   refuseNulCharacter,
@@ -127,9 +126,8 @@ export const ResponseQCPenyerahanLotSchema = z.object({
   incoming: z.object({ slug: z.string(), incoming_number: z.string() }),
   po: QCPenyerahanPurchaseOrderSchema,
   supplier: z.object({ slug: z.string(), name: z.string() }),
-  rm: QCRawMaterialReferenceSchema,
-  // The paired FG that an FG warehouse gets; null for an RM warehouse.
-  fg: QCFinishedGoodReferenceSchema.nullable(),
+  // Back-merge R1: the item identity of the lot; item_unit_qty is its accepted_qty in the item unit. No FG pair (BR13).
+  ...purchaseItemLineFields,
   // Null for an older lot without a destination: it cannot be handed over (QC_DESTINATION_MISMATCH).
   destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable(),
   status: QCPenyerahanLotStatusSchema,
@@ -159,9 +157,8 @@ const QCPenyerahanItemResponseSchema = z.object({
   lot: z.object({ slug: z.string(), lot_code: z.string(), supplier_batch: z.string().nullable() }),
   incoming_slug: z.string(),
   po: QCPenyerahanPurchaseOrderSchema,
-  rm: QCRawMaterialReferenceSchema,
-  // The FG that this line posted; null for an RM warehouse.
-  fg: QCFinishedGoodReferenceSchema.nullable(),
+  // Back-merge R1: the item identity of the line; item_unit_qty is qty in the item unit. No FG pair (BR13).
+  ...purchaseItemLineFields,
   // What QC sent.
   qty: RMStockBalanceQuantitySchema,
   // What the warehouse received. Null until the receipt, and for a cancelled document.

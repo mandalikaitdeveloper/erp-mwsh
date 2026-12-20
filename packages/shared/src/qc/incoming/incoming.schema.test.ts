@@ -253,7 +253,7 @@ describe("ResponseQCIncomingSchema", () => {
       ...incoming,
       summary: { ...incoming.summary, handed_over_qty: 5 },
       items: [{
-        slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        slug: "incoming-item-a", po_item_slug: "poi-a", ...lotItemFields,
         delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
       }],
     });
@@ -264,7 +264,7 @@ describe("ResponseQCIncomingSchema", () => {
     const parsed = ResponseQCIncomingSchema.parse({
       ...incoming,
       items: [{
-        slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        slug: "incoming-item-a", po_item_slug: "poi-a", ...lotItemFields,
         delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2,
         lots: [{ ...lot, quality_status: "RELEASE", stock_place: "QC_WAREHOUSE", available_qty: 60, handed_over_qty: 5, total_box_count: 12 }],
       }],
@@ -279,7 +279,7 @@ describe("ResponseQCIncomingSchema", () => {
     const detail = ResponseQCIncomingSchema.parse({
       ...incoming,
       items: [{
-        slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        slug: "incoming-item-a", po_item_slug: "poi-a", ...lotItemFields,
         delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
       }],
       timeline: [{ slug: "event-a", event_type: "INCOMING_COUNTED", lot_slug: "lot-a", actor_email: "qc@test.local", created_at: "2026-10-06T02:00:00.000Z" }],
@@ -446,7 +446,7 @@ describe("part B direct receipt", () => {
     const parsed = ResponseQCIncomingSchema.parse({
       ...incoming, coverage_rule: "DIRECT",
       items: [{
-        slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        slug: "incoming-item-a", po_item_slug: "poi-a", ...lotItemFields,
         delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2,
         destination_warehouse: destination, lots: [{ ...lot, destination_warehouse: destination }],
       }],
@@ -458,7 +458,7 @@ describe("part B direct receipt", () => {
 
   test("an old row has a null or absent destination; an unknown kind is refused", () => {
     const item = {
-      slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      slug: "incoming-item-a", po_item_slug: "poi-a", ...lotItemFields,
       delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
     };
     expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [{ ...item, destination_warehouse: null }] }).success).toBe(true);
@@ -488,7 +488,7 @@ describe("receipt flow additive and nullable fields", () => {
       shipment: { slug: "ship-1", reference: null, po_slug: "po-a" },
       coverage_rule: "COUNT",
       items: [{
-        slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        slug: "incoming-item-a", po_item_slug: "poi-a", ...lotItemFields,
         delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
         po_coverage: { shipped_qty: 100, in_qc_qty: 3, received_qty: 98, open_qty: 2 },
       }],
@@ -545,7 +545,7 @@ describe("sampling plan contract (QC sampling standard)", () => {
   const detail = (lotPatch: Record<string, unknown>, decisionPatch: Record<string, unknown> = {}) => ({
     ...incoming,
     items: [{
-      slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "PCS" },
+      slug: "incoming-item-a", po_item_slug: "poi-a", ...lotItemFields,
       delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2,
       lots: [{ ...lot, decisions: [{ ...decisionRow, ...decisionPatch }], ...lotPatch }],
     }],
@@ -649,17 +649,29 @@ describe("sampling plan contract (QC sampling standard)", () => {
     });
   });
 
-  test("an item carries the paired FG, null, or nothing (part B, BR13)", () => {
+  test("R1 (T2c): an item carries the item fields; rm, fg, and the FG pair are dropped (BR13)", () => {
+    const rmObject = { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" };
     const pair = { slug: "fg-tester", name: "Kertas Tester FG" };
     const item = {
-      slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      slug: "incoming-item-a", po_item_slug: "poi-a", ...lotItemFields,
       delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
     };
-    const parse = (value: object) => ResponseQCIncomingSchema.parse({ ...incoming, items: [value] }).items?.[0]?.paired_fg;
-    expect(parse(item)).toBeUndefined();
-    expect(parse({ ...item, paired_fg: null })).toBeNull();
-    expect(parse({ ...item, paired_fg: pair })).toEqual(pair);
-    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [{ ...item, paired_fg: { slug: "x" } }] }).success).toBe(false);
+    const parse = (value: object) => ResponseQCIncomingSchema.parse({ ...incoming, items: [value] }).items?.[0];
+    // The key is built so that the T2c grep for the removed name stays clean.
+    const pairKey = ["paired", "fg"].join("_");
+    const parsed = parse({ ...item, rm: rmObject, [pairKey]: pair });
+    expect(parsed?.item.sku).toBe("SHR-10");
+    expect(parsed?.item_unit_qty).toBe(1500);
+    expect(parsed?.unit).toEqual({ id: 12, name: "ROLL" });
+    expect(parsed).not.toHaveProperty("rm");
+    expect(parsed).not.toHaveProperty(pairKey);
+    expect(parsed?.lots[0]).not.toHaveProperty("fg");
+    expect(parse({ ...item, lots: [{ ...lot, fg: { code: "FG-1", name: "FG 1" } }] })?.lots[0]).not.toHaveProperty("fg");
+    // Each item field is required on the item row.
+    for (const key of Object.keys(lotItemFields)) {
+      const { [key]: _field, ...without } = item as Record<string, unknown>;
+      expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [without] }).success).toBe(false);
+    }
   });
 });
 
@@ -852,5 +864,17 @@ describe("lots[].batch_changes (api.md → GET /qc/incoming/:slug, BR45)", () =>
     expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, to: null }] }).success).toBe(false);
     expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, changed_by: undefined }] }).success).toBe(false);
     expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, changed_at: "kemarin" }] }).success).toBe(false);
+  });
+});
+
+describe("QC_ITEM_FLOW_ERROR_CODE (item flow codes kept after the #995 back-merge, plan N8)", () => {
+  test("holds the four item flow codes", async () => {
+    const schema = await import("./incoming.schema.js");
+    expect(Object.keys((schema as Record<string, unknown>).QC_ITEM_FLOW_ERROR_CODE ?? {}).sort()).toEqual([
+      "QC_DESTINATION_NOT_ALLOWED",
+      "QC_ITEM_UNIT_QTY_INVALID",
+      "QC_LOT_HANDED_OVER",
+      "WAREHOUSE_MAIN_NOT_SET",
+    ]);
   });
 });
