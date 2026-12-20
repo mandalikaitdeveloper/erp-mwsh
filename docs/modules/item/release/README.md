@@ -357,7 +357,7 @@ SKUs below are examples in the shape of the development data.
 | AC61 | BR39 | Given the `mandalika` clone after the script, when the gate runs in both modes and the items-only role sweep calls every GET route, then the gate reports 0 GAP and no response is a permission error | - | QA |
 | AC62 | BR38 | Given the `mandalika` clone with `finish_goods` 374 rows and `fg_recipe_items_bak_20261123_shr` 59 rows, when every S12f migration and the script run, then both tables still exist with 374 and 59 rows | - | migration test |
 | AC63 | BR32 | Given LEGACY transfer `TRF-202610-00001`, COMPLETED, with line RM `FO-GOR` GOOD sent 100 and received 100 and line FG `GOR-30` GOOD sent 20 and received 20, when the script runs, then it is an item transfer with the same number and status, its lines name items `FO-GOR` and `GOR-30` with the same quantities and `reserved_qty` 0, and the count of `item_stock_movements` does not change | `/warehouse/transfer/:slug` | script test |
-| AC64 | BR32 | Given legacy condition document `RJF-202611-00001`, POSTED, RECLASSIFY 5 of FG `GOR-30` GOOD → REJECT at `gfg-sby`, with one live attachment and one attachment with `deleted_at` set, when the script runs, then `item_stock_condition_documents` holds a row with the same id and number for item `GOR-30` at `gfg-sby`, it has one attachment with the same `file_key`, and the dry run lists the deleted attachment (ASSUMPTION A7) | - | script test |
+| AC64 | BR32 | Given legacy condition document `RJF-202611-00001`, POSTED, RECLASSIFY 5 of FG `GOR-30` GOOD → REJECT at `gfg-sby`, with one live attachment and one attachment with `deleted_at` set, when the script runs, then `item_stock_condition_documents` holds a row with the same id and number for item `GOR-30` at `gfg-sby`, from RECLASSIFY GOOD → REJECT, qty 5, status POSTED; it has exactly one attachment, the live one, with the same `file_key`; the deleted attachment is not copied, and the dry run lists it by its id (ASSUMPTION A7) | - | script test |
 | AC65 | BR34 | Given the converted transfer of AC63 and an API that has no grant on the frozen tables, when `GET /warehouse/transfer/trf-202610-00001` runs, then it answers 200 with two lines that show the item SKU and name | `/warehouse/transfer/:slug` | route test |
 | AC66 | BR36 | Given the database after the rename migration, when the catalog is read (`pg_attribute`, `pg_index`, `pg_constraint`, `pg_trigger`, `pg_proc`, `pg_enum`), then no column, index, constraint, trigger, function, or enum value of data.md §10 has `sj`, `pj`, or `SURAT_JALAN` in its name, and the rows of `qc_incomings`, `qc_incoming_items`, `qc_counts`, and `stock_opnames` have equal counts and values before and after | - | migration test |
 
@@ -605,6 +605,10 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 - ASSUMPTION A5: The two backup tables (`*_bak_*`) go with the later drop job (BR38). The start bundle shows it.
 - ASSUMPTION A7 (design): a legacy attachment with `deleted_at` set is not copied (the item attachment table has no
   delete columns); the dry run lists it. `mandalika` has 0 legacy attachments. The start bundle shows it.
+- ASSUMPTION A8 (design): every database that gets the S12f release has not run `item:migrate` yet (production
+  `mandalika`, `flamboyan`, `performance`), so the S12f stages run in the same first run, and no API runs between the
+  deploy and the script (flow.md §6 Timing). A database where `item:migrate` already ran (a development or staging
+  server copy) needs a fresh restore before the release. The start bundle shows it.
 - ASSUMPTION A6: `flamboyan` and `performance` can hold history kinds with 0 rows on `mandalika` (legacy transfers,
   condition documents, attachments, RM issuance). The script handles every legacy history table, and the dry run on a
   fresh dump of each deployment runs before the window. The start bundle shows it.

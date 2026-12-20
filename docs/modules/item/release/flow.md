@@ -163,17 +163,34 @@ identity map table; no `await` in a loop over rows (D09). No stage calls the ite
 
 ### Readers after S12f (BR34)
 
+Every product reader of a frozen table or of `stock_domain` LEGACY on `staging` `2997cb497` (`rg` of `LEGACY` with
+`stock_domain`, and of the frozen delegates and table names; DESIGN review r2 C21, C22):
+
 | Reader | Before | After |
 |---|---|---|
-| Stock opname detail, lines, plan (`stock-opname.shared.ts`, `plan.service.ts`) | LEGACY branch reads `finish_goods`/`raw_materials` names | Only the ITEM path; converted documents read item names |
-| Stock transfer detail (`transfer.shared.ts`) | LEGACY branch reads FG and RM | Only the ITEM path |
-| Warehouse role-change guard (`warehouse.service.ts`) | First `stock_movements` row of the Warehouse | First `item_stock_history_movements` row of the Warehouse; same 400 `WAREHOUSE_STOCK_ROLE_LOCKED` |
-| Integration stock document key check (`stock-document.service.ts`) | `stock_movements` and `item_stock_movements` | `item_stock_history_movements` and `item_stock_movements`; same 422 issue |
-| Arch test `frozen-legacy-tables` | 15 allowlist entries | `apps/api/prisma/`, the item-migration and item-gate scripts and their tests, `src/test/setup.ts`, `src/test/migration/`, the test fixture of the old rows until the drop job |
+| `warehouse/stock-opname/stock-opname.shared.ts` (detail, lines) | LEGACY branch reads `finish_goods`/`raw_materials` names | Only the ITEM path; converted documents read item names |
+| `warehouse/stock-opname/plan/plan.service.ts` | LEGACY plan stays readable as history | Only the ITEM path |
+| `warehouse/stock-opname/count/count.service.ts:89` | A LEGACY plan stays readable; its count actions refuse | Only the ITEM path; the LEGACY refusal goes away |
+| `warehouse/stock-opname/decision/decision.service.ts:80` | A LEGACY opname stays readable; its decision actions refuse | Only the ITEM path; the LEGACY refusal goes away |
+| `warehouse/transfer/internal/transfer.shared.ts` | LEGACY branch reads FG and RM | Only the ITEM path |
+| `warehouse/transfer/transfer.service.ts:678`, `:848` | Branches on `stock_domain === "LEGACY"`; a LEGACY document has no send path | Only the ITEM path |
+| `warehouse/transfer/internal/transfer-next-steps.shared.ts:86` | Queries `stock_domain: "LEGACY"` | The LEGACY query goes away |
+| `warehouse/warehouse.service.ts:107-111` (role-change guard) | First `stock_movements` row of the Warehouse | First `item_stock_history_movements` row of the Warehouse; same 400 `WAREHOUSE_STOCK_ROLE_LOCKED` |
+| `integration/stock-document/stock-document.service.ts:160` (key check) | `stock_movements` and `item_stock_movements` | `item_stock_history_movements` and `item_stock_movements`; same 422 issue |
+| web `features/warehouse/stock-opname/components/list/columns.tsx` | Shows the LEGACY domain | No LEGACY case |
+| web `features/warehouse/transfer/components/transfer-detail.tsx`, `transfer-form.tsx`, `transfer-list-table.tsx` | LEGACY cases | No LEGACY case |
+| `@erp/shared` `enums.ts`, `warehouse/stock-opname/stock-opname.schema.ts`, `warehouse/transfer/transfer.schema.ts` | `StockDomain` with LEGACY | The enum keeps LEGACY until the drop job: the Prisma enum keeps it (BR38) and `check-parity --strict` compares them. No response carries LEGACY after the script |
+| Arch test `frozen-legacy-tables` | 15 allowlist entries | `apps/api/prisma/`, the item-migration and item-gate scripts and their tests, `src/test/setup.ts`, `src/test/migration/`, the old-rows fixture until the drop job |
 
-The web features of stock opname and transfer lose their LEGACY branches (no LEGACY document remains after the
-script). Between the deploy and the script run of the cutover window, the converted screens are not used: writers
-are stopped (runbook §4 step 1).
+Hits of the word LEGACY with another meaning (for example in purchase payment code) are not readers of this table.
+
+### Timing of the switch
+
+The readers switch with the deploy of release 1, before the script fills the history tables. No reader runs in that
+gap: the runbook stops the web app, the API, and the worker before the deploy (runbook §4 step 1) and starts them only
+after the script commits (§4 step 6). Integration clients (POS) get errors while the API is down, as for every other
+endpoint of the window. A database where the API must run between the deploy and the script is out of scope
+(ASSUMPTION A8).
 
 ### Release order
 

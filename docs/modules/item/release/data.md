@@ -299,6 +299,7 @@ new column to the old `stock_movement_id` and sets `stock_movement_id` to NULL.
 |---|---|
 | `HISTORY_LINE_COLLISION` | Two lines of one converted opname or transfer map to the same item (and condition, for a transfer): an FG and its paired RM. The script never sums (BR32) |
 | `HISTORY_QTY_FRACTIONAL` | A converted document line of a paired RM has a fractional quantity and becomes an FG line, which needs whole numbers (CHECK `stock_opname_items_*_qty_check`) |
+| `HISTORY_TRANSFER_CONDITION` | A LEGACY transfer line of an RM item with a condition other than GOOD: CHECK `stock_transfer_items_item_condition_check` allows REJECT and RETURN only on FG lines of the ITEM domain. LEGACY lines never hold RETURN (CHECK `stock_transfer_items_legacy_no_return_check`) |
 | `HISTORY_LOCATION_UNKNOWN` | A legacy movement, snapshot, or condition document names a location that is neither a Warehouse nor an outlet |
 
 On the `mandalika` clone (2026-12-20) each count is 0 (README Codebase findings S12f).
@@ -315,6 +316,13 @@ On the `mandalika` clone (2026-12-20) each count is 0 (README Codebase findings 
 | `history_receipt_links` | receipt lines with `stock_movement_id` | receipt lines with `item_stock_history_movement_id` |
 | `legacy_documents_left` | 0 | LEGACY opnames and transfers after the stage |
 | `live_balance_hash` | hash of every item balance before the S12f stages | the same hash after them (AB8) |
+| `history_movement_hash` | md5 of the sorted tuples (id, mapped item, location, condition, type, qty, qty_before, qty_after, created_at) of `stock_movements` | the same tuples read from `item_stock_history_movements` |
+| `history_snapshot_hash` | md5 of the sorted tuples (source type, source id, mapped item, location, condition, period, qty) of `fg_stocks` and `rm_stocks` | the same tuples read from `item_stock_history_snapshots` |
+| `history_document_line_hash:<kind>` | md5 of the sorted tuples (line id, mapped item, quantities) of the LEGACY lines before the stage | the same tuples of the converted lines after it |
+| `history_condition_document_hash` | md5 of the sorted tuples (id, mapped item, location, from, to, qty, status) of `stock_condition_documents`, and of (id, document id, `file_key`) of their live attachments | the same tuples read from the item tables |
+
+A row count alone can hide one lost row and one duplicated row. The hashes compare each row by its identity and
+content, as the S12a `stock_key_hash` does (DESIGN review r2 B22).
 
 ## 10. English names (S12f, BR36, BR37)
 
