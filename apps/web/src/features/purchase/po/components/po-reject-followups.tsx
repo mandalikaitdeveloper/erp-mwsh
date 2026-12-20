@@ -7,10 +7,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatQuantity, formatWib } from "@/lib/utils";
 import { lineItemName, lineSku } from "../po-item-display";
 import { canFollowUpReject, rejectFollowupLabel } from "../po-reject-followup";
+import { useRejectPhotoLink } from "../use.po-reject-followup";
 import { PoRejectFollowupDialog } from "./po-reject-followup-dialog";
 
 const HEAD = "border border-border bg-muted px-2 py-1.5 text-[9px] uppercase text-muted-foreground";
 const CELL = "border border-border px-2 py-1.5 text-xs";
+
+type OpenPhoto = { slug: string; title: string; fileName: string };
 
 export type PoRejectFollowupsProps = {
     po: ResponsePurchaseOrderDTO;
@@ -21,6 +24,9 @@ export type PoRejectFollowupsProps = {
 /** "Tindak Lanjut REJECT" section of the PO detail. Hidden when the PO has no REJECT (ui.md → States). */
 export function PoRejectFollowups({ po, onReload }: PoRejectFollowupsProps) {
     const [target, setTarget] = useState<ResponsePurchaseRejectFollowupDTO | null>(null);
+    const [photo, setPhoto] = useState<OpenPhoto | null>(null);
+    const { has } = usePermissions();
+    const canOpen = has(poPermission(po.category, "read"));
     const rows = po.reject_followups ?? [];
     if (rows.length === 0) return null;
     const itemOf = (slug: string) => (po.items ?? []).find((item) => item.slug === slug);
@@ -71,6 +77,37 @@ export function PoRejectFollowups({ po, onReload }: PoRejectFollowupsProps) {
             {target !== null && (
                 <PoRejectFollowupDialog open onOpenChange={(open) => { if (!open) setTarget(null); }} poSlug={po.slug} poVersion={po.version} followup={target} unit={unit} onReload={onReload} />
             )}
+            {photo !== null && <RejectPhoto {...photo} poSlug={po.slug} onClose={() => setPhoto(null)} />}
         </Card>
     );
+}
+
+/** What QC found: one line per baris cacat (lot-inspection BR48). An older decision has only its text. */
+function QcNote({ row, unit, onOpen }: { row: ResponsePurchaseRejectFollowupDTO; unit: string | null; onOpen?: (photo: OpenPhoto) => void }) {
+    const defects = row.defects;
+    if (defects.length === 0) return row.qc_reason ?? "—";
+    return (
+        <ul aria-label={`Cacat ${row.lot_code}`} className="flex flex-col gap-1">
+            {defects.map((defect) => (
+                <li key={defect.position} className="flex flex-wrap items-center gap-x-2 whitespace-normal">
+                    <span className="whitespace-nowrap font-bold tabular-nums">{formatQuantity(defect.defect_qty)}{unit ? ` ${unit}` : ""}</span>
+                    <span className="break-words">{defect.reason}</span>
+                    <span className="text-muted-foreground">{defect.source === "SORTING" ? "Cacat sortir" : "Cacat sampel"}</span>
+                    {onOpen && defect.photos.map(({ slug, original_name }, index) => {
+                        const title = defectPhotoTitle(index, defect.reason);
+                        return (
+                            <Button key={slug} type="button" variant="link" size="sm" className="h-7 px-1 text-xs max-sm:h-11" aria-label={`Lihat ${title}`} onClick={() => onOpen({ slug, title, fileName: original_name })}>
+                                Foto {index + 1}
+                            </Button>
+                        );
+                    })}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+function RejectPhoto({ poSlug, slug, title, fileName, onClose }: OpenPhoto & { poSlug: string; onClose: () => void }) {
+    const link = useRejectPhotoLink(poSlug, slug);
+    return <DefectPhotoDialog title={title} fileName={fileName} url={link.data?.url ?? null} failed={link.isError} loading={link.isFetching} onRetry={() => void link.refetch()} onClose={onClose} />;
 }

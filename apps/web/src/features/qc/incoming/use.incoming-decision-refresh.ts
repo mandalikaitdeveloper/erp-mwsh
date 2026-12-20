@@ -3,7 +3,7 @@ import type { FetchStatus } from "@tanstack/react-query";
 import { isSamplingVersionGone } from "./incoming-decision-plans";
 
 /**
- * The one refresh state of "Keputusan Kualitas" (BR14, ui.md → comparison). idle: the dialog is closed. loading: the
+ * The one refresh state of "Cek Kualitas" (BR14, ui.md → comparison). idle: the dialog is closed. loading: the
  * refresh cycle, the detail read, a chosen version read, or a choice read has not answered; a read paused offline has not
  * answered either. failed: the cycle, the detail read, or a chosen version read failed for a moment. ready: every read
  * answered. "Simpan" and "Tampilkan Rencana Terbaru" are enabled only in ready.

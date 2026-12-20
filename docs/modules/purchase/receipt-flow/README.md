@@ -3,6 +3,10 @@
 > 2026-12-14: the QC handover (Penyerahan RM) was removed from the code ([plan](../../../../docs/plans/2026-12-14-remove-qc-handover.md)). Text below about the handover is history.
 
 Status: implemented ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), discovery ready 2026-11-21)
+
+Since 2026-12-16, goods go to Gudang QC at the receive ([lot-release](../../qc/lot-release/README.md) BR1). "Catatan QC" in "Tindak Lanjut REJECT"
+shows the baris cacat with photos ([lot-inspection](../../qc/lot-inspection/README.md) BR48).
+
 Owner modules: backend `apps/api/src/modules/application/purchase/` (tracking, po), `apps/api/src/modules/application/qc/` (incoming, handover); contract `packages/shared/src/purchase/`, `packages/shared/src/qc/`; frontend `apps/web/src/features/purchase/`, `apps/web/src/features/qc/`
 Base path: `/api/app/purchase`, `/api/app/qc`
 Plans: [2026-11-21-purchase-receipt-flow](../../../plans/2026-11-21-purchase-receipt-flow.md) (design: [ui](ui.md), [api](api.md), [data](data.md), [flow](flow.md))

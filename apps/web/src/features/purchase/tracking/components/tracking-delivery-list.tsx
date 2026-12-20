@@ -17,6 +17,7 @@ import { TRACKING_ARRIVAL_TONE, TRACKING_DELIVERY_STATUS, TRACKING_DELIVERY_TAB_
 import { useTrackingCategories, useTrackingDeliveryFeed, useTrackingDeliveryTableState } from "../use.tracking";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingFeedState } from "./tracking-feed-state";
+import { TrackingQuantityFlags } from "./tracking-quantity-flag";
 
 const EMPTY_CELL = "-";
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
@@ -65,6 +66,11 @@ const columnsFor = (origin: TrackingDeliverySearch): ColumnDef<ResponsePurchaseT
             const { label, tone } = TRACKING_DELIVERY_STATUS[row.original.status];
             return <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[tone]}`}>{label}</span>;
         },
+    },
+    {
+        id: "qc_result",
+        header: "Hasil QC",
+        cell: ({ row }) => row.original.quantity_flags.length > 0 ? <TrackingQuantityFlags flags={row.original.quantity_flags} /> : <span className="text-sm">{EMPTY_CELL}</span>,
     },
 ];
 

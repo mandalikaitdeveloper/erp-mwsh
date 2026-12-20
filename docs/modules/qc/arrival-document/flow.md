@@ -18,11 +18,11 @@ sequenceDiagram
   T->>S: store files
   T->>DB: tx: incoming AWAITING_RECEIPT, sj_* may be NULL, attachments
   DB-->>T: commit; trigger I2: ≥1 active SJ or PL
-  W->>Q: Terima Fisik (payload: SJ no/date required; sj_files 0–5)
+  W->>Q: Terima Fisik (payload: SJ no/date optional; packing_list_files, sj_files 0–5 each)
   Q->>Q: counts, sizes, permission, PO category, replay
-  Q->>S: store new SJ files
-  Q->>DB: tx: lock incoming, set sj_*, flag true, attachments, ≥1 SJ, receive, HOLD, QUANTITY_CHECK
-  DB-->>Q: commit; CHECK I1 and trigger I3
+  Q->>S: store new files
+  Q->>DB: tx: lock incoming, set sj_*, flag true, attachments, ≥1 Packing List, receive, HOLD, QUANTITY_CHECK
+  DB-->>Q: commit; trigger final-decision I8
   Q-->>S: on refusal: delete stored objects (best effort)
 ```
 

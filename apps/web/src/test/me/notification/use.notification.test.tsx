@@ -33,6 +33,7 @@ const row = (slug: string) => ({
     message: "Pembayaran tercatat, cek PO Tracking produksi",
     po: { slug: "po-1", po_number: "PO-1" },
     payment: { amount: 100, currency: "IDR" as const },
+    count_difference: null,
     created_at: new Date("2026-12-11T08:00:00.000Z"),
     read_at: null,
 });

@@ -1,52 +1,63 @@
 import { z } from "zod";
-import {
-  QCPenyerahanSubmitLineSchema,
-  type RequestQCPenyerahanSubmitDTO,
-  type ResponseQCPenyerahanDTO,
-} from "@erp/shared/qc/penyerahan/penyerahan.schema";
+import { QC_PENYERAHAN_MAX_LINES, QCPenyerahanLineInputSchema, type QCPenyerahanLineInputDTO, type ResponseQCPenyerahanLotDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { formatQuantity } from "@/lib/utils";
+import { qty } from "../qc-format";
+import { parseQCNumber, QC_NUMBER_MESSAGE } from "../incoming/qc-number";
 
-// The submit form of a DRAFT (BR40). A row holds the line slug and the typed qty (null while the field is empty).
-// The remaining GOOD of each line is read from the document, so a reload that changes it applies to the next submit.
-export type PenyerahanFormValues = {
-  lines: Array<{ line_slug: string; qty: number | null }>;
-};
+type Row = ResponseQCPenyerahanLotDTO;
+// The quantity is text while QC types it. The lot follows the shared line (FA02).
+const HandOverLineSchema = QCPenyerahanLineInputSchema.pick({ lot_slug: true }).extend({ qty: z.string() });
+const HandOverValuesSchema = z.object({ lines: z.array(HandOverLineSchema) });
+export type HandOverLine = z.infer<typeof HandOverLineSchema>;
+export type HandOverValues = z.infer<typeof HandOverValuesSchema>;
 
-const EPSILON = 1e-9;
-const hasTwoDecimals = (value: number): boolean => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
+/** Dapat diserahkan (BR12). A lot that waits for its release has none (BR14). */
+export const leftOf = (row: Row): number => (row.status === "RELEASE" ? row.available_qty : 0);
+const toFG = (row: Row): boolean => row.destination_warehouse?.kind === "FG";
 
-// Same line shape as the wire (line_slug, qty), with the qty rules of ui.md: above 0, at most the remaining GOOD,
-// 2 decimals. The server checks them again (BR39, BR15).
-const lineSchema = (remaining: ReadonlyMap<string, number>) =>
-  QCPenyerahanSubmitLineSchema.extend({
-    qty: z.number("Qty wajib diisi").gt(0, "Qty harus lebih dari 0"),
-  }).superRefine((line, ctx) => {
-    if (!hasTwoDecimals(line.qty)) {
-      ctx.addIssue({ code: "custom", path: ["qty"], message: "Maksimal 2 angka desimal" });
-      return;
-    }
-    const max = remaining.get(line.line_slug);
-    if (max !== undefined && line.qty > max + EPSILON) {
-      ctx.addIssue({ code: "custom", path: ["qty"], message: `Qty maksimal sama dengan sisa GOOD (${formatQuantity(max)})` });
-    }
+/** Each quantity starts with Dapat diserahkan (D2). */
+export const startLines = (rows: readonly Row[]): HandOverLine[] => rows.map((row) => ({ lot_slug: row.slug, qty: formatQuantity(leftOf(row)) }));
+
+/** The quantities after a fresh read: a typed one stays, and one that nobody changed follows the new Dapat diserahkan. */
+export function followLots(lines: readonly HandOverLine[], before: readonly Row[], now: readonly Row[]): HandOverLine[] {
+  const started = new Map(startLines(before).map((line) => [line.lot_slug, line.qty]));
+  const fresh = new Map(startLines(now).map((line) => [line.lot_slug, line.qty]));
+  return lines.map((line) => (line.qty === started.get(line.lot_slug) ? { ...line, qty: fresh.get(line.lot_slug) ?? line.qty } : line));
+}
+
+function lineProblem(text: string, row: Row | undefined): string | null {
+  const left = row ? leftOf(row) : 0;
+  if (!row || left === 0) return `Tidak ada sisa lot ${row?.lot_code ?? ""}. Keluarkan lot ini.`;
+  if (text.trim() === "") return "Isi lebih dari 0.";
+  const value = parseQCNumber(text, 2);
+  if (value === null) return QC_NUMBER_MESSAGE;
+  if (value <= 0) return "Isi lebih dari 0.";
+  if (toFG(row) && !Number.isInteger(value)) return "Jumlah harus bilangan bulat";
+  return value > left ? `Paling banyak ${qty(left, row.rm.uom)}.` : null;
+}
+
+/** The check before the request (BR15, BR17). The server checks every line again under its locks (FA01). */
+export const handOverFormSchema = (rows: readonly Row[]) =>
+  HandOverValuesSchema.superRefine(({ lines }, ctx) => {
+    lines.forEach((line, index) => {
+      const message = lineProblem(line.qty, rows.find(({ slug }) => slug === line.lot_slug));
+      if (message) ctx.addIssue({ code: "custom", path: ["lines", index, "qty"], message });
+    });
   });
 
-export const penyerahanFormSchema = (remaining: ReadonlyMap<string, number>) =>
-  z.object({ lines: z.array(lineSchema(remaining)).min(1, "Minimal 1 baris") });
+export function toHandOverItems({ lines }: HandOverValues, rows: readonly Row[]): QCPenyerahanLineInputDTO[] {
+  const versions = new Map(rows.map((row) => [row.slug, row.version]));
+  return lines.map(({ lot_slug, qty: text }) => ({ lot_slug, expected_lot_version: versions.get(lot_slug) ?? 0, qty: parseQCNumber(text, 2) ?? 0 }));
+}
 
-export const remainingGoodBySlug = (penyerahan: Pick<ResponseQCPenyerahanDTO, "lines">): ReadonlyMap<string, number> =>
-  new Map(penyerahan.lines.map((line) => [line.slug, line.remaining_good_qty]));
-
-// A DRAFT line starts at its remaining GOOD (AC49).
-export const draftFormValues = (penyerahan: Pick<ResponseQCPenyerahanDTO, "lines">): PenyerahanFormValues => ({
-  lines: penyerahan.lines.map((line) => ({ line_slug: line.slug, qty: line.remaining_good_qty })),
-});
-
-// The hook owns idempotency_key (useQCMutation); the converter returns the rest of the wire body (FF02).
-export const toPenyerahanSubmitRequest = (
-  values: z.output<ReturnType<typeof penyerahanFormSchema>>,
-  expectedVersion: number,
-): Omit<RequestQCPenyerahanSubmitDTO, "idempotency_key"> => ({
-  expected_version: expectedVersion,
-  lines: values.lines.map((line) => ({ line_slug: line.line_slug, qty: line.qty })),
-});
+/** What "Serahkan" of the toolbar can do with the selected lots (AC13, AC15). `lots` is empty when no dialog can open. */
+export function checkSelection(selected: readonly Row[]): { lots: Row[]; message: string | null } {
+  const lots = selected.filter((row) => row.status === "RELEASE");
+  const waiting = selected.length - lots.length;
+  const stop = (message: string) => ({ lots: [], message });
+  const homeless = lots.find((row) => row.destination_warehouse === null);
+  if (homeless) return stop(`${homeless.lot_code} tidak punya gudang tujuan.`);
+  if (new Set(lots.map((row) => row.destination_warehouse?.slug)).size > 1) return stop("Pilih lot dengan gudang tujuan yang sama.");
+  if (lots.length > QC_PENYERAHAN_MAX_LINES) return stop(`Pilih paling banyak ${QC_PENYERAHAN_MAX_LINES} lot.`);
+  return { lots, message: waiting > 0 ? `${waiting} lot yang menunggu keputusan rilis tidak ikut.` : null };
+}

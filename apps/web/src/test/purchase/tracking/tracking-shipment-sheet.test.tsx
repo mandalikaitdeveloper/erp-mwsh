@@ -1951,3 +1951,41 @@ describe("uncertain save keeps the chosen files", () => {
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
     });
 });
+
+describe("count surplus and the shippable quantity (lot-inspection BR27, AC30)", () => {
+    const HINT = "Sisa PO 7.140. Kelebihan hitung 60 tidak mengurangi jumlah yang dapat dikirim.";
+    const counted = (overrides: Record<string, unknown> = {}) =>
+        setDetail({ items: [trackingItem({ net_ordered_qty: 9000, shippable_qty: 7200, open_qty: 7140, supplier_open_qty: 7140, count_surplus_qty: 60, ...overrides })] });
+    const open = () => render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+
+    test("AC30: 7.200 stays shippable, and the hint names the PO remainder and the surplus", () => {
+        counted();
+        open();
+        expect(screen.getByText("7.200 KG")).toBeTruthy();
+        const hint = screen.getByText(HINT);
+        expect(input("Kuantitas Bahan A").getAttribute("aria-describedby")?.split(" ")).toContain(hint.id);
+    });
+
+    test("AC30: 7.201 shows the refusal of the server at the quantity, with the hint", async () => {
+        const message = "Kuantitas melebihi sisa yang dapat dikirim (7200)";
+        counted();
+        createMutate.mockImplementationOnce((_variables, options) => {
+            options.onError?.(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR", details: [{ path: ["items", 0, "quantity"], message }] }));
+        });
+        open();
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "7201");
+        save();
+        expect(await screen.findByText(message)).toBeTruthy();
+        expect(screen.getByText(HINT)).toBeTruthy();
+    });
+
+    test.each([
+        ["no count surplus", { count_surplus_qty: 0 }],
+        ["nothing left to ship (A4)", { shippable_qty: 0, open_qty: 0 }],
+    ])("no hint with %s", (_name, overrides) => {
+        counted(overrides);
+        open();
+        expect(screen.queryByText(/Kelebihan hitung/)).toBeNull();
+    });
+});

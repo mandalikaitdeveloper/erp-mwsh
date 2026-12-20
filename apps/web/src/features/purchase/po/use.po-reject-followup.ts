@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiErrorCode, type ApiClientError } from "@/lib/api";
 import { PURCHASE_TRACKING_ERROR_CODE } from "@erp/shared/purchase/tracking/tracking.schema";
 import type {
@@ -6,7 +6,7 @@ import type {
     ResponsePurchaseRejectFollowupDecisionDTO,
 } from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
 import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
-import { purchasePoKeys } from "./po.queries";
+import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import { useDecisionIdempotencyKey } from "./use.po";
 
@@ -15,6 +15,10 @@ export type RejectFollowupVariables = {
     followupSlug: string;
     body: Omit<RequestPurchaseRejectFollowupDTO, "idempotency_key">;
 };
+
+/** The link of one photo of a baris cacat. Mount it while the photo is open (lot-inspection AB12). */
+export const useRejectPhotoLink = (slug: string, photoSlug: string) =>
+    useQuery({ ...poQueries.rejectPhoto(slug, photoSlug), refetchOnWindowFocus: false });
 
 /**
  * Tindak Lanjut REJECT. One command key per dialog open (FS10): the same payload reuses the key, a changed payload or a

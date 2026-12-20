@@ -8,12 +8,10 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
-import { jakartaDate, LOCAL_PURCHASE_KEYS, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
-import { cleanupDirectScenario } from "../incoming/incoming.direct.fixture.js";
-import { seedAwaitingItemIncoming, seedCountedItemLot, type CountedItemLot } from "../qc-item.fixture.js";
+import { cleanupQcIncoming, createArrivalWithFile, jakartaDate, LOCAL_PURCHASE_KEYS, pdfFile, seedQcContext, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 
 // Q12: every attachment route has a validator and a permission; the owner permission is checked in the service.
-// S4-2b T15: the arrivals are item incomings at Q (item PO, shipment save); the assertions stay.
 const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
 const deleteSpy = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
 const presignSpy = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`);
@@ -32,12 +30,12 @@ beforeAll(async () => {
     tokens.writer = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCreate, ...LOCAL_PURCHASE_KEYS]);
     tokens.issueWriter = await token([PERMISSIONS.qc.issueRead, PERMISSIONS.qc.issueWrite, ...LOCAL_PURCHASE_KEYS]);
 });
-let lot: CountedItemLot;
+let lot: CountedLot;
 beforeEach(async () => {
-    await cleanupDirectScenario();
-    lot = await seedCountedItemLot({ qty: 10 });
+    await cleanupQcIncoming();
+    lot = await seedCountedLot({ qty: 10, viaArrival: true });
 });
-afterEach(cleanupDirectScenario);
+afterEach(cleanupQcIncoming);
 
 const PDF = new Uint8Array(Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n"));
 const form = (fields: Record<string, string>, file: File | null = new File([PDF], "sj.pdf", { type: "application/pdf" })) => {
@@ -53,8 +51,9 @@ type ErrorBody = { code: string };
 
 /** An arrival that still waits for the receive (the only status that lets a file go, BR7), with the Surat Jalan file of its create. */
 const seedAwaiting = async () => {
-    const { slug, initialSj } = await seedAwaitingItemIncoming();
-    return { slug, initialSj };
+    const ctx = await seedQcContext({ ordered: [100] });
+    const { incoming } = await createArrivalWithFile(ctx, { files: { sj_files: [pdfFile("sj.pdf")] } });
+    return { slug: incoming.slug, initialSj: incoming.attachments![0]!.slug };
 };
 const versionOf = async (slug: string) => (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug } })).version;
 const uploadTyped = async (slug: string, documentType: string) => {
@@ -158,8 +157,8 @@ describe("QC attachment routes", () => {
         const refused = await removeRequest(tokens.writer, `${BASE}/INCOMING/${slug}/${added.slug}`, { expected_version: await versionOf(slug), idempotency_key: crypto.randomUUID(), reason: "Salah" });
         expect(refused.status).toBe(409);
         expect(((await refused.json()) as ErrorBody).code).toBe("QC_ATTACHMENT_LOCKED");
-        // The Surat Jalan file of the create and the added file both stay.
-        expect(await prisma.qCAttachment.count({ where: { incoming: { slug }, deleted_at: null } })).toBe(2);
+        // The two files of the create and the added file stay.
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug }, deleted_at: null } })).toBe(3);
     });
 
     test("upload and download check the key of the owner type before the body limit and the owner lookup (SEC-QC-04)", async () => {

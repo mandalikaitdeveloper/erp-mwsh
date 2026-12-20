@@ -98,7 +98,7 @@ describe("AC24: Dalam Perjalanan with ETA and delay in the QC list", () => {
 
     it("keeps the normal status label of a received incoming that has a shipment", () => {
         view([row({ status: "QUANTITY_CHECK", shipment: { ...SHIPMENT, overdue_days: null } })]);
-        expect(screen.getByText("Hitung Kuantitas")).toBeTruthy();
+        expect(screen.getByText("Cek Kuantitas")).toBeTruthy();
         expect(screen.queryByText("Dalam Perjalanan")).toBeNull();
     });
 });

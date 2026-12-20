@@ -13,11 +13,15 @@ export const QC_ATTACHMENT_MAX_BYTES = DOCUMENT_ATTACHMENT_MAX_BYTES;
 export const QC_ATTACHMENT_MAX_ACTIVE = DOCUMENT_ATTACHMENT_MAX_ACTIVE;
 export const QC_ATTACHMENT_MIME_TYPES = DOCUMENT_ATTACHMENT_MIME_TYPES;
 
+// The signed Berita Acara of a HOLD (lot-inspection BR52): the limits of owner DECISION. Its owner_version is the version of the lot.
+export const QC_BA_MAX_ACTIVE = 5;
+export const QC_BA_MAX_BYTES = 10 * 1024 * 1024;
+
 // Base request for upload (multipart: title, expected_version, idempotency_key) and
 // delete (JSON: expected_version, idempotency_key, reason). Routes pick and require fields.
 // The owner comes from the path (owner_type + owner_slug); the request has no owner id.
 // expected_version is the version of the owner document; it accepts a multipart string.
-// document_type: the upload route requires it for owner INCOMING; ISSUE accepts only OTHER (service check).
+// document_type: the upload route requires it for owner INCOMING; ISSUE accepts only OTHER, DECISION only BERITA_ACARA (service check).
 export const RequestQCAttachmentSchema = z.strictObject({
   document_type: QCAttachmentDocumentTypeEnumSchema.optional(),
   title: z.string().trim().min(1, "Judul lampiran wajib diisi").max(120, "Judul maksimal 120 karakter").optional(),

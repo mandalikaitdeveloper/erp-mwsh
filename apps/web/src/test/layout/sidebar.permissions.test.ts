@@ -98,6 +98,11 @@ it("T20.2 places Penyerahan third and Standar Sampling fourth after Goods Issue,
         .toEqual(["Goods Issue & Pinjaman", "Penyerahan", "Standar Sampling"]);
     expect(itemsByUrl(SIDEBAR_GROUPS, "/qc/handover")).toEqual([]);
 });
+it("lot-release shows Penyerahan only with its read key", () => {
+    const groups = (permissions: string[]) => filterSidebarGroups(SIDEBAR_GROUPS, canFrom(permissions));
+    expect(itemsByUrl(groups([PERMISSIONS.qc.penyerahanRead]), "/qc/penyerahan").map(item => item.title)).toEqual(["Penyerahan"]);
+    expect(itemsByUrl(groups([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.penyerahanSubmit]), "/qc/penyerahan")).toEqual([]);
+});
 it("T20.2 hides Standar Sampling without Incoming read", () => {
     expect(itemsByUrl(SIDEBAR_GROUPS, "/qc/sampling-standard")).toHaveLength(1);
     const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.qc.samplingStandardWrite]));

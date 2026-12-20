@@ -40,7 +40,7 @@ export const samplingStandardQueries = {
         queryFn: () => service.isoMatrix(aql),
         staleTime: "static",
     }),
-    // The PUBLISHED versions found by name, page by page, so every version is reachable (ui.md → Keputusan Kualitas).
+    // The PUBLISHED versions found by name, page by page, so every version is reachable (ui.md → Cek Kualitas).
     published: (search: string) => infiniteQueryOptions({
         queryKey: samplingStandardKeys.published(search),
         initialPageParam: 1,

@@ -167,6 +167,8 @@ export type TrackingFacts = {
     // The batches of each PO Item by batch number (production batches plan).
     batches: ReadonlyMap<string, readonly TrackingBatchRow[]>;
     coverage: ReadonlyMap<string, SupplierCoverageRow>;
+    // PO items with a counted shipment below its shipped quantity (lot-inspection BR30).
+    shortItemIds: ReadonlySet<string>;
 };
 
 export const emptyFacts = (): TrackingFacts => ({
@@ -180,16 +182,17 @@ export const emptyFacts = (): TrackingFacts => ({
     productions: new Map(),
     batches: new Map(),
     coverage: new Map(),
+    shortItemIds: new Set(),
 });
 
 /**
- * Shippable quantity of a PO Item (BR31): the arrival room of the receipt flow minus the quantities of the other
+ * Shippable quantity of a PO Item (BR31): the shipment room (lot-inspection BR27) minus the quantities of the other
  * shipments of that PO Item that have not arrived, never below zero. One rule for the detail read and the write check.
  */
 export const shippableQty = (
-    coverage: Parameters<typeof arrivalRoomQty>[0],
+    coverage: Parameters<typeof shipmentRoomQty>[0],
     otherOpenShipped: Prisma.Decimal | undefined,
-): Prisma.Decimal => positive(arrivalRoomQty(coverage).minus(otherOpenShipped ?? ZERO));
+): Prisma.Decimal => positive(shipmentRoomQty(coverage).minus(otherOpenShipped ?? ZERO));
 
 export const categoryOfPo = (po: Pick<TrackingPoRow, "supplier">): PurchaseOrderCategoryDTO =>
     derivePurchaseOrderCategory(po.supplier);
@@ -260,9 +263,9 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
         const batches = facts.batches.get(item.id) ?? [];
         const totals = summarizeBatches(batches, quantities.net);
         // PB-BR3: the BR31 room minus the quantity that is not finished yet.
-        const arrivalRoom = shippableQty(facts.coverage.get(item.id), facts.openShippedByItem.get(item.id));
+        const shippable = shippableQty(facts.coverage.get(item.id), facts.openShippedByItem.get(item.id));
         // PB-BR7: the quantity that left production (net minus the BR31 room) fills the finished batches in batch number order.
-        const inDelivery = batchNosInDelivery(batches, positive(quantities.net.minus(arrivalRoom)));
+        const inDelivery = batchNosInDelivery(batches, positive(quantities.net.minus(shippable)));
         return {
             slug: item.slug,
             // BR18, N8: the item fields of the line; the RM object and the paired FG are not sent.
@@ -279,7 +282,7 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
             // The other two of the four quantities, from the same coverage row (BR15).
             in_qc_qty: toQty(facts.coverage.get(item.id)?.hold_qty ?? ZERO),
             open_qty: toQty(quantities.open),
-            shippable_qty: toQty(shippableByBatches({ room: arrivalRoom, net: quantities.net, finished: totals.finished_qty })),
+            shippable_qty: toQty(shippableByBatches({ room: shippable, net: quantities.net, finished: totals.finished_qty })),
             production: production ? toProduction(item.slug, production) : null,
             batches: batches.map((batch) => toBatch(batch, inDelivery.has(batch.batch_no))),
             finished_qty: toQty(totals.finished_qty),
@@ -322,7 +325,6 @@ export const buildRow = (po: TrackingPoRow, facts: TrackingFacts, now: Date): Re
     if (active) {
         if (overdue !== null) followUp.push("OVERDUE_ARRIVAL");
         if ([...facts.productions.values()].some((production) => production.blocker_note !== null)) followUp.push("PRODUCTION_BLOCKER");
-        if (items.some((item) => (item.excess_shipped_qty ?? 0) > 0)) followUp.push("EXCESS_SHIPPED");
     }
     return {
         slug: po.slug,
@@ -341,6 +343,7 @@ export const buildRow = (po: TrackingPoRow, facts: TrackingFacts, now: Date): Re
         overdue_days: overdue,
         missing_eta: active && facts.hasOpenWithoutEta,
         follow_up: followUp,
+        quantity_flags: distinctFlags(items.map((item) => item.quantity_flag)),
         totals: buildTotals(po, facts),
     };
 };
@@ -426,13 +429,13 @@ export type TrackingShipmentRow = {
     }>;
 };
 
-/** Arrival room (BR5) of each PO item by slug, from the one coverage source. */
-export const arrivalRoomBySlug = (
+/** Shipment room (lot-inspection BR27) of each PO item by slug, from the one coverage source. */
+export const shipmentRoomBySlug = (
     items: ReadonlyArray<{ id: string; slug: string }>,
     coverage: readonly SupplierCoverageRow[],
 ): Map<string, Prisma.Decimal> => {
     const byItemId = new Map(coverage.map((row) => [row.po_item_id, row]));
-    return new Map(items.map((item) => [item.slug, arrivalRoomQty(byItemId.get(item.id))]));
+    return new Map(items.map((item) => [item.slug, shipmentRoomQty(byItemId.get(item.id))]));
 };
 
 /** The download route of an incoming document; the web asks it for the short-lived signed link. */
@@ -462,8 +465,36 @@ type ShipmentRowItem = TrackingShipmentRow["items"][number];
 const itemShipmentFields = (item: ShipmentRowItem) => lineItemFields(item.po_item, item.quantity);
 
 /**
- * `arrivalRoom` (PO item slug → arrival room, BR5) adds `arrival_room_qty` to every item for the Tandai Tiba
- * dialog. Write paths that return their own result leave it out.
+ * Count result of one item in one shipment (lot-inspection BR32, BR33): null before Terima Fisik. Hasil hitung and Selisih
+ * (Hasil hitung − Dikirim) stay null until every active lot is counted.
+ */
+const countResultOf = (
+    shippedQty: Prisma.Decimal,
+    lots: readonly ShipmentLotRow[],
+): NonNullable<ResponsePurchaseTrackingShipmentDTO["items"][number]["count_result"]> => {
+    const sum = (pick: (lot: ShipmentLotRow) => Prisma.Decimal): Prisma.Decimal => lots.reduce((total, lot) => total.plus(pick(lot)), ZERO);
+    const counted = lots.length > 0 && lots.every((lot) => lot.counted_at !== null) ? sum((lot) => lot.accepted_qty) : null;
+    return {
+        received_qty: toQty(sum((lot) => lot.received_qty)),
+        counted_qty: nullableQty(counted),
+        difference_qty: nullableQty(counted && counted.minus(shippedQty)),
+        lots: lots.flatMap((lot) => {
+            const count = lot.counts[0];
+            return count
+                ? [{
+                    lot_code: lot.lot_code,
+                    note: mapCountBoxes(count).note,
+                    opened_box_reason: count.opened_box_reason,
+                    over_receipt_reason: count.receipt_correction?.over_receipt_reason ?? null,
+                }]
+                : [];
+        }),
+    };
+};
+
+/**
+ * `arrivalRoom` (PO item slug → shipment room, lot-inspection BR27) adds `arrival_room_qty` to every item for the Tandai Tiba
+ * dialog. Write paths that return their own result leave it out. The count result is null before `Terima Fisik` (BR32).
  */
 export const toShipment = (
     poSlug: string,

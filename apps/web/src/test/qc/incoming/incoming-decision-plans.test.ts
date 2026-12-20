@@ -6,7 +6,7 @@ import {
   decisionLotPlan,
   isSamplingVersionGone,
   samplingVersionName,
-  sameVersionPlans,
+  sameLotPlan,
   settleChoice,
 } from "@/features/qc/incoming/incoming-decision-plans";
 
@@ -68,17 +68,16 @@ describe("isSamplingVersionGone", () => {
   });
 });
 
-describe("sameVersionPlans", () => {
+describe("sameLotPlan", () => {
   const moved = { ...reads.kritis, lots: [reads.kritis.lots[0]!, { lot_slug: "lot-b", sampling_plan: { ...unitPlan, plan_key: "a".repeat(64) } }] };
-  test("T18 BR14 keeps two reads with the same key per lot equal, in any order", () => {
-    expect(sameVersionPlans(reads.kritis, { ...reads.kritis, lots: [...reads.kritis.lots].reverse() })).toBe(true);
+  test("T28 BR14 compares the key of the shown lot only, in any order of the read", () => {
+    expect(sameLotPlan(reads.kritis, { ...moved, lots: [...moved.lots].reverse() }, "lot-a")).toBe(true);
+    expect(sameLotPlan(reads.kritis, moved, "lot-b")).toBe(false);
   });
-  test("T18 BR14 tells a changed key apart", () => {
-    expect(sameVersionPlans(reads.kritis, moved)).toBe(false);
-  });
-  test("T18 BR14 tells a lot that left or entered the read apart", () => {
-    expect(sameVersionPlans(reads.kritis, { ...reads.kritis, lots: reads.kritis.lots.slice(0, 1) })).toBe(false);
-    expect(sameVersionPlans({ ...reads.kritis, lots: reads.kritis.lots.slice(0, 1) }, reads.kritis)).toBe(false);
+  test("T28 BR14 a lot that another user decided does not change the plan of the shown lot, and a shown lot that left does", () => {
+    const left = { ...reads.kritis, lots: reads.kritis.lots.slice(0, 1) };
+    expect(sameLotPlan(reads.kritis, left, "lot-a")).toBe(true);
+    expect(sameLotPlan(reads.kritis, left, "lot-b")).toBe(false);
   });
 });
 

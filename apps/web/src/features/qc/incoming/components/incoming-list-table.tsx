@@ -2,50 +2,65 @@ import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { DataTable } from "@/components/ui/table/data";
-import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { QCStatusBadge, formatSjNumber } from "@/features/qc/components/qc-ui";
-import { formatShipmentEta, incomingStatusView } from "@/features/qc/incoming/incoming-status";
+import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QCQty, QCStatusBadge } from "../../components/qc-ui";
+import { formatSjDate, formatSjNumber } from "../../qc-format";
+import { formatShipmentEta, incomingStatusView } from "../incoming-status";
 
 type Row = ResponseQCIncomingDTO;
 
-export function IncomingListTable({ rows, total, search, onPage, onTake }: {
+const num = (value: number, tone = "text-foreground") => <QCQty value={value} className={`block text-right text-sm font-bold ${tone}`} />;
+
+// Condition balances, Goods Issue, and supplier coverage stay in separate columns (spec §12).
+export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
   rows: Row[];
   total: number;
-  search: QueryQCIncomingDTO;
+  page: number;
+  take: number;
   onPage: (page: number) => void;
   onTake: (take: number) => void;
 }) {
   const columns = useMemo<ColumnDef<Row>[]>(() => [
     {
       id: "number",
-      header: "Incoming / SJ",
+      header: "Nomor",
       cell: ({ row }) => (
         <div className="flex flex-col">
-          <Link to="/qc/incoming/$slug" params={{ slug: row.original.slug }} search={{ queue: search }} className="font-mono text-sm font-bold text-info hover:underline">
+          <Link to="/qc/incoming/$slug" params={{ slug: row.original.slug }} className="font-mono text-sm font-bold text-info hover:underline">
             {row.original.incoming_number}
           </Link>
-          <span className="text-xs text-muted-foreground">{formatSjNumber(row.original.sj_number)}</span>
+          <span className="text-[9px] text-muted-foreground">{row.original.created_by}</span>
+        </div>
+      ),
+    },
+    {
+      id: "po_sj",
+      header: "PO / SJ",
+      cell: ({ row }) => (
+        <div className="flex flex-col">
+          <span className="font-mono text-sm font-bold text-foreground">{row.original.po.po_number ?? "—"}</span>
+          <span className="text-[9px] text-muted-foreground">
+            {row.original.sj_number ? `SJ ${formatSjNumber(row.original.sj_number)} · ${formatSjDate(row.original.sj_date)}` : "SJ belum diisi"}
+          </span>
         </div>
       ),
     },
     {
       id: "supplier",
-      header: "Pemasok",
+      header: "Supplier",
       cell: ({ row }) => (
         <div className="flex flex-col">
           <span className="text-sm font-bold text-foreground">{row.original.supplier.name}</span>
-          <span className="text-xs text-muted-foreground">{row.original.supplier.code}</span>
+          <span className="text-[9px] text-muted-foreground">{row.original.supplier.code}</span>
         </div>
       ),
     },
     {
       id: "warehouse",
-      header: "Gudang QC",
+      header: "Gudang QC → Tujuan",
       cell: ({ row }) => (
         <span className="text-xs text-foreground">
-          <span className="block text-muted-foreground md:hidden">Gudang QC</span>
-          {row.original.qc_warehouse.name}
-          {row.original.destination_warehouse && <span className="block text-muted-foreground">Tujuan {row.original.destination_warehouse.name}</span>}
+          {row.original.qc_warehouse.name} → {row.original.destination_warehouse?.name ?? "Per item"}
         </span>
       ),
     },
@@ -57,7 +72,7 @@ export function IncomingListTable({ rows, total, search, onPage, onTake }: {
         return (
           <div className="flex flex-col gap-1">
             <QCStatusBadge label={status.label} tone={status.tone} />
-            <span className="text-xs text-muted-foreground">
+            <span className="text-[9px] text-muted-foreground">
               Lot dihitung {row.original.summary.counted_lot_count}/{row.original.summary.lot_count}
             </span>
           </div>
@@ -69,30 +84,47 @@ export function IncomingListTable({ rows, total, search, onPage, onTake }: {
       header: "ETA",
       cell: ({ row }) => (
         <div className="flex flex-col items-start gap-1">
-          <span className="block text-xs text-muted-foreground md:hidden">ETA</span>
           <span data-testid="incoming-eta" className="text-sm tabular-nums text-foreground">{formatShipmentEta(row.original.shipment)}</span>
           {typeof row.original.shipment?.overdue_days === "number" && (
-            <QCStatusBadge label={`Terlambat ${row.original.shipment.overdue_days} hari`} tone="warning" />
+            <span className="inline-flex w-fit items-center rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">
+              Terlambat {row.original.shipment.overdue_days} hari
+            </span>
           )}
         </div>
       ),
     },
-  ], [search]);
+    { id: "accepted", header: "Diterima", cell: ({ row }) => num(row.original.summary.accepted_qty) },
+    {
+      id: "hold",
+      // Covers both flows: HOLD stock of an old incoming, or the wait for the QC decision of a DIRECT incoming (QA-B).
+      header: "Dalam QC",
+      cell: ({ row }) => (
+        <div className="flex flex-col gap-0.5">
+          {num(row.original.summary.hold_qty, "text-warning")}
+          {row.original.coverage_rule === "DIRECT" && row.original.summary.hold_qty > 0 && (
+            <span className="text-[9px] text-muted-foreground">Menunggu keputusan QC</span>
+          )}
+        </div>
+      ),
+    },
+    { id: "good", header: "GOOD", cell: ({ row }) => num(row.original.summary.good_qty, "text-success") },
+    { id: "reject", header: "ISSUE", cell: ({ row }) => num(row.original.summary.reject_qty, "text-destructive") },
+    { id: "issue", header: "Pemakaian", cell: ({ row }) => num(row.original.summary.permanent_issue_qty) },
+    { id: "loan", header: "Pinjaman", cell: ({ row }) => num(row.original.summary.outstanding_loan_qty) },
+    { id: "supplier_open", header: "Sisa Supplier", cell: ({ row }) => num(row.original.summary.supplier_open_qty, "text-info") },
+  ], []);
 
   return (
-    <div className="max-md:[&_table]:block max-md:[&_thead]:sr-only max-md:[&_tbody]:block max-md:[&_tbody_tr]:grid max-md:[&_tbody_tr]:grid-cols-2 max-md:[&_tbody_tr]:gap-y-2 max-md:[&_tbody_tr]:border-b max-md:[&_tbody_tr]:p-3 max-md:[&_td]:static max-md:[&_td]:border-0 max-md:[&_td]:p-0 max-md:[&_td]:whitespace-normal">
-      <DataTable
-        tableId="qc-incoming-list"
-        fitContent
-        columns={columns}
-        data={rows}
-        page={search.page}
-        pageSize={search.take}
-        total={total}
-        onPageChange={onPage}
-        onPageSizeChange={onTake}
-        getRowId={(row) => row.slug}
-      />
-    </div>
+    <DataTable
+      tableId="qc-incoming-list"
+      columns={columns}
+      data={rows}
+      page={page}
+      pageSize={take}
+      total={total}
+      onPageChange={onPage}
+      onPageSizeChange={onTake}
+      getRowId={(row) => row.slug}
+    />
   );
 }

@@ -1016,7 +1016,7 @@ describe("TrackingDetail fractional quantities (AC4, AC5, AC10, AC25, AC40)", ()
     test("keeps fractions in the shipment item quantities", () => {
         shipmentsState = shipments([shipment({ items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "Bahan A"), unit: "KG", quantity: 0.25 }] })]);
         render(<TrackingDetail view="delivery" poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(within(screen.getByRole("region", { name: "Pengiriman" })).getByText("Bahan A × 0,25 KG")).toBeTruthy();
+        expect(within(screen.getByRole("region", { name: "Pengiriman" })).getByText("0,25 KG")).toBeTruthy();
     });
 });
 

@@ -18,10 +18,8 @@ vi.mock("@/features/qc/issue/issue.service", () => ({
 import { ApiClientError } from "@/lib/api";
 import * as issueService from "@/features/qc/issue/issue.service";
 import {
-    useIssueCreate,
     useIssueDetail,
     useIssueList,
-    useIssueReturn,
     useIssueReverse,
     useIssueReverseReturn,
     useIssueReverseSettlement,
@@ -75,31 +73,9 @@ describe("issue READ hooks", () => {
 const eventItems = [{ issue_item_slug: "iss-item-1", qty: 2, expected_lot_version: 2 }];
 const reverseVars = { expected_version: 1, reason: "Salah input" };
 
+// "Catat Pengeluaran" and "Catat Pengembalian" keep their attempt on the page: use.qc-commands.test.tsx.
 describe("issue mutation hooks", () => {
     const cases = [
-        {
-            name: "useIssueCreate",
-            hook: () => useIssueCreate(),
-            vars: {
-                type: "CONSUMPTION" as const,
-                purpose: "CUSTOMS" as const,
-                occurred_on: "2026-10-17",
-                recipient_name: "Bea Cukai",
-                reason: "Sampel bea cukai",
-                items: [{ lot_slug: "lot-1", expected_lot_version: 2, source_condition: "GOOD" as const, qty: 1 }],
-            },
-            service: issueService.create,
-            args: (vars: object, key: string) => [{ ...vars, idempotency_key: key }],
-            keys: [LISTS, INCOMING, PO, ...RM_STOCK_KEYS],
-        },
-        {
-            name: "useIssueReturn",
-            hook: () => useIssueReturn("iss-1"),
-            vars: { expected_version: 1, event_items: eventItems },
-            service: issueService.recordReturn,
-            args: (vars: object, key: string) => ["iss-1", { ...vars, idempotency_key: key }],
-            keys: [LISTS, DETAIL, INCOMING, PO, ...RM_STOCK_KEYS],
-        },
         {
             // A settlement turns the loan into consumption without a stock movement.
             name: "useIssueSettle",
@@ -220,24 +196,24 @@ describe("issue release hooks (S4-2c, BR48)", () => {
 });
 
 describe("issue idempotency and conflicts", () => {
-    it("retries the same return with the same key and starts a new key when the quantity changes", async () => {
+    it("retries the same settlement with the same key and starts a new key when the quantity changes", async () => {
         const { wrapper } = setupQueryClient();
-        const { result } = renderHook(() => useIssueReturn("iss-1"), { wrapper });
-        vi.mocked(issueService.recordReturn)
+        const { result } = renderHook(() => useIssueSettle("iss-1"), { wrapper });
+        vi.mocked(issueService.settle)
             .mockRejectedValueOnce(new ApiClientError(503, "Service unavailable"))
             .mockRejectedValueOnce(new ApiClientError(503, "Service unavailable"));
 
         const send = (qty: number) =>
             act(async () => {
                 await result.current
-                    .mutateAsync({ expected_version: 1, event_items: [{ issue_item_slug: "iss-item-1", qty, expected_lot_version: 2 }] })
+                    .mutateAsync({ expected_version: 1, reason: "Habis", event_items: [{ issue_item_slug: "iss-item-1", qty, expected_lot_version: 2 }] })
                     .catch(() => undefined);
             });
         await send(2);
         await send(2);
         await send(3);
 
-        const keys = vi.mocked(issueService.recordReturn).mock.calls.map(([, body]) => body.idempotency_key);
+        const keys = vi.mocked(issueService.settle).mock.calls.map(([, body]) => body.idempotency_key);
         expect(keys[1]).toBe(keys[0]);
         expect(keys[2]).not.toBe(keys[0]);
     });

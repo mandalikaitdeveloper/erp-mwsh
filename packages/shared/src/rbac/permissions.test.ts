@@ -392,6 +392,13 @@ describe("T4 sampling standard keys (BR15, BR16)", () => {
     ]);
   });
 
+  test("final-decision BR36: qc:incoming:release is a full Incoming key that needs both check keys", () => {
+    expect(PERMISSIONS.qc.incomingRelease).toBe("qc:incoming:release");
+    expect(group("qc:incoming:release")).toBe("QC — Incoming");
+    expect(permissionLevel("qc:incoming:release")).toBe("full");
+    expect(permissionPrerequisites("qc:incoming:release")).toEqual(["qc:incoming:read", "qc:incoming:count", "qc:incoming:decide"]);
+  });
+
   test("T4 AB8: qc:sampling-standard:manage is no longer a key, so a role update that sends it is refused", () => {
     expect(isValidPermissionKey("qc:sampling-standard:manage")).toBe(false);
     expect(getAllPermissionKeys()).not.toContain("qc:sampling-standard:manage");

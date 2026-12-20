@@ -4,8 +4,9 @@ import { Link } from "@tanstack/react-router";
 import { DataTable } from "@/components/ui/table/data";
 import type { ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { loanOverdue } from "../issue-forms";
-import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE } from "@/features/qc/components/qc-labels";
-import { QCQty, QCStatusBadge, formatBusinessDate } from "@/features/qc/components/qc-ui";
+import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE } from "../../components/qc-labels";
+import { QCQty, QCStatusBadge } from "../../components/qc-ui";
+import { formatBusinessDate } from "../../qc-format";
 
 type Row = ResponseQCIssueDTO;
 

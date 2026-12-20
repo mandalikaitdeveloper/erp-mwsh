@@ -124,7 +124,7 @@ describe("recordPurchaseOrderPayment — notification fan-out", () => {
         } as unknown as Prisma.TransactionClient;
 
         const written = await notifyAccounts(fake, {
-            type: "PO_PAYMENT_RECORDED", po_id: "po", payment_id: "pay", category: "IMPORT", required_keys: IMPORT_KEYS, excluded_account_ids: [],
+            type: "PO_PAYMENT_RECORDED", po_id: "po", source: { payment_id: "pay" }, category: "IMPORT", required_keys: IMPORT_KEYS, excluded_account_ids: [],
         });
 
         expect(batches).toEqual([500, 1]);
@@ -137,7 +137,7 @@ describe("recordPurchaseOrderPayment — notification fan-out", () => {
         await prisma.notification.deleteMany({ where: { po_id: po.id } });
         const calls = { findMany: 0, createMany: 0 };
         const input = {
-            type: "PO_PAYMENT_RECORDED" as const, po_id: po.id, payment_id: payment.id, category: "IMPORT",
+            type: "PO_PAYMENT_RECORDED" as const, po_id: po.id, source: { payment_id: payment.id }, category: "IMPORT",
             required_keys: IMPORT_KEYS, excluded_account_ids: [accounts.p1.id],
         };
 

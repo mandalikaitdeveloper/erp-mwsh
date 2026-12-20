@@ -1,6 +1,6 @@
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
-import { formatBusinessDate } from "@/features/qc/components/qc-ui";
+import { INCOMING_STATUS } from "../components/qc-labels";
+import { formatBusinessDate } from "../qc-format";
 
 type IncomingStatusView = (typeof INCOMING_STATUS)[keyof typeof INCOMING_STATUS];
 type IncomingShipment = NonNullable<ResponseQCIncomingDTO["shipment"]>;

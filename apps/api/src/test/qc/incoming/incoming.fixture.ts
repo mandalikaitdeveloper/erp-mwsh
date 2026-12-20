@@ -28,7 +28,7 @@ export const staffActor = (perms: string[], id = TEST_STAFF_ID, email = "qc-staf
 
 export const QC_INCOMING_KEYS = [
     PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCreate, PERMISSIONS.qc.incomingReceive,
-    PERMISSIONS.qc.incomingCount, PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.incomingCorrect,
+    PERMISSIONS.qc.incomingCount, PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.incomingRelease, PERMISSIONS.qc.incomingCorrect,
     PERMISSIONS.qc.incomingCancel,
 ];
 export const LOCAL_PURCHASE_KEYS = [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive, PERMISSIONS.purchase.localReverse];
@@ -100,11 +100,11 @@ afterAll(() => mock.restore());
 export const pdfFile = (name = "sj.pdf", variant = ""): File =>
     new File([new Uint8Array(Buffer.from(`%PDF-1.7\n1 0 obj\n<<>>\nendobj\n${variant}`))], name, { type: "application/pdf" });
 
-/** The files of an arrival request: one small Surat Jalan PDF. The same `variant` gives the same SHA-256, so a replay test can repeat it. */
+/** The files of an arrival request: one small Packing List PDF, which the receive needs (final-decision BR24). The same `variant` gives the same SHA-256, so a replay test can repeat it. */
 export const arrivalFiles = (variant = ""): ArrivalFilesInput => {
     // A test file that restored its own spies still arrives without S3.
     fakeS3Storage();
-    return { sj_files: [pdfFile("sj.pdf", variant)] };
+    return { sj_files: [pdfFile("sj.pdf", `${variant}-sj`)], packing_list_files: [pdfFile("pl.pdf", variant)] };
 };
 
 const ARRIVAL_ACTOR: RequestUser = { id: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], email: "qc-system@test.local", is_system: true };

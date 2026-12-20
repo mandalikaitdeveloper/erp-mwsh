@@ -30,6 +30,8 @@ export const upload = async (
     expected_version: number;
     idempotency_key: RequestQCAttachmentDTO["idempotency_key"];
   },
+  // A command hook passes it: a lost answer then is an ApiOutcomeUnknownError, so the hook keeps the attempt (FS12).
+  isCurrent?: () => boolean,
 ): Promise<ResponseQCAttachmentDTO> => {
   const formData = new FormData();
   formData.append("file", data.file);
@@ -37,7 +39,7 @@ export const upload = async (
   if (data.document_type) formData.append("document_type", data.document_type);
   formData.append("expected_version", String(data.expected_version));
   formData.append("idempotency_key", data.idempotency_key);
-  const res = await apiFetch<unknown>(path(ownerType, ownerSlug), { method: "POST", formData });
+  const res = await apiFetch<unknown>(path(ownerType, ownerSlug), { method: "POST", formData, ...(isCurrent && { isCurrent, throwOnUnknownOutcome: true }) });
   return parseQCResponse(ResponseQCAttachmentSchema, res, INVALID);
 };
 

@@ -3,10 +3,8 @@ import type { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { isPrismaForeignKeyError } from "../../../lib/prisma-errors.js";
 import { cleanupTracking } from "../../purchase/tracking/tracking.fixture.js";
-import { resetDatabase } from "../../setup.js";
-import { cleanupShipping } from "../../purchase/tracking/tracking.shipping.fixture.js";
-import { cleanupQcCoverageWarehouses, cleanupQcRows } from "../qc.fixture.js";
-import { cleanupQcItemFixture } from "../qc-item.fixture.js";
+import { resetDatabase, TEST_STAFF_ID } from "../../setup.js";
+import { cleanupQcCoverageWarehouses, cleanupQcRows, seedCountBoxes, seedCountNotification } from "../qc.fixture.js";
 import {
     commitSamplingGraph,
     connectTestClient,
@@ -79,15 +77,14 @@ const fixtureRows = async (fixture: DecisionFixture) => ({
     qc_warehouse: await prisma.warehouse.count({ where: { id: fixture.qc_warehouse_id } }),
     destination_warehouse: await prisma.warehouse.count({ where: { id: fixture.destination_warehouse_id } }),
     supplier: await prisma.supplier.count({ where: { id: fixture.supplier_id } }),
-    // S4-2b T15: the PO line is an item, not an RM.
-    item: await prisma.item.count({ where: { id: fixture.item_id } }),
+    rm: await prisma.rawMaterial.count({ where: { id: fixture.rm_id } }),
 });
 
 const FIXTURE_PRESENT = {
-    po: 1, receipt: 1, correction: 1, incoming: 1, lot: 1, decision: 1, qc_warehouse: 1, destination_warehouse: 1, supplier: 1, item: 1,
+    po: 1, receipt: 1, correction: 1, incoming: 1, lot: 1, decision: 1, qc_warehouse: 1, destination_warehouse: 1, supplier: 1, rm: 1,
 };
 const FIXTURE_GONE = {
-    po: 0, receipt: 0, correction: 0, incoming: 0, lot: 0, decision: 0, qc_warehouse: 0, destination_warehouse: 0, supplier: 0, item: 0,
+    po: 0, receipt: 0, correction: 0, incoming: 0, lot: 0, decision: 0, qc_warehouse: 0, destination_warehouse: 0, supplier: 0, rm: 0,
 };
 
 const seedGraph = async (): Promise<{ fixture: DecisionFixture; standardId: string }> => {
@@ -111,8 +108,6 @@ afterEach(async () => {
     await dropRefusingTrigger();
     await cleanupQcRows();
     await cleanupTracking();
-    await cleanupShipping();
-    await cleanupQcItemFixture();
     await cleanupQcCoverageWarehouses();
 });
 
@@ -183,6 +178,43 @@ describe("T9.15 cleanupQcRows()", () => {
         await cleanupQcRows();
 
         expect(await samplingCounts()).toEqual(EMPTY);
+    });
+});
+
+// docs/plans/2026-12-16-qc-lot-quantity.md N11: the rows of a count from boxes refuse a delete and restrict their count.
+describe("the rows of a count from boxes", () => {
+    const seedCount = async () => {
+        const fixture = await seedDecisionFixture();
+        const count = await prisma.qCCount.findFirstOrThrow({ where: { lot_id: fixture.lot_id }, select: { id: true } });
+        await seedCountNotification({ count_id: count.id, po_id: fixture.po_id, account_id: TEST_STAFF_ID });
+        return { fixture, countId: count.id };
+    };
+
+    test("cleanupQcRows() removes a count with its baris isi, its baris temuan, and its notification", async () => {
+        const { countId } = await seedCount();
+        await seedCountBoxes(countId);
+
+        await cleanupQcRows();
+
+        expect(await prisma.qCCountBoxFinding.count()).toBe(0);
+        expect(await prisma.qCCountBoxLine.count()).toBe(0);
+        expect(await prisma.notification.count({ where: { count_id: { not: null } } })).toBe(0);
+        expect(await prisma.qCCount.count()).toBe(0);
+    });
+
+    test("cleanupTracking() removes the notifications of its own counts, and refuses a count with baris isi", async () => {
+        const first = await seedCount();
+        await cleanupTracking();
+        expect(await fixtureRows(first.fixture)).toEqual(FIXTURE_GONE);
+        expect(await prisma.notification.count({ where: { count_id: first.countId } })).toBe(0);
+
+        const second = await seedCount();
+        await seedCountBoxes(second.countId);
+        const failure = await failureOf(cleanupTracking());
+
+        expect(isPrismaForeignKeyError(failure)).toBe(true);
+        expect(String(failure)).toContain("qc_count_box_lines_count_id_fkey");
+        expect(await fixtureRows(second.fixture)).toEqual(FIXTURE_PRESENT);
     });
 });
 

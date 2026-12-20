@@ -16,13 +16,14 @@ import {
   type QCIssueTypeDTO,
 } from "@erp/shared/enums";
 import type { QueryQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
-import { useIssueList } from "../use.issue";
-import { todayInJakarta } from "@/features/qc/qc-form";
-import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE } from "@/features/qc/components/qc-labels";
-import { QCEmpty, QCError, QCPageHeader } from "@/features/qc/components/qc-ui";
-import { QCFilterBar } from "@/features/qc/components/qc-filter-bar";
+import { useQCSession } from "@/features/qc/use.qc-session";
+import { useIssueCreate, useIssueList } from "../use.issue";
+import { todayInJakarta } from "../../qc-form";
+import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE } from "../../components/qc-labels";
+import { QCEmpty, QCError, QCPageHeader } from "../../components/qc-ui";
+import { QCFilterBar } from "../../components/qc-filter-bar";
 import { IssueListTable } from "./issue-list-table";
-import { IssueDialog } from "./issue-dialog";
+import { IssueCreateNotice, IssueDialog } from "./issue-dialog";
 
 export { IssueDetailPage } from "./issue-detail";
 export { IssueDialog } from "./issue-dialog";
@@ -34,10 +35,16 @@ const isStatus = oneOf<QCIssueStatusDTO>(QCIssueStatus);
 
 const filterClass = "h-9 w-full bg-card text-xs md:w-44";
 
-export function IssueListPage({ search, onPatch }: {
-  search: QueryQCIssueDTO;
-  onPatch: (next: Partial<QueryQCIssueDTO>) => void;
-}) {
+type IssueListPageProps = { search: QueryQCIssueDTO; onPatch: (next: Partial<QueryQCIssueDTO>) => void };
+
+/** A new session starts a new page: an attempt belongs to the user who made it. */
+export function IssueListPage(props: IssueListPageProps) {
+  const { revision } = useQCSession();
+  return <ScopedIssueListPage key={revision} {...props} />;
+}
+
+function ScopedIssueListPage({ search, onPatch }: IssueListPageProps) {
+  const create = useIssueCreate();
   usePageTitle("Goods Issue dan Pinjaman");
   const [createOpen, setCreateOpen] = useState(false);
   const { data, isLoading, isError, refetch } = useIssueList(search);
@@ -56,6 +63,7 @@ export function IssueListPage({ search, onPatch }: {
           </Can>
         }
       />
+      {create.uncertain && !createOpen && <IssueCreateNotice create={create} onOpen={() => setCreateOpen(true)} />}
       <QCFilterBar
         search={search.search ?? ""}
         onSearch={(value) => onPatch({ search: value, page: 1 })}
@@ -94,7 +102,7 @@ export function IssueListPage({ search, onPatch }: {
           )}
         </CardContent>
       </Card>
-      <IssueDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <IssueDialog open={createOpen} onOpenChange={setCreateOpen} create={create} />
     </div>
   );
 }

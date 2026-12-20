@@ -4,9 +4,12 @@ import { QueryClient } from "@tanstack/react-query";
 vi.mock("@/features/qc/incoming/incoming.service", () => ({
     list: vi.fn(async () => ({ items: [], total: 0, page: 1, take: 25, query: {} })),
     detail: vi.fn(async () => ({ slug: "inc-1" })),
+}));
+vi.mock("@/features/qc/incoming/incoming-decision.service", () => ({
     samplingPlans: vi.fn(async () => ({ standard: { slug: "kritis" }, lots: [] })),
 }));
 
+import * as incomingDecisionService from "@/features/qc/incoming/incoming-decision.service";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { incomingQueries, qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { ApiClientError } from "@/lib/api";
@@ -101,19 +104,19 @@ describe("T16 sampling plans of a chosen version (AC14, BR14)", () => {
         await client.query(options);
         await client.invalidateQueries({ queryKey: qcIncomingKeys.details(), refetchType: "none" });
 
-        expect(vi.mocked(incomingService.samplingPlans).mock.calls).toEqual([["inc-1", "kritis", expect.any(Function)]]);
+        expect(vi.mocked(incomingDecisionService.samplingPlans).mock.calls).toEqual([["inc-1", "kritis", expect.any(Function)]]);
         expect(client.getQueryState(options.queryKey)?.isInvalidated).toBe(true);
     });
 
     it("refuses a mismatched scope before dispatch and a late answer before it enters the cache", async () => {
         const client = new QueryClient();
         await expect(client.query(incomingQueries.samplingPlans("inc-1", "kritis", "A", () => "B"))).rejects.toMatchObject({ status: 401 });
-        expect(incomingService.samplingPlans).not.toHaveBeenCalled();
+        expect(incomingDecisionService.samplingPlans).not.toHaveBeenCalled();
 
         let scope = "A";
         const plans = ResponseQCIncomingSamplingPlansSchema.parse({ standard: { slug: "kritis", version_number: 2, name: "Kritis", is_default: false }, lots: [] });
         let finish!: (value: typeof plans) => void;
-        vi.mocked(incomingService.samplingPlans).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+        vi.mocked(incomingDecisionService.samplingPlans).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
         const read = client.query(incomingQueries.samplingPlans("inc-1", "kritis", scope, () => scope));
         scope = "B";
         finish(plans);

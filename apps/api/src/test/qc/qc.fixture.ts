@@ -4,26 +4,29 @@ import prisma from "../../config/prisma.js";
 import { legacyRmStock } from "../fixtures/legacy-rows.js";
 import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../fixtures/qc-warehouse.js";
 
-// BR3 (arrival-document): a receive needs one active Surat Jalan file. A legacy fixture incoming has none, so each
-// suite that receives it calls this helper after the create. It inserts the row only; no S3 call happens.
-// The attachment row is not a stored file: the fake file_key is never read back by these suites.
-export const attachSjFile = async (incomingSlug: string, tag = crypto.randomUUID().slice(0, 8)): Promise<void> => {
+// final-decision BR24: a receive needs one active Packing List file and one active Surat Jalan file. A legacy fixture incoming
+// has none, so each suite that receives it calls this helper after the create. It inserts the rows only; no S3 call happens.
+// The attachment rows are not stored files: the fake file_key is never read back by these suites.
+export const attachReceiveDocuments = async (incomingSlug: string, kinds: readonly ("PACKING_LIST" | "SURAT_JALAN")[] = ["PACKING_LIST", "SURAT_JALAN"]): Promise<void> => {
     const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incomingSlug }, select: { id: true } });
-    await prisma.qCAttachment.create({
-        data: {
-            slug: `qcat-sj-${tag}`,
-            owner_type: "INCOMING",
-            incoming_id: incoming.id,
-            document_type: "SURAT_JALAN",
-            title: `Surat Jalan fixture ${tag}`,
-            file_key: `qc-fixture/sj-${tag}.pdf`,
-            original_name: "sj-fixture.pdf",
-            mime_type: "application/pdf",
-            size_bytes: 1024,
-            uploaded_by: "qc-fixture@test.local",
-            idempotency_key: crypto.randomUUID(),
-            request_hash: createHash("sha256").update(`sj-fixture-${tag}`).digest("hex"),
-        },
+    await prisma.qCAttachment.createMany({
+        data: kinds.map((document_type) => {
+            const tag = crypto.randomUUID().slice(0, 8);
+            return {
+                slug: `qcat-fx-${tag}`,
+                owner_type: "INCOMING" as const,
+                incoming_id: incoming.id,
+                document_type,
+                title: `${document_type} fixture ${tag}`,
+                file_key: `qc-fixture/${tag}.pdf`,
+                original_name: "fixture.pdf",
+                mime_type: "application/pdf",
+                size_bytes: 1024,
+                uploaded_by: "qc-fixture@test.local",
+                idempotency_key: crypto.randomUUID(),
+                request_hash: createHash("sha256").update(`fixture-${tag}`).digest("hex"),
+            };
+        }),
     });
 };
 
@@ -31,7 +34,7 @@ export const attachSjFile = async (incomingSlug: string, tag = crypto.randomUUID
 // serially on one test slot, so the cleanup removes every QC row in FK order before the
 // Purchase fixtures delete their receipts, POs, and warehouses.
 // One transaction: the deferred trigger qc_arrival_sj_document checks at commit, when the arrivals are gone. Deleting
-// the attachments in a statement of their own would refuse the delete of the last Surat Jalan file of an arrival.
+// the attachments in a statement of their own would refuse the delete of the last document file of an arrival.
 export const cleanupQcRows = async (): Promise<void> => {
     await prisma.$transaction(async (tx) => {
         await tx.qCAttachment.deleteMany();
@@ -51,11 +54,19 @@ export const cleanupQcRows = async (): Promise<void> => {
         await tx.purchaseRejectFollowup.deleteMany();
         await tx.qCIncomingCorrection.deleteMany();
         // The sampling guards refuse a row delete, and a plan row restricts its decision (plan N2, data.md → Data rules).
-        // TRUNCATE fires no row trigger and rolls back with this transaction, so it runs before the decision delete.
+        // The count lines do the same with their count, and the baris cacat with their decision (lot-inspection data.md → I10).
+        // A batch change restricts its lot, and its guard refuses a row delete (final-decision I14, plan N9).
+        // TRUNCATE fires no row trigger and rolls back with this transaction, so it runs before the decision and lot deletes.
         await tx.$executeRaw`
             TRUNCATE TABLE "qc_sampling_cells", "qc_sampling_ranges", "qc_decision_sampling_plans",
-              "qc_sampling_standard_events", "qc_sampling_standards"`;
+              "qc_sampling_standard_events", "qc_sampling_standards",
+              "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines",
+              "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_batch_changes"`;
+        // A later decision restricts the decision with its cacat sampel.
+        await tx.qCDecision.deleteMany({ where: { sample_decision_id: { not: null } } });
         await tx.qCDecision.deleteMany();
+        // A count difference restricts its count (L290). The notifications of payments stay.
+        await tx.notification.deleteMany({ where: { count_id: { not: null } } });
         await tx.qCCount.deleteMany();
         // S4-2b T16: a `Penyerahan` line restricts its lot, and the delete guards refuse a row delete of a posted document; TRUNCATE fires
         // no row trigger (the order of `resetDatabase()`, T42).
@@ -140,6 +151,7 @@ export const seedCountCorrection = async (
             po_item_id: target.po_item_id,
             rm_id: target.rm_id,
             qc_warehouse_id: qcWarehouse.id,
+            stock_place: "QC_WAREHOUSE",
             destination_warehouse_id: target.destination_warehouse_id,
             receipt_item_id: target.receipt_item_id,
             received_qty: target.received_qty,
@@ -178,6 +190,28 @@ export const seedCountCorrection = async (
         },
     });
     return { incoming_id: incoming.id, lot_id: lot.id, count_id: count.id, correction_id: correction.id };
+};
+
+/** Adds one baris isi with one baris temuan to a seeded count. The rows refuse a delete: run `cleanupQcRows` after it. */
+export const seedCountBoxes = async (countId: string): Promise<void> => {
+    await prisma.qCCountBoxLine.create({
+        data: { count_id: countId, position: 1, box_content_qty: 30, box_count: 3, findings: { create: { position: 1, box_count: 1, content_qty: 28 } } },
+    });
+};
+
+/** Adds the count-difference notification of one account to a seeded count (lot-inspection BR34). Returns its slug. */
+export const seedCountNotification = async (input: {
+    count_id: string; po_id: string; account_id: string; category?: string; slug?: string; created_at?: Date;
+}): Promise<string> => {
+    const row = await prisma.notification.create({
+        data: {
+            slug: input.slug ?? `ntf-qc-${crypto.randomUUID()}`, account_id: input.account_id, type: "QC_COUNT_DIFFERENCE",
+            po_id: input.po_id, count_id: input.count_id, category: input.category ?? "LOCAL",
+            ...(input.created_at && { created_at: input.created_at }),
+        },
+        select: { slug: true },
+    });
+    return row.slug;
 };
 
 /** Reverses one seeded count correction once through a COUNT Incoming correction. */

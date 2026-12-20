@@ -1,93 +1,56 @@
 import { z } from "zod";
-import { zDate, zQueryNumber, withListWindow, zListTake } from "../../lib/boundary.js";
-import { zPaginated } from "../../lib/paginated.js";
-import { QCDestinationKindEnumSchema, QCPenyerahanStatusEnumSchema } from "../../enums.js";
-import { PurchaseItemRefSchema, PurchaseUnitRefSchema, purchaseItemLineFields } from "../../purchase/po/item-options.schema.js";
+import { zDate, zListTake, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { QCHandoverStatusEnumSchema } from "../../enums.js";
 import {
   RMStockBalanceQuantitySchema,
+  RMStockNonnegativeQuantitySchema,
   RMStockQuantitySchema,
+  StockBusinessDateSchema,
   StockReasonSchema,
   StockSlugSchema,
-} from "../../warehouse/stock/stock-condition.schema.js";
+} from "../../inventory/stock-condition/stock-condition.schema.js";
 import {
+  QCDestinationWarehouseReferenceSchema,
+  QCFinishedGoodReferenceSchema,
   QCIdempotencyKeySchema,
+  QCRawMaterialReferenceSchema,
   QCVersionSchema,
   QCWarehouseReferenceSchema,
   refuseNulCharacter,
 } from "../incoming/incoming.schema.js";
 
-// S4-2 Penyerahan: GOOD of decided item lots from the QC Warehouse to the main Warehouse of one type
-// (docs/modules/purchase/po-qc-items/api.md → New endpoints (S4-2), BR38–BR45). The system creates and syncs the DRAFT;
-// no create or line edit endpoint exists. The submit carries the line edits and posts at once.
+// Penyerahan: QC hands RELEASE lots over from Gudang QC to their warehouse (docs/modules/qc/lot-release/api.md).
 
-// ─── Error codes (api.md → Error codes (S4-2)) ───────────────────────────────
-export const QC_PENYERAHAN_ERROR_CODE = {
-  // 409: submit of a document that is not DRAFT, reverse of one that is not POSTED, print of a DRAFT (D12).
-  QC_PENYERAHAN_STATE_INVALID: "QC_PENYERAHAN_STATE_INVALID",
-  // 422: a line above the lot remaining GOOD, or on a lot without a decision (BR39).
-  QC_PENYERAHAN_QTY_INVALID: "QC_PENYERAHAN_QTY_INVALID",
-  // 422 at lines.<i>.line_slug: the slug is not a line of this DRAFT.
-  QC_PENYERAHAN_LINE_INVALID: "QC_PENYERAHAN_LINE_INVALID",
-  // 422: the item-unit quantity is not whole for an FG item or has more than 2 decimals for an RM item (BR15).
-  QC_ITEM_UNIT_QTY_INVALID: "QC_ITEM_UNIT_QTY_INVALID",
-  // 409 "Gudang utama belum diatur": the main holder of the destination type is missing (BR34).
-  WAREHOUSE_MAIN_NOT_SET: "WAREHOUSE_MAIN_NOT_SET",
-  STALE_VERSION: "STALE_VERSION",
-  // 409: the same idempotency key with another payload (BR41).
-  IDEMPOTENCY_CONFLICT: "IDEMPOTENCY_CONFLICT",
-  // 400: item GOOD at the QC Warehouse short (submit, BR39) or GOOD Tersedia at the main Warehouse short (reverse, BR42).
-  STOCK_INSUFFICIENT: "STOCK_INSUFFICIENT",
-  // 409: an opname freezes the Warehouse (BR38).
-  STOCK_WAREHOUSE_FROZEN: "STOCK_WAREHOUSE_FROZEN",
-} as const;
-export type QCPenyerahanErrorCode = (typeof QC_PENYERAHAN_ERROR_CODE)[keyof typeof QC_PENYERAHAN_ERROR_CODE];
-
-// ─── Query / Param ───────────────────────────────────────────────────────────
-// Paged list (ADR 0026; the screen sends take 50). Order: created_at desc, then id (D10); no sort parameter.
-export const QueryQCPenyerahanSchema = withListWindow(z.object({
-  // Matches the Penyerahan number, the incoming number, or the PO number.
-  search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
-  status: QCPenyerahanStatusEnumSchema.optional(),
-  destination_kind: QCDestinationKindEnumSchema.optional(),
-  page: zQueryNumber.pipe(z.number().int().min(1, "Halaman minimal 1")).default(1),
-  take: zListTake,
-}));
-export type QueryQCPenyerahanDTO = z.infer<typeof QueryQCPenyerahanSchema>;
-
-export const ParamQCPenyerahanSchema = z.object({
-  slug: StockSlugSchema,
-});
-export type ParamQCPenyerahanDTO = z.infer<typeof ParamQCPenyerahanSchema>;
+export const QC_PENYERAHAN_MAX_LINES = 50;
+// The lots of one read by slug. The API refuses a query value above 2,000 characters, and a lot slug has 40.
+export const QC_PENYERAHAN_MAX_LOTS_READ = 40;
 
 // ─── Requests ────────────────────────────────────────────────────────────────
-export const QC_PENYERAHAN_SUBMIT_MAX_LINES = 200;
-
-// One line of "Ajukan": the posted quantity in the line unit (> 0, 2 decimals). A DRAFT line left out is not posted and
-// goes to the next DRAFT (BR40). The server checks the remaining GOOD (BR39) and the item-unit quantity (BR15).
-export const QCPenyerahanSubmitLineSchema = z.strictObject({
-  line_slug: StockSlugSchema,
+// The server reads the warehouse, the paired FG, the date, and the net quantity. Both objects are strict, so a body with
+// one of them answers 422 (AB1, AB5).
+export const QCPenyerahanLineInputSchema = z.strictObject({
+  lot_slug: StockSlugSchema,
+  expected_lot_version: QCVersionSchema,
   qty: RMStockQuantitySchema,
 });
-export type QCPenyerahanSubmitLineDTO = z.input<typeof QCPenyerahanSubmitLineSchema>;
+export type QCPenyerahanLineInputDTO = z.input<typeof QCPenyerahanLineInputSchema>;
 
-export const RequestQCPenyerahanSubmitSchema = z.strictObject({
-  expected_version: QCVersionSchema,
+export const RequestQCPenyerahanSchema = z.strictObject({
   idempotency_key: QCIdempotencyKeySchema,
-  lines: z.array(QCPenyerahanSubmitLineSchema)
-    .min(1, "Minimal 1 baris")
-    .max(QC_PENYERAHAN_SUBMIT_MAX_LINES, `Maksimal ${QC_PENYERAHAN_SUBMIT_MAX_LINES} baris`),
-}).superRefine((value, ctx) => {
-  const seen = new Set<string>();
-  value.lines.forEach((line, index) => {
-    if (seen.has(line.line_slug)) {
-      ctx.addIssue({ code: "custom", path: ["lines", index, "line_slug"], message: "Baris tidak boleh duplikat" });
-    }
-    seen.add(line.line_slug);
-  });
+  items: z
+    .array(QCPenyerahanLineInputSchema)
+    .min(1, "Minimal 1 lot")
+    .max(QC_PENYERAHAN_MAX_LINES, "Maksimal 50 lot")
+    .superRefine((items, ctx) => {
+      const seen = new Set<string>();
+      items.forEach((item, index) => {
+        if (seen.has(item.lot_slug)) ctx.addIssue({ code: "custom", path: [index], message: "Lot tidak boleh duplikat" });
+        seen.add(item.lot_slug);
+      });
+    }),
 });
-export type RequestQCPenyerahanSubmitDTO = z.input<typeof RequestQCPenyerahanSubmitSchema>;
+export type RequestQCPenyerahanDTO = z.input<typeof RequestQCPenyerahanSchema>;
 
-// "Balik" of a POSTED document, once, whole (BR42).
 export const RequestQCPenyerahanReverseSchema = z.strictObject({
   expected_version: QCVersionSchema,
   idempotency_key: QCIdempotencyKeySchema,
@@ -95,73 +58,158 @@ export const RequestQCPenyerahanReverseSchema = z.strictObject({
 });
 export type RequestQCPenyerahanReverseDTO = z.input<typeof RequestQCPenyerahanReverseSchema>;
 
-// ─── Responses ───────────────────────────────────────────────────────────────
-// List row. destination_warehouse: stored at submit; for a DRAFT the current main holder of the type, or null (BR44).
-export const ResponseQCPenyerahanRowSchema = z.object({
-  slug: z.string(),
-  // Null in DRAFT; prefix QCP, set at submit.
-  penyerahan_number: z.string().nullable(),
-  status: QCPenyerahanStatusEnumSchema,
-  incoming: z.object({ slug: z.string(), incoming_number: z.string() }),
-  po: z.object({ slug: z.string(), po_number: z.string().nullable() }),
-  destination_kind: QCDestinationKindEnumSchema,
-  destination_warehouse: QCWarehouseReferenceSchema.nullable(),
-  line_count: z.number().int().nonnegative(),
-  created_at: zDate,
-  submitted_at: zDate.nullable(),
+// The receipt by the warehouse (final-decision BR37, BR38): what arrived of each line, 0 when nothing did. The server asks for the
+// reason when a line is short, because only it knows the sent quantities for sure.
+export const RequestQCPenyerahanReceiveSchema = z.strictObject({
+  expected_version: QCVersionSchema,
+  idempotency_key: QCIdempotencyKeySchema,
+  items: z
+    .array(z.strictObject({ item_slug: StockSlugSchema, received_qty: RMStockNonnegativeQuantitySchema }))
+    .min(1, "Minimal 1 lot")
+    .max(QC_PENYERAHAN_MAX_LINES, "Maksimal 50 lot")
+    .refine((items) => new Set(items.map((item) => item.item_slug)).size === items.length, "Lot tidak boleh duplikat"),
+  reason: refuseNulCharacter(StockReasonSchema).optional(),
 });
-export type ResponseQCPenyerahanRowDTO = z.infer<typeof ResponseQCPenyerahanRowSchema>;
+export type RequestQCPenyerahanReceiveDTO = z.input<typeof RequestQCPenyerahanReceiveSchema>;
 
-export const ResponseQCPenyerahanListSchema = zPaginated(ResponseQCPenyerahanRowSchema, QueryQCPenyerahanSchema);
-export type ResponseQCPenyerahanListDTO = z.infer<typeof ResponseQCPenyerahanListSchema>;
+// ─── Queries / Param ─────────────────────────────────────────────────────────
+const penyerahanListFields = {
+  // Search on the item, the lot, or the PO number; on the document list also the document number.
+  search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1, "Halaman minimal 1")).default(1),
+  take: zListTake,
+};
 
-// One lot of the document with the item identity of its PO line (BR29). DRAFT: remaining_good_qty is the lot good_qty,
-// and qty and item_unit_qty are null. POSTED and REVERSED: qty in the line unit and item_unit_qty in the item unit.
-export const ResponseQCPenyerahanLineSchema = z.object({
+// WAITING: a check holds the lot, or both checks ended and the release decision is open (final-decision BR36). RELEASE: it has
+// goods to hand over. A REJECT lot never joins the list (BR13).
+export const QCPenyerahanLotStatusSchema = z.enum(["WAITING", "RELEASE"], { error: "Status lot harus WAITING atau RELEASE" });
+export type QCPenyerahanLotStatusDTO = z.infer<typeof QCPenyerahanLotStatusSchema>;
+
+// SENT waits for the warehouse. RECEIVED moved the stock. REJECTED: the warehouse received nothing. CANCELLED: QC took it back before
+// the receipt, and REVERSED after it. The other values of the enum belong to the old handover.
+export const QCPenyerahanStatusSchema = QCHandoverStatusEnumSchema.extract(["SENT", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"], { error: "Status penyerahan tidak valid" });
+export type QCPenyerahanStatusDTO = z.infer<typeof QCPenyerahanStatusSchema>;
+
+// The lots of a hand over as they are now: their slugs, as one comma-separated string. A longer hand over reads in parts.
+const penyerahanLotSlugs = z.array(StockSlugSchema).min(1).max(QC_PENYERAHAN_MAX_LOTS_READ).refine((slugs) => new Set(slugs).size === slugs.length);
+const QCPenyerahanLotSlugsQuerySchema = z.string().transform((value, ctx) => {
+  const slugs = penyerahanLotSlugs.safeParse(value.split(","));
+  if (slugs.success) return slugs.data.join(",");
+  ctx.addIssue({ code: "custom", message: "Pilihan lot tidak valid" });
+  return z.NEVER;
+});
+
+// The order of both lists is fixed: newest first.
+export const QueryQCPenyerahanLotSchema = withListWindow(z.object({
+  ...penyerahanListFields,
+  status: QCPenyerahanLotStatusSchema.optional(),
+  lots: QCPenyerahanLotSlugsQuerySchema.optional(),
+}));
+export type QueryQCPenyerahanLotDTO = z.infer<typeof QueryQCPenyerahanLotSchema>;
+
+export const QueryQCPenyerahanSchema = withListWindow(z.object({ ...penyerahanListFields, status: QCPenyerahanStatusSchema.optional() }));
+export type QueryQCPenyerahanDTO = z.infer<typeof QueryQCPenyerahanSchema>;
+
+export const ParamQCPenyerahanSchema = z.object({ slug: StockSlugSchema });
+export type ParamQCPenyerahanDTO = z.infer<typeof ParamQCPenyerahanSchema>;
+
+// ─── Responses ───────────────────────────────────────────────────────────────
+const QCPenyerahanPurchaseOrderSchema = z.object({ slug: z.string(), po_number: z.string().nullable() });
+
+// One row of "Siap Diserahkan".
+export const ResponseQCPenyerahanLotSchema = z.object({
+  slug: z.string(),
+  lot_code: z.string(),
+  // Also the owner_version of the BA files of its HOLD (lot-inspection api.md).
+  version: QCVersionSchema,
+  supplier_batch: z.string().nullable(),
+  incoming: z.object({ slug: z.string(), incoming_number: z.string() }),
+  po: QCPenyerahanPurchaseOrderSchema,
+  supplier: z.object({ slug: z.string(), name: z.string() }),
+  rm: QCRawMaterialReferenceSchema,
+  // The paired FG that an FG warehouse gets; null for an RM warehouse.
+  fg: QCFinishedGoodReferenceSchema.nullable(),
+  // Null for an older lot without a destination: it cannot be handed over (QC_DESTINATION_MISMATCH).
+  destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable(),
+  status: QCPenyerahanLotStatusSchema,
+  accepted_qty: RMStockBalanceQuantitySchema,
+  reject_qty: RMStockBalanceQuantitySchema,
+  // "Sampel & pengeluaran": permanent issues and open loans.
+  issued_qty: RMStockBalanceQuantitySchema,
+  // Sent, and not received by the warehouse yet (final-decision BR37).
+  sent_qty: RMStockBalanceQuantitySchema,
+  handed_over_qty: RMStockBalanceQuantitySchema,
+  // Dapat diserahkan (BR12).
+  available_qty: RMStockBalanceQuantitySchema,
+  // The open HOLD of each check with its Berita Acara (BR14). A WAITING lot without one waits for its final decision.
+  holds: z.array(z.object({
+    /** The owner type of its BA files: COUNT is Cek Kuantitas, DECISION is Cek Kualitas. */
+    owner: z.enum(["COUNT", "DECISION"]),
+    slug: z.string(),
+    ba_number: z.string(),
+    held_qty: RMStockBalanceQuantitySchema,
+    ba_file_count: z.number().int().nonnegative(),
+  })),
+});
+export type ResponseQCPenyerahanLotDTO = z.infer<typeof ResponseQCPenyerahanLotSchema>;
+
+const QCPenyerahanItemResponseSchema = z.object({
   slug: z.string(),
   lot: z.object({ slug: z.string(), lot_code: z.string(), supplier_batch: z.string().nullable() }),
-  item: purchaseItemLineFields.item,
-  unit: purchaseItemLineFields.unit,
-  item_unit_ratio: purchaseItemLineFields.item_unit_ratio,
-  item_unit: purchaseItemLineFields.item_unit,
-  remaining_good_qty: RMStockBalanceQuantitySchema,
-  qty: RMStockBalanceQuantitySchema.nullable(),
-  item_unit_qty: z.number().nonnegative().nullable(),
+  incoming_slug: z.string(),
+  po: QCPenyerahanPurchaseOrderSchema,
+  rm: QCRawMaterialReferenceSchema,
+  // The FG that this line posted; null for an RM warehouse.
+  fg: QCFinishedGoodReferenceSchema.nullable(),
+  // What QC sent.
+  qty: RMStockBalanceQuantitySchema,
+  // What the warehouse received. Null until the receipt, and for a cancelled document.
+  received_qty: RMStockBalanceQuantitySchema.nullable(),
 });
-export type ResponseQCPenyerahanLineDTO = z.infer<typeof ResponseQCPenyerahanLineSchema>;
 
-// Detail, and the result of the submit and the reverse (200).
-export const ResponseQCPenyerahanSchema = ResponseQCPenyerahanRowSchema.extend({
+// One projection for list and detail. The detail adds the lines; the print reads it (BR18).
+export const ResponseQCPenyerahanSchema = z.object({
+  slug: z.string(),
+  handover_number: z.string(),
   version: QCVersionSchema,
-  qc_warehouse: QCWarehouseReferenceSchema,
-  submitted_by: z.string().nullable(),
+  status: QCPenyerahanStatusSchema,
+  occurred_on: StockBusinessDateSchema,
+  source_warehouse: QCWarehouseReferenceSchema,
+  destination_warehouse: QCDestinationWarehouseReferenceSchema,
+  lot_count: z.number().int().nonnegative(),
+  handed_over_by: z.string(),
+  // Who received or rejected the goods. Null before that, and for a document before 2026-12-17, which posted at once.
+  received_by: z.string().nullable(),
+  received_at: zDate.nullable(),
+  difference_reason: z.string().nullable(),
+  // Who took the document back, before the receipt (CANCELLED) or after it (REVERSED).
   reversed_by: z.string().nullable(),
   reversed_at: zDate.nullable(),
   reverse_reason: z.string().nullable(),
-  lines: z.array(ResponseQCPenyerahanLineSchema),
+  created_at: zDate,
+  items: z.array(QCPenyerahanItemResponseSchema).optional(),
+  // Detail only: the reader can receive the goods now (final-decision BR39).
+  can_receive: z.boolean().optional(),
   // Mutation responses: true when an idempotent replay returns the first result.
   replayed: z.boolean().optional(),
 });
 export type ResponseQCPenyerahanDTO = z.infer<typeof ResponseQCPenyerahanSchema>;
 
-// "Cetak" of a POSTED or REVERSED document with the QC and receiver signature boxes (AC67). A DRAFT answers 409.
-export const ResponseQCPenyerahanPrintSchema = z.object({
-  penyerahan_number: z.string(),
-  status: QCPenyerahanStatusEnumSchema.exclude(["DRAFT"]),
-  submitted_at: zDate,
-  submitted_by: z.string(),
-  qc_warehouse: QCWarehouseReferenceSchema,
-  destination_warehouse: QCWarehouseReferenceSchema,
-  incoming: z.object({ incoming_number: z.string() }),
-  po: z.object({ po_number: z.string().nullable() }),
-  supplier: z.object({ name: z.string() }),
-  lines: z.array(z.object({
-    lot_code: z.string(),
-    item: PurchaseItemRefSchema,
-    qty: RMStockBalanceQuantitySchema,
-    unit: PurchaseUnitRefSchema,
-    item_unit_qty: z.number().nonnegative(),
-    item_unit: PurchaseUnitRefSchema,
-  })),
+// The list endpoints return PaginatedResponse<row, query>.
+export const ResponseQCPenyerahanLotListSchema = z.object({
+  items: z.array(ResponseQCPenyerahanLotSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+  query: QueryQCPenyerahanLotSchema,
 });
-export type ResponseQCPenyerahanPrintDTO = z.infer<typeof ResponseQCPenyerahanPrintSchema>;
+export type ResponseQCPenyerahanLotListDTO = z.infer<typeof ResponseQCPenyerahanLotListSchema>;
+
+export const ResponseQCPenyerahanListSchema = z.object({
+  items: z.array(ResponseQCPenyerahanSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+  query: QueryQCPenyerahanSchema,
+});
+export type ResponseQCPenyerahanListDTO = z.infer<typeof ResponseQCPenyerahanListSchema>;

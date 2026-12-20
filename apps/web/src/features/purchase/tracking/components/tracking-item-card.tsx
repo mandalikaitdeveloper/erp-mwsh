@@ -13,6 +13,7 @@ import { arrivalOfDates, formatTrackingDate, formatTrackingQuantity } from "../t
 import { TRACKING_ARRIVAL_TONE, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
 import { TrackingProgressBar } from "./tracking-progress-bar";
 import { TrackingBatchRow } from "./tracking-batch-row";
+import { TrackingQuantityFlags } from "./tracking-quantity-flag";
 import type { TrackingStatusNotice } from "./tracking-status-notice";
 
 const PILL = "w-fit rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest";

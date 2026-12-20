@@ -5,6 +5,8 @@ import {
   QueryQCAttachmentDownloadSchema,
   QC_ATTACHMENT_MAX_ACTIVE,
   QC_ATTACHMENT_MAX_BYTES,
+  QC_BA_MAX_ACTIVE,
+  QC_BA_MAX_BYTES,
   RequestQCAttachmentSchema,
   ResponseQCAttachmentDownloadSchema,
   ResponseQCAttachmentSchema,
@@ -16,6 +18,9 @@ describe("QC attachment contract", () => {
   test("uses the term-document limits", () => {
     expect(QC_ATTACHMENT_MAX_BYTES).toBe(52_428_800);
     expect(QC_ATTACHMENT_MAX_ACTIVE).toBe(30);
+    // lot-inspection BR52: the signed Berita Acara of one HOLD.
+    expect(QC_BA_MAX_ACTIVE).toBe(5);
+    expect(QC_BA_MAX_BYTES).toBe(10_485_760);
   });
 
   test("upload accepts a multipart version string; delete needs a reason", () => {
@@ -32,7 +37,7 @@ describe("QC attachment contract", () => {
   });
 
   test("document_type is a closed enum on the upload request, optional on the base, never null", () => {
-    expect(QCAttachmentDocumentType).toEqual(["SURAT_JALAN", "PACKING_LIST", "OTHER"]);
+    expect(QCAttachmentDocumentType).toEqual(["SURAT_JALAN", "PACKING_LIST", "OTHER", "BERITA_ACARA"]);
     const upload = RequestQCAttachmentSchema.pick({ title: true, expected_version: true, idempotency_key: true, document_type: true });
     for (const documentType of QCAttachmentDocumentType) {
       expect(upload.parse({ expected_version: "1", idempotency_key: KEY, document_type: documentType }).document_type).toBe(documentType);
@@ -70,6 +75,7 @@ describe("QC attachment contract", () => {
   test("param whitelists the owner type", () => {
     expect(ParamQCAttachmentSchema.safeParse({ owner_type: "INCOMING", owner_slug: "incoming-a" }).success).toBe(true);
     expect(ParamQCAttachmentSchema.safeParse({ owner_type: "ISSUE", owner_slug: "issue-a", attachment_slug: "attachment-a" }).success).toBe(true);
+    expect(ParamQCAttachmentSchema.safeParse({ owner_type: "DECISION", owner_slug: "qcd-a" }).success).toBe(true);
     // AC6 (remove-qc-handover): the handover owner is gone from the request contract.
     expect(ParamQCAttachmentSchema.safeParse({ owner_type: "HANDOVER", owner_slug: "handover-a" }).success).toBe(false);
     expect(ParamQCAttachmentSchema.safeParse({ owner_type: "PO", owner_slug: "po-a" }).success).toBe(false);

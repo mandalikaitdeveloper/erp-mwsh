@@ -21,6 +21,7 @@ export const purchasePoKeys = {
     linesFeed: (query: Omit<QueryPurchaseOrderLineDTO, "page" | "take">) => [...purchasePoKeys.all, "lines-feed", query] as const,
     approvals: (query: QueryPurchaseOrderApprovalDTO) => [...purchasePoKeys.all, "approvals", query] as const,
     detail: (slug: string) => [...purchasePoKeys.all, "detail", slug] as const,
+    rejectPhoto: (slug: string, photoSlug: string) => [...purchasePoKeys.detail(slug), "reject-photo", photoSlug] as const,
     settings: () => [...purchasePoKeys.all, "settings"] as const,
     approvalPolicy: () => [...purchasePoKeys.all, "approval-policy"] as const,
     // Prefix (slug only) for invalidation; the query itself is keyed per PO version.
@@ -29,6 +30,14 @@ export const purchasePoKeys = {
 };
 
 export const poQueries = {
+    // The link ends after a few minutes, so each open reads a new one and the cache keeps none.
+    rejectPhoto: (slug: string, photoSlug: string) =>
+        queryOptions({
+            queryKey: purchasePoKeys.rejectPhoto(slug, photoSlug),
+            queryFn: () => poService.rejectFollowupPhotoLink(slug, photoSlug),
+            staleTime: 0,
+            gcTime: 0,
+        }),
     prodevSources: (slugs: readonly string[]) =>
         queryOptions({
             queryKey: purchasePoKeys.prodevSources(slugs),

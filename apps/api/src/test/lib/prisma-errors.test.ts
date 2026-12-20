@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
-import { isPrismaCheckViolationOn, isPrismaLockConflictError, isPrismaSerializationError, isPrismaTransactionStartTimeout } from "../../lib/prisma-errors.js";
+import {
+    isPrismaCheckViolationOn,
+    isPrismaLockConflictError,
+    isPrismaSerializationError,
+    isPrismaTransactionStartTimeout,
+    isPrismaUniqueViolationOn,
+} from "../../lib/prisma-errors.js";
 
 const START_TIMEOUT_MESSAGE = "Transaction API error: Unable to start a transaction in the given time.";
 const EXPIRY_MESSAGE = "Transaction API error: A commit cannot be executed on an expired transaction. The timeout for this transaction was 50 ms, however 60 ms passed since the start of the transaction.";
@@ -97,5 +103,54 @@ describe("isPrismaCheckViolationOn", () => {
 
     test("is false for a plain Error that only carries the constraint prefix", () => {
         expect(isPrismaCheckViolationOn(new Error("item_suppliers_one_preferred_check: item x"), "item_suppliers_one_preferred_check")).toBe(false);
+    });
+});
+
+describe("isPrismaUniqueViolationOn", () => {
+    // Shapes read from real refusals (probe 2026-12-19, adapter-pg): an ORM write answers P2002 with modelName, a raw query
+    // P2010. Both keep SQLSTATE 23505 and the PostgreSQL message, which names the index; meta keeps only its columns.
+    const englishMessage = (index: string) => `duplicate key value violates unique constraint "${index}"`;
+    const uniqueViolation = (code: string, index: string, fields: string[], originalMessage = englishMessage(index)) =>
+        knownError(code, "Invalid invocation", {
+            ...(code === "P2002" && { modelName: "QCLot" }),
+            driverAdapterError: {
+                name: "DriverAdapterError",
+                cause: { originalCode: "23505", originalMessage, kind: "UniqueConstraintViolation", constraint: { fields } },
+            },
+        });
+    const ITEM_BATCH = "qc_lots_item_supplier_batch_key";
+    // lc_messages of the server translates the text and, in some languages, the quotes around the index name (BE1-06).
+    const TRANSLATED: ReadonlyArray<[string, string]> = [
+        ["German", `doppelter Schlüsselwert verletzt Unique-Constraint »${ITEM_BATCH}«`],
+        ["French", `la valeur d'une clé dupliquée rompt la contrainte unique « ${ITEM_BATCH} »`],
+        ["Indonesian", `nilai kunci ganda melanggar batasan unik "${ITEM_BATCH}"`],
+    ];
+
+    test("is true for the named index from an ORM write or a raw query", () => {
+        for (const code of ["P2002", "P2010"]) {
+            expect(isPrismaUniqueViolationOn(uniqueViolation(code, ITEM_BATCH, ["incoming_item_id", "supplier_batch"]), ITEM_BATCH)).toBe(true);
+        }
+    });
+
+    for (const [language, message] of TRANSLATED) {
+        test(`is true for the named index in a server message in ${language}, from an ORM write or a raw query`, () => {
+            for (const code of ["P2002", "P2010"]) {
+                expect(isPrismaUniqueViolationOn(uniqueViolation(code, ITEM_BATCH, ["incoming_item_id", "supplier_batch"], message), ITEM_BATCH)).toBe(true);
+            }
+        });
+    }
+
+    test("is false for another index, a name that only starts the same, another SQLSTATE, and plain errors", () => {
+        const audit = uniqueViolation("P2002", "qc_audit_events_idempotency_scope_idempotency_key_key", ["idempotency_scope", "idempotency_key"]);
+        expect(isPrismaUniqueViolationOn(audit, ITEM_BATCH)).toBe(false);
+        expect(isPrismaUniqueViolationOn(uniqueViolation("P2010", ITEM_BATCH, []), "qc_lots_item_supplier")).toBe(false);
+        expect(isPrismaUniqueViolationOn(uniqueViolation("P2010", ITEM_BATCH, []), "lots_item_supplier_batch_key")).toBe(false);
+        for (const [, message] of TRANSLATED) {
+            expect(isPrismaUniqueViolationOn(uniqueViolation("P2002", ITEM_BATCH, [], message), "qc_lots_item_supplier")).toBe(false);
+        }
+        const check = knownError("P2010", "Raw query failed", { driverAdapterError: { cause: { originalCode: "23514", originalMessage: `duplicate key value violates unique constraint "${ITEM_BATCH}"` } } });
+        expect(isPrismaUniqueViolationOn(check, ITEM_BATCH)).toBe(false);
+        expect(isPrismaUniqueViolationOn(new Error(`unique constraint "${ITEM_BATCH}"`), ITEM_BATCH)).toBe(false);
+        expect(isPrismaUniqueViolationOn(null, ITEM_BATCH)).toBe(false);
     });
 });

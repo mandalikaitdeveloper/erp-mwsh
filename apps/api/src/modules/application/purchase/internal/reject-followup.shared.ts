@@ -1,5 +1,6 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type QCDecisionResult } from "@prisma/client";
 import type { ResponsePurchaseRejectFollowupDTO } from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
+import type { ResponseQCDecisionDefectDTO } from "@erp/shared/qc/incoming/decision-defect.schema";
 import { ConflictError } from "../../../../lib/errors.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { loadPurchaseOrderCoverageStatus } from "../../../../lib/purchase-coverage/coverage.js";
@@ -10,6 +11,8 @@ import { assertPurchaseOrderPermission, type PurchaseOrderSupplierCategory } fro
 // The caller holds the PO row lock first (plan N2, flow.md Locking D14).
 
 const PENDING_HASH = "PENDING";
+
+type DefectRows = Parameters<typeof toDecisionDefects>[0];
 
 export type NewRejectFollowup = {
     po_id: string;
@@ -54,6 +57,47 @@ export async function refreshPurchaseOrderCoverage(
     return { status, version: po.version + 1 };
 }
 
+const followupDefects = { orderBy: { position: "asc" }, select: decisionDefectSelect } satisfies Prisma.QCDecision$defectsArgs;
+
+const followupSample = {
+    result: true, defects: followupDefects,
+    // A corrected check stays: a VOIDED follow-up keeps the lines that it had.
+    later_decisions: { where: { result: { not: "RECHECK" } }, orderBy: [{ created_at: "asc" }, { id: "asc" }], select: { result: true, created_at: true, corrections: { select: { created_at: true } }, defects: followupDefects } },
+} satisfies Prisma.QCDecisionSelect;
+
+type FollowupDecision = {
+    reject_qty: Prisma.Decimal;
+    created_at: Date;
+    defects: DefectRows;
+    sample_decision: { result: QCDecisionResult; defects: DefectRows; later_decisions: Array<{ result: QCDecisionResult; created_at: Date; corrections: Array<{ created_at: Date }>; defects: DefectRows }> } | null;
+};
+
+/**
+ * The baris cacat that a REJECT covers (lot-inspection BR47, BR48). The cacat sampel of the first decision stand before the own
+ * lines of a later decision in two cases. A HOLD makes no follow-up of its own. And sorted lines below the REJECT mean that the
+ * cacat sampel cover the rest. A final decision has no own lines: its cacat sortir stand on the checks before it that were
+ * active at that moment, back to the decision before (final-decision BR13). The lines get one series of positions.
+ */
+function defectsOf({ reject_qty, created_at, defects, sample_decision: sample }: FollowupDecision): ResponseQCDecisionDefectDTO[] {
+    const before = sample?.later_decisions
+        .filter((decision) => decision.created_at < created_at && !decision.corrections.some((correction) => correction.created_at < created_at)) ?? [];
+    const checks = before.slice(before.map((decision) => decision.result).lastIndexOf("DECIDED") + 1);
+    const sorted = defects.length > 0 ? defects : checks.flatMap((check) => check.defects);
+    const covered = sorted.reduce((sum, defect) => sum.plus(defect.defect_qty), new Prisma.Decimal(0));
+    const isSampleShown = sample?.result === "HOLD" || covered.lt(reject_qty);
+    return toDecisionDefects([...(isSampleShown ? sample?.defects ?? [] : []), ...sorted]).map((defect, index) => ({ ...defect, position: index + 1 }));
+}
+
+const followupDecision = {
+    reason: true, reject_qty: true, created_at: true, created_by_id: true, defects: followupDefects, sample_decision: { select: followupSample },
+} satisfies Prisma.QCDecisionSelect;
+
+/** The photo link accepts only a photo of a line that a follow-up of the PO shows (lot-inspection AB12). */
+export async function isFollowupPhoto(db: Prisma.TransactionClient, poId: string, photoSlug: string): Promise<boolean> {
+    const rows = await db.purchaseRejectFollowup.findMany({ where: { po_id: poId }, select: { decision: { select: followupDecision } } });
+    return rows.some((row) => defectsOf(row.decision).some((defect) => defect.photos.some((photo) => photo.slug === photoSlug)));
+}
+
 /** The PO detail rows (api.md). viewer_can_follow_up is a display flag; the command stays the authority (BR16). */
 export async function loadRejectFollowups(
     db: Prisma.TransactionClient,
@@ -66,7 +110,7 @@ export async function loadRejectFollowups(
         include: {
             po_item: { select: { slug: true } },
             lot: { select: { lot_code: true, incoming: { select: { incoming_number: true } } } },
-            decision: { select: { reason: true, created_by_id: true } },
+            decision: { select: followupDecision },
             voided_by_correction: { select: { reason: true } },
         },
     });
@@ -76,23 +120,28 @@ export async function loadRejectFollowups(
     } catch {
         holdsOrderKey = false;
     }
-    return rows.map((row) => ({
-        slug: row.slug,
-        po_item_slug: row.po_item.slug,
-        lot_code: row.lot.lot_code,
-        qc_incoming_code: row.lot.incoming.incoming_number,
-        reject_qty: row.reject_qty.toNumber(),
-        qc_reason: row.decision.reason,
-        status: row.status,
-        outcome: row.outcome,
-        reason: row.reason,
-        decided_by: row.decided_by,
-        decided_at: row.decided_at,
-        voided_by: row.voided_by,
-        voided_at: row.voided_at,
-        voided_reason: row.voided_by_correction?.reason ?? null,
-        viewer_can_follow_up: row.status === "PENDING" && holdsOrderKey && row.decision.created_by_id !== actor.id,
-    }));
+    return rows.map((row) => {
+        const defects = defectsOf(row.decision);
+        return {
+            slug: row.slug,
+            po_item_slug: row.po_item.slug,
+            lot_code: row.lot.lot_code,
+            qc_incoming_code: row.lot.incoming.incoming_number,
+            reject_qty: row.reject_qty.toNumber(),
+            // A new decision has its reasons on the baris cacat; an older one keeps its text (lot-inspection BR48).
+            qc_reason: row.decision.reason ?? (defects.map((defect) => defect.reason).join("; ") || null),
+            defects,
+            status: row.status,
+            outcome: row.outcome,
+            reason: row.reason,
+            decided_by: row.decided_by,
+            decided_at: row.decided_at,
+            voided_by: row.voided_by,
+            voided_at: row.voided_at,
+            voided_reason: row.voided_by_correction?.reason ?? null,
+            viewer_can_follow_up: row.status === "PENDING" && holdsOrderKey && row.decision.created_by_id !== actor.id,
+        };
+    });
 }
 
 export type VoidRejectFollowupInput = {

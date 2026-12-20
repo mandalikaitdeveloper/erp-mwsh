@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { skipToken, useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { skipToken, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
@@ -10,8 +10,9 @@ import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/i
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
-import { trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { invalidateAllFGStockCaches } from "@/features/inventory/fg/stock/reject/use.reject";
+import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import { purchaseTrackingKeys, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import * as incomingService from "./incoming.service";
 import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
 import { useQCMutation } from "./qc-mutation";
@@ -19,17 +20,12 @@ import { useQCMutation } from "./qc-mutation";
 // The hook owns idempotency_key (see useQCMutation); callers send the rest of the body.
 type Vars<T> = Omit<T, "idempotency_key">;
 
-// Allocation, receipt, and count change the PO: detail, list, open lines, and RM planning (contract §13).
-const PURCHASE_KEYS = [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all];
-const own = (slug: string) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)];
+// The hooks of the count and of the decision: use.incoming-count.ts and use.incoming-decide.ts.
 
-export function useIncomingMutationSession(open: boolean): string {
-  const [sessionId, setSessionId] = useState("");
-  useEffect(() => {
-    setSessionId(open ? crypto.randomUUID() : "");
-  }, [open]);
-  return sessionId;
-}
+// Allocation, receipt, and count change the PO: detail, list, open lines, RM planning (contract §13), and the shipments of
+// PO Tracking with their count result (lot-inspection BR32).
+export const INCOMING_PURCHASE_KEYS = [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all, purchaseTrackingKeys.all];
+export const incomingOwnKeys = (slug: string) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)];
 
 // enabled false (a closed picker dialog) sends no request.
 export function useIncomingList(query: Partial<QueryQCIncomingDTO>, enabled = true) {
@@ -47,8 +43,8 @@ export function useDestinationWarehouseOptions({ enabled }: { enabled: boolean }
   return useDestinationChoices(lookup, enabled);
 }
 
-// Destination choices of Terima Fisik (BR14). The QC route needs qc:incoming:receive only (FS01-B1); the receive dialog
-// uses this hook, never the Tandai Tiba lookup. No request while disabled.
+// Destination choices of Terima Fisik (BR14) and Keputusan Akhir (final-decision BR26). The QC route needs
+// qc:incoming:receive or qc:incoming:decide only (FS01-B1); both dialogs use this hook, never the Tandai Tiba lookup. No request while disabled.
 export function useReceiveDestinationOptions({ enabled }: { enabled: boolean }) {
   const lookup = useQuery({
     ...incomingQueries.destinationWarehouses(),
@@ -83,8 +79,8 @@ export function useIncomingDetail(slug: string | undefined) {
 export function useIncomingEdit(slug: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.edit>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.edit(slug, { ...body, idempotency_key }),
-    invalidates: () => [...own(slug), ...PURCHASE_KEYS],
-    reloads: () => own(slug),
+    invalidates: () => [...incomingOwnKeys(slug), ...INCOMING_PURCHASE_KEYS],
+    reloads: () => incomingOwnKeys(slug),
   });
 }
 
@@ -100,7 +96,8 @@ export const RECEIVE_POST_REPLAY_CODES = [
   "QC_STATE_INVALID",
   "STALE_VERSION",
   "STOCK_DATE_INVALID",
-  "QC_SJ_DOCUMENT_REQUIRED",
+  "QC_SJ_REQUIRED",
+  "QC_PACKING_LIST_REQUIRED",
   "QC_QUANTITY_MISMATCH",
   "WAREHOUSE_STOCK_ROLE_INVALID",
   "QC_DESTINATION_NOT_ALLOWED",
@@ -123,8 +120,8 @@ export function useIncomingReceive(slug: string, slot: IncomingReceiveSlot, onRe
       if (store.get(qcSessionAtom) !== session) return;
       void client.invalidateQueries({ queryKey: qcIncomingKeys.lists() });
       void client.invalidateQueries({ queryKey: qcIncomingKeys.detail(slug), refetchType: "none" });
-      for (const queryKey of PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
-      void invalidateItemStockCaches(client);
+      for (const queryKey of INCOMING_PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
+      void invalidateAllRMStockCaches(client);
     },
     onRefreshResult: (fresh) => {
       if (store.get(qcSessionAtom) === session) onRefreshResult?.(fresh);
@@ -138,78 +135,13 @@ export function useIncomingReceive(slug: string, slot: IncomingReceiveSlot, onRe
   return outcome;
 }
 
-export function useIncomingCount(slug: string, sessionId: string) {
-  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.count>[1]>>({
-    mutationFn: (body, idempotency_key) => incomingService.count(slug, { ...body, idempotency_key }),
-    fingerprint: (body) => ({ sessionId, body }),
-    invalidates: () => [...own(slug), ...PURCHASE_KEYS],
-    alsoInvalidate: invalidateItemStockCaches,
-    reloads: () => own(slug),
-  });
-}
-
-// HOLD to GOOD/REJECT changes stock conditions only; the PO coverage stays the same.
-export function useIncomingDecide(slug: string, onRefreshResult?: (fresh: boolean) => void, onCommit?: () => void) {
-  type Payload = Vars<Parameters<typeof incomingService.decide>[1]>;
-  const slot = useCommandAttemptSlot<Payload, QCSession, string>();
-  const client = useQueryClient();
-  const store = useStore();
-  const session = useQCSession();
-  const outcome = useCommandOutcome<Payload, ResponseQCIncomingDTO, QCSession, string>({
-    slot,
-    target: slug,
-    readIdentity: () => store.get(qcSessionAtom),
-    execute: (payload, idempotency_key, isCurrent, target) =>
-      incomingService.decide(target, { ...payload, idempotency_key }, isCurrent),
-    postReplayCodes: ["SAMPLING_PLAN_CHANGED"],
-    releaseCodes: ["IDEMPOTENCY_CONFLICT", "SAMPLING_PLAN_CHANGED"],
-    refreshQueryKeys: [qcIncomingKeys.scopedDetail(slug, session.scope)],
-    onCommit: () => {
-      if (store.get(qcSessionAtom) !== session) return;
-      onCommit?.();
-      void client.invalidateQueries({ queryKey: qcIncomingKeys.lists() });
-      void client.invalidateQueries({ queryKey: qcIncomingKeys.detail(slug), refetchType: "none" });
-      void invalidateItemStockCaches(client);
-    },
-    onRefreshResult: fresh => {
-      if (store.get(qcSessionAtom) === session) onRefreshResult?.(fresh);
-    },
-  });
-  // A new Incoming or session mounts a new page. A queued write cannot leave the retired slot.
-  useEffect(() => () => {
-    const attempt = slot.get();
-    if (attempt) slot.release(attempt.key);
-  }, [slot.get, slot.release]);
-  return outcome;
-}
-
-// The plans of the chosen versions for "Keputusan Kualitas" (BR12, BR14), one read per version. No request without a
-// version or a session. read() takes a fresh read for a choice change; the reads stay mounted, so a reload of the detail
-// compares each chosen version with a new read (ui.md → comparison). A mounted read does not repeat read().
-// enabled false (a closed dialog, or no choose key) keeps every read idle, also when the detail is invalidated (FD06).
-export function useIncomingSamplingPlans(slug: string, standards: readonly string[], enabled: boolean) {
-  const store = useStore();
-  const scope = useAuthScope();
-  const client = useQueryClient();
-  const options = (standard: string) => incomingQueries.samplingPlans(slug, standard, scope, () => authScopeFromStore(store));
-  const reads = useQueries({
-    queries: standards.map(standard => {
-      const query = options(standard);
-      return { ...query, queryFn: enabled && standard && scope ? query.queryFn : skipToken, refetchOnMount: false };
-    }),
-  });
-  const read = (standard: string) => client.query({ ...options(standard), staleTime: 0 });
-  return { reads, read };
-}
-
-// A count correction passes a dialog-open sessionId; reason-dialog corrections pass none.
-export function useIncomingCorrect(slug: string, sessionId?: string) {
+/** Reverses a receive or a decision. The stock of an older lot can be FG at its destination (lot-release BR5). The count has its own correction (use.incoming-count.ts). */
+export function useIncomingCorrect(slug: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.correct>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
-    fingerprint: sessionId === undefined ? undefined : (body) => ({ sessionId, body }),
-    invalidates: () => [...own(slug), ...PURCHASE_KEYS],
-    alsoInvalidate: invalidateItemStockCaches,
-    reloads: () => own(slug),
+    invalidates: () => [...incomingOwnKeys(slug), ...INCOMING_PURCHASE_KEYS],
+    alsoInvalidate: (client) => Promise.all([invalidateAllRMStockCaches(client), invalidateAllFGStockCaches(client)]),
+    reloads: () => incomingOwnKeys(slug),
   });
 }
 
@@ -223,7 +155,7 @@ export const canCancelIncoming = (incoming: Pick<ResponseQCIncomingDTO, "status"
 export function useIncomingCancel(slug: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.cancel>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.cancel(slug, { ...body, idempotency_key }),
-    invalidates: () => [...own(slug), ...PURCHASE_KEYS],
-    reloads: () => own(slug),
+    invalidates: () => [...incomingOwnKeys(slug), ...INCOMING_PURCHASE_KEYS],
+    reloads: () => incomingOwnKeys(slug),
   });
 }

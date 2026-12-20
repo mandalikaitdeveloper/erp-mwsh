@@ -1,16 +1,21 @@
 import { useMutation, type QueryKey } from "@tanstack/react-query";
+import { isSafeFileUrl } from "@/lib/file-url";
 import { ApiClientError } from "@/lib/api";
 import type { QueryQCAttachmentDownloadDTO, ResponseQCAttachmentDTO, ResponseQCAttachmentDownloadDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentDocumentTypeDTO, QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { qcIncomingKeys } from "../incoming/incoming.queries";
 import { useQCMutation } from "../incoming/qc-mutation";
 import { qcIssueKeys } from "../issue/issue.queries";
+import { qcPenyerahanKeys } from "../penyerahan/penyerahan.queries";
 import * as attachmentService from "./attachment.service";
 
 // An attachment change raises the owner version: refresh the owner detail and its lists.
 const OWNER_KEYS: Record<QCAttachmentOwnerTypeDTO, (slug: string) => QueryKey[]> = {
   INCOMING: (slug) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)],
   ISSUE: (slug) => [qcIssueKeys.lists(), qcIssueKeys.detail(slug)],
+  // The slug names the HOLD, and its Incoming is not known here.
+  DECISION: () => [qcIncomingKeys.lists(), qcIncomingKeys.details(), qcPenyerahanKeys.lots()],
+  COUNT: () => [qcIncomingKeys.lists(), qcIncomingKeys.details()],
 };
 
 // The hook arguments (ownerType, ownerSlug) set the request path. The hook owns idempotency_key
@@ -39,15 +44,12 @@ export function useAttachmentDelete(ownerType: QCAttachmentOwnerTypeDTO, ownerSl
 }
 
 // A download changes no data, so it refreshes no cache. The caller opens the URL only after this
-// check: the browser must never navigate to a javascript: or data: link. The signed URL carries a
-// short-lived credential, so plain http: is accepted only on an http: page (local development).
+// check of isSafeFileUrl.
 export function useAttachmentDownload(ownerType: QCAttachmentOwnerTypeDTO, ownerSlug: string) {
   return useMutation<ResponseQCAttachmentDownloadDTO, ApiClientError, { attachment_slug: string; disposition?: QueryQCAttachmentDownloadDTO["disposition"] }>({
     mutationFn: async ({ attachment_slug, disposition }) => {
       const link = await attachmentService.download(ownerType, ownerSlug, attachment_slug, disposition);
-      const { protocol } = new URL(link.url);
-      const safe = protocol === "https:" || (protocol === "http:" && window.location.protocol === "http:");
-      if (!safe) throw new ApiClientError(502, "Tautan unduhan lampiran tidak aman.");
+      if (!isSafeFileUrl(link.url)) throw new ApiClientError(502, "Tautan unduhan lampiran tidak aman.");
       return link;
     },
   });

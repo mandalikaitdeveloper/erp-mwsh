@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import type { Prisma } from "@prisma/client";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -481,6 +482,24 @@ describe("POST /:poSlug/shipments", () => {
 });
 
 describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
+    test("a retry over the release: a first response without count_result still replays (S11, lot-inspection BR32)", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), transit_days: 18, items: [{ index: 0, qty: 600 }] });
+        const path = `/${po.po_slug}/shipments/${shipment.slug}`;
+        const payload = { idempotency_key: key(), expected_revision: 1, transit_days: 17, note: "Jadwal maju" };
+        const firstBody = await body<unknown>(await send(tokens.writer, "PATCH", path, payload));
+        // The stored response gets its shape from before the count result.
+        const stored = await prisma.purchaseTrackingChange.findFirstOrThrow({ where: { po_id: po.po_id, idempotency_key: payload.idempotency_key } });
+        const legacy = JSON.stringify(stored.response).replaceAll(',"count_result":null', "").replaceAll('"count_result":null,', "");
+        expect(legacy).not.toContain("count_result");
+        await prisma.purchaseTrackingChange.update({ where: { id: stored.id }, data: { response: JSON.parse(legacy) as Prisma.InputJsonObject } });
+
+        const replay = await send(tokens.writer, "PATCH", path, payload);
+
+        expect(replay.status).toBe(200);
+        expect(await body(replay)).toEqual(firstBody);
+    });
+
     test("AC13, AC19: 200 with the new revision, activity log once, 409 STALE_VERSION on the old revision", async () => {
         const po = await seedItemTrackingPo({ quantities: [1000] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), transit_days: 18, items: [{ index: 0, qty: 600 }] });

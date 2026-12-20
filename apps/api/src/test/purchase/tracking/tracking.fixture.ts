@@ -82,6 +82,8 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.purchaseRejectFollowup.deleteMany({ where: { po_id: inPos } });
     await prisma.qCIncomingCorrection.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCDecision.deleteMany({ where: { incoming_id: { in: incomingIds } } });
+    // A count difference restricts its count (L290). A count with baris isi needs `cleanupQcRows` first: its rows refuse a delete.
+    await prisma.notification.deleteMany({ where: { count: { incoming_id: { in: incomingIds } } } });
     await prisma.qCCount.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     // S4-2b T16: a `Penyerahan` line restricts its lot, and the delete guards refuse a row delete of a posted document (the order of `resetDatabase()`).
     await prisma.$executeRaw`TRUNCATE TABLE "qc_penyerahan_lines", "qc_penyerahan"`;

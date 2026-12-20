@@ -53,3 +53,18 @@ describe("po.service rejectFollowup", () => {
         await expect(poService.decideRejectFollowup("po-a", "fu-1", body)).rejects.toThrow();
     });
 });
+
+describe("po.service rejectFollowupPhotoLink (lot-inspection AB12)", () => {
+    const link = { url: "https://files.example.com/a.jpg?sig=1", expires_at: "2026-12-16T03:05:00.000Z" };
+
+    test("reads the link of one photo through the PO", async () => {
+        apiFetchMock.mockResolvedValueOnce(link);
+        expect((await poService.rejectFollowupPhotoLink("po/a", "foto 1")).url).toBe(link.url);
+        expect(calls()).toEqual([["/purchase/po/po%2Fa/reject-followups/photos/foto%201"]]);
+    });
+
+    test("refuses an address that is no safe file link", async () => {
+        apiFetchMock.mockResolvedValueOnce({ ...link, url: "javascript:alert(1)" });
+        await expect(poService.rejectFollowupPhotoLink("po-a", "photo-1")).rejects.toMatchObject({ status: 502, message: "Tautan foto tidak aman." });
+    });
+});

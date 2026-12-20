@@ -12,6 +12,7 @@ import {
   Store,
   History,
   ClipboardList,
+  PackageCheck,
   PackageSearch,
   TrendingUp,
   TrendingUpDown,

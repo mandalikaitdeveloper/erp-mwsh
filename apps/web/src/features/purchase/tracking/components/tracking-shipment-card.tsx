@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
-import { formatQuantity } from "@/lib/utils";
 import { arrivalOfDates, formatTrackingDate, formatTransitDays } from "../tracking-format";
 import { trackingItemEquivalent, trackingItemName, trackingItemSku } from "../tracking-item-display";
 import { TRACKING_ARRIVAL_TONE, TRACKING_MISSING_ETA_LABEL, TRACKING_SHIPMENT_STATUS_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
+import { TrackingCountResultTable } from "./tracking-count-result-table";
 
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
 const STEP_TONE = {

@@ -1,66 +1,41 @@
-// Wire fixtures of /qc/penyerahan. Each one passes the shared Response schema; dates stay ISO strings, as apiFetch returns
-// them, so a test can prove that the service parsed them. The lines carry the item identity only (BR29).
+import {
+  QueryQCPenyerahanLotSchema, QueryQCPenyerahanSchema, ResponseQCPenyerahanLotListSchema, ResponseQCPenyerahanListSchema, ResponseQCPenyerahanSchema,
+} from "@erp/shared/qc/penyerahan/penyerahan.schema";
 
-export const KEY_1 = "11111111-1111-4111-8111-111111111111";
-export const KEY_2 = "22222222-2222-4222-8222-222222222222";
+// Wire rows of "Siap Diserahkan" and of a document. Dates stay ISO strings, as apiFetch returns them.
+type Wire = Record<string, unknown>;
+export const RM_WAREHOUSE = { slug: "wh-rm", name: "Kandangan", kind: "RM" };
+export const FG_WAREHOUSE = { slug: "wh-fg", name: "Gudang FG", kind: "FG" };
 
-const item = { id: "7b0e1d2c-3f4a-4b5c-8d6e-9f0a1b2c3d4e", sku: "SHR-10", name: "Shrink 10", type: "RM" };
-
-export const wirePenyerahanRow = {
-    slug: "pyr-a",
-    penyerahan_number: "QCP-202612-0001",
-    status: "POSTED",
-    incoming: { slug: "incoming-a", incoming_number: "QCI-202612-0001" },
-    po: { slug: "po-a", po_number: "PO-202612-0001" },
-    destination_kind: "RM",
-    destination_warehouse: { slug: "gudang-rm", name: "Gudang RM" },
-    line_count: 1,
-    created_at: "2026-12-15T02:00:00.000Z",
-    submitted_at: "2026-12-15T03:00:00.000Z",
-};
-
-export const wirePenyerahan = {
-    ...wirePenyerahanRow,
-    version: 2,
-    qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" },
-    submitted_by: "qc@test.local",
-    reversed_by: null,
-    reversed_at: null,
-    reverse_reason: null,
-    lines: [
-        {
-            slug: "pyr-line-a",
-            lot: { slug: "lot-a", lot_code: "LOT-202612-0001", supplier_batch: null },
-            item,
-            unit: { id: 12, name: "ROLL" },
-            item_unit_ratio: { n: "500", d: "1" },
-            item_unit: { id: 3, name: "PCS" },
-            remaining_good_qty: 0,
-            qty: 3,
-            item_unit_qty: 1500,
-        },
-    ],
-};
-
-export const wirePenyerahanPrint = {
-    penyerahan_number: "QCP-202612-0001",
-    status: "POSTED",
-    submitted_at: "2026-12-15T03:00:00.000Z",
-    submitted_by: "qc@test.local",
-    qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" },
-    destination_warehouse: { slug: "gudang-rm", name: "Gudang RM" },
-    incoming: { incoming_number: "QCI-202612-0001" },
-    po: { po_number: "PO-202612-0001" },
-    supplier: { name: "PT Pemasok" },
-    lines: [
-        { lot_code: "LOT-202612-0001", item, qty: 3, unit: { id: 12, name: "ROLL" }, item_unit_qty: 1500, item_unit: { id: 3, name: "PCS" } },
-    ],
-};
-
-export const wirePenyerahanPage = (query: Record<string, unknown>) => ({
-    items: [wirePenyerahanRow],
-    total: 1,
-    page: 1,
-    take: 50,
-    query: { page: 1, take: 50, ...query },
+/** The lot of AC11: 1.000 counted, REJECT 3, samples 15, and 982 left. */
+export const wireReadyLot = (fields: Wire = {}): Wire => ({
+  slug: "lot-0012", lot_code: "LOT-0012", version: 4, supplier_batch: "B-77", incoming: { slug: "inc-1", incoming_number: "QCI-2026-0001" },
+  po: { slug: "po-1", po_number: "PO-0012" }, supplier: { slug: "sup-1", name: "PT Pemasok" }, rm: { slug: "rm-1", code: "RM01", name: "BOX PARFUM", uom: "Pcs" },
+  fg: null, destination_warehouse: RM_WAREHOUSE, status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 15, sent_qty: 0, handed_over_qty: 0,
+  available_qty: 982, holds: [], ...fields,
 });
+export const wireHoldLot = (ba_file_count = 0, fields: Wire = {}): Wire => wireReadyLot({
+  slug: "lot-0013", lot_code: "LOT-0013", version: 2, rm: { slug: "rm-2", code: "RM02", name: "TUTUP BOTOL", uom: "Pcs" }, status: "WAITING", accepted_qty: 1000,
+  reject_qty: 0, issued_qty: 0, available_qty: 0, holds: [{ owner: "DECISION", slug: "qcd-hold", ba_number: "BAH-202612-00001", held_qty: 1000, ba_file_count }], ...fields,
+});
+export const wireDocument = (fields: Wire = {}): Wire => ({
+  slug: "qch-1", handover_number: "QCH-202612-00001", version: 1, status: "RECEIVED", occurred_on: "2026-12-16", source_warehouse: { slug: "wh-qc", name: "Gudang QC" },
+  destination_warehouse: RM_WAREHOUSE, lot_count: 1, handed_over_by: "sari@example.com", received_by: "gudang@example.com",
+  received_at: "2026-12-16T04:00:00.000Z", difference_reason: null, reversed_by: null, reversed_at: null, reverse_reason: null,
+  created_at: "2026-12-16T03:00:00.000Z", ...fields,
+});
+export const wireLine = (fields: Wire = {}): Wire => ({
+  slug: "qchi-1", lot: { slug: "lot-0012", lot_code: "LOT-0012", supplier_batch: "B-77" }, incoming_slug: "inc-1", po: { slug: "po-1", po_number: "PO-0012" },
+  rm: { slug: "rm-1", code: "RM01", name: "BOX PARFUM", uom: "Pcs" }, fg: null, qty: 982, received_qty: 982, ...fields,
+});
+/** A document that waits for its warehouse (final-decision BR37). */
+export const wireSent = (fields: Wire = {}): Wire => wireDocument({ status: "SENT", received_by: null, received_at: null, can_receive: false, items: [wireLine({ received_qty: null })], ...fields });
+export const wireReversed = (fields: Wire = {}): Wire => wireDocument({
+  status: "REVERSED", version: 2, reversed_by: "kepala@example.com", reversed_at: "2026-12-16T05:00:00.000Z", reverse_reason: "Salah gudang", ...fields,
+});
+
+export const wireLots = (items: Wire[], total = items.length): Wire => ({ items, total, page: 1, take: 25, query: QueryQCPenyerahanLotSchema.parse({}) });
+export const wireDocuments = (items: Wire[], total = items.length): Wire => ({ items, total, page: 1, take: 25, query: QueryQCPenyerahanSchema.parse({}) });
+export const lotPage = (...args: Parameters<typeof wireLots>) => ResponseQCPenyerahanLotListSchema.parse(wireLots(...args));
+export const documentPage = (...args: Parameters<typeof wireDocuments>) => ResponseQCPenyerahanListSchema.parse(wireDocuments(...args));
+export const documentOf = (fields: Wire = {}) => ResponseQCPenyerahanSchema.parse(wireDocument({ items: [wireLine()], ...fields }));

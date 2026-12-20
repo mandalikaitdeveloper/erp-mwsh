@@ -1,21 +1,14 @@
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { arrivalRoomQty, loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
-import { ConflictError, ValidationError } from "../../../lib/errors.js";
-import { cleanupTracking, day, seedItemTrackingPo, seedShipment, trackingActor, type ItemTrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
-import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
-import { setMainWarehouse } from "../../fixtures/main-warehouse.js";
+import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupQcRows } from "../qc.fixture.js";
-import { seedItemReceipt, type ItemQcPo } from "../../purchase/po/po-item-qc.fixture.js";
 import { jakartaDate, saveShipmentDocuments, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { countBody, countItem, type CountRow } from "./incoming.count-body.fixture.js";
 
-// The helpers read only the common PO fields, so an item PO (`seedCountPo`) and an old-row PO (the BR3 cases) both fit.
-type TrackingPoFixture = Pick<ItemTrackingPoFixture, "po_id" | "po_slug" | "po_item_ids" | "po_item_slugs">;
-
-// Receipt flow T5 support, on ITEM rows (S4-2b T11): COUNT incomings are created through the item shipment save (the only
-// create path after the release, BR28), then received and counted through the QC service. One PO item per PO keeps the
-// quantities readable. The shipment destination is the main RM Warehouse (BR13): `seedCoverageWarehouse` makes it the holder.
+// Receipt flow T5 support: COUNT incomings are created through the Tracking arrival (the only create path after the
+// release), then received and counted through the QC service. One PO item per PO keeps the quantities readable.
 export const COVERAGE_WAREHOUSE_PREFIX = "qc-cov5-wh-";
 
 export const ARRIVER = trackingActor(
@@ -23,31 +16,46 @@ export const ARRIVER = trackingActor(
     "cov5-arriver",
 );
 
-/** An item PO (`cleanupTracking` removes it and its item ledger rows). */
-export const seedCountPo = async (ordered: number): Promise<ItemTrackingPoFixture> => seedItemTrackingPo({ quantities: [ordered] });
+const seededPos: TrackingPoFixture[] = [];
+
+/** One PO item per quantity. The arrive, receive, and count helpers below act on the first item. */
+export const seedCountPo = async (...ordered: number[]): Promise<TrackingPoFixture> => {
+    const po = await seedTrackingPo({ quantities: ordered });
+    seededPos.push(po);
+    return po;
+};
 
 /**
- * The destination of a coverage arrival: a new RM Warehouse that becomes the main RM Warehouse (BR13, BR34). The arrival also
- * needs the one QC Warehouse Q (BR35), created when the database has none. A second call moves the mark to the new Warehouse.
+ * The destination of a coverage arrival: an active STANDARD RM warehouse (BR12). The arrival also needs one active
+ * QC_INCOMING warehouse for its QC documents (A6); one is created here when the fixture has none.
  */
 export const seedCoverageWarehouse = async (): Promise<string> => {
     const tag = crypto.randomUUID().slice(0, 8);
     const destination = await prisma.warehouse.create({
         data: { slug: `${COVERAGE_WAREHOUSE_PREFIX}${tag}`, name: `Coverage destination ${tag}`, type: ["RAW_MATERIAL"], stock_role: "STANDARD", updated_by: "cov5-fixture@test.local" },
-        select: { id: true, slug: true },
+        select: { slug: true },
     });
-    await ensureQcWarehouse();
-    await setMainWarehouse("RAW_MATERIAL", destination.id);
+    const qc = await prisma.warehouse.findFirst({ where: { stock_role: "QC_INCOMING", deleted_at: null, slug: { startsWith: COVERAGE_WAREHOUSE_PREFIX } }, select: { id: true } });
+    if (!qc) {
+        await prisma.warehouse.create({
+            data: { slug: `${COVERAGE_WAREHOUSE_PREFIX}qc-${tag}`, name: `QC Coverage ${tag}`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: "cov5-fixture@test.local" },
+        });
+    }
     return destination.slug;
 };
 
-/** Removes the QC rows, the receipt and item ledger rows of the seeded POs, the tracking rows, and the coverage warehouses. */
+/** Removes the QC rows, the receipt and stock rows of the seeded POs, the tracking rows, and the QC warehouses. */
 export const cleanupCoverage = async (): Promise<void> => {
     await cleanupQcRows();
+    const poIds = seededPos.map((po) => po.po_id);
+    const rmIds = seededPos.flatMap((po) => po.rm_ids);
+    await prisma.purchaseReceiptItem.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: rmIds }, correction_of_id: { not: null } } });
+    await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: rmIds } } });
+    await prisma.rMStock.deleteMany({ where: { rm_id: { in: rmIds } } });
     await cleanupTracking();
-    await prisma.warehouse.updateMany({ where: { slug: { startsWith: COVERAGE_WAREHOUSE_PREFIX }, main_kind: { not: null } }, data: { main_kind: null } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: COVERAGE_WAREHOUSE_PREFIX } } });
-    await ensureQcWarehouse();
+    seededPos.length = 0;
 };
 
 /** One shipment of `qty` for the single PO item, saved with a document: a COUNT incoming in AWAITING_RECEIPT (BR2). */
@@ -65,34 +73,44 @@ export const arriveRaw = async (po: TrackingPoFixture, shipmentSlug: string, war
     return result;
 };
 
+/**
+ * One shipment of `qty` for the first PO item with its documents, not received yet. The Incoming keeps the rule DIRECT of
+ * every new shipment, and `unit` is the unit that the count uses. Returns the slug of the Incoming.
+ */
+export const arriveDirect = async (po: TrackingPoFixture, qty: number, warehouse: string, unit = "PCS"): Promise<string> => {
+    const reference = `SJ-${crypto.randomUUID().slice(0, 6)}`;
+    const shipment = await seedShipment(po, { reference, shipped_on: day("2026-11-10"), items: [{ index: 0, qty }] });
+    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: warehouse, sj_number: reference, sj_date: jakartaDate() });
+    await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: arrival.qc_incoming.slug } }, data: { uom_snapshot: unit } });
+    return arrival.qc_incoming.slug;
+};
+
 export type IncomingView = Awaited<ReturnType<typeof incomingService.detail>>;
 
 export const incomingOf = (slug: string): Promise<IncomingView> => incomingService.detail(slug, SYSTEM_ACTOR);
 
-export const receivePhysical = async (po: TrackingPoFixture, incomingSlug: string, qty: number): Promise<IncomingView> => {
+/** Receives `qty` of the first PO item. The new lot gets the batch `B-<position>` of its place in the Incoming (final-decision BR43). */
+export const receivePhysical = async (po: TrackingPoFixture, incomingSlug: string, qty: number, over_receipt_reason?: string): Promise<IncomingView> => {
     const current = await incomingOf(incomingSlug);
+    const position = (current.items ?? []).flatMap((item) => item.lots).length + 1;
     return (await incomingService.receive(incomingSlug, {
         expected_version: current.version,
         expected_po_version: current.po.version,
         idempotency_key: crypto.randomUUID(),
         received_on: jakartaDate(),
-        items: [{ po_item_slug: po.po_item_slugs[0]!, received_qty: qty }],
+        items: [{ po_item_slug: po.po_item_slugs[0]!, received_qty: qty, supplier_batch: `B-${position}`, ...(over_receipt_reason !== undefined && { over_receipt_reason }) }],
     }, SYSTEM_ACTOR)).incoming;
 };
 
-export const countInputOf = (current: IncomingView, item: { matches_sj: boolean; actual_qty?: number; reason?: string }) => {
-    const lot = current.items![0]!.lots[0]!;
-    return {
-        expected_version: current.version,
-        expected_po_version: current.po.version,
-        idempotency_key: crypto.randomUUID(),
-        count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, ...item }],
-    };
+/** The row takes the unit of the item, so a KG lot gets its weight. */
+export const countInputOf = (current: IncomingView, row: CountRow) => {
+    const item = current.items![0]!;
+    return countBody(current, [countItem(item.lots[0]!, { unit: item.rm.uom ?? "", ...row })]);
 };
 
-export const countLot = async (incomingSlug: string, item: { matches_sj: boolean; actual_qty?: number; reason?: string }): Promise<IncomingView> => {
+export const countLot = async (incomingSlug: string, row: CountRow): Promise<IncomingView> => {
     const current = await incomingOf(incomingSlug);
-    return (await incomingService.recordCounts(incomingSlug, countInputOf(current, item), SYSTEM_ACTOR)).incoming;
+    return (await incomingService.recordCounts(incomingSlug, countInputOf(current, row), SYSTEM_ACTOR)).incoming;
 };
 
 /** Supplier coverage of the PO item, read through the one coverage source. */
@@ -149,50 +167,3 @@ export async function raceBehindPoLock<A, B>(poId: string, first: () => Promise<
     await hold.release();
     return [await a, await b];
 }
-
-// ─── Remainder cancel and amend floor of an old-row PO ───────────────────────
-// BR3 (N14) hides an old-row PO from the PO service, so the cancel and the amend of the PO suites answer 404 for the PO of
-// `seedCountPo`. These two helpers write the same rows directly and apply the same coverage rule (`arrivalRoomQty`, the amend
-// floor of `amend.service.ts`), under the same PO row lock, so the QC assertions of the coverage suite stay.
-export const cancelRemainderDirect = (po: TrackingPoFixture, cancelQty: number, expectedVersion?: number) =>
-    prisma.$transaction(async (tx) => {
-        const [lock] = await tx.$queryRaw<Array<{ version: number }>>`SELECT version FROM purchase_orders WHERE id = ${po.po_id} FOR UPDATE`;
-        if (expectedVersion !== undefined && lock!.version !== expectedVersion) throw new ConflictError("Versi Purchase Order sudah berubah");
-        const [coverage] = await loadSupplierCoverage(tx, [po.po_id]);
-        if (cancelQty > arrivalRoomQty(coverage).toNumber()) throw new ValidationError("Qty pembatalan melebihi sisa outstanding");
-        await tx.purchaseOrderItem.update({ where: { id: coverage!.po_item_id }, data: { cancelled_qty: { increment: cancelQty } } });
-        return tx.purchaseOrder.update({ where: { id: po.po_id }, data: { version: { increment: 1 } }, select: { version: true } });
-    });
-
-/** The lowest ordered quantity of the line: cancelled, received, missing, reserved by Incoming, and received but uncounted. */
-export const amendFloorOf = async (po: TrackingPoFixture): Promise<number> => {
-    const [line] = await prisma.purchaseOrderItem.findMany({ where: { po_id: po.po_id }, select: { cancelled_qty: true } });
-    const row = await coverageOf(po);
-    return line!.cancelled_qty.plus(row.supplier_received_qty).plus(row.legacy_missing_qty).plus(row.active_incoming_qty).plus(row.uncounted_received_qty).toNumber();
-};
-
-/**
- * Item twin of a physical receipt of a COUNT incoming that nobody counted yet: the receipt row, the COUNT incoming, its item,
- * and one lot with `counted_at` null (direct rows: the QC receive service of an item line is S4-2). The coverage shows
- * `qty` as received but uncounted.
- */
-export const seedItemUncountedLot = async (po: ItemQcPo, qty: number) => {
-    const receipt = await seedItemReceipt(po, { qty });
-    const tag = crypto.randomUUID().slice(0, 8);
-    const line = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: receipt.po_item_id }, select: { item_id: true, item_type: true } });
-    const incoming = await prisma.qCIncoming.create({ data: {
-        slug: `piqc-in-${tag}`, incoming_number: `QCI-PIQC-${tag}`.slice(0, 30), po_id: po.po_id, qc_warehouse_id: po.qc_warehouse_id, destination_warehouse_id: po.warehouse_id,
-        coverage_rule: "COUNT", sj_number: `SJ-${tag}`, sj_date: new Date(), status: "QUALITY_CHECK", received_on: new Date(), receipt_id: receipt.receipt_id,
-        created_by: "cov-item@test.local", created_by_id: "cov-item-fixture",
-    } });
-    const incomingItem = await prisma.qCIncomingItem.create({ data: {
-        slug: `piqc-in-item-${tag}`, incoming_id: incoming.id, po_id: po.po_id, po_item_id: receipt.po_item_id, item_id: line.item_id, item_type: line.item_type,
-        sj_qty: qty, received_qty: qty,
-    } });
-    await prisma.qCLot.create({ data: {
-        slug: `piqc-lot-${tag}`, lot_code: `LOT-PIQC-${tag}`, incoming_id: incoming.id, incoming_item_id: incomingItem.id, po_item_id: receipt.po_item_id,
-        item_id: line.item_id, item_type: line.item_type, qc_warehouse_id: po.qc_warehouse_id, destination_warehouse_id: po.warehouse_id,
-        receipt_item_id: receipt.receipt_item_id, received_qty: qty, accepted_qty: qty, hold_qty: qty,
-    } });
-    return incoming;
-};

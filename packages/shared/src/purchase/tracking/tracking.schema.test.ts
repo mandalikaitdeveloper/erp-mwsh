@@ -15,6 +15,8 @@ import {
   PURCHASE_TRACKING_DELIVERY_STATUS,
   PURCHASE_TRACKING_DELIVERY_TAB,
   PURCHASE_TRACKING_ARRIVAL_STATUS,
+  PURCHASE_TRACKING_FOLLOW_UP,
+  PURCHASE_TRACKING_QUANTITY_FLAG,
   PURCHASE_TRACKING_TIMELINE_STATUS,
   QueryPurchaseTrackingChangeSchema,
   QueryPurchaseTrackingDeliverySchema,
@@ -348,7 +350,8 @@ describe("responses", () => {
     next_eta_date: "2026-11-20",
     overdue_days: null,
     missing_eta: false,
-    follow_up: ["EXCESS_SHIPPED"],
+    follow_up: ["OVERDUE_ARRIVAL"],
+    quantity_flags: [],
     totals: [{ unit: "pcs", ordered_qty: 1000, shipped_qty: 1025, remaining_to_ship_qty: 0, excess_shipped_qty: 25, received_qty: 0, supplier_open_qty: 1000 }],
   };
   const detail = {
@@ -368,6 +371,8 @@ describe("responses", () => {
       received_qty: 0,
       supplier_open_qty: 1000,
       shippable_qty: 0,
+      quantity_flag: null,
+      count_surplus_qty: 0,
       production,
     }],
     capabilities: { mode: "EDIT", can_write: true },
@@ -682,7 +687,7 @@ describe("shipment arrival in one form: response additions (N2)", () => {
   const row = {
     slug: "po-1", po_number: "PO-2026-0001", category: "IMPORT", status: "ORDERED", payment_status: "UNPAID",
     supplier: { slug: "sup-1", name: "Supplier A" }, po_date: "2026-11-01", tracking_available: true, next_eta_date: null,
-    overdue_days: null, missing_eta: false, follow_up: [], totals: [],
+    overdue_days: null, missing_eta: false, follow_up: [], quantity_flags: [], totals: [],
   };
   const remark = { text: "Menunggu dokumen", version: 1, updated_by: "buyer@example.test", updated_at: "2026-12-11T10:00:00.000Z" };
 
@@ -937,7 +942,7 @@ describe("termin-tracking S2 and S3 contract lock", () => {
     const row = {
       slug: "shp-1", transport_method: "SEA", reference: null, shipped_on: "2027-03-01", eta_date: "2027-04-05", transit_days: 35, arrived_on: null,
       po: { slug: "po-1", po_number: "PO-1", category: "IMPORT", status: "ORDERED", supplier: { slug: "sup-1", name: "Supplier A" } },
-      item_count: 2, status: "IN_TRANSIT", late_days: 0,
+      item_count: 2, status: "IN_TRANSIT", late_days: 0, quantity_flags: [],
     };
     const body = { items: [row, { ...row, slug: "shp-2", status: "ARRIVED", arrived_on: "2027-04-07", late_days: 2 }], total: 2, page: 1, take: 50 };
     expect(ResponsePurchaseTrackingDeliveryListSchema.safeParse(body).success).toBe(true);

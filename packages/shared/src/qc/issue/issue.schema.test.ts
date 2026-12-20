@@ -46,6 +46,10 @@ describe("RequestQCIssueSchema", () => {
     }).success).toBe(true);
   });
 
+  test("accepts the purpose of a sample for Prodev (lot-inspection BR56)", () => {
+    expect(createRequest.parse({ ...loan, purpose: "PRODEV" }).purpose).toBe("PRODEV");
+  });
+
   test("rejects an invalid type, purpose, or source condition", () => {
     expect(createRequest.safeParse({ ...loan, type: "TRANSFER" }).success).toBe(false);
     expect(createRequest.safeParse({ ...loan, purpose: "PRODUCTION" }).success).toBe(false);
