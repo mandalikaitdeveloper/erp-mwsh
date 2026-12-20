@@ -3501,7 +3501,7 @@ enum QCAttachmentOwnerType {
 }
 
 enum QCAttachmentDocumentType {
-  SURAT_JALAN
+  DELIVERY_NOTE
   PACKING_LIST
   OTHER
   BERITA_ACARA
@@ -3585,8 +3585,8 @@ model QCIncoming {
   destination_kind         QCDestinationKind?
   // Phase B backfills LEGACY on existing rows before the default becomes COUNT.
   coverage_rule            QCIncomingCoverageRule @default(COUNT)
-  sj_number                String?                @db.VarChar(100)
-  sj_date                  DateTime?              @db.Date
+  delivery_note_number     String?                @db.VarChar(100)
+  delivery_note_date       DateTime?              @db.Date
   status                   QCIncomingStatus       @default(AWAITING_RECEIPT)
   version                  Int                    @default(1)
   // Business date of the physical receipt; sets receipt_date and the stock period.
@@ -3594,7 +3594,7 @@ model QCIncoming {
   receipt_id               String?                @unique
   notes                    String?                @db.VarChar(2000)
   // Internal flag: true when the arrival was created with a Surat Jalan file. Never set back to false.
-  sj_document_required     Boolean                @default(false)
+  delivery_note_document_required Boolean         @default(false)
   cancel_reason            String?                @db.VarChar(500)
   cancelled_by             String?                @db.VarChar(100)
   cancelled_at             DateTime?
@@ -3625,9 +3625,9 @@ model QCIncoming {
   @@index([qc_warehouse_id, created_at])
   @@index([destination_warehouse_id, created_at])
   @@index([po_id, created_at])
-  @@index([sj_date])
+  @@index([delivery_note_date])
   @@index([incoming_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_incomings_incoming_number_trgm_idx")
-  @@index([sj_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_incomings_sj_number_trgm_idx")
+  @@index([delivery_note_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_incomings_delivery_note_number_trgm_idx")
   @@index([created_at])
   @@map("qc_incomings")
 }
@@ -3646,7 +3646,7 @@ model QCIncomingItem {
   item_id                  String?            @db.VarChar(36)
   item_type                ItemType?
   uom_snapshot             String?            @db.VarChar(100)
-  sj_qty                   Decimal            @db.Decimal(18, 2)
+  delivery_note_qty        Decimal            @db.Decimal(18, 2)
   allocated_qty            Decimal            @default(0) @db.Decimal(18, 2)
   received_qty             Decimal            @default(0) @db.Decimal(18, 2)
   // Part B: item destination of a DIRECT arrival; both null or both set (CHECK in SQL). Null for old rows.
@@ -3794,7 +3794,7 @@ model QCCount {
   slug             String   @unique @db.VarChar(255)
   incoming_id      String   @db.Uuid
   lot_id           String   @db.Uuid
-  matches_sj       Boolean
+  matches_delivery_note Boolean
   expected_qty     Decimal  @db.Decimal(18, 2)
   previous_qty     Decimal  @db.Decimal(18, 2)
   actual_qty       Decimal  @db.Decimal(18, 2)

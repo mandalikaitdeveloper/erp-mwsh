@@ -2,6 +2,7 @@ import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow, zListTake } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import { zPaginated } from "../../lib/paginated.js";
+import { purchaseItemLineFields } from "../../purchase/po/item-options.schema.js";
 import {
   PurchaseOrderCategory,
   PurchaseOrderStatus,
@@ -92,8 +93,10 @@ export const QCLotReferenceSchema = z.object({
   po_slug: z.string(),
   po_number: z.string().nullable(),
   // Null when the goods came without a Surat Jalan number (final-decision BR24).
-  sj_number: z.string().nullable(),
-  rm: QCRawMaterialReferenceSchema,
+  delivery_note_number: z.string().nullable(),
+  // Back-merge N8 (a): the item identity of the lot (S4-2b T32, BR29, AC35) replaces main's rm object, because rm reads the
+  // frozen raw_materials. item_unit_qty is the lot accepted_qty in the item unit; the goods issue line has its own.
+  ...purchaseItemLineFields,
   qc_warehouse: QCWarehouseReferenceSchema,
   // Null for a lot of an old arrival; a new arrival takes the destination of its shipment (shipment-arrival).
   destination_warehouse: QCWarehouseReferenceSchema.nullable(),
@@ -226,11 +229,11 @@ export const QCPackingLineSchema = z.strictObject({
 export type QCPackingLineDTO = z.infer<typeof QCPackingLineSchema>;
 
 // ─── Request items ───────────────────────────────────────────────────────────
-// Create/edit send sj_qty; receive sends received_qty and an optional supplier batch.
-// Routes pick the item fields of their operation (for example, create picks po_item_slug and sj_qty).
+// Create/edit send delivery_note_qty; receive sends received_qty and an optional supplier batch.
+// Routes pick the item fields of their operation (for example, create picks po_item_slug and delivery_note_qty).
 export const QCIncomingItemInputSchema = z.strictObject({
   po_item_slug: StockSlugSchema,
-  sj_qty: RMStockQuantitySchema.optional(),
+  delivery_note_qty: RMStockQuantitySchema.optional(),
   received_qty: RMStockQuantitySchema.optional(),
   over_receipt_reason: StockReasonSchema.optional(),
   supplier_batch: QCSupplierBatchSchema.optional(),
@@ -250,8 +253,8 @@ export const RequestQCIncomingSchema = z.strictObject({
   expected_po_version: QCVersionSchema.optional(),
   expected_version: QCVersionSchema.optional(),
   idempotency_key: QCIdempotencyKeySchema,
-  sj_number: z.string().trim().min(1, "Nomor SJ wajib diisi").max(100, "Nomor SJ maksimal 100 karakter").optional(),
-  sj_date: StockBusinessDateSchema.optional(),
+  delivery_note_number: z.string().trim().min(1, "Nomor SJ wajib diisi").max(100, "Nomor SJ maksimal 100 karakter").optional(),
+  delivery_note_date: StockBusinessDateSchema.optional(),
   qc_warehouse_slug: StockSlugSchema.optional(),
   destination_warehouse_slug: StockSlugSchema.optional(),
   // Business date of the physical receipt: sets receipt_date and the stock period.
@@ -372,7 +375,7 @@ export type ResponseQCCountBoxLineDTO = z.infer<typeof ResponseQCCountBoxLineSch
 
 const QCIncomingCountResponseSchema = z.object({
   slug: z.string(),
-  matches_sj: z.boolean(),
+  matches_delivery_note: z.boolean(),
   expected_qty: RMStockBalanceQuantitySchema,
   previous_qty: RMStockBalanceQuantitySchema,
   actual_qty: RMStockBalanceQuantitySchema,
@@ -500,7 +503,7 @@ const QCIncomingItemResponseSchema = z.object({
   slug: z.string(),
   po_item_slug: z.string(),
   rm: QCRawMaterialReferenceSchema,
-  sj_qty: RMStockBalanceQuantitySchema,
+  delivery_note_qty: RMStockBalanceQuantitySchema,
   allocated_qty: RMStockBalanceQuantitySchema,
   received_qty: RMStockBalanceQuantitySchema,
   accepted_qty: RMStockBalanceQuantitySchema,
@@ -517,7 +520,7 @@ const QCIncomingItemResponseSchema = z.object({
 
 // Condition balances, Goods Issue, and supplier coverage stay separate (contract §7).
 const QCIncomingSummarySchema = z.object({
-  sj_qty: RMStockBalanceQuantitySchema,
+  delivery_note_qty: RMStockBalanceQuantitySchema,
   received_qty: RMStockBalanceQuantitySchema,
   accepted_qty: RMStockBalanceQuantitySchema,
   count_adjustment_qty: QCSignedQuantitySchema,
@@ -546,8 +549,8 @@ export const ResponseQCIncomingSchema = z.object({
     version: QCVersionSchema,
   }),
   supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }),
-  sj_number: z.string().nullable(),
-  sj_date: StockBusinessDateSchema.nullable(),
+  delivery_note_number: z.string().nullable(),
+  delivery_note_date: StockBusinessDateSchema.nullable(),
   received_on: StockBusinessDateSchema.nullable(),
   qc_warehouse: QCWarehouseReferenceSchema,
   // Null for an incoming created by an old arrival; a new arrival takes the destination of its shipment.
@@ -586,7 +589,7 @@ export const ResponseQCIncomingSchema = z.object({
 export type ResponseQCIncomingDTO = z.infer<typeof ResponseQCIncomingSchema>;
 
 // ─── Query / Param ───────────────────────────────────────────────────────────
-export const QC_INCOMING_SORT_KEYS = ["created_at", "sj_date", "incoming_number"] as const;
+export const QC_INCOMING_SORT_KEYS = ["created_at", "delivery_note_date", "incoming_number"] as const;
 
 export const QueryQCIncomingSchema = withListWindow(z.object({
   // Prefix search on the Incoming number or SJ number.

@@ -641,13 +641,13 @@ describe("shipment arrival in one form: request additions (N2)", () => {
     const parsed = RequestPurchaseTrackingShipmentCreateSchema.parse({
       ...base,
       note: "  Kapal terlambat ",
-      sj_number: " SJ-001 ",
-      sj_date: "2026-12-01",
+      delivery_note_number: " SJ-001 ",
+      delivery_note_date: "2026-12-01",
       destination_warehouse_slug: "gudang-rm",
       items: [{ po_item_slug: "item-1", quantity: 600, destination_warehouse_slug: "gudang-fg" }],
     });
     expect(parsed.note).toBe("Kapal terlambat");
-    expect(parsed.sj_number).toBe("SJ-001");
+    expect(parsed.delivery_note_number).toBe("SJ-001");
     expect(parsed.items[0]?.destination_warehouse_slug).toBe("gudang-fg");
   });
 
@@ -655,18 +655,18 @@ describe("shipment arrival in one form: request additions (N2)", () => {
     expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, note: "   " }).success).toBe(false);
     expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, note: "x".repeat(501) }).success).toBe(false);
     expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, note: "x".repeat(500) }).success).toBe(true);
-    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, sj_number: "" }).success).toBe(false);
-    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, sj_number: "x".repeat(101) }).success).toBe(false);
-    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, sj_date: "01-12-2026" }).success).toBe(false);
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, delivery_note_number: "" }).success).toBe(false);
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, delivery_note_number: "x".repeat(101) }).success).toBe(false);
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, delivery_note_date: "01-12-2026" }).success).toBe(false);
     expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, destination_warehouse_slug: "" }).success).toBe(false);
   });
 
   test("update counts note, SJ data, and destination as a change; null clears SJ data", () => {
     expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse(update).success).toBe(false);
-    for (const change of [{ note: "Revisi jadwal" }, { sj_number: "SJ-9" }, { sj_date: "2026-12-02" }, { destination_warehouse_slug: "gudang-rm" }]) {
+    for (const change of [{ note: "Revisi jadwal" }, { delivery_note_number: "SJ-9" }, { delivery_note_date: "2026-12-02" }, { destination_warehouse_slug: "gudang-rm" }]) {
       expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, ...change }).success).toBe(true);
     }
-    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, sj_number: null, sj_date: null }).success).toBe(true);
+    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, delivery_note_number: null, delivery_note_date: null }).success).toBe(true);
     expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...update, note: "" }).success).toBe(false);
   });
 
@@ -737,7 +737,7 @@ describe("shipment arrival in one form: response additions (N2)", () => {
   test("an old shipment payload still parses; every new field is absent", () => {
     const parsed = ResponsePurchaseTrackingShipmentSchema.parse(shipment);
     expect(parsed.note).toBeUndefined();
-    expect(parsed.sj_number).toBeUndefined();
+    expect(parsed.delivery_note_number).toBeUndefined();
     expect(parsed.destination).toBeUndefined();
     expect(parsed.documents).toBeUndefined();
     expect(parsed.is_received).toBeUndefined();
@@ -755,25 +755,25 @@ describe("shipment arrival in one form: response additions (N2)", () => {
     const parsed = ResponsePurchaseTrackingShipmentSchema.parse({
       ...shipment,
       note: "Kapal terlambat",
-      sj_number: "SJ-001",
-      sj_date: "2026-12-01",
+      delivery_note_number: "SJ-001",
+      delivery_note_date: "2026-12-01",
       destination: { slug: "gudang-rm", name: "Gudang RM" },
       items: [{ ...shipment.items[0], destination: { slug: "gudang-fg", name: "Gudang FG", kind: "FG" } }],
-      documents: [{ slug: "doc-1", file_name: "sj.pdf", document_type: "SURAT_JALAN", size: 1024, url: "https://files.example.test/sj.pdf" }],
+      documents: [{ slug: "doc-1", file_name: "sj.pdf", document_type: "DELIVERY_NOTE", size: 1024, url: "https://files.example.test/sj.pdf" }],
       is_received: false,
       qc_incoming: { slug: "incoming-a", code: "QCI-1", incoming_number: "QCI-202612-0001", status: "AWAITING_RECEIPT" },
       incoming_created: true,
     });
     expect(parsed.destination?.slug).toBe("gudang-rm");
     expect(parsed.items[0]?.destination?.kind).toBe("FG");
-    expect(parsed.documents?.[0]?.document_type).toBe("SURAT_JALAN");
+    expect(parsed.documents?.[0]?.document_type).toBe("DELIVERY_NOTE");
     expect(parsed.qc_incoming?.incoming_number).toBe("QCI-202612-0001");
     expect(parsed.incoming_created).toBe(true);
-    expect(ResponsePurchaseTrackingShipmentSchema.parse({ ...shipment, note: null, destination: null, sj_date: null }).destination).toBeNull();
+    expect(ResponsePurchaseTrackingShipmentSchema.parse({ ...shipment, note: null, destination: null, delivery_note_date: null }).destination).toBeNull();
   });
 
   test("a document with an unknown type or a negative size is refused", () => {
-    const document = { slug: "doc-1", file_name: "sj.pdf", document_type: "SURAT_JALAN", size: 1024, url: "https://files.example.test/sj.pdf" };
+    const document = { slug: "doc-1", file_name: "sj.pdf", document_type: "DELIVERY_NOTE", size: 1024, url: "https://files.example.test/sj.pdf" };
     expect(ResponsePurchaseTrackingShipmentSchema.safeParse({ ...shipment, documents: [{ ...document, document_type: "INVOICE" }] }).success).toBe(false);
     expect(ResponsePurchaseTrackingShipmentSchema.safeParse({ ...shipment, documents: [{ ...document, size: -1 }] }).success).toBe(false);
   });

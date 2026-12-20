@@ -70,7 +70,7 @@ describe("RequestQCIncomingCountSchema", () => {
   });
 
   test.each([
-    ["matches_sj", true], ["actual_qty", 9_000], ["reason", "Kurang 2"], ["counted_qty", 9_000], ["difference_qty", 0],
+    ["matches_delivery_note", true], ["actual_qty", 9_000], ["reason", "Kurang 2"], ["counted_qty", 9_000], ["difference_qty", 0],
     ["minimum_opened_box_count", 19], ["note", "1 box kurang"],
   ])("refuses the typed or computed value %s (AC12, AB1)", (key, value) => {
     expect(RequestQCIncomingCountSchema.safeParse(body({ ...item, [key]: value })).success).toBe(false);

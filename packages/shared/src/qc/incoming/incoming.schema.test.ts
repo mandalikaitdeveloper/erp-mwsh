@@ -46,12 +46,21 @@ import {
 
 const KEY = "4f42e875-6912-4239-a98e-e589e9240564";
 
+// Back-merge N8 (a): the lot reference carries the item fields of S4-2b T32 (BR5), not main's rm object.
+const lotItemFields = {
+  item: { id: "7b0e1d2c-3f4a-4b5c-8d6e-9f0a1b2c3d4e", sku: "SHR-10", name: "Shrink 10", type: "RM" as const },
+  unit: { id: 12, name: "ROLL" },
+  item_unit_ratio: { n: "500", d: "1" },
+  item_unit: { id: 3, name: "PCS" },
+  item_unit_qty: 1500,
+};
+
 // Route-level derivatives, as the consumer routes build them.
 const createRequest = RequestQCIncomingSchema.pick({
-  po_slug: true, expected_po_version: true, idempotency_key: true, sj_number: true, sj_date: true,
+  po_slug: true, expected_po_version: true, idempotency_key: true, delivery_note_number: true, delivery_note_date: true,
   qc_warehouse_slug: true, notes: true, items: true,
-}).required({ po_slug: true, expected_po_version: true, sj_number: true, sj_date: true, qc_warehouse_slug: true })
-  .extend({ items: z.array(QCIncomingItemInputSchema.pick({ po_item_slug: true, sj_qty: true }).required()).min(1).max(100) })
+}).required({ po_slug: true, expected_po_version: true, delivery_note_number: true, delivery_note_date: true, qc_warehouse_slug: true })
+  .extend({ items: z.array(QCIncomingItemInputSchema.pick({ po_item_slug: true, delivery_note_qty: true }).required()).min(1).max(100) })
   .superRefine(validateQCIncomingRequest);
 const receiveRequest = RequestQCIncomingSchema.pick({
   expected_version: true, expected_po_version: true, idempotency_key: true, received_on: true, items: true,
@@ -92,21 +101,21 @@ describe("QC enums", () => {
 describe("RequestQCIncomingSchema", () => {
   test("accepts a create from one PO and one SJ", () => {
     expect(createRequest.safeParse({
-      po_slug: "po-a", expected_po_version: 3, idempotency_key: KEY, sj_number: "SJ-001", sj_date: "2026-10-05",
-      qc_warehouse_slug: "gudang-qc", items: [{ po_item_slug: "poi-a", sj_qty: 100 }],
+      po_slug: "po-a", expected_po_version: 3, idempotency_key: KEY, delivery_note_number: "SJ-001", delivery_note_date: "2026-10-05",
+      qc_warehouse_slug: "gudang-qc", items: [{ po_item_slug: "poi-a", delivery_note_qty: 100 }],
     }).success).toBe(true);
   });
 
   test("rejects a server-owned status, actor, or final received quantity on create", () => {
     const base = {
-      po_slug: "po-a", expected_po_version: 3, idempotency_key: KEY, sj_number: "SJ-001", sj_date: "2026-10-05",
-      qc_warehouse_slug: "gudang-qc", items: [{ po_item_slug: "poi-a", sj_qty: 100 }],
+      po_slug: "po-a", expected_po_version: 3, idempotency_key: KEY, delivery_note_number: "SJ-001", delivery_note_date: "2026-10-05",
+      qc_warehouse_slug: "gudang-qc", items: [{ po_item_slug: "poi-a", delivery_note_qty: 100 }],
     };
     expect(createRequest.safeParse({ ...base, status: "QUANTITY_CHECK" }).success).toBe(false);
     expect(createRequest.safeParse({ ...base, created_by: "spoof@test.local" }).success).toBe(false);
     expect(createRequest.safeParse({ ...base, posted_by: "spoof@test.local" }).success).toBe(false);
     expect(RequestQCIncomingSchema.safeParse({ ...base, received_by: "spoof@test.local" }).success).toBe(false);
-    expect(issuePaths(createRequest.safeParse({ ...base, items: [{ po_item_slug: "poi-a", sj_qty: 100, received_qty: 100 }] })))
+    expect(issuePaths(createRequest.safeParse({ ...base, items: [{ po_item_slug: "poi-a", delivery_note_qty: 100, received_qty: 100 }] })))
       .toContain("items.0");
   });
 
@@ -142,15 +151,15 @@ describe("RequestQCIncomingSchema", () => {
       items: [{ po_item_slug: "poi-a", received_qty: 1, supplier_batch: "B1" }, { po_item_slug: "poi-a", received_qty: 2, supplier_batch: "B1" }],
     }))).toContain("items.1");
     expect(issuePaths(createRequest.safeParse({
-      po_slug: "po-a", expected_po_version: 3, idempotency_key: KEY, sj_number: "SJ-001", sj_date: "2026-10-05",
-      qc_warehouse_slug: "gudang-qc", items: [{ po_item_slug: "poi-a", sj_qty: 1 }, { po_item_slug: "poi-a", sj_qty: 2 }],
+      po_slug: "po-a", expected_po_version: 3, idempotency_key: KEY, delivery_note_number: "SJ-001", delivery_note_date: "2026-10-05",
+      qc_warehouse_slug: "gudang-qc", items: [{ po_item_slug: "poi-a", delivery_note_qty: 1 }, { po_item_slug: "poi-a", delivery_note_qty: 2 }],
     }))).toContain("items.1");
     expect(receiveRequest.safeParse({ ...base, received_on: "2026-10-05", items: [] }).success).toBe(false);
   });
 
   test("the base request takes no count: a count has its own request (lot-inspection BR1)", () => {
     const result = RequestQCIncomingSchema.safeParse({
-      idempotency_key: KEY, count_items: [{ lot_slug: "lot-a", expected_lot_version: 1, matches_sj: true }],
+      idempotency_key: KEY, count_items: [{ lot_slug: "lot-a", expected_lot_version: 1, matches_delivery_note: true }],
     });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]).toMatchObject({ code: "unrecognized_keys", keys: ["count_items"] });
@@ -177,7 +186,7 @@ const lot = {
   good_qty: 80, hold_qty: 3, reject_qty: 10, allocated_good_qty: 20, free_good_qty: 60,
   permanent_issue_qty: 5, outstanding_loan_qty: 0, surplus_remainder_qty: 0,
   counts: [{
-    slug: "count-a", matches_sj: false, expected_qty: 100, previous_qty: 100, actual_qty: 98, delta_qty: -2,
+    slug: "count-a", matches_delivery_note: false, expected_qty: 100, previous_qty: 100, actual_qty: 98, delta_qty: -2,
     reason: "Kurang 2", occurred_on: "2026-10-06", created_by: "qc@test.local", created_at: "2026-10-06T02:00:00.000Z", reversed: false,
     opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null, note: "Kurang 2", box_lines: [],
     outcome: "RELEASED", ba_number: null, ba_files: [],
@@ -196,14 +205,14 @@ const incoming = {
   slug: "incoming-a", incoming_number: "QCI-202610-0001", version: 5, status: "QUALITY_CHECK",
   po: { slug: "po-a", po_number: "PO-202610-0001", category: "LOCAL", status: "PARTIALLY_RECEIVED", version: 7 },
   supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
-  sj_number: "SJ-001", sj_date: "2026-10-05", received_on: "2026-10-05",
+  delivery_note_number: "SJ-001", delivery_note_date: "2026-10-05", received_on: "2026-10-05",
   qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" },
   destination_warehouse: { slug: "gudang-rm", name: "Gudang RM" },
   receipt: { slug: "receipt-a", receipt_number: "RCV-202610-0001" },
   notes: null, cancel_reason: null, cancelled_by: null, cancelled_at: null,
   created_by: "qc@test.local", created_at: "2026-10-05T02:00:00.000Z", updated_at: "2026-10-07T02:00:00.000Z",
   summary: {
-    sj_qty: 100, received_qty: 100, accepted_qty: 98, count_adjustment_qty: -2,
+    delivery_note_qty: 100, received_qty: 100, accepted_qty: 98, count_adjustment_qty: -2,
     good_qty: 80, hold_qty: 3, reject_qty: 10, allocated_good_qty: 20,
     permanent_issue_qty: 5, outstanding_loan_qty: 0, supplier_open_qty: 2,
     lot_count: 1, counted_lot_count: 1,
@@ -245,7 +254,7 @@ describe("ResponseQCIncomingSchema", () => {
       summary: { ...incoming.summary, handed_over_qty: 5 },
       items: [{
         slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
-        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
+        delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
       }],
     });
     expect(parsed.summary).not.toHaveProperty("handed_over_qty");
@@ -256,7 +265,7 @@ describe("ResponseQCIncomingSchema", () => {
       ...incoming,
       items: [{
         slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
-        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2,
+        delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2,
         lots: [{ ...lot, quality_status: "RELEASE", stock_place: "QC_WAREHOUSE", available_qty: 60, handed_over_qty: 5, total_box_count: 12 }],
       }],
     });
@@ -271,7 +280,7 @@ describe("ResponseQCIncomingSchema", () => {
       ...incoming,
       items: [{
         slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
-        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
+        delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
       }],
       timeline: [{ slug: "event-a", event_type: "INCOMING_COUNTED", lot_slug: "lot-a", actor_email: "qc@test.local", created_at: "2026-10-06T02:00:00.000Z" }],
       attachments: [],
@@ -288,16 +297,16 @@ describe("ResponseQCIncomingSchema", () => {
   });
 
   test("an arrival before the receive has a null SJ number and SJ date", () => {
-    const parsed = ResponseQCIncomingSchema.parse({ ...incoming, sj_number: null, sj_date: null });
-    expect(parsed.sj_number).toBeNull();
-    expect(parsed.sj_date).toBeNull();
+    const parsed = ResponseQCIncomingSchema.parse({ ...incoming, delivery_note_number: null, delivery_note_date: null });
+    expect(parsed.delivery_note_number).toBeNull();
+    expect(parsed.delivery_note_date).toBeNull();
   });
 
   test("lot reference accepts a lot without a SJ number (final-decision BR24)", () => {
     expect(QCLotReferenceSchema.safeParse({
       slug: "lot-a", lot_code: "LOT-202610-0001", supplier_batch: "B1", version: 3,
       incoming_slug: "incoming-a", incoming_number: "QCI-202610-0001", po_slug: "po-a", po_number: "PO-202610-0001",
-      sj_number: null, rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      delivery_note_number: null, ...lotItemFields,
       qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: { slug: "gudang-rm", name: "Gudang RM" },
     }).success).toBe(true);
   });
@@ -306,9 +315,26 @@ describe("ResponseQCIncomingSchema", () => {
     expect(QCLotReferenceSchema.safeParse({
       slug: "lot-a", lot_code: "LOT-202610-0001", supplier_batch: "B1", version: 3,
       incoming_slug: "incoming-a", incoming_number: "QCI-202610-0001", po_slug: "po-a", po_number: "PO-202610-0001",
-      sj_number: "SJ-001", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      delivery_note_number: "SJ-001", ...lotItemFields,
       qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: { slug: "gudang-rm", name: "Gudang RM" },
     }).success).toBe(true);
+  });
+
+  test("lot reference has the item fields and no rm object (N8 a)", () => {
+    const reference = {
+      slug: "lot-a", lot_code: "LOT-202610-0001", supplier_batch: "B1", version: 3,
+      incoming_slug: "incoming-a", incoming_number: "QCI-202610-0001", po_slug: "po-a", po_number: "PO-202610-0001",
+      delivery_note_number: "SJ-001", ...lotItemFields,
+      qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: { slug: "gudang-rm", name: "Gudang RM" },
+    };
+    const parsed = QCLotReferenceSchema.parse({ ...reference, rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" } });
+    expect(parsed).not.toHaveProperty("rm");
+    expect(parsed.item.sku).toBe("SHR-10");
+    expect(parsed.item_unit_qty).toBe(1500);
+    for (const key of Object.keys(lotItemFields)) {
+      const { [key]: _field, ...without } = reference as Record<string, unknown>;
+      expect(QCLotReferenceSchema.safeParse(without).success, key).toBe(false);
+    }
   });
 });
 
@@ -421,7 +447,7 @@ describe("part B direct receipt", () => {
       ...incoming, coverage_rule: "DIRECT",
       items: [{
         slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
-        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2,
+        delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2,
         destination_warehouse: destination, lots: [{ ...lot, destination_warehouse: destination }],
       }],
     });
@@ -433,7 +459,7 @@ describe("part B direct receipt", () => {
   test("an old row has a null or absent destination; an unknown kind is refused", () => {
     const item = {
       slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
-      sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
+      delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
     };
     expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [{ ...item, destination_warehouse: null }] }).success).toBe(true);
     expect(ResponseQCIncomingSchema.safeParse({ ...incoming, items: [item] }).success).toBe(true);
@@ -463,7 +489,7 @@ describe("receipt flow additive and nullable fields", () => {
       coverage_rule: "COUNT",
       items: [{
         slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
-        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
+        delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
         po_coverage: { shipped_qty: 100, in_qc_qty: 3, received_qty: 98, open_qty: 2 },
       }],
     });
@@ -483,7 +509,7 @@ describe("receipt flow additive and nullable fields", () => {
     const reference = {
       slug: "lot-a", lot_code: "LOT-202611-0001", supplier_batch: null, version: 1,
       incoming_slug: "incoming-a", incoming_number: "QCI-202611-0001", po_slug: "po-a", po_number: "PO-202611-0001",
-      sj_number: "SJ-001", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      delivery_note_number: "SJ-001", ...lotItemFields,
       qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" },
     };
     expect(QCLotReferenceSchema.safeParse({ ...reference, destination_warehouse: null }).success).toBe(true);
@@ -520,7 +546,7 @@ describe("sampling plan contract (QC sampling standard)", () => {
     ...incoming,
     items: [{
       slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "PCS" },
-      sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2,
+      delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2,
       lots: [{ ...lot, decisions: [{ ...decisionRow, ...decisionPatch }], ...lotPatch }],
     }],
   });
@@ -627,7 +653,7 @@ describe("sampling plan contract (QC sampling standard)", () => {
     const pair = { slug: "fg-tester", name: "Kertas Tester FG" };
     const item = {
       slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
-      sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
+      delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
     };
     const parse = (value: object) => ResponseQCIncomingSchema.parse({ ...incoming, items: [value] }).items?.[0]?.paired_fg;
     expect(parse(item)).toBeUndefined();
@@ -784,13 +810,13 @@ describe("RequestQCIncomingSupplierBatchSchema (api.md → Supplier batch reques
 
   test("a quantity, a box line, an item, or a Surat Jalan field answers unrecognized keys (AB16)", () => {
     for (const extra of [
-      { items: [{ po_item_slug: "poi-a", received_qty: 1 }] }, { sj_number: "SJ-002" }, { sj_date: "2026-10-05" },
+      { items: [{ po_item_slug: "poi-a", received_qty: 1 }] }, { delivery_note_number: "SJ-002" }, { delivery_note_date: "2026-10-05" },
       { received_on: "2026-10-05" }, { expected_version: 2 },
     ]) {
       expect(request([line(1)], extra).error?.issues[0]).toMatchObject({ code: "unrecognized_keys", keys: Object.keys(extra) });
     }
     for (const extra of [
-      { received_qty: 10 }, { packing_lines: [{ box_content_qty: 1, box_count: 1 }] }, { po_item_slug: "poi-a" }, { sj_number: "SJ-002" },
+      { received_qty: 10 }, { packing_lines: [{ box_content_qty: 1, box_count: 1 }] }, { po_item_slug: "poi-a" }, { delivery_note_number: "SJ-002" },
     ]) {
       const result = request([line(1, extra)]);
       expect(result.error?.issues[0]).toMatchObject({ code: "unrecognized_keys", keys: Object.keys(extra), path: ["lots", 0] });

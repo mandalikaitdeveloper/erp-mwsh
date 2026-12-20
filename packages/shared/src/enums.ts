@@ -159,8 +159,8 @@ export const STOCK_OPNAME_DECISION_TYPE = ["APPROVE", "RETURN"] as const;
 export const QCApprovalStage = ["QC", "RM"] as const;
 export const QCApprovalDecision = ["APPROVED", "REJECTED"] as const;
 export const QCAttachmentOwnerType = ["INCOMING", "ISSUE", "HANDOVER", "DECISION", "COUNT"] as const;
-// Prisma enum QCAttachmentDocumentType. SURAT_JALAN and PACKING_LIST belong to INCOMING owners only, BERITA_ACARA to DECISION and COUNT owners only.
-export const QCAttachmentDocumentType = ["SURAT_JALAN", "PACKING_LIST", "OTHER", "BERITA_ACARA"] as const;
+// Prisma enum QCAttachmentDocumentType. DELIVERY_NOTE and PACKING_LIST belong to INCOMING owners only, BERITA_ACARA to DECISION and COUNT owners only.
+export const QCAttachmentDocumentType = ["DELIVERY_NOTE", "PACKING_LIST", "OTHER", "BERITA_ACARA"] as const;
 export const QCAuditEventType = [
   "INCOMING_CREATED", "INCOMING_UPDATED", "INCOMING_CANCELLED", "INCOMING_RECEIVED", "INCOMING_COUNTED", "INCOMING_DECIDED",
   "INCOMING_CORRECTED", "ISSUE_POSTED", "ISSUE_RETURNED", "ISSUE_SETTLED", "ISSUE_REVERSED", "ISSUE_RETURN_REVERSED",
@@ -288,7 +288,7 @@ export const QCApprovalStageEnumSchema =z.enum(QCApprovalStage, { error: "Tahap 
 export const QCApprovalDecisionEnumSchema = z.enum(QCApprovalDecision);
 // The request contract allows four owners. `QCAttachmentOwnerType` above still lists HANDOVER because it mirrors the Prisma enum (check:parity).
 export const QCAttachmentOwnerTypeEnumSchema = z.enum(["INCOMING", "ISSUE", "DECISION", "COUNT"], { error: "Pemilik lampiran harus INCOMING, ISSUE, DECISION, atau COUNT" });
-export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentType, { error: "Jenis dokumen harus SURAT_JALAN, PACKING_LIST, OTHER, atau BERITA_ACARA" });
+export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentType, { error: "Jenis dokumen harus DELIVERY_NOTE, PACKING_LIST, OTHER, atau BERITA_ACARA" });
 export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
 export const QCDecisionResultEnumSchema = z.enum(QCDecisionResult, { error: "Hasil pemeriksaan tidak valid" });
 export const QCQualityCheckResultEnumSchema = z.enum(QCQualityCheckResult, { error: "Pilih cek ulang, hold, atau release" });

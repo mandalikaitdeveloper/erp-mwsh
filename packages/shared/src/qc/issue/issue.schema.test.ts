@@ -112,10 +112,11 @@ describe("RequestQCIssueSchema", () => {
 const lotReference = {
   slug: "lot-a", lot_code: "LOT-202610-0001", supplier_batch: null, version: 4,
   incoming_slug: "incoming-a", incoming_number: "QCI-202610-0001", po_slug: "po-a", po_number: "PO-202610-0001",
-  sj_number: "SJ-001",
+  delivery_note_number: "SJ-001",
   qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: { slug: "gudang-rm", name: "Gudang RM" },
-  // Back-merge of #995 (BR9): the lot reference is main's. It carries the rm object; the item fields of S4-2b T32 are not in it.
-  rm: { slug: "rm-a", code: "SHR-10", name: "Shrink 10", uom: "ROLL" },
+  // S4-2b T32 (BR29, AC35): the item identity is required; item_unit_qty is the lot accepted quantity in the item unit.
+  item: { id: "7b0e1d2c-3f4a-4b5c-8d6e-9f0a1b2c3d4e", sku: "SHR-10", name: "Shrink 10", type: "RM" },
+  unit: { id: 12, name: "ROLL" }, item_unit_ratio: { n: "500", d: "1" }, item_unit: { id: 3, name: "PCS" }, item_unit_qty: 5000,
 };
 
 const issue = {
@@ -154,27 +155,35 @@ describe("ResponseQCIssueSchema", () => {
     expect(ResponseQCIssueSchema.parse({ ...issue, items: [item] }).items?.[0]?.source_condition).toBe("REJECT");
   });
 
-  // S4-2b T32 (BR29, AC35) kept the issue line item_unit_qty. The lot reference is main's (#995 back-merge, BR9): it has the rm object.
-  test("AC35: the lot reference has the rm object of main; the issue line shows item_unit_qty", () => {
+  // S4-2b T32 (BR29, AC35): the lot reference carries the required item identity with its item_unit_qty, and the issue line
+  // its own item_unit_qty; the rm object is gone.
+  test("AC35: an item lot reference has no rm object; the issue line shows item_unit_qty", () => {
     const item = {
       slug: "issue-item-i", lot: lotReference, source_condition: "GOOD", issued_qty: 1, returned_qty: 0, settled_qty: 0,
       outstanding_qty: 1, item_unit_qty: 500, returns: [], settlements: [], released_qty: 0, releases: [],
     };
     const parsed = ResponseQCIssueSchema.parse({ ...issue, items: [item] }).items?.[0];
-    expect(parsed?.lot.rm).toEqual({ slug: "rm-a", code: "SHR-10", name: "Shrink 10", uom: "ROLL" });
+    expect(parsed?.lot).not.toHaveProperty("rm");
+    expect(parsed?.lot.item.sku).toBe("SHR-10");
+    expect(parsed?.lot.item_unit).toEqual({ id: 3, name: "PCS" });
+    expect(parsed?.lot.item_unit_qty).toBe(5000);
     expect(parsed?.item_unit_qty).toBe(500);
     expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [{ ...item, item_unit_qty: -1 }] }).success).toBe(false);
   });
 
-  test("T32: the issue line item_unit_qty and the lot reference rm are required", () => {
+  test("T32: the issue line item_unit_qty and the lot reference item fields are required; rm is dropped", () => {
     const item = {
       slug: "issue-item-i", lot: lotReference, source_condition: "GOOD", issued_qty: 1, returned_qty: 0, settled_qty: 0,
       outstanding_qty: 1, item_unit_qty: 500, returns: [], settlements: [], released_qty: 0, releases: [],
     };
     const { item_unit_qty: _qty, ...withoutQty } = item;
     expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [withoutQty] }).success).toBe(false);
-    const { rm: _rm, ...lotWithoutRm } = lotReference;
-    expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [{ ...item, lot: lotWithoutRm }] }).success).toBe(false);
+    for (const key of ["item", "unit", "item_unit_ratio", "item_unit", "item_unit_qty"] as const) {
+      const { [key]: _field, ...lot } = lotReference;
+      expect(ResponseQCIssueSchema.safeParse({ ...issue, items: [{ ...item, lot }] }).success, key).toBe(false);
+    }
+    const withRm = { ...item, lot: { ...lotReference, rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" } } };
+    expect(ResponseQCIssueSchema.parse({ ...issue, items: [withRm] }).items?.[0]?.lot).not.toHaveProperty("rm");
   });
 
   test("rejects a response without the loan summary or with a negative outstanding quantity", () => {

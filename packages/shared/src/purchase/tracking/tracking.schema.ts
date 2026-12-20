@@ -287,8 +287,8 @@ export const RequestPurchaseTrackingShipmentCreateBaseSchema = z.strictObject({
   items: ShipmentItemsSchema,
   // Additive (single form, BR1, BR3, BR12): the service requires shipped_on and the destination once a document exists.
   note: ShipmentNoteSchema.optional(),
-  sj_number: ShipmentSjNumberSchema.optional(),
-  sj_date: StockBusinessDateSchema.optional(),
+  delivery_note_number: ShipmentSjNumberSchema.optional(),
+  delivery_note_date: StockBusinessDateSchema.optional(),
   destination_warehouse_slug: StockSlugSchema.optional(),
 });
 export type RequestPurchaseTrackingShipmentCreateBaseDTO = z.input<typeof RequestPurchaseTrackingShipmentCreateBaseSchema>;
@@ -311,14 +311,14 @@ export const RequestPurchaseTrackingShipmentUpdateSchema = z
     items: ShipmentItemsSchema.optional(),
     // Additive (single form, BR12): required by the service when a save changes an existing ship date or transit days.
     note: ShipmentNoteSchema.optional(),
-    sj_number: ShipmentSjNumberSchema.nullable().optional(),
-    sj_date: StockBusinessDateSchema.nullable().optional(),
+    delivery_note_number: ShipmentSjNumberSchema.nullable().optional(),
+    delivery_note_date: StockBusinessDateSchema.nullable().optional(),
     destination_warehouse_slug: StockSlugSchema.optional(),
   })
   .superRefine((value, ctx) => {
     const changed = [
       value.transport_method, value.reference, value.shipped_on, value.transit_days, value.items,
-      value.note, value.sj_number, value.sj_date, value.destination_warehouse_slug,
+      value.note, value.delivery_note_number, value.delivery_note_date, value.destination_warehouse_slug,
     ].some((field) => field !== undefined);
     if (!changed) ctx.addIssue({ code: "custom", message: "Minimal satu data pengiriman harus diubah" });
   });
@@ -485,8 +485,8 @@ export const ResponsePurchaseTrackingShipmentSchema = z.object({
   qc_incoming: ResponsePurchaseTrackingQcIncomingSchema.nullable().optional(),
   // Additive (single form): arrived_on is the ATA, the receive date of `Terima Fisik` (BR16).
   note: z.string().nullable().optional(),
-  sj_number: z.string().nullable().optional(),
-  sj_date: zDate.nullable().optional(),
+  delivery_note_number: z.string().nullable().optional(),
+  delivery_note_date: zDate.nullable().optional(),
   destination: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
   documents: z.array(ResponsePurchaseTrackingShipmentDocumentSchema).optional(),
   // arrived_on != null; the web locks the sheet on it (BR6).

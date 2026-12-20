@@ -37,7 +37,7 @@ describe("QC attachment contract", () => {
   });
 
   test("document_type is a closed enum on the upload request, optional on the base, never null", () => {
-    expect(QCAttachmentDocumentType).toEqual(["SURAT_JALAN", "PACKING_LIST", "OTHER", "BERITA_ACARA"]);
+    expect(QCAttachmentDocumentType).toEqual(["DELIVERY_NOTE", "PACKING_LIST", "OTHER", "BERITA_ACARA"]);
     const upload = RequestQCAttachmentSchema.pick({ title: true, expected_version: true, idempotency_key: true, document_type: true });
     for (const documentType of QCAttachmentDocumentType) {
       expect(upload.parse({ expected_version: "1", idempotency_key: KEY, document_type: documentType }).document_type).toBe(documentType);
@@ -57,7 +57,7 @@ describe("QC attachment contract", () => {
 
   test("response hides the file key and allows a tombstone", () => {
     const attachment = {
-      slug: "attachment-a", owner_type: "INCOMING", document_type: "SURAT_JALAN", title: "Foto SJ", original_name: "sj.png",
+      slug: "attachment-a", owner_type: "INCOMING", document_type: "DELIVERY_NOTE", title: "Foto SJ", original_name: "sj.png",
       mime_type: "image/png", size_bytes: 1024, uploaded_by: "qc@test.local", created_at: "2026-10-05T02:00:00.000Z", deleted_at: null,
     };
     expect(ResponseQCAttachmentSchema.safeParse(attachment).success).toBe(true);
