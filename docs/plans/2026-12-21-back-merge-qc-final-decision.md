@@ -363,3 +363,4 @@ Notes:
 | 5 | 2026-12-21 | codex:gpt-6-luna medium | DESIGN r3 at `e07830be6` | APPROVED |
 | 6 | 2026-12-21 | ARC (claude:opus-5-5) | self-review ARC: every task has Owner, skill, rules, Verification; AC1–AC4, AC11 → T7; AC5, AC7–AC9 → T9; AC6, AC12 → T6; AC10 → T10; BR1–BR14 each map to a task; tracks share no path (T1 merge is the only cross-path commit, before fan-out; one holder holds every position) | pass |
 | 7 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r1 at `4f6a3c19e` | REVISE (P1 partly, P2 partly, P3–P7 accepted) |
+| 8 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r2 at `b1926b525` | APPROVED |
