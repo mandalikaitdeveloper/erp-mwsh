@@ -356,7 +356,7 @@ Notes:
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
 - QA report: docs/qa/2026-12-21-back-merge-qc-final-decision.md (AC1–AC13, BR1–BR15)
 - Base commit: 2997cb497 (origin/staging, checked 2026-12-21 with `bun scripts/base-branch.ts --fetch --require`)
-- Contract SHA: PENDING (T2 `da9c11958`, then T2b); Fork SHA: PENDING
+- Contract SHA: `c8269e56a` (T2 `da9c11958` + T2b); Fork SHA: the T4 hand-off commit (records only after the contract SHA)
 - Environment per track (O3, 2026-12-21; local Postgres 127.0.0.1:5432, Redis 6379; parallel test Redis 6380):
 
 | Owner | Worktree | Dev database (REDIS_DB) | Test database (REDIS_DB serial) | Command scope |
@@ -387,3 +387,6 @@ Notes:
 | 16 | 2026-12-21 | orchestrator | Plan delta: BR15 and AC13 (QC English names, user scope decision), T2b, T8c, N8 | PLAN r5 REVISE (P12 accepted) |
 | 17 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r5 at `c30544f6d` | REVISE (P12 accepted: QA scope AC13, BR15) |
 | 18 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r6 at `f0b22272d` | APPROVED |
+| 19 | 2026-12-21 | ARC (claude:sonnet-5-5) | T2b `c8269e56a`: migration `20261221100200_qc_delivery_note_names` (rename only; the three constraint triggers are dropped and recreated because ALTER TRIGGER RENAME kept the old name in pg_constraint), BR15 wire names, lot reference with item fields (N8 a); catalog scan found only BR15 objects; shared gate 3154 pass; parity green; caller list 82 API and 50 web files with BR15 names | done |
+| 20 | 2026-12-21 | orchestrator | T2b check: the worker applied a SQL revision through `prisma db execute` (checksum drift on the slots, L214). Both contract databases dropped, recreated, `migrate deploy` from zero: green; catalog of `public` has no `sj_` or `SURAT_JALAN` name or body; 5 new columns, `DELIVERY_NOTE`, `qc_arrival_delivery_note_document_check` present | accepted |
+| 21 | 2026-12-21 | ARC | T4 hand-off: contract SHA `c8269e56a`; caller lists in the T2 and T2b reports (API: T6, T7, T7b, T8, T8b, T8c, T9, T10; web: T15); next BE and FE (Mikael Aditya N) | done |
