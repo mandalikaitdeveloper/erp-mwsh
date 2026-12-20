@@ -79,7 +79,7 @@ const wireItem = (slug: string, lot: ReturnType<typeof wireLot>) => ({
     slug,
     po_item_slug: `po-${slug}`,
     rm: { slug: `rm-${slug}`, code: slug.toUpperCase(), name: `Bahan ${slug}`, uom: "KG" },
-    sj_qty: 50,
+    delivery_note_qty: 50,
     allocated_qty: 50,
     received_qty: 50,
     accepted_qty: 50,

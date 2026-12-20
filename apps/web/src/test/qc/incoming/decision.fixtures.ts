@@ -19,7 +19,7 @@ export const wireDecision = (slug: string, fields: Wire = {}): Wire => ({
 });
 /** A count of 998 of 1.000: one box of 25 holds 23. */
 export const wireCount = (slug: string, fields: Wire = {}): Wire => ({
-    slug, matches_sj: false, expected_qty: 1000, previous_qty: 1000, actual_qty: 998, delta_qty: -2, reason: null, occurred_on: "2026-12-16", created_by: "qc@example.com",
+    slug, matches_delivery_note: false, expected_qty: 1000, previous_qty: 1000, actual_qty: 998, delta_qty: -2, reason: null, occurred_on: "2026-12-16", created_by: "qc@example.com",
     created_at: AT, reversed: false, opened_box_count: 8, minimum_opened_box_count: 8, opened_box_reason: null, over_receipt_reason: null, note: "1 box @ 25 berisi 23",
     box_lines: [{
         position: 1, box_content_qty: 25, box_count: 40, remainder_qty: null, normal_box_count: 39, average_weight_qty: null, is_average_below: false,
@@ -49,7 +49,7 @@ export const wireLot = (slug: string, fields: Wire = {}): Wire => ({
 export const incomingWith = (lots: Wire[], { uom = "Pcs", ...fields }: Wire & { uom?: string } = {}): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
     ...wireIncoming, status: "QUALITY_CHECK",
     items: [{
-        slug: "item-1", po_item_slug: "poi-1", rm: { slug: "rm-1", code: "RM01", name: "Box Parfum 50 ml", uom }, sj_qty: 1000, allocated_qty: 1000,
+        slug: "item-1", po_item_slug: "poi-1", rm: { slug: "rm-1", code: "RM01", name: "Box Parfum 50 ml", uom }, delivery_note_qty: 1000, allocated_qty: 1000,
         received_qty: 1000, accepted_qty: 1000, difference_qty: 0, lots,
     }],
     timeline: [], attachments: [], ...fields,

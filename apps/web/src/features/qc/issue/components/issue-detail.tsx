@@ -19,7 +19,8 @@ import { AttachmentList, AttachmentUploadDialog } from "../../attachment/compone
 import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "../../components/qc-labels";
 import { QCReasonDialog } from "../../components/qc-reason-dialog";
 import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline } from "../../components/qc-ui";
-import { formatAuditTime, formatBusinessDate, qty, sjLabel } from "../../qc-format";
+import { formatAuditTime, formatBusinessDate, sjLabel } from "../../qc-format";
+import { QCItemName, QCItemQty, qcQty, qcSku } from "../../components/qc-item-display";
 import { todayInJakarta } from "../../qc-form";
 import { IssueReturnDialog } from "./issue-return-dialog";
 import { IssueSettlementDialog } from "./issue-settlement-dialog";
@@ -137,7 +138,8 @@ function IssueDetailView({ issue, recordReturn }: IssueDetailViewProps) {
                 {items.map((item) => (
                   <TableRow key={item.slug}>
                     <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">
-                      {item.lot.rm.name}
+                      <span className="block font-mono text-xs font-bold">{qcSku(item.lot)}</span>
+                      <QCItemName row={item.lot} />
                       <span className="block font-mono text-[10px] text-muted-foreground">{item.lot.lot_code}</span>
                     </TableCell>
                     <TableCell className="border border-border px-2 py-1.5 text-xs">
@@ -148,21 +150,21 @@ function IssueDetailView({ issue, recordReturn }: IssueDetailViewProps) {
                       ) : (
                         <span className="font-mono">{item.lot.incoming_number}</span>
                       )}
-                      <span className="block text-[10px] text-muted-foreground">{item.lot.po_number ?? "—"} · {sjLabel(item.lot.sj_number)}</span>
+                      <span className="block text-[10px] text-muted-foreground">{item.lot.po_number ?? "—"} · {sjLabel(item.lot.delivery_note_number)}</span>
                     </TableCell>
                     <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{CONDITION_LABEL[item.source_condition]}</TableCell>
-                    <TableCell className={num}>{qty(item.issued_qty, item.lot.rm.uom)}</TableCell>
-                    <TableCell className={num}>{qty(item.returned_qty)}</TableCell>
-                    <TableCell className={num}>{qty(item.settled_qty)}</TableCell>
-                    <TableCell className={`${num} font-bold`}>{qty(item.outstanding_qty)}</TableCell>
+                    <TableCell className={num}><QCItemQty row={item.lot} value={item.issued_qty} /></TableCell>
+                    <TableCell className={num}><QCItemQty row={item.lot} value={item.returned_qty} /></TableCell>
+                    <TableCell className={num}><QCItemQty row={item.lot} value={item.settled_qty} /></TableCell>
+                    <TableCell className={`${num} font-bold`}><QCItemQty row={item.lot} value={item.outstanding_qty} /></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </div>
           {items.flatMap((item) => [
-            ...item.returns.map((event) => ({ item, event, kind: "return" as const, text: `Kembali ${qty(event.qty, item.lot.rm.uom)}${event.notes ? ` · ${event.notes}` : ""}` })),
-            ...item.settlements.map((event) => ({ item, event, kind: "settlement" as const, text: `Diselesaikan ${qty(event.qty, item.lot.rm.uom)} · ${event.reason}` })),
+            ...item.returns.map((event) => ({ item, event, kind: "return" as const, text: `Kembali ${qcQty(item.lot, event.qty)}${event.notes ? ` · ${event.notes}` : ""}` })),
+            ...item.settlements.map((event) => ({ item, event, kind: "settlement" as const, text: `Diselesaikan ${qcQty(item.lot, event.qty)} · ${event.reason}` })),
           ]).map(({ item, event, kind, text }) => (
             <div key={event.slug} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-1.5 text-xs">
               <span>

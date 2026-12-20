@@ -4,7 +4,10 @@ import type { ResponsePurchaseRejectFollowupDTO } from "@erp/shared/purchase/po/
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatQuantity, formatWib } from "@/lib/utils";
+import { cn, formatQuantity, formatWib } from "@/lib/utils";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { DefectPhotoDialog, defectPhotoTitle } from "@/features/qc/components/defect-photo-dialog";
+import { poPermission } from "../po-permissions";
 import { lineItemName, lineSku } from "../po-item-display";
 import { canFollowUpReject, rejectFollowupLabel } from "../po-reject-followup";
 import { useRejectPhotoLink } from "../use.po-reject-followup";
@@ -42,7 +45,7 @@ export function PoRejectFollowups({ po, onReload }: PoRejectFollowupsProps) {
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                {["SKU", "Nama", "Lot", "Qty REJECT", "Catatan QC", "Status", "Aksi"].map((label) => <TableHead key={label} className={HEAD}>{label}</TableHead>)}
+                                {["SKU", "Nama", "Lot", "Qty REJECT", "Catatan QC", "Status", "Aksi"].map((label) => <TableHead key={label} className={cn(HEAD, label === "Catatan QC" && "min-w-64")}>{label}</TableHead>)}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -54,7 +57,7 @@ export function PoRejectFollowups({ po, onReload }: PoRejectFollowupsProps) {
                                         <TableCell className={`${CELL} font-bold`}>{item ? lineItemName(item) : "—"}</TableCell>
                                         <TableCell className={`${CELL} font-mono`}>{row.lot_code}</TableCell>
                                         <TableCell className={`${CELL} text-right tabular-nums`}>{formatQuantity(row.reject_qty)}{item?.unit?.name ? ` ${item.unit.name}` : ""}</TableCell>
-                                        <TableCell className={CELL}>{row.qc_reason ?? "—"}</TableCell>
+                                        <TableCell className={CELL}><QcNote row={row} unit={item?.unit?.name ?? null} onOpen={canOpen ? setPhoto : undefined} /></TableCell>
                                         <TableCell className={CELL}>
                                             <span className="font-bold">{rejectFollowupLabel(row)}</span>
                                             {row.status === "DONE" && row.reason && <span className="block text-muted-foreground">{row.reason}</span>}

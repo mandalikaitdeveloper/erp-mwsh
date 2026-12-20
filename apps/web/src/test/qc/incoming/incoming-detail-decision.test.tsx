@@ -47,7 +47,7 @@ const originalDetail = service.detail;
 function detail(hold = 150, lot = "LOT-PRIVATE") {
   return ResponseQCIncomingSchema.parse({ ...wireIncoming, items: [{
     slug: "item-1", po_item_slug: "po-item-1", rm: { slug: "rm", code: "RM", name: "Bahan", uom: "Pcs" },
-    sj_qty: 150, allocated_qty: 150, received_qty: 150, accepted_qty: 150, difference_qty: 0,
+    delivery_note_qty: 150, allocated_qty: 150, received_qty: 150, accepted_qty: 150, difference_qty: 0,
     lots: [{ slug: "lot-1", lot_code: lot, version: 2, supplier_batch: null, receipt_item_slug: "receipt-1", received_qty: 150,
       accepted_qty: 150, counted_at: "2026-10-17T12:00:00.000Z", good_qty: 150 - hold, hold_qty: hold, reject_qty: 0,
       allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0,

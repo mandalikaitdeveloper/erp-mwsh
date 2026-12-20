@@ -18,12 +18,12 @@ export const countLot = (slug: string, received_qty: number, extra: Record<strin
   permanent_issue_qty: 0, outstanding_loan_qty: 0, counts: [], decisions: [], corrections: [], ...extra,
 });
 
-/** One item per lot, so each lot has its own name. `sj_qty` is a number that the dialog must not show (BR11). */
+/** One item per lot, so each lot has its own name. `delivery_note_qty` is a number that the dialog must not show (BR11). */
 export const countIncoming = (lots: ReturnType<typeof countLot>[], uom = "PCS", version = 3): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
   ...wireIncoming, version,
   items: lots.map((lot) => ({
     slug: `item-${lot.slug}`, po_item_slug: `po-${lot.slug}`, rm: { slug: `rm-${lot.slug}`, code: lot.slug, name: `Bahan ${lot.slug}`, uom },
-    sj_qty: 777, allocated_qty: lot.received_qty, received_qty: lot.received_qty, accepted_qty: lot.received_qty, difference_qty: 0, lots: [lot],
+    delivery_note_qty: 777, allocated_qty: lot.received_qty, received_qty: lot.received_qty, accepted_qty: lot.received_qty, difference_qty: 0, lots: [lot],
   })),
   timeline: [], attachments: [],
 });

@@ -94,7 +94,7 @@ export const CHECK_OUTCOME: Record<QCCountOutcomeDTO, string> = { RECHECK: "Cek 
 
 // Attachment document type (FU07): a new enum value fails typecheck here.
 export const QC_DOCUMENT_TYPE: Record<QCAttachmentDocumentTypeDTO, string> = {
-  SURAT_JALAN: "Surat Jalan",
+  DELIVERY_NOTE: "Surat Jalan",
   PACKING_LIST: "Packing List",
   OTHER: "Lainnya",
   BERITA_ACARA: "Berita Acara",
@@ -150,4 +150,7 @@ export const AUDIT_EVENT: Record<QCAuditEventTypeDTO, string> = {
   ATTACHMENT_ADDED: "Lampiran ditambahkan",
   ATTACHMENT_DELETED: "Lampiran dihapus",
   LOT_PLACE_DECIDED: "Lokasi stok lot ditetapkan",
+  // The release flow is removed (BR5), but old audit rows keep these values in the contract enum.
+  ISSUE_RELEASED: "Stok REJECT dilepas ke Good",
+  ISSUE_RELEASE_REVERSED: "Pelepasan ke Good dibalik",
 };

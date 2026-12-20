@@ -17,8 +17,8 @@ afterEach(() => {
 const editBody: Parameters<typeof incomingService.edit>[1] = {
     expected_version: 3,
     idempotency_key: KEY_1,
-    sj_number: "SJ-001A",
-    items: [{ po_item_slug: "poi-1", sj_qty: 90 }],
+    delivery_note_number: "SJ-001A",
+    items: [{ po_item_slug: "poi-1", delivery_note_qty: 90 }],
 };
 const correctBody: Parameters<typeof incomingService.correct>[1] = {
     expected_version: 3,
@@ -93,8 +93,8 @@ describe("incomingService receive (multipart)", () => {
         expected_po_version: 5,
         idempotency_key: KEY_1,
         received_on: "2026-12-10",
-        sj_number: "SJ-01",
-        sj_date: "2026-12-08",
+        delivery_note_number: "SJ-01",
+        delivery_note_date: "2026-12-08",
         items: [{ po_item_slug: "poi-1", received_qty: 60 }],
     };
     it("AC7: sends one payload part and one sj_files or packing_list_files part per file, in order, with no JSON body", async () => {

@@ -4,6 +4,8 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { lineItemName, lineSku } from "@/features/purchase/po/po-item-display";
+import { PoItemTypeChip } from "@/features/purchase/po/components/po-item-type-chip";
 import { useIncomingList } from "../use.incoming";
 import { INCOMING_STATUS } from "../../components/qc-labels";
 import { QCStatusBadge } from "../../components/qc-ui";
@@ -29,7 +31,7 @@ function PurchaseOrderIncomingList({ poSlug }: { poSlug: string }) {
               <Link to="/qc/incoming/$slug" params={{ slug: incoming.slug }} className="font-mono font-bold text-info hover:underline">
                 {incoming.incoming_number}
               </Link>{" "}
-              · {incoming.sj_number ? `SJ ${formatSjNumber(incoming.sj_number)} (${formatSjDate(incoming.sj_date)})` : "SJ belum diisi"} · terverifikasi {qty(incoming.summary.accepted_qty)}
+              · {incoming.delivery_note_number ? `SJ ${formatSjNumber(incoming.delivery_note_number)} (${formatSjDate(incoming.delivery_note_date)})` : "SJ belum diisi"} · terverifikasi {qty(incoming.summary.accepted_qty)}
               {incoming.summary.count_adjustment_qty !== 0 && <> · koreksi hitung {qty(incoming.summary.count_adjustment_qty)}</>}
             </span>
             <QCStatusBadge label={status.label} tone={status.tone} />
@@ -60,7 +62,7 @@ export function PurchaseOrderQCCoverage({ po }: { po: ResponsePurchaseOrderDTO }
               <TableCaption className="sr-only">Kuantitas per item PO</TableCaption>
               <TableHeader>
                 <TableRow>
-                  {["Material", "Dipesan", "Dikirim", "Dalam QC", "Diterima", "Open"].map((label) => (
+                  {["SKU", "Nama", "Dipesan", "Dikirim", "Dalam QC", "Diterima", "Open"].map((label) => (
                     <TableHead key={label} className={head}>{label}</TableHead>
                   ))}
                 </TableRow>
@@ -70,8 +72,9 @@ export function PurchaseOrderQCCoverage({ po }: { po: ResponsePurchaseOrderDTO }
                   const row = quantities[item.slug];
                   return (
                     <TableRow key={item.slug}>
-                      <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{item.rm.name}</TableCell>
-                      <TableCell className={num}>{qty(item.ordered_qty, item.rm.uom)}</TableCell>
+                      <TableCell className="border border-border px-2 py-1.5 font-mono text-xs font-bold">{lineSku(item)}</TableCell>
+                      <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{lineItemName(item)}<PoItemTypeChip type={item.item?.type} /></TableCell>
+                      <TableCell className={num}>{qty(item.ordered_qty, item.unit?.name)}</TableCell>
                       <TableCell className={num}>{row ? qty(row.shipped_qty) : "—"}</TableCell>
                       <TableCell className={num}>{row ? qty(row.in_qc_qty) : "—"}</TableCell>
                       <TableCell className={num}>{row ? qty(row.received_qty) : "—"}</TableCell>
@@ -88,7 +91,7 @@ export function PurchaseOrderQCCoverage({ po }: { po: ResponsePurchaseOrderDTO }
               <TableCaption className="sr-only">Coverage QC per item PO</TableCaption>
               <TableHeader>
                 <TableRow>
-                  {["Material", "Order", "Kedatangan aktif", "Diterima QC", "Koreksi hitung", "Dalam QC", "Sisa supplier"].map((label) => (
+                  {["SKU", "Nama", "Order", "Kedatangan aktif", "Diterima QC", "Koreksi hitung", "Dalam QC", "Sisa supplier"].map((label) => (
                     <TableHead key={label} className={head}>{label}</TableHead>
                   ))}
                 </TableRow>
@@ -96,8 +99,9 @@ export function PurchaseOrderQCCoverage({ po }: { po: ResponsePurchaseOrderDTO }
               <TableBody>
                 {items.map((item) => (
                   <TableRow key={item.slug}>
-                    <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{item.rm.name}</TableCell>
-                    <TableCell className={num}>{qty(item.ordered_qty, item.rm.uom)}</TableCell>
+                    <TableCell className="border border-border px-2 py-1.5 font-mono text-xs font-bold">{lineSku(item)}</TableCell>
+                    <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{lineItemName(item)}<PoItemTypeChip type={item.item?.type} /></TableCell>
+                    <TableCell className={num}>{qty(item.ordered_qty, item.unit?.name)}</TableCell>
                     <TableCell className={num}>{item.qc ? qty(item.qc.active_incoming_qty) : "—"}</TableCell>
                     <TableCell className={num}>{item.qc ? qty(item.qc.received_qc_qty) : "—"}</TableCell>
                     <TableCell className={`${num} ${(item.qc?.count_adjustment_qty ?? 0) < 0 ? "text-destructive" : ""}`}>

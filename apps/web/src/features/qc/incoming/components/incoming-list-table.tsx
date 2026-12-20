@@ -40,7 +40,7 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
         <div className="flex flex-col">
           <span className="font-mono text-sm font-bold text-foreground">{row.original.po.po_number ?? "—"}</span>
           <span className="text-[9px] text-muted-foreground">
-            {row.original.sj_number ? `SJ ${formatSjNumber(row.original.sj_number)} · ${formatSjDate(row.original.sj_date)}` : "SJ belum diisi"}
+            {row.original.delivery_note_number ? `SJ ${formatSjNumber(row.original.delivery_note_number)} · ${formatSjDate(row.original.delivery_note_date)}` : "SJ belum diisi"}
           </span>
         </div>
       ),

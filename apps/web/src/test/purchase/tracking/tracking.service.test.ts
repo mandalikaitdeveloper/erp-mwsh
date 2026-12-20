@@ -206,7 +206,7 @@ describe("tracking.service writes", () => {
 
     test("createShipment POSTs one multipart body: payload JSON text, then sj_files and packing_list_files", async () => {
         apiFetchMock.mockResolvedValueOnce(shipment());
-        const payload = { idempotency_key: KEY, transport_method: "SEA" as const, items: [{ po_item_slug: "item-a", quantity: 40 }], sj_number: "SJ-1" };
+        const payload = { idempotency_key: KEY, transport_method: "SEA" as const, items: [{ po_item_slug: "item-a", quantity: 40 }], delivery_note_number: "SJ-1" };
         const sj = selection("s1", "sj.pdf");
         const pl = selection("p1", "pl.pdf");
         await trackingService.createShipment("po-a", { payload, sj_files: [sj], packing_list_files: [pl] });

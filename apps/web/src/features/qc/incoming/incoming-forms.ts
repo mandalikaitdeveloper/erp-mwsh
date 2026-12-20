@@ -53,7 +53,7 @@ const TOTAL_TOO_LARGE_MESSAGE = "Total ukuran file maksimal 100 MB per simpan. T
 const SUPPORTED_MIME: readonly string[] = QC_ATTACHMENT_MIME_TYPES;
 
 // The kind of a file in the arrival document area (the API document types).
-export const ARRIVAL_DOCUMENT_KINDS = ["SURAT_JALAN", "PACKING_LIST"] as const;
+export const ARRIVAL_DOCUMENT_KINDS = ["DELIVERY_NOTE", "PACKING_LIST"] as const;
 export type ArrivalDocumentKind = (typeof ARRIVAL_DOCUMENT_KINDS)[number];
 export type ArrivalDocument = { selection: QCFileSelection; kind: ArrivalDocumentKind };
 
@@ -82,7 +82,7 @@ export function validateArrivalFile(
  * shipment compares with its allocation, as the server does.
  */
 export const receiveReferences = (incoming: Pick<ResponseQCIncomingDTO, "items" | "shipment">): ReadonlyMap<string, number> =>
-  new Map((incoming.items ?? []).map((item) => [item.po_item_slug, incoming.shipment ? item.sj_qty : item.allocated_qty]));
+  new Map((incoming.items ?? []).map((item) => [item.po_item_slug, incoming.shipment ? item.delivery_note_qty : item.allocated_qty]));
 
 /** The received quantity of an item over its batches. */
 export const receivedTotal = (rows: readonly ReceiveRow[], poItemSlug: string): number =>

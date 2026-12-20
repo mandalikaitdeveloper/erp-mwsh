@@ -2,7 +2,7 @@ import { AlertCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { formatCurrencyAmount } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { formatBusinessDate } from "@/features/qc/components/qc-ui";
+import { formatBusinessDate } from "@/features/qc/qc-format";
 import { formatDeduction } from "@/features/purchase/po/po-discount";
 
 /** Shown when a PO has no payment terms: the payment guard refuses any payment above the term total, which is 0 (BR6). */

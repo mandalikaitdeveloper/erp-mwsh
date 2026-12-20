@@ -13,7 +13,7 @@ import * as incomingDecisionService from "@/features/qc/incoming/incoming-decisi
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { incomingQueries, qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { ApiClientError } from "@/lib/api";
-import { ResponseQCIncomingSamplingPlansSchema, ResponseQCIncomingDetailSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingSamplingPlansSchema, ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { wireIncoming } from "../qc.fixtures";
 
 afterEach(() => {
@@ -35,7 +35,7 @@ it("T40.1 appends scope to the slug prefix", () => {
 
 it("T40.1 keeps two entries for the same slug", () => {
     const client = new QueryClient();
-    const row = ResponseQCIncomingDetailSchema.parse(wireIncoming);
+    const row = ResponseQCIncomingSchema.parse(wireIncoming);
     const rows = [row, { ...row, version: row.version + 1 }];
     const keys = ["A", "B"].map((scope) => incomingQueries.detail(row.slug, scope, () => scope).queryKey);
     keys.forEach((key, index) => client.setQueryData(key, rows[index]));
@@ -45,7 +45,7 @@ it("T40.1 keeps two entries for the same slug", () => {
 it("T40.1 invalidates both scopes with one slug prefix", async () => {
     const client = new QueryClient();
     const keys = ["A", "B"].map((scope) => incomingQueries.detail("inc-1", scope, () => scope).queryKey);
-    keys.forEach((key) => client.setQueryData(key, ResponseQCIncomingDetailSchema.parse(wireIncoming)));
+    keys.forEach((key) => client.setQueryData(key, ResponseQCIncomingSchema.parse(wireIncoming)));
     await client.invalidateQueries({ queryKey: qcIncomingKeys.detail("inc-1") });
     expect(client.getQueryCache().findAll({ queryKey: qcIncomingKeys.detail("inc-1"), stale: true })).toHaveLength(2);
 });
@@ -61,7 +61,7 @@ it("T40.6 refuses a mismatched scope before dispatch", async () => {
 it("T40.6 refuses a late answer before it enters the cache", async () => {
     const client = new QueryClient();
     let scope = "A";
-    const row = ResponseQCIncomingDetailSchema.parse(wireIncoming);
+    const row = ResponseQCIncomingSchema.parse(wireIncoming);
     let finish!: (value: typeof row) => void;
     vi.mocked(incomingService.detail).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     const read = client.query(incomingQueries.detail("inc-1", scope, () => scope));

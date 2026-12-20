@@ -52,13 +52,13 @@ const attachmentOf = (slug: string, title: string, document_type: ResponseQCAtta
 });
 
 const packingList = attachmentOf("att-pl", "Packing List SJ-02", "PACKING_LIST");
-const storedSj = attachmentOf("sj-0123", "Surat Jalan SJ-01", "SURAT_JALAN");
+const storedSj = attachmentOf("sj-0123", "Surat Jalan SJ-01", "DELIVERY_NOTE");
 
 const item = {
   slug: "item-a",
   po_item_slug: "po-item-a",
   rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "KG" },
-  sj_qty: 100,
+  delivery_note_qty: 100,
   allocated_qty: 100,
   received_qty: 0,
   accepted_qty: 0,
@@ -70,8 +70,8 @@ const item = {
 const plOnlyIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
   ...wireIncoming,
   status: "AWAITING_RECEIPT",
-  sj_number: null,
-  sj_date: null,
+  delivery_note_number: null,
+  delivery_note_date: null,
   received_on: null,
   items: [item],
   timeline: [],
@@ -82,8 +82,8 @@ const plOnlyIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.par
 const storedSjIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
   ...wireIncoming,
   status: "AWAITING_RECEIPT",
-  sj_number: "SJ-01",
-  sj_date: "2026-12-08",
+  delivery_note_number: "SJ-01",
+  delivery_note_date: "2026-12-08",
   received_on: null,
   items: [item],
   timeline: [],
@@ -141,8 +141,8 @@ describe("IncomingReceiveDialog documents before the receive (final-decision BR2
 
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
     const body = receiveMock.mock.calls[0]?.[1];
-    expect(body.sj_number).toBe("SJ-01");
-    expect(body.sj_date).toBe("2026-12-08");
+    expect(body.delivery_note_number).toBe("SJ-01");
+    expect(body.delivery_note_date).toBe("2026-12-08");
     expect(body?.sj_files?.map((selection: { file: File }) => selection.file.name)).toEqual(["SJ-01.pdf"]);
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
@@ -186,7 +186,7 @@ describe("IncomingReceiveDialog documents before the receive (final-decision BR2
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
     const body = receiveMock.mock.calls[0]?.[1];
     expect(body.packing_list_files?.map((selection: { file: File }) => selection.file.name)).toEqual(["PL-01.pdf"]);
-    expect(body).toMatchObject({ sj_number: "SJ-01", sj_date: "2026-12-08", sj_files: [] });
+    expect(body).toMatchObject({ delivery_note_number: "SJ-01", delivery_note_date: "2026-12-08", sj_files: [] });
   });
 
   it("AC33: maps a server QC_PACKING_LIST_REQUIRED to the Packing List area and keeps the dialog open", async () => {
@@ -307,8 +307,8 @@ describe("IncomingReceiveDialog stored Surat Jalan (AC11)", () => {
 
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
     const body = receiveMock.mock.calls[0]?.[1];
-    expect(body.sj_number).toBe("SJ-01");
-    expect(body.sj_date).toBe("2026-12-08");
+    expect(body.delivery_note_number).toBe("SJ-01");
+    expect(body.delivery_note_date).toBe("2026-12-08");
     expect(body.sj_files).toEqual([]);
     expect(screen.queryByText(PACKING_LIST_REQUIRED)).toBeNull();
   });
@@ -476,7 +476,7 @@ describe("IncomingReceiveDialog quantity of its own shipment (AC28, AC29)", () =
   const shipped = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
     ...storedSjIncoming(),
     shipment: { slug: "ship-1", reference: "Laut", po_slug: "po-1" },
-    items: [{ ...item, rm: { ...item.rm, uom: "Pcs" }, sj_qty: 7200, allocated_qty: 6000 }],
+    items: [{ ...item, rm: { ...item.rm, uom: "Pcs" }, delivery_note_qty: 7200, allocated_qty: 6000 }],
   });
   const REASON = /^Alasan kelebihan terima/;
   const receive = (quantity: string) => {
@@ -519,8 +519,8 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
   const boxed = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
     ...storedSjIncoming(),
     items: [
-      { ...item, rm: { ...item.rm, uom: "Pcs" }, sj_qty: 3100, allocated_qty: 3100 },
-      { ...item, slug: "item-b", po_item_slug: "po-item-b", rm: { ...item.rm, slug: "rm-b", name: "Bahan B", uom: "Pcs" }, sj_qty: 50, allocated_qty: 50 },
+      { ...item, rm: { ...item.rm, uom: "Pcs" }, delivery_note_qty: 3100, allocated_qty: 3100 },
+      { ...item, slug: "item-b", po_item_slug: "po-item-b", rm: { ...item.rm, slug: "rm-b", name: "Bahan B", uom: "Pcs" }, delivery_note_qty: 50, allocated_qty: 50 },
     ],
   });
   const show = () => {
@@ -603,7 +603,7 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
 
   it("a total above the limit of the request shows its message at the boxes", async () => {
     const { wrapper } = setupQueryClient();
-    const large = ResponseQCIncomingSchema.parse({ ...boxed(), items: [{ ...boxed().items![0]!, sj_qty: 1_000_000_000, allocated_qty: 1_000_000_000 }] });
+    const large = ResponseQCIncomingSchema.parse({ ...boxed(), items: [{ ...boxed().items![0]!, delivery_note_qty: 1_000_000_000, allocated_qty: 1_000_000_000 }] });
     render(<ReceiveHost incoming={large} onOpenChange={vi.fn()} />, { wrapper });
     enterBoxes("100000", "10500");
     fireEvent.change(dialog().getByRole("textbox", { name: /Alasan kelebihan terima/ }), { target: { value: "Kirim lebih" } });
@@ -614,7 +614,7 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
 
   it("an item that arrived during an uncertain attempt is not marked as absent by itself", () => {
     const { wrapper } = setupQueryClient();
-    const payload = { expected_version: 1, expected_po_version: 1, received_on: "2026-12-10", sj_number: "SJ-01", sj_date: "2026-12-08", sj_files: [],
+    const payload = { expected_version: 1, expected_po_version: 1, received_on: "2026-12-10", delivery_note_number: "SJ-01", delivery_note_date: "2026-12-08", sj_files: [],
       items: [{ po_item_slug: "po-item-a", received_qty: 3100, packing_lines: [{ box_count: 31, box_content_qty: 100 }] }] };
     const idle = { isSaving: false, canResend: true, firstSendFailure: null, postReplayRejection: null, acknowledge: () => true, submit: vi.fn(), resend: vi.fn() };
     const show = (state: object) => <IncomingReceiveDialog open onOpenChange={vi.fn()} incoming={boxed()} reload={async () => true}
@@ -654,7 +654,7 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
 
   it("a destination that another user changes during an uncertain attempt shows after the refusal", async () => {
     const { wrapper } = setupQueryClient();
-    const payload = { expected_version: 1, expected_po_version: 1, received_on: "2026-12-10", sj_number: "SJ-01", sj_date: "2026-12-08", sj_files: [], items: [{ po_item_slug: "po-item-a", received_qty: 100, packing_lines: [{ box_count: 1, box_content_qty: 100 }] }] };
+    const payload = { expected_version: 1, expected_po_version: 1, received_on: "2026-12-10", delivery_note_number: "SJ-01", delivery_note_date: "2026-12-08", sj_files: [], items: [{ po_item_slug: "po-item-a", received_qty: 100, packing_lines: [{ box_count: 1, box_content_qty: 100 }] }] };
     const idle = { isSaving: false, canResend: true, firstSendFailure: null, postReplayRejection: null, acknowledge: () => true, submit: vi.fn(), resend: vi.fn() };
     const show = (warehouse: string, state: object) => <IncomingReceiveDialog open onOpenChange={vi.fn()} incoming={directTo(warehouse)} reload={async () => true}
       receive={{ ...idle, ...state } as unknown as ComponentProps<typeof IncomingReceiveDialog>["receive"]} />;

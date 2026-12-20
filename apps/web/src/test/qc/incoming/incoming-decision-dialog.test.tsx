@@ -73,7 +73,7 @@ function planned(plans: QCSamplingPlanLiveDTO[], holds = plans.map(() => 150), u
     ...wireIncoming,
     items: [{
       slug: "item-1", po_item_slug: "po-item-1", rm: { slug: "rm-1", code: "RM1", name: "Bahan A", uom: "Pcs" },
-      sj_qty: 150, allocated_qty: 150, received_qty: 150, accepted_qty: 150, difference_qty: 0,
+      delivery_note_qty: 150, allocated_qty: 150, received_qty: 150, accepted_qty: 150, difference_qty: 0,
       lots: holds.map((hold_qty, index) => ({
         slug: `lot-${index + 1}`, lot_code: `LOT-00${index + 1}`, version: 2, supplier_batch: null, receipt_item_slug: `receipt-${index + 1}`,
         received_qty: Math.max(150, hold_qty), accepted_qty: Math.max(150, hold_qty), sampling_plan: plans[index],

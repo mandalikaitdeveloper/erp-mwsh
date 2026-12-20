@@ -50,7 +50,7 @@ describe("useAttachmentUpload", () => {
     it("passes document_type to the service and keeps the first key when only the type stays the same", async () => {
         const { wrapper } = setupQueryClient();
         const { result } = renderHook(() => useAttachmentUpload("INCOMING", "inc-1"), { wrapper });
-        const vars = { file, title: "SJ susulan", document_type: "SURAT_JALAN" as const, expected_version: 4 };
+        const vars = { file, title: "SJ susulan", document_type: "DELIVERY_NOTE" as const, expected_version: 4 };
 
         await act(async () => {
             await result.current.mutateAsync({ ...vars, selection_id: SELECTION });
@@ -65,7 +65,7 @@ describe("useAttachmentUpload", () => {
         vi.mocked(attachmentService.upload).mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
         await act(async () => {
-            await result.current.mutateAsync({ file, title: "SJ", document_type: "SURAT_JALAN", expected_version: 4, selection_id: SELECTION }).catch(() => undefined);
+            await result.current.mutateAsync({ file, title: "SJ", document_type: "DELIVERY_NOTE", expected_version: 4, selection_id: SELECTION }).catch(() => undefined);
         });
         await act(async () => {
             await result.current.mutateAsync({ file, title: "SJ", document_type: "PACKING_LIST", expected_version: 4, selection_id: SELECTION });
@@ -73,7 +73,7 @@ describe("useAttachmentUpload", () => {
 
         const sent = vi.mocked(attachmentService.upload).mock.calls.map(([, , data]) => [data.document_type, data.idempotency_key]);
         expect(sent).toEqual([
-            ["SURAT_JALAN", KEY_1],
+            ["DELIVERY_NOTE", KEY_1],
             ["PACKING_LIST", KEY_2],
         ]);
     });

@@ -39,9 +39,9 @@ export const detail = async (slug: string, isCurrent: () => boolean): Promise<Re
 // Request bodies follow the field picks of apps/api qc/incoming/incoming.route.ts.
 export const edit = (
   slug: string,
-  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "sj_number" | "sj_date" | "qc_warehouse_slug" | "notes">
+  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "delivery_note_number" | "delivery_note_date" | "qc_warehouse_slug" | "notes">
     & Required<Pick<RequestQCIncomingDTO, "expected_version">>
-    & { items?: Array<Required<Pick<QCIncomingItemInputDTO, "po_item_slug" | "sj_qty">>> },
+    & { items?: Array<Required<Pick<QCIncomingItemInputDTO, "po_item_slug" | "delivery_note_qty">>> },
 ): Promise<ResponseQCIncomingDTO> => post(incomingPath(slug), body, "PATCH");
 
 // One multipart request (arrival-document api.md): part `payload` holds the JSON text, then one `sj_files` or
@@ -50,7 +50,7 @@ export const edit = (
 // A lost answer is reported as ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
 export const receive = async (
   slug: string,
-  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "notes" | "sj_number" | "sj_date">
+  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "notes" | "delivery_note_number" | "delivery_note_date">
     & Required<Pick<RequestQCIncomingDTO, "expected_version" | "expected_po_version" | "received_on">>
     & {
       items: Array<Pick<QCIncomingItemInputDTO, "po_item_slug" | "over_receipt_reason" | "supplier_batch" | "destination_warehouse_slug" | "packing_lines">

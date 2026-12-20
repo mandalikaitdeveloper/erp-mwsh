@@ -101,13 +101,13 @@ const withLot = (counted: boolean, receiveCorrected = false): ResponseQCIncoming
     status: "QUANTITY_CHECK",
     items: [{
         slug: "item-1", po_item_slug: "po-item-1", rm: { slug: "rm-1", code: "RM1", name: "Bahan A", uom: "KG" },
-        sj_qty: 10, allocated_qty: 10, received_qty: 10, accepted_qty: 10, difference_qty: 0,
+        delivery_note_qty: 10, allocated_qty: 10, received_qty: 10, accepted_qty: 10, difference_qty: 0,
         lots: [{
             slug: "lot-1", lot_code: "LOT-001", version: 2, supplier_batch: null, received_qty: 10, accepted_qty: 10,
             counted_at: counted ? "2026-10-17T11:00:00.000Z" : null, hold_qty: counted ? 10 : 0, good_qty: 0, reject_qty: 0,
             allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0,
             counts: counted ? [{
-                slug: "count-1", matches_sj: false, expected_qty: 10, previous_qty: 10, actual_qty: 9, delta_qty: -1,
+                slug: "count-1", matches_delivery_note: false, expected_qty: 10, previous_qty: 10, actual_qty: 9, delta_qty: -1,
                 reason: "Hitung awal", occurred_on: "2026-10-17", created_by: "qc@example.com",
                 created_at: new Date("2026-10-17T11:00:00.000Z"), reversed: false,
                 opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null, note: "Hitung awal", box_lines: [], outcome: "RELEASED", ba_number: null, ba_files: [],
@@ -374,7 +374,7 @@ describe("IncomingDetailPage correction dialogs", () => {
 
 describe("IncomingDetailPage SJ before the receive (AC5)", () => {
     it("AC5: shows - for the SJ number and the SJ date, without a receive hint", () => {
-        incoming = { ...arrival(), sj_number: null, sj_date: null };
+        incoming = { ...arrival(), delivery_note_number: null, delivery_note_date: null };
         renderDetail();
 
         expect(screen.getByText("- · -")).toBeTruthy();

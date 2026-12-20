@@ -26,7 +26,7 @@ const finding = (position: number, content_qty: number) => ({
 });
 /** The count of AC4: 300 box @ 30, with 1 box @ 28 and 1 box @ 31. */
 const stored = (extra: Record<string, unknown> = {}) => ({
-  slug: "count-1", matches_sj: false, expected_qty: 9_000, previous_qty: 9_000, actual_qty: 8_999, delta_qty: -1, reason: null,
+  slug: "count-1", matches_delivery_note: false, expected_qty: 9_000, previous_qty: 9_000, actual_qty: 8_999, delta_qty: -1, reason: null,
   occurred_on: "2026-10-17", created_by: "qc@example.com", created_at: "2026-10-17T11:00:00.000Z", reversed: false,
   opened_box_count: null, minimum_opened_box_count: null, opened_box_reason: null, over_receipt_reason: null, note: null, box_lines: [], outcome: "RELEASED", ba_number: null, ba_files: [], ...extra,
 });

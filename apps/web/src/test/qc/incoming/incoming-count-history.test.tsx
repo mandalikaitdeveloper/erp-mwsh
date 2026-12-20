@@ -11,7 +11,7 @@ const line = (box_content_qty: number, box_count: number, extra: Record<string, 
   position: 1, box_content_qty, box_count, remainder_qty: null, normal_box_count: box_count, average_weight_qty: null, is_average_below: false, findings: [], ...extra,
 });
 const stored = (extra: Record<string, unknown>) => ({
-  slug: "count-1", matches_sj: false, expected_qty: 9_000, previous_qty: 9_000, actual_qty: 9_000, delta_qty: 0, reason: null,
+  slug: "count-1", matches_delivery_note: false, expected_qty: 9_000, previous_qty: 9_000, actual_qty: 9_000, delta_qty: 0, reason: null,
   occurred_on: "2026-10-17", created_by: "qc@example.com", created_at: "2026-10-17T11:00:00.000Z", reversed: false,
   opened_box_count: 19, minimum_opened_box_count: 19, opened_box_reason: null, over_receipt_reason: null, note: null, box_lines: [line(30, 300)], outcome: "RELEASED", ba_number: null, ba_files: [], ...extra,
 });
@@ -75,7 +75,7 @@ describe("Riwayat, count line", () => {
 
   it("a count from before the boxes shows its quantity and its stored reason only (AC48, BR43)", () => {
     const row = historyOf(stored({
-      matches_sj: true, expected_qty: 777, actual_qty: 8_990, reason: "Kurang satu karung", note: "Kurang satu karung",
+      matches_delivery_note: true, expected_qty: 777, actual_qty: 8_990, reason: "Kurang satu karung", note: "Kurang satu karung",
       opened_box_count: null, minimum_opened_box_count: null, box_lines: [],
     }));
     expect(row).toContain("8.990 PCS · qc@example.com");

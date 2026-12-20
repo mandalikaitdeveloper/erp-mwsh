@@ -12,7 +12,7 @@ export type LotPrint = DecisionLotRow & { incoming: ResponseQCIncomingDTO };
 export const lotSourceFields = ({ incoming, item, lot }: LotPrint): PrintDocumentField[] => [
   { label: "Nomor PO", value: incoming.po.po_number },
   { label: "Supplier", value: incoming.supplier.name },
-  { label: "Surat Jalan", value: incoming.sj_number ? `${formatSjNumber(incoming.sj_number)} (${formatSjDate(incoming.sj_date)})` : null },
+  { label: "Surat Jalan", value: incoming.delivery_note_number ? `${formatSjNumber(incoming.delivery_note_number)} (${formatSjDate(incoming.delivery_note_date)})` : null },
   { label: "Item", value: `${item.rm.code} ${item.rm.name}` },
   { label: "Lot", value: lot.lot_code },
   { label: "Batch supplier", value: lot.supplier_batch },

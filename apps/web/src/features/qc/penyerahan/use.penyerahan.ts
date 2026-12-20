@@ -8,8 +8,7 @@ import {
 } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { ApiClientError } from "@/lib/api";
-import { invalidateAllFGStockCaches } from "@/features/inventory/fg/stock/reject/use.reject";
-import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { incomingQueries, qcIncomingKeys } from "../incoming/incoming.queries";
 import { renderCountPrint } from "../incoming/prints/count-report-print";
@@ -68,7 +67,7 @@ export function useActionReportPrint() {
 
 // A Penyerahan reserves stock in Gudang QC, its receipt moves it, and a reversal gives it back: the lots, both stocks, and the PO change.
 const MOVED = [qcPenyerahanKeys.all, qcIncomingKeys.all, purchasePoKeys.all];
-const refreshStocks = (client: QueryClient) => Promise.all([invalidateAllRMStockCaches(client), invalidateAllFGStockCaches(client)]);
+const refreshStocks = (client: QueryClient) => invalidateItemStockCaches(client);
 
 // Refusals that the server gives only after its replay check, under the locks: the first send did not commit either. A refusal
 // that can pass later, such as a stock opname, an archived warehouse, or a missing FG pair, is not here: the first request can still wait for a lock. A field error

@@ -197,7 +197,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
           <section aria-label="Dokumen" className="flex flex-col gap-3 rounded-md border border-border p-3">
             <div>
               <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Surat Jalan</p>
-              <p className="text-sm text-foreground">{formatSjNumber(incoming.sj_number)} · {formatSjDate(incoming.sj_date)}</p>
+              <p className="text-sm text-foreground">{formatSjNumber(incoming.delivery_note_number)} · {formatSjDate(incoming.delivery_note_date)}</p>
             </div>
             <StoredDocuments title="Packing List" documents={attachments.filter((file) => file.document_type === "PACKING_LIST")} onPreview={preview} />
             <StoredDocuments title="Surat Jalan dan dokumen lain" documents={attachments.filter((file) => file.document_type !== "PACKING_LIST")} onPreview={preview} />
@@ -218,7 +218,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
                 </>
               ) : (
                 <p className="text-sm text-foreground">
-                  <strong>{item.rm.name}</strong>: {incoming.shipment ? "Jumlah dikirim supplier" : "Jumlah surat jalan"} <span className="tabular-nums">{qty(item.sj_qty, item.rm.uom)}</span>
+                  <strong>{item.rm.name}</strong>: {incoming.shipment ? "Jumlah dikirim supplier" : "Jumlah surat jalan"} <span className="tabular-nums">{qty(item.delivery_note_qty, item.rm.uom)}</span>
                 </p>
               )}
               {item.lots.map((lot) => {

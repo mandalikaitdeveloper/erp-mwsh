@@ -45,15 +45,15 @@ const storedPackingList: ResponseQCAttachmentDTO = {
 const awaitingReceipt = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
   ...wireIncoming,
   status: "AWAITING_RECEIPT",
-  sj_number: "SJ-001",
-  sj_date: "2026-10-16",
+  delivery_note_number: "SJ-001",
+  delivery_note_date: "2026-10-16",
   received_on: null,
   receipt: null,
   items: [{
     slug: "item-1",
     po_item_slug: "po-item-1",
     rm: { slug: "rm", code: "RM", name: "Bahan", uom: "KG" },
-    sj_qty: 100,
+    delivery_note_qty: 100,
     allocated_qty: 100,
     received_qty: 0,
     accepted_qty: 0,
