@@ -420,3 +420,4 @@ Notes:
 | 27 | 2026-12-21 | orchestrator (ARC) | Revision R (R1–R4) after the user's choice "option 1, base main": T2c, T6a–T6e, T15b | r7 REVISE (R1 high, R2 and R3 medium; all accepted) |
 | 28 | 2026-12-21 | codex:gpt-6-luna medium | DESIGN+PLAN r7 at `10257cb21` | REVISE (R1–R3 accepted and fixed) |
 | 29 | 2026-12-21 | codex:gpt-6-luna medium | DESIGN+PLAN r8 at `e30131b26` | REVISE (R1 medium: two schema labels swapped; fixed) |
+| 30 | 2026-12-21 | codex:gpt-6-luna medium | DESIGN+PLAN r9 at `3b34c2982` | APPROVED (revision R closed) |
