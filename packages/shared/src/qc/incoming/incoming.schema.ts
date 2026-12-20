@@ -70,18 +70,6 @@ export type QCWarehouseReferenceDTO = z.infer<typeof QCWarehouseReferenceSchema>
 export const QCDestinationWarehouseReferenceSchema = z.object({ slug: z.string(), name: z.string(), kind: QCDestinationKindEnumSchema });
 export type QCDestinationWarehouseReferenceDTO = z.infer<typeof QCDestinationWarehouseReferenceSchema>;
 
-export const QCRawMaterialReferenceSchema = z.object({
-  slug: z.string(),
-  code: z.string().nullable(),
-  name: z.string(),
-  uom: z.string().nullable(),
-});
-export type QCRawMaterialReferenceDTO = z.infer<typeof QCRawMaterialReferenceSchema>;
-
-// Paired FG of a Kertas Tester RM (received to an FG warehouse).
-export const QCFinishedGoodReferenceSchema = z.object({ code: z.string(), name: z.string() });
-export type QCFinishedGoodReferenceDTO = z.infer<typeof QCFinishedGoodReferenceSchema>;
-
 // Error codes of the item flow (staging S4-2, api.md → Error codes (S4-2)); kept after the #995 back-merge (plan N8).
 export const QC_ITEM_FLOW_ERROR_CODE = {
   // 422: a destination that is not the main holder of an allowed type (BR13).
@@ -113,9 +101,8 @@ export const QCLotReferenceSchema = z.object({
   qc_warehouse: QCWarehouseReferenceSchema,
   // Null for a lot of an old arrival; a new arrival takes the destination of its shipment (shipment-arrival).
   destination_warehouse: QCWarehouseReferenceSchema.nullable(),
-  // Additive: the stock kind the lot becomes at the receive, and the paired FG of an FG lot.
+  // Additive: the stock kind the lot becomes at the receive.
   destination_kind: QCDestinationKindEnumSchema.optional(),
-  fg: QCFinishedGoodReferenceSchema.nullable().optional(),
 });
 export type QCLotReferenceDTO = z.infer<typeof QCLotReferenceSchema>;
 
@@ -488,8 +475,6 @@ const QCIncomingLotResponseSchema = z.object({
   counts: z.array(QCIncomingCountResponseSchema),
   decisions: z.array(QCIncomingDecisionResponseSchema),
   corrections: z.array(QCIncomingCorrectionResponseSchema),
-  // Additive: the paired FG of the lot RM when the incoming goes to an FG warehouse.
-  fg: QCFinishedGoodReferenceSchema.nullable().optional(),
   // Additive (part B): the destination of a DIRECT lot; null or absent for an old row.
   destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable().optional(),
   // Additive: the live plan of a lot with HOLD, else the stored plan of its latest decision that is not corrected.
@@ -515,7 +500,8 @@ const QCIncomingLotResponseSchema = z.object({
 const QCIncomingItemResponseSchema = z.object({
   slug: z.string(),
   po_item_slug: z.string(),
-  rm: QCRawMaterialReferenceSchema,
+  // Back-merge R1: the item identity (S4-2b, BR29, AC35); item_unit_qty is accepted_qty in the item unit.
+  ...purchaseItemLineFields,
   delivery_note_qty: RMStockBalanceQuantitySchema,
   allocated_qty: RMStockBalanceQuantitySchema,
   received_qty: RMStockBalanceQuantitySchema,
@@ -527,8 +513,6 @@ const QCIncomingItemResponseSchema = z.object({
   destination_warehouse: QCDestinationWarehouseReferenceSchema.nullable().optional(),
   // Additive: the PO item quantities of the one coverage source (receipt flow BR15).
   po_coverage: PurchaseItemQuantitiesSchema.optional(),
-  // Additive (part B, BR13): the active paired FG of the item RM; null without a pair.
-  paired_fg: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
 });
 
 // Condition balances, Goods Issue, and supplier coverage stay separate (contract §7).
