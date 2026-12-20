@@ -63,6 +63,7 @@ Add each new run here first. Then update the skill row. The active model recomme
 | 2026-12-16 | Codex 0.172.0 | cli | reviewer | gpt-6-luna (effort high) | this repo (detached scratch checkout `s9-review`) | **fail (quota)**: all three DESIGN slices exited 1 with "You've hit your usage limit … try again at 1:00 PM"; no reply. The same row passed again after the reset (S9 PLAN r1–r4) |
 | 2026-12-16 | Codex 0.172.0 | cli | reviewer | gpt-6-luna (effort low) | this repo (detached review checkout `rv-3d6c44fe6`) | **partial**: one of nine CODE slices exited with "Invalid prompt: your prompt was flagged as potentially violating our usage policy" and no reply; the same spec passed on one retry (review-loop step 3) |
 | 2026-12-16 | Claude 2.1.332 (Orca 1.4.311) | orca | worker | sonnet | this repo (throwaway worktree S9-probe) | pass: probe file, bun 1.4.5, git status, pg_isready, redis 6382 PONG, two commits (df64d5671, 8dbc84ca6), worker_done, no file left; runtime effort medium |
+| 2026-12-21 | Claude 2.1.353 (Orca) | orca | worker | sonnet | this repo (throwaway worktree `QC-New-probe`, branch `probe/sonnet-qcbm`) | **pass**: probe file, `bun --version` 1.4.5, `git status`, `pg_isready`, `redis-cli ping` all exit 0, two commits, `worker_done`, no file left |
 
 Known machine facts (2026-11-20): Claude 2.1.311, Codex 0.169.0, AGY 1.5.12, OpenCode 2.0.27,
 Orca 1.4.265, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow

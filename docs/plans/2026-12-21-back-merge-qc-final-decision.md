@@ -350,7 +350,13 @@ Notes:
 - QA report: docs/qa/2026-12-21-back-merge-qc-final-decision.md (AC1–AC12, BR1–BR14)
 - Base commit: 2997cb497 (origin/staging, checked 2026-12-21 with `bun scripts/base-branch.ts --fetch --require`)
 - Contract SHA: PENDING; Fork SHA: PENDING
-- Environment per track: PENDING (O3)
+- Environment per track (O3, 2026-12-21; local Postgres 127.0.0.1:5432, Redis 6379; parallel test Redis 6380):
+
+| Owner | Worktree | Dev database (REDIS_DB) | Test database (REDIS_DB serial) | Command scope |
+|---|---|---|---|---|
+| contract (ARC) | `QC-New` | `flamboyan_qcbm_contract` (15) | `flamboyan_qcbm_contract_test` (4) | T1, T2: migrate, generate, `test:migration`, shared gate |
+| be (BE) | `QC-New-be` (from the Fork SHA) | `flamboyan_qcbm_be` (14) | `flamboyan_qcbm_be_test` (5) | T5–T12; O7 reuses it after the track settles |
+| fe (FE) | `QC-New-fe` (from the Fork SHA) | – | – | Vitest only |
 
 ## Ledger
 
@@ -365,3 +371,4 @@ Notes:
 | 7 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r1 at `4f6a3c19e` | REVISE (P1 partly, P2 partly, P3–P7 accepted) |
 | 8 | 2026-12-21 | codex:gpt-6-luna medium | PLAN r2 at `b1926b525` | APPROVED |
 | 9 | 2026-12-21 | user | Start bundle: design + plan approved, mode 1 | approved |
+| 10 | 2026-12-21 | orchestrator | O3: probe claude:sonnet 2.1.353 on orca pass (docs/testing/agent-transport-probes.md); four track databases created; contract databases migrated to staging; test Redis 6380 started | ready |
