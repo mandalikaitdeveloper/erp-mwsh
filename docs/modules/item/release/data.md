@@ -159,6 +159,10 @@ The models stay in `schema.prisma`, so `prisma migrate dev` never generates a DR
 
 Kept and shared, not frozen: `finish_good_sizes` (`items.size_id`), `issuance_channels` (item issuance), `units`.
 
+S12f (planned, BR34): the allowlist shrinks to `apps/api/prisma/`, the item-migration and item-gate scripts and their
+tests, the test setup, the migration tests, and the old-rows fixture. The three Q23 history readers, the integration
+stock document check, and the Warehouse role-change guard read the item-keyed history of §9 instead.
+
 `purchase_receipt_items.stock_movement_id` keeps its FK to `stock_movements` for old receipts. New receipts use
 `item_stock_movement_id` (CHECK `purchase_receipt_items_movement_one_check`).
 
@@ -225,3 +229,115 @@ S12e changes of the gate tool (BR27, implemented ([plan](../../../plans/2026-12-
   and a GAP still leaves the report once (the first rule removes it). A new table "GAPs with several rules" names each such GAP.
 
 The corrected KT lines of Q30 are intended under `forecast/rm-items` ID6 (rule `ID6-Z1`). The report lists each one with both values ("Corrected lines (Q30)").
+
+## 9. Pre-cutover history on item keys (S12f, BR30–BR35, ADR 0032)
+
+Planned. The S12f stages run inside the `item:migrate` transaction, after stage 5 (stock openings). The identity map
+of §1 (paired RM → FG item, BR2) and the location rule of §2 apply to every stage.
+
+### `item_stock_history_movements` (new, BR30)
+
+One row per `stock_movements` row. No live reader of balances, availability, reservations, or postings reads it (AB8).
+
+| Column | Source | Constraint |
+|---|---|---|
+| `id` Int | `stock_movements.id` | PK |
+| `item_id`, `item_type` | item of `entity_type`/`entity_id` by the identity map | FK `items(id, type)` Restrict |
+| `source_type` | `entity_type` (FG or RM, as `ItemType`) | NOT NULL |
+| `warehouse_id`, `outlet_id` | `location_id` by its location kind | FKs Restrict; CHECK `num_nonnulls(warehouse_id, outlet_id) = 1` |
+| `stock_condition`, `movement_type` | same | existing enums |
+| `qty`, `qty_before`, `qty_after` | same | same precision as the source; no integer CHECK (the values are history) |
+| `reason`, `ref_type`, `ref_id` | same | |
+| `correction_of_id` | same | self FK, Restrict |
+| `condition_document_id` | same id, now in `item_stock_condition_documents` | FK Restrict |
+| `posting_group_id`, `idempotency_scope`, `idempotency_key`, `request_hash` | same | UNIQUE (`idempotency_scope`, `idempotency_key`) |
+| `period_month` | same | Date |
+| `actor`, `created_at` | `created_by`, `created_at` | |
+
+Indexes: (`item_id`, `created_at`), (`warehouse_id`, `created_at`), (`outlet_id`, `created_at`).
+
+### `item_stock_history_snapshots` (new, BR31)
+
+One row per `fg_stocks` and `rm_stocks` row, every month (also the cutover month). No row is merged.
+
+| Column | Source | Constraint |
+|---|---|---|
+| `id` | new uuid | PK |
+| `source_type`, `source_id` | `FG` + `fg_stocks.id`, or `RM` + `rm_stocks.id` | UNIQUE (`source_type`, `source_id`) |
+| `item_id`, `item_type` | identity map | FK `items(id, type)` Restrict |
+| `warehouse_id`, `outlet_id` | `location_id` by its location kind | FKs Restrict; CHECK `num_nonnulls(...) = 1` |
+| `stock_condition`, `period_month`, `qty`, `qty_before` | same | |
+| `actor`, `recorded_at` | `updated_by`, `updated_at` | |
+
+Index: (`item_id`, `period_month`).
+
+### Legacy documents (BR32)
+
+- **Stock opname.** In place: `stock_opnames.stock_domain` LEGACY → ITEM and `stock_period` → NULL (CHECK
+  `stock_opnames_period_domain_check`); every other header column stays, also `count_month` and `posting_group_id`.
+  Lines: `stock_domain` → ITEM, `item_id`/`item_type` from `entity_type`/`entity_id`, `entity_type`/`entity_id` → NULL
+  (CHECK `stock_opname_items_identity_check`). Decisions and count corrections stay as they are (no entity column).
+- **Stock transfer.** In place: header and lines `stock_domain` → ITEM; lines `item_id`/`item_type` from `fg_id`/`rm_id`,
+  which become NULL (CHECK `stock_transfer_items_identity_check`). `reserved_qty` stays 0.
+- **Condition document.** Copy each `stock_condition_documents` row to `item_stock_condition_documents` with the same
+  `id`, `slug`, and `document_number`; `item_id`/`item_type` by the identity map; `warehouse_id` or `outlet_id` from
+  `location_type`/`location_id`. `posting_group_id`, `source_type`, and `source_id` have no item column and stay in the
+  frozen row. Each live `stock_document_attachments` row copies to `item_stock_document_attachments` with the same
+  `file_key`. A deleted attachment (`deleted_at` set) is not copied; the dry run lists it (ASSUMPTION A7).
+- The schema default `stock_opnames.stock_domain @default(LEGACY)` becomes ITEM.
+
+### Receipt link (BR33)
+
+New column `purchase_receipt_items.item_stock_history_movement_id` Int NULL, FK to `item_stock_history_movements(id)`
+Restrict. CHECK `purchase_receipt_items_movement_one_check` becomes
+`num_nonnulls(stock_movement_id, item_stock_movement_id, item_stock_history_movement_id) <= 1`. The script sets the
+new column to the old `stock_movement_id` and sets `stock_movement_id` to NULL.
+
+### New blockers (dry run)
+
+| Code | When |
+|---|---|
+| `HISTORY_LINE_COLLISION` | Two lines of one converted opname or transfer map to the same item (and condition, for a transfer): an FG and its paired RM. The script never sums (BR32) |
+| `HISTORY_QTY_FRACTIONAL` | A converted document line of a paired RM has a fractional quantity and becomes an FG line, which needs whole numbers (CHECK `stock_opname_items_*_qty_check`) |
+| `HISTORY_LOCATION_UNKNOWN` | A legacy movement, snapshot, or condition document names a location that is neither a Warehouse nor an outlet |
+
+On the `mandalika` clone (2026-12-20) each count is 0 (README Codebase findings S12f).
+
+### Control totals (BR35)
+
+| Name | Source | Target |
+|---|---|---|
+| `history_movement_rows` | `stock_movements` rows | `item_stock_history_movements` rows |
+| `history_movement_qty:<period>:<type>` | sum of `qty` | sum of `qty` |
+| `history_snapshot_rows` | `fg_stocks` + `rm_stocks` rows | `item_stock_history_snapshots` rows |
+| `history_snapshot_qty:<period>:<condition>` | sum of `qty` | sum of `qty` |
+| `history_documents:<kind>`, `history_document_lines:<kind>` | LEGACY opnames, transfers, condition documents and their lines | ITEM documents converted, item condition documents copied |
+| `history_receipt_links` | receipt lines with `stock_movement_id` | receipt lines with `item_stock_history_movement_id` |
+| `legacy_documents_left` | 0 | LEGACY opnames and transfers after the stage |
+| `live_balance_hash` | hash of every item balance before the S12f stages | the same hash after them (AB8) |
+
+## 10. English names (S12f, BR36, BR37)
+
+Planned. One migration renames with `ALTER TABLE … RENAME COLUMN`, `ALTER TYPE … RENAME VALUE`, `ALTER FUNCTION …
+RENAME`, and `ALTER TRIGGER … RENAME`. The generated Prisma SQL (DROP and ADD) is replaced by these statements (AB9).
+The function body that names the old columns is recreated with the new names.
+
+| Object | Old | New |
+|---|---|---|
+| `qc_incomings` column | `sj_number` | `delivery_note_number` |
+| `qc_incomings` column | `sj_date` | `delivery_note_date` |
+| `qc_incomings` column | `sj_document_required` | `delivery_note_document_required` |
+| `qc_incoming_items` column | `sj_qty` | `delivery_note_qty` |
+| `qc_counts` column | `matches_sj` | `matches_delivery_note` |
+| `QCAttachmentDocumentType` value | `SURAT_JALAN` | `DELIVERY_NOTE` |
+| function | `qc_arrival_sj_document_check` | `qc_arrival_delivery_note_document_check` |
+| triggers | `qc_arrival_sj_document_attachment`, `_incoming_insert`, `_incoming_update` | `qc_arrival_delivery_note_document_attachment`, `_incoming_insert`, `_incoming_update` |
+| `stock_opnames` column | `pj_account_id` (and its index and FK names) | `pic_account_id` |
+| Prisma relation | `StockOpname.pj` | `StockOpname.pic` |
+| route | `GET /warehouse/stock-opname/pj-options` | `GET /warehouse/stock-opname/pic-options` |
+
+Wire: every `@erp/shared` field with an old name takes the new name (for example `sj_number` → `delivery_note_number`,
+`pj_account_id` → `pic_account_id`, `pj` → `pic`). No old name stays as an alias: the web app is the only client of
+these fields (no integration path or field uses them, README Codebase findings S12f). The UI text stays Indonesian.
+The company terms of BR37 keep their names. The list is final only after the #995 port merges: the plan checks the
+port's new columns for `sj` and `pj` again (README Q65).

@@ -390,6 +390,13 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | D09 (S12e) | BR23 ports the `main` queries as one batched statement per page (no query per item); BR22 takes the line snapshots from the PO detail rows already loaded (no extra query per audit entry); BR26 pages the item ids before the cells | backend rules D09 |
 | S05 (S12e) | BR22 looks up the line snapshot only among the lines of the same PO (AB7) | AB7 |
 | D14 (S12e) | BR25 copies the timestamps inside the script transaction of BR13; no new write path | BR13 |
+| D11 (S12f) | History tables keep every legacy row (no delete path); the legacy tables stay until the drop job | BR38, ADR 0032 |
+| D12 (S12f) | Converted documents keep their status; the conversion posts nothing | BR32 |
+| D13 (S12f) | CHECKs on the history tables (one location) and the receipt link (at most one movement); the identity CHECKs of the converted lines stay the final guard | data.md §9 |
+| D14 (S12f) | Every S12f stage runs inside the S12a transaction after its locks; balance hash before and after | BR35, AB8 |
+| D09 (S12f) | One set-based statement per stage with the identity map table | flow.md §6 |
+| S11 (S12f) | History movements keep the idempotency scope, key, and request hash, so the integration key check holds | BR34, AC55 |
+| H06 (S12f) | Breaking wire rename of the `sj` and `pj` fields and `/pj-options`; the web app is the only client; reload the web app at the release | BR36 |
 
 ## Coverage
 
@@ -592,6 +599,8 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   The port drops `qc_penyerahan` and `qc_penyerahan_lines` and makes `qc_handovers` and `qc_handover_items` live (peer
   session note, 2026-12-21). Applied: Dependency in Problem and impact.
 - ASSUMPTION A5: The two backup tables (`*_bak_*`) go with the later drop job (BR38). The start bundle shows it.
+- ASSUMPTION A7 (design): a legacy attachment with `deleted_at` set is not copied (the item attachment table has no
+  delete columns); the dry run lists it. `mandalika` has 0 legacy attachments. The start bundle shows it.
 - ASSUMPTION A6: `flamboyan` and `performance` can hold history kinds with 0 rows on `mandalika` (legacy transfers,
   condition documents, attachments, RM issuance). The script handles every legacy history table, and the dry run on a
   fresh dump of each deployment runs before the window. The start bundle shows it.
@@ -654,7 +663,7 @@ Constraints for the user, who owns the deploy. They add to the cutover steps in 
 1. **API paths (H06).** Every `/inventory/*` legacy API, and the `/master/fg-category` and `/master/rm-category` endpoints, are removed and answer 404. The issuance channel API moved to `/item/issuance/channels`, with the same permission `inventory:issuance-channel:manage`. Move every client of the old paths before the deploy.
 2. **Attachments (S3).** A job no longer purges the attachments of deleted legacy documents. Their objects stay in the bucket. No data is lost; the cost is storage only.
 3. **Redis.** The worker removes the repeatable jobs of the removed legacy queues at start (`apps/api/src/queues/legacy-repeatable-jobs.cleanup.ts`). It does not remove other jobs left in a removed queue. Drain or delete them before the deploy. Removed queues (`config/queue.ts`, base `24b23a7ad`): `fg-sheet-sync`, `fg-import`, `rm-import`, `fg-issuance-import`, `rm-sheet-sync`, `rm-issuance-import`, `stock-attachment-purge`, `warehouse-transfer-carry`. The test environment adds the prefix `test-`.
-4. **Frozen-table readers kept by design.** Three readers of legacy history (Q23), the integration stock document id check, and the warehouse role-change guard (`warehouse.service.ts`) still read frozen legacy tables. S12d decides the last one.
+4. **Frozen-table readers kept by design (until S12f).** S12f moves them to the item-keyed history (BR34). Before S12f, three readers of legacy history (Q23), the integration stock document id check, and the warehouse role-change guard (`warehouse.service.ts`) still read frozen legacy tables. S12d decides the last one.
 5. **Benchmark scripts removed (Q25).** `bench:large` and the benchmark scripts are gone. `docs/testing/large-data-benchmark.md` is history.
 
 ## Open questions

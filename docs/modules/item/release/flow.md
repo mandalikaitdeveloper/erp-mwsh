@@ -133,3 +133,52 @@ Order inside the sub-slice, so each commit keeps the gates green:
 4. Add the frozen-table arch test (BR14) and the key migration (BR15).
 5. Convert the seed (BR16). Delete the legacy seed JSON files only after the item seed reads the same data.
 6. Update docs and terms (BR18, BR19); the product-context change is a plan task.
+
+## 6. Pre-cutover history and English names (S12f)
+
+Planned (README BR30–BR39, ADR 0032, [data.md §9–§10](data.md#9-pre-cutover-history-on-item-keys-s12f-br30br35-adr-0032)).
+
+### Script stages
+
+The S12f stages run after stage 5 of §2, in the same transaction and lock order. The dry run lists their blockers
+(data.md §9) with the others, in one run.
+
+```mermaid
+flowchart TD
+  T5[5 stock opening movements] --> H0[6a hash of every item balance]
+  H0 --> H1[6b condition documents and attachments to item tables]
+  H1 --> H2[6c history movements, same ids]
+  H2 --> H3[6d history snapshots]
+  H3 --> H4[6e LEGACY opnames and transfers to ITEM in place]
+  H4 --> H5[6f receipt lines to history movements]
+  H5 --> H6[6g hash again, history control totals]
+  H6 -->|mismatch| RB[Rollback, exit 1]
+  H6 -->|equal| C[Control totals of S12a, commit]
+```
+
+Order reasons: condition documents come first because history movements point at them (6c FK). Receipt links come
+after the history movements exist (6f FK). Each stage is one set-based `INSERT … SELECT` or `UPDATE … FROM` with the
+identity map table; no `await` in a loop over rows (D09). No stage calls the item ledger, so no balance moves (AB8);
+6a and 6g prove it.
+
+### Readers after S12f (BR34)
+
+| Reader | Before | After |
+|---|---|---|
+| Stock opname detail, lines, plan (`stock-opname.shared.ts`, `plan.service.ts`) | LEGACY branch reads `finish_goods`/`raw_materials` names | Only the ITEM path; converted documents read item names |
+| Stock transfer detail (`transfer.shared.ts`) | LEGACY branch reads FG and RM | Only the ITEM path |
+| Warehouse role-change guard (`warehouse.service.ts`) | First `stock_movements` row of the Warehouse | First `item_stock_history_movements` row of the Warehouse; same 400 `WAREHOUSE_STOCK_ROLE_LOCKED` |
+| Integration stock document key check (`stock-document.service.ts`) | `stock_movements` and `item_stock_movements` | `item_stock_history_movements` and `item_stock_movements`; same 422 issue |
+| Arch test `frozen-legacy-tables` | 15 allowlist entries | `apps/api/prisma/`, the item-migration and item-gate scripts and their tests, `src/test/setup.ts`, `src/test/migration/`, the test fixture of the old rows until the drop job |
+
+The web features of stock opname and transfer lose their LEGACY branches (no LEGACY document remains after the
+script). Between the deploy and the script run of the cutover window, the converted screens are not used: writers
+are stopped (runbook §4 step 1).
+
+### Release order
+
+1. Release 1 carries the S12f migrations (two history tables, the receipt column, the rename) and the S12f script
+   stages. `migrate deploy` adds tables and renames columns; it drops nothing, so the script still reads every legacy
+   table after it (README Q56).
+2. The script moves the history in the cutover window.
+3. A later job drops the legacy tables, columns, and backup tables after the user's written sign-off (BR38).
