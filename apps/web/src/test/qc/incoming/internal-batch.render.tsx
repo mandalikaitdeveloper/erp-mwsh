@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import type { ResponseQCInternalBatchSuggestionDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ApiClientError } from "@/lib/api";
 import { useInternalBatchSuggestion } from "@/features/qc/incoming/use.incoming";
@@ -18,7 +18,11 @@ export function deferred<T>() {
 
 export type SuggestionProps = { receivedOn: string | undefined; enabled: boolean; held?: boolean };
 
-/** The field of the dialog holds the value; the hook fills it from the suggestion. */
+/**
+ * The field of the dialog holds the value; the hook fills it from the suggestion. Only an event reads (FT05): the mount of a
+ * live field is the first mark, and `change` is a change event of the dialog (a mark, an unmark, a new date). A plain
+ * `rerender` changes the props only, as a close, a hold, or a release does.
+ */
 export const mountSuggestion = (initialProps: SuggestionProps) => {
     const { wrapper, store, client } = signedIn(["qc:incoming:receive"]);
     const fills: string[] = [];
@@ -36,5 +40,15 @@ export const mountSuggestion = (initialProps: SuggestionProps) => {
         };
         return { value, setValue, type, suggestion };
     }, { wrapper, initialProps });
-    return { ...view, store, client, fills };
+    const send = (props: SuggestionProps) => act(() => {
+        const { suggestion } = view.result.current;
+        if (props.enabled) suggestion.activate();
+        else suggestion.deactivate();
+    });
+    const change = (props: SuggestionProps) => {
+        view.rerender(props);
+        send(props);
+    };
+    send(initialProps);
+    return { ...view, store, client, fills, change };
 };

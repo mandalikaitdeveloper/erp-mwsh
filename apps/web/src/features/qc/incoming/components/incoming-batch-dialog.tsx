@@ -20,7 +20,7 @@ import {
   absentBatchNumberOf, canMarkAbsentBatch, hasNewAbsentBatch, rematchSupplierBatchRows, storedInternalBatch, supplierBatchFieldOf, supplierBatchFormSchema, supplierBatchRows,
   toSupplierBatchCommand, type SupplierBatchFormValues,
 } from "../incoming-supplier-batch-form.schema";
-import { useInternalBatchSuggestion } from "../use.incoming";
+import { useInternalBatchSuggestion, useSuggestionActivation } from "../use.incoming";
 import type { SupplierBatchRecovery } from "../use.incoming-supplier-batch";
 import { useLotDialogGuard } from "../use.lot-dialog-guard";
 import { IncomingLotStatus } from "./incoming-lot-status";
@@ -41,6 +41,8 @@ const boxesText = (lot: Lot, uom: string | null): string => {
 };
 
 type Form = UseFormReturn<SupplierBatchFormValues>;
+
+const NEW_MARK_FIELD = /^lots\.\d+\.supplier_batch_absent$/;
 
 type AbsentBatchBoxProps = { form: Form; index: number; lotCode: string; error: FieldError | undefined };
 
@@ -112,6 +114,8 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
     receivedOn: undefined, enabled: newMark && storedOfIncoming === null, held, value: typedNumber ?? "",
     fill: (number) => form.setValue("internal_batch_number", number),
   });
+  // Only a change of a mark, or a reset (the open, a read), starts a read; a render never does (FT05).
+  useSuggestionActivation(form, suggestion, NEW_MARK_FIELD, () => (hasNewAbsentBatch(form.getValues("lots")) && storedOfIncoming === null ? { receivedOn: undefined } : null));
   // The number of a held attempt goes first on its checked lots, also when a read since then has another stored number.
   // Otherwise a suggestion with `stored: true` means another session gave the Incoming its number; it counts before the next read.
   const stored = attempt?.internal_batch_number !== undefined ? null : storedOfIncoming ?? (suggestion.stored ? suggestion.number : null);

@@ -18,10 +18,10 @@ import {
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import { useInternalBatchSuggestion, useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
+import { useInternalBatchSuggestion, useReceiveDestinationOptions, useSuggestionActivation, type useIncomingReceive } from "../use.incoming";
 import {
   PACKING_LIST_REQUIRED_MESSAGE, blankReceiveItem, buildReceiveRequest, hasAbsentBatch, receiveItemsOfRequest, receiveLotLimitMessage, receiveProblems,
-  receiveReferences, syncReceiveItems, type ReceiveItemLines, type ReceiveRowLines,
+  receiveReferences, syncReceiveItems, RECEIVE_SUGGESTION_FIELDS, receiveSuggestionDate, type ReceiveItemLines, type ReceiveRowLines,
 } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
@@ -182,6 +182,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     value: internalNumber ?? "",
     fill: (number) => form.setValue("internal_batch_number", number),
   });
+  // Only a change of a mark or of the date, or the reset of the open, starts a read; a render with old marks never does (FT05).
+  useSuggestionActivation(form, suggestion, RECEIVE_SUGGESTION_FIELDS, () => receiveSuggestionDate(form.getValues()));
 
   // The stored destinations that the form last followed. A value that differs from them is a choice of QC.
   const followed = useRef<Record<string, string>>({});
@@ -195,8 +197,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     suggestion.restart(form.getValues("internal_batch_number"));
     followed.current = storedDestinations(items);
     setDetailRead("idle");
-    // A closed dialog no longer waits for its read.
-    return () => onRecoveryChange?.(false);
+    // A closed dialog no longer waits for its read, nor for a suggestion.
+    return () => { onRecoveryChange?.(false); suggestion.deactivate(); };
   }, [open, form]);
 
   // A reload can add or remove an item, or change its destination. Each item must have its lines, or the check of BR22 would not

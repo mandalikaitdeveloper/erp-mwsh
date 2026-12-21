@@ -27,7 +27,7 @@ describe("initialSuggestionState", () => {
     });
 });
 
-describe("show: the field is live and no attempt holds it", () => {
+describe("show: the field becomes live (an event of the dialog)", () => {
     it("inactive → a new activation that reads (first mark, a mark after an unmark, a reopen)", () => {
         expect(next(state({ activationId: 4 }), { type: "show", key: KEY, scope: SCOPE }))
             .toMatchObject({ phase: "active", activationId: 5, key: KEY, read: { status: "loading" } });
@@ -53,16 +53,6 @@ describe("show: the field is live and no attempt holds it", () => {
         expect(next(answered({ userEdited: true, pendingRefusal: "SJ-2612-IMP-GDG1" }), { type: "show", key: OTHER, scope: "scope-b" }))
             .toMatchObject({ phase: "active", activationId: 5, key: OTHER, scope: "scope-b", read: { status: "loading" }, userEdited: false, pendingRefusal: null });
     });
-
-    it("held with an answer → the release keeps that activation and its answer: no read", () => {
-        const s = answered({ phase: "held" });
-        expect(next(s, { type: "show", key: KEY, scope: SCOPE })).toEqual({ ...s, phase: "active" });
-    });
-
-    it("held without an answer → the release is a new activation that reads", () => {
-        expect(next(state({ phase: "held", activationId: 4 }), { type: "show", key: KEY, scope: SCOPE }))
-            .toMatchObject({ phase: "active", activationId: 5, read: { status: "loading" } });
-    });
 });
 
 describe("deactivate: no marked line, a close, an unmount", () => {
@@ -79,32 +69,12 @@ describe("deactivate: no marked line, a close, an unmount", () => {
     });
 });
 
-describe("hold: an attempt holds the number it sent (FS12)", () => {
-    it("loading → held without a read: the read before the send counts for nothing", () => {
-        expect(next(loading(), { type: "hold", key: KEY })).toMatchObject({ phase: "held", activationId: 4, read: { status: "idle" } });
-    });
-
-    it("answered → held with the answer", () => {
-        const s = answered();
-        expect(next(s, { type: "hold", key: KEY })).toEqual({ ...s, phase: "held" });
-    });
-
-    it.each([["failed", failed()], ["inactive", state()]] as const)("%s → held without a read", (_from, s) => {
-        expect(next(s, { type: "hold", key: KEY })).toMatchObject({ phase: "held", read: { status: "idle" } });
-    });
-
-    it("a new key while held drops the answer and the pending refusal", () => {
-        expect(next(answered({ phase: "held", pendingRefusal: "SJ-2612-IMP-GDG1" }), { type: "hold", key: OTHER }))
-            .toMatchObject({ phase: "held", key: OTHER, read: { status: "idle" }, pendingRefusal: null });
-    });
-});
-
 describe("read: 'Coba Lagi' and the replacement read in the current activation", () => {
     it.each([["answered", answered()], ["failed", failed()]] as const)("%s → loading in the same activation", (_from, s) => {
         expect(next(s, { type: "read" })).toMatchObject({ phase: "active", activationId: 4, read: { status: "loading" } });
     });
 
-    it.each([["loading", loading()], ["inactive", state()], ["held", answered({ phase: "held" })]] as const)(
+    it.each([["loading", loading()], ["inactive", state()]] as const)(
         "%s changes nothing: a running read is reused, and no read starts outside an activation", (_from, s) => {
             expect(next(s, { type: "read" })).toBe(s);
         });
@@ -116,7 +86,8 @@ describe("refuse: QC_INTERNAL_BATCH_TAKEN", () => {
             .toMatchObject({ read: { status: "answered" }, userEdited: true, pendingRefusal: "SJ-2612-IMP-GDG1" });
     });
 
-    it.each([["inactive", state()], ["held", answered({ phase: "held" })]] as const)("%s changes nothing", (_from, s) => {
+    it("inactive changes nothing", () => {
+        const s = state();
         expect(next(s, { type: "refuse", number: "SJ-2612-IMP-GDG1" })).toBe(s);
     });
 });
@@ -140,7 +111,6 @@ describe("answer and fail: the end of a read", () => {
     it.each([
         ["another activation", loading(), 3],
         ["an inactive field", state({ activationId: 4 }), 4],
-        ["a held attempt", state({ phase: "held", activationId: 4 }), 4],
         ["an answered read", answered(), 4],
     ] as const)("the end of a read for %s changes nothing", (_case, s, activationId) => {
         expect(next(s, { type: "answer", activationId, answer: ANSWER })).toBe(s);
@@ -169,8 +139,6 @@ describe("fieldTarget: what goes into the field", () => {
         ["an untouched field with a null answer", answered({ read: { status: "answered", answer: { number: null, stored: false } } }), ""],
         ["an edited field", answered({ userEdited: true }), null],
         ["an edited field with a pending refusal", failed({ userEdited: true, pendingRefusal: "SJ-2612-IMP-GDG1" }), null],
-        ["a held field", answered({ phase: "held" }), null],
-        ["a held field without an answer", state({ phase: "held" }), null],
     ] as const)("%s → %s", (_case, s, target) => {
         expect(fieldTarget(s)).toBe(target);
     });

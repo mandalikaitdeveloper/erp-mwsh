@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
+import type { FieldValues, UseFormReturn } from "react-hook-form";
 import { skipToken, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
@@ -79,9 +80,9 @@ export function useIncomingDetail(slug: string | undefined) {
 }
 
 type InternalBatchSuggestionInput = {
-  /** Tanggal terima of the form before the receipt (no read while it is ""); undefined after the receipt, for the stored date. */
+  /** Tanggal terima of the form before the receipt (nothing shows while it is ""); undefined after the receipt, for the stored date. */
   receivedOn: string | undefined;
-  /** False while the dialog is closed or no line has "Tidak ada batch": no read. */
+  /** False while the dialog is closed or no line has "Tidak ada batch": nothing shows. */
   enabled: boolean;
   /** True while an attempt holds the number it sent, from its send until its release (FS12): no read, no fill, no answer. */
   held: boolean;
@@ -94,26 +95,28 @@ type SuggestionReadInFlight = { activationId: number; queryKey: readonly unknown
 
 /**
  * The suggestion of "Nomor tanpa batch" (final-decision BR57–BR59). The states and their transitions are in
- * internal-batch-suggestion.ts. The query has no observer, so no read starts on its own (mount, focus, reconnect). Each read is
- * one `client.query` that this hook starts: at each activation, at "Coba Lagi" (`retry`), and at the replacement after
- * QC_INTERNAL_BATCH_TAKEN (`replace`), which reuses a read of the activation that runs. A deactivation, a hold, a new
- * activation, and an unmount cancel the read in flight. The change handler of the field calls `markEdited`; a reset of the form
- * (a dialog open) calls `restart`.
+ * internal-batch-suggestion.ts. Only an event starts a read (FT05), never a render or a change of the props: the query has
+ * no observer, and each read is one `client.query` that an event function starts. `activate` (a mark, a new date, the open
+ * after its reset) starts one read per activation; `retry` ("Coba Lagi") and `replace` (QC_INTERNAL_BATCH_TAKEN, a new
+ * activation) start one more. Each read first marks its exact key stale, so a cached answer never stands for it (BR59).
+ * `deactivate`, a new activation, and an unmount cancel the read in flight. The props only gate what shows. The change
+ * handler of the field calls `markEdited`; a reset of the form (a dialog open) calls `restart`.
  */
 export function useInternalBatchSuggestion(slug: string, { receivedOn, enabled, held, value, fill }: InternalBatchSuggestionInput) {
   const store = useStore();
   const client = useQueryClient();
   const scope = useAuthScope();
-  const options = incomingQueries.internalBatchSuggestion(slug, receivedOn, scope, () => authScopeFromStore(store));
-  const key = JSON.stringify(options.queryKey);
-  // The key while the field is live: a marked line in an open dialog, with a session and, before the receipt, a date.
-  const liveKey = enabled && slug !== "" && scope !== "" && receivedOn !== "" ? key : null;
+  const optionsOf = (date: string | undefined) => incomingQueries.internalBatchSuggestion(slug, date, scope, () => authScopeFromStore(store));
+  // The key while the field shows: a marked line in an open dialog, with a session and, before the receipt, a date.
+  const liveKey = enabled && slug !== "" && scope !== "" && receivedOn !== "" ? JSON.stringify(optionsOf(receivedOn).queryKey) : null;
   const machine = useRef<SuggestionState>(initialSuggestionState(scope, value.trim() !== ""));
-  const [version, render] = useReducer((count: number) => count + 1, 0);
+  const [, render] = useReducer((count: number) => count + 1, 0);
   const inflight = useRef<SuggestionReadInFlight | null>(null);
-  // The latest render, so that a callback reads the current options and field.
-  const latest = useRef({ options, value, fill });
-  latest.current = { options, value, fill };
+  // The options of the current activation: its reads use them, also when the event comes before the render of its date.
+  const reading = useRef(optionsOf(receivedOn));
+  // The latest render, so that an event reads the current props and field.
+  const latest = useRef({ slug, scope, receivedOn, liveKey, held, value, fill, optionsOf });
+  latest.current = { slug, scope, receivedOn, liveKey, held, value, fill, optionsOf };
 
   const retire = useCallback(() => {
     const read = inflight.current;
@@ -131,11 +134,13 @@ export function useInternalBatchSuggestion(slug: string, { receivedOn, enabled, 
     if (before.read.status === "loading" && !(sameRead && after.read.status === "loading")) retire();
     if (after.read.status === "loading" && !(sameRead && before.read.status === "loading")) {
       const { activationId } = after;
-      const { options: current } = latest.current;
+      const current = reading.current;
       const settle = (end: SuggestionEvent) => {
         if (inflight.current?.promise === promise) inflight.current = null;
         apply(end);
       };
+      // A cached answer can look fresh (a device clock set back): the read never takes it (BR59, T15).
+      void client.invalidateQueries({ queryKey: current.queryKey, exact: true, refetchType: "none" });
       const promise: Promise<void> = client.query({ ...current, staleTime: 0 }).then(
         (answer) => settle({ type: "answer", activationId, answer }),
         () => settle({ type: "fail", activationId }),
@@ -145,35 +150,43 @@ export function useInternalBatchSuggestion(slug: string, { receivedOn, enabled, 
     render();
   }, [client, retire]);
 
-  // Each change of the live key or of the hold is one event: show, hold, or deactivate.
-  useEffect(() => {
-    if (liveKey === null) apply({ type: "deactivate" });
-    else if (held) apply({ type: "hold", key: liveKey });
-    else apply({ type: "show", key: liveKey, scope });
-  }, [liveKey, held, scope, apply]);
+  /** The field becomes live. `date` is the Tanggal terima of the event; omitted, the one of the last render. No read while held. */
+  const activate = useCallback((date: string | undefined = latest.current.receivedOn) => {
+    const { slug: own, scope: session, held: holding, optionsOf: options } = latest.current;
+    if (holding) return;
+    if (own === "" || session === "" || date === "") return apply({ type: "deactivate" });
+    reading.current = options(date);
+    apply({ type: "show", key: JSON.stringify(reading.current.queryKey), scope: session });
+  }, [apply]);
+  const deactivate = useCallback(() => apply({ type: "deactivate" }), [apply]);
 
   // An unmount retires the read in flight.
-  useEffect(() => () => apply({ type: "deactivate" }), [apply]);
+  useEffect(() => deactivate, [deactivate]);
 
-  // The field is a form value outside React state: it follows fieldTarget. A held attempt keeps what it sent (FS12).
+  // What shows: the activation of the live key. The field is a form value outside React state: it follows fieldTarget of what
+  // shows, and a held attempt keeps what it sent (FS12).
+  const state = machine.current;
+  const shown = liveKey !== null && !held && state.phase === "active" && state.key === liveKey;
+  const target = held ? null : fieldTarget(shown ? state : { ...state, phase: "inactive" });
   useEffect(() => {
-    const target = held ? null : fieldTarget(machine.current);
     if (target !== null && latest.current.value !== target) latest.current.fill(target);
-  }, [version, held, value]);
+  }, [target, value]);
 
   const markEdited = useCallback(() => apply({ type: "edit" }), [apply]);
   // A reset of the form starts the field again. A number that the reset puts (the values of a kept attempt) stays.
   const restart = useCallback((reset = "") => apply({ type: "reset", edited: reset.trim() !== "" }), [apply]);
   const retry = useCallback(() => apply({ type: "read" }), [apply]);
-  // QC_INTERNAL_BATCH_TAKEN: the next successful read of this activation goes over the refused value.
+  // QC_INTERNAL_BATCH_TAKEN: a new activation of the shown key, so a read sent before the refusal counts for nothing. Its
+  // successful answer goes over the refused value, unless an edit comes first.
   const replace = useCallback((): Promise<void> => {
-    apply({ type: "refuse", number: latest.current.value.trim() });
-    apply({ type: "read" });
+    const { liveKey: shownKey, held: holding, value: refused } = latest.current;
+    if (shownKey === null || holding) return Promise.resolve();
+    deactivate();
+    activate();
+    apply({ type: "refuse", number: refused.trim() });
     return inflight.current?.promise ?? Promise.resolve();
-  }, [apply]);
+  }, [apply, activate, deactivate]);
 
-  const state = machine.current;
-  const shown = liveKey !== null && !held && state.phase === "active" && state.key === liveKey;
   const answer = shown && state.read.status === "answered" ? state.read.answer : undefined;
   return {
     number: answer?.number ?? null,
@@ -181,11 +194,36 @@ export function useInternalBatchSuggestion(slug: string, { receivedOn, enabled, 
     isLoading: shown && state.read.status === "loading",
     isSuccess: answer !== undefined,
     isError: shown && state.read.status === "failed",
+    activate,
+    deactivate,
     markEdited,
     restart,
     retry,
     replace,
   };
+}
+
+/**
+ * Sends the activation events of "Nomor tanpa batch" from the change events of the form (FT05): a change of a field that
+ * `fields` matches, and a reset (the open). `live` reads the form after the event: the date of a live field, or null.
+ */
+export function useSuggestionActivation<T extends FieldValues>(
+  form: UseFormReturn<T>,
+  { activate, deactivate }: Pick<ReturnType<typeof useInternalBatchSuggestion>, "activate" | "deactivate">,
+  fields: RegExp,
+  live: () => { receivedOn: string | undefined } | null,
+) {
+  const read = useRef(live);
+  read.current = live;
+  useEffect(() => {
+    const subscription = form.watch((_values, { name }) => {
+      if (name !== undefined && !fields.test(name)) return;
+      const field = read.current();
+      if (field) activate(field.receivedOn);
+      else deactivate();
+    });
+    return () => subscription.unsubscribe();
+  }, [form, fields, activate, deactivate]);
 }
 
 export function useIncomingEdit(slug: string) {

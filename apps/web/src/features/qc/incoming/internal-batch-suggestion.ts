@@ -11,16 +11,16 @@ export type SuggestionRead =
   | { status: "failed" };
 
 /**
- * `inactive`: no marked line, a closed dialog, or no date: no read. `held`: an attempt holds the number it sent (FS12): no read,
- * no fill. `active`: the field shows and the activation reads.
+ * `inactive`: no marked line, a closed dialog, or no date: no read. `active`: the field shows and the activation reads. A held
+ * attempt (FS12) is not a phase: the hook shows and fills nothing while it holds, and its events start no read.
  */
-export type SuggestionPhase = "inactive" | "held" | "active";
+export type SuggestionPhase = "inactive" | "active";
 
 export type SuggestionState = {
   phase: SuggestionPhase;
   /** Bumped per activation. Only the end of a read of the current activation changes the state. */
   activationId: number;
-  /** The query key of the last activation or hold; null before the first one. */
+  /** The query key of the last activation; null before the first one. */
   key: string | null;
   /** The session scope of the last activation: a new scope ends the edit. */
   scope: string;
@@ -32,12 +32,10 @@ export type SuggestionState = {
 };
 
 export type SuggestionEvent =
-  /** The field is live and no attempt holds it: the first mark, a mark after an unmark, a reopen, a new date or scope, a release. */
+  /** The field becomes live: the first mark, a mark after an unmark, a new date, a replacement. */
   | { type: "show"; key: string; scope: string }
   /** No marked line, a close, an unmount. */
   | { type: "deactivate" }
-  /** A send holds the number (FS12). */
-  | { type: "hold"; key: string }
   /** "Coba Lagi" or a replacement: a new read in the current activation, unless one runs. */
   | { type: "read" }
   | { type: "refuse"; number: string }
@@ -72,21 +70,9 @@ export function suggestionTransition(state: SuggestionState, event: SuggestionEv
   switch (event.type) {
     case "show":
       if (state.key === event.key && state.phase === "active") return state;
-      // A held attempt that had an answer keeps it at its release; one without an answer reads again.
-      if (state.key === event.key && state.phase === "held" && state.read.status === "answered") return { ...state, phase: "active" };
       return activate(state, event.key, event.scope);
     case "deactivate":
       return state.phase === "inactive" ? state : { ...state, phase: "inactive", read: IDLE };
-    case "hold": {
-      const sameKey = state.key === event.key;
-      return {
-        ...state,
-        phase: "held",
-        key: event.key,
-        read: sameKey && state.read.status === "answered" ? state.read : IDLE,
-        pendingRefusal: sameKey ? state.pendingRefusal : null,
-      };
-    }
     case "read":
       return state.phase !== "active" || state.read.status === "loading" ? state : { ...state, read: LOADING };
     case "refuse":
@@ -112,10 +98,10 @@ export function suggestionTransition(state: SuggestionState, event: SuggestionEv
 }
 
 /**
- * What goes into the field, or null to leave it. An edited or held field stays. An untouched field shows the answer of the
- * current activation, and is empty while that read runs, after it fails, and while the field is inactive.
+ * What goes into the field, or null to leave it. An edited field stays. An untouched field shows the answer of the current
+ * activation, and is empty while that read runs, after it fails, and while the field is inactive.
  */
 export function fieldTarget(state: SuggestionState): string | null {
-  if (state.phase === "held" || state.userEdited) return null;
+  if (state.userEdited) return null;
   return state.phase === "active" && state.read.status === "answered" ? state.read.answer.number ?? "" : "";
 }

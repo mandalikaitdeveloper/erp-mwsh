@@ -140,6 +140,13 @@ export const isOverReceived = (item: ReceiveItemLines, references: ReadonlyMap<s
 export const hasAbsentBatch = (items: readonly ReceiveItemLines[], absent: AbsentItems): boolean =>
   items.some((item) => !absent[item.po_item_slug] && item.lines.some((line) => line.supplier_batch_absent));
 
+// The changes of Terima Fisik that can start or end "Nomor tanpa batch": the date, an item that did not come, and the lines with their mark.
+export const RECEIVE_SUGGESTION_FIELDS = /^(received_on|absent\..+|items(\.\d+\.lines(\.\d+(\.supplier_batch_absent)?)?)?)$/;
+
+/** The Tanggal terima of the suggestion while a line has "Tidak ada batch", or null: nothing to read. */
+export const receiveSuggestionDate = ({ items, absent, received_on }: { items: readonly ReceiveItemLines[]; absent: AbsentItems; received_on: string }) =>
+  (hasAbsentBatch(items, absent) ? { receivedOn: received_on } : null);
+
 /**
  * The lines of a request from before the display state (an attempt that kept only its rows): each row gives its box lines with
  * its batch or mark. An item that the request did not name gets an empty line.

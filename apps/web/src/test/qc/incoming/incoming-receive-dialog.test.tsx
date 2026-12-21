@@ -1140,6 +1140,30 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
   });
 
+  // Review fe r5 F1 (FT05): only an event starts a read. The open render still has the old mark; the reset of the open removes it.
+  it("a close with a marked line and a reopen read nothing until a new mark, then once", async () => {
+    const view = render(<BatchHost incoming={receiveIncoming()} />, { wrapper: signedInWrapper() });
+    fillLine("BOX PARFUM", 1, "20", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    expect(suggestMock).toHaveBeenCalledTimes(1);
+
+    view.rerender(<BatchHost incoming={receiveIncoming()} open={false} />);
+    view.rerender(<BatchHost incoming={receiveIncoming()} />);
+    await act(async () => { await Promise.resolve(); });
+
+    expect(suggestMock).toHaveBeenCalledTimes(1);
+    expect(dialog().queryByRole("textbox", { name: NUMBER })).toBeNull();
+    fillLine("BOX PARFUM", 1, "20", "25");
+    await act(async () => { await Promise.resolve(); });
+    expect(suggestMock).toHaveBeenCalledTimes(1);
+
+    markAbsentBatch("BOX PARFUM", 1);
+
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    expect(suggestMock).toHaveBeenCalledTimes(2);
+  });
+
   // Review fe r1 F4 (FS12, BR59, AC80, AC81): the attempt keeps its number through Kirim Ulang; the replacement waits for the release.
   it("a typed number, a lost reply, and QC_INTERNAL_BATCH_TAKEN on Kirim Ulang: no read during the resend, then the next suggestion replaces the typed number", async () => {
     let answerNext: (number: string) => void = () => undefined;
