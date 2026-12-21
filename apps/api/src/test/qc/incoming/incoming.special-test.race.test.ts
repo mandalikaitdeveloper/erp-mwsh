@@ -95,7 +95,13 @@ describe("T14 a manual Goods Issue and a destructive check on one lot (AB9, T07)
         else await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ${id}::uuid FOR UPDATE`;
     });
 
-    test("AB9: the manual Goods Issue queued first on the lot lock wins; the check is refused and hold_qty never goes below 0", async () => {
+    /** No decision and no special-test Goods Issue were stored for the lot. */
+    const assertNoCheckStored = async (seeded: SeededPlanIncoming) => {
+        expect(await prisma.qCDecision.count({ where: { lot_id: seeded.lot_ids[0]! } })).toBe(0);
+        expect(await prisma.qCIssue.count({ where: { special_test_id: { not: null } } })).toBe(0);
+    };
+
+    test("AB9: the manual Goods Issue queued first on the lot lock wins; the check that read the lot before it is refused with STALE_VERSION", async () => {
         const seeded = await seedCountLot();
         const [check, manual] = [await destructiveCheckOf(seeded), await manualIssueOf(seeded)];
         const holder = await holdRow("qc_lots", seeded.lot_ids[0]!);
@@ -108,8 +114,24 @@ describe("T14 a manual Goods Issue and a destructive check on one lot (AB9, T07)
 
         const [issued, decided] = await Promise.all([issuing, deciding]);
         expect(issued).toBe("issued");
-        expect(decided).not.toBe("decided");
-        expect(await prisma.qCIssue.count({ where: { special_test_id: { not: null } } })).toBe(0);
+        // BE-SEC-04: the stale expected_version (lockDecidableLot) and the stale expected_lot_version (lockIncomingLots) each answer
+        // STALE_VERSION under the locks; with both guards off, BR21 refuses instead (QC_SPECIAL_SAMPLE_ABOVE_LOT).
+        expect(decided).toBe("STALE_VERSION");
+        await assertNoCheckStored(seeded);
+        expect(await assertLotConsistent(seeded)).toEqual({ hold: 10, issued: 20, special: 0 });
+    });
+
+    test("AB9: a check that reads the lot after the manual Goods Issue is refused by BR21 under the lot lock; hold_qty stays 10", async () => {
+        const seeded = await seedCountLot();
+        expect(await issueService.create(await manualIssueOf(seeded), SYSTEM_ACTOR)).toBeDefined();
+        const check = await destructiveCheckOf(seeded);
+
+        const decided = await incomingService.recordDecisions(seeded.slug, check, SYSTEM_ACTOR).then(() => "decided", (error: { code?: string }) => error.code);
+
+        // BE-SEC-04: a fresh lot version passes the version guards; the 13 + 13 samples are above the 10 undecided units (BR21).
+        // With BR21 off, the HOLD balance of the stock posting refuses the 13 destroyed units instead (STOCK_INSUFFICIENT).
+        expect(decided).toBe("QC_SPECIAL_SAMPLE_ABOVE_LOT");
+        await assertNoCheckStored(seeded);
         expect(await assertLotConsistent(seeded)).toEqual({ hold: 10, issued: 20, special: 0 });
     });
 
