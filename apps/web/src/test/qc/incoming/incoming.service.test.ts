@@ -162,6 +162,23 @@ describe("incomingService receive (multipart)", () => {
         expect(JSON.parse(form.get("payload") as string)).toEqual(receiveWithFiles);
     });
 
+    it("receive-quantity-difference AC16: sends confirm_over_tolerance on the confirmed batch rows only", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const body = {
+            ...receiveWithFiles,
+            items: [
+                { po_item_slug: "poi-1", received_qty: 70, over_receipt_reason: "Kirim lebih", confirm_over_tolerance: true },
+                { po_item_slug: "poi-1", received_qty: 60, over_receipt_reason: "Kirim lebih", confirm_over_tolerance: true },
+                { po_item_slug: "poi-2", received_qty: 50 },
+            ],
+        };
+
+        await incomingService.receive("inc-1", body);
+
+        const form = apiFetchMock.mock.calls[0]?.[1]?.formData as FormData;
+        expect(JSON.parse(form.get("payload") as string).items).toEqual(body.items);
+    });
+
     it("AC32: sends the QC-changed destination of one row in the payload part, the other row without one", async () => {
         apiFetchMock.mockResolvedValueOnce(wireIncoming);
         const body = {

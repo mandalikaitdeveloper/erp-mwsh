@@ -15,13 +15,14 @@ import {
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import { useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
-import { PACKING_LIST_REQUIRED_MESSAGE, blankReceiveRow, buildReceiveItems, receiveProblems, receiveReferences, syncReceiveRows } from "../incoming-forms";
+import { receiveConfirmationOf, useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
+import { PACKING_LIST_REQUIRED_MESSAGE, blankReceiveRow, buildReceiveItems, receiveDocumentProblems, itemsAboveTolerance, receiveProblems, receiveReferences, syncReceiveRows, type ReceiveAboveTolerance } from "@/features/qc/incoming/incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
 import { ReceiveDocuments } from "./receive-documents";
 import { ReceiveItem, type ReceiveFormValues as Values } from "./receive-item";
+import { ReceiveConfirmDialog, type ReceiveConfirmationItem } from "./receive-confirm-dialog";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type ReceiveCommand = ReturnType<typeof useIncomingReceive>;
@@ -112,20 +113,6 @@ const withChangedDestinations = <T extends Pick<QCIncomingItemInputDTO, "po_item
   });
 };
 
-type DocumentProblem = { field: "sj_number" | "sj_date" | "sj_files" | "packing_list_files"; message: string };
-
-// final-decision BR24: a Packing List file and the SJ number, date, and file are required. A stored file counts.
-const documentProblems = (values: Values, incoming: ResponseQCIncomingDTO, stored: { packingList: boolean; sj: boolean }): DocumentProblem[] => {
-  const problems: DocumentProblem[] = [];
-  if (!stored.packingList && values.packing_list_files.length === 0) problems.push({ field: "packing_list_files", message: PACKING_LIST_REQUIRED_MESSAGE });
-  if (values.sj_number.trim() === "") {
-    problems.push({ field: "sj_number", message: incoming.sj_number ? `Nomor SJ sudah tersimpan (${incoming.sj_number}) dan tidak bisa dikosongkan` : "Nomor SJ wajib diisi" });
-  }
-  if (!values.sj_date) problems.push({ field: "sj_date", message: "Tanggal SJ wajib diisi" });
-  if (!stored.sj && values.sj_files.length === 0) problems.push({ field: "sj_files", message: "File Surat Jalan wajib diunggah" });
-  return problems;
-};
-
 // A server refusal of the receive: the Packing List and the receive date show on their fields; the rest follows the shared mapping.
 const showReceiveError = (error: unknown, setError: UseFormSetError<Values>, mapPath: QCPathMapper<Values>) => {
   const code = apiErrorCode(error);
@@ -134,7 +121,15 @@ const showReceiveError = (error: unknown, setError: UseFormSetError<Values>, map
   else showQCApiError(error, setError, mapPath);
 };
 
-export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, reload, canPreview = false }: {
+/**
+ * The open 110% question (receive-quantity-difference BR3) and the data the user saw when it opened: both versions and the
+ * references. A reload that changes one of them makes the answer stale, so the question closes without a request.
+ */
+type AboveToleranceQuestion = { items: ReceiveAboveTolerance[]; version: number; poVersion: number; referencesKey: string };
+// A 422 confirmation of a request with older versions: the question is not asked, because its reference is no longer shown.
+const STALE_CONFIRMATION_MESSAGE = "Data penerimaan berubah. Periksa lagi jumlah diterima, lalu simpan lagi.";
+
+export type IncomingReceiveDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   incoming: ResponseQCIncomingDTO;
@@ -144,13 +139,19 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   reload: () => Promise<boolean>;
   // The caller decides from the Purchase category read key: a preview needs the download right.
   canPreview?: boolean;
-}) {
+};
+
+export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, reload, canPreview = false }: IncomingReceiveDialogProps) {
   const items = incoming.items ?? [];
   // Every active stored document shows (BR14); only a stored Packing List lifts the file rule (final-decision BR24).
   const storedDocuments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
   const storedKinds = { packingList: storedDocuments.some((attachment) => attachment.document_type === "PACKING_LIST"), sj: storedDocuments.some((attachment) => attachment.document_type === "SURAT_JALAN") };
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
+  // The open 110% question with what the user saw (receive-quantity-difference BR3). Null while no question is open.
+  const [aboveTolerance, setAboveTolerance] = useState<AboveToleranceQuestion | null>(null);
+  // True only while the request that "Simpan" of the question started runs; no other request shows the question.
+  const [confirming, setConfirming] = useState(false);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
   // Part B: a DIRECT arrival receives into a destination warehouse; the RM choices come from the lookup (BR12).
   const direct = incoming.coverage_rule === "DIRECT";
@@ -163,6 +164,15 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const busy = isSubmitting || receive.isSaving;
   const locked = busy || uncertain;
   const references = receiveReferences(incoming);
+  const basis = incoming.shipment ? "dikirim" : "dialokasikan";
+  const referencesKey = JSON.stringify([...references]);
+  const ask = (asked: ReceiveAboveTolerance[]) =>
+    setAboveTolerance({ items: asked, version: incoming.version, poVersion: incoming.po.version, referencesKey });
+  const isStale = (question: AboveToleranceQuestion) =>
+    question.version !== incoming.version || question.poVersion !== incoming.po.version || question.referencesKey !== referencesKey;
+  // A reload under an open question: the user did not see the new version or reference, so the question is not shown
+  // (derived at render, FT05). The request of its own "Simpan" keeps it; that answer closes it.
+  const openQuestion = aboveTolerance && (confirming || !isStale(aboveTolerance)) ? aboveTolerance : null;
 
   // The stored destinations that the form last followed. A value that differs from them is a choice of QC.
   const followed = useRef<Record<string, string>>({});
@@ -171,6 +181,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   // shows the values it was sent with, so a reopen never edits the payload of its key.
   useEffect(() => {
     if (!open) return;
+    setAboveTolerance(null);
     form.reset(receive.attempt ? attemptValues(receive.attempt.payload, incoming) : initialValues(incoming));
     followed.current = storedDestinations(items);
   }, [open, form]);
@@ -206,9 +217,38 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const refusal = receive.firstSendFailure ?? receive.postReplayRejection;
   useEffect(() => {
     if (!open || !refusal || !receive.acknowledge(refusal.key)) return;
+    // The server asks the 110% confirmation: the same question opens; "Simpan" sends a new body with the flags (AC19).
+    // A 422 of a request with older versions names a reference that the dialog no longer shows: a stale-data message
+    // shows on the form, and the next save checks the current references again (BR1, BR3).
+    const asked = receiveConfirmationOf(refusal.error);
+    const sent = refusal.attempt.payload;
+    if (asked) {
+      if (sent.expected_version === incoming.version && sent.expected_po_version === incoming.po.version) ask(asked);
+      else form.setError("root", { type: "server", message: STALE_CONFIRMATION_MESSAGE });
+      return;
+    }
     const wireRows = buildReceiveItems(form.getValues("rows"), references, form.getValues("absent")).wireRows;
     showReceiveError(refusal.error, form.setError, pathMapper(wireRows, refusal.attempt.payload.items.map((row) => row.po_item_slug)));
   }, [open, refusal, receive.acknowledge, form]);
+
+  // `confirmed`: the PO items that the user confirmed above 110%; every batch row of each carries the flag (BR3).
+  const send = async (values: Values, confirmed: ReadonlySet<string>) => {
+    const { items: wireItems } = buildReceiveItems(values.rows, references, values.absent, confirmed);
+    const sentItems = direct ? withChangedDestinations(wireItems, values.destinations, items) : wireItems;
+    const isCurrent = startRequest();
+    const result = await receive.submit({
+      received_on: values.received_on,
+      notes: optionalText(values.notes),
+      items: sentItems,
+      ...(optionalText(values.sj_number) && { sj_number: values.sj_number.trim() }),
+      ...(values.sj_date && { sj_date: values.sj_date }),
+      sj_files: values.sj_files,
+      packing_list_files: values.packing_list_files,
+      expected_version: incoming.version,
+      expected_po_version: incoming.po.version,
+    }).catch(() => null);
+    if (result?.sent && isCurrent()) onOpenChange(false);
+  };
 
   const submit = form.handleSubmit(async (values) => {
     const { items: wireItems, wireRows } = buildReceiveItems(values.rows, references, values.absent);
@@ -216,8 +256,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     const body = { received_on: values.received_on, items: sentItems };
     const mapPath = pathMapper(wireRows, sentItems.map((row) => row.po_item_slug));
     const checked = ReceiveCheckSchema.safeParse(body);
-    const problems = documentProblems(values, incoming, storedKinds);
-    const rowProblems = receiveProblems(values.rows, references, new Map(items.map((item) => [item.po_item_slug, item.rm.uom])), values.absent);
+    const problems = receiveDocumentProblems(values, incoming, storedKinds);
+    const rowProblems = receiveProblems(values.rows, references, values.absent);
     // receiveProblems names the wrong box fields of a row, so the same fault of the request is not shown again.
     const named = new Set(rowProblems.map((problem) => problem.row));
     const issues = checked.success ? [] : checked.error.issues.filter((issue) =>
@@ -227,17 +267,30 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     rowProblems.forEach(({ row, field, message }, index) =>
       form.setError(`rows.${row}.${field}`, { type: "validate", message }, { shouldFocus: index === 0 && problems.length === 0 }));
     if (!checked.success || problems.length > 0 || rowProblems.length > 0) return;
-    const isCurrent = startRequest();
-    const result = await receive.submit({
-      ...body,
-      ...(optionalText(values.sj_number) && { sj_number: values.sj_number.trim() }),
-      ...(values.sj_date && { sj_date: values.sj_date }),
-      sj_files: values.sj_files,
-      packing_list_files: values.packing_list_files,
-      expected_version: incoming.version,
-      expected_po_version: incoming.po.version,
-    }).catch(() => null);
-    if (result?.sent && isCurrent()) onOpenChange(false);
+    // Above 110% is a question, not an error (BR3, AC16): no request before "Simpan".
+    const above = itemsAboveTolerance(values.rows, references, values.absent);
+    if (above.length > 0) {
+      ask(above);
+      return;
+    }
+    await send(values, new Set());
+  });
+
+  // The question stays open and busy until the answer (ui.md → States); then ConfirmDialog closes it, also after a refusal.
+  // A stale question sends nothing: the check runs again at "Simpan", as the reload effect may not have run yet.
+  async function confirmAboveTolerance(): Promise<void> {
+    if (!aboveTolerance || isStale(aboveTolerance)) return;
+    setConfirming(true);
+    try {
+      await send(form.getValues(), new Set(aboveTolerance.items.map((item) => item.po_item_slug)));
+    } finally {
+      setConfirming(false);
+    }
+  }
+
+  const confirmationItems: ReceiveConfirmationItem[] | null = openQuestion && openQuestion.items.map((above) => {
+    const item = items.find((entry) => entry.po_item_slug === above.po_item_slug);
+    return { ...above, name: item?.rm.name ?? above.po_item_slug, unit: item?.rm.uom ?? null };
   });
 
   // An uncertain attempt asks before the dialog closes: closing discards the attempt (FS12-1).
@@ -316,6 +369,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
           )}
         </DialogContent>
       </Dialog>
+      <ReceiveConfirmDialog items={open ? confirmationItems : null} basis={basis} onCancel={() => setAboveTolerance(null)} onConfirm={confirmAboveTolerance} />
       <ConfirmDialog
         open={open && confirmClose}
         onOpenChange={setConfirmClose}

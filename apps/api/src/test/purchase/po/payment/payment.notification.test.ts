@@ -15,7 +15,7 @@ const PREFIX = "ptt-ntf";
 const IMPORT_KEYS = ["purchase:tracking:write", "purchase:tracking:read", "purchase:po:import:read"] as const;
 
 type Seeded = { id: string; email: string };
-const accounts = {} as Record<"p1" | "p2" | "p3" | "noTrackingRead" | "system" | "suspended" | "deletedUser" | "noUserRow" | "pending", Seeded>;
+const accounts = {} as Record<"p1" | "p2" | "p3" | "noTrackingRead" | "noTrackingWrite" | "system" | "suspended" | "deletedUser" | "noUserRow" | "pending", Seeded>;
 let po: PaymentPoFixture;
 
 beforeAll(async () => {
@@ -24,6 +24,7 @@ beforeAll(async () => {
     accounts.p2 = await seedRecipientAccount(PREFIX, "p2", IMPORT_KEYS, { user: "active" });
     accounts.p3 = await seedRecipientAccount(PREFIX, "p3", ["purchase:tracking:write", "purchase:tracking:read", "purchase:po:local:read"], { user: "active" });
     accounts.noTrackingRead = await seedRecipientAccount(PREFIX, "notr", ["purchase:tracking:write", "purchase:po:import:read"], { user: "active" });
+    accounts.noTrackingWrite = await seedRecipientAccount(PREFIX, "notw", ["purchase:tracking:read", "purchase:po:import:read"], { user: "active" });
     accounts.system = await seedRecipientAccount(PREFIX, "sys", [], { system: true, user: "active" });
     accounts.suspended = await seedRecipientAccount(PREFIX, "susp", IMPORT_KEYS, { status: "SUSPENDED", user: "active" });
     accounts.pending = await seedRecipientAccount(PREFIX, "pend", IMPORT_KEYS, { status: "PENDING", user: "active" });
@@ -64,6 +65,13 @@ describe("recordPurchaseOrderPayment — notification fan-out", () => {
         await pay(payerOf(accounts.p1));
 
         expect(await recipientEmails()).toEqual([accounts.noUserRow.email, accounts.p2.email].sort());
+    });
+
+    test("receive-quantity-difference AC11: tracking read and the category key without tracking write get no payment row", async () => {
+        await pay(payerOf(accounts.p1));
+
+        expect(await prisma.notification.count({ where: { account_id: accounts.noTrackingWrite.id } })).toBe(0);
+        expect(await prisma.notification.count({ where: { account_id: accounts.p2.id, po_id: po.id } })).toBe(1);
     });
 
     test("a system-position account without the keys gets none", async () => {
