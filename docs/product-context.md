@@ -60,7 +60,7 @@ middleware, dan test yang relevan tersedia.
 | Hasil hitung | Jumlah dari semua box menurut hitungan QC. Di Incoming, Selisih = Hasil hitung − Jumlah diterima. Di PO Delivery, Selisih = Hasil hitung − Dikirim. |
 | Ada kelebihan / Ada kekurangan | Penanda untuk Purchasing per item PO, dari jumlah diterima dan hasil hitung. Di atas 110% dari jumlah pesanan bersih: "Kelebihan lebih dari 10%". |
 | Baris cacat | Satu baris temuan mutu: jumlah unit cacat, alasan, dan foto. "Cacat sampel" ditemukan di sampel, "cacat sortir" saat lot disortir (`docs/modules/qc/lot-inspection/`). |
-| Jumlah cacat | Jumlah semua cacat sampel satu lot. Sampai Ac, ERP menyarankan "Terima". Mulai Re, ERP menyarankan "HOLD". |
+| Jumlah cacat | Jumlah cacat sampel satu uji: Uji Visual dan tiap Uji Khusus punya Jumlah cacat sendiri terhadap Ac / Re rencananya. Bila semua uji sampai Ac, ERP menyarankan "Terima". Bila satu uji saja mencapai Re, ERP menyarankan "HOLD" (`docs/modules/qc/special-test/`). |
 | HOLD (lot) | Hasil keputusan yang menahan lot. QC mencetak Berita Acara (BA) HOLD dan mengunggah BA bertanda tangan. Sesudah itu lot disortir atau ditolak. Jumlah tanpa keputusan disebut "Belum diputuskan", bukan HOLD. |
 | RELEASE (lot) | Lot dengan GOOD dari keputusan dan tanpa HOLD yang terbuka. Hanya lot ini yang bisa diserahkan dan punya Laporan Kualitas serta Label QC. |
 | Gudang QC | Warehouse dengan peran `QC_INCOMING`. Semua barang datang menunggu di sini sejak `Terima Fisik` (`docs/modules/qc/lot-release/`). |

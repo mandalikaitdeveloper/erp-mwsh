@@ -17,13 +17,16 @@ sequenceDiagram
     A->>A: count the photo references per line, per test, and per request
     A->>A: within the limits upload, above a limit skip the upload and refuse after the second replay lookup
     A->>A: open the transaction, lock the PO and the Incoming, look up the replay key again, lock the lot
+    A->>A: check the photo rules (the HOLD photo rule included) after the second replay lookup
     A->>A: lock qc_sampling_standards in share mode, compute every plan, compare every plan key
-    A->>A: check the HOLD photo rule, BR12, and BR21 against hold_qty
+    A->>A: check BR12, then BR21 for a check that takes a new sample
     A->>A: compute the recommendation, the deviation reason, the held quantity, and the BA number
-    A->>A: insert the decision, the visual plan, the special tests, and all lines and photos in one batch
+    A->>A: insert the decision with its visual plan, then the special tests
     A->>A: post the destructive Goods Issues in one batch and add special_sample_qty to the lot
-    A->>A: write the activity log and the stored result, then commit
-    A-->>W: 201 with the decision and its special tests
+    A->>A: insert all lines and photos in one batch, refresh the Incoming status
+    A->>A: write the audit row and the stored result, then commit
+    A->>A: after the commit write the activity log (skipped on a replay)
+    A-->>W: 201 with the decision and its special tests (replay 200)
 ```
 
 | Step | Lock or guard before the side effect | Status |

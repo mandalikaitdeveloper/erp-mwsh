@@ -12,10 +12,10 @@ optional in the response schemas, and no existing response object gains a field 
 | GET | `/api/app/qc/sampling-standard`, `/:slug` (existing) | Each version adds `is_special_default`; the detail adds `special_default_slug` (the marked version or null), read in the same snapshot. Consumer: the list and the version page, the combobox of a special test | `qc:sampling-standard:read` | 200 | as today | implemented |
 | POST | `/api/app/qc/sampling-standard/:slug/archive` (existing) | Also refused on the marked version | `qc:sampling-standard:publish` | 200 | adds 409 `SAMPLING_STANDARD_IS_SPECIAL_DEFAULT` | implemented |
 | GET | `/api/app/qc/incoming/:slug` (existing) | Each decidable lot with a plan adds `special_plan` (the plan of the Default Uji Khusus with its `plan_key`, or null) and `special_test_blockers` (`NOT_COUNTED`, `DESTINATION`), and `special_sample_qty`. Each decision adds `special_tests[]`; each defect line adds `special_test_position` (null for the visual test). Consumer: Cek Kualitas, Riwayat, the BA, Laporan Kualitas | `qc:incoming:read` + PO category grant | 200 | as today | implemented |
-| GET | `/api/app/qc/incoming/:slug/sampling-plans?standard&purpose` (existing) | New optional `purpose`: `VISUAL` (default, as today) or `SPECIAL`. `SPECIAL` builds the special plan key. Consumer: "Ubah Standar" of a special test card | `qc:incoming:sampling-choose` + `qc:incoming:read` + PO category grant | 200 | as today | implemented |
-| POST | `/api/app/qc/incoming/:slug/decisions` (existing) | The item adds optional `special_tests[]` (Special test item). A destructive test posts its Goods Issue in the same transaction. The outcome rule opens with an issue in any test (BR24) | `qc:incoming:decide` + PO category grant; a test with `sampling_standard_slug` also `qc:incoming:sampling-choose` | 201; replay 200 | as today, plus the codes below | implemented |
+| GET | `/api/app/qc/incoming/:slug/sampling-plans?standard&purpose` (existing) | New optional `purpose`: `VISUAL` (default, as today) or `SPECIAL`. `SPECIAL` builds the special plan key. Consumer: "Ubah Standar" of a special test card | `qc:incoming:sampling-choose` + `qc:incoming:read` + PO category grant. The screen also needs `qc:sampling-standard:read` for the version list of "Ubah Standar" | 200 | as today | implemented |
+| POST | `/api/app/qc/incoming/:slug/decisions` (existing) | The item adds optional `special_tests[]` (Special test item). A destructive test posts its Goods Issue in the same transaction. The outcome rule opens with an issue in any test (BR24) | `qc:incoming:decide` (route) + PO category grant; a test with `sampling_standard_slug` also `qc:incoming:sampling-choose`; a Release that follows a HOLD without a new sample also `qc:incoming:release` (service) | 201; replay 200 | as today, plus the codes below | implemented |
 | GET | `/api/app/qc/incoming/:slug/decisions/:decisionSlug/defect-photos` (existing) | Also returns the photos of the special tests. The link object keeps its shape; the client maps a photo slug to its line and test through the decision detail | `qc:incoming:read` + PO category grant | 200 | as today | implemented |
-| POST | `/api/app/qc/incoming/:slug/decisions` with `REJECT_LOT` (existing) | Allowed when the only goods that left the lot are Goods Issues of special tests; rejects the whole undecided rest; the lot becomes REJECT (BR22) | `qc:incoming:release` + PO category grant | 201 | as today | implemented |
+| POST | `/api/app/qc/incoming/:slug/decisions` with `REJECT_LOT` (existing) | Allowed when the only goods that left the lot are Goods Issues of special tests; rejects the whole undecided rest; the lot becomes REJECT (BR22). Not the same route as Keputusan Akhir (`final-decisions`) | `qc:incoming:decide` (route) + `qc:incoming:release` (service) + PO category grant | 201 | as today | implemented |
 | POST | existing Goods Issue reversal of `qc/issue` | Refused for a Goods Issue of a special test once its lot has a final decision or "Tolak seluruh lot" (BR23); checked under the lot lock. Consumer: Goods Issue detail | `qc:issue:reverse` | as today | adds 409 `QC_SPECIAL_SAMPLE_LOT_DECIDED` | implemented |
 | GET | existing Goods Issue list and detail of `qc/issue` | The list rows add `lot_code` and `special_test` (`name`, or null); the detail adds `special_test` and `reversal_blocked` (`LOT_DECIDED` or null). One batched query per page; no per-row read. Consumer: the Goods Issue list and detail | as today | 200 | as today | implemented |
 | GET | existing Purchasing REJECT follow-up reads (`purchase`) | Return only the lines and photos that make up REJECT (BR13). Consumer: the follow-up screen | as today | 200 | as today | implemented |
@@ -125,14 +125,15 @@ key does not change (H06).
 
 ## Stored result and read model
 
-- `special_tests[]` per decision: `position`, `name`, `destructive`, the plan (version `slug`, `name`, `level`, `sample_size`, `ac`,
-  `full_inspection_reason`, `was_default`, `chosen_reason`), `defect_qty`, `recommendation`, and, for a destructive test, `issue`
-  (`slug`, `issue_number`, `qty`, `status`).
+- `special_tests[]` per decision: the source is `ResponseQCDecisionSpecialTestSchema` in `packages/shared/src/qc/incoming/incoming.schema.ts`.
+  Each test holds its position, name, destructive flag, stored plan (`sampling_plan`, with `full_inspection` and `was_default`),
+  defect quantity, recommendation, and, for a destructive test, its Goods Issue.
 - The decision view no longer maps the Goods Issues of special tests to `samples` (`incoming-decision-view.shared.ts:146-149`); they
   show only under their test. `samples` keeps the samples of Keputusan Akhir.
 - Every new response field is optional, so a stored result from before this change still parses at its replay
   (`incoming-lock.shared.ts:120`, `incoming-stored-result.shared.ts:49-59`).
-- A later decision that reuses the first sample (`sample_decision_id`) reads the special tests of that first decision.
+- A later decision that reuses the first sample has an empty `special_tests` and a `sample_decision_slug` that names the sample owner.
+  The client shows the special tests of the decision with that slug (BR16, BR20); it never copies them onto the later decision.
 
 ## Request hash and log
 

@@ -147,9 +147,9 @@ Kritis AQL 0,65 | Terbit | Jadikan Default @primary | Jadikan Default Uji Khusus
 | Action (permission) | QC staff | Kepala QC | Publisher of the standard | Corrector | Goods Issue reverser |
 |---|---|---|---|---|---|
 | Cek Kualitas with special tests on the Default Uji Khusus, and "Mulai Cek N" (`qc:incoming:decide`) | allow | allow | deny | deny | deny |
-| Pick another version for a special test (`qc:incoming:sampling-choose`) | deny | allow | deny | deny | deny |
+| Pick another version for a special test (`qc:incoming:sampling-choose` + `qc:sampling-standard:read` for the version list) | deny | allow | deny | deny | deny |
 | Destructive test posting (with `qc:incoming:decide`; no `qc:issue` write) | allow | allow | deny | deny | deny |
-| Release without a new check, "Tolak seluruh lot", Keputusan Akhir (`qc:incoming:release`) | deny | allow | deny | deny | deny |
+| Release without a new check, "Tolak seluruh lot" (`qc:incoming:decide` + `qc:incoming:release`), Keputusan Akhir (`qc:incoming:release`) | deny | allow | deny | deny | deny |
 | Samples added in Keputusan Akhir (`qc:issue` write, with release) | deny | allow | deny | deny | deny |
 | Correct a check (`qc:incoming:correct`) | deny | deny | deny | allow | deny |
 | Reverse a destructive Goods Issue while the lot is undecided (`qc:issue:reverse`) | deny | deny | deny | deny | allow |
