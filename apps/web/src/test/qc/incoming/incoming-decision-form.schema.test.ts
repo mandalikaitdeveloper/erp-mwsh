@@ -160,14 +160,15 @@ describe("the photo rules of the form (final-decision BR50, BR53)", () => {
         const six = [five[0]!, { ...five[1]!, photos: [...five[1]!.photos, stored("qdp-2")] }];
         for (const result of ["RECHECK", "RELEASED", "HOLD"] as const) {
             // A Hold below Re needs its reason (BR13); the reason is given, so only the cap is left.
-            expect(formOf({}, { total_reject_qty: "5", result, deviation_reason: "Tunggu supplier", defects: six }).errors).toEqual({ defects: "Paling banyak 5 foto per keputusan" });
+            expect(formOf({}, { total_reject_qty: "5", result, deviation_reason: "Tunggu supplier", defects: six }).errors).toEqual({ defects: "Paling banyak 5 foto per uji" });
         }
     });
 
     test("AC71: an older draft with 6 photos is read back, and the form refuses it until a photo goes", () => {
         const draft = { ...startDecisionValues(lotOf()), total_reject_qty: "6", result: "RELEASED" as const, defects: [1, 2, 3, 4, 5, 6].map((number) => line("1", `Issue ${number}`)) };
         expect(parseDecisionDraft(draft)?.defects).toHaveLength(6);
-        expect(formOf({}, draft).errors).toEqual({ defects: "Paling banyak 5 foto per keputusan" });
+        // special-test BR10, AC22: the visual test has its own 5 photos, as each special test (CODE review branch r1 C11).
+        expect(formOf({}, draft).errors).toEqual({ defects: "Paling banyak 5 foto per uji" });
     });
 });
 

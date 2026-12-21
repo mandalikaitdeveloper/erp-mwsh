@@ -200,7 +200,8 @@ type PhotoRuleItem = { result: QCQualityCheckResultDTO; defects?: ReadonlyArray<
 export function qcDecisionPhotoRuleIssues({ result, defects = [] }: PhotoRuleItem): QCDecisionPhotoRuleIssue[] {
   const total = defects.reduce((sum, defect) => sum + defect.photos.length, 0);
   if (total > QC_DECISION_PHOTO_LIMIT) {
-    return [{ code: "QC_DEFECT_PHOTO_LIMIT", path: ["defects"], message: `Paling banyak ${QC_DECISION_PHOTO_LIMIT} foto per keputusan` }];
+    // special-test BR10, AC22: the cap is per test; the visual test and each special test have their own 5 photos.
+    return [{ code: "QC_DEFECT_PHOTO_LIMIT", path: ["defects"], message: `Paling banyak ${QC_DECISION_PHOTO_LIMIT} foto per uji` }];
   }
   if (result !== "HOLD") return [];
   return defects.flatMap((defect, index): QCDecisionPhotoRuleIssue[] => defect.photos.length > 0

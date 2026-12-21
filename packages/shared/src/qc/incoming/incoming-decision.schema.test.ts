@@ -259,7 +259,8 @@ describe("qcDecisionPhotoRuleIssues (final-decision BR50, BR53)", () => {
 
   test("a decision has at most 5 photos together: new files, earlier photos, and a mix (AC71, AC72)", () => {
     expect(QC_DECISION_PHOTO_LIMIT).toBe(5);
-    const limit = { code: "QC_DEFECT_PHOTO_LIMIT" as const, path: ["defects"], message: "Paling banyak 5 foto per keputusan" };
+    // special-test BR10, AC22: the visual test has its own 5 photos, as each special test.
+    const limit = { code: "QC_DEFECT_PHOTO_LIMIT" as const, path: ["defects"], message: "Paling banyak 5 foto per uji" };
     expect(qcDecisionPhotoRuleIssues({ result: "RELEASED", defects: [{ ...line, photos: photos(5) }] })).toEqual([]);
     expect(qcDecisionPhotoRuleIssues({ result: "RELEASED", defects: [{ ...line, photos: photos(3) }, { ...line, photos: photos(3, 4) }] })).toEqual([limit]);
     const slugs = Array.from({ length: 6 }, (_value, index) => ({ photo_slug: `qdp-${index}` }));
