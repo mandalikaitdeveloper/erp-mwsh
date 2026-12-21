@@ -1,7 +1,16 @@
+import { WAREHOUSE_ROLE_LABELS } from "@erp/shared/rbac/warehouse-roles";
 import type {
   WarehouseNextStepCodeEnumDTO,
   WarehouseNextStepDTO,
+  WarehouseNextStepRoleEnumDTO,
 } from "@erp/shared/warehouse/next-step.schema";
+
+// Wire role of a next step → Indonesian label. `staff` and `head` reuse the Role editor labels.
+const NEXT_STEP_ROLE_LABELS: Record<WarehouseNextStepRoleEnumDTO, string> = {
+  staff: WAREHOUSE_ROLE_LABELS.staff,
+  head: WAREHOUSE_ROLE_LABELS.head,
+  pic: "PJ",
+};
 
 // Final status of a transfer or an opname, shown in the card "Menunggu" when no step is open.
 export type NextStepFinal =
@@ -48,7 +57,7 @@ const ACTOR_RULE_TEXT: Record<WarehouseNextStepCodeEnumDTO, string> = {
 
 // "Peran Gudang" part of the card line: "oleh Kepala Gudang" or "oleh PJ: <nama>".
 export const nextStepPeranText = (step: WarehouseNextStepDTO): string =>
-  step.peran === "PJ" ? `oleh PJ: ${step.pj_name ?? ""}` : `oleh ${step.peran}`;
+  step.role === "pic" ? `oleh ${NEXT_STEP_ROLE_LABELS.pic}: ${step.pic_name ?? ""}` : `oleh ${NEXT_STEP_ROLE_LABELS[step.role]}`;
 
 // One line of the card "Menunggu": "Menunggu: <label> oleh <peran> · <gudang>".
 export const nextStepLineText = (step: WarehouseNextStepDTO): string =>
@@ -69,7 +78,7 @@ export const nextStepReasonText = (step: WarehouseNextStepDTO, scheduledOn?: str
     case "ACTOR_RULE":
       return ACTOR_RULE_TEXT[step.code];
     case "NOT_YET":
-      return `Dijadwalkan ${scheduledOn ?? ""}, PJ ${step.pj_name ?? ""}.`;
+      return `Dijadwalkan ${scheduledOn ?? ""}, PJ ${step.pic_name ?? ""}.`;
     case "WAREHOUSE_FROZEN":
       return `Gudang ${step.warehouse.name} sedang stock opname.`;
     case "BOOKING_SHORTAGE":

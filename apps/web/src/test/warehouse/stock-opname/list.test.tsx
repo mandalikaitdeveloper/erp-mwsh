@@ -94,7 +94,7 @@ const hookMocks = vi.hoisted(() => ({
 vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
     useStockOpnameTableState: () => hookMocks.listState,
     useStockOpnameQuery: () => hookMocks.queryResult,
-    useStockOpnamePjOptions: () => ({ data: [], isLoading: false }),
+    useStockOpnamePicOptions: () => ({ data: [], isLoading: false }),
     useActionCreateStockOpnamePlan: () => hookMocks.idlePlanOutcome(),
     useActionUpdateStockOpnamePlan: () => hookMocks.idlePlanOutcome(),
 }));
@@ -124,7 +124,7 @@ const ROW: ResponseStockOpnameListItemDTO = {
     count_round: 1,
     tolerance_pct: 2,
     accuracy_pct: null,
-    pj: { id: "acc-1", name: "Budi" },
+    pic: { id: "acc-1", name: "Budi" },
     created_by: "admin@erp.local",
     started_at: null,
     finished_at: null,
@@ -137,8 +137,8 @@ const ROW: ResponseStockOpnameListItemDTO = {
 const START_STEP: NonNullable<ResponseStockOpnameListItemDTO["next_steps"]>[number] = {
     code: "START",
     label: "Mulai hitung",
-    peran: "PJ",
-    pj_name: "Budi",
+    role: "pic",
+    pic_name: "Budi",
     warehouse: { slug: "gfg-sby", name: "Gudang FG SBY" },
     can_act: true,
     reason: null,
@@ -153,7 +153,7 @@ const MY_TASK_ROW: ResponseStockOpnameListItemDTO = {
         {
             code: "DECIDE",
             label: "Setujui atau kembalikan",
-            peran: "Kepala Gudang",
+            role: "head",
             warehouse: { slug: "gfg-sby", name: "Gudang FG SBY" },
             can_act: true,
             reason: null,
@@ -240,16 +240,6 @@ describe("StockOpnameList filter Gudang at the QC Warehouse (AC63)", () => {
 });
 
 describe("StockOpnameList", () => {
-    it("marks a LEGACY row with the shared pill and its month", () => {
-        const legacy = { ...ROW, stock_domain: "LEGACY" as const, stock_period: "2026-11" };
-        hookMocks.queryResult.data = [legacy];
-        hookMocks.queryResult.meta.items = [legacy];
-        renderList();
-        const badge = screen.getByText("Stok lama");
-        expect(badge.className).toContain("rounded-full");
-        expect(screen.getAllByRole("row")[1].querySelector('[data-column-id="stock_period"]')?.textContent).toBe("November 2026");
-    });
-
     it("marks no badge on an ITEM row and shows a dash for its missing period", () => {
         const item = { ...ROW, stock_domain: "ITEM" as const, stock_period: null };
         hookMocks.queryResult.data = [item];
@@ -257,6 +247,15 @@ describe("StockOpnameList", () => {
         renderList();
         expect(screen.queryByText("Stok lama")).toBeNull();
         expect(screen.getAllByRole("row")[1].querySelector('[data-column-id="stock_period"]')?.textContent).toBe("–");
+    });
+
+    it("marks no badge on a row, whatever its stock_domain (AC59)", () => {
+        const row = { ...ROW, stock_domain: "LEGACY" as const };
+        hookMocks.queryResult.data = [row];
+        hookMocks.queryResult.meta.items = [row];
+        renderList();
+        expect(screen.getByRole("link", { name: ROW.document_number })).toBeDefined();
+        expect(screen.queryByText("Stok lama")).toBeNull();
     });
 
     it("renders document number link, status pill, and writes search filter to URL state", () => {

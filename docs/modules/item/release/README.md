@@ -326,7 +326,7 @@ SKUs below are examples in the shape of the development data.
 | AC16 | BR9, BR3 | Given an FG GOOD balance of −5 for `GOR-30` at `gfg-bdg` in the cutover month, when the script runs, then it refuses and lists the row (RM stock cannot be negative: CHECK `rm_stocks_qty_nonnegative_check`) | - | script test |
 | AC17 | BR10 | Given `fg_issuances` of `GOR-30`, channel Online, 2026-11, qty 120, locked, when the script runs, then `item_issuances` holds `GOR-30`, Online, 2026-11, 120, locked | item issuance | script test |
 | AC18 | BR11 | Given a `forecasts` row of FG `GOR-30` for 2027-01 with `item_id` NULL, when the script runs, then the row has the `item_id` of item `GOR-30`, its `fg_id` is NULL, and the report maps the old FG id to item `GOR-30` | `/forecast` | script test |
-| AC35 | BR11 | Given a POSTED legacy opname line of FG `GOR-30` (`stock_domain` LEGACY), when the script runs, then the line keeps `entity_id` and `item_id` stays NULL | - | script test |
+| AC35 | BR11 | Given a POSTED legacy opname line of FG `GOR-30` (`stock_domain` LEGACY), when the script runs, then the line keeps `entity_id` and `item_id` stays NULL | - | script test (superseded in S12f: BR32 converts LEGACY opname lines to ITEM; AC51 replaces this check, Q68) |
 | AC19 | BR11, BR3 | Given legacy rows whose old unique keys hold (for example `paired_fg_id` unique, `purchase_order_items` unique `(po_id, rm_id)`), when the dry run runs the collision guard on every ADR 0029 mirror key, then it lists no false collision; a constructed collision on a mirror key is listed with its table and key (S12a T8: a real collision cannot arise from legacy data, because the map is injective and item rows cannot exist before the run, BR12) | - | script test |
 | AC20 | BR12 | Given one item exists, when the script runs, then it refuses with "Tabel item sudah berisi" and writes nothing | - | script test |
 | AC21 | BR12 | Given a legacy transfer in status SENT, when the script runs, then it refuses and lists the transfer number | - | script test |
@@ -627,6 +627,10 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   A: Rename in S12f (user 2026-12-21): `peran` → `role` with English codes, `pj_name` → `pic_name`, Indonesian labels
   in the web. Other `peran` hits are UI text or FE-local names (`PERAN STOK` column label, `PERAN_GUDANG_SCOPE_IDS`)
   and stay. The integration API does not expose next steps, so no alias is needed. Applied: BR36, AC67, data.md §10, plan.
+- Q68 (S12f build, T8 report): AC35 and Q21 (S12a) keep LEGACY opname lines frozen with `item_id` NULL; BR32 converts
+  them. → A: BR32 wins (ARC; the user chose the conversion in Q62, which already changes Q21). AC35 is superseded by AC51; the control total
+  `legacy_document_lines_frozen` gives way to `legacy_documents_left` (data.md §9). A legacy condition document that the
+  item CHECKs refuse becomes the dry-run blocker `HISTORY_CONDITION_DOCUMENT_CHECK` (data.md §9). Applied: AC35, data.md §9.
 - ASSUMPTION A5: The two backup tables (`*_bak_*`) go with the later drop job (BR38). The start bundle shows it.
 - ASSUMPTION A7 (design): a legacy attachment with `deleted_at` set is not copied (the item attachment table has no
   delete columns); the dry run lists it. `mandalika` has 0 legacy attachments. The start bundle shows it.
