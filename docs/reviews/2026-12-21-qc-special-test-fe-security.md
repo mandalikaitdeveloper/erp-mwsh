@@ -15,6 +15,13 @@ Re-review: 2026-12-22, after the fixes of CODE review fe r1 (F1–F10, F12–F17
 (11 source files, 8 test files). No new finding. Added lines have no `dangerouslySetInnerHTML`, Web Storage, `console.*`, `eval`,
 `window.location`, or `href`. The re-checked items are in sections 1, 5, 7, and 8 (marked "r1"). `bun run check:security -- --base
 ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` on ba7641923 → `security-quality: PASS (96 changed files, 1 security scope(s))`.
+Re-review: 2026-12-22, after the fixes of CODE review fe r2 (F11 reopened, F18–F22): `git diff a12d04c9a..41cae595c -- apps/web`
+(5 source files, 5 test files). No new finding. Added lines have no `dangerouslySetInnerHTML`, Web Storage, `console.*`, `eval`,
+`window.location`, `href`, `import.meta.env`, or `apiFetch`. FS12: a fresh "Balik Pengeluaran" follows the REVERSED status of the
+reload, an unknown resend keeps its key and payload, and a stored reversal locks the competing loan writes until its read (F19, F20).
+FS10/FD09: the hidden cards of a restored draft and the stored tests of a later check never reach the request body (F11, F18).
+`bun run check:security -- --base ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` on 41cae595c → `security-quality: PASS
+(96 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed
