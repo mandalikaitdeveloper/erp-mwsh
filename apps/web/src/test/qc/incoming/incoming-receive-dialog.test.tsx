@@ -555,6 +555,8 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
     save();
 
     expect((await question()).getByText("Bahan A")).toBeDefined();
+    // ui.md → Screen design decisions: the focus starts on "Batal", as the count confirmation.
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Batal"));
     expect(confirmDialog().getByText("100 Pcs")).toBeDefined();
     expect(confirmDialog().getByText("125 Pcs")).toBeDefined();
     expect(receiveMock).not.toHaveBeenCalled();
