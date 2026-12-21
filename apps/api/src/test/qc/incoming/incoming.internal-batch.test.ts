@@ -164,6 +164,21 @@ describe("Terima Fisik stores the internal batch number (BR56, BR57)", () => {
 
         await expectNothingReceived(ctx, incoming.slug);
     });
+
+    test.each([
+        ["Incoming", (incoming: Versions): Versions => ({ ...incoming, version: incoming.version - 1 })],
+        ["PO", (incoming: Versions): Versions => ({ ...incoming, po: { version: incoming.po.version - 1 } })],
+    ] as const)("AB28: a stale %s version with a supplier batch equal to the internal number answers 409 STALE_VERSION before the number checks", async (_, stale) => {
+        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const incoming = await legacyArrival(ctx, [100]);
+
+        await expect(incomingService.receive(incoming.slug, receiveBody(ctx, stale(incoming), [
+            { qty: 40, batch: NUMBER },
+            { qty: 60, absent: true },
+        ], { internal_batch_number: NUMBER }), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+
+        await expectNothingReceived(ctx, incoming.slug);
+    });
 });
 
 describe("a taken internal batch number is refused (BR59)", () => {

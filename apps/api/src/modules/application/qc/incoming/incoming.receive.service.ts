@@ -170,8 +170,6 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
     };
     const replay = await storedReplay(prisma, idempotency, { actor, action: "receive" });
     if (replay) return replay;
-    // A new request refusal runs after the replay lookup, so a resend of a saved request still replays (L578).
-    if (internalBatch !== undefined) assertBatchesApartFromInternal(data, internalBatch);
     const receivedOn = resolveBusinessDate(data.received_on);
     const stored = files.length > 0 ? await storeArrivalFiles(identity.id, files) : [];
     const storedKeys = stored.map((file) => file.key);
@@ -190,7 +188,9 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         assertReceivablePo(po, ARRIVED_GOODS_PO_STATUSES);
         // final-decision BR59 (flow.md → Internal batch number): after the version checks, so a stale request answers 409 first (AB28),
         // and before the shipment arrival and the number sequences. The Incoming stores the number before its lots (I19, I20).
+        // Step 1 is the first check of the block, after the replay lookup, so a resend of a saved request still replays (L578).
         if (internalBatch !== undefined) {
+            assertBatchesApartFromInternal(data, internalBatch);
             await assertInternalBatchFree(tx, incoming.id, internalBatch);
             await storeInternalBatch(tx, incoming.id, internalBatch);
         }
