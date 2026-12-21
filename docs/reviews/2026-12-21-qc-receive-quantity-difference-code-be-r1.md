@@ -36,8 +36,9 @@
   - M1 the item hash always writes the flag → AC18/N2 fails.
   - M2 the FG whole check is off → AC24 FG fails.
   - M3 the receive key scope ignores the actor → T08 per-actor fails.
-  - M4 the replay guards: the outer guard alone survives, because the guard under the lock answers the serial replay.
-    The inner guard alone, and both together, fail AC12 (route) and AC12/AB1 (service).
+  - M4 the replay guards: the outer guard alone survives the AC12 tests, because the guard under the lock answers the
+    serial replay. It fails AB3 (`incoming.receive.test.ts:441-456`, `put` called twice), so the outer guard has its
+    test (round 2 F4). The inner guard alone, and both together, fail AC12 (route) and AC12/AB1 (service).
   - M5 the count compares with the shipment (1.800) → AC13 fails.
   - M6 the recipients need tracking write → AC10 fails. M7 a short count is skipped → AC10 fails.
   - M8a–e the migration SQL (receive branch allows a payment, FK cascade, unique dropped, CHECK loosened, FK on one
