@@ -11,10 +11,16 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan, a
 Skill: frontend-security-review
 Findings: 1. FE-S1 (low, FS12) apps/web/src/features/qc/incoming/components/incoming-batch-dialog.tsx:124 — the suggestion read of "Ubah Terima Fisik" is not stopped while the save is uncertain. No high or medium finding.
 Remediation: FE-S1: add `&& !uncertain` to `enabled` of `useInternalBatchSuggestion` at incoming-batch-dialog.tsx:124, as in incoming-receive-dialog.tsx:177. Accepted by the orchestrator and fixed in 11ce203aa (see Dispositions).
-Re-review: 2026-12-21, fixA of CODE review fe r1 on 8e22771c3 (F1 173ebaa8b; F2–F5 and F8 8e22771c3). The suggestion now stops for
-the whole held attempt (`held`, from the send to the release, also through Kirim Ulang), which replaces the `!uncertain` of FE-S1;
-no new entry point, key, or storage. `bun run check:security -- --base 66ba6706f --head HEAD` passed on 8e22771c3; the check on the
-merge base with `origin/main` runs at the orchestrator O7 (result in the plan ledger).
+Re-review: 2026-12-21, fixB of CODE review fe r1 on b7c43bcce (F13 ea7a4453f, F7 a42f2b6f7, F6 54081b9e8, F11 b9c50f918, F10
+7c4c99d4b, F12 b7c43bcce), after fixA on 8e22771c3 (F1 173ebaa8b; F2–F5 and F8 8e22771c3). fixA: the suggestion stops for the
+whole held attempt (`held`, from the send to the release, also through Kirim Ulang), which replaces the `!uncertain` of FE-S1.
+fixB: a new open of Terima Fisik without a held attempt discards the unheld receive key (FS10, as Ubah Terima Fisik does); a held
+or uncertain attempt keeps its key. A user edit checks the internal number again after a refusal. The arrival print keeps
+one entry per raw batch and mark; its text stays escaped (FS03). `ReceiveInternalBatch` and `AbsentBatchText` are now
+`InternalBatchNumber` and `InternalBatchText`. The receive state of the page moved to `useIncomingReceivePart`, and
+`incoming-detail.tsx` has 399 lines, so note 2 below is resolved. No new entry point, key, or storage.
+`bun run check:security -- --base 66ba6706f --head HEAD` passed on b7c43bcce; the check on the merge base with `origin/main`
+runs at the orchestrator O7 (result in the plan ledger).
 Status: PASS
 
 ## Entry points reviewed
