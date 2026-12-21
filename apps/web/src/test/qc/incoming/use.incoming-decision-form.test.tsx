@@ -249,6 +249,37 @@ describe("special-test: the save", () => {
     expect(specialReads).toEqual({ kritis: readOf("kritis", "SPECIAL") });
   });
 
+  // C5 (CODE review branch r1 C5, BR4, API4): a large lot with four plans of n 80, 50 lines per test, and reasons of 500 characters
+  // of 3 bytes each. The JSON text passes 262.144 bytes, which the API refuses with 422.
+  it("C5 entries above the payload limit of 256 KiB send nothing, keep every entry, and show the limit; Simpan stays on (DS-O04)", async () => {
+    decideMock.mockResolvedValue({ ...waiting({ hold_qty: 900 }), version: 4 });
+    const big = { special_plan: { ...specialPlan, cell_sample_size: 80, sample_size: 80, cell_ac: 7, ac: 7, re: 8 } };
+    const { result } = mountFirst(waiting(big));
+    const lines = (reason: string) => Array.from({ length: 50 }, () => ({ defect_qty: "1", reason, photos: [] }));
+    const fill = (reason: string) => act(() => {
+      result.current.form.setValue("total_reject_qty", "50");
+      result.current.form.setValue("defects", lines(reason));
+      result.current.form.setValue("has_special_tests", true);
+      result.current.form.setValue("special_tests", ["Uji Bocor", "Uji Tekan", "Uji Jatuh"].map((name) => card({ name, total_issue_qty: "50", defects: lines(reason) })));
+      result.current.form.setValue("result", "RECHECK");
+    });
+    await fill("€".repeat(500));
+
+    await act(async () => { await result.current.save(); });
+    expect(decideMock).not.toHaveBeenCalled();
+    expect(result.current.form.formState.errors.root).toMatchObject({ message: "Isian terlalu panjang untuk satu simpan (maksimal 256 KiB). Pendekkan keterangan atau alasan, lalu simpan lagi." });
+    expect(result.current.refusals).toBe(1);
+    expect(result.current.form.getValues("defects")).toHaveLength(50);
+    expect(result.current.form.getValues("special_tests").map((test) => test.defects.length)).toEqual([50, 50, 50]);
+    expect({ waiting: result.current.waiting, busy: result.current.busy, uncertain: result.current.uncertain }).toEqual({ waiting: false, busy: false, uncertain: false });
+
+    // The same lines with a short reason fit, so the save sends them.
+    await fill("Bocor");
+    await act(async () => { await result.current.save(); });
+    await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
+    expect(item().defects).toHaveLength(50);
+  });
+
   it("AC29 the samples 13 + 13 + 13 of a lot of 30 send nothing and show the message; Simpan stays on (DS-O04)", async () => {
     const thirty = waiting({ accepted_qty: 30, received_qty: 30, hold_qty: 30, sampling_plan: { ...livePlan, lot_qty: 30, lot_min: 26, lot_max: 50, cell_sample_size: 13, sample_size: 13, ac: 1, re: 2 } });
     const { result } = mountFirst(thirty);

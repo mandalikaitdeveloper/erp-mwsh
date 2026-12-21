@@ -1,12 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { decisionFormSchema, parseDecisionDraft, SpecialTestFormSchema } from "@/features/qc/incoming/incoming-decision-form.schema";
 import {
-    asksDeviationReason, blankSpecialTest, checkedGood, decisionContext, decisionPathMapper, defectSum, destructiveRefusal, entryResult, shownRecommendation,
+    asksDeviationReason, blankSpecialTest, checkedGood, DECISION_PAYLOAD_TOO_LARGE, decisionContext, decisionPathMapper, decisionPayloadTooLarge, defectSum,
+    destructiveRefusal, entryResult, shownRecommendation,
     specialTestsOnHold, startDecisionValues, toDecisionCommand,
-    type DecisionFormValues, type DefectLine, type DefectPhoto, type SpecialTestLine,
+    type CheckCommand, type DecisionFormValues, type DefectLine, type DefectPhoto, type SpecialTestLine,
 } from "@/features/qc/incoming/incoming-decision-forms";
 import { specialTestPlan } from "@/features/qc/incoming/incoming-decision-plans";
 import { ResponseQCIncomingSamplingPlansSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_DECISION_MAX_PAYLOAD_BYTES } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { selectQCFile } from "@/features/qc/qc-file-selection";
 import { livePlan, lotOf, noPlan, planFields, PLAN_KEY, wireBaFile, wireDecision, wireDefect, wireHold } from "./decision.fixtures";
 
@@ -551,5 +553,29 @@ describe("special-test: drafts, start values, and field paths", () => {
         });
         expect(decisionPathMapper(entered, context, "QC_DEFECT_PHOTO_LIMIT")("decision_items.0.special_tests.1.defects")).toBe("special_tests.1.defects");
         expect(decisionPathMapper(entered, context, "VALIDATION_ERROR")("decision_items.0.special_tests.1.defects")).toBe("special_tests.1.total_issue_qty");
+    });
+});
+
+describe("C5 the size of the payload part (CODE review branch r1 C5, BR4, API4)", () => {
+    // The API counts the UTF-8 bytes of the JSON text of the part payload, with the idempotency key (incoming-multipart.shared.ts).
+    const bytesOf = (body: object) => new TextEncoder().encode(JSON.stringify(body)).length;
+    /** The visual check of L1 whose notes take the JSON text to exactly `bytes`: "€" has 3 bytes in UTF-8, "a" has 1. */
+    function commandOf(bytes: number) {
+        const base = formOf({}, { total_reject_qty: "0", notes: "" }).command();
+        const sent = (notes: string): CheckCommand => ({ ...base, decision_items: [{ ...base.decision_items[0], notes }] });
+        const missing = bytes - bytesOf({ expected_version: base.expected_version, decision_items: sent("").decision_items, idempotency_key: crypto.randomUUID() });
+        const command = sent("€".repeat(Math.floor(missing / 3)) + "a".repeat(missing % 3));
+        expect(bytesOf({ expected_version: command.expected_version, decision_items: command.decision_items, idempotency_key: crypto.randomUUID() })).toBe(bytes);
+        return command;
+    }
+
+    test("multibyte text at the limit of 256 KiB sends; one byte above it is refused before the send", () => {
+        expect(QC_DECISION_MAX_PAYLOAD_BYTES).toBe(262_144);
+        expect(decisionPayloadTooLarge(commandOf(QC_DECISION_MAX_PAYLOAD_BYTES))).toBe(false);
+        expect(decisionPayloadTooLarge(commandOf(QC_DECISION_MAX_PAYLOAD_BYTES + 1))).toBe(true);
+    });
+
+    test("the message names the limit and tells what to do (DS-W03)", () => {
+        expect(DECISION_PAYLOAD_TOO_LARGE).toBe("Isian terlalu panjang untuk satu simpan (maksimal 256 KiB). Pendekkan keterangan atau alasan, lalu simpan lagi.");
     });
 });

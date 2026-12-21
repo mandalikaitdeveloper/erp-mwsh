@@ -9,7 +9,7 @@ import { useQCDialogSession } from "../use.qc-dialog-session";
 import { useQCDraft } from "../use.qc-draft";
 import { decisionFormSchema, parseDecisionDraft } from "./incoming-decision-form.schema";
 import {
-  decidableLots, decisionContext, decisionPathMapper, defectSum, entryResult, finalLots, isHeldLot, rejectsLot, sendsSpecialTests, startDecisionValues, toDecisionCommand,
+  DECISION_PAYLOAD_TOO_LARGE, decidableLots, decisionContext, decisionPathMapper, decisionPayloadTooLarge, defectSum, entryResult, finalLots, isHeldLot, rejectsLot, sendsSpecialTests, startDecisionValues, toDecisionCommand,
   type DecisionFormValues, type DecisionLotRow, type IncomingLot, type SpecialTestLine,
 } from "./incoming-decision-forms";
 import {
@@ -473,11 +473,18 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
       const sentDraft: DecisionDraft = { row, values: entered, reads, specialReads,
         // BR13: a Hold ends the check. Its BA and its follow-up are on the page.
         after: result === "HOLD" ? "close" : result === "RECHECK" ? "stay" : result === "RELEASED" && !hasNext ? "final" : "close" };
-      onDraft(sentDraft);
       // L461: the request names the plan, the version, and the reason that the dialog showed.
       const payload = toDecisionCommand(entered, context,
         { lot_slug: row.lot.slug, lot_code: row.lot.lot_code, expected_lot_version: row.lot.version, expected_version: incoming.version },
         { sampling_plan_key: plan?.plan_key, ...(chosen && { sampling_standard_slug: entered.standard, sampling_reason: entered.standard_reason }) });
+      // BR4, API4: the API refuses a text above its limit. Nothing is sent, the entries stay, and the message above "Simpan" names
+      // the limit (DS-O04).
+      if (decisionPayloadTooLarge(payload)) {
+        form.setError("root", { type: "validate", message: DECISION_PAYLOAD_TOO_LARGE });
+        setRefusals((count) => count + 1);
+        return;
+      }
+      onDraft(sentDraft);
       const isCurrent = startRequest();
       settle(await command.submit(payload).catch(() => null), sentDraft, isCurrent);
     }, () => setRefusals((count) => count + 1))();

@@ -6,8 +6,8 @@ import {
 import { lotSteps, rechecksLeft, type LotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import {
-  defectSumMessage, qcDecisionHasIssue, type QCDecisionDefectInputDTO, type QCDecisionItemInputDTO, type QCSpecialTestFieldsDTO,
-  type RequestQCIncomingFinalDecisionDTO,
+  defectSumMessage, QC_DECISION_MAX_PAYLOAD_BYTES, qcDecisionHasIssue, type QCDecisionDefectInputDTO, type QCDecisionItemInputDTO, type QCSpecialTestFieldsDTO,
+  type RequestQCIncomingDecisionDTO, type RequestQCIncomingFinalDecisionDTO,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import type { QCSamplingPlanDTO, QCSpecialTestBlockerDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { QCDecisionRecommendationDTO, QCQualityCheckResultDTO } from "@erp/shared/enums";
@@ -374,6 +374,19 @@ export type CheckCommand = {
 export type FinalCommand = { kind: "FINAL"; lot_code: string; body: Omit<RequestQCIncomingFinalDecisionDTO, "idempotency_key"> };
 /** The page has one attempt for both, so it never sends two decisions at once. */
 export type DecisionCommand = CheckCommand | FinalCommand;
+
+/** The idempotency key is a UUID: 36 ASCII characters, so any one gives the size of the sent text. */
+const KEY_OF_SIZE = "00000000-0000-4000-8000-000000000000";
+export const DECISION_PAYLOAD_TOO_LARGE =
+  `Isian terlalu panjang untuk satu simpan (maksimal ${QC_DECISION_MAX_PAYLOAD_BYTES / 1024} KiB). Pendekkan keterangan atau alasan, lalu simpan lagi.`;
+/**
+ * The API refuses a part `payload` above QC_DECISION_MAX_PAYLOAD_BYTES in UTF-8 with 422 (special-test BR4, API4). The text is the
+ * request of incoming-decision.service.ts: the check, its version, and the key. The form checks it before the send and keeps the entries.
+ */
+export function decisionPayloadTooLarge({ expected_version, decision_items }: Pick<CheckCommand, "expected_version" | "decision_items">): boolean {
+  const body: RequestQCIncomingDecisionDTO = { expected_version, decision_items, idempotency_key: KEY_OF_SIZE };
+  return new TextEncoder().encode(JSON.stringify(body)).length > QC_DECISION_MAX_PAYLOAD_BYTES;
+}
 export type DecisionVersions = { lot_slug: string; lot_code: string; expected_lot_version: number; expected_version: number };
 
 const isNewPhoto = (photo: DefectPhoto): photo is QCFileSelection => "file" in photo;
