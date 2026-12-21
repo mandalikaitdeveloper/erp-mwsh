@@ -132,3 +132,8 @@ Reuse valid evidence under `branch-finish`. The final QA review covers the repor
 | PLAN r1 | – | claude:opus high | a77ada0e7 → revision | orca orchestration worker-start, ctx_8e4d2c7f624f | 0 | [REVISE, F1–F6 addressed](../reviews/2026-12-21-qc-incoming-item-plan-r1.md) |
 | self-review ARC | – | codex:gpt-6 | fb4b30522 → plan | feature-design part B and feature-plan checklist | 0 | Confirmed source and scope, typed callers, single-owner paths, contract first, rule and AC coverage, script globs and QA scope |
 | PLAN r2 | – | claude:opus high | 1a8d64e52 → same | orca orchestration worker-start, ctx_11cdd4d60f99 | 0 | [APPROVED, include F1–F4 dispositions in dispatches](../reviews/2026-12-21-qc-incoming-item-plan-r2.md) |
+| Approval | – | user | e053cec5a → 44d962fed | Full execution | 0 | Stop before push. No browser or E2E. |
+| O3 worker | – | claude:claude-opus-5-5 | 44d962fed → 131346a74 | worker-start ctx_dc88707a036e | 0 | docs/testing/agent-transport-probes.md, clean after two commits |
+| O3 reviewer | – | codex:gpt-6.1-sol | 44d962fed → same | worker-start ctx_61a1ac5f91b4 | 0 | Read-only SHA and status matched |
+| O3 fallback | – | antigravity:gemini-4-neon-high | 44d962fed → same | worker-start ctx_63fb72a03884 | 0 | Read-only SHA and status matched |
+| O3 environment | – | codex:gpt-6 | 44d962fed → same | check:bun, pg_isready, redis-cli ping, prisma migrate deploy, prisma generate, API build | 0 | Four fresh databases migrated. Empty Redis slots checked. Temporary Redis 7.4.7 on loopback. |

@@ -54,6 +54,10 @@ Add each new run here first. Then update the skill row. The active model recomme
 | 2026-12-09 | Codex 0.172.0 (Orca 1.4.284) | orca | reviewer | gpt-6.2-sol (effort high) | this repo (detached review worktree `cusk-review`) | **pass** with the Orca reviewer form (`transports.md` §3): `worker_done`, SHA match, `git status --short` empty before and after. The write-refusal probe form does not apply to Orca: the write ran (no sandbox), and the orchestrator removed the file |
 | 2026-12-09 | Codex 0.172.0 (Orca 1.4.284) | orca | reviewer | gpt-6.1-sol (effort high) | this repo (detached review worktree `cusk-review`) | **pass** in use: five DESIGN and PLAN rounds of `docs/plans/2026-12-09-qc-sampling-standard-simplify.md`, each with `worker_done`, SHA match, and an empty `git status --short` before and after |
 | 2026-12-09 | AGY 1.5.18 (Orca 1.4.284) | orca | reviewer | gemini-4-neon-high | this repo | **fail**: `worker-start --agent agy` gave `agent_unconfigured` (no configured agent alias on this Orca install) |
+| 2026-12-21 | Claude 2.1.353 (Orca 1.4.314) | orca | reviewer | opus (high) | this repo, detached review | **pass**: clean before and after, matching commit and worker_done (ctx_11cdd4d60f99) |
+| 2026-12-21 | Claude 2.1.353 (Orca 1.4.314) | orca | worker | claude-opus-5-5 | this repo, chore/qciitem-probe-worker | **pass**: Bun 1.4.5, Postgres and Redis reachable, commits 87fcd814f and 131346a74, clean status, worker_done (ctx_dc88707a036e) |
+| 2026-12-21 | Codex 0.179.0 (Orca 1.4.314) | orca | reviewer | gpt-6.1-sol (high) | this repo, chore/qciitem-probe-sol | **pass**: SHA 44d962fed, clean before and after, worker_done (ctx_61a1ac5f91b4) |
+| 2026-12-21 | AGY 1.6.1 (Orca 1.4.314) | orca | reviewer | gemini-4-neon-high | this repo, chore/qciitem-probe-gemini | **pass**: antigravity agent, SHA 44d962fed, clean before and after, worker_done (ctx_63fb72a03884) |
 
 Known machine facts (2026-11-20): Claude 2.1.311, Codex 0.169.0, AGY 1.5.12, OpenCode 2.0.27,
 Orca 1.4.265, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow
