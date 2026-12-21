@@ -14,7 +14,7 @@ import {
     assertPurchaseCategory,
     attachmentLocked,
     idempotencyConflict,
-    lockLotsWithIncomings,
+    lockItemLotsWithIncomings,
     qcNotFound,
     qcRequestHash,
     qcResultOf,
@@ -133,7 +133,7 @@ const ownerFkOfHold = (type: "DECISION" | "COUNT", id: string) => (type === "DEC
 /** Locks the row with the version of the owner. A HOLD locks its Incoming before its lot, as a check does: the audit event needs the Incoming too. */
 async function lockOwnerVersion(tx: QCClient, type: QCAttachmentOwnerType, owner: Owner): Promise<number> {
     if (isHold(type)) {
-        const [lot] = await lockLotsWithIncomings(tx, [owner.version_id]);
+        const [lot] = await lockItemLotsWithIncomings(tx, [owner.version_id]);
         if (!lot) throw qcNotFound("Dokumen pemilik lampiran tidak ditemukan");
         return lot.version;
     }
@@ -335,10 +335,10 @@ export const remove = async (
             if (isHold(type) && (await isClosedUnderLock(tx, type, owner) || !await isOpenHold(tx, type, owner))) throw baDeleteLocked();
             if (version !== input.expected_version) throw staleVersion();
             if (attachment.deleted_at) throw qcNotFound("Lampiran tidak ditemukan");
-            // BR5: the last active Surat Jalan or Packing List file stays. One count under the lock; no per-row query (T09).
-            if (type === "INCOMING" && (attachment.document_type === "SURAT_JALAN" || attachment.document_type === "PACKING_LIST")) {
+            // BR5: the last active Surat Jalan (DELIVERY_NOTE, BR15) or Packing List file stays. One count under the lock; no per-row query (T09).
+            if (type === "INCOMING" && (attachment.document_type === "DELIVERY_NOTE" || attachment.document_type === "PACKING_LIST")) {
                 const others = await tx.qCAttachment.count({
-                    where: { incoming_id: owner.id, document_type: { in: ["SURAT_JALAN", "PACKING_LIST"] }, deleted_at: null, id: { not: attachment.id } },
+                    where: { incoming_id: owner.id, document_type: { in: ["DELIVERY_NOTE", "PACKING_LIST"] }, deleted_at: null, id: { not: attachment.id } },
                 });
                 if (others === 0) throw arrivalDocumentRequired("Minimal satu file Surat Jalan atau Packing List harus tetap ada");
             }

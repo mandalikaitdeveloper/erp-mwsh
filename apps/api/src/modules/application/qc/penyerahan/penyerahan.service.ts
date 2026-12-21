@@ -4,14 +4,15 @@ import { warehouseScopeOf } from "@erp/shared/rbac/warehouse-access";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError, ValidationError } from "../../../../lib/errors.js";
 import { escapeLike } from "../../../../lib/sql-like.js";
-import { lockStockWarehouse, postStockEntries, type StockPostingContext, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
+import { itemQtyOfLine } from "../internal/direct-stock.shared.js";
 import { applyLotChanges, freeOf } from "../internal/goods-issue.shared.js";
 import {
     actorName,
     handoverDestinationOf,
     handoverEntries,
+    handoverLine,
     handoverLotSource,
     lockHandoverWarehouses,
     postReceipt,
@@ -19,8 +20,8 @@ import {
     type HandoverDestination,
     type HandoverLotSource,
 } from "../internal/handover.shared.js";
+import { postQcLotStock, type QcLotStockContext, type QcLotStockEntry } from "../internal/qc-item-stock.shared.js";
 import {
-    assertFgWholeQuantities,
     assertLotCategories,
     assertWarehouseNotArchived,
     dateOnly,
@@ -28,8 +29,9 @@ import {
     findQcReplay,
     holdsPermission,
     insufficientBalance,
-    lockLotsWithIncomings,
+    lockItemLotsWithIncomings,
     nextQcNumbers,
+    qcItemFields,
     qcNotFound,
     qcRequestHash,
     qcScope,
@@ -43,7 +45,7 @@ import {
     supplierCategoryWhere,
     toQty,
     writeAuditEvents,
-    type LockedLot,
+    type LockedItemLot,
     type QCActor,
     type QCClient,
     type QCIdempotency,
@@ -89,12 +91,8 @@ type LotRow = Prisma.QCLotGetPayload<{ include: typeof lotInclude }>;
 
 const warehouseReference = ({ slug, name, kind }: HandoverDestination) => ({ slug, name, kind });
 
-const rmReference = (item: HandoverLotSource["incoming_item"]) => ({
-    slug: item.po_item.rm.slug,
-    code: item.po_item.rm_code_snapshot ?? item.po_item.rm.barcode,
-    name: item.po_item.rm_name_snapshot || item.po_item.rm.name,
-    uom: item.uom_snapshot ?? item.po_item.rm.unit?.name ?? null,
-});
+/** BR15, R1: the item, the line unit, the frozen factor, and the item unit of a lot; `qty` is in the line unit. No `rm`, no `fg` (BR13). */
+const itemReference = (source: HandoverLotSource, qty: Prisma.Decimal.Value) => qcItemFields(handoverLine(source), qty);
 
 /** The open HOLD of each check. The newest HOLD is the open one while the status of the lot is HOLD (lot-inspection BR53). */
 function openHolds(lot: LotRow): ResponseQCPenyerahanLotDTO["holds"] {
@@ -119,7 +117,6 @@ function lotListStatus(lot: LotRow): ResponseQCPenyerahanLotDTO["status"] | null
 
 function toLotRow(lot: LotRow, status: ResponseQCPenyerahanLotDTO["status"]): ResponseQCPenyerahanLotDTO {
     const destination = handoverDestinationOf(lot);
-    const pairedFg = lot.incoming_item.po_item.rm.paired_fg;
     return {
         slug: lot.slug,
         lot_code: lot.lot_code,
@@ -128,8 +125,7 @@ function toLotRow(lot: LotRow, status: ResponseQCPenyerahanLotDTO["status"]): Re
         incoming: { slug: lot.incoming.slug, incoming_number: lot.incoming.incoming_number },
         po: { slug: lot.incoming.po.slug, po_number: lot.incoming.po.po_number },
         supplier: { slug: lot.incoming.po.supplier.slug, name: lot.incoming.po.supplier.name },
-        rm: rmReference(lot.incoming_item),
-        fg: destination?.kind === "FG" && pairedFg && pairedFg.deleted_at === null ? { code: pairedFg.code, name: pairedFg.name } : null,
+        ...itemReference(lot, lot.accepted_qty),
         destination_warehouse: destination && warehouseReference(destination),
         status,
         accepted_qty: toQty(lot.accepted_qty),
@@ -172,12 +168,14 @@ function waitingLots(query: QueryQCPenyerahanLotDTO, actor: QCActor): Prisma.Sql
     const pattern = query.search ? `%${escapeLike(query.search)}%` : null;
     const conditions = [
         Prisma.sql`lot.stock_place = 'QC_WAREHOUSE'`,
+        // BR3: only item lots are read. An old lot (RM key) is not.
+        Prisma.sql`lot.item_id IS NOT NULL`,
         query.status ? LISTED_LOT[query.status] : Prisma.sql`(${WAITING_LOT} OR ${RELEASED_LOT})`,
         ...(query.lots ? [Prisma.sql`lot.slug IN (${Prisma.join(query.lots.split(","))})`] : []),
         ...(category ? [category] : []),
         ...(pattern === null ? [] : [Prisma.sql`(
             lot.lot_code ILIKE ${pattern} ESCAPE '\\' OR po.po_number ILIKE ${pattern} ESCAPE '\\'
-            OR po_item.rm_name_snapshot ILIKE ${pattern} ESCAPE '\\' OR po_item.rm_code_snapshot ILIKE ${pattern} ESCAPE '\\'
+            OR item.name ILIKE ${pattern} ESCAPE '\\' OR item.sku ILIKE ${pattern} ESCAPE '\\'
         )`]),
     ];
     return Prisma.sql`
@@ -185,7 +183,7 @@ function waitingLots(query: QueryQCPenyerahanLotDTO, actor: QCActor): Prisma.Sql
         JOIN qc_incomings incoming ON incoming.id = lot.incoming_id
         JOIN purchase_orders po ON po.id = incoming.po_id
         JOIN suppliers supplier ON supplier.id = po.supplier_id
-        JOIN purchase_order_items po_item ON po_item.id = lot.po_item_id
+        JOIN items item ON item.id = lot.item_id
         WHERE ${Prisma.join(conditions, " AND ")}`;
 }
 
@@ -234,8 +232,7 @@ const documentDetailSelect = {
     items: {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         select: {
-            id: true, lot_id: true, slug: true, qty: true, received_qty: true, fg_id: true,
-            fg: { select: { code: true, name: true } },
+            id: true, lot_id: true, slug: true, qty: true, received_qty: true,
             lot: {
                 select: {
                     slug: true, lot_code: true, supplier_batch: true, ...handoverLotSource,
@@ -270,13 +267,12 @@ const toDocument = (row: DocumentRow): ResponseQCPenyerahanDTO => ({
 
 const toDocumentDetail = (row: DocumentDetailRow): ResponseQCPenyerahanDTO => ({
     ...toDocument(row),
-    items: row.items.map(({ slug, qty, received_qty, fg, lot }) => ({
+    items: row.items.map(({ slug, qty, received_qty, lot }) => ({
         slug,
         lot: { slug: lot.slug, lot_code: lot.lot_code, supplier_batch: lot.supplier_batch },
         incoming_slug: lot.incoming.slug,
         po: { slug: lot.incoming.po.slug, po_number: lot.incoming.po.po_number },
-        rm: rmReference(lot.incoming_item),
-        fg,
+        ...itemReference(lot, qty),
         qty: toQty(qty),
         received_qty: received_qty && toQty(received_qty),
     })),
@@ -327,7 +323,7 @@ export const list = async (query: QueryQCPenyerahanDTO, actor: QCActor): Promise
                 { items: { some: { lot: { OR: [
                     { lot_code: contains },
                     { incoming: { po: { po_number: contains } } },
-                    { incoming_item: { po_item: { OR: [{ rm_name_snapshot: contains }, { rm_code_snapshot: contains }] } } },
+                    { item: { OR: [{ name: contains }, { sku: contains }] } },
                 ] } } } },
             ],
         }),
@@ -354,10 +350,10 @@ export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCPe
 // ─── Hand over (BR12, BR14–BR17) ─────────────────────────────────────────────
 const QUANTITY = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 
-type Line = { index: number; lot: LockedLot; source: HandoverLotSource; qty: Prisma.Decimal };
+type Line = { index: number; lot: LockedItemLot; source: HandoverLotSource; qty: Prisma.Decimal };
 
 /** BR14: only a RELEASE lot whose stock is in Gudang QC is handed over. */
-function assertReleased(lot: LockedLot): void {
+function assertReleased(lot: LockedItemLot): void {
     if (lot.stock_place !== "QC_WAREHOUSE") throw stateInvalid(`Stok lot ${lot.lot_code} sudah di gudang tujuan, jadi tidak perlu diserahkan`);
     if (lot.quality_status === "HOLD") throw stateInvalid(`Lot ${lot.lot_code} masih HOLD. Putuskan HOLD itu dulu`);
     if (lot.quality_status !== "RELEASE") throw stateInvalid(`Lot ${lot.lot_code} tidak berstatus RELEASE, jadi tidak dapat diserahkan`);
@@ -367,7 +363,7 @@ function assertReleased(lot: LockedLot): void {
 function assertAvailable(lines: readonly Line[]): void {
     const above = lines.filter(({ lot, qty }) => qty.gt(freeOf(lot, "GOOD"))).map(({ index, lot, source }) => {
         const free = freeOf(lot, "GOOD");
-        const { uom } = rmReference(source.incoming_item);
+        const uom = itemReference(source, 0).unit.name;
         return {
             path: ["items", index, "qty"],
             message: free.isZero() ? `Tidak ada sisa lot ${lot.lot_code}` : `Paling banyak ${QUANTITY.format(free.toNumber())}${uom ? ` ${uom}` : ""}`,
@@ -423,7 +419,9 @@ export const create = async (data: RequestQCPenyerahanDTO, actor: QCActor): Prom
     if (identities.length !== data.items.length) throw qcNotFound("Lot tidak ditemukan");
 
     return settleQcMutation(() => prisma.$transaction(async (tx): Promise<PenyerahanResult | null> => {
-        const locked = new Map((await lockLotsWithIncomings(tx, identities.map((lot) => lot.id))).map((lot) => [lot.slug, lot]));
+        const locked = new Map((await lockItemLotsWithIncomings(tx, identities.map((lot) => lot.id))).map((lot) => [lot.slug, lot]));
+        // BR3: an old lot (RM key) is not read, so it is not found.
+        if (locked.size !== identities.length) throw qcNotFound("Lot tidak ditemukan");
         const sources = await tx.qCLot.findMany({ where: { id: { in: identities.map((lot) => lot.id) } }, select: { slug: true, ...handoverLotSource } });
         assertLotCategories(actor, sources);
         if (await findQcReplay(tx, idempotency)) return null;
@@ -436,7 +434,8 @@ export const create = async (data: RequestQCPenyerahanDTO, actor: QCActor): Prom
             return { index, lot, source: sourceBySlug.get(item.lot_slug)!, qty: new Prisma.Decimal(item.qty) };
         });
         const destination = oneDestination(lines);
-        for (const line of lines) assertFgWholeQuantities(destination.kind, [line.qty], ["items", line.index, "qty"]);
+        // BR15: the quantity is a valid item-unit quantity (whole for an FG item), else 422 QC_ITEM_UNIT_QTY_INVALID at the line.
+        for (const line of lines) itemQtyOfLine(handoverLine(line.source), line.qty, ["items", line.index, "qty"]);
         assertAvailable(lines);
 
         const [handoverNumber] = await nextQcNumbers(tx, "QCH");
@@ -454,7 +453,7 @@ function receivedLines(row: DocumentDetailRow, data: RequestQCPenyerahanReceiveD
         throw new ValidationError("Isi jumlah diterima untuk setiap lot", [{ path: ["items"], message: "Isi jumlah diterima untuk setiap lot" }]);
     }
     const lines = row.items.map((item) => ({ item, ...asked.get(item.slug)! }));
-    for (const { index, received } of lines) assertFgWholeQuantities(row.destination_kind, [received], ["items", index, "received_qty"]);
+    for (const { index, item, received } of lines) itemQtyOfLine(handoverLine(item.lot), received, ["items", index, "received_qty"]);
     const above = lines.filter(({ item, received }) => received.gt(item.qty)).map(({ index, item }) => ({
         path: ["items", index, "received_qty"], message: `Paling banyak ${QUANTITY.format(item.qty.toNumber())}`,
     }));
@@ -479,7 +478,6 @@ export const receive = async (slug: string, data: RequestQCPenyerahanReceiveDTO,
     };
     const replay = await storedReplay(idempotency, actor);
     if (replay) return replay;
-    const posting = serverBusinessDate();
 
     return settleQcMutation(() => prisma.$transaction(async (tx): Promise<PenyerahanResult | null> => {
         await tx.$queryRaw`SELECT id FROM qc_handovers WHERE slug = ${slug} FOR UPDATE`;
@@ -499,12 +497,12 @@ export const receive = async (slug: string, data: RequestQCPenyerahanReceiveDTO,
         const short = lines.some(({ item, received }) => received.lt(item.qty));
         if (short && !reason) throw new ValidationError("Alasan selisih wajib diisi", [{ path: ["reason"], message: "Alasan selisih wajib diisi" }]);
 
-        const lots = new Map((await lockLotsWithIncomings(tx, document.items.map((item) => item.lot_id))).map((lot) => [lot.id, lot]));
+        const lots = new Map((await lockItemLotsWithIncomings(tx, document.items.map((item) => item.lot_id))).map((lot) => [lot.id, lot]));
         const destination = { ...document.destination_warehouse, kind: document.destination_kind };
         await lockHandoverWarehouses(tx, document.source_warehouse_id, destination);
         const postingGroupId = await postReceipt(
             tx, lines.map(({ item, received }) => ({ item_id: item.id, lot: lots.get(item.lot_id)!, sent: item.qty, received })),
-            { number: document.handover_number, destination, posting, actor },
+            { number: document.handover_number, destination, actor },
         );
         await tx.qCHandover.update({
             where: { id: document.id },
@@ -524,9 +522,9 @@ export const receive = async (slug: string, data: RequestQCPenyerahanReceiveDTO,
 
 // ─── Reversal (BR19) ─────────────────────────────────────────────────────────
 /** Posts a reversal. The warehouse can hold less than the document by now; the error names it (AC20). */
-async function postBack(tx: QCClient, entries: StockPostingEntry[], warehouseName: string, context: StockPostingContext): Promise<void> {
+async function postBack(tx: QCClient, entries: QcLotStockEntry[], warehouseName: string, context: QcLotStockContext): Promise<void> {
     try {
-        await postStockEntries(tx, entries, context);
+        await postQcLotStock(tx, entries, context);
     } catch (error) {
         if (!(error instanceof BadRequestError && error.code === "STOCK_INSUFFICIENT")) throw error;
         throw insufficientBalance(`Stok ${warehouseName} tidak mencukupi untuk membatalkan penyerahan ini`);
@@ -546,7 +544,6 @@ export const reverse = async (slug: string, data: RequestQCPenyerahanReverseDTO,
     };
     const replay = await storedReplay(idempotency, actor);
     if (replay) return replay;
-    const posting = serverBusinessDate();
 
     return settleQcMutation(() => prisma.$transaction(async (tx): Promise<PenyerahanResult | null> => {
         await tx.$queryRaw`SELECT id FROM qc_handovers WHERE slug = ${slug} FOR UPDATE`;
@@ -555,7 +552,7 @@ export const reverse = async (slug: string, data: RequestQCPenyerahanReverseDTO,
             select: {
                 id: true, status: true, version: true, source_warehouse_id: true, destination_warehouse_id: true,
                 destination_warehouse: { select: { name: true } },
-                items: { select: { lot_id: true, qty: true, received_qty: true, fg_id: true, lot: { select: handoverLotSource } } },
+                items: { select: { lot_id: true, qty: true, received_qty: true, lot: { select: handoverLotSource } } },
             },
         });
         if (!document) throw qcNotFound("Penyerahan tidak ditemukan");
@@ -565,7 +562,7 @@ export const reverse = async (slug: string, data: RequestQCPenyerahanReverseDTO,
         if (document.status !== "SENT" && document.status !== "RECEIVED") throw stateInvalid("Penyerahan sudah dibatalkan");
         if (document.version !== data.expected_version) throw staleVersion();
 
-        const lots = new Map((await lockLotsWithIncomings(tx, document.items.map((item) => item.lot_id))).map((lot) => [lot.id, lot]));
+        const lots = new Map((await lockItemLotsWithIncomings(tx, document.items.map((item) => item.lot_id))).map((lot) => [lot.id, lot]));
         if (document.status === "SENT") {
             await applyLotChanges(tx, document.items.map((item) => ({ lotId: item.lot_id, allocated: item.qty.negated() })));
             await tx.qCHandover.update({
@@ -577,12 +574,12 @@ export const reverse = async (slug: string, data: RequestQCPenyerahanReverseDTO,
         }
         // A document from before the receipt step posted its whole quantity.
         const posted = document.items.map((item) => ({ ...item, qty: item.received_qty ?? item.qty })).filter((item) => item.qty.gt(0));
-        for (const id of [document.source_warehouse_id, document.destination_warehouse_id].sort()) await lockStockWarehouse(tx, id);
+        // The adapter locks both Warehouses in id order, then the items; only the archive check of the source runs here (as main).
         await assertWarehouseNotArchived(tx, document.source_warehouse_id);
         const postingGroupId = crypto.randomUUID();
         await postBack(
             tx,
-            posted.flatMap((item) => handoverEntries(lots.get(item.lot_id)!, item.qty.negated(), document.destination_warehouse_id, item.fg_id, posting.period)),
+            posted.flatMap((item) => handoverEntries(lots.get(item.lot_id)!, item.qty.negated(), document.destination_warehouse_id)),
             document.destination_warehouse.name,
             { posting_group_id: postingGroupId, actor: actor.email, reason: "QC Penyerahan reversal" },
         );

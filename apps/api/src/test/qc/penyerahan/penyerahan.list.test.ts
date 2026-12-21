@@ -11,12 +11,12 @@ import prisma from "../../../config/prisma.js";
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { statementsOf } from "../../fixtures/statements.js";
 import { seedBaFiles, seedDecisionCorrection, seedHold } from "../incoming/incoming.decision-place.fixture.js";
-import { cleanupQcIncoming, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
-import { lotState, seedCountedLot } from "../qc-flow.fixture.js";
-import { issueFrom, seedDocument, seedHeldLot, seedWaitingLot, type WaitingLot } from "./penyerahan.fixture.js";
+import { lotState } from "../issue/issue.item.fixture.js";
+import { cleanupPenyerahan, issueFrom, seedDocument, seedHeldLot, seedWaitingLot, staffActor, SYSTEM_ACTOR, type WaitingLot } from "./penyerahan.fixture.js";
 
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+// The lists and the detail of the Penyerahan on items (back-merge R1, BR13, BR15): the rows carry the item fields, never rm, fg, or paired_fg.
+beforeEach(cleanupPenyerahan);
+afterEach(cleanupPenyerahan);
 
 const LOCAL_READER = staffActor([PERMISSIONS.qc.penyerahanRead, PERMISSIONS.purchase.localRead]);
 const NO_CATEGORY = staffActor([PERMISSIONS.qc.penyerahanRead]);
@@ -28,7 +28,7 @@ const numbersOf = async (query: Record<string, string> = {}, actor = SYSTEM_ACTO
 
 /** The newest decision of a lot gets this time, so the order does not follow the insert order. */
 const decidedAt = (lot: WaitingLot, time: string) => prisma.$executeRaw`
-    UPDATE qc_decisions SET created_at = ${new Date(time)} WHERE lot_id = ${lot.lotId}::uuid`;
+    UPDATE qc_decisions SET created_at = ${new Date(time)} WHERE lot_id = ${lot.lot_id}::uuid`;
 
 describe("Siap Diserahkan", () => {
     test("AC12: a held lot and a RELEASE lot with GOOD left are listed; a REJECT lot and an undecided lot are not", async () => {
@@ -38,7 +38,7 @@ describe("Siap Diserahkan", () => {
         await seedWaitingLot({ qty: 30 });
         // A lot of the direct flow has its stock in the RM warehouse.
         const direct = await seedWaitingLot({ qty: 40, good: 40 });
-        await prisma.qCLot.update({ where: { id: direct.lotId }, data: { stock_place: "DESTINATION" } });
+        await prisma.qCLot.update({ where: { id: direct.lot_id }, data: { stock_place: "DESTINATION" } });
 
         const all = await lotsOf();
         expect(ResponseQCPenyerahanLotListSchema.parse(all).total).toBe(2);
@@ -52,7 +52,7 @@ describe("Siap Diserahkan", () => {
         const second = await seedHeldLot({ qty: 20 });
         const gone = await seedWaitingLot({ qty: 30, reject: 30 });
         await seedWaitingLot({ qty: 40, good: 40 });
-        const slugs = (await prisma.qCLot.findMany({ where: { id: { in: [first.lotId, second.lotId, gone.lotId] } }, select: { slug: true } })).map((lot) => lot.slug).join(",");
+        const slugs = (await prisma.qCLot.findMany({ where: { id: { in: [first.lot_id, second.lot_id, gone.lot_id] } }, select: { slug: true } })).map((lot) => lot.slug).join(",");
 
         const { items, total } = await lotsOf({ lots: slugs });
         expect({ total, codes: items.map((row) => row.lot_code).sort() }).toEqual({ total: 2, codes: [first.code, second.code].sort() });
@@ -62,28 +62,31 @@ describe("Siap Diserahkan", () => {
     test("AB10: GOOD that a draft of the old handover still reserves is not Dapat diserahkan", async () => {
         const partly = await seedWaitingLot({ qty: 10, good: 10 });
         const wholly = await seedWaitingLot({ qty: 20, good: 20 });
-        await prisma.qCLot.update({ where: { id: partly.lotId }, data: { allocated_good_qty: 4 } });
-        await prisma.qCLot.update({ where: { id: wholly.lotId }, data: { allocated_good_qty: 20 } });
+        await prisma.qCLot.update({ where: { id: partly.lot_id }, data: { allocated_good_qty: 4 } });
+        await prisma.qCLot.update({ where: { id: wholly.lot_id }, data: { allocated_good_qty: 20 } });
         const { items, total } = await lotsOf();
         expect({ total, rows: items.map((row) => [row.lot_code, row.available_qty]) }).toEqual({ total: 1, rows: [[partly.code, 6]] });
     });
 
-    test("AC11: the quantities of a row follow the samples and a loan; a lot without GOOD left is not listed", async () => {
+    test("AC11: the quantities of a row follow the samples and a loan; a lot without GOOD left is not listed; the row has the item fields (R1)", async () => {
         const lot = await seedWaitingLot({ qty: 1000, good: 997, reject: 3 });
         await issueFrom(lot, 15);
         await issueFrom(lot, 10, { loan: true });
-        expect((await lotsOf()).items[0]).toMatchObject({
-            lot_code: lot.code, status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 25, handed_over_qty: 0, available_qty: 972, holds: [], fg: null,
-            destination_warehouse: { slug: lot.destination.slug, name: lot.destination.name, kind: "RM" },
+        const [row] = (await lotsOf()).items;
+        expect(row).toMatchObject({
+            lot_code: lot.code, status: "RELEASE", accepted_qty: 1000, reject_qty: 3, issued_qty: 25, handed_over_qty: 0, available_qty: 972, holds: [],
+            item: { id: lot.item_id }, item_unit_qty: 1000, destination_warehouse: { slug: lot.destination.slug, name: lot.destination.name, kind: "RM" },
         });
+        expect(row).not.toHaveProperty("rm");
+        expect(row).not.toHaveProperty("fg");
         await issueFrom(lot, 972);
         expect(await lotsOf()).toMatchObject({ items: [], total: 0 });
     });
 
     test("AC13: a HOLD row names the Berita Acara of the open HOLD and counts its files", async () => {
         const lot = await seedWaitingLot({ qty: 50 });
-        const hold = await seedHold(lot.lotId);
-        const corrected = await seedHold(lot.lotId);
+        const hold = await seedHold(lot.lot_id);
+        const corrected = await seedHold(lot.lot_id);
         await seedBaFiles(corrected, 3);
         await seedDecisionCorrection(corrected);
         await seedBaFiles(hold, 2);
@@ -91,21 +94,16 @@ describe("Siap Diserahkan", () => {
         await prisma.qCAttachment.update({ where: { id: deleted!.id }, data: { deleted_at: new Date(), deleted_by: "qc@test.local", delete_reason: "Salah file" } });
 
         const { ba_number } = await prisma.qCDecision.findUniqueOrThrow({ where: { id: hold.id } });
-        const { version } = await lotState(lot.lotSlug);
+        const { version } = await lotState(lot.lot_slug);
         expect((await lotsOf()).items).toMatchObject([{
             status: "WAITING", version, available_qty: 0, holds: [{ owner: "DECISION", slug: hold.slug, ba_number: ba_number!, held_qty: 50, ba_file_count: 1 }],
         }]);
     });
 
-    test("a lot for an FG warehouse shows its paired FG; an older lot uses the warehouse of its Incoming, or none", async () => {
-        const tester = await seedWaitingLot({ qty: 10, good: 10, fg: true });
-        expect((await lotsOf()).items[0]).toMatchObject({ fg: { code: tester.fg!.code, name: tester.fg!.name }, destination_warehouse: { slug: tester.destination.slug, kind: "FG" } });
-        await cleanupQcIncoming();
-
-        const older = await seedCountedLot({ qty: 10, good: 10 });
-        await prisma.qCLot.update({ where: { id: older.lotId }, data: { stock_place: "QC_WAREHOUSE" } });
-        expect((await lotsOf()).items[0]!.destination_warehouse).toMatchObject({ slug: older.ctx.destination.slug, kind: "RM" });
-        await prisma.qCIncoming.update({ where: { slug: older.incoming.slug }, data: { destination_warehouse_id: null, destination_kind: null } });
+    test("a lot uses the warehouse of its Incoming, or none when the Incoming has none", async () => {
+        const lot = await seedWaitingLot({ qty: 10, good: 10 });
+        expect((await lotsOf()).items[0]!.destination_warehouse).toMatchObject({ slug: lot.destination.slug, kind: "RM" });
+        await prisma.qCIncoming.update({ where: { id: lot.incoming_id }, data: { destination_warehouse_id: null, destination_kind: null } });
         expect((await lotsOf()).items[0]!.destination_warehouse).toBeNull();
     });
 
@@ -120,12 +118,12 @@ describe("Siap Diserahkan", () => {
         expect(await lotsOf({ page: "2", take: "2" })).toMatchObject({ items: [{ lot_code: expected[2] }], total: 3, page: 2, take: 2 });
     });
 
-    test("the search reads the lot, the item, and the PO number; % is a literal", async () => {
+    test("the search reads the lot, the item name and SKU, and the PO number; % is a literal", async () => {
         const lot = await seedWaitingLot({ qty: 10, good: 10 });
         const other = await seedWaitingLot({ qty: 10, good: 10 });
-        await prisma.purchaseOrderItem.updateMany({ where: { rm_id: lot.rmId }, data: { rm_name_snapshot: "Box Parfum 100%" } });
-        const { po_number } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: lot.ctx.po.po_id } });
-        for (const search of [lot.code.toLowerCase(), "box parfum", "100%", po_number!]) expect(await codesOf({ search })).toEqual([lot.code]);
+        const item = await prisma.item.update({ where: { id: lot.item_id }, data: { name: "Box Parfum 100%" }, select: { sku: true } });
+        const { po_number } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: lot.flow.po.po_id } });
+        for (const search of [lot.code.toLowerCase(), "box parfum", "100%", item.sku.toLowerCase(), po_number!]) expect(await codesOf({ search })).toEqual([lot.code]);
         expect(await codesOf({ search: other.code })).toEqual([other.code]);
         expect(await codesOf({ search: "%%" })).toEqual([]);
     });
@@ -161,23 +159,27 @@ describe("Riwayat and detail", () => {
         const lot = await seedWaitingLot({ qty: 10, good: 10 });
         const document = await seedDocument([lot]);
         const other = await seedDocument([await seedWaitingLot({ qty: 10, good: 10 })]);
-        await prisma.purchaseOrderItem.updateMany({ where: { rm_id: lot.rmId }, data: { rm_name_snapshot: "Box Parfum 100%" } });
-        const { po_number } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: lot.ctx.po.po_id } });
-        for (const search of [document.number.toLowerCase(), lot.code, "box parfum", "100%", po_number!]) expect(await numbersOf({ search })).toEqual([document.number]);
+        const item = await prisma.item.update({ where: { id: lot.item_id }, data: { name: "Box Parfum 100%" }, select: { sku: true } });
+        const { po_number } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: lot.flow.po.po_id } });
+        for (const search of [document.number.toLowerCase(), lot.code, "box parfum", "100%", item.sku.toLowerCase(), po_number!]) expect(await numbersOf({ search })).toEqual([document.number]);
         expect(await numbersOf({ search: other.number })).toEqual([other.number]);
         expect(await numbersOf({ search: "%%" })).toEqual([]);
     });
 
-    test("the detail has the lines with the FG of the posting, also after the pair changed, and the reason of a reversal", async () => {
-        const lot = await seedWaitingLot({ qty: 10, good: 10, fg: true });
+    test("the detail has the lines with the item fields and the reason of a reversal", async () => {
+        const lot = await seedWaitingLot({ qty: 10, good: 10 });
         const { slug, number } = await seedDocument([lot], { status: "REVERSED", qty: 7 });
-        await prisma.rawMaterial.update({ where: { id: lot.rmId }, data: { paired_fg_id: null } });
+        const qcWarehouse = await prisma.warehouse.findUniqueOrThrow({ where: { id: lot.qc_warehouse_id }, select: { slug: true } });
         const row = ResponseQCPenyerahanSchema.parse(await penyerahanService.detail(slug, SYSTEM_ACTOR));
         expect(row).toMatchObject({
             handover_number: number, status: "REVERSED", reversed_by: "kepala-qc@test.local", reverse_reason: "Salah lot", lot_count: 1,
-            source_warehouse: { slug: lot.ctx.qcWarehouse.slug }, destination_warehouse: { slug: lot.destination.slug, kind: "FG" },
-            items: [{ lot: { slug: lot.lotSlug, lot_code: lot.code }, incoming_slug: lot.incoming.slug, po: { slug: lot.ctx.po.po_slug }, fg: { code: lot.fg!.code, name: lot.fg!.name }, qty: 7 }],
+            source_warehouse: { slug: qcWarehouse.slug }, destination_warehouse: { slug: lot.destination.slug, kind: "RM" },
+            items: [{
+                lot: { slug: lot.lot_slug, lot_code: lot.code }, incoming_slug: lot.incoming_slug, po: { slug: lot.flow.po.po_slug },
+                item: { id: lot.item_id }, item_unit_qty: 7, qty: 7,
+            }],
         });
+        expect(row.items![0]).not.toHaveProperty("fg");
     });
 
     test("AB4: a document with one lot of another category is not listed, and its detail is refused", async () => {
