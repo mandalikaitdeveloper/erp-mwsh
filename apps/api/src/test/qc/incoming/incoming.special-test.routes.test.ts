@@ -89,9 +89,12 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: the parse (B
         const refusedAt = async (request: () => Promise<DecideIncomingInput>, edit: (item: Record<string, unknown>) => Record<string, unknown> = (item) => item) =>
             answerOf(await sendRaw(t, path, await request(), edit));
 
-        // AC4: four tests.
-        expect(await refusedAt(tests({ name: "A" }, { name: "B" }, { name: "C" }, { name: "D" })))
-            .toEqual({ status: 422, code: "VALIDATION_ERROR", details: [[["decision_items", 0, "special_tests"], "Paling banyak 3 uji khusus"]] });
+        // AC4, AB5: four tests, each with a valid photo. The parse refuses them before any file is stored.
+        const withPhoto = (name: string, position: number): Partial<SpecialTestItem> => ({ name, defects: [defectItem(1, "Bocor", [position])] });
+        put.mockClear();
+        const four = await refusedAt(tests(withPhoto("A", 1), withPhoto("B", 2), withPhoto("C", 3), withPhoto("D", 4)));
+        expect(put.mock.calls).toEqual([]);
+        expect(four).toEqual({ status: 422, code: "VALIDATION_ERROR", details: [[["decision_items", 0, "special_tests"], "Paling banyak 3 uji khusus"]] });
         // AC5: the tick with every card removed.
         expect(await refusedAt(tests(), (item) => ({ ...item, special_tests: [] })))
             .toEqual({ status: 422, code: "VALIDATION_ERROR", details: [[["decision_items", 0, "special_tests"], "Tambahkan minimal satu uji khusus"]] });
@@ -104,11 +107,6 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: the parse (B
         // AC8: no Total Issue.
         const withoutTotal = (item: Record<string, unknown>) => ({ ...item, special_tests: (item.special_tests as Array<Record<string, unknown>>).map(({ total_issue_qty: _total, ...test }) => test) });
         expect((await refusedAt(tests({}), withoutTotal)).details.map(([issuePath]) => issuePath)).toEqual([["decision_items", 0, "special_tests", 0, "total_issue_qty"]]);
-        // AB1: a destroyed quantity and a Goods Issue line are unknown fields of the strict object.
-        for (const field of [{ destroyed_qty: 13 }, { issue_lines: [{ qty: 13, source_condition: "HOLD" }] }]) {
-            const extra = (item: Record<string, unknown>) => ({ ...item, special_tests: (item.special_tests as Array<Record<string, unknown>>).map((test) => ({ ...test, ...field })) });
-            expect(await refusedAt(tests({ destructive: true }), extra)).toMatchObject({ status: 422, code: "VALIDATION_ERROR" });
-        }
         expect(await savedStateOf(seeded)).toEqual(before);
 
         const saved = await sendDecision(t, path, await tests({ name: "Uji A", total_issue_qty: 0 }, { name: "Uji B", total_issue_qty: 0 }, { name: "Uji C", total_issue_qty: 0 })());
@@ -116,6 +114,25 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: the parse (B
         expect(ResponseQCIncomingSchema.safeParse(((await saved.json()) as { data: unknown }).data).success).toBe(true);
         expect((await prisma.qCDecisionSpecialTest.findMany({ orderBy: { position: "asc" } })).map((row) => row.name)).toEqual(["Uji A", "Uji B", "Uji C"]);
         expect(await prisma.qCIssue.count()).toBe(0);
+    });
+
+    test("AC26, AB1: destroyed_qty or a Goods Issue line on the valid AC25 payload are refused at the field; without them it posts the Goods Issue of 13", async () => {
+        const { seeded, path } = await seedL1();
+        const t = await decider();
+        // AC25: Cek ulang without a visual issue and the destructive "Uji Bocor" with Total Issue 1 and its photo.
+        const ac25 = () => specialCheckOf(seeded, { result: "RECHECK" }, (key) => [specialTestItem(key, { destructive: true, defects: [defectItem(1, "Bocor", [1])] })]);
+        const before = await savedStateOf(seeded);
+
+        for (const [name, value] of [["destroyed_qty", 13], ["issue_lines", [{ qty: 13, source_condition: "HOLD" }]]] as const) {
+            const extra = (item: Record<string, unknown>) => ({ ...item, special_tests: (item.special_tests as Array<Record<string, unknown>>).map((test) => ({ ...test, [name]: value })) });
+            expect(await answerOf(await sendRaw(t, path, await ac25(), extra)))
+                .toEqual({ status: 422, code: "VALIDATION_ERROR", details: [[["decision_items", 0, "special_tests", 0], `Unrecognized key: "${name}"`]] });
+        }
+        expect(await savedStateOf(seeded)).toEqual(before);
+
+        expect((await sendDecision(t, path, await ac25())).status).toBe(201);
+        const issues = await prisma.qCIssue.findMany({ include: { items: { select: { source_condition: true, issued_qty: true } } } });
+        expect(issues.map((issue) => issue.items.map((item) => [item.source_condition, Number(item.issued_qty)]))).toEqual([[["HOLD", 13]]]);
     });
 });
 
