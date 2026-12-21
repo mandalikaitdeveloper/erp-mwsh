@@ -1,5 +1,4 @@
 import { apiFetch } from "@/lib/api";
-import type { PaginatedResponse } from "@erp/shared";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import {
@@ -16,6 +15,7 @@ import {
   type RequestQCIncomingDTO,
   type RequestQCIncomingSupplierBatchDTO,
   type ResponseQCIncomingDTO,
+  type ResponseQCIncomingListDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { INCOMING_BASE, INCOMING_INVALID, incomingPath, parseIncoming } from "./incoming-request";
 import { parseQCResponse } from "./qc-response";
@@ -24,9 +24,10 @@ import { parseQCResponse } from "./qc-response";
 const post = async (url: string, body: object, method: "POST" | "PATCH" = "POST"): Promise<ResponseQCIncomingDTO> =>
   parseIncoming(await apiFetch<unknown>(url, { method, json: body }));
 
+// The list row adds the ordered item names (qc/incoming-item api.md, N2); detail and mutations keep ResponseQCIncomingDTO.
 export const list = async (
   query: Partial<QueryQCIncomingDTO> = {},
-): Promise<PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>> =>
+): Promise<ResponseQCIncomingListDTO> =>
   parseQCResponse(ResponseQCIncomingListSchema, await apiFetch<unknown>(INCOMING_BASE, { searchParams: query }), INCOMING_INVALID);
 
 // Destination choices of Terima Fisik (BR14). Needs qc:incoming:receive only (FS01-B1); the same list as the Tandai Tiba lookup.

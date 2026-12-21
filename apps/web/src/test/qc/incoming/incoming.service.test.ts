@@ -47,6 +47,40 @@ describe("incomingService reads", () => {
         expect(res.query.date_from).toBe("2026-10-01");
     });
 
+    // qc/incoming-item AC11, BR5, N2, N5: the list returns the shared list row with its ordered item names.
+    it("AC11: keeps the ordered item_previews of each row, an empty name included, with the same request", async () => {
+        const item_previews = [
+            { slug: "inc-item-2", name: "Tutup Botol" },
+            { slug: "inc-item-1", name: "Botol 30 ml" },
+            { slug: "inc-item-3", name: "" },
+        ];
+        const query = { search: "QCI", page: 1, take: 25 };
+        apiFetchMock.mockResolvedValueOnce(wirePage({ ...wireIncoming, item_previews }, query));
+
+        const res = await incomingService.list(query);
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming", { searchParams: query }]]);
+        expect(res.items[0]?.item_previews).toEqual(item_previews);
+    });
+
+    it("AC11: reads a legacy page without item_previews as no names", async () => {
+        apiFetchMock.mockResolvedValueOnce(wirePage(wireIncoming, {}));
+
+        const res = await incomingService.list({});
+
+        expect(res.items[0]?.item_previews).toBeUndefined();
+        expect(res.items[0]?.slug).toBe("inc-1");
+    });
+
+    it("N5: throws ApiClientError(502) when an item preview has a null name", async () => {
+        apiFetchMock.mockResolvedValueOnce(wirePage({ ...wireIncoming, item_previews: [{ slug: "inc-item-1", name: null }] }, {}));
+
+        const error = await incomingService.list({}).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ApiClientError);
+        expect(error).toMatchObject({ status: 502 });
+    });
+
     it("T40.6 passes the guard to apiFetch with the encoded slug and parses dates", async () => {
         apiFetchMock.mockResolvedValueOnce(wireIncoming);
 
