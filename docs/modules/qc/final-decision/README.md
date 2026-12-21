@@ -62,7 +62,7 @@ Change 2026-12-21 (batch per box line and goods without a supplier batch):
 - Who: the warehouse that receives, Kepala QC who saves the final decision, and Purchasing for a supplier claim.
 - Outcome: each box line has its own batch field. A checked "Tidak ada batch" gives the line an internal number of the receipt,
   `SJ-YYMM-IMP-001` or `SJ-YYMM-LCL-001`, which the warehouse may change and which no other Incoming can use.
-- Success signal: AC75–AC87 pass.
+- Success signal: AC75–AC88 pass.
 - Non-goals: a lot with two batches; a split or merge of a lot after the receipt; a batch flag in the RM master; a required batch at
   `Terima Fisik` (it stays optional, BR42); a change of the BA number or the other QC numbers; a batch on the count lines; batch stock in
   inventory (the batch is a QC record: "intinya ini untuk catatan qc").
@@ -321,7 +321,7 @@ second to the warehouse staff before the release, else only a system account can
 | BR55 | The batch stays optional at `Terima Fisik` (BR42). A box line can stay without a batch and without "Tidak ada batch". The final decision still needs a batch (BR43) | user 2026-12-21 (round 1: "Tetap opsional") | form, service | planned |
 | BR56 | Each box line has the check "Tidak ada batch". A checked line has no batch field: it shows the internal batch number of the receipt as text | user 2026-12-21 ("check tidak ada batch yang memunculkan input dengan saran input") | form | planned |
 | BR57 | One Incoming has at most one internal batch number. Its field shows once, while at least one line has "Tidak ada batch". It starts with the suggestion of the server, and the warehouse may change it. The value follows the text rules of a batch (at most 100 characters, no NUL) | user 2026-12-21 (round 1: "Satu nomor per Terima Fisik, server"; round 3: "bisa diubah dulu"; round 4: one field per Terima Fisik) | contract, service, form | planned |
-| BR58 | The suggestion is `SJ-YYMM-<IMP or LCL>-NNN`. YYMM is the year and month of Tanggal terima. IMP is for a PO supplier with source `IMPORT`, LCL for `LOCAL`. NNN is the next number after the highest stored internal number of that head, from 001, with 3 digits or more | user 2026-12-21 ("SJ-bulan-(IMP/LCL)-001"; round 1: "sj bulan impor/lokal nomer urut sama seperti rekomendasi kurang lebih"); BR48 | service | planned |
+| BR58 | The suggestion is `SJ-YYMM-<IMP or LCL>-NNN`. YYMM is the year and month of Tanggal terima. IMP is for a PO supplier with source `IMPORT`, LCL for `LOCAL`. NNN is one more than the highest numeric suffix among the stored internal numbers of that head, from 001, with 3 digits or more. Only a suffix of digits counts, compared as a number: `SJ-2612-IMP-GDG1` does not count, and `0009` counts as 9 | user 2026-12-21 ("SJ-bulan-(IMP/LCL)-001"; round 1: "sj bulan impor/lokal nomer urut sama seperti rekomendasi kurang lebih"); BR48 | service | planned |
 | BR59 | An internal batch number belongs to one Incoming. The server refuses a number that another Incoming stores as its internal number, also a typed one. The refusal shows at the field with "Nomor <number> sudah dipakai", and the field gets the next suggestion. Nothing is saved | user 2026-12-21 (round 3: "harusnya gaboleh sama"; "Unik di semua Incoming"; "Tolak + saran baru") | service, form | planned |
 | BR60 | A lot with the internal number has the mark "Tanpa batch supplier". The Incoming detail, the "Riwayat", "Ubah Terima Fisik", and the prints show the mark beside the number. The number counts as the batch for BR43 | user 2026-12-21 (round 2: "Ya, tandai 'Tanpa batch supplier'"); SAP vendor batch and internal batch | contract, service, page, print | planned |
 | BR61 | "Ubah Terima Fisik" has "Tidak ada batch" on an open lot without a batch. The lot takes the internal number of its Incoming: the stored one, or a new suggestion from the month of the receipt date. BR57–BR59 apply, and BR45 adds a history row | user 2026-12-21 (round 2: "Ya, sama seperti Terima Fisik") | contract, service, form | planned |
@@ -352,6 +352,9 @@ Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Tota
 | BR47 (this module), "not on a box line" | The batch is typed on each box line, and the lines with one batch form the lot (BR54). The lot keeps one batch |
 | BR42 (this module), "No choice says that the supplier gave none" | "Tidak ada batch" gives an internal batch number (BR56–BR61). The batch stays optional |
 | ui.md "Terima Fisik dialog", "Tambah batch" | Goes; the batch is on each box line (BR54) |
+| AC51, "only \"Batch supplier\" is a field" | An open lot without a batch also has "Tidak ada batch" (BR61). A lot with a supplier batch has no checkbox. The read-only receipt, the permission, and the 403 assertions stay |
+| AC52, "The dialog has no choice for a lot without a batch" | The dialog has "Tidak ada batch" for that lot (BR61). The 100-character, the save, and the "Batch supplier wajib diisi" assertions stay |
+| AC26, "the lot keeps both lines" | The two lines of one batch form one lot; two batches form two lots (BR54). The total rule stays |
 
 ## Acceptance criteria
 
@@ -445,13 +448,14 @@ terima 21/12/2026. No internal number of December 2026 is stored unless the exam
 | AC78 | BR56, BR57, BR58 | Given no internal number of `SJ-2612-IMP-` stored, when the warehouse checks "Tidak ada batch" on a line, then the field "Nomor tanpa batch" shows once with "SJ-2612-IMP-001", and the line shows "SJ-2612-IMP-001" as text. A checked line of a second item shows the same number | Terima Fisik | API test, FE UI test |
 | AC79 | BR58 | Given `SJ-2612-LCL-004` as the highest stored LCL number of December 2026, then a PO of a `LOCAL` supplier gets "SJ-2612-LCL-005". With Tanggal terima 02/01/2027 it gets "SJ-2701-LCL-001" | Terima Fisik | API test |
 | AC80 | BR59 | Given "SJ-2612-IMP-001" stored as the internal number of another Incoming, when the warehouse types it and saves, then the save is refused at the field with "Nomor SJ-2612-IMP-001 sudah dipakai", the field shows "SJ-2612-IMP-002", and no lot and no stock exist | Terima Fisik | API test, FE UI test |
-| AC81 | BR59 | Given two sessions that both show "SJ-2612-IMP-001" for two Incomings, when both save at the same time, then one Incoming gets the number, and the other is refused with the next suggestion "SJ-2612-IMP-002" | Terima Fisik | API test |
+| AC81 | BR59 | Given two sessions that both show "SJ-2612-IMP-001" for two Incomings of two POs of `IMPORT` suppliers, when both save at the same time, then one Incoming gets the number, and the other is refused with `QC_INTERNAL_BATCH_TAKEN`; its next suggestion is "SJ-2612-IMP-002". The same holds for a receive and an "Ubah Terima Fisik" save of another Incoming with the same number | Terima Fisik, Ubah Terima Fisik | API test |
 | AC82 | BR57 | Given the suggestion "SJ-2612-IMP-001", when the warehouse changes it to "SJ-2612-IMP-GDG1" and saves, then the checked lines form a lot with "SJ-2612-IMP-GDG1" and the mark. A value of 101 characters is refused at the field with "Batch supplier maksimal 100 karakter" | Terima Fisik | API test, FE UI test |
 | AC83 | BR60 | Given the save of AC78, then the Incoming detail shows "SJ-2612-IMP-001" with "Tanpa batch supplier" in the cell "Lot / Batch", and the final decision of the lot is not stopped by BR43 | Incoming, Keputusan Akhir | API test, FE UI test |
 | AC84 | BR61 | Given an open lot without a batch of an Incoming received on 18/12/2026 without an internal number, and "SJ-2612-IMP-001" stored on another Incoming, when the warehouse checks "Tidak ada batch" in "Ubah Terima Fisik" and saves, then the lot has "SJ-2612-IMP-002" with the mark, and the history shows "- → SJ-2612-IMP-002" | Ubah Terima Fisik | API test, FE UI test |
 | AC85 | BR61 | Given an Incoming whose lot A stores "SJ-2612-IMP-001" and whose open lot B of another item has no batch, when the warehouse checks "Tidak ada batch" on lot B, then lot B shows "SJ-2612-IMP-001" as text and gets it at the save; no new number is made | Ubah Terima Fisik | API test, FE UI test |
 | AC86 | BR62, BR44 | Given an open lot with "SJ-2612-IMP-001" and the mark, when the warehouse types "B-2413" and saves, then the mark goes and the history shows "SJ-2612-IMP-001 → B-2413". After the final decision of the lot, a change is refused with `QC_STATE_INVALID` | Ubah Terima Fisik | API test |
-| AC87 | BR56, BR57 | Given a direct receive request with a row that has both a batch text and the mark "Tidak ada batch", or two different internal numbers in one Incoming, then it is refused with 422 and nothing is saved | – | API test |
+| AC87 | BR56, BR57 | Given a direct receive request with a row that has both `supplier_batch` "B-2411" and `supplier_batch_absent` true, or a root `internal_batch_number` "SJ-2612-IMP-001" and a row with its own `internal_batch_number` "SJ-2612-IMP-002", then it is refused with 422 at that row and nothing is saved | – | API test |
+| AC88 | BR54 | Given 6 items with 17 batches each (102 lots), when the warehouse presses "Terima ke Gudang QC", then the form refuses before the send with "Maksimal 100 lot per Terima Fisik". With 100 lots it sends | Terima Fisik | FE logic test, FE UI test |
 
 QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 
@@ -459,8 +463,8 @@ Change 2026-12-19 (BA number and defect photos): report `docs/qa/2026-12-19-qc-b
 AB23–AB26, white box BR48–BR53, plus the re-run rows of the plan note N8. AC1–AC59 and BR1–BR47 keep the evidence of
 `docs/qa/2026-12-19-qc-supplier-batch.md` at `ccfb0a603`, except the re-run rows.
 
-Change 2026-12-21 (batch per box line): report needed: black box AC75–AC87 and AB27–AB31, white box BR54–BR62, plus the re-run of
-AC26, AC27, AC51, AC52, AC57 (their form changes).
+Change 2026-12-21 (batch per box line): report needed: black box AC75–AC88 and AB27–AB31, white box BR54–BR62, plus the re-run of
+AC26, AC27, AC51, AC52, AC57 with the assertions of "Rules that this change replaces" (their form changes).
 
 ## Abuse cases
 
@@ -496,7 +500,7 @@ AC26, AC27, AC51, AC52, AC57 (their form changes).
 | AB28 | Number race | Two receives of two Incomings with the same internal number at the same time | One stores it; the other is refused with a new suggestion | D14, BR59 | API test | planned |
 | AB29 | Forged mark | A direct request marks a row "Tidak ada batch" and also sends a batch, or sends two internal numbers for one Incoming | 422; nothing is saved | S10, BR56, BR57 | API test | planned |
 | AB30 | Cross-scope suggestion | An account without the PO category `read` and `receive` keys, or without `qc:incoming:receive`, asks the suggestion of an Incoming | 403; no number | S05, BR58 | API test | planned |
-| AB31 | Replay after the number is taken | A client resends a saved receive, with the same key and body, after another Incoming took the next number | The first answer replays; no refusal and no second lot | S11, BR59 | API test | planned |
+| AB31 | Replay after the number is taken | A client resends a saved receive, with the same key and body, after another Incoming took the next number. The same key with another `internal_batch_number` or another mark | The first answer replays; no refusal and no second lot. Another number or mark answers 409 `IDEMPOTENCY_CONFLICT`. A request from before the change keeps its hash and replays | S11, BR59 | API test | planned |
 
 ## SOP decisions
 
@@ -533,7 +537,8 @@ AC26, AC27, AC51, AC52, AC57 (their form changes).
 | Follow-up: hash of a count request | Out of scope of the change 2026-12-19 (CODE review be r1 F7). The request hash of a count (`incoming.count.service.ts`) leaves out `release_reason`, so a resend with the same key and another reason replays instead of 409. A fix can add the reason only when it is present (as `outcome` at `incoming.count.service.ts:47`), so a request without a reason keeps its hash. A count or a COUNT correction saved before the fix with a reason would get another hash, and its resend would answer 409 instead of the replay. That case needs its own replay compatibility design (as AB26) | S11, T08 |
 | Batch per box line (2026-12-21) | The web groups the box lines into one request row per item and batch; the receive request keeps one row per lot. The API stays additive, and an old client keeps its answer. Rejected: a request of box lines that the server groups, because it changes the wire shape of every client for no new rule | H06, S11 |
 | Internal batch number (2026-12-21) | One nullable unique column on `qc_incomings` (one per Incoming, one Incoming per number) and a boolean mark on `qc_lots`; the lot keeps the number in `supplier_batch`, so the gate, the unique index, and the prints read one column. A trigger keeps the copy equal (I20) | D13, BCNF note in data.md |
-| Number check (2026-12-21) | Advisory lock on the number after the Incoming lock, one read, then the unique index as the backstop. A taken number is 400 at the field; the web reads the suggestion again. No reservation table: the suggestion is a read | D14, S11 |
+| Number check (2026-12-21) | Advisory lock on the number after the Incoming lock, one read, then the unique index as the backstop. A taken number is 400 at the field; the web reads the suggestion again. No reservation table: the suggestion is a read. Deviation from D14 "advisory lock as the first statement": the lock follows the QC document-number order of `nextInSequence` (`internal/qc.shared.ts:168`, taken after the domain locks). Both writers take the Incoming lock first and this lock second, and no writer takes them in the other order, so no reversed pair exists | D14, S11 |
+| Lot limit (2026-12-21) | The receive request keeps at most 100 rows, so a receipt has at most 100 lots. The form counts the lots before the send (AC88). A split of one receipt into two requests is not safe: the receive consumes every allocation of the Incoming at once | H02, S10 |
 | Suggestion read (2026-12-21) | Its own read endpoint with the keys of `Terima Fisik`, because the number depends on the date of the form and on the stored numbers of other Incomings | S01, S05, H06 |
 
 ## Coverage
@@ -597,7 +602,7 @@ Change 2026-12-21 (batch per box line and goods without a supplier batch):
 | C1 | Problem and outcome | Clear | user 2026-12-21 |
 | C2 | Actors, permissions, scope | Clear | the keys of `Terima Fisik` and "Ubah Terima Fisik"; no new key (BR46) |
 | C3 | Scope and non-goals | Clear | user 2026-12-21 (batch optional; one lot per batch) |
-| C4 | Rules and examples | Clear | BR54–BR62, AC75–AC87 |
+| C4 | Rules and examples | Clear | BR54–BR62, AC75–AC88 |
 | C5 | Data, lifecycle, delete strategy | Clear | a new mark on the lot; the internal number is overwritten only by BR62, the history keeps it; nothing is deleted |
 | C6 | States and transitions | Clear | the value changes until the decision of the lot (BR44) |
 | C7 | UX flow and list mode | Clear | the existing dialogs; no new list |
@@ -606,7 +611,7 @@ Change 2026-12-21 (batch per box line and goods without a supplier batch):
 | C10 | Non-functional, privacy, compliance | Clear | one batch per lot (EU GMP Chapter 5, ISO 2859-1 §6.1); a receipt number for goods without a batch (ICH Q7 §7.2) |
 | C11 | Impact on modules and the contract | Clear | Codebase findings: the receive request, the batch change request, the lot response, the prints |
 | C12 | Terminology | Clear | "Batch supplier", "Tidak ada batch", "Nomor tanpa batch", "Tanpa batch supplier" |
-| C13 | Completion signal | Clear | AC75–AC87 |
+| C13 | Completion signal | Clear | AC75–AC88 |
 
 ## Clarifications
 
@@ -710,8 +715,8 @@ Design review r1 (2026-12-19, codex), decisions derived from the answers above, 
   `codex:gpt-6.3-astra` effort high; fallback code reviewer `agy:gemini-4-neon-high`; review cap 5; stop before push; GitHub tracking
   no; execution mode 1; every position Kujangga (user)
 - ASSUMPTION: BR59 compares internal numbers only. A supplier batch of another Incoming may have the same text, as today
-- ASSUMPTION: a typed internal number does not have to follow the format. The next suggestion reads only the stored numbers with its head,
-  so a typed `SJ-2612-IMP-050` makes the next suggestion `SJ-2612-IMP-051`
+- ASSUMPTION: a typed internal number does not have to follow the format. The next suggestion reads only the stored numbers with its head
+  and a suffix of digits, so a typed `SJ-2612-IMP-050` makes the next suggestion `SJ-2612-IMP-051`, and `SJ-2612-IMP-GDG1` changes nothing
 - ASSUMPTION: a box line with a typed batch equal to the internal number of the same receipt is refused at the field, so one lot never mixes
   a supplier batch and the mark
 - ASSUMPTION: an older Incoming with two open lots of one item without a batch gives the internal number to one of them only. The other

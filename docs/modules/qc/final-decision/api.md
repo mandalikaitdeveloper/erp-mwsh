@@ -25,7 +25,8 @@ without a batch): planned. Errors and envelopes: as [lot-inspection api](../lot-
 | `POST /qc/incoming/:slug/receive` | as above | planned 2026-12-21, additive: `internal_batch_number` and `items[].supplier_batch_absent` (BR54–BR59). The web app sends one row per item and batch from the box lines | Terima Fisik |
 | `GET /qc/incoming/:slug/internal-batch-suggestion` | `qc:incoming:receive` + PO category `read` and `receive` (service) | planned 2026-12-21, new: the stored internal number of the Incoming, or the next suggestion (BR58, AB30) | Terima Fisik, Ubah Terima Fisik |
 | `PATCH /qc/incoming/:slug/supplier-batches` | as above | planned 2026-12-21, additive: `internal_batch_number` and `lots[].supplier_batch_absent` (BR61, BR62) | Ubah Terima Fisik |
-| `GET /qc/incoming/:slug`, `GET /qc/penyerahan/:slug`, `GET /qc/penyerahan/lots` | as above | planned 2026-12-21, additive and optional: `internal_batch_number` of the Incoming; `supplier_batch_internal` of each lot and lot line; `from_internal` and `to_internal` of `lots[].batch_changes[]` (BR60, H06) | Incoming detail, Riwayat, Penyerahan, prints |
+| `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | planned 2026-12-21, additive and optional: `internal_batch_number`; `items[].lots[].supplier_batch_internal`; `items[].lots[].batch_changes[].from_internal` and `to_internal` (BR60, H06) | Incoming detail, Riwayat, Ubah Terima Fisik, the arrival and lot prints |
+| `GET /qc/penyerahan/:slug` | `qc:penyerahan:read` + PO category `read`, or the keys of a receiver (as before) | planned 2026-12-21, additive and optional: `items[].lot.supplier_batch_internal` (BR60). `GET /qc/penyerahan/lots` does not change: "Siap Diserahkan" shows no batch | Penyerahan detail, Penyerahan print |
 
 ## Boxes of the Packing List
 
@@ -129,12 +130,17 @@ Receive request, additive (the other fields stay):
 ```
 
 - `internal_batch_number` uses the field schema of a supplier batch (trimmed, 1 to 100 characters, no NUL). `supplier_batch_absent` is
-  the literal `true` when present.
+  the literal `true` when present. A row is strict: a row-level `internal_batch_number` answers 422 at that row (AC87).
+- The request has at most 100 rows, as before, so a receipt has at most 100 lots (AC88).
 - The shared schema refuses with 422: a row with `supplier_batch` and `supplier_batch_absent`; a row with `supplier_batch_absent` and
   no `internal_batch_number`; an `internal_batch_number` without such a row; two `supplier_batch_absent` rows of one item; a
   `supplier_batch` equal to `internal_batch_number` (AC87, AB29). The duplicate key of the rows becomes item + batch or item + the mark.
 - The service refuses a number that another Incoming stores with 400 `QC_INTERNAL_BATCH_TAKEN` at `["internal_batch_number"]`:
-  "Nomor <number> sudah dipakai". The answer carries no suggestion; the web reads the suggestion endpoint again (BR59).
+  "Nomor <number> sudah dipakai". The answer carries no suggestion; the web reads the suggestion endpoint again (BR59). The service
+  gives it after the locked replay check, so it is a sure refusal.
+- Replay (S11): the request hash adds the trimmed `internal_batch_number` and each `supplier_batch_absent` only when present, so a
+  request from before the change keeps its hash. The row order of the hash puts a marked row apart from an unmarked row without a batch.
+  The same key and body replay; the same key with another number or another mark answers 409 `IDEMPOTENCY_CONFLICT` (AB31).
 - Each `supplier_batch_absent` row becomes a lot with `supplier_batch` = the number and `supplier_batch_internal` = true. The Incoming
   stores the number in the same transaction.
 
@@ -147,8 +153,10 @@ Suggestion read: `GET /qc/incoming/:slug/internal-batch-suggestion?received_on=2
 - `stored` is true when the Incoming has a number; `number` is then that number, and `received_on` is ignored.
 - Before the receipt, `received_on` (a business date, `StockBusinessDateSchema`) is required: without it 422 at `received_on`. After the
   receipt, the head uses the stored `received_on` of the Incoming.
-- `number` is `SJ-<YYMM>-<IMP|LCL>-<NNN>`: IMP for the PO supplier source `IMPORT`, LCL for `LOCAL`; NNN is one more than the highest
-  stored internal number with that head, from 001, 3 digits or more (BR58). The read reserves nothing (W17).
+- `number` is `SJ-<YYMM>-<IMP|LCL>-<NNN>`: IMP for the PO supplier source `IMPORT`, LCL for `LOCAL`. The candidates are the stored
+  internal numbers that match the head followed by 1 to 15 digits and nothing else; NNN is one more than the highest of those suffixes
+  read as a number, from 001, padded to 3 digits or more (BR58). `SJ-2612-IMP-GDG1` is not a candidate; `SJ-2612-IMP-0009` counts as 9.
+  The longest number is 30 characters, far below the 100 of the field. The read reserves nothing (W17).
 - The service checks the Incoming and the PO category `read` and `receive` keys as `Terima Fisik` does; a missing key answers 403 (AB30).
 
 Supplier batch request, additive:
@@ -168,8 +176,13 @@ Supplier batch request, additive:
 - A marked line on a lot with a supplier batch answers 400 `QC_STATE_INVALID` at the line: the mark only fills an empty batch (BR61).
 - A supplier batch on a lot with the internal number replaces it, and the mark goes (BR62). The expected value is still the stored text.
 - A marked line on a lot that already has the internal number changes nothing (`QC_SUPPLIER_BATCH_UNCHANGED` when no line changes).
-- The number check of `QC_INTERNAL_BATCH_TAKEN`, and a refused number equal to a supplier batch of a lot of the same Incoming
-  (400 `QC_SUPPLIER_BATCH_DUPLICATE` at `["internal_batch_number"]`, ASSUMPTION 3), apply as in the receive.
+- The number check of `QC_INTERNAL_BATCH_TAKEN` applies as in the receive.
+- A first number equal to the supplier batch of any lot of the Incoming, of any item and closed lots too, answers 400
+  `QC_SUPPLIER_BATCH_DUPLICATE` at `["internal_batch_number"]`: "Nomor sama dengan batch supplier <lot_code>" (ASSUMPTION 3).
+- A typed `supplier_batch` equal to the stored number, or to the new number of the same request, answers 400
+  `QC_SUPPLIER_BATCH_DUPLICATE` at `lots[i].supplier_batch`: "Batch sama dengan nomor tanpa batch" (ASSUMPTION 3).
+- Replay (S11): the hash adds `internal_batch_number` and each line mark only when present; the same rules as the receive apply.
+  `QC_INTERNAL_BATCH_TAKEN` and `QC_INTERNAL_BATCH_FIXED` come after the locked replay check.
 - An older lot of an item that already has a lot with the internal number answers 400 `QC_SUPPLIER_BATCH_DUPLICATE` at its line
   (ASSUMPTION 4, I12).
 
