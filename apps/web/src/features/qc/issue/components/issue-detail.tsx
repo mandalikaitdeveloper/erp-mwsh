@@ -40,13 +40,17 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
   const reverseReturn = useIssueReverseReturn(issue.slug);
   const reverseSettlement = useIssueReverseSettlement(issue.slug);
   // One running or unknown save at a time: the other writes of this document wait for its result (DS-M07, FS12). The dialog of
-  // that save stays reachable through its notice.
-  const reversing = reverse.uncertain || reverse.command.isSaving;
+  // that save stays reachable through its notice. A stored reversal whose page read has not answered locks them too: the page
+  // still shows the document before it ("Muat Ulang" stays).
+  const reversing = reverse.uncertain || reverse.command.isSaving || reverse.saved !== null;
   const locked = recordReturn.uncertain || recordReturn.command.isSaving || reversing;
+  const active = issue.status !== "REVERSED";
   // special-test BR23: the lot of a special test sample is decided, so the reversal is refused. The server checks it again.
   const reverseBlocked = issue.reversal_blocked === "LOT_DECIDED";
-  // A fresh reversal waits for the current document: a decided lot, or a stored reversal whose page read has not answered.
-  const reverseHold = reverseBlocked ? "Lot sudah diputuskan" : reverse.saved !== null ? "Pembalikan sudah tersimpan" : null;
+  // A fresh reversal waits for the current document: a reversed document, a decided lot, or a stored reversal whose page read
+  // has not answered. A reopened dialog follows it too; an unknown resend keeps "Kirim Ulang" (FS12).
+  const reverseHold = !active ? "Pengeluaran sudah dibalik"
+    : reverseBlocked ? "Lot sudah diputuskan" : reverse.saved !== null ? "Pembalikan sudah tersimpan" : null;
   // A refusal that arrives while the reason dialog is closed shows here, once, and the page reads the document again (FS12).
   const [reverseRefusal, setReverseRefusal] = useState<string | null>(null);
   const closedRefusal = dialog === "reverse" ? null : reverse.command.firstSendFailure ?? reverse.command.postReplayRejection;
@@ -58,7 +62,6 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
   const blockedHintId = `${issue.slug}-reverse-blocked`;
   const status = ISSUE_STATUS[issue.status];
   const items = issue.items ?? [];
-  const active = issue.status !== "REVERSED";
   const openLoan = active && issue.type === "LOAN" && issue.summary.outstanding_qty > 0;
   const canReverseEvent = active && !locked && has(PERMISSIONS.qc.issueReverse);
   const overdue = loanOverdue({ ...issue, outstanding_qty: issue.summary.outstanding_qty }, todayInJakarta());

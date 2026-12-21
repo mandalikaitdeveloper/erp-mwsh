@@ -12,7 +12,7 @@ vi.mock("@/features/qc/issue/issue.service", () => ({
 }));
 vi.mock("@/features/qc/attachment/components", () => ({ AttachmentList: () => null, AttachmentUploadDialog: () => null }));
 
-import { ResponseQCIssueSchema } from "@erp/shared/qc/issue/issue.schema";
+import { ResponseQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { IssueDetailPage } from "@/features/qc/issue/components/issue-detail";
 import * as issueService from "@/features/qc/issue/issue.service";
 import { ApiClientError } from "@/lib/api";
@@ -335,6 +335,50 @@ describe("Balik with its dialog closed and a fresh open (CODE review fe r1)", ()
     await sendReversal();
     expect(await screen.findByText("Pembalikan tersimpan. Data terbaru gagal dimuat.")).toBeTruthy();
     expect(pageButton().disabled).toBe(true);
+  });
+
+  it("F19 a close and a reopen during a delayed successful resend: the reload shows REVERSED and the open dialog sends no third POST", async () => {
+    detail.mockResolvedValue(specialIssue());
+    reverse.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await sendReversal();
+    await reasonDialog().findByText(UNCERTAIN);
+    let answer: (value: ResponseQCIssueDTO) => void = () => undefined;
+    reverse.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    fireEvent.click(reasonDialog().getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(reverse).toHaveBeenCalledTimes(2));
+    fireEvent.click(reasonDialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: BALIK })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Lihat Pembalikan" }));
+    expect(reasonField().value).toBe(REASON);
+
+    // The resend commits. The reload shows the reversal: REVERSED, reversal_blocked null, version 2.
+    detail.mockResolvedValue(reversed());
+    answer(reversed());
+    expect(await screen.findByText(new RegExp(`: ${REASON}$`))).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(UNCERTAIN)).toBeNull());
+    // Enter in the reopened dialog: a fresh send follows the REVERSED status of the reload.
+    fireEvent.submit(reasonField().closest("form")!);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(reverse).toHaveBeenCalledTimes(2);
+    expect(reasonDialog().getByRole<HTMLButtonElement>("button", { name: BALIK }).disabled).toBe(true);
+    expect(reasonDialog().getByText("Pengeluaran sudah dibalik")).toBeTruthy();
+  });
+
+  it("F20 a stored reversal of a loan whose page read fails locks Catat Pengembalian, Selesaikan Pinjaman, and Tambah Lampiran; Muat Ulang stays", async () => {
+    detail.mockResolvedValueOnce(loanIssue()).mockRejectedValueOnce(new ApiClientError(503, "x"));
+    reverse.mockResolvedValueOnce(ResponseQCIssueSchema.parse({ ...wireIssue, status: "REVERSED", version: 2, corrections: [], timeline: [], attachments: [] }));
+    renderPage([...REVERSER, "qc:issue:write", "qc:issue:return", "qc:issue:settle"]);
+    fireEvent.click(await screen.findByRole("button", { name: BALIK }));
+    fireEvent.change(reasonField(), { target: { value: REASON } });
+    fireEvent.click(reasonDialog().getByRole("button", { name: BALIK }));
+    expect(await screen.findByText("Pembalikan tersimpan. Data terbaru gagal dimuat.")).toBeTruthy();
+    const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+    expect(button("Catat Pengembalian").disabled).toBe(true);
+    expect(button("Selesaikan Pinjaman").disabled).toBe(true);
+    expect(button("Tambah Lampiran").disabled).toBe(true);
+    expect(pageButton().disabled).toBe(true);
+    expect(button("Muat Ulang").disabled).toBe(false);
   });
 
   it("F8 a fresh open after a confirmed 429 sends the same reason with a new key", async () => {
