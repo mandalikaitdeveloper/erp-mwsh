@@ -6,7 +6,7 @@ import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { attachReceiveDocuments } from "../qc.fixture.js";
 import { cleanupQcIncoming, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR, type QcContext } from "./incoming.fixture.js";
-import { auth, BASE, token } from "./incoming.routes.fixture.js";
+import { auth, BASE, send, token } from "./incoming.routes.fixture.js";
 
 // bun run --cwd apps/api test src/test/qc/incoming/incoming.internal-batch-suggestion.routes.test.ts
 // GET /qc/incoming/:slug/internal-batch-suggestion (final-decision BR58, AC78, AC79, AC81, AB30; api.md → Internal batch number;
@@ -24,10 +24,10 @@ type Suggestion = { number: string | null; stored: boolean };
 const receiverOf = (category: Category) => token(category === "IMPORT" ? IMPORT_RECEIVER : LOCAL_RECEIVER);
 
 /** A LEGACY Incoming of 10 on the first PO item, waiting for Terima Fisik, with its Packing List and Surat Jalan files. */
-const awaitingIncoming = async (ctx: QcContext) => {
+const awaitingIncoming = async (ctx: QcContext, sjDate?: string) => {
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } });
     const { incoming } = await incomingService.create(createInput(ctx, {
-        expected_po_version: po.version, items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }],
+        expected_po_version: po.version, items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }], ...(sjDate !== undefined && { sj_date: sjDate }),
     }), SYSTEM_ACTOR);
     await attachReceiveDocuments(incoming.slug);
     return incoming;
@@ -42,12 +42,14 @@ const storeNumbers = async (ctx: QcContext, numbers: readonly string[]): Promise
 };
 
 /** Terima Fisik of 10 through the service: a marked row with the number, or a row without a batch. */
-const receive = async (incoming: { slug: string; version: number; po: { version: number } }, ctx: QcContext, internalBatchNumber?: string) => {
+const receive = async (
+    incoming: { slug: string; version: number; po: { version: number } }, ctx: QcContext, internalBatchNumber?: string, receivedOn = jakartaDate(),
+) => {
     const { incoming: received } = await incomingService.receive(incoming.slug, {
         expected_version: incoming.version,
         expected_po_version: incoming.po.version,
         idempotency_key: crypto.randomUUID(),
-        received_on: jakartaDate(),
+        received_on: receivedOn,
         ...(internalBatchNumber !== undefined && { internal_batch_number: internalBatchNumber }),
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 10, ...(internalBatchNumber !== undefined && { supplier_batch_absent: true as const }) }],
     }, SYSTEM_ACTOR);
@@ -163,6 +165,37 @@ describe("the suggested number (BR58, AC78, AC79)", () => {
         const suggestion = await suggestionOf(await receiverOf("LOCAL"), incoming.slug);
 
         expect(suggestion).toEqual({ number: `SJ-${yymm}-LCL-008`, stored: false });
+    });
+
+    test("AC84, BR58: an IMPORT Incoming received on 18/11/2026, read in another month without received_on, gets SJ-2611-IMP-002; Ubah Terima Fisik saves it with the mark and the history - → SJ-2611-IMP-002", async () => {
+        const today = jakartaDate();
+        const currentHead = `SJ-${today.slice(2, 4)}${today.slice(5, 7)}-IMP-`;
+        // The receipt month differs from the current month, so a suggestion from today's month cannot pass.
+        expect(currentHead).not.toBe("SJ-2611-IMP-");
+        const ctx = await seedPo("IMPORT");
+        // The receive refuses a receipt date before the SJ date.
+        const incoming = await awaitingIncoming(ctx, "2026-11-17");
+        await receive(incoming, ctx, undefined, "2026-11-18");
+        const { id: incomingId } = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { id: true } });
+        await storeNumbers(ctx, ["SJ-2611-IMP-001", `${currentHead}004`]);
+        const receiver = await receiverOf("IMPORT");
+        const [lot] = await prisma.qCLot.findMany({ where: { incoming_id: incomingId }, select: { id: true, slug: true, supplier_batch: true, supplier_batch_internal: true } });
+
+        const suggestion = await suggestionOf(receiver, incoming.slug);
+        const res = await send(receiver, "PATCH", `${BASE}/${incoming.slug}/supplier-batches`, {
+            idempotency_key: crypto.randomUUID(), internal_batch_number: suggestion.number,
+            lots: [{ lot_slug: lot!.slug, expected_supplier_batch: null, supplier_batch_absent: true }],
+        });
+
+        expect(lot).toMatchObject({ supplier_batch: null, supplier_batch_internal: false });
+        expect(suggestion).toEqual({ number: "SJ-2611-IMP-002", stored: false });
+        expect(res.status).toBe(200);
+        expect((await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { internal_batch_number: true } })).internal_batch_number).toBe("SJ-2611-IMP-002");
+        expect(await prisma.qCLot.findUniqueOrThrow({ where: { id: lot!.id }, select: { supplier_batch: true, supplier_batch_internal: true } }))
+            .toEqual({ supplier_batch: "SJ-2611-IMP-002", supplier_batch_internal: true });
+        expect((await prisma.qCLotBatchChange.findMany({ where: { lot_id: lot!.id } })).map((row) => [row.old_value, row.old_internal, row.new_value, row.new_internal]))
+            .toEqual([[null, false, "SJ-2611-IMP-002", true]]);
+        expect(await suggestionOf(receiver, incoming.slug)).toEqual({ number: "SJ-2611-IMP-002", stored: true });
     });
 
     test("an Incoming with a stored number answers that number with stored true; received_on is ignored", async () => {
