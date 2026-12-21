@@ -7,6 +7,7 @@ import * as s3Lib from "../../../lib/s3.js";
 import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.decision.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { seedCountedLot } from "../qc-flow.fixture.js";
 import { connectTestClient, type StandardRow } from "../sampling-standard/sampling-standard.fixture.js";
 import { checkItem, decisionBody, decisionForm, defectItem, sendDecision, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
@@ -81,7 +82,7 @@ const savedStateOf = async (seeded: SeededPlanIncoming) => ({
 });
 
 describe("T13 POST /qc/incoming/:slug/decisions with special tests: the parse (BR2–BR4, AB1)", () => {
-    test("AC4, AC5, AC6, AC7, AC8, AB1: refused at their paths with nothing saved; three valid tests answer 201 and are stored", async () => {
+    test("AC4, AC5, AC6, AC7, AC8, AB5: refused at their paths with nothing saved; three valid tests answer 201 and are stored", async () => {
         const { seeded, path } = await seedL1();
         const t = await decider();
         const before = await savedStateOf(seeded);
@@ -155,6 +156,41 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: who may send
         expect((await sendDecision(await chooser(), path, await chosen())).status).toBe(201);
         expect(await prisma.qCDecisionSpecialTest.findMany({ select: { name: true, sample_size: true, ac: true, standard_id: true, chosen_reason: true } }))
             .toEqual([{ name: "Uji Pecah", sample_size: 20, ac: 0, standard_id: kritis.id, chosen_reason: "Botol kaca baru" }]);
+    });
+
+    // review be r2 B10: each PO category check refuses on its own. The first runs before a file is stored, the second under the PO lock.
+    test("AB4, AB5: a valid photo without the PO category grant answers 403 before any file is stored; the same request with it answers 201", async () => {
+        const { seeded, path } = await seedL1();
+        const before = await savedStateOf(seeded);
+        const withPhoto = () => specialCheckOf(seeded, { result: "RECHECK" }, (key) => [specialTestItem(key, { defects: [defectItem(1, "Bocor", [1])] })]);
+        put.mockClear();
+
+        const refused = await answerOf(await sendDecision(await token(QC_INCOMING_KEYS), path, await withPhoto()));
+
+        expect(refused).toMatchObject({ status: 403, code: "FORBIDDEN" });
+        expect(put.mock.calls).toEqual([]);
+        expect(await savedStateOf(seeded)).toEqual(before);
+        expect((await sendDecision(await decider(), path, await withPhoto())).status).toBe(201);
+        expect(put.mock.calls).toHaveLength(1);
+    });
+
+    test("AB4: a supplier that becomes Fragrance while the save waits on the PO lock answers 403 with no decision", async () => {
+        const { seeded, path } = await seedL1();
+        const before = await savedStateOf(seeded);
+        const request = await specialCheckOf(seeded, {}, (key) => [specialTestItem(key)]);
+        const { supplier_id } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: seeded.po_id }, select: { supplier_id: true } });
+        // The holder changes the category under the PO lock. The first check still reads the committed LOCAL supplier.
+        const held = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${seeded.po_id} FOR UPDATE`;
+            await tx.supplier.update({ where: { id: supplier_id }, data: { is_fragrance: true } });
+        });
+
+        const sent = Promise.resolve(sendDecision(await decider(), path, request)).then(answerOf);
+        await waitForLockWaiters(1);
+        await held.release();
+
+        expect(await sent).toMatchObject({ status: 403, code: "FORBIDDEN" });
+        expect(await savedStateOf(seeded)).toEqual(before);
     });
 });
 

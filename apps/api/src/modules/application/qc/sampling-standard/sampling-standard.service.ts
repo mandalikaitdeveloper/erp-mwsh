@@ -632,7 +632,7 @@ export const setSpecialDefault = async (slug: string, data: RequestQCSamplingSta
  * STALE_VERSION, 409 SAMPLING_STANDARD_IS_DEFAULT, 409 SAMPLING_STANDARD_IS_SPECIAL_DEFAULT, and 409 IDEMPOTENCY_CONFLICT.
  * A version with both marks answers SAMPLING_STANDARD_IS_DEFAULT, the older code of the visual mark (review be r1 B4).
  */
-export const archive =async (slug: string, data: RequestQCSamplingStandardArchiveDTO, actor: QCActor): Promise<SamplingStandardResult> => {
+export const archive = async (slug: string, data: RequestQCSamplingStandardArchiveDTO, actor: QCActor): Promise<SamplingStandardResult> => {
     const idempotency = transitionIdempotency("QC_SAMPLING_STANDARD_ARCHIVE", actor, slug, data);
     return prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
         const { target } = await lockVersions(tx, slug, null);
