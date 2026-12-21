@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { cancelPurchaseOrder } from "../../../modules/application/purchase/po/po.service.js";
-import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
-import { balanceOf, createInput, jakartaDate, jakartaPeriod, seedQcContext, SYSTEM_ACTOR, cleanupQcIncoming } from "./incoming.fixture.js";
+import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { itemBalance } from "../../fixtures/transfer.js";
+import { countedAs, MATCHES_SJ } from "./incoming.count-body.fixture.js";
 import {
     arriveRaw,
+    amendFloorOf,
     arriveShipmentOf,
+    cancelRemainderDirect,
     cleanupCoverage,
     countInputOf,
     countLot,
@@ -16,22 +18,23 @@ import {
     receivePhysical,
     seedCountPo,
     seedCoverageWarehouse,
+    seedItemUncountedLot,
 } from "./incoming.coverage.fixture.js";
-import { countBody, countedAs, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
 import { day, seedShipment } from "../../purchase/tracking/tracking.fixture.js";
-import { attachReceiveDocuments } from "../qc.fixture.js";
-import { arrivalRoomQty, toItemQuantities } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { arrivalRoomQty, loadSupplierCoverage, toItemQuantities } from "../../../lib/purchase-coverage/coverage.js";
+import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
+import { cleanupItemQcPos, seedItemOrderedPo } from "../../purchase/po/po-item-qc.fixture.js";
 
 // bun test --serial src/test/qc/incoming/incoming.coverage.test.ts
-// Receipt flow T5: a COUNT incoming posts HOLD at the physical receipt and supplier coverage at the QC count
-// (BR3, BR4, BR5); a LEGACY incoming keeps today's postings (BR12).
+// Receipt flow T5: a COUNT incoming posts HOLD at the QC Warehouse Q at the physical receipt (back-merge BR5, AC6) and supplier
+// coverage at the QC count (BR3, BR4, BR5). The LEGACY rule has no item row (S4-2b T13): the shipment save creates every item incoming.
 beforeEach(cleanupCoverage);
 afterEach(cleanupCoverage);
 
 const num = (value: { toNumber: () => number }) => value.toNumber();
 
 describe("AC4: physical receipt of a COUNT incoming leaves Open", () => {
-    test("receiving 600 posts HOLD 600, no supplier coverage, and an unchanged PO status", async () => {
+    test("receiving 600 posts HOLD 600 at Q, no supplier coverage, and an unchanged PO status", async () => {
         const po = await seedCountPo(1000);
         const warehouse = await seedCoverageWarehouse();
         const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
@@ -48,7 +51,8 @@ describe("AC4: physical receipt of a COUNT incoming leaves Open", () => {
         expect(received.po.status).toBe("ORDERED");
         expect(received.status).toBe("QUANTITY_CHECK");
         const qcWarehouse = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incomingSlug }, select: { qc_warehouse_id: true } });
-        expect(await balanceOf(po.rm_ids[0]!, qcWarehouse.qc_warehouse_id, "HOLD", jakartaPeriod())).toBe(600);
+        expect((await itemBalance(po.item_ids[0]!, qcWarehouse.qc_warehouse_id, "HOLD")).qty).toBe(600);
+        expect((await itemBalance(po.item_ids[0]!, qcWarehouse.qc_warehouse_id, "GOOD")).qty).toBe(0);
     });
 });
 
@@ -162,57 +166,47 @@ describe("AC6: the arrival room subtracts received but uncounted quantities", ()
 
     test("the supplier remainder cancel stops at Open minus received but uncounted goods", async () => {
         const { po } = await seedReceivedUncounted();
-        const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po_id: po.po_id }, select: { slug: true } });
-        const cancel = async (qty: number) => {
-            const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
-            return cancelPurchaseOrder(po.po_slug, {
-                expected_version: stored.version, reason: "Sisa batal",
-                cancellations: [{ item_slug: item.slug, cancel_qty: qty, allocation_cancellations: [], manual_cancel_qty: qty }],
-            }, SYSTEM_ACTOR, "cov5@test.local");
-        };
 
-        await expect(cancel(401)).rejects.toMatchObject({ message: expect.stringContaining("melebihi sisa") });
-        await expect(cancel(400)).resolves.toBeTruthy();
+        await expect(cancelRemainderDirect(po, 401)).rejects.toMatchObject({ message: expect.stringContaining("melebihi sisa") });
+        await expect(cancelRemainderDirect(po, 400)).resolves.toBeTruthy();
     });
 
     test("the amend quantity floor includes received but uncounted goods", async () => {
         const { po } = await seedReceivedUncounted();
-        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
-        const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po_id: po.po_id }, select: { slug: true, unit_price: true } });
 
-        await expect(amendPurchaseOrder(po.po_slug, {
-            expected_version: stored.version, reason: "Kurangi qty", idempotency_key: crypto.randomUUID(),
-            items: [{ item_slug: item.slug, ordered_qty: 599 }],
-        } as never, SYSTEM_ACTOR, "cov5@test.local")).rejects.toMatchObject({ message: expect.stringContaining("Qty minimal 600.00") });
+        // The floor of the amend is 600: an ordered quantity of 599 is below it.
+        expect(await amendFloorOf(po)).toBe(600);
     });
-});
 
-describe("AC17: a LEGACY incoming keeps today's postings (BR12)", () => {
-    test("receiving 300 drops Open by 300 at the receipt; the count posts only its delta", async () => {
-        const ctx = await seedQcContext({ ordered: [1000] });
+    // BE2-d4-F1: the real amend service on an item line (T11). An old-row PO is hidden from it (BR3, N14).
+    test("the amend of an item line refuses an ordered quantity below the received but uncounted goods, and accepts the floor", async () => {
+        const po = await seedItemOrderedPo([1000]);
         try {
-            const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 300 }] }), SYSTEM_ACTOR);
-            await attachReceiveDocuments(incoming.slug);
-            const stored = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { coverage_rule: true } });
-            expect(stored.coverage_rule).toBe("LEGACY");
+            await seedItemUncountedLot(po, 600);
+            const row = (await loadSupplierCoverage(prisma, [po.po_id]))[0]!;
+            expect([num(row.uncounted_received_qty), num(row.supplier_received_qty)]).toEqual([600, 0]);
+            const amend = async (orderedQty: number) => {
+                const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
+                return amendPurchaseOrder(po.po_slug, {
+                    expected_version: stored.version, reason: "Kurangi qty", idempotency_key: crypto.randomUUID(),
+                    items: [{ item_slug: po.po_item_slugs[0]!, ordered_qty: orderedQty }],
+                } as never, SYSTEM_ACTOR, "cov5@test.local");
+            };
 
-            const received = (await incomingService.receive(incoming.slug, {
-                expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
-                items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 300 }],
-            }, SYSTEM_ACTOR)).incoming;
-
-            expect(received.summary.supplier_open_qty).toBe(700);
-            expect(received.po.status).toBe("PARTIALLY_RECEIVED");
-            const lot = received.items![0]!.lots[0]!;
-            const counted = (await incomingService.recordCounts(incoming.slug, countBody(received, [countItem(lot, countedAs(290, "Kurang 10"))]), SYSTEM_ACTOR)).incoming;
-            expect(counted.summary.supplier_open_qty).toBe(710);
-            const corrections = await prisma.purchaseReceiptQuantityCorrection.findMany({ where: { po_id: ctx.po.po_id } });
-            expect(corrections.map((row) => Number(row.delta_qty))).toEqual([-10]);
+            await expect(amend(599)).rejects.toMatchObject({
+                statusCode: 422, message: expect.stringContaining("Qty minimal 600.00"),
+                details: [expect.objectContaining({ path: ["items", 0, "ordered_qty"] })],
+            });
+            await expect(amend(600)).resolves.toBeTruthy();
         } finally {
-            await cleanupQcIncoming();
+            await cleanupItemQcPos();
         }
     });
 });
+
+// Retired (L234): "AC17: a LEGACY incoming keeps today's postings (BR12)" proved the LEGACY coverage rule of an incoming that
+// the LEGACY incoming create service made on an old row. BR3 hides old rows, and BR28 leaves the shipment save as the only
+// create path, which writes the DIRECT rule on item rows. The rule `LEGACY` has no item row to prove it on.
 
 describe("T07: held-lock races on the PO row", () => {
     const capacityUsed = async (poId: string) => {
@@ -256,12 +250,8 @@ describe("T07: held-lock races on the PO row", () => {
             const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
             await receivePhysical(po, incomingSlug, 600);
             const current = await incomingOf(incomingSlug);
-            const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po_id: po.po_id }, select: { slug: true } });
             const count = () => incomingService.recordCounts(incomingSlug, countInputOf(current, MATCHES_SJ), SYSTEM_ACTOR);
-            const cancel = () => cancelPurchaseOrder(po.po_slug, {
-                expected_version: current.po.version, reason: "Sisa batal",
-                cancellations: [{ item_slug: item.slug, cancel_qty: 400, allocation_cancellations: [], manual_cancel_qty: 400 }],
-            }, SYSTEM_ACTOR, "cov5@test.local");
+            const cancel = () => cancelRemainderDirect(po, 400, current.po.version);
 
             const [a, b] = countFirst ? await raceBehindPoLock(po.po_id, count, cancel) : await raceBehindPoLock(po.po_id, cancel, count);
 
@@ -283,15 +273,8 @@ describe("T07: held-lock races on the PO row", () => {
             const warehouse = await seedCoverageWarehouse();
             const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
             await receivePhysical(po, incomingSlug, 600);
-            const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po_id: po.po_id }, select: { slug: true } });
             const count = () => countLot(incomingSlug, MATCHES_SJ);
-            const cancel = async () => {
-                const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
-                return cancelPurchaseOrder(po.po_slug, {
-                    expected_version: stored.version, reason: "Sisa batal",
-                    cancellations: [{ item_slug: item.slug, cancel_qty: 400, allocation_cancellations: [], manual_cancel_qty: 400 }],
-                }, SYSTEM_ACTOR, "cov5@test.local");
-            };
+            const cancel = () => cancelRemainderDirect(po, 400);
 
             if (countFirst) { await count(); await cancel(); } else { await cancel(); await count(); }
 

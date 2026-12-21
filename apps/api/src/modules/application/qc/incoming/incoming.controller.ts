@@ -34,8 +34,8 @@ export const detailHandler = async (c: QCContext) => {
 // a stale browser tab or an old bundle. The LEGACY create service is gone (S4-2b T20, N11).
 // The refused attempt is logged, so a stale client shows in the activity log (R002).
 export const createHandler = async (c: QCContext): Promise<never> => {
-    const body = getValidated<{ po_slug: string; sj_number: string }>(c, "json");
-    await logActivity(c, "CREATE", `Refused QC Incoming create for PO ${body.po_slug}, SJ ${withoutControlChars(body.sj_number)}: arrival starts from Tracking`);
+    const body = getValidated<{ po_slug: string; delivery_note_number: string }>(c, "json");
+    await logActivity(c, "CREATE", `Refused QC Incoming create for PO ${body.po_slug}, SJ ${withoutControlChars(body.delivery_note_number)}: arrival starts from Tracking`);
     throw new ConflictError("Kedatangan dicatat dari pengiriman di PO Tracking (Tandai Tiba)", "ARRIVAL_VIA_TRACKING");
 };
 
@@ -71,7 +71,7 @@ export const receiveHandler = async (c: QCContext) => {
     }, c.get("user"));
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
     await logActivity(c, "CREATE",
-        `Received QC Incoming ${incoming.incoming_number} (${incoming.slug}) into HOLD, receipt ${incoming.receipt?.receipt_number ?? "-"}, SJ ${withoutControlChars(incoming.sj_number ?? "-")}`);
+        `Received QC Incoming ${incoming.incoming_number} (${incoming.slug}) into HOLD, receipt ${incoming.receipt?.receipt_number ?? "-"}, SJ ${withoutControlChars(incoming.delivery_note_number ?? "-")}`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
 };
 

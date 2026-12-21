@@ -33,18 +33,18 @@ import incomingDecisionRoute from "./incoming.decision.route.js";
 const incomingRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Routes pick and require the fields of one operation from the shared base, then apply the cross-field helper.
-const ArrivalItemSchema = QCIncomingItemInputSchema.pick({ po_item_slug: true, sj_qty: true }).required({ sj_qty: true });
+const ArrivalItemSchema = QCIncomingItemInputSchema.pick({ po_item_slug: true, delivery_note_qty: true }).required({ delivery_note_qty: true });
 const ArrivalItemsSchema = z.array(ArrivalItemSchema).min(1, "Minimal 1 item").max(100, "Maksimal 100 item");
 const CreateIncomingSchema = RequestQCIncomingSchema
     .pick({
-        po_slug: true, expected_po_version: true, idempotency_key: true, sj_number: true, sj_date: true,
+        po_slug: true, expected_po_version: true, idempotency_key: true, delivery_note_number: true, delivery_note_date: true,
         qc_warehouse_slug: true, destination_warehouse_slug: true, notes: true,
     })
-    .required({ po_slug: true, expected_po_version: true, sj_number: true, sj_date: true, qc_warehouse_slug: true })
+    .required({ po_slug: true, expected_po_version: true, delivery_note_number: true, delivery_note_date: true, qc_warehouse_slug: true })
     .extend({ items: ArrivalItemsSchema })
     .superRefine(validateQCIncomingRequest);
 const UpdateIncomingSchema = RequestQCIncomingSchema
-    .pick({ expected_version: true, idempotency_key: true, sj_number: true, sj_date: true, qc_warehouse_slug: true, notes: true })
+    .pick({ expected_version: true, idempotency_key: true, delivery_note_number: true, delivery_note_date: true, qc_warehouse_slug: true, notes: true })
     .required({ expected_version: true })
     .extend({ items: ArrivalItemsSchema.optional() })
     .superRefine(validateQCIncomingRequest);

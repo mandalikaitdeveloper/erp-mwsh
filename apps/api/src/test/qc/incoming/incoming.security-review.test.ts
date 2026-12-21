@@ -49,8 +49,8 @@ const receiveForm = (payloadText: string): FormData => {
 };
 
 const receivePayload = (sjNumber: string, versions: { incoming: number; po: number }) => ({
-    sj_number: sjNumber,
-    sj_date: jakartaDate(),
+    delivery_note_number: sjNumber,
+    delivery_note_date: jakartaDate(),
     expected_version: versions.incoming,
     expected_po_version: versions.po,
     idempotency_key: crypto.randomUUID(),
@@ -83,7 +83,7 @@ describe("BE-SEC-01: user text in the activity log keeps no control character", 
         const res = await app.request(BASE, {
             method: "POST",
             headers: { Authorization: `Bearer ${localToken}`, "content-type": "application/json" },
-            body: JSON.stringify(createInput(ctx, { sj_number: "SJ-REF\nFORGED" })),
+            body: JSON.stringify(createInput(ctx, { delivery_note_number: "SJ-REF\nFORGED" })),
         });
 
         expect(res.status).toBe(409);

@@ -196,25 +196,25 @@ export type CreateInputContext = {
 };
 
 export const createInput = (ctx: CreateInputContext, overrides: Partial<{
-    sj_number: string;
-    sj_date: string;
+    delivery_note_number: string;
+    delivery_note_date: string;
     qc_warehouse_slug: string;
     destination_warehouse_slug: string;
     expected_po_version: number;
     idempotency_key: string;
     notes: string;
-    items: Array<{ po_item_slug: string; sj_qty: number }>;
+    items: Array<{ po_item_slug: string; delivery_note_qty: number }>;
 }> = {}) => ({
     po_slug: ctx.po.po_slug,
     expected_po_version: overrides.expected_po_version ?? ctx.po.version,
     idempotency_key: overrides.idempotency_key ?? crypto.randomUUID(),
-    sj_number: overrides.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
-    sj_date: overrides.sj_date ?? jakartaDate(),
+    delivery_note_number: overrides.delivery_note_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
+    delivery_note_date: overrides.delivery_note_date ?? jakartaDate(),
     qc_warehouse_slug: overrides.qc_warehouse_slug ?? ctx.qcWarehouse.slug,
     // The PO has no destination (BR7); a LEGACY fixture incoming (BR12) holds the one the request names.
     destination_warehouse_slug: overrides.destination_warehouse_slug ?? ctx.destination.slug,
     ...(overrides.notes !== undefined && { notes: overrides.notes }),
-    items: overrides.items ?? ctx.po.po_item_slugs.map((slug) => ({ po_item_slug: slug, sj_qty: 60 })),
+    items: overrides.items ?? ctx.po.po_item_slugs.map((slug) => ({ po_item_slug: slug, delivery_note_qty: 60 })),
 });
 
 export const jakartaDate = (offsetDays = 0): string => {

@@ -43,10 +43,10 @@ describe("AB5: the old create path is refused", () => {
                 po_slug: po.po_slug,
                 expected_po_version: po.version,
                 idempotency_key: crypto.randomUUID(),
-                sj_number: "SJ-OLD-001",
-                sj_date: jakartaDate(),
+                delivery_note_number: "SJ-OLD-001",
+                delivery_note_date: jakartaDate(),
                 qc_warehouse_slug: warehouse,
-                items: [{ po_item_slug: po.po_item_slugs[0], sj_qty: 10 }],
+                items: [{ po_item_slug: po.po_item_slugs[0], delivery_note_qty: 10 }],
             }),
         });
 

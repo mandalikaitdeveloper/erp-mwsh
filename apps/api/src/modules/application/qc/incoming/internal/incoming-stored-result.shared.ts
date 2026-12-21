@@ -46,8 +46,33 @@ const StoredLotSchema = z.looseObject({ counts: z.array(StoredCountSchema), deci
     ...lot,
 }));
 
+/**
+ * BR15: a result stored before the delivery note names holds the old keys and the old document type. A replay reads them as the new
+ * names, every value kept (S11: the replay is the first result). A key of the new name that is also present wins.
+ */
+const LEGACY_KEYS: Readonly<Record<string, string>> = {
+    sj_number: "delivery_note_number",
+    sj_date: "delivery_note_date",
+    sj_document_required: "delivery_note_document_required",
+    sj_qty: "delivery_note_qty",
+    matches_sj: "matches_delivery_note",
+};
+
+const renameLegacyNames = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(renameLegacyNames);
+    if (value === null || typeof value !== "object") return value;
+    const entries = Object.entries(value);
+    const present = new Set(entries.map(([key]) => key));
+    return Object.fromEntries(entries.flatMap(([key, child]): Array<[string, unknown]> => {
+        const renamed = LEGACY_KEYS[key];
+        if (renamed !== undefined && present.has(renamed)) return [];
+        const next = renameLegacyNames(child);
+        return [[renamed ?? key, key === "document_type" && next === "SURAT_JALAN" ? "DELIVERY_NOTE" : next]];
+    }));
+};
+
 const StoredIncomingSchema = z
-    .looseObject({ items: z.array(z.looseObject({ lots: z.array(StoredLotSchema) })).optional() })
+    .preprocess(renameLegacyNames, z.looseObject({ items: z.array(z.looseObject({ lots: z.array(StoredLotSchema) })).optional() }))
     .transform((incoming) => {
         // The stock of an old lot, as in the migration 20261216094251_qc_lot_quality.
         const stock_place = incoming.coverage_rule === "DIRECT" ? "DESTINATION" : "QC_WAREHOUSE";
