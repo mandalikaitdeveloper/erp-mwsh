@@ -1052,6 +1052,34 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     ]);
   });
 
+  // CODE review fe r1 F7 (FS10, FQ07): a sure refusal ends the attempt, so a new open starts with a new key, also for identical input.
+  it("a sure refusal, Batal, a reopen, and identical input send the identical body with a new key", async () => {
+    receiveMock.mockRejectedValueOnce(new ApiClientError(400, "Status berubah", { code: "QC_STATE_INVALID" })).mockResolvedValueOnce(receiveIncoming({ status: "QUANTITY_CHECK" }));
+    const view = render(<BatchHost incoming={receiveIncoming()} />, { wrapper: signedInWrapper() });
+    const fill = () => {
+      itemNotArrived("BOTOL KACA");
+      fillLine("BOX PARFUM", 1, "40", "25", "B-1");
+    };
+    fill();
+    submit();
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect((dialog().getByRole("button", { name: "Terima ke Gudang QC" }) as HTMLButtonElement).disabled).toBe(false));
+
+    view.rerender(<BatchHost incoming={receiveIncoming()} open={false} />);
+    view.rerender(<BatchHost incoming={receiveIncoming()} />);
+    fill();
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(2));
+    const [first, second] = receiveMock.mock.calls;
+    const { idempotency_key: firstKey, ...firstBody } = first?.[1] ?? {};
+    const { idempotency_key: secondKey, ...secondBody } = second?.[1] ?? {};
+    expect(secondBody).toEqual(firstBody);
+    expect(firstKey).toEqual(expect.any(String));
+    expect(secondKey).toEqual(expect.any(String));
+    expect(secondKey).not.toBe(firstKey);
+  });
+
   // Review fe r1 F2 (BR57, BR58, FU04): the number of an old date never stays, the first read shows, and a reopen fills again.
   it("a new Tanggal terima empties the number of the old date while its read is pending, with 'Memuat saran nomor...'", async () => {
     let answerJanuary: (number: string) => void = () => undefined;

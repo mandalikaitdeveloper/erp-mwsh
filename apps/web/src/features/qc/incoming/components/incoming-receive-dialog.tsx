@@ -185,10 +185,11 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   // The stored destinations that the form last followed. A value that differs from them is a choice of QC.
   const followed = useRef<Record<string, string>>({});
 
-  // Reset only when the dialog opens: a 409 reload keeps the entered quantities and the message. A pending attempt
-  // shows the values it was sent with, so a reopen never edits the payload of its key.
+  // Reset only when the dialog opens: a 409 reload keeps the entries and the message. A pending attempt shows the values it
+  // was sent with, so a reopen never edits its payload; without one, the open takes a new key, also after a sure refusal (FS10).
   useEffect(() => {
     if (!open) return;
+    if (!receive.attempt) receive.discard();
     form.reset(receive.attempt ? attemptValues(receive.attempt.payload, incoming) : initialValues(incoming));
     suggestion.restart();
     followed.current = storedDestinations(items);
@@ -373,13 +374,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
             </div>
           </QCForm>
           {previewing && (
-            <AttachmentPreviewDialog
-              open
-              onOpenChange={(next) => { if (!next) setPreviewing(null); }}
-              attachment={previewing}
-              ownerType="INCOMING"
-              ownerSlug={incoming.slug}
-            />
+            <AttachmentPreviewDialog open onOpenChange={(next) => { if (!next) setPreviewing(null); }} attachment={previewing} ownerType="INCOMING" ownerSlug={incoming.slug} />
           )}
         </DialogContent>
       </Dialog>
