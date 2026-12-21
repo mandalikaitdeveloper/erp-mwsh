@@ -4,8 +4,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { cleanupQcIncoming } from "../incoming/incoming.fixture.js";
-import { seedDocument, seedWaitingLot, type WaitingLot } from "./penyerahan.fixture.js";
+import { cleanupPenyerahan, seedDocument, seedWaitingLot, type WaitingLot } from "./penyerahan.fixture.js";
 
 const BASE = "/api/app/qc/penyerahan";
 const tokens = { none: "", otherKeys: "", reader: "", noCategory: "" };
@@ -22,11 +21,11 @@ beforeAll(async () => {
 let lot: WaitingLot;
 let document: { slug: string };
 beforeEach(async () => {
-    await cleanupQcIncoming();
+    await cleanupPenyerahan();
     lot = await seedWaitingLot({ qty: 20, good: 20 });
     document = await seedDocument([lot]);
 });
-afterEach(cleanupQcIncoming);
+afterEach(cleanupPenyerahan);
 
 const get = (path: string, bearer?: string) => app.request(`${BASE}${path}`, bearer ? { headers: { Authorization: `Bearer ${bearer}` } } : {});
 
@@ -41,7 +40,11 @@ describe("GET /qc/penyerahan", () => {
     test("both lists and the detail answer 200 in the shape of the contract", async () => {
         const lots = await get("/lots?status=RELEASE&take=10", tokens.reader);
         expect(lots.status).toBe(200);
-        expect(ResponseQCPenyerahanLotListSchema.parse((await lots.json() as { data: unknown }).data).items[0]!.slug).toBe(lot.lotSlug);
+        // R1: the item fields, no rm, fg, or paired_fg (BR13).
+        const [first] = ResponseQCPenyerahanLotListSchema.parse((await lots.json() as { data: unknown }).data).items;
+        expect(first).toMatchObject({ slug: lot.lot_slug, item: { id: lot.item_id }, item_unit_qty: 20 });
+        expect(first).not.toHaveProperty("rm");
+        expect(first).not.toHaveProperty("fg");
         const documents = await get("?status=RECEIVED", tokens.reader);
         expect(documents.status).toBe(200);
         expect(ResponseQCPenyerahanListSchema.parse((await documents.json() as { data: unknown }).data).items[0]!.slug).toBe(document.slug);
@@ -51,10 +54,10 @@ describe("GET /qc/penyerahan", () => {
     });
 
     test("the largest read by slug passes the query limit of the API with real slugs", async () => {
-        const slugs = [lot.lotSlug, ...Array.from({ length: QC_PENYERAHAN_MAX_LOTS_READ - 1 }, () => `qcl-${crypto.randomUUID()}`)];
+        const slugs = [lot.lot_slug,...Array.from({ length: QC_PENYERAHAN_MAX_LOTS_READ - 1 }, () => `qcl-${crypto.randomUUID()}`)];
         const answer = await get(`/lots?take=${QC_PENYERAHAN_MAX_LOTS_READ}&lots=${encodeURIComponent(slugs.join(","))}`, tokens.reader);
         expect(answer.status).toBe(200);
-        expect((await answer.json() as { data: { items: { slug: string }[] } }).data.items.map(({ slug }) => slug)).toEqual([lot.lotSlug]);
+        expect((await answer.json() as { data: { items: { slug: string }[] } }).data.items.map(({ slug }) => slug)).toEqual([lot.lot_slug]);
     });
 
     test("AB4: without the PO category key the lists are empty and the detail answers 403", async () => {

@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type StockCondition } from "@prisma/client";
 import { QC_ITEM_FLOW_ERROR_CODE } from "@erp/shared/qc/incoming/incoming.schema";
 import { BadRequestError } from "../../../../lib/errors.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries, type ItemStockEntry } from "../../../../lib/item-stock-ledger.js";
@@ -8,6 +8,42 @@ import { qcItemFields, qcItemLineSelect, type QCClient, type QcItemLine } from "
 // Item ledger postings of the QC flow (S4-2b, BR14, BR17–BR19, BR32). The old RM and FG ledger path is removed (T20, N11).
 
 export const DIRECT_STOCK_SHORT_MESSAGE = "Stok gudang tujuan tidak mencukupi. Jalankan stok opname dulu.";
+
+// ─── Destination of a DIRECT lot (BR13, BR14) ───────────────────────────────
+// On items the item of the lot names the stock key, so a destination is a Warehouse only: no FG pair (BR13), no RM or FG kind.
+// The posting itself is `postQcLotStock` of `qc-item-stock.shared.ts` (the item ledger adapter). It is not wrapped here: that file
+// imports this one, so a wrapper would close an import cycle.
+
+/** The fields of a lot that a DIRECT posting reads. */
+export type DirectLot = { id: string; destination_warehouse_id: string | null };
+
+/** The stock place of one DIRECT lot (BR14): its destination Warehouse. */
+export type DirectTarget = { warehouse_id: string };
+
+/**
+ * The destination of each DIRECT lot, keyed by lot id. The caller passes DIRECT lots only. The receive sets the destination of every
+ * DIRECT lot (BR14); a missing value is a broken row, not a client error. A plain Error: errorHandler answers the generic 500 and logs
+ * this text (E04).
+ */
+export function directTargets(lots: readonly DirectLot[]): Map<string, DirectTarget> {
+    return new Map(lots.map((lot) => {
+        if (!lot.destination_warehouse_id) throw new Error(`DIRECT lot ${lot.id} has no destination warehouse`);
+        return [lot.id, { warehouse_id: lot.destination_warehouse_id }];
+    }));
+}
+
+/** One adapter entry of a DIRECT lot at its destination. `delta` is in the PO line unit of the lot, as the adapter reads it. */
+export const directEntry = (
+    lotId: string,
+    target: DirectTarget,
+    condition: StockCondition,
+    delta: Prisma.Decimal,
+): { lot_id: string; warehouse_id: string; stock_condition: StockCondition; delta: Prisma.Decimal } => ({
+    lot_id: lotId,
+    warehouse_id: target.warehouse_id,
+    stock_condition: condition,
+    delta,
+});
 
 // ─── Item ledger (S4-2b, BR14, BR32) ────────────────────────────────────────
 export type ItemQcPosting = { posting_group_id: string; movement_id: number };

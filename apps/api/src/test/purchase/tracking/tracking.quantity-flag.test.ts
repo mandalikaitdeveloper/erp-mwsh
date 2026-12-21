@@ -11,9 +11,9 @@ import {
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { countBody, countedAs, countItem, NO_WEIGHT } from "../../qc/incoming/incoming.count-body.fixture.js";
-import { arriveDirect, cleanupCoverage, countLot, incomingOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
-import { SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
-import { TRACKING_PERMS, TRACKING_READER, day, seedShipment, trackingActor, type TrackingPoFixture } from "./tracking.fixture.js";
+import { cleanupCoverage, countLot, incomingOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
+import { jakartaDate, saveShipmentDocuments, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
+import { TRACKING_PERMS, TRACKING_READER, day, seedShipment, trackingActor, type ItemTrackingPoFixture as TrackingPoFixture } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.quantity-flag.test.ts
 // The quantity flags and the count result of a shipment that Purchasing reads (docs/modules/qc/lot-inspection BR28 to BR33).
@@ -21,6 +21,18 @@ const REASON = "Supplier mengirim lebih";
 
 beforeEach(cleanupCoverage);
 afterEach(cleanupCoverage);
+
+/**
+ * One shipment of `qty` for the first PO item with its documents, not received yet. The Incoming keeps the rule DIRECT of
+ * every new shipment, and `unit` is the unit that the count uses. Returns the slug of the Incoming.
+ */
+const arriveDirect = async (po: TrackingPoFixture, qty: number, warehouse: string, unit = "PCS"): Promise<string> => {
+    const reference = `SJ-${crypto.randomUUID().slice(0, 6)}`;
+    const shipment = await seedShipment(po, { reference, shipped_on: day("2026-11-10"), items: [{ index: 0, qty }] });
+    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: warehouse, delivery_note_number: reference, delivery_note_date: jakartaDate() });
+    await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: arrival.qc_incoming.slug } }, data: { uom_snapshot: unit } });
+    return arrival.qc_incoming.slug;
+};
 
 /** One shipment, received in full; `counted` also counts it. */
 const ship = async (po: TrackingPoFixture, warehouse: string, qty: number, counted?: number): Promise<string> => {

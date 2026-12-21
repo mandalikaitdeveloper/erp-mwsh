@@ -6,7 +6,7 @@ import { isPrismaUniqueViolationOn } from "../../../../lib/prisma-errors.js";
 import {
     assertPurchaseCategory,
     findQcReplay,
-    lockLots,
+    lockItemLots,
     qcNotFound,
     qcRequestHash,
     qcScope,
@@ -14,7 +14,7 @@ import {
     stateInvalid,
     toQty,
     writeAuditEvents,
-    type LockedLot,
+    type LockedItemLot,
     type QCActor,
     type QCClient,
     type QCIdempotency,
@@ -54,7 +54,7 @@ const duplicateBatch = (indexes: readonly number[]) => new ValidationError(
 /** Only a unique violation of the audit key means a concurrent identical request (N6); a slug collision is an error. */
 const isAuditKeyRace = (err: unknown): boolean => !(err instanceof AppError) && isPrismaUniqueViolationOn(err, AUDIT_KEY);
 
-type ChangedLine = { index: number; lot: LockedLot; line: SupplierBatchLine };
+type ChangedLine = { index: number; lot: LockedItemLot; line: SupplierBatchLine };
 
 /** The answer of a change; `changed_lots` counts the lots whose batch changed, 0 on a replay (BE1-08, S02). */
 export type SupplierBatchResult = IncomingResult & { changed_lots: number };
@@ -104,12 +104,12 @@ async function changeBatches(
     assertPurchaseCategory(actor, po.supplier, "receive");
     if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
 
-    const lots = await lockItemLots(tx, incoming.id, data.lots.map((line) => line.lot_slug));
+    const lots = await lockSiblingLots(tx, incoming.id, data.lots.map((line) => line.lot_slug));
     const bySlug = new Map(lots.map((lot) => [lot.slug, lot]));
     const changed: ChangedLine[] = [];
     for (const [index, line] of data.lots.entries()) {
         const lot = bySlug.get(line.lot_slug);
-        // lockItemLots already answers 404 for a missing lot; this check keeps the type honest without an assertion (G07).
+        // lockSiblingLots already answers 404 for a missing lot; this check keeps the type honest without an assertion (G07).
         if (lot === undefined) throw qcNotFound("Lot tidak ditemukan pada Incoming ini");
         // I15, BR44: the batch is fixed from the final decision or "Tolak seluruh lot" on.
         if (!isLotBatchOpen({ hold_qty: toQty(lot.hold_qty) })) throw stateInvalid(`Lot ${lot.lot_code} sudah diputuskan. Batch supplier tidak dapat diubah.`);
@@ -155,18 +155,18 @@ async function changeBatches(
  * Locks every lot of the items of the requested lots, closed lots too, in two reads and one lock (D09, I12). A requested lot
  * of another Incoming, or one missing after the lock, answers 404 (L045).
  */
-async function lockItemLots(tx: QCClient, incomingId: string, slugs: readonly string[]): Promise<LockedLot[]> {
+async function lockSiblingLots(tx: QCClient, incomingId: string, slugs: readonly string[]): Promise<LockedItemLot[]> {
     const requested = await tx.qCLot.findMany({ where: { incoming_id: incomingId, slug: { in: [...slugs] } }, select: { incoming_item_id: true } });
     if (requested.length !== slugs.length) throw qcNotFound("Lot tidak ditemukan pada Incoming ini");
     const siblings = await tx.qCLot.findMany({ where: { incoming_item_id: { in: requested.map((lot) => lot.incoming_item_id) } }, select: { id: true } });
-    const lots = await lockLots(tx, siblings.map((lot) => lot.id));
+    const lots = await lockItemLots(tx, siblings.map((lot) => lot.id));
     const locked = new Set(lots.map((lot) => lot.slug));
     if (slugs.some((slug) => !locked.has(slug))) throw qcNotFound("Lot tidak ditemukan pada Incoming ini");
     return lots;
 }
 
 /** The request lines whose new batch another lot of the item has after the change. Lots without a batch do not count (I12). */
-function duplicateLines(lots: readonly LockedLot[], changed: readonly ChangedLine[]): number[] {
+function duplicateLines(lots: readonly LockedItemLot[], changed: readonly ChangedLine[]): number[] {
     const after = new Map(lots.map((lot) => [lot.id, lot.supplier_batch]));
     for (const { lot, line } of changed) after.set(lot.id, line.supplier_batch);
     const pairKey = (itemId: string, batch: string) => `${itemId}\u0000${batch}`;

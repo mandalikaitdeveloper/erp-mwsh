@@ -15,7 +15,7 @@ import {
     seedCoverageWarehouse,
     type IncomingView,
 } from "./incoming.coverage.fixture.js";
-import { countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
+import { countedAs, countItem, MATCHES_SJ, NO_WEIGHT, type CountRow } from "./incoming.count-body.fixture.js";
 
 // Change 2 (BR12, BR14) on a COUNT incoming: the receipt flow of production. A COUNT lot earns its supplier coverage
 // at the count, so the reversal gives the whole counted quantity back and the replacement posts the new quantity.
@@ -34,7 +34,8 @@ const correctionWith = (counted: IncomingView, replacement: CountRow): incomingS
         correction_kind: "COUNT" as const,
         source_event_slug: lot.counts.at(-1)!.slug,
         reason: "Salah hitung",
-        count_items: [countItem(lot, replacement)],
+        // The item unit of the fixture PO is not KG, so the replacement has no weights (BR16).
+        count_items: [countItem(lot, { ...replacement, ...NO_WEIGHT })],
     };
 };
 
@@ -74,9 +75,10 @@ describe("Koreksi Hitung with a replacement on a COUNT incoming (BR12)", () => {
         expect([after.supplier_received, after.open, after.hold]).toEqual([590, 410, 590]);
         expect(after.coverage_rows).toBe(before.coverage_rows + 2);
         expect(after.po_version).toBe(before.po_version + 1);
-        // BR14: the counted quantity is GOOD at Q (the item ledger), in the item unit.
+        // Back-merge BR2, BR5: the counted quantity is HOLD at Gudang QC on the item ledger, in the item unit (it was GOOD at Q on staging S4-2b).
         const qc = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incomingSlug }, select: { qc_warehouse_id: true } });
-        expect((await itemBalance(po.item_ids[0]!, qc.qc_warehouse_id, "GOOD")).qty).toBe(590);
+        expect((await itemBalance(po.item_ids[0]!, qc.qc_warehouse_id, "HOLD")).qty).toBe(590);
+        expect((await itemBalance(po.item_ids[0]!, qc.qc_warehouse_id, "GOOD")).qty).toBe(0);
     });
 
     test("AC25: a replacement that matches the SJ posts the whole SJ quantity with delta 0 against the reversed HOLD", async () => {

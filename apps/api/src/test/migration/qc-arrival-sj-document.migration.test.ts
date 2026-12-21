@@ -9,7 +9,7 @@ import { env } from "../../config/env.js";
 const CHECK_VIOLATION = "23514";
 const HASH = "a".repeat(64);
 const OWNER_CHECK = "qc_attachments_document_type_owner_check";
-const SJ_CONSTRAINT = "qc_arrival_sj_document";
+const SJ_CONSTRAINT = "qc_arrival_delivery_note_document";
 
 const INC_NEW = "a1000000-0000-4000-8000-000000000001";
 const INC_REQUIRED = "a1000000-0000-4000-8000-000000000002";
@@ -32,7 +32,7 @@ const FIXTURE = `
 
 const incomingSql = (id: string, slug: string, required: boolean): string => `
   INSERT INTO "qc_incomings" ("id", "slug", "incoming_number", "po_id", "qc_warehouse_id", "destination_warehouse_id",
-    "sj_number", "sj_date", "sj_document_required", "created_by", "created_by_id", "updated_at")
+    "delivery_note_number", "delivery_note_date", "delivery_note_document_required", "created_by", "created_by_id", "updated_at")
   VALUES ('${id}', '${slug}', 'SJDOC-${slug}', 'sjdoc-po', 'sjdoc-wh-qc', 'sjdoc-wh-rm', 'SJ-${slug}', '2026-11-02',
     ${required}, 'a@test.local', 'actor-1', now())`;
 
@@ -84,19 +84,19 @@ afterAll(async () => {
 });
 
 describe("columns (BR1)", () => {
-  test("document_type is a not null enum with default OTHER, sj_document_required defaults to false", async () => {
+  test("document_type is a not null enum with default OTHER, delivery_note_document_required defaults to false", async () => {
     const { rows } = await client.query<{ column_name: string; is_nullable: string; column_default: string | null; udt_name: string }>(`
       SELECT column_name, is_nullable, column_default, udt_name FROM information_schema.columns
       WHERE table_schema = 'public' AND (
         (table_name = 'qc_attachments' AND column_name = 'document_type') OR
-        (table_name = 'qc_incomings' AND column_name = 'sj_document_required'))
+        (table_name = 'qc_incomings' AND column_name = 'delivery_note_document_required'))
       ORDER BY column_name`);
     expect(rows).toHaveLength(2);
     const documentType = rows.find((row) => row.column_name === "document_type")!;
     expect(documentType.udt_name).toBe("QCAttachmentDocumentType");
     expect(documentType.is_nullable).toBe("NO");
     expect(documentType.column_default).toContain("'OTHER'");
-    const required = rows.find((row) => row.column_name === "sj_document_required")!;
+    const required = rows.find((row) => row.column_name === "delivery_note_document_required")!;
     expect(required.is_nullable).toBe("NO");
     expect(required.column_default).toBe("false");
   });
@@ -105,13 +105,13 @@ describe("columns (BR1)", () => {
     const { rows } = await client.query<{ label: string }>(`
       SELECT e.enumlabel AS label FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
       WHERE t.typname = 'QCAttachmentDocumentType' ORDER BY e.enumsortorder`);
-    expect(rows.map((row) => row.label)).toEqual(["SURAT_JALAN", "PACKING_LIST", "OTHER", "BERITA_ACARA"]);
+    expect(rows.map((row) => row.label)).toEqual(["DELIVERY_NOTE", "PACKING_LIST", "OTHER", "BERITA_ACARA"]);
   });
 });
 
 describe(`CHECK ${OWNER_CHECK}`, () => {
   test("refuses a Surat Jalan or Packing List file on an ISSUE owner and accepts OTHER", async () => {
-    for (const documentType of ["SURAT_JALAN", "PACKING_LIST"]) {
+    for (const documentType of ["DELIVERY_NOTE", "PACKING_LIST"]) {
       const refusal = await attempt(attachmentSql(`sjdoc-bad-${documentType}`, "ISSUE", { issue: ISSUE_1 }, documentType));
       expect(refusal).toEqual({ code: CHECK_VIOLATION, constraint: OWNER_CHECK });
     }
@@ -119,7 +119,7 @@ describe(`CHECK ${OWNER_CHECK}`, () => {
   });
 
   test("accepts every document type on an INCOMING owner", async () => {
-    for (const documentType of ["SURAT_JALAN", "PACKING_LIST", "OTHER"]) {
+    for (const documentType of ["DELIVERY_NOTE", "PACKING_LIST", "OTHER"]) {
       expect((await attempt(attachmentSql(`sjdoc-inc-${documentType}`, "INCOMING", { incoming: INC_NEW }, documentType))).code).toBeNull();
     }
   });
@@ -134,7 +134,7 @@ describe(`constraint trigger ${SJ_CONSTRAINT}`, () => {
   test("accepts the arrival when its Surat Jalan file is inserted after it in the same transaction", async () => {
     const refusal = await attempt(
       incomingSql(INC_REQUIRED, "required", true),
-      attachmentSql("sjdoc-req-sj", "INCOMING", { incoming: INC_REQUIRED }, "SURAT_JALAN"),
+      attachmentSql("sjdoc-req-sj", "INCOMING", { incoming: INC_REQUIRED }, "DELIVERY_NOTE"),
     );
     expect(refusal.code).toBeNull();
   });
@@ -142,7 +142,7 @@ describe(`constraint trigger ${SJ_CONSTRAINT}`, () => {
   test("refuses to soft delete, delete, or retype the last active Surat Jalan file", async () => {
     const last = "a1000000-0000-4000-8000-000000000006";
     await client.query(incomingSql(last, "last", true));
-    await client.query(attachmentSql("sjdoc-last-sj", "INCOMING", { incoming: last }, "SURAT_JALAN"));
+    await client.query(attachmentSql("sjdoc-last-sj", "INCOMING", { incoming: last }, "DELIVERY_NOTE"));
     await client.query("SET CONSTRAINTS ALL IMMEDIATE");
     await client.query("SET CONSTRAINTS ALL DEFERRED");
     expect(await attempt(`UPDATE "qc_attachments" SET deleted_at = now(), deleted_by = 'a@test.local', delete_reason = 'Uji' WHERE slug = 'sjdoc-last-sj'`))
@@ -156,8 +156,8 @@ describe(`constraint trigger ${SJ_CONSTRAINT}`, () => {
   test("accepts a soft delete of a Surat Jalan file while another active one remains", async () => {
     const refusal = await attempt(
       incomingSql("a1000000-0000-4000-8000-000000000004", "two", true),
-      attachmentSql("sjdoc-two-a", "INCOMING", { incoming: "a1000000-0000-4000-8000-000000000004" }, "SURAT_JALAN"),
-      attachmentSql("sjdoc-two-b", "INCOMING", { incoming: "a1000000-0000-4000-8000-000000000004" }, "SURAT_JALAN"),
+      attachmentSql("sjdoc-two-a", "INCOMING", { incoming: "a1000000-0000-4000-8000-000000000004" }, "DELIVERY_NOTE"),
+      attachmentSql("sjdoc-two-b", "INCOMING", { incoming: "a1000000-0000-4000-8000-000000000004" }, "DELIVERY_NOTE"),
       `UPDATE "qc_attachments" SET deleted_at = now(), deleted_by = 'a@test.local', delete_reason = 'Uji' WHERE slug = 'sjdoc-two-a'`,
     );
     expect(refusal.code).toBeNull();
@@ -165,20 +165,20 @@ describe(`constraint trigger ${SJ_CONSTRAINT}`, () => {
 
   test("an arrival saved before the change (flag false) stays valid with no file or with any file change", async () => {
     expect((await attempt(
-      attachmentSql("sjdoc-legacy-sj", "INCOMING", { incoming: INC_LEGACY }, "SURAT_JALAN"),
+      attachmentSql("sjdoc-legacy-sj", "INCOMING", { incoming: INC_LEGACY }, "DELIVERY_NOTE"),
       `UPDATE "qc_attachments" SET deleted_at = now(), deleted_by = 'a@test.local', delete_reason = 'Uji' WHERE slug = 'sjdoc-legacy-sj'`,
       `DELETE FROM "qc_attachments" WHERE slug = 'sjdoc-legacy-sj'`,
     )).code).toBeNull();
   });
 
-  test("refuses sj_document_required going back to false, and refuses true on an arrival without a file", async () => {
+  test("refuses delivery_note_document_required going back to false, and refuses true on an arrival without a file", async () => {
     const withFile = "a1000000-0000-4000-8000-000000000005";
     expect(await attempt(
       incomingSql(withFile, "flag", true),
-      attachmentSql("sjdoc-flag-sj", "INCOMING", { incoming: withFile }, "SURAT_JALAN"),
-      `UPDATE "qc_incomings" SET sj_document_required = false WHERE id = '${withFile}'`,
+      attachmentSql("sjdoc-flag-sj", "INCOMING", { incoming: withFile }, "DELIVERY_NOTE"),
+      `UPDATE "qc_incomings" SET delivery_note_document_required = false WHERE id = '${withFile}'`,
     )).toEqual({ code: CHECK_VIOLATION, constraint: SJ_CONSTRAINT });
-    expect(await attempt(`UPDATE "qc_incomings" SET sj_document_required = true WHERE id = '${INC_LEGACY}'`))
+    expect(await attempt(`UPDATE "qc_incomings" SET delivery_note_document_required = true WHERE id = '${INC_LEGACY}'`))
       .toEqual({ code: CHECK_VIOLATION, constraint: SJ_CONSTRAINT });
   });
 });
@@ -208,7 +208,7 @@ describe(`constraint trigger ${SJ_CONSTRAINT} queues events only for rows that c
     }
   }
 
-  test("an arrival with sj_document_required = false allows ALTER TABLE in the same transaction", async () => {
+  test("an arrival with delivery_note_document_required = false allows ALTER TABLE in the same transaction", async () => {
     expect(await runInSavepoint(incomingSql("a1000000-0000-4000-8000-000000000011", "alter-false", false), ALTER_TABLE, DROP_COLUMN))
       .toBeNull();
   });
@@ -222,7 +222,7 @@ describe(`constraint trigger ${SJ_CONSTRAINT} queues events only for rows that c
   // cover the files the clause does exclude.
   test("a change of an already soft deleted Surat Jalan file allows ALTER TABLE", async () => {
     expect(await runInSavepoint(
-      attachmentSql("sjdoc-alter-soft", "INCOMING", { incoming: INC_LEGACY }, "SURAT_JALAN"),
+      attachmentSql("sjdoc-alter-soft", "INCOMING", { incoming: INC_LEGACY }, "DELIVERY_NOTE"),
       `UPDATE "qc_attachments" SET deleted_at = now(), deleted_by = 'a@test.local', delete_reason = 'Uji' WHERE slug = 'sjdoc-alter-soft'`,
       ...FLUSH,
       `UPDATE "qc_attachments" SET document_type = 'OTHER' WHERE slug = 'sjdoc-alter-soft'`,
@@ -255,7 +255,7 @@ describe(`constraint trigger ${SJ_CONSTRAINT} queues events only for rows that c
 
   test("a delete of an active Surat Jalan file still queues the event (ALTER TABLE is refused)", async () => {
     const message = await runInSavepoint(
-      attachmentSql("sjdoc-alter-active", "INCOMING", { incoming: INC_LEGACY }, "SURAT_JALAN"),
+      attachmentSql("sjdoc-alter-active", "INCOMING", { incoming: INC_LEGACY }, "DELIVERY_NOTE"),
       ...FLUSH,
       `DELETE FROM "qc_attachments" WHERE slug = 'sjdoc-alter-active'`,
       `ALTER TABLE "qc_attachments" ADD COLUMN "sjdoc_probe" TEXT`,
@@ -268,7 +268,7 @@ describe(`constraint trigger ${SJ_CONSTRAINT} queues events only for rows that c
     const required = "a1000000-0000-4000-8000-000000000013";
     const message = await runInSavepoint(
       incomingSql(required, "alter-pl-req", true),
-      attachmentSql("sjdoc-alter-pl-sj", "INCOMING", { incoming: required }, "SURAT_JALAN"),
+      attachmentSql("sjdoc-alter-pl-sj", "INCOMING", { incoming: required }, "DELIVERY_NOTE"),
       attachmentSql("sjdoc-alter-pl-pl", "INCOMING", { incoming: required }, "PACKING_LIST"),
       ...FLUSH,
       `DELETE FROM "qc_attachments" WHERE slug = 'sjdoc-alter-pl-pl'`,
@@ -283,13 +283,13 @@ describe(`constraint trigger ${SJ_CONSTRAINT} queues events only for rows that c
       ...FLUSH,
       `UPDATE "qc_attachments" SET title = 'Baru' WHERE slug = 'sjdoc-alter-pl'`,
       `DELETE FROM "qc_attachments" WHERE slug = 'sjdoc-alter-pl'`,
-      `UPDATE "qc_incomings" SET sj_document_required = false WHERE id = '${INC_LEGACY}'`,
+      `UPDATE "qc_incomings" SET delivery_note_document_required = false WHERE id = '${INC_LEGACY}'`,
       ALTER_TABLE,
       DROP_COLUMN,
     )).toBeNull();
   });
 
-  test("an arrival with sj_document_required = true still queues the event (ALTER TABLE is refused)", async () => {
+  test("an arrival with delivery_note_document_required = true still queues the event (ALTER TABLE is refused)", async () => {
     const message = await runInSavepoint(incomingSql("a1000000-0000-4000-8000-000000000012", "alter-true", true), ALTER_TABLE);
     expect(message).toContain("pending trigger events");
   });

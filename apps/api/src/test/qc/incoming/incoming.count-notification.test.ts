@@ -46,7 +46,7 @@ const receivedUdara = async () => {
     const po = await seedCountPo(1800);
     const shipment = await seedShipment(po, { reference: "SJ-UDARA", shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 1800 }] });
     await prisma.purchaseTrackingShipment.update({ where: { id: shipment.id }, data: { transport_method: "AIR" } });
-    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: await seedCoverageWarehouse(), sj_number: "SJ-UDARA", sj_date: jakartaDate() });
+    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: await seedCoverageWarehouse(), delivery_note_number: "SJ-UDARA", delivery_note_date: jakartaDate() });
     const slug = arrival.qc_incoming.slug;
     await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug } }, data: { uom_snapshot: "PCS" } });
     await receivePhysical(po, slug, 1800);
@@ -85,7 +85,7 @@ describe("one notification per recipient for a count with a Selisih", () => {
         expect(items).toHaveLength(1);
         expect(items[0]).toMatchObject({
             type: "QC_COUNT_DIFFERENCE", read_at: null, payment: null, po: { slug: po.po_slug, po_number: stored.po_number },
-            count_difference: { transport_method: "AIR", shipment_reference: "SJ-UDARA", item_name: item.rm.name, unit: "PCS", difference_qty: 60 },
+            count_difference: { transport_method: "AIR", shipment_reference: "SJ-UDARA", item_name: item.item.name, unit: "PCS", difference_qty: 60 },
         });
     });
 

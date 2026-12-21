@@ -1,7 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { activeDecisions, decisionsBeforeRecheck } from "@erp/shared/qc/incoming/decision-calculation";
 import { decisionDefectSelect, toDecisionDefects } from "../../internal/decision-defect.shared.js";
-import { dateOnly, sumDecimal, toQcAttachment, toQty, type QCClient } from "../../internal/qc.shared.js";
+import { lotPlanInput } from "../../internal/lot-unit.shared.js";
+import { dateOnly, sumDecimal, toQcAttachment, toQty, type QCClient, type QcItemLine } from "../../internal/qc.shared.js";
 import { computeSamplingPlan, type SamplingPlanStandard } from "../../internal/sampling-plan.calc.utils.js";
 import { readDefaultSamplingStandard, readStoredSamplingPlans, toSamplingPlanStandard } from "../../internal/sampling-standard.shared.js";
 import type { QCSamplingPlanDTO, QCSamplingPlanStoredDTO, ResponseQCIncomingDTO } from "../incoming.schema.js";
@@ -53,6 +54,16 @@ export const planQuantity = (lot: { counted_at: Date | null; received_qty: Prism
 });
 
 /**
+ * The input of `computeSamplingPlan` for one lot (BR16): `planQuantity` is in the PO line unit, and `lotPlanInput` turns it into the unit
+ * that the plan reads, the item unit when only that one is `PCS`. The detail, the plans of a chosen version, and the save all ask this
+ * function, so their keys match.
+ */
+export const planInput = (line: QcItemLine, lot: Parameters<typeof planQuantity>[0], active: readonly SampleSource[]) => {
+    const { quantity, is_counted } = planQuantity(lot, active);
+    return { ...lotPlanInput(line, quantity), is_counted };
+};
+
+/**
  * What the decision part of one detail reads next to its lots: the default version, read once, the stored plans of its decisions,
  * and the boxes of the last count per lot (lot-release BR11).
  */
@@ -64,13 +75,13 @@ export type SamplingPlanSource = { standard: SamplingPlanStandard | null; stored
  * without a key, because the next decision copies it (lot-inspection BR44). Another undecided lot, and a held lot that can start a new
  * check (final-decision BR34), gets the live plan with its key (rows 2 to 6): from the sampled quantity after the count, else from `received_qty`, marked provisional (BR8).
  */
-function lotSamplingPlan(lot: DecisionLotRow, unit: string | null, source: SamplingPlanSource): QCSamplingPlanDTO | undefined {
+function lotSamplingPlan(lot: DecisionLotRow, line: QcItemLine, source: SamplingPlanSource): QCSamplingPlanDTO | undefined {
     const decided = activeDecisions(lot.decisions.filter((decision) => decision.corrections.length === 0));
     const active = lot.hold_qty.gt(0) ? decisionsBeforeRecheck(decided) ?? decided : decided;
     const shown = lot.hold_qty.gt(0) ? active.find((decision) => decision.defect_qty !== null) : active.at(-1);
     if (shown) return source.stored.get(shown.id);
     if (!lot.hold_qty.gt(0)) return undefined;
-    return computeSamplingPlan({ unit, ...planQuantity(lot, active) }, source.standard);
+    return computeSamplingPlan(planInput(line, lot, active), source.standard);
 }
 
 /** The optional `sampling_plan` field of a lot or a decision: absent when there is no plan (api.md → state table). */
@@ -120,8 +131,8 @@ export async function samplingPlanSourceFor(client: QCClient, lots: readonly Dec
     return { standard: active?.standard ?? null, stored, boxes };
 }
 
-/** The decision fields of one lot in the detail, with its sampling plan. `unit` is the unit of the plan. */
-export function mapDecisionPart(lot: DecisionLotRow, unit: string | null, plans: SamplingPlanSource): DecisionPart {
+/** The decision fields of one lot in the detail, with its sampling plan. `line` is the PO line of the lot: it gives the unit of the plan (BR16). */
+export function mapDecisionPart(lot: DecisionLotRow, line: QcItemLine, plans: SamplingPlanSource): DecisionPart {
     return {
         decisions: lot.decisions.map((decision) => ({
             slug: decision.slug,
@@ -148,7 +159,7 @@ export function mapDecisionPart(lot: DecisionLotRow, unit: string | null, plans:
                 purpose_detail: issue.purpose_detail, qty: toQty(sumDecimal(issue.items, (item) => item.issued_qty)), reversed: issue.status === "REVERSED",
             })),
         })),
-        ...samplingPlanField(lotSamplingPlan(lot, unit, plans)),
+        ...samplingPlanField(lotSamplingPlan(lot, line, plans)),
         quality_status: lot.quality_status,
         stock_place: lot.stock_place,
         // lot-release BR12, BR14: only GOOD in Gudang QC can go to a warehouse, and an open HOLD stops it.

@@ -483,7 +483,7 @@ describe("POST /:poSlug/shipments", () => {
 
 describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
     test("a retry over the release: a first response without count_result still replays (S11, lot-inspection BR32)", async () => {
-        const po = await seedTrackingPo({ quantities: [1000] });
+        const po = await seedItemTrackingPo({ quantities: [1000] });
         const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), transit_days: 18, items: [{ index: 0, qty: 600 }] });
         const path = `/${po.po_slug}/shipments/${shipment.slug}`;
         const payload = { idempotency_key: key(), expected_revision: 1, transit_days: 17, note: "Jadwal maju" };

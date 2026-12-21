@@ -3,15 +3,17 @@ import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/s
 import prisma from "../../../../config/prisma.js";
 import { matchesPackingTotal, QC_PACKING_TOTAL_MESSAGE, QCPackingLineSchema, type QCPackingLineDTO } from "./incoming.schema.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
-import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
-import { loadPurchaseOrderCoverageStatus, nextPurchaseReceiptNumber } from "../../purchase/internal/purchase.coverage.shared.js";
-import { classifyOverReceipt } from "../../purchase/internal/purchase.coverage.utils.js";
+import { lockItemStockWarehouse } from "../../../../lib/item-stock-ledger.js";
+import { loadPurchaseOrderCoverageStatus, nextPurchaseReceiptNumber } from "../../../../lib/purchase-coverage/coverage.js";
+import { classifyOverReceipt } from "../../../../lib/purchase-coverage/coverage.utils.js";
 import { listDestinationWarehouseOptions } from "../internal/destination-warehouse.shared.js";
+import { itemQtyOfLine } from "../internal/direct-stock.shared.js";
+import { postQcReceiptRows } from "../internal/qc-item-stock.shared.js";
 import {
-    assertFgWholeQuantities,
     assertPurchaseCategory,
     findQcReplay,
     nextQcNumbers,
+    qcItemLineSelect,
     qcNotFound,
     qcRequestHash,
     qcScope,
@@ -32,7 +34,7 @@ import {
     lockArrivalShipment,
     lockPurchaseOrder,
     recordShipmentArrival,
-    resolveReceiveDestinations,
+    resolveItemReceiveDestinations,
 } from "./internal/incoming-arrival.shared.js";
 import {
     arrivalFilesHash,
@@ -72,9 +74,9 @@ export type ReceiveIncomingInput = {
         /** The boxes of the Packing List (final-decision BR22). They add up to `received_qty`. */
         packing_lines?: QCPackingLineDTO[] | undefined;
     }>;
-    /** The SJ number and SJ date, when the goods have a Surat Jalan (final-decision BR24). A missing value keeps the stored one (N2). */
-    sj_number?: string | undefined;
-    sj_date?: string | undefined;
+    /** The delivery note number and date (Surat Jalan), when the goods have one (final-decision BR24, BR15). A missing value keeps the stored one (N2). */
+    delivery_note_number?: string | undefined;
+    delivery_note_date?: string | undefined;
     /** New files of the receive (multipart parts). A Packing List file is required, stored or new (final-decision BR24). */
     sj_files?: File[] | undefined;
     packing_list_files?: File[] | undefined;
@@ -99,13 +101,13 @@ const receiveItemsHash = (items: ReceiveIncomingInput["items"]) =>
     })).sort((left, right) => `${left.po_item_slug}|${left.supplier_batch ?? ""}`.localeCompare(`${right.po_item_slug}|${right.supplier_batch ?? ""}`));
 
 /**
- * The SJ fields and the type and SHA-256 of each new file join the hash only when the request sends them (S11, L464). `sj_files`
- * keeps its name, so a key of an old request keeps its hash.
+ * The delivery note fields and the type and SHA-256 of each new file join the hash only when the request sends them (S11, L464).
+ * The names follow BR15 with no alias; the multipart part keeps the name `sj_files`.
  */
 const receiveDocumentHash = (data: ReceiveIncomingInput, files: readonly ArrivalFile[]) =>
-    data.sj_number === undefined && data.sj_date === undefined && files.length === 0
+    data.delivery_note_number === undefined && data.delivery_note_date === undefined && files.length === 0
         ? {}
-        : { sj_number: data.sj_number?.trim() ?? null, sj_date: data.sj_date ?? null, sj_files: arrivalFilesHash(files) };
+        : { delivery_note_number: data.delivery_note_number?.trim() ?? null, delivery_note_date: data.delivery_note_date ?? null, delivery_note_files: arrivalFilesHash(files) };
 
 /** The PO category grant of the receive, checked before any file is read (api.md → Receive request, step 2). */
 async function assertReceiveCategory(poId: string, actor: QCActor): Promise<void> {
@@ -114,14 +116,15 @@ async function assertReceiveCategory(poId: string, actor: QCActor): Promise<void
     assertPurchaseCategory(actor, po.supplier, "receive");
 }
 
-/** final-decision BR24: Terima Fisik needs the number, the date, and a file of the Surat Jalan. */
-const sjRequired = (missing: Array<{ path: string[]; message: string }>) =>
+/** final-decision BR24: Terima Fisik needs the number, the date, and a file of the Surat Jalan (the delivery note, BR15). The error code is kept. */
+const deliveryNoteRequired = (missing: Array<{ path: string[]; message: string }>) =>
     new ValidationError(missing.map(({ message }) => message).join(". "), missing, 400, "QC_SJ_REQUIRED");
 
 /**
- * Receives the physical arrival into HOLD at Gudang QC in one transaction (lot-release BR1): the PO receipt
+ * Receives the physical arrival into HOLD at Gudang QC in one transaction (lot-release BR1, AC6): the PO receipt
  * (warehouse = QC warehouse, receipt_date = received_on), one lot and one receipt item per received row,
- * the HOLD posting, the consumed allocation, the PO status, and the audit event.
+ * the HOLD posting in the item ledger (item unit, one posting group per receipt row, design R3), the consumed allocation,
+ * the PO status, and one audit event per row. The lot keeps the line unit; the stock is in the item unit (BR9, BR15).
  */
 export const receive = async (slug: string, data: ReceiveIncomingInput, actor: QCActor): Promise<IncomingResult> => {
     // api.md → Receive request, steps 1–7: counts and sizes, grants, read and hash, replay, store, transaction, discard.
@@ -164,61 +167,73 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         assertReceivablePo(po, ARRIVED_GOODS_PO_STATUSES);
         // BR15, BR16: the receive date is not before the ship date; the shipment ATA becomes the receive date. A later refusal rolls both back.
         if (shipment) await recordShipmentArrival(tx, { shipment, receivedOn: receivedOn.date, actorEmail: actor.email });
-        // final-decision BR24: the SJ number, date, and file are required. The request values win, or the stored ones stay.
-        const sjNumber = data.sj_number?.trim() || incoming.sj_number;
-        const sjDate = data.sj_date ? new Date(`${data.sj_date}T00:00:00.000Z`) : incoming.sj_date;
-        if (!sjNumber || !sjDate) {
-            throw sjRequired([...(sjNumber ? [] : [{ path: ["sj_number"], message: "Nomor SJ wajib diisi" }]), ...(sjDate ? [] : [{ path: ["sj_date"], message: "Tanggal SJ wajib diisi" }])]);
+        // final-decision BR24: the delivery note number, date, and file are required. The request values win, or the stored ones stay.
+        const deliveryNoteNumber = data.delivery_note_number?.trim() || incoming.delivery_note_number;
+        const deliveryNoteDate = data.delivery_note_date ? new Date(`${data.delivery_note_date}T00:00:00.000Z`) : incoming.delivery_note_date;
+        if (!deliveryNoteNumber || !deliveryNoteDate) {
+            throw deliveryNoteRequired([
+                ...(deliveryNoteNumber ? [] : [{ path: ["delivery_note_number"], message: "Nomor SJ wajib diisi" }]),
+                ...(deliveryNoteDate ? [] : [{ path: ["delivery_note_date"], message: "Tanggal SJ wajib diisi" }]),
+            ]);
         }
-        if (receivedOn.date < sjDate) {
+        if (receivedOn.date < deliveryNoteDate) {
             throw new BadRequestError("Tanggal terima tidak boleh sebelum tanggal SJ", "STOCK_DATE_INVALID");
         }
-        // The SJ data and the new files are written under the incoming lock. The deferred trigger and the check below count the
-        // stored and the new files together.
-        await tx.qCIncoming.update({ where: { id: incoming.id }, data: { sj_number: sjNumber, sj_date: sjDate, sj_document_required: true } });
+        // The delivery note data and the new files are written under the incoming lock. The deferred trigger and the check below
+        // count the stored and the new files together.
+        await tx.qCIncoming.update({
+            where: { id: incoming.id },
+            data: { delivery_note_number: deliveryNoteNumber, delivery_note_date: deliveryNoteDate, delivery_note_document_required: true },
+        });
         const attachments = stored.length === 0 ? [] : await createIncomingAttachments(tx, {
             incomingId: incoming.id,
             files: stored,
-            title: (file) => `${file.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber}`,
+            title: (file) => `${file.kind === "DELIVERY_NOTE" ? "Surat Jalan" : "Packing List"} ${deliveryNoteNumber}`,
             uploadedBy: actor.email,
         });
         if (await tx.qCAttachment.count({ where: { incoming_id: incoming.id, document_type: "PACKING_LIST", deleted_at: null } }) === 0) {
             const message = "File Packing List wajib dilampirkan";
             throw new ValidationError(message, [{ path: ["packing_list_files"], message }], 400, "QC_PACKING_LIST_REQUIRED");
         }
-        if (await tx.qCAttachment.count({ where: { incoming_id: incoming.id, document_type: "SURAT_JALAN", deleted_at: null } }) === 0) {
-            throw sjRequired([{ path: ["sj_files"], message: "File Surat Jalan wajib dilampirkan" }]);
+        if (await tx.qCAttachment.count({ where: { incoming_id: incoming.id, document_type: "DELIVERY_NOTE", deleted_at: null } }) === 0) {
+            throw deliveryNoteRequired([{ path: ["sj_files"], message: "File Surat Jalan wajib dilampirkan" }]);
         }
 
-        const incomingItems = await tx.qCIncomingItem.findMany({
-            where: { incoming_id: incoming.id },
+        // BR3: the receive serves item rows only (an old row has no item and answers as not found).
+        const incomingItemRows = await tx.qCIncomingItem.findMany({
+            where: { incoming_id: incoming.id, item_id: { not: null } },
             select: {
-                id: true, po_item_id: true, rm_id: true, sj_qty: true, allocated_qty: true,
-                destination_warehouse_id: true, destination_kind: true, po_item: { select: { slug: true } },
+                id: true, po_item_id: true, item_id: true, item_type: true, delivery_note_qty: true, allocated_qty: true,
+                destination_warehouse_id: true, destination_kind: true, po_item: { select: { slug: true, ...qcItemLineSelect } },
             },
         });
+        const incomingItems = incomingItemRows.flatMap(({ item_id, item_type, po_item, ...item }) => (
+            item_id === null || item_type === null || po_item === null ? [] : [{ ...item, item_id, item_type, po_item }]
+        ));
         const itemBySlug = new Map(incomingItems.map((item) => [item.po_item.slug, item]));
         if (data.items.some((row) => !itemBySlug.has(row.po_item_slug))) {
             throw quantityMismatch("Item penerimaan tidak terdapat pada Incoming ini");
         }
+        // BR9, BR15: the item-unit quantity of each row (quantity × the frozen line factor) is whole for an FG item and has at most
+        // 2 decimals for an RM item, else 422 QC_ITEM_UNIT_QTY_INVALID. The check runs before any write (the adapter converts again).
+        data.items.forEach((row, index) => { itemQtyOfLine(itemBySlug.get(row.po_item_slug)!.po_item, row.received_qty, ["items", index, "received_qty"]); });
         // BR14: each row of a DIRECT receive has its own destination (QC change or stored). The goods go there with a Penyerahan.
-        const destinations = incoming.coverage_rule === "DIRECT"
-            ? await resolveReceiveDestinations(tx, data.items.map((row, index) => {
+        // The QC Warehouse is share-locked and its role checked in the same call (D14). Another coverage rule locks and checks it here.
+        let destinations: Awaited<ReturnType<typeof resolveItemReceiveDestinations>> | null = null;
+        if (incoming.coverage_rule === "DIRECT") {
+            destinations = await resolveItemReceiveDestinations(tx, incoming.qc_warehouse_id, data.items.map((row, index) => {
                 const item = itemBySlug.get(row.po_item_slug)!;
                 return {
                     po_item_slug: row.po_item_slug,
-                    rm_id: item.rm_id,
+                    item_type: item.item_type,
                     stored_warehouse_id: item.destination_warehouse_id,
                     stored_kind: item.destination_kind,
                     requested_slug: row.destination_warehouse_slug,
                     index,
                 };
-            }))
-            : null;
-        if (destinations) {
-            for (const row of data.items) assertFgWholeQuantities(destinations.get(row.po_item_slug)!.kind, [row.received_qty]);
-        } else {
-            assertFgWholeQuantities(incoming.destination_kind, data.items.map((row) => row.received_qty));
+            }));
+        } else if ((await lockItemStockWarehouse(tx, incoming.qc_warehouse_id))?.stock_role !== "QC_INCOMING") {
+            throw invalidQcWarehouse();
         }
 
         // BR26: each item compares with the quantity of its own shipment, never with the PO remainder. A surplus of another
@@ -226,7 +241,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         for (const item of incomingItems) {
             const rows = data.items.filter((row) => row.po_item_slug === item.po_item.slug);
             if (rows.length === 0) continue;
-            const expected = shipment ? item.sj_qty : item.allocated_qty;
+            const expected = shipment ? item.delivery_note_qty : item.allocated_qty;
             const total = sumDecimal(rows, (row) => row.received_qty);
             const check = classifyOverReceipt(expected, total, rows.every((row) => Boolean(row.over_receipt_reason?.trim())));
             if (check === "NO_REMAINING") throw quantityMismatch(`Item PO ${item.po_item.slug} tidak memiliki jumlah kiriman pada Incoming ini`);
@@ -234,10 +249,9 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             if (check === "OVER_TOLERANCE") throw quantityMismatch(`Jumlah diterima item PO ${item.po_item.slug} melebihi 110% dari jumlah kirimannya`);
         }
 
-        // Document locks (receipt sequence, lot numbers), then the warehouse share lock and the ledger.
+        // Document locks (receipt sequence, lot numbers), then the Warehouse share locks and the item ledger (adapter).
         const receiptNumber = await nextPurchaseReceiptNumber(tx, receivedOn.period);
         const lotCodes = await nextQcNumbers(tx, "LOT", data.items.length);
-        if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
 
         const receiptId = crypto.randomUUID();
         await tx.purchaseReceipt.create({
@@ -256,18 +270,14 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                 created_by: actor.email,
             },
         });
-        const postingGroupId = crypto.randomUUID();
         const rows = data.items.map((row, index) => {
             const item = itemBySlug.get(row.po_item_slug)!;
-            return { row, item, lotId: crypto.randomUUID(), receiptItemId: crypto.randomUUID(), lotCode: lotCodes[index]! };
+            return { row, item, index, lotId: crypto.randomUUID(), receiptItemId: crypto.randomUUID(), lotCode: lotCodes[index]! };
         });
-        // lot-release BR1: every received row is HOLD in Gudang QC. Nothing posts in the RM or FG warehouse.
-        const postings = await postStockEntries(tx, rows.map(({ row, item }) => ({
-            entity_type: "RM" as const, entity_id: item.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD" as const,
-            period_month: receivedOn.period, delta: row.received_qty,
-        })), { posting_group_id: postingGroupId, actor: actor.email, reason: `QC receive ${receiptNumber}` });
+        // The receipt items and the lots come first: the adapter reads each lot (its item and its frozen line factor), and a lot needs
+        // its receipt item. The movement of each receipt row is written onto its receipt item right after the posting (design R3).
         await tx.purchaseReceiptItem.createMany({
-            data: rows.map(({ row, item, receiptItemId }, index) => ({
+            data: rows.map(({ row, item, receiptItemId }) => ({
                 id: receiptItemId,
                 slug: `receipt-item-${crypto.randomUUID()}`,
                 receipt_id: receiptId,
@@ -277,7 +287,6 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                 qty: row.received_qty,
                 missing_qty: 0,
                 over_receipt_reason: row.over_receipt_reason?.trim() || null,
-                stock_movement_id: postings[index]!.movement_id,
                 created_by: actor.email,
             })),
         });
@@ -289,7 +298,8 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                 incoming_id: incoming.id,
                 incoming_item_id: item.id,
                 po_item_id: item.po_item_id,
-                rm_id: item.rm_id,
+                item_id: item.item_id,
+                item_type: item.item_type,
                 qc_warehouse_id: incoming.qc_warehouse_id,
                 stock_place: "QC_WAREHOUSE" as const,
                 // BR14: a DIRECT lot keeps the destination of its row for its Penyerahan.
@@ -306,6 +316,19 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                 lot_id: lotId, position: index + 1, box_content_qty: line.box_content_qty, box_count: line.box_count,
             }))),
         });
+        // lot-release BR1, AC6: every received row is HOLD in Gudang QC, in the item unit, one posting group and one movement per
+        // receipt row (R3). Nothing posts at the destination.
+        const postings = await postQcReceiptRows(tx, rows.map(({ row, lotId, index }) => ({
+            lot_id: lotId, warehouse_id: incoming.qc_warehouse_id, stock_condition: "HOLD" as const, delta: row.received_qty,
+            path: ["items", index, "received_qty"],
+        })), { actor: actor.email, reason: `QC receive ${receiptNumber}` });
+        const movementOf = (index: number) => postings[index]!.movements[0]!.movement_id;
+        await tx.$executeRaw`
+            UPDATE purchase_receipt_items AS receipt_item
+            SET item_stock_movement_id = posted.movement_id
+            FROM (VALUES ${Prisma.join(rows.map(({ receiptItemId, index }) => Prisma.sql`(${receiptItemId}::text, ${movementOf(index)}::int)`))}) AS posted(id, movement_id)
+            WHERE receipt_item.id = posted.id
+        `;
         // Receive consumes the allocation of every item; items that did not arrive return to the PO remainder.
         const receivedByItem = incomingItems.map((item) => Prisma.sql`(${item.id}::uuid, ${sumDecimal(
             rows.filter((entry) => entry.item.id === item.id), (entry) => entry.row.received_qty,
@@ -336,26 +359,28 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             data: { status, version: { increment: 1 }, updated_by: actor.email },
         });
         if (poUpdate.count !== 1) throw staleVersion();
-        await writeAuditEvents(tx, [
-            {
-                event_type: "INCOMING_RECEIVED",
-                owner: { incoming_id: incoming.id },
-                actor,
-                idempotency,
-                posting_group_id: postingGroupId,
-                source_type: "PURCHASE_RECEIPT",
-                source_id: receiptId,
-                payload: {
+        // BR32: one event per received row, each with its lot and its posting group (R3); the first carries the idempotency key and
+        // the request data (AB1: the delivery note data and the type of each new file).
+        await writeAuditEvents(tx, rows.map(({ lotId, index }) => ({
+            event_type: "INCOMING_RECEIVED" as const,
+            owner: { incoming_id: incoming.id },
+            actor,
+            lot_id: lotId,
+            posting_group_id: postings[index]!.posting_group_id,
+            source_type: "PURCHASE_RECEIPT",
+            source_id: receiptId,
+            ...(index === 0 && { idempotency }),
+            payload: index === 0
+                ? {
                     receipt_number: receiptNumber,
                     received_on: receivedOn.value,
                     items: receiveItemsHash(data.items),
-                    // AB1: the audit row keeps the SJ data and the type of each new file.
-                    sj_number: sjNumber,
-                    sj_date: sjDate?.toISOString().slice(0, 10) ?? null,
+                    delivery_note_number: deliveryNoteNumber,
+                    delivery_note_date: deliveryNoteDate.toISOString().slice(0, 10),
                     attachments: attachments.map((file) => ({ slug: file.slug, document_type: file.document_type })),
-                },
-            },
-        ]);
+                }
+                : { receipt_number: receiptNumber },
+        })));
         return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS)).catch(async (error: unknown) => {
         await discardArrivalObjects(storedKeys);

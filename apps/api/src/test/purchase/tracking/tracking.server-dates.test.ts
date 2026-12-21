@@ -10,6 +10,7 @@ import type {
 } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { fakeS3Storage } from "../../qc/incoming/incoming.fixture.js";
 import { TRACKING_READER, TRACKING_WRITER, cleanupTracking, day, seedItemTrackingPo, seedProduction, seedShipment, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
 import { cleanupShipping, createShipmentDoc, updateShipmentDoc } from "./tracking.shipping.fixture.js";
 
@@ -32,6 +33,8 @@ beforeAll(async () => {
         perms: [P.trackingRead, P.trackingWrite, P.importRead, P.localRead, P.fragranceRead],
     });
 });
+// A file that ran before in the same worker restores the S3 fake in its afterAll (L362); put it back for every test.
+beforeEach(fakeS3Storage);
 beforeEach(cleanupTracking);
 afterEach(cleanupTracking);
 afterEach(cleanupShipping);

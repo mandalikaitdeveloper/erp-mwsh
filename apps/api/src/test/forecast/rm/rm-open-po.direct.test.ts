@@ -36,7 +36,8 @@ describe("AC38: an item receive counts as stock at Q, not at the destination and
         const open = await fetchItemOpenPoQuantityMap(prisma, [itemId]);
         const stock = await loadLiveStockOfItems(prisma, [itemId]);
 
-        expect((await itemBalance(itemId, s.qcWarehouse.id, "GOOD")).qty).toBe(RECEIVED);
+        expect((await itemBalance(itemId, s.qcWarehouse.id, "HOLD")).qty).toBe(RECEIVED);
+        expect((await itemBalance(itemId, s.qcWarehouse.id, "GOOD")).qty).toBe(0);
         expect((await itemBalance(itemId, s.w1.id, "GOOD")).qty).toBe(0);
         expect(open.get(itemId)).toBe(40);
         expect(stock.get(itemId)).toBe(RECEIVED + OTHER_STOCK);

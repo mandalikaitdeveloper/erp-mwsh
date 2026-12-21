@@ -6,14 +6,11 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import { ValidationError } from "../../../../lib/errors.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
-import { isActivePairFg } from "../internal/destination-warehouse.shared.js";
-import { destinationKind } from "../internal/goods-issue.shared.js";
 import { handoverDestinationOf, handoverLotSource, lockHandoverWarehouses, sendHandover, type HandoverDestination } from "../internal/handover.shared.js";
 import { readLotUnits } from "../internal/lot-unit.shared.js";
 import {
-    assertFgWholeQuantities,
     assertPermission,
-    lockLots,
+    lockItemLots,
     nextQcNumbers,
     qcRequestHash,
     qcScope,
@@ -21,13 +18,14 @@ import {
     serverBusinessDate,
     stateInvalid,
     toQty,
-    type LockedLot,
+    type LockedItemLot,
     type QCActor,
     type QCClient,
     type QCIdempotency,
 } from "../internal/qc.shared.js";
+import { assertDestinationFitsItem } from "./internal/incoming-destination.shared.js";
 import { postDecisionSamples, storeDecision } from "./internal/incoming-decision-posting.shared.js";
-import { assertLotBatch, loadDecisionHistory, planDecision, toDecisionLot } from "./internal/incoming-decision-rules.shared.js";
+import { assertItemUnitQuantities, assertLotBatch, loadDecisionHistory, planDecision, toDecisionLot } from "./internal/incoming-decision-rules.shared.js";
 import {
     TX_OPTIONS,
     findIncomingIdentity,
@@ -49,20 +47,17 @@ const QUANTITY = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 const destinationRefused = (message: string, code: string): ValidationError =>
     new ValidationError(message, [{ path: ["destination_warehouse_slug"], message }], 422, code);
 
-/** BR26: an active STANDARD warehouse. An FG warehouse takes only a Kertas Tester with an active paired FG. Its lock checks it again. */
-async function chosenDestination(tx: QCClient, lot: LockedLot, slug: string): Promise<HandoverDestination> {
+/** BR26, BR13: an active STANDARD warehouse of the stock kind of the item (an FG item to an FG warehouse, an RM item to an RM warehouse). Its lock checks it again. */
+async function chosenDestination(tx: QCClient, lot: LockedItemLot, slug: string): Promise<HandoverDestination> {
     const warehouse = await tx.warehouse.findUnique({ where: { slug }, select: { id: true, slug: true, name: true, type: true, stock_role: true, deleted_at: true } });
     const kind = warehouse && warehouseDestinationKind(warehouse);
     if (!warehouse || !kind) throw destinationRefused("Gudang tujuan harus gudang aktif untuk RM atau FG", "WAREHOUSE_STOCK_ROLE_INVALID");
-    if (kind === "FG") {
-        const rm = await tx.rawMaterial.findUnique({ where: { id: lot.rm_id }, select: { paired_fg: { select: { status: true, deleted_at: true } } } });
-        if (!isActivePairFg(rm?.paired_fg ?? null)) throw destinationRefused("Gudang FG hanya untuk RM Kertas Tester dengan FG pasangan aktif", "QC_DESTINATION_NOT_ALLOWED");
-    }
+    assertDestinationFitsItem(lot.item_type, kind);
     return { id: warehouse.id, slug: warehouse.slug, name: warehouse.name, kind };
 }
 
 /** The warehouse that QC chose for the good quantity, or the stored destination of the lot. Null without one. */
-async function destinationOf(tx: QCClient, lot: LockedLot, chosenSlug: string | undefined): Promise<HandoverDestination | null> {
+async function destinationOf(tx: QCClient, lot: LockedItemLot, chosenSlug: string | undefined): Promise<HandoverDestination | null> {
     if (lot.stock_place !== "QC_WAREHOUSE") return null;
     const stored = handoverDestinationOf(await tx.qCLot.findUniqueOrThrow({ where: { id: lot.id }, select: handoverLotSource }));
     return chosenSlug === undefined || chosenSlug === stored?.slug ? stored : chosenDestination(tx, lot, chosenSlug);
@@ -100,7 +95,8 @@ async function decideLot(
 
     const samples = data.samples ?? [];
     const target = await destinationOf(tx, lot, data.destination_warehouse_slug);
-    samples.forEach((sample, index) => assertFgWholeQuantities(target?.kind ?? destinationKind(lot), [sample.qty], ["samples", index, "qty"]));
+    // BR9, BR15: a sample in the item unit is whole for an FG item. One read of the PO line for all samples.
+    await assertItemUnitQuantities(tx, lot, samples.map((sample, index) => ({ quantity: sample.qty, path: ["samples", index, "qty"] })));
     const { active, row: plan } = await planDecision(tx, lot, history, {});
     const summary = summarizeFinalDecision({ received_qty: toQty(lot.received_qty), lot: toDecisionLot(lot, history, plan), samples: samples.map((sample) => sample.qty) });
     if (summary.total_good_qty < 0) {
@@ -112,8 +108,8 @@ async function decideLot(
     const occurredOn = serverBusinessDate();
     const totalGood = new Prisma.Decimal(summary.total_good_qty);
     const destination = totalGood.gt(0) ? target : null;
-    // An FG has no fraction. A lot for an RM warehouse can have one.
-    if (destination) assertFgWholeQuantities(destination.kind, [summary.total_good_qty], ["destination_warehouse_slug"]);
+    // An FG item has no fraction in its unit. An RM item can have one.
+    if (destination) await assertItemUnitQuantities(tx, lot, [{ quantity: summary.total_good_qty, path: ["destination_warehouse_slug"] }]);
     const sampleNumbers = samples.length > 0 ? await nextQcNumbers(tx, "QCG", samples.length) : [];
     const [handoverNumber] = destination ? await nextQcNumbers(tx, "QCH") : [];
     // Both warehouses are locked in id order before the first posting, as a Penyerahan does, so the two never wait for each other.
@@ -129,7 +125,7 @@ async function decideLot(
     await postDecisionSamples(tx, decision.lot, samples, { numbers: sampleNumbers, decision_id: decision.id, occurredOn, actor });
     if (destination) {
         // The samples changed the balances of the lot.
-        const [current] = await lockLots(tx, [lot.id]);
+        const [current] = await lockItemLots(tx, [lot.id]);
         await sendHandover(tx, [{ lot: current!, qty: totalGood }], { number: handoverNumber!, destination, posting: occurredOn, actor });
     }
     await refreshIncomingStatuses(tx, [incoming.id]);

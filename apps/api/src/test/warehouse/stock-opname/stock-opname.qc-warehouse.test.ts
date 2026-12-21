@@ -13,7 +13,10 @@ import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { itemBalance } from "../../fixtures/transfer.js";
 import { cleanupTracking, seedItemTrackingPo } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupShipping } from "../../purchase/tracking/tracking.shipping.fixture.js";
+import { countBody, countItem, NO_WEIGHT } from "../../qc/incoming/incoming.count-body.fixture.js";
 import { cleanupQcIncoming, fakeS3Storage, jakartaDate, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
+import { recordSplit, splitBody } from "../../qc/incoming/incoming.split-decision.fixture.js";
+import { receiveBody, RECEIVER } from "../../qc/penyerahan/penyerahan.fixture.js";
 import { cleanupQcItemFixture, seedMainWarehouses, shipItemPo } from "../../qc/qc-item.fixture.js";
 import { cleanupItemStock, newItem, postStock } from "../stock/stock.fixture.js";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createItemOpnameRow, createPerson, postStartedItemOpname, systemActor, type Person } from "./fixtures.js";
@@ -127,7 +130,7 @@ describe("AC63: the opname at Q counts GOOD only and lists the items with a bala
         expect(await prisma.itemStockMovement.count({ where: { item_id: s.shrId } })).toBe(movementsBefore);
         await prisma.stockOpname.update({ where: { id: row.id }, data: { status: "CANCELLED" } });
         await receive(s);
-        expect(await bal(s.shrId, "GOOD")).toBeGreaterThan(0);
+        expect(await bal(s.shrId, "HOLD")).toBeGreaterThan(0);
     });
 
     test("an approved count of 1,350 posts GOOD −50 PCS at Q, leaves REJECT 100, and changes no lot quantity", async () => {
@@ -186,7 +189,7 @@ const startAtQ = async () => {
 const seedIncoming = async (destination: string) => {
     const po = await seedItemTrackingPo({ quantities: [3], lines: [ROLL_LINE] });
     const { incoming } = await shipItemPo(po, {
-        destination, items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 3 }], sj_number: "SJ-IQO", sj_date: jakartaDate(),
+        destination, items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 3 }], delivery_note_number: "SJ-IQO", delivery_note_date: jakartaDate(),
     });
     return { po, incoming, shrId: po.item_ids[0]! };
 };
@@ -212,23 +215,17 @@ const receive = async (s: Scenario) => {
 };
 const count = async (s: Scenario, actualRoll?: number) => {
     const v = await versions(s);
-    return incomingService.recordCounts(s.incoming.slug, {
-        expected_version: v.incoming, expected_po_version: v.po, idempotency_key: randomUUID(),
-        count_items: (await lotsOf(s)).map((lot) => ({
-            lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: actualRoll === undefined, actual_qty: actualRoll ?? Number(lot.received_qty), reason: "Hitung",
-        })),
-    }, SYSTEM_ACTOR);
+    // The count counts boxes (final-decision BR2); the ROLL lot is not weighed (`NO_WEIGHT`).
+    const [lot] = await lotsOf(s);
+    return incomingService.recordCounts(s.incoming.slug, countBody({ version: v.incoming, po: { version: v.po } }, [
+        countItem(lot!, { ...(actualRoll !== undefined && { actual_qty: actualRoll }), ...NO_WEIGHT }),
+    ]), SYSTEM_ACTOR);
 };
+/** The free GOOD and REJECT split (`recordSplit`): the endpoint takes no such split since final-decision. */
 const decide = async (s: Scenario, good: number) => {
     const v = await versions(s);
     const [lot] = await lotsOf(s);
-    return incomingService.recordDecisions(s.incoming.slug, {
-        expected_version: v.incoming, idempotency_key: randomUUID(),
-        decision_items: [{
-            lot_slug: lot!.slug, expected_lot_version: lot!.version, good_qty: good, reject_qty: Number((3 - good).toFixed(2)),
-            ...(good < 3 && { reason: "Reject fixture" }),
-        }],
-    }, SYSTEM_ACTOR);
+    return recordSplit(s.incoming.slug, splitBody({ version: v.incoming }, lot!, { good, reject: Number((3 - good).toFixed(2)), reason: "Reject fixture" }), SYSTEM_ACTOR);
 };
 /** Receive, count, and decide `good` ROLL GOOD (the rest REJECT) through the services; returns the lot. */
 const decidedLot = async (s: Scenario, good: number) => {
@@ -254,7 +251,7 @@ describe("BR49: an active opname at Q refuses every ledger writer at Q with 409 
     const stateOf = async () => {
         const lots = await Promise.all((await lotsOf(s)).map(async (lot) => ({ slug: lot.slug, version: lot.version, ...(await lotNumbers(lot.slug)) })));
         const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { id: s.incoming.id }, select: { status: true, version: true } });
-        return { movements: await movements(s.shrId), good: await bal(s.shrId, "GOOD"), reject: await bal(s.shrId, "REJECT"), lots, incoming };
+        return { movements: await movements(s.shrId), hold: await bal(s.shrId, "HOLD"), good: await bal(s.shrId, "GOOD"), reject: await bal(s.shrId, "REJECT"), lots, incoming };
     };
 
     // The incoming is in the status that accepts a count (after Terima Fisik, the count stage). The control first proves that the same
@@ -273,12 +270,14 @@ describe("BR49: an active opname at Q refuses every ledger writer at Q with 409 
         const counted = await stateOf();
         expect(counted.incoming.status).not.toBe(received.incoming.status);
         expect(counted.movements).toBeGreaterThan(received.movements);
-        expect(counted.good).toBe(received.good - 250);
+        // The received stock waits as HOLD at Q (AC6), so the count posts the difference on HOLD.
+        expect(counted.hold).toBe(received.hold - 250);
+        expect(counted.good).toBe(received.good);
         expect(counted.lots[0]).toMatchObject({ slug: received.lots[0]!.slug, good: expect.any(Number) });
         expect(counted.lots).not.toEqual(received.lots);
     });
 
-    // A decision with a REJECT part posts GOOD → REJECT at Q; an all-GOOD decision posts nothing, so the ledger freeze has no write to refuse.
+    // A decision posts HOLD → GOOD and HOLD → REJECT at Q in one group (BR32), so the ledger freeze refuses it.
     test("a decision that moves quantity to REJECT: control passes without an opname; with one it answers 409 and nothing changes", async () => {
         await receive(s);
         await count(s);
@@ -292,12 +291,13 @@ describe("BR49: an active opname at Q refuses every ledger writer at Q with 409 
         await decide(s, 2);
         const decided = await stateOf();
         expect(decided.movements).toBeGreaterThan(counted.movements);
-        expect(decided.good).toBe(counted.good - 500);
+        expect(decided.hold).toBe(counted.hold - 1500);
+        expect(decided.good).toBe(counted.good + 1000);
         expect(decided.reject).toBe(counted.reject + 500);
         expect(decided.lots[0]).toMatchObject({ good: 2, reject: 1 });
     });
 
-    test("a goods issue, a Penyerahan submit, and a release", async () => {
+    test("a goods issue, a Penyerahan receipt, and a return", async () => {
         const lot = await decidedLot(s, 2);
         const issue = (await issueService.create({
             type: "LOAN", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", custodian_location: "Lab R&D", due_date: jakartaDate(7),
@@ -307,7 +307,10 @@ describe("BR49: an active opname at Q refuses every ledger writer at Q with 409 
             expected_version: (await issueService.detail(issue.slug, SYSTEM_ACTOR)).version, idempotency_key: randomUUID(),
             event_items: [{ issue_item_slug: issue.items![0]!.slug, qty: 0.4, expected_lot_version: (await lotBySlug(lot.slug)).version }],
         }, SYSTEM_ACTOR)).issue;
-        const draft = (await prisma.qCPenyerahan.findFirst({ where: { incoming_id: s.incoming.id, status: "DRAFT" }, include: { lines: { orderBy: { id: "asc" } } } }))!;
+        // BR2 (AC1): a Penyerahan send only reserves, it moves no stock. The receipt moves Gudang QC GOOD to the destination, so it is the ledger writer at Q.
+        const sent = (await penyerahanService.create({
+            idempotency_key: randomUUID(), items: [{ lot_slug: lot.slug, expected_lot_version: (await lotBySlug(lot.slug)).version, qty: 0.5 }],
+        }, SYSTEM_ACTOR)).penyerahan;
         const freeze = await freezeQ();
         const before = await movements(s.shrId);
 
@@ -315,17 +318,16 @@ describe("BR49: an active opname at Q refuses every ledger writer at Q with 409 
             type: "CONSUMPTION", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", reason: "Sampel uji", idempotency_key: randomUUID(),
             items: [{ lot_slug: lot.slug, expected_lot_version: (await lotBySlug(lot.slug)).version, source_condition: "GOOD", qty: 0.5 }],
         }, SYSTEM_ACTOR));
-        const submitRefused = await rejectionOf(penyerahanService.submit(draft.slug, {
-            expected_version: draft.version, idempotency_key: randomUUID(), lines: [{ line_slug: draft.lines[0]!.slug, qty: 1 }],
-        }, SYSTEM_ACTOR));
-        const releaseRefused = await rejectionOf(issueService.release(returned.slug, {
+        const receiptRefused = await rejectionOf(penyerahanService.receive(sent.slug, receiveBody(sent), RECEIVER));
+        // BR5: the release step is gone; the second return of the same LOAN is the other ledger writer at Q.
+        const returnRefused = await rejectionOf(issueService.recordReturns(returned.slug, {
             expected_version: (await issueService.detail(returned.slug, SYSTEM_ACTOR)).version, idempotency_key: randomUUID(),
-            issue_item_slug: returned.items![0]!.slug, qty: 0.4, reason: "Lolos pemeriksaan ulang",
+            event_items: [{ issue_item_slug: returned.items![0]!.slug, qty: 0.3, expected_lot_version: (await lotBySlug(lot.slug)).version }],
         }, SYSTEM_ACTOR));
 
         frozen(issueRefused);
-        frozen(submitRefused);
-        frozen(releaseRefused);
+        frozen(receiptRefused);
+        frozen(returnRefused);
         expect(await movements(s.shrId)).toBe(before);
         await unfreeze(freeze.id);
     });

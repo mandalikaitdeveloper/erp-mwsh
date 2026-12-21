@@ -111,8 +111,8 @@ const ARRIVAL_ACTOR: RequestUser = { id: TEST_SUPERADMIN_ID, role: "superadmin",
 
 export type DocumentSave = {
     destination_warehouse_slug: string;
-    sj_number?: string | undefined;
-    sj_date?: string | undefined;
+    delivery_note_number?: string | undefined;
+    delivery_note_date?: string | undefined;
     /** Destination of single items (BR13): the quantities of the shipment stay. */
     destinations?: Array<{ po_item_slug: string; destination_warehouse_slug: string }> | undefined;
     actor?: RequestUser | undefined;
@@ -138,8 +138,8 @@ export const saveShipmentDocuments = async (poSlug: string, shipmentSlug: string
         idempotency_key: input.idempotency_key ?? crypto.randomUUID(),
         expected_revision: row.revision,
         destination_warehouse_slug: input.destination_warehouse_slug,
-        ...(input.sj_number !== undefined && { sj_number: input.sj_number }),
-        ...(input.sj_date !== undefined && { sj_date: input.sj_date }),
+        ...(input.delivery_note_number !== undefined && { delivery_note_number: input.delivery_note_number }),
+        ...(input.delivery_note_date !== undefined && { delivery_note_date: input.delivery_note_date }),
         ...(destinationOf.size > 0 && {
             items: row.items.map((item) => ({
                 po_item_slug: item.po_item.slug,
@@ -159,7 +159,7 @@ export const saveShipmentDocuments = async (poSlug: string, shipmentSlug: string
 export const createArrivalWithFile = async (
     ctx: QcContext,
     over: {
-        sj_number?: string; qty?: number; files?: ArrivalFilesInput; actor?: RequestUser; sj_data?: false;
+        delivery_note_number?: string; qty?: number; files?: ArrivalFilesInput; actor?: RequestUser; delivery_note_data?: false;
         destination_warehouse_slug?: string; items?: Array<{ po_item_slug: string; destination_warehouse_slug: string }>;
     } = {},
 ) => {
@@ -170,10 +170,10 @@ export const createArrivalWithFile = async (
         shipped_on: new Date("2026-11-10T00:00:00.000Z"),
         items: ctx.po.po_item_ids.map((_id, index) => ({ index, qty: over.qty ?? 60 })),
     });
-    // `sj_data: false` is the Packing List only save of BR1 (no SJ number, no SJ date).
-    const sjData = over.sj_data === false ? {} : {
-        sj_number: over.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
-        sj_date: jakartaDate(),
+    // `delivery_note_data: false` is the Packing List only save of BR1 (no delivery note number, no delivery note date).
+    const sjData = over.delivery_note_data === false ? {} : {
+        delivery_note_number: over.delivery_note_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
+        delivery_note_date: jakartaDate(),
     };
     const { arrival } = await saveShipmentDocuments(ctx.po.po_slug, shipment.slug, {
         destination_warehouse_slug: over.destination_warehouse_slug ?? ctx.destination.slug,
@@ -196,25 +196,25 @@ export type CreateInputContext = {
 };
 
 export const createInput = (ctx: CreateInputContext, overrides: Partial<{
-    sj_number: string;
-    sj_date: string;
+    delivery_note_number: string;
+    delivery_note_date: string;
     qc_warehouse_slug: string;
     destination_warehouse_slug: string;
     expected_po_version: number;
     idempotency_key: string;
     notes: string;
-    items: Array<{ po_item_slug: string; sj_qty: number }>;
+    items: Array<{ po_item_slug: string; delivery_note_qty: number }>;
 }> = {}) => ({
     po_slug: ctx.po.po_slug,
     expected_po_version: overrides.expected_po_version ?? ctx.po.version,
     idempotency_key: overrides.idempotency_key ?? crypto.randomUUID(),
-    sj_number: overrides.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
-    sj_date: overrides.sj_date ?? jakartaDate(),
+    delivery_note_number: overrides.delivery_note_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
+    delivery_note_date: overrides.delivery_note_date ?? jakartaDate(),
     qc_warehouse_slug: overrides.qc_warehouse_slug ?? ctx.qcWarehouse.slug,
     // The PO has no destination (BR7); a LEGACY fixture incoming (BR12) holds the one the request names.
     destination_warehouse_slug: overrides.destination_warehouse_slug ?? ctx.destination.slug,
     ...(overrides.notes !== undefined && { notes: overrides.notes }),
-    items: overrides.items ?? ctx.po.po_item_slugs.map((slug) => ({ po_item_slug: slug, sj_qty: 60 })),
+    items: overrides.items ?? ctx.po.po_item_slugs.map((slug) => ({ po_item_slug: slug, delivery_note_qty: 60 })),
 });
 
 export const jakartaDate = (offsetDays = 0): string => {

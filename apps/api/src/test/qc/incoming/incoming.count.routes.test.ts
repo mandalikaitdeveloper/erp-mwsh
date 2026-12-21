@@ -3,21 +3,26 @@ import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/share
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
-import { countBody, countedAs, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
-import { cleanupQcIncoming, LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, seedQcContext, type QcContext } from "./incoming.fixture.js";
+import { seedItemQcContext, type ItemQcContext } from "../qc-item.fixture.js";
+import { countBody, countedAs, countItem as bodyCountItem, MATCHES_SJ, NO_WEIGHT, type CountRow } from "./incoming.count-body.fixture.js";
+import { LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS } from "./incoming.fixture.js";
+import { cleanupItemIncoming } from "./incoming.item-cleanup.fixture.js";
 import { auth, BASE, OVER_JSON_LIMIT, receivedIncoming, routeTokens, send, token } from "./incoming.routes.fixture.js";
 
-// The count routes of an Incoming: POST /:slug/counts and the COUNT kind of POST /:slug/corrections.
+// The count routes of an Incoming: POST /:slug/counts and the COUNT kind of POST /:slug/corrections, on items (T6f). The item unit of the
+// fixture PO is not KG, so a count item carries no weights (BR16).
 let tokens: Awaited<ReturnType<typeof routeTokens>>;
 beforeAll(async () => {
     tokens = await routeTokens();
 });
-let ctx: QcContext;
+let ctx: ItemQcContext;
 beforeEach(async () => {
-    await cleanupQcIncoming();
-    ctx = await seedQcContext({ ordered: [100] });
+    await cleanupItemIncoming();
+    ctx = await seedItemQcContext({ ordered: [100] });
 });
-afterEach(cleanupQcIncoming);
+afterEach(cleanupItemIncoming);
+
+const countItem = (lot: Parameters<typeof bodyCountItem>[0], row: CountRow) => bodyCountItem(lot, { ...row, ...NO_WEIGHT });
 
 describe("POST /qc/incoming/:slug/counts and /corrections", () => {
     test("counts need qc:incoming:count and the category receive key; 201 then corrections need qc:incoming:correct", async () => {
@@ -146,8 +151,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
     test("AC9, BR8: findings for 4 of 3 opened boxes give 422 at the opened boxes; 2 of 3 are counted", async () => {
         const received = await receivedIncoming(ctx, tokens.local);
         const lot = received.items![0]!.lots[0]!;
-        // A typed finding needs a lot that is not weighed (BR16).
-        await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: received.slug } }, data: { uom_snapshot: "PCS" } });
+        // A typed finding needs a lot that is not weighed (BR16): the item unit of the fixture PO is not KG.
         const withFindings = (box_count: number) => ({
             ...countBody(received, [countItem(lot, countedAs(100))]),
             count_items: [{
@@ -173,7 +177,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         const valid = { ...countItem(lot, countedAs(100)), box_lines: [line] };
         const refused: Array<[string, Record<string, unknown>[]]> = [
             ["typed quantity", [{ ...valid, actual_qty: 100 }]],
-            ["Sesuai SJ", [{ ...valid, matches_sj: true }]],
+            ["Sesuai SJ", [{ ...valid, matches_delivery_note: true }]],
             ["typed difference", [{ ...valid, difference_qty: 0 }]],
             ["typed reason of a difference", [{ ...valid, reason: "Kurang 2" }]],
             ["typed reason of too few opened boxes", [{ ...valid, opened_box_reason: "Forklift rusak" }]],

@@ -6,15 +6,17 @@ import * as attachmentService from "../../../modules/application/qc/attachment/a
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { changeSupplierBatches } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { lotState, seedCountedLot } from "../qc-flow.fixture.js";
+import { itemBalance } from "../../fixtures/transfer.js";
+import { lotState, seedCountedItemLot as seedCountedLot } from "../qc-item.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
-import { countBody, countedAs, countItem } from "./incoming.count-body.fixture.js";
+import { countBody, countedAs, countItem, NO_WEIGHT } from "./incoming.count-body.fixture.js";
 import { decisionBody, defectItem, sendDecision } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, issuePaths, finalRequestOf, finish, requestOf, seedSampledLot, type Entry } from "./incoming.decision-lot.fixture.js";
 import { seedBaFiles } from "./incoming.decision-place.fixture.js";
-import { balanceOf, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { cleanupItemIncoming } from "./incoming.item-cleanup.fixture.js";
 import { BASE, token } from "./incoming.routes.fixture.js";
-import { cleanupPlanIncoming, decisionStateOf, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+import { cleanupPlanIncoming, countedLot, decisionStateOf, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 
 // HOLD of the quality check with its Berita Acara, and the corrections (final-decision BR12-BR14, AC12; lot-inspection BR51, BR53,
@@ -28,8 +30,13 @@ afterAll(async () => {
     del.mockRestore();
     await observer.end();
 });
-beforeEach(cleanupPlanIncoming);
-afterEach(cleanupPlanIncoming);
+// The tracking and shipping rows of `seedCountedItemLot` go first: they reference the PO lines that `cleanupPlanIncoming` removes.
+const cleanup = async () => {
+    await cleanupItemIncoming();
+    await cleanupPlanIncoming();
+};
+beforeEach(cleanup);
+afterEach(cleanup);
 
 const HOLD_9: Entry = { result: "HOLD", defects: [defectItem(9, "Tutup bocor")] };
 const RELEASE: Entry = { deviation_reason: "Sudah disortir" };
@@ -54,7 +61,7 @@ describe("save a HOLD", () => {
         "AC45 %s: 9 of 80 stores the HOLD with its BA number; 1.000 stays undecided, no stock moves, no follow-up", async (_label, place) => {
             const lot = await seedSampledLot(observer, place ? { place } : {});
             const before = await lotState(lot.lot_slugs[0]!);
-            const movements = await prisma.stockMovement.count();
+            const movements = await prisma.itemStockMovement.count();
 
             await save(lot, HOLD_9);
 
@@ -66,7 +73,7 @@ describe("save a HOLD", () => {
             expect(hold.defects.map((defect) => [defect.reason, defect.photos.length])).toEqual([["Tutup bocor", 1]]);
             expect(await lotState(lot.lot_slugs[0]!)).toEqual({ ...before, version: before.version + 1 });
             expect(await statusOf(lot)).toBe("HOLD");
-            expect(await prisma.stockMovement.count()).toBe(movements);
+            expect(await prisma.itemStockMovement.count()).toBe(movements);
             expect(await prisma.purchaseRejectFollowup.count({ where: { qc_lot_id: lot.lot_ids[0]! } })).toBe(0);
         },
     );
@@ -78,6 +85,8 @@ describe("save a HOLD", () => {
         setSystemTime(new Date(`${jakartaDate()}T05:00:00.000Z`)); // 12:00 WIB
         try {
             for (let round = 0; round < 2; round += 1) {
+                // Each round has its own clock second: the rows of a frozen clock tie on `created_at`, and `newestOf` orders by it (L293).
+                setSystemTime(new Date(`${jakartaDate()}T05:00:0${round}.000Z`));
                 await save(lot, HOLD_9);
                 const hold = await newestOf(lot);
                 // The daily sequence is the last part of BA-QC-KUA-YY-MM-DD-NNN.
@@ -92,8 +101,8 @@ describe("save a HOLD", () => {
     });
 
     test("AC59: a HOLD that the plan does not ask for needs a typed reason: a KG lot without a plan, and a lot below Re", async () => {
-        const counted = await seedCountedLot({ qty: 100 });
-        const kg: Lot = { slug: counted.incoming.slug, lot_slugs: [counted.lotSlug], lot_ids: [counted.lotId] };
+        // Both lots come from the plan fixture: its cleanup also removes the item stock rows of the plan items (T6f).
+        const kg: Lot = await seedPlanIncoming([{ rm_unit: "KG", lots: [countedLot("100")] }]);
         const pcs = await seedSampledLot(observer);
         for (const [lot, recommendation] of [[kg, null], [pcs, "ACCEPT"]] as const) {
             const entry: Entry = { result: "HOLD", defects: [defectItem(2, "Bau menyimpang")] };
@@ -253,11 +262,11 @@ describe("a new check of a held lot (final-decision BR34)", () => {
 describe("corrections", () => {
     test("AC65: the correction of a HOLD makes 1.000 undecided and moves no stock; after a Release it is refused", async () => {
         const { lot, hold } = await seedHeldLot();
-        const movements = await prisma.stockMovement.count();
+        const movements = await prisma.itemStockMovement.count();
         await correctDecisionOf(lot, hold.slug);
         expect(await statusOf(lot)).toBeNull();
         expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ hold: 1000, good: 0, reject: 0 });
-        expect(await prisma.stockMovement.count()).toBe(movements);
+        expect(await prisma.itemStockMovement.count()).toBe(movements);
         expect(await prisma.qCIncomingCorrection.findFirstOrThrow({ where: { decision_id: hold.id } })).toMatchObject({ posting_group_id: null });
 
         // The lot is undecided again, so its next check is a first one.
@@ -282,7 +291,7 @@ describe("corrections", () => {
             source_event_slug: view.items![0]!.lots[0]!.counts.at(-1)!.slug, reason: "Salah hitung",
         }, SYSTEM_ACTOR);
         view = await incomingService.detail(lot.slug, SYSTEM_ACTOR);
-        await incomingService.recordCounts(lot.slug, countBody(view, [countItem(view.items![0]!.lots[0]!, countedAs(990, "Kurang"))]), SYSTEM_ACTOR);
+        await incomingService.recordCounts(lot.slug, countBody(view, [countItem(view.items![0]!.lots[0]!, { ...countedAs(990, "Kurang"), ...NO_WEIGHT })]), SYSTEM_ACTOR);
 
         expect(await lotState(counted.lotSlug)).toMatchObject({ accepted: 990, hold: 990 });
         const after = await newestOf(lot);
@@ -317,7 +326,7 @@ describe("corrections", () => {
             await split(100, 0);
             await correctDecisionOf(lot, first.slug);
 
-            const stock = (condition: "GOOD" | "HOLD" | "REJECT") => balanceOf(lot.rm_ids[0]!, lot.qc_warehouse_id, condition, jakartaPeriod());
+            const stock = async (condition: "GOOD" | "HOLD" | "REJECT") => (await itemBalance(lot.item_ids[0]!, lot.qc_warehouse_id, condition)).qty;
             expect([await stock("GOOD"), await stock("HOLD"), await stock("REJECT")]).toEqual([100, 900, 0]);
             expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 100, hold: 900, reject: 0 });
             expect(await statusOf(lot)).toBe("RELEASE");
@@ -362,11 +371,10 @@ describe("supplier batch gate of the rejection of the lot (final-decision BR43, 
     ];
     const holdLot = (lot: Lot) => holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ${lot.lot_ids[0]!}::uuid FOR UPDATE`; });
     const REJECTED = { good: 0, reject: 1000, hold: 0 };
-    /** The RM stock of the lot in Gudang QC as [GOOD, HOLD, REJECT]. */
-    const rmStockOf = async ({ rm_ids: [rmId], qc_warehouse_id }: Pick<SeededPlanIncoming, "rm_ids" | "qc_warehouse_id">) => {
-        if (rmId === undefined) throw new Error("rmStockOf: the seeded lot has no RM");
-        return Promise.all((["GOOD", "HOLD", "REJECT"] as const).map((condition) =>
-            balanceOf(rmId, qc_warehouse_id, condition, jakartaPeriod()).then((qty) => qty ?? 0)));
+    /** The item stock of the lot in Gudang QC as [GOOD, HOLD, REJECT], in the item unit. */
+    const rmStockOf = async ({ item_ids: [itemId], qc_warehouse_id }: Pick<SeededPlanIncoming, "item_ids" | "qc_warehouse_id">) => {
+        if (itemId === undefined) throw new Error("rmStockOf: the seeded lot has no item");
+        return Promise.all((["GOOD", "HOLD", "REJECT"] as const).map(async (condition) => (await itemBalance(itemId, qc_warehouse_id, condition)).qty));
     };
     /** The AC59 body of REJECT_LOT on a fresh detail read: no totals and no defects, as the shared schema asks (BE1-13). */
     const rejectLotRequestOf = async (lot: Lot) => {
@@ -384,7 +392,7 @@ describe("supplier batch gate of the rejection of the lot (final-decision BR43, 
         const body = decisionBody(view, [{ lot_slug: row.slug, expected_lot_version: row.version, result: "REJECT_LOT" }]);
         const path = `${BASE}/${lot.slug}/decisions`;
         const kepalaQc = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.incomingRelease, ...LOCAL_PURCHASE_KEYS]);
-        const before = [await lotState(lot.lot_slugs[0]!), await prisma.stockMovement.count(), await decisionsOf(lot.lot_ids[0]!).then((rows) => rows.length)];
+        const before = [await lotState(lot.lot_slugs[0]!), await prisma.itemStockMovement.count(), await decisionsOf(lot.lot_ids[0]!).then((rows) => rows.length)];
 
         const refused = await sendDecision(kepalaQc, path, body);
 
@@ -392,7 +400,7 @@ describe("supplier batch gate of the rejection of the lot (final-decision BR43, 
         const answer = (await refused.json()) as { error?: string; code?: string; message?: string };
         expect([answer.error, answer.code]).toEqual(["ValidationError", REQUIRED.code]);
         expect([answer.message?.includes(row.lot_code), answer.message?.includes("Ubah Terima Fisik")]).toEqual([true, true]);
-        expect([await lotState(lot.lot_slugs[0]!), await prisma.stockMovement.count(), await decisionsOf(lot.lot_ids[0]!).then((rows) => rows.length)]).toEqual(before);
+        expect([await lotState(lot.lot_slugs[0]!), await prisma.itemStockMovement.count(), await decisionsOf(lot.lot_ids[0]!).then((rows) => rows.length)]).toEqual(before);
 
         await changeBatch(lot, null, "B-2412");
         expect((await sendDecision(kepalaQc, path, body)).status).toBe(201);

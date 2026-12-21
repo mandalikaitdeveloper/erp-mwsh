@@ -1,13 +1,26 @@
 import { Prisma } from "@prisma/client";
 import { BadRequestError } from "../../../../lib/errors.js";
-import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
+import { lockItemStockWarehouse } from "../../../../lib/item-stock-ledger.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
-import { assertPostedFgsActive, resolvePairedFgs } from "./fg-pair.shared.js";
 import { applyLotChanges } from "./goods-issue.shared.js";
-import { assertWarehouseNotArchived, writeAuditEvents, type BusinessDate, type LockedLot, type QCActor, type QCClient, type QCIdempotency } from "./qc.shared.js";
+import { postQcLotStock, type QcLotStockEntry } from "./qc-item-stock.shared.js";
+import {
+    assertWarehouseNotArchived,
+    qcItemLineSelect,
+    writeAuditEvents,
+    type BusinessDate,
+    type LockedItemLot,
+    type QCActor,
+    type QCClient,
+    type QcItemLine,
+    type QCIdempotency,
+} from "./qc.shared.js";
 
 // The sending of a Penyerahan, shared by `qc/penyerahan` and by the final decision of a lot (final-decision BR19, BR37), and its receipt.
-// The caller holds the locks of the Incoming documents and the lots, and it gives the document number.
+// The caller holds the locks of the Incoming documents and the lots, and it gives the document number. The stock posts on the item
+// ledger through `postQcLotStock` (back-merge BR2): the lot names the item, and the destination holds the same item (BR13, no FG pair).
+
+type LockedLot = LockedItemLot;
 
 /** The newest Penyerahan of a lot, also a reversed one. QC can choose its warehouse in the final decision (final-decision BR26). */
 export const lastHandoverSelect = {
@@ -30,18 +43,21 @@ export const handoverLotSource = {
     },
     incoming_item: {
         select: {
-            uom_snapshot: true, destination_kind: true,
+            destination_kind: true,
             destination_warehouse: { select: { id: true, slug: true, name: true } },
-            po_item: {
-                select: {
-                    rm_code_snapshot: true, rm_name_snapshot: true,
-                    rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } }, paired_fg: { select: { code: true, name: true, deleted_at: true } } } },
-                },
-            },
+            // The item, the line unit, and the frozen factor of the lot (BR15).
+            po_item: { select: qcItemLineSelect },
         },
     },
 } satisfies Prisma.QCLotSelect;
 export type HandoverLotSource = Prisma.QCLotGetPayload<{ select: typeof handoverLotSource }>;
+
+/** The PO line of an item lot. A lot without it is a broken row: a plain Error (the generic 500, E04). */
+export function handoverLine(source: Pick<HandoverLotSource, "incoming_item">): QcItemLine {
+    const line = source.incoming_item?.po_item;
+    if (!line) throw new Error("QC_ITEM_LINE_EXPECTED: item lot without its PO line");
+    return line;
+}
 
 export type HandoverDestination = { id: string; slug: string; name: string; kind: "RM" | "FG" };
 
@@ -59,12 +75,12 @@ export function handoverDestinationOf(lot: HandoverLotSource): HandoverDestinati
     const last = lastHandoverDestination(lot);
     if (last) return last;
     const source = lot.incoming.coverage_rule === "DIRECT" ? lot.incoming_item : lot.incoming;
-    return source.destination_warehouse && source.destination_kind ? { ...source.destination_warehouse, kind: source.destination_kind } : null;
+    return source?.destination_warehouse && source.destination_kind ? { ...source.destination_warehouse, kind: source.destination_kind } : null;
 }
 
 /** Locks both warehouses in id order. The master can change after the shipment, so the destination is checked under its lock. */
 export async function lockHandoverWarehouses(tx: QCClient, sourceId: string, destination: HandoverDestination): Promise<void> {
-    for (const id of [sourceId, destination.id].sort()) await lockStockWarehouse(tx, id);
+    for (const id of [sourceId, destination.id].sort()) await lockItemStockWarehouse(tx, id);
     await assertWarehouseNotArchived(tx, destination.id);
     const warehouse = await tx.warehouse.findUniqueOrThrow({ where: { id: destination.id }, select: { type: true, stock_role: true, deleted_at: true } });
     const type = destination.kind === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL";
@@ -73,15 +89,18 @@ export async function lockHandoverWarehouses(tx: QCClient, sourceId: string, des
     }
 }
 
-/** The stock of one line (lot-release BR17): the RM leaves Gudang QC, and the RM or its paired FG arrives. A reversal passes the negative quantity. */
+/**
+ * The stock of one line (lot-release BR17, back-merge BR13): the GOOD of the item leaves Gudang QC, and the GOOD of the same item
+ * arrives at the destination. `qty` is in the PO line unit; the adapter converts it to the item unit (BR15). A reversal passes the
+ * negative quantity, which posts the opposite. `path` names the request field for a quantity error.
+ */
 export function handoverEntries(
-    lot: Pick<LockedLot, "rm_id" | "qc_warehouse_id">, qty: Prisma.Decimal, destinationId: string, fgId: string | null, period: Date,
-): StockPostingEntry[] {
-    const good = { stock_condition: "GOOD", period_month: period } as const;
-    return [
-        { ...good, entity_type: "RM", entity_id: lot.rm_id, location_id: lot.qc_warehouse_id, delta: qty.negated() },
-        { ...good, entity_type: fgId ? "FG" : "RM", entity_id: fgId ?? lot.rm_id, location_id: destinationId, delta: qty },
-    ];
+    lot: Pick<LockedLot, "id" | "qc_warehouse_id">, qty: Prisma.Decimal, destinationId: string, path?: Array<string | number>,
+): QcLotStockEntry[] {
+    const at = (warehouse_id: string, delta: Prisma.Decimal): QcLotStockEntry => ({
+        lot_id: lot.id, warehouse_id, stock_condition: "GOOD", delta, ...(path && { path }),
+    });
+    return [at(lot.qc_warehouse_id, qty.negated()), at(destinationId, qty)];
 }
 
 /** The name on the document (lot-release BR18): the user of the account, or its email. */
@@ -107,8 +126,6 @@ type HandoverContext = {
  */
 export async function sendHandover(tx: QCClient, lines: readonly HandoverLine[], { number, destination, posting, actor, idempotency }: HandoverContext): Promise<{ id: string }> {
     const sourceWarehouseId = lines[0]!.lot.qc_warehouse_id;
-    // A missing pair is refused here, before the goods wait for a receipt that cannot post. The receipt reads the pair again.
-    const pairs = destination.kind === "FG" ? await resolvePairedFgs(tx, lines.map(({ lot }) => lot.rm_id)) : new Map<string, string>();
     const document = await tx.qCHandover.create({
         data: {
             slug: `qch-${crypto.randomUUID()}`, handover_number: number, status: "SENT",
@@ -121,7 +138,7 @@ export async function sendHandover(tx: QCClient, lines: readonly HandoverLine[],
     await tx.qCHandoverItem.createMany({
         data: lines.map(({ lot, qty }) => ({
             slug: `qchi-${crypto.randomUUID()}`, handover_id: document.id, lot_id: lot.id,
-            source_warehouse_id: sourceWarehouseId, destination_warehouse_id: destination.id, qty, fg_id: pairs.get(lot.rm_id) ?? null,
+            source_warehouse_id: sourceWarehouseId, destination_warehouse_id: destination.id, qty,
         })),
     });
     await applyLotChanges(tx, lines.map(({ lot, qty }) => ({ lotId: lot.id, allocated: qty })));
@@ -141,22 +158,19 @@ export type ReceivedLine = { item_id: string; lot: LockedLot; sent: Prisma.Decim
  * posting group, or null when nothing was received.
  */
 export async function postReceipt(
-    tx: QCClient, lines: readonly ReceivedLine[], { number, destination, posting, actor }: Pick<HandoverContext, "number" | "destination" | "posting" | "actor">,
+    tx: QCClient, lines: readonly ReceivedLine[], { number, destination, actor }: Pick<HandoverContext, "number" | "destination" | "actor">,
 ): Promise<string | null> {
     const arrived = lines.filter(({ received }) => received.gt(0));
-    const pairs = destination.kind === "FG" ? await resolvePairedFgs(tx, arrived.map(({ lot }) => lot.rm_id)) : new Map<string, string>();
     const postingGroupId = arrived.length > 0 ? crypto.randomUUID() : null;
     if (postingGroupId) {
-        const entries = arrived.flatMap(({ lot, received }) => handoverEntries(lot, received, destination.id, pairs.get(lot.rm_id) ?? null, posting.period));
-        await postStockEntries(tx, entries, { posting_group_id: postingGroupId, actor: actor.email, reason: `QC Penyerahan ${number}` });
-        await assertPostedFgsActive(tx, entries);
+        const entries = arrived.flatMap(({ lot, received }) => handoverEntries(lot, received, destination.id));
+        await postQcLotStock(tx, entries, { posting_group_id: postingGroupId, actor: actor.email, reason: `QC Penyerahan ${number}` });
     }
-    // The line keeps the FG that this posting used, so a reversal gives the same one back.
-    const rows = lines.map(({ item_id, lot, received }) => Prisma.sql`(${item_id}::uuid, ${received.toFixed(2)}::numeric, ${pairs.get(lot.rm_id) ?? null}::text)`);
+    const rows = lines.map(({ item_id, received }) => Prisma.sql`(${item_id}::uuid, ${received.toFixed(2)}::numeric)`);
     await tx.$executeRaw`
         UPDATE qc_handover_items AS item
-        SET received_qty = line.received_qty, fg_id = COALESCE(line.fg_id, item.fg_id), updated_at = NOW() AT TIME ZONE 'UTC'
-        FROM (VALUES ${Prisma.join(rows)}) AS line(id, received_qty, fg_id)
+        SET received_qty = line.received_qty, updated_at = NOW() AT TIME ZONE 'UTC'
+        FROM (VALUES ${Prisma.join(rows)}) AS line(id, received_qty)
         WHERE item.id = line.id`;
     await applyLotChanges(tx, lines.map(({ lot, sent, received }) => ({ lotId: lot.id, allocated: sent.negated(), good: received.negated(), handed_over: received })));
     return postingGroupId;

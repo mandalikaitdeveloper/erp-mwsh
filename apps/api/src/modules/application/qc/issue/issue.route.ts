@@ -3,23 +3,13 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { forbidActAs } from "../../../../middleware/act-as.js";
-import {
-    ParamQCIssueSchema,
-    QueryQCIssueSchema,
-    RequestQCIssueReleaseReverseSchema,
-    RequestQCIssueReleaseSchema,
-    RequestQCIssueSchema,
-    validateQCIssueRequest,
-} from "./issue.schema.js";
+import { ParamQCIssueSchema, QueryQCIssueSchema, RequestQCIssueSchema, validateQCIssueRequest } from "./issue.schema.js";
 import {
     createHandler,
     detailHandler,
     listHandler,
-    releaseHandler,
     returnHandler,
     reverseHandler,
-    reverseReleaseHandler,
     reverseReturnHandler,
     reverseSettlementHandler,
     settlementHandler,
@@ -68,25 +58,6 @@ issueRoute.post(
     validate("param", ParamIssueEventSchema),
     validate("json", ReverseIssueSchema),
     reverseSettlementHandler,
-);
-
-// S4-2c (BR48, S14): "Lepas ke Good" and its reversal store the actor on the release row, so both refuse an act-as session after
-// the key and before validate. Body errors answer 400 at the route; the quantity checks against the line answer 422 in the service.
-issueRoute.post(
-    "/:slug/releases",
-    requirePerm(PERMISSIONS.qc.issueRelease),
-    forbidActAs,
-    validate("param", ParamIssueSchema),
-    validate("json", RequestQCIssueReleaseSchema, 400),
-    releaseHandler,
-);
-issueRoute.post(
-    "/:slug/releases/:event_slug/reverse",
-    requirePerm(PERMISSIONS.qc.issueReverse),
-    forbidActAs,
-    validate("param", ParamIssueEventSchema),
-    validate("json", RequestQCIssueReleaseReverseSchema, 400),
-    reverseReleaseHandler,
 );
 
 export default issueRoute;

@@ -14,7 +14,7 @@ import {
 // The arrival command (purchase) checks the counts and sizes, reads and hashes the files, stores the objects, and then
 // runs its transaction through `createArrivalIncoming`. Every failure after the store deletes the stored objects.
 
-export type ArrivalFileKind = "SURAT_JALAN" | "PACKING_LIST";
+export type ArrivalFileKind = "DELIVERY_NOTE" | "PACKING_LIST";
 /** The files of one arrival request: 0 to 5 Surat Jalan files, 0 to 5 Packing List files, 1 to 5 files in all (BR1). */
 export type ArrivalFilesInput = { sj_files: File[]; packing_list_files?: File[] | undefined };
 
@@ -47,7 +47,7 @@ export function checkArrivalFiles(data: ArrivalFilesInput, options: { allowEmpty
         throw new BadRequestError(`Maksimal ${QC_ARRIVAL_MAX_FILES} file per kedatangan`, "DOCUMENT_LIMIT_REACHED");
     }
     const entries: CheckedArrivalFiles = [
-        ...data.sj_files.map((file, index) => ({ kind: "SURAT_JALAN" as const, field: "sj_files", index, file })),
+        ...data.sj_files.map((file, index) => ({ kind: "DELIVERY_NOTE" as const, field: "sj_files", index, file })),
         ...packing.map((file, index) => ({ kind: "PACKING_LIST" as const, field: "packing_list_files", index, file })),
     ];
     checkFileSizes(entries);

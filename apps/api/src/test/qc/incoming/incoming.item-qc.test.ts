@@ -17,11 +17,14 @@ import { cleanupTracking, seedItemTrackingPo } from "../../purchase/tracking/tra
 import { cleanupShipping } from "../../purchase/tracking/tracking.shipping.fixture.js";
 import { commitTemplateVersion, connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { addFgLine, cleanupQcItemFixture, seedMainWarehouses, shipItemPo, type MainWarehouses } from "../qc-item.fixture.js";
-import { cleanupQcIncoming, fakeS3Storage, jakartaDate } from "./incoming.fixture.js";
+import { countItem, NO_WEIGHT } from "./incoming.count-body.fixture.js";
+import { cleanupQcIncoming, fakeS3Storage, jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 
-// S4-2b T12: count, count correction, decision, decision correction, and the sampling plan of an item incoming at the QC
-// Warehouse Q (BR14, BR15, BR16, BR32). The stock is GOOD of the item at Q in the item unit; a decision moves its rejected part GOOD → REJECT
-// at Q; each row posts in its own posting group. Every case goes through the route (L558).
+// S4-2b T12, ported (back-merge T6f): count, count correction, decision, decision correction, and the sampling plan of an item incoming at the QC
+// Warehouse Q (BR14, BR15, BR16, BR32). The received stock is HOLD of the item at Q in the item unit (AC6); a decision moves its accepted part
+// HOLD → GOOD and its rejected part HOLD → REJECT at Q; each row posts in its own posting group. Receive, count, and correction go through the
+// route (L558). The decision is the free split of `recordSplit`: the endpoint takes no such split since final-decision.
 // AC14, AC15, AC16, AC17, and the downstream guard of the receive and count corrections.
 // bun test --serial src/test/qc/incoming/incoming.item-qc.test.ts
 const BASE = "/api/app/qc/incoming";
@@ -82,7 +85,7 @@ const receive = async (s: Scenario, rows: ReceiveRow[]) => {
     const { incoming, po } = await versionsOf(s);
     const payload = {
         expected_version: incoming, expected_po_version: po, idempotency_key: crypto.randomUUID(),
-        received_on: jakartaDate(), sj_number: "SJ-ITEM-QC", sj_date: jakartaDate(), items: rows,
+        received_on: jakartaDate(), delivery_note_number: "SJ-ITEM-QC", delivery_note_date: jakartaDate(), items: rows,
     };
     const form = new FormData();
     form.set(QC_INCOMING_RECEIVE_PAYLOAD_FIELD, JSON.stringify(payload));
@@ -93,7 +96,8 @@ const receive = async (s: Scenario, rows: ReceiveRow[]) => {
 const lotsOf = (s: Scenario) => prisma.qCLot.findMany({ where: { incoming_id: s.incoming.id }, orderBy: { lot_code: "asc" } });
 const lotOf = async (s: Scenario, index = 0) => (await lotsOf(s))[index]!;
 
-type CountRow = { lot: { slug: string; version: number }; matches_sj?: boolean; actual_qty?: number; reason?: string; over_receipt_reason?: string };
+/** `actual_qty` undefined counts the received quantity (a count equal to the delivery note). The count counts boxes (final-decision BR2) and a difference needs an outcome. */
+type CountRow = { lot: { slug: string; version: number; received_qty?: number | { toNumber: () => number } }; actual_qty?: number; weighed?: boolean };
 const countRoute = async (s: Scenario, rows: CountRow[]) => {
     const { incoming, po } = await versionsOf(s);
     const response = await app.request(`${BASE}/${s.incoming.slug}/counts`, {
@@ -101,32 +105,26 @@ const countRoute = async (s: Scenario, rows: CountRow[]) => {
         headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({
             expected_version: incoming, expected_po_version: po, idempotency_key: crypto.randomUUID(),
-            count_items: rows.map((row) => ({
-                lot_slug: row.lot.slug, expected_lot_version: row.lot.version, matches_sj: row.matches_sj ?? row.actual_qty === undefined,
-                ...(row.actual_qty !== undefined && { actual_qty: row.actual_qty }),
-                ...(row.reason !== undefined && { reason: row.reason }),
-                ...(row.over_receipt_reason !== undefined && { over_receipt_reason: row.over_receipt_reason }),
-            })),
+            // Only a KG lot has weights (BR16): a lot of the KG line says `weighed`, the ROLL and PCS lots use `NO_WEIGHT`.
+            count_items: rows.map((row) => countItem(row.lot, { ...(row.actual_qty !== undefined && { actual_qty: row.actual_qty }), ...(!row.weighed && NO_WEIGHT) })),
         }),
     });
     return { response, body: await json(response) };
 };
 
-type DecisionRow = { lot: { slug: string; version: number }; good_qty: number; reject_qty: number; reason?: string };
-const decideRoute = async (s: Scenario, rows: DecisionRow[]) => {
-    const { incoming } = await versionsOf(s);
-    const response = await app.request(`${BASE}/${s.incoming.slug}/decisions`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({
-            expected_version: incoming, idempotency_key: crypto.randomUUID(),
-            decision_items: rows.map((row) => ({
-                lot_slug: row.lot.slug, expected_lot_version: row.lot.version, good_qty: row.good_qty, reject_qty: row.reject_qty,
-                ...(row.reject_qty > 0 && { reason: row.reason ?? "Cacat" }),
-            })),
-        }),
-    });
-    return { response, body: await json(response) };
+type DecisionRow = { lot: { slug: string; version: number }; good_qty: number; reject_qty: number };
+/**
+ * A free GOOD and REJECT split, one lot per call (`recordSplit`): the endpoint takes no such split since final-decision, the stock rows
+ * of this file need a decided lot. Returns the result, or the error that the service threw.
+ */
+const decide = async (s: Scenario, rows: DecisionRow[]) => {
+    let result: Awaited<ReturnType<typeof recordSplit>> | undefined;
+    for (const row of rows) {
+        const { incoming } = await versionsOf(s);
+        const lot = await prisma.qCLot.findUniqueOrThrow({ where: { slug: row.lot.slug }, select: { slug: true, version: true } });
+        result = await recordSplit(s.incoming.slug, splitBody({ version: incoming }, lot, { good: row.good_qty, reject: row.reject_qty, reason: "Cacat" }), SYSTEM_ACTOR);
+    }
+    return result!;
 };
 
 const correctRoute = async (s: Scenario, kind: "RECEIVE" | "COUNT" | "DECISION", sourceSlug: string) => {
@@ -150,29 +148,29 @@ const detailRoute = async (slug: string) => {
 const movementsOf = (itemId: string) => prisma.itemStockMovement.findMany({ where: { item_id: itemId }, orderBy: { id: "asc" } });
 const deltaOf = (movement: { qty_before: unknown; qty_after: unknown }) => Number(movement.qty_after) - Number(movement.qty_before);
 
-/** A received and counted lot of 3 ROLL (SJ = actual): GOOD at Q 1,500 PCS, the lot in HOLD. */
-const receivedAndCounted = async (s: Scenario) => {
+/** A received and counted lot of 3 ROLL (SJ = actual): HOLD at Q 1,500 PCS, the lot in HOLD. */
+const receivedAndCounted = async (s: Scenario, weighed = false) => {
     await receive(s, [{ po_item_slug: s.po.po_item_slugs[0]!, received_qty: 3 }]);
-    const { response } = await countRoute(s, [{ lot: await lotOf(s) }]);
+    const { response } = await countRoute(s, [{ lot: await lotOf(s), weighed }]);
     expect(response.status).toBe(201);
 };
 
 describe("AC14: a count posts the delta at Q in the item unit", () => {
-    test("count 2.9 ROLL of 3 → GOOD at Q −50 PCS, PO line open +0.1 ROLL, one movement in its own group", async () => {
+    test("count 2.9 ROLL of 3 → HOLD at Q −50 PCS, PO line open +0.1 ROLL, one movement in its own group", async () => {
         const s = await seed();
         await receive(s, [{ po_item_slug: s.po.po_item_slugs[0]!, received_qty: 3 }]);
         const openBefore = (await loadSupplierCoverageForItems(prisma, [s.po.po_item_ids[0]!]))[0]!.open_qty;
 
-        const { response, body } = await countRoute(s, [{ lot: await lotOf(s), actual_qty: 2.9, reason: "Kurang" }]);
+        const { response, body } = await countRoute(s, [{ lot: await lotOf(s), actual_qty: 2.9 }]);
 
         expect(response.status).toBe(201);
         expect(ResponseQCIncomingSchema.safeParse(body.data).success).toBe(true);
-        expect(await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 1450 });
+        expect(await itemBalance(s.shrId, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 1450 });
         const movements = await movementsOf(s.shrId);
         expect(movements).toHaveLength(2);
         expect(deltaOf(movements[1]!)).toBe(-50);
         expect(movements[1]!.posting_group_id).not.toBe(movements[0]!.posting_group_id);
-        expect(movements[1]).toMatchObject({ warehouse_id: warehouses.qc.id, stock_condition: "GOOD" });
+        expect(movements[1]).toMatchObject({ warehouse_id: warehouses.qc.id, stock_condition: "HOLD" });
         const openAfter = (await loadSupplierCoverageForItems(prisma, [s.po.po_item_ids[0]!]))[0]!.open_qty;
         expect(Number(openAfter.minus(openBefore))).toBeCloseTo(0.1, 2);
         const count = await prisma.qCCount.findFirstOrThrow({ where: { incoming_id: s.incoming.id } });
@@ -182,16 +180,16 @@ describe("AC14: a count posts the delta at Q in the item unit", () => {
         expect(Number(lot.hold_qty)).toBe(2.9);
     });
 
-    test("regression: the count converts with the line factor (1 ROLL = 500 PCS): −0.6 ROLL → GOOD at Q −300 PCS, the lot moves in ROLL", async () => {
+    test("regression: the count converts with the line factor (1 ROLL = 500 PCS): −0.6 ROLL → HOLD at Q −300 PCS, the lot moves in ROLL", async () => {
         const s = await seed();
         await receive(s, [{ po_item_slug: s.po.po_item_slugs[0]!, received_qty: 3 }]);
 
-        const { response } = await countRoute(s, [{ lot: await lotOf(s), actual_qty: 2.4, reason: "Kurang" }]);
+        const { response } = await countRoute(s, [{ lot: await lotOf(s), actual_qty: 2.4 }]);
 
         expect(response.status).toBe(201);
         const movements = await movementsOf(s.shrId);
         expect(deltaOf(movements.at(-1)!)).toBe(-300);
-        expect(await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 1200 });
+        expect(await itemBalance(s.shrId, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 1200 });
         const lot = await lotOf(s);
         expect(Number(lot.accepted_qty)).toBe(2.4);
         expect(Number(lot.hold_qty)).toBe(2.4);
@@ -203,20 +201,20 @@ describe("AC14: a count posts the delta at Q in the item unit", () => {
         const s = await seed();
         await receivedAndCounted(s);
 
-        expect(await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 1500 });
+        expect(await itemBalance(s.shrId, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 1500 });
         expect(await movementsOf(s.shrId)).toHaveLength(1);
     });
 
     test("count correction posts the opposite entry in its own group", async () => {
         const s = await seed();
         await receive(s, [{ po_item_slug: s.po.po_item_slugs[0]!, received_qty: 3 }]);
-        await countRoute(s, [{ lot: await lotOf(s), actual_qty: 2.9, reason: "Kurang" }]);
+        await countRoute(s, [{ lot: await lotOf(s), actual_qty: 2.9 }]);
         const count = await prisma.qCCount.findFirstOrThrow({ where: { incoming_id: s.incoming.id } });
 
         const { response } = await correctRoute(s, "COUNT", count.slug);
 
         expect(response.status).toBe(201);
-        expect(await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 1500 });
+        expect(await itemBalance(s.shrId, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 1500 });
         const movements = await movementsOf(s.shrId);
         expect(movements).toHaveLength(3);
         expect(deltaOf(movements[2]!)).toBe(50);
@@ -228,24 +226,22 @@ describe("AC14: a count posts the delta at Q in the item unit", () => {
 });
 
 describe("AC15: a shortage at Q refuses with the opname message", () => {
-    test("GOOD at Q set to 100 PCS → a reject of 1 ROLL answers 400 STOCK_INSUFFICIENT and nothing posts", async () => {
+    test("HOLD at Q set to 100 PCS → a decision of 3 ROLL answers 400 STOCK_INSUFFICIENT and nothing posts", async () => {
         const s = await seed();
         await receivedAndCounted(s);
         // The opname at Q is S4-2c: the test lowers the balance through the ledger helper (N14).
         await prisma.$transaction(async (tx) => {
             await lockItemStockWarehouse(tx, warehouses.qc.id);
             await lockItemStockItems(tx, [s.shrId]);
-            await postItemStockEntries(tx, [{ item_id: s.shrId, item_type: "RM", warehouse_id: warehouses.qc.id, stock_condition: "GOOD", delta: -1400 }], {
+            await postItemStockEntries(tx, [{ item_id: s.shrId, item_type: "RM", warehouse_id: warehouses.qc.id, stock_condition: "HOLD", delta: -1400 }], {
                 posting_group_id: crypto.randomUUID(), actor: "test@local", reason: "test setup",
             });
         });
-        expect(await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 100 });
+        expect(await itemBalance(s.shrId, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 100 });
         const before = (await movementsOf(s.shrId)).length;
 
-        const { response, body } = await decideRoute(s, [{ lot: await lotOf(s), good_qty: 2, reject_qty: 1 }]);
-
-        expect(response.status).toBe(400);
-        expect(body).toMatchObject({ code: "STOCK_INSUFFICIENT", message: SHORT_MESSAGE });
+        await expect(decide(s, [{ lot: await lotOf(s), good_qty: 2, reject_qty: 1 }]))
+            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT", message: SHORT_MESSAGE });
         expect(await movementsOf(s.shrId)).toHaveLength(before);
         expect(await prisma.qCDecision.count({ where: { incoming_id: s.incoming.id } })).toBe(0);
         const lot = await lotOf(s);
@@ -264,18 +260,19 @@ describe("AC16 and BR15: the item-unit quantity keys on the item type", () => {
         const fgLot = (await lotsOf(s)).find((lot) => lot.item_id === s.ktpId)!;
         const before = (await movementsOf(s.ktpId!)).length;
 
-        const refused = await countRoute(s, [{ lot: fgLot, actual_qty: 10.5, reason: "Kurang" }]);
+        const refused = await countRoute(s, [{ lot: fgLot, actual_qty: 10.5 }]);
 
         expect(refused.response.status).toBe(422);
         expect(refused.body).toMatchObject({ code: "QC_ITEM_UNIT_QTY_INVALID" });
-        expect(refused.body.details?.[0]?.path).toEqual(["count_items", 0, "actual_qty"]);
+        // The count by boxes names the quantity of the boxes (`qty`), not the row of the request.
+        expect(refused.body.details?.[0]?.path).toEqual(["qty"]);
         expect(await movementsOf(s.ktpId!)).toHaveLength(before);
         expect(Number((await prisma.qCLot.findUniqueOrThrow({ where: { id: fgLot.id } })).accepted_qty)).toBe(20);
 
-        const passed = await countRoute(s, [{ lot: fgLot, actual_qty: 10, reason: "Kurang" }]);
+        const passed = await countRoute(s, [{ lot: fgLot, actual_qty: 10 }]);
 
         expect(passed.response.status).toBe(201);
-        expect(await itemBalance(s.ktpId!, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 10 });
+        expect(await itemBalance(s.ktpId!, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 10 });
     });
 
     test("an FG decision of 4.5 is refused with 422 QC_ITEM_UNIT_QTY_INVALID", async () => {
@@ -287,29 +284,27 @@ describe("AC16 and BR15: the item-unit quantity keys on the item type", () => {
         const fgLot = (await lotsOf(s)).find((lot) => lot.item_id === s.ktpId)!;
         await countRoute(s, [{ lot: fgLot }]);
 
-        const { response, body } = await decideRoute(s, [{ lot: await prisma.qCLot.findUniqueOrThrow({ where: { id: fgLot.id } }), good_qty: 15.5, reject_qty: 4.5 }]);
-
-        expect(response.status).toBe(422);
-        expect(body).toMatchObject({ code: "QC_ITEM_UNIT_QTY_INVALID" });
+        await expect(decide(s, [{ lot: await prisma.qCLot.findUniqueOrThrow({ where: { id: fgLot.id } }), good_qty: 15.5, reject_qty: 4.5 }]))
+            .rejects.toMatchObject({ statusCode: 422, code: "QC_ITEM_UNIT_QTY_INVALID" });
         expect(await prisma.qCDecision.count({ where: { incoming_id: s.incoming.id } })).toBe(0);
     });
 });
 
-describe("Decision: GOOD − and REJECT + at Q, one posting group per decision row (BR32)", () => {
-    test("decision good 2, reject 1 ROLL → GOOD at Q −500, REJECT +500, both entries in the one group of the row", async () => {
+describe("Decision: HOLD − and GOOD + and REJECT + at Q, one posting group per decision row (BR32)", () => {
+    test("decision good 2, reject 1 ROLL → HOLD at Q −1,500, GOOD +1,000, REJECT +500, all entries in the one group of the row", async () => {
         const s = await seed();
         await receivedAndCounted(s);
 
-        const { response, body } = await decideRoute(s, [{ lot: await lotOf(s), good_qty: 2, reject_qty: 1 }]);
+        const result = await decide(s, [{ lot: await lotOf(s), good_qty: 2, reject_qty: 1 }]);
 
-        expect(response.status).toBe(201);
-        expect(ResponseQCIncomingSchema.safeParse(body.data).success).toBe(true);
+        expect(ResponseQCIncomingSchema.safeParse(result.incoming).success).toBe(true);
+        expect(await itemBalance(s.shrId, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 0 });
         expect(await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 1000 });
         expect(await itemBalance(s.shrId, warehouses.qc.id, "REJECT")).toMatchObject({ qty: 500 });
         const movements = (await movementsOf(s.shrId)).slice(1);
-        expect(movements).toHaveLength(2);
+        expect(movements).toHaveLength(3);
         expect(new Set(movements.map((movement) => movement.posting_group_id)).size).toBe(1);
-        expect(movements.map((movement) => [movement.stock_condition, deltaOf(movement)])).toEqual([["GOOD", -500], ["REJECT", 500]]);
+        expect(movements.map((movement) => [movement.stock_condition, deltaOf(movement)]).sort()).toEqual([["GOOD", 1000], ["HOLD", -1500], ["REJECT", 500]]);
         const decision = await prisma.qCDecision.findFirstOrThrow({ where: { incoming_id: s.incoming.id } });
         expect(decision.posting_group_id).toBe(movements[0]!.posting_group_id);
         const lot = await lotOf(s);
@@ -318,14 +313,14 @@ describe("Decision: GOOD − and REJECT + at Q, one posting group per decision r
         expect(Number(lot.hold_qty)).toBe(0);
     });
 
-    test("a decision with no REJECT posts no stock", async () => {
+    test("a decision with no REJECT moves HOLD to GOOD only", async () => {
         const s = await seed();
         await receivedAndCounted(s);
 
-        const { response } = await decideRoute(s, [{ lot: await lotOf(s), good_qty: 3, reject_qty: 0 }]);
+        await decide(s, [{ lot: await lotOf(s), good_qty: 3, reject_qty: 0 }]);
 
-        expect(response.status).toBe(201);
-        expect(await movementsOf(s.shrId)).toHaveLength(1);
+        expect((await movementsOf(s.shrId)).slice(1).map((movement) => [movement.stock_condition, deltaOf(movement)]).sort()).toEqual([["GOOD", 1500], ["HOLD", -1500]]);
+        expect(await itemBalance(s.shrId, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 0 });
         expect(await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 1500 });
         expect((await prisma.qCDecision.findFirstOrThrow({ where: { incoming_id: s.incoming.id } })).posting_group_id).toBeString();
     });
@@ -336,14 +331,12 @@ describe("Decision: GOOD − and REJECT + at Q, one posting group per decision r
             { po_item_slug: s.po.po_item_slugs[0]!, received_qty: 2, supplier_batch: "B1" },
             { po_item_slug: s.po.po_item_slugs[0]!, received_qty: 1, supplier_batch: "B2" },
         ]);
-        // Two lots share one SJ line: each count names its actual quantity (the SJ has no split per batch).
-        const counted = await countRoute(s, (await lotsOf(s)).map((lot) => ({ lot, actual_qty: Number(lot.received_qty) })));
-        expect(counted.response.status).toBe(201);
+        // A count request counts one lot (final-decision): each lot has its own request.
+        for (const lot of await lotsOf(s)) expect((await countRoute(s, [{ lot, actual_qty: Number(lot.received_qty) }])).response.status).toBe(201);
         const lots = await lotsOf(s);
 
-        const { response } = await decideRoute(s, lots.map((lot) => ({ lot, good_qty: 0.5, reject_qty: 0.5 })));
+        await decide(s, lots.map((lot) => ({ lot, good_qty: 0.5, reject_qty: 0.5 })));
 
-        expect(response.status).toBe(201);
         const decisions = await prisma.qCDecision.findMany({ where: { incoming_id: s.incoming.id } });
         expect(decisions).toHaveLength(2);
         expect(new Set(decisions.map((decision) => decision.posting_group_id)).size).toBe(2);
@@ -351,25 +344,28 @@ describe("Decision: GOOD − and REJECT + at Q, one posting group per decision r
         expect(movements).toHaveLength(2);
         expect(new Set(movements.map((movement) => movement.posting_group_id)).size).toBe(2);
         expect(await itemBalance(s.shrId, warehouses.qc.id, "REJECT")).toMatchObject({ qty: 500 });
-        expect(await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 1000 });
+        // Each lot keeps its undecided part in HOLD (2 ROLL and 1 ROLL, half decided each: 1,000 PCS decided of 1,500).
+        expect(await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 500 });
+        expect(await itemBalance(s.shrId, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 500 });
     });
 
     test("decision correction posts the opposite entries in its own group", async () => {
         const s = await seed();
         await receivedAndCounted(s);
-        await decideRoute(s, [{ lot: await lotOf(s), good_qty: 2, reject_qty: 1 }]);
+        await decide(s, [{ lot: await lotOf(s), good_qty: 2, reject_qty: 1 }]);
         const decision = await prisma.qCDecision.findFirstOrThrow({ where: { incoming_id: s.incoming.id } });
 
         const { response } = await correctRoute(s, "DECISION", decision.slug);
 
         expect(response.status).toBe(201);
-        expect(await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 1500 });
+        expect(await itemBalance(s.shrId, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 1500 });
+        expect(await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 0 });
         expect(await itemBalance(s.shrId, warehouses.qc.id, "REJECT")).toMatchObject({ qty: 0 });
-        const movements = (await movementsOf(s.shrId)).slice(3);
-        expect(movements).toHaveLength(2);
+        const movements = (await movementsOf(s.shrId)).slice(4);
+        expect(movements).toHaveLength(3);
         expect(new Set(movements.map((movement) => movement.posting_group_id)).size).toBe(1);
         expect(movements[0]!.posting_group_id).not.toBe(decision.posting_group_id);
-        expect(movements.map((movement) => [movement.stock_condition, deltaOf(movement)]).sort()).toEqual([["GOOD", 500], ["REJECT", -500]]);
+        expect(movements.map((movement) => [movement.stock_condition, deltaOf(movement)]).sort()).toEqual([["GOOD", -1000], ["HOLD", 1500], ["REJECT", -500]]);
         const correction = await prisma.qCIncomingCorrection.findFirstOrThrow({ where: { incoming_id: s.incoming.id, kind: "DECISION" } });
         expect(correction.posting_group_id).toBe(movements[0]!.posting_group_id);
         const lot = await lotOf(s);
@@ -383,7 +379,7 @@ describe("The receive and count corrections keep QC_DOWNSTREAM_EXISTS after a de
     test("receive correction and count correction after a decision → 409 QC_DOWNSTREAM_EXISTS, nothing posts", async () => {
         const s = await seed();
         await receivedAndCounted(s);
-        await decideRoute(s, [{ lot: await lotOf(s), good_qty: 2, reject_qty: 1 }]);
+        await decide(s, [{ lot: await lotOf(s), good_qty: 2, reject_qty: 1 }]);
         const lot = await lotOf(s);
         const count = await prisma.qCCount.findFirstOrThrow({ where: { incoming_id: s.incoming.id } });
         const before = (await movementsOf(s.shrId)).length;
@@ -433,7 +429,7 @@ describe("AC17 and BR16: the sampling plan reads the units by id", () => {
     test("a lot of KA-0.6MM on a KG line (item unit KG) shows Tidak berlaku", async () => {
         await publishDefault();
         const s = await seed({ line: { unit: "KG", ratio: 1, item_unit: "KG" } });
-        await receivedAndCounted(s);
+        await receivedAndCounted(s, true);
 
         const plan = await planOfLot(s.incoming.slug);
 
@@ -456,9 +452,8 @@ describe("AC17 and BR16: the sampling plan reads the units by id", () => {
         const s = await seed();
         await receivedAndCounted(s);
 
-        const { response } = await decideRoute(s, [{ lot: await lotOf(s), good_qty: 2, reject_qty: 1 }]);
+        await decide(s, [{ lot: await lotOf(s), good_qty: 2, reject_qty: 1 }]);
 
-        expect(response.status).toBe(201);
         const stored = await prisma.qCDecisionSamplingPlan.findFirstOrThrow({ where: { decision: { incoming_id: s.incoming.id } } });
         expect(Number(stored.lot_qty)).toBe(1500);
         expect(stored.sample_size).toBe(125);

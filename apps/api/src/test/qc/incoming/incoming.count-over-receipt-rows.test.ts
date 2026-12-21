@@ -13,7 +13,7 @@ import {
     seedCoverageWarehouse,
     type IncomingView,
 } from "./incoming.coverage.fixture.js";
-import { countBody, countedAs, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
+import { countBody, countedAs, countItem, MATCHES_SJ, NO_WEIGHT, type CountRow } from "./incoming.count-body.fixture.js";
 
 // The surplus of a lot against the remainder of its PO item (lot-inspection BR22-BR24). These cases replace the rule of
 // the arrival document that asked the reason on the excess rows of one request with several lots: a request counts one lot.
@@ -43,7 +43,7 @@ const receiveBatches = async (po: Po, incomingSlug: string, rows: Array<{ batch:
 const countBatch = async (incomingSlug: string, batch: string, row: CountRow): Promise<IncomingView> => {
     const current = await incomingOf(incomingSlug);
     const lot = current.items![0]!.lots.find((candidate) => candidate.supplier_batch === batch)!;
-    return (await incomingService.recordCounts(incomingSlug, countBody(current, [countItem(lot, row)]), SYSTEM_ACTOR)).incoming;
+    return (await incomingService.recordCounts(incomingSlug, countBody(current, [countItem(lot, { ...row, ...NO_WEIGHT })]), SYSTEM_ACTOR)).incoming;
 };
 
 const reasonsOf = async (poId: string) =>
@@ -130,7 +130,7 @@ describe("Koreksi Hitung compares the new count with Jumlah diterima", () => {
             correction_kind: "COUNT",
             source_event_slug: lot.counts.at(-1)!.slug,
             reason: "Salah hitung",
-            count_items: [countItem(lot, replacement)],
+            count_items: [countItem(lot, { ...replacement, ...NO_WEIGHT })],
         }, SYSTEM_ACTOR);
 
         await expect(correct(countedAs(23, "Lebih 1"))).rejects.toMatchObject(REASON_REQUIRED);

@@ -1,5 +1,5 @@
 import { Prisma, type QCCountOutcome } from "@prisma/client";
-import { RMStockNonnegativeQuantitySchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
+import { RMStockNonnegativeQuantitySchema } from "@erp/shared/warehouse/stock/stock-condition.schema";
 import {
     findCountBoxIssues,
     findCountOutcomeIssue,
@@ -14,16 +14,14 @@ import { rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { ValidationError } from "../../../../../lib/errors.js";
 import { notifyAccounts } from "../../../../../lib/notification.js";
-import { PURCHASE_ORDER_PERMISSIONS } from "../../../purchase/internal/purchase-order.shared.js";
-import { loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
+import { loadSupplierCoverageForItems } from "../../../../../lib/purchase-coverage/coverage.js";
 import {
-    assertFgWholeQuantities,
     assertPermission,
     assertCountCorrectable,
     downstreamExists,
     hasDownstream,
     insufficientBalance,
-    lockLots,
+    lockItemLots,
     nextBaNumber,
     purchaseCategoryOf,
     qcNotFound,
@@ -34,16 +32,16 @@ import {
     toQty,
     writeAuditEvents,
     type serverBusinessDate,
-    type LockedLot,
+    type LockedItemLot,
     type QCActor,
     type QCClient,
     type QCIdempotency,
 } from "../../internal/qc.shared.js";
-import { destinationKind } from "../../internal/goods-issue.shared.js";
 import { readLotUnits } from "../../internal/lot-unit.shared.js";
 import type { RequestQCIncomingCountDTO } from "../incoming.schema.js";
 import type { LockedPo } from "./incoming-arrival.shared.js";
 import { lotSurplusRemainder } from "./incoming-count-view.shared.js";
+import { assertItemUnitQuantities } from "./incoming-decision-rules.shared.js";
 import type { CorrectionContext, CorrectionInput, LockedIncoming } from "./incoming-lock.shared.js";
 import { postUndecidedStock } from "./incoming-undecided-stock.shared.js";
 
@@ -58,7 +56,15 @@ type CorrectCountInput = CorrectionInput & {
     count_items?: CountIncomingInput["count_items"] | undefined;
 };
 
-const SURPLUS_REASON_REQUIRED = "Alasan jumlah melebihi sisa PO wajib diisi";
+/**
+ * The read key of each PO category (the same keys as `CATEGORY_PERMISSIONS` of `qc.shared.ts`). A QC module never imports the Purchase
+ * feature (S1, ADR 0030), so the count notification names the keys here. Fold this into `qc.shared.ts` in a task that may edit it.
+ */
+const PO_CATEGORY_READ_KEY = {
+    FRAGRANCE: PERMISSIONS.purchase.fragranceRead, IMPORT: PERMISSIONS.purchase.importRead, LOCAL: PERMISSIONS.purchase.localRead,
+} as const;
+
+const SURPLUS_REASON_REQUIRED ="Alasan jumlah melebihi sisa PO wajib diisi";
 const RELEASE_REASON_REQUIRED = "Alasan release wajib diisi";
 const COUNTED_QTY_TOO_LARGE = "Hasil hitung melebihi 1.000.000.000";
 
@@ -86,7 +92,7 @@ type CountPostingContext = {
  * remainder (BR24). The coverage is read after the locks, without the own Selisih of the lot (plan N5). Only a Release moves
  * the surplus, so only a Release asks for its reason.
  */
-async function resolveCount(tx: QCClient, item: CountItemInput, lot: LockedLot): Promise<{ lines: CountBoxLine[]; summary: CountSummary }> {
+async function resolveCount(tx: QCClient, item: CountItemInput, lot: LockedItemLot): Promise<{ lines: CountBoxLine[]; summary: CountSummary }> {
     const receivedQty = toQty(lot.received_qty);
     const unit = (await readLotUnits(tx, [lot.id])).get(lot.id) ?? null;
     const lines = resolveCountBoxLines(item, receivedQty);
@@ -114,7 +120,7 @@ const outcomeOf = (item: CountItemInput): QCCountOutcome => item.outcome ?? "REL
  * final-decision BR5, BR35: at most 3 Cek ulang per lot, and a Release with the quantity of an open HOLD needs its reason. Returns that
  * reason and the release key (BR36). The caller holds the lock of the lot, so a parallel check that committed first counts (I5).
  */
-async function checkOutcome(tx: QCClient, item: CountItemInput, lot: LockedLot, countedQty: number, actor: QCActor): Promise<string | null> {
+async function checkOutcome(tx: QCClient, item: CountItemInput, lot: LockedItemLot, countedQty: number, actor: QCActor): Promise<string | null> {
     const outcome = outcomeOf(item);
     const checks = await tx.qCCount.findMany({
         where: { lot_id: lot.id, corrections: { none: {} } },
@@ -134,7 +140,7 @@ async function checkOutcome(tx: QCClient, item: CountItemInput, lot: LockedLot, 
 async function createCount(
     { tx, incoming, actor, occurredOn }: CountPostingContext,
     item: CountItemInput,
-    lot: LockedLot,
+    lot: LockedItemLot,
     { lines, summary }: { lines: readonly CountBoxLine[]; summary: CountSummary },
     posting: { outcome: QCCountOutcome; delta: Prisma.Decimal; groupId: string | null; baNumber?: string; reason?: string | null },
 ): Promise<string> {
@@ -143,8 +149,8 @@ async function createCount(
             slug: `qcc-${crypto.randomUUID()}`,
             incoming_id: incoming.id,
             lot_id: lot.id,
-            // Only a count from before this release can say "Sesuai SJ" (BR11, BR12).
-            matches_sj: false,
+            // Only a count from before this release can say "Sesuai Surat Jalan" (BR11, BR12).
+            matches_delivery_note: false,
             expected_qty: lot.received_qty,
             previous_qty: lot.accepted_qty,
             actual_qty: summary.counted_qty,
@@ -188,7 +194,7 @@ export async function notifyCountDifference(
         po_id: po.id,
         source: { count_id: countId },
         category,
-        required_keys: [PERMISSIONS.purchase.trackingWrite, PERMISSIONS.purchase.trackingRead, PURCHASE_ORDER_PERMISSIONS[category].read],
+        required_keys: [PERMISSIONS.purchase.trackingWrite, PERMISSIONS.purchase.trackingRead, PO_CATEGORY_READ_KEY[category]],
         excluded_account_ids: actor.act === undefined ? [actor.id] : [actor.id, actor.act.id],
     });
 }
@@ -200,7 +206,7 @@ export async function notifyCountDifference(
  * nothing, so they tell Purchasing nothing (final-decision BR5, BR7). The caller holds the PO, Incoming, and
  * lot locks, passes the freshly locked lot, and moves the PO version.
  */
-export async function postCount(context: CountPostingContext, item: CountItemInput, lot: LockedLot): Promise<PostedCount> {
+export async function postCount(context: CountPostingContext, item: CountItemInput, lot: LockedItemLot): Promise<PostedCount> {
     const { tx, incoming, po, actor, occurredOn, idempotency } = context;
     // A count needs the whole custody in HOLD; decisions, issues, and loans block it.
     if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan atau pengeluaran`);
@@ -208,7 +214,8 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
     const { summary } = result;
     const outcome = outcomeOf(item);
     const reason = await checkOutcome(tx, item, lot, summary.counted_qty, actor);
-    assertFgWholeQuantities(destinationKind(lot), [summary.counted_qty]);
+    // BR9, BR15: the counted quantity in the item unit is whole for an FG item (the adapter converts again at the posting).
+    await assertItemUnitQuantities(tx, lot, [{ quantity: summary.counted_qty, path: ["qty"] }]);
     if (outcome !== "RELEASED") return postCheck(context, item, lot, result, outcome);
     const actual = new Prisma.Decimal(summary.counted_qty);
     const delta = actual.minus(lot.accepted_qty);
@@ -237,9 +244,7 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
             },
         });
     }
-    const posting = postingGroupId && await postUndecidedStock(tx, lot, delta, {
-        period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC count correction",
-    });
+    if (postingGroupId) await postUndecidedStock(tx, lot, delta, { posting_group_id: postingGroupId, actor: actor.email, reason: "QC count correction" });
     await tx.qCLot.update({
         where: { id: lot.id },
         data: { accepted_qty: { increment: delta }, hold_qty: { increment: delta }, counted_at: new Date(), version: { increment: 1 } },
@@ -254,14 +259,14 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
         source_id: countId,
         posting_group_id: postingGroupId,
         ...(idempotency && { idempotency }),
-        payload: { outcome, delta_qty: delta.toFixed(2), ...(posting && posting.fgs) },
+        payload: { outcome, delta_qty: delta.toFixed(2) },
     }]);
     return { countId, differenceQty: summary.difference_qty, coverageMoved: !coverageDelta.isZero() };
 }
 
 /** Stores a Cek ulang or a Hold of the quantity check. The lot keeps its quantity and waits for the next count. */
 async function postCheck(
-    context: CountPostingContext, item: CountItemInput, lot: LockedLot, result: Awaited<ReturnType<typeof resolveCount>>, outcome: "RECHECK" | "HOLD",
+    context: CountPostingContext, item: CountItemInput, lot: LockedItemLot, result: Awaited<ReturnType<typeof resolveCount>>, outcome: "RECHECK" | "HOLD",
 ): Promise<PostedCount> {
     const { tx, incoming, actor, idempotency, occurredOn } = context;
     // final-decision BR48, AC74: the number carries the date that the count stores.
@@ -284,7 +289,7 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
         include: { corrections: { select: { id: true } }, receipt_correction: { select: { id: true, delta_qty: true } } },
     });
     if (!count) throw qcNotFound("Hitung sumber koreksi tidak ditemukan pada Incoming ini");
-    const [lot] = await lockLots(tx, [count.lot_id]);
+    const [lot] = await lockItemLots(tx, [count.lot_id]);
     if (!lot) throw qcNotFound("Lot tidak ditemukan");
     // AB7: the replacement belongs to the lot of the source count. The lot version is the one the client saw before the reversal.
     const replacement = data.count_items;
@@ -343,9 +348,7 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
             },
         });
     }
-    const posting = postingGroupId && await postUndecidedStock(tx, lot, delta, {
-        period: occurredOn.period, posting_group_id: postingGroupId, source_group_id: count.posting_group_id, actor: actor.email, reason: "QC count correction reversal",
-    });
+    if (postingGroupId) await postUndecidedStock(tx, lot, delta, { posting_group_id: postingGroupId, actor: actor.email, reason: "QC count correction reversal" });
     await tx.qCLot.update({
         where: { id: lot.id },
         data: {
@@ -360,13 +363,13 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
     await writeAuditEvents(tx, [{
         event_type: "INCOMING_CORRECTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
         source_type: "QC_INCOMING_CORRECTION", source_id: correctionId, posting_group_id: postingGroupId,
-        payload: { kind: "COUNT", source_event_slug: data.source_event_slug, delta_qty: delta.toFixed(2), ...(posting && posting.fgs) },
+        payload: { kind: "COUNT", source_event_slug: data.source_event_slug, delta_qty: delta.toFixed(2) },
     }]);
     if (!replacement) return !coverageDelta.isZero();
 
     // BR12: the replacement runs the shared count checks on the lot as the reversal left it, in this transaction.
     // Any refusal throws here and rolls the reversal back with it.
-    const [reversed] = await lockLots(tx, [lot.id]);
+    const [reversed] = await lockItemLots(tx, [lot.id]);
     const context: CountPostingContext = { tx, incoming, po, actor, occurredOn };
     const posted = await postCount(context, replacement[0], reversed!);
     await notifyCountDifference(context, posted, toQty(count.delta_qty));

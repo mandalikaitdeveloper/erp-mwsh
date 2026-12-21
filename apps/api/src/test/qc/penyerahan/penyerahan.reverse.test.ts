@@ -5,41 +5,50 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
+import { postQcLotStock } from "../../../modules/application/qc/internal/qc-item-stock.shared.js";
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { balanceOf, cleanupQcIncoming, jakartaPeriod, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
-import { lotState } from "../qc-flow.fixture.js";
-import { handOver, handOverBody, issueFrom, pairFg, seedDocument, seedWaitingLot, stockOf, type WaitingLot } from "./penyerahan.fixture.js";
+import { holdAtQ, lotState } from "../issue/issue.item.fixture.js";
+import {
+    cleanupPenyerahan, handOver, handOverBody, issueFrom, movementsOf, seedDocument, seedWaitingLot, staffActor, stockOf, SYSTEM_ACTOR, type WaitingLot,
+} from "./penyerahan.fixture.js";
 
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+// Reversing a Penyerahan on the item ledger (back-merge BR2, BR13; AC4): the reversal posts the opposite of the receipt, with no FG pair.
+beforeEach(cleanupPenyerahan);
+afterEach(cleanupPenyerahan);
 
 const refusal = (call: Promise<unknown>) => call.then(() => null, (error: unknown) => error as { statusCode: number; code: string; message: string });
 const reversal = (document: { version: number }) => ({ expected_version: document.version, idempotency_key: crypto.randomUUID(), reason: " Salah gudang " });
-const handedOver = async (lot: WaitingLot) => Number((await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lotId } })).handed_over_qty);
-const incomingOf = (lot: WaitingLot) => incomingService.detail(lot.incoming.slug, SYSTEM_ACTOR);
+const handedOver = async (lot: WaitingLot) => Number((await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_id } })).handed_over_qty);
+const incomingOf = (lot: WaitingLot) => incomingService.detail(lot.incoming_slug, SYSTEM_ACTOR);
 const correction = async (lot: WaitingLot) => {
     const view = await incomingOf(lot);
-    const [decision] = await prisma.qCDecision.findMany({ where: { lot_id: lot.lotId } });
+    const [decision] = await prisma.qCDecision.findMany({ where: { lot_id: lot.lot_id } });
     return { expected_version: view.version, idempotency_key: crypto.randomUUID(), correction_kind: "DECISION" as const, source_event_slug: decision!.slug, reason: "Salah input" };
 };
-const correctDecision = async (lot: WaitingLot) => incomingService.correct(lot.incoming.slug, await correction(lot), SYSTEM_ACTOR);
+const correctDecision = async (lot: WaitingLot) => incomingService.correct(lot.incoming_slug, await correction(lot), SYSTEM_ACTOR);
 
 describe("Batalkan Penyerahan", () => {
-    test("AC19: the quantity is GOOD in Gudang QC again, and a second reversal is refused", async () => {
+    test("AC4, AC19: the quantity is GOOD in Gudang QC again on the item ledger, and a second reversal is refused", async () => {
         const lot = await seedWaitingLot({ qty: 1000, good: 997, reject: 3 });
         await issueFrom(lot, 15);
         const document = await handOver([{ lot, qty: 982 }]);
         const { penyerahan } = await penyerahanService.reverse(document.slug, reversal(document), SYSTEM_ACTOR);
         expect(penyerahan).toMatchObject({ status: "REVERSED", version: 3, reversed_by: SYSTEM_ACTOR.email, reverse_reason: "Salah gudang", items: [{ qty: 982 }] });
-        expect(await stockOf(lot)).toEqual({ qc: 982, rm: 0, fg: 0 });
-        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 982, reject: 3, issued: 15 });
+        expect(await stockOf(lot)).toEqual({ qc: 982, destination: 0 });
+        expect(await lotState(lot.lot_slug)).toMatchObject({ good: 982, reject: 3, issued: 15 });
         expect(await handedOver(lot)).toBe(0);
         const saved = await prisma.qCHandover.findUniqueOrThrow({ where: { slug: document.slug }, include: { audit_events: { orderBy: { created_at: "asc" } } } });
         expect(saved.audit_events.map((event) => [event.event_type, event.posting_group_id])).toEqual([
             ["HANDOVER_SUBMITTED", null], ["HANDOVER_RECEIVED", saved.receive_posting_group_id], ["HANDOVER_REVERSED", saved.reverse_posting_group_id],
         ]);
+        // The reversal posts the opposite on the item ledger: the destination gives 982 back, and Gudang QC takes them.
+        const byWarehouse = (rows: Array<[string | null, string, number]>) => rows.sort((left, right) => String(left[0]).localeCompare(String(right[0])));
+        const back = await movementsOf(saved.reverse_posting_group_id!);
+        expect(byWarehouse(back.map((movement) => [movement.warehouse_id, movement.stock_condition, Number(movement.qty_after.minus(movement.qty_before))]))).toEqual(
+            byWarehouse([[lot.qc_warehouse_id, "GOOD", 982], [lot.destination.id, "GOOD", -982]]),
+        );
         expect(await refusal(penyerahanService.reverse(document.slug, reversal(penyerahan), SYSTEM_ACTOR))).toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
         // The lot can be handed over again.
         expect((await handOver([{ lot, qty: 982 }])).status).toBe("RECEIVED");
@@ -49,22 +58,15 @@ describe("Batalkan Penyerahan", () => {
         const first = await seedWaitingLot({ qty: 982, good: 982 });
         const second = await seedWaitingLot({ qty: 50, good: 50, beside: first });
         const document = await handOver([{ lot: first, qty: 982 }, { lot: second, qty: 50 }]);
-        await prisma.rMStock.updateMany({ where: { rm_id: first.rmId, location_id: first.destination.id }, data: { qty: 900 } });
+        // The warehouse lost 82 since the receipt (a posting of the item ledger, not a table write).
+        await prisma.$transaction((tx) => postQcLotStock(tx, [
+            { lot_id: first.lot_id, warehouse_id: first.destination.id, stock_condition: "GOOD", delta: -82 },
+        ], { actor: "fixture@test.local", reason: "Fixture: loss at the destination" }));
         const error = await refusal(penyerahanService.reverse(document.slug, reversal(document), SYSTEM_ACTOR));
         expect(error).toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
         expect(error!.message).toContain(first.destination.name);
-        expect([await stockOf(first), await stockOf(second)]).toMatchObject([{ qc: 0, rm: 900 }, { qc: 0, rm: 50 }]);
+        expect([await stockOf(first), await stockOf(second)]).toMatchObject([{ qc: 0, destination: 900 }, { qc: 0, destination: 50 }]);
         expect(await penyerahanService.detail(document.slug, SYSTEM_ACTOR)).toMatchObject({ status: "RECEIVED", version: 2 });
-    });
-
-    test("an FG line gives back the stored FG after the pair changed", async () => {
-        const lot = await seedWaitingLot({ qty: 10, good: 10, fg: true });
-        const document = await handOver([{ lot, qty: 10 }]);
-        await prisma.rawMaterial.update({ where: { id: lot.rmId }, data: { paired_fg_id: null } });
-        const next = await pairFg(lot.rmId);
-        await penyerahanService.reverse(document.slug, reversal(document), SYSTEM_ACTOR);
-        expect(await stockOf(lot)).toEqual({ qc: 10, rm: 0, fg: 0 });
-        expect(await prisma.stockMovement.count({ where: { entity_type: "FG", entity_id: next.id } })).toBe(0);
     });
 
     test("an old version, an unknown document, and a draft of the old handover are refused", async () => {
@@ -85,7 +87,7 @@ describe("Batalkan Penyerahan", () => {
         expect((await penyerahanService.reverse(document.slug, body, actor)).replayed).toBe(false);
         expect(await penyerahanService.reverse(document.slug, body, actor)).toMatchObject({ replayed: true, penyerahan: { status: "REVERSED" } });
         expect(await refusal(penyerahanService.reverse(document.slug, body, blind))).toMatchObject({ statusCode: 403 });
-        expect(await stockOf(lot)).toMatchObject({ qc: 10, rm: 0 });
+        expect(await stockOf(lot)).toMatchObject({ qc: 10, destination: 0 });
     });
 
     test("the same reversal twice at the same time posts once; another reason with its key is a conflict (T08)", async () => {
@@ -99,8 +101,8 @@ describe("Batalkan Penyerahan", () => {
         expect((await running).map((result) => result.replayed).sort()).toEqual([false, true]);
         const saved = await prisma.qCHandover.findUniqueOrThrow({ where: { slug: document.slug }, include: { audit_events: { where: { event_type: "HANDOVER_REVERSED" } } } });
         expect(saved.audit_events).toHaveLength(1);
-        expect(await prisma.stockMovement.count({ where: { posting_group_id: saved.reverse_posting_group_id! } })).toBe(2);
-        expect(await stockOf(lot)).toMatchObject({ qc: 10, rm: 0 });
+        expect(await movementsOf(saved.reverse_posting_group_id!)).toHaveLength(2);
+        expect(await stockOf(lot)).toMatchObject({ qc: 10, destination: 0 });
         expect(await refusal(penyerahanService.reverse(document.slug, { ...body, reason: "Lain" }, SYSTEM_ACTOR))).toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
     });
 
@@ -117,7 +119,7 @@ describe("Batalkan Penyerahan", () => {
         const back = () => Promise.all(made.map(({ penyerahan }, index) => penyerahanService.reverse(penyerahan.slug, { ...reversal(penyerahan), ...key }, officers[index]!)));
         expect((await back()).map((result) => result.replayed)).toEqual([false, false]);
         expect((await back()).map((result) => result.replayed)).toEqual([true, true]);
-        for (const lot of lots) expect(await stockOf(lot)).toMatchObject({ qc: 10, rm: 0 });
+        for (const lot of lots) expect(await stockOf(lot)).toMatchObject({ qc: 10, destination: 0 });
     });
 
     test("two reversals at the same time: one is saved", async () => {
@@ -128,7 +130,7 @@ describe("Batalkan Penyerahan", () => {
         await waitForLockWaiters(2);
         await held.release();
         expect((await Promise.all(running)).sort()).toEqual(["QC_STATE_INVALID", "saved"]);
-        expect(await stockOf(lot)).toMatchObject({ qc: 10, rm: 0 });
+        expect(await stockOf(lot)).toMatchObject({ qc: 10, destination: 0 });
     });
 });
 
@@ -144,14 +146,14 @@ describe("the correction of a decision with a Penyerahan (BR20)", () => {
         expect(await refusal(correctDecision(lot))).toMatchObject({ code: "QC_DOWNSTREAM_EXISTS" });
         await issueService.reverse(sample.slug, { expected_version: sample.version, idempotency_key: crypto.randomUUID(), reason: "Salah" }, SYSTEM_ACTOR);
         await correctDecision(lot);
-        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 0, reject: 0, hold: 1000 });
-        expect(await balanceOf(lot.rmId, lot.ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(1000);
+        expect(await lotState(lot.lot_slug)).toMatchObject({ good: 0, reject: 0, hold: 1000 });
+        expect(await holdAtQ(lot)).toBe(1000);
     });
 
     test("a Penyerahan of the GOOD of another decision also refuses it", async () => {
         const lot = await seedWaitingLot({ qty: 10, good: 10 });
         // The GOOD balance still covers the decision here, so only the handed over quantity can refuse it.
-        await prisma.qCLot.update({ where: { id: lot.lotId }, data: { accepted_qty: 14, good_qty: 10, handed_over_qty: 4 } });
+        await prisma.qCLot.update({ where: { id: lot.lot_id }, data: { accepted_qty: 14, good_qty: 10, handed_over_qty: 4 } });
         const { number } = await seedDocument([lot], { qty: 4 });
         expect((await refusal(correctDecision(lot)))?.message).toContain(number);
     });
@@ -159,16 +161,16 @@ describe("the correction of a decision with a Penyerahan (BR20)", () => {
     test("AB8: a correction and a Penyerahan at the same time: one is refused, and the balance stays correct", async () => {
         const lot = await seedWaitingLot({ qty: 10, good: 10 });
         const [body, fix] = [await handOverBody([{ lot, qty: 10 }]), await correction(lot)];
-        const held = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_incomings WHERE slug = ${lot.incoming.slug} FOR UPDATE`; });
-        const running = [penyerahanService.create(body, SYSTEM_ACTOR), incomingService.correct(lot.incoming.slug, fix, SYSTEM_ACTOR)].map((call) => refusal(call));
+        const held = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_incomings WHERE slug = ${lot.incoming_slug} FOR UPDATE`; });
+        const running = [penyerahanService.create(body, SYSTEM_ACTOR), incomingService.correct(lot.incoming_slug, fix, SYSTEM_ACTOR)].map((call) => refusal(call));
         await waitForLockWaiters(2);
         await held.release();
         const errors = (await Promise.all(running)).filter((error) => error !== null);
         expect(errors).toHaveLength(1);
         expect(["QC_DOWNSTREAM_EXISTS", "STALE_VERSION", "QC_STATE_INVALID"]).toContain(errors[0]!.code);
-        const { good, hold } = await lotState(lot.lotSlug);
+        const { good, hold } = await lotState(lot.lot_slug);
         const stock = await stockOf(lot);
-        expect({ left: good + hold + await handedOver(lot), ledger: stock.qc + stock.rm + (await balanceOf(lot.rmId, lot.ctx.qcWarehouse.id, "HOLD", jakartaPeriod()) ?? 0) }).toEqual({ left: 10, ledger: 10 });
+        expect({ left: good + hold + await handedOver(lot), ledger: stock.qc + stock.destination + await holdAtQ(lot) }).toEqual({ left: 10, ledger: 10 });
     });
 });
 

@@ -1,9 +1,9 @@
-import { nextPurchaseReceiptNumber } from "../../../purchase/internal/purchase.coverage.shared.js";
+import { nextPurchaseReceiptNumber } from "../../../../../lib/purchase-coverage/coverage.js";
 import {
     assertUndecided,
     downstreamExists,
     insufficientBalance,
-    lockLots,
+    lockItemLots,
     qcNotFound,
     refreshIncomingStatuses,
     stateInvalid,
@@ -16,7 +16,7 @@ import { postUndecidedStock } from "./incoming-undecided-stock.shared.js";
 export async function correctReceive({ tx, incoming, po, data, actor, occurredOn, idempotency }: CorrectionContext): Promise<void> {
     const lotIdentity = await tx.qCLot.findFirst({ where: { incoming_id: incoming.id, slug: data.source_event_slug }, select: { id: true } });
     if (!lotIdentity) throw qcNotFound("Lot sumber koreksi tidak ditemukan pada Incoming ini");
-    const [lot] = await lockLots(tx, [lotIdentity.id]);
+    const [lot] = await lockItemLots(tx, [lotIdentity.id]);
     if (!lot || lot.receive_corrections.length > 0) throw stateInvalid("Penerimaan lot sudah dikoreksi");
     await assertUndecided(tx, lot);
     if (!lot.accepted_qty.equals(lot.received_qty)) throw downstreamExists("Balik koreksi hitung lot terlebih dahulu");
@@ -66,7 +66,7 @@ export async function correctReceive({ tx, incoming, po, data, actor, occurredOn
             missing_qty: 0,
             reversal_of_item_id: original.id,
             reversal_reason: data.reason.trim(),
-            stock_movement_id: posting.movement_id,
+            item_stock_movement_id: posting.movement_id,
             created_by: actor.email,
         },
     });
@@ -96,6 +96,6 @@ export async function correctReceive({ tx, incoming, po, data, actor, occurredOn
     await writeAuditEvents(tx, [{
         event_type: "INCOMING_CORRECTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
         source_type: "QC_INCOMING_CORRECTION", source_id: correctionId, posting_group_id: postingGroupId,
-        payload: { kind: "RECEIVE", source_event_slug: data.source_event_slug, qty: lot.received_qty.toFixed(2), ...posting.fgs },
+        payload: { kind: "RECEIVE", source_event_slug: data.source_event_slug, qty: lot.received_qty.toFixed(2) },
     }]);
 }

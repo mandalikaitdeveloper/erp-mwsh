@@ -25,7 +25,7 @@ const ACTOR = { id: "sync-actor", email: "sync-actor@test.local" };
 beforeEach(cleanupCoverage);
 afterEach(cleanupCoverage);
 
-const storedFile = (kind: StoredArrivalFile["kind"] = "SURAT_JALAN", name = "sj.pdf"): StoredArrivalFile => ({
+const storedFile = (kind: StoredArrivalFile["kind"] = "DELIVERY_NOTE", name = "sj.pdf"): StoredArrivalFile => ({
     kind,
     name,
     size: 1024,
@@ -36,7 +36,7 @@ const storedFile = (kind: StoredArrivalFile["kind"] = "SURAT_JALAN", name = "sj.
     key: `qc-attachments/incoming/sync-test/${crypto.randomUUID()}.pdf`,
 });
 
-type Save = Partial<Pick<ArrivalIncomingInput, "sj_number" | "sj_date" | "destination_warehouse_slug" | "destination_overrides" | "notes">> & {
+type Save = Partial<Pick<ArrivalIncomingInput, "delivery_note_number" | "delivery_note_date" | "destination_warehouse_slug" | "destination_overrides" | "notes">> & {
     qty?: number;
     files?: StoredArrivalFile[];
 };
@@ -52,8 +52,8 @@ const save = (po: TrackingPoFixture, shipment: { id: string; slug: string; refer
             items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: new Prisma.Decimal(over.qty ?? 60) }],
             destination_warehouse_slug: over.destination_warehouse_slug ?? destination,
             destination_overrides: over.destination_overrides ?? [],
-            sj_number: over.sj_number ?? "SJ-001",
-            sj_date: over.sj_date ?? "2026-12-12",
+            delivery_note_number: over.delivery_note_number ?? "SJ-001",
+            delivery_note_date: over.delivery_note_date ?? "2026-12-12",
             ...(over.notes !== undefined && { notes: over.notes }),
             shipped_on_set: null,
             actor: ACTOR,
@@ -86,9 +86,9 @@ describe("AC2 BR2: the first save with a document creates the incoming", () => {
     expect(incoming.status).toBe("AWAITING_RECEIPT");
     expect(incoming.coverage_rule).toBe("DIRECT");
     expect(incoming.version).toBe(1);
-    expect(incoming.sj_number).toBe("SJ-001");
+    expect(incoming.delivery_note_number).toBe("SJ-001");
     expect(incoming.items).toHaveLength(1);
-    expect(Number(incoming.items[0]!.sj_qty)).toBe(60);
+    expect(Number(incoming.items[0]!.delivery_note_qty)).toBe(60);
     expect(Number(incoming.items[0]!.allocated_qty)).toBe(60);
     expect(incoming.items[0]!.destination_kind).toBe("RM");
     expect(incoming.attachments.map((row) => row.document_type)).toEqual(["PACKING_LIST"]);
@@ -109,17 +109,17 @@ describe("AC7 BR5: a later save syncs the incoming in the same transaction", () 
     await save(po, shipment, destination, { files: [storedFile()] });
     const before = await incomingOf(shipment.id);
 
-    const result = await save(po, shipment, destination, { qty: 50, sj_number: "SJ-002", sj_date: "2026-12-13", files: [storedFile("PACKING_LIST", "pl.pdf")] });
+    const result = await save(po, shipment, destination, { qty: 50, delivery_note_number: "SJ-002", delivery_note_date: "2026-12-13", files: [storedFile("PACKING_LIST", "pl.pdf")] });
 
     expect(result.created).toBe(false);
     expect(result.incoming.id).toBe(before.id);
     const after = await incomingOf(shipment.id);
     expect(after.status).toBe("AWAITING_RECEIPT");
     expect(after.version).toBe(before.version + 1);
-    expect(after.sj_number).toBe("SJ-002");
-    expect(after.sj_date?.toISOString().slice(0, 10)).toBe("2026-12-13");
+    expect(after.delivery_note_number).toBe("SJ-002");
+    expect(after.delivery_note_date?.toISOString().slice(0, 10)).toBe("2026-12-13");
     expect(after.items).toHaveLength(1);
-    expect(Number(after.items[0]!.sj_qty)).toBe(50);
+    expect(Number(after.items[0]!.delivery_note_qty)).toBe(50);
     expect(Number(after.items[0]!.allocated_qty)).toBe(50);
     expect(after.attachments).toHaveLength(2);
   });
@@ -132,7 +132,7 @@ describe("AC7 BR5: a later save syncs the incoming in the same transaction", () 
 
     const after = await incomingOf(shipment.id);
     expect(after.attachments).toHaveLength(1);
-    expect(Number(after.items[0]!.sj_qty)).toBe(40);
+    expect(Number(after.items[0]!.delivery_note_qty)).toBe(40);
   });
 
   test("the destination warehouse is synced", async () => {
@@ -156,7 +156,7 @@ describe("AC7 BR5: a later save syncs the incoming in the same transaction", () 
     await expect(save(po, shipment, destination, { qty: 101 })).rejects.toMatchObject({ statusCode: 422, code: "ARRIVAL_ROOM_EXCEEDED" });
 
     const after = await incomingOf(shipment.id);
-    expect(Number(after.items[0]!.sj_qty)).toBe(100);
+    expect(Number(after.items[0]!.delivery_note_qty)).toBe(100);
     expect(after.version).toBe(2);
   });
 
@@ -167,7 +167,7 @@ describe("AC7 BR5: a later save syncs the incoming in the same transaction", () 
     await expect(save(po, shipment, destination, { qty: 30, destination_warehouse_slug: "no-such-warehouse" })).rejects.toMatchObject({ statusCode: 422, code: "QC_DESTINATION_NOT_ALLOWED" });
 
     const after = await incomingOf(shipment.id);
-    expect(Number(after.items[0]!.sj_qty)).toBe(60);
+    expect(Number(after.items[0]!.delivery_note_qty)).toBe(60);
     expect(after.version).toBe(1);
   });
 });
@@ -181,7 +181,7 @@ describe("a posted incoming is not synced", () => {
     await expect(save(po, shipment, destination, { qty: 50 })).rejects.toMatchObject({ code: "QC_STATE_INVALID" });
 
     const after = await incomingOf(shipment.id);
-    expect(Number(after.items[0]!.sj_qty)).toBe(60);
+    expect(Number(after.items[0]!.delivery_note_qty)).toBe(60);
     expect(after.version).toBe(1);
   });
 });
@@ -199,7 +199,7 @@ describe("AC26: an incoming made by the old Tandai Tiba follows its shipment", (
 
     const after = await incomingOf(shipment.id);
     expect(after.slug).toBe(incomingSlug);
-    expect(Number(after.items[0]!.sj_qty)).toBe(45);
+    expect(Number(after.items[0]!.delivery_note_qty)).toBe(45);
     expect(after.version).toBe(before.version + 1);
   });
 });
@@ -209,7 +209,7 @@ describe("AC27: two parallel saves of one shipment make exactly one incoming", (
     const { po, destination, shipment } = await seedOpenShipment();
 
     const results = await Promise.all([
-      save(po, shipment, destination, { files: [storedFile("SURAT_JALAN", "a.pdf")] }),
+      save(po, shipment, destination, { files: [storedFile("DELIVERY_NOTE", "a.pdf")] }),
       save(po, shipment, destination, { files: [storedFile("PACKING_LIST", "b.pdf")] }),
     ]);
 

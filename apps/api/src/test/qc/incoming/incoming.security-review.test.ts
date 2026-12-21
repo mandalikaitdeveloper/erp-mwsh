@@ -49,8 +49,8 @@ const receiveForm = (payloadText: string): FormData => {
 };
 
 const receivePayload = (sjNumber: string, versions: { incoming: number; po: number }) => ({
-    sj_number: sjNumber,
-    sj_date: jakartaDate(),
+    delivery_note_number: sjNumber,
+    delivery_note_date: jakartaDate(),
     expected_version: versions.incoming,
     expected_po_version: versions.po,
     idempotency_key: crypto.randomUUID(),
@@ -64,7 +64,7 @@ const activityRowsContaining = (text: string) =>
 describe("BE-SEC-01: user text in the activity log keeps no control character", () => {
     test("BE-SEC-01: a receive with a line break in the SJ number logs one line without the break", async () => {
         // The shipment save leaves out the SJ fields (BR1), so the receive stores the SJ data of its payload.
-        const incoming = await shipToQc(ctx, 60, { sj_number: null, sj_date: null });
+        const incoming = await shipToQc(ctx, 60, { delivery_note_number: null, delivery_note_date: null });
         const path = `${BASE}/${incoming.slug}/receive`;
 
         const res = await app.request(path, {
@@ -83,7 +83,7 @@ describe("BE-SEC-01: user text in the activity log keeps no control character", 
         const res = await app.request(BASE, {
             method: "POST",
             headers: { Authorization: `Bearer ${localToken}`, "content-type": "application/json" },
-            body: JSON.stringify(createInput(ctx, { sj_number: "SJ-REF\nFORGED" })),
+            body: JSON.stringify(createInput(ctx, { delivery_note_number: "SJ-REF\nFORGED" })),
         });
 
         expect(res.status).toBe(409);

@@ -1,8 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
-import { countBoxInclude } from "../../../qc/incoming/internal/incoming-count-view.shared.js";
-import type { SupplierCoverageRow } from "../../internal/purchase.coverage.shared.js";
-import type { ResponsePurchaseTrackingItemDTO } from "../tracking.schema.js";
+import { countBoxInclude } from "../../qc/incoming/internal/incoming-count-view.shared.js";
+import type { SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
+import type { ResponsePurchaseTrackingItemDTO } from "./tracking.schema.js";
 
 // The quantity flag of a PO item and the count facts behind it (docs/modules/qc/lot-inspection/data.md → Purchasing quantities).
 

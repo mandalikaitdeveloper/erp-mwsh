@@ -1,5 +1,5 @@
 import { voidRejectFollowupForDecision } from "../../../purchase/internal/reject-followup.shared.js";
-import { assertNotHandedOver, downstreamExists, lockLots, qcNotFound, refreshIncomingStatuses, stateInvalid, writeAuditEvents } from "../../internal/qc.shared.js";
+import { assertNotHandedOver, downstreamExists, lockItemLots, qcNotFound, refreshIncomingStatuses, stateInvalid, writeAuditEvents } from "../../internal/qc.shared.js";
 import { applyDecidedQuantity, postDecidedStock, reversed } from "./incoming-decision-posting.shared.js";
 import { loadDecisionHistory } from "./incoming-decision-rules.shared.js";
 import type { CorrectionContext } from "./incoming-lock.shared.js";
@@ -11,7 +11,7 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
         include: { corrections: { select: { id: true } } },
     });
     if (!decision) throw qcNotFound("Keputusan sumber koreksi tidak ditemukan pada Incoming ini");
-    const [lot] = await lockLots(tx, [decision.lot_id]);
+    const [lot] = await lockItemLots(tx, [decision.lot_id]);
     if (!lot) throw qcNotFound("Lot tidak ditemukan");
     if (decision.corrections.length > 0) throw stateInvalid("Keputusan sudah dikoreksi");
     await assertNotHandedOver(tx, lot);
@@ -35,9 +35,7 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
     const returned = reversed({ good: decision.good_qty, reject: decision.reject_qty });
     // Only a final decision moved stock, so the correction of a check moves none (BR57).
     const postingGroupId = decision.result === "DECIDED" ? crypto.randomUUID() : null;
-    const fgs = postingGroupId && await postDecidedStock(tx, lot, returned, {
-        period: occurredOn.period, posting_group_id: postingGroupId, source_group_id: decision.posting_group_id, actor: actor.email, reason: "QC decision correction",
-    });
+    if (postingGroupId) await postDecidedStock(tx, lot, returned, { posting_group_id: postingGroupId, actor: actor.email, reason: "QC decision correction" });
     const correctionId = crypto.randomUUID();
     await tx.qCIncomingCorrection.create({
         data: {
@@ -63,6 +61,6 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
     await writeAuditEvents(tx, [{
         event_type: "INCOMING_CORRECTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
         source_type: "QC_INCOMING_CORRECTION", source_id: correctionId, posting_group_id: postingGroupId,
-        payload: { kind: "DECISION", source_event_slug: data.source_event_slug, ...(fgs && fgs) },
+        payload: { kind: "DECISION", source_event_slug: data.source_event_slug },
     }]);
 }

@@ -1,22 +1,25 @@
 import { Prisma, type QCIssuePurpose, type QCIssueType, type StockCondition } from "@prisma/client";
 import { BadRequestError } from "../../../../lib/errors.js";
-import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
-import { DIRECT_STOCK_SHORT_MESSAGE, directEntry, directTargets, postDirectStock, storedFgs, type DirectTarget } from "./direct-stock.shared.js";
+import { lockItemStockWarehouse } from "../../../../lib/item-stock-ledger.js";
+import { DIRECT_STOCK_SHORT_MESSAGE, directEntry, directTargets, itemQtyOfLine, readItemLines, type DirectTarget } from "./direct-stock.shared.js";
+import { postQcLotStock, type QcLotStockEntry } from "./qc-item-stock.shared.js";
 import {
-    assertFgWholeQuantities,
     insufficientBalance,
     staleVersion,
     stateInvalid,
     writeAuditEvents,
     ZERO,
-    type LockedLot,
+    type LockedItemLot,
     type QCActor,
     type QCClient,
     type QCIdempotency,
 } from "./qc.shared.js";
 
 // Goods Issue posting, shared by `qc/issue` and by the samples of a quality decision (lot-inspection BR55). The caller holds
-// the locks of the Incoming documents and the lots, and it gives the document number.
+// the locks of the Incoming documents and the lots, and it gives the document number. Stock posts on the item ledger through
+// `postQcLotStock` (BR2): the lot names the item, and a quantity in the PO line unit becomes the item unit (BR15). There is no FG pair (BR13).
+
+type LockedLot = LockedItemLot;
 
 export const conditionChange = (condition: StockCondition, delta: Prisma.Decimal) =>
     condition === "GOOD" ? { good: delta } : condition === "HOLD" ? { hold: delta } : { reject: delta };
@@ -30,14 +33,11 @@ export const returnCondition = (lot: LockedLot): "GOOD" | "HOLD" => (isDirect(lo
 const isDirect = (lot: LockedLot): boolean => lot.incoming.coverage_rule === "DIRECT";
 
 /**
- * The destination of each lot whose stock is there. A lot in Gudang QC has no entry (lot-release BR1, BR5). A posting back gives
- * the posting group of its source, so that it returns the FG that the source used.
+ * The destination Warehouse of each lot whose stock is there. A lot in Gudang QC has no entry (lot-release BR1, BR5). The item of the
+ * lot is the stock key at the destination too (BR13: no FG pair).
  */
-export const destinationTargets = (tx: QCClient, lots: Iterable<LockedLot>, sourceGroupId?: string | null): Promise<Map<string, DirectTarget>> =>
-    directTargets(tx, [...new Map([...lots].map((lot) => [lot.id, lot])).values()].filter((lot) => lot.stock_place === "DESTINATION"), sourceGroupId);
-
-/** A DIRECT lot has the destination kind of its item (BR15), an older lot the one of its Incoming. */
-export const destinationKind = (lot: LockedLot) => (isDirect(lot) ? lot.incoming_item.destination_kind : lot.incoming.destination_kind);
+export const destinationTargets = (lots: Iterable<LockedLot>): Map<string, DirectTarget> =>
+    directTargets([...new Map([...lots].map((lot) => [lot.id, lot])).values()].filter((lot) => lot.stock_place === "DESTINATION"));
 
 /** Free quantity of one condition: GOOD that is allocated (reserved) is not free (QC-14). */
 export const freeOf = (lot: Pick<LockedLot, "good_qty" | "allocated_good_qty" | "hold_qty" | "reject_qty">, condition: StockCondition): Prisma.Decimal =>
@@ -66,23 +66,30 @@ export async function assertNoFinalDecisionWaits(tx: QCClient, lots: readonly Pi
     throw stateInvalid(`Lot ${lot.lot_code} menunggu Keputusan Akhir. Simpan Keputusan Akhir dulu, atau koreksi cek kualitasnya`);
 }
 
-/** One ledger entry of a lot: the QC warehouse, or the destination of a lot found in `targets`. */
+/** One adapter entry of a lot: the QC warehouse, or the destination of a lot found in `targets`. `delta` is in the PO line unit. */
 export const ledgerEntry = (
     lot: LockedLot,
     condition: StockCondition,
-    period: Date,
     delta: Prisma.Decimal,
     targets: ReadonlyMap<string, DirectTarget>,
-): StockPostingEntry => {
-    const target = targets.get(lot.id);
-    if (target) return directEntry(target, condition, period, delta);
-    return { entity_type: "RM", entity_id: lot.rm_id, location_id: lot.qc_warehouse_id, stock_condition: condition, period_month: period, delta };
-};
+): QcLotStockEntry => directEntry(lot.id, targets.get(lot.id) ?? { warehouse_id: lot.qc_warehouse_id }, condition, delta);
 
 export async function assertQcWarehouse(tx: QCClient, warehouseId: string): Promise<void> {
-    if ((await lockStockWarehouse(tx, warehouseId)) !== "QC_INCOMING") {
+    if ((await lockItemStockWarehouse(tx, warehouseId))?.stock_role !== "QC_INCOMING") {
         throw new BadRequestError("Gudang Goods Issue wajib gudang QC_INCOMING", "WAREHOUSE_STOCK_ROLE_INVALID");
     }
+}
+
+/**
+ * BR15: the quantity of a lot line must be a valid item-unit quantity (whole for an FG item, at most 2 decimals for an RM item), else
+ * 422 QC_ITEM_UNIT_QTY_INVALID at `path`. It replaces the old whole-unit rule of the Kertas Tester lot. The loan events that move no stock check it too.
+ */
+export async function assertItemUnitQuantities(
+    tx: QCClient,
+    checks: ReadonlyArray<{ lot: Pick<LockedLot, "po_item_id">; qty: Prisma.Decimal; path: Array<string | number> }>,
+): Promise<void> {
+    const lines = await readItemLines(tx, checks.map(({ lot }) => lot.po_item_id));
+    for (const { lot, qty, path } of checks) itemQtyOfLine(lines.get(lot.po_item_id)!, qty, path);
 }
 
 const LOT_COLUMNS = ["good", "hold", "reject", "issued", "loan", "handed_over", "allocated"] as const;
@@ -141,6 +148,9 @@ export type GoodsIssueLine = { lot: LockedLot; expected_version: number; source_
 
 export type GoodsIssueInput = { document: GoodsIssueDocument; lines: readonly GoodsIssueLine[] };
 
+/** `period` is not read: the item ledger has no stock month. The caller of the decision samples still passes it. */
+type PostingContext = { period?: Date; actor: QCActor; idempotency?: QCIdempotency };
+
 /**
  * Checks the lines, posts their stock, and writes each Goods Issue with its items, the lot balances, and its audit event.
  * One call writes every document with one statement per table (D09), and each document has its own posting group, so that it can
@@ -150,13 +160,14 @@ export type GoodsIssueInput = { document: GoodsIssueDocument; lines: readonly Go
 async function postGoodsIssues(
     tx: QCClient,
     issues: readonly GoodsIssueInput[],
-    context: { period: Date; actor: QCActor; idempotency?: QCIdempotency },
+    context: PostingContext,
 ): Promise<Array<{ id: string }>> {
-    const { actor, period } = context;
+    const { actor } = context;
     const lines = issues.flatMap((issue) => issue.lines);
-    const targets = await destinationTargets(tx, lines.map(({ lot }) => lot));
+    const targets = destinationTargets(lines.map(({ lot }) => lot));
     await assertNoFinalDecisionWaits(tx, lines.filter((line) => line.source_condition === "HOLD" && !isDirect(line.lot)).map(({ lot }) => lot));
     const taken = new Map<string, Prisma.Decimal>();
+    await assertItemUnitQuantities(tx, lines.map(({ lot, qty }, index) => ({ lot, qty, path: ["items", index, "qty"] })));
     for (const { lot, expected_version, source_condition, qty } of lines) {
         const target = targets.get(lot.id);
         // A4: a DIRECT lot issues GOOD only; its undecided quantity waits for the QC decision.
@@ -167,8 +178,6 @@ async function postGoodsIssues(
         // Spec A3: Goods Issue starts after the quantity count, so a sample never looks like a supplier shortage.
         if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
         if (lot.version !== expected_version) throw staleVersion();
-        // Kertas Tester (FG lot) rule: an FG lot moves in whole units only.
-        assertFgWholeQuantities(destinationKind(lot), [qty]);
         // The documents of one call can take from the same balance, so the check adds them up.
         const key = `${lot.id}|${source_condition}`;
         const total = (taken.get(key) ?? ZERO).plus(qty);
@@ -181,7 +190,7 @@ async function postGoodsIssues(
     if (targets.size > 0) {
         // A Goods Issue at a destination takes GOOD from one warehouse; the header keeps the QC warehouse of its first lot.
         if (lines.some((line) => !targets.has(line.lot.id))) throw stateInvalid("Goods Issue tidak boleh mencampur lot gudang tujuan dan lot lama");
-        if (new Set([...targets.values()].map((target) => target.location_id)).size !== 1) throw stateInvalid("Satu Goods Issue hanya memakai lot dari satu gudang tujuan");
+        if (new Set([...targets.values()].map((target) => target.warehouse_id)).size !== 1) throw stateInvalid("Satu Goods Issue hanya memakai lot dari satu gudang tujuan");
     } else if (new Set(lines.map((line) => line.lot.qc_warehouse_id)).size !== 1) {
         throw stateInvalid("Satu Goods Issue hanya memakai lot dari satu gudang QC");
     }
@@ -193,12 +202,15 @@ async function postGoodsIssues(
         qc_warehouse_id: issue.lines[0]!.lot.qc_warehouse_id,
         posting: { posting_group_id: crypto.randomUUID(), reason: `QC Goods Issue ${issue.document.issue_number}` },
     }));
-    const entries = rows.flatMap(({ lines: own, posting }) => own.map(({ lot, source_condition, qty }) => ({
-        ...ledgerEntry(lot, source_condition, period, qty.negated(), targets), document: posting,
-    })));
-    const ledgerContext = { ...rows[0]!.posting, actor: actor.email };
-    if (targets.size > 0) await postDirectStock(tx, entries, ledgerContext);
-    else await postStockEntries(tx, entries, ledgerContext);
+    // One posting group per document, so that a document can be reversed alone (the adapter sums entries of one group). The loop is the
+    // shape of the ledger key: one `postQcLotStock` call per posting group, the same D09 exception as `postItemQcGroups`.
+    for (const { lines: own, posting } of rows) {
+        await postQcLotStock(
+            tx,
+            own.map(({ lot, source_condition, qty }) => ledgerEntry(lot, source_condition, qty.negated(), targets)),
+            { ...posting, actor: actor.email },
+        );
+    }
     await tx.qCIssue.createMany({
         data: rows.map(({ id, qc_warehouse_id, document }) => ({
             ...document, id, qc_warehouse_id, slug: `qcg-${crypto.randomUUID()}`, created_by: actor.email, created_by_id: actor.id,
@@ -216,7 +228,7 @@ async function postGoodsIssues(
     }))));
     await writeAuditEvents(tx, rows.map(({ id, document, lines: own, posting }) => ({
         event_type: "ISSUE_POSTED", owner: { issue_id: id }, actor, ...(context.idempotency && { idempotency: context.idempotency }), posting_group_id: posting.posting_group_id,
-        payload: { type: document.type, purpose: document.purpose, items: own.map(({ lot, source_condition, qty }) => ({ lot: lot.lot_code, condition: source_condition, qty: qty.toFixed(2) })), ...storedFgs(targets) },
+        payload: { type: document.type, purpose: document.purpose, items: own.map(({ lot, source_condition, qty }) => ({ lot: lot.lot_code, condition: source_condition, qty: qty.toFixed(2) })) },
     })));
     return rows.map(({ id }) => ({ id }));
 }
@@ -226,12 +238,12 @@ export async function postGoodsIssue(
     tx: QCClient,
     document: GoodsIssueDocument,
     lines: readonly GoodsIssueLine[],
-    context: { period: Date; actor: QCActor; idempotency: QCIdempotency },
+    context: PostingContext & { idempotency: QCIdempotency },
 ): Promise<{ id: string }> {
     const [issue] = await postGoodsIssues(tx, [{ document, lines }], context);
     return issue!;
 }
 
 /** The Goods Issues that one command writes together. The command owns the idempotency key. */
-export const postGoodsIssueBatch = (tx: QCClient, issues: readonly GoodsIssueInput[], context: { period: Date; actor: QCActor }) =>
+export const postGoodsIssueBatch = (tx: QCClient, issues: readonly GoodsIssueInput[], context: PostingContext) =>
     postGoodsIssues(tx, issues, context);

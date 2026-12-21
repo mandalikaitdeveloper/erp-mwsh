@@ -7,11 +7,12 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import * as s3Lib from "../../../lib/s3.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { cleanupQcIncoming, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { LOCAL_PURCHASE_KEYS, seedCountedLot, staffActor, SYSTEM_ACTOR, type IssueLot } from "../issue/issue.item.fixture.js";
 import { seedBaFiles, seedDecisionCorrection, seedHold, seedLaterDecision, type SeededDecision } from "../incoming/incoming.decision-place.fixture.js";
-import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
+import { cleanupPenyerahan } from "../penyerahan/penyerahan.fixture.js";
 
 // Signed Berita Acara of a HOLD (lot-inspection BR52, BR53, AC62, AB14, AB17). The owner is the decision; its version is the one of the lot.
+// The lot is an item lot (back-merge T7b); the HOLD rows are written directly, as before.
 const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
 const deleteSpy = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
 const presignSpy = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`);
@@ -21,22 +22,22 @@ afterAll(() => {
     presignSpy.mockRestore();
 });
 
-let lot: CountedLot;
+let lot: IssueLot;
 let hold: SeededDecision;
 beforeEach(async () => {
-    await cleanupQcIncoming();
-    lot = await seedCountedLot({ qty: 1_000, viaArrival: true });
-    hold = await seedHold(lot.lotId);
+    await cleanupPenyerahan();
+    lot = await seedCountedLot({ qty: 1_000 });
+    hold = await seedHold(lot.lot_id);
     putSpy.mockClear();
     deleteSpy.mockClear();
 });
-afterEach(cleanupQcIncoming);
+afterEach(cleanupPenyerahan);
 
 const PDF = Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n");
 const DOCX = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0, 0x06, 0]);
 const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const fileOf = (buffer: Buffer = PDF, name = "ba.pdf", type = "application/pdf") => new File([new Uint8Array(buffer)], name, { type });
-const lotVersion = async (lotId = lot.lotId) => (await prisma.qCLot.findUniqueOrThrow({ where: { id: lotId }, select: { version: true } })).version;
+const lotVersion = async (lotId = lot.lot_id) => (await prisma.qCLot.findUniqueOrThrow({ where: { id: lotId }, select: { version: true } })).version;
 const uploadInput = async (over: Partial<attachmentService.UploadAttachmentInput> = {}): Promise<attachmentService.UploadAttachmentInput> =>
     ({ document_type: "BERITA_ACARA", title: "BA HOLD", expected_version: await lotVersion(), idempotency_key: crypto.randomUUID(), ...over });
 const upload = async (over: Partial<attachmentService.UploadAttachmentInput> = {}, file = fileOf(), actor = SYSTEM_ACTOR) =>
@@ -46,23 +47,23 @@ const removeInput = async () => ({ expected_version: await lotVersion(), idempot
 describe("upload of a signed BA (BR52, AC62)", () => {
     test("stores the file on the HOLD and raises the version of the lot, not of the Incoming", async () => {
         const version = await lotVersion();
-        const incomingVersion = (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming.slug } })).version;
+        const incomingVersion = (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming_slug } })).version;
         const { attachment } = await upload();
 
         expect(attachment).toMatchObject({ owner_type: "DECISION", document_type: "BERITA_ACARA", title: "BA HOLD", owner_version: version + 1 });
         expect(await lotVersion()).toBe(version + 1);
-        expect((await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming.slug } })).version).toBe(incomingVersion);
+        expect((await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming_slug } })).version).toBe(incomingVersion);
         expect(await prisma.qCAttachment.count({ where: { decision_id: hold.id, deleted_at: null } })).toBe(1);
         // The history of the Incoming shows the file at its lot.
-        const event = await prisma.qCAuditEvent.findFirstOrThrow({ where: { event_type: "ATTACHMENT_ADDED", lot_id: lot.lotId } });
-        expect(event.incoming_id).toBe((await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming.slug } })).id);
+        const event = await prisma.qCAuditEvent.findFirstOrThrow({ where: { event_type: "ATTACHMENT_ADDED", lot_id: lot.lot_id } });
+        expect(event.incoming_id).toBe((await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming_slug } })).id);
     });
 
     test("a missing document type is the BA; another type is refused, and so is a BA on another owner", async () => {
         expect((await upload({ document_type: undefined })).attachment.document_type).toBe("BERITA_ACARA");
         await expect(upload({ document_type: "OTHER" })).rejects.toMatchObject({ statusCode: 400, code: "VALIDATION_ERROR" });
-        const { version } = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming.slug }, select: { version: true } });
-        await expect(attachmentService.upload("INCOMING", lot.incoming.slug, await uploadInput({ expected_version: version }), fileOf(), SYSTEM_ACTOR))
+        const { version } = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming_slug }, select: { version: true } });
+        await expect(attachmentService.upload("INCOMING", lot.incoming_slug, await uploadInput({ expected_version: version }), fileOf(), SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 400, code: "VALIDATION_ERROR" });
         expect(putSpy).toHaveBeenCalledTimes(1);
     });
@@ -118,7 +119,7 @@ describe("upload of a signed BA (BR52, AC62)", () => {
     });
 
     test("a decided result is no owner of a file", async () => {
-        const later = await seedLaterDecision(lot.lotId, hold, { good: 0, reject: 9 });
+        const later = await seedLaterDecision(lot.lot_id, hold, { good: 0, reject: 9 });
         await expect(attachmentService.upload("DECISION", later.slug, await uploadInput(), fileOf(), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 404 });
     });
 });
@@ -126,12 +127,12 @@ describe("upload of a signed BA (BR52, AC62)", () => {
 describe("access to a BA (AB14)", () => {
     test("a file is reached only through its own HOLD", async () => {
         const { attachment } = await upload();
-        const other = await seedCountedLot({ qty: 10, viaArrival: true });
-        const otherHold = await seedHold(other.lotId);
+        const other = await seedCountedLot({ qty: 10 });
+        const otherHold = await seedHold(other.lot_id);
         await expect(attachmentService.download("DECISION", otherHold.slug, attachment.slug, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 404 });
-        await expect(attachmentService.remove("DECISION", otherHold.slug, attachment.slug, { ...await removeInput(), expected_version: await lotVersion(other.lotId) }, SYSTEM_ACTOR))
+        await expect(attachmentService.remove("DECISION", otherHold.slug, attachment.slug, { ...await removeInput(), expected_version: await lotVersion(other.lot_id) }, SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 404 });
-        await expect(attachmentService.download("INCOMING", lot.incoming.slug, attachment.slug, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(attachmentService.download("INCOMING", lot.incoming_slug, attachment.slug, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("the upload needs the decide key and the PO category read key; the download needs the Incoming read key", async () => {
@@ -153,7 +154,7 @@ describe("delete of a BA (BR53, AC62, AB17)", () => {
         expect(removed.attachment.owner_version).toBe(await lotVersion());
 
         const second = await upload();
-        const later = await seedLaterDecision(lot.lotId, hold, { good: 0, reject: 9 });
+        const later = await seedLaterDecision(lot.lot_id, hold, { good: 0, reject: 9 });
         const remove = async () => attachmentService.remove("DECISION", hold.slug, second.attachment.slug, await removeInput(), SYSTEM_ACTOR);
         await expect(remove()).rejects.toMatchObject({ statusCode: 409, code: "QC_ATTACHMENT_LOCKED" });
         expect(await prisma.qCAttachment.count({ where: { decision_id: hold.id, deleted_at: null } })).toBe(1);
@@ -193,7 +194,7 @@ describe("routes", () => {
     });
 
     test("the decide key opens no other owner type", async () => {
-        expect((await post(`INCOMING/${lot.incoming.slug}`, decider)).status).toBe(403);
+        expect((await post(`INCOMING/${lot.incoming_slug}`, decider)).status).toBe(403);
         expect((await post(`ISSUE/any`, decider)).status).toBe(403);
     });
 

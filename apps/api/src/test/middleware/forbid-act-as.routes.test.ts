@@ -84,18 +84,19 @@ const TRANSFER_ROUTES = [
 const OPNAME = "/api/app/warehouse/stock-opname";
 const OPNAME_ROUTES = [`POST ${OPNAME}/:slug/approve`, `POST ${OPNAME}/:slug/return`];
 
-// QC Penyerahan (S4-2b T17, S14): the submitter and the reverser are stored on the document and printed, so both writes refuse an act-as session.
+// QC Penyerahan of main (back-merge BR7, BR8): the sender, the receiver, and the reverser are stored on the document and printed, so
+// every write route (send, receive, reverse) refuses an act-as session. The S4-2c release routes are gone (BR5).
 const PENYERAHAN = "/api/app/qc/penyerahan";
-const PENYERAHAN_ROUTES = [`POST ${PENYERAHAN}/:slug/submit`, `POST ${PENYERAHAN}/:slug/reverse`];
-
-// QC Issue release (S4-2c T9, S14): "Lepas ke Good" and its reversal store the actor on the release row, so both refuse an act-as session.
-const ISSUE_RELEASE = "/api/app/qc/issue";
-const ISSUE_RELEASE_ROUTES = [`POST ${ISSUE_RELEASE}/:slug/releases`, `POST ${ISSUE_RELEASE}/:slug/releases/:event_slug/reverse`];
+// The final decision creates a SENT Penyerahan through sendHandover, so its sender name is printed too (BE-SEC-01).
+const PENYERAHAN_ROUTES = [
+    `POST ${PENYERAHAN}`, `POST ${PENYERAHAN}/:slug/receive`, `POST ${PENYERAHAN}/:slug/reverse`,
+    "POST /api/app/qc/incoming/:slug/final-decisions",
+];
 
 // Main mark (S4-2a T10, S14): the move changes the old holder and the new one, so an act-as session sets no mark.
 const MAIN_MARK_ROUTES = ["POST /api/app/warehouse/:slug/main"];
 
-const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES, ...PENYERAHAN_ROUTES, ...ISSUE_RELEASE_ROUTES, ...MAIN_MARK_ROUTES];
+const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES, ...PENYERAHAN_ROUTES, ...MAIN_MARK_ROUTES];
 
 // Writes under /me that need no `forbidActAs`: ending a session is open to the act-as token (api.md).
 const ME_WRITES_WITHOUT_FORBID = ["DELETE /api/app/me/act-as/session"];

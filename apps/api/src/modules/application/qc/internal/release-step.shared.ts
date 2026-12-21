@@ -1,28 +1,29 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { AppError, BadRequestError } from "../../../../lib/errors.js";
-import { assertWarehouseNotFrozen, frozenWarehouses, lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
-import { directEntry, storedFgs } from "./direct-stock.shared.js";
-import { assertPostedFgsActive, LOT_FG_DELETED_MESSAGE } from "./fg-pair.shared.js";
-import { destinationTargets, ledgerEntry } from "./goods-issue.shared.js";
-import { lockLotsWithIncomings, serverBusinessDate, stateInvalid, writeAuditEvents, type QCClient } from "./qc.shared.js";
+import { lockItemStockWarehouse, readItemStockBalances } from "../../../../lib/item-stock-ledger.js";
+import { assertWarehouseNotFrozen } from "../../../../lib/stock-lock.js";
+import { directEntry, directTargets, itemQtyOfLine } from "./direct-stock.shared.js";
+import { postQcLotStock } from "./qc-item-stock.shared.js";
+import { lockItemLotsWithIncomings, qcItemLineSelect, stateInvalid, writeAuditEvents, type QCClient } from "./qc.shared.js";
 
 // The release step of lot-release (flow.md -> Release step, BR5, BR22). It moves each received lot without an active decision
-// from its destination to HOLD in Gudang QC. `scripts/release-qc-lots.ts` runs it by hand after the deploy, once per deployment.
+// from its destination to HOLD in Gudang QC, in the item ledger (back-merge BR2, AC12). The item of the lot decides the stock key
+// (BR13: no FG pair). `scripts/release-qc-lots.ts` runs it by hand after the deploy, once per deployment.
 
 /** MOVED and KEPT are final: an audit event stores them. A WAITING lot has no event, so a later run takes it. */
 export type ReleaseResult = "MOVED" | "KEPT" | "WAITING";
 export type ReleaseRow = { lot_id: string; lot_code: string; incoming_number: string; item_name: string; warehouse_name: string; qty: number; result: ReleaseResult; reason: string | null };
 
 const KEPT_SHORT = "Stok gudang tujuan kurang dari jumlah lot";
-const KEPT_PAIR = "FG pasangan sekarang berbeda dari FG saat terima";
 const QC_ROLE_CHANGED = "Gudang QC lot bukan lagi gudang QC";
 
 const ACTOR = { id: "release-qc-lots", email: "release-qc-lots" };
 const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
 
-/** A lot of BR5 that no earlier run ended. The move reads it again under the lot lock. */
+/** A lot of BR5 that no earlier run ended. The move reads it again under the lot lock. A row without an item is not read (old RM key). */
 const CANDIDATE = {
     stock_place: "DESTINATION",
+    item_id: { not: null },
     receive_corrections: { none: {} },
     decisions: { none: { corrections: { none: {} } } },
     audit_events: { none: { event_type: "LOT_PLACE_DECIDED" } },
@@ -33,29 +34,32 @@ const messageOf = (error: unknown): string => {
     throw error;
 };
 
-type StockKey = { entity_id: string; location_id: string };
-const stockKey = ({ entity_id, location_id }: StockKey): string => `${entity_id}|${location_id}`;
+const stockKey = (itemId: string, warehouseId: string): string => `${itemId}|${warehouseId}`;
 
-/** The GOOD that a posting of this month can take per item and warehouse. The ledger keeps the later months above zero too. */
-async function freeGood(db: PrismaClient, keys: { rm: readonly StockKey[]; fg: readonly StockKey[] }): Promise<Map<string, Prisma.Decimal>> {
-    const { period } = serverBusinessDate();
-    const query = (rows: readonly StockKey[]) => ({
-        stock_condition: "GOOD" as const, location_id: { in: rows.map((row) => row.location_id) },
-    });
-    const orderBy = { period_month: "asc" } as const;
-    const [rmRows, fgRows] = await Promise.all([
-        db.rMStock.findMany({ where: { rm_id: { in: keys.rm.map((row) => row.entity_id) }, ...query(keys.rm) }, orderBy, select: { rm_id: true, location_id: true, period_month: true, qty: true } }),
-        db.fGStock.findMany({ where: { fg_id: { in: keys.fg.map((row) => row.entity_id) }, ...query(keys.fg) }, orderBy, select: { fg_id: true, location_id: true, period_month: true, qty: true } }),
-    ]);
-    const free = new Map<string, Prisma.Decimal>();
-    for (const row of [...rmRows.map(({ rm_id, ...rest }) => ({ entity_id: rm_id, ...rest })), ...fgRows.map(({ fg_id, ...rest }) => ({ entity_id: fg_id, ...rest }))]) {
-        const key = stockKey(row);
-        const qty = new Prisma.Decimal(row.qty);
-        // Up to this month the newest row counts. After it, the lowest one does.
-        const known = free.get(key);
-        free.set(key, row.period_month <= period || known === undefined ? qty : Prisma.Decimal.min(known, qty));
+/** The refusal message per Warehouse with an active stock opname, in one read (D09). `assertWarehouseNotFrozen` of `lib/stock-lock.ts` has no map form. */
+async function frozenWarehouses(db: Pick<PrismaClient, "$queryRaw">, warehouseIds: readonly string[]): Promise<Map<string, string>> {
+    const ids = [...new Set(warehouseIds)].sort();
+    if (ids.length === 0) return new Map();
+    const rows = await db.$queryRaw<Array<{ warehouse_id: string; document_number: string; warehouse_name: string }>>`
+        SELECT so.warehouse_id, so.document_number, w.name AS warehouse_name
+        FROM stock_opnames so
+        JOIN warehouses w ON w.id = so.warehouse_id
+        WHERE so.warehouse_id IN (${Prisma.join(ids)})
+          AND so.status IN ('COUNTING'::"StockOpnameStatus", 'COUNTED'::"StockOpnameStatus", 'WAITING_APPROVAL'::"StockOpnameStatus")
+        ORDER BY so.document_number
+    `;
+    const messages = new Map<string, string>();
+    for (const row of rows) {
+        if (messages.has(row.warehouse_id)) continue;
+        messages.set(row.warehouse_id, `${row.warehouse_name} sedang stock opname ${row.document_number}. Posting stok ditolak sampai opname diposting atau dibatalkan.`);
     }
-    return free;
+    return messages;
+}
+
+/** The GOOD that a posting can take per item and destination: the live balance without its reservation (the ledger keeps qty above reserved_qty). */
+async function freeGood(db: PrismaClient, keys: ReadonlyArray<{ item_id: string; warehouse_id: string }>): Promise<Map<string, Prisma.Decimal>> {
+    const rows = await readItemStockBalances(db, keys.map((key) => ({ ...key, stock_condition: "GOOD" as const })));
+    return new Map(rows.map((row) => [stockKey(row.item_id, row.warehouse_id ?? ""), Prisma.Decimal.max(new Prisma.Decimal(row.qty).minus(row.reserved_qty), 0)]));
 }
 
 /** What the step would do with each lot now, in the order of the step. It only reads. */
@@ -64,43 +68,35 @@ export async function planRelease(db: PrismaClient): Promise<ReleaseRow[]> {
         where: CANDIDATE,
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         select: {
-            id: true, lot_code: true, rm_id: true, hold_qty: true, destination_warehouse_id: true, qc_warehouse_id: true, incoming: { select: { incoming_number: true } },
-            receipt_item: { select: { stock_movement: { select: { entity_id: true } } } },
-            incoming_item: { select: { destination_kind: true, po_item: { select: { rm: { select: { name: true, paired_fg_id: true } } } } } },
+            id: true, lot_code: true, item_id: true, hold_qty: true, destination_warehouse_id: true, qc_warehouse_id: true, incoming: { select: { incoming_number: true } },
+            incoming_item: { select: { po_item: { select: qcItemLineSelect } } },
         },
     });
-    const rows = lots.map((lot) => {
-        const isFg = lot.incoming_item.destination_kind === "FG";
-        return { lot, isFg, location_id: lot.destination_warehouse_id ?? "", entity_id: isFg ? lot.receipt_item.stock_movement?.entity_id ?? "" : lot.rm_id };
-    });
-    const fgRows = rows.filter((row) => row.isFg);
+    const rows = lots.map((lot) => ({ lot, item_id: lot.item_id ?? "", location_id: lot.destination_warehouse_id ?? "" }));
     const warehouseIds = rows.flatMap((row) => [row.location_id, row.lot.qc_warehouse_id]);
-    const [warehouses, frozen, free, activeFgs] = await Promise.all([
+    const [warehouses, frozen, free] = await Promise.all([
         db.warehouse.findMany({ where: { id: { in: warehouseIds } }, select: { id: true, name: true, stock_role: true } }),
         frozenWarehouses(db, warehouseIds),
-        freeGood(db, { rm: rows.filter((row) => !row.isFg), fg: fgRows }),
-        db.finishGood.findMany({ where: { id: { in: fgRows.map((row) => row.entity_id) }, deleted_at: null }, select: { id: true } }),
+        freeGood(db, rows.map((row) => ({ item_id: row.item_id, warehouse_id: row.location_id }))),
     ]);
     const warehouseById = new Map(warehouses.map((warehouse) => [warehouse.id, warehouse]));
-    const activeFgIds = new Set(activeFgs.map((fg) => fg.id));
-    return rows.map(({ lot, isFg, ...place }): ReleaseRow => {
-        const rm = lot.incoming_item.po_item.rm;
-        const key = stockKey(place);
-        const left = (free.get(key) ?? new Prisma.Decimal(0)).minus(lot.hold_qty);
+    return rows.map(({ lot, ...place }): ReleaseRow => {
+        const line = lot.incoming_item?.po_item;
+        const key = stockKey(place.item_id, place.location_id);
+        // The ledger takes the quantity in the item unit (lot quantity × the frozen line factor).
+        const left = (free.get(key) ?? new Prisma.Decimal(0)).minus(line ? itemQtyOfLine(line, lot.hold_qty, []) : lot.hold_qty);
         const opname = frozen.get(place.location_id) ?? frozen.get(lot.qc_warehouse_id);
         // The refusals stand in the order of the move.
         const outcome = (): Pick<ReleaseRow, "result" | "reason"> => {
-            if (isFg && !activeFgIds.has(place.entity_id)) return { result: "WAITING", reason: LOT_FG_DELETED_MESSAGE };
             if (warehouseById.get(lot.qc_warehouse_id)?.stock_role !== "QC_INCOMING") return { result: "WAITING", reason: QC_ROLE_CHANGED };
             if (opname) return { result: "WAITING", reason: opname };
-            if (isFg && rm?.paired_fg_id !== place.entity_id) return { result: "KEPT", reason: KEPT_PAIR };
             if (left.isNegative()) return { result: "KEPT", reason: KEPT_SHORT };
             // The next lot of the same item and warehouse finds only the rest.
             free.set(key, left);
             return { result: "MOVED", reason: null };
         };
         return {
-            lot_id: lot.id, lot_code: lot.lot_code, incoming_number: lot.incoming.incoming_number, item_name: rm?.name ?? "-",
+            lot_id: lot.id, lot_code: lot.lot_code, incoming_number: lot.incoming.incoming_number, item_name: line?.item?.name ?? "-",
             warehouse_name: warehouseById.get(place.location_id)?.name ?? "-", qty: lot.hold_qty.toNumber(), ...outcome(),
         };
     });
@@ -110,36 +106,34 @@ type Outcome = Pick<ReleaseRow, "result" | "reason"> & { qty: number };
 
 /** Decides one lot under the locks of a decision: Incoming, lot, then warehouses. Null when it is no longer a lot of BR5. */
 async function releaseLot(tx: QCClient, lotId: string): Promise<Outcome | null> {
-    const [lot] = await lockLotsWithIncomings(tx, [lotId]);
+    const [lot] = await lockItemLotsWithIncomings(tx, [lotId]);
     if (!lot || await tx.qCLot.count({ where: { id: lotId, ...CANDIDATE } }) === 0) return null;
     const qty = lot.hold_qty;
-    const target = (await destinationTargets(tx, [lot])).get(lot.id)!;
+    const target = directTargets([lot]).get(lot.id)!;
+    const destinationId = target.warehouse_id;
     const roles = new Map<string, string | null>();
-    for (const id of [target.location_id, lot.qc_warehouse_id].sort()) roles.set(id, await lockStockWarehouse(tx, id));
+    for (const id of [destinationId, lot.qc_warehouse_id].sort()) roles.set(id, (await lockItemStockWarehouse(tx, id))?.stock_role ?? null);
     if (roles.get(lot.qc_warehouse_id) !== "QC_INCOMING") throw stateInvalid(QC_ROLE_CHANGED);
     // Before any final result: a lot in a warehouse under stock opname waits (flow.md, Release step 5).
-    await assertWarehouseNotFrozen(tx, [target.location_id, lot.qc_warehouse_id]);
+    await assertWarehouseNotFrozen(tx, [destinationId, lot.qc_warehouse_id]);
 
     const finish = async (result: "MOVED" | "KEPT", reason: string | null, postingGroupId: string | null = null): Promise<Outcome> => {
         await writeAuditEvents(tx, [{
             event_type: "LOT_PLACE_DECIDED", owner: { incoming_id: lot.incoming_id }, actor: ACTOR, lot_id: lot.id, posting_group_id: postingGroupId,
-            payload: { result, reason, qty: qty.toFixed(2), ...(result === "MOVED" && storedFgs(new Map([[lot.id, target]]))) },
+            payload: { result, reason, qty: qty.toFixed(2) },
         }]);
         return { result, reason, qty: qty.toNumber() };
     };
 
-    if (target.kind === "FG") {
-        const rm = await tx.rawMaterial.findUniqueOrThrow({ where: { id: lot.rm_id }, select: { paired_fg_id: true } });
-        if (rm.paired_fg_id !== target.entity_id) return finish("KEPT", KEPT_PAIR);
-    }
     // A lot that was counted as 0 has no stock to move, only its place.
-    const postingGroupId = qty.isZero() ? null : crypto.randomUUID();
-    if (postingGroupId) {
-        const { period } = serverBusinessDate();
+    let postingGroupId: string | null = null;
+    if (!qty.isZero()) {
         try {
-            const entries = [directEntry(target, "GOOD", period, qty.negated()), ledgerEntry(lot, "HOLD", period, qty, new Map())];
-            await postStockEntries(tx, entries, { posting_group_id: postingGroupId, actor: ACTOR.email, reason: `QC release ${lot.lot_code} ke Gudang QC` });
-            await assertPostedFgsActive(tx, entries);
+            const posting = await postQcLotStock(tx, [
+                directEntry(lot.id, target, "GOOD", qty.negated()),
+                directEntry(lot.id, { warehouse_id: lot.qc_warehouse_id }, "HOLD", qty),
+            ], { actor: ACTOR.email, reason: `QC release ${lot.lot_code} ke Gudang QC` });
+            postingGroupId = posting.posting_group_id;
         } catch (error) {
             // The ledger checks every balance before its first write, so this transaction can still store the result.
             if (error instanceof BadRequestError && error.code === "STOCK_INSUFFICIENT") return finish("KEPT", KEPT_SHORT);

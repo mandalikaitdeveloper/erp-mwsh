@@ -5,6 +5,8 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
+import { clearMainWarehouse } from "../qc-item.fixture.js";
 
 // bun test --serial src/test/qc/incoming/incoming.destination-warehouses.test.ts
 // GET /api/app/qc/incoming/destination-warehouses: the Terima Fisik destinations (FS01-B1, BR14).
@@ -35,17 +37,25 @@ const cleanup = async () => {
 beforeEach(cleanup);
 afterEach(cleanup);
 
-const seed = (name: string, over: { type?: Array<"RAW_MATERIAL" | "FINISH_GOODS">; stock_role?: "QC_INCOMING" | "STANDARD" } = {}) =>
-    prisma.warehouse.create({
+// The destinations are the main Warehouses (BR13): one live holder per kind, so a STANDARD fixture takes the mark of its type from the
+// holder of an earlier fixture (the mark leaves with the row on cleanup). A QC_INCOMING Warehouse is never a holder.
+const seed = async (name: string, over: { type?: Array<"RAW_MATERIAL" | "FINISH_GOODS">; stock_role?: "QC_INCOMING" | "STANDARD" } = {}) => {
+    const type = over.type ?? ["RAW_MATERIAL"];
+    const stock_role = over.stock_role ?? "STANDARD";
+    const main_kind = stock_role === "STANDARD" ? type[0]! : null;
+    if (main_kind) await clearMainWarehouse(main_kind);
+    return prisma.warehouse.create({
         data: {
             slug: `${PREFIX}${name.toLowerCase().replaceAll(" ", "-")}`,
             name: `${PREFIX}${name}`,
-            type: over.type ?? ["RAW_MATERIAL"],
-            stock_role: over.stock_role ?? "STANDARD",
+            type,
+            stock_role,
+            main_kind,
             updated_by: "qc-destination-warehouses-fixture@test.local",
         },
         select: { slug: true, name: true },
     });
+};
 
 const mine = <T extends { slug: string }>(data: T[]): T[] => data.filter((option) => option.slug.startsWith(PREFIX));
 
@@ -83,7 +93,8 @@ describe("GET /qc/incoming/destination-warehouses: 200 (FS01-B1, BR14)", () => {
     test("FS01-B1: lists the same destinations as the Tandai Tiba lookup, with kind RM or FG", async () => {
         await seed("Gudang RM");
         await seed("Gudang FG", { type: ["FINISH_GOODS"] });
-        await seed("Gudang QC", { stock_role: "QC_INCOMING" });
+        // Only one QC_INCOMING Warehouse exists (unique index): the shared Q stands in for the one that the list must leave out.
+        await ensureQcWarehouse();
         const trackingToken = await token([P.trackingWrite, QC.incomingCreate]);
 
         const fromQc = await readList(ENDPOINT, tokens.receiveOnly);

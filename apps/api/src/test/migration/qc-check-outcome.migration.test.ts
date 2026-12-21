@@ -3,7 +3,7 @@ import { Client } from "pg";
 import { env } from "../../config/env.js";
 
 // Run only this path: bun test src/test/migration/qc-check-outcome.migration.test.ts
-// Checks 20261217090100_qc_check_outcome (final-decision data.md I1-I3). Each case copies the CHECK constraints of the migrated
+// Checks 20261221090600_qc_check_outcome (final-decision data.md I1-I3). Each case copies the CHECK constraints of the migrated
 // table into a temp table inside a rolled-back transaction, so the test needs no parent rows.
 const client = new Client({ connectionString: env.DATABASE_URL });
 beforeAll(async () => {
@@ -35,7 +35,7 @@ async function violated(table: string, row: Record<string, string | number | boo
 const base = { id: UUID, incoming_id: UUID, lot_id: UUID, occurred_on: "2026-12-17", created_by: "probe", created_by_id: "probe" };
 
 describe("qc_counts outcome (I1)", () => {
-    const count = { ...base, slug: "qcc-probe", matches_sj: false, expected_qty: 1000, previous_qty: 1000, actual_qty: 998, reason: "Kurang 2" };
+    const count = { ...base, slug: "qcc-probe", matches_delivery_note: false, expected_qty: 1000, previous_qty: 1000, actual_qty: 998, reason: "Kurang 2" };
 
     it("a Release moves the difference, and it is the default of every present count", async () => {
         expect(await violated("qc_counts", { ...count, delta_qty: -2, posting_group_id: UUID })).toBeNull();
@@ -85,7 +85,7 @@ describe("qc_attachments owner (I3)", () => {
     });
 });
 
-// Checks 20261217100000_qc_lot_box_lines (final-decision data.md I6).
+// Checks 20261221090700_qc_lot_box_lines (final-decision data.md I6).
 describe("qc_lot_box_lines (I6)", () => {
     const line = { id: UUID, lot_id: UUID, position: 1, box_content_qty: 200, box_count: 10 };
 

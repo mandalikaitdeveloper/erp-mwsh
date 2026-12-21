@@ -2,11 +2,12 @@ import type { Prisma } from "@prisma/client";
 import { activeDecisions, decisionsBeforeRecheck, findQualityCheckIssues, findSampleDecision, type DecisionLot, type LotDecision, type QualityCheckEntry } from "@erp/shared/qc/incoming/decision-calculation";
 import { rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { ValidationError } from "../../../../../lib/errors.js";
-import { recheckLimit, samplingPlanChanged, stateInvalid, toQty, type LockedLot, type QCClient } from "../../internal/qc.shared.js";
-import { readLotUnits } from "../../internal/lot-unit.shared.js";
+import { itemQtyOfLine } from "../../internal/direct-stock.shared.js";
+import { recheckLimit, samplingPlanChanged, stateInvalid, toQty, type LockedItemLot, type QCClient } from "../../internal/qc.shared.js";
+import { readLotLines } from "../../internal/lot-unit.shared.js";
 import { computeSamplingPlan } from "../../internal/sampling-plan.calc.utils.js";
 import { samplingStandardInclude, toSamplingPlanStandard } from "../../internal/sampling-standard.shared.js";
-import { planQuantity, type ActiveStandard } from "./incoming-decision-view.shared.js";
+import { planInput, type ActiveStandard } from "./incoming-decision-view.shared.js";
 
 // The rules of a quality decision that need the locked lot (lot-inspection data.md -> Calculation rules). The formulas are in
 // @erp/shared decision-calculation; this file reads their input and turns their result into an answer.
@@ -49,7 +50,7 @@ export function historyBeforeRecheck({ rows, decisions }: DecisionHistory): Deci
  * The step of the lot accepts this check (final-decision BR12, BR13, BR34, AB3). `starts`: the check takes a new sample. An open HOLD
  * also takes a Release or the rejection of the lot without one. The caller holds the lock of the lot.
  */
-export function assertCheckAllowed(lot: LockedLot, history: DecisionHistory, result: QualityCheckEntry["result"], starts: boolean): void {
+export function assertCheckAllowed(lot: LockedItemLot, history: DecisionHistory, result: QualityCheckEntry["result"], starts: boolean): void {
     if (lot.hold_qty.lte(0)) throw stateInvalid(`Lot ${lot.lot_code} tidak punya jumlah yang belum diputuskan`);
     // BR28: the rejection of a lot moves its stock, so the quantity must be known first.
     if (result === "REJECT_LOT" && lot.counted_at === null) throw stateInvalid(`Selesaikan cek kuantitas lot ${lot.lot_code} dulu, lalu tolak seluruh lot`);
@@ -65,7 +66,7 @@ export function assertCheckAllowed(lot: LockedLot, history: DecisionHistory, res
  * final-decision BR43, I16: the final decision and the rejection of the whole lot need the supplier batch of the lot. The caller
  * holds the lock of the lot and has checked the replay, so the answer is a sure refusal. Only "Ubah Terima Fisik" sets the batch.
  */
-export function assertLotBatch(lot: Pick<LockedLot, "lot_code" | "supplier_batch">): void {
+export function assertLotBatch(lot: Pick<LockedItemLot, "lot_code" | "supplier_batch">): void {
     if (lot.supplier_batch !== null) return;
     throw new ValidationError(
         `Batch supplier belum diisi: isi batch supplier ${lot.lot_code} lewat Ubah Terima Fisik sebelum keputusan akhir.`, undefined, 422, "QC_SUPPLIER_BATCH_REQUIRED",
@@ -73,7 +74,7 @@ export function assertLotBatch(lot: Pick<LockedLot, "lot_code" | "supplier_batch
 }
 
 /** What the calculation rules read from the locked lot. */
-export const toDecisionLot = (lot: LockedLot, history: DecisionHistory, plan: DecisionPlanRow | null): DecisionLot =>
+export const toDecisionLot = (lot: LockedItemLot, history: DecisionHistory, plan: DecisionPlanRow | null): DecisionLot =>
     ({ lot_qty: toQty(lot.accepted_qty), undecided_qty: toQty(lot.hold_qty), decisions: history.decisions, plan });
 
 /** The plan of a decision: what the rules read, and the row that it stores. Null for a lot without a plan (BR42). */
@@ -86,7 +87,7 @@ export type PlanChoice = { sampling_plan_key?: string | undefined; sampling_stan
  * for a standard write in progress and keeps the next one out until the commit. The reads run after it, so a default move, an
  * archive, or a unit change that committed while the request waited counts. A later decision keeps the plan of the first one.
  */
-export async function planDecision(tx: QCClient, lot: LockedLot, history: DecisionHistory, choice: PlanChoice): Promise<PlannedDecision> {
+export async function planDecision(tx: QCClient, lot: LockedItemLot, history: DecisionHistory, choice: PlanChoice): Promise<PlannedDecision> {
     await tx.$executeRaw`LOCK TABLE qc_sampling_standards IN SHARE MODE`;
     const chosenSlug = choice.sampling_standard_slug;
     const versions = await tx.qCSamplingStandard.findMany({
@@ -106,8 +107,10 @@ export async function planDecision(tx: QCClient, lot: LockedLot, history: Decisi
     const version = chosenSlug === undefined ? active : withStandard(versions.find((row) => row.slug === chosenSlug));
     // BR14, AC18, AC20: the chosen version is the draft, an archived version, or no version.
     if (chosenSlug !== undefined && !version) throw samplingPlanChanged();
-    const unit = (await readLotUnits(tx, [lot.id])).get(lot.id) ?? null;
-    const plan = computeSamplingPlan({ unit, ...planQuantity(lot, history.decisions.map(({ row }) => row)) }, version?.standard ?? null);
+    // BR16: the unit and the quantity of the plan come from the PO line (line unit, item unit, frozen factor) of the locked lot.
+    const line = (await readLotLines(tx, [lot.id])).get(lot.id);
+    if (!line) throw new Error(`QC_ITEM_LINE_EXPECTED: lot ${lot.id} has no PO line`);
+    const plan = computeSamplingPlan(planInput(line, lot, history.decisions.map(({ row }) => row)), version?.standard ?? null);
     // BR12, AC29: a lot without a plan carries no version.
     if (chosenSlug !== undefined && plan.state !== "APPLICABLE") throw samplingPlanChanged();
     if (choice.sampling_plan_key !== undefined && choice.sampling_plan_key !== plan.plan_key) throw samplingPlanChanged();
@@ -132,6 +135,20 @@ export async function planDecision(tx: QCClient, lot: LockedLot, history: Decisi
             full_inspection_reason: plan.full_inspection,
         },
     };
+}
+
+/**
+ * BR9, BR15 (design → Revision R2, replaces `assertFgWholeQuantities`): each quantity, in the PO line unit, must be a valid item-unit
+ * quantity of the lot: whole for an FG item, at most 2 decimals for an RM item, else 422 QC_ITEM_UNIT_QTY_INVALID at its path.
+ * Nothing is rounded. One statement reads the line; the check runs before any posting.
+ */
+export async function assertItemUnitQuantities(
+    tx: QCClient, lot: Pick<LockedItemLot, "id">, checks: ReadonlyArray<{ quantity: Prisma.Decimal.Value; path: Array<string | number> }>,
+): Promise<void> {
+    if (checks.length === 0) return;
+    const line = (await readLotLines(tx, [lot.id])).get(lot.id);
+    if (!line) throw new Error(`QC_ITEM_LINE_EXPECTED: lot ${lot.id} has no PO line`);
+    for (const { quantity, path } of checks) itemQtyOfLine(line, quantity, path);
 }
 
 /** Refuses a check that breaks a rule of the lot (final-decision BR9-BR12). The paths name the fields of the decision item. */

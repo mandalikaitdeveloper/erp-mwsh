@@ -103,11 +103,11 @@ const saveBody = (warehouse: string, over: Record<string, unknown> = {}) => ({
     idempotency_key: key(),
     expected_revision: 1,
     destination_warehouse_slug: warehouse,
-    sj_number: "SJ-FILES-1",
-    sj_date: "2026-12-10",
+    delivery_note_number: "SJ-FILES-1",
+    delivery_note_date: "2026-12-10",
     ...over,
 });
-type SaveBody = { idempotency_key: string; expected_revision: number; destination_warehouse_slug: string; sj_number?: string; sj_date?: string };
+type SaveBody = { idempotency_key: string; expected_revision: number; destination_warehouse_slug: string; delivery_note_number?: string; delivery_note_date?: string };
 const save = (po: TrackingPoFixture, shipmentSlug: string, body: SaveBody, files: ArrivalFilesInput, actor = SAVER) =>
     trackingService.updateShipment(po.po_slug, shipmentSlug, body, actor, undefined, files);
 const oneFile = (): ArrivalFilesInput => ({ sj_files: [pdfFile()] });
@@ -125,19 +125,19 @@ describe("the save stores the files with the incoming (AC1, AC5, AB2, BR2)", () 
     test("stores a Surat Jalan and a Packing List file with type, title, and audit events, and leaves the ATA empty", async () => {
         const { po, shipment, warehouse } = await setup();
 
-        const { shipment: saved, replayed } = await save(po, shipment.slug, saveBody(warehouse, { sj_number: " SJ-DOC-1 " }),
+        const { shipment: saved, replayed } = await save(po, shipment.slug, saveBody(warehouse, { delivery_note_number: " SJ-DOC-1 " }),
             { sj_files: [pdfFile("sj.pdf", "a")], packing_list_files: [pdfFile("packing.pdf", "b")] });
 
         expect(replayed).toBe(false);
         expect(saved.revision).toBe(2);
         expect(saved.incoming_created).toBe(true);
         const [incoming] = await incomingsOf(po);
-        expect(incoming).toMatchObject({ slug: saved.qc_incoming!.slug, status: "AWAITING_RECEIPT", coverage_rule: "DIRECT", sj_number: "SJ-DOC-1", version: 1, tracking_shipment_id: shipment.id });
-        expect(Number(incoming!.items[0]!.sj_qty)).toBe(60);
+        expect(incoming).toMatchObject({ slug: saved.qc_incoming!.slug, status: "AWAITING_RECEIPT", coverage_rule: "DIRECT", delivery_note_number: "SJ-DOC-1", version: 1, tracking_shipment_id: shipment.id });
+        expect(Number(incoming!.items[0]!.delivery_note_qty)).toBe(60);
         const files = await prisma.qCAttachment.findMany({ where: { incoming_id: incoming!.id }, orderBy: { created_at: "asc" } });
         expect(files.map((file) => ({ type: file.document_type, title: file.title, name: file.original_name, by: file.uploaded_by, deleted: file.deleted_at })))
             .toEqual([
-                { type: "SURAT_JALAN", title: "Surat Jalan SJ-DOC-1", name: "sj.pdf", by: SAVER.email, deleted: null },
+                { type: "DELIVERY_NOTE", title: "Surat Jalan SJ-DOC-1", name: "sj.pdf", by: SAVER.email, deleted: null },
                 { type: "PACKING_LIST", title: "Packing List SJ-DOC-1", name: "packing.pdf", by: SAVER.email, deleted: null },
             ]);
         for (const file of files) expect(file.file_key).toMatch(new RegExp(`^qc-attachments/incoming/${incoming!.id}/[0-9a-f-]{36}\\.pdf$`));
@@ -163,7 +163,7 @@ describe("the save stores the files with the incoming (AC1, AC5, AB2, BR2)", () 
         const [incoming] = await incomingsOf(po);
         const rows = await prisma.qCAttachment.findMany({ where: { incoming_id: incoming!.id }, orderBy: { created_at: "asc" }, select: { document_type: true, original_name: true } });
         expect(rows.map((row) => `${row.document_type}:${row.original_name}`)).toEqual([
-            "SURAT_JALAN:1.pdf", "SURAT_JALAN:2.pdf", "PACKING_LIST:3.pdf", "PACKING_LIST:4.pdf", "PACKING_LIST:5.pdf",
+            "DELIVERY_NOTE:1.pdf", "DELIVERY_NOTE:2.pdf", "PACKING_LIST:3.pdf", "PACKING_LIST:4.pdf", "PACKING_LIST:5.pdf",
         ]);
         expect(await prisma.qCAuditEvent.count({ where: { incoming_id: incoming!.id, event_type: "ATTACHMENT_ADDED" } })).toBe(5);
         expect(putSpy).toHaveBeenCalledTimes(5);
@@ -187,11 +187,11 @@ describe("the save stores the files with the incoming (AC1, AC5, AB2, BR2)", () 
 
         const [packingIncoming] = await incomingsOf(packing.po);
         const [sjIncoming] = await incomingsOf(sjOnly.po);
-        expect(packingIncoming).toMatchObject({ sj_number: null, sj_date: null });
-        expect(sjIncoming).toMatchObject({ sj_number: null, sj_date: null });
+        expect(packingIncoming).toMatchObject({ delivery_note_number: null, delivery_note_date: null });
+        expect(sjIncoming).toMatchObject({ delivery_note_number: null, delivery_note_date: null });
         const types = async (incomingId: string) => (await prisma.qCAttachment.findMany({ where: { incoming_id: incomingId }, select: { document_type: true } })).map((row) => row.document_type);
         expect(await types(packingIncoming!.id)).toEqual(["PACKING_LIST"]);
-        expect(await types(sjIncoming!.id)).toEqual(["SURAT_JALAN"]);
+        expect(await types(sjIncoming!.id)).toEqual(["DELIVERY_NOTE"]);
     });
 
     test("a new shipment with the files in the create save stores them in the same commit (BR2)", async () => {
@@ -350,7 +350,7 @@ describe("a refused save never reaches storage (SF1, L232)", () => {
         const { po, shipment, warehouse } = await setup();
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED" } });
         const create = {
-            idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: warehouse, sj_number: "SJ-X", sj_date: "2026-11-10",
+            idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: warehouse, delivery_note_number: "SJ-X", delivery_note_date: "2026-11-10",
             items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 10 }],
         };
 
@@ -362,7 +362,7 @@ describe("a refused save never reaches storage (SF1, L232)", () => {
 
     test("a document without a destination is refused at its field before any object is stored (BR3, BR36)", async () => {
         const { po, shipment, warehouse } = await setup();
-        const noDestination = { idempotency_key: key(), expected_revision: 1, sj_number: "SJ-F", sj_date: "2026-12-10" };
+        const noDestination = { idempotency_key: key(), expected_revision: 1, delivery_note_number: "SJ-F", delivery_note_date: "2026-12-10" };
         // BR35: the ship date is set by the system, so a legacy shipment without one still takes its document (BR3 no longer asks it).
         const noShipDate = await seedShipment(po, { reference: "SJ-SUP-02", items: [{ index: 0, qty: 10 }] });
 
@@ -469,7 +469,7 @@ describe("replay and parallel requests (AB1, T08, S11)", () => {
         await save(po, shipment.slug, body, oneFile());
 
         await expect(save(po, shipment.slug, { ...body, destination_warehouse_slug: other }, oneFile())).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
-        await expect(save(po, shipment.slug, { ...body, sj_number: "SJ-OTHER" }, oneFile())).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        await expect(save(po, shipment.slug, { ...body, delivery_note_number: "SJ-OTHER" }, oneFile())).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
 
         expect(await incomingsOf(po)).toHaveLength(1);
     });
@@ -862,7 +862,7 @@ describe("the multipart route (AC17, S06, S22, RW-SF1, RW-N2)", () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const warehouse = await createWarehouse("STANDARD");
         const payload = {
-            idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: warehouse, sj_number: "SJ-RT-1", sj_date: "2026-11-10",
+            idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: warehouse, delivery_note_number: "SJ-RT-1", delivery_note_date: "2026-11-10",
             items: [{ po_item_slug: po.po_item_slugs[0], quantity: 60 }],
         };
         const files = (): ArrivalFilesInput => ({ sj_files: [pdfFile("sj.pdf", "a")], packing_list_files: [pdfFile("packing.pdf", "b")] });
@@ -876,7 +876,7 @@ describe("the multipart route (AC17, S06, S22, RW-SF1, RW-N2)", () => {
         const created = (await first.json() as { data: { slug: string; qc_incoming: { slug: string } } }).data;
         expect((await replay.json() as { data: { qc_incoming: { slug: string } } }).data.qc_incoming.slug).toBe(created.qc_incoming.slug);
         const attachments = await prisma.qCAttachment.findMany({ where: { incoming: { slug: created.qc_incoming.slug } } });
-        expect(attachments.map((attachment) => attachment.document_type).sort()).toEqual(["PACKING_LIST", "SURAT_JALAN"]);
+        expect(attachments.map((attachment) => attachment.document_type).sort()).toEqual(["DELIVERY_NOTE", "PACKING_LIST"]);
         expect(await activityCount(created.slug)).toBe(1);
         expect(await incomingsOf(po)).toHaveLength(1);
     });

@@ -1,135 +1,74 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import prisma from "../../../config/prisma.js";
-import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { givePairUnit } from "../../fixtures/pair-unit.js";
-import { receiveLinked, seedLinkedIncoming } from "./incoming.direct.fixture.js";
-import { day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
+import { setMainWarehouse } from "../../fixtures/main-warehouse.js";
+import { day, seedShipment, type ItemTrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import {
-    balanceOf,
-    cleanupQcIncoming,
-    jakartaDate,
-    jakartaPeriod,
-    KT_FG_PREFIX,
-    QC_WAREHOUSE_PREFIX,
-    saveShipmentDocuments,
-    seedQcWarehouse,
-    SYSTEM_ACTOR,
-} from "./incoming.fixture.js";
-import { arriveDirect, cleanupCoverage, countLot, coverageOf, incomingOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
+    cleanupDirectScenario,
+    movementsOf,
+    openQtyOf,
+    qtyAt,
+    receiveLinked,
+    receiveRequest,
+    seedDirectScenario,
+    seedLinkedIncoming,
+} from "./incoming.direct.fixture.js";
+import { ARRIVER, cleanupCoverage, countLot, coverageOf, incomingOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
 import { countedAs } from "./incoming.count-body.fixture.js";
+import { jakartaDate, saveShipmentDocuments, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
-// lot-release BR1, BR2 (it replaces arrival-document BR15): Terima Fisik posts HOLD in Gudang QC, and nothing at the destination.
-// The destination of each row (BR14) stays on its item and its lot for the Penyerahan.
-// Scenario of AC30 (receipt flow): PO-B has RM-1 (ordered 100 kg) and KT-1 (ordered 50 pcs, Kertas Tester with an
-// FG pair FG-1). The shipment save sends RM-1 to Gudang RM A and KT-1 to Gudang FG A.
-
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
-
-const tag = () => crypto.randomUUID().slice(0, 8);
-const WRITER = "direct-receive@test.local";
-
-const seedWarehouse = (name: string, type: Array<"RAW_MATERIAL" | "FINISH_GOODS">) =>
-    prisma.warehouse.create({
-        data: { slug: `${QC_WAREHOUSE_PREFIX}${tag()}`, name: `${name} ${tag()}`, type, stock_role: "STANDARD", updated_by: WRITER },
-        select: { id: true, slug: true },
-    });
-
-// A Kertas Tester: the RM gets an active FG pair (handover-to-fg BR2, 1:1). The code keeps the prefix the fixture cleanup removes.
-const seedKertasTester = async (rmId: string): Promise<string> => {
-    const t = tag();
-    const fg = await prisma.finishGood.create({
-        data: { code: `${KT_FG_PREFIX}${t}`, slug: `${KT_FG_PREFIX}${t}`.toLowerCase(), name: `FG Kertas Tester ${t}`, status: "ACTIVE", updated_by: WRITER },
-        select: { id: true },
-    });
-    await prisma.rawMaterial.update({ where: { id: rmId }, data: { unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
-    return fg.id;
+/**
+ * One shipment of `qty` for the single PO item (a new shipment of the same PO each call), saved with its documents. The incoming keeps the
+ * rule DIRECT of every new shipment: `arriveShipmentOf` of the coverage fixture forces the old COUNT rule, whose receipts count at the count.
+ * Returns the slug of its Incoming.
+ */
+const arriveDirect = async (po: ItemTrackingPoFixture, qty: number, warehouse: string): Promise<string> => {
+    const reference = `SJ-${crypto.randomUUID().slice(0, 6)}`;
+    const shipment = await seedShipment(po, { reference, shipped_on: day("2026-11-10"), items: [{ index: 0, qty }] });
+    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: warehouse, delivery_note_number: reference, delivery_note_date: jakartaDate(), actor: ARRIVER });
+    return arrival.qc_incoming.slug;
 };
 
-const fgBalance = async (fgId: string, locationId: string): Promise<number> => {
-    const row = await prisma.fGStock.findUnique({
-        where: { fg_stock_period_unique: { fg_id: fgId, location_id: locationId, stock_condition: "GOOD", period_month: jakartaPeriod() } },
-        select: { qty: true },
-    });
-    return row?.qty ?? 0;
-};
+// lot-release BR1, BR2 (it replaces arrival-document BR15) on ITEM rows (back-merge T6e, BR2, BR5, BR13): Terima Fisik posts HOLD at the
+// QC Warehouse Q in the item ledger and nothing at the destination. The destination of each row (BR14) stays on its item and its lot for
+// the Penyerahan. Scenario (`incoming.direct.fixture.ts`): an RM item (100 ordered, 60 shipped to the main RM Warehouse W1) and an FG item
+// (50 ordered and shipped to the main FG Warehouse F1). Port of main's file: RM-1 is the RM item, KT-1 the FG item (no FG pair, BR13).
+// Dropped by BR13: AC4 (remove-qc-handover) "a Kertas Tester whose FG pair was removed is refused at Terima Fisik": an FG item has no pair.
 
-const seedDirectScenario = async () => {
-    const po: TrackingPoFixture = await seedTrackingPo({ quantities: [100, 50] });
-    const ktFgId = await seedKertasTester(po.rm_ids[1]!);
-    const gudangRmA = await seedWarehouse("Gudang RM A", ["RAW_MATERIAL"]);
-    const gudangRmB = await seedWarehouse("Gudang RM B", ["RAW_MATERIAL"]);
-    const gudangFgA = await seedWarehouse("Gudang FG A", ["FINISH_GOODS"]);
-    const qcWarehouse = await seedQcWarehouse();
-    const shipment = await seedShipment(po, {
-        reference: `SJ-SUP-${tag()}`,
-        shipped_on: day("2026-11-10"),
-        items: [{ index: 0, qty: 60 }, { index: 1, qty: 50 }],
-    });
-    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, {
-        destination_warehouse_slug: gudangRmA.slug,
-        sj_number: `SJ-${tag()}`,
-        sj_date: jakartaDate(),
-        destinations: [{ po_item_slug: po.po_item_slugs[1]!, destination_warehouse_slug: gudangFgA.slug }],
-    });
-    const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);
-    return { po, ktFgId, gudangRmA, gudangRmB, gudangFgA, qcWarehouse, incoming };
-};
-type Scenario = Awaited<ReturnType<typeof seedDirectScenario>>;
+beforeEach(cleanupDirectScenario);
+afterEach(cleanupDirectScenario);
 
-/** Receive rows by PO item index; `destination` is the QC change of BR14 (a warehouse slug). */
-const receiveRequest = (s: Scenario, rows: Array<{ index: number; qty: number; destination?: string }>, key = crypto.randomUUID()) => ({
-    expected_version: s.incoming.version,
-    expected_po_version: s.incoming.po.version,
-    idempotency_key: key,
-    received_on: jakartaDate(),
-    items: rows.map((row) => ({
-        po_item_slug: s.po.po_item_slugs[row.index]!,
-        received_qty: row.qty,
-        ...(row.destination !== undefined && { destination_warehouse_slug: row.destination }),
-    })),
-});
-
-const movementsOf = (entityId: string, locationId: string, stock_condition: "GOOD" | "HOLD" = "GOOD") =>
-    prisma.stockMovement.count({ where: { entity_type: { in: ["RM", "FG"] }, entity_id: entityId, location_id: locationId, stock_condition } });
-
-/** HOLD of one RM of the scenario in Gudang QC (index 0 = RM-1, index 1 = KT-1). */
-const holdOf = (s: Scenario, index: number) => balanceOf(s.po.rm_ids[index]!, s.qcWarehouse.id, "HOLD", jakartaPeriod());
-
-const openQtyOf = async (s: Scenario, index: number): Promise<number> => {
-    const rows = await loadSupplierCoverage(prisma, [s.po.po_id]);
-    const row = rows.find((line) => line.po_item_id === s.po.po_item_ids[index]);
-    return Number(row?.open_qty ?? -1);
-};
+/** HOLD of one item of the scenario at Q (index 0 the RM item, index 1 the FG item). */
+const holdOf = (s: Awaited<ReturnType<typeof seedDirectScenario>>, index: number) => qtyAt(s.itemIds[index]!, s.qc.id, "HOLD");
 
 describe("AC32: the QC change of the destination (BR14)", () => {
-    test("AC32: a QC change of RM-1 to Gudang RM B snapshots the destination, and the goods wait in Gudang QC", async () => {
+    test("AC32: a QC change of the RM item to the new main RM Warehouse W2 snapshots the destination, and the goods wait at Q", async () => {
         const s = await seedDirectScenario();
+        // The main RM mark moves to W2 after the save: the stored destination stays W1 (BR44) until the QC change names W2.
+        await setMainWarehouse("RAW_MATERIAL", s.w2.id);
 
         const { incoming, replayed } = await incomingService.receive(s.incoming.slug, receiveRequest(s, [
-            { index: 0, qty: 60, destination: s.gudangRmB.slug },
+            { index: 0, qty: 60, destination: s.w2.slug },
             { index: 1, qty: 50 },
         ]), SYSTEM_ACTOR);
 
         expect(replayed).toBe(false);
         expect(await holdOf(s, 0)).toBe(60);
-        expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmB.id, "GOOD", jakartaPeriod())).toBeNull();
-        expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBeNull();
+        expect(await qtyAt(s.itemIds[0]!, s.w2.id)).toBe(0);
+        expect(await qtyAt(s.itemIds[0]!, s.w1.id)).toBe(0);
         const header = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: s.incoming.slug }, select: { id: true } });
-        const item = await prisma.qCIncomingItem.findFirstOrThrow({ where: { incoming_id: header.id, po_item_id: s.po.po_item_ids[0] } });
-        expect(item).toMatchObject({ destination_warehouse_id: s.gudangRmB.id, destination_kind: "RM" });
+        const item = await prisma.qCIncomingItem.findFirstOrThrow({ where: { incoming_id: header.id, po_item_id: s.poItemIds[0] } });
+        expect(item).toMatchObject({ destination_warehouse_id: s.w2.id, destination_kind: "RM" });
         const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming_item_id: item.id } });
-        expect(lot).toMatchObject({ destination_warehouse_id: s.gudangRmB.id, stock_place: "QC_WAREHOUSE" });
+        expect(lot).toMatchObject({ destination_warehouse_id: s.w2.id, stock_place: "QC_WAREHOUSE" });
         expect(Number(lot.hold_qty)).toBe(60);
-        expect(incoming.items?.find((row) => row.po_item_slug === s.po.po_item_slugs[0])?.destination_warehouse)
-            .toMatchObject({ slug: s.gudangRmB.slug, kind: "RM" });
+        expect(incoming.items?.find((row) => row.po_item_slug === s.poItemSlugs[0])?.destination_warehouse)
+            .toMatchObject({ slug: s.w2.slug, kind: "RM" });
     });
 });
 
-describe("lot-release AC1: the received goods are HOLD in Gudang QC and lower PO Open (BR1, BR2)", () => {
-    test("AC1: RM-1 60 kg and KT-1 50 pcs are HOLD in Gudang QC, both destinations hold nothing, PO-B Open RM-1 40 and KT-1 0", async () => {
+describe("lot-release AC1: the received goods are HOLD at Q and lower PO Open (BR1, BR2)", () => {
+    test("AC1: the RM item 60 and the FG item 50 are HOLD at Q, both destinations hold nothing, PO Open RM 40 and FG 0", async () => {
         const s = await seedDirectScenario();
 
         const { incoming } = await incomingService.receive(s.incoming.slug, receiveRequest(s, [
@@ -138,11 +77,11 @@ describe("lot-release AC1: the received goods are HOLD in Gudang QC and lower PO
         ]), SYSTEM_ACTOR);
 
         expect([await holdOf(s, 0), await holdOf(s, 1)]).toEqual([60, 50]);
-        expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBeNull();
-        expect(await fgBalance(s.ktFgId, s.gudangFgA.id)).toBe(0);
-        expect(await movementsOf(s.po.rm_ids[0]!, s.gudangRmA.id)).toBe(0);
+        expect(await qtyAt(s.itemIds[0]!, s.w1.id)).toBe(0);
+        expect(await qtyAt(s.itemIds[1]!, s.f1.id)).toBe(0);
+        expect(await movementsOf(s.itemIds[0]!, s.w1.id)).toBe(0);
         // The two items have no fixed order in the answer.
-        const lots = s.po.po_item_slugs.map((slug) => incoming.items!.find((item) => item.po_item_slug === slug)!.lots[0]!);
+        const lots = s.poItemSlugs.map((slug) => incoming.items!.find((item) => item.po_item_slug === slug)!.lots[0]!);
         expect(lots.map((lot) => [lot.stock_place, lot.hold_qty])).toEqual([["QC_WAREHOUSE", 60], ["QC_WAREHOUSE", 50]]);
         expect(await openQtyOf(s, 0)).toBe(40);
         expect(await openQtyOf(s, 1)).toBe(0);
@@ -150,19 +89,23 @@ describe("lot-release AC1: the received goods are HOLD in Gudang QC and lower PO
         expect(po.status).toBe("PARTIALLY_RECEIVED");
         expect(incoming.status).toBe("QUANTITY_CHECK");
     });
+});
 
-    test("AC2: a PO of 1.000 received in full has Open 0; a count of 990 leaves HOLD 990 in Gudang QC and Open 10", async () => {
+describe("AC2: PO Open after a receive and a count", () => {
+    beforeEach(cleanupCoverage);
+    afterEach(cleanupCoverage);
+
+    test("AC2: a PO of 1.000 received in full has Open 0; a count of 990 leaves HOLD 990 at Q and Open 10", async () => {
         const po = await seedCountPo(1000);
-        const slug = await arriveDirect(po, 1000, await seedCoverageWarehouse());
-        await receivePhysical(po, slug, 1000);
+        const incomingSlug = await arriveDirect(po, 1000, await seedCoverageWarehouse());
+        await receivePhysical(po, incomingSlug, 1000);
         expect((await coverageOf(po)).open_qty.toNumber()).toBe(0);
 
-        await countLot(slug, countedAs(990));
+        await countLot(incomingSlug, countedAs(990));
 
         expect((await coverageOf(po)).open_qty.toNumber()).toBe(10);
-        const stocks = await prisma.rMStock.findMany({ where: { rm_id: po.rm_ids[0]! }, select: { stock_condition: true, qty: true } });
+        const stocks = await prisma.itemStockBalance.findMany({ where: { item_id: po.item_ids[0]! }, select: { stock_condition: true, qty: true } });
         expect(stocks.map((row) => [row.stock_condition, row.qty.toNumber()])).toEqual([["HOLD", 990]]);
-        await cleanupCoverage();
     });
 });
 
@@ -177,64 +120,58 @@ describe("AB8: double posting (S11, D12)", () => {
         expect(first.replayed).toBe(false);
         expect(second.replayed).toBe(true);
         expect([await holdOf(s, 0), await holdOf(s, 1)]).toEqual([60, 50]);
-        expect(await movementsOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD")).toBe(1);
-        expect(await movementsOf(s.po.rm_ids[1]!, s.qcWarehouse.id, "HOLD")).toBe(1);
+        expect(await movementsOf(s.itemIds[0]!, s.qc.id, "HOLD")).toBe(1);
+        expect(await movementsOf(s.itemIds[1]!, s.qc.id, "HOLD")).toBe(1);
     });
 
     test("AB8: two parallel identical receives post one quantity per item", async () => {
         const s = await seedDirectScenario();
         const body = receiveRequest(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }]);
 
-        const results = await Promise.all([1, 2].map(() => incomingService.receive(s.incoming.slug, body, SYSTEM_ACTOR)));
+        const settled = await Promise.allSettled([
+            incomingService.receive(s.incoming.slug, body, SYSTEM_ACTOR),
+            incomingService.receive(s.incoming.slug, body, SYSTEM_ACTOR),
+        ]);
 
-        expect(results.map((result) => result.replayed).sort()).toEqual([false, true]);
+        expect(settled.map((row) => row.status === "fulfilled" && row.value.replayed).sort()).toEqual([false, true]);
         expect([await holdOf(s, 0), await holdOf(s, 1)]).toEqual([60, 50]);
-        expect(await movementsOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD")).toBe(1);
-        expect(await movementsOf(s.po.rm_ids[1]!, s.qcWarehouse.id, "HOLD")).toBe(1);
+        expect(await movementsOf(s.itemIds[0]!, s.qc.id, "HOLD")).toBe(1);
+        expect(await movementsOf(s.itemIds[1]!, s.qc.id, "HOLD")).toBe(1);
     });
 
     test("S11: the same key with another destination answers 409 and posts nothing more", async () => {
         const s = await seedDirectScenario();
         const key = crypto.randomUUID();
         await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }], key), SYSTEM_ACTOR);
+        await setMainWarehouse("RAW_MATERIAL", s.w2.id);
 
-        const other = receiveRequest(s, [{ index: 0, qty: 60, destination: s.gudangRmB.slug }, { index: 1, qty: 50 }], key);
+        const other = receiveRequest(s, [{ index: 0, qty: 60, destination: s.w2.slug }, { index: 1, qty: 50 }], key);
         await expect(incomingService.receive(s.incoming.slug, other, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 409 });
         expect(await holdOf(s, 0)).toBe(60);
+        expect(await movementsOf(s.itemIds[0]!, s.qc.id, "HOLD")).toBe(1);
     });
 });
 
-describe("BR15, BR20: old flow and whole FG quantities", () => {
-    test("BR20: an old COUNT incoming still posts HOLD on the QC warehouse and no GOOD at the destination", async () => {
+describe("BR15, BR20: old flow and whole quantities of an FG item", () => {
+    test("BR20: an incoming with the COUNT rule posts HOLD at Q and no GOOD at the destination", async () => {
         const s = await seedDirectScenario();
         await prisma.qCIncoming.update({ where: { slug: s.incoming.slug }, data: { coverage_rule: "COUNT" } });
 
         await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }, { index: 1, qty: 50 }]), SYSTEM_ACTOR);
 
-        expect(await balanceOf(s.po.rm_ids[0]!, s.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(60);
-        expect(await balanceOf(s.po.rm_ids[0]!, s.gudangRmA.id, "GOOD", jakartaPeriod())).toBeNull();
-        expect(await fgBalance(s.ktFgId, s.gudangFgA.id)).toBe(0);
+        expect(await holdOf(s, 0)).toBe(60);
+        expect(await qtyAt(s.itemIds[0]!, s.w1.id)).toBe(0);
+        expect(await qtyAt(s.itemIds[1]!, s.f1.id)).toBe(0);
     });
 
-    test("BR15: a Kertas Tester row to an FG warehouse refuses a fractional quantity with QC_FG_QTY_NOT_WHOLE", async () => {
+    test("BR15: an FG item row refuses a fractional quantity with QC_ITEM_UNIT_QTY_INVALID (the item type decides, BR13)", async () => {
         const s = await seedDirectScenario();
 
         await expect(incomingService.receive(s.incoming.slug, receiveRequest(s, [
             { index: 0, qty: 60 },
             { index: 1, qty: 50.5 },
-        ]), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE" });
-        expect(await holdOf(s, 1)).toBeNull();
-    });
-
-    test("AC4 (remove-qc-handover): a Kertas Tester whose FG pair was removed is refused at Terima Fisik and posts nothing", async () => {
-        const s = await seedDirectScenario();
-        await prisma.rawMaterial.update({ where: { id: s.po.rm_ids[1]! }, data: { paired_fg_id: null } });
-
-        await expect(incomingService.receive(s.incoming.slug, receiveRequest(s, [
-            { index: 0, qty: 60 },
-            { index: 1, qty: 50 },
-        ]), SYSTEM_ACTOR)).rejects.toMatchObject({ message: "Gudang FG hanya untuk RM Kertas Tester dengan FG pasangan aktif" });
-        expect([await holdOf(s, 0), await holdOf(s, 1)]).toEqual([null, null]);
+        ]), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422, code: "QC_ITEM_UNIT_QTY_INVALID" });
+        expect([await holdOf(s, 0), await holdOf(s, 1)]).toEqual([0, 0]);
     });
 });
 
@@ -242,7 +179,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     const shipmentOf = (id: string) => prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id } });
 
     test("AC20 BR15: a receive date before the ship date is refused with a field error on received_on", async () => {
-        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ delivery_note_date: jakartaDate(-3) });
         // The old arrival command refuses a ship date after its arrival date, so the date moves after the seed.
         await prisma.purchaseTrackingShipment.update({ where: { id: linked.shipment.id }, data: { shipped_on: new Date(`${jakartaDate(1)}T00:00:00.000Z`), arrived_on: null } });
 
@@ -260,7 +197,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     });
 
     test("BR15: a receive date equal to the ship date is accepted", async () => {
-        const linked = await seedLinkedIncoming({ shipped_on: new Date(`${jakartaDate(-1)}T00:00:00.000Z`), sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ shipped_on: new Date(`${jakartaDate(-1)}T00:00:00.000Z`), delivery_note_date: jakartaDate(-3) });
 
         const { incoming } = await incomingService.receive(linked.incoming.slug, receiveLinked(linked, jakartaDate(-1)), SYSTEM_ACTOR);
 
@@ -268,7 +205,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     });
 
     test("AC21 BR16: the receive sets the shipment ATA to the receive date and bumps its revision", async () => {
-        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ delivery_note_date: jakartaDate(-3) });
         const before = await shipmentOf(linked.shipment.id);
 
         await incomingService.receive(linked.incoming.slug, receiveLinked(linked, jakartaDate(-1)), SYSTEM_ACTOR);
@@ -279,7 +216,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     });
 
     test("a receive refused after the ATA write leaves the ATA as it was (same transaction)", async () => {
-        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ delivery_note_date: jakartaDate(-3) });
         // 1000 kg is above 110% of the shipment; the refusal comes after the ATA write.
         const request = { ...receiveLinked(linked, jakartaDate(-1)), items: [{ po_item_slug: linked.po.po_item_slugs[0]!, received_qty: 1000 }] };
         const before = await shipmentOf(linked.shipment.id);
@@ -292,7 +229,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     });
 
     test("N3: the receive waits for a held shipment lock and then finishes", async () => {
-        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ delivery_note_date: jakartaDate(-3) });
         let release!: () => void;
         const released = new Promise<void>((resolve) => { release = resolve; });
         let taken!: () => void;
@@ -326,6 +263,18 @@ describe("Terima Fisik compares each item with its own shipment (lot-inspection 
     beforeEach(cleanupCoverage);
     afterEach(cleanupCoverage);
 
+    /** Terima Fisik of the single PO item with an optional reason for a receipt above the shipment (the fixture helper takes none). */
+    const receiveWithReason = async (po: ItemTrackingPoFixture, incomingSlug: string, qty: number, reason?: string) => {
+        const current = await incomingOf(incomingSlug);
+        return (await incomingService.receive(incomingSlug, {
+            expected_version: current.version,
+            expected_po_version: current.po.version,
+            idempotency_key: crypto.randomUUID(),
+            received_on: jakartaDate(),
+            items: [{ po_item_slug: po.po_item_slugs[0]!, received_qty: qty, ...(reason !== undefined && { over_receipt_reason: reason }) }],
+        }, SYSTEM_ACTOR)).incoming;
+    };
+
     /** Udara is received and counted with a surplus; Laut is still on the way. */
     const seedUdaraSurplus = async (input: { ordered: number; laut: number; counted: number }) => {
         const po = await seedCountPo(input.ordered);
@@ -351,17 +300,17 @@ describe("Terima Fisik compares each item with its own shipment (lot-inspection 
         const { po, laut } = await seedUdaraSurplus({ ordered: 9000, laut: 7200, counted: 1800 });
 
         await expect(receivePhysical(po, laut, 7300)).rejects.toMatchObject(refused);
-        await expect(receivePhysical(po, laut, 7921, "Supplier mengirim lebih")).rejects.toMatchObject(refused);
+        await expect(receiveWithReason(po, laut, 7921, "Supplier mengirim lebih")).rejects.toMatchObject(refused);
         expect((await incomingOf(laut)).status).toBe("AWAITING_RECEIPT");
 
-        const received = await receivePhysical(po, laut, 7920, "Supplier mengirim lebih");
+        const received = await receiveWithReason(po, laut, 7920, "Supplier mengirim lebih");
         expect(received.items![0]!.lots[0]).toMatchObject({ received_qty: 7920, accepted_qty: 7920 });
     });
 
     test("AC29: 7.300 with a reason is saved, and the receipt keeps the reason", async () => {
         const { po, laut } = await seedUdaraSurplus({ ordered: 9000, laut: 7200, counted: 1800 });
 
-        await receivePhysical(po, laut, 7300, "Supplier mengirim lebih");
+        await receiveWithReason(po, laut, 7300, "Supplier mengirim lebih");
 
         const receipt = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { po_id: po.po_id, qty: 7300 } });
         expect(receipt.over_receipt_reason).toBe("Supplier mengirim lebih");

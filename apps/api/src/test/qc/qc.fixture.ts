@@ -7,7 +7,7 @@ import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../fixtures/qc-warehouse.j
 // final-decision BR24: a receive needs one active Packing List file and one active Surat Jalan file. A legacy fixture incoming
 // has none, so each suite that receives it calls this helper after the create. It inserts the rows only; no S3 call happens.
 // The attachment rows are not stored files: the fake file_key is never read back by these suites.
-export const attachReceiveDocuments = async (incomingSlug: string, kinds: readonly ("PACKING_LIST" | "SURAT_JALAN")[] = ["PACKING_LIST", "SURAT_JALAN"]): Promise<void> => {
+export const attachReceiveDocuments = async (incomingSlug: string, kinds: readonly ("PACKING_LIST" | "DELIVERY_NOTE")[] = ["PACKING_LIST", "DELIVERY_NOTE"]): Promise<void> => {
     const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incomingSlug }, select: { id: true } });
     await prisma.qCAttachment.createMany({
         data: kinds.map((document_type) => {
@@ -40,6 +40,8 @@ export const cleanupQcRows = async (): Promise<void> => {
         await tx.qCAttachment.deleteMany();
         await tx.qCAuditEvent.deleteMany();
         await tx.qCApproval.deleteMany();
+        // T8: a handover item restricts its handover and its lot (the order of `resetDatabase()`).
+        await tx.qCHandoverItem.deleteMany();
         await tx.qCHandover.deleteMany();
         await tx.qCIssueCorrection.deleteMany();
         await tx.qCReturn.deleteMany();
@@ -68,9 +70,6 @@ export const cleanupQcRows = async (): Promise<void> => {
         // A count difference restricts its count (L290). The notifications of payments stay.
         await tx.notification.deleteMany({ where: { count_id: { not: null } } });
         await tx.qCCount.deleteMany();
-        // S4-2b T16: a `Penyerahan` line restricts its lot, and the delete guards refuse a row delete of a posted document; TRUNCATE fires
-        // no row trigger (the order of `resetDatabase()`, T42).
-        await tx.$executeRaw`TRUNCATE TABLE "qc_penyerahan_lines", "qc_penyerahan"`;
         await tx.qCLot.deleteMany();
         await tx.qCIncomingItem.deleteMany();
         await tx.qCIncoming.deleteMany();
@@ -122,8 +121,8 @@ export const seedCountCorrection = async (
             destination_warehouse_id: target.destination_warehouse_id,
             // The receipt of this fixture is coverage (a receipt posted at the physical receipt): the LEGACY rule (BR12).
             coverage_rule: "LEGACY",
-            sj_number: `SJ-${tag}`,
-            sj_date: receipt.receipt_date,
+            delivery_note_number: `SJ-${tag}`,
+            delivery_note_date: receipt.receipt_date,
             status: "QUALITY_CHECK",
             received_on: receipt.receipt_date,
             receipt_id: target.receipt_id,
@@ -138,7 +137,7 @@ export const seedCountCorrection = async (
             po_id: target.po_id,
             po_item_id: target.po_item_id,
             rm_id: target.rm_id,
-            sj_qty: target.received_qty,
+            delivery_note_qty: target.received_qty,
             received_qty: target.received_qty,
         },
     });
@@ -165,7 +164,7 @@ export const seedCountCorrection = async (
             slug: `qc-cov-count-${tag}`,
             incoming_id: incoming.id,
             lot_id: lot.id,
-            matches_sj: false,
+            matches_delivery_note: false,
             expected_qty: target.received_qty,
             previous_qty: target.received_qty,
             actual_qty: actualQty,
@@ -194,8 +193,10 @@ export const seedCountCorrection = async (
 
 /** Adds one baris isi with one baris temuan to a seeded count. The rows refuse a delete: run `cleanupQcRows` after it. */
 export const seedCountBoxes = async (countId: string): Promise<void> => {
+    // A count made by the count service already has its own baris isi (positions from 1): the seeded row takes the next free position.
+    const last = await prisma.qCCountBoxLine.aggregate({ where: { count_id: countId }, _max: { position: true } });
     await prisma.qCCountBoxLine.create({
-        data: { count_id: countId, position: 1, box_content_qty: 30, box_count: 3, findings: { create: { position: 1, box_count: 1, content_qty: 28 } } },
+        data: { count_id: countId, position: (last._max.position ?? 0) + 1, box_content_qty: 30, box_count: 3, findings: { create: { position: 1, box_count: 1, content_qty: 28 } } },
     });
 };
 

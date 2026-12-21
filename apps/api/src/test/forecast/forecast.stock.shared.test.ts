@@ -93,7 +93,7 @@ describe("loadLiveStockOfItems — live GOOD balance of RM and FG items (BR8)", 
     const balance = (itemId: string, warehouseId: string, qty: number, condition: "GOOD" | "HOLD" | "REJECT") =>
         prisma.itemStockBalance.create({ data: { item_id: itemId, item_type: "RM", warehouse_id: warehouseId, stock_condition: condition, qty } });
 
-    test("AC10: R1 = GOOD 50 + GOOD 20 at QC + GOOD 3 in transit = 73; HOLD and REJECT do not count", async () => {
+    test("AC10 (BR16): R1 = GOOD 50 + GOOD 20 at QC + HOLD 7 at QC + GOOD 3 in transit = 80; REJECT does not count", async () => {
         const r1 = await createRmItem("R1");
         const w1 = await fixture.createWarehouse("1");
         const qc = await fixture.createWarehouse("qc", "QC_INCOMING");
@@ -104,7 +104,20 @@ describe("loadLiveStockOfItems — live GOOD balance of RM and FG items (BR8)", 
         await balance(r1.id, inTransit.id, 3, "GOOD");
         await balance(r1.id, w1.id, 4, "REJECT");
 
-        expect((await loadLiveStockOfItems(prisma, [r1.id])).get(r1.id)).toBe(73);
+        expect((await loadLiveStockOfItems(prisma, [r1.id])).get(r1.id)).toBe(80);
+    });
+
+    test("AC14 (BR16): GOOD 40 in the main warehouse + HOLD 60 in the QC Warehouse = 100; REJECT 5 and HOLD 7 outside the QC Warehouse do not count", async () => {
+        const r1 = await createRmItem("R14");
+        const w1 = await fixture.createWarehouse("1");
+        const w2 = await fixture.createWarehouse("2");
+        const qc = await fixture.createWarehouse("qc", "QC_INCOMING");
+        await balance(r1.id, w1.id, 40, "GOOD");
+        await balance(r1.id, qc.id, 60, "HOLD");
+        await balance(r1.id, qc.id, 5, "REJECT");
+        await balance(r1.id, w2.id, 7, "HOLD");
+
+        expect((await loadLiveStockOfItems(prisma, [r1.id])).get(r1.id)).toBe(100);
     });
 
     test("AC11: an item without a balance row has no entry; empty input reads nothing; FG and RM read in one call", async () => {

@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { summarizeCountBoxes, surplusRemainder } from "@erp/shared/qc/incoming/count-calculation";
-import type { SupplierCoverageRow } from "../../../purchase/internal/purchase.coverage.shared.js";
+import type { SupplierCoverageRow } from "../../../../../lib/purchase-coverage/coverage.js";
 import { dateOnly, toQcAttachment, toQty } from "../../internal/qc.shared.js";
 import type { ResponseQCIncomingDTO } from "../incoming.schema.js";
 
@@ -83,7 +83,7 @@ export function mapCountPart({ lot, coverage }: CountPartSource): CountPart {
         surplus_remainder_qty: lotSurplusRemainder(coverage, lot),
         counts: lot.counts.map((count) => ({
             slug: count.slug,
-            matches_sj: count.matches_sj,
+            matches_delivery_note: count.matches_delivery_note,
             expected_qty: toQty(count.expected_qty),
             previous_qty: toQty(count.previous_qty),
             actual_qty: toQty(count.actual_qty),

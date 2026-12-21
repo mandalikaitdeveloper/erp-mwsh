@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import { Prisma, type QCAttachmentDocumentType, type QCAttachmentOwnerType, type QCAuditEventType, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
+import { Prisma, type QCAttachmentDocumentType, type QCAttachmentOwnerType, type QCAuditEventType, type QCIncomingStatus } from "@prisma/client";
 import { PurchaseOrderCategory, type PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { ResponseQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { QC_MAX_RECHECKS } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { QCLotReferenceDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
+import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import type { RequestUser } from "../../../../types/index.js";
 
@@ -30,7 +30,8 @@ export const stateInvalid = (message: string) => new BadRequestError(message, "Q
 export const quantityMismatch = (message: string) => new BadRequestError(message, "QC_QUANTITY_MISMATCH");
 export const downstreamExists = (message: string) => new BadRequestError(message, "QC_DOWNSTREAM_EXISTS");
 export const insufficientBalance = (message = "Saldo kondisi stok tidak mencukupi") => new BadRequestError(message, "STOCK_INSUFFICIENT");
-// Arrival Surat Jalan document (BR1, BR6, BR7): the file guards of an Incoming.
+export const destinationMismatch = (message: string) => new BadRequestError(message, "QC_DESTINATION_MISMATCH");
+// The file guard of a received Incoming (arrival-sj-document BR7).
 export const attachmentLocked = (message: string) => new ConflictError(message, "QC_ATTACHMENT_LOCKED");
 // Arrival document (BR1, BR5): one file of type Surat Jalan or Packing List must stay on an arrival before the receive.
 export const arrivalDocumentRequired = (message = "Lampirkan minimal 1 file Surat Jalan atau Packing List") =>
@@ -134,8 +135,12 @@ const NUMBER_TARGETS = {
     QCI: { table: Prisma.raw("qc_incomings"), column: Prisma.raw("incoming_number") },
     LOT: { table: Prisma.raw("qc_lots"), column: Prisma.raw("lot_code") },
     QCG: { table: Prisma.raw("qc_issues"), column: Prisma.raw("issue_number") },
-    // S4-2b: the `Penyerahan` number, set at the submit (BR43).
-    QCP: { table: Prisma.raw("qc_penyerahan"), column: Prisma.raw("penyerahan_number") },
+    // Berita Acara of a HOLD (lot-inspection BR51).
+    BAH: { table: Prisma.raw("qc_decisions"), column: Prisma.raw("ba_number") },
+    // Berita Acara of a quantity HOLD (final-decision BR7).
+    BAK: { table: Prisma.raw("qc_counts"), column: Prisma.raw("ba_number") },
+    // Penyerahan (lot-release BR18).
+    QCH: { table: Prisma.raw("qc_handovers"), column: Prisma.raw("handover_number") },
 } as const;
 export type QCNumberPrefix = keyof typeof NUMBER_TARGETS;
 
@@ -329,7 +334,11 @@ export async function lockItemLots(tx: QCClient, ids: readonly string[]) {
     await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ANY(${unique}::uuid[]) ORDER BY id FOR UPDATE`;
     const lots = await tx.qCLot.findMany({
         where: { id: { in: unique }, item_id: { not: null } },
-        include: { receive_corrections: { select: { id: true } }, incoming: { select: { destination_kind: true, coverage_rule: true } } },
+        include: {
+            receive_corrections: { select: { id: true } },
+            incoming: { select: { destination_kind: true, coverage_rule: true } },
+            incoming_item: { select: { destination_kind: true } },
+        },
         orderBy: { id: "asc" },
     });
     return lots.flatMap((lot) => (lot.item_id === null || lot.item_type === null ? [] : [{ ...lot, item_id: lot.item_id, item_type: lot.item_type }]));
@@ -374,7 +383,7 @@ export const hasDownstream = (lot: Pick<LockedItemLot,"good_qty" | "reject_qty" 
  * BR20 (lot-release): a lot with a Penyerahan that is not taken back keeps its receive, count, and decisions, also while the
  * document waits for its warehouse. The caller holds the lot lock.
  */
-export async function assertNotHandedOver(tx: QCClient, lot: Pick<LockedLot, "id" | "handed_over_qty" | "allocated_good_qty">): Promise<void> {
+export async function assertNotHandedOver(tx: QCClient, lot: Pick<LockedItemLot, "id" | "handed_over_qty" | "allocated_good_qty">): Promise<void> {
     if (!lot.handed_over_qty.gt(0) && !lot.allocated_good_qty.gt(0)) return;
     const documents = await tx.qCHandover.findMany({
         where: { status: { in: ["SENT", "RECEIVED"] }, items: { some: { lot_id: lot.id } } }, orderBy: { handover_number: "asc" }, select: { handover_number: true },
@@ -389,7 +398,7 @@ export async function assertNotHandedOver(tx: QCClient, lot: Pick<LockedLot, "id
  * BR20). An active decision refuses it also when the balances do not show it: a HOLD moves no quantity (lot-inspection flow.md,
  * Koreksi Hitung), and the loan of an older lot returns as HOLD. The caller holds the lot lock.
  */
-export async function assertUndecided(tx: QCClient, lot: LockedLot): Promise<void> {
+export async function assertUndecided(tx: QCClient, lot: LockedItemLot): Promise<void> {
     await assertNotHandedOver(tx, lot);
     if (hasDownstream(lot) || (await tx.qCDecision.count({ where: { lot_id: lot.id, corrections: { none: {} } } })) > 0) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
 }
@@ -398,7 +407,7 @@ export async function assertUndecided(tx: QCClient, lot: LockedLot): Promise<voi
  * A quality check moves no stock, so it does not block the correction of the count (final-decision BR28). A decision that gave GOOD or
  * REJECT does. The caller holds the lot lock.
  */
-export async function assertCountCorrectable(tx: QCClient, lot: LockedLot): Promise<void> {
+export async function assertCountCorrectable(tx: QCClient, lot: LockedItemLot): Promise<void> {
     await assertNotHandedOver(tx, lot);
     if (hasDownstream(lot) || (await tx.qCDecision.count({ where: { lot_id: lot.id, result: "DECIDED", corrections: { none: {} } } })) > 0) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
 }
@@ -473,7 +482,7 @@ export const lotReferenceSelect = {
     version: true,
     incoming: {
         select: {
-            slug: true, incoming_number: true, sj_number: true, destination_kind: true,
+            slug: true, incoming_number: true, delivery_note_number: true, destination_kind: true,
             qc_warehouse: { select: { slug: true, name: true } },
             destination_warehouse: { select: { slug: true, name: true } },
             po: { select: { slug: true, po_number: true, supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } } } },
@@ -499,7 +508,7 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => {
         incoming_number: lot.incoming.incoming_number,
         po_slug: lot.incoming.po.slug,
         po_number: lot.incoming.po.po_number,
-        sj_number: receivedSjOf(lot.incoming).sj_number,
+        delivery_note_number: lot.incoming.delivery_note_number,
         qc_warehouse: lot.incoming.qc_warehouse,
         destination_warehouse: lot.incoming.destination_warehouse,
         destination_kind: lot.incoming.destination_kind ?? undefined,

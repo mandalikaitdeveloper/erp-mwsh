@@ -1,8 +1,7 @@
 import type { Prisma } from "@prisma/client";
-import { loadSupplierCoverageForItems, toItemQuantities, type SupplierCoverageRow } from "../../../purchase/internal/purchase.coverage.shared.js";
-import { dateOnly, purchaseCategoryOf, qcNotFound, sumDecimal, toQcAttachment, toQty, type QCClient } from "../../internal/qc.shared.js";
+import { loadSupplierCoverageForItems, toItemQuantities, type SupplierCoverageRow } from "../../../../../lib/purchase-coverage/coverage.js";
+import { dateOnly, purchaseCategoryOf, qcItemFields, qcItemLineSelect, qcNotFound, sumDecimal, toQcAttachment, toQty, type QCClient, type QcItemLine } from "../../internal/qc.shared.js";
 import { lastHandoverDestination, lastHandoverSelect } from "../../internal/handover.shared.js";
-import { effectiveLotUnit } from "../../internal/lot-unit.shared.js";
 import { countLotInclude, mapCountPart } from "./incoming-count-view.shared.js";
 import {
     decisionLotInclude,
@@ -40,13 +39,13 @@ const incomingHeaderInclude = {
 
 // The list row reads the header columns, the item quantity, and the lot balances of its summary; nothing else (ADR 0026 §3).
 export const incomingListSelect = {
-    slug: true, incoming_number: true, version: true, status: true, sj_number: true, sj_date: true, received_on: true,
+    slug: true, incoming_number: true, version: true, status: true, delivery_note_number: true, delivery_note_date: true, received_on: true,
     coverage_rule: true, destination_kind: true, notes: true, cancel_reason: true, cancelled_by: true, cancelled_at: true,
     created_by: true, created_at: true, updated_at: true,
     ...incomingHeaderInclude,
     items: {
         select: {
-            po_item_id: true, sj_qty: true,
+            po_item_id: true, delivery_note_qty: true,
             lots: {
                 select: {
                     received_qty: true, accepted_qty: true, good_qty: true, hold_qty: true, reject_qty: true, allocated_good_qty: true,
@@ -64,12 +63,8 @@ const incomingInclude = {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         include: {
             destination_warehouse: { select: { slug: true, name: true } },
-            po_item: {
-                select: {
-                    slug: true, rm_code_snapshot: true, rm_name_snapshot: true, rm_uom_snapshot: true,
-                    rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } }, paired_fg: { select: { slug: true, code: true, name: true, deleted_at: true } } } },
-                },
-            },
+            // BR29: the item, the line unit, the item unit, and the frozen factor come from the PO line (no RM, no paired FG, BR13).
+            po_item: { select: { slug: true, ...qcItemLineSelect } },
             lots: {
                 orderBy: { lot_code: "asc" },
                 include: {
@@ -159,8 +154,8 @@ export function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<str
             version: row.po.version,
         },
         supplier: { slug: row.po.supplier.slug, code: row.po.supplier.code, name: row.po.supplier.name },
-        sj_number: row.sj_number,
-        sj_date: row.sj_date ? dateOnly(row.sj_date) : null,
+        delivery_note_number: row.delivery_note_number,
+        delivery_note_date: row.delivery_note_date ? dateOnly(row.delivery_note_date) : null,
         received_on: row.received_on ? dateOnly(row.received_on) : null,
         qc_warehouse: row.qc_warehouse,
         destination_warehouse: row.destination_warehouse,
@@ -184,7 +179,7 @@ export function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<str
         created_at: row.created_at,
         updated_at: row.updated_at,
         summary: {
-            sj_qty: toQty(sumDecimal(row.items, (item) => item.sj_qty)),
+            delivery_note_qty: toQty(sumDecimal(row.items, (item) => item.delivery_note_qty)),
             received_qty: toQty(sumDecimal(lots, (lot) => lot.received_qty)),
             accepted_qty: toQty(sumDecimal(lots, (lot) => lot.accepted_qty)),
             count_adjustment_qty: toQty(sumDecimal(lots, (lot) => lot.accepted_qty.minus(lot.received_qty))),
@@ -211,7 +206,7 @@ function mapIncoming(
             : correction.kind === "COUNT" ? correction.count?.slug ?? "" : correction.decision?.slug ?? "";
     const correctionLotId = (correction: IncomingRow["corrections"][number]) =>
         correction.lot?.id ?? correction.count?.lot_id ?? correction.decision?.lot_id ?? null;
-    const mapLot = (lot: LotRow, unit: string | null) => ({
+    const mapLot = (lot: LotRow, line: QcItemLine) => ({
         slug: lot.slug,
         lot_code: lot.lot_code,
         version: lot.version,
@@ -241,7 +236,8 @@ function mapIncoming(
             created_at: correction.created_at,
         })),
         ...mapCountPart({ lot, coverage: coverageByItem.get(lot.po_item_id) }),
-        ...mapDecisionPart(lot, unit, plans),
+        // BR16: the unit of the plan of the lot comes from the PO line (the line unit, the item unit, the frozen factor).
+        ...mapDecisionPart(lot, line, plans),
     });
 
     return {
@@ -249,45 +245,37 @@ function mapIncoming(
         items: row.items.map((item) => {
             const itemLots = item.lots.filter(isActiveLot);
             const accepted = sumDecimal(itemLots, (lot) => lot.accepted_qty);
-            // The shown unit is the unit of the plan of each lot of the item (flow.md → one resolver for both paths).
-            const unit = effectiveLotUnit(item);
             // BR14: the destination of a DIRECT item (a snapshot); null for an old row.
             const destination = item.destination_warehouse && item.destination_kind
                 ? { slug: item.destination_warehouse.slug, name: item.destination_warehouse.name, kind: item.destination_kind }
                 : null;
-            const pairedFg = item.po_item.rm.paired_fg;
+            // BR3: the detail serves item rows only (the row loader keeps an item incoming). BR13: no `rm`, `uom`, or paired FG.
+            const poItem = item.po_item;
+            if (poItem === null) throw new Error("QC_ITEM_LINE_EXPECTED: incoming item without its PO line");
             return {
+                ...qcItemFields(poItem, accepted),
                 slug: item.slug,
-                po_item_slug: item.po_item.slug,
-                rm: {
-                    slug: item.po_item.rm.slug,
-                    code: item.po_item.rm_code_snapshot ?? item.po_item.rm.barcode,
-                    name: item.po_item.rm_name_snapshot || item.po_item.rm.name,
-                    uom: unit,
-                },
-                sj_qty: toQty(item.sj_qty),
+                po_item_slug: poItem.slug,
+                delivery_note_qty: toQty(item.delivery_note_qty),
                 allocated_qty: toQty(item.allocated_qty),
                 received_qty: toQty(item.received_qty),
                 accepted_qty: toQty(accepted),
-                difference_qty: toQty(accepted.minus(item.sj_qty)),
+                difference_qty: toQty(accepted.minus(item.delivery_note_qty)),
                 // The four PO item quantities from the one coverage source, equal to the PO and Tracking reads (BR15).
                 po_coverage: toItemQuantities(coverageByItem.get(item.po_item_id)),
                 destination_warehouse: destination,
-                // BR13: the active paired FG of the item RM; null without a pair.
-                paired_fg: pairedFg && pairedFg.deleted_at === null ? { slug: pairedFg.slug, name: pairedFg.name } : null,
-                // README handover-to-fg: an FG incoming shows the paired FG each lot becomes.
                 lots: item.lots.map((lot) => ({ lot, last: lastHandoverDestination(lot) })).map(({ lot, last }) => ({
-                    ...mapLot(lot, unit),
-                    // A DIRECT item carries its own destination kind (BR15); a legacy lot uses the incoming kind.
-                    fg: (last?.kind ?? (row.coverage_rule === "DIRECT" ? item.destination_kind : row.destination_kind)) === "FG" && item.po_item.rm.paired_fg
-                        ? { code: item.po_item.rm.paired_fg.code, name: item.po_item.rm.paired_fg.name }
-                        : null,
+                    ...mapLot(lot, poItem),
                     // The destination of a DIRECT lot is the one of its item (BR14), until a Penyerahan went to another warehouse.
                     destination_warehouse: last ? { slug: last.slug, name: last.name, kind: last.kind } : lot.destination_warehouse_id ? destination : null,
                 })),
             };
         }),
-        timeline: row.audit_events.map((event) => ({
+        // S12e BR29: events of the same time follow the arrival flow (creation first), then the loaded id order; a stable sort.
+        timeline: [...row.audit_events].sort((a, b) =>
+            a.created_at.getTime() - b.created_at.getTime()
+            || Number(b.event_type === "INCOMING_CREATED") - Number(a.event_type === "INCOMING_CREATED"),
+        ).map((event) => ({
             slug: event.slug,
             event_type: event.event_type,
             lot_slug: event.lot?.slug ?? null,
@@ -298,8 +286,11 @@ function mapIncoming(
     };
 }
 
+/** BR3: an old incoming (items on the RM key) is not an incoming of this module any more: lists hide it and a detail answers 404. */
+export const itemIncomingOnly = { items: { some: { item_id: { not: null } } } } satisfies Prisma.QCIncomingWhereInput;
+
 export async function loadIncomingRows(client: QCClient, where: Prisma.QCIncomingWhereInput): Promise<IncomingRow[]> {
-    return client.qCIncoming.findMany({ where, include: incomingInclude });
+    return client.qCIncoming.findMany({ where: { AND: [where, itemIncomingOnly] }, include: incomingInclude });
 }
 
 export async function coverageFor(client: QCClient, rows: readonly IncomingListRow[]): Promise<Map<string, SupplierCoverageRow>> {

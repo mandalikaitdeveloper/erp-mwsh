@@ -13,7 +13,7 @@ export const RECEIVE_MAX_PAYLOAD_BYTES = 128 * 1024;
 export const ReceiveIncomingPayloadSchema = RequestQCIncomingSchema
     .pick({
         expected_version: true, expected_po_version: true, idempotency_key: true, received_on: true, notes: true,
-        sj_number: true, sj_date: true,
+        delivery_note_number: true, delivery_note_date: true,
     })
     .required({ expected_version: true, expected_po_version: true, received_on: true })
     .extend({ items: z.array(ReceiveItemSchema).min(1, "Minimal 1 item").max(100, "Maksimal 100 item") })
