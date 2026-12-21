@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, FileCheck2, Paperclip, RotateCcw, Undo2 } from "lucide-react";
 import { Can } from "@/components/auth/can";
@@ -18,7 +18,7 @@ import { loanOverdue } from "../issue-forms";
 import { AttachmentList, AttachmentUploadDialog } from "../../attachment/components";
 import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "../../components/qc-labels";
 import { QCReasonDialog } from "../../components/qc-reason-dialog";
-import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline } from "../../components/qc-ui";
+import { QCError, QCField, QCFormError, QCLoading, QCStat, QCStatusBadge, QCTimeline } from "../../components/qc-ui";
 import { formatAuditTime, formatBusinessDate, qty, sjLabel } from "../../qc-format";
 import { todayInJakarta } from "../../qc-form";
 import { IssueReturnDialog } from "./issue-return-dialog";
@@ -39,10 +39,22 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
   const [eventTarget, setEventTarget] = useState<EventTarget | null>(null);
   const reverseReturn = useIssueReverseReturn(issue.slug);
   const reverseSettlement = useIssueReverseSettlement(issue.slug);
-  // One unknown save at a time: the other writes of this document wait for its result (DS-M07).
-  const locked = recordReturn.uncertain || reverse.uncertain;
+  // One running or unknown save at a time: the other writes of this document wait for its result (DS-M07, FS12). The dialog of
+  // that save stays reachable through its notice.
+  const reversing = reverse.uncertain || reverse.command.isSaving;
+  const locked = recordReturn.uncertain || recordReturn.command.isSaving || reversing;
   // special-test BR23: the lot of a special test sample is decided, so the reversal is refused. The server checks it again.
   const reverseBlocked = issue.reversal_blocked === "LOT_DECIDED";
+  // A fresh reversal waits for the current document: a decided lot, or a stored reversal whose page read has not answered.
+  const reverseHold = reverseBlocked ? "Lot sudah diputuskan" : reverse.saved !== null ? "Pembalikan sudah tersimpan" : null;
+  // A refusal that arrives while the reason dialog is closed shows here, once, and the page reads the document again (FS12).
+  const [reverseRefusal, setReverseRefusal] = useState<string | null>(null);
+  const closedRefusal = dialog === "reverse" ? null : reverse.command.firstSendFailure ?? reverse.command.postReplayRejection;
+  useEffect(() => {
+    if (!closedRefusal || !reverse.command.acknowledge(closedRefusal.key)) return;
+    setReverseRefusal(closedRefusal.error.message);
+    void reverse.check();
+  });
   const blockedHintId = `${issue.slug}-reverse-blocked`;
   const status = ISSUE_STATUS[issue.status];
   const items = issue.items ?? [];
@@ -61,6 +73,7 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
       {recordReturn.saved === "failed" && <QCSavedNotice what="Pengembalian" onReload={() => void recordReturn.check()} />}
       {reverse.uncertain && dialog !== "reverse" && <QCCommandNotice command={reverse.command} subject="pembalikan" onCheck={() => void reverse.check()} open={{ label: "Lihat Pembalikan", onClick: () => setDialog("reverse") }} />}
       {reverse.saved === "failed" && <QCSavedNotice what="Pembalikan" onReload={() => void reverse.check()} />}
+      {dialog !== "reverse" && <QCFormError message={reverseRefusal ?? undefined} />}
       <Link to="/qc/issue" search={QueryQCIssueSchema.parse({})} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" aria-hidden /> Kembali ke daftar Goods Issue
       </Link>
@@ -71,7 +84,8 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
             <CardTitle className="font-mono text-lg font-bold">{issue.issue_number}</CardTitle>
             <p className="text-sm font-bold text-foreground">
               {ISSUE_TYPE[issue.type]} · {ISSUE_PURPOSE[issue.purpose]}
-              {issue.purpose_detail && <span className="font-normal text-muted-foreground"> ({issue.purpose_detail})</span>}
+              {/* api.md: the purpose detail of a special test sample repeats its name, so the label below names it once. */}
+              {issue.purpose_detail && !issue.special_test && <span className="font-normal text-muted-foreground"> ({issue.purpose_detail})</span>}
             </p>
             {issue.special_test && <p className="text-xs font-semibold text-foreground">Uji khusus merusak: {issue.special_test.name}</p>}
             <p className="text-xs text-muted-foreground">dibuat {issue.created_by} · {formatAuditTime(issue.created_at)}</p>
@@ -100,7 +114,8 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
             {active && has(PERMISSIONS.qc.issueReverse) && (
               <>
                 {reverseBlocked && <span id={blockedHintId} className="text-xs text-muted-foreground">Lot sudah diputuskan</span>}
-                <Button type="button" size="sm" variant="outline" disabled={locked || reverseBlocked} aria-describedby={reverseBlocked ? blockedHintId : undefined} onClick={() => setDialog("reverse")}>
+                <Button type="button" size="sm" variant="outline" disabled={locked || reverseHold !== null} aria-describedby={reverseBlocked ? blockedHintId : undefined}
+                  onClick={() => { setReverseRefusal(null); setDialog("reverse"); }}>
                   <RotateCcw className="mr-1.5 size-3.5" aria-hidden /> Balik Pengeluaran
                 </Button>
               </>
@@ -111,7 +126,7 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
               </Button>
             )}
             {openLoan && has(PERMISSIONS.qc.issueReturn) && (
-              <Button type="button" size="sm" disabled={recordReturn.saved !== null} onClick={() => setDialog("return")}>
+              <Button type="button" size="sm" disabled={recordReturn.saved !== null || reversing} onClick={() => setDialog("return")}>
                 <Undo2 className="mr-1.5 size-3.5" aria-hidden /> Catat Pengembalian
               </Button>
             )}
@@ -229,7 +244,7 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
         description="Barang kembali ke saldo QC. Pengembalian atau penyelesaian aktif harus dibalik dahulu."
         confirmLabel="Balik Pengeluaran"
         destructive
-        recovery={{ ...reverse, subject: "pembalikan", submit: (reason) => reverse.command.submit({ expected_version: issue.version, reason }) }}
+        recovery={{ ...reverse, subject: "pembalikan", blocked: reverseHold, submit: (reason) => reverse.command.submit({ expected_version: issue.version, reason }) }}
       />
       <QCReasonDialog
         open={eventTarget !== null}

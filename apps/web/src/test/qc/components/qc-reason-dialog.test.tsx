@@ -80,7 +80,7 @@ describe("QCReasonDialog with recovery (special-test N9, DS-M07)", () => {
     const recovery = (reason: string) => ({
         command: {
             attempt: { payload: { reason } }, isSaving: false, canResend: true, error: null, firstSendFailure: null, postReplayRejection: null,
-            acknowledge: () => false, resend: vi.fn(async () => blocked),
+            acknowledge: () => false, resend: vi.fn(async () => blocked), discard: vi.fn(() => false),
         },
         uncertain: true, check: vi.fn(async () => undefined), subject: "pembalikan", submit: vi.fn(async () => blocked),
     });
@@ -99,5 +99,28 @@ describe("QCReasonDialog with recovery (special-test N9, DS-M07)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         expect(kept.command.resend).toHaveBeenCalledTimes(1);
         expect(kept.submit).not.toHaveBeenCalled();
+    });
+
+    it("F5 a late success of a send from an earlier open does not close the dialog that opened after it", async () => {
+        let answer: (result: { sent: true; response: unknown }) => void = () => undefined;
+        const fresh = {
+            command: {
+                attempt: null, isSaving: false, canResend: false, error: null, firstSendFailure: null, postReplayRejection: null,
+                acknowledge: () => false, resend: vi.fn(async () => blocked), discard: vi.fn(() => true),
+            },
+            uncertain: false, check: vi.fn(async () => undefined), subject: "pembalikan",
+            submit: vi.fn(() => new Promise<{ sent: true; response: unknown }>((resolve) => { answer = resolve; })),
+        };
+        const onOpenChange = vi.fn();
+        const view = render(<QCReasonDialog open onOpenChange={onOpenChange} {...props} recovery={fresh} />);
+        fireEvent.change(field(), { target: { value: "Uji diulang" } });
+        fireEvent.click(screen.getByRole("button", { name: "Balik Pengeluaran" }));
+        await waitFor(() => expect(fresh.submit).toHaveBeenCalledTimes(1));
+        view.rerender(<QCReasonDialog open={false} onOpenChange={onOpenChange} {...props} recovery={fresh} />);
+        view.rerender(<QCReasonDialog open onOpenChange={onOpenChange} {...props} recovery={fresh} />);
+
+        answer({ sent: true, response: null });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
     });
 });

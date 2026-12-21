@@ -31,8 +31,12 @@ export type QCReasonRecovery = {
     postReplayRejection: Refusal | null;
     acknowledge: (key: string) => boolean;
     resend: () => Promise<CommandOutcomeResult<unknown>>;
+    /** Ends a key that no attempt holds, so a fresh open sends with a new key (FS10). */
+    discard: () => boolean;
   };
   uncertain: boolean;
+  /** Why a fresh send is not allowed now, shown at the action (DS-O03). An unknown attempt keeps "Kirim Ulang". */
+  blocked?: string | null;
   /** "Periksa Data": reads the page again. A refusal also reads it, so the page shows the current state. */
   check: () => Promise<void>;
   /** What "Kirim Ulang" sends again, for example "pembalikan". */
@@ -63,17 +67,22 @@ const reasonPath = (path: string) => (path === "reason" ? "reason" : null);
 // One dialog for actions that need only a reason: cancel, reject, reverse, and corrections.
 export function QCReasonDialog({ open, onOpenChange, icon = CircleAlert, title, description, confirmLabel, destructive = false, confirmation, onSubmit, recovery }: QCReasonDialogProps) {
   const confirmId = useId();
+  const blockedId = useId();
   const form = useForm<ReasonValues>({ defaultValues: { reason: "", confirmed: false } });
   const startRequest = useQCDialogSession(open);
   const { isSubmitting, errors } = form.formState;
   const kept = recovery?.command.attempt?.payload.reason ?? null;
   const uncertain = recovery?.uncertain ?? false;
   const busy = recovery ? recovery.command.isSaving : isSubmitting;
+  const blocked = uncertain ? null : recovery?.blocked ?? null;
   const leave = useLeaveUnknownSave(uncertain, () => onOpenChange(false));
 
-  // A kept attempt shows its own reason on each open (DS-M07); otherwise each open starts empty (allowed effect, FT05).
+  // A kept attempt shows its own reason on each open (DS-M07); otherwise each open starts empty with a new key, also for the
+  // same reason after a refusal (FS10). Allowed effect (FT05).
   useEffect(() => {
-    if (open) form.reset({ reason: kept ?? "", confirmed: false });
+    if (!open) return;
+    if (recovery && recovery.command.attempt === null && !recovery.command.isSaving) recovery.command.discard();
+    form.reset({ reason: kept ?? "", confirmed: false });
   }, [open, form]);
 
   // The open dialog shows each confirmed refusal of the attempt once, then lets the attempt go (FS12).
@@ -84,13 +93,14 @@ export function QCReasonDialog({ open, onOpenChange, icon = CircleAlert, title, 
     void recovery.check();
   });
 
+  // A late answer closes only the open that sent it: the page may show another dialog by then.
   const send = async (reason: string) => {
+    const isCurrent = startRequest();
     if (recovery) {
       const result = await recovery.submit(reason).catch(() => null);
-      if (result?.sent) onOpenChange(false);
+      if (result?.sent && isCurrent()) onOpenChange(false);
       return;
     }
-    const isCurrent = startRequest();
     try {
       await onSubmit?.(reason);
       if (!isCurrent()) return;
@@ -101,11 +111,14 @@ export function QCReasonDialog({ open, onOpenChange, icon = CircleAlert, title, 
   };
 
   const resend = async () => {
+    const isCurrent = startRequest();
     const result = await recovery?.command.resend().catch(() => null);
-    if (result?.sent) onOpenChange(false);
+    if (result?.sent && isCurrent()) onOpenChange(false);
   };
 
   const submit = form.handleSubmit(async ({ reason, confirmed }) => {
+    // Enter submits the form too.
+    if (blocked) return;
     const parsed = StockReasonSchema.safeParse(reason);
     if (!parsed.success) {
       applyQCIssues(parsed.error.issues.map((issue) => ({ ...issue, path: ["reason"] })), form.setError, reasonPath);
@@ -149,14 +162,16 @@ export function QCReasonDialog({ open, onOpenChange, icon = CircleAlert, title, 
             </fieldset>
             <QCFormError message={errors.root?.message} />
             {recovery && uncertain && <QCCommandNotice command={recovery.command} subject={recovery.subject} onCheck={() => void recovery.check()} />}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {blocked && <span id={blockedId} className="text-xs text-muted-foreground">{blocked}</span>}
               <Button type="button" variant="outline" size="sm" onClick={leave.requestClose}>
                 {uncertain ? "Tutup" : "Batal"}
               </Button>
               {uncertain ? recovery?.command.canResend && (
                 <Button type="button" size="sm" disabled={busy} onClick={() => void resend()}>Kirim Ulang</Button>
               ) : (
-                <Button type="submit" size="sm" variant={destructive ? "destructive" : "default"} disabled={busy}>
+                <Button type="submit" size="sm" variant={destructive ? "destructive" : "default"} disabled={busy || blocked !== null}
+                  aria-describedby={blocked ? blockedId : undefined}>
                   {busy ? "Memproses..." : confirmLabel}
                 </Button>
               )}

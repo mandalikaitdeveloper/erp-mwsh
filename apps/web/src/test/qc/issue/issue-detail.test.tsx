@@ -173,13 +173,16 @@ describe("special-test Goods Issue detail: Balik (AC42, N9, DS-M07)", () => {
     const reads = detail.mock.calls.length;
 
     detail.mockResolvedValue(specialIssue({ reversal_blocked: "LOT_DECIDED" }));
-    reverse.mockRejectedValueOnce(new ApiClientError(422, "Lot sampel uji khusus sudah diputuskan", { code: "QC_SPECIAL_SAMPLE_LOT_DECIDED" }));
+    // api.md: the server refuses the reversal of a decided lot with 409.
+    reverse.mockRejectedValueOnce(new ApiClientError(409, "Lot sampel uji khusus sudah diputuskan", { code: "QC_SPECIAL_SAMPLE_LOT_DECIDED" }));
     fireEvent.click(reasonDialog().getByRole("button", { name: "Kirim Ulang" }));
     expect(await reasonDialog().findByText("Lot sampel uji khusus sudah diputuskan")).toBeTruthy();
     expect(readOnly()).toBe(false);
     expect(reasonDialog().queryByText(UNCERTAIN)).toBeNull();
     expect(reasonDialog().getByRole("button", { name: BALIK })).toBeTruthy();
     await waitFor(() => expect(detail.mock.calls.length).toBeGreaterThan(reads));
+    // F6: the open dialog follows the reload too.
+    await waitFor(() => expect(reasonDialog().getByRole<HTMLButtonElement>("button", { name: BALIK }).disabled).toBe(true));
 
     fireEvent.click(reasonDialog().getByRole("button", { name: "Batal" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog", { name: BALIK })).toBeNull());
@@ -226,5 +229,136 @@ describe("special-test Goods Issue detail: Balik (AC42, N9, DS-M07)", () => {
     expect(reasonField().value).toBe(REASON);
     expect(readOnly()).toBe(true);
     expect(reasonDialog().getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+  });
+});
+
+// CODE review fe r1: the refusals and the lock of Balik while its dialog is closed, the eligibility of a fresh send, the key of a fresh open.
+const LOT_DECIDED_MESSAGE = "Lot sampel uji khusus sudah diputuskan";
+const lotDecided = () => new ApiClientError(409, LOT_DECIDED_MESSAGE, { code: "QC_SPECIAL_SAMPLE_LOT_DECIDED" });
+/** The next reversal waits for its answer, which `reject` gives. */
+function holdReverse() {
+  const answer = { reject: (_: unknown) => undefined as void };
+  reverse.mockImplementationOnce(() => new Promise((_, reject) => { answer.reject = reject; }));
+  return answer;
+}
+const closeWithEscape = async () => {
+  fireEvent.keyDown(screen.getByRole("alertdialog", { name: BALIK }), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("alertdialog", { name: BALIK })).toBeNull());
+};
+/** The detail reads settle: exactly `count` reads after `before`, also a moment later. */
+async function readsSettle(before: number, count: number) {
+  await waitFor(() => expect(detail.mock.calls.length).toBe(before + count));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(detail.mock.calls.length).toBe(before + count);
+}
+const loanIssue = () => ResponseQCIssueSchema.parse({ ...wireIssue, corrections: [], timeline: [], attachments: [] });
+
+describe("Balik with its dialog closed and a fresh open (CODE review fe r1)", () => {
+  it("F4 a 409 refusal of the first send after a close shows on the page, reloads the detail once, and Balik follows reversal_blocked", async () => {
+    detail.mockResolvedValue(specialIssue());
+    const answer = holdReverse();
+    await sendReversal();
+    await waitFor(() => expect(reverse).toHaveBeenCalledTimes(1));
+    await closeWithEscape();
+    const reads = detail.mock.calls.length;
+
+    detail.mockResolvedValue(specialIssue({ reversal_blocked: "LOT_DECIDED" }));
+    answer.reject(lotDecided());
+    expect(await screen.findByText(LOT_DECIDED_MESSAGE)).toBeTruthy();
+    expect(await screen.findByText("Lot sudah diputuskan")).toBeTruthy();
+    expect(pageButton().disabled).toBe(true);
+    expect(screen.queryByText(UNCERTAIN)).toBeNull();
+    await readsSettle(reads, 1);
+  });
+
+  it("F4 a 409 refusal of a resend after a close ends the unknown save on the page, shows its message, and reloads the detail once", async () => {
+    detail.mockResolvedValue(specialIssue());
+    reverse.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await sendReversal();
+    await reasonDialog().findByText(UNCERTAIN);
+    const answer = holdReverse();
+    fireEvent.click(reasonDialog().getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(reverse).toHaveBeenCalledTimes(2));
+    fireEvent.click(reasonDialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: BALIK })).toBeNull());
+    const reads = detail.mock.calls.length;
+
+    detail.mockResolvedValue(specialIssue({ reversal_blocked: "LOT_DECIDED" }));
+    answer.reject(lotDecided());
+    expect(await screen.findByText(LOT_DECIDED_MESSAGE)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(UNCERTAIN)).toBeNull());
+    expect(await screen.findByText("Lot sudah diputuskan")).toBeTruthy();
+    expect(pageButton().disabled).toBe(true);
+    await readsSettle(reads, 1);
+  });
+
+  it("F5 a reversal that runs or has an unknown answer locks Tambah Lampiran and Catat Pengembalian; Lihat Pembalikan stays", async () => {
+    detail.mockResolvedValue(loanIssue());
+    const answer = holdReverse();
+    renderPage([...REVERSER, "qc:issue:write", "qc:issue:return"]);
+    fireEvent.click(await screen.findByRole("button", { name: BALIK }));
+    fireEvent.change(reasonField(), { target: { value: REASON } });
+    fireEvent.click(reasonDialog().getByRole("button", { name: BALIK }));
+    await waitFor(() => expect(reverse).toHaveBeenCalledTimes(1));
+    await closeWithEscape();
+    const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+    expect(button("Tambah Lampiran").disabled).toBe(true);
+    expect(button("Catat Pengembalian").disabled).toBe(true);
+
+    answer.reject(new TypeError("Failed to fetch"));
+    expect(await screen.findByText(UNCERTAIN)).toBeTruthy();
+    expect(button("Tambah Lampiran").disabled).toBe(true);
+    expect(button("Catat Pengembalian").disabled).toBe(true);
+    expect(button("Lihat Pembalikan").disabled).toBe(false);
+  });
+
+  it("F6 a 409 refusal while the dialog is open turns its Balik off once the reload shows the lot decided", async () => {
+    detail.mockResolvedValue(specialIssue());
+    reverse.mockImplementationOnce(async () => {
+      detail.mockResolvedValue(specialIssue({ reversal_blocked: "LOT_DECIDED" }));
+      throw lotDecided();
+    });
+    await sendReversal();
+    expect(await reasonDialog().findByText(LOT_DECIDED_MESSAGE)).toBeTruthy();
+    const dialogButton = () => reasonDialog().getByRole<HTMLButtonElement>("button", { name: BALIK });
+    await waitFor(() => expect(dialogButton().disabled).toBe(true));
+    expect(reasonDialog().getByText("Lot sudah diputuskan")).toBeTruthy();
+    fireEvent.submit(reasonField().closest("form")!);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(reverse).toHaveBeenCalledTimes(1);
+  });
+
+  it("F6 a stored reversal whose page read fails keeps Balik off on the stale page until Muat Ulang", async () => {
+    detail.mockResolvedValueOnce(specialIssue()).mockRejectedValueOnce(new ApiClientError(503, "x")).mockResolvedValue(reversed());
+    reverse.mockResolvedValueOnce(reversed());
+    await sendReversal();
+    expect(await screen.findByText("Pembalikan tersimpan. Data terbaru gagal dimuat.")).toBeTruthy();
+    expect(pageButton().disabled).toBe(true);
+  });
+
+  it("F8 a fresh open after a confirmed 429 sends the same reason with a new key", async () => {
+    detail.mockResolvedValue(specialIssue());
+    reverse.mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan. Coba lagi nanti.", { code: "RATE_LIMITED" }));
+    await sendReversal();
+    expect(await reasonDialog().findByText("Terlalu banyak permintaan. Coba lagi nanti.")).toBeTruthy();
+    fireEvent.click(reasonDialog().getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: BALIK })).toBeNull());
+
+    reverse.mockResolvedValueOnce(reversed());
+    fireEvent.click(pageButton());
+    fireEvent.change(reasonField(), { target: { value: REASON } });
+    fireEvent.click(reasonDialog().getByRole("button", { name: BALIK }));
+    await waitFor(() => expect(reverse).toHaveBeenCalledTimes(2));
+    const [first, second] = reverse.mock.calls.map(([slug, body]) => ({ slug, body }));
+    expect({ ...second!, body: { ...second!.body, idempotency_key: "" } }).toEqual({ ...first!, body: { ...first!.body, idempotency_key: "" } });
+    expect(second!.body.idempotency_key).not.toBe(first!.body.idempotency_key);
+  });
+
+  it("F17 the header names the special test once when purpose_detail carries the same text", async () => {
+    detail.mockResolvedValue(specialIssue({ purpose_detail: "Uji khusus merusak: Uji Bocor" }));
+    renderPage(REVERSER);
+    expect(await screen.findByText("Uji khusus merusak: Uji Bocor")).toBeTruthy();
+    expect(screen.getAllByText(/Uji khusus merusak: Uji Bocor/)).toHaveLength(1);
   });
 });
