@@ -296,7 +296,7 @@ Out of scope:
 | BR33 | A purchase receipt line that points at a legacy movement points at the history row of that movement after the script. | User Q55 | script | draft |
 | BR34 | No API, web, `@erp/shared`, queue, or seed code reads or writes a frozen legacy table. The BR14 allowlist keeps only `apps/api/prisma/`, the S12a script, the gate tool, the test setup, and the migration tests. The integration stock document check refuses a `movement_id` that a history row holds, as before. The Warehouse role-change guard counts the history rows of the Warehouse, as before. The stock opname and transfer screens read the converted documents. The code of the LEGACY domain is removed. | User Q55, Q62; changes Q23 and the BR14 allowlist | API, web, arch test | draft |
 | BR35 | For each history stage the script compares source and target: row count; quantity sum per period month and type (movements); quantity sum per period month and condition (snapshots); document and line count per document kind. One difference refuses the run and writes nothing (BR13). | User Q55; ERPNext practice | script | draft |
-| BR36 | `stock_opnames.pj_account_id` → `pic_account_id`, with its index, FK, and named NOT NULL constraint, keeps its data (RENAME, never DROP and ADD). The Prisma relation `StockOpnamePj` → `StockOpnamePic`, the `@erp/shared` fields, API, web, and the route `/warehouse/stock-opname/pj-options` → `/pic-options` follow. UI text stays Indonesian ("PJ"). The `sj` → `delivery_note` part (QC incoming, QC count, attachment type `SURAT_JALAN`, purchase tracking) moved to the #995 port (Q66); S12f checks at N0 that it landed. | User Q59, Q64, Q66 (2026-12-21) | migration, API, web, `@erp/shared` | draft |
+| BR36 | `stock_opnames.pj_account_id` → `pic_account_id`, with its index, FK, and named NOT NULL constraint, keeps its data (RENAME, never DROP and ADD). The Prisma relation `StockOpnamePj` → `StockOpnamePic`, the `@erp/shared` fields, API, web, and the route `/warehouse/stock-opname/pj-options` → `/pic-options` follow. UI text stays Indonesian ("PJ"). The warehouse next-step wire field `peran` → `role` with the values `staff`, `head`, and `pic` (the codes of `WAREHOUSE_ROLES` in `packages/shared/src/rbac/warehouse-roles.ts`, plus `pic`), and `pj_name` → `pic_name`; the web shows the same Indonesian labels "Staf Gudang", "Kepala Gudang", "PJ" (Q67). The `sj` → `delivery_note` part (QC incoming, QC count, attachment type `SURAT_JALAN`, purchase tracking) moved to the #995 port (Q66); S12f checks at N0 that it landed. | User Q59, Q64, Q66, Q67 (2026-12-21) | migration, API, web, `@erp/shared` | draft |
 | BR37 | The company terms stay as identifiers: `opname`, `penyerahan`, `bardat`, `rekap`, `acuan`, `edar`. Permission keys do not change. | User Q58, Q59 | – | draft |
 | BR38 | The legacy tables, the old key columns, the pair objects, and the two backup tables stay in the database until a later job, after the user signs off in writing that the release is stable. S12f adds no DROP of them. | User Q56 (2026-12-21); BR17, Q3 | migration | draft |
 | BR39 | After S12f, on the `mandalika` clone, the release gate gives 0 GAP in both modes, and a `staging` build under a database role without read grants on the frozen tables answers no permission error on any GET route. | User Q55; S12e method | gate, QA | draft |
@@ -374,6 +374,7 @@ SKUs below are examples in the shape of the development data.
 | AC64 | BR32 | Given legacy condition document `RJF-202611-00001`, POSTED, RECLASSIFY 5 of FG `GOR-30` GOOD → REJECT at `gfg-sby`, with one live attachment and one attachment with `deleted_at` set, when the script runs, then `item_stock_condition_documents` holds a row with the same id and number for item `GOR-30` at `gfg-sby`, from RECLASSIFY GOOD → REJECT, qty 5, status POSTED; it has exactly one attachment, the live one, with the same `file_key`; the deleted attachment is not copied, and the dry run lists it by its id (ASSUMPTION A7) | - | script test |
 | AC65 | BR34 | Given the converted transfer of AC63 and an API that has no grant on the frozen tables, when `GET /warehouse/transfer/trf-202610-00001` runs, then it answers 200 with two lines that show the item SKU and name | `/warehouse/transfer/:slug` | route test |
 | AC66 | BR36 | Given the database after the S12f rename migration, when the catalog is read (`pg_attribute`, `pg_index`, `pg_constraint`), then `stock_opnames` has `pic_account_id`, `stock_opnames_pic_account_id_idx`, `stock_opnames_pic_account_id_fkey`, and `stock_opnames_pic_account_id_not_null`, the index attribute `pic_account_id` of `stock_opnames_pic_account_id_idx`, none of the old `pj` names, and every `stock_opnames` row keeps its account id | - | migration test |
+| AC67 | BR36 | Given an opname whose PIC is "Ani" before its first count, and a transfer that waits for the Kepala Gudang approval, when the next steps are read (my tasks, the opname detail, the transfer detail), then the opname step has `role` `pic` and `pic_name` "Ani", the transfer step has `role` `head`, no step has a `peran` or `pj_name` key, and the next-step card shows "oleh PJ: Ani" and "oleh Kepala Gudang" as before. A step with `peran` "PJ" or `role` "Staf Gudang" fails the `@erp/shared` schema | Next-step card | `@erp/shared` schema test, API test, UI test |
 
 QA scope: report needed: black box AC1–AC35 on a production clone (S12c), white box BR1–BR21. S12e: black box AC36–AC47 and the parity audit rerun on the `mandalika` clone, white box BR22–BR29. S12f: black box AC48–AC66 on the `mandalika` clone, white box BR30–BR39.
 
@@ -423,7 +424,7 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | C1 | Problem and outcome | Clear | Brief 2026-12-17; slices-todo §6 item 8; S12f: user 2026-12-21 (Q55) |
 | C2 | Actors, permissions, scope | Clear | BR15 (Q12); the script and gate are run by the deployer (user owns deploy) |
 | C3 | Scope and non-goals | Clear | Q3, Q5, Q6, Q7; S12f: Q56, Q58–Q60, Q63 |
-| C4 | Rules and examples | Clear | BR1–BR39, AC1–AC66 (S12e: Q43–Q54; S12f: Q55–Q65) |
+| C4 | Rules and examples | Clear | BR1–BR39, AC1–AC67 (S12e: Q43–Q54; S12f: Q55–Q65) |
 | C5 | Data, lifecycle, delete strategy | Clear | Q3 (freeze), Q5 (opening balance), BR1 (Trash); S12f: Q56 (drop later), Q57 (item-keyed history), Q62 (LEGACY documents converted) |
 | C6 | States and transitions | Clear | Q9 (open documents), Q11 (status map) |
 | C7 | UX flow and list mode | N/A | No new screen; S12b removes legacy screens and menus |
@@ -432,7 +433,7 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | C10 | Non-functional, privacy, compliance | Clear | BR13 control totals; stock invariant AB5; no personal data moves |
 | C11 | Impact on modules and the contract | Clear | Codebase findings |
 | C12 | Terminology | Clear | Q16; S12f: Q58, Q59 (company terms), Q64 |
-| C13 | Completion signal | Clear | AC1–AC66; release gate BR20, BR21; S12e parity audit rerun (BR28); S12f: BR39 (gate and items-only sweep) |
+| C13 | Completion signal | Clear | AC1–AC67; release gate BR20, BR21; S12e parity audit rerun (BR28); S12f: BR39 (gate and items-only sweep) |
 
 ## Clarifications
 
@@ -620,6 +621,12 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   A: Yes (user 2026-12-21, confirmed in both sessions). The port (`feature/qc-back-merge-items`) renames the QC and
   purchase tracking objects of data.md §10 "Moved to the #995 port"; S12f keeps `pj` → `pic` and checks the port's
   result at N0 (AC58). Applied: BR36, AC58, AC66, data.md §10, plan.
+- Q67: The T4 contract worker found the wire field `pj_name` and the field `peran` with the values "Staf Gudang",
+  "Kepala Gudang", "PJ" in `packages/shared/src/warehouse/next-step.schema.ts`. The N3 `rg` (`\bpj\b`) missed `pj_name`,
+  and discovery did not list `peran`. Rename them in S12f, keep them, or rename the field only? →
+  A: Rename in S12f (user 2026-12-21): `peran` → `role` with English codes, `pj_name` → `pic_name`, Indonesian labels
+  in the web. Other `peran` hits are UI text or FE-local names (`PERAN STOK` column label, `PERAN_GUDANG_SCOPE_IDS`)
+  and stay. The integration API does not expose next steps, so no alias is needed. Applied: BR36, AC67, data.md §10, plan.
 - ASSUMPTION A5: The two backup tables (`*_bak_*`) go with the later drop job (BR38). The start bundle shows it.
 - ASSUMPTION A7 (design): a legacy attachment with `deleted_at` set is not copied (the item attachment table has no
   delete columns); the dry run lists it. `mandalika` has 0 legacy attachments. The start bundle shows it.
