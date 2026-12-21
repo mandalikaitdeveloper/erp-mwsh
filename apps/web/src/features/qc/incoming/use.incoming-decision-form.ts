@@ -69,6 +69,8 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const lastCardKey = useRef(0);
   const specialRequests = useRef<Record<number, number>>({});
   const lastSpecialRequest = useRef(0);
+  // The keys of restored cards whose chosen version waits for its read. A card reads when the form sends it (BR5, BR16).
+  const [unconfirmed, setUnconfirmed] = useState<readonly number[]>([]);
   const [pending, setPending] = useState<string | null>(null);
   const [failedChoice, setFailedChoice] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
@@ -208,8 +210,8 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     form.reset(shown, { keepDefaultValues: true });
     renewCards(restored.length);
     if (!canChoose) return;
-    // BR16: cards that this lot no longer offers stay hidden with their entries; they read no plan.
-    if (context && sendsSpecialTests(shown, context)) restored.forEach(({ sampling_standard_slug: slug }, index) => { if (slug) void chooseSpecial(index, slug, true); });
+    // The restored values decide the stage (a restored Cek 2 of a HOLD) and the tick, so the cards read after the render of these values.
+    setUnconfirmed(cardKeys.current.filter((_, index) => restored[index]?.sampling_standard_slug));
     if (!standard) return;
     void choose(standard).then(() => { if (form.getValues("standard") === standard) form.setValue("standard_reason", standard_reason); });
   }
@@ -281,12 +283,24 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     }
   }
 
+  // BR5, BR16: a restored card confirms its version when the form sends it, also after a later tick. A hidden card reads nothing.
+  useEffect(() => {
+    if (!sendsSpecial || unconfirmed.length === 0) return;
+    setUnconfirmed([]);
+    unconfirmed.forEach((key) => {
+      const index = cardKeys.current.indexOf(key);
+      const slug = form.getValues(`special_tests.${index}.sampling_standard_slug`);
+      if (index >= 0 && slug) void chooseSpecial(index, slug, true);
+    });
+  }, [sendsSpecial, unconfirmed]);
+
   /** New cards (a lot change, a reset): no read of the cards before them reaches them. */
   function renewCards(count: number) {
     cardKeys.current = Array.from({ length: count }, () => ++lastCardKey.current);
     specialRequests.current = {};
     setSpecialPending({});
     setSpecialFailed({});
+    setUnconfirmed([]);
   }
 
   /** "Keluarkan" of one card: call it before the card leaves the form. The other cards keep their keys and their read states. */
@@ -297,6 +311,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     delete specialRequests.current[key];
     setSpecialPending((pendingNow) => withoutCard(pendingNow, key));
     setSpecialFailed((failed) => withoutCard(failed, key));
+    setUnconfirmed((keys) => keys.filter((card) => card !== key));
   }
 
   /** The position of the card of a read now, or -1 when a newer read of the card started or the card left. */

@@ -642,6 +642,67 @@ describe("the plan reads of the cards", () => {
     expect(samplingPlansMock.mock.calls.map(([, standard, , purpose]) => `${standard}:${purpose}`)).toEqual(["kritis:SPECIAL"]);
   });
 
+  describe("F23 a restored card on Kritis reads its plan when the card becomes active", () => {
+    const visit = async (incoming: ReturnType<typeof l1>) => {
+      openDecision(incoming, CHOOSER);
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    };
+    // The entries are written 300 ms after the last change.
+    const written = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+    const reads = () => samplingPlansMock.mock.calls.map(([, standard, , purpose]) => `${standard}:${purpose}`);
+    /** Kritis with its reason on card 1. */
+    async function chooseKritis() {
+      fillCard(1, "Uji Bocor", "0");
+      await chooseCard(1, "Kritis AQL 0,65");
+      await waitFor(() => expect(formula(1)).toContain("Diperiksa20 Pcs"));
+      typeCard(1, "Alasan memakai standar ini", "Botol kaca baru");
+    }
+    /** The card shows 20 Pcs and its reason, and Simpan sends the version, the reason, and the Kritis plan key. */
+    async function savesKritis() {
+      await waitFor(() => expect(formula(1)).toContain("Diperiksa20 Pcs"));
+      expect(cardField(1, "Alasan memakai standar ini").value).toBe("Botol kaca baru");
+      await waitFor(() => expect(save().hasAttribute("disabled")).toBe(false));
+      click(SAVE);
+      await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
+      expect(item().special_tests).toEqual([
+        sentTest({ sampling_plan_key: KRITIS_KEY, sampling_standard_slug: "kritis", sampling_reason: "Botol kaca baru" }),
+      ]);
+      expect(reads()).toEqual(["kritis:SPECIAL", "kritis:SPECIAL"]);
+    }
+
+    it("Mulai Cek 2 on a HOLD, Kritis with its reason, a close of the unsaved entries, and the next open", async () => {
+      const held = () => l1({ version: 3, quality_status: "HOLD", decisions: [wireHold()] });
+      await visit(held());
+      click("Mulai Cek 2");
+      typeTotal("0");
+      tick();
+      await chooseKritis();
+      await written();
+      cleanup();
+
+      await visit(held());
+      expect(await screen.findByText("Isian terakhir dipulihkan.")).toBeTruthy();
+      await savesKritis();
+    });
+
+    it("an unticked draft with a card on Kritis, then the tick", async () => {
+      await visit(l1());
+      typeTotal("0");
+      tick();
+      await chooseKritis();
+      tick();
+      await written();
+      cleanup();
+
+      await visit(l1());
+      expect(await screen.findByText("Isian terakhir dipulihkan.")).toBeTruthy();
+      // The hidden card reads nothing until the tick shows it.
+      expect(reads()).toEqual(["kritis:SPECIAL"]);
+      tick();
+      await savesKritis();
+    });
+  });
+
   it("F9 the mark moves to Kritis AQL 0,65 at the same lot version: the card on Kritis becomes the default and loses its reason", async () => {
     const { update } = openDecision(l1(), CHOOSER);
     typeTotal("0");
