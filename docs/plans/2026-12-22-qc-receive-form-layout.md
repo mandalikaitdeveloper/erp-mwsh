@@ -42,10 +42,26 @@ Modules: [qc/final-decision](../modules/qc/final-decision/ui.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| ui | T1 | agy:neon | `0eca08ede` → `4f2efe364` | `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-receive-dialog.test.tsx src/test/qc/incoming/incoming-batch-dialog.test.tsx && bun run --cwd apps/web check && bun .agents/skills/frontend-verify/scripts/verify-greps.ts --base 0eca08ede` | 0 | `frontend-design` + `frontend-ui`: 148/148 UI tests passed, 0 convention errors, 4/4 arch (11/11), tsc 0 errors, verify-greps 0 hits (50 added lines) |
+| self-review FE | T2 | agy:neon | `4f2efe364` → `4f2efe364` | `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` | 0 | `frontend-security-review`: `docs/reviews/2026-12-22-qc-receive-form-layout-fe-security.md` (`Status: PASS`, `security-quality: PASS (215 changed files, 2 security scope(s))`) |
+| verify | T2 | agy:neon | `4f2efe364` → `4f2efe364` | `bun run check:bun && bun run --cwd apps/web test:logic --maxWorkers=2 && bun run --cwd apps/web test:ui --maxWorkers=2` | 0 | `frontend-verify`: Bun 1.4.5 ok, test:logic 524 files 5306/5306 passed, test:ui 391 files 4765/4765 passed, routeTree tracked & clean |
 
 ## Record
 
-Fast verify output goes here after T2.
+```text
+Frontend verification (commit 4f2efe364):
+- check:bun ✅ Bun 1.4.5: sesuai packageManager
+- contract ⏭️ skipped — packages/shared unchanged
+- check ✅ (conventions: 0 error, 2 warn in untouched files; arch 4/4, 11/11 ✅; typecheck ✅)
+- test:logic ✅ (524 files, 5306 passed)  test:ui ✅ (391 files, 4765 passed)
+- build ⏭️ skipped — no route, vite.config.ts, root route, or dependency change
+- route tree ✅ tracked, clean
+- greps 6a–6i ✅ no hit (50 added lines vs 0eca08ede)
+- check:security ✅ PASS (215 changed files vs origin/main; 6 changed files vs 0eca08ede; evidence docs/reviews/2026-12-22-qc-receive-form-layout-fe-security.md)
+- bun audit ⏭️ skipped — no dependency change
+- browser ⏭️ skipped — not requested
+Lessons: none (lessons.ts check ✅; Fold due: 190 active lessons)
+```
 
 QA report: n/a — Fast tier presentation-only layout refactor inside one feature component
 

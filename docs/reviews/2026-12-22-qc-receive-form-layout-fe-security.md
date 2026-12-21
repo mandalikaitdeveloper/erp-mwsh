@@ -4,7 +4,7 @@ Scope: apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx,
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: pending scan output
+Re-review: bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD → security-quality: PASS (215 changed files, 2 security scope(s)); --base 0eca08ede --head HEAD → security-quality: PASS (6 changed files, 1 security scope(s))
 Status: PASS
 
 ## Frontend Security Review — QC Receive Form Layout (Fast security check, flow §2.1)
