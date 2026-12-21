@@ -10,7 +10,7 @@ Scope: apps/api (QC incoming receive, the QC difference recipients, the notifica
 Skill: backend-security-review
 Findings: none. Severity count: High 0, Medium 0, Low 0.
 Remediation: none needed.
-Re-review: `bun run check:security` on the merge base with `origin/main` (result in the plan ledger, row T14).
+Re-review: `bun run check:security -- --base ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` → `security-quality: PASS (54 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Scope of the walk
