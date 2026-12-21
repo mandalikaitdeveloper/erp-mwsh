@@ -658,3 +658,4 @@ Lesson ids on staging differ from main for these lessons:
 | L614 | 2026-12-21 | process | Before a back-merge design, grep main's changed code for an entity model that staging retired; size the port from it. | back-merge, port, item, rm, fg, design | active |
 | L615 | 2026-12-21 | tooling | On an 8 GB host, run two workers at most, one typecheck at a time, under caffeinate. | memory, workers, parallel, caffeinate, sleep, 8gb | active |
 | L616 | 2026-12-21 | process | At a back-merge, check main's lesson ids against every staging index row, folded rows included. | back-merge, lesson, id, folded, index | active |
+| L617 | 2026-12-21 | backend | Run serial API tests with --isolate; a fixture spy installed at load time leaks into later files otherwise. | bun test, serial, isolate, spyOn, fixture, leak, s3, CI, test:serial | active |

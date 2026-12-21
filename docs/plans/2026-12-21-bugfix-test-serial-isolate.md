@@ -45,11 +45,24 @@ Modules: -
 | hypothesis | – | claude:opus-5-5 | 3460ef1bc | preload `afterAll(mock.restore)` | 1 | rejected: 5 fail |
 | hypothesis | – | claude:opus-5-5 | 3460ef1bc | per-caller restore in `fakeS3Storage` | 1 | rejected: repro green, 60 fixture users 41 fail (baseline 0) |
 | hypothesis | – | claude:opus-5-5 | 3460ef1bc | `bun test --serial --isolate`, original fixture | 0 | repro 96/0; CI order 2180/0; fixture users 1102/0 |
+| red | T1 | claude:opus-5-5 | 2b12e6b7d | `bun test scripts/test-parallel.test.ts -t "serial command|test:serial script"`; `bun run test:serial` 4-file repro | 1 | 2 fail; repro 5 fail (same as CI) |
+| green | T1 | claude:opus-5-5 | 2b12e6b7d → 5b54e2309 | `bun test scripts/test-parallel.test.ts`; `bun run test:serial` 4-file repro; `bun run typecheck` (apps/api) | 0 | 27/0; 96/0; tsc 0 errors |
+| security | T1 | claude:opus-5-5 | 5b54e2309 | `bun run check:security` | 0 | PASS (4 changed files, 0 security scopes); no production source changed |
+| review | T1 | codex:gpt-6-luna high | 5b54e2309 | CODE r1 | 0 | APPROVED, no findings ([r1](../reviews/2026-12-21-bugfix-test-serial-isolate-code-branch-r1.md)) |
+| self-review BE | T1 | claude:opus-5-5 | 5b54e2309 | backend-testing checklist: no test skipped or weakened, guard test can fail, scope 3 files | 0 | pass |
 
 ## Record
 
-Bug: pending (written after the fix and the review).
+Bug: CI `backend-integration` (`bun run test:serial`) red on `staging` after #1030: `src/test/lib/s3.test.ts:60,69,78,86` and `src/test/user/user.service.test.ts:308`.
+Root cause: `test:serial` ran all files in one process without `--isolate`; the `s3Lib` spies of `fakeS3Storage()` (`src/test/qc/incoming/incoming.fixture.ts:94-97`) survive past the first importer and leak into later files. #1030 moved fixture users ahead of `lib/s3.test.ts` in CI order — evidence: ledger repro rows (110-file CI order 4 fail; 4-file set 5 fail; control 0).
+Fix: `--isolate` in `test:serial` (`apps/api/package.json`) and in `serialTestArguments` (`apps/api/scripts/test-parallel.ts`) (5b54e2309).
+Test: `run mode from argv > builds the serial command…` and `> the package test:serial script isolates each file, as CI runs it` — failed before, pass after; 4-file repro 5 fail → 96/0.
+Verification: `scripts/test-parallel.test.ts` 27/0; apps/api typecheck 0 errors; probes with `--isolate` on the CI order (2180/0, 112 files) and all 60 fixture users (1102/0); `check:security` PASS. Final gate: see the branch-finish ledger row.
+Security: none — checked: test runner flags only; no production source, route, permission, or data path changed; `check:security` PASS.
+Review: [CODE r1](../reviews/2026-12-21-bugfix-test-serial-isolate-code-branch-r1.md) APPROVED.
+Related risks: per-file preload reset makes the CI serial run slower; module-level spies without restore stay in other test files (harmless under `--isolate`).
+Lessons: L617
+Fold due: 56 active lessons
 
 QA report: n/a — test runner configuration only; no endpoint, screen, or form change.
 
-Lessons: pending
