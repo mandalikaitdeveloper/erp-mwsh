@@ -8,12 +8,19 @@ Diff: `66ba6706f..e752412cf` (T29 `933530de6`, T8 `b83c28d44`, T9 `b3cd09f2b`, T
 
 Scope: apps/api (qc/incoming: the receive with `supplier_batch_absent` and `internal_batch_number`, the new route `GET /:slug/internal-batch-suggestion`, the supplier batch change with "Tidak ada batch", the detail read; qc/penyerahan detail read), apps/api/prisma/migrations/20261221115719_qc_internal_batch, packages/shared/src/qc/incoming, packages/shared/src/qc/penyerahan
 Skill: backend-security-review
-Findings: 2 found, 2 open. Severity count: High 0, Medium 0, Low 2. BE-SEC-01 (low, S22, D10): the suggestion aggregate has no index condition. BE-SEC-02 (low, S05, A01): the uniqueness check and the suggestion counter read the internal numbers of every PO category.
+Findings: 2 found, 0 open (both accepted, see Dispositions). Severity count: High 0, Medium 0, Low 2. BE-SEC-01 (low, S22, D10): the suggestion aggregate has no index condition. BE-SEC-02 (low, S05, A01): the uniqueness check and the suggestion counter read the internal numbers of every PO category.
 Remediation: proposed under each finding. This launch fixes nothing (worker spec, `Outcome: checkpoint`). The orchestrator gives each finding its disposition.
-Re-review: checks of the security launch on `e752412cf`: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` exit 0; the T9–T12 test files and the T11 read files (7 files) exit 0, 159 pass, 0 fail; `NODE_ENV=test bun test --serial src/test/migration/qc-internal-batch.migration.test.ts` exit 0, 9 pass. `bun run --cwd apps/api test:migration` exit 1: 684 pass, 3 skip, 1 fail. The one failure is `shipment-arrival.migration.test.ts:264` (BR21 PO remark, `23503` received, `23001` expected); that file and its migration are not in this diff. `bun run check:security` is the orchestrator's step (O7).
+Re-review: checks of the be track on `031635a24` (code unchanged since `e752412cf`; the evidence commit only): `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (conventions 0 error, arch 74 pass, typecheck); `bun run --cwd apps/api test src/test/qc/` exit 0, 1406 pass, 0 fail; `bun run check:parity` exit 0; `bun run check:security -- --base 66ba6706f --head HEAD` exit 0. Earlier security launch on `e752412cf`: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` exit 0; the T9–T12 test files and the T11 read files (7 files) exit 0, 159 pass, 0 fail; `NODE_ENV=test bun test --serial src/test/migration/qc-internal-batch.migration.test.ts` exit 0, 9 pass. `bun run --cwd apps/api test:migration` exit 1: 684 pass, 3 skip, 1 fail. The one failure is `shipment-arrival.migration.test.ts:264` (BR21 PO remark, `23503` received, `23001` expected); that file and its migration are not in this diff. `bun run check:security` is the orchestrator's step (O7).
 Status: PASS
 
 `Status: PASS` follows the worker spec of a security launch (L240): no 🔴 finding is open. The two open findings are low.
+
+## Dispositions
+
+Orchestrator, 2026-12-21. No code fix.
+
+- BE-SEC-01 (low, S22): accepted risk. qc_incomings holds one row per arrival; the read is user-triggered and bounded. An index is a contract change (ARC) and is out of scope. Revisit when qc_incomings passes 100k rows.
+- BE-SEC-02 (low, S05): accepted by design. BR59 and the user answer "Unik di semua Incoming" (README Clarifications 2026-12-21) make the number unique over every Incoming; the 400 shows only the typed number, no data of another category.
 
 ## Routes reviewed
 
