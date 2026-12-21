@@ -238,7 +238,6 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     const isCurrent = startRequest();
     const result = await receive.submit({
       received_on: values.received_on,
-      notes: optionalText(values.notes),
       items: sentItems,
       ...(optionalText(values.sj_number) && { sj_number: values.sj_number.trim() }),
       ...(values.sj_date && { sj_date: values.sj_date }),
