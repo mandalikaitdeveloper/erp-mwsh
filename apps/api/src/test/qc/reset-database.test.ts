@@ -1,21 +1,22 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { resetDatabase } from "../setup.js";
-import { cleanupQcIncoming, createArrivalWithFile, seedQcContext } from "./incoming/incoming.fixture.js";
+import { cleanupItemIncoming } from "./incoming/incoming.item-cleanup.fixture.js";
 import { cleanupPlanIncoming, seedPlanIncoming } from "./incoming/incoming.sampling-plan.fixture.js";
 import { cleanupQcRows } from "./qc.fixture.js";
+import { seedItemQcContext, shipToQc } from "./qc-item.fixture.js";
 
-// SF4: the deferred trigger qc_arrival_sj_document refuses a commit that leaves an arrival with
-// sj_document_required = true and no active Surat Jalan file. resetDatabase must delete the QC rows in one transaction.
+// SF4: the deferred trigger qc_arrival_delivery_note_document refuses a commit that leaves an arrival with
+// delivery_note_document_required = true and no active Surat Jalan file. resetDatabase must delete the QC rows in one transaction.
 
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+beforeEach(cleanupItemIncoming);
+afterEach(cleanupItemIncoming);
 
+// The arrival comes from the item shipment save (`shipToQc`): it stores the Surat Jalan and the Packing List file.
 describe("resetDatabase with Surat Jalan arrivals left in the test database", () => {
     test("deletes an arrival that still holds its required Surat Jalan file", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
-        await createArrivalWithFile(ctx);
-        expect(await prisma.qCIncoming.count({ where: { sj_document_required: true } })).toBe(1);
+        await shipToQc(await seedItemQcContext({ ordered: [100] }), 60);
+        expect(await prisma.qCIncoming.count({ where: { delivery_note_document_required: true } })).toBe(1);
         expect(await prisma.qCAttachment.count()).toBe(2);
 
         await expect(resetDatabase()).resolves.toBeUndefined();
@@ -24,16 +25,15 @@ describe("resetDatabase with Surat Jalan arrivals left in the test database", ()
         expect(await prisma.qCAttachment.count()).toBe(0);
     });
 
-    test("deletes an arrival with sj_document_required = true and no file", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
-        await createArrivalWithFile(ctx);
+    test("deletes an arrival with delivery_note_document_required = true and no file", async () => {
+        await shipToQc(await seedItemQcContext({ ordered: [100] }), 60);
         // A crashed run can leave this state. One transaction switches the trigger off for the delete and on again.
         await prisma.$transaction(async (tx) => {
-            await tx.$executeRaw`ALTER TABLE "qc_attachments" DISABLE TRIGGER "qc_arrival_sj_document_attachment"`;
+            await tx.$executeRaw`ALTER TABLE "qc_attachments" DISABLE TRIGGER "qc_arrival_delivery_note_document_attachment"`;
             await tx.$executeRaw`DELETE FROM "qc_attachments"`;
-            await tx.$executeRaw`ALTER TABLE "qc_attachments" ENABLE TRIGGER "qc_arrival_sj_document_attachment"`;
+            await tx.$executeRaw`ALTER TABLE "qc_attachments" ENABLE TRIGGER "qc_arrival_delivery_note_document_attachment"`;
         });
-        expect(await prisma.qCIncoming.count({ where: { sj_document_required: true } })).toBe(1);
+        expect(await prisma.qCIncoming.count({ where: { delivery_note_document_required: true } })).toBe(1);
         expect(await prisma.qCAttachment.count()).toBe(0);
 
         await expect(resetDatabase()).resolves.toBeUndefined();

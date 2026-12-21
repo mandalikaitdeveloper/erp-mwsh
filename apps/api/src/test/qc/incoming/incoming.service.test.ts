@@ -49,15 +49,16 @@ describe("QC Incoming from the shipment save (QC-01)", () => {
         expect(incoming.items?.[0]).toMatchObject({ delivery_note_qty: 60, allocated_qty: 60, received_qty: 0, lots: [] });
         expect(incoming.summary).toMatchObject({ delivery_note_qty: 60, received_qty: 0, hold_qty: 0, supplier_open_qty: 100, lot_count: 0 });
         // R1: the item fields of the PO line replace `rm` and `paired_fg` (BR13).
-        const [line] = await prisma.purchaseOrderItem.findMany({ where: { po_id: ctx.po.po_id }, select: { item: { select: { sku: true, name: true, type: true } } } });
+        const [line] = await prisma.purchaseOrderItem.findMany({ where: { po_id: ctx.po.po_id }, select: { unit: { select: { name: true } }, item: { select: { sku: true, name: true, type: true, unit: { select: { name: true } } } } } });
         expect(incoming.items?.[0]).toMatchObject({
-            item: { sku: line!.item!.sku, name: line!.item!.name, type: line!.item!.type }, unit: { name: "KG" }, item_unit: { name: "KG" },
-            item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 60,
+            item: { sku: line!.item!.sku, name: line!.item!.name, type: line!.item!.type }, unit: { name: line!.unit!.name }, item_unit: { name: line!.item!.unit.name },
+            // `item_unit_qty` is the accepted quantity in the item unit (R1): nothing is accepted before the receive.
+            item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 0,
         });
         expect(incoming.items?.[0]).not.toHaveProperty("rm");
         expect(incoming.items?.[0]).not.toHaveProperty("paired_fg");
-        // The shipment save adds the Surat Jalan file of the arrival (shipment-arrival BR2) to the creation event.
-        expect(incoming.timeline?.map((event) => event.event_type).sort()).toEqual(["ATTACHMENT_ADDED", "INCOMING_CREATED"]);
+        // The shipment save adds the Surat Jalan and Packing List files of the arrival (shipment-arrival BR2) to the creation event.
+        expect(incoming.timeline?.map((event) => event.event_type).sort()).toEqual(["ATTACHMENT_ADDED", "ATTACHMENT_ADDED", "INCOMING_CREATED"]);
 
         // No stock, movement, receipt, or PO change (QC-01).
         expect(await prisma.itemStockBalance.count({ where: { item_id: ctx.po.item_ids[0]! } })).toBe(0);

@@ -369,7 +369,7 @@ describe("PATCH /:slug/amend — the number change", () => {
         const po = await numberedPo("LOCAL", "PO-202611-000051", "2026-11-20");
         await prisma.qCIncoming.create({ data: {
             slug: `${PREFIX}incoming`, incoming_number: `${PREFIX}INC`.slice(0, 30), po_id: po.id, qc_warehouse_id: warehouseId,
-            sj_number: `${PREFIX}SJ`, sj_date: isoDate("2026-11-25"), created_by: ACTOR, created_by_id: ACTOR,
+            delivery_note_number: `${PREFIX}SJ`, delivery_note_date: isoDate("2026-11-25"), created_by: ACTOR, created_by_id: ACTOR,
         } });
 
         const res = await amendRequest(tokens.localAmend, po.slug, keyed({ expected_version: po.version, reason: "Format baru", po_number_change: { mode: "AUTOMATIC" } }));

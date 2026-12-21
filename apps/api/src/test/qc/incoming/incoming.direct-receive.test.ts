@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { setMainWarehouse } from "../../fixtures/main-warehouse.js";
-import type { ItemTrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
+import { day, seedShipment, type ItemTrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import {
     cleanupDirectScenario,
     movementsOf,
@@ -13,9 +13,21 @@ import {
     seedDirectScenario,
     seedLinkedIncoming,
 } from "./incoming.direct.fixture.js";
-import { arriveShipmentOf, cleanupCoverage, countLot, coverageOf, incomingOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
+import { ARRIVER, cleanupCoverage, countLot, coverageOf, incomingOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
 import { countedAs } from "./incoming.count-body.fixture.js";
-import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { jakartaDate, saveShipmentDocuments, SYSTEM_ACTOR } from "./incoming.fixture.js";
+
+/**
+ * One shipment of `qty` for the single PO item (a new shipment of the same PO each call), saved with its documents. The incoming keeps the
+ * rule DIRECT of every new shipment: `arriveShipmentOf` of the coverage fixture forces the old COUNT rule, whose receipts count at the count.
+ * Returns the slug of its Incoming.
+ */
+const arriveDirect = async (po: ItemTrackingPoFixture, qty: number, warehouse: string): Promise<string> => {
+    const reference = `SJ-${crypto.randomUUID().slice(0, 6)}`;
+    const shipment = await seedShipment(po, { reference, shipped_on: day("2026-11-10"), items: [{ index: 0, qty }] });
+    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: warehouse, delivery_note_number: reference, delivery_note_date: jakartaDate(), actor: ARRIVER });
+    return arrival.qc_incoming.slug;
+};
 
 // lot-release BR1, BR2 (it replaces arrival-document BR15) on ITEM rows (back-merge T6e, BR2, BR5, BR13): Terima Fisik posts HOLD at the
 // QC Warehouse Q in the item ledger and nothing at the destination. The destination of each row (BR14) stays on its item and its lot for
@@ -85,7 +97,7 @@ describe("AC2: PO Open after a receive and a count", () => {
 
     test("AC2: a PO of 1.000 received in full has Open 0; a count of 990 leaves HOLD 990 at Q and Open 10", async () => {
         const po = await seedCountPo(1000);
-        const { incomingSlug } = await arriveShipmentOf(po, 1000, await seedCoverageWarehouse());
+        const incomingSlug = await arriveDirect(po, 1000, await seedCoverageWarehouse());
         await receivePhysical(po, incomingSlug, 1000);
         expect((await coverageOf(po)).open_qty.toNumber()).toBe(0);
 
@@ -167,7 +179,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     const shipmentOf = (id: string) => prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id } });
 
     test("AC20 BR15: a receive date before the ship date is refused with a field error on received_on", async () => {
-        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ delivery_note_date: jakartaDate(-3) });
         // The old arrival command refuses a ship date after its arrival date, so the date moves after the seed.
         await prisma.purchaseTrackingShipment.update({ where: { id: linked.shipment.id }, data: { shipped_on: new Date(`${jakartaDate(1)}T00:00:00.000Z`), arrived_on: null } });
 
@@ -185,7 +197,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     });
 
     test("BR15: a receive date equal to the ship date is accepted", async () => {
-        const linked = await seedLinkedIncoming({ shipped_on: new Date(`${jakartaDate(-1)}T00:00:00.000Z`), sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ shipped_on: new Date(`${jakartaDate(-1)}T00:00:00.000Z`), delivery_note_date: jakartaDate(-3) });
 
         const { incoming } = await incomingService.receive(linked.incoming.slug, receiveLinked(linked, jakartaDate(-1)), SYSTEM_ACTOR);
 
@@ -193,7 +205,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     });
 
     test("AC21 BR16: the receive sets the shipment ATA to the receive date and bumps its revision", async () => {
-        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ delivery_note_date: jakartaDate(-3) });
         const before = await shipmentOf(linked.shipment.id);
 
         await incomingService.receive(linked.incoming.slug, receiveLinked(linked, jakartaDate(-1)), SYSTEM_ACTOR);
@@ -204,7 +216,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     });
 
     test("a receive refused after the ATA write leaves the ATA as it was (same transaction)", async () => {
-        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ delivery_note_date: jakartaDate(-3) });
         // 1000 kg is above 110% of the shipment; the refusal comes after the ATA write.
         const request = { ...receiveLinked(linked, jakartaDate(-1)), items: [{ po_item_slug: linked.po.po_item_slugs[0]!, received_qty: 1000 }] };
         const before = await shipmentOf(linked.shipment.id);
@@ -217,7 +229,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     });
 
     test("N3: the receive waits for a held shipment lock and then finishes", async () => {
-        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ delivery_note_date: jakartaDate(-3) });
         let release!: () => void;
         const released = new Promise<void>((resolve) => { release = resolve; });
         let taken!: () => void;
@@ -250,9 +262,6 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
 describe("Terima Fisik compares each item with its own shipment (lot-inspection BR26)", () => {
     beforeEach(cleanupCoverage);
     afterEach(cleanupCoverage);
-
-    /** One shipment of `qty` for the single PO item (a new shipment of the same PO each call). Returns the slug of its Incoming. */
-    const arriveDirect = async (po: ItemTrackingPoFixture, qty: number, warehouse: string): Promise<string> => (await arriveShipmentOf(po, qty, warehouse)).incomingSlug;
 
     /** Terima Fisik of the single PO item with an optional reason for a receipt above the shipment (the fixture helper takes none). */
     const receiveWithReason = async (po: ItemTrackingPoFixture, incomingSlug: string, qty: number, reason?: string) => {

@@ -77,14 +77,14 @@ const fixtureRows = async (fixture: DecisionFixture) => ({
     qc_warehouse: await prisma.warehouse.count({ where: { id: fixture.qc_warehouse_id } }),
     destination_warehouse: await prisma.warehouse.count({ where: { id: fixture.destination_warehouse_id } }),
     supplier: await prisma.supplier.count({ where: { id: fixture.supplier_id } }),
-    rm: await prisma.rawMaterial.count({ where: { id: fixture.rm_id } }),
+    item: await prisma.item.count({ where: { id: fixture.item_id } }),
 });
 
 const FIXTURE_PRESENT = {
-    po: 1, receipt: 1, correction: 1, incoming: 1, lot: 1, decision: 1, qc_warehouse: 1, destination_warehouse: 1, supplier: 1, rm: 1,
+    po: 1, receipt: 1, correction: 1, incoming: 1, lot: 1, decision: 1, qc_warehouse: 1, destination_warehouse: 1, supplier: 1, item: 1,
 };
 const FIXTURE_GONE = {
-    po: 0, receipt: 0, correction: 0, incoming: 0, lot: 0, decision: 0, qc_warehouse: 0, destination_warehouse: 0, supplier: 0, rm: 0,
+    po: 0, receipt: 0, correction: 0, incoming: 0, lot: 0, decision: 0, qc_warehouse: 0, destination_warehouse: 0, supplier: 0, item: 0,
 };
 
 const seedGraph = async (): Promise<{ fixture: DecisionFixture; standardId: string }> => {

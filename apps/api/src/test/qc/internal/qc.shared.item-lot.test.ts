@@ -35,7 +35,7 @@ describe("qc.shared on items (T6a)", () => {
         expect(rows.map((row) => row.id)).toEqual([lot.lot_id]);
     });
 
-    test("toLotReference carries the item fields and the delivery note number, and no rm, fg, or sj_number", async () => {
+    test("toLotReference carries the item fields and the delivery note number, and no rm or fg", async () => {
         const lot = await seedRealQcLot({ qty: 10, ratio: 4 });
         const row = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_id }, select: lotReferenceSelect });
         const reference = toLotReference(row);
@@ -44,7 +44,6 @@ describe("qc.shared on items (T6a)", () => {
         expect(reference.delivery_note_number).toMatch(/^SJ-/);
         expect(reference).not.toHaveProperty("rm");
         expect(reference).not.toHaveProperty("fg");
-        expect(reference).not.toHaveProperty("sj_number");
     });
 
     test("nextQcNumbers makes the numbers of the #995 documents (BAH, BAK, QCH) from their own tables", async () => {

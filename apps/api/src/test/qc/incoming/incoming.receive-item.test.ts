@@ -61,7 +61,6 @@ describe("receive on items (T6b)", () => {
         const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { id: ctx.incoming_id } });
         expect(incoming).toMatchObject({ delivery_note_number: "SJ-NEW-1", delivery_note_document_required: true, status: "QUANTITY_CHECK" });
         expect(incoming.delivery_note_date?.toISOString().slice(0, 10)).toBe("2026-01-01");
-        expect(incoming).not.toHaveProperty("sj_number");
         const first = await prisma.qCAuditEvent.findFirstOrThrow({ where: { incoming_id: ctx.incoming_id, event_type: "INCOMING_RECEIVED", idempotency_key: { not: null } } });
         expect(first.payload).toMatchObject({ delivery_note_number: "SJ-NEW-1", delivery_note_date: "2026-01-01" });
     });

@@ -19,7 +19,7 @@ import { addFgLine, cleanupQcItemFixture, clearMainWarehouse, seedMainWarehouses
 import { seedOldRowIncoming } from "../qc-old-row.fixture.js";
 import { cleanupQcIncoming, fakeS3Storage, jakartaDate } from "./incoming.fixture.js";
 
-// S4-2b T10: `Terima Fisik` of an item incoming posts GOOD at the QC Warehouse Q in the item ledger, one posting group per row
+// S4-2b T10, ported (back-merge T6f): `Terima Fisik` of an item incoming posts HOLD at the QC Warehouse Q in the item ledger (AC6), one posting group per row
 // (BR14, BR32), in the item unit (BR9, BR15), at the posting time (BR31). The receive correction posts the opposite entry.
 // Every case goes through the route (L558). AC13, AC35 (detail part), AC38, AC39, AC40, AC41, AC47 (second clause), BR3, BR15,
 // and the held-lock race of the receive against an item row lock (L381, N10).
@@ -74,11 +74,11 @@ const versionsOf = async (s: Scenario) => ({
     po: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: s.po.po_id }, select: { version: true } })).version,
 });
 
-const receiveRoute = async (s: Scenario, rows: Row[], extra: { received_on?: string; sj_date?: string; key?: string } = {}) => {
+const receiveRoute = async (s: Scenario, rows: Row[], extra: { received_on?: string; delivery_note_date?: string; key?: string } = {}) => {
     const { incoming, po } = await versionsOf(s);
     const payload = {
         expected_version: incoming, expected_po_version: po, idempotency_key: extra.key ?? crypto.randomUUID(),
-        received_on: extra.received_on ?? jakartaDate(), sj_number: "SJ-ITEM-1", sj_date: extra.sj_date ?? jakartaDate(), items: rows,
+        received_on: extra.received_on ?? jakartaDate(), delivery_note_number: "SJ-ITEM-1", delivery_note_date: extra.delivery_note_date ?? jakartaDate(), items: rows,
     };
     const form = new FormData();
     form.set(QC_INCOMING_RECEIVE_PAYLOAD_FIELD, JSON.stringify(payload));
@@ -112,19 +112,20 @@ const nothingPosted = async (s: Scenario) => {
     expect((await prisma.qCIncoming.findUniqueOrThrow({ where: { id: s.incoming.id }, select: { status: true } })).status).toBe("AWAITING_RECEIPT");
 };
 
-describe("AC13: Terima Fisik posts GOOD of the item at Q in the item unit", () => {
-    test("3 ROLL of SHR-10 → GOOD at Q +1,500 PCS, W1 unchanged, one movement linked on the receipt item", async () => {
+describe("AC13, AC6: Terima Fisik posts HOLD of the item at Q in the item unit", () => {
+    test("3 ROLL of SHR-10 → HOLD at Q +1,500 PCS, W1 unchanged, one movement linked on the receipt item", async () => {
         const s = await seed();
 
         const { response, body } = await receiveRoute(s, [{ po_item_slug: s.po.po_item_slugs[0]!, received_qty: 3 }]);
 
         expect(response.status).toBe(201);
         expect(ResponseQCIncomingSchema.safeParse(body.data).success).toBe(true);
-        expect(await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 1500 });
+        expect(await itemBalance(s.shrId, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 1500 });
+        expect((await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).qty).toBe(0);
         expect((await itemBalance(s.shrId, warehouses.w1.id, "GOOD")).qty).toBe(0);
         const movements = await movementsOf(s.shrId);
         expect(movements).toHaveLength(1);
-        expect(movements[0]).toMatchObject({ warehouse_id: warehouses.qc.id, stock_condition: "GOOD", item_type: "RM" });
+        expect(movements[0]).toMatchObject({ warehouse_id: warehouses.qc.id, stock_condition: "HOLD", item_type: "RM" });
         expect(Number(movements[0]!.qty)).toBe(1500);
         const receiptItem = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { po_id: s.po.po_id, type: "RECEIPT" } });
         expect(receiptItem.item_stock_movement_id).toBe(movements[0]!.id);
@@ -147,7 +148,7 @@ describe("AC39 and BR32: one movement and one posting group per row", () => {
         const movements = await movementsOf(s.shrId);
         expect(movements.map((row) => Number(row.qty))).toEqual([1500, 200]);
         expect(new Set(movements.map((row) => row.posting_group_id)).size).toBe(2);
-        expect((await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).qty).toBe(1700);
+        expect((await itemBalance(s.shrId, warehouses.qc.id, "HOLD")).qty).toBe(1700);
         const links = (await prisma.purchaseReceiptItem.findMany({ where: { po_id: s.po.po_id }, select: { item_stock_movement_id: true } })).map((row) => row.item_stock_movement_id);
         expect(links.sort()).toEqual(movements.map((row) => row.id).sort());
     });
@@ -170,7 +171,7 @@ describe("AC38 and BR31: Tanggal Terima is kept, the movement is at the request 
         const day = jakartaDate(-2);
         await prisma.purchaseTrackingShipment.updateMany({ where: { po_id: s.po.po_id }, data: { shipped_on: new Date(`${jakartaDate(-4)}T00:00:00.000Z`) } });
 
-        const { response } = await receiveRoute(s, [{ po_item_slug: s.po.po_item_slugs[0]!, received_qty: 3 }], { received_on: day, sj_date: jakartaDate(-3) });
+        const { response } = await receiveRoute(s, [{ po_item_slug: s.po.po_item_slugs[0]!, received_qty: 3 }], { received_on: day, delivery_note_date: jakartaDate(-3) });
 
         expect(response.status).toBe(201);
         const receipt = await prisma.purchaseReceipt.findFirstOrThrow({ where: { po_id: s.po.po_id, type: "RECEIPT" } });
@@ -198,7 +199,7 @@ describe("AC40 and BR36: an FG item posts at Q and keeps the lot destination", (
         const { response } = await receiveRoute(s, [{ po_item_slug: s.fgLine!.po_item_slug, received_qty: 100 }]);
 
         expect(response.status).toBe(201);
-        expect(await itemBalance(s.ktpId!, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 100 });
+        expect(await itemBalance(s.ktpId!, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 100 });
         expect((await itemBalance(s.ktpId!, warehouses.w1.id, "GOOD")).qty).toBe(0);
         const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming_id: s.incoming.id } });
         expect(lot).toMatchObject({ item_id: s.ktpId, item_type: "FG", destination_warehouse_id: warehouses.w1.id });
@@ -215,7 +216,7 @@ describe("AC41 and BR13: a destination change takes the main holder of an allowe
         expect((await prisma.qCLot.findFirstOrThrow({ where: { incoming_id: s.incoming.id } })).destination_warehouse_id).toBe(warehouses.f1.id);
         const row = await prisma.qCIncomingItem.findFirstOrThrow({ where: { incoming_id: s.incoming.id, item_id: s.ktpId } });
         expect(row).toMatchObject({ destination_warehouse_id: warehouses.f1.id, destination_kind: "FG" });
-        expect(await itemBalance(s.ktpId!, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 100 });
+        expect(await itemBalance(s.ktpId!, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 100 });
     });
 
     test.each([
@@ -241,7 +242,7 @@ describe("AC41 and BR13: a destination change takes the main holder of an allowe
         const { response } = await receiveRoute(s, [{ po_item_slug: s.fgLine!.po_item_slug, received_qty: 100 }]);
 
         expect(response.status).toBe(201);
-        expect(await itemBalance(s.ktpId!, warehouses.qc.id, "GOOD")).toMatchObject({ qty: 100 });
+        expect(await itemBalance(s.ktpId!, warehouses.qc.id, "HOLD")).toMatchObject({ qty: 100 });
     });
 
     test("a change to F1 without a holder answers 422, never 409 WAREHOUSE_MAIN_NOT_SET", async () => {
@@ -302,7 +303,7 @@ describe("Receive correction", () => {
         const { response } = await correctRoute(s, lotSlug);
 
         expect(response.status).toBe(201);
-        expect((await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).qty).toBe(0);
+        expect((await itemBalance(s.shrId, warehouses.qc.id, "HOLD")).qty).toBe(0);
         const movements = await movementsOf(s.shrId);
         // `qty` is the absolute quantity of a movement; the signed change is after minus before.
         expect(movements.map((row) => Number(row.qty_after) - Number(row.qty_before))).toEqual([1500, -1500]);
@@ -324,16 +325,17 @@ describe("AC35 detail part and BR3", () => {
         expect(response.status).toBe(200);
         const item = body.data!.items![0]! as Record<string, unknown> & { lots: Array<Record<string, unknown>> };
         const lot = item.lots[0]!;
+        // R1 and the main shape: the incoming item row carries the item identity; a lot row of the detail reads it from its item row.
+        expect(item.item).toMatchObject({ sku: expect.any(String), type: "RM" });
+        expect(item.unit).toMatchObject({ name: "ROLL" });
+        expect(item.item_unit_ratio).toEqual({ n: "500", d: "1" });
+        expect(item.item_unit).toMatchObject({ name: "PCS" });
+        expect(item.item_unit_qty).toBe(1500);
         for (const row of [item, lot]) {
-            expect(row.item).toMatchObject({ sku: expect.any(String), type: "RM" });
-            expect(row.unit).toMatchObject({ name: "ROLL" });
-            expect(row.item_unit_ratio).toEqual({ n: "500", d: "1" });
-            expect(row.item_unit).toMatchObject({ name: "PCS" });
-            expect(row.item_unit_qty).toBe(1500);
             for (const key of ["rm", "rm_code", "uom", "paired_fg", "fg"]) expect(key in row).toBe(false);
         }
         const { sku } = await prisma.item.findUniqueOrThrow({ where: { id: s.shrId }, select: { sku: true } });
-        expect(lot.item).toMatchObject({ id: s.shrId, sku });
+        expect(item.item).toMatchObject({ id: s.shrId, sku });
     });
 
     test("an old-row incoming is absent from the list and its detail answers 404", async () => {
@@ -367,6 +369,6 @@ describe("Held-lock race (L381, N10, BR30)", () => {
         const { response } = await racing;
 
         expect(response.status).toBe(201);
-        expect((await itemBalance(s.shrId, warehouses.qc.id, "GOOD")).qty).toBe(1500);
+        expect((await itemBalance(s.shrId, warehouses.qc.id, "HOLD")).qty).toBe(1500);
     });
 });
