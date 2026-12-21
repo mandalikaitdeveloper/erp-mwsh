@@ -10,7 +10,7 @@ Scope: apps/web/src/features/qc, apps/web/src/features/purchase/tracking, apps/w
 Skill: frontend-security-review
 Findings: none (security). Two non-security gate findings are listed in "Gate result" with their fixes.
 Remediation: none needed for security. Gate findings G1 and G2 need a fix before T17.
-Re-review: `bun run check:security` on the merge base runs at the orchestrator after this evidence is committed (result goes to the plan ledger).
+Re-review: HEAD 722c03c7a (G1 and G2 fixed, imports and the F002 baseline only; security conclusion unchanged). `bun run check:security` on the merge base runs at the orchestrator after this evidence is committed (result goes to the plan ledger).
 Status: PASS
 
 ## Gate result (T16 command)
