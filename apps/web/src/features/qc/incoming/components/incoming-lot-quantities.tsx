@@ -4,7 +4,8 @@ import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import { isLotBatchOpen } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { QCQty, QCStatusBadge } from "../../components/qc-ui";
+import { QCItemQty, qcItemUnitText, qcQty } from "../../components/qc-item-display";
+import { QCStatusBadge } from "../../components/qc-ui";
 import { round2 } from "../../qc-form";
 import { HoldBaButton } from "./hold-ba-button";
 import { IncomingLotWork, type LotActions } from "./incoming-lot-work";
@@ -45,9 +46,9 @@ function OpenedBoxes({ lot, opened }: { lot: Lot; opened: number | null | undefi
  * its documents (final-decision BR28).
  */
 export function IncomingLotQuantities({ incoming, item, locked, actions }: { incoming: ResponseQCIncomingDTO; item: Item; locked: boolean; actions: LotActions }) {
-  const uom = item.rm.uom;
+  const uom = item.unit.name;
   return (
-    <Table aria-label={`Perbandingan hitung ${item.rm.name}`} className="max-md:block [&_td]:align-top [&_td]:text-sm max-md:[&_td]:px-2 max-md:[&_td]:py-1">
+    <Table aria-label={`Perbandingan hitung ${item.item.name}`} className="max-md:block [&_td]:align-top [&_td]:text-sm max-md:[&_td]:px-2 max-md:[&_td]:py-1">
       <TableHeader className="max-md:sr-only">
         <TableRow>
           <TableHead>Lot / batch</TableHead>
@@ -72,17 +73,24 @@ export function IncomingLotQuantities({ incoming, item, locked, actions }: { inc
                 {lot.supplier_batch ? <span className="block whitespace-pre-wrap text-xs text-muted-foreground">Batch {lot.supplier_batch}</span>
                   : isLotBatchOpen(lot) && <span className="block text-xs text-muted-foreground">Batch belum diisi</span>}
                 <LotPlace lot={lot} qcWarehouse={incoming.qc_warehouse.name} />
+                {/* BR39: the lot good_qty is its remaining GOOD at Gudang QC; the Penyerahan takes it from there (AC49, AC65). */}
+                {lot.decisions.some((decision) => !decision.reversed) && (
+                  <>
+                    <span className="block text-xs font-semibold">Sisa GOOD {qcQty(item, lot.good_qty)}</span>
+                    {qcItemUnitText(item, lot.good_qty) && <span className="block text-xs text-muted-foreground">{qcItemUnitText(item, lot.good_qty)}</span>}
+                  </>
+                )}
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Jumlah diterima</span>
-                <QCQty value={lot.received_qty} uom={uom} />
+                <QCItemQty row={item} value={lot.received_qty} />
                 {lot.packing_lines?.map((line, index) => (
                   <span key={index} className="block text-xs tabular-nums text-muted-foreground">{formatQuantity(line.box_count)} box @ {formatQuantity(line.box_content_qty)}</span>
                 ))}
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Hasil hitung</span>
-                {counted === null ? "—" : <QCQty value={counted} uom={uom} />}
+                {counted === null ? "—" : <QCItemQty row={item} value={counted} />}
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Selisih</span>

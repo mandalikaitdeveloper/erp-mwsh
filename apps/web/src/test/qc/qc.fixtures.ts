@@ -64,7 +64,8 @@ export const wireIncomingLot = (overrides: Record<string, unknown> = {}, fields:
     slug: "lot-1", lot_code: "LOT-0001", version: 2, supplier_batch: null, receipt_item_slug: "rcp-item-1",
     received_qty: 3, accepted_qty: 3, counted_at: "2026-12-16T03:00:00.000Z",
     good_qty: 0, hold_qty: 3, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0,
-    counts: [], decisions: [], corrections: [],
+    counts: [], decisions: [], corrections: [], surplus_remainder_qty: 0,
+    ...plainLot,
     ...wireItemFields(fields),
     item_unit_qty: 1500,
     ...overrides,
@@ -208,12 +209,12 @@ export const wireBatchIncoming = (lots: readonly Record<string, unknown>[] = [wi
     shipment: { slug: "ship-1", reference: "BL-001", po_slug: "po-1", eta_date: null, overdue_days: null },
     items: [
         {
-            slug: "item-box", po_item_slug: "po-item-box", rm: { slug: "rm-box", code: "BOX01", name: "BOX PARFUM", uom: "Pcs" },
+            slug: "item-box", po_item_slug: "po-item-box", ...wireItemFields({ sku: "BOX01", name: "BOX PARFUM", unit: "Pcs" }), item_unit_qty: 1000,
             delivery_note_qty: 1000, allocated_qty: 1000, received_qty: 1000, accepted_qty: 1000, difference_qty: 0,
             destination_warehouse: rmDestination, lots,
         },
         {
-            slug: "item-glass", po_item_slug: "po-item-glass", rm: { slug: "rm-glass", code: "GLS01", name: "BOTOL KACA", uom: "Pcs" },
+            slug: "item-glass", po_item_slug: "po-item-glass", ...wireItemFields({ sku: "GLS01", name: "BOTOL KACA", unit: "Pcs" }), item_unit_qty: 0,
             delivery_note_qty: 500, allocated_qty: 500, received_qty: 0, accepted_qty: 0, difference_qty: -500, destination_warehouse: rmDestination, lots: [],
         },
     ],

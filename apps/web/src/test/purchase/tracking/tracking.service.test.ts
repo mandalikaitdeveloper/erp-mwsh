@@ -117,7 +117,6 @@ describe("tracking.service S3 lists (BR23, BR25)", () => {
     test("productionItems keeps the item fields of an item row and searches by SKU (BR18, BR26, AC32)", async () => {
         const itemRow = {
             ...productionItemList().items[0]!,
-            rm: undefined,
             item: { id: "3f2b8a10-6c1d-4e55-9a7b-0d4c2e1f8a90", sku: "SKU-A", name: "Item A", type: "RM" },
             item_unit: { id: 4, name: "PCS" },
             item_unit_ratio: { n: "500", d: "1" },

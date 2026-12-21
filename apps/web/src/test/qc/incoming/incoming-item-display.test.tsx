@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render as renderPlain, screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider } from "jotai";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
@@ -9,11 +10,17 @@ import { IncomingLots } from "@/features/qc/incoming/components/incoming-lots";
 import { PurchaseOrderQCCoverage } from "@/features/qc/incoming/components/po-qc-coverage";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { signInWith } from "@/test/purchase/tracking/render-with-store";
-import { wireIncoming, wireIncomingItem, wireIncomingLot } from "@/test/qc/qc.fixtures";
+import { WithBaUpload } from "./ba-upload.render";
+import { plainDecision, wireIncoming, wireIncomingItem, wireIncomingLot } from "@/test/qc/qc.fixtures";
 
 // The response goes through the shared schema (L275): a fake that the server cannot send fails here.
 const incomingOf = (item: Record<string, unknown> = {}): ResponseQCIncomingDTO =>
     ResponseQCIncomingSchema.parse({ ...wireIncoming, items: [item], timeline: [], attachments: [] });
+
+// The lot rows read the session and the query client (document menu, hold buttons), as in the detail page.
+const render = (ui: ReactElement) => renderPlain(
+    <Provider store={signInWith(["qc:incoming:read"])}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><WithBaUpload>{ui}</WithBaUpload></QueryClientProvider></Provider>,
+);
 
 beforeEach(() => vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -27,7 +34,8 @@ describe("QC Incoming lot rows show the item identity and units (AC13, AC35)", (
         expect(section.getByText("Shrink 10")).toBeDefined();
         expect(section.getByText("RM")).toBeDefined();
         expect(section.queryByText("Bahan A")).toBeNull();
-        const row = within(section.getByRole("row", { name: /LOT-0001/ }));
+        // The lot has two rows (quantities, then its work); the first one holds the quantities.
+        const row = within(section.getAllByRole("row", { name: /LOT-0001/ })[0]!);
         expect(row.getAllByText("3 ROLL").length).toBeGreaterThan(0);
         expect(row.getAllByText("= 1.500 PCS").length).toBeGreaterThan(0);
     });
@@ -52,7 +60,7 @@ describe("QC Incoming remaining GOOD of a decided lot (AC49, AC65)", () => {
     const decided = wireIncomingLot({
         good_qty: 2.8, hold_qty: 0, reject_qty: 0.2,
         decisions: [{
-            slug: "dec-1", good_qty: 2.8, reject_qty: 0.2, reason: "Rusak", notes: null, occurred_on: "2026-12-16",
+            ...plainDecision, slug: "dec-1", good_qty: 2.8, reject_qty: 0.2, reason: "Rusak", notes: null, occurred_on: "2026-12-16",
             created_by: "qc@example.com", created_at: "2026-12-16T04:00:00.000Z", reversed: false,
         }],
     });

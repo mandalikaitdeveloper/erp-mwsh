@@ -220,7 +220,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     const mapPath = pathMapper(wireRows, sentItems.map((row) => row.po_item_slug));
     const checked = ReceiveCheckSchema.safeParse(body);
     const problems = documentProblems(values, incoming, storedKinds);
-    const rowProblems = receiveProblems(values.rows, references, new Map(items.map((item) => [item.po_item_slug, item.rm.uom])), values.absent);
+    const rowProblems = receiveProblems(values.rows, references, new Map(items.map((item) => [item.po_item_slug, item.unit.name])), values.absent);
     // receiveProblems names the wrong box fields of a row, so the same fault of the request is not shown again.
     const named = new Set(rowProblems.map((problem) => problem.row));
     const issues = checked.success ? [] : checked.error.issues.filter((issue) =>

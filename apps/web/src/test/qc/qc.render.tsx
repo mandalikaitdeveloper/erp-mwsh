@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/stock/stock/stock.queries";
+import { ITEM_STOCK_TAB_QUERY_ROOT } from "@/features/warehouse/stock/tab/tab.queries";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, vi, type MockInstance } from "vitest";
 
@@ -18,26 +20,15 @@ export function invalidatedKeys(invalidate: MockInstance<QueryClient["invalidate
 
 export const keySet = (keys: readonly QueryKey[]): string[] => keys.map((key) => JSON.stringify(key)).sort();
 
+// One item stock model for RM and FG items (`invalidateItemStockCaches`, BR13): the FG set adds no key of its own.
 export const RM_STOCK_KEYS: QueryKey[] = [
-    ["inventory.rm.stock"],
-    ["inventory.rm.stock.summary"],
-    ["inventory", "rm", "stock", "summary"],
-    ["inventory-rm-stock"],
-    ["outlet-stock"],
+    [ITEM_STOCK_QUERY_ROOT],
+    [ITEM_STOCK_TAB_QUERY_ROOT],
     ["forecast"],
     ["forecast-others"],
 ];
 
-export const FG_STOCK_KEYS: QueryKey[] = [
-    ["inventory.fg.stock.reject"],
-    ["inventory.fg.stock"],
-    ["inventory.fg.stock.summary"],
-    ["inventory", "fg", "stock", "summary"],
-    ["inventory-fg-stock"],
-    ["outlet-stock"],
-    ["forecast"],
-    ["forecast-others"],
-];
+export const FG_STOCK_KEYS: QueryKey[] = [];
 
 export const PURCHASE_KEYS: QueryKey[] = [["purchase-po"], ["purchase-po-candidates"], ["forecast-rm"], ["purchase-tracking"]];
 

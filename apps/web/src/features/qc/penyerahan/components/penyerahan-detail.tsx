@@ -27,19 +27,18 @@ const FIELDS: RowField<Line>[] = [
     cell: (line) => (
       <div className="flex min-w-0 flex-col">
         <LotCode code={line.lot.lot_code} incomingSlug={line.incoming_slug} />
-        <span className="text-xs text-foreground">{line.rm.name}</span>
-        {line.fg && <span className="text-xs text-muted-foreground">Menjadi FG: {line.fg.name}</span>}
+        <span className="text-xs text-foreground">{line.item.name}</span>
       </div>
     ),
   },
   { id: "po", header: "PO", cell: (line) => <span className="font-mono text-sm">{line.po.po_number ?? "—"}</span> },
   // I17 allows inner spaces, so the batch keeps them (BR47, FE1-06).
   { id: "batch", header: "Batch", cell: (line) => <span className="min-w-0 whitespace-pre-wrap break-words text-sm">{line.lot.supplier_batch ?? "—"}</span> },
-  { id: "qty", header: "Jumlah", numeric: true, cell: (line) => <QCQty value={line.qty} uom={line.rm.uom} className="text-sm font-bold" /> },
+  { id: "qty", header: "Jumlah", numeric: true, cell: (line) => <QCQty value={line.qty} uom={line.unit.name} className="text-sm font-bold" /> },
 ];
 const RECEIVED_FIELD: RowField<Line> = {
   id: "received", header: "Diterima", numeric: true,
-  cell: (line) => <QCQty value={line.received_qty ?? 0} uom={line.rm.uom} className={cn("text-sm font-bold", line.received_qty !== line.qty && "text-destructive")} />,
+  cell: (line) => <QCQty value={line.received_qty ?? 0} uom={line.unit.name} className={cn("text-sm font-bold", line.received_qty !== line.qty && "text-destructive")} />,
 };
 
 type PenyerahanDetailViewProps = { document: ResponseQCPenyerahanDTO; receive: PenyerahanReceive; reverse: PenyerahanReverse };

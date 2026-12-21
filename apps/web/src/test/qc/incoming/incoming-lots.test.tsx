@@ -6,7 +6,7 @@ import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.sch
 import { WithBaUpload } from "./ba-upload.render";
 import { IncomingLotHistory, IncomingLots } from "@/features/qc/incoming/components/incoming-lots";
 import { signInWith } from "../../purchase/tracking/render-with-store";
-import { wireIncoming } from "../qc.fixtures";
+import { wireIncoming, wireItemFields } from "../qc.fixtures";
 import { setupQueryClient } from "../qc.render";
 import { incomingWith, wireCount, wireHold, wireLot } from "./decision.fixtures";
 
@@ -16,7 +16,8 @@ type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 const item = (overrides: Record<string, unknown> = {}) => ({
     slug: "qi-1",
     po_item_slug: "po-item-1",
-    rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "KG" },
+    ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "KG" }),
+    item_unit_qty: 100,
     delivery_note_qty: 100,
     allocated_qty: 100,
     received_qty: 100,
@@ -87,7 +88,7 @@ describe("IncomingLots lot table", () => {
     });
     const count = (actual_qty: number, reversed = false) => ({ slug: `count-${actual_qty}`, expected_qty: 777, actual_qty, reversed });
     const cells = (value: Record<string, unknown>) => {
-        show(withItems(item({ delivery_note_qty: 777, rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "PCS" }, lots: [lot(value)] })));
+        show(withItems(item({ delivery_note_qty: 777, ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "PCS" }), lots: [lot(value)] })));
         const table = within(screen.getByRole("table"));
         const row = within(table.getByRole("row", { name: /^LOT-1/ })).getAllByRole("cell").slice(1, 4);
         return row.map((cell) => [...cell.childNodes].slice(1).map((node) => node.textContent).join(""));

@@ -72,7 +72,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const hasNext = rows.some(({ lot }) => lot.slug !== confirmed?.lot.slug);
   const live = all.find(({ lot }) => lot.slug === confirmed?.lot.slug);
   const openHold = (row: DecisionLotRow | null | undefined) =>
-    row ? decisionContext(row.lot, row.item.rm.uom, row.lot.sampling_plan).hold?.slug : undefined;
+    row ? decisionContext(row.lot, row.item.unit.name, row.lot.sampling_plan).hold?.slug : undefined;
 
   const check = useRef<ReturnType<typeof decisionFormSchema> | null>(null);
   const resolver: Resolver<DecisionFormValues> = (values, context, options) =>
@@ -92,7 +92,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
 
   const defaultStandard = decisionDefaultStandard([row?.lot.sampling_plan]);
   const { plan, chosen } = row ? decisionLotPlan(row.lot.sampling_plan, values.standard, reads, row.lot.slug) : { plan: undefined, chosen: false };
-  const context = row ? decisionContext(row.lot, row.item.rm.uom, plan, values.recheck) : null;
+  const context = row ? decisionContext(row.lot, row.item.unit.name, plan, values.recheck) : null;
   check.current = context && decisionFormSchema(context, chosen);
   // ui.md → Batch gate: the hold offers "Tolak seluruh lot" (BR28, lot-inspection AC66), or a restored draft holds it, and the
   // lot has no supplier batch (BR43).

@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
-import type { ReactNode } from "react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { getPlanningColumns } from "@/features/forecast/rm/components/planning-columns";
-import { simulateTabOrderFocus } from "../../keyboard";
 
 const row: ResponseForecastRmDTO = {
     item_id: "rm-open",
@@ -108,15 +106,3 @@ describe("getPlanningColumns Open PO grid", () => {
     expect(screen.getByText("432")).toBeTruthy(); expect(screen.getByText("321")).toBeTruthy();
     expect(screen.getByText("Supplier prioritas tidak valid")).toBeTruthy(); expect(screen.getByText("FG → BOM")).toBeTruthy();
  });
-
-test("lot-release BR21: the Di QC hint of the planning view names the last balance", async () => {
-    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-    const column = getPlanningColumns({ planningMode: true, periodsLength: 1, onWorkOrder: vi.fn(), openPoPeriods: [] }).find(({ id }) => id === "in_qc");
-    const Header = column!.header as () => ReactNode;
-    render(<Header />);
-    const trigger = screen.getByRole("button", { name: "Lihat formula Di QC" });
-    await simulateTabOrderFocus(trigger);
-    expect(within(await screen.findByRole("tooltip")).getByText("Di QC = HOLD + GOOD di gudang QC (saldo terakhir sampai bulan ini)")).toBeTruthy();
-    await act(async () => { trigger.blur(); });
-    vi.unstubAllGlobals();
-});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildPenyerahanDocument, renderPenyerahanPrint, returnedText } from "@/features/qc/penyerahan/penyerahan-print";
+import { wireItemFields } from "../qc.fixtures";
 import { documentOf, wireLine, wireReversed, wireSent } from "./penyerahan.fixtures";
 
 describe("print of a Penyerahan (AC18, AB9)", () => {
@@ -32,10 +33,10 @@ describe("print of a Penyerahan (AC18, AB9)", () => {
     expect(buildPenyerahanDocument(documentOf(wireSent({ status: "CANCELLED", reversed_by: "kepala@example.com", reverse_reason: "Batal" }))).watermark).toBe("DIBATALKAN");
   });
 
-  it("names the paired FG of an FG warehouse", () => {
-    const print = buildPenyerahanDocument(documentOf({ items: [wireLine({ fg: { code: "FG01", name: "KT SAKURA" } })] }));
-    expect(print.columns.map(({ label }) => label)).toContain("Menjadi FG");
-    expect(print.rows[0]).toMatchObject({ fg: "FG01 KT SAKURA" });
+  it("prints the FG item itself for an FG warehouse, with no FG pair column (BR13)", () => {
+    const print = buildPenyerahanDocument(documentOf({ items: [wireLine({ ...wireItemFields({ sku: "FG01", name: "KT SAKURA", type: "FG", unit: "Pcs" }) })] }));
+    expect(print.columns.map(({ label }) => label)).not.toContain("Menjadi FG");
+    expect(print.rows[0]).toMatchObject({ code: "FG01", name: "KT SAKURA", uom: "Pcs" });
   });
 
   it("marks a reversed document with DIBATALKAN, who, and why", () => {
@@ -45,14 +46,14 @@ describe("print of a Penyerahan (AC18, AB9)", () => {
 
   it("AB9 prints HTML of a name as text", () => {
     const script = "<script>alert(1)</script>";
-    const html = renderPenyerahanPrint(documentOf({ handed_over_by: script, items: [wireLine({ rm: { slug: "rm-1", code: null, name: script, uom: "Pcs" } })] }));
+    const html = renderPenyerahanPrint(documentOf({ handed_over_by: script, items: [wireLine({ ...wireItemFields({ sku: "RM01", name: script, unit: "Pcs" }) })] }));
     expect(html).not.toContain(script);
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
 
   it("sums what a reversal brings back per unit", () => {
     expect(returnedText(documentOf())).toBe("982 Pcs");
-    const items = [wireLine(), wireLine({ slug: "b", qty: 600, received_qty: 500 }), wireLine({ slug: "c", qty: 20.5, received_qty: null, rm: { slug: "rm-3", code: "RM03", name: "Alkohol", uom: "KG" } })];
+    const items = [wireLine(), wireLine({ slug: "b", qty: 600, received_qty: 500 }), wireLine({ slug: "c", qty: 20.5, received_qty: null, ...wireItemFields({ sku: "RM03", name: "Alkohol", unit: "KG" }) })];
     expect(returnedText(documentOf({ items }))).toBe("1.482 Pcs dan 20,5 KG");
   });
 });

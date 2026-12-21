@@ -113,13 +113,12 @@ export function HandOverDialog({ draft, create, onSent, onSaved, onClose }: Hand
                     <div key={field.id} role="group" aria-label={row.lot_code} className="flex flex-col gap-2 rounded-md border border-border p-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 text-sm">
                         <p className="font-mono font-bold text-foreground">{row.lot_code}</p>
-                        <p className="break-words text-foreground">{row.rm.name}</p>
-                        {row.fg && <p className="break-words text-xs text-muted-foreground">Menjadi FG: {row.fg.name}</p>}
-                        <p className="text-xs tabular-nums text-muted-foreground">Dapat diserahkan {qty(leftOf(row), row.rm.uom)}</p>
+                        <p className="break-words text-foreground">{row.item.name}</p>
+                        <p className="text-xs tabular-nums text-muted-foreground">Dapat diserahkan {qty(leftOf(row), row.unit.name)}</p>
                       </div>
                       <div className="flex items-start gap-2 sm:w-56 sm:shrink-0">
                         <InputForm name={`lines.${index}.qty`} control={form.control} label="Jumlah diserahkan" inputMode="decimal" autoComplete="off" className="text-right max-sm:h-11 max-sm:text-base"
-                          suffix={row.rm.uom && <span className="text-xs text-muted-foreground">{row.rm.uom}</span>} />
+                          suffix={row.unit.name && <span className="text-xs text-muted-foreground">{row.unit.name}</span>} />
                         {fields.length > 1 && (
                           <QCIconButton className="mt-5" label={`Keluarkan ${row.lot_code}`} onClick={() => remove(index)}>
                             <X className="size-4" aria-hidden />

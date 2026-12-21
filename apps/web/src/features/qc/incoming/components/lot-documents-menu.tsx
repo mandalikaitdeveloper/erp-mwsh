@@ -35,7 +35,7 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
   if (!received || !canPrint) return null;
 
   const source = { incoming, item, lot };
-  const { hold } = decisionContext(lot, item.rm.uom, lot.sampling_plan);
+  const { hold } = decisionContext(lot, item.unit.name, lot.sampling_plan);
   const countHold = openCountHold(lot);
   const canUpload = !locked && has(PERMISSIONS.qc.incomingDecide) && activeBaFiles(hold).length < QC_BA_MAX_ACTIVE;
   const canUploadCount = !locked && [PERMISSIONS.qc.incomingCount, poPermission(incoming.po.category, "receive")].every(has) && activeBaFiles(countHold).length < QC_BA_MAX_ACTIVE;

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { checkSelection, followLots, handOverFormSchema, startLines, toHandOverItems } from "@/features/qc/penyerahan/penyerahan-form.schema";
+import { wireItemFields } from "../qc.fixtures";
 import { FG_WAREHOUSE, lotPage, wireHoldLot, wireReadyLot } from "./penyerahan.fixtures";
 
 const rowsOf = (...wires: Parameters<typeof lotPage>[0]) => lotPage(wires).items;
 const [lot] = rowsOf(wireReadyLot());
-const tester = rowsOf(wireReadyLot({ slug: "lot-kt", lot_code: "LOT-KT", available_qty: 500, destination_warehouse: FG_WAREHOUSE, fg: { code: "FG01", name: "KT SAKURA" } }))[0]!;
+const tester = rowsOf(wireReadyLot({ slug: "lot-kt", lot_code: "LOT-KT", available_qty: 500, destination_warehouse: FG_WAREHOUSE, ...wireItemFields({ sku: "FG01", name: "KT SAKURA", type: "FG", unit: "Pcs" }) }))[0]!;
 const problem = (row: typeof tester, qty: string) =>
   handOverFormSchema([row]).safeParse({ lines: [{ lot_slug: row.slug, qty }] }).error?.issues.map(({ path, message }) => [path.join("."), message]) ?? [];
 

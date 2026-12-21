@@ -23,7 +23,7 @@ export function BaFilesDialog({ row, hold, onClose }: BaFilesDialogProps) {
     <>
       <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
-          <QCDialogHeader icon={FileText} title={`BA ${hold.ba_number}`} description={`${row.rm.name} · ${row.lot_code}`} />
+          <QCDialogHeader icon={FileText} title={`BA ${hold.ba_number}`} description={`${row.item.name} · ${row.lot_code}`} />
           {isLoading ? <QCLoading /> : isError ? <QCError message="Gagal memuat file BA." onRetry={() => void refetch()} /> : files.length === 0 ? (
             <p className="text-sm text-muted-foreground">File BA sudah dihapus. Muat ulang daftar.</p>
           ) : (

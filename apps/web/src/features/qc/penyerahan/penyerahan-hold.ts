@@ -13,6 +13,6 @@ export function findLot(incoming: ResponseQCIncomingDTO, lotSlug: string) {
 
 /** What "Unggah BA" needs. The version of the lot is the owner version of its BA files. */
 export const baHoldOfRow = (row: ResponseQCPenyerahanLotDTO, hold: RowHold): BaHold => ({
-  owner: hold.owner, slug: hold.slug, ba_number: hold.ba_number, held_qty: hold.held_qty, uom: row.rm.uom, item_name: row.rm.name,
+  owner: hold.owner, slug: hold.slug, ba_number: hold.ba_number, held_qty: hold.held_qty, uom: row.unit.name, item_name: row.item.name,
   lot_code: row.lot_code, lot_version: row.version, file_count: hold.ba_file_count,
 });

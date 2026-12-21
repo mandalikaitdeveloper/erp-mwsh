@@ -42,8 +42,8 @@ export function buildArrivalDocument(incoming: ResponseQCIncomingDTO): PrintDocu
     rows: items.map((item, index) => {
       const batches = [...new Set(item.lots.flatMap((lot) => lot.supplier_batch ?? []))];
       return {
-        no: index + 1, kind: null, code: item.rm.code, name: item.rm.name, qty: qty(item.delivery_note_qty, item.rm.uom),
-        note: batches.length > 0 ? `Batch ${batches.join(", ")}` : null, actual: qty(item.received_qty, item.rm.uom),
+        no: index + 1, kind: null, code: item.item.sku, name: item.item.name, qty: qty(item.delivery_note_qty, item.unit.name),
+        note: batches.length > 0 ? `Batch ${batches.join(", ")}` : null, actual: qty(item.received_qty, item.unit.name),
       };
     }),
     signatures: [signatureBox("Dibuat Oleh", "Quality Control"), signatureBox("Diverifikasi Oleh", "Inventory Control Staff"), signatureBox("Diketahui Oleh", "FAT")],

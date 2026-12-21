@@ -1,5 +1,5 @@
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { plainDecision, plainLot, wireIncoming } from "../qc.fixtures";
+import { plainDecision, plainLot, wireIncoming, wireItemFields } from "../qc.fixtures";
 
 // The lot of lot-inspection AC42: 1.000 Pcs, 80 unit, Ac 7 / Re 8. Every case changes only what it needs.
 export const PLAN_KEY = "a".repeat(64);
@@ -49,7 +49,7 @@ export const wireLot = (slug: string, fields: Wire = {}): Wire => ({
 export const incomingWith = (lots: Wire[], { uom = "Pcs", ...fields }: Wire & { uom?: string } = {}): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
     ...wireIncoming, status: "QUALITY_CHECK",
     items: [{
-        slug: "item-1", po_item_slug: "poi-1", rm: { slug: "rm-1", code: "RM01", name: "Box Parfum 50 ml", uom }, delivery_note_qty: 1000, allocated_qty: 1000,
+        slug: "item-1", po_item_slug: "poi-1", ...wireItemFields({ sku: "RM01", name: "Box Parfum 50 ml", unit: uom }), item_unit_qty: 1000, delivery_note_qty: 1000, allocated_qty: 1000,
         received_qty: 1000, accepted_qty: 1000, difference_qty: 0, lots,
     }],
     timeline: [], attachments: [], ...fields,

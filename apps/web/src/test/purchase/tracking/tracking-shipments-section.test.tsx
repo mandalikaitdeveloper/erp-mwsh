@@ -197,7 +197,7 @@ describe("shipment item table: received and counted (lot-inspection BR32, BR33)"
             items: [countedItem(1800, { received: 1800, counted: 1860, lots: [countedLot({ note: "2 box lebih (+60)", over_receipt_reason: "Supplier kirim 2 box tambahan" })] })],
         });
         expect(valuesOf("Udara")).toEqual({
-            Item: "KARTU GARANSI",
+            Item: "RM-AKARTU GARANSI",
             Dikirim: "1.800 Pcs",
             Diterima: "1.800 Pcs",
             "Hasil hitung": "1.860 Pcs",
@@ -208,7 +208,7 @@ describe("shipment item table: received and counted (lot-inspection BR32, BR33)"
 
     test("AC38: Laut on the way shows Belum dihitung, and no Diterima, Selisih, or Ada kekurangan", () => {
         show({ slug: "ship-sea", reference: "Laut", items: [countedItem(7200, null)] });
-        expect(valuesOf("Laut")).toEqual({ Item: "KARTU GARANSI", Dikirim: "7.200 Pcs", Diterima: "–", "Hasil hitung": "Belum dihitung", Selisih: "–", Catatan: "–" });
+        expect(valuesOf("Laut")).toEqual({ Item: "RM-AKARTU GARANSI", Dikirim: "7.200 Pcs", Diterima: "–", "Hasil hitung": "Belum dihitung", Selisih: "–", Catatan: "–" });
         expect(screen.queryByText(/kekurangan/i)).toBeNull();
     });
 

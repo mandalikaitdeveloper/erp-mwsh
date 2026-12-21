@@ -29,7 +29,7 @@ import { LotDiscardDialog } from "./lot-discard-dialog";
 import { LotDraftNotice } from "./lot-draft-notice";
 import { SupplierBatchAlert } from "./supplier-batch-alert";
 
-const lotLabel = ({ item, lot }: DecisionLotRow) => ({ slug: lot.slug, label: `${lot.lot_code} · ${item.rm.name}` });
+const lotLabel = ({ item, lot }: DecisionLotRow) => ({ slug: lot.slug, label: `${lot.lot_code} · ${item.item.name}` });
 
 type IncomingDecisionDialogProps = DecisionRecovery & {
   open: boolean;

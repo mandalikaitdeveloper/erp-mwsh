@@ -33,7 +33,7 @@ function lineProblem(text: string, row: Row | undefined): string | null {
   if (value === null) return QC_NUMBER_MESSAGE;
   if (value <= 0) return "Isi lebih dari 0.";
   if (toFG(row) && !Number.isInteger(value)) return "Jumlah harus bilangan bulat";
-  return value > left ? `Paling banyak ${qty(left, row.rm.uom)}.` : null;
+  return value > left ? `Paling banyak ${qty(left, row.unit.name)}.` : null;
 }
 
 /** The check before the request (BR15, BR17). The server checks every line again under its locks (FA01). */

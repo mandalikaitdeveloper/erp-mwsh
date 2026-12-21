@@ -33,9 +33,9 @@ afterEach(() => {
 
 const ROLL = { sku: "SHR-10", name: "Shrink 10", unit: "ROLL", itemUnit: "PCS", ratio: { n: "500", d: "1" } } as const;
 
-// AC35, AC42: a LOAN issue of 1 ROLL (500 PCS) of SHR-10, 0.6 ROLL returned. The lot carries the item fields and no rm.
+// AC35, AC42: a LOAN issue of 1 ROLL (500 PCS) of SHR-10, 0.6 ROLL returned. The lot carries the item fields.
 const itemIssue = (): ResponseQCIssueDTO => {
-  const { rm: _rm, fg: _fg, ...lotBase } = wireIssue.items[0]!.lot as Record<string, unknown>;
+  const lotBase = wireIssue.items[0]!.lot as Record<string, unknown>;
   return ResponseQCIssueSchema.parse({
     ...wireIssue,
     created_at: "2026-12-16T03:00:00.000Z",

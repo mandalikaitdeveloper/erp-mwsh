@@ -93,7 +93,7 @@ type FinalLotDialogProps = OpenFinalDialogProps & {
 
 function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, onLotChange, onReadBatch, batchReadFailed, batchRefused, onBatchRefused }: FinalLotDialogProps) {
   const { item, lot } = row;
-  const uom = item.rm.uom;
+  const uom = item.unit.name;
   const { command } = recovery;
   const busy = command.isSaving;
   const uncertain = command.attempt?.replay ?? false;
@@ -165,8 +165,8 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   const summary = finalSummary(values, row, canSample);
   const inQc = lot.stock_place === "QC_WAREHOUSE";
   const warehouses = useReceiveDestinationOptions({ enabled: inQc });
-  // BR26: only a Kertas Tester with a paired FG can go to an FG warehouse.
-  const options = item.paired_fg ? [...warehouses.options, ...warehouses.finishGoodsOptions] : warehouses.options;
+  // BR13: an FG item goes to an FG warehouse; the item type decides, there is no FG pair.
+  const options = item.item.type === "FG" ?[...warehouses.options, ...warehouses.finishGoodsOptions] : warehouses.options;
   const destinationName = options.find((option) => option.value === values.destination)?.label ?? (values.destination === stored?.slug ? stored?.name : undefined);
   // A lot of the direct flow is at its destination already.
   const overdrawn = summary.total_good_qty < 0;
@@ -176,7 +176,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
     <>
       <LotDialogFrame
         icon={PackageCheck} title="Keputusan Akhir" description="Isi barang yang diambil dan gudang tujuannya. Sisa barang menunggu diterima gudang tujuan setelah disimpan."
-        lots={rows.map((entry) => ({ slug: entry.lot.slug, label: `${entry.lot.lot_code} · ${entry.item.rm.name}` }))} lot={lot.slug}
+        lots={rows.map((entry) => ({ slug: entry.lot.slug, label: `${entry.lot.lot_code} · ${entry.item.item.name}` }))} lot={lot.slug}
         onLotChange={(slug) => guard.requestLot(() => onLotChange(slug))}
         fact={<>Jumlah diterima <strong>{qty(lot.received_qty, uom)}</strong></>}
         onClose={guard.requestClose} methods={form} onSubmit={save} locked={busy || uncertain}

@@ -25,7 +25,7 @@ const PINNING = { left: ["lot"], right: ["available", "actions"] };
 
 const amount = (value: number, uom: string | null) => <QCQty value={value} uom={uom} className="text-sm" />;
 // A lot that waits for its release has no result yet. A quantity of an earlier decision still shows.
-const result = (row: Row, value: number) => (row.status === "WAITING" && value === 0 ? "–" : amount(value, row.rm.uom));
+const result = (row: Row, value: number) => (row.status === "WAITING" && value === 0 ? "–" : amount(value, row.unit.name));
 
 const FIELDS: RowField<Row>[] = [
   {
@@ -34,7 +34,7 @@ const FIELDS: RowField<Row>[] = [
     cell: (row) => (
       <div className="flex min-w-0 flex-col whitespace-normal sm:w-44">
         <LotCode code={row.lot_code} incomingSlug={row.incoming.slug} />
-        <span className="text-xs text-foreground">{row.rm.name}</span>
+        <span className="text-xs text-foreground">{row.item.name}</span>
       </div>
     ),
   },
@@ -55,27 +55,27 @@ const FIELDS: RowField<Row>[] = [
       <div className="flex flex-col gap-1">
         <QCStatusBadge {...PENYERAHAN_LOT_STATUS[row.status]} />
         {row.holds.map((hold) => (
-          <span key={hold.slug} className="text-xs text-muted-foreground">Hold {HOLD_CHECK[hold.owner].toLowerCase()} · {hold.ba_number} · {qty(hold.held_qty, row.rm.uom)}</span>
+          <span key={hold.slug} className="text-xs text-muted-foreground">Hold {HOLD_CHECK[hold.owner].toLowerCase()} · {hold.ba_number} · {qty(hold.held_qty, row.unit.name)}</span>
         ))}
         {row.status === "WAITING" && row.holds.length === 0 && <span className="text-xs text-muted-foreground">Cek kuantitas dan kualitas selesai</span>}
       </div>
     ),
   },
   { id: "warehouse", header: "Gudang tujuan", cell: (row) => <span className="text-sm">{row.destination_warehouse?.name ?? "Belum ada"}</span> },
-  { id: "accepted", header: "Hasil hitung", numeric: true, cell: (row) => (row.holds.some(({ owner }) => owner === "COUNT") ? "–" : amount(row.accepted_qty, row.rm.uom)) },
+  { id: "accepted", header: "Hasil hitung", numeric: true, cell: (row) => (row.holds.some(({ owner }) => owner === "COUNT") ? "–" : amount(row.accepted_qty, row.unit.name)) },
   { id: "reject", header: "Issue", numeric: true, cell: (row) => result(row, row.reject_qty) },
   { id: "issued", header: "Sampel & pengeluaran", numeric: true, cell: (row) => result(row, row.issued_qty) },
   { id: "handed_over", header: "Sudah diserahkan", numeric: true, cell: (row) => (
     <>
       {result(row, row.handed_over_qty)}
-      {row.sent_qty > 0 && <span className="block text-xs text-muted-foreground">{qty(row.sent_qty, row.rm.uom)} menunggu gudang</span>}
+      {row.sent_qty > 0 && <span className="block text-xs text-muted-foreground">{qty(row.sent_qty, row.unit.name)} menunggu gudang</span>}
     </>
   ) },
   {
     id: "available",
     header: "Dapat diserahkan",
     numeric: true,
-    cell: (row) => (row.status === "WAITING" ? "–" : <QCQty value={row.available_qty} uom={row.rm.uom} className="text-sm font-bold text-success" />),
+    cell: (row) => (row.status === "WAITING" ? "–" : <QCQty value={row.available_qty} uom={row.unit.name} className="text-sm font-bold text-success" />),
   },
 ];
 

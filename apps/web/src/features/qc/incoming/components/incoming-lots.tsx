@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QCItemIdentity, qcItemName, qcItemUnitText, qcQty, qcSku } from "../../components/qc-item-display";
 import { QCQty } from "../../components/qc-ui";
 import { formatBusinessDate, qty } from "../../qc-format";
 import { QC_INCOMING_CORRECTION_KIND } from "../../components/qc-labels";
@@ -47,8 +48,8 @@ function LotEvents({ incoming, lot, uom, ...actions }: IncomingHistoryActions & 
 export function IncomingLotHistory({ incoming, ...actions }: IncomingHistoryActions & { incoming: ResponseQCIncomingDTO }) {
   return (incoming.items ?? []).flatMap((item) => item.lots.map((lot) => (
     <section key={lot.slug} className="space-y-2">
-      <h3 className="text-sm font-semibold">{item.rm.name} · {lot.lot_code}</h3>
-      <LotEvents incoming={incoming} lot={lot} uom={item.rm.uom} {...actions} />
+      <h3 className="text-sm font-semibold">{qcSku(item)} · {qcItemName(item)} · {lot.lot_code}</h3>
+      <LotEvents incoming={incoming} lot={lot} uom={item.unit.name} {...actions} />
     </section>
   )));
 }
@@ -64,25 +65,25 @@ export function IncomingLots({ incoming, locked = false, actions = {} }: { incom
         const countedLots = activeLots.filter((lot) => lot.counted_at !== null);
         const adjustment = countedLots.reduce((sum, lot) => sum + lot.accepted_qty - lot.received_qty, 0);
         return (
-          <section key={item.slug} className="space-y-3" aria-label={`Item ${item.rm.name}`}>
+          <section key={item.slug} className="space-y-3" aria-label={`Item ${item.item.name}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="break-words text-base font-semibold">{item.rm.name} <span className="text-xs font-normal text-muted-foreground">{item.rm.code}</span></h3>
-                <p className="text-sm text-muted-foreground">{incoming.shipment ? "Jumlah dikirim supplier" : "Jumlah surat jalan"} · {qty(item.delivery_note_qty, item.rm.uom)}</p>
+                <h3 className="break-words text-base font-semibold"><QCItemIdentity row={item} /></h3>
+                <p className="text-sm text-muted-foreground">{incoming.shipment ? "Jumlah dikirim supplier" : "Jumlah surat jalan"} · {qcQty(item, item.delivery_note_qty)}{qcItemUnitText(item, item.delivery_note_qty) && <> {qcItemUnitText(item, item.delivery_note_qty)}</>}</p>
               </div>
               {activeLots.length > 0 && <span className="text-xs text-muted-foreground">{countedLots.length} dari {activeLots.length} lot dihitung</span>}
             </div>
             {item.lots.length ? <IncomingLotQuantities incoming={incoming} item={item} locked={locked} actions={actions} /> : <p className="text-sm text-muted-foreground">Belum diterima fisik.</p>}
             <Collapsible>
               <CollapsibleTrigger asChild>
-                <Button type="button" variant="ghost" size="sm" className="h-auto min-h-8 max-w-full justify-start text-left whitespace-normal max-sm:min-h-11">Saldo dan transaksi · {item.rm.name}<ChevronDown aria-hidden /></Button>
+                <Button type="button" variant="ghost" size="sm" className="h-auto min-h-8 max-w-full justify-start text-left whitespace-normal max-sm:min-h-11">Saldo dan transaksi · {item.item.name}<ChevronDown aria-hidden /></Button>
               </CollapsibleTrigger>
               <CollapsibleContent className="space-y-3 py-3">
-                <p className="text-sm text-muted-foreground">Alokasi {qty(item.allocated_qty, item.rm.uom)} · Terima awal {qty(item.received_qty, item.rm.uom)} · Penyesuaian hitung {qty(adjustment, item.rm.uom)} · Terverifikasi {qty(item.accepted_qty, item.rm.uom)} · Selisih SJ {qty(item.difference_qty, item.rm.uom)}</p>
+                <p className="text-sm text-muted-foreground">Alokasi {qty(item.allocated_qty, item.unit.name)} · Terima awal {qty(item.received_qty, item.unit.name)} · Penyesuaian hitung {qty(adjustment, item.unit.name)} · Terverifikasi {qty(item.accepted_qty, item.unit.name)} · Selisih SJ {qty(item.difference_qty, item.unit.name)}</p>
                 {item.po_coverage && (
-                  <dl role="group" aria-label={`Kuantitas PO ${item.rm.name}`} className="grid grid-cols-2 gap-2 rounded-md bg-muted/40 p-3 sm:grid-cols-4">
+                  <dl role="group" aria-label={`Kuantitas PO ${item.item.name}`} className="grid grid-cols-2 gap-2 rounded-md bg-muted/40 p-3 sm:grid-cols-4">
                     {([["Dikirim", item.po_coverage.shipped_qty], ["Dalam QC", item.po_coverage.in_qc_qty], ["Diterima", item.po_coverage.received_qty], ["Open", item.po_coverage.open_qty]] as const).map(([label, value]) => (
-                      <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd>{qty(value, item.rm.uom)}</dd></div>
+                      <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd>{qty(value, item.unit.name)}</dd></div>
                     ))}
                   </dl>
                 )}
@@ -91,7 +92,7 @@ export function IncomingLots({ incoming, locked = false, actions = {} }: { incom
                     <h4 className="text-sm font-semibold">{lot.lot_code}</h4>
                     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                       {lotBalances(lot).map(([label, value]) => (
-                        <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd><QCQty value={value} uom={item.rm.uom} /></dd></div>
+                        <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd><QCQty value={value} uom={item.unit.name} /></dd></div>
                       ))}
                     </dl>
                   </div>

@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { ApiClientError } from "@/lib/api";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import { wireIncoming } from "@/test/qc/qc.fixtures";
+import { wireIncoming, wireItemFields } from "@/test/qc/qc.fixtures";
 import { setupQueryClient } from "@/test/qc/qc.render";
 import * as service from "@/features/qc/incoming/incoming.service";
 import { useIncomingReceive, useIncomingReceiveSlot } from "@/features/qc/incoming/use.incoming";
@@ -57,7 +57,8 @@ const storedSj = attachmentOf("sj-0123", "Surat Jalan SJ-01", "DELIVERY_NOTE");
 const item = {
   slug: "item-a",
   po_item_slug: "po-item-a",
-  rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "KG" },
+  ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "KG" }),
+  item_unit_qty: 100,
   delivery_note_qty: 100,
   allocated_qty: 100,
   received_qty: 0,
@@ -382,15 +383,15 @@ describe("IncomingReceiveDialog destination per item (AC32)", () => {
   });
 });
 
-describe("IncomingReceiveDialog Kertas Tester destinations (AC31, AC32)", () => {
-  // The paired item keeps its RM destination and may move to an FG warehouse (BR13, BR14).
+describe("IncomingReceiveDialog FG item destinations (AC31, AC32)", () => {
+  // An FG item may move to an FG warehouse; the item type decides, there is no FG pair (BR13).
   const pairedIncoming = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
     ...storedSjIncoming(),
     coverage_rule: "DIRECT",
-    items: [{ ...directItem, destination_warehouse: null, paired_fg: { slug: "fg-kt-1", name: "FG KT-1" } }],
+    items: [{ ...directItem, ...wireItemFields({ sku: "FG-A", name: "Bahan A", type: "FG", unit: "KG" }), destination_warehouse: null }],
   });
 
-  it("AC31: only a Kertas Tester item offers FG warehouses in its Tujuan select", async () => {
+  it("AC31: an RM item offers no FG warehouse in its Tujuan select", async () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={homelessIncoming()} />, { wrapper });
     enterBoxes("10", "10");
@@ -399,7 +400,7 @@ describe("IncomingReceiveDialog Kertas Tester destinations (AC31, AC32)", () => 
     expect(within(select).queryByRole("option", { name: "Gudang FG A" })).toBeNull();
   });
 
-  it("AC31: a Kertas Tester item with a paired FG offers the FG warehouse in its Tujuan select", async () => {
+  it("AC31: an FG item offers the FG warehouse in its Tujuan select", async () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={pairedIncoming()} />, { wrapper });
     enterBoxes("10", "10");
@@ -408,7 +409,7 @@ describe("IncomingReceiveDialog Kertas Tester destinations (AC31, AC32)", () => 
     expect(within(select).getByRole("option", { name: "Gudang FG A" })).toBeTruthy();
   });
 
-  it("AC32: a Kertas Tester item can move to an FG warehouse at Terima Fisik", async () => {
+  it("AC32: an FG item can move to an FG warehouse at Terima Fisik", async () => {
     receiveMock.mockResolvedValueOnce(pairedIncoming());
     const { wrapper } = setupQueryClient();
     const onOpenChange = vi.fn();
@@ -476,7 +477,7 @@ describe("IncomingReceiveDialog quantity of its own shipment (AC28, AC29)", () =
   const shipped = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
     ...storedSjIncoming(),
     shipment: { slug: "ship-1", reference: "Laut", po_slug: "po-1" },
-    items: [{ ...item, rm: { ...item.rm, uom: "Pcs" }, delivery_note_qty: 7200, allocated_qty: 6000 }],
+    items: [{ ...item, ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "Pcs" }), delivery_note_qty: 7200, allocated_qty: 6000 }],
   });
   const REASON = /^Alasan kelebihan terima/;
   const receive = (quantity: string) => {
@@ -519,8 +520,8 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
   const boxed = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
     ...storedSjIncoming(),
     items: [
-      { ...item, rm: { ...item.rm, uom: "Pcs" }, delivery_note_qty: 3100, allocated_qty: 3100 },
-      { ...item, slug: "item-b", po_item_slug: "po-item-b", rm: { ...item.rm, slug: "rm-b", name: "Bahan B", uom: "Pcs" }, delivery_note_qty: 50, allocated_qty: 50 },
+      { ...item, ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "Pcs" }), delivery_note_qty: 3100, allocated_qty: 3100 },
+      { ...item, slug: "item-b", po_item_slug: "po-item-b", ...wireItemFields({ sku: "RM-B", name: "Bahan B", unit: "Pcs" }), delivery_note_qty: 50, allocated_qty: 50 },
     ],
   });
   const show = () => {
@@ -528,8 +529,9 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
     receiveMock.mockResolvedValue(boxed());
     render(<ReceiveHost incoming={boxed()} onOpenChange={vi.fn()} />, { wrapper });
   };
-  const itemOf = (name: string) => within(dialog().getByRole("group", { name }));
-  const textOf = (name: string) => (dialog().getByRole("group", { name }).textContent ?? "").replace(/\s+/g, " ");
+  // The legend is the item identity (SKU, name, type chip), so the group is found by the item name inside it.
+  const itemOf = (name: string) => within(dialog().getByRole("group", { name: new RegExp(name) }));
+  const textOf = (name: string) => (dialog().getByRole("group", { name: new RegExp(name) }).textContent ?? "").replace(/\s+/g, " ");
   const absent = (name: string) => fireEvent.click(itemOf(name).getByRole("checkbox", { name: "Item ini tidak datang" }));
   const sentItems = () => receiveMock.mock.calls[0]?.[1].items;
 
@@ -642,7 +644,7 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
     const { wrapper } = setupQueryClient();
     receiveMock.mockResolvedValue(boxed());
     const direct = (warehouse: string | null) => ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), coverage_rule: "DIRECT", items: [directItem,
-      ...(warehouse ? [{ ...directItem, slug: "item-b", po_item_slug: "po-item-b", rm: { ...item.rm, slug: "rm-b", name: "Bahan B" }, destination_warehouse: { slug: warehouse, name: warehouse, kind: "RM" } }] : [])] });
+      ...(warehouse ? [{ ...directItem, slug: "item-b", po_item_slug: "po-item-b", ...wireItemFields({ sku: "RM-B", name: "Bahan B", unit: "KG" }), destination_warehouse: { slug: warehouse, name: warehouse, kind: "RM" } }] : [])] });
     const view = render(<ReceiveHost incoming={direct("gudang-rm-a")} onOpenChange={vi.fn()} />, { wrapper });
     view.rerender(<ReceiveHost incoming={direct(null)} onOpenChange={vi.fn()} />);
     view.rerender(<ReceiveHost incoming={direct("gudang-rm-b")} onOpenChange={vi.fn()} />);

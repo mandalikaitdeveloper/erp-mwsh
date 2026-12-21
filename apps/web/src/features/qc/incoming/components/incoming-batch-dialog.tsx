@@ -209,23 +209,23 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
       >
         <div ref={body} className="flex flex-col gap-4">
           {(incoming.items ?? []).map((item) => (
-            <div key={item.slug} role="group" aria-label={`Item ${item.rm.name}`} className="flex flex-col gap-3 rounded-md border border-border p-3">
+            <div key={item.slug} role="group" aria-label={`Item ${item.item.name}`} className="flex flex-col gap-3 rounded-md border border-border p-3">
               {/* An item that did not come shows only its name and "Tidak datang" (ui.md:117). */}
               {item.lots.length === 0 ? (
                 <>
-                  <p className="text-sm text-foreground"><strong>{item.rm.name}</strong></p>
+                  <p className="text-sm text-foreground"><strong>{item.item.name}</strong></p>
                   <p className="text-sm text-muted-foreground">Tidak datang</p>
                 </>
               ) : (
                 <p className="text-sm text-foreground">
-                  <strong>{item.rm.name}</strong>: {incoming.shipment ? "Jumlah dikirim supplier" : "Jumlah surat jalan"} <span className="tabular-nums">{qty(item.delivery_note_qty, item.rm.uom)}</span>
+                  <strong>{item.item.name}</strong>: {incoming.shipment ? "Jumlah dikirim supplier" : "Jumlah surat jalan"} <span className="tabular-nums">{qty(item.delivery_note_qty, item.unit.name)}</span>
                 </p>
               )}
               {item.lots.map((lot) => {
                 const index = rows.findIndex((row) => row.lot_slug === lot.slug);
                 return (
                   <div key={lot.slug} role="group" aria-label={`Lot ${lot.lot_code}`} className="flex flex-col gap-2 border-t border-border pt-2">
-                    <p className="text-sm text-foreground"><strong>{lot.lot_code}</strong>: <span className="tabular-nums">{boxesText(lot, item.rm.uom)}</span></p>
+                    <p className="text-sm text-foreground"><strong>{lot.lot_code}</strong>: <span className="tabular-nums">{boxesText(lot, item.unit.name)}</span></p>
                     <LotPlace lot={lot} qcWarehouse={incoming.qc_warehouse.name} />
                     {index >= 0 ? (
                       <InputForm name={`lots.${index}.supplier_batch`} control={form.control} label="Batch supplier" aria-label={`Batch supplier ${lot.lot_code}`}
@@ -234,7 +234,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
                       <div className="flex flex-wrap items-center gap-2">
                         {/* I17 allows inner spaces, so the batch keeps them (FE1-06). */}
                         <span className="min-w-0 whitespace-pre-wrap break-words text-sm text-muted-foreground">Batch supplier: {lot.supplier_batch ?? "-"}</span>
-                        <ClosedLotStatus lot={lot} uom={item.rm.uom} />
+                        <ClosedLotStatus lot={lot} uom={item.unit.name} />
                       </div>
                     )}
                   </div>

@@ -54,7 +54,7 @@ const usedSamples = (values: FinalFormValues, canSample: boolean) =>
 /** Card 1 and the totals of one lot (final-decision BR15, BR17). */
 export function finalSummary(values: FinalFormValues, { item, lot }: DecisionLotRow, canSample: boolean): FinalDecisionSummary {
   const samples = usedSamples(values, canSample).items.map((sample) => sample.qty);
-  return summarizeFinalDecision({ received_qty: lot.received_qty, lot: decisionContext(lot, item.rm.uom, lot.sampling_plan).lot, samples });
+  return summarizeFinalDecision({ received_qty: lot.received_qty, lot: decisionContext(lot, item.unit.name, lot.sampling_plan).lot, samples });
 }
 
 /** Goods are left after the samples, and they are still in Gudang QC, so the save moves them to a warehouse. */
@@ -79,7 +79,7 @@ export const finalFormSchema = (row: DecisionLotRow, canSample: boolean) => Fina
     const problem = typed.trim() === "" ? "Jumlah wajib diisi" : numberProblem(typed);
     if (problem) add(line, "qty", problem);
     // BR18: the first sample that does not fit names what is left of Good for it.
-    else if (item.qty > left) add(line, "qty", `Paling banyak ${qty(left, row.item.rm.uom)}`);
+    else if (item.qty > left) add(line, "qty", `Paling banyak ${qty(left, row.item.unit.name)}`);
     else left = round2(left - item.qty);
     for (const issue of QCDecisionSampleInputSchema.safeParse(item).error?.issues ?? []) {
       if (issue.path[0] !== "qty" || (!problem && item.qty <= 0)) add(line, String(issue.path[0]), issue.message);

@@ -57,7 +57,6 @@ import { Route as applicationPurchaseTrackingIndexRouteImport } from './app/(app
 import { Route as applicationQcIncomingIndexRouteImport } from './app/(application)/qc/incoming/index'
 import { Route as applicationQcIssueIndexRouteImport } from './app/(application)/qc/issue/index'
 import { Route as applicationQcPenyerahanIndexRouteImport } from './app/(application)/qc/penyerahan/index'
-import { Route as applicationQcPenyerahanSlugRouteImport } from './app/(application)/qc/penyerahan/$slug'
 import { Route as applicationQcSamplingStandardIndexRouteImport } from './app/(application)/qc/sampling-standard/index'
 import { Route as applicationSuppliersFragranceIndexRouteImport } from './app/(application)/suppliers/fragrance/index'
 import { Route as applicationSuppliersImportIndexRouteImport } from './app/(application)/suppliers/import/index'
@@ -403,12 +402,6 @@ const applicationQcPenyerahanIndexRoute =
   applicationQcPenyerahanIndexRouteImport.update({
     id: '/qc/penyerahan/',
     path: '/qc/penyerahan/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationQcPenyerahanSlugRoute =
-  applicationQcPenyerahanSlugRouteImport.update({
-    id: '/qc/penyerahan/$slug',
-    path: '/qc/penyerahan/$slug',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationQcSamplingStandardIndexRoute =
@@ -874,7 +867,6 @@ export interface FileRoutesByFullPath {
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/outlet/stock/$itemId': typeof applicationOutletStockItemIdRoute
   '/production/recipe/import': typeof applicationProductionRecipeImportRoute
-  '/qc/penyerahan/$slug': typeof applicationQcPenyerahanSlugRoute
   '/warehouse/transfer/new': typeof applicationWarehouseTransferNewRoute
   '/item/fg/': typeof applicationItemFgIndexRoute
   '/item/rm/': typeof applicationItemRmIndexRoute
@@ -995,7 +987,6 @@ export interface FileRoutesByTo {
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/outlet/stock/$itemId': typeof applicationOutletStockItemIdRoute
   '/production/recipe/import': typeof applicationProductionRecipeImportRoute
-  '/qc/penyerahan/$slug': typeof applicationQcPenyerahanSlugRoute
   '/warehouse/transfer/new': typeof applicationWarehouseTransferNewRoute
   '/item/fg': typeof applicationItemFgIndexRoute
   '/item/rm': typeof applicationItemRmIndexRoute
@@ -1119,7 +1110,6 @@ export interface FileRoutesById {
   '/(application)/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
   '/(application)/outlet/stock/$itemId': typeof applicationOutletStockItemIdRoute
   '/(application)/production/recipe/import': typeof applicationProductionRecipeImportRoute
-  '/(application)/qc/penyerahan/$slug': typeof applicationQcPenyerahanSlugRoute
   '/(application)/warehouse/transfer/new': typeof applicationWarehouseTransferNewRoute
   '/(application)/item/fg/': typeof applicationItemFgIndexRoute
   '/(application)/item/rm/': typeof applicationItemRmIndexRoute
@@ -1243,7 +1233,6 @@ export interface FileRouteTypes {
     | '/outlet/sales/upload'
     | '/outlet/stock/$itemId'
     | '/production/recipe/import'
-    | '/qc/penyerahan/$slug'
     | '/warehouse/transfer/new'
     | '/item/fg/'
     | '/item/rm/'
@@ -1364,7 +1353,6 @@ export interface FileRouteTypes {
     | '/outlet/sales/upload'
     | '/outlet/stock/$itemId'
     | '/production/recipe/import'
-    | '/qc/penyerahan/$slug'
     | '/warehouse/transfer/new'
     | '/item/fg'
     | '/item/rm'
@@ -1487,7 +1475,6 @@ export interface FileRouteTypes {
     | '/(application)/outlet/sales/upload'
     | '/(application)/outlet/stock/$itemId'
     | '/(application)/production/recipe/import'
-    | '/(application)/qc/penyerahan/$slug'
     | '/(application)/warehouse/transfer/new'
     | '/(application)/item/fg/'
     | '/(application)/item/rm/'
@@ -1921,13 +1908,6 @@ declare module '@tanstack/react-router' {
       path: '/qc/penyerahan'
       fullPath: '/qc/penyerahan/'
       preLoaderRoute: typeof applicationQcPenyerahanIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/qc/penyerahan/$slug': {
-      id: '/(application)/qc/penyerahan/$slug'
-      path: '/qc/penyerahan/$slug'
-      fullPath: '/qc/penyerahan/$slug'
-      preLoaderRoute: typeof applicationQcPenyerahanSlugRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/qc/sampling-standard/': {
@@ -2484,7 +2464,6 @@ interface applicationRouteRouteChildren {
   applicationOutletSalesUploadRoute: typeof applicationOutletSalesUploadRoute
   applicationOutletStockItemIdRoute: typeof applicationOutletStockItemIdRoute
   applicationProductionRecipeImportRoute: typeof applicationProductionRecipeImportRoute
-  applicationQcPenyerahanSlugRoute: typeof applicationQcPenyerahanSlugRoute
   applicationWarehouseTransferNewRoute: typeof applicationWarehouseTransferNewRoute
   applicationItemFgIndexRoute: typeof applicationItemFgIndexRoute
   applicationItemRmIndexRoute: typeof applicationItemRmIndexRoute
@@ -2609,7 +2588,6 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationOutletStockItemIdRoute: applicationOutletStockItemIdRoute,
   applicationProductionRecipeImportRoute:
     applicationProductionRecipeImportRoute,
-  applicationQcPenyerahanSlugRoute: applicationQcPenyerahanSlugRoute,
   applicationWarehouseTransferNewRoute: applicationWarehouseTransferNewRoute,
   applicationItemFgIndexRoute: applicationItemFgIndexRoute,
   applicationItemRmIndexRoute: applicationItemRmIndexRoute,

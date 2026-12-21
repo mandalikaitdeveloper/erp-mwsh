@@ -33,7 +33,8 @@ const defectSection = (decision: Decision, uom: string | null): PrintDocumentSec
 
 /** The Laporan Kualitas of a RELEASE lot, or the result so far of a lot on HOLD (BR9). Corrected decisions and reversed samples are not a result, so they stay out. */
 export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptions {
-  const { item: { rm: { uom } }, lot } = source;
+  const { item, lot } = source;
+  const uom = item.unit.name;
   const decisions = activeDecisions(lot);
   const sampled = decisions.find((decision) => decision.sample_defect_qty !== null);
   const plan = sampled?.sampling_plan ?? null;

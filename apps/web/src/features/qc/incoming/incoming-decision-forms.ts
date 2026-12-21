@@ -117,13 +117,13 @@ export function holdSample(hold: LotDecisionResponse, first: LotDecisionResponse
 
 /** What "Unggah BA" shows and sends for a HOLD of the quality check. */
 export const baHoldOf = ({ item, lot }: DecisionLotRow, hold: LotDecisionResponse): BaHold => ({
-  owner: "DECISION", slug: hold.slug, ba_number: hold.ba_number ?? "", held_qty: hold.held_qty ?? 0, uom: item.rm.uom, item_name: item.rm.name, lot_code: lot.lot_code,
+  owner: "DECISION", slug: hold.slug, ba_number: hold.ba_number ?? "", held_qty: hold.held_qty ?? 0, uom: item.unit.name, item_name: item.item.name, lot_code: lot.lot_code,
   lot_version: lot.version, file_count: activeBaFiles(hold).length,
 });
 
 /** What "Unggah BA" shows and sends for a HOLD of the quantity check: the whole received quantity waits. */
 export const baCountHoldOf = ({ item, lot }: DecisionLotRow, hold: IncomingLot["counts"][number]): BaHold => ({
-  owner: "COUNT", slug: hold.slug, ba_number: hold.ba_number ?? "", held_qty: lot.received_qty, uom: item.rm.uom, item_name: item.rm.name, lot_code: lot.lot_code,
+  owner: "COUNT", slug: hold.slug, ba_number: hold.ba_number ?? "", held_qty: lot.received_qty, uom: item.unit.name, item_name: item.item.name, lot_code: lot.lot_code,
   lot_version: lot.version, file_count: activeBaFiles(hold).length,
 });
 

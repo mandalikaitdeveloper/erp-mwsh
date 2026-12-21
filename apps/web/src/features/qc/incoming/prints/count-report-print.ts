@@ -14,7 +14,8 @@ export type CountPrint = LotPrint & { count: IncomingLot["counts"][number] };
  * in the layout of form FRM-QC-11. It reads the stored count only, so a later count does not change it.
  */
 export function buildCountDocument({ count, ...source }: CountPrint): PrintDocumentOptions {
-  const { item: { rm: { uom } }, lot } = source;
+  const { item, lot } = source;
+  const uom = item.unit.name;
   const held = count.outcome === "HOLD";
   const missing = rejectedByCount(lot.received_qty, count.actual_qty);
   const surplus = Math.max(0, round2(count.actual_qty - lot.received_qty));

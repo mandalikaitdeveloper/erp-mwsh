@@ -25,7 +25,7 @@ function lineProblem(text: string, line: Line, toFG: boolean): string | null {
   const value = parseQCNumber(text, 2);
   if (value === null || value < 0) return QC_NUMBER_MESSAGE;
   if (toFG && !Number.isInteger(value)) return "Jumlah harus bilangan bulat";
-  return value > line.qty ? `Paling banyak ${qty(line.qty, line.rm.uom)}.` : null;
+  return value > line.qty ? `Paling banyak ${qty(line.qty, line.unit.name)}.` : null;
 }
 
 /** What differs from the sent quantities. A line that is not a valid number yet does not count. */
@@ -34,7 +34,7 @@ export function receiveResult({ lines: entries }: Pick<ReceiveValues, "lines">, 
   const missing = new Map<string | null, number>();
   lines.forEach((line, index) => {
     const value = values[index] ?? line.qty;
-    if (value < line.qty) missing.set(line.rm.uom, (missing.get(line.rm.uom) ?? 0) + line.qty - value);
+    if (value < line.qty) missing.set(line.unit.name, (missing.get(line.unit.name) ?? 0) + line.qty - value);
   });
   return {
     short: missing.size > 0 ? [...missing].map(([uom, value]) => qty(Math.round(value * 100) / 100, uom)).join(" dan ") : null,

@@ -35,7 +35,7 @@ export const baHoldPhotoSlugs = (data: Pick<BaHoldPrint, "hold" | "lot">): strin
  */
 export function buildBaHoldDocument({ hold, photoLinks = new Map(), ...source }: BaHoldPrint): PrintDocumentOptions {
   const { plan, defectQty, defects } = shownSample({ hold, lot: source.lot });
-  const { uom } = source.item.rm;
+  const uom = source.item.unit.name;
   let photoNumber = 0;
   return {
     ...baForm({ item: source.item, occurredOn: hold.occurred_on, heldQty: qty(hold.held_qty ?? 0, uom), note: hold.notes }),

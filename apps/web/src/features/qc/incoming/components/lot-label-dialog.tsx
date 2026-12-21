@@ -28,7 +28,7 @@ export function LotLabelDialog({ item, lot, onClose }: LotLabelDialogProps) {
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md" onCloseAutoFocus={returnFocus}>
-        <QCDialogHeader icon={Tag} title="Cetak Label QC" description={`${item.rm.name} · ${lot.lot_code}`} />
+        <QCDialogHeader icon={Tag} title="Cetak Label QC" description={`${item.item.name} · ${lot.lot_code}`} />
         <QCForm methods={form} className="flex flex-col gap-4" onSubmit={form.handleSubmit(({ count }) => print(() => renderLotLabelPrint(label, parseQCNumber(count) ?? 1)))}>
           <div role="img" aria-label={`Contoh label: ${label.status}, ${label.date}, ${label.item_name}, ${label.lot_code}`}
             className="mx-auto flex size-40 flex-col overflow-hidden rounded-md border border-border bg-background p-2.5 text-xs text-foreground">

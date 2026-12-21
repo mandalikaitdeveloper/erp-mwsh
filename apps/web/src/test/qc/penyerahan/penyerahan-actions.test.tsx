@@ -71,7 +71,7 @@ it("AC19 Kepala QC reverses with a reason, and the lots, the stocks, and the doc
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(reverse.mock.calls).toEqual([["qch-1", { expected_version: 1, reason: "Salah gudang", idempotency_key: expect.any(String) }, expect.any(Function)]]);
   const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey?.[0]);
-  for (const key of ["qc.penyerahan", "qc.incoming", "purchase-po", "inventory.rm.stock", "inventory.fg.stock"]) expect(keys).toContain(key);
+  for (const key of ["qc.penyerahan", "qc.incoming", "purchase-po", "warehouse.item-stock", "warehouse.item-stock.tab"]) expect(keys).toContain(key);
 });
 
 it("AC20 a warehouse that holds less shows the message of the server", async () => {
