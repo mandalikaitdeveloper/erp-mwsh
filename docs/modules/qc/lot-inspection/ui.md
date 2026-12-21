@@ -111,7 +111,7 @@ Only the reason field and its limit change. [final-decision](../final-decision/u
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Alasan kelebihan terima | shows when the item total is above the quantity of its own shipment (was: above `allocated_qty`) | – | `qc:incoming:receive` + PO category `read` and `receive` keys | AC28, AC29 |
-| Quantity above 110% of the shipment | field error "Paling banyak 7.920 Pcs (110% dari jumlah kiriman)" | – | same | AC29 |
+| Quantity above 110% of the shipment | field error "Paling banyak 7.920 Pcs (110% dari jumlah kiriman)" | – | same | AC29; replaced by [receive-quantity-difference ui](../receive-quantity-difference/ui.md) (planned): a warning and a confirmation |
 | Simpan | – | `POST /api/app/qc/incoming/:slug/receive` | same | AC28, AC29 |
 
 ### Hitung Kuantitas dialog
@@ -275,7 +275,7 @@ Below `sm` each table row becomes a block with labels, so that no number needs a
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Row of a count difference | "Selisih hitung QC", PO number, transport, item with difference, time; no amount | `GET /api/app/me/notifications`; click → mark read, then `/purchase/delivery/$poSlug` (D11) | `purchase:tracking:write` + `purchase:tracking:read` + PO category `read` key | AC39, AC40 |
+| Row of a count difference | "Selisih hitung QC", PO number, transport, item with difference, time; no amount | `GET /api/app/me/notifications`; click → mark read, then `/purchase/delivery/$poSlug` (D11) | `purchase:tracking:read` + PO category `read` key ([receive-quantity-difference](../receive-quantity-difference/README.md) BR5, planned) | AC39, AC40 |
 
 ### PO detail, "Tindak Lanjut REJECT" — delta
 

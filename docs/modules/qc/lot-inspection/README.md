@@ -258,7 +258,7 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | BR23 | A surplus within the PO remainder needs only the automatic note (BR12) | user 2026-12-16 (DEC11) | service, form | implemented |
 | BR24 | A surplus above the PO remainder needs a typed reason | user 2026-12-16 ("alasan wajib diketik") | service, form | implemented |
 | BR25 | A counted quantity above 110% of Jumlah diterima needs a confirmation that shows the quantity before and after. The typed reason of BR24 stays | user 2026-12-16 (confirmation); user 2026-12-16 (A2: basis per lot) | service, form | implemented |
-| BR26 | `Terima Fisik` compares each item with the quantity of its own shipment. At or below it: no reason. Above it: a typed reason. Above 110% of it: refused. The PO remainder no longer refuses a receive | user 2026-12-16 (DEC12) | service, form | implemented |
+| BR26 | `Terima Fisik` compares each item with the quantity of its own shipment. At or below it: no reason. Above it: a typed reason. Above 110% of it: refused. The PO remainder no longer refuses a receive | user 2026-12-16 (DEC12) | service, form | implemented; clause "Above 110% of it: refused" replaced by [receive-quantity-difference](../receive-quantity-difference/README.md) BR1, BR3 (planned) |
 | BR27 | While a PO item still has an Open quantity, a count surplus does not lower its shippable quantity | user 2026-12-16 ("Boleh 7.200"); user 2026-12-16 (A4: Open 0) | service | implemented |
 
 ### Information for Purchasing
@@ -271,7 +271,7 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | BR31 | The flags show on the item cards of PO Tracking and PO Delivery, in the PO Delivery list, and in the tab `Riwayat` of PO Tracking. They show on active and completed POs, and not on a cancelled PO | user 2026-12-16 (DEC13); tracking BR17 | service, page | implemented |
 | BR32 | The PO Delivery detail shows per item and shipment: Dikirim, Diterima, Hasil hitung, Selisih (Hasil hitung − Dikirim), and the note and reason | user 2026-12-16 (DEC13) | service, page | implemented |
 | BR33 | A shipment that QC did not count shows "Belum dihitung" and no Selisih, and it never counts as short | user 2026-12-16 (DEC13) | service, page | implemented |
-| BR34 | A saved count with a Selisih creates one unread bell notification per recipient. It names the PO, the transport, and each item with its difference. A click opens the PO Delivery detail | user 2026-12-16 ("Ya, keduanya"); recipients: termin-tracking BR31, user 2026-12-16 (A3) | service, page | implemented |
+| BR34 | A saved count with a Selisih creates one unread bell notification per recipient. It names the PO, the transport, and each item with its difference. A click opens the PO Delivery detail | user 2026-12-16 ("Ya, keduanya"); recipients: termin-tracking BR31, user 2026-12-16 (A3) | service, page | implemented; recipients replaced by [receive-quantity-difference](../receive-quantity-difference/README.md) BR5 (planned) |
 
 ### Quality
 

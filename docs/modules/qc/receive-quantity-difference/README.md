@@ -1,9 +1,11 @@
 # QC receive with a quantity difference, and its notification
 
-Status: planned (discovery)
+Status: planned (design)
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/lib/notification.ts`; contract `packages/shared/src/qc/incoming/`, `packages/shared/src/me/notification/`; frontend `apps/web/src/features/qc/incoming/`, `apps/web/src/features/me/notification/`
 Base path: `/api/app/qc`, `/api/app/me/notifications`
 Plans: none yet
+
+Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 
 ## Purpose
 
@@ -152,6 +154,16 @@ QA scope: report needed: black box AC1–AC15, white box BR1–BR8.
 | AB3 | Typo quantity | QC types 1000 instead of 100 | The confirmation dialog shows 100 and 1000 before the save; the schema maximum still applies | S10 | logic test | planned |
 | AB4 | Cross-scope read | An account without the PO category read key opens the notification list | The receive notification is not created for it and is not listed | S09 | service test | planned |
 
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | Notifications stay; FK `receipt_id` → `purchase_receipts` `Restrict` | Same as the count source; a posted receipt is never deleted (S13) |
+| S11 | The notification is written in the receive transaction after the replay check | A replay writes nothing (BR6, AB1) |
+| S13 | The difference is derived from the posted receipt at read time, not stored | A receipt and its Incoming items do not change after the receive |
+| H06 | Additive contract; the refusal above 110% moves from 400 `QC_QUANTITY_MISMATCH` to 422 `QC_RECEIVE_CONFIRMATION_REQUIRED` | The web client is the only consumer and ships in the same change |
+| D09 | The bell read loads the receipt rows in one nested select | No query per notification row |
+
 ## Coverage
 
 | # | Category | Status | Source |
@@ -191,7 +203,11 @@ QA scope: report needed: black box AC1–AC15, white box BR1–BR8.
 
 Ready: 2026-12-21, user ("ya jalankan") — the Definition of Ready holds (`feature-discovery` step 7). Base: `main` at `ed062d6ff`.
 
-Next: SA (`ui.md` requirements: the confirmation dialog above 110% at `Terima Fisik` and the bell text of the receive notification).
+SA hand-off (2026-12-21): part A passed. Every answer of `Clarifications` is in the docs; one ASSUMPTION (Koreksi Terima Fisik);
+every AC is a test or a QA black-box case; `ui.md` has the screen flow, an `Elements` table per changed screen, and no empty
+permission cell. Open for `ARC`: none. ARC part B passed in the same session (one holder for SA and ARC).
+
+Next: ARC (plan).
 
 ## Open questions
 
