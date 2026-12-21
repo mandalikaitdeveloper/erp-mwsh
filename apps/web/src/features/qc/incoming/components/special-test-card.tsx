@@ -87,6 +87,8 @@ export function SpecialTestSection({ form, values, context, special, canChoose, 
   const ticked = values.has_special_tests;
   const full = fields.length >= QC_DECISION_MAX_SPECIAL_TESTS;
   const removeCard = (index: number) => {
+    // The reads of the other cards stay with them (ui.md → States).
+    special.forget(index);
     remove(index);
     // The button of the removed card had the focus.
     add.current?.focus();
@@ -135,8 +137,8 @@ function SpecialTestCard({ form, index, context, special, canChoose, search, dis
   const slug = test.sampling_standard_slug;
   const defaultName = defaultPlan ? `${samplingVersionName(defaultPlan.standard)} (Default Uji Khusus)` : "";
   const shownName = slug ? special.selectedName(index) ?? (plan ? samplingVersionName(plan.standard) : "") : defaultName;
-  // A card without a default opens with the picker: its version must be picked (BR7).
-  const pickerOpen = slug !== "" || defaultPlan === null || opened;
+  // A card without a default opens with the picker: its version must be picked (BR7). A failed read shows its retry (ui.md → States).
+  const pickerOpen = slug !== "" || defaultPlan === null || opened || special.readFailed(index);
   const refusal = destructiveRefusal(context, index);
   const slugError = form.getFieldState(`${path}.sampling_standard_slug`, form.formState).error?.message;
   const counts = sentSpecialLines(test).length > 0;

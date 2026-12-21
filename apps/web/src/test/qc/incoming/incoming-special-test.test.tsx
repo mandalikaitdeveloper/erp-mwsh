@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
 import type { ResponseQCSamplingStandardListItemDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 
@@ -8,8 +8,14 @@ import type { ResponseQCSamplingStandardListItemDTO } from "@erp/shared/qc/sampl
 // of README → Acceptance criteria: 1.000 Pcs, counted, in Gudang QC, with a plan. The visual default "Umum AQL 4,0" gives n 80, Ac 7 / Re 8.
 // The Default Uji Khusus "Uji Khusus AQL 1,0" (level S2) gives n 13, Ac 0 / Re 1. "Kritis AQL 0,65" (level S2) gives n 20, Ac 0 / Re 1.
 
-const { decideMock, copyMock, samplingPlansMock, listMock } = vi.hoisted(() => ({
-  decideMock: vi.fn(), copyMock: vi.fn(), samplingPlansMock: vi.fn(), listMock: vi.fn(),
+const { decideMock, copyMock, samplingPlansMock, listMock, drafts } = vi.hoisted(() => ({
+  decideMock: vi.fn(), copyMock: vi.fn(), samplingPlansMock: vi.fn(), listMock: vi.fn(), drafts: new Map<string, object>(),
+}));
+// jsdom has no IndexedDB, so a map stands in for the browser storage of the entries (final-decision BR21).
+vi.mock("@/lib/draft-store", () => ({
+  readDraft: async (key: string, parse: (value: unknown) => object | null) => ({ available: true, value: drafts.has(key) ? parse(structuredClone(drafts.get(key))) : null }),
+  writeDraft: async (key: string, value: object) => { drafts.set(key, structuredClone(value)); return true; },
+  removeDraft: async (key: string) => { drafts.delete(key); return true; },
 }));
 vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
   ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), decide: decideMock, samplingPlans: samplingPlansMock,
@@ -81,6 +87,7 @@ const item = (call = 0) => decideMock.mock.calls[call]![1].decision_items[0];
 const sentTest = (fields: Wire = {}) => ({ name: "Uji Bocor", destructive: false, sampling_plan_key: SPECIAL_KEY, total_issue_qty: 0, ...fields });
 
 beforeEach(() => {
+  drafts.clear();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Element.prototype.scrollIntoView = vi.fn();
   copyMock.mockImplementation(async (file: File) => file);
@@ -436,5 +443,171 @@ describe("the save", () => {
     await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(2));
     expect(decideMock.mock.calls[1]![1]).toEqual(decideMock.mock.calls[0]![1]);
     expect(item().special_tests).toEqual([sentTest()]);
+  });
+});
+
+// ─── The plan reads of the cards (special-test ui.md → States; CODE review fe r1 F1, F2, F3, F9) ───────────────────────
+const PADAT_KEY = "a".repeat(64);
+const padat = { slug: "padat", version_number: 5, document_code: "STD", revision: "01", name: "Padat AQL 0,4", is_special_default: false };
+const padatPlan = () => specialPlan({ standard: padat, cell_sample_size: 32, sample_size: 32, plan_key: PADAT_KEY });
+const readOf = (standard: Wire, plan: Wire) => ({ standard, lots: [{ lot_slug: "lot-0012", sampling_plan: plan }] });
+const withPadat = () => listMock.mockResolvedValue({
+  items: [...rows, listRow("padat", "Padat AQL 0,4", 5, false)], total: rows.length + 1, page: 1, take: 25, query: { status: "PUBLISHED", page: 1, take: 25 },
+});
+function deferred() {
+  let resolve!: (value: unknown) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<unknown>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
+/** "Ubah Standar" of a card, then a version of its combobox. */
+async function chooseCard(n: number, option: string) {
+  const change = card(n).queryByRole("button", { name: "Ubah Standar" });
+  if (change) fireEvent.click(change);
+  const combobox = () => card(n).getByRole("combobox", { name: `Standar sampling Uji Khusus ${n}` });
+  await waitFor(() => expect(combobox().hasAttribute("disabled")).toBe(false));
+  fireEvent.click(combobox());
+  fireEvent.click(await screen.findByRole("option", { name: option }));
+}
+const unavailable = () => new ApiClientError(503, "Unavailable");
+const retryOf = (n: number) => card(n).queryByRole("button", { name: "Coba Lagi" });
+
+describe("the plan reads of the cards", () => {
+  it.each([
+    ["success", (late: ReturnType<typeof deferred>) => late.resolve(plansRead(kritisPlan()))],
+    ["404", (late: ReturnType<typeof deferred>) => late.reject(new ApiClientError(404, "Versi tidak ditemukan", { code: "NOT_FOUND" }))],
+  ])("F1 a late %s of a removed card leaves the card that took its place, its version, and its reason", async (_, settle) => {
+    withPadat();
+    const late = deferred();
+    samplingPlansMock.mockImplementation(async (_slug: string, standard: string) => (standard === "kritis" ? late.promise : readOf(padat, padatPlan())));
+    openDecision(l1(), CHOOSER);
+    typeTotal("0");
+    tick();
+    click("Tambah Uji Khusus");
+    await chooseCard(1, "Kritis AQL 0,65");
+    // The read of Kritis waits. The card has no entries, so it leaves without a question.
+    click("Keluarkan uji khusus 1");
+    expect(screen.queryByRole("group", { name: "Uji Khusus 2" })).toBeNull();
+    fillCard(1, "Uji Tekan", "0");
+    await chooseCard(1, "Padat AQL 0,4");
+    await waitFor(() => expect(formula(1)).toContain("Diperiksa32 Pcs"));
+    typeCard(1, "Alasan memakai standar ini", "Supplier baru");
+
+    await act(async () => { settle(late); await late.promise.catch(() => undefined); });
+    expect(formula(1)).toContain("Diperiksa32 Pcs");
+    expect(cardField(1, "Alasan memakai standar ini").value).toBe("Supplier baru");
+    click(SAVE);
+    await waitFor(() => expect(item().special_tests).toEqual([
+      sentTest({ name: "Uji Tekan", sampling_plan_key: PADAT_KEY, sampling_standard_slug: "padat", sampling_reason: "Supplier baru" }),
+    ]));
+  });
+
+  it("F1 a removed card leaves the failed read of the card after it: the retry stays and Simpan waits for it", async () => {
+    withPadat();
+    samplingPlansMock.mockRejectedValue(unavailable());
+    openDecision(l1(), CHOOSER);
+    typeTotal("0");
+    tick();
+    click("Tambah Uji Khusus");
+    fillCard(2, "Uji Tekan", "0");
+    await chooseCard(2, "Padat AQL 0,4");
+    await waitFor(() => expect(retryOf(2)).toBeTruthy());
+
+    click("Keluarkan uji khusus 1");
+    expect(retryOf(1)).toBeTruthy();
+    expect(save().hasAttribute("disabled")).toBe(true);
+    samplingPlansMock.mockResolvedValue(readOf(padat, padatPlan()));
+    fireEvent.click(retryOf(1)!);
+    await waitFor(() => expect(formula(1)).toContain("Diperiksa32 Pcs"));
+    expect(save().hasAttribute("disabled")).toBe(false);
+  });
+
+  it.each([
+    ["failed", () => samplingPlansMock.mockRejectedValue(unavailable())],
+    ["waiting", () => samplingPlansMock.mockImplementation(() => deferred().promise)],
+  ])("F2 a %s card read does not hold the visual save once Ada uji khusus is unticked", async (_, read) => {
+    read();
+    openDecision(l1(), CHOOSER);
+    typeTotal("0");
+    tick();
+    await chooseCard(1, "Kritis AQL 0,65");
+    await waitFor(() => expect(samplingPlansMock).toHaveBeenCalledTimes(1));
+    tick();
+    click(SAVE);
+    await waitFor(() => expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 2, result: "RELEASED", total_reject_qty: 0, sampling_plan_key: PLAN_KEY }));
+  });
+
+  it("F3 a restored version keeps its reason through a failed read, its retry, a close, and the next open", async () => {
+    const visit = async () => {
+      openDecision(l1(), CHOOSER);
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    };
+    // The entries are written 300 ms after the last change.
+    const written = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+    const stored = () => [...drafts.values()][0];
+    await visit();
+    typeTotal("0");
+    tick();
+    fillCard(1, "Uji Bocor", "0");
+    await chooseCard(1, "Kritis AQL 0,65");
+    await waitFor(() => expect(formula(1)).toContain("Diperiksa20 Pcs"));
+    typeCard(1, "Alasan memakai standar ini", "Botol kaca baru");
+    await written();
+    cleanup();
+
+    samplingPlansMock.mockRejectedValue(unavailable());
+    await visit();
+    expect(await screen.findByText("Isian terakhir dipulihkan.")).toBeTruthy();
+    await waitFor(() => expect(retryOf(1)).toBeTruthy());
+    expect(cardField(1, "Alasan memakai standar ini").value).toBe("Botol kaca baru");
+    expect(save().hasAttribute("disabled")).toBe(true);
+    await written();
+    expect(stored()).toMatchObject({ special_tests: [{ sampling_standard_slug: "kritis", sampling_reason: "Botol kaca baru" }] });
+
+    samplingPlansMock.mockResolvedValue(plansRead(kritisPlan()));
+    fireEvent.click(retryOf(1)!);
+    await waitFor(() => expect(formula(1)).toContain("Diperiksa20 Pcs"));
+    expect(cardField(1, "Alasan memakai standar ini").value).toBe("Botol kaca baru");
+    await written();
+    cleanup();
+
+    await visit();
+    await waitFor(() => expect(formula(1)).toContain("Diperiksa20 Pcs"));
+    expect(cardField(1, "Alasan memakai standar ini").value).toBe("Botol kaca baru");
+    click(SAVE);
+    await waitFor(() => expect(item().special_tests).toEqual([
+      sentTest({ sampling_plan_key: KRITIS_KEY, sampling_standard_slug: "kritis", sampling_reason: "Botol kaca baru" }),
+    ]));
+  });
+
+  it("F9 the mark moves to Kritis AQL 0,65 at the same lot version: the card on Kritis becomes the default and loses its reason", async () => {
+    const { update } = openDecision(l1(), CHOOSER);
+    typeTotal("0");
+    tick();
+    click("Tambah Uji Khusus");
+    fillCard(1, "Uji Bocor", "0");
+    fillCard(2, "Uji Tekan", "0");
+    await chooseCard(2, "Kritis AQL 0,65");
+    await waitFor(() => expect(formula(2)).toContain("Diperiksa20 Pcs"));
+    typeCard(2, "Alasan memakai standar ini", "Botol kaca baru");
+
+    // A publisher moves the mark. The lot version stays 2; the SPECIAL read of Kritis names it the Default Uji Khusus now.
+    const marked = { ...kritis, is_special_default: true };
+    const moved = specialPlan({ standard: marked, cell_sample_size: 20, sample_size: 20, plan_key: KRITIS_MOVED_KEY });
+    samplingPlansMock.mockResolvedValue(readOf(marked, moved));
+    update(l1({ special_plan: moved }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
+
+    await waitFor(() => expect(formula(1)).toContain("Diperiksa20 Pcs"));
+    expect(formula(2)).toContain("Diperiksa20 Pcs");
+    expect(cardGroup(1).textContent).toContain("Kritis AQL 0,65 (Default Uji Khusus)");
+    expect(cardGroup(2).textContent).toContain("Kritis AQL 0,65 (Default Uji Khusus)");
+    expect(card(2).queryByRole("textbox", { name: named("Alasan memakai standar ini") })).toBeNull();
+    click(SAVE);
+    await waitFor(() => expect(item().special_tests).toEqual([
+      sentTest({ sampling_plan_key: KRITIS_MOVED_KEY }),
+      sentTest({ name: "Uji Tekan", sampling_plan_key: KRITIS_MOVED_KEY }),
+    ]));
+    expect(samplingPlansMock.mock.calls.map(([, standard, , purpose]) => `${standard}:${purpose}`)).toEqual(["kritis:SPECIAL"]);
   });
 });
