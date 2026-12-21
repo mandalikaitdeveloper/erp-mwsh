@@ -55,4 +55,5 @@ Limitations: Static read-only FE delta review at e43bc29d1. No tests, gates or b
 ## Dispositions (orchestrator, 2026-12-21)
 
 - Round 5 is the review cap. F1 (medium, FT05) stays open after the cap: the pipeline stops for the user decision (orchestrator → Stop rules).
-- F2, F3 (low): accepted; fixed with F1 when the user allows another round.
+- F2, F3 (low): accepted.
+- User decision (2026-12-21): fix F1–F3 and run one more CODE review round (r6) on the fix delta, past the cap. Fix dispatch F.
