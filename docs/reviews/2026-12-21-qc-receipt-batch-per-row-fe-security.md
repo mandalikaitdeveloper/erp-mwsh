@@ -11,11 +11,22 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan, a
 Skill: frontend-security-review
 Findings: 1. FE-S1 (low, FS12) apps/web/src/features/qc/incoming/components/incoming-batch-dialog.tsx:124 — the suggestion read of "Ubah Terima Fisik" is not stopped while the save is uncertain. No high or medium finding.
 Remediation: FE-S1: add `&& !uncertain` to `enabled` of `useInternalBatchSuggestion` at incoming-batch-dialog.tsx:124, as in incoming-receive-dialog.tsx:177. Accepted by the orchestrator and fixed in 11ce203aa (see Dispositions).
-Re-review: 2026-12-21, fixG of CODE review fe r6 on e75d11d13 (F1 and F3 e75d11d13, F2 this record). fixG keeps fixF and
-changes only the start of the replacement read. The confirmed-refusal handler of `QC_INTERNAL_BATCH_TAKEN` releases the attempt
-(`acknowledge`) and calls `suggestion.replace()` in the same handler (`incoming-receive-dialog.tsx:255`,
-`incoming-batch-dialog.tsx:205`). No effect starts a suggestion read. Only the focus waits for the unlock in an effect
-(`incoming-receive-dialog.tsx:242`, `incoming-batch-dialog.tsx:222`). The slot is already released, so `replace` reads past the
+Re-review: 2026-12-21, fixH after CODE review fe r7 on be2de6846 (record only; no source or test change). fixH corrects the
+fixG text below on the trigger of the replacement read. Correction: an effect starts it, not an event handler. QC delivers a
+confirmed refusal through the pre-existing `useEffect` of `useQCRefusal` (`use.qc-command.ts:91-95`, unchanged since 66ba6706f)
+and the equivalent refusal effect of Terima Fisik (`incoming-receive-dialog.tsx:248`). In that effect, `acknowledge` releases
+the slot first. Then the `QC_INTERNAL_BATCH_TAKEN` branch calls `suggestion.replace()` (`incoming-receive-dialog.tsx:255`,
+`incoming-batch-dialog.tsx:205`). `acknowledge` returns true only once per refusal key, because the slot no longer holds that
+key after the release (`use-command-outcome.ts:308-324`). So each confirmed refusal makes exactly one fresh read: one query start
+with `staleTime: 0`, under the retry policy of `MakeQueryClient`. Accepted risk: F1 of CODE review fe r7 (medium, FT05). A read
+that starts inside an effect breaks FT05. The user accepted it on 2026-12-21, because QC delivers every confirmed refusal through
+these effects. A refactor of the command slot to callbacks is a follow-up item outside this plan. No new entry point, key, or
+storage. `check:security -- --base 66ba6706f --head HEAD` passed on be2de6846 (exit 0, 44 changed files, 1 security scope).
+Before it: fixG of CODE review fe r6 on e75d11d13 (F1 and F3 e75d11d13, F2 this record), corrected by fixH on the trigger. fixG
+keeps fixF and changes only the start of the replacement read. The confirmed-refusal effect of `QC_INTERNAL_BATCH_TAKEN` releases
+the attempt (`acknowledge`) and calls `suggestion.replace()` in the same effect run (`incoming-receive-dialog.tsx:255`,
+`incoming-batch-dialog.tsx:205`). No other effect starts a suggestion read. The focus waits for the unlock in its own effect
+(`incoming-receive-dialog.tsx:239`, `incoming-batch-dialog.tsx:219`). The slot is already released, so `replace` reads past the
 held prop of that render (`use.incoming.ts:189-196`). Its answer shows and fills from the render of the release. A first-send
 refusal and a resend refusal each make exactly one new query start; the edit guard (`fieldTarget`) does not change. A hold
 cancels no read. A read from before the send can end while held, or retry under the `MakeQueryClient` policy. Its answer stays
