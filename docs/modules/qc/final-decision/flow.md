@@ -1,6 +1,8 @@
 # QC final decision (S4) — flow
 
-Status: implemented.
+Status: implemented; item ledger delta (back-merge 2026-12-21): implemented ([plan](../../../plans/2026-12-21-back-merge-qc-final-decision.md)).
+
+On `staging` the stock steps below post on the item ledger. Read RM and FG in them as the item of the lot, and see "Item ledger delta" at the end of this file. The state diagrams do not change.
 
 ## States of a lot
 
@@ -37,7 +39,7 @@ A correction takes the lot back one step. It needs the later steps reversed firs
 ## Save the final decision
 
 Lock order: PO, Incoming, lot, document numbers, warehouses, RM, balances (D14). An FG warehouse needs an active paired FG, else the
-save answers 409 `FG_PAIR_INVALID`.
+save answers 409 `FG_PAIR_INVALID`. (On `staging`: PO, Incoming, lots, document numbers, warehouses, items; no FG pair, so `FG_PAIR_INVALID` does not exist, BR13.)
 
 1. Check the permission, the PO category, and the replay of the key.
 2. Lock the rows. Check the versions, the count, and the quality Release (BR28).
@@ -67,8 +69,8 @@ Lock order: document, Incoming, lots, warehouses, balances. A reversal uses the 
 1. Check the permission, the warehouse of the actor, and the replay of the key.
 2. Lock the document. Check the status, the version, and the sender (BR39).
 3. Check each line: every line once, at most the sent quantity, whole numbers for an FG warehouse, and a reason for a difference.
-4. Lock the lots and both warehouses. Read the paired FG again.
-5. Post the received quantities: RM out of Gudang QC, and RM or paired FG into the warehouse.
+4. Lock the lots and both warehouses. Read the paired FG again. (On `staging`: lock the lots, then both warehouses, then the items; no paired FG to read.)
+5. Post the received quantities: RM out of Gudang QC, and RM or paired FG into the warehouse. (On `staging`: GOOD of the lot's item out of Gudang QC and GOOD of the same item into the destination, one posting group per document action, BR2, BR13.)
 6. On each lot: release the reservation, lower GOOD, and raise `handed_over_qty` by the received quantity.
 7. Write the receiver, the reason, the audit event, and the answer with the key.
 
@@ -115,3 +117,52 @@ Incoming lock: the first one wins, and the second sees its result (closed lot, o
 The batch belongs to the physical lot (BR47). A document of the lot, such as a `Penyerahan` print, shows the batch that the lot
 has now (`apps/api/src/modules/application/qc/penyerahan/penyerahan.service.ts:275`). For an older lot with a part decision (BR13), a later batch therefore shows on the earlier
 document too; the history row keeps the old value.
+
+## Item ledger delta (back-merge 2026-12-21)
+
+Status: implemented. Data side: [data.md](data.md#item-ledger-delta-back-merge-2026-12-21).
+
+### Posting through the adapter (BR2, D3, D4)
+
+Every QC action that moves stock calls `postQcLotStock` (or `postQcReceiptRows` for the receive) in `qc/internal/qc-item-stock.shared.ts`. Steps of the adapter:
+
+1. Read the item, the item type, and the frozen line factor of each lot in one statement.
+2. Convert each delta from the PO line unit to the item unit.
+3. Sum the entries of one ledger key (item, warehouse, condition) and drop a zero sum. The receive keeps one group per receipt row and sums nothing (R3).
+4. Lock the warehouses in id order, then the items in sorted order. The ledger refuses a warehouse under stock opname with 409 `STOCK_WAREHOUSE_FROZEN` and a shortage with `STOCK_INSUFFICIENT`.
+5. Post one posting group. The caller stores the group id where #995 stores it (for example `receive_posting_group_id`).
+
+The caller locks the document, the incoming, and the lots before step 4 (lock order N2). A race of two actions on one lot is decided by these locks, not by the ledger.
+
+### Receive a Penyerahan on items
+
+```mermaid
+sequenceDiagram
+  participant W as Destination warehouse
+  participant H as qc_handovers (SENT)
+  participant L as qc_lots
+  participant S as Item ledger
+  W->>H: Terima (quantities, reason for a difference)
+  H->>L: lock document, incoming, lots
+  L->>S: GOOD - of the item at Gudang QC
+  L->>S: GOOD + of the same item at the destination
+  S-->>H: posting group (receive_posting_group_id)
+  H->>L: release reservation, lower GOOD, raise handed_over_qty
+```
+
+- A send moves no stock. It reserves the quantity in `allocated_good_qty` (AC1).
+- A receive of less than the sent quantity leaves the rest as free GOOD in Gudang QC (AC2).
+- A reversal posts the opposite movements of the receive in one group. No old stock table row changes (AC4). A frozen warehouse answers 409 `STOCK_WAREHOUSE_FROZEN`.
+- A Kertas Tester lot has no FG pair. The Penyerahan to an FG destination posts the lot's own item (BR13).
+
+### Release step (DIRECT lot back to Gudang QC)
+
+A received DIRECT lot keeps its GOOD at the destination. `release:qc-lots` moves it: GOOD − at the destination and HOLD + at Gudang QC, then sets `stock_place` to `QC_WAREHOUSE` and writes `LOT_PLACE_DECIDED` (AC12). A lot whose destination has less GOOD than the lot is KEPT. A lot in a warehouse under opname is WAITING and a later run takes it.
+
+### Removed S4-2c exits (BR5)
+
+`POST /qc/issue/:slug/release`, its reversal, the return without a stock move, and the settlement REJECT exit answer 404 (AC11). A Goods Issue still refuses REJECT as a source: `main` refuses it too (BR9; `issue.service.ts`).
+
+### Data migration of old Penyerahan (BR6, BR10, BR12)
+
+One migration (`20261221100000_qc_penyerahan_to_handovers`) turns each posted or reversed line of the staging `qc_penyerahan` into one `qc_handovers` document with `RECEIVED` or `REVERSED`, moves the audit rows by posting group, and drops the old tables. The HOLD move of undecided lots (BR14) runs after it as a script, not as SQL. Order per environment: [Rollout note](../../../plans/2026-12-21-back-merge-qc-final-decision.md#rollout-note).

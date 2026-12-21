@@ -154,6 +154,8 @@ Correction 2026-12-18 (S12b plan; ASSUMPTION A3 was wrong for two tables): `fore
 `item/item-forecast.service.ts`, `purchase/po/approval/approval.service.ts`). Only the column
 `purchase_approval_corrections.anchor_rm_id` is legacy; new rows leave it empty, and the arch test refuses its relation.
 
+Correction 2026-12-21 (QC back-merge, [plan](../../../plans/2026-12-21-back-merge-qc-final-decision.md), BR1, BR9): `qc_handover_items` is live again and is no longer frozen. The #995 Penyerahan (`qc_handovers`, `qc_handover_items`, status `SENT` → `RECEIVED`) replaced the staging `qc_penyerahan`, so item code reads and writes it. The table left `FROZEN_TABLES` in `frozen-legacy-tables.arch.test.ts`. The list above is the S12b list as written; read it without `qc_handover_items`.
+
 The models stay in `schema.prisma`, so `prisma migrate dev` never generates a DROP for them. A later job drops them
 (user Q3).
 
@@ -225,3 +227,27 @@ S12e changes of the gate tool (BR27, implemented ([plan](../../../plans/2026-12-
   and a GAP still leaves the report once (the first rule removes it). A new table "GAPs with several rules" names each such GAP.
 
 The corrected KT lines of Q30 are intended under `forecast/rm-items` ID6 (rule `ID6-Z1`). The report lists each one with both values ("Corrected lines (Q30)").
+
+## 10. English names (S12f, BR36, BR37): QC rows done in the QC back-merge
+
+The S12f plan (branch `feature/item-s12f-full-history`, §9 and the full §10 live there) renames the QC delivery note objects. Scope hand-off (user 2026-12-21, back-merge BR15, AC13): the QC rows land in the QC back-merge branch, in `20261221100200_qc_delivery_note_names` ([plan](../../../plans/2026-12-21-back-merge-qc-final-decision.md), [final-decision data](../../qc/final-decision/data.md#names-of-the-delivery-note-objects-br15)). Status: implemented. The S12f migration must not rename them again.
+
+| Object | Old | New | Status |
+|---|---|---|---|
+| `qc_incomings` column | `sj_number` | `delivery_note_number` | implemented here |
+| `qc_incomings` column | `sj_date` | `delivery_note_date` | implemented here |
+| `qc_incomings` column | `sj_document_required` | `delivery_note_document_required` | implemented here |
+| `qc_incoming_items` column | `sj_qty` | `delivery_note_qty` | implemented here |
+| `qc_counts` column | `matches_sj` | `matches_delivery_note` | implemented here |
+| `QCAttachmentDocumentType` value | `SURAT_JALAN` | `DELIVERY_NOTE` | implemented here |
+| function | `qc_arrival_sj_document_check` | `qc_arrival_delivery_note_document_check` | implemented here |
+| constraint triggers | `qc_arrival_sj_document_attachment`, `qc_arrival_sj_document_incoming_insert`, `qc_arrival_sj_document_incoming_update` | the same names with `delivery_note` | implemented here (dropped and created again: `ALTER TRIGGER ... RENAME` keeps the old `pg_constraint` name) |
+| `qc_incomings` indexes | `qc_incomings_sj_date_idx`, `qc_incomings_sj_number_trgm_idx` | `qc_incomings_delivery_note_date_idx`, `qc_incomings_delivery_note_number_trgm_idx` | implemented here |
+| `qc_incomings` CHECK | `qc_incomings_sj_after_receipt_check` | `qc_incomings_delivery_note_after_receipt_check` | renamed here when it exists (migration `20261221090800` drops it on a database that ran it) |
+| named NOT NULL constraints (PostgreSQL 18) of the QC columns | `qc_incomings_sj_document_required_not_null`, `qc_incoming_items_sj_qty_not_null`, `qc_counts_matches_sj_not_null` | the same names with `delivery_note` | renamed here when they exist |
+
+Left to S12f: `stock_opnames.pj_account_id` → `pic_account_id` with its index, FK, relation, route `pj-options`, and the NOT NULL name `stock_opnames_pj_account_id_not_null`. They are not QC objects. The company terms of BR37 stay out of scope (`pj_account_id` outside this table, opname, penyerahan, bardat, rekap, acuan, edar).
+
+Wire: no alias. UI text stays Indonesian ("Surat Jalan", "SJ").
+
+Exception (stored results, S11): an answer stored with an idempotency key before the rename keeps `sj_*` keys in its JSON. `incoming-stored-result.shared.ts` reads them under the new names. The names `sj_number` and `SURAT_JALAN` therefore stay in that file and in its test, and in `src/test/migration/`. The scan of AC13 allows these places.

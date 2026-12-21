@@ -1,6 +1,8 @@
 # QC final decision (S4) — data
 
-Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
+Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (back-merge on items, item ledger delta below): implemented ([plan](../../../plans/2026-12-21-back-merge-qc-final-decision.md)). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
+
+The text below is the #995 design from `main`. On `staging` it reads RM and FG where the next section says items. Read "Item ledger delta (back-merge 2026-12-21)" first: it wins where the two differ.
 
 ## Changes
 
@@ -33,7 +35,7 @@ Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans
 | I5 | At most 3 `RECHECK` rows per lot and per check, without the corrected ones | service, under the lot lock |
 | I6 | A line of `qc_lot_box_lines` has a position, contents, and at least one box. It never changes after the save | CHECK `qc_lot_box_lines_values_check`, trigger `qc_lot_box_lines_frozen_guard` |
 | I7 | The lines of a lot add up to its `received_qty` | `@erp/shared` request schema; `received_qty` never changes |
-| I8 | An arrival past the receive has an active `PACKING_LIST` file. An older arrival that never had one keeps the Surat Jalan rule | service, under the row lock; function `qc_arrival_sj_document_check` at commit, for a row with `sj_document_required` = true. The receive always sets it |
+| I8 | An arrival past the receive has an active `PACKING_LIST` file. An older arrival that never had one keeps the Surat Jalan rule | service, under the row lock; function `qc_arrival_delivery_note_document_check` at commit, for a row with `delivery_note_document_required` = true (BR15 names). The receive always sets it |
 | I9 | A `SENT` document has a sender, and no receipt and no posting | CHECK `qc_handovers_sent_check` |
 | I10 | A received quantity is from 0 to the sent quantity | CHECK `qc_handover_items_received_qty_check` |
 | I11 | The sender is never the receiver. The person who released the lot is checked in the service | CHECK `qc_handovers_receiver_check`, service |
@@ -70,7 +72,7 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
 1. `<ts>_qc_check_outcome_enum_values`: the new enum values, alone (PostgreSQL cannot use them in the same transaction).
 2. `<ts>_qc_check_outcome`: the enum, the columns, the index, the keys, and the CHECKs. It changes no row and removes no row.
 3. `20261217100000_qc_lot_box_lines`: the table of BR22 with its key, CHECK, and trigger. It changes no row.
-4. `20261217120000_qc_receive_packing_list`: drops the CHECK `qc_incomings_sj_after_receipt_check` and changes the function of I8. It
+4. `20261217120000_qc_receive_packing_list` (on `staging`: `20261221090800`): drops the CHECK `qc_incomings_sj_after_receipt_check` and changes the function of I8. It
    changes no row. A rollback fails while a received arrival has no SJ number, because the old CHECK refuses that row.
 5. `20261217140000_qc_handover_sent_status`: the enum value `SENT`, alone.
 6. `20261217140100_qc_handover_receipt`: the two columns and the CHECKs I9 to I11. It fills `received_qty` of the posted documents.
@@ -82,3 +84,102 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
    two lots of one item have the same batch; the copy of production on 2026-12-19 has no batch at all. It is forward-only: a
    rollback of the API keeps the table and the index, and the older API does not read them. Never drop the table after a batch
    change exists, because its rows are the history of BR45 (I14).
+
+## Item ledger delta (back-merge 2026-12-21)
+
+Status: implemented ([plan](../../../plans/2026-12-21-back-merge-qc-final-decision.md), branch `feature/qc-back-merge-items`; BR1–BR16). The #995 tables, columns, CHECKs, and invariants above stay as `main` has them (BR9). This section lists only what differs on `staging`.
+
+### Stock identity and ledger
+
+| Topic | `main` (#995) | `staging` after the back-merge | Rule |
+|---|---|---|---|
+| Stock identity | RM and FG rows, `rm_stocks` and `fg_stocks` | Items: `items`, the item stock balances, and the item stock movements. A lot names its item (`qc_lots.item_id`, `item_type`) | BR2 |
+| Ledger calls | `postStockEntries`, `lockStockWarehouse` in `lib/stock-ledger.ts` (deleted on `staging`) | Adapter `postQcLotStock` and `postQcReceiptRows` in `qc/internal/qc-item-stock.shared.ts`, on `lib/item-stock-ledger.ts` | BR2, D3 |
+| Quantity unit | The RM or FG unit | The PO line unit in the lot. The adapter converts each delta to the item unit with the frozen factor of the PO line | S4-2b item unit |
+| FG pair | A Kertas Tester lot posts to its paired FG | No pair. A lot posts its own item. A Penyerahan to an FG warehouse posts the item of the lot, and `qc_handover_items.fg_id` stays NULL | BR13 |
+| Lot place | `qc_lots.stock_place` | Same column. The item stock is the balance; every write that moves lot stock sets `stock_place` in the same transaction | BR7 |
+
+Adapter rules (design → Item ledger adapter):
+
+- `postQcLotStock` takes entries keyed by lot (`lot_id`, `warehouse_id`, `stock_condition`, `delta` in the line unit). It reads the item and the factor of each lot in one statement. It sums the entries of one ledger key (item, warehouse, condition), drops a zero sum, and posts ONE posting group per document action (D4).
+- `postQcReceiptRows` posts ONE group per receipt row and sums nothing, because `purchase_receipt_items.item_stock_movement_id` is unique per row (R3). Only the receive uses it.
+- Lock order: the caller locks the document, the incoming, and the lots (id order). The adapter then locks the warehouses in id order and the items in sorted order, then posts. It never locks a document, an incoming, or a lot.
+- The adapter passes the idempotency context of the caller to the ledger unchanged. It adds no key. It maps `STOCK_INSUFFICIENT` to the direct-stock short message.
+- A warehouse under stock opname refuses the post with 409 `STOCK_WAREHOUSE_FROZEN`. The release step keeps its preflight read of frozen warehouses.
+
+Movements per action (item ledger, item unit):
+
+| Action | Movement |
+|---|---|
+| Receive (`Terima Fisik`) | HOLD + at Gudang QC, one group per receipt row. A lot received 10 in a line with factor 1000 gives HOLD +10000 and GOOD 0 (AC6) |
+| Final decision | Gudang QC: HOLD −(good + reject), GOOD +, REJECT +. A DIRECT lot: GOOD → REJECT at the destination |
+| Goods Issue, loan return, reversals | GOOD or HOLD − (and the opposite for a return or a reversal) at Gudang QC or the destination |
+| Penyerahan send | No movement. It reserves the quantity in `qc_lots.allocated_good_qty` |
+| Penyerahan receive | GOOD − of the item at Gudang QC and GOOD + of the same item at the destination, for the received quantity |
+| Penyerahan reversal | The opposite of the receive |
+| Release step (DIRECT lot back to Gudang QC) | GOOD − at the destination, HOLD + at Gudang QC (AC12) |
+
+### Planning stock (BR16)
+
+The planning stock of an item (RM planning, RM Open PO, discontinue) is its GOOD plus its HOLD in a QC Warehouse. REJECT does not count. HOLD outside a QC Warehouse does not count. The source is `PLANNING_STOCK_CONDITION` in `forecast/internal/forecast.stock.shared.ts`. Reason: a receipt posts HOLD in Gudang QC until the decision, so without HOLD the planning sees received goods as missing (AC14). See [rm-items](../../forecast/rm-items/README.md) BR8 and [discontinue-items](../../forecast/discontinue-items/README.md) ID2.
+
+### Names of the delivery note objects (BR15)
+
+The QC objects of the English names are renamed by `20261221100200_qc_delivery_note_names`. Every value is kept. Wire fields follow with no alias. UI text stays Indonesian ("Surat Jalan", "SJ").
+
+| Object | Old | New |
+|---|---|---|
+| `qc_incomings` columns | `sj_number`, `sj_date`, `sj_document_required` | `delivery_note_number`, `delivery_note_date`, `delivery_note_document_required` |
+| `qc_incoming_items` column | `sj_qty` | `delivery_note_qty` |
+| `qc_counts` column | `matches_sj` | `matches_delivery_note` |
+| `QCAttachmentDocumentType` value | `SURAT_JALAN` | `DELIVERY_NOTE` |
+| Function and its three constraint triggers | `qc_arrival_sj_document_check`, `qc_arrival_sj_document_*` | `qc_arrival_delivery_note_document_check`, `qc_arrival_delivery_note_document_*` |
+| Indexes | `qc_incomings_sj_date_idx`, `qc_incomings_sj_number_trgm_idx` | `qc_incomings_delivery_note_date_idx`, `qc_incomings_delivery_note_number_trgm_idx` |
+
+The three constraint triggers are dropped and created again, because `ALTER TRIGGER ... RENAME` keeps the old name in `pg_constraint`. The CHECK `qc_incomings_sj_after_receipt_check` and the named NOT NULL constraints are renamed only when they exist (PostgreSQL 18). Exception: a result stored with an idempotency key before this change keeps its `sj_*` keys in JSON. `qc/incoming/internal/incoming-stored-result.shared.ts` reads those keys and returns them under the new names; a replay stays the first result (S11).
+
+### Migrations on `staging` (BR3, BR6, BR8, BR10–BR12, BR15)
+
+The 12 #995 migrations get new names and run after `20261218120000_remove_legacy_permission_keys`, in their original order. Their SQL is not edited (BR9). Production has not applied them (user Q1).
+
+| Main name | `staging` name |
+|---|---|
+| `20261216074707_qc_count_notification_type` | `20261221090000_qc_count_notification_type` |
+| `20261216074827_qc_lot_count` | `20261221090100_qc_lot_count` |
+| `20261216094034_qc_lot_quality_enum_values` | `20261221090200_qc_lot_quality_enum_values` |
+| `20261216094251_qc_lot_quality` | `20261221090300_qc_lot_quality` |
+| `20261216133617_qc_lot_stock_place_required` | `20261221090400_qc_lot_stock_place_required` |
+| `20261217090000_qc_check_outcome_enum_values` | `20261221090500_qc_check_outcome_enum_values` |
+| `20261217090100_qc_check_outcome` | `20261221090600_qc_check_outcome` |
+| `20261217100000_qc_lot_box_lines` | `20261221090700_qc_lot_box_lines` |
+| `20261217120000_qc_receive_packing_list` | `20261221090800_qc_receive_packing_list` |
+| `20261217140000_qc_handover_sent_status` | `20261221090900_qc_handover_sent_status` |
+| `20261217140100_qc_handover_receipt` | `20261221091000_qc_handover_receipt` |
+| `20261219090000_qc_lot_batch_changes` | `20261221091100_qc_lot_batch_changes` |
+
+Three new migrations follow the twelve:
+
+1. `20261221100000_qc_penyerahan_to_handovers` (data, hand-written). It moves each non-DRAFT line of the staging `qc_penyerahan` into its own `qc_handovers` document with one `qc_handover_items` row (BR6, BR10). Then it drops `qc_penyerahan_lines`, `qc_penyerahan`, and the enum `QCPenyerahanStatus`.
+   - Number: the old number for the first line by `created_at`, then `<number>-2`, `<number>-3`.
+   - Status: POSTED → `RECEIVED`, REVERSED → `REVERSED`. `received_qty` = `qty`. `surrendered_by` = the submitter. `received_at` = `submitted_at`. `received_by_id` is NULL and `received_by_name` is "Penyerahan lama (langsung diterima)". `fg_id` is NULL (BR13).
+   - Posting groups: `receive_posting_group_id` = the line's `posting_group_id`; `reverse_posting_group_id` = the line's `reverse_posting_group_id`. The item stock movements of the moved rows stay linked.
+   - A DRAFT is not moved (no number, no destination, no quantity, no stock effect). The migration prints a notice with the count it drops.
+   - Prechecks (each `RAISE EXCEPTION` names its rule): every line lot exists with the line's QC warehouse; every non-DRAFT line has `qty` > 0 and a posting group; every REVERSED line has a reverse group; no target number exists in `qc_handovers`; no line group is already a group of `qc_handovers`.
+   - Audit rows (BR12): `PENYERAHAN_POSTED` → `HANDOVER_RECEIVED` and `PENYERAHAN_REVERSED` → `HANDOVER_REVERSED`. Each row matches its line by posting group, gets `handover_id`, `source_type`, `source_id` of the new document, and `incoming_id` NULL (`qc_audit_events_owner_check` allows one owner). A row that matches no line raises.
+   - No extra `stock_place` update (BR11): a handed-over lot already has `handed_over_qty` above 0, and the #995 backfill marks it `QC_WAREHOUSE` (AC8).
+2. `20261221100100_qc_audit_event_type_main_values` rebuilds `QCAuditEventType` without `PENYERAHAN_POSTED` and `PENYERAHAN_REVERSED`. It runs after step 1, because no row may hold a removed value. `ISSUE_RELEASED` and `ISSUE_RELEASE_REVERSED` stay (A1).
+3. `20261221100200_qc_delivery_note_names`: the rename of BR15 above.
+
+Enum sets after the migrations: `QCAuditEventType` is the `main` set plus `ISSUE_RELEASED` and `ISSUE_RELEASE_REVERSED`; `QCPenyerahanStatus` does not exist; the other QC enums are the `main` sets.
+
+The S4-2c schema (`qc_issue_releases`, `qc_issue_items.released_qty`, the two audit kinds) stays dormant. No migration drops it (A1). The wire schemas and the permission key of the release are removed. The columns of `20261215100000_qc_item_flow_penyerahan` outside `qc_penyerahan` stay (BR4): `purchase_receipt_items.item_stock_movement_id`, `qc_issue_items.posting_group_id` and `reverse_posting_group_id`, `qc_loan_settlements.posting_group_id`.
+
+### Frozen legacy tables
+
+`qc_handover_items` is live again. It is not on the frozen list of `frozen-legacy-tables.arch.test.ts`, and [item release data §5](../../item/release/data.md#5-frozen-legacy-tables-s12b-br14-assumption-a3) carries a correction note. The #995 code names no other frozen table.
+
+### One-off scripts per environment
+
+- `bun run --cwd apps/api qc:hold-backfill` (BR14): moves the GOOD of an undecided lot in Gudang QC to HOLD, in the lot counters and in the item ledger, one transaction per lot (AC10).
+- `bun run --cwd apps/api release:qc-lots [--apply]` (lot-release BR5, AC12): moves a received DIRECT lot from its destination to HOLD in Gudang QC.
+- Order and output: see "Rollout note" in the [plan](../../../plans/2026-12-21-back-merge-qc-final-decision.md#rollout-note).

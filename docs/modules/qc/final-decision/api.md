@@ -3,6 +3,8 @@
 Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19
 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md). Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
 
+On `staging` (back-merge 2026-12-21, [plan](../../../plans/2026-12-21-back-merge-qc-final-decision.md)): the rows below hold with these differences. Lots, items, and Penyerahan lines carry the item fields (`item`, item unit, PO line unit, frozen factor) where `main` has `rm` and `fg`; no `fg` or `paired_fg` exists (BR13). The delivery note fields are `delivery_note_number`, `delivery_note_date`, `delivery_note_document_required`, `delivery_note_qty`, `matches_delivery_note`, and the document type `DELIVERY_NOTE` (BR15; the multipart part `sj_files` and the error code `QC_SJ_REQUIRED` keep their names). The S4-2c routes `POST /qc/issue/:slug/releases` and its reversal answer 404, and the permission key `qc:issue:release` is gone (BR5). The Postman collection holds the requests.
+
 | Method and path | Permission | Change | Consumer |
 |---|---|---|---|
 | `POST /qc/incoming/:slug/counts` | `qc:incoming:count` + PO category `read`, `receive` | `count_items[].outcome`; `opened_box_reason` goes away. A Release with the quantity of the open HOLD also needs `qc:incoming:release` (BR36) | Cek Kuantitas |

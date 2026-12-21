@@ -2,7 +2,16 @@
 
 # PO and QC on items (item slice S4)
 
-Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2a implemented, S4-2b implemented, S4-2c implemented (S4-2 complete) (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md))
+Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2a implemented, S4-2b implemented, S4-2c implemented (S4-2 complete; S4-2b and S4-2c superseded by #995 on items, 2026-12-21, see the back-merge note) (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md))
+Back-merge note (2026-12-21, [plan](../../../plans/2026-12-21-back-merge-qc-final-decision.md), back-merge BR5, BR9, BR13): S4-2b and S4-2c are superseded by the QC final decision (#995, [module](../../qc/final-decision/README.md)) on items. The item ledger, the item unit, and the frozen factor of the PO line of this file stay. What changes:
+
+- BR14, BR33, BR38–BR42, BR46, and BR48 no longer describe the QC flow. A receipt posts HOLD (not GOOD) in Gudang QC, and the QC decision moves it to GOOD and REJECT (final-decision BR5, BR13).
+- `Penyerahan` is the #995 document (`qc_handovers`, status `SENT` → `RECEIVED`, `REJECTED`, `REVERSED`), received by the destination warehouse with `qc:penyerahan:receive`. There is no DRAFT, no submit, and no `qc_penyerahan` table. Old posted documents moved into `qc_handovers` (final-decision data.md → Migrations). A Kertas Tester lot has no FG pair: the Penyerahan posts the lot's own item (ID3).
+- S4-2c exits are removed: "Lepas ke Good" (`qc_issue_releases`, BR48), the LOAN return without a stock move, and the settlement REJECT exit. Their routes answer 404. The tables and columns stay dormant (back-merge A1).
+- The Goods Issue refusal of REJECT as a source is kept. The back-merge plan BR5 listed it as removed. That wording was wrong: `main` refuses it too (back-merge BR9, decision of T7), so the code keeps it.
+- The planning stock counts HOLD in Gudang QC (back-merge BR16). BR37 below says GOOD only; read it with HOLD of the QC Warehouse added.
+- Delivery note names (back-merge BR15): `sj_*` fields read `delivery_note_*` in code and wire.
+
 S4-2 scope addition 2026-12-15 (Ready 2026-12-15, designed): item arrivals post at the QC Warehouse, a new document
 `Penyerahan` moves GOOD to the main Warehouse, and Purchase sends only to the main RM and main FG Warehouses. Rows
 BR13, BR14, BR27, BR33, AC12–AC16, AC33, AC38–AC43 changed; BR34–BR50, AC45–AC67, AB12–AB17 new. The main Warehouse
