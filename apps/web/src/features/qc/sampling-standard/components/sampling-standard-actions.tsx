@@ -8,13 +8,16 @@ import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { reloadPage } from "../reload-page";
-import { standardNotice } from "../sampling-standard.labels";
+import { specialDefaultText, standardNotice } from "../sampling-standard.labels";
 import type { useActionSamplingStandardPublish } from "../use.sampling-standard";
 
 /** The confirmed actions: publish cannot be undone, delete destroys data (DS-M03). */
 export type VersionAction = "publish" | "delete";
-/** Reversible actions run at once and confirm with a toast (ui.md → Confirmations). */
-export type VersionTransition = "set-default" | "archive" | "restore";
+/**
+ * Reversible actions run at once and confirm with a toast (ui.md → Confirmations). The first "Jadikan Default Uji Khusus"
+ * asks before it runs (special-test AC45); a move of the mark does not.
+ */
+export type VersionTransition = "set-default" | "set-special-default" | "archive" | "restore";
 export type VersionConfirmation = { kind: VersionAction; expectedVersion: number; scope: string };
 type Outcome = ReturnType<typeof useActionSamplingStandardPublish>;
 // The recovery parts read no submit, so every standard write (create included) fits them.
@@ -24,11 +27,20 @@ const { samplingStandardWrite: write, samplingStandardPublish: publish } = PERMI
 export const writeKey = (kind: VersionAction | VersionTransition | "save" | "create"): PermissionKey =>
     kind === "delete" || kind === "save" || kind === "create" ? write : publish;
 
+type MarkFields = Pick<ResponseQCSamplingStandardDTO, "slug" | "is_special_default" | "special_default_slug">;
 /**
- * ui.md → Header actions: one primary at most, by status and key. A default version has no action (AC10).
+ * special-test ui.md: the page shows the mark from the current `special_default_slug` of the detail. An answer stored
+ * before that change has neither field, so it shows no mark.
+ */
+export const holdsSpecialDefault = (version: MarkFields): boolean =>
+    version.special_default_slug === undefined ? version.is_special_default === true : version.special_default_slug === version.slug;
+
+/**
+ * ui.md → Header actions: one primary at most, by status and key. A default version has no "Jadikan Default" and no
+ * "Arsipkan" (AC10); the version with the mark "Default Uji Khusus" has no such action and no "Arsipkan" (special-test AC13).
  */
 export function SamplingStandardActions({ version, onOpen, onEdit, onTransition }: {
-    version: Pick<ResponseQCSamplingStandardDTO, "status" | "is_default">;
+    version: Pick<ResponseQCSamplingStandardDTO, "status" | "is_default"> & MarkFields;
     onOpen: (kind: VersionAction) => void;
     onEdit: () => void;
     onTransition: (kind: VersionTransition) => void;
@@ -46,13 +58,23 @@ export function SamplingStandardActions({ version, onOpen, onEdit, onTransition 
     if (version.status === "ARCHIVED") {
         return <Can perm={publish}><Button size="sm" variant="outline" onClick={() => onTransition("restore")}>Pulihkan</Button></Can>;
     }
-    if (version.is_default) return null;
+    const marked = holdsSpecialDefault(version);
+    if (version.is_default && marked) return null;
+    // DS-B01: "Jadikan Default" stays the one primary; the mark of the special test is outline (special-test ui.md).
     return <Can perm={publish}>
         <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => onTransition("set-default")}>Jadikan Default</Button>
-            <Button size="sm" variant="outline" onClick={() => onTransition("archive")}>Arsipkan</Button>
+            {!version.is_default && <Button size="sm" onClick={() => onTransition("set-default")}>Jadikan Default</Button>}
+            {!marked && <Button size="sm" variant="outline" onClick={() => onTransition("set-special-default")}>{specialDefaultText.action}</Button>}
+            {!version.is_default && !marked
+                && <Button size="sm" variant="outline" onClick={() => onTransition("archive")}>Arsipkan</Button>}
         </div>
     </Can>;
+}
+
+/** special-test AC45: the first mark "Default Uji Khusus" asks; the confirm stays busy until the send settles. */
+export function SpecialDefaultConfirm({ name, onConfirm, onClose }: { name: string; onConfirm: () => Promise<void>; onClose: () => void }) {
+    return <ConfirmDialog open title={specialDefaultText.question(name)} description={specialDefaultText.description}
+        confirmLabel={specialDefaultText.action} onConfirm={onConfirm} onOpenChange={open => { if (!open) onClose(); }} />;
 }
 
 export function RecoveryNotice({ outcome }: { outcome: RecoveryOutcome }) {

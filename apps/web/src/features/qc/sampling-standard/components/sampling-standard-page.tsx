@@ -17,14 +17,16 @@ import { useQCSession } from "../../use.qc-session";
 import { useRequireSamplingStandardRead } from "../require-sampling-standard-read";
 import { samplingStandardIssuePath } from "../sampling-standard-form";
 import type { SamplingStandardFormValues, toSamplingStandardRequest } from "../sampling-standard.schema";
-import { standardNotice, standardStatus, standardText } from "../sampling-standard.labels";
+import { specialDefaultText, standardNotice, standardStatus, standardText } from "../sampling-standard.labels";
 import {
     useActionSamplingStandardArchive, useActionSamplingStandardDelete, useActionSamplingStandardPublish,
-    useActionSamplingStandardRestore, useActionSamplingStandardSetDefault, useFormSamplingStandardSave,
+    useActionSamplingStandardRestore, useActionSamplingStandardSetDefault, useActionSamplingStandardSetSpecialDefault,
+    useFormSamplingStandardSave,
     useSamplingStandardAttemptSlot, useSamplingStandardDetail,
 } from "../use.sampling-standard";
 import {
-    SamplingStandardActionDialog, SamplingStandardActions, SamplingStandardRecovery, RecoveryNotice, writeKey,
+    holdsSpecialDefault, SamplingStandardActionDialog, SamplingStandardActions, SamplingStandardRecovery, RecoveryNotice,
+    SpecialDefaultConfirm, writeKey,
     type VersionAction, type VersionConfirmation, type VersionTransition,
 } from "./sampling-standard-actions";
 import { SamplingStandardEditForm } from "./sampling-standard-edit-form";
@@ -36,6 +38,7 @@ type Notice = { text: string; reload?: boolean };
 // ui.md → Elements: the toast of each reversible action names the version.
 const transitionToast: Record<VersionTransition, (name: string) => string> = {
     "set-default": name => `${name} sekarang menjadi default`,
+    "set-special-default": specialDefaultText.toast,
     archive: name => `${name} diarsipkan`,
     restore: name => `${name} dipulihkan`,
 };
@@ -76,10 +79,13 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
     const publish = useActionSamplingStandardPublish({ slug, slot });
     const remove = useActionSamplingStandardDelete({ slug, slot });
     const setDefault = useActionSamplingStandardSetDefault({ slug, slot });
+    const setSpecialDefault = useActionSamplingStandardSetSpecialDefault({ slug, slot });
     const archive = useActionSamplingStandardArchive({ slug, slot });
     const restore = useActionSamplingStandardRestore({ slug, slot });
     const notify = useSetAtom(notificationAtom);
     const [confirmation, setConfirmation] = useState<VersionConfirmation | null>(null);
+    // special-test AC45: the first mark "Default Uji Khusus" asks with the version shown at the click (L461).
+    const [specialQuestion, setSpecialQuestion] = useState<{ name: string; expectedVersion: number; scope: string } | null>(null);
     const [notice, setNotice] = useState<Notice | null>(null);
     const [publishedHere, setPublishedHere] = useState(false);
     const [edit, setEdit] = useState<{ version: ResponseQCSamplingStandardDTO; scope: string } | null>(null);
@@ -90,6 +96,7 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
         setEdit(null);
         setSavedVersion(null);
         setConfirmation(null);
+        setSpecialQuestion(null);
         setNotice(null);
         setPublishedHere(false);
         setCreateHandled(true);
@@ -117,12 +124,12 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
     }
     const editing = canWrite && edit?.scope === scope && (status !== 404 || saveUncertain || save.isSaving) ? edit : null;
 
-    const commands = { publish, delete: remove, "set-default": setDefault, archive, restore };
-    const kinds = ["publish", "delete", "set-default", "archive", "restore"] as const;
+    const commands = { publish, delete: remove, "set-default": setDefault, "set-special-default": setSpecialDefault, archive, restore };
+    const kinds = ["publish", "delete", "set-default", "set-special-default", "archive", "restore"] as const;
     const uncertainKind = kinds.find(kind => commands[kind].status === "uncertain" || commands[kind].resending) ?? null;
     const activeDialog = confirmation && has(writeKey(confirmation.kind)) && confirmation.scope === scope
         && (uncertainKind || slot.attempt || version?.status === "DRAFT") ? confirmation : null;
-    const refreshFailed = [save, publish, setDefault, archive, restore].find(command => command.status === "refresh-failed");
+    const refreshFailed = [save, publish, setDefault, setSpecialDefault, archive, restore].find(command => command.status === "refresh-failed");
     const savedRefreshFailed = refreshFailed !== undefined || (fromCreate && detail.isError && status !== 404 && !createHandled);
     const externallyPublished = version?.status === "PUBLISHED" && fromCreate && !publishedHere;
     const pageNotice = savedRefreshFailed ? { text: standardNotice.saved, reload: true }
@@ -171,28 +178,34 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
             }
         }
     };
-    /** Maps a refusal that ends the attempt to the page notice. */
-    const refuse = (error: unknown, stale: string) => {
+    /** Maps a refusal that ends the attempt to the page notice. Returns true when it reads the version again. */
+    const refuse = (error: unknown, stale: string): boolean => {
+        const reread = (text?: string) => {
+            if (text) setNotice({ text });
+            void detail.refetch();
+            return true;
+        };
         switch (apiErrorCode(error)) {
             case "STALE_VERSION":
-                return setNotice({ text: stale, reload: true });
+                setNotice({ text: stale, reload: true });
+                return false;
             case "SAMPLING_STANDARD_PUBLISHED":
-                setNotice({ text: standardNotice.published });
-                return void detail.refetch();
+                return reread(standardNotice.published);
             case "SAMPLING_STANDARD_IS_DEFAULT":
-                setNotice({ text: standardNotice.isDefault });
-                return void detail.refetch();
+                return reread(standardNotice.isDefault);
+            case "SAMPLING_STANDARD_IS_SPECIAL_DEFAULT":
+                return reread(standardNotice.isSpecialDefault);
             case "SAMPLING_STANDARD_NOT_PUBLISHED":
             case "SAMPLING_STANDARD_NOT_ARCHIVED":
-                setNotice({ text: standardNotice.changed });
-                return void detail.refetch();
+                return reread(standardNotice.changed);
             case "SAMPLING_STANDARD_NOT_FOUND":
-                return void detail.refetch();
+                return reread();
             case "SAMPLING_STANDARD_INCOMPLETE":
                 if (error instanceof ApiClientError) setNotice({ text: `Standar tidak dapat diterbitkan. ${publishCause(error)}` });
-                return;
+                return false;
             default:
                 setNotice({ text: error instanceof ApiClientError ? error.message : "Permintaan tidak dapat diproses." });
+                return false;
         }
     };
     const run = async (kind: VersionAction, expectedVersion?: number) => {
@@ -235,8 +248,18 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
         } catch (error) {
             const held = slot.get();
             if (!held || !command.acknowledge(held.key)) return;
-            refuse(error, standardNotice.staleVersion);
+            // special-test ui.md: after a definite refusal of the mark, the page shows the current mark.
+            if (!refuse(error, standardNotice.staleVersion) && kind === "set-special-default") void detail.refetch();
         }
+    };
+    const transition = (kind: VersionTransition) => {
+        if (!version || slot.get()) return;
+        if (kind === "set-special-default" && !version.special_default_slug) {
+            setNotice(null);
+            setSpecialQuestion({ name: version.name, expectedVersion: version.version, scope });
+            return;
+        }
+        void runTransition(kind, version.version);
     };
     const resend = (kind: VersionAction | VersionTransition) =>
         void (kind === "publish" || kind === "delete" ? run(kind) : runTransition(kind));
@@ -253,11 +276,12 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
                         <h1 className="text-2xl font-bold tracking-tight text-foreground">{version?.name ?? "Standar Sampling"}</h1>
                         {version && <QCStatusBadge {...standardStatus[version.status]} />}
                         {version?.is_default && <QCStatusBadge label="Default" tone="success" />}
+                        {version && holdsSpecialDefault(version) && <QCStatusBadge label={specialDefaultText.pill} tone="success" />}
                     </div>
                     {readOnly && <p className="text-sm text-muted-foreground">{standardText.maintainer}</p>}
                 </div>
                 {canStartWrite && <SamplingStandardActions version={version} onOpen={open}
-                    onTransition={kind => { if (!slot.get()) void runTransition(kind, version.version); }}
+                    onTransition={transition}
                     onEdit={() => {
                         if (!canWrite || slot.get() || version.status !== "DRAFT") return;
                         setNotice(null);
@@ -282,6 +306,9 @@ export function SamplingStandardPage({ slug }: { slug: string }) {
                 uncertain={uncertainKind === activeDialog.kind} onSubmit={() => void run(activeDialog.kind, activeDialog.expectedVersion)}
                 onResend={() => void run(activeDialog.kind)}
                 onClose={() => { if (slot.get()?.phase !== "sending") setConfirmation(null); }} />}
+            {specialQuestion?.scope === scope && has(writeKey("set-special-default")) && <SpecialDefaultConfirm
+                name={specialQuestion.name} onClose={() => setSpecialQuestion(null)}
+                onConfirm={() => runTransition("set-special-default", specialQuestion.expectedVersion)} />}
         </div>
     );
 }
