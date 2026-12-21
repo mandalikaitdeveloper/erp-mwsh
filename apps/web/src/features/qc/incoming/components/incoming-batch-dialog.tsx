@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm, useWatch, type FieldError, type UseFormReturn } from "react-hook-form";
 import { PencilLine } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputForm } from "@/components/ui/form/input";
@@ -27,6 +26,7 @@ import type { SupplierBatchRecovery } from "../use.incoming-supplier-batch";
 import { useLotDialogGuard } from "../use.lot-dialog-guard";
 import { IncomingLotStatus } from "./incoming-lot-status";
 import { LotPlace } from "./incoming-lot-quantities";
+import { InternalBatchBadge } from "./internal-batch-badge";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
 import { touchField } from "./lot-fields";
@@ -52,7 +52,7 @@ function AbsentBatchText({ number }: { number: string }) {
         : (
           <span className="flex flex-wrap items-center gap-1.5 text-sm">
             <strong className="break-all">{number}</strong>
-            <Badge variant="outline" className="text-muted-foreground">Tanpa batch supplier</Badge>
+            <InternalBatchBadge />
           </span>
         )}
     </div>
@@ -352,7 +352,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
                       <div className="flex flex-wrap items-center gap-2">
                         {/* I17 allows inner spaces, so the batch keeps them (FE1-06). */}
                         <span className="min-w-0 whitespace-pre-wrap break-words text-sm text-muted-foreground">Batch supplier: {lot.supplier_batch ?? "-"}</span>
-                        {lot.supplier_batch_internal === true && <Badge variant="outline" className="text-muted-foreground">Tanpa batch supplier</Badge>}
+                        {lot.supplier_batch_internal === true && <InternalBatchBadge />}
                         <ClosedLotStatus lot={lot} uom={item.rm.uom} />
                       </div>
                     )}

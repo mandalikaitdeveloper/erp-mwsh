@@ -1,6 +1,5 @@
 import { Controller, useFieldArray, useWatch, type UseFormReturn } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
@@ -15,6 +14,7 @@ import {
   type ReceiveItemLines,
 } from "../incoming-forms";
 import type { useReceiveDestinationOptions } from "../use.incoming";
+import { InternalBatchBadge } from "./internal-batch-badge";
 
 export type ReceiveFormValues = {
   received_on: string;
@@ -48,7 +48,7 @@ function LineBatch({ form, path, label, number }: { form: Form; path: LinePath; 
         : (
           <span className="flex flex-wrap items-center gap-1.5 text-sm">
             <strong className="break-all">{number}</strong>
-            <Badge variant="outline" className="text-muted-foreground">Tanpa batch supplier</Badge>
+            <InternalBatchBadge />
           </span>
         )}
     </div>

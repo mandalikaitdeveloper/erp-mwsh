@@ -2,14 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import type { ResponseQCPenyerahanDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { usePageTitle } from "@/components/providers/page-title";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { QCCommandNotice, QCSavedNotice } from "@/features/qc/components/qc-command-notice";
 import { terminalIncomingError } from "@/features/qc/incoming/incoming-errors";
-import { INTERNAL_BATCH_MARK } from "@/features/qc/incoming/prints/lot-document";
+import { InternalBatchBadge } from "@/features/qc/incoming/components/internal-batch-badge";
 import { useQCSession } from "@/features/qc/use.qc-session";
 import { PENYERAHAN_STATUS } from "../../components/qc-labels";
 import { QCError, QCField, QCLoading, QCQty, QCStatusBadge } from "../../components/qc-ui";
@@ -42,7 +41,7 @@ const FIELDS: RowField<Line>[] = [
     cell: (line) => (
       <span className="flex min-w-0 flex-wrap items-center gap-1.5">
         <span className="min-w-0 whitespace-pre-wrap break-words text-sm">{line.lot.supplier_batch ?? "—"}</span>
-        {line.lot.supplier_batch_internal === true && <Badge variant="outline" className="text-muted-foreground">{INTERNAL_BATCH_MARK}</Badge>}
+        {line.lot.supplier_batch_internal === true && <InternalBatchBadge />}
       </span>
     ),
   },

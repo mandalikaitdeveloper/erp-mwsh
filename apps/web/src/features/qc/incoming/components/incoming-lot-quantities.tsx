@@ -1,5 +1,4 @@
 import { Fragment } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
@@ -10,8 +9,8 @@ import { round2 } from "../../qc-form";
 import { HoldBaButton } from "./hold-ba-button";
 import { IncomingLotWork, type LotActions } from "./incoming-lot-work";
 import { IncomingSamplingPlan } from "./incoming-sampling-plan";
+import { InternalBatchBadge } from "./internal-batch-badge";
 import { LotDocumentsMenu } from "./lot-documents-menu";
-import { INTERNAL_BATCH_MARK } from "../prints/lot-document";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type Lot = Item["lots"][number];
@@ -75,7 +74,7 @@ export function IncomingLotQuantities({ incoming, item, locked, actions }: { inc
                 {lot.supplier_batch ? (
                   <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                     <span className="whitespace-pre-wrap">Batch {lot.supplier_batch}</span>
-                    {lot.supplier_batch_internal === true && <Badge variant="outline" className="text-muted-foreground">{INTERNAL_BATCH_MARK}</Badge>}
+                    {lot.supplier_batch_internal === true && <InternalBatchBadge />}
                   </span>
                 ) : isLotBatchOpen(lot) && <span className="block text-xs text-muted-foreground">Batch belum diisi</span>}
                 <LotPlace lot={lot} qcWarehouse={incoming.qc_warehouse.name} />
