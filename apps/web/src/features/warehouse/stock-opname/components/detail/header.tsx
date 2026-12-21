@@ -16,17 +16,17 @@ import type { StockOpnameDetailModal } from "./dialogs";
 
 interface Props {
     opname: ResponseStockOpnameDTO;
-    isPjActor: boolean;
+    isPicActor: boolean;
     pendingAction: string | null;
     onEditPlan: () => void;
     onCancelClick: () => void;
     onStartCorrection?: () => void;
-    isPjAccount?: boolean;
+    isPicAccount?: boolean;
     /** While the correction mode is open the action stays hidden: a second click would drop the drafts without a warning (DS-O). */
     correctionMode?: boolean;
 }
 
-export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEditPlan, onCancelClick, isPjAccount = false, onStartCorrection, correctionMode = false }: Props) {
+export function StockOpnameDetailHeader({ opname, isPicActor, pendingAction, onEditPlan, onCancelClick, isPicAccount = false, onStartCorrection, correctionMode = false }: Props) {
     const scheduledLabel = formatOpnameDate(opname.scheduled_on);
     const isBusy = pendingAction !== null;
 
@@ -43,7 +43,7 @@ export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEd
         </Button>
     );
 
-    const cancelStartedControl = isPjActor ? (
+    const cancelStartedControl = isPicActor ? (
         <Can anyOf={[PERMISSIONS.warehouse.opnameWrite, PERMISSIONS.warehouse.opnameApprove]}>
             {cancelStartedButton}
         </Can>
@@ -74,7 +74,7 @@ export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEd
 
                     <div className="flex flex-col items-start gap-1.5 md:items-end shrink-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            {opname.stock_domain === "ITEM" && isPjAccount && !correctionMode && (opname.status === "COUNTED" || opname.status === "WAITING_APPROVAL") && (
+                            {opname.stock_domain === "ITEM" && isPicAccount && !correctionMode && (opname.status === "COUNTED" || opname.status === "WAITING_APPROVAL") && (
                                 <Can perm={PERMISSIONS.warehouse.opnameWrite}>
                                     <Button variant="outline" size="sm" disabled={isBusy} onClick={onStartCorrection}>Koreksi hitungan</Button>
                                 </Can>
@@ -144,7 +144,7 @@ export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEd
                 )}
                 <div>
                     <p className="text-[10px] font-extrabold uppercase text-muted-foreground">PJ SO</p>
-                    <p className="text-sm font-medium text-foreground">{opname.pj.name}</p>
+                    <p className="text-sm font-medium text-foreground">{opname.pic.name}</p>
                 </div>
                 <div>
                     <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Toleransi</p>
@@ -232,11 +232,11 @@ interface StepsProps {
     hasUnsaved: boolean;
     pendingAction: string | null;
     onOpen: (modal: StockOpnameDetailModal) => void;
-    isPjActor: boolean;
+    isPicActor: boolean;
 }
 
 // Stepper and card "Menunggu" (BR21). The card holds the step actions (N8); each action shows by can_act only.
-export function StockOpnameSteps({ opname, hasUnsaved, pendingAction, onOpen, isPjActor }: StepsProps) {
+export function StockOpnameSteps({ opname, hasUnsaved, pendingAction, onOpen, isPicActor }: StepsProps) {
     const isBusy = pendingAction !== null;
     const stepper = opnameStepper(opname);
 
@@ -301,7 +301,7 @@ export function StockOpnameSteps({ opname, hasUnsaved, pendingAction, onOpen, is
                                 )}
                                 Approve
                             </Button>
-                            {(opname.stock_domain !== "ITEM" || !isPjActor) && (
+                            {(opname.stock_domain !== "ITEM" || !isPicActor) && (
                                 <Button variant="outline" size="sm" disabled={isBusy} onClick={() => onOpen("return")} className="font-bold">
                                     <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                                     Kembalikan

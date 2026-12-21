@@ -8,7 +8,7 @@ import { NextStepCard } from "@/features/warehouse/components/next-step-card";
 const SEND_APPROVAL_FOR_STAF: WarehouseNextStepDTO = {
     code: "APPROVE_SEND",
     label: "Setujui kirim",
-    peran: "Kepala Gudang",
+    role: "head",
     warehouse: { slug: "gfg-sby", name: "Pusat SBY" },
     can_act: false,
     reason: "NO_PERMISSION",
@@ -23,7 +23,7 @@ const SEND_APPROVAL_FOR_KEPALA: WarehouseNextStepDTO = {
 const OPNAME_DECISION_FOR_STAF: WarehouseNextStepDTO = {
     code: "DECIDE",
     label: "Setujui atau kembalikan",
-    peran: "Kepala Gudang",
+    role: "head",
     warehouse: { slug: "gfg-sby", name: "Pusat SBY" },
     can_act: false,
     reason: "NO_PERMISSION",
@@ -86,7 +86,7 @@ describe("NextStepCard", () => {
             {
                 code: "CONFIRM_RETURN",
                 label: "Konfirmasi retur",
-                peran: "Staf Gudang",
+                role: "staff",
                 warehouse: { slug: "gfg-bdg", name: "Bandung" },
                 can_act: false,
                 reason: "OUT_OF_SCOPE",
@@ -106,7 +106,7 @@ describe("NextStepCard", () => {
                     {
                         code: "RECEIVE",
                         label: "Catat penerimaan",
-                        peran: "Staf Gudang",
+                        role: "staff",
                         warehouse: { slug: "gfg-bdg", name: "Bandung" },
                         can_act: false,
                         reason: "OUT_OF_SCOPE",
@@ -142,7 +142,7 @@ describe("NextStepCard", () => {
                     {
                         code: "APPROVE_LOSS",
                         label: "Setujui kehilangan",
-                        peran: "Kepala Gudang",
+                        role: "head",
                         warehouse: { slug: "gfg-sby", name: "Pusat SBY" },
                         can_act: false,
                         reason: "ACTOR_RULE",
@@ -166,8 +166,8 @@ describe("NextStepCard", () => {
                     {
                         code: "START",
                         label: "Mulai hitung",
-                        peran: "PJ",
-                        pj_name: "Ani",
+                        role: "pic",
+                        pic_name: "Ani",
                         warehouse: { slug: "gfg-sby", name: "Pusat SBY" },
                         can_act: false,
                         reason: "NOT_YET",

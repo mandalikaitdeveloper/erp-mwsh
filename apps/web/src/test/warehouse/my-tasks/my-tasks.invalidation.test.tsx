@@ -39,7 +39,7 @@ const STARTED_OPNAME: ResponseStockOpnameDTO = {
     count_month: null,
     count_round: 1,
     tolerance_pct: 2,
-    pj: { id: "acc-1", name: "Budi" },
+    pic: { id: "acc-1", name: "Budi" },
     created_by: "admin@erp.local",
     started_at: null,
     finished_at: null,
@@ -103,7 +103,7 @@ describe("stock-opname mutations refresh the menu count (BR17, N10)", () => {
             await result.current.submit({
                 warehouse_slug: "gfg-sby",
                 scheduled_on: "2026-11-28",
-                pj_account_id: "acc-1",
+                pic_account_id: "acc-1",
             });
         });
 

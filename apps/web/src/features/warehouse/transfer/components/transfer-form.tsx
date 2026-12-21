@@ -43,7 +43,6 @@ interface Props {
 }
 
 export function TransferForm(props: Props) {
-  if (props.transfer?.stock_domain === "LEGACY") return <TransferFormPage title="Ubah Transfer Stok" backLink={<Link to="/warehouse/transfer/$slug" params={{ slug: props.transfer.slug }}><ObjectPageBackLink>Kembali ke Detail Transfer</ObjectPageBackLink></Link>}><Alert><AlertDescription>Dokumen stok lama tidak dapat diubah. Batalkan dokumen ini lalu buat transfer baru.</AlertDescription></Alert></TransferFormPage>;
   return <ItemTransferForm {...props} />;
 }
 

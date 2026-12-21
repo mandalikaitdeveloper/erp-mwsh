@@ -21,7 +21,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 const stockOpnameService = vi.hoisted(() => ({
     list: vi.fn(),
     detail: vi.fn(),
-    pjOptions: vi.fn(),
+    picOptions: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
 }));
@@ -84,7 +84,7 @@ function listRow(overrides: Record<string, unknown> = {}) {
         count_month: null,
         count_round: 1,
         tolerance_pct: 2,
-        pj: { id: "acc-1", name: "Budi Santoso" },
+        pic: { id: "acc-1", name: "Budi Santoso" },
         created_by: "admin@erp.local",
         started_at: null,
         finished_at: null,
@@ -116,7 +116,7 @@ const ACTIVE_DETAIL = {
         {
             code: "DECIDE",
             label: "Approval",
-            peran: "Kepala Gudang",
+            role: "head",
             warehouse: { slug: "gfg-sby", name: "Gudang FG SBY" },
             can_act: false,
             reason: "NO_PERMISSION",
@@ -173,7 +173,7 @@ beforeEach(() => {
         params.view === "active" ? listResponse([ACTIVE_ROW]) : listResponse([ACTIVE_ROW, HISTORY_ROW]),
     );
     stockOpnameService.detail.mockReset().mockResolvedValue(ACTIVE_DETAIL);
-    stockOpnameService.pjOptions.mockReset().mockResolvedValue([]);
+    stockOpnameService.picOptions.mockReset().mockResolvedValue([]);
     navigateMock.mockReset();
     opnamePageChange.mockReset();
 });
