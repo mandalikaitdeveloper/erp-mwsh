@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn
 import pg, { type Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { jakartaToday, type QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
-import { readDefaultSamplingStandard } from "../../../modules/application/qc/internal/sampling-standard.shared.js";
+import { samplingStandardInclude } from "../../../modules/application/qc/internal/sampling-standard.shared.js";
 import { samplingIsoMatrix } from "../../../modules/application/qc/internal/sampling-iso.shared.js";
 import { SAMPLING_TEMPLATE } from "../../../modules/application/qc/internal/sampling-template.shared.js";
 import type { QCSamplingAqlDTO, ResponseQCSamplingStandardDTO } from "../../../modules/application/qc/sampling-standard/sampling-standard.schema.js";
@@ -502,10 +502,14 @@ describe("T11.12 unknown slug", () => {
 // ─── T11.13: default version reader ──────────────────────────────────────────
 // Plan 2026-12-09 T11: these cases proved the old BR6 (the latest effective date on or before a day selects the
 // version, the higher number on equal dates, none before every date). sampling-standard-simplify BR11 removes that
-// rule: the default selects the version and no date does (L234). The plan read of the Incoming detail uses this reader.
+// rule: the default selects the version and no date does (L234). The reads below select the row with is_default, as the
+// plan reads of the Incoming do.
+
+/** The default version with its matrix: the version with is_default (BR9, BR11), or null. */
+const readDefaultVersion = () => prisma.qCSamplingStandard.findFirst({ where: { is_default: true }, include: samplingStandardInclude });
 
 describe("T11.13 default version reader (BR9, BR11)", () => {
-    const defaultNumber = async (): Promise<number | null> => (await readDefaultSamplingStandard(prisma))?.version_number ?? null;
+    const defaultNumber = async (): Promise<number | null> => (await readDefaultVersion())?.version_number ?? null;
 
     test("T11.13 the first published version is the default, also when a later version has a later effective date", async () => {
         await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13" });
@@ -545,7 +549,7 @@ describe("T11.13 default version reader (BR9, BR11)", () => {
         const ranges = withCell(templateRanges(), 3201, "III", { sample_size: 300, ac: 20 });
         await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13", ranges });
 
-        const found = await readDefaultSamplingStandard(prisma);
+        const found = await readDefaultVersion();
 
         expect(found?.ranges.map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map(({ level, sample_size, ac }) => ({ level, sample_size, ac })) })))
             .toEqual(ranges);

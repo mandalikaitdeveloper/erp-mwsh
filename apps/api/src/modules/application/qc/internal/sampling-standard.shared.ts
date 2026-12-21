@@ -53,16 +53,6 @@ export async function insertSamplingMatrix(client: QCClient, standardId: string,
 }
 
 /**
- * The default version with its matrix (BR9, BR11): one statement for each of the three tables (D09). Null when no
- * version is the default, which happens only while no version is PUBLISHED: the partial unique index
- * `qc_sampling_standards_one_default_key` allows one default, the CHECK `qc_sampling_standards_default_published_check`
- * keeps it PUBLISHED, and the deferred rule `qc_sampling_standards_default_exists` keeps one while a version is published.
- */
-export async function readDefaultSamplingStandard(client: QCClient): Promise<SamplingStandardRow | null> {
-    return client.qCSamplingStandard.findFirst({ where: { is_default: true }, include: samplingStandardInclude });
-}
-
-/**
  * The slug of the version with the mark "Default Uji Khusus", or null when no version holds it (special-test BR6, BR7).
  * The partial unique index `qc_sampling_standards_one_special_default_key` allows one mark, and the CHECK
  * `qc_sampling_standards_special_default_published_check` keeps it PUBLISHED. Unlike the visual default, no rule keeps
