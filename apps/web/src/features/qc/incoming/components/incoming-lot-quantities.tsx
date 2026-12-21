@@ -5,6 +5,7 @@ import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import { isLotBatchOpen } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QCQty, QCStatusBadge } from "../../components/qc-ui";
+import { qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
 import { HoldBaButton } from "./hold-ba-button";
 import { IncomingLotWork, type LotActions } from "./incoming-lot-work";
@@ -83,6 +84,8 @@ export function IncomingLotQuantities({ incoming, item, locked, actions }: { inc
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Hasil hitung</span>
                 {counted === null ? "—" : <QCQty value={counted} uom={uom} />}
+                {/* special-test BR11, BR22: the destroyed units left the lot, so its undecided quantity is lower than the count. */}
+                {lot.special_sample_qty ? <span className="block text-xs tabular-nums text-muted-foreground">Keluar untuk uji khusus {qty(lot.special_sample_qty, uom)}</span> : null}
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Selisih</span>

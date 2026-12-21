@@ -390,3 +390,39 @@ describe("refused and lost saves", () => {
     expect(sent(1)).toEqual(sent(0));
   });
 });
+
+// special-test BR13, BR17 (ui.md → Keputusan Akhir dialog): lot L1 of 1.000 Pcs received and counted. "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1.
+describe("Keputusan Akhir after special tests (special-test BR13, BR17)", () => {
+  const ujiKhusus = { ...planFields, standard: { slug: "uji-khusus", version_number: 3, document_code: "STD", revision: "01", name: "Uji Khusus AQL 1,0" },
+    level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1, was_default: true, chosen_reason: null };
+  const test = (destructive: boolean, defect_qty: number) => ({
+    position: 1, name: "Uji Bocor", destructive, sampling_plan: ujiKhusus, defect_qty, recommendation: "HOLD",
+    issue: destructive ? { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" } : null,
+  });
+  /** A Release of visual baris issue 3 and one special test, with its own baris issue. */
+  const releasedL1 = (destructive: boolean, specialIssue: number) => incomingWith([wireLot("lot-0012", {
+    version: 3, accepted_qty: 1000, hold_qty: destructive ? 987 : 1000, special_sample_qty: destructive ? 13 : 0, sampling_plan: planFields, quality_status: null,
+    decisions: [wireDecision("qcd-1", {
+      result: "RELEASED", sample_defect_qty: 3, recommendation: "HOLD", deviation_reason: "Disetujui pembeli", sampling_plan: planFields,
+      defects: [wireDefect(1, 3, "Tutup retak"), { ...wireDefect(2, specialIssue, "Bocor di segel"), special_test_position: 1 }], special_tests: [test(destructive, specialIssue)],
+    })],
+  })]);
+
+  it("AC30 a special test that is not destructive adds its 2 issues: Issue Kualitas is 5", () => {
+    openFinal(releasedL1(false, 2));
+    expect(card()).toEqual({ Good: "995 Pcs", "Issue kuantitas": "0 Pcs", "Issue kualitas": "5 Pcs" });
+    expect(screen.getByText("Total Good 995 Pcs · Total Issue 5 Pcs")).toBeTruthy();
+  });
+
+  it("AC31 a destructive test of 13 with 1 issue: Issue Kualitas 3, Issue Kuantitas 0, Good 984, and no line for its sample", async () => {
+    openFinal(releasedL1(true, 1));
+    expect(card()).toEqual({ Good: "984 Pcs", "Issue kuantitas": "0 Pcs", "Issue kualitas": "3 Pcs" });
+    expect(screen.getByText("Total Good 984 Pcs · Total Issue 3 Pcs")).toBeTruthy();
+    expect(screen.getByText("984 Pcs dikirim ke Gudang RM")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/uji khusus/i);
+    const samples = within(screen.getByRole("region", { name: "Pengambilan barang" })).getAllByRole("group").map((entry) => entry.getAttribute("aria-label"));
+    expect(samples).toEqual(["Sampel QC", "Sampel Prodev"]);
+    click(SAVE);
+    await waitFor(() => expect(sent()).toEqual({ expected_version: 3, lot_slug: "lot-0012", expected_lot_version: 3, idempotency_key: expect.any(String), destination_warehouse_slug: "wh-rm" }));
+  });
+});

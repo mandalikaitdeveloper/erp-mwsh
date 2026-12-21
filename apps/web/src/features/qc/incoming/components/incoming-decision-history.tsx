@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { Button } from "@/components/ui/button";
@@ -6,16 +6,20 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { formatNumber } from "@/lib/utils";
 import { AttachmentPreviewDialog } from "../../attachment/components/attachment-preview-dialog";
-import { SAMPLE_PURPOSE } from "../../components/qc-labels";
+import { ISSUE_STATUS, SAMPLE_PURPOSE } from "../../components/qc-labels";
 import { QCStatusBadge } from "../../components/qc-ui";
 import { formatAuditTime, formatBusinessDate, qty } from "../../qc-format";
+import { round2 } from "../../qc-form";
 import { activeBaFiles, type IncomingLot } from "../incoming-decision-forms";
+import { samplingVersionName } from "../incoming-decision-plans";
 import { DefectPhotoButtons } from "./decision-defect-lines";
 import { IncomingDefectPhotoDialog, type ShownDefectPhoto } from "./defect-photo-dialog";
 import { IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";
-import { SamplingDecisionSummary } from "./incoming-sampling-plan";
+import { SamplingDecisionSummary, samplingLimits } from "./incoming-sampling-plan";
 
 type Decision = IncomingLot["decisions"][number];
+type Defect = Decision["defects"][number];
+type SpecialTest = NonNullable<Decision["special_tests"]>[number];
 type Open = { photo: ShownDefectPhoto } | { file: ResponseQCAttachmentDTO; decision: string };
 
 type LineProps = { children: ReactNode };
@@ -41,6 +45,8 @@ export function IncomingDecisionHistory({ lot, uom, incoming, ...actions }: Deci
           target={{ kind: "DECISION", sourceSlug: decision.slug, label: `keputusan lot ${lot.lot_code} ${formatAuditTime(decision.created_at)}` }}>
           <DecisionFacts decision={decision} uom={uom} />
           <DecisionDefects decision={decision} uom={uom} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
+          <DecisionSpecialTests decision={decision} uom={uom} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
+          {decision.reversed && <KeptSpecialIssues decision={decision} uom={uom} />}
           <BaFiles decision={decision} onOpen={canOpen ? (file) => setOpen({ file, decision: decision.slug }) : undefined} />
           {decision.samples.map((sample) => (
             <Line key={sample.issue_slug}>
@@ -90,13 +96,54 @@ function DecisionFacts({ decision, uom }: DecisionFactsProps) {
 
 type DecisionDefectsProps = { decision: Decision; uom: string | null; onOpen?: (photo: ShownDefectPhoto) => void };
 
+/** A line of the visual test. The lines of a special test name their test (special-test N10). */
+export const isVisualDefect = (defect: Defect): boolean => (defect.special_test_position ?? null) === null;
+
+/** The lines of the visual test, and the sorting lines. */
 export function DecisionDefects({ decision, uom, onOpen }: DecisionDefectsProps) {
-  return decision.defects.map((defect) => (
+  return decision.defects.filter(isVisualDefect).map((defect) => (
     <Line key={defect.position}>
       {defect.source === "SORTING" ? "Issue sortir" : decision.sampling_plan ? "Issue sampel" : "Issue"} {qty(defect.defect_qty, decision.sampling_plan ? null : uom)} · {defect.reason}
       {onOpen ? <DefectPhotoButtons photos={defect.photos} reason={defect.reason} onOpen={onOpen} /> : <> · {defect.photos.length} foto</>}
     </Line>
   ));
+}
+
+/**
+ * The special tests that a decision took its own sample for (special-test BR16, BR20). A later decision that reuses that sample
+ * carries the same tests, so it shows none of them again: each Goods Issue shows once.
+ */
+export const ownSpecialTests = (decision: Pick<Decision, "sample_decision_slug" | "special_tests">): SpecialTest[] =>
+  (decision.sample_decision_slug === null ? decision.special_tests ?? [] : []);
+
+/** Riwayat (special-test ui.md): each stored special test with its plan, its Jumlah cacat, its Goods Issue, and its baris issue. */
+export function DecisionSpecialTests({ decision, uom, onOpen }: DecisionDefectsProps) {
+  return ownSpecialTests(decision).map((test) => {
+    const { sampling_plan: plan, issue } = test;
+    return (
+      <Fragment key={test.position}>
+        <Line>
+          Uji khusus {test.position}: {test.name} · Sampel {formatNumber(plan.sample_size)} pcs · {samplingLimits(plan)} · {samplingVersionName(plan.standard)}
+          {plan.was_default && <> <QCStatusBadge label="Default Uji Khusus" tone="success" /></>}
+          {plan.chosen_reason && <> · Alasan standar: {plan.chosen_reason}</>}
+          <> · {formatNumber(test.defect_qty)} cacat</>
+          {issue && <> · Uji merusak sampel: {issue.issue_number} {qty(issue.qty, uom)} ({ISSUE_STATUS[issue.status].label})</>}
+        </Line>
+        {decision.defects.filter((defect) => defect.special_test_position === test.position).map((defect) => (
+          <Line key={defect.position}>
+            Issue {test.name} {qty(defect.defect_qty, null)} · {defect.reason}
+            {onOpen ? <DefectPhotoButtons photos={defect.photos} reason={defect.reason} onOpen={onOpen} /> : <> · {defect.photos.length} foto</>}
+          </Line>
+        ))}
+      </Fragment>
+    );
+  });
+}
+
+/** special-test BR19, AC35: a correction keeps the Goods Issue of the destroyed units, so the corrected row says what stays out. */
+function KeptSpecialIssues({ decision, uom }: { decision: Decision; uom: string | null }) {
+  const kept = round2(ownSpecialTests(decision).reduce((sum, { issue }) => sum + (issue && issue.status !== "REVERSED" ? issue.qty : 0), 0));
+  return kept > 0 ? <Line>Goods Issue uji khusus tetap keluar: {qty(kept, uom)}</Line> : null;
 }
 
 type BaFilesProps = { decision: Decision; onOpen?: (file: ResponseQCAttachmentDTO) => void };

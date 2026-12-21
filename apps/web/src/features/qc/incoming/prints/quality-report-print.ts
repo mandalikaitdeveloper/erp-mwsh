@@ -1,13 +1,15 @@
 import { renderDocumentPrintHtml, type PrintDocumentOptions, type PrintDocumentSection } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
 import { rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
-import { SAMPLE_PURPOSE } from "../../components/qc-labels";
+import { ISSUE_STATUS, SAMPLE_PURPOSE } from "../../components/qc-labels";
 import { formatBusinessDate, qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
 import type { IncomingLot } from "../incoming-decision-forms";
+import { samplingVersionName } from "../incoming-decision-plans";
 import { activeDecisions, defectTotal, lotSourceFields, planFields, signatureBox, type LotPrint } from "./lot-document";
 
 type Decision = IncomingLot["decisions"][number];
+type SpecialTest = NonNullable<Decision["special_tests"]>[number];
 
 const DECISION_NAME: Record<Decision["result"], string> = { DECIDED: "Keputusan", HOLD: "HOLD", RELEASED: "Release", RECHECK: "Cek ulang" };
 const decisionName = (decision: Decision) => `${DECISION_NAME[decision.result]} ${formatBusinessDate(decision.occurred_on)}`;
@@ -21,15 +23,53 @@ const decisionRow = (decision: Decision, uom: string | null) => ({
   by: decision.created_by,
 });
 
+/** Where a line was found: the sort, the visual sample, or a special test, which the line names (special-test BR20). */
+function lineSource(decision: Decision, defect: Decision["defects"][number]): string {
+  if (defect.source === "SORTING") return "Sortir";
+  const test = decision.special_tests?.find(({ position }) => position === defect.special_test_position);
+  return test ? `Uji khusus ${test.name}` : "Sampel";
+}
+
 /** One block per decision with baris cacat. */
 const defectSection = (decision: Decision, uom: string | null): PrintDocumentSection => ({
   title: `Issue · ${decisionName(decision)}`,
   columns: [{ key: "no", label: "No" }, { key: "source", label: "Ditemukan di" }, { key: "reason", label: "Keterangan" }, { key: "defect_qty", label: "Jumlah", align: "right" }, { key: "photos", label: "Foto", align: "right" }],
   rows: decision.defects.map((defect, index) => ({
-    no: index + 1, source: defect.source === "SORTING" ? "Sortir" : "Sampel", reason: defect.reason,
+    no: index + 1, source: lineSource(decision, defect), reason: defect.reason,
     defect_qty: qty(defect.defect_qty, decision.sampling_plan ? null : uom), photos: defect.photos.length,
   })),
 });
+
+/**
+ * special-test BR17, BR20: one row per stored special test of a check that took its own sample. A check that is no result (Cek ulang,
+ * a replaced HOLD, a corrected check) keeps a row only for its Goods Issue, because its destroyed units stay out. A later decision
+ * that reuses the sample carries the same tests, so it adds none: each Goods Issue shows once. The units never leave GOOD here.
+ */
+function specialTestSection(lot: IncomingLot, active: readonly Decision[], uom: string | null): PrintDocumentSection[] {
+  const shownIssues = new Set<string>();
+  const shows = (decision: Decision, { issue }: SpecialTest): boolean => {
+    if (!issue) return active.includes(decision);
+    if (shownIssues.has(issue.slug)) return false;
+    shownIssues.add(issue.slug);
+    return true;
+  };
+  const rows = lot.decisions.filter((decision) => decision.sample_decision_slug === null).flatMap((decision) => (decision.special_tests ?? [])
+    .filter((test) => shows(decision, test))
+    .map(({ name, sampling_plan: plan, defect_qty, issue }) => ({
+      check: `${decisionName(decision)}${decision.reversed ? " (dikoreksi)" : ""}`, name, standard: samplingVersionName(plan.standard),
+      sample: formatQuantity(plan.sample_size), limits: `${formatQuantity(plan.ac)} / ${formatQuantity(plan.re)}`, defects: formatQuantity(defect_qty),
+      destroyed: issue ? qty(issue.qty, uom) : null, issue: issue?.issue_number ?? null, status: issue ? ISSUE_STATUS[issue.status].label : null,
+    })));
+  return rows.length === 0 ? [] : [{
+    title: "Uji khusus",
+    columns: [
+      { key: "check", label: "Cek" }, { key: "name", label: "Uji" }, { key: "standard", label: "Standar" }, { key: "sample", label: "Unit diperiksa (n)", align: "right" },
+      { key: "limits", label: "Ac / Re", align: "right" }, { key: "defects", label: "Jumlah cacat", align: "right" }, { key: "destroyed", label: "Unit rusak", align: "right" },
+      { key: "issue", label: "Goods Issue" }, { key: "status", label: "Status" },
+    ],
+    rows,
+  }];
+}
 
 /** The Laporan Kualitas of a RELEASE lot, or the result so far of a lot on HOLD (BR9). Corrected decisions and reversed samples are not a result, so they stay out. */
 export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptions {
@@ -79,6 +119,7 @@ export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptio
     rows: decisions.map((decision) => decisionRow(decision, uom)),
     sections: [
       ...decisions.filter((decision) => decision.defects.length > 0).map((decision) => defectSection(decision, uom)),
+      ...specialTestSection(lot, decisions, uom),
       ...(samples.length > 0 ? [{
         title: "Pengambilan sampel",
         columns: [{ key: "number", label: "Nomor" }, { key: "purpose", label: "Peminta" }, { key: "recipient", label: "Penerima" }, { key: "detail", label: "Keperluan" }, { key: "qty", label: "Jumlah", align: "right" as const }],
