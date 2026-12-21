@@ -3,7 +3,7 @@
 Date: 2026-12-21 · Branch: `feature/qc-back-merge-items` · Plan: [2026-12-21-back-merge-qc-final-decision](../plans/2026-12-21-back-merge-qc-final-decision.md)
 Modules: [qc/final-decision](../modules/qc/final-decision/README.md), [purchase/po-qc-items](../modules/purchase/po-qc-items/README.md)
 Head commit: `3bce9fb40` · Base: `2997cb497` · Team mode: team · QA holder: Mikael Aditya N
-Result: FAIL (one low finding open, Q1) · Sign-off: pending (T21 follows the QA final review round)
+Result: PASS (44 BB and 18 WB PASS; Q1 and Q2 fixed in `b69d0a1b5`, BB14 rerun PASS) · Sign-off: pending (T21 follows the QA final review round)
 
 Scope: the plan `## Discovery`, black box AC1–AC14, white box BR1–BR16 (`docs/qa/README.md`). The BR and AC rows live in the plan; the
 module folder `docs/modules/qc/final-decision/` carries the #995 rows that this branch keeps (BR9).
@@ -88,7 +88,7 @@ database credentials, so the permission column is "not applicable".
 | BB11 | AC2 | states (UI) | The ready list and the history with no lot, no match, a failed read, an empty last page, and a missing document | Each state has its own text; a failed read can be tried again | As expected | PASS | `web/penyerahan/penyerahan-ready.test.tsx` → "DS-G06 no lot, no match, a failed read, and an empty last page have their own text"; `web/penyerahan/penyerahan-history.test.tsx` → "an empty tab says that nothing waits"; same file → "a missing document has its own text, and a failed read can be tried again" |
 | BB12 | AC3 | negative | The sender, and the person who released the lot, receive the `SENT` document; also with a system account | The API refuses it | Refused for the sender and the releaser, also for a system account | PASS | `api/penyerahan/penyerahan.receive.test.ts` → "AC3, AB13: the sender and the person who released the lot cannot receive it, also with a system account" |
 | BB13 | AC3 | negative (UI) | Open a `SENT` document as a person who cannot receive it (`can_receive` false) | The screen says why; no "Terima" button | The text names the rule; no button | PASS | `web/penyerahan/penyerahan-receive.test.tsx` → "AB13 a person who cannot receive sees why, and has no button" |
-| BB14 | AC3 | permission (UI, N6) | Open a `SENT` document with `can_receive` true as a user without `qc:penyerahan:receive` | "Terima" is hidden (the key decides, `penyerahan-actions.tsx:22`) | No saved assertion isolates the key: the only no-key case (`penyerahan-receive.test.tsx` → "AC49 Kepala QC takes a waiting document back, and the goods stay in Gudang QC") also sets `can_receive` false, so it passes without the `has(...)` term. The 403 of the API is proved (BB8) | FAIL | see Q1 |
+| BB14 | AC3 | permission (UI, N6) | Open a `SENT` document with `can_receive` true as a user without `qc:penyerahan:receive` | "Terima" is hidden (the key decides, `penyerahan-actions.tsx:22`) | Rerun on `b69d0a1b5`: with `can_receive` true, a session without the key shows no "Terima" and a session with the key shows it. Mutation: without the `has(PERMISSIONS.qc.penyerahanReceive)` term the no-key case fails ("expected <button> to be null"); restored, 2 pass. The 403 of the API is proved (BB8) | PASS | `web/penyerahan/penyerahan-receive-permission.test.tsx` → "N6 a session without qc:penyerahan:receive sees no Terima although can_receive is true", "N6 a session with qc:penyerahan:receive sees Terima when can_receive is true"; Q1 fixed |
 | BB15 | AC4 | main | Reverse a `RECEIVED` document | The receipt movements are reversed on the item ledger; no old stock table row changes; a second reversal is refused | GOOD is back in Gudang QC on the item ledger; the second reversal is refused | PASS | `api/penyerahan/penyerahan.reverse.test.ts` → "AC4, AC19: the quantity is GOOD in Gudang QC again on the item ledger, and a second reversal is refused"; `apps/api/src/test/arch/frozen-legacy-tables.arch.test.ts` → "AC24: no source file outside the allowlist names a frozen legacy table, delegate, or relation" |
 | BB16 | AC4 | negative | Reverse when the warehouse holds less; with an old version; an unknown document; a draft of the old handover | Refused; no stock moves for any line | As expected | PASS | `api/penyerahan/penyerahan.reverse.test.ts` → "AC20: a warehouse that holds less refuses the reversal, and no stock moves for any line"; same file → "an old version, an unknown document, and a draft of the old handover are refused" |
 | BB17 | AC4 | permission | Reverse without a token; without `qc:penyerahan:reverse`; without a reason; with the key | 401; 403; 422; 200 with one activity log | As expected | PASS | `api/penyerahan/penyerahan.reverse.test.ts` → "401, 403 without qc:penyerahan:reverse, 422 without a reason, then 200 with one activity log" |
@@ -163,8 +163,8 @@ CODE review (another model family): `codex:gpt-6-luna`, effort high (medium firs
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | BB14 | No saved test proves that "Terima" is hidden without `qc:penyerahan:receive` when the server says `can_receive` true (N6 case 4). `penyerahan-actions.tsx:22` has the term `has(PERMISSIONS.qc.penyerahanReceive)`; the one no-key web test also sets `can_receive` false, so removing the term keeps it green. The API refuses the call with 403 (BB8), so the risk is a visible button, not access | FE | open |
-| Q2 | low | BB41 | AC13 says the `rg` finds only `src/test/migration/`. It also finds `incoming-stored-result.shared.ts` (2) and its test (4): the code upgrades results that were stored before the rename (S11). The plan ledger accepts this exception (rows 33, 61, 62) but the AC text does not name it | SA (plan wording) | open; QA does not change the plan |
+| Q1 | low | BB14 | No saved test proves that "Terima" is hidden without `qc:penyerahan:receive` when the server says `can_receive` true (N6 case 4). `penyerahan-actions.tsx:22` has the term `has(PERMISSIONS.qc.penyerahanReceive)`; the one no-key web test also sets `can_receive` false, so removing the term keeps it green. The API refuses the call with 403 (BB8), so the risk is a visible button, not access | FE | fixed in `b69d0a1b5` (new test `penyerahan-receive-permission.test.tsx`; the component already gated on the key) |
+| Q2 | low | BB41 | AC13 says the `rg` finds only `src/test/migration/`. It also finds `incoming-stored-result.shared.ts` (2) and its test (4): the code upgrades results that were stored before the rename (S11). The plan ledger accepts this exception (rows 33, 61, 62) but the AC text does not name it | SA (plan wording) | fixed in `b69d0a1b5` (AC13 row names the BR15 exception) |
 
 ### Environment notes
 
@@ -177,13 +177,13 @@ These are not findings. Each has its evidence in the plan ledger.
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS (BB14 is FAIL, Q1).
+- [x] Every BB and WB row is PASS (BB14 rerun PASS on `b69d0a1b5`, Q1 fixed).
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-Black box: 44 rows (BB1–BB44), 43 PASS, 1 FAIL. White box: 18 rows (WB1–WB18), 18 PASS. Every AC from AC1 to AC14 has a row, and every BR
+Black box: 44 rows (BB1–BB44), 44 PASS (BB14 reran PASS). White box: 18 rows (WB1–WB18), 18 PASS. Every AC from AC1 to AC14 has a row, and every BR
 from BR1 to BR16 has a row. N6 has five UI rows: list status (BB9), reason required (BB10), received and sent quantity (BB9), "Terima" hidden
-without the key (BB14, FAIL), no release section (BB35).
+without the key (BB14, PASS after the rerun), no release section (BB35).
 
 Self-review QA (T20, `docs/qa/README.md` → Findings and result): every AC has a BB case, every BR a WB row, every finding a status. The
 report is not signed. The QA final review round and T21 follow.
