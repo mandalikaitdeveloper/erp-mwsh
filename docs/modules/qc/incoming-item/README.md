@@ -1,7 +1,7 @@
 # Item names in QC Incoming
 
 - Status: planned
-- Plans: `docs/plans/2026-12-21-qc-incoming-item.md` (pending approval)
+- Plans: [2026-12-21-qc-incoming-item](../../../plans/2026-12-21-qc-incoming-item.md)
 - Owner modules: `apps/api/src/modules/application/qc/incoming/`, `packages/shared/src/qc/incoming/`, `apps/web/src/features/qc/incoming/`
 - Base path: `/api/app/qc/incoming`
 

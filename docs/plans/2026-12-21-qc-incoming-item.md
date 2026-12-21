@@ -42,7 +42,7 @@ Preserve number search, category scope, statuses and balances. Exclude item sear
 | T13 | fe | FE | hand-off | – | none (hand-off) | – | Run `bun run check:parity`. Match every UI Elements row and permission matrix cell. Give local FE commit and independent BE peer approval by `codex:gpt-6.1-sol` under the same-holder rule to ARC (Kujangga). FE stops | T12 |
 | T14 | docs | ARC | docs | `docs/modules/qc/incoming-item/`, `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | H06 | Merge both approved tracks locally first. Align flow with N4. Link API to Page cost and document N5. Correct the ADR 0026 summary, cite L132 in findings and remove the Clarifications gap. Mark module implemented and PRD qa with Next QA. Update existing GET documentation and run `bun run --cwd apps/api postman:validate`. Check links | T9, T13 |
 | T15 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit to QA (Kujangga) before whole-branch review. ARC stops | T14 |
-| T16 | qa | QA | black box | `docs/qa/2026-12-21-qc-incoming-item.md` | `frontend-testing`, `backend-testing` | FQ06, T11 | Record AC1–AC13 and AB1, AB2, AB4 results. Verify each N3 visual and keyboard case with browser approval. Require PASS | T15 |
+| T16 | qa | QA | black box | `docs/qa/2026-12-21-qc-incoming-item.md` | `frontend-testing`, `backend-testing` | FQ06, T11 | Record AC1–AC13 and AB1, AB2, AB4 results. Check N3 through DOM tests. Report unverified layout and actual scrolling separately. No browser or E2E | T15 |
 | T17 | qa | QA | white box | `docs/qa/2026-12-21-qc-incoming-item.md` | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | BR1–BR6 | Map each rule to source lines and tests. Confirm security evidence, both verification suites, strict parity and independent branch approval | T16 |
 | T18 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Verify coverage, findings and dispositions. Require independent QA final review approval | T17 |
 | T19 | qa | QA | hand-off | `docs/qa/2026-12-21-qc-incoming-item.md` | none (hand-off) | – | QA sign-off, `branch-finish`, final report to user. Stop before push | T18 |
@@ -91,7 +91,7 @@ Kujangga owns the administrative rows. Workers report their checks to the orches
 
 ## Execution Context
 
-- Execution mode: PENDING
+- Execution mode: 1 (user approved design, plan and full execution on 2026-12-21)
 - Transport: orca
 - Orchestrator: codex:gpt-6 (this session)
 - Records executor (T14–T15): codex:gpt-6 as ARC. QA executor (T16–T19): fresh codex:gpt-6 QA session for Kujangga. No builder reviews its own work.
@@ -109,9 +109,13 @@ Kujangga owns the administrative rows. Workers report their checks to the orches
 - QA report: `docs/qa/2026-12-21-qc-incoming-item.md`. Scope: black box AC1–AC13, white box BR1–BR6.
 - Contract SHA: PENDING
 - Fork SHA: PENDING
-- Base commit: PENDING
-- Environment per track: PENDING (O3, separate development databases, test databases, Redis indexes and ports)
-- Browser approval: PENDING. Use isolated test data. Run no browser or E2E case without approval.
+- Base commit: e053cec5a
+- Environment per track: local PostgreSQL, Redis 6379 for serial checks, dedicated Redis 6380 for the parallel runner.
+  - Contract: `flamboyan_qciitem_contract` and `flamboyan_qciitem_contract_test`, Redis 3 and 4, API 3124.
+  - BE: `flamboyan_qciitem_be` and `flamboyan_qciitem_be_test`, Redis 5 and 6, API 3126.
+  - FE: Vite 3127 reserved. Vitest needs no database. QA reuses the released contract slot after integration.
+  - Run one parallel API suite at a time. No web server or browser run.
+- Browser approval: no (user, 2026-12-21). Use component tests and API checks. Document unverified browser-only cases.
 
 Start both implementation tracks only from the recorded contract SHA. Use separate worktrees and test slots.
 Run serial API tests only with an isolated `_test` database and Redis index. Use test Redis on port 6380 for the parallel suite.
