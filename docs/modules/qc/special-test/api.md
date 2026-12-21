@@ -3,35 +3,42 @@
 After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/qc/incoming/`,
 `packages/shared/src/qc/sampling-standard/`) and the route files in `apps/api/src/modules/application/qc/`. This file lists the
 endpoints, permissions, and error cases. It does not copy Zod fields. Errors and envelopes: as
-[lot-inspection api](../lot-inspection/api.md). Every change is additive (H06).
+[lot-inspection api](../lot-inspection/api.md). Every change is additive (H06): new request fields are optional, new response fields are
+optional in the response schemas, and no existing response object gains a field where its schema is strict and old clients parse it.
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/api/app/qc/sampling-standard/:slug/set-special-default` | Move the mark "Default Uji Khusus" to this `PUBLISHED` version. Body: `expected_version`, `idempotency_key`, as `set-default` | `qc:sampling-standard:publish` | 200; replay 200 | 401, 403, 404, 409, 422 | planned |
-| GET | `/api/app/qc/sampling-standard`, `/:slug` (existing) | Each version adds `is_special_default` | `qc:sampling-standard:read` | 200 | as today | planned |
+| POST | `/api/app/qc/sampling-standard/:slug/set-special-default` | Move the mark "Default Uji Khusus" to this `PUBLISHED` version. Body: `expected_version`, `idempotency_key`, as `set-default`. Consumer: the version page | `qc:sampling-standard:publish` | 200; replay 200 | 401, 403, 404, 409, 422 | planned |
+| GET | `/api/app/qc/sampling-standard`, `/:slug` (existing) | Each version adds `is_special_default`. Consumer: the list and the version page, the combobox of a special test | `qc:sampling-standard:read` | 200 | as today | planned |
 | POST | `/api/app/qc/sampling-standard/:slug/archive` (existing) | Also refused on the marked version | `qc:sampling-standard:publish` | 200 | adds 409 `SAMPLING_STANDARD_IS_SPECIAL_DEFAULT` | planned |
-| GET | `/api/app/qc/incoming/:slug` (existing) | Each decidable lot with a plan adds `special_plan` (the plan of the Default Uji Khusus with its `plan_key`, or null). Each decision adds `special_tests[]` and each Goods Issue line of a destructive test (below) | `qc:incoming:read` + PO category grant | 200 | as today | planned |
-| GET | `/api/app/qc/incoming/:slug/sampling-plans?standard&purpose` (existing) | New optional `purpose`: `VISUAL` (default, as today) or `SPECIAL`. `SPECIAL` builds the plan key with the special mark (Plan key) | `qc:incoming:sampling-choose` + `qc:incoming:read` + PO category grant | 200 | as today | planned |
-| POST | `/api/app/qc/incoming/:slug/decisions` (existing) | The item adds optional `special_tests[]` (Special test item). A destructive test posts its Goods Issue in the same transaction | `qc:incoming:decide` + PO category grant; a test with `sampling_standard_slug` also `qc:incoming:sampling-choose` | 201; replay 200 | as today, plus the codes below | planned |
-| GET | `/api/app/qc/incoming/:slug/decisions/:decisionSlug/defect-photos` (existing) | Also returns the photos of the special tests; each link names its test position (`special_test_position`, null for the visual test) | `qc:incoming:read` + PO category grant | 200 | as today | planned |
-| POST | `/api/app/qc/incoming/:slug/final-decisions` (existing) | No request change. The read model of Keputusan Akhir counts the destroyed units apart (BR17) | as today | as today | as today | planned |
+| GET | `/api/app/qc/incoming/:slug` (existing) | Each decidable lot with a plan adds `special_plan` (the plan of the Default Uji Khusus with its `plan_key`, or null) and `special_test_blockers` (`NOT_COUNTED`, `DIRECT`). Each decision adds `special_tests[]`; each defect line adds `special_test_position` (null for the visual test). Consumer: Cek Kualitas, Riwayat, the BA, Laporan Kualitas | `qc:incoming:read` + PO category grant | 200 | as today | planned |
+| GET | `/api/app/qc/incoming/:slug/sampling-plans?standard&purpose` (existing) | New optional `purpose`: `VISUAL` (default, as today) or `SPECIAL`. `SPECIAL` builds the special plan key. Consumer: "Ubah Standar" of a special test card | `qc:incoming:sampling-choose` + `qc:incoming:read` + PO category grant | 200 | as today | planned |
+| POST | `/api/app/qc/incoming/:slug/decisions` (existing) | The item adds optional `special_tests[]` (Special test item). A destructive test posts its Goods Issue in the same transaction. The outcome rule opens with an issue in any test (BR24) | `qc:incoming:decide` + PO category grant; a test with `sampling_standard_slug` also `qc:incoming:sampling-choose` | 201; replay 200 | as today, plus the codes below | planned |
+| GET | `/api/app/qc/incoming/:slug/decisions/:decisionSlug/defect-photos` (existing) | Also returns the photos of the special tests. The link object keeps its shape; the client maps a photo slug to its line and test through the decision detail | `qc:incoming:read` + PO category grant | 200 | as today | planned |
+| POST | `/api/app/qc/incoming/:slug/decisions` with `REJECT_LOT` (existing) | Allowed when the only goods that left the lot are Goods Issues of special tests; rejects the whole undecided rest; the lot becomes REJECT (BR22) | `qc:incoming:release` + PO category grant | 201 | as today | planned |
+| POST | existing Goods Issue reversal of `qc/issue` | Refused for a Goods Issue of a special test once its lot has a final decision or "Tolak seluruh lot" (BR23). Consumer: Goods Issue detail | `qc:issue:reverse` | as today | adds 409 `QC_SPECIAL_SAMPLE_LOT_DECIDED` | planned |
+| GET | existing Purchasing REJECT follow-up reads (`purchase`) | Return only the lines and photos that make up REJECT (BR13). Consumer: the follow-up screen | as today | 200 | as today | planned |
+
+No endpoint changes for Keputusan Akhir (`POST /qc/incoming/:slug/final-decisions`): it shows no line for the destroyed units
+(BR17), and its GOOD already excludes them through the undecided quantity.
 
 ## Special test item
 
-`special_tests` is absent or an array of 1–3 objects (BR2). Absent means no special test. The object is strict.
+`special_tests` is absent or an array of 1–3 objects (BR2). Absent means no special test; an empty array is refused. The object is
+strict.
 
 | Field | Rule |
 |---|---|
 | `name` | 1–100 characters after trim, no NUL character; unique in the array, case and outer spaces ignored (BR3). Duplicate → 422 `VALIDATION_ERROR` at `decision_items.0.special_tests.<i>.name` |
 | `destructive` | boolean (BR11) |
-| `sampling_plan_key` | Required. The key of the special plan that the dialog showed (`special_plan.plan_key`, or the key from `sampling-plans?purpose=SPECIAL`). A different current key → 409 `SAMPLING_PLAN_CHANGED` (BR5) |
+| `sampling_plan_key` | Required. The key of the special plan that the card showed (`special_plan.plan_key`, or the key from `sampling-plans?purpose=SPECIAL`). A different current key → 409 `SAMPLING_PLAN_CHANGED` (BR5) |
 | `sampling_standard_slug` | Absent: the Default Uji Khusus. Present: a `PUBLISHED` version; needs `qc:incoming:sampling-choose` (else 403 `FORBIDDEN`, AB3) |
 | `sampling_reason` | Required with `sampling_standard_slug` (1–500 characters, not only spaces, no NUL), refused without it (422) |
-| `total_issue_qty` | Whole number, 0 ≤ value ≤ n unit of the plan (BR4) |
-| `defects` | 0–50 lines in the shape of the visual `defects` (quantity, reason, photos). Their sum equals `total_issue_qty`; with `total_issue_qty` above 0 at least one line |
+| `total_issue_qty` | Required. Whole number, 0 ≤ value ≤ n unit of the plan (BR4). 0 says "no defect" |
+| `defects` | 0–50 lines in the shape of the visual `defects`. Each `defect_qty` is a whole number above 0. The sum equals `total_issue_qty`; with `total_issue_qty` above 0 at least one line |
 
-The item never carries a destroyed quantity: the strict object refuses it with 422 `VALIDATION_ERROR` (AB1). The server takes the
-quantity from the stored plan of the test (`sample_size`).
+The item never carries a destroyed quantity: the strict object refuses an unknown field with 422 `VALIDATION_ERROR` (AB1). The server
+takes the quantity from the stored plan of the test (`sample_size`).
 
 When the item may carry `special_tests`:
 
@@ -41,19 +48,29 @@ When the item may carry `special_tests`:
 - A test without `sampling_standard_slug` while no version holds the mark answers 422 `QC_SPECIAL_DEFAULT_MISSING` at
   `decision_items.0.special_tests.<i>` (BR7).
 
-Photo rules, run by the shared rule function after the replay lookup under the lot lock (as today):
+Photo rules (BR10, S19):
 
-- At most 5 photos in the visual lines, and at most 5 in the lines of each special test (BR10). Above it: 422
-  `QC_DEFECT_PHOTO_LIMIT` at `decision_items.0.defects` or at `decision_items.0.special_tests.<i>.defects`.
-- A `HOLD` line without a photo, in any test: 422 `QC_HOLD_PHOTO_REQUIRED` at the path of that line.
-- `file_position` counts over all files of the request. The parse limit stays 30 files: 5 + 3 × 5 = 20 fits.
+- Before any upload, the service counts the photo references (new files and earlier photo slugs) per line, per test, and of the whole
+  request, from the parsed payload. More than 5 in one line stays a parse error. More than 5 in the visual test or in one special test
+  answers 422 `QC_DEFECT_PHOTO_LIMIT` at `decision_items.0.defects` or `decision_items.0.special_tests.<i>.defects`, and nothing is
+  uploaded. A resend of a request stored before this change still replays first.
+- Every `file_position` names exactly one line in the visual test or in a special test. A file that no line names is refused, as today.
+- A `HOLD` line without a photo, in any test: 422 `QC_HOLD_PHOTO_REQUIRED` at the path of that line, after the replay lookup (as today).
+- The parse limit stays 30 files and the request size limit stays as today: 5 + 3 × 5 = 20 photos fit.
 
-Destructive rules, checked under the lot lock after the plans are computed (BR12):
+Sample and destructive rules, checked under the lot lock after the plans are computed (BR12, BR21):
 
-- A destructive test with a full-inspection plan (`full_inspection_reason` not null) answers 422 `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED`
-  at `decision_items.0.special_tests.<i>.destructive`.
-- The sum of `sample_size` of the destructive tests must stay below the undecided quantity of the lot. Otherwise: the same code at
-  `decision_items.0.special_tests`.
+- A destructive test on a `DIRECT` lot answers 422 `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED` with the reason `DIRECT`; on a lot without a
+  count, the reason `NOT_COUNTED`; on a full-inspection plan, the reason `FULL_INSPECTION`. The path is
+  `decision_items.0.special_tests.<i>.destructive`.
+- The n unit of the visual plan and of every special plan must add up to at most `hold_qty`. Otherwise 422
+  `QC_SPECIAL_SAMPLE_ABOVE_LOT` at `decision_items.0.special_tests`.
+
+## Outcome rule (BR24)
+
+The shared item rule (`incoming-decision.schema.ts:104-106` today) reads "any issue": the visual `total_reject_qty` above 0, or any
+special test with `total_issue_qty` above 0. With any issue, `RECHECK`, `HOLD`, and `RELEASED` are allowed; without one, only
+`RELEASED`. The form uses the same shared function.
 
 ## Recommendation
 
@@ -61,22 +78,37 @@ The decision keeps one `recommendation`: `HOLD` when the visual Jumlah cacat or 
 (BR9). `defect_qty` stays the visual Jumlah cacat. Each special test stores its own `defect_qty` and `recommendation`. The deviation
 reason rules read the decision `recommendation`.
 
+## REJECT and the sorting base (BR13, BR14)
+
+The shared calculation (`decision-calculation.ts:89-95,111-117`) counts only the lines whose test is visual or non-destructive, once, on
+the decision that took the sample. The read model therefore gives each line its `special_test_position`, and each special test its
+`destructive` flag, so the client and the server compute the same numbers. Lines of a later decision that reuses the sample are
+references and are not counted again.
+
 ## Plan key
 
 A special plan key uses the tuple of the visual key with the version part `[slug, version_number, name, is_special_default]` and the
 literal `"SPECIAL"` as its first element. A move of the mark changes the key of every lot on the old marked version (AC10). The visual
 key does not change (H06).
 
+## Destructive Goods Issue
+
+- One `CONSUMPTION` Goods Issue per destructive test, purpose `SAMPLING`, source HOLD, from Gudang QC, quantity `sample_size`,
+  `decision_id` of the check, `special_test_id` of the test.
+- The server fills `recipient_name` with "QC" and `purpose_detail` with "Uji khusus merusak: <nama uji>". The request carries neither.
+- All Goods Issues of one check go through `postGoodsIssueBatch` with one `nextQcNumbers(tx, "QCG", n)` allocation. They share the
+  idempotency key of the decision command: the decision stores the key once; the Goods Issues store no key of their own.
+
 ## Stored result and read model
 
 - `special_tests[]` per decision: `position`, `name`, `destructive`, the plan (version `slug`, `name`, `level`, `sample_size`, `ac`,
-  `full_inspection_reason`, `was_default`, `chosen_reason`), `defect_qty`, `recommendation`, `defects[]` with photos, and, for a
-  destructive test, `issue` (`slug`, `issue_number`, `qty`, `status`).
-- Every new response field is optional in the response schema, so a stored result from before this change still parses at its replay
-  (`incoming.service.ts` parses the stored result).
+  `full_inspection_reason`, `was_default`, `chosen_reason`), `defect_qty`, `recommendation`, and, for a destructive test, `issue`
+  (`slug`, `issue_number`, `qty`, `status`).
+- The decision view no longer maps the Goods Issues of special tests to `samples` (`incoming-decision-view.shared.ts:146-149`); they
+  show only under their test. `samples` keeps the samples of Keputusan Akhir.
+- Every new response field is optional, so a stored result from before this change still parses at its replay
+  (`incoming-lock.shared.ts:120`, `incoming-stored-result.shared.ts:49-59`).
 - A later decision that reuses the first sample (`sample_decision_id`) reads the special tests of that first decision.
-- The final decision read adds `special_test_sample_qty` per lot: the sum of the destructive Goods Issues of the active checks of the
-  lot that are not reversed.
 
 ## Request hash and log
 
@@ -90,16 +122,18 @@ The request hash (S11) adds `special_tests` only when the item has it, so an old
 | 409 | `SAMPLING_STANDARD_IS_SPECIAL_DEFAULT` | Archive of the version with the mark "Default Uji Khusus" (BR6, AC13) | planned |
 | 409 | `SAMPLING_STANDARD_NOT_PUBLISHED` | Existing, plus: `set-special-default` on a version that is not `PUBLISHED` (AC14) | planned |
 | 409 | `SAMPLING_PLAN_CHANGED` | Existing, plus: the special plan key differs from the current special plan (BR5, AC10) | planned |
-| 403 | `FORBIDDEN` | Existing, plus: a special test with `sampling_standard_slug` from a user without `qc:incoming:sampling-choose` (AC16) | planned |
+| 409 | `QC_SPECIAL_SAMPLE_LOT_DECIDED` | Reversal of a Goods Issue of a special test after the final decision or "Tolak seluruh lot" of its lot (BR23, AC42) | planned |
+| 403 | `FORBIDDEN` | Existing, plus: a special test with `sampling_standard_slug` from a user without `qc:incoming:sampling-choose` (AC16). A missing PO category grant stays 403 (AB4) | planned |
 | 422 | `QC_SPECIAL_TEST_NOT_ALLOWED` | `special_tests` on an item without a new sample, on `REJECT_LOT`, or on a lot without a plan (BR8, BR16, AC18) | planned |
 | 422 | `QC_SPECIAL_DEFAULT_MISSING` | A special test without `sampling_standard_slug` while no version holds the mark (BR7) | planned |
-| 422 | `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED` | A destructive test on a full-inspection plan, or destructive units that leave no undecided unit (BR12, AC28, AC29) | planned |
-| 422 | `QC_DEFECT_PHOTO_LIMIT` | Changed: more than 5 photos in the visual test or in one special test (BR10, AC23) | planned |
+| 422 | `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED` | A destructive test on a `DIRECT` lot, before the count, or on a full-inspection plan (BR12, AC28, AC38, AC39) | planned |
+| 422 | `QC_SPECIAL_SAMPLE_ABOVE_LOT` | The n unit of all tests are above the undecided quantity (BR21, AC29) | planned |
+| 422 | `QC_DEFECT_PHOTO_LIMIT` | Changed: more than 5 photos in the visual test or in one special test, before any upload (BR10, AC23) | planned |
 | 422 | `QC_HOLD_PHOTO_REQUIRED` | Existing, plus: a `HOLD` line of a special test without a photo (AC24) | planned |
-| 422 | `VALIDATION_ERROR` | More than 3 tests, an empty array, an empty or duplicate name, a reason without a slug, `total_issue_qty` above n unit, a line sum that differs, an unknown field (AC4, AC5, AC6, AC7, AC9, AB1) | planned |
+| 422 | `VALIDATION_ERROR` | More than 3 tests, an empty array, an empty or duplicate name, a reason without a slug, a missing `total_issue_qty`, a value above n unit, a line that is not a whole number above 0, a line sum that differs, an unknown field (AC4, AC5, AC6, AC7, AC8, AC9, AB1) | planned |
 
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-21 | New `set-special-default`; `is_special_default` on versions; `special_plan` on lots; `special_tests` in the decision item and the stored result; `purpose` on `sampling-plans`; `special_test_position` on photo links; `special_test_sample_qty` on the final decision read | no | not written yet |
+| 2026-12-21 | New `set-special-default`; `is_special_default` on versions; `special_plan` and `special_test_blockers` on lots; `special_tests` in the decision item and the stored result; `special_test_position` on defect lines of the read model; `purpose` on `sampling-plans`; the outcome rule reads any test; special-test Goods Issues leave `samples` | no | not written yet |
