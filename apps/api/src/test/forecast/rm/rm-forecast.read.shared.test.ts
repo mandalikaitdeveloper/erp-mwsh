@@ -155,7 +155,7 @@ describe("getForecastRm on items (BR1, BR3, BR19)", () => {
         expect(drillDown).toMatchObject({ items: [], total: 0 });
     });
 
-    test("AC10, AC11: stock is the live GOOD balance over live Warehouses; no balance row reads 0", async () => {
+    test("AC10, AC11: stock is the live GOOD balance over live Warehouses; HOLD outside the QC Warehouse and REJECT do not count (BR16); no balance row reads 0", async () => {
         const r1 = await fixture.createRm({ sku: `${PREFIX}R1` });
         const r2 = await fixture.createRm({ sku: `${PREFIX}R2` });
         const a = await fixture.createFg({ sku: `${PREFIX}A` });
