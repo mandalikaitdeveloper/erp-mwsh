@@ -260,8 +260,9 @@ it("a final decision shares the attempt of the page: a lost answer resends the s
     // The goods left for an RM or FG warehouse with a new Penyerahan, and the PO has a new "Tindak Lanjut REJECT".
     expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue"], ["qc.penyerahan"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS]));
 });
-it.each([
-    ["Tolak seluruh lot", { ...decision, decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, result: "REJECT_LOT" as const }], photos: [] }],
+const rejectWhole: CheckCommand = { ...decision, decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, result: "REJECT_LOT" }], photos: [] };
+it.each<[string, CheckCommand | FinalCommand]>([
+    ["Tolak seluruh lot", rejectWhole],
     ["a final decision", final],
 ])("F7 %s marks a fresh cached Goods Issue detail stale, so its Balik reads reversal_blocked again (special-test BR23)", async (_, command) => {
     const { result, client } = mountDecide();
