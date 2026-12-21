@@ -1,6 +1,6 @@
 # QC special test (Uji Khusus)
 
-Status: designed (plan not written yet)
+Status: planned ([plan](../../../plans/2026-12-21-qc-special-test.md))
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, `qc/sampling-standard/`, `qc/internal/`; contract `packages/shared/src/qc/incoming/`, `packages/shared/src/qc/sampling-standard/`; frontend `apps/web/src/features/qc/incoming/`, `apps/web/src/features/qc/sampling-standard/`
 Base path: `/api/app/qc`
 Plans: none yet

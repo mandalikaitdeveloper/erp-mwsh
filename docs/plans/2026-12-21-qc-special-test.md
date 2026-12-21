@@ -207,7 +207,8 @@ never edit the PRD row; ARC sets it on `feature/qc-special-test` at each merge (
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Start bundle: approved by the user on 2026-12-21 ("Setujui"): module docs and plan at `95430c7cc`
+- Execution mode: 1 (Full execution; user 2026-12-21)
 - Transport: orca (Orca 1.4.314; run `run_f7e7b8776990`; orchestrator terminal `term_3bc0743a-9306-4038-aca3-2843b5f6da55`)
 - Orchestrator: this session, claude:claude-opus-5-5
 - Doc author: this session, claude:claude-opus-5-5
@@ -229,9 +230,9 @@ never edit the PRD row; ARC sets it on `feature/qc-special-test` at each merge (
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #90
+- Issues: contract #1031, be #1032, fe #1033, docs #1034, qa #1035
+- Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
@@ -249,3 +250,4 @@ never edit the PRD row; ARC sets it on `feature/qc-special-test` at each merge (
 | PLAN r4 | – | codex:gpt-6.3-astra high | `990e32ed3` | orca worker-start | 0 | APPROVED, no findings (`docs/reviews/2026-12-21-qc-special-test-plan-r4.md`) |
 | hand-off SA | T3 | claude:claude-opus-5-5 | `ff8028711` | – | – | SA hand-off to ARC (Kujangga); Ready again after review r1; no open question for ARC |
 | self-review ARC | T4 | claude:claude-opus-5-5 | `990e32ed3` | plan-checks greps (N7) | 0 | Plan checklist: every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; every AC and AB in the AC map; no two tracks share a path; contract SHA before every `fe` task; every endpoint in api.md has a consumer in ui.md; Execution mode PENDING for the start bundle |
+| start bundle | T5 | claude:claude-opus-5-5 | `95430c7cc` | AskUserQuestion | – | User approved docs and plan; mode 1; milestone #90, issues #1031–#1035 |
