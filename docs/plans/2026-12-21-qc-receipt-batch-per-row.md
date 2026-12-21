@@ -179,7 +179,7 @@ exception. Without it, the run stops at T14 and T20 for a push.
 - Doc reviewer: codex:gpt-6.3-astra effort high
 - Main executor (contract): ARC = Kujangga (claude:opus-5.5)
 - Parallel executors: be = Kujangga (claude:opus-5.5); fe = Kujangga (claude:opus-5.5)
-- Code reviewer: codex:gpt-6.3-astra effort high; fallback agy:gemini-4-neon-high (probe in O3)
+- Code reviewer: codex:gpt-6.3-astra effort high (probe pass in use, O3 2026-12-21); fallback agy:gemini-4-neon-high not usable (O3 probe `agent_unconfigured`): two failed codex rounds stop the run (flow §5)
 - Review cap: 5
 - Finish: stop before push
 - GitHub tracking: no
@@ -191,7 +191,17 @@ exception. Without it, the run stops at T14 and T20 for a push.
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `ed062d6ff` (`origin/main`, user 2026-12-21: "semua perubahan ini menggunakan main sebagai basenya")
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Environment per track (O3, 2026-12-21; Postgres on host 127.0.0.1:5432; development Redis 127.0.0.1:56390; test Redis 127.0.0.1:6380):
+
+  | Owner | Worktree | Development database | Dev `REDIS_DB` (56390) | Test database (slot) | Test `REDIS_DB` (6380) | API port | Vite port |
+  |---|---|---|---|---|---|---|---|
+  | contract (ARC) | `platy` | `flamboyan_qcbr_contract` | 8 | `flamboyan_qcbr_contract_test` | 5 | 3130 | 3131 |
+  | be (BE) | `platy-be` | `flamboyan_qcbr_be` | 10 | `flamboyan_qcbr_be_test` | 6 | 3132 | 3133 |
+  | fe (FE) | `platy-fe` | – | – | – (Vitest only) | – | 3134 | 3135 |
+
+  The parallel API suite (`bun run --cwd apps/api test`) uses indexes 1–4 of 6380: one runner at a time, the QA baseline only.
+  Workers run scoped tests on their slot. Each worker spec states its positions and tells it to skip the `AGENTS.md` boot
+  sequence: the orchestrator ran `team:whoami` over HTTPS (O3 probe: the SSH fetch prompts and fails in a worker).
 
 ## Ledger
 
@@ -207,3 +217,4 @@ exception. Without it, the run stops at T14 and T20 for a push.
 | review-PLAN r3 | – | codex:gpt-6.3-astra high | e4fccb71a | Orca worker ctx_50f78de356df | APPROVED | 0 high or medium; 1 low (CODE branch record owner) fixed in the next commit; `docs/reviews/2026-12-21-qc-receipt-batch-per-row-plan-r3.md` |
 | self-review ARC | T5 | claude:opus-5.5 | 914da9e9f → (this commit) | `feature-plan` Checklist; `references/plan-checks.md` | 0 | every task has Owner, skill, rules, Verification; groups in hand-off order; no `fe` task before T7; one owner per path; every AC75–AC88 clause and BR54–BR62 mapped; the suggestion endpoint has two consumers (T16, T17); greps: named constraints and triggers are asserted by name filter (`qc-lot-batch-changes.migration.test.ts:229-245`), no exact index list (`qc.list-indexes.test.ts:12`), widened-line callers listed in N2 |
 | start bundle | T6 | claude:opus-5.5 | 0968f9f48 → (this commit) | AskUserQuestion | 0 | user approved the module docs and the plan; mode 1; track PR exception approved |
+| readiness O3 | – | claude:opus-5.5 | 89c04749c → (this commit) | Orca probes; `createdb` ×4; `migrate deploy` (contract dev and test); `prisma generate`; `bun run --cwd apps/api build` | 0 | Docker started (test Redis 6380, dev Redis 56390); claude worker probe pass on the transport (two boot-sequence prompts, see `docs/testing/agent-transport-probes.md`); codex reviewer pass in use; agy fallback `agent_unconfigured`; 56390 index 11 and 13 skipped (not empty) |
