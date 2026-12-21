@@ -34,6 +34,17 @@ Paths below use API for `apps/api/src/modules/application/qc/incoming/` and web 
 - Practice: Escape closes the popover and restores trigger focus ([Radix Popover, Keyboard interactions](https://www.radix-ui.com/primitives/docs/components/popover#keyboard-interactions)).
 - Recommendation: add names to the paged result. Avoid detail requests per row. Keep full items absent as tested in `apps/api/src/test/qc/incoming/incoming.service.test.ts:221`.
 
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| S05 | Keep the existing category predicate on the list and its total. | Names belong to authorized rows only. |
+| D09 | Select name sources through the existing page relations. | Avoid per-row detail queries. |
+| D10, FD04 | Retain server paging, the existing window, query and URL state. | The preview changes no list controls. |
+| D11 | Keep current retention and deletion policies. | No new persistent data. |
+| H06 | Accept the additive list field as optional during rollout. | Old and new clients can read both versions. |
+| FU01, FU05 | Reuse the QC popover and an accessible button. | Readers can dismiss the list without navigating. |
+
 ## Actors and permissions
 
 | Actor | Can | Permission key | Scope | Status |

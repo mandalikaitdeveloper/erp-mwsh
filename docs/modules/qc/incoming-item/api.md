@@ -1,0 +1,41 @@
+# QC Incoming item names — API
+
+The shared contract lives in `packages/shared/src/qc/incoming/incoming.schema.ts`. Use `QueryQCIncomingSchema` and `ResponseQCIncomingListSchema`.
+The controller retains `sendSuccess`. The [list](ui.md) consumes the response through `incomingService.list`.
+
+| Method | Path | Purpose | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|---|
+| GET | `/api/app/qc/incoming` | List readable Incoming records and their item names | `qc:incoming:read` | 200 | 401, 403, 422 | implemented, names planned |
+
+## List query
+
+Keep the existing query unchanged. Default to page 1, take 25 and descending creation time with ID ascending for ties.
+Use `GetPagination` with `zListTake` (1–500) and `withListWindow` (page times take at most 10,000).
+Keep number prefix search, status, PO, warehouse and SJ date filters. Exclude names from search, sort, count and filters.
+
+## Contract changes
+
+| Date | Change | Breaking (H06) | Status |
+|---|---|---|---|
+| 2026-12-21 | Add `item_names` to list rows only | No | planned |
+
+Extend the list row from `ResponseQCIncomingSchema` inside the shared list contract.
+Accept an omitted name list for older servers. New servers always return an ordered array of names, including an empty array for no items.
+Export the inferred list type through `ResponseQCIncomingListDTO`. Type table rows from that shared list type.
+Keep `ResponseQCIncomingDTO`, detail responses and mutation responses unchanged.
+Older clients parse non-strict row objects and ignore the new key. Other list readers need no UI changes.
+
+Build the name list in the list path after `mapIncomingSummary`. That function also serves detail.
+Never populate the optional full `items`, timeline or attachments on list rows. Return no new identifiers or lot properties.
+Use [the existing relations](data.md). Do not add a separate request for each row or popover.
+
+## Error cases
+
+| Status | Code | When | Status |
+|---|---|---|---|
+| 401 | `UNAUTHORIZED` | Missing token | implemented |
+| 403 | `FORBIDDEN` | Missing read permission | implemented |
+| 422 | `VALIDATION_ERROR` | Invalid query, including page zero | implemented |
+
+Keep the service category predicate. An inaccessible PO filter returns an empty result with zero total.
+The existing number link opens detail through its unchanged route.

@@ -45,7 +45,8 @@ Halaman 1 @muted
 
 - Keep Nomor first. Left-align the Item header and names. Use one block per name with compact spacing.
 - Bound the text width and allow wrapping inside the cell, including unbroken strings. Never hide a name behind hover.
-- Keep horizontal scrolling in the table on narrow screens. Preserve the user's existing column preferences.
+- Keep horizontal scrolling in the table on narrow screens. Place Item after Supplier in the default order.
+- Preserve saved column order. The shared table appends new columns to custom orders (`apps/web/src/components/ui/table/data.tsx:346–353`).
 - Use a link-style `Button` after the third name only above three items. Include the Incoming number in its accessible name.
 - Keep the trigger secondary. There is no new primary action, edit, confirmation or toast.
 
