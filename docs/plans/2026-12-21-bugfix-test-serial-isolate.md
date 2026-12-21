@@ -18,15 +18,25 @@ Modules: -
 - Hypotheses rejected (evidence in the ledger): spies of tracking tests (they run after `lib/s3.test.ts` in CI); an `afterAll` restore in `src/test/preload.ts` (runs once per process); a per-caller restore in `fakeS3Storage` (`onTestFinished`/`afterAll`; fixed the repro but broke 41 tracking tests that keep the fake across tests).
 - Probe results with `--isolate` and the original fixture: the minimal repro 96 pass 0 fail; the CI order up to `lib/s3.test.ts` plus `user.service` 2180 pass 0 fail (112 files); all 60 fixture users 1102 pass 0 fail.
 
+### Revision 2 (2026-12-22, after PR #1036 CI)
+
+- CI on `61615ac8a` (run 50856061495): `backend-integration` hit its 45-minute limit after 771 of 809 files (the serial run without `--isolate` took 27 minutes, run 50817998688). With `--isolate`, `src/test/forecast/sign-off/sign-off.item-key.test.ts` failed 4 cases at `presignUrl` (`S3_PRESIGN_ERROR`): it passed in CI only through a presign spy that leaked from another file.
+- User decision (2026-12-22): no `--isolate`; fix the leaks.
+- Probes (Bun 1.4.5): a preload `beforeAll`/`afterAll` runs once per process; an `afterAll` registered inside a test runs right after that test, one registered at collection time runs when its file or describe ends. That is why the per-caller restore of H3 broke 41 tracking tests (its collection-time path used `onTestFinished`).
+- Leaks: 14 files spy on `s3Lib` without any restore (`afterAll(() => mock.restore())` missing), plus `incoming.fixture.ts` (restore for the first importer only).
+- Fix H5: T2 and T3 below; T1 is reverted by T2.
+
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | be | BE | tests | `apps/api/package.json` (`test:serial`), `apps/api/scripts/test-parallel.ts` (`TEST_FLAGS` or `serialTestArguments`), `apps/api/scripts/test-parallel.test.ts` (expects `--isolate`; a new case reads `apps/api/package.json` and expects `--isolate` in `test:serial`) | `backend-testing` | `bun test apps/api/scripts/test-parallel.test.ts` fails first (no `--isolate`), then green; `bun run --cwd apps/api test:serial ./src/test/forecast/rm/rm-open-po.direct.test.ts ./src/test/warehouse/warehouse.service.test.ts ./src/test/lib/s3.test.ts ./src/test/user/user.service.test.ts` fails first (5 fail), then 96 pass; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` | – |
+| T2 | be | BE | tests | revert T1 (`apps/api/package.json`, `apps/api/scripts/test-parallel.ts`, `apps/api/scripts/test-parallel.test.ts`); `apps/api/src/test/qc/incoming/incoming.fixture.ts` (`fakeS3Storage` registers `afterAll` restore of the spies it installs); `afterAll(() => mock.restore())` in the 13 leaking test files (forecast sign-off 6, prodev sign-off 1, purchase po 3, tracking 2, `qc/incoming/incoming.routes.test.ts`); `apps/api/src/test/purchase/po/term-document/term-document.fixture.ts` (restore its 3 spies); `apps/api/src/test/forecast/sign-off/sign-off.item-key.test.ts` (own `presignUrl` spy) | `backend-testing` | the 4-file repro fails first (5 fail) on `bun run --cwd apps/api test:serial`, then 0 fail; `sign-off.item-key` alone 7 pass; full `bun run --cwd apps/api test:serial` 0 fail (scratch probe first); `bun run --cwd apps/api typecheck` | T1 |
+| T3 | be | BE | tests | `apps/api/src/test/conventions/s3-spy-restore.test.ts` (every test file or fixture that calls `spyOn(s3Lib` or `spyOn(S3Client` also restores) | `backend-testing` | the new test fails on the T1 head (lists the 14 files), then passes; `bun run --cwd apps/api gate` | T2 |
 
 ## Execution Context
 
-- Plan approved: user, 2026-12-21 (Plan stop, flow §5)
+- Plan approved: user, 2026-12-21 (Plan stop, flow §5); revision 2 (T2, T3): PENDING
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
 - Main executor: claude:opus-5-5 (this session, inline)
