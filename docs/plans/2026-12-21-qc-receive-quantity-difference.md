@@ -1,6 +1,6 @@
 # Plan: QC receive with a quantity difference
 
-Date: 2026-12-21 · Branch: `feature/qc-receiving-quantity` (flow §2.0) · Tier: Standard
+Date: 2026-12-21 · Branch: `feature/qc-receiving-quantity` (flow §2.0) · Tier: Full (both tracks, an `@erp/shared` contract used by both apps, and cross-module behavior in `qc` and `notification`; flow §2 tier table)
 Modules: [qc/receive-quantity-difference](../modules/qc/receive-quantity-difference/README.md)
 
 ## Change brief
@@ -118,11 +118,11 @@ Notes (only decisions a skill template cannot show):
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-opus-5-5`
-- Doc reviewer: `codex` (effort `high`), one combined DESIGN+PLAN review (Standard)
+- Doc reviewer: `codex` (effort `high`), DESIGN review, then PLAN review (Full)
 - Main executor (contract, or the only track; solo: may also run `be`): `PENDING`
 - Parallel executors (one per other track; team mode: `be` apart from the `ARC` contract executor): `be = PENDING; fe = PENDING`
-- Code reviewer: `codex` (effort `high`)
-- Review cap: `3`
+- Code reviewer: `codex` (effort `high`), per track (`be`, `fe`) after its security gate, then the CODE branch review started by QA (T21)
+- Review cap: `3` per stage (user 2026-12-21; flow §7 allows at most 5 on Full)
 - Finish: `stop before push`
 - GitHub tracking: `no`
 - Team mode: `team`
