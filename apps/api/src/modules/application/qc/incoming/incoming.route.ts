@@ -16,6 +16,7 @@ import {
     RequestQCIncomingSchema,
     RequestQCIncomingSupplierBatchSchema,
     validateQCIncomingRequest,
+    validateQCSupplierBatchRequest,
 } from "./incoming.schema.js";
 import {
     cancelHandler,
@@ -62,6 +63,8 @@ const CorrectOtherIncomingSchema = RequestQCIncomingSchema
     });
 // Only a COUNT correction takes a replacement count, with the entry of a count request (lot-inspection BR14).
 const CorrectIncomingSchema = z.discriminatedUnion("correction_kind", [RequestQCIncomingCountCorrectionSchema, CorrectOtherIncomingSchema]);
+// Ubah Terima Fisik: the internal batch number needs a marked line (BR61). The web form omits the key, so the rule lives here.
+const ChangeSupplierBatchSchema = RequestQCIncomingSupplierBatchSchema.superRefine(validateQCSupplierBatchRequest);
 const CancelIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, idempotency_key: true, reason: true })
     .required({ expected_version: true, reason: true });
@@ -112,7 +115,7 @@ incomingRoute.patch(
     requirePerm(PERMISSIONS.qc.incomingReceive),
     validate("param", ParamQCIncomingSchema),
     incomingBodyLimit,
-    validate("json", RequestQCIncomingSupplierBatchSchema),
+    validate("json", ChangeSupplierBatchSchema),
     supplierBatchHandler,
 );
 

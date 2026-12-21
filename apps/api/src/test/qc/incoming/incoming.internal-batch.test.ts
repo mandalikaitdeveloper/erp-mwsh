@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import { QC_BATCH_EQUALS_INTERNAL_MESSAGE } from "@erp/shared/qc/incoming/incoming.schema";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { changeSupplierBatches } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
+import { internalBatchHead } from "../../../modules/application/qc/incoming/internal/incoming-internal-batch.shared.js";
 import { qcRequestHash } from "../../../modules/application/qc/internal/qc.shared.js";
 import { attachReceiveDocuments } from "../qc.fixture.js";
 import {
@@ -16,7 +20,7 @@ import {
     SYSTEM_ACTOR,
     type QcContext,
 } from "./incoming.fixture.js";
-import { BASE, routeTokens, sendReceive } from "./incoming.routes.fixture.js";
+import { auth, BASE, routeTokens, sendReceive, token } from "./incoming.routes.fixture.js";
 
 // Terima Fisik with the internal batch number (final-decision BR56–BR59, api.md → Internal batch number, flow.md → Internal batch
 // number, plan T9). The suggestion endpoint is T10; the batch change is T12.
@@ -24,7 +28,6 @@ beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
 
 const NUMBER = "SJ-2612-IMP-001";
-const TAKEN_MESSAGE = `Nomor ${NUMBER} sudah dipakai`;
 
 type Row = { index?: number; qty: number; batch?: string; absent?: true; boxes?: Array<[count: number, content: number]> };
 type Versions = { version: number; po: { version: number } };
@@ -71,7 +74,10 @@ const expectNothingReceived = async (ctx: QcContext, slug: string): Promise<void
     expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBeNull();
 };
 
-const takenError = { statusCode: 400, code: "QC_INTERNAL_BATCH_TAKEN", details: [{ path: ["internal_batch_number"], message: TAKEN_MESSAGE }] };
+const takenErrorOf = (number: string) => ({
+    statusCode: 400, code: "QC_INTERNAL_BATCH_TAKEN", details: [{ path: ["internal_batch_number"], message: `Nomor ${number} sudah dipakai` }],
+});
+const takenError = takenErrorOf(NUMBER);
 
 // ─── Held-lock races (backend-testing → integrity.md, Pattern B; L036, L042, L153) ───
 async function lockWaiters(event: "advisory" | null): Promise<number> {
@@ -221,6 +227,57 @@ describe("a taken internal batch number is refused (BR59)", () => {
         expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
         expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(50);
         expect(await storedOf([first, second][loserIndex]!.slug)).toEqual({ status: "AWAITING_RECEIPT", internal_batch_number: null, lots: [] });
+    });
+});
+
+describe("a receive and an Ubah Terima Fisik save race for one number (BR59, BR61; plan T12)", () => {
+    const IMPORT_RECEIVER = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importReceive];
+
+    test("AC81: a receive and a batch change of two Incomings with one number in parallel: one winner; the loser gets QC_INTERNAL_BATCH_TAKEN and changes nothing; its fresh suggestion is -002", async () => {
+        // The head of the receipt month (BR58): SJ-2612-IMP- on 2026-12-21. Both Incomings receive today.
+        const head = internalBatchHead("IMPORT", jakartaDate());
+        const number = `${head}001`;
+        const waitingCtx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const receivedCtx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const waiting = await legacyArrival(waitingCtx, [100]);
+        const received = await legacyArrival(receivedCtx, [100]);
+        await incomingService.receive(received.slug, receiveBody(receivedCtx, received, [{ qty: 100 }]), SYSTEM_ACTOR);
+        const openLot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: received.slug } }, select: { id: true, slug: true } });
+        // Both requests wait on the advisory lock of the number, after their own Incoming (and lot) locks (flow.md step 2).
+        const holder = await holdLock((tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`qc-internal-batch:${number}`}))`);
+
+        const calls = Promise.allSettled([
+            incomingService.receive(waiting.slug, receiveBody(waitingCtx, waiting, [{ qty: 100, absent: true }], { internal_batch_number: number }), SYSTEM_ACTOR),
+            changeSupplierBatches(received.slug, {
+                idempotency_key: crypto.randomUUID(),
+                internal_batch_number: number,
+                lots: [{ lot_slug: openLot.slug, expected_supplier_batch: null, supplier_batch_absent: true }],
+            }, SYSTEM_ACTOR),
+        ]);
+        await waitUntil(async () => (await lockWaiters("advisory")) >= 2);
+        await holder.release();
+        const results = await calls;
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const loserIndex = results.findIndex((result) => result.status === "rejected");
+        expect((results[loserIndex] as PromiseRejectedResult).reason).toMatchObject(takenErrorOf(number));
+        const receiver = await token(IMPORT_RECEIVER);
+        if (loserIndex === 0) {
+            await expectNothingReceived(waitingCtx, waiting.slug);
+            expect(await storedOf(received.slug)).toMatchObject({ internal_batch_number: number, lots: [{ supplier_batch: number, supplier_batch_internal: true }] });
+        } else {
+            expect(await storedOf(received.slug)).toMatchObject({ internal_batch_number: null, lots: [{ supplier_batch: null, supplier_batch_internal: false }] });
+            expect(await prisma.qCLotBatchChange.count({ where: { lot_id: openLot.id } })).toBe(0);
+            expect(await prisma.qCAuditEvent.count({ where: { incoming: { slug: received.slug }, source_type: "QC_SUPPLIER_BATCH" } })).toBe(0);
+            expect((await storedOf(waiting.slug)).internal_batch_number).toBe(number);
+        }
+        // A fresh read for the loser: before its receipt with the receipt date, after it from the stored date (api.md → Suggestion read).
+        const loserPath = loserIndex === 0
+            ? `${BASE}/${waiting.slug}/internal-batch-suggestion?received_on=${jakartaDate()}`
+            : `${BASE}/${received.slug}/internal-batch-suggestion`;
+        const suggestion = await app.request(loserPath, { headers: auth(receiver) });
+        expect(suggestion.status).toBe(200);
+        expect(((await suggestion.json()) as { data: unknown }).data).toEqual({ number: `${head}002`, stored: false });
     });
 });
 

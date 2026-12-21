@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { RequestQCIncomingDecisionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import { QC_BATCH_EQUALS_INTERNAL_MESSAGE, QC_INTERNAL_BATCH_REQUIRED_MESSAGE } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import { isPrismaUniqueViolationOn } from "../../../lib/prisma-errors.js";
@@ -7,6 +8,7 @@ import * as s3Lib from "../../../lib/s3.js";
 import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.decision.service.js";
 import { RequestQCIncomingSupplierBatchSchema } from "../../../modules/application/qc/incoming/incoming.schema.js";
 import { changeSupplierBatches, type SupplierBatchInput } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
+import { suggestInternalBatch } from "../../../modules/application/qc/incoming/internal/incoming-internal-batch.shared.js";
 import { loadIncoming } from "../../../modules/application/qc/incoming/internal/incoming-read.shared.js";
 import * as qcShared from "../../../modules/application/qc/internal/qc.shared.js";
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
@@ -240,20 +242,230 @@ describe("refusals", () => {
         }));
     });
 
-    // Interim of plan T29 (L115): the shared line has supplier_batch_absent since the contract lock; T12 implements the mark (BR61).
-    test("a line with supplier_batch_absent answers 422 at lots.<i>.supplier_batch_absent and changes nothing, until T12", async () => {
-        const seeded = await seedOpen([["B-2411", null]]);
-        const body = RequestQCIncomingSupplierBatchSchema.parse({
-            idempotency_key: crypto.randomUUID(),
-            lots: [
-                { lot_slug: seeded.lot_slugs[0]!, expected_supplier_batch: "B-2411", supplier_batch: "B-2412" },
-                { lot_slug: seeded.lot_slugs[1]!, expected_supplier_batch: null, supplier_batch_absent: true },
-            ],
+});
+
+// ─── Tidak ada batch and the internal batch number (BR61, BR62; AC84–AC86; plan T12, N6) ───
+
+const NUMBER = "SJ-2612-IMP-001";
+type MarkLine = { lot: number; expected: string | null; to?: string; absent?: true };
+
+/** A validated body with supplier batch lines or marked lines ("Tidak ada batch"), and the optional root number. */
+const markBodyOf = (seeded: Seeded, lines: readonly MarkLine[], number?: string, key: string = crypto.randomUUID()): SupplierBatchInput =>
+    RequestQCIncomingSupplierBatchSchema.parse({
+        idempotency_key: key,
+        ...(number !== undefined && { internal_batch_number: number }),
+        lots: lines.map((line) => ({
+            lot_slug: seeded.lot_slugs[line.lot]!, expected_supplier_batch: line.expected, ...(line.absent ? { supplier_batch_absent: true } : { supplier_batch: line.to }),
+        })),
+    });
+/** The Incoming stores the number, then the lots get it with the mark, in the order of a receive (I19, I20). */
+const markLots = async (seeded: Pick<Seeded, "id" | "lot_ids">, number: string, lots: readonly number[]): Promise<void> => {
+    await prisma.qCIncoming.update({ where: { id: seeded.id }, data: { internal_batch_number: number } });
+    for (const index of lots) await prisma.qCLot.update({ where: { id: seeded.lot_ids[index]! }, data: { supplier_batch: number, supplier_batch_internal: true } });
+};
+/** The stored number of the Incoming and [batch, mark] of each lot, in input order. */
+const marksOf = async (seeded: Pick<Seeded, "id" | "lot_ids">) => {
+    const { internal_batch_number } = await prisma.qCIncoming.findUniqueOrThrow({ where: { id: seeded.id }, select: { internal_batch_number: true } });
+    const rows = await prisma.qCLot.findMany({ where: { id: { in: seeded.lot_ids } }, select: { id: true, supplier_batch: true, supplier_batch_internal: true } });
+    return {
+        number: internal_batch_number,
+        lots: seeded.lot_ids.map((id) => {
+            const row = rows.find((candidate) => candidate.id === id);
+            if (row === undefined) throw new Error(`marksOf: the lot ${id} does not exist`);
+            return [row.supplier_batch, row.supplier_batch_internal];
+        }),
+    };
+};
+/** History rows as [lot index, old value, old mark, new value, new mark], sorted by lot index. */
+const markHistoryOf = async (seeded: Pick<Seeded, "lot_ids">) => {
+    const rows = await prisma.qCLotBatchChange.findMany({ where: { lot_id: { in: seeded.lot_ids } } });
+    return rows.map((row) => [seeded.lot_ids.indexOf(row.lot_id), row.old_value, row.old_internal, row.new_value, row.new_internal] as const).sort((a, b) => a[0] - b[0]);
+};
+const lotCodeOf = async (lotId: string) => (await prisma.qCLot.findUniqueOrThrow({ where: { id: lotId }, select: { lot_code: true } })).lot_code;
+/** A refused request also leaves the stored number and the marks as they were. */
+const expectNoMarkChange = async (seeded: Seeded, refused: () => unknown) => {
+    const before = await marksOf(seeded);
+    await expectNothingChanged(seeded, refused);
+    expect(await marksOf(seeded)).toEqual(before);
+};
+const duplicateAt = (path: Array<string | number>, message: string) => ({ statusCode: 400, code: "QC_SUPPLIER_BATCH_DUPLICATE", message, details: [{ path, message }] });
+
+describe("Tidak ada batch in Ubah Terima Fisik (BR61)", () => {
+    test("AC84: the lot takes the new number SJ-2612-IMP-002 with the mark; the Incoming stores it; the history shows - → the number with new_internal", async () => {
+        const other = await seedOpen([[null]]);
+        await markLots(other, NUMBER, [0]);
+        const seeded = await seedOpen([[null]]);
+        expect(await suggestInternalBatch(prisma, "SJ-2612-IMP-")).toBe("SJ-2612-IMP-002");
+
+        const { incoming, changed_lots } = await change(seeded, markBodyOf(seeded, [{ lot: 0, expected: null, absent: true }], "SJ-2612-IMP-002"), RECEIVER);
+
+        expect(changed_lots).toBe(1);
+        expect(await marksOf(seeded)).toEqual({ number: "SJ-2612-IMP-002", lots: [["SJ-2612-IMP-002", true]] });
+        expect(await markHistoryOf(seeded)).toEqual([[0, null, false, "SJ-2612-IMP-002", true]]);
+        expect(incoming.internal_batch_number).toBe("SJ-2612-IMP-002");
+        expect(incoming.items!.flatMap((item) => item.lots).map((lot) => [lot.supplier_batch, lot.supplier_batch_internal])).toEqual([["SJ-2612-IMP-002", true]]);
+        expect((await batchEventsOf(seeded))[0]!.payload).toMatchObject({ lots: [{ from: null, to: "SJ-2612-IMP-002", from_internal: false, to_internal: true }] });
+        expect(await marksOf(other)).toEqual({ number: NUMBER, lots: [[NUMBER, true]] });
+    });
+
+    test("AC85: a marked line without a root number reuses the stored number; no new number is made", async () => {
+        const seeded = await seedOpen([[null], [null]]);
+        await markLots(seeded, NUMBER, [0]);
+
+        await change(seeded, markBodyOf(seeded, [{ lot: 1, expected: null, absent: true }]));
+
+        expect(await marksOf(seeded)).toEqual({ number: NUMBER, lots: [[NUMBER, true], [NUMBER, true]] });
+        expect(await markHistoryOf(seeded)).toEqual([[1, null, false, NUMBER, true]]);
+        expect(await prisma.qCIncoming.count({ where: { internal_batch_number: { not: null } } })).toBe(1);
+    });
+
+    test("AC85: a root number equal to the stored number is accepted", async () => {
+        const seeded = await seedOpen([[null], [null]]);
+        await markLots(seeded, NUMBER, [0]);
+
+        await change(seeded, markBodyOf(seeded, [{ lot: 1, expected: null, absent: true }], NUMBER));
+
+        expect(await marksOf(seeded)).toEqual({ number: NUMBER, lots: [[NUMBER, true], [NUMBER, true]] });
+    });
+
+    test("a marked line without a number on an Incoming without one answers 422 at internal_batch_number and changes nothing", async () => {
+        const seeded = await seedOpen([[null]]);
+        await expectNoMarkChange(seeded, () => expect(change(seeded, markBodyOf(seeded, [{ lot: 0, expected: null, absent: true }]))).rejects.toMatchObject({
+            statusCode: 422, code: "VALIDATION_ERROR", details: [{ path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_REQUIRED_MESSAGE }],
+        }));
+        expect((await marksOf(seeded)).number).toBeNull();
+    });
+
+    test("QC_INTERNAL_BATCH_FIXED: another root number than the stored one answers 400 at internal_batch_number and changes nothing", async () => {
+        const seeded = await seedOpen([[null], [null]]);
+        await markLots(seeded, NUMBER, [0]);
+        const message = `Nomor tanpa batch Incoming ini sudah ${NUMBER}`;
+
+        await expectNoMarkChange(seeded, () => expect(change(seeded, markBodyOf(seeded, [{ lot: 1, expected: null, absent: true }], "SJ-2612-IMP-009")))
+            .rejects.toMatchObject({ statusCode: 400, code: "QC_INTERNAL_BATCH_FIXED", message, details: [{ path: ["internal_batch_number"], message }] }));
+    });
+
+    test("BR61: a marked line on a lot with a supplier batch answers 400 QC_STATE_INVALID at the line and stores no number", async () => {
+        const seeded = await seedOpen([["B-2411"]]);
+        await expectNoMarkChange(seeded, () => expect(change(seeded, markBodyOf(seeded, [{ lot: 0, expected: "B-2411", absent: true }], NUMBER)))
+            .rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID", details: [{ path: ["lots", 0] }] }));
+        expect((await marksOf(seeded)).number).toBeNull();
+    });
+
+    test("a marked lot sent marked answers 400 QC_SUPPLIER_BATCH_UNCHANGED with zero changes", async () => {
+        const seeded = await seedOpen([[null]]);
+        await markLots(seeded, NUMBER, [0]);
+        await expectNoMarkChange(seeded, () => expect(change(seeded, markBodyOf(seeded, [{ lot: 0, expected: NUMBER, absent: true }], NUMBER)))
+            .rejects.toMatchObject({ statusCode: 400, code: "QC_SUPPLIER_BATCH_UNCHANGED" }));
+    });
+
+    test("ASSUMPTION 3: a first number equal to a closed lot's supplier batch of another item answers 400 at internal_batch_number with the lot code", async () => {
+        const seeded = await seedOpen([[null], [null]]);
+        await closeLot(seeded.lot_ids[0]!, NUMBER);
+        const message = `Nomor sama dengan batch supplier ${await lotCodeOf(seeded.lot_ids[0]!)}`;
+
+        await expectNoMarkChange(seeded, () => expect(change(seeded, markBodyOf(seeded, [{ lot: 1, expected: null, absent: true }], NUMBER)))
+            .rejects.toMatchObject(duplicateAt(["internal_batch_number"], message)));
+        expect((await marksOf(seeded)).number).toBeNull();
+    });
+
+    test("AB27: a number that another Incoming stores answers 400 QC_INTERNAL_BATCH_TAKEN at internal_batch_number and changes nothing", async () => {
+        const other = await seedOpen([[null]]);
+        await markLots(other, NUMBER, [0]);
+        const seeded = await seedOpen([[null]]);
+        const message = `Nomor ${NUMBER} sudah dipakai`;
+
+        await expectNoMarkChange(seeded, () => expect(change(seeded, markBodyOf(seeded, [{ lot: 0, expected: null, absent: true }], NUMBER), RECEIVER))
+            .rejects.toMatchObject({ statusCode: 400, code: "QC_INTERNAL_BATCH_TAKEN", details: [{ path: ["internal_batch_number"], message }] }));
+        expect((await marksOf(seeded)).number).toBeNull();
+    });
+
+    test("ASSUMPTION 4, I12: a marked line on a lot of an item that already has the number answers 400 at lots.<i>.supplier_batch_absent", async () => {
+        const seeded = await seedOpen([[null, null]]);
+        await markLots(seeded, NUMBER, [0]);
+        await expectNoMarkChange(seeded, () => expect(change(seeded, markBodyOf(seeded, [{ lot: 1, expected: null, absent: true }])))
+            .rejects.toMatchObject(duplicateAt(["lots", 0, "supplier_batch_absent"], "Item PO ini sudah punya lot dengan nomor tanpa batch")));
+    });
+});
+
+describe("a supplier batch and the internal batch number (BR62, ASSUMPTION 3)", () => {
+    test("AC86: a supplier batch replaces the number; the mark goes; the history keeps old_internal; I20 holds after both writes", async () => {
+        const seeded = await seedOpen([[null]]);
+        await markLots(seeded, NUMBER, [0]);
+
+        await change(seeded, markBodyOf(seeded, [{ lot: 0, expected: NUMBER, to: "B-2413" }]), RECEIVER);
+
+        // The triggers of I20 run on the clear and on the set; either write would raise on a broken row.
+        expect(await marksOf(seeded)).toEqual({ number: NUMBER, lots: [["B-2413", false]] });
+        expect(await markHistoryOf(seeded)).toEqual([[0, NUMBER, true, "B-2413", false]]);
+    });
+
+    test("AC86, BR44: after the final decision of the marked lot, a change answers 400 QC_STATE_INVALID", async () => {
+        await publishNamedVersion(observer, 1, { name: "Umum AQL 4,0", aql: 4 });
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"), countedLot("1000"))], { coverage_rule: "COUNT", hold_balance: true });
+        await markLots(seeded, NUMBER, [0]);
+        await decide(seeded, await requestOf(seeded, { defects: THREE }));
+        await finish(seeded, await finalRequestOf(seeded));
+
+        await expectNoMarkChange(seeded, () => expect(change(seeded, markBodyOf(seeded, [{ lot: 0, expected: NUMBER, to: "B-2413" }]), RECEIVER))
+            .rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" }));
+        expect((await marksOf(seeded)).lots[0]).toEqual([NUMBER, true]);
+    });
+
+    const equalToNumber: Array<[string, (seeded: Seeded) => Promise<SupplierBatchInput>, number]> = [
+        ["the stored number", async (seeded) => {
+            await markLots(seeded, NUMBER, [0]);
+            return markBodyOf(seeded, [{ lot: 1, expected: null, to: NUMBER }]);
+        }, 0],
+        ["the new number of the same request", async (seeded) => markBodyOf(seeded, [{ lot: 0, expected: null, absent: true }, { lot: 1, expected: null, to: NUMBER }], NUMBER), 1],
+    ];
+    test.each(equalToNumber)("a typed batch equal to %s answers 400 at lots.<i>.supplier_batch", async (_label, bodyFor, index) => {
+        const seeded = await seedOpen([[null], [null]]);
+        const body = await bodyFor(seeded);
+
+        await expectNoMarkChange(seeded, () => expect(change(seeded, body))
+            .rejects.toMatchObject(duplicateAt(["lots", index, "supplier_batch"], QC_BATCH_EQUALS_INTERNAL_MESSAGE)));
+    });
+
+    test("a marked lot unchecked and sent with its own number as supplier text answers the same 400, not QC_SUPPLIER_BATCH_UNCHANGED", async () => {
+        const seeded = await seedOpen([[null]]);
+        await markLots(seeded, NUMBER, [0]);
+        await expectNoMarkChange(seeded, () => expect(change(seeded, markBodyOf(seeded, [{ lot: 0, expected: NUMBER, to: NUMBER }])))
+            .rejects.toMatchObject(duplicateAt(["lots", 0, "supplier_batch"], QC_BATCH_EQUALS_INTERNAL_MESSAGE)));
+    });
+});
+
+describe("the idempotency key with the internal batch number (S11, AB31)", () => {
+    test("the same marked body replays; the same key with another number or another mark answers 409 IDEMPOTENCY_CONFLICT", async () => {
+        const seeded = await seedOpen([[null, null]]);
+        const key = crypto.randomUUID();
+        const body = markBodyOf(seeded, [{ lot: 0, expected: null, absent: true }], NUMBER, key);
+        const first = await change(seeded, body);
+
+        const again = await change(seeded, body);
+
+        expect(again).toEqual({ incoming: first.incoming, replayed: true, changed_lots: 0 });
+        await expect(change(seeded, markBodyOf(seeded, [{ lot: 0, expected: null, absent: true }], "SJ-2612-IMP-002", key)))
+            .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        await expect(change(seeded, markBodyOf(seeded, [{ lot: 0, expected: null, to: "B-2411" }], undefined, key)))
+            .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        expect([(await markHistoryOf(seeded)).length, (await batchEventsOf(seeded)).length]).toEqual([1, 1]);
+    });
+
+    test("a request body from before the change keeps the hash of the old rule and replays", async () => {
+        const seeded = await seedOpen([[null]]);
+        const body = bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }]);
+        // The hash of the batch change before plan T12 (incoming.supplier-batch.service.ts at 66ba6706f, lines 74–77).
+        const legacyHash = qcShared.qcRequestHash({
+            slug: seeded.slug,
+            lots: body.lots.map((line) => ({ lot_slug: line.lot_slug, expected_supplier_batch: line.expected_supplier_batch, supplier_batch: line.supplier_batch })),
         });
 
-        await expectNothingChanged(seeded, () => expect(change(seeded, body, RECEIVER)).rejects.toMatchObject({
-            statusCode: 422, code: "VALIDATION_ERROR", details: [{ path: ["lots", 1, "supplier_batch_absent"] }],
-        }));
+        await change(seeded, body);
+
+        const [event] = await batchEventsOf(seeded);
+        expect(event!.request_hash).toBe(legacyHash);
+        expect((await change(seeded, body)).replayed).toBe(true);
     });
 });
 

@@ -16,6 +16,12 @@ export const internalBatchTaken = (number: string): ValidationError => {
     return new ValidationError(message, [{ path: ["internal_batch_number"], message }], 400, "QC_INTERNAL_BATCH_TAKEN");
 };
 
+/** 400 at the field: a batch change sends another number than the one the Incoming stores (BR57, I19, api.md → Supplier batch request). */
+export const internalBatchFixed = (stored: string): ValidationError => {
+    const message = `Nomor tanpa batch Incoming ini sudah ${stored}`;
+    return new ValidationError(message, [{ path: ["internal_batch_number"], message }], 400, "QC_INTERNAL_BATCH_FIXED");
+};
+
 /**
  * Refuses a number that another Incoming stores. The advisory lock on the number serializes two requests with one number, so the
  * read after it sees a committed winner (flow.md step 2). Call it after the Incoming lock, before any write of the request.
