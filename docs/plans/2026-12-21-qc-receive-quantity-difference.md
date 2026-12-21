@@ -159,17 +159,17 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user 2026-12-21, start bundle)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-opus-5-5`
 - Doc reviewer: `codex:gpt-6.3-astra` (effort `high`), DESIGN review (closed `APPROVED`), then PLAN review (Full)
-- Main executor (contract, or the only track; solo: may also run `be`): `PENDING`
-- Parallel executors (one per other track; team mode: `be` apart from the `ARC` contract executor): `be = PENDING; fe = PENDING`
+- Main executor (contract, or the only track; solo: may also run `be`): `claude:claude-opus-5-5` (this session; user 2026-12-21)
+- Parallel executors (one per other track; team mode: `be` apart from the `ARC` contract executor): `be = claude:claude-opus-5-5 (this session); fe = claude:claude-opus-5-5 (this session)` (user 2026-12-21)
 - Code reviewer: `codex:gpt-6.3-astra` (effort `high`), per track (T14, T19), then the CODE branch review (T24)
 - Review cap: `3` per stage (user 2026-12-21; flow §7 allows at most 5 on Full)
 - Finish: `stop before push`
-- Track PR mode: `PENDING` (team mode asks one PR per track into `feature/qc-receiving-quantity`; `Finish: stop before push` forbids the push it needs)
+- Track PR mode: `local merges` (user 2026-12-21: "buat satu pr aja"). `ARC` merges `-be` and `-fe` locally into `feature/qc-receiving-quantity` (T21); no track push. The only PR is `feature/qc-receiving-quantity` → `main`, at finish on the go-ahead. The codex track CODE reviews (T14, T19) replace the peer track PR review: one holder holds every position
 - GitHub tracking: `no`
 - Team mode: `team`
 - Positions: `SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga`
@@ -193,3 +193,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review PLAN r3 | – | codex:gpt-6.3-astra | `04feb7853` | `codex exec -s read-only` | 0 | `REVISE`, 3 findings (1 medium, 2 low), all accepted; record `docs/reviews/2026-12-21-qc-receive-quantity-difference-plan-r3.md` |
 | review PLAN r4 (fix-only) | – | codex:gpt-6.3-astra | `8468c6ef6` | `codex exec -s read-only` | 0 | `APPROVED`, 0 findings; record `docs/reviews/2026-12-21-qc-receive-quantity-difference-plan-r4.md` |
 | self-review ARC | – | claude:claude-opus-5-5 | `7b588aba7` → plan commit | `bun run check:workflow`; plan-checks greps (L115, L148, L167, L174, L120) | 0 | Every task has Owner, skill, rules, Verification; groups end with self-review and hand-off; BR1–BR9, AC1–AC28, AB1–AB5 map to T9–T13, T29, and T16–T18, then T25–T26 (AC13 and the AC12 and AB1 route tests in T11 since PLAN r2); L148: `notifications_source_check` keeps its name, `notifications-index-plans.test.ts` uses `toContain`; L174: old 110% assertions in T10 (`incoming.receive.test.ts:155-165`, `incoming.direct-receive.test.ts:350-358`), T16 (`incoming-forms.test.ts:120`), T17 (`incoming-receive-dialog.test.tsx:513`); L115: web narrowings in T18; L167: the QC receive is the only caller of `classifyOverReceipt`; count callers `incoming.count.service.ts:84`, `incoming-count-posting.shared.ts:372` |
+| approval | T5 | claude:claude-opus-5-5 | `634b84eaf` → approval commit | – | 0 | User approved design and plan in the start bundle 2026-12-21: mode 1, every executor this session, Track PR mode `local merges`, the BR1, BR3, BR4, BR7, BR9, AC16–AC28 refinements and the ASSUMPTION |

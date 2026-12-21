@@ -1,6 +1,6 @@
 # QC receive with a quantity difference, and its notification
 
-Status: planned (design)
+Status: planned ([plan](../../../plans/2026-12-21-qc-receive-quantity-difference.md))
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/lib/notification.ts`; contract `packages/shared/src/qc/incoming/`, `packages/shared/src/me/notification/`; frontend `apps/web/src/features/qc/incoming/`, `apps/web/src/features/me/notification/`
 Base path: `/api/app/qc`, `/api/app/me/notifications`
 Plans: none yet
