@@ -140,7 +140,8 @@ Fixture: PO `PO-L-01` of category LOCAL, shipment SH-01 (transport Darat) with i
 (Dikirim 50 kg). Each AC starts with a stored SJ number, SJ date, SJ file, and Packing List file. Item B is received
 50 kg in boxes unless the AC says otherwise. Account R1 holds `purchase:tracking:read` and the LOCAL PO read key, not
 `purchase:tracking:write`. Account R2 holds `purchase:tracking:read` only. RM warehouse staff W1 holds
-`qc:incoming:read`, `qc:incoming:receive`, and the LOCAL `read` and `receive` keys.
+`qc:incoming:read`, `qc:incoming:receive`, the LOCAL `read` and `receive` keys, and `purchase:tracking:read`, so W1 meets
+every recipient key and only the actor rule excludes it (AC9).
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|

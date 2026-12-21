@@ -101,7 +101,7 @@ Notifikasi @title
 
 ## Permission matrix
 
-| Action (permission) | RM warehouse staff (`qc:incoming:read` to open the detail; `qc:incoming:receive` + PO category `read` and `receive` to save) | Purchasing, Manager Supply Chain (`purchase:tracking:read` + PO category `read`) | Account with `purchase:tracking:read` only |
+| Action (permission) | RM warehouse staff (`qc:incoming:read` + PO category `read` to open the detail, `incoming.service.ts:194-204`; `qc:incoming:receive` + PO category `read` and `receive` to save) | Purchasing, Manager Supply Chain (`purchase:tracking:read` + PO category `read`) | Account with `purchase:tracking:read` only |
 |---|---|---|---|
 | `Terima Fisik` above 110% with confirmation | allow | deny | deny |
 | See the bell (UX only) | allow only with `purchase:tracking:read` | allow | allow (the list shows no row of an unreadable category) |
