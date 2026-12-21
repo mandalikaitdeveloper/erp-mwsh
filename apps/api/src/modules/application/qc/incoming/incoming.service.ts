@@ -50,12 +50,12 @@ import {
     type Outcome,
     type ReplayAccess,
 } from "./internal/incoming-lock.shared.js";
-import { coverageFor, incomingListSelect, loadIncomingRows, mapIncomingSummary, projectIncoming } from "./internal/incoming-read.shared.js";
+import { incomingListSelect, loadIncomingRows, projectIncoming, projectIncomingList } from "./internal/incoming-read.shared.js";
 import { correctReceive } from "./internal/incoming-receive-correction.shared.js";
 import { correctCount } from "./internal/incoming-count-posting.shared.js";
 import { correctDecision } from "./internal/incoming-decision-correction.shared.js";
 import { countItemHash, type CountIncomingInput } from "./incoming.count.service.js";
-import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "./incoming.schema.js";
+import type { QueryQCIncomingDTO, ResponseQCIncomingDTO, ResponseQCIncomingListRowDTO } from "./incoming.schema.js";
 
 // QC Incoming aggregate: arrival, allocation of PO remaining quantity, receipt into QC HOLD,
 // counts, quality decisions, and corrections. Lock order on every path: PO, Incoming, lots, then (decision only) the
@@ -156,7 +156,7 @@ const itemsHash = (items: readonly IncomingItemInput[] | undefined) =>
         .sort((left, right) => left.po_item_slug.localeCompare(right.po_item_slug));
 
 // ─── Read ────────────────────────────────────────────────────────────────────
-export const list = async (query: QueryQCIncomingDTO, actor: QCActor): Promise<PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>> => {
+export const list = async (query: QueryQCIncomingDTO, actor: QCActor): Promise<PaginatedResponse<ResponseQCIncomingListRowDTO, QueryQCIncomingDTO>> => {
     const { skip, take } = GetPagination(query.page, query.take);
     const categories = readablePurchaseCategories(actor);
     if (categories.length === 0) return { items: [], total: 0, page: query.page, take, query };
@@ -186,8 +186,8 @@ export const list = async (query: QueryQCIncomingDTO, actor: QCActor): Promise<P
         }),
         prisma.qCIncoming.count({ where }),
     ]);
-    const coverage = await coverageFor(prisma, rows);
-    return { items: rows.map((row) => mapIncomingSummary(row, coverage)), total, page: query.page, take, query };
+    // qc/incoming-item BR1, BR5: the item names of the authorized page only, in one batched read (D09).
+    return { items: await projectIncomingList(prisma, rows), total, page: query.page, take, query };
 };
 
 /**

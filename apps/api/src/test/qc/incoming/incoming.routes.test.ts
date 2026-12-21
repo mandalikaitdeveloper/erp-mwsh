@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingListSchema, ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -62,6 +62,31 @@ describe("GET, PATCH, and cancel /qc/incoming", () => {
         expect((await app.request(`${BASE}/${created.data.slug}`, { headers: auth(tokens.none) })).status).toBe(403);
         expect((await app.request(`${BASE}/qci-unknown`, { headers: auth(tokens.local) })).status).toBe(404);
         expect((await app.request(`${BASE}?take=501`, { headers: auth(tokens.local) })).status).toBe(422);
+    });
+
+    test("qc/incoming-item AC11, AB1, AB2: the list answers item names and no full items or lots; 401 anonymous, 403 without the read key", async () => {
+        await prisma.purchaseOrderItem.update({ where: { id: ctx.po.po_item_ids[0]! }, data: { rm_name_snapshot: "Kemasan Uji" } });
+        const created = await legacyIncoming(createInput(ctx));
+        const path = `${BASE}?po_slug=${ctx.po.po_slug}`;
+
+        expect((await app.request(path)).status).toBe(401);
+        expect((await app.request(path, { headers: auth(tokens.none) })).status).toBe(403);
+        const res = await app.request(path, { headers: auth(tokens.readOnly) });
+
+        expect(res.status).toBe(200);
+        const body = await res.json() as { data: unknown };
+        const parsed = ResponseQCIncomingListSchema.safeParse(body.data);
+        expect(parsed.success).toBe(true);
+        const [row] = parsed.data!.items;
+        expect(row!.item_previews).toEqual([{ slug: created.data.items![0]!.slug, name: "Kemasan Uji" }]);
+        const raw = (body.data as { items: Array<Record<string, unknown>> }).items[0]!;
+        expect(raw).not.toHaveProperty("items");
+        expect(raw).not.toHaveProperty("timeline");
+        expect(raw).not.toHaveProperty("attachments");
+        for (const preview of raw["item_previews"] as Array<Record<string, unknown>>) expect(Object.keys(preview).sort()).toEqual(["name", "slug"]);
+        const byNumber = await app.request(`${BASE}?search=${created.data.incoming_number}`, { headers: auth(tokens.readOnly) });
+        expect(((await byNumber.json()) as { data: { items: Array<{ slug: string }> } }).data.items.map((item) => item.slug)).toEqual([created.data.slug]);
+        expect((await app.request(`${BASE}?page=0`, { headers: auth(tokens.readOnly) })).status).toBe(422);
     });
 
     test("list take: 500 is accepted, 501 is 422, and no take answers 25 (ADR 0026)", async () => {
