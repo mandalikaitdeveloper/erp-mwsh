@@ -10,6 +10,7 @@ import { loadSupplierCoverageForItems } from "../../purchase/internal/purchase.c
 import {
     assertPermission,
     assertPurchaseCategory,
+    dateOnly,
     destinationMismatch,
     findQcReplay,
     nextQcNumbers,
@@ -229,7 +230,7 @@ export const internalBatchSuggestion = async (
     if (!incoming) throw qcNotFound("Incoming QC tidak ditemukan");
     assertPurchaseCategory(actor, incoming.po.supplier, "receive");
     if (incoming.internal_batch_number !== null) return { number: incoming.internal_batch_number, stored: true };
-    const businessDate = incoming.received_on?.toISOString().slice(0, 10) ?? query.received_on;
+    const businessDate = incoming.received_on ? dateOnly(incoming.received_on) : query.received_on;
     if (businessDate === undefined) {
         throw new ValidationError(SUGGESTION_DATE_MESSAGE, [{ path: ["received_on"], message: SUGGESTION_DATE_MESSAGE }]);
     }

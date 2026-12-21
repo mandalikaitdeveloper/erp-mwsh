@@ -2,6 +2,7 @@ import type { SupplierSource } from "@prisma/client";
 import { ValidationError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueViolationOn } from "../../../../../lib/prisma-errors.js";
 import type { QCClient } from "../../internal/qc.shared.js";
+import { QC_SUPPLIER_BATCH_MAX_LENGTH } from "../incoming.schema.js";
 
 // The internal batch number of an Incoming (final-decision BR57–BR59, I18, I19; flow.md → Internal batch number). The receive and
 // the batch change run the check and the store under the Incoming row lock, after the replay check, and before the number
@@ -32,8 +33,6 @@ export async function assertInternalBatchFree(tx: QCClient, incomingId: string, 
     if (owner) throw internalBatchTaken(number);
 }
 
-/** The field length of an internal batch number (BR57, `qc_incomings.internal_batch_number` VARCHAR(100)). */
-const INTERNAL_BATCH_MAX_LENGTH = 100;
 const SOURCE_CODE: Record<SupplierSource, string> = { IMPORT: "IMP", LOCAL: "LCL" };
 
 /** The head `SJ-<YYMM>-<IMP|LCL>-` of a business date `YYYY-MM-DD` and a PO supplier source (BR58). */
@@ -52,7 +51,8 @@ export async function suggestInternalBatch(client: QCClient, head: string): Prom
         WHERE left(internal_batch_number, ${head.length}::int) = ${head}
           AND substr(internal_batch_number, ${head.length + 1}::int) ~ '^[0-9]+$'`;
     const number = `${head}${(row?.next ?? "1").padStart(3, "0")}`;
-    return number.length > INTERNAL_BATCH_MAX_LENGTH ? null : number;
+    // The field length of the batch fields (BR57, `qc_incomings.internal_batch_number` VARCHAR(100)).
+    return number.length > QC_SUPPLIER_BATCH_MAX_LENGTH ? null : number;
 }
 
 /** Stores the number on the Incoming before its lots (I19, I20). A writer without the advisory lock still meets the index (N4). */
