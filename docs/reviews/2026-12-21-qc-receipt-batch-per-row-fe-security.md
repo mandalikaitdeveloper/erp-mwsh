@@ -10,8 +10,10 @@ Diff reviewed: 66ba6706f..b8cb1cafe (T15 16809ac46, T16 518632bb9, T17 0464a61b7
 Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan, apps/web/src/test/qc
 Skill: frontend-security-review
 Findings: 1. FE-S1 (low, FS12) apps/web/src/features/qc/incoming/components/incoming-batch-dialog.tsx:124 — the suggestion read of "Ubah Terima Fisik" is not stopped while the save is uncertain. No high or medium finding.
-Remediation: FE-S1: add `&& !uncertain` to `enabled` of `useInternalBatchSuggestion` at incoming-batch-dialog.tsx:124, as in incoming-receive-dialog.tsx:177. Proposed only; this security launch fixes nothing (orchestrator O6). The continuation launch accepts or rejects it.
-Re-review: `bun run check:security` on the merge base with `origin/main` runs at the orchestrator O7 (result in the plan ledger).
+Remediation: FE-S1: add `&& !uncertain` to `enabled` of `useInternalBatchSuggestion` at incoming-batch-dialog.tsx:124, as in incoming-receive-dialog.tsx:177. Accepted by the orchestrator and fixed in 11ce203aa (see Dispositions).
+Re-review: 2026-12-21, continuation launch on 2c3c42f33: FE-S1 fixed in 11ce203aa (see Dispositions). `bun run check:security --
+--base 66ba6706f --head HEAD` runs after this update; the check on the merge base with `origin/main` runs at the orchestrator O7
+(result in the plan ledger).
 Status: PASS
 
 ## Entry points reviewed
@@ -142,6 +144,16 @@ Verify after merge (T21, T22): the merged routes keep these keys.
    (`incoming-receive-dialog.tsx:177`).
    Fix: `enabled: newMark && storedOfIncoming === null && !uncertain`. Test: a lost PATCH with a newly checked lot makes no
    suggestion request until the attempt settles (exact call list, FQ07).
+
+## Dispositions
+
+| Finding | Decision | Commit | Evidence |
+|---|---|---|---|
+| FE-S1 (low, FS12) | Accepted by the orchestrator (2026-12-21), fixed as proposed: `enabled: newMark && storedOfIncoming === null && !uncertain` in `incoming-batch-dialog.tsx` | 11ce203aa | RED: the new test "a reopen of an uncertain save with Tidak ada batch reads no suggestion and shows the sent number" (`incoming-batch-dialog.test.tsx`) failed before the fix, 1 suggestion call. GREEN: the file passes, 50 of 50 |
+
+The CODE review note on the duplicated badge is also closed: `InternalBatchBadge` (`internal-batch-badge.tsx`) replaces the five
+copies in 2c3c42f33. The badge renders `INTERNAL_BATCH_MARK` as React text, so FS03 does not change. `penyerahan-detail.tsx` now
+imports the badge from `features/qc/incoming/components/` instead of the constant from `prints/`.
 
 ## ui.md check (L230)
 
