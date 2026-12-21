@@ -10,7 +10,7 @@ Scope: apps/web/src/features/warehouse/stock-opname, apps/web/src/features/wareh
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: pending the scan of the orchestrator (`bun run check:security -- --base <merge-base> --head HEAD` runs after this evidence is committed; the result goes to the plan ledger).
+Re-review: `bun run check:security -- --base 3460ef1bc6c7cd45b8014a53590886bc796b77ca --head HEAD` printed `security-quality: PASS (58 changed files, 1 security scope(s))`, exit 0. No source changed after the review.
 Status: PASS
 
 ## Entry points reviewed
