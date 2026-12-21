@@ -138,7 +138,7 @@ describe("a lot that keeps the direct flow (BR22)", () => {
     test("two lots of one RM: the second one finds only the rest of the stock", async () => {
         const s = await seedLot(RM);
         const shipment = await seedShipment(s.po, { reference: `SJ-SUP-${tag()}`, shipped_on: day("2026-11-12"), items: [{ index: RM, qty: 40 }] });
-        const { arrival } = await saveShipmentDocuments(s.po.po_slug, shipment.slug, { destination_warehouse_slug: s.gudangRmA.slug, sj_number: `SJ-${tag()}`, sj_date: jakartaDate() });
+        const { arrival } = await saveShipmentDocuments(s.po.po_slug, shipment.slug, { destination_warehouse_slug: s.gudangRmA.slug, delivery_note_number: `SJ-${tag()}`, delivery_note_date: jakartaDate() });
         const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);
         await receiveInDirectFlow({ ...s, incoming }, [{ index: RM, qty: 40 }]);
         await setRmGood(s, 70);

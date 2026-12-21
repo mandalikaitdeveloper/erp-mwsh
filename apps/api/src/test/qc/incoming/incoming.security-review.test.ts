@@ -64,7 +64,7 @@ const activityRowsContaining = (text: string) =>
 describe("BE-SEC-01: user text in the activity log keeps no control character", () => {
     test("BE-SEC-01: a receive with a line break in the SJ number logs one line without the break", async () => {
         // The shipment save leaves out the SJ fields (BR1), so the receive stores the SJ data of its payload.
-        const incoming = await shipToQc(ctx, 60, { sj_number: null, sj_date: null });
+        const incoming = await shipToQc(ctx, 60, { delivery_note_number: null, delivery_note_date: null });
         const path = `${BASE}/${incoming.slug}/receive`;
 
         const res = await app.request(path, {

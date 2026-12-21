@@ -44,6 +44,7 @@ import { arrivalLockKey, withArrivalLock } from "../../qc/incoming/internal/inco
 import { loadSupplierCoverage, loadSupplierCoverageForItems, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { distinctFlags, loadShortItemIds, quantityFlagOf, shipmentLotSelect, type QuantityFlag } from "./tracking-quantity-flag.shared.js";
+import { parseStoredShipment } from "./tracking-stored-result.shared.js";
 import { purchaseTrackingArrival } from "@erp/shared/purchase/tracking/tracking-arrival";
 import { purchaseTrackingTimeline } from "@erp/shared/purchase/tracking/tracking-timeline";
 import {
@@ -160,8 +161,8 @@ const shipmentSelect = {
             incoming_number: true,
             status: true,
             version: true,
-            sj_number: true,
-            sj_date: true,
+            delivery_note_number: true,
+            delivery_note_date: true,
             items: {
                 // The lots with their active count are the count result of the item (lot-inspection BR32).
                 select: {
@@ -1188,8 +1189,8 @@ const canonicalItems = (items: ReadonlyArray<{ po_item_slug: string; quantity: n
 // ─── Shipment save with documents (shipment-arrival T8) ──────────────────────
 type ShipmentSaveFields = {
     destination_warehouse_slug?: string | undefined;
-    sj_number?: string | null | undefined;
-    sj_date?: string | null | undefined;
+    delivery_note_number?: string | null | undefined;
+    delivery_note_date?: string | null | undefined;
     items?: ReadonlyArray<{ destination_warehouse_slug?: string | undefined }> | undefined;
 };
 
@@ -1197,8 +1198,8 @@ type ShipmentSaveFields = {
 const touchesIncoming = (body: ShipmentSaveFields, fileCount: number): boolean =>
     fileCount > 0 ||
     body.destination_warehouse_slug !== undefined ||
-    body.sj_number !== undefined ||
-    body.sj_date !== undefined ||
+    body.delivery_note_number !== undefined ||
+    body.delivery_note_date !== undefined ||
     (body.items ?? []).some((row) => row.destination_warehouse_slug !== undefined);
 
 /** The FG options of a request, each with its request row (`index`) for the error path `items.N.destination_warehouse_slug`. */
@@ -1403,11 +1404,11 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
         select: {
             id: true,
             status: true,
-            sj_number: true,
-            sj_date: true,
+            delivery_note_number: true,
+            delivery_note_date: true,
             items: {
                 select: {
-                    sj_qty: true,
+                    delivery_note_qty: true,
                     destination_kind: true,
                     po_item: { select: { slug: true } },
                     destination_warehouse: { select: { slug: true } },
@@ -1423,15 +1424,15 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
     return {
         id: row.id,
         status: row.status,
-        sj_number: row.sj_number,
-        sj_date: row.sj_date,
+        delivery_note_number: row.delivery_note_number,
+        delivery_note_date: row.delivery_note_date,
         documents: row._count.attachments,
         // The shipment default: the warehouse of the RM-kind items. An FG item with the FG option keeps its own FG warehouse (BR13).
         defaultDestination: items.find((item) => item.destination_kind === "RM")?.destination_warehouse?.slug,
         warehouseOf,
         fgOverrides: items.flatMap((item) =>
             item.destination_kind === "FG" && item.destination_warehouse ? [{ po_item_slug: item.po_item.slug, destination_warehouse_slug: item.destination_warehouse.slug }] : []),
-        quantityOf: new Map(items.map((item) => [item.po_item.slug, item.sj_qty])),
+        quantityOf: new Map(items.map((item) => [item.po_item.slug, item.delivery_note_qty])),
     };
 };
 
@@ -1445,7 +1446,7 @@ const runCreateShipment = async (
     const note = body.note?.trim() || undefined;
     const transport = body.transport_method.trim();
     const reference = body.reference?.trim() || null;
-    const sjNumber = trimmedOrNull(body.sj_number) ?? null;
+    const deliveryNoteNumber = trimmedOrNull(body.delivery_note_number) ?? null;
     const { known, read } = await prepareShipmentFiles(poSlug, null, body, actor, files);
     const direct = touchesIncoming(body, read.length);
     // BR39: the ship date is the sent date, else the day the shipment is created (Asia/Jakarta). A create always has one.
@@ -1454,7 +1455,7 @@ const runCreateShipment = async (
     const hash = hashRequest({
         action: "SHIPMENT_CREATE", po_slug: poSlug, transport_method: transport, reference, shipped_on: body.shipped_on ?? null,
         transit_days: body.transit_days ?? null, items: canonicalItems(body.items), note: note ?? null,
-        sj_number: sjNumber, sj_date: body.sj_date ?? null, destination_warehouse_slug: body.destination_warehouse_slug ?? null,
+        delivery_note_number: deliveryNoteNumber, delivery_note_date: body.delivery_note_date ?? null, destination_warehouse_slug: body.destination_warehouse_slug ?? null,
         destinations: itemDestinationsOf(body.items), files: arrivalFilesHash(read),
     });
     const outcome = await executeShipmentSave({
@@ -1515,8 +1516,8 @@ const runCreateShipment = async (
                     items: body.items.map((row) => ({ po_item_slug: row.po_item_slug, quantity: new Prisma.Decimal(row.quantity) })),
                     destination_warehouse_slug: body.destination_warehouse_slug!,
                     destination_overrides: overridesOf(body.items),
-                    sj_number: sjNumber,
-                    sj_date: body.sj_date ?? null,
+                    delivery_note_number: deliveryNoteNumber,
+                    delivery_note_date: body.delivery_note_date ?? null,
                     shipped_on_set: null,
                     actor: { id: actor.id, email: identity.email },
                     incomingId,
@@ -1569,7 +1570,7 @@ const runUpdateShipment = async (
     const note = body.note?.trim() || undefined;
     const transport = body.transport_method?.trim();
     const reference = body.reference === undefined ? undefined : body.reference?.trim() || null;
-    const sjNumber = trimmedOrNull(body.sj_number);
+    const deliveryNoteNumber = trimmedOrNull(body.delivery_note_number);
     const { known, read } = await prepareShipmentFiles(poSlug, shipmentSlug, body, actor, files);
     const direct = touchesIncoming(body, read.length);
     const hash = hashRequest({
@@ -1578,7 +1579,8 @@ const runUpdateShipment = async (
         shipped_on: body.shipped_on ?? null, shipped_on_set: body.shipped_on !== undefined,
         transit_days: body.transit_days ?? null, transit_days_set: body.transit_days !== undefined,
         items: canonicalItems(body.items), note: note ?? null,
-        sj_number: sjNumber ?? null, sj_number_set: sjNumber !== undefined, sj_date: body.sj_date ?? null, sj_date_set: body.sj_date !== undefined,
+        delivery_note_number: deliveryNoteNumber ?? null, delivery_note_number_set: deliveryNoteNumber !== undefined,
+        delivery_note_date: body.delivery_note_date ?? null, delivery_note_date_set: body.delivery_note_date !== undefined,
         destination_warehouse_slug: body.destination_warehouse_slug ?? null, destinations: itemDestinationsOf(body.items), files: arrivalFilesHash(read),
     });
     const outcome = await executeShipmentSave({
@@ -1682,8 +1684,8 @@ const runUpdateShipment = async (
                     (body.destination_warehouse_slug !== undefined && body.destination_warehouse_slug !== incoming.defaultDestination) ||
                     (body.items ?? []).some((row) => row.destination_warehouse_slug !== undefined && row.destination_warehouse_slug !== incoming.warehouseOf.get(row.po_item_slug)));
                 const sjChanged = incoming !== null && (
-                    (sjNumber !== undefined && sjNumber !== incoming.sj_number) ||
-                    (body.sj_date !== undefined && (body.sj_date ?? null) !== (incoming.sj_date ? incoming.sj_date.toISOString().slice(0, 10) : null)));
+                    (deliveryNoteNumber !== undefined && deliveryNoteNumber !== incoming.delivery_note_number) ||
+                    (body.delivery_note_date !== undefined && (body.delivery_note_date ?? null) !== (incoming.delivery_note_date ? incoming.delivery_note_date.toISOString().slice(0, 10) : null)));
 
                 // BR6 (X4, S13): after Terima Fisik only transport, reference, and note change. `arrived_on` is the ATA; a
                 // status past AWAITING_RECEIPT is the same fact (the sync refuses such an incoming too).
@@ -1757,8 +1759,8 @@ const runUpdateShipment = async (
                     items: finalItems,
                     destination_warehouse_slug: destination!,
                     destination_overrides: editedOverrides(finalItems.map((row) => row.po_item_slug), incoming?.fgOverrides ?? [], body.items),
-                    sj_number: sjNumber === undefined ? incoming?.sj_number ?? null : sjNumber,
-                    sj_date: body.sj_date === undefined ? (incoming?.sj_date ? incoming.sj_date.toISOString().slice(0, 10) : null) : body.sj_date,
+                    delivery_note_number: deliveryNoteNumber === undefined ? incoming?.delivery_note_number ?? null : deliveryNoteNumber,
+                    delivery_note_date: body.delivery_note_date === undefined ? (incoming?.delivery_note_date ? incoming.delivery_note_date.toISOString().slice(0, 10) : null) : body.delivery_note_date,
                     shipped_on_set: null,
                     actor: { id: actor.id, email: identity.email },
                     incomingId,

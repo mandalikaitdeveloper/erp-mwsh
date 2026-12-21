@@ -4,7 +4,9 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
 import { derivePurchaseOrderCategory, lineItemIdentity } from "../internal/purchase-order.shared.js";
 import { jakartaDay, overdueDaysOf } from "../../../../lib/business-day.js";
-import { arrivalRoomQty, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
+import { shipmentRoomQty, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
+import { mapCountBoxes } from "../../qc/incoming/internal/incoming-count-view.shared.js";
+import { distinctFlags, quantityFlagOf, type ShipmentLotRow } from "./tracking-quantity-flag.shared.js";
 import { batchNosInDelivery, shippableByBatches, summarizeBatches, type BatchFacts } from "./production-batch.shared.js";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
@@ -284,6 +286,8 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
             open_qty: toQty(quantities.open),
             shippable_qty: toQty(shippableByBatches({ room: shippable, net: quantities.net, finished: totals.finished_qty })),
             production: production ? toProduction(item.slug, production) : null,
+            quantity_flag: quantityFlagOf(po.status, facts.coverage.get(item.id), { shippable, short: facts.shortItemIds.has(item.id) }),
+            count_surplus_qty: toQty(facts.coverage.get(item.id)?.count_surplus_qty ?? ZERO),
             batches: batches.map((batch) => toBatch(batch, inDelivery.has(batch.batch_no))),
             finished_qty: toQty(totals.finished_qty),
             unallocated_qty: toQty(totals.unallocated_qty),
@@ -396,13 +400,14 @@ export type TrackingIncomingRow = {
     incoming_number: string;
     status: QCIncomingStatusDTO;
     version?: number;
-    sj_number?: string | null;
-    sj_date?: Date | null;
+    delivery_note_number?: string | null;
+    delivery_note_date?: Date | null;
     items?: Array<{
         destination_kind: QCDestinationKindDTO | null;
         destination_warehouse: { slug: string; name: string } | null;
         // N9: an item row names its PO item through the item relation `po_item`; the relation is nullable in the schema.
         po_item: { slug: string } | null;
+        lots: ShipmentLotRow[];
     }>;
     attachments?: Array<{ slug: string; original_name: string; document_type: QCAttachmentDocumentTypeDTO; size_bytes: number }>;
 };
@@ -532,8 +537,8 @@ const shipmentOf = (
         }
         : null,
     note: row.note ?? null,
-    sj_number: row.qc_incoming?.sj_number ?? null,
-    sj_date: row.qc_incoming?.sj_date ?? null,
+    delivery_note_number: row.qc_incoming?.delivery_note_number ?? null,
+    delivery_note_date: row.qc_incoming?.delivery_note_date ?? null,
     destination: shipmentDestinationOf(row.qc_incoming),
     documents: (row.qc_incoming?.attachments ?? []).map((file) => ({
         slug: file.slug,
@@ -544,14 +549,18 @@ const shipmentOf = (
     })),
     // arrived_on is the ATA, the receive date of Terima Fisik (BR16); the web locks the sheet on it (BR6).
     is_received: row.arrived_on !== null,
-    items: row.items.map((item) => ({
-        po_item_slug: item.po_item.slug,
-        unit: item.po_item.rm_uom_snapshot,
-        quantity: toQty(item.quantity),
-        ...(arrivalRoom && { arrival_room_qty: toQty(arrivalRoom.get(item.po_item.slug) ?? ZERO) }),
-        destination: itemDestinationOf(row.qc_incoming, item.po_item.slug),
-        ...itemShipmentFields(item),
-    })),
+    items: row.items.map((item) => {
+        const lots = row.qc_incoming?.items?.find((entry) => entry.po_item?.slug === item.po_item.slug)?.lots;
+        return {
+            po_item_slug: item.po_item.slug,
+            unit: item.po_item.rm_uom_snapshot,
+            quantity: toQty(item.quantity),
+            ...(arrivalRoom && { arrival_room_qty: toQty(arrivalRoom.get(item.po_item.slug) ?? ZERO) }),
+            count_result: row.arrived_on !== null && lots ? countResultOf(item.quantity, lots) : null,
+            destination: itemDestinationOf(row.qc_incoming, item.po_item.slug),
+            ...itemShipmentFields(item),
+        };
+    }),
     created_by: row.created_by,
     updated_by: row.updated_by,
     created_at: row.created_at,

@@ -4,7 +4,7 @@ import type { ResponseQCDecisionDefectDTO } from "@erp/shared/qc/incoming/decisi
 import { ConflictError } from "../../../../lib/errors.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { loadPurchaseOrderCoverageStatus } from "../../../../lib/purchase-coverage/coverage.js";
-import { decisionDefectSelect, toDecisionDefects } from "../../qc/internal/decision-defect.shared.js";
+import { decisionDefectSelect, toDecisionDefects } from "../../../../lib/qc-decision-defect.js";
 import { assertPurchaseOrderPermission, type PurchaseOrderSupplierCategory } from "./purchase-order.shared.js";
 
 // Internal primitive of the Purchase module for the REJECT follow-up (receipt flow N4, A02). The QC decision creates

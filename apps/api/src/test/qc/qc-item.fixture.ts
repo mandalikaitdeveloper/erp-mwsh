@@ -8,8 +8,9 @@ import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
 import { poItemFixture } from "../purchase/po/po-item.fixture.js";
 import { seedItemTrackingPo, type ItemTrackingPoFixture } from "../purchase/tracking/tracking.fixture.js";
 import { SHIPPER, documentFor, finishProduction } from "../purchase/tracking/tracking.shipping.fixture.js";
+import { countBody, countItem, MATCHES_SJ, NO_WEIGHT } from "./incoming/incoming.count-body.fixture.js";
 import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
-import { fakeS3Storage, jakartaDate, SYSTEM_ACTOR } from "./incoming/incoming.fixture.js";
+import { fakeS3Storage, jakartaDate, pdfFile, SYSTEM_ACTOR } from "./incoming/incoming.fixture.js";
 
 // S4-2b T8: an item shipment and its QC incoming at the QC Warehouse Q, through the real shipment save (never a direct row
 // insert). The main marks are written with `setMainWarehouse` (S4-2a). Every warehouse of this fixture carries one slug prefix, so
@@ -76,8 +77,8 @@ export type ItemShipmentInput = {
     /** The files of the save when the default Surat Jalan PDF does not fit (for example a Packing List only save, BR1). */
     fileInput?: ArrivalFilesInput;
     /** The SJ number and SJ date of the save (BR2); the default save sends none. */
-    sj_number?: string;
-    sj_date?: string;
+    delivery_note_number?: string;
+    delivery_note_date?: string;
 };
 
 /**
@@ -92,9 +93,9 @@ export const shipItemPo = async (po: ItemTrackingPoFixture, input: ItemShipmentI
     const key = input.key ?? crypto.randomUUID();
     const outcome = await trackingService.createShipment(po.po_slug, {
         idempotency_key: key, transport_method: "SEA", destination_warehouse_slug: input.destination, items: input.items,
-        ...(input.sj_number !== undefined && { sj_number: input.sj_number }),
-        ...(input.sj_date !== undefined && { sj_date: input.sj_date }),
-    }, SHIPPER, undefined, input.files === false ? undefined : (input.fileInput ?? documentFor(key)));
+        ...(input.delivery_note_number !== undefined && { delivery_note_number: input.delivery_note_number }),
+        ...(input.delivery_note_date !== undefined && { delivery_note_date: input.delivery_note_date }),
+    }, SHIPPER, undefined, input.files === false ? undefined : (input.fileInput ?? { ...documentFor(key), packing_list_files: [pdfFile("pl.pdf", `${key}-pl`)] }));
     const incoming = await prisma.qCIncoming.findFirstOrThrow({
         where: { tracking_shipment: { slug: outcome.shipment.slug } },
         include: { items: { include: { item: { select: { sku: true } } } } },
@@ -118,8 +119,8 @@ export const seedItemQcContext = async (input: { ordered?: number[]; category?: 
     return { po, qcWarehouse: warehouses.qc, destination: warehouses.w1, warehouses };
 };
 
-/** `sj_number` and `sj_date` default to a random number and today; `null` leaves the field out of the save (Packing List only, BR1). */
-export type ShipOptions = { sj_number?: string | null; sj_date?: string | null; key?: string; fileInput?: ArrivalFilesInput };
+/** `delivery_note_number` and `delivery_note_date` default to a random number and today; `null` leaves the field out of the save (Packing List only, BR1). */
+export type ShipOptions = { delivery_note_number?: string | null; delivery_note_date?: string | null; key?: string; fileInput?: ArrivalFilesInput };
 
 /**
  * One shipment of the context PO through the real shipment save: `quantities` by PO line index (a number is the quantity of line
@@ -130,8 +131,8 @@ export const shipToQc = async (ctx: ItemQcContext, quantities: number | number[]
     const { incoming } = await shipItemPo(ctx.po, {
         destination: ctx.destination.slug,
         items: list.flatMap((quantity, index) => (quantity > 0 ? [{ po_item_slug: ctx.po.po_item_slugs[index]!, quantity }] : [])),
-        ...(options.sj_number !== null && { sj_number: options.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}` }),
-        ...(options.sj_date !== null && { sj_date: options.sj_date ?? jakartaDate() }),
+        ...(options.delivery_note_number !== null && { delivery_note_number: options.delivery_note_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}` }),
+        ...(options.delivery_note_date !== null && { delivery_note_date: options.delivery_note_date ?? jakartaDate() }),
         ...(options.key !== undefined && { key: options.key }),
         ...(options.fileInput !== undefined && { fileInput: options.fileInput }),
     });
@@ -151,14 +152,13 @@ export const receiveAtQc = async (ctx: ItemQcContext, incomingSlug: string, rows
 export const countAllLots = async (incomingSlug: string, only?: string[]) => {
     const current = await incomingService.detail(incomingSlug, SYSTEM_ACTOR);
     const lots = current.items!.flatMap((item) => item.lots).filter((lot) => only === undefined || only.includes(lot.supplier_batch ?? ""));
-    const single = lots.length === 1 && current.items!.flatMap((item) => item.lots).length === 1;
-    return (await incomingService.recordCounts(incomingSlug, {
-        expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(),
-        count_items: lots.map((lot) => ({
-            lot_slug: lot.slug, expected_lot_version: lot.version,
-            ...(single ? { matches_sj: true } : { matches_sj: false, actual_qty: lot.received_qty, reason: "Hitung per batch" }),
-        })),
-    }, SYSTEM_ACTOR)).incoming;
+    // A count of boxes with the received quantity of each lot (no difference); the count body builds the boxes (final-decision BR2).
+    const countItems = lots.map((lot) => countItem(lot, { ...MATCHES_SJ, ...NO_WEIGHT }));
+    const [first] = countItems;
+    if (!first) throw new Error("countAllLots: no lot to count");
+    // The body type holds one lot (`countBody`); the service takes several, and a test that has several lots counts them in one request.
+    const body = { ...countBody(current, [first]), count_items: countItems as unknown as [typeof first] };
+    return (await incomingService.recordCounts(incomingSlug, body, SYSTEM_ACTOR)).incoming;
 };
 
 /** The item balance at Q (ratio 1 gives the line quantity); a missing row reads as zero. */

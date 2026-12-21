@@ -111,8 +111,8 @@ const ARRIVAL_ACTOR: RequestUser = { id: TEST_SUPERADMIN_ID, role: "superadmin",
 
 export type DocumentSave = {
     destination_warehouse_slug: string;
-    sj_number?: string | undefined;
-    sj_date?: string | undefined;
+    delivery_note_number?: string | undefined;
+    delivery_note_date?: string | undefined;
     /** Destination of single items (BR13): the quantities of the shipment stay. */
     destinations?: Array<{ po_item_slug: string; destination_warehouse_slug: string }> | undefined;
     actor?: RequestUser | undefined;
@@ -138,8 +138,8 @@ export const saveShipmentDocuments = async (poSlug: string, shipmentSlug: string
         idempotency_key: input.idempotency_key ?? crypto.randomUUID(),
         expected_revision: row.revision,
         destination_warehouse_slug: input.destination_warehouse_slug,
-        ...(input.sj_number !== undefined && { sj_number: input.sj_number }),
-        ...(input.sj_date !== undefined && { sj_date: input.sj_date }),
+        ...(input.delivery_note_number !== undefined && { delivery_note_number: input.delivery_note_number }),
+        ...(input.delivery_note_date !== undefined && { delivery_note_date: input.delivery_note_date }),
         ...(destinationOf.size > 0 && {
             items: row.items.map((item) => ({
                 po_item_slug: item.po_item.slug,
@@ -172,8 +172,8 @@ export const createArrivalWithFile = async (
     });
     // `sj_data: false` is the Packing List only save of BR1 (no SJ number, no SJ date).
     const sjData = over.sj_data === false ? {} : {
-        sj_number: over.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
-        sj_date: jakartaDate(),
+        delivery_note_number: over.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
+        delivery_note_date: jakartaDate(),
     };
     const { arrival } = await saveShipmentDocuments(ctx.po.po_slug, shipment.slug, {
         destination_warehouse_slug: over.destination_warehouse_slug ?? ctx.destination.slug,

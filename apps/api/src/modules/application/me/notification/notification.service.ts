@@ -45,7 +45,7 @@ const notificationSelect = {
                     incoming_item: {
                         select: {
                             uom_snapshot: true,
-                            po_item: { select: { rm_name_snapshot: true, rm: { select: { name: true, unit: { select: { name: true } } } } } },
+                            po_item: { select: { item: { select: { name: true, unit: { select: { name: true } } } } } },
                         },
                     },
                 },
@@ -57,13 +57,18 @@ const notificationSelect = {
 type NotificationRow = Prisma.NotificationGetPayload<{ select: typeof notificationSelect }>;
 
 /** Lot-inspection BR34. Item name and unit follow the QC Incoming detail (`qc/internal/lot-unit.shared.ts`), which `me` cannot import (A02). */
-const toCountDifference = ({ delta_qty, lot: { incoming, incoming_item: item } }: NonNullable<NotificationRow["count"]>): NotificationCountDifferenceDTO => ({
-    transport_method: incoming.tracking_shipment?.transport_method ?? null,
-    shipment_reference: incoming.tracking_shipment?.reference ?? null,
-    item_name: item.po_item.rm_name_snapshot || item.po_item.rm.name,
-    unit: item.uom_snapshot ?? item.po_item.rm.unit?.name ?? null,
-    difference_qty: delta_qty.toNumber(),
-});
+const toCountDifference = ({ delta_qty, lot: { incoming, incoming_item } }: NonNullable<NotificationRow["count"]>): NotificationCountDifferenceDTO => {
+    // BR29, BR18: a count of an item lot names its item through the PO line; a lot without it is a broken row (generic 500).
+    const item = incoming_item?.po_item?.item;
+    if (!incoming_item || !item) throw new Error("QC_ITEM_LINE_EXPECTED: count notification of a lot without its item");
+    return {
+        transport_method: incoming.tracking_shipment?.transport_method ?? null,
+        shipment_reference: incoming.tracking_shipment?.reference ?? null,
+        item_name: item.name,
+        unit: incoming_item.uom_snapshot ?? item.unit?.name ?? null,
+        difference_qty: delta_qty.toNumber(),
+    };
+};
 
 const toNotification = (row: NotificationRow): ResponseNotificationDTO => ({
     slug: row.slug,

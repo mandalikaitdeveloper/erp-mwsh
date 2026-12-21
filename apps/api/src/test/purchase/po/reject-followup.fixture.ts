@@ -13,6 +13,8 @@ import {
     seedCountPo,
     seedCoverageWarehouse,
 } from "../../qc/incoming/incoming.coverage.fixture.js";
+import { countedAs } from "../../qc/incoming/incoming.count-body.fixture.js";
+import { recordSplit, splitBody, type SplitRow } from "../../qc/incoming/incoming.split-decision.fixture.js";
 import type { ItemTrackingPoFixture as TrackingPoFixture } from "../tracking/tracking.fixture.js";
 
 // Receipt flow T6 support: one COUNT incoming of a 1000-unit PO item, 600 arrived and received, 580 counted, then a

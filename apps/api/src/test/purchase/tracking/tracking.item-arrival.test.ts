@@ -95,7 +95,7 @@ describe("AC33: the save of an item PO creates the incoming at Q (BR27)", () => 
             item_id: po.item_ids[0], item_type: "RM", rm_id: null, po_item_id: po.po_item_ids[0], uom_snapshot: "ROLL",
             destination_warehouse_id: warehouses.w1.id, destination_kind: "RM",
         });
-        expect(incoming.items[0]!.sj_qty.toNumber()).toBe(3);
+        expect(incoming.items[0]!.delivery_note_qty.toNumber()).toBe(3);
         expect(putSpy).toHaveBeenCalledTimes(1);
     });
 });
@@ -218,7 +218,7 @@ describe("AC34: the save of an old-row PO is closed (BR28)", () => {
         const shipment = await seedShipment(old, { shipped_on: day("2027-03-01"), items: [{ index: 0, qty: 4 }] });
 
         const response = await send("PATCH", `/${old.po_slug}/shipments/${shipment.slug}`, {
-            idempotency_key: crypto.randomUUID(), expected_revision: shipment.revision, destination_warehouse_slug: warehouses.w1.slug, sj_number: "SJ-1",
+            idempotency_key: crypto.randomUUID(), expected_revision: shipment.revision, destination_warehouse_slug: warehouses.w1.slug, delivery_note_number: "SJ-1",
         });
 
         expect(response.status).toBe(404);
@@ -278,12 +278,12 @@ describe("the edit state reads the per-item destinations through the item relati
         });
 
         const response = await send("PATCH", `/${po.po_slug}/shipments/${outcome.shipment.slug}`, {
-            idempotency_key: crypto.randomUUID(), expected_revision: outcome.shipment.revision, sj_number: "SJ-EDIT-1",
+            idempotency_key: crypto.randomUUID(), expected_revision: outcome.shipment.revision, delivery_note_number: "SJ-EDIT-1",
         }, false);
 
         expect(response.status).toBe(200);
         const after = await prisma.qCIncoming.findUniqueOrThrow({ where: { id: incoming.id }, include: { items: { include: { po_item: { select: { slug: true } } } } } });
-        expect(after.sj_number).toBe("SJ-EDIT-1");
+        expect(after.delivery_note_number).toBe("SJ-EDIT-1");
         const bySlug = new Map(after.items.map((row) => [row.po_item?.slug, row]));
         expect(bySlug.get(po.po_item_slugs[0]!)).toMatchObject({ destination_warehouse_id: warehouses.w1.id, destination_kind: "RM" });
         expect(bySlug.get(fg.po_item_slug)).toMatchObject({ destination_warehouse_id: warehouses.f1.id, destination_kind: "FG" });

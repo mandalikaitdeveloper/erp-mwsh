@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ResponsePurchaseTrackingShipmentSchema, type ResponsePurchaseTrackingShipmentDTO } from "../tracking.schema.js";
+import { ResponsePurchaseTrackingShipmentSchema, type ResponsePurchaseTrackingShipmentDTO } from "./tracking.schema.js";
 
 /**
  * A first response that was stored before the count result (lot-inspection BR32) has no `count_result`. A replay over the

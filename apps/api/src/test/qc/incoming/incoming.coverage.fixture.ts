@@ -61,7 +61,7 @@ export const arriveShipmentOf = async (po: TrackingPoFixture, qty: number, wareh
 
 /** The shipment save that adds the Surat Jalan file to an existing shipment (the name stays for the callers of the old arrival). */
 export const arriveRaw = async (po: TrackingPoFixture, shipmentSlug: string, warehouse: string, reference = "SJ-COV5") => {
-    const result = await saveShipmentDocuments(po.po_slug, shipmentSlug, { destination_warehouse_slug: warehouse, sj_number: reference, sj_date: jakartaDate(), actor: ARRIVER });
+    const result = await saveShipmentDocuments(po.po_slug, shipmentSlug, { destination_warehouse_slug: warehouse, delivery_note_number: reference, delivery_note_date: jakartaDate(), actor: ARRIVER });
     // Old flow on purpose (BR20): these fixtures keep the COUNT rule that a part A arrival had. A DIRECT arrival is part B.
     await prisma.qCIncoming.update({ where: { slug: result.arrival.qc_incoming.slug }, data: { coverage_rule: "COUNT" } });
     return result;

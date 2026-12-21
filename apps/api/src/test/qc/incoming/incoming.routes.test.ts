@@ -223,7 +223,7 @@ describe("POST /qc/incoming/:slug/receive", () => {
         expect((await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: withSj.slug }, select: { status: true } })).status).toBe("AWAITING_RECEIPT");
 
         // BR1: a Packing List only save has no Surat Jalan file. The option names of `shipToQc` are those of the fixture.
-        const packingListOnly = await shipToQc(ctx, 40, { sj_number: null, sj_date: null, fileInput: { sj_files: [], packing_list_files: [pdfFile("pl.pdf")] } });
+        const packingListOnly = await shipToQc(ctx, 40, { delivery_note_number: null, delivery_note_date: null, fileInput: { sj_files: [], packing_list_files: [pdfFile("pl.pdf")] } });
         const pathPl = `${BASE}/${packingListOnly.slug}/receive`;
         const noSj = await sendReceive(tokens.local, pathPl, receivePayload(packingListOnly, ctx, 30), [pdfFile("pl2.pdf")]);
         expect(noSj.status).toBe(400);
