@@ -26,10 +26,10 @@ Modules: -
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-21 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
+- Main executor: claude:opus-5-5 (this session, inline)
 - Code reviewer: codex:gpt-6-luna high
 - Review cap: 5
 - Finish: push + draft PR + CI check
