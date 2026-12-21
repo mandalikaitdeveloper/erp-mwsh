@@ -11,6 +11,7 @@ Skill: frontend-security-review
 Findings: none
 Remediation: none needed
 Re-review: `bun run check:security -- --base 3460ef1bc6c7cd45b8014a53590886bc796b77ca --head HEAD` printed `security-quality: PASS (58 changed files, 1 security scope(s))`, exit 0. No source changed after the review.
+Re-review: head `273310e76` (CODE review r1 fixes: error code `STOCK_OPNAME_PIC_INVALID` in `plan-dialog/index.tsx` and `use.stock-opname.ts`, four negative AC59 tests, test renames). The production change is two string literals; no auth, storage, transport, or rendering code changed. No new finding. `bun run check:security -- --base 54860dd38 --head HEAD` result is below.
 Status: PASS
 
 ## Entry points reviewed
@@ -29,7 +30,7 @@ Entry points reviewed: 3
 - Tokens and session (FS02): no storage, token, or cookie code touched.
 - Transport (FA02, FS07): the one new path string goes through `apiFetch` in the service. No new `fetch`.
 - Rendering (FS03): no `dangerouslySetInnerHTML`, no `eval`. The PIC name renders as a React text node.
-- Client trust (FS09): `pic_account_id` is a choice from the server option list. The server validates it (`STOCK_OPNAME_PJ_INVALID`, handled on the plan dialog). The role label map is display only; the role is not sent to the API.
+- Client trust (FS09): `pic_account_id` is a choice from the server option list. The server validates it (`STOCK_OPNAME_PIC_INVALID`, handled on the plan dialog). The role label map is display only; the role is not sent to the API.
 - Integrity (FS10, FS12): the plan create attempt keeps its key and payload on the outcome layer. Only field names changed.
 - URLs (FS11): the option query key holds the warehouse slug and the search text, as before. No personal data added.
 - Removal (T14): the LEGACY pill, the edit guard, and their tests are gone. The edit link still depends on `status === "DRAFT"`, scope, frozen state, and the `transferWrite` key. The backend stays the authority.
