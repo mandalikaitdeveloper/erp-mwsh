@@ -223,10 +223,16 @@ never edit the PRD row; ARC sets it on `feature/qc-special-test` at each merge (
 - Positions: SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga
 - QA report: `docs/qa/2026-12-21-qc-special-test.md`; scope from README `## Acceptance criteria`: black box AC1–AC45 and AB1–AB12,
   white box BR1–BR24, plus the re-run rows of N8
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Contract SHA: `3283bd065` (T6)
+- Fork SHA (track worktrees start here): `ef0f48778` (T8)
+- Base commit: `ed062d6ff` (merge base with `origin/main`)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+
+  | Owner | Worktree / branch | Dev database | Test database | `REDIS_DB` (test Redis 6380) | API port | Command scope |
+  |---|---|---|---|---|---|---|
+  | contract (ARC) | `jawfish` / `feature/qc-special-test` | `flamboyan_qcst_contract` | `flamboyan_qcst_contract_test` | 7 | 3131 | T6–T8, records T27 |
+  | be (BE) | `jawfish-be` / `feature/qc-special-test-be` | `flamboyan_qcst_be` | `flamboyan_qcst_be_test` | 8 | 3141 | T10–T16 scoped `bun run test src/test/qc/...`; O7 baseline reuses it after the track settles |
+  | fe (FE) | `jawfish-fe` / `feature/qc-special-test-fe` | – | – | – | – (Vite 3151 only with the FQ06 browser yes) | Vitest logic and UI only |
 
 ## GitHub
 
@@ -255,3 +261,5 @@ never edit the PRD row; ARC sets it on `feature/qc-special-test` at each merge (
 | build ARC (phase A) | T6 | claude:claude-opus-5-5 | `70ca8f01c` | prisma validate | 0 | schema.prisma edit; deviations D1 partial index in Prisma, D2 `issues QCIssue[]` back relation, D3 format on a copy (L182): accepted. Orchestrator ran `migrate diff` (L085) into `20261221152204_qc_special_test_event` |
 | build ARC | T6 | claude:claude-opus-5-5 | `70ca8f01c` → `3283bd065` | migrate deploy dev+test, migrate status, prisma generate, migrate diff, shared gate, check:parity, turbo typecheck api+web | 0 | Enum alone, then `20261221152205_qc_special_test` (CHECKs, guards, deferred match and balance triggers); 4 drift DROP INDEX removed; shared RED then GREEN 34/31/85/20; AC43 mutation red; gate 2674 pass; typecheck 0; SQL deviations a–f accepted (each equal or stricter than data.md). Orchestrator check: checksums match on both DBs; incoming-decision.schema.test 31 pass |
 | build ARC | T7 | claude:claude-opus-5-5 | `969e944c1` → `6607f275b` | pg_constraint read, probe old/new reset, test:migration, typecheck | probe 1 → 0; test:migration 1 (pre-existing); typecheck 0 | One TRUNCATE first in the QC transaction holds the Goods Issue chain, qc_decision_special_tests, and the sampling, count, defect tables (closure from pg_constraint: returns and settlements hang on qc_issue_items, not qc_issues). RED 0A000, GREEN all counts 0 with two destructive tests (POSTED, REVERSED): the deferred triggers passed on real writes. test:migration 675 pass, 3 skip, 1 fail `shipment-arrival.migration.test.ts:264` (23001 expected, 23503 on host PG 17.12): same failure at base `ed062d6ff` and unchanged on origin/main, L358; outside this change |
+| build ARC | T8 | claude:claude-opus-5-5 | `fe9be8d0b` → `ef0f48778` | bun test RED/GREEN, golden ARCH_ONLY, shared gate, check:parity, turbo typecheck api+web | RED 1 → GREEN 0; others 0 | specialTestsAtRe, samplesAboveUndecided, rejectDefects; lotQualityStatus and canRejectLot use accepted − special_sample_qty; rejectedByCount and summarizeFinalDecision keep accepted_qty; AC19/20/29/30/31/32/41 worked out; additive optional parameters, no caller error. Orchestrator rerun: 40 pass |
+| hand-off ARC | T9 | claude:claude-opus-5-5 | `ef0f48778` | `git merge-base --is-ancestor 3283bd065 ef0f48778` | 0 | Contract SHA `3283bd065`, Fork SHA `ef0f48778`. Next: BE and FE (Kujangga). Callers that fail until BE fixes them (N7): `apps/api/src/test/qc/qc.fixture.ts` TRUNCATE without `qc_decision_special_tests` (T10). BE notes from T8: `incoming-decision-posting.shared.ts:50-52` `statusOf` must pass `special_sample_qty` (T13/T14); `incoming-decision-rules.shared.ts:14,37,77` must pass `special_test_position`, `special_tests`, `special_sample_qty` (N10, T12/T13). Known pre-existing failure: `shipment-arrival.migration.test.ts:264` on host PG 17.12 (L358). ARC stops; BE and FE start from the Fork SHA |
