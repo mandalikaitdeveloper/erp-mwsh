@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
+import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
@@ -26,7 +27,7 @@ import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPat
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
 import { ReceiveDocuments, receiveDocumentProblems } from "./receive-documents";
-import { ReceiveInternalBatch } from "./receive-internal-batch";
+import { InternalBatchNumber } from "./internal-batch-number";
 import { ReceiveItem, type ReceiveFormValues as Values } from "./receive-item";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
@@ -335,7 +336,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
             <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
               <DatePickerForm name="received_on" control={form.control} label="Tanggal terima fisik" required error={errors.received_on} />
               <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? setPreviewing : undefined} />
-              {marked && <ReceiveInternalBatch form={form} suggestion={suggestion} />}
+              {marked && <InternalBatchNumber suggestion={suggestion}
+                field={<InputForm name="internal_batch_number" control={form.control} label="Nomor tanpa batch" required autoComplete="off" />} />}
               <div className="flex flex-col gap-3">
                 {items.map((item) => {
                   const index = itemFields.fields.findIndex((field) => field.po_item_slug === item.po_item_slug);

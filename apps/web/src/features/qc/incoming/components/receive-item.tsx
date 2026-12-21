@@ -14,7 +14,7 @@ import {
   type ReceiveItemLines,
 } from "../incoming-forms";
 import type { useReceiveDestinationOptions } from "../use.incoming";
-import { InternalBatchBadge } from "./internal-batch-badge";
+import { InternalBatchText } from "./internal-batch-number";
 
 export type ReceiveFormValues = {
   received_on: string;
@@ -41,29 +41,19 @@ const ownRestLine = (form: Form, path: LinePath) => {
   if (form.getValues(`${path}.suggested`) === "REST") form.setValue(`${path}.suggested`, "COUNT");
 };
 
+type LineBatchProps = { form: Form; path: LinePath; label: string; number: string };
+
 /** The batch of a line (BR54), or the internal batch number of the receipt for a line with "Tidak ada batch" (BR56). */
-function LineBatch({ form, path, label, number }: { form: Form; path: LinePath; label: string; number: string }) {
+function LineBatch({ form, path, label, number }: LineBatchProps) {
   const absent = useWatch({ control: form.control, name: `${path}.supplier_batch_absent` });
-  if (!absent) {
-    return <InputForm name={`${path}.supplier_batch`} control={form.control} label="Batch supplier" aria-label={`Batch supplier ${label}`} onChange={() => ownRestLine(form, path)} />;
-  }
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">Batch</span>
-      {number.trim() === ""
-        ? <span className="text-sm text-muted-foreground">Nomor tanpa batch belum diisi</span>
-        : (
-          <span className="flex flex-wrap items-center gap-1.5 text-sm">
-            <strong className="break-all">{number}</strong>
-            <InternalBatchBadge />
-          </span>
-        )}
-    </div>
-  );
+  if (absent) return <InternalBatchText number={number} />;
+  return <InputForm name={`${path}.supplier_batch`} control={form.control} label="Batch supplier" aria-label={`Batch supplier ${label}`} onChange={() => ownRestLine(form, path)} />;
 }
 
+type LineAbsentBatchProps = { form: Form; path: LinePath; id: string; label: string };
+
 /** "Tidak ada batch" of one line (BR56). The batch input goes while it is checked, and comes back empty. */
-function LineAbsentBatch({ form, path, id, label }: { form: Form; path: LinePath; id: string; label: string }) {
+function LineAbsentBatch({ form, path, id, label }: LineAbsentBatchProps) {
   return (
     <Controller control={form.control} name={`${path}.supplier_batch_absent`} render={({ field }) => (
       <div className="flex items-center gap-2 sm:pt-6">

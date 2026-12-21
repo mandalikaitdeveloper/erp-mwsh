@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm, useWatch, type FieldError, type UseFormReturn } from "react-hook-form";
 import { PencilLine } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputForm } from "@/components/ui/form/input";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
@@ -27,6 +26,7 @@ import { useLotDialogGuard } from "../use.lot-dialog-guard";
 import { IncomingLotStatus } from "./incoming-lot-status";
 import { LotPlace } from "./incoming-lot-quantities";
 import { InternalBatchBadge } from "./internal-batch-badge";
+import { InternalBatchNumber, InternalBatchText } from "./internal-batch-number";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
 import { touchField } from "./lot-fields";
@@ -42,28 +42,13 @@ const boxesText = (lot: Lot, uom: string | null): string => {
 
 type Form = UseFormReturn<SupplierBatchFormValues>;
 
-/** The batch of a checked lot: the internal number with "Tanpa batch supplier" (BR60), or a hint while the field is empty. */
-function AbsentBatchText({ number }: { number: string }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">Batch</span>
-      {number.trim() === ""
-        ? <span className="text-sm text-muted-foreground">Nomor tanpa batch belum diisi</span>
-        : (
-          <span className="flex flex-wrap items-center gap-1.5 text-sm">
-            <strong className="break-all">{number}</strong>
-            <InternalBatchBadge />
-          </span>
-        )}
-    </div>
-  );
-}
+type AbsentBatchBoxProps = { form: Form; index: number; lotCode: string; error: FieldError | undefined };
 
 /**
  * "Tidak ada batch" of an open lot (BR61, BR62). A change empties the batch input: checked, the lot takes the internal number;
  * unchecked, the input comes back empty. A server refusal of the mark shows under it (QC_SUPPLIER_BATCH_DUPLICATE).
  */
-function AbsentBatchBox({ form, index, lotCode, error }: { form: Form; index: number; lotCode: string; error: FieldError | undefined }) {
+function AbsentBatchBox({ form, index, lotCode, error }: AbsentBatchBoxProps) {
   const name = `lots.${index}.supplier_batch_absent` as const;
   const errorId = `${name}-error`;
   return (
@@ -308,21 +293,10 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
         <div ref={body} className="flex flex-col gap-4">
           {/* "Nomor tanpa batch": once, while a lot is newly checked and the Incoming stores no number (BR61, AC84). */}
           {stored === null && newMark && (
-            <div className="flex flex-col gap-1.5 rounded-md border border-border p-3">
+            <InternalBatchNumber suggestion={suggestion} field={(
               <InputForm name="internal_batch_number" control={form.control} label="Nomor tanpa batch" required autoComplete="off" className={touchField}
                 error={errors.internal_batch_number} />
-              <p className="text-xs text-muted-foreground">Saran dari sistem; boleh diubah. Nomor tidak boleh sama dengan Incoming lain.</p>
-              {suggestion.isLoading && <p role="status" className="text-xs text-muted-foreground">Memuat saran nomor...</p>}
-              {suggestion.isError && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-xs text-destructive">Saran nomor gagal dimuat.</p>
-                  <Button type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={suggestion.isLoading} onClick={suggestion.retry}>
-                    Coba Lagi
-                  </Button>
-                </div>
-              )}
-              {suggestion.isSuccess && suggestion.number === null && <p className="text-xs text-muted-foreground">Ketik nomor tanpa batch.</p>}
-            </div>
+            )} />
           )}
           {(incoming.items ?? []).map((item) => (
             <div key={item.slug} role="group" aria-label={`Item ${item.rm.name}`} className="flex flex-col gap-3 rounded-md border border-border p-3">
@@ -347,7 +321,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
                     {row ? (
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
                         <div className="min-w-0 flex-1">
-                          {row.supplier_batch_absent === true ? <AbsentBatchText number={stored ?? typedNumber ?? ""} /> : (
+                          {row.supplier_batch_absent === true ? <InternalBatchText number={stored ?? typedNumber ?? ""} /> : (
                             <InputForm name={`lots.${index}.supplier_batch`} control={form.control} label="Batch supplier" aria-label={`Batch supplier ${lot.lot_code}`}
                               className={touchField} error={errors.lots?.[index]?.supplier_batch} />
                           )}
