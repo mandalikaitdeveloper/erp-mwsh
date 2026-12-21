@@ -56,7 +56,7 @@ Alasan kelebihan terima * | Supplier kirim lebih
 | Jumlah diterima | boxes, total of all batches of the item, "dari <reference>", and "Kurang/Lebih … dari jumlah dikirim" or "… dari jumlah dialokasikan" without a shipment (`receiveReferences`) | – | `qc:incoming:receive` + PO category `read` and `receive` | AC3, AC28 |
 | Field error above 110% | removed: "Paling banyak … (110% dari jumlah kiriman)" no longer shows | – | same | AC1 |
 | Warning above 110% | "Di atas 110% jumlah dikirim. Konfirmasi saat simpan." ("jumlah dialokasikan" without a shipment) under the item total, `warning` text color (DS-C08), not an error | – | same | AC16 |
-| Alasan kelebihan terima | unchanged: required on each batch of an item above the reference; "Alasan kelebihan terima wajib diisi" | – | same | AC2 |
+| Alasan kelebihan terima | one input per item above the reference; "Alasan kelebihan terima wajib diisi". The request copies it to every lot row of the item, the row with "Tidak ada batch" included (final-decision BR54) | – | same | AC2 |
 | Terima ke Gudang QC | – | `POST /api/app/qc/incoming/:slug/receive`; with an item above 110%, opens the confirmation first | same | AC1, AC16 |
 
 ### Confirmation dialog "Simpan jumlah di atas 110%?"
