@@ -67,9 +67,17 @@ describe("run mode from argv", () => {
 
     test("builds the serial command with the paths and no parallel flag (BR6)", () => {
         expect(serialTestArguments(["src/test/oidc/"])).toEqual([
-            process.execPath, "test", "--serial", "--timeout", "60000",
+            process.execPath, "test", "--serial", "--isolate", "--timeout", "60000",
             "--path-ignore-patterns", "**/migration/**", "src/test/oidc/",
         ]);
+    });
+
+    // One serial process shares the module registry across files: a spy that a fixture installs at load time then
+    // leaks into later files (CI red after #1030, lib/s3.test.ts). `--isolate` gives each file a fresh registry,
+    // as the parallel workers already have.
+    test("the package test:serial script isolates each file, as CI runs it", async () => {
+        const manifest = (await Bun.file(new URL("../package.json", import.meta.url)).json()) as { scripts: Record<string, string> };
+        expect(manifest.scripts["test:serial"]).toContain("bun test --serial --isolate ");
     });
 });
 

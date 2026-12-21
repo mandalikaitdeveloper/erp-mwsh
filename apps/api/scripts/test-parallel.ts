@@ -80,9 +80,9 @@ export function planTestRun(argv: readonly string[]): TestRunPlan {
     return { mode: "serial", paths };
 }
 
-/** The serial command of a scoped run: the same flags as `test:serial`, then the paths (BR6). */
+/** The serial command of a scoped run: the same flags as `test:serial` (`--isolate`: a fresh module registry per file), then the paths (BR6). */
 export function serialTestArguments(argv: readonly string[]): string[] {
-    return [process.execPath, "test", "--serial", ...TEST_FLAGS, ...argv];
+    return [process.execPath, "test", "--serial", "--isolate", ...TEST_FLAGS, ...argv];
 }
 
 export function parseWorkerCount(
