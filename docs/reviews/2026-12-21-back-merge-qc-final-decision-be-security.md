@@ -8,9 +8,9 @@ Diff: `git diff 013311696..HEAD -- apps/api` (head `b373767ca`) and the contract
 
 Scope: apps/api (qc/incoming, qc/issue, qc/penyerahan, qc/attachment, qc/internal item ledger adapter, release step, `scripts/qc-hold-backfill.ts`, `scripts/release-qc-lots.ts`, purchase/tracking N7 hunks, me/notification, item trash, prisma/migrations 20261221090000 to 20261221100200). The permission keys of the contract (`packages/shared/src/rbac`) were read as input only.
 Skill: backend-security-review
-Findings: 5 found, 5 open. Severity count: High 0, Medium 2, Low 3. BE-SEC-01 (medium, S14, act-as BR7): `POST /incoming/:slug/final-decisions` has no `forbidActAs` and writes a printed Penyerahan signature. BE-SEC-02 (medium, S13, D12, BR14): `qc:hold-backfill` reads lots of every stock place and debits the Gudang QC even for a lot whose stock sits at the destination. BE-SEC-03 (low, E04, S22): one count notification row without its item answers 500 for the whole list. BE-SEC-04 (low, S02, S17): both QC scripts write ledger movements with no audit event or activity trace (the backfill). BE-SEC-05 (low, S01): the dormant key `qc:issue:release` stays assignable until T22.
-Remediation: every finding has its proposed fix below. None is fixed in this launch (Outcome: checkpoint). The orchestrator decides the disposition of each finding (flow §7) and the fix launch runs with a failing test first.
-Re-review: not run. This launch reads the diff and the code at `b373767ca` only. `bun run check:security` is the orchestrator's step (O7). The typecheck of the full branch is red by design until T10 and T15 (plan N1); this launch ran no gate command.
+Findings: 5 found, 3 fixed, 1 accepted risk, 1 left for T22. Open: High 0, Medium 0, Low 0. Fix commit `9775cce1f`: BE-SEC-01 fixed, BE-SEC-02 fixed, BE-SEC-03 fixed, BE-SEC-04 accepted risk (no change), BE-SEC-05 left for T22 (no change). Severity as found: High 0, Medium 2, Low 3. BE-SEC-01 (medium, S14, act-as BR7): `POST /incoming/:slug/final-decisions` has no `forbidActAs` and writes a printed Penyerahan signature. BE-SEC-02 (medium, S13, D12, BR14): `qc:hold-backfill` reads lots of every stock place and debits the Gudang QC even for a lot whose stock sits at the destination. BE-SEC-03 (low, E04, S22): one count notification row without its item answers 500 for the whole list. BE-SEC-04 (low, S02, S17): both QC scripts write ledger movements with no audit event or activity trace (the backfill). BE-SEC-05 (low, S01): the dormant key `qc:issue:release` stays assignable until T22.
+Remediation: the orchestrator accepted BE-SEC-01, 02, 03 for a fix, BE-SEC-04 as accepted risk, and BE-SEC-05 for T22. The fix launch wrote each failing test first (RED recorded), then the fix, in commit `9775cce1f`.
+Re-review: the fix launch re-read the three fixes at HEAD `9775cce1f` (before the evidence commit). `bun run --cwd apps/api gate` exit 0; `test:serial` of the three changed test files (245 pass) and of `src/test/qc/` (1406 pass, 82 files) exit 0. `bun run check:security` is the orchestrator's step (O7).
 Section result: findings open, see the two lists below.
 
 ## Routes reviewed
@@ -36,6 +36,7 @@ None.
    Evidence: `POST /:slug/final-decisions` calls `recordFinalDecision` → `decideLot` → `sendHandover` (`incoming.final-decision.service.ts:129`, `internal/handover.shared.ts:133`). `sendHandover` stores `surrendered_by_id: actor.id` and `surrendered_by_name: await actorName(tx, actor)` on the new `qc_handovers` row. That is the name in the "Penyerahan" print slot. Fix3 added `forbidActAs` to `POST /penyerahan`, `/:slug/receive`, and `/:slug/reverse`, and `test/middleware/forbid-act-as.routes.test.ts` lists only those three (`PENYERAHAN_ROUTES`). The final decision writes the same document by another door.
    Risk: a grantee in an act-as session as a QC head (key `qc:incoming:release` of the target) releases a lot and creates a SENT Penyerahan whose printed sender is the target's name. The act-as guard for the same document is bypassed. During act-as, `actor.id` and the email are the target's; only the activity log names the real person.
    Fix: put `forbidActAs` after `requirePerm(PERMISSIONS.qc.incomingRelease)` and before `validate` on `POST /:slug/final-decisions`. Add `POST /api/app/qc/incoming/:slug/final-decisions` to `PENYERAHAN_ROUTES` (or a new `QC_FINAL_DECISION_ROUTES` list) in `forbid-act-as.routes.test.ts`. The test fails first because the route answers 200 or 4xx other than `ACT_AS_BLOCKED`.
+   Status: fixed in `9775cce1f`. `forbidActAs` sits after `requirePerm` and before `validate`; the route is in `PENYERAHAN_ROUTES`. RED: the guarded-list case and the 403 `ACT_AS_BLOCKED` case failed. GREEN: both pass.
    Disposition of the other QC write routes (reviewed one by one, no finding):
    - `POST /incoming/:slug/receive`, `PATCH /:slug/supplier-batches`, `POST /:slug/counts`, `POST /:slug/corrections`, `POST /:slug/decisions`, `PATCH /:slug`, `POST /:slug/cancel`: the document stores `actor.email`, `actor.id` in `created_by` and audit events. No print slot reads the actor name; the decision itself is not an approval chain (the key `qc:incoming:decide` is a work key). Same rule as stock opname count and post routes (ADR 0007, accepted risk R1; `forbid-act-as.routes.test.ts` comment on `OPNAME_ROUTES`). [Likely] A `POST /:slug/decisions` of `REJECT_LOT` or a `RELEASED` after HOLD needs `qc:incoming:release` and is the closest to an approval. ARC decides whether it joins BR7; this launch does not require it.
    - `POST /issue`, `/:slug/returns`, `/:slug/settlements`, `/:slug/reverse`, `/:slug/returns/:event_slug/reverse`, `/:slug/settlements/:event_slug/reverse`: the recipient is free text of the request; the creator is a stored email. No signature slot. No guard needed (R1).
@@ -46,21 +47,25 @@ None.
    Evidence: `UNDECIDED` selects `quality_status: null`, `accepted_qty > 0`, `good_qty > 0`, `item_id` not null. It has no `stock_place` condition. A DIRECT lot of staging that no decision touched keeps its GOOD at the destination Warehouse (`undecidedStockPlace` in `incoming/internal/incoming-undecided-stock.shared.ts:20-24` returns GOOD at the destination for `stock_place = DESTINATION`), and the #995 backfill sets `stock_place` DESTINATION for it. `moveLot` then posts GOOD − and HOLD + at `locked.qc_warehouse_id`. The release step (`internal/release-step.shared.ts:25`) selects the same lot by `stock_place: "DESTINATION"` and moves `hold_qty` from the destination to HOLD in Gudang QC.
    Risk: the script debits the GOOD of the same item in Gudang QC that belongs to other lots, or fails with STOCK_INSUFFICIENT and lists the lot. If it succeeds, the counters say HOLD and the ledger says the destination still holds the GOOD, and the release step later moves the quantity a second time. The ledger and the lot counters then differ, and the item stock of two Warehouses is wrong. This is not a request path, so no attacker is involved; the integrity of stock (S13) is the risk. [Likely] because the order of the two scripts and the counters of a DIRECT lot depend on production data this review does not read.
    Fix: add `stock_place: "QC_WAREHOUSE"` to `UNDECIDED` and check `locked.stock_place === "QC_WAREHOUSE"` again under the lot lock in `moveLot` (a DESTINATION lot goes through `release:qc-lots`). Add a RED case in `src/test/scripts/qc-hold-backfill.test.ts`: a DESTINATION lot with `good_qty` 10 and no decision is not moved, posts no movement, and is not in the report as MOVED. Document the run order of the two scripts in the PR rollout note (T14).
+   Status: fixed in `9775cce1f`. `UNDECIDED` and the re-check under the lot lock both require `stock_place = QC_WAREHOUSE`. RED: the DESTINATION lot was moved. GREEN: `qc-hold-backfill.test.ts` BE-SEC-02 case. The run order note stays with T14.
 
 3. **BE-SEC-03 — `apps/api/src/modules/application/me/notification/notification.service.ts:63` — one count notification of a lot without its item answers 500 for the whole list (E04, S22)** [Likely]
    Evidence: `toCountDifference` throws a plain `Error` when `incoming_item` or its `po_item.item` is null. The list maps every row of the page in one pass, so one broken row fails the page for that recipient.
    Risk: low. After the merge a count exists only for item lots (the receive serves item rows only), so the row cannot be created by a request. A count row on an old RM lot that came with the #995 data would block the notification bell of its recipients until the row is removed.
    Fix: return `null` for that notification, drop it from the list with a logged warning (winston metadata, not the message), and keep the total in step; or filter the select to `incoming_item: { po_item: { item_id: { not: null } } }`. Add a test with a count on an old lot: the list answers 200 without that row.
+   Status: fixed in `9775cce1f`. `toNotification` returns null for a count row without its item; the list skips it with a `logger.warn` (slug as metadata) and subtracts it from the total; the read route answers 404 for it. RED: the list answered 500. GREEN: `notification.routes.test.ts` BE-SEC-03 case (the page read is replaced by a broken row, because the composite keys forbid storing one).
 
 4. **BE-SEC-04 — `apps/api/scripts/qc-hold-backfill.ts:90-111` — the backfill leaves no audit event for a moved lot (S02, S17)** [Certain]
    Evidence: `release-step.shared.ts` writes a `LOT_PLACE_DECIDED` audit event per lot. `moveLot` changes `good_qty`, `hold_qty`, and `version` and posts two movements (actor `qc-hold-backfill`, reason text), but it writes no `qc_audit_events` row, and a script has no activity log.
    Risk: the lot timeline of a moved lot shows no trace of the move. The movement has the reason text, so the stock history is traceable; the QC timeline is not. Low because the run is one-off and the ledger keeps its own record.
    Fix: write one audit event per moved lot in the same transaction, with `owner: { incoming_id }`, `lot_id`, the posting group of the movement, and a payload `{ qty, from: "GOOD", to: "HOLD" }`. If ARC rejects a new event kind (the enum is final after `20261221100100`), record the decision in the plan and close the finding as accepted.
+   Status: accepted risk (orchestrator decision, no change). The ledger movements carry the actor and the reason text, and the run is one-off.
 
 5. **BE-SEC-05 — `packages/shared/src/rbac/permissions.ts:212` — the key `qc:issue:release` stays in the catalog with no route (S01)** [Certain]
    Evidence: the S4-2c release routes are removed from `issue.route.ts`, and the plan says T22 removes the key. Until then a role can hold a key that opens nothing, and the role editor shows it.
    Risk: none today. If a later route reuses the key by name, an old role grants it silently.
    Fix: keep the plan's T22 removal. Until T22, record that no route reads `PERMISSIONS.qc.issueRelease` (`rg -n issueRelease apps/api/src` finds only tests).
+   Status: left for T22 (no change in this launch).
 
 ## Coverage (owasp.md)
 
@@ -104,7 +109,7 @@ Columns: 1 tamper, 2 repeat, 3 low-priv, 4 other scope, 5 amount, 6 posted, 7 fi
 | POST /incoming/:slug/counts | ok | ok | ok | ok | ok (shared calc, ranges) | ok (corrections only) | ok (BA via attachment route) |
 | POST /incoming/:slug/corrections | ok | ok | ok (union gate, service checks the kind key) | ok | ok | ok (correction rows) | n/a |
 | POST /incoming/:slug/decisions | ok | ok | ok (`decide`, `release` for REJECT_LOT) | ok | ok (FG whole, defects sum) | ok | ok (photo MIME, 100 MiB total) |
-| POST /incoming/:slug/final-decisions | ok | ok | ok (`release`, `issue:write` for samples) | ok | ok | ok | n/a; act-as: 🟡 BE-SEC-01 |
+| POST /incoming/:slug/final-decisions | ok | ok | ok (`release`, `issue:write` for samples) | ok | ok | ok | n/a; act-as: ok (BE-SEC-01 fixed) |
 | POST /issue | ok | ok | ok | ok | ok | n/a | n/a |
 | POST /issue/:slug/returns, /settlements | ok | ok | ok | ok | ok (outstanding cap, FG whole) | ok | n/a |
 | POST /issue/:slug/reverse and event reverses | ok | ok | ok (`issueReverse`) | ok | ok | ok (downstream check) | n/a |
@@ -112,7 +117,7 @@ Columns: 1 tamper, 2 repeat, 3 low-priv, 4 other scope, 5 amount, 6 posted, 7 fi
 | POST /penyerahan/:slug/receive | ok | ok | ok (`penyerahanReceive`) | ok | ok (short needs a reason) | ok | n/a |
 | POST /penyerahan/:slug/reverse | ok | ok | ok (`penyerahanReverse`) | ok | n/a | ok (REVERSED is final) | n/a |
 | POST/DELETE /attachment/... | ok | ok | ok (owner key) | ok | n/a | ok (locked owner) | ok |
-| `bun run qc:hold-backfill` (script) | n/a | ok (second run posts nothing) | n/a | n/a | ok | 🟡 BE-SEC-02 (stock place) | n/a |
+| `bun run qc:hold-backfill` (script) | n/a | ok (second run posts nothing) | n/a | n/a | ok | ok (BE-SEC-02 fixed) | n/a |
 | `bun run release:qc-lots` (script) | n/a | ok (audit event guard) | n/a | n/a | ok | ok | n/a |
 
 New abuse cases for the module table (T11 turns them into tests): (a) an act-as session calls `POST /incoming/:slug/final-decisions` and gets 403 `ACT_AS_BLOCKED`; (b) the backfill meets a DESTINATION lot with GOOD and moves nothing.
@@ -124,4 +129,4 @@ New abuse cases for the module table (T11 turns them into tests): (a) an act-as 
 3. Compared the act-as guard list in `forbid-act-as.routes.test.ts` with every QC write route.
 4. Compared the stock place filters of the backfill and the release step with `undecidedStockPlace`.
 
-Status: FAIL
+Status: PASS
