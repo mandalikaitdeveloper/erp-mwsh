@@ -8,6 +8,7 @@ import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { QCCommandNotice, QCSavedNotice } from "@/features/qc/components/qc-command-notice";
 import { terminalIncomingError } from "@/features/qc/incoming/incoming-errors";
+import { InternalBatchBadge } from "@/features/qc/incoming/components/internal-batch-badge";
 import { useQCSession } from "@/features/qc/use.qc-session";
 import { PENYERAHAN_STATUS } from "../../components/qc-labels";
 import { QCError, QCField, QCLoading, QCQty, QCStatusBadge } from "../../components/qc-ui";
@@ -33,8 +34,17 @@ const FIELDS: RowField<Line>[] = [
     ),
   },
   { id: "po", header: "PO", cell: (line) => <span className="font-mono text-sm">{line.po.po_number ?? "—"}</span> },
-  // I17 allows inner spaces, so the batch keeps them (BR47, FE1-06).
-  { id: "batch", header: "Batch", cell: (line) => <span className="min-w-0 whitespace-pre-wrap break-words text-sm">{line.lot.supplier_batch ?? "—"}</span> },
+  // I17 allows inner spaces, so the batch keeps them (BR47, FE1-06). An internal number has the muted mark beside it (final-decision BR60).
+  {
+    id: "batch",
+    header: "Batch",
+    cell: (line) => (
+      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span className="min-w-0 whitespace-pre-wrap break-words text-sm">{line.lot.supplier_batch ?? "—"}</span>
+        {line.lot.supplier_batch_internal === true && <InternalBatchBadge />}
+      </span>
+    ),
+  },
   { id: "qty", header: "Jumlah", numeric: true, cell: (line) => <QCQty value={line.qty} uom={line.rm.uom} className="text-sm font-bold" /> },
 ];
 const RECEIVED_FIELD: RowField<Line> = {

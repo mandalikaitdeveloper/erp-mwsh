@@ -3,7 +3,7 @@ import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/
 import { formatQuantity } from "@/lib/utils";
 import { INCOMING_STATUS } from "../../components/qc-labels";
 import { formatBusinessDate, formatSjDate, formatSjNumber, qty } from "../../qc-format";
-import { signatureBox } from "./lot-document";
+import { batchText, signatureBox } from "./lot-document";
 
 type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
 
@@ -40,7 +40,10 @@ export function buildArrivalDocument(incoming: ResponseQCIncomingDTO): PrintDocu
       { key: "qty", label: "Jumlah", align: "right" }, { key: "note", label: "Keterangan" }, { key: "actual", label: "Aktual Kedatangan", align: "right" },
     ],
     rows: items.map((item, index) => {
-      const batches = [...new Set(item.lots.flatMap((lot) => lot.supplier_batch ?? []))];
+      // One entry per batch and mark: an internal X and a supplier batch "X (Tanpa batch supplier)" are two batches (BR60).
+      const distinct = new Map(item.lots.flatMap(({ supplier_batch: batch, supplier_batch_internal: internal }) =>
+        (batch === null ? [] : [[`${internal === true}:${batch}`, batchText(batch, internal)] as const])));
+      const batches = [...distinct.values()];
       return {
         no: index + 1, kind: null, code: item.rm.code, name: item.rm.name, qty: qty(item.sj_qty, item.rm.uom),
         note: batches.length > 0 ? `Batch ${batches.join(", ")}` : null, actual: qty(item.received_qty, item.rm.uom),

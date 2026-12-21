@@ -148,6 +148,24 @@ describe("incomingService receive (multipart)", () => {
         ]);
     });
 
+    it("BR54, BR57: sends the grouped rows with supplier_batch_absent and the internal batch number as the exact payload part", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const body = {
+            ...receiveWithFiles,
+            internal_batch_number: "SJ-2612-IMP-001",
+            items: [
+                { po_item_slug: "poi-1", received_qty: 750, supplier_batch: "B-2411", packing_lines: [{ box_count: 10, box_content_qty: 25 }, { box_count: 20, box_content_qty: 25 }] },
+                { po_item_slug: "poi-1", received_qty: 250, supplier_batch_absent: true as const, packing_lines: [{ box_count: 10, box_content_qty: 25 }] },
+            ],
+        };
+
+        await incomingService.receive("inc-1", { ...body, sj_files: [sjFile("sel-1", "sj-1.pdf")] });
+
+        const form = apiFetchMock.mock.calls[0]?.[1]?.formData as FormData;
+        expect([...form.keys()]).toEqual(["payload", "sj_files"]);
+        expect(JSON.parse(form.get("payload") as string)).toEqual(body);
+    });
+
     it("AC7: throws ApiClientError(502) when the multipart response fails the shared schema", async () => {
         apiFetchMock.mockResolvedValueOnce({ ...wireIncoming, status: "UNKNOWN" });
 
@@ -225,5 +243,44 @@ describe("incomingService supplier batches (final-decision api.md → Supplier b
         apiFetchMock.mockRejectedValueOnce(refusal);
 
         await expect(incomingService.updateSupplierBatches("inc-1", batchBody, KEY_1, () => true)).rejects.toBe(refusal);
+    });
+});
+
+describe("incomingService internal batch suggestion (final-decision api.md → Suggestion read, BR58)", () => {
+    const suggestion = { number: "SJ-2612-IMP-001", stored: false };
+
+    it("before the receipt GETs the encoded path once with received_on and the guard, and parses the answer", async () => {
+        apiFetchMock.mockResolvedValueOnce(suggestion);
+        const isCurrent = () => true;
+
+        const res = await incomingService.internalBatchSuggestion("inc/1", "2026-12-21", isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/inc%2F1/internal-batch-suggestion", { searchParams: { received_on: "2026-12-21" }, isCurrent }]]);
+        expect(res).toEqual(suggestion);
+    });
+
+    it("after the receipt GETs without a date, so the server takes the stored one; a stored number answers stored true", async () => {
+        apiFetchMock.mockResolvedValueOnce({ number: "SJ-2612-IMP-001", stored: true });
+        const isCurrent = () => true;
+
+        const res = await incomingService.internalBatchSuggestion("inc-1", undefined, isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/inc-1/internal-batch-suggestion", { isCurrent }]]);
+        expect(res).toEqual({ number: "SJ-2612-IMP-001", stored: true });
+    });
+
+    it("parses a null number (the next one would pass 100 characters)", async () => {
+        apiFetchMock.mockResolvedValueOnce({ number: null, stored: false });
+
+        await expect(incomingService.internalBatchSuggestion("inc-1", "2026-12-21", () => true)).resolves.toEqual({ number: null, stored: false });
+    });
+
+    it("throws ApiClientError(502) when the answer fails the shared schema", async () => {
+        apiFetchMock.mockResolvedValueOnce({ number: 1, stored: "no" });
+
+        const error = await incomingService.internalBatchSuggestion("inc-1", "2026-12-21", () => true).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ApiClientError);
+        expect(error).toMatchObject({ status: 502 });
     });
 });
