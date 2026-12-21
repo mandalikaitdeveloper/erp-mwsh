@@ -12,7 +12,7 @@ import type {
     ResponseStockOpnameCorrectionListDTO,
     ResponseStockOpnameItemOptionDTO,
     QueryStockOpnameItemDTO,
-    QueryStockOpnamePjOptionDTO,
+    QueryStockOpnamePicOptionDTO,
     RequestApproveStockOpnameDTO,
     RequestCancelStockOpnameDTO,
     RequestCreateStockOpnameDTO,
@@ -26,7 +26,7 @@ import type {
     ResponseStockOpnameDTO,
     ResponseStockOpnameItemDTO,
     ResponseStockOpnameListDTO,
-    ResponseStockOpnamePjOptionDTO,
+    ResponseStockOpnamePicOptionDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 
 const BASE = "/warehouse/stock-opname";
@@ -38,10 +38,10 @@ export const list = (
         searchParams: params,
     });
 
-export const pjOptions = (
-    params: QueryStockOpnamePjOptionDTO,
-): Promise<ResponseStockOpnamePjOptionDTO[]> =>
-    apiFetch<ResponseStockOpnamePjOptionDTO[]>(`${BASE}/pj-options`, {
+export const picOptions = (
+    params: QueryStockOpnamePicOptionDTO,
+): Promise<ResponseStockOpnamePicOptionDTO[]> =>
+    apiFetch<ResponseStockOpnamePicOptionDTO[]>(`${BASE}/pic-options`, {
         searchParams: { warehouse: params.warehouse, search: params.search },
     });
 

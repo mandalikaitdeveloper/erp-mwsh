@@ -94,7 +94,7 @@ const hookMocks = vi.hoisted(() => ({
 vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
     useStockOpnameTableState: () => hookMocks.listState,
     useStockOpnameQuery: () => hookMocks.queryResult,
-    useStockOpnamePjOptions: () => ({ data: [], isLoading: false }),
+    useStockOpnamePicOptions: () => ({ data: [], isLoading: false }),
     useActionCreateStockOpnamePlan: () => hookMocks.idlePlanOutcome(),
     useActionUpdateStockOpnamePlan: () => hookMocks.idlePlanOutcome(),
 }));
@@ -124,7 +124,7 @@ const ROW: ResponseStockOpnameListItemDTO = {
     count_round: 1,
     tolerance_pct: 2,
     accuracy_pct: null,
-    pj: { id: "acc-1", name: "Budi" },
+    pic: { id: "acc-1", name: "Budi" },
     created_by: "admin@erp.local",
     started_at: null,
     finished_at: null,
@@ -137,8 +137,8 @@ const ROW: ResponseStockOpnameListItemDTO = {
 const START_STEP: NonNullable<ResponseStockOpnameListItemDTO["next_steps"]>[number] = {
     code: "START",
     label: "Mulai hitung",
-    peran: "PJ",
-    pj_name: "Budi",
+    role: "pic",
+    pic_name: "Budi",
     warehouse: { slug: "gfg-sby", name: "Gudang FG SBY" },
     can_act: true,
     reason: null,
@@ -153,7 +153,7 @@ const MY_TASK_ROW: ResponseStockOpnameListItemDTO = {
         {
             code: "DECIDE",
             label: "Setujui atau kembalikan",
-            peran: "Kepala Gudang",
+            role: "head",
             warehouse: { slug: "gfg-sby", name: "Gudang FG SBY" },
             can_act: true,
             reason: null,

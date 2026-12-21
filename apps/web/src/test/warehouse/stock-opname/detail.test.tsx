@@ -80,7 +80,7 @@ const hookMocks = vi.hoisted(() => ({
     cancel: vi.fn(),
     refetchDetail: vi.fn(),
     refetchItems: vi.fn(),
-    pjOptionsSpy: vi.fn(),
+    picOptionsSpy: vi.fn(),
     warehouseSpy: vi.fn(),
     itemState: {
         search: "",
@@ -149,8 +149,8 @@ vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
     }),
     useActionCreateStockOpnamePlan: () => hookMocks.idlePlanOutcome(),
     useActionUpdateStockOpnamePlan: () => hookMocks.idlePlanOutcome(),
-    useStockOpnamePjOptions: (warehouseSlug: string, search?: string) => {
-        hookMocks.pjOptionsSpy(warehouseSlug, search);
+    useStockOpnamePicOptions: (warehouseSlug: string, search?: string) => {
+        hookMocks.picOptionsSpy(warehouseSlug, search);
         return { data: [], isLoading: false };
     },
 }));
@@ -178,7 +178,7 @@ const BASE_OPNAME: ResponseStockOpnameDTO = {
     count_month: "2026-11",
     count_round: 1,
     tolerance_pct: 2,
-    pj: { id: "acc-pj", name: "Budi PJ" },
+    pic: { id: "acc-pj", name: "Budi PJ" },
     created_by: "planner@erp.local",
     started_at: new Date("2026-11-22T08:00:00Z"),
     finished_at: null,
@@ -209,17 +209,17 @@ function nextStep(
     options: {
         canAct?: boolean;
         reason?: WarehouseNextStepDTO["reason"];
-        peran?: WarehouseNextStepDTO["peran"];
+        role?: WarehouseNextStepDTO["role"];
         warehouse?: string;
     } = {},
 ): WarehouseNextStepDTO {
     const canAct = options.canAct ?? true;
-    const peran = options.peran ?? (code === "DECIDE" ? "Kepala Gudang" : "PJ");
+    const role = options.role ?? (code === "DECIDE" ? "head" : "pic");
     return {
         code,
         label: code,
-        peran,
-        ...(peran === "PJ" ? { pj_name: "Budi PJ" } : {}),
+        role,
+        ...(role === "pic" ? { pic_name: "Budi PJ" } : {}),
         warehouse: { slug: "gfg-sby", name: options.warehouse ?? "Gudang FG SBY" },
         can_act: canAct,
         reason: canAct ? null : (options.reason ?? "ACTOR_RULE"),
@@ -280,7 +280,7 @@ beforeEach(() => {
     hookMocks.returnOpname.mockReset();
     hookMocks.cancel.mockReset();
     hookMocks.refetchDetail.mockReset();
-    hookMocks.pjOptionsSpy.mockReset();
+    hookMocks.picOptionsSpy.mockReset();
     hookMocks.warehouseSpy.mockReset();
 });
 
@@ -341,7 +341,7 @@ describe("StockOpnameDetail", () => {
 
     it("calls the correction callback for the PJ", () => {
         const onStartCorrection = vi.fn();
-        render(<StockOpnameDetailHeader opname={{ ...BASE_OPNAME, stock_domain: "ITEM", status: "COUNTED" }} isPjActor isPjAccount pendingAction={null} onEditPlan={vi.fn()} onCancelClick={vi.fn()} onStartCorrection={onStartCorrection} />);
+        render(<StockOpnameDetailHeader opname={{ ...BASE_OPNAME, stock_domain: "ITEM", status: "COUNTED" }} isPicActor isPicAccount pendingAction={null} onEditPlan={vi.fn()} onCancelClick={vi.fn()} onStartCorrection={onStartCorrection} />);
         fireEvent.click(screen.getByRole("button", { name: "Koreksi hitungan" }));
         expect(onStartCorrection).toHaveBeenCalledOnce();
     });
@@ -469,7 +469,7 @@ describe("StockOpnameDetail", () => {
         expect(screen.queryByLabelText("Hanya di luar toleransi")).toBeNull();
     });
 
-    it("does not request pj-options or warehouses when a read-only user views the detail page (FS01, FD10)", () => {
+    it("does not request pic-options or warehouses when a read-only user views the detail page (FS01, FD10)", () => {
         perms.held = new Set(["warehouse:opname:read"]);
         hookMocks.opname = {
             ...BASE_OPNAME,
@@ -478,7 +478,7 @@ describe("StockOpnameDetail", () => {
             count_month: null,
         };
         renderDetail("acc-reader");
-        expect(hookMocks.pjOptionsSpy).not.toHaveBeenCalled();
+        expect(hookMocks.picOptionsSpy).not.toHaveBeenCalled();
         expect(hookMocks.warehouseSpy).not.toHaveBeenCalled();
     });
 
@@ -548,7 +548,7 @@ describe("StockOpnameDetail", () => {
         const { unmount: unmountNoPerm } = render(
             <StockOpnameDetailHeader
                 opname={plannedOpname}
-                isPjActor
+                isPicActor
                 {...headerHandlers}
             />,
         );
@@ -561,7 +561,7 @@ describe("StockOpnameDetail", () => {
         const { unmount: unmountWritePj } = render(
             <StockOpnameDetailHeader
                 opname={plannedOpname}
-                isPjActor
+                isPicActor
                 {...headerHandlers}
             />,
         );

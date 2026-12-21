@@ -75,11 +75,11 @@ export const StockOpnamePlanFormSchema = RequestCreateStockOpnameSchema.omit({ i
 export type StockOpnamePlanFormValues = z.input<typeof StockOpnamePlanFormSchema>;
 
 export function toUpdateStockOpnameRequest(
-    values: Pick<RequestCreateStockOpnameDTO, "scheduled_on" | "pj_account_id">,
+    values: Pick<RequestCreateStockOpnameDTO, "scheduled_on" | "pic_account_id">,
 ): RequestUpdateStockOpnameDTO {
     return {
         scheduled_on: values.scheduled_on,
-        pj_account_id: values.pj_account_id,
+        pic_account_id: values.pic_account_id,
     };
 }
 

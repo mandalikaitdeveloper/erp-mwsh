@@ -17,11 +17,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 });
 
 // `qcItems` is what the lookup of the QC_INCOMING role answers (AC63: the picker adds "Gudang QC").
-const { createMock, updateMock, pjOptionsSpy, warehouseSpy, roleState } = vi.hoisted(() => ({
+const { createMock, updateMock, picOptionsSpy, warehouseSpy, roleState } = vi.hoisted(() => ({
     roleState: { qcItems: [] as unknown[], qcError: false, refetch: vi.fn() },
     createMock: vi.fn(),
     updateMock: vi.fn(),
-    pjOptionsSpy: vi.fn(),
+    picOptionsSpy: vi.fn(),
     warehouseSpy: vi.fn(),
 }));
 
@@ -34,8 +34,8 @@ vi.mock("@/features/warehouse/stock-opname/stock-opname.service", async (importO
 
 vi.mock("@/features/warehouse/stock-opname/use.stock-opname", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/warehouse/stock-opname/use.stock-opname")>()),
-    useStockOpnamePjOptions: (warehouseSlug: string, search?: string) => {
-        pjOptionsSpy(warehouseSlug, search);
+    useStockOpnamePicOptions: (warehouseSlug: string, search?: string) => {
+        picOptionsSpy(warehouseSlug, search);
         return {
             data: [
                 { id: "acc-1", name: "Budi Santoso", email: "budi@erp.local" },
@@ -89,7 +89,7 @@ const EXISTING_OPNAME: ResponseStockOpnameDTO = {
     count_month: null,
     count_round: 1,
     tolerance_pct: 2,
-    pj: { id: "acc-1", name: "Budi Santoso" },
+    pic: { id: "acc-1", name: "Budi Santoso" },
     created_by: "admin@erp.local",
     started_at: null,
     finished_at: null,
@@ -152,7 +152,7 @@ beforeEach(() => {
     createMock.mockReset();
     updateMock.mockReset();
     navigateMock.mockReset();
-    pjOptionsSpy.mockReset();
+    picOptionsSpy.mockReset();
     warehouseSpy.mockReset();
     roleState.qcItems = [];
     roleState.qcError = false;
@@ -176,7 +176,7 @@ describe("StockOpnamePlanDialog", () => {
         updateMock.mockRejectedValueOnce(
             new ApiClientError(422, "Validasi gagal", {
                 details: [
-                    { path: "pj_account_id", message: "Akun tidak memiliki izin hitung untuk gudang ini" },
+                    { path: "pic_account_id", message: "Akun tidak memiliki izin hitung untuk gudang ini" },
                 ],
             }),
         );
@@ -225,7 +225,7 @@ describe("StockOpnamePlanDialog", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
         await waitFor(() => {
-            expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ warehouse_slug: "gfg-sby", pj_account_id: "acc-1" }), expect.any(Function));
+            expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ warehouse_slug: "gfg-sby", pic_account_id: "acc-1" }), expect.any(Function));
         });
     });
 
@@ -235,9 +235,9 @@ describe("StockOpnamePlanDialog", () => {
         expect(warehouse.disabled).toBe(false);
     });
 
-    it("gates pj-options and warehouse queries when dialog is closed (FS01, FD10)", () => {
+    it("gates pic-options and warehouse queries when dialog is closed (FS01, FD10)", () => {
         renderDialog(EXISTING_OPNAME, false);
-        expect(pjOptionsSpy).toHaveBeenCalledWith("", undefined);
+        expect(picOptionsSpy).toHaveBeenCalledWith("", undefined);
         expect(warehouseSpy).toHaveBeenCalledWith(undefined);
         expect(warehouseSpy.mock.calls.every(([params]) => params === undefined)).toBe(true);
     });
@@ -297,7 +297,7 @@ describe("StockOpnamePlanDialog", () => {
         expect(first?.[0]).toEqual({
             warehouse_slug: "gfg-sby",
             scheduled_on: "2026-11-28",
-            pj_account_id: "acc-1",
+            pic_account_id: "acc-1",
             idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/),
         });
         expect(second?.[0]).toEqual(first?.[0]);
@@ -349,7 +349,7 @@ describe("StockOpnamePlanDialog", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
         await waitFor(() => expect(createMock).toHaveBeenCalledTimes(2));
-        expect(createMock.mock.calls[1]?.[0]).toEqual(expect.objectContaining({ pj_account_id: "acc-2" }));
+        expect(createMock.mock.calls[1]?.[0]).toEqual(expect.objectContaining({ pic_account_id: "acc-2" }));
         expect(createMock.mock.calls[1]?.[0].idempotency_key).not.toBe(createMock.mock.calls[0]?.[0].idempotency_key);
     });
 
@@ -392,12 +392,12 @@ describe("StockOpnamePlanDialog", () => {
         await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(2));
         for (const call of updateMock.mock.calls) {
             expect(call[0]).toBe("so-202611-00001");
-            expect(call[1]).toEqual({ scheduled_on: "2026-11-28", pj_account_id: "acc-2" });
+            expect(call[1]).toEqual({ scheduled_on: "2026-11-28", pic_account_id: "acc-2" });
         }
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledTimes(2));
     });
 
-    it("maps 422 STOCK_OPNAME_PJ_INVALID onto pj_account_id on plan create submit (FF06)", async () => {
+    it("maps 422 STOCK_OPNAME_PJ_INVALID onto pic_account_id on plan create submit (FF06)", async () => {
         createMock.mockRejectedValueOnce(
             new ApiClientError(422, "PJ harus akun aktif dengan izin kelola Stock Opname", {
                 code: "STOCK_OPNAME_PJ_INVALID",

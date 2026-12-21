@@ -95,7 +95,7 @@ const COUNTED: ResponseStockOpnameDTO = {
     count_month: null,
     count_round: 1,
     tolerance_pct: 2,
-    pj: { id: "acc-pj", name: "Budi PJ" },
+    pic: { id: "acc-pj", name: "Budi PJ" },
     created_by: "planner@erp.local",
     started_at: new Date("2026-12-01T08:00:00Z"),
     finished_at: new Date("2026-12-01T09:00:00Z"),

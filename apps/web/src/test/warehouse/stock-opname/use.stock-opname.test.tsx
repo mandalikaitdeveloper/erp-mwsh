@@ -9,7 +9,7 @@ vi.mock("@/features/warehouse/stock-opname/stock-opname.service", () => ({
     addItem: vi.fn(),
     correctCounts: vi.fn(),
     list: vi.fn(),
-    pjOptions: vi.fn(),
+    picOptions: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     detail: vi.fn(),
@@ -55,7 +55,7 @@ import {
     useFormStockOpnameTolerance,
     useStockOpname,
     useStockOpnameItems,
-    useStockOpnamePjOptions,
+    useStockOpnamePicOptions,
 } from "@/features/warehouse/stock-opname/use.stock-opname";
 import { notificationAtom } from "@/shared/store";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
@@ -74,7 +74,7 @@ const SAMPLE_BASE = {
     count_month: null,
     count_round: 1,
     tolerance_pct: 2,
-    pj: { id: "acc-1", name: "Budi" },
+    pic: { id: "acc-1", name: "Budi" },
     created_by: "admin@erp.local",
     started_at: null,
     finished_at: null,
@@ -199,11 +199,11 @@ describe("useStockOpname READ hook (FD10 skipToken)", () => {
         expect(result.current.hasNextPage).toBe(false);
     });
 
-    it("gates pjOptions with skipToken when warehouse slug is empty", async () => {
+    it("gates picOptions with skipToken when warehouse slug is empty", async () => {
         const { wrapper } = setup();
-        const { result } = renderHook(() => useStockOpnamePjOptions(""), { wrapper });
+        const { result } = renderHook(() => useStockOpnamePicOptions(""), { wrapper });
         expect(result.current.isLoading).toBe(false);
-        expect(stockOpnameService.pjOptions).not.toHaveBeenCalled();
+        expect(stockOpnameService.picOptions).not.toHaveBeenCalled();
     });
 });
 
@@ -246,7 +246,7 @@ describe("useStockOpnameTableState view tabs (AC26, N7)", () => {
 });
 
 describe("plan create and edit command outcomes (FS10, FS12, review F2)", () => {
-    const PLAN = { warehouse_slug: "gfg-sby", scheduled_on: "2026-11-28", pj_account_id: "acc-1" };
+    const PLAN = { warehouse_slug: "gfg-sby", scheduled_on: "2026-11-28", pic_account_id: "acc-1" };
     const lost = () => new ApiOutcomeUnknownError("network", new Error("lost"));
 
     it("replays an uncertain create with the same key and payload, and refuses a changed payload", async () => {
@@ -301,7 +301,7 @@ describe("plan create and edit command outcomes (FS10, FS12, review F2)", () => 
         act(() => { result.current.acknowledge(result.current.firstSendFailure?.key ?? ""); });
         expect(result.current.attempt).toBeNull();
 
-        await act(async () => { await result.current.submit({ ...PLAN, pj_account_id: "acc-2" }); });
+        await act(async () => { await result.current.submit({ ...PLAN, pic_account_id: "acc-2" }); });
         expect(service.mock.calls).toHaveLength(2);
         expect(service.mock.calls[1]?.[0].idempotency_key).toMatch(UUID_REGEX);
         expect(service.mock.calls[1]?.[0].idempotency_key).not.toBe(service.mock.calls[0]?.[0].idempotency_key);
@@ -340,11 +340,11 @@ describe("plan create and edit command outcomes (FS10, FS12, review F2)", () => 
         const service = vi.mocked(stockOpnameService.update);
         service.mockRejectedValueOnce(lost()).mockResolvedValueOnce(SAMPLE_DETAIL);
         const { result } = renderHook(() => useActionUpdateStockOpnamePlan("so-1"), { wrapper });
-        const body = { scheduled_on: "2026-12-01", pj_account_id: "acc-2" };
+        const body = { scheduled_on: "2026-12-01", pic_account_id: "acc-2" };
 
         await act(async () => { await expect(result.current.submit(body)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
         let changed: unknown;
-        await act(async () => { changed = await result.current.submit({ ...body, pj_account_id: "acc-3" }); });
+        await act(async () => { changed = await result.current.submit({ ...body, pic_account_id: "acc-3" }); });
         expect(changed).toEqual({ sent: false, reason: "blocked" });
         await act(async () => { await result.current.resend(); });
 
@@ -367,7 +367,7 @@ describe("plan create and edit command outcomes (FS10, FS12, review F2)", () => 
         // The edit PUT has no replay: a refusal on the resend does not prove the first PUT was not saved.
         service.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(status, message, { code, message }));
         const { result } = renderHook(() => useActionUpdateStockOpnamePlan("so-1"), { wrapper });
-        const body = { scheduled_on: "2026-12-01", pj_account_id: "acc-2" };
+        const body = { scheduled_on: "2026-12-01", pic_account_id: "acc-2" };
 
         await act(async () => { await expect(result.current.submit(body)).rejects.toBeInstanceOf(ApiOutcomeUnknownError); });
         await act(async () => { await expect(result.current.resend()).rejects.toBeInstanceOf(ApiClientError); });
@@ -382,7 +382,7 @@ describe("plan create and edit command outcomes (FS10, FS12, review F2)", () => 
         const rejected = new ApiClientError(409, "Rencana sudah dimulai", { code: "STOCK_OPNAME_STATUS_CONFLICT", message: "Rencana sudah dimulai" });
         vi.mocked(stockOpnameService.update).mockRejectedValueOnce(rejected);
         const { result } = renderHook(() => useActionUpdateStockOpnamePlan("so-1"), { wrapper });
-        await act(async () => { await expect(result.current.submit({ pj_account_id: "acc-2" })).rejects.toBe(rejected); });
+        await act(async () => { await expect(result.current.submit({ pic_account_id: "acc-2" })).rejects.toBe(rejected); });
         expect(result.current.canResend).toBe(false);
         act(() => { result.current.acknowledge(result.current.firstSendFailure?.key ?? ""); });
         expect(result.current.attempt).toBeNull();

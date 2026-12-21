@@ -33,9 +33,9 @@ function renderPage() {
 }
 
 // One open step as the server sends it in `next_steps`. The UI shows or hides it by `can_act` only.
-function nextStep(code: WarehouseNextStepDTO["code"], options: { peran?: WarehouseNextStepDTO["peran"]; canAct?: boolean; reason?: WarehouseNextStepDTO["reason"]; warehouse?: string } = {}): WarehouseNextStepDTO {
+function nextStep(code: WarehouseNextStepDTO["code"], options: { role?: WarehouseNextStepDTO["role"]; canAct?: boolean; reason?: WarehouseNextStepDTO["reason"]; warehouse?: string } = {}): WarehouseNextStepDTO {
   const canAct = options.canAct ?? true;
-  return { code, label: code, peran: options.peran ?? "Staf Gudang", warehouse: { slug: "gfg-sby", name: options.warehouse ?? "Pusat SBY" }, can_act: canAct, reason: canAct ? null : (options.reason ?? "NO_PERMISSION") };
+  return { code, label: code, role: options.role ?? "staff", warehouse: { slug: "gfg-sby", name: options.warehouse ?? "Pusat SBY" }, can_act: canAct, reason: canAct ? null : (options.reason ?? "NO_PERMISSION") };
 }
 const stepperOf = () => screen.getByRole("list", { name: "Langkah transfer" });
 
@@ -266,15 +266,15 @@ describe("TransferDetail", () => {
   it("shows approval action only when the server sets can_act for APPROVE_SEND", () => {
     state.status = "PENDING_SEND_APPROVAL";
     state.permissions.add(PERMISSIONS.warehouse.transferApproveSend);
-    state.nextSteps = [nextStep("APPROVE_SEND", { peran: "Kepala Gudang" })];
-    renderPage();
+    state.nextSteps = [nextStep("APPROVE_SEND", { role: "head" })];
+renderPage();
     expect(screen.getByRole("button", { name: "Setujui" })).toBeDefined();
   });
 
   it("AC23 marks Persetujuan Kirim as the current step and names Kepala Gudang of Pusat SBY with a reason", () => {
     state.status = "PENDING_SEND_APPROVAL";
     state.sendApprovalRequired = true;
-    state.nextSteps = [nextStep("APPROVE_SEND", { peran: "Kepala Gudang", canAct: false, reason: "NO_PERMISSION" })];
+    state.nextSteps = [nextStep("APPROVE_SEND", { role: "head", canAct: false, reason: "NO_PERMISSION" })];
     renderPage();
     expect(within(stepperOf()).getByText("Persetujuan Kirim").closest("li")?.getAttribute("aria-current")).toBe("step");
     expect(screen.getByText("Menunggu: Persetujuan kirim oleh Kepala Gudang · Pusat SBY")).toBeDefined();
@@ -287,8 +287,8 @@ describe("TransferDetail", () => {
     state.status = "PENDING_SEND_APPROVAL";
     state.sendApprovalRequired = true;
     state.permissions.add(PERMISSIONS.warehouse.transferApproveSend);
-    state.nextSteps = [nextStep("APPROVE_SEND", { peran: "Kepala Gudang" })];
-    renderPage();
+    state.nextSteps = [nextStep("APPROVE_SEND", { role: "head" })];
+renderPage();
     const line = screen.getByText("Menunggu: Persetujuan kirim oleh Kepala Gudang · Pusat SBY").closest("li");
     expect(line).not.toBeNull();
     expect(within(line as HTMLElement).getByRole("group", { name: "Aksi persetujuan kirim" })).toBeDefined();
@@ -343,7 +343,7 @@ describe("TransferDetail", () => {
     state.status = "PENDING_SEND_APPROVAL";
     state.preparedBy = "u1";
     state.permissions.add(PERMISSIONS.warehouse.transferApproveSend);
-    state.nextSteps = [nextStep("APPROVE_SEND", { canAct: false, reason: "ACTOR_RULE", peran: "Kepala Gudang" })];
+    state.nextSteps = [nextStep("APPROVE_SEND", { canAct: false, reason: "ACTOR_RULE", role: "head" })];
     renderPage();
     expect(screen.queryByRole("button", { name: "Setujui" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Tolak" })).toBeNull();

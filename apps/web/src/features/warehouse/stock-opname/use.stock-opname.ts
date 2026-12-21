@@ -165,9 +165,9 @@ export function useStockOpnameItems(
     };
 }
 
-export function useStockOpnamePjOptions(warehouseSlug: string, search?: string) {
+export function useStockOpnamePicOptions(warehouseSlug: string, search?: string) {
     const active = warehouseSlug.trim().length > 0;
-    const opts = stockOpnameQueries.pjOptions({ warehouse: warehouseSlug, search });
+    const opts = stockOpnameQueries.picOptions({ warehouse: warehouseSlug, search });
     return useQuery({
         queryKey: opts.queryKey,
         queryFn: active ? opts.queryFn : skipToken,

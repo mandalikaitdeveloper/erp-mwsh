@@ -129,12 +129,12 @@ export function getStockOpnameListColumns({
             ),
         },
         {
-            id: "pj",
-            accessorFn: (row) => row.pj.name,
+            id: "pic",
+            accessorFn: (row) => row.pic.name,
             header: "PJ SO",
             meta: { label: "PJ SO" },
             cell: ({ row }) => (
-                <span className="text-xs font-medium text-foreground">{row.original.pj.name}</span>
+                <span className="text-xs font-medium text-foreground">{row.original.pic.name}</span>
             ),
         },
         {

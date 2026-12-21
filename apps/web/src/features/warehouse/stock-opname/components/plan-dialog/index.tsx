@@ -30,7 +30,7 @@ import type { ResponseStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/
 import {
     useActionCreateStockOpnamePlan,
     useActionUpdateStockOpnamePlan,
-    useStockOpnamePjOptions,
+    useStockOpnamePicOptions,
     type StockOpnamePlanCreateSlot,
     type StockOpnamePlanUpdateSlot,
 } from "@/features/warehouse/stock-opname/use.stock-opname";
@@ -56,7 +56,7 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
     const navigate = useNavigate();
     const setError = useSetAtom(errorAtom);
     const notify = useSetAtom(notificationAtom);
-    const [pjSearch, setPjSearch] = useState("");
+    const [picSearch, setPicSearch] = useState("");
     const [serverError, setServerError] = useState<string | null>(null);
     const [askClose, setAskClose] = useState(false);
 
@@ -75,7 +75,7 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
         defaultValues: {
             warehouse_slug: presetWarehouseSlug,
             scheduled_on: initialDate,
-            pj_account_id: opname?.pj.id ?? "",
+            pic_account_id: opname?.pic.id ?? "",
         },
     });
 
@@ -83,12 +83,12 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
     useEffect(() => {
         if (!open) return;
         setServerError(null);
-        setPjSearch("");
+        setPicSearch("");
         // A reopened dialog shows the held attempt, which only a resend may send again (FS10, FS12).
         form.reset({
             warehouse_slug: held && "warehouse_slug" in held ? held.warehouse_slug : presetWarehouseSlug,
             scheduled_on: held?.scheduled_on ?? opname?.scheduled_on ?? todayYmd(),
-            pj_account_id: held?.pj_account_id ?? opname?.pj.id ?? "",
+            pic_account_id: held?.pic_account_id ?? opname?.pic.id ?? "",
         });
     }, [open, opname, form, presetWarehouseSlug]);
 
@@ -100,9 +100,9 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
 
     const selectedWarehouseSlug = useWatch({ control: form.control, name: "warehouse_slug" });
 
-    const pjOptionsQuery = useStockOpnamePjOptions(
+    const picOptionsQuery = useStockOpnamePicOptions(
         open ? selectedWarehouseSlug : "",
-        pjSearch.trim() || undefined,
+        picSearch.trim() || undefined,
     );
 
     const standardWarehouses = warehouses;
@@ -125,17 +125,17 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
         return list;
     }, [standardWarehouses, opname, fixedWarehouse]);
 
-    const pjOptions = useMemo<Option[]>(() => {
-        const list: Option[] = (pjOptionsQuery.data ?? []).map((p) => ({
+    const picOptions = useMemo<Option[]>(() => {
+        const list: Option[] = (picOptionsQuery.data ?? []).map((p) => ({
             value: p.id,
             label: p.name,
             description: p.email,
         }));
-        if (opname && !list.some((opt) => opt.value === opname.pj.id)) {
-            list.unshift({ value: opname.pj.id, label: opname.pj.name });
+        if (opname && !list.some((opt) => opt.value === opname.pic.id)) {
+            list.unshift({ value: opname.pic.id, label: opname.pic.name });
         }
         return list;
-    }, [pjOptionsQuery.data, opname]);
+    }, [picOptionsQuery.data, opname]);
 
     const selectedWarehouse = standardWarehouses.find((w) => w.slug === selectedWarehouseSlug);
     const tolerancePct = isEdit ? opname.tolerance_pct : selectedWarehouse?.opname_tolerance_pct;
@@ -167,7 +167,7 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
 
         if (err instanceof ApiClientError) {
             if (err.status === 422 && apiErrorCode(err) === "STOCK_OPNAME_PJ_INVALID") {
-                form.setError("pj_account_id", { type: "server", message: err.message });
+                form.setError("pic_account_id", { type: "server", message: err.message });
                 return;
             }
             if (err.status === 409) {
@@ -255,8 +255,8 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
                             required
                             error={form.formState.errors.warehouse_slug}
                             onValueChange={() => {
-                                form.setValue("pj_account_id", "");
-                                setPjSearch("");
+                                form.setValue("pic_account_id", "");
+                                setPicSearch("");
                             }}
                         />
 
@@ -271,17 +271,17 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
                         />
 
                         <SelectForm
-                            name="pj_account_id"
+                            name="pic_account_id"
                             control={form.control}
                             label="PJ SO"
                             placeholder={selectedWarehouseSlug ? "Pilih PJ SO" : "Pilih gudang terlebih dahulu"}
-                            options={pjOptions}
-                            isLoading={pjOptionsQuery.isLoading}
+                            options={picOptions}
+                            isLoading={picOptionsQuery.isLoading}
                             canSearching
-                            onSearchChange={setPjSearch}
+                            onSearchChange={setPicSearch}
                             disabled={!selectedWarehouseSlug || locked}
                             required
-                            error={form.formState.errors.pj_account_id}
+                            error={form.formState.errors.pic_account_id}
                         />
 
                         <p className="text-xs text-muted-foreground tabular-nums">
