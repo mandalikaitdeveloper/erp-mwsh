@@ -57,21 +57,21 @@ Permission registry: `packages/shared/src/rbac/permissions.ts:189`. The same sco
 
 All cases use `/qc/incoming` or its existing list API. Test names describe intended checks.
 
-| ID | Rule | Given / when / then | Covered by |
-|---|---|---|---|
-| AC1 | BR1 | Given PO items A, B and C, when only B arrives in two lots, then the row shows B once. | Service |
-| AC2 | BR1 | Given a renamed RM, when the detail shows its PO snapshot, then the list shows that same name. | Service |
-| AC3 | BR2 | Given three items, when the list loads, then all three names appear after Supplier without a click. | UI |
-| AC4 | BR2 | Given an empty item list, when the row renders, then it shows a dash without a trigger. | UI |
-| AC5 | BR3 | Given three items, when the row renders, then it has no popover trigger. | UI |
-| AC6 | BR3 | Given eight items, when the row renders, then it shows the first three names and `+5 lainnya`. | UI |
-| AC7 | BR4 | Given eight items, when the reader clicks `+5 lainnya`, then the popover shows all eight in order without resizing the row. | UI and QA |
-| AC8 | BR4 | Given a long list, when the reader scrolls the popover, then the last name remains reachable. | QA |
-| AC9 | BR4 | Given a filtered second page, when the reader presses Escape, then focus returns to the trigger on that page. | UI and QA |
-| AC10 | BR5 | Given a local-only reader, when the list loads, then no import Incoming or its names appear. | Service |
-| AC11 | BR5 | Given a readable Incoming, when the list loads, then it includes names and omits full item and lot records. | Contract and API |
-| AC12 | BR6 | Given an item name unrelated to any number, when the reader searches for that name, then it yields no match. | Service |
-| AC13 | BR6 | Given a matching PO prefix and status, when the reader clicks the resulting Incoming number, then its detail opens. | QA |
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC1 | BR1 | Given PO items A, B and C, when only B arrives in two lots, then the row shows B once. | `/qc/incoming` | Service |
+| AC2 | BR1 | Given a renamed RM, when the detail shows its PO snapshot, then the list shows that same name. | `/qc/incoming` | Service |
+| AC3 | BR2 | Given three items, when the list loads, then all three names appear after Supplier without a click. | `/qc/incoming` | UI |
+| AC4 | BR2 | Given an empty item list, when the row renders, then it shows a dash without a trigger. | `/qc/incoming` | UI |
+| AC5 | BR3 | Given three items, when the row renders, then it has no popover trigger. | `/qc/incoming` | UI |
+| AC6 | BR3 | Given eight items, when the row renders, then it shows the first three names and `+5 lainnya`. | `/qc/incoming` | UI |
+| AC7 | BR4 | Given eight items, when the reader clicks `+5 lainnya`, then the popover shows all eight in order without resizing the row. | `/qc/incoming` | UI and QA |
+| AC8 | BR4 | Given a long list, when the reader scrolls the popover, then the last name remains reachable. | `/qc/incoming` | QA |
+| AC9 | BR4 | Given a filtered second page, when the reader presses Escape, then focus returns to the trigger on that page. | `/qc/incoming` | UI and QA |
+| AC10 | BR5 | Given a local-only reader, when the list loads, then no import Incoming or its names appear. | – | Service |
+| AC11 | BR5 | Given a readable Incoming, when the list loads, then it includes names and omits full item and lot records. | – | Contract and API |
+| AC12 | BR6 | Given an item name unrelated to any number, when the reader searches for that name, then it yields no match. | – | Service |
+| AC13 | BR6 | Given a matching PO prefix and status, when the reader clicks the resulting Incoming number, then its detail opens. | `/qc/incoming` | QA |
 
 QA scope: black box AC1–AC13, white box BR1–BR6.
 
@@ -110,4 +110,6 @@ QA scope: black box AC1–AC13, white box BR1–BR6.
 
 ## Ready
 
-Ready: 2026-12-21, user. Next: SA for the screen requirements.
+Ready: 2026-12-21, user.
+
+SA hand-off to ARC (Kujangga), 2026-12-21. Self-review passed for BR1–BR6, AC1–AC13, abuse cases, screen flow, elements and permissions. No open questions.
