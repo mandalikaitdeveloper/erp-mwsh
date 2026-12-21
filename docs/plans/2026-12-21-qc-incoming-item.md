@@ -127,3 +127,4 @@ Reuse valid evidence under `branch-finish`. The final QA review covers the repor
 | DESIGN r2 | – | claude:opus high | fb4b30522 → same | orca orchestration worker-start, ctx_628f64348ca2 | 0 | [APPROVED, low findings assigned](../reviews/2026-12-21-qc-incoming-item-design-r2.md) |
 | PLAN r1 | – | claude:opus high | a77ada0e7 → revision | orca orchestration worker-start, ctx_8e4d2c7f624f | 0 | [REVISE, F1–F6 addressed](../reviews/2026-12-21-qc-incoming-item-plan-r1.md) |
 | self-review ARC | – | codex:gpt-6 | fb4b30522 → plan | feature-design part B and feature-plan checklist | 0 | Confirmed source and scope, typed callers, single-owner paths, contract first, rule and AC coverage, script globs and QA scope |
+| PLAN r2 | – | claude:opus high | 1a8d64e52 → same | orca orchestration worker-start, ctx_11cdd4d60f99 | 0 | [APPROVED, include F1–F4 dispositions in dispatches](../reviews/2026-12-21-qc-incoming-item-plan-r2.md) |
