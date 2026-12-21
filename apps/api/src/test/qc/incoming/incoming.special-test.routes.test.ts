@@ -129,7 +129,9 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: who may send
         ]);
 
         expect((await app.request(path, { method: "POST", body: decisionForm(await chosen()) })).status).toBe(401);
-        expect(await answerOf(await sendDecision(await token(QC_INCOMING_KEYS), path, await chosen()))).toMatchObject({ status: 403, code: "FORBIDDEN" });
+        // AB4: the choose key passes the check of the named version, so only the PO category check can refuse this token.
+        const withoutCategory = await token([...QC_INCOMING_KEYS, PERMISSIONS.qc.incomingSamplingChoose]);
+        expect(await answerOf(await sendDecision(withoutCategory, path, await chosen()))).toMatchObject({ status: 403, code: "FORBIDDEN" });
         expect(await answerOf(await sendDecision(await decider(), path, await chosen()))).toMatchObject({ status: 403, code: "FORBIDDEN" });
         expect(await savedStateOf(seeded)).toEqual(before);
 

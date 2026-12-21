@@ -11,7 +11,7 @@ import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { seedCountedLot } from "../qc-flow.fixture.js";
 import { connectTestClient, type StandardRow } from "../sampling-standard/sampling-standard.fixture.js";
 import { checkItem, decisionBody, defectItem, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
-import { seedSampledLot } from "./incoming.decision-lot.fixture.js";
+import { correctDecisionOf, seedSampledLot } from "./incoming.decision-lot.fixture.js";
 import { seedHold } from "./incoming.decision-place.fixture.js";
 import { LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { cleanupPlanIncoming, countedLot, decisionStateOf, pcsItem, publishNamedVersion, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
@@ -381,20 +381,28 @@ describe("T13 the photos of every test (BR10, S19, plan N4)", () => {
         expect(put.mock.calls).toEqual([]);
     });
 
-    test("photos: an earlier photo slug of another lot on a special-test line is refused at its path; the stored files are deleted", async () => {
+    test("photos: an earlier photo of a corrected decision is used again on a special-test line of its own lot and refused on another lot", async () => {
         const { seeded } = await seedL1({ lots: 2 });
         await decideAs(seeded, await specialCheckOf(seeded, { result: "RECHECK", defects: [defectItem(1, "Penyok", [1])] }, (key) => [specialTestItem(key)], 1));
-        const [other] = await prisma.qCDecisionDefectPhoto.findMany({ where: { defect: { decision: { lot_id: seeded.lot_ids[1]! } } } });
+        const [source] = await prisma.qCDecision.findMany({ where: { lot_id: seeded.lot_ids[1]! }, select: { slug: true } });
+        const [earlier] = await prisma.qCDecisionDefectPhoto.findMany({ where: { defect: { decision: { lot_id: seeded.lot_ids[1]! } } } });
+        // AB11: the correction makes the photo usable again, so only the lot filter can refuse it on lot 0.
+        await correctDecisionOf(seeded, source!.slug);
+        const withEarlier = (lot: number) => specialCheckOf(seeded, { result: "RECHECK", defects: [defectItem(1, "Penyok", [1])] }, (key) => [
+            specialTestItem(key, { defects: [{ defect_qty: 1, reason: "Lama", photos: [{ photo_slug: earlier!.slug }] }] }),
+        ], lot);
         put.mockClear();
 
-        const refused = await refusalOf(decideAs(seeded, await specialCheckOf(seeded, { result: "RECHECK", defects: [defectItem(1, "Penyok", [1])] }, (key) => [
-            specialTestItem(key, { defects: [{ defect_qty: 1, reason: "Lama", photos: [{ photo_slug: other!.slug }] }] }),
-        ])));
+        const refused = await refusalOf(decideAs(seeded, await withEarlier(0)));
 
         expect(refused).toEqual({ statusCode: 422, code: "QC_DEFECT_PHOTO_INVALID", paths: [["decision_items", 0, "special_tests", 0, "defects", 0, "photos", 0]] });
         expect(put.mock.calls).toHaveLength(1);
         expect(del.mock.calls.map(([key]) => key)).toEqual(put.mock.calls.map(([key]) => key));
         expect(await prisma.qCDecision.count({ where: { lot_id: seeded.lot_ids[0]! } })).toBe(0);
+
+        await decideAs(seeded, await withEarlier(1));
+        const reused = await prisma.qCDecisionDefectPhoto.findMany({ where: { defect: { special_test_id: { not: null }, decision: { lot_id: seeded.lot_ids[1]! } } } });
+        expect(reused.map((photo) => [photo.file_key, photo.sha256, photo.slug === earlier!.slug])).toEqual([[earlier!.file_key, earlier!.sha256, false]]);
     });
 });
 
