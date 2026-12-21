@@ -16,6 +16,7 @@ import { DefectPhotoButtons } from "./decision-defect-lines";
 import { IncomingDefectPhotoDialog, type ShownDefectPhoto } from "./defect-photo-dialog";
 import { IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";
 import { SamplingDecisionSummary, samplingLimits } from "./incoming-sampling-plan";
+import { sectionTitle } from "./lot-fields";
 
 type Decision = IncomingLot["decisions"][number];
 type Defect = Decision["defects"][number];
@@ -115,6 +116,19 @@ export function DecisionDefects({ decision, uom, onOpen }: DecisionDefectsProps)
  */
 export const ownSpecialTests = (decision: Pick<Decision, "sample_decision_slug" | "special_tests">): SpecialTest[] =>
   (decision.sample_decision_slug === null ? decision.special_tests ?? [] : []);
+
+type StoredSpecialTestsProps = { decision: Decision; uom: string | null; onOpenPhoto: (photo: ShownDefectPhoto) => void };
+
+/** special-test BR16: a follow-up that reuses the first sample shows the stored special tests of that sample read-only. */
+export function StoredSpecialTests({ decision, uom, onOpenPhoto }: StoredSpecialTestsProps) {
+  if (ownSpecialTests(decision).length === 0) return null;
+  return (
+    <section aria-label="Uji khusus" className="flex flex-col text-sm">
+      <h3 className={sectionTitle}>Uji khusus</h3>
+      <DecisionSpecialTests decision={decision} uom={uom} onOpen={onOpenPhoto} />
+    </section>
+  );
+}
 
 /** Riwayat (special-test ui.md): each stored special test with its plan, its Jumlah cacat, its Goods Issue, and its baris issue. */
 export function DecisionSpecialTests({ decision, uom, onOpen }: DecisionDefectsProps) {

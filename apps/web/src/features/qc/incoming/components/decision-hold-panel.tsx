@@ -5,9 +5,8 @@ import { formatNumber } from "@/lib/utils";
 import { activeBaFiles, baHoldOf, holdSample, type DecisionContext, type DecisionLotRow } from "../incoming-decision-forms";
 import { StoredDefectLines } from "./decision-defect-lines";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
-import { DecisionSpecialTests, isVisualDefect, ownSpecialTests } from "./incoming-decision-history";
+import { isVisualDefect, ownSpecialTests, StoredSpecialTests } from "./incoming-decision-history";
 import { LotBaSection, type HoldDialog } from "./lot-ba-section";
-import { sectionTitle } from "./lot-fields";
 
 type DecisionHoldPanelProps = {
   context: DecisionContext;
@@ -43,12 +42,7 @@ export function DecisionHoldPanel({ context, row, onOpen, onPrint, printing, onO
       </Alert>
       {destroyedAtRe && <p role="note" className="rounded-md border border-warning/40 px-3 py-2.5 text-sm">Uji khusus merusak sampel: sortir tidak bisa memeriksa karakteristik ini.</p>}
       <StoredDefectLines title={plan ? "Issue sampel" : "Issue"} defects={defects.filter(isVisualDefect)} uom={plan ? null : context.uom} onOpenPhoto={onOpenPhoto} />
-      {tests.length > 0 && (
-        <section aria-label="Uji khusus" className="flex flex-col text-sm">
-          <h3 className={sectionTitle}>Uji khusus</h3>
-          <DecisionSpecialTests decision={tested} uom={context.uom} onOpen={onOpenPhoto} />
-        </section>
-      )}
+      <StoredSpecialTests decision={tested} uom={context.uom} onOpenPhoto={onOpenPhoto} />
       <LotBaSection hold={baHoldOf(row, hold)} files={activeBaFiles(hold)} onOpen={onOpen} printing={printing} onPrint={() => onPrint(hold)} />
     </>
   );

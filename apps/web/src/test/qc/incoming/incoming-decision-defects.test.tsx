@@ -462,3 +462,29 @@ it("a later check shows only the visual lines of the first check as Issue sampel
   expect(earlier.queryByText("Retak di segel")).toBeNull();
   expect(earlier.queryByRole("button", { name: "Lihat Foto 1: Retak di segel" })).toBeNull();
 });
+
+// special-test BR16, ui.md Elements: the first check destroyed 13 Pcs for "Uji Kekuatan" (QCG-202612-00013). The later check reuses that sample.
+it("F11 a later check shows the stored special test read-only with its line and Goods Issue, offers no card or tick, and sends no special test", async () => {
+  const specialPlan = { ...planFields, standard: { ...planFields.standard, slug: "uji-khusus", name: "Uji Khusus AQL 1,0" }, cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1 };
+  const issue = { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" };
+  openDecision(pcs({
+    good_qty: 584, reject_qty: 3, hold_qty: 400, special_sample_qty: 13, sampling_plan: planFields,
+    decisions: [wireDecision("qcd-1", {
+      good_qty: 584, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields,
+      defects: [wireDefect(1, 3, "Bocor"), { ...wireDefect(2, 1, "Retak di segel"), special_test_position: 1 }],
+      special_tests: [{ position: 1, name: "Uji Kekuatan", destructive: true, sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD", issue }],
+    })],
+  }));
+  const stored = within(screen.getByRole("region", { name: "Uji khusus" }));
+  expect(stored.getByText(/^Uji khusus 1: Uji Kekuatan/).textContent)
+    .toBe("Uji khusus 1: Uji Kekuatan · Sampel 13 pcs · Ac 0 / Re 1 · Uji Khusus AQL 1,0 Default Uji Khusus · 1 cacat · Uji merusak sampel: QCG-202612-00013 13 Pcs (Diposting)");
+  expect(stored.getByText(/^Issue Uji Kekuatan/).textContent).toContain("Issue Uji Kekuatan 1 · Retak di segel");
+  expect(stored.getByRole("button", { name: "Lihat Foto 1: Retak di segel" })).toBeTruthy();
+  expect(stored.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: "Ada uji khusus" })).toBeNull();
+  expect(screen.queryByRole("group", { name: "Uji Khusus 1" })).toBeNull();
+  typeTotal("0");
+  click(SAVE);
+  await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
+  expect(item()).not.toHaveProperty("special_tests");
+});
