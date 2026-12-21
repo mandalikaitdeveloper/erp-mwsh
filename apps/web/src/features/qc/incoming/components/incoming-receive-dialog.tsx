@@ -17,7 +17,7 @@ import {
 } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { receiveConfirmationOf, useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
-import { PACKING_LIST_REQUIRED_MESSAGE, blankReceiveRow, buildReceiveItems, receiveDocumentProblems, itemsAboveTolerance, receiveProblems, receiveReferences, syncReceiveRows, type ReceiveAboveTolerance } from "../incoming-forms";
+import { PACKING_LIST_REQUIRED_MESSAGE, blankReceiveRow, buildReceiveItems, receiveDocumentProblems, itemsAboveTolerance, receiveProblems, receiveReferences, syncReceiveRows, type ReceiveAboveTolerance } from "@/features/qc/incoming/incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
