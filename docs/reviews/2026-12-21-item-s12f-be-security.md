@@ -10,7 +10,7 @@ Scope: apps/api/src/modules/application/warehouse, apps/api/src/modules/integrat
 Skill: backend-security-review
 Findings: none open. Three observations, each closed below with its evidence (O1, O2, O3).
 Remediation: none needed.
-Re-review: pending the first scan; the scan output replaces this line after the commit.
+Re-review: `bun run check:security -- --base 54860dd38 --head HEAD` printed `security-quality: PASS (99 changed files, 2 security scope(s))`, exit 0, on head `bf6647f2e` (the T10 commit `dfbeb7b85` and this evidence file). No source changed after the review.
 Status: PASS
 
 ## Routes reviewed
