@@ -84,7 +84,7 @@ Limitations: This was a read-only review: no tests, gates, browser, E2E, databas
 
 ## Dispositions
 
-- F1. Keep Q1 open as a low risk until the user accepts it. Coordinator acceptance at O6 covered the implementation trade-off only.
+- F1. The user accepted Q1 on 2026-12-21 to keep all names available without another request. See the [QA report](../qa/2026-12-21-qc-incoming-item.md).
 - F2. Copied and compared all seven logs under the ignored .design-board/qa/qc-incoming-item/ directory. Updated the QA report references. L208.
 - F3. Recorded an open test tooling incident for BE in the ledger. This change does not modify the benchmark or test runner.
 - F4. Marked BB7 and BB8 as DOM scope and linked the limitations. The user excluded browser verification.

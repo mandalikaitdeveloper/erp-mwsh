@@ -87,7 +87,7 @@ No new high, medium, or low QA defect was found in the authorized checks.
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | BE-SEC-01 | The response grows with all names on a bounded page. | BE/ARC | Open. See `api.md` for measured sizes. |
+| Q1 | low | BE-SEC-01 | The response grows with all names on a bounded page. | BE/ARC | Accepted by the user, 2026-12-21. Keep the popover without an additional request. |
 
 - Row geometry, responsive width, long-name wrapping, popover collision, touch targets, and actual scrolling were not verified visually.
 - The DOM proves the last name exists in a focusable region. It does not prove scrolling reaches that name in a browser.
