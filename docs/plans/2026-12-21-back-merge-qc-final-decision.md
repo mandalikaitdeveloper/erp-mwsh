@@ -436,3 +436,6 @@ Notes:
 | 41 | 2026-12-21 | orchestrator | Plan delta: T6f (port the unported main QC tests, run src/test/qc as one suite), N9 (QC import graph) | delta review r10 pending |
 | 42 | 2026-12-21 | codex:gpt-6-luna medium | PLAN delta r10 at `fd16aa13b` | REVISE (P14, P15 accepted and fixed) |
 | 43 | 2026-12-21 | codex:gpt-6-luna medium | PLAN delta r11 at `435f3e0c3` | REVISE (P16 accepted: three repeated ledger events removed) |
+| 44 | 2026-12-21 | BE (claude:sonnet-5-5) | T6e `28ca3ef56`: release-step and direct-stock on postQcLotStock (no FG pair), AC12 RED→GREEN (12 pass); direct tests ported, unrun until T7/T7b; FG pair tests deleted with each case mapped (dropped by BR13 or replaced); open: `apps/api/scripts/release-qc-lots.ts` (main T24 rollout script) and its test → T6f; rollout order vs BR14 → T13/T14 | accepted |
+| 45 | 2026-12-21 | codex:gpt-6-luna medium | PLAN delta r12 at `529371437` | APPROVED |
+| 46 | 2026-12-21 | codex:gpt-6-luna (medium, then high) | CODE review fe track r1 at `ef498ee4f`, 14 slices (cli, read-only) | 11 APPROVED; 4 findings in 3 slices rejected with evidence (line unit, item-options.schema.ts:36-40); fe track CODE review closed |
