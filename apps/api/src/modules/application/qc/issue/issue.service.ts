@@ -1,6 +1,6 @@
 import { Prisma, type QCIssuePurpose, type QCIssueStatus, type QCIssueType, type StockCondition } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { BadRequestError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
 import { postStockEntries } from "../../../../lib/stock-ledger.js";
 import { postDirectStock, storedFgs, type DirectTarget } from "../internal/direct-stock.shared.js";
 import {
@@ -55,7 +55,7 @@ import {
     type QCIdempotency,
     type QCReplay,
 } from "../internal/qc.shared.js";
-import { ResponseQCIssueSchema, type QueryQCIssueDTO, type ResponseQCIssueDTO } from "./issue.schema.js";
+import { ResponseQCIssueSchema, type QCIssueReversalBlockedDTO, type QueryQCIssueDTO, type ResponseQCIssueDTO } from "./issue.schema.js";
 
 // Goods Issue: permanent consumption or loan from QC custody, without a mandatory approval.
 // Lock order: Incoming documents of the lots, lots, the issue document, the number lock, the warehouse
@@ -84,8 +84,12 @@ export type ReverseIssueInput = { expected_version: number; idempotency_key: str
 const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
 
 // ─── Response projection ─────────────────────────────────────────────────────
+// special-test BR11: the destructive special test whose destroyed units the Goods Issue posts, read with the page (no per-row read).
+const specialTestSelect = { select: { name: true } } as const;
+
 const issueInclude = {
     qc_warehouse: { select: { slug: true, name: true } },
+    special_test: specialTestSelect,
     items: {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         include: {
@@ -106,18 +110,26 @@ const issueInclude = {
 } satisfies Prisma.QCIssueInclude;
 type IssueRow = Prisma.QCIssueGetPayload<{ include: typeof issueInclude }>;
 
-// The list row reads only the columns it shows plus the item quantities of its summary: no lot chain, returns, settlements, corrections, audit events, or attachments.
+// The list row reads only the columns it shows plus the item quantities of its summary and the lot code of each item: no lot chain,
+// returns, settlements, corrections, audit events, or attachments.
 const issueListSelect = {
     slug: true, issue_number: true, type: true, purpose: true, purpose_detail: true, status: true, version: true, occurred_on: true,
     recipient_name: true, custodian_location: true, due_date: true, reason: true, notes: true, reversed_by: true, reversed_at: true,
     reverse_reason: true, created_by: true, created_at: true, updated_at: true,
     qc_warehouse: { select: { slug: true, name: true } },
-    items: { select: { issued_qty: true, returned_qty: true, settled_qty: true } },
+    special_test: specialTestSelect,
+    items: { select: { issued_qty: true, returned_qty: true, settled_qty: true, lot: { select: { lot_code: true } } } },
 } satisfies Prisma.QCIssueSelect;
 type IssueListRow = Prisma.QCIssueGetPayload<{ select: typeof issueListSelect }>;
 
 const outstandingOf = (item: { issued_qty: Prisma.Decimal; returned_qty: Prisma.Decimal; settled_qty: Prisma.Decimal }, type: QCIssueType) =>
     type === "LOAN" ? item.issued_qty.minus(item.returned_qty).minus(item.settled_qty) : new Prisma.Decimal(0);
+
+/** The lot code of the items, or null when they hold more than one lot (special-test api.md → Goods Issue list). */
+const lotCodeOf = (items: ReadonlyArray<{ lot: { lot_code: string } }>): string | null => {
+    const codes = new Set(items.map((item) => item.lot.lot_code));
+    return codes.size === 1 ? [...codes][0]! : null;
+};
 
 // A reversed issue has no outstanding loan; the issued, returned, and settled quantities stay as history.
 const itemOutstanding = (row: Pick<IssueListRow, "status" | "type">, item: IssueListRow["items"][number]) =>
@@ -152,13 +164,16 @@ function mapIssueListRow(row: IssueListRow): ResponseQCIssueDTO {
             outstanding_qty: toQty(sumDecimal(row.items, (item) => itemOutstanding(row, item))),
             item_count: row.items.length,
         },
+        lot_code: lotCodeOf(row.items),
+        special_test: row.special_test,
     };
 }
 
-function mapIssue(row: IssueRow): ResponseQCIssueDTO {
+function mapIssue(row: IssueRow, reversalBlocked: QCIssueReversalBlockedDTO | null): ResponseQCIssueDTO {
     const outstanding = (item: IssueRow["items"][number]) => itemOutstanding(row, item);
     return {
         ...mapIssueListRow(row),
+        reversal_blocked: reversalBlocked,
         items: row.items.map((item) => ({
             slug: item.slug,
             lot: toLotReference(item.lot),
@@ -193,10 +208,37 @@ function mapIssue(row: IssueRow): ResponseQCIssueDTO {
     };
 }
 
+/**
+ * special-test BR23: the lot of a destructive Goods Issue that is no longer undecided: no undecided quantity left, a final decision or
+ * "Tolak seluruh lot" (an active DECIDED decision), or a Penyerahan. Undefined while every lot is undecided. The reversal calls it
+ * under the lot locks. One statement for the lots and one for their final decisions (D09).
+ */
+async function decidedLotOf(client: QCClient, lotIds: readonly string[]): Promise<{ lot_code: string } | undefined> {
+    const lots = await client.qCLot.findMany({
+        where: { id: { in: [...lotIds] } },
+        select: {
+            lot_code: true, hold_qty: true, handed_over_qty: true,
+            decisions: { where: { result: "DECIDED", corrections: { none: {} } }, select: { id: true } },
+        },
+    });
+    return lots.find((lot) => lot.hold_qty.lte(0) || lot.handed_over_qty.gt(0) || lot.decisions.length > 0);
+}
+
+const specialSampleLotDecided = (lotCode: string) => new ConflictError(
+    `Lot ${lotCode} sudah diputuskan atau tidak punya jumlah yang belum diputuskan. Goods Issue uji khusus tidak bisa dibalik`,
+    "QC_SPECIAL_SAMPLE_LOT_DECIDED",
+);
+
+/** Why "Balik" is refused now (special-test api.md → Goods Issue detail): only a POSTED Goods Issue of a special test is checked. */
+async function reversalBlockedOf(client: QCClient, row: Pick<IssueRow, "status" | "special_test" | "items">): Promise<QCIssueReversalBlockedDTO | null> {
+    if (row.special_test === null || row.status === "REVERSED") return null;
+    return (await decidedLotOf(client, row.items.map((item) => item.lot_id))) ? "LOT_DECIDED" : null;
+}
+
 async function loadIssue(client: QCClient, id: string): Promise<ResponseQCIssueDTO> {
     const row = await client.qCIssue.findUnique({ where: { id }, include: issueInclude });
     if (!row) throw qcNotFound("Goods Issue tidak ditemukan");
-    return mapIssue(row);
+    return mapIssue(row, await reversalBlockedOf(client, row));
 }
 
 /** LOAN status from the item quantities (contract §8); CONSUMPTION stays POSTED until it is reversed. */
@@ -244,14 +286,14 @@ async function storedReplay(idempotency: QCIdempotency, actor: QCActor): Promise
     return replay?.issue_id ? loadReplay({ ...replay, issue_id: replay.issue_id }, actor) : null;
 }
 
-type LockedIssue = { id: string; type: QCIssueType; status: QCIssueStatus; version: number; qc_warehouse_id: string };
+type LockedIssue = { id: string; type: QCIssueType; status: QCIssueStatus; version: number; qc_warehouse_id: string; special_test_id: string | null };
 
 /** Locks the Incoming documents and lots of an issue, then the issue row (global lock order). */
 async function lockIssueWithLots(tx: QCClient, issueId: string): Promise<{ issue: LockedIssue; lots: Map<string, LockedLot> }> {
     const items = await tx.qCIssueItem.findMany({ where: { issue_id: issueId }, select: { lot_id: true } });
     const lots = await lockLotsWithIncomings(tx, items.map((item) => item.lot_id));
     const [issue] = await tx.$queryRaw<LockedIssue[]>`
-        SELECT id, type, status, version, qc_warehouse_id FROM qc_issues WHERE id = ${issueId}::uuid FOR UPDATE
+        SELECT id, type, status, version, qc_warehouse_id, special_test_id FROM qc_issues WHERE id = ${issueId}::uuid FOR UPDATE
     `;
     if (!issue) throw qcNotFound("Goods Issue tidak ditemukan");
     return { issue, lots: new Map(lots.map((lot) => [lot.id, lot])) };
@@ -315,7 +357,7 @@ export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIs
     const row = await prisma.qCIssue.findUnique({ where: { slug }, include: issueInclude });
     if (!row) throw qcNotFound("Goods Issue tidak ditemukan");
     assertLotCategories(actor, row.items.map((item) => item.lot));
-    return mapIssue(row);
+    return mapIssue(row, await reversalBlockedOf(prisma, row));
 };
 
 // ─── Create ──────────────────────────────────────────────────────────────────
@@ -507,6 +549,10 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
         if (concurrent?.issue_id) return null;
         if (issue.status === "REVERSED") throw stateInvalid("Goods Issue sudah dibalik");
         if (issue.version !== data.expected_version) throw staleVersion();
+        // special-test BR23, AB10: the destroyed units come back only while the lot is undecided. The lots are locked, so a final
+        // decision or "Tolak seluruh lot" that waits for them reads this reversal, and the other way around.
+        const decided = issue.special_test_id === null ? undefined : await decidedLotOf(tx, [...lots.keys()]);
+        if (decided) throw specialSampleLotDecided(decided.lot_code);
         const items = await tx.qCIssueItem.findMany({
             where: { issue_id: issue.id },
             include: {
@@ -529,6 +575,8 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
             lotId: item.lot_id,
             ...conditionChange(item.source_condition, item.issued_qty),
             ...(issue.type === "LOAN" ? { loan: item.issued_qty.negated() } : { issued: item.issued_qty.negated() }),
+            // special-test BR22: the special balance counts only the posted special-test Goods Issues (deferred balance trigger).
+            ...(issue.special_test_id !== null && { special: item.issued_qty.negated() }),
         })));
         const correctionId = crypto.randomUUID();
         await tx.qCIssueCorrection.create({

@@ -455,7 +455,9 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
             created_at: stamp, created_by: "qc-system@test.local", custodian_location: "Lab R&D", due_date: jakartaDate(7),
             issue_number: expect.stringMatching(/^QCG-\d{6}-\d{5}$/), notes: null, occurred_on: jakartaDate(), purpose: "SAMPLING", purpose_detail: null,
             qc_warehouse: { name: text, slug: text }, reason: null, recipient_name: "Lab QC", reverse_reason: null, reversed_at: null, reversed_by: null,
-            slug, updated_at: stamp, ...overrides,
+            slug, updated_at: stamp,
+            // special-test api.md → Goods Issue list: the one lot of the items, and no special test for a manual Goods Issue.
+            lot_code: expect.stringMatching(/^LOT-\d{6}-\d{5}$/), special_test: null, ...overrides,
         });
         const summary = (issued_qty: number, returned_qty: number, settled_qty: number, outstanding_qty: number, item_count: number) => ({ issued_qty, returned_qty, settled_qty, outstanding_qty, item_count });
         const expectedRows = [
@@ -485,6 +487,8 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         const detailA = await issueService.detail(loanA.slug, SYSTEM_ACTOR);
         expect({ ...detailA, items: [...detailA.items!].sort((left, right) => left.source_condition.localeCompare(right.source_condition)) }).toEqual(pinned({
             ...expectedRows[1],
+            // special-test BR23: only a Goods Issue of a special test can be blocked.
+            reversal_blocked: null,
             items: [
                 { issued_qty: 8, lot: lotView, outstanding_qty: 4, returned_qty: 4, returns: [event({ notes: null, qty: 4 })], settled_qty: 0, settlements: [], slug: text, source_condition: "GOOD" },
                 { issued_qty: 2, lot: lotView, outstanding_qty: 1, returned_qty: 0, returns: [], settled_qty: 1, settlements: [event({ qty: 1, reason: "Habis dipakai" })], slug: text, source_condition: "HOLD" },
@@ -496,6 +500,7 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         // Detail B: a reversed return keeps the event flagged and adds a RETURN correction; outstanding is back to 6.
         expect(await issueService.detail(loanB.slug, SYSTEM_ACTOR)).toEqual(pinned({
             ...expectedRows[2],
+            reversal_blocked: null,
             items: [{ issued_qty: 6, lot: lotView, outstanding_qty: 6, returned_qty: 0, returns: [event({ notes: null, qty: 2, reversed: true })], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
             corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "RETURN", occurred_on: jakartaDate(), reason: "Salah", slug: text, source_event_slug: text }],
             timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_RETURNED", lot.lotSlug), timelineEntry("ISSUE_RETURN_REVERSED", lot.lotSlug)],
@@ -504,6 +509,7 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         // Detail D: a reversed issue keeps issued 2, shows outstanding 0, and adds an ISSUE correction.
         expect(await issueService.detail(reversedD.slug, SYSTEM_ACTOR)).toEqual(pinned({
             ...expectedRows[4],
+            reversal_blocked: null,
             items: [{ issued_qty: 2, lot: lotView, outstanding_qty: 0, returned_qty: 0, returns: [], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
             corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "ISSUE", occurred_on: jakartaDate(), reason: "Salah catat", slug: text, source_event_slug: null }],
             timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_REVERSED", null)],
@@ -552,6 +558,9 @@ describe("Goods Issue list category scope (ADR 0026 §3, Q1)", () => {
         const visible = await issueService.list(query, staffActor(ALL_READ_KEYS));
         expect(visible.items.map((item) => item.slug).sort()).toEqual([mixed, pureLocal].sort());
         expect(visible.total).toBe(2);
+        // special-test api.md → Goods Issue list: an issue of two lots has no single lot code.
+        expect(visible.items.find((item) => item.slug === mixed)?.lot_code).toBeNull();
+        expect(visible.items.find((item) => item.slug === pureLocal)?.lot_code).toMatch(/^LOT-/);
     });
 });
 
