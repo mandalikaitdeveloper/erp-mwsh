@@ -64,7 +64,7 @@
 ### FE1-09 (low) [F9] T17 tests were written after the component
 
 - Path: `docs/plans/2026-12-21-qc-receive-quantity-difference.md:61` (T17).
-- Disposition: **accepted**. The ledger row of T17 names the deviation. The r1 fixes ran test-first (8 RED, then
+- Disposition: **accepted**. The plan ledger row of T17, written by ARC at T21, names the deviation (round 2 F9). The r1 fixes ran test-first (8 RED, then
   green). Mutation checks, each file restored from its copy:
   - the local question skipped → AC16, AC27, and AC28 fail;
   - the server question not read → AC4 fails;

@@ -9,7 +9,7 @@ import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { formatQuantity } from "@/lib/utils";
 import { qty } from "../../qc-format";
 import { isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
-import { blankReceiveBox, isOverReceived, receivedQuantity, receivedTotal, sjDifferenceText, suggestBoxes, type ReceiveRow } from "../incoming-forms";
+import { blankReceiveBox, isOverReceived, receivedQuantity, receivedTotal, sjDifferenceText, suggestBoxes, type ReceiveRow, type ReferenceBasis } from "../incoming-forms";
 import type { useReceiveDestinationOptions } from "../use.incoming";
 
 export type ReceiveFormValues = {
@@ -29,10 +29,11 @@ type Form = UseFormReturn<ReceiveFormValues>;
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 
 /**
- * "10 box @ 200" per line, as the Packing List states it (final-decision BR22). Isi per Box fills Jumlah Box from the sent
- * quantity, and a new line takes the rest (BR29). `name`: the item, and its batch when it has several.
+ * "10 box @ 200" per line, as the Packing List states it (final-decision BR22). Isi per Box fills Jumlah Box from the
+ * reference, and a new line takes the rest (BR29): the shipment quantity, or the allocation without a shipment
+ * (receive-quantity-difference BR1). `name`: the item, and its batch when it has several.
  */
-function ReceiveBoxLines({ form, row, name, unit, sentQty }: { form: Form; row: number; name: string; unit: string | null; sentQty: number }) {
+function ReceiveBoxLines({ form, row, name, unit, sentQty, basis }: { form: Form; row: number; name: string; unit: string | null; sentQty: number; basis: ReferenceBasis }) {
   const { fields, append, remove } = useFieldArray({ control: form.control, name: `rows.${row}.boxes` });
   const boxes = form.watch(`rows.${row}.boxes`) ?? [];
   const suggest = (line: number, edited: "box_count" | "box_content_qty") => {
@@ -57,7 +58,7 @@ function ReceiveBoxLines({ form, row, name, unit, sentQty }: { form: Form; row: 
   };
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">Isi per Box dari Packing List. Jumlah Box dihitung dari jumlah kiriman; ubah bila Packing List berbeda.</p>
+      <p className="text-xs text-muted-foreground">Isi per Box dari Packing List. Jumlah Box dihitung dari jumlah {basis}; ubah bila Packing List berbeda.</p>
       {fields.map((field, index) => {
         const place = fields.length > 1 ? ` baris ${index + 1}` : "";
         const box = boxes[index];
@@ -144,7 +145,7 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
           )}
           {rows.map(({ id, index }, batch) => (
             <div key={id} className="flex flex-col gap-2">
-              <ReceiveBoxLines form={form} row={index} name={batch > 0 ? `${name} batch ${batch + 1}` : name} unit={uom} sentQty={reference} />
+              <ReceiveBoxLines form={form} row={index} name={batch > 0 ? `${name} batch ${batch + 1}` : name} unit={uom} sentQty={reference} basis={basis} />
               <div className="flex items-start gap-2">
                 <InputForm name={`rows.${index}.supplier_batch`} control={form.control} label="Batch supplier" maxLength={100} />
                 {rows.length > 1 && (

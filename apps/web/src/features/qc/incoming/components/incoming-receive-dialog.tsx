@@ -181,12 +181,9 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     setAboveTolerance({ items: asked, version: incoming.version, poVersion: incoming.po.version, referencesKey });
   const isStale = (question: AboveToleranceQuestion) =>
     question.version !== incoming.version || question.poVersion !== incoming.po.version || question.referencesKey !== referencesKey;
-
-  // A reload under an open question: another version or reference was not seen by the user, so the question closes. A
-  // running request keeps it; its answer closes it.
-  useEffect(() => {
-    if (aboveTolerance && !busy && isStale(aboveTolerance)) setAboveTolerance(null);
-  }, [aboveTolerance, busy, incoming.version, incoming.po.version, referencesKey]);
+  // A reload under an open question: the user did not see the new version or reference, so the question is not shown
+  // (derived at render, FT05). A running request keeps it; its answer closes it.
+  const openQuestion = aboveTolerance && (busy || !isStale(aboveTolerance)) ? aboveTolerance : null;
 
   // The stored destinations that the form last followed. A value that differs from them is a choice of QC.
   const followed = useRef<Record<string, string>>({});
@@ -232,8 +229,11 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   useEffect(() => {
     if (!open || !refusal || !receive.acknowledge(refusal.key)) return;
     // The server asks the 110% confirmation: the same question opens; "Simpan" sends a new body with the flags (AC19).
+    // A 422 of a request with older versions names a reference that the dialog no longer shows: its message shows on the
+    // form, and the next save checks the current references again (BR1, BR3).
     const asked = receiveConfirmationOf(refusal.error);
-    if (asked) {
+    const sent = refusal.attempt.payload;
+    if (asked && sent.expected_version === incoming.version && sent.expected_po_version === incoming.po.version) {
       ask(asked);
       return;
     }
@@ -293,7 +293,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     await send(form.getValues(), new Set(aboveTolerance.items.map((item) => item.po_item_slug)));
   }
 
-  const confirmationItems: ReceiveConfirmationItem[] | null = aboveTolerance && aboveTolerance.items.map((above) => {
+  const confirmationItems: ReceiveConfirmationItem[] | null = openQuestion && openQuestion.items.map((above) => {
     const item = items.find((entry) => entry.po_item_slug === above.po_item_slug);
     return { ...above, name: item?.rm.name ?? above.po_item_slug, unit: item?.rm.uom ?? null };
   });
