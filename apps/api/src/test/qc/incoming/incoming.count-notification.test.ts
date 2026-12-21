@@ -12,11 +12,13 @@ import { boxEntry, countBody } from "./incoming.count-body.fixture.js";
 
 // BR34: a saved count with a Selisih tells Purchasing (AC39, AC40, AB3). The recipient rules of the shared helper have
 // their own cases in purchase/po/payment/payment.notification.test.ts; here only the call of the count is under test.
+// receive-quantity-difference BR5 (AC10): the recipients hold purchase:tracking:read and the PO category read key; tracking
+// write is not needed. BR7 (AC22): Cek ulang and Hold tell nothing.
 const PREFIX = "qc-count-ntf";
 const KEYS = ["purchase:tracking:write", "purchase:tracking:read", "purchase:po:local:read"] as const;
 
 type Seeded = { id: string; email: string };
-const accounts = {} as Record<"buyer" | "counter" | "behind" | "otherCategory" | "suspended", Seeded>;
+const accounts = {} as Record<"buyer" | "counter" | "behind" | "otherCategory" | "suspended" | "reader" | "writerOnly", Seeded>;
 
 beforeAll(async () => {
     await cleanupRecipientAccounts(PREFIX);
@@ -25,6 +27,9 @@ beforeAll(async () => {
     accounts.behind = await seedRecipientAccount(PREFIX, "behind", KEYS, { user: "active" });
     accounts.otherCategory = await seedRecipientAccount(PREFIX, "other", ["purchase:tracking:write", "purchase:tracking:read", "purchase:po:import:read"], { user: "active" });
     accounts.suspended = await seedRecipientAccount(PREFIX, "susp", KEYS, { status: "SUSPENDED", user: "active" });
+    // R1 of receive-quantity-difference: tracking read and the category key, no tracking write.
+    accounts.reader = await seedRecipientAccount(PREFIX, "reader", ["purchase:tracking:read", "purchase:po:local:read"], { user: "active" });
+    accounts.writerOnly = await seedRecipientAccount(PREFIX, "writer", ["purchase:tracking:write", "purchase:po:local:read"], { user: "active" });
 });
 beforeEach(cleanupCoverage);
 afterEach(cleanupCoverage);
@@ -77,8 +82,9 @@ describe("one notification per recipient for a count with a Selisih", () => {
         await incomingService.recordCounts(slug, input, actorOf(accounts.counter));
         expect((await incomingService.recordCounts(slug, input, actorOf(accounts.counter))).replayed).toBe(true);
 
-        // Not the actor, not an account of another PO category, not a suspended account (AC40).
-        expect(await recipientsOf(po.po_id)).toEqual(["behind", "buyer"]);
+        // Not the actor, not an account of another PO category, not a suspended account (AC40), not an account without
+        // tracking read; an account with tracking read and no tracking write gets one (receive-quantity-difference AC10).
+        expect(await recipientsOf(po.po_id)).toEqual(["behind", "buyer", "reader"]);
         const { items } = await listNotifications({ id: accounts.buyer.id, perms: [...KEYS], is_system: false }, { page: 1, take: 10 });
         const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { po_number: true } });
         const item = (await incomingOf(slug)).items![0]!;
@@ -102,7 +108,7 @@ describe("one notification per recipient for a count with a Selisih", () => {
 
         await count(slug, SURPLUS, actorOf(accounts.counter, accounts.behind));
 
-        expect(await recipientsOf(po.po_id)).toEqual(["buyer"]);
+        expect(await recipientsOf(po.po_id)).toEqual(["buyer", "reader"]);
     });
 
     test("AB3: two identical parallel requests create one row per recipient", async () => {
@@ -112,7 +118,7 @@ describe("one notification per recipient for a count with a Selisih", () => {
         const results = await Promise.all([1, 2].map(() => incomingService.recordCounts(slug, input, actorOf(accounts.counter))));
 
         expect(results.map((result) => result.replayed).sort()).toEqual([false, true]);
-        expect(await recipientsOf(po.po_id)).toEqual(["behind", "buyer"]);
+        expect(await recipientsOf(po.po_id)).toEqual(["behind", "buyer", "reader"]);
     });
 
     test("a refused count leaves no row", async () => {
@@ -120,6 +126,14 @@ describe("one notification per recipient for a count with a Selisih", () => {
 
         await expect(count(slug, boxes(62))).rejects.toMatchObject({ statusCode: 422 });
         await expect(count(slug, { ...boxes(100, "Supplier mengirim lebih"), opened_box_count: 11 })).rejects.toMatchObject({ code: "QC_COUNT_CONFIRMATION_REQUIRED" });
+
+        expect(await recipientsOf(po.po_id)).toEqual([]);
+    });
+
+    test.each(["RECHECK", "HOLD"] as const)("receive-quantity-difference AC22: a %s count with a Selisih creates none", async (outcome) => {
+        const { po, slug } = await receivedUdara();
+
+        await count(slug, { ...SURPLUS, outcome });
 
         expect(await recipientsOf(po.po_id)).toEqual([]);
     });
@@ -131,12 +145,12 @@ describe("Koreksi Hitung (A3)", () => {
         const counted = await count(slug, SURPLUS);
 
         const same = await correct(counted, { ...SURPLUS, box_lines: [{ box_count: 31, box_content_qty: 60, has_remainder_box: false }], opened_box_count: 7 });
-        expect(await recipientsOf(po.po_id)).toEqual(["behind", "buyer"]);
+        expect(await recipientsOf(po.po_id)).toEqual(["behind", "buyer", "reader"]);
 
         const other = await correct(same, boxes(61, "Supplier mengirim lebih"));
-        expect(await recipientsOf(po.po_id)).toEqual(["behind", "behind", "buyer", "buyer"]);
+        expect(await recipientsOf(po.po_id)).toEqual(["behind", "behind", "buyer", "buyer", "reader", "reader"]);
 
         await correct(other, boxes(60));
-        expect(await recipientsOf(po.po_id)).toHaveLength(4);
+        expect(await recipientsOf(po.po_id)).toHaveLength(6);
     });
 });

@@ -5,7 +5,7 @@ import type { NotificationType, Prisma } from "@prisma/client";
 // keys they must all hold. This helper knows no purchase or QC rule (A08).
 
 /** The event row of a notification. A type has exactly one source (CHECK notifications_source_check). */
-export type NotificationSource = { payment_id: string } | { count_id: string };
+export type NotificationSource = { payment_id: string } | { count_id: string } | { receipt_id: string };
 
 export type NotifyAccountsInput = {
     type: NotificationType;
@@ -23,7 +23,8 @@ const INSERT_CHUNK_SIZE = 500;
 
 /**
  * One recipient query and one `createMany` per 500 recipients (D09, D03). `skipDuplicates` backs the unique key
- * `(account_id, payment_id, type)` or `(account_id, count_id)`, so a repeated fan-out writes nothing new. Returns the number of rows written.
+ * `(account_id, payment_id, type)`, `(account_id, count_id)`, or `(account_id, receipt_id)`, so a repeated fan-out writes
+ * nothing new. Returns the number of rows written.
  */
 export const notifyAccounts = async (tx: Prisma.TransactionClient, input: NotifyAccountsInput): Promise<number> => {
     const recipients = await tx.account.findMany({
