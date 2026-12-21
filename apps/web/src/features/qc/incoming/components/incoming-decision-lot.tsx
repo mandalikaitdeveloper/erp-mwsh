@@ -13,6 +13,7 @@ import { samplingVersionName } from "../incoming-decision-plans";
 import type { IncomingDecisionForm } from "../use.incoming-decision-form";
 import { DecisionDefectLines, StoredDefectLines } from "./decision-defect-lines";
 import { DecisionRecommendation } from "./decision-recommendation";
+import { isVisualDefect } from "./incoming-decision-history";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
 import { touchField } from "./lot-fields";
 import { checkOutcomes, LotOutcomeField } from "./lot-outcome-field";
@@ -137,7 +138,8 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
   return (
     <>
       {stage === "LATER" && (
-        <StoredDefectLines title={whole ? "Issue sampel" : "Issue"} defects={(first?.defects ?? []).filter((defect) => defect.source === "SAMPLE")}
+        // special-test BR13: a special test line is not a visual issue of the sample.
+        <StoredDefectLines title={whole ? "Issue sampel" : "Issue"} defects={(first?.defects ?? []).filter((defect) => defect.source === "SAMPLE" && isVisualDefect(defect))}
           uom={whole ? null : context.uom} onOpenPhoto={onOpenPhoto} />
       )}
       {held && outcome}

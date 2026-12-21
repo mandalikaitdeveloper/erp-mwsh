@@ -445,3 +445,20 @@ it("a later check of a partly decided lot shows the issue sampel read-only (fina
   typeTotal("10");
   expect(good()).toBe("390 Pcs");
 });
+
+// special-test BR13, BR16: the first check holds visual baris issue 3 and "Uji Kekuatan" with baris issue 1 (n 13, Ac 0 / Re 1).
+it("a later check shows only the visual lines of the first check as Issue sampel, never a special test line", () => {
+  const specialPlan = { ...planFields, standard: { ...planFields.standard, slug: "uji-khusus", name: "Uji Khusus AQL 1,0" }, cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1 };
+  openDecision(pcs({
+    good_qty: 597, reject_qty: 3, hold_qty: 400, sampling_plan: planFields,
+    decisions: [wireDecision("qcd-1", {
+      good_qty: 597, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields,
+      defects: [wireDefect(1, 3, "Bocor"), { ...wireDefect(2, 1, "Retak di segel"), special_test_position: 1 }],
+      special_tests: [{ position: 1, name: "Uji Kekuatan", destructive: false, sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD", issue: null }],
+    })],
+  }));
+  const earlier = within(screen.getByRole("region", { name: "Issue sampel" }));
+  expect(earlier.getByText("Bocor")).toBeTruthy();
+  expect(earlier.queryByText("Retak di segel")).toBeNull();
+  expect(earlier.queryByRole("button", { name: "Lihat Foto 1: Retak di segel" })).toBeNull();
+});
