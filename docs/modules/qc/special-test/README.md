@@ -340,6 +340,7 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 Ready: 2026-12-21, Kujangga (SA), with 20 rules, 36 examples, and the assumptions A1–A6, which the user accepted at the Ready stop.
 Reopened: 2026-12-21, by the DESIGN review r1, for BR12, BR13, BR17 and the new BR21–BR24. The user answered the four questions; the
 rules now count 24, the examples 45.
+Ready: 2026-12-21, Kujangga (SA), again after the reopen, with 24 rules, 45 examples, and A1–A6.
 
 Next: SA writes the `ui.md` requirements (`feature-design` step 6 part A), then the SA hand-off to ARC.
 
