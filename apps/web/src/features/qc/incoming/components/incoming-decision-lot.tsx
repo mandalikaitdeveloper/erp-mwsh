@@ -6,8 +6,8 @@ import { cn, formatNumber, formatQuantity } from "@/lib/utils";
 import { samplingPlanReason } from "../../components/qc-labels";
 import { qty } from "../../qc-format";
 import {
-  asksDeviationReason, blankDefectLine, checkedGood, checkedQuantity, defectSum, entryResult, hasDecisionIssue, readQuantity, rejectsLot, sentSpecialTests,
-  shownRecommendation, showsDefects, specialTestsOnHold, startingCheck, type DecisionContext, type DecisionFormValues, type IncomingLot,
+  asksDeviationReason, blankDefectLine, checkedGood, checkedQuantity, defectSum, entryResult, hasDecisionIssue, readQuantity, recommendsSpecialTests,
+  rejectsLot, shownRecommendation, showsDefects, specialTestsOnHold, startingCheck, type DecisionContext, type DecisionFormValues, type IncomingLot,
 } from "../incoming-decision-forms";
 import { samplingVersionName } from "../incoming-decision-plans";
 import type { IncomingDecisionForm } from "../use.incoming-decision-form";
@@ -187,7 +187,7 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
       {special}
       {!held && <DecisionRecommendation recommendation={shownRecommendation(values, context)} plan={context.lot.plan}
         defectQty={stage === "FIRST" ? rejected : first?.sample_defect_qty ?? 0}
-        hasSpecialTests={sentSpecialTests(values, context).length > 0} specialTests={specialTestsOnHold(values, context)} />}
+        hasSpecialTests={recommendsSpecialTests(values, context)} specialTests={specialTestsOnHold(values, context)} />}
       {/* special-test BR24: an issue in the visual test or in any special test opens the choice. */}
       {!held && hasDecisionIssue(values, context) && outcome}
       {asksDeviationReason(values, context) && result && (
