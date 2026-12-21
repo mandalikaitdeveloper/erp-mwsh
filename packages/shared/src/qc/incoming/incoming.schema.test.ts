@@ -850,6 +850,15 @@ describe("QCReceiveConfirmationDetailsSchema (receive-quantity-difference BR3, a
       { items: [] },
       { items: [{ po_item_slug: "poi-a", reference_qty: "100", received_qty: 125 }] },
       { items: [{ po_item_slug: "", reference_qty: 100, received_qty: 125 }] },
+      { items: [{ po_item_slug: "poi-a", reference_qty: -1, received_qty: 125 }] },
+      { items: [{ po_item_slug: "poi-a", reference_qty: 100, received_qty: -1 }] },
     ]) expect(QCReceiveConfirmationDetailsSchema.safeParse(details).success).toBe(false);
+  });
+
+  test("takes 100 items, the receive item maximum, and refuses 101", () => {
+    const items = (count: number) => Array.from({ length: count }, (_, index) => ({ po_item_slug: `poi-${index}`, reference_qty: 0, received_qty: 1 }));
+
+    expect(QCReceiveConfirmationDetailsSchema.safeParse({ items: items(100) }).success).toBe(true);
+    expect(QCReceiveConfirmationDetailsSchema.safeParse({ items: items(101) }).success).toBe(false);
   });
 });
