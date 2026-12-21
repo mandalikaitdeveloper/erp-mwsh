@@ -20,7 +20,12 @@ const WRAP = "whitespace-normal [overflow-wrap:anywhere]";
 // N5: an empty name keeps its position and shows a dash.
 const itemName = (name: string) => name || "—";
 
-function IncomingItemNames({ incomingNumber, items = [] }: { incomingNumber: string; items?: ItemPreview[] }) {
+interface IncomingItemNamesProps {
+  incomingNumber: string;
+  items?: ItemPreview[];
+}
+
+function IncomingItemNames({ incomingNumber, items = [] }: IncomingItemNamesProps) {
   if (items.length === 0) return <span data-testid="incoming-item-names" className="text-sm text-muted-foreground">—</span>;
   const rest = items.length - PREVIEW_COUNT;
   const title = `Semua item · ${incomingNumber}`;
