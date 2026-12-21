@@ -297,7 +297,7 @@ Below `sm` each table row becomes a block with labels, so that no number needs a
 | Ubah Standar (`qc:incoming:sampling-choose`) | deny | allow | deny | deny | deny |
 | Open a photo on the Incoming (`qc:incoming:read` + PO category `read`) | allow | allow | allow | deny | deny |
 | See flags and the shipment table (`purchase:tracking:read` + PO category `read`) | deny | deny | deny | allow | allow |
-| Receive the bell (`purchase:tracking:write`, `purchase:tracking:read` + PO category `read`) | deny | deny | deny | allow | deny |
+| Receive the bell (`purchase:tracking:write`, `purchase:tracking:read` + PO category `read`; replaced by [receive-quantity-difference](../receive-quantity-difference/README.md) BR5, planned: `purchase:tracking:read` + PO category `read`) | deny | deny | deny | allow | deny |
 | See baris cacat and photos on the PO detail (its read access + PO category `read`) | deny | deny | deny | allow | allow |
 
 Roles are table-driven. The columns name the usual grants; a deployment can combine them. A row with a PO

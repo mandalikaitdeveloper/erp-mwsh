@@ -12,7 +12,7 @@ flowchart LR
   pop -->|"Esc or click outside"| shell
 ```
 
-Entry point: a holder of `purchase:tracking:write` sees the bell on every page of the application shell.
+Entry point: a holder of `purchase:tracking:write` sees the bell on every page of the application shell ([receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR9, planned: `purchase:tracking:read`).
 
 ## Screens
 
@@ -34,7 +34,7 @@ Breadcrumb @muted                                   [Bell (3)] @ghost [Avatar]
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Bell button | - | opens the popover | shown only with `purchase:tracking:write` (`usePermissions().has`) | AC38 |
+| Bell button | - | opens the popover | shown only with `purchase:tracking:write` (`usePermissions().has`) ([receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR9, planned: `purchase:tracking:read`) | AC38 |
 | Unread badge | `unread_count`; hidden at 0; "99+" above 99 | refresh → `GET /api/app/me/notifications/unread-count` every 60 s and on window focus | own rows (BR32) | AC37, AC38 |
 
 ### Popover `Notifikasi`
@@ -66,7 +66,7 @@ refresh shows the server state. The list and the count refetch after a successfu
 
 | Action (permission) | Purchasing with tracking write | Account without tracking write |
 |---|---|---|
-| See the bell (UX only; `purchase:tracking:write`) | allow | deny |
+| See the bell (UX only; `purchase:tracking:write` ([receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR9, planned: `purchase:tracking:read`)) | allow | deny |
 | List, count, and mark read own notifications (self-service, own rows, readable categories) | allow | allow (the API answers; it receives no notification) |
 | Mark read another account's notification | deny (404) | deny (404) |
 | Mark read in an act-as session (`forbidActAs`) | deny (403) | deny (403) |
