@@ -110,8 +110,12 @@ async function settleUnderHeldLock(
         settled = Promise.allSettled(start());
         await ready();
     } finally {
-        await holder.release();
-        await settled;
+        // A failed holder commit rejects release(); the nested finally still settles every call and keeps the release error.
+        try {
+            await holder.release();
+        } finally {
+            await settled;
+        }
     }
     return settled;
 }
@@ -173,7 +177,7 @@ describe("Terima Fisik stores the internal batch number (BR56, BR57)", () => {
         const incoming = await legacyArrival(ctx, [100]);
 
         await expect(incomingService.receive(incoming.slug, receiveBody(ctx, incoming, [{ qty: 100, absent: true }]), SYSTEM_ACTOR)).rejects.toMatchObject({
-            statusCode: 422, details: [{ path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_REQUIRED_MESSAGE }],
+            statusCode: 422, code: "VALIDATION_ERROR", details: [{ path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_REQUIRED_MESSAGE }],
         });
 
         await expectNothingReceived(ctx, incoming.slug);
