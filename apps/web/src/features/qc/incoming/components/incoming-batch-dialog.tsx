@@ -53,7 +53,7 @@ function AbsentBatchBox({ form, index, lotCode, error }: AbsentBatchBoxProps) {
   const errorId = `${name}-error`;
   return (
     <Controller control={form.control} name={name} render={({ field }) => (
-      <div className="flex flex-col gap-1 sm:pt-6">
+      <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2 max-sm:min-h-11">
           <Checkbox id={name} ref={field.ref} checked={field.value === true} aria-label={`Tidak ada batch ${lotCode}`} aria-invalid={error ? true : undefined}
             aria-describedby={error?.message ? errorId : undefined} onCheckedChange={(checked) => {
@@ -319,8 +319,9 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
                     <p className="text-sm text-foreground"><strong>{lot.lot_code}</strong>: <span className="tabular-nums">{boxesText(lot, item.rm.uom)}</span></p>
                     <LotPlace lot={lot} qcWarehouse={incoming.qc_warehouse.name} />
                     {row ? (
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
-                        <div className="min-w-0 flex-1">
+                      // One column in the dialog, as in Terima Fisik (DS-O01, DS-F03).
+                      <div className="flex flex-col gap-2">
+                        <div className="min-w-0">
                           {row.supplier_batch_absent === true ? <InternalBatchText number={absentBatchNumberOf(row, attempt, stored ?? typedNumber ?? "")} /> : (
                             <InputForm name={`lots.${index}.supplier_batch`} control={form.control} label="Batch supplier" aria-label={`Batch supplier ${lot.lot_code}`}
                               className={touchField} error={errors.lots?.[index]?.supplier_batch} />

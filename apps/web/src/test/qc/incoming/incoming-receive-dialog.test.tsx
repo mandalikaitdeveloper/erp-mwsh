@@ -1052,8 +1052,9 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     ]);
   });
 
-  // CODE review fe r1 F10 (DS-L07, DS-O01, FU10): no fixed-width grid; the fields stack below 640px and their groups wrap from 640px.
-  it("a marked and an unmarked line with a delete button stack at base and wrap their groups", async () => {
+  // CODE review fe r1 F10 and fe r2 F5 (DS-L07, DS-O01, FU10): one column in the dialog at every width. jsdom has no layout, so
+  // this checks the classes and the order; the browser check at 640px and 767px waits for its approval.
+  it("a marked and an unmarked line with a delete button keep one column at every width, in the order of the form", async () => {
     mount();
     fillLine("BOX PARFUM", 1, "10", "25", "B-1");
     fillLine("BOX PARFUM", 2, "10", "25");
@@ -1062,9 +1063,19 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
 
     for (const line of [1, 2]) {
       const group = dialog().getByRole("group", { name: `Baris box ${line} BOX PARFUM` });
-      expect(lineOf("BOX PARFUM", line).getByRole("button", { name: `Hapus baris box ${line} BOX PARFUM` })).toBeDefined();
-      expect(group.className.split(" ")).toEqual(expect.arrayContaining(["flex", "flex-col", "sm:flex-row", "sm:flex-wrap"]));
-      expect(group.className).not.toMatch(/grid-cols|minmax/);
+      const remove = lineOf("BOX PARFUM", line).getByRole("button", { name: `Hapus baris box ${line} BOX PARFUM` });
+      expect(group.className.split(" ")).toEqual(expect.arrayContaining(["flex", "flex-col"]));
+      const classes = [group, ...group.querySelectorAll("*")].map((element) => element.getAttribute("class") ?? "").join(" ");
+      expect(classes).not.toMatch(/(?:^|\s)(?:sm|md|lg|xl):(?:flex-row|grid|grid-cols-\S+|flex-wrap)(?=\s|$)|grid-cols|minmax/);
+      const order = [
+        lineOf("BOX PARFUM", line).getByRole("spinbutton", { name: `Jumlah Box BOX PARFUM${place(line)}` }),
+        lineOf("BOX PARFUM", line).getByRole("spinbutton", { name: `Isi per Box BOX PARFUM${place(line)}` }),
+        lineOf("BOX PARFUM", line).getByRole("checkbox", { name: `Tidak ada batch BOX PARFUM${place(line)}` }),
+        remove,
+      ];
+      for (const [before, after] of order.slice(0, -1).map((element, index) => [element, order[index + 1]!] as const)) {
+        expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
     }
   });
 

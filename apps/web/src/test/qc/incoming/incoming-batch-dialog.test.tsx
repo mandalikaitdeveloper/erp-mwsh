@@ -645,6 +645,17 @@ describe("Ubah Terima Fisik: layout", () => {
     expect(dialog().getByRole("button", { name: /^Lihat ?packing-list\.pdf$/ }).className).toContain("max-sm:h-11");
   });
 
+  // Review fe r2 F5 (DS-O01, DS-L07, DS-F03): one column in the dialog, as in Terima Fisik. jsdom has no layout: classes and order.
+  it("a lot keeps its batch field and Tidak ada batch in one column at every width", () => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A)]));
+    const lot = dialog().getByRole("group", { name: `Lot ${LOT_A}` });
+    const classes = [lot, ...lot.querySelectorAll("*")].map((element) => element.getAttribute("class") ?? "").join(" ");
+
+    expect(classes).not.toMatch(/(?:^|\s)(?:sm|md|lg|xl):(?:flex-row|grid|grid-cols-\S+)(?=\s|$)|grid-cols/);
+    const mark = lotGroup(LOT_A).getByRole("checkbox", { name: `Tidak ada batch ${LOT_A}` });
+    expect(batchField(LOT_A).compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("FE1-06 keeps the inner spaces of a batch shown as text (I17)", () => {
     openDialog(incomingWith([wireBatchLot("lot-a", LOT_A), wireDecidedLot("lot-b", LOT_B, { supplier_batch: "B  1" })]));
     const shown = lotGroup(LOT_B).getByText("Batch supplier: B  1", { normalizer: (text) => text });
