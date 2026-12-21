@@ -16,6 +16,7 @@ import { cleanupTracking } from "../purchase/tracking/tracking.fixture.js";
 import { cleanupShipping } from "../purchase/tracking/tracking.shipping.fixture.js";
 import { holdLock, holdWarehouseLock, waitForLockWaiters } from "../fixtures/race.js";
 import { cleanupLegacyRmStock, seedLegacyRmStock } from "../fixtures/legacy-rows.js";
+import { newItem } from "./stock/stock.fixture.js";
 
 const ACTOR = "wh.test@test.local";
 
@@ -215,6 +216,28 @@ describe("warehouse stock_role (S05)", () => {
         await seedLegacyRmStock(row.id, `${RM_PREFIX}1`, "wh-role-rm-1");
         const changed = await warehouseService.update(wh.slug, { stock_role: "QC_INCOMING" }, ACTOR);
         expect(changed.stock_role).toBe("QC_INCOMING");
+    });
+
+    // S12f BR34: a history row (copy of a pre-cutover movement) counts as stock history; the frozen `stock_movements` table is not read.
+    test("AC56: a Warehouse whose only stock history is one history row keeps its role (400 WAREHOUSE_STOCK_ROLE_LOCKED)", async () => {
+        const wh = await warehouseService.create({ name: "WH-TEST-Role History", type: ["RAW_MATERIAL", "FINISH_GOODS"] }, ACTOR);
+        const row = await prisma.warehouse.findUniqueOrThrow({ where: { slug: wh.slug } });
+        const itemId = await newItem("FG", "WHRH-FG-1", "WHRH FG 1");
+        try {
+            await prisma.itemStockHistoryMovement.create({
+                data: {
+                    id: 990_101, item_id: itemId, item_type: "FG", source_type: "FG", warehouse_id: row.id, stock_condition: "GOOD", movement_type: "IN",
+                    qty: 1, qty_before: 0, qty_after: 1, reason: "history", period_month: new Date("2026-11-01T00:00:00.000Z"), actor: ACTOR,
+                },
+            });
+
+            await expect(warehouseService.update(wh.slug, { stock_role: "QC_INCOMING" }, ACTOR))
+                .rejects.toMatchObject({ code: "WAREHOUSE_STOCK_ROLE_LOCKED", statusCode: 400 });
+        } finally {
+            await prisma.itemStockHistoryMovement.deleteMany({ where: { item_id: itemId } });
+            await prisma.warehouse.deleteMany({ where: { name: "WH-TEST-Role History" } });
+            await prisma.item.deleteMany({ where: { id: itemId } });
+        }
     });
 
     test("the role is locked after a PO references the warehouse", async () => {
