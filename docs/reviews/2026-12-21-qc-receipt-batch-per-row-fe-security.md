@@ -11,7 +11,19 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan, a
 Skill: frontend-security-review
 Findings: 1. FE-S1 (low, FS12) apps/web/src/features/qc/incoming/components/incoming-batch-dialog.tsx:124 — the suggestion read of "Ubah Terima Fisik" is not stopped while the save is uncertain. No high or medium finding.
 Remediation: FE-S1: add `&& !uncertain` to `enabled` of `useInternalBatchSuggestion` at incoming-batch-dialog.tsx:124, as in incoming-receive-dialog.tsx:177. Accepted by the orchestrator and fixed in 11ce203aa (see Dispositions).
-Re-review: 2026-12-21, fixF of CODE review fe r5 on b4a4a6341 (F1 and F2 b4a4a6341, F3 this record). fixF replaces the
+Re-review: 2026-12-21, fixG of CODE review fe r6 on e75d11d13 (F1 and F3 e75d11d13, F2 this record). fixG keeps fixF and
+changes only the start of the replacement read. The confirmed-refusal handler of `QC_INTERNAL_BATCH_TAKEN` releases the attempt
+(`acknowledge`) and calls `suggestion.replace()` in the same handler (`incoming-receive-dialog.tsx:255`,
+`incoming-batch-dialog.tsx:205`). No effect starts a suggestion read. Only the focus waits for the unlock in an effect
+(`incoming-receive-dialog.tsx:242`, `incoming-batch-dialog.tsx:222`). The slot is already released, so `replace` reads past the
+held prop of that render (`use.incoming.ts:189-196`). Its answer shows and fills from the render of the release. A first-send
+refusal and a resend refusal each make exactly one new query start; the edit guard (`fieldTarget`) does not change. A hold
+cancels no read. A read from before the send can end while held, or retry under the `MakeQueryClient` policy. Its answer stays
+hidden and fills nothing until the release. The sent body and key do not change, so FS12 holds. A new session scope is a new
+revision of the QC session: the page mounts its detail again (`incoming-detail.tsx:342`). The dialog closes, the read of the old
+session is cancelled, and the first read of the new session comes from the next mark (`incoming-detail-session.test.tsx`). No
+new entry point, key, or storage. `check:security` passed on e75d11d13.
+Before it: fixF of CODE review fe r5 on b4a4a6341 (F1 and F2 b4a4a6341, F3 this record). fixF replaces the
 activation of fixE. Only an event starts a suggestion read, never a render or a change of the props (FT05). The query has no
 observer. Each activation, "Coba Lagi", and replacement makes one explicit query start: `client.invalidateQueries` on the exact
 key with `refetchType: "none"`, then one `client.query({ ...options, staleTime: 0 })` (`use.incoming.ts:143-144`). A cached
@@ -22,7 +34,9 @@ sends `activate` or `deactivate` from the change events of the form: a mark, an 
 (`incoming-receive-dialog.tsx:186`, `incoming-batch-dialog.tsx:118`). A reopen of Terima Fisik reads nothing until a new mark
 (F1 test "a close with a marked line and a reopen read nothing until a new mark, then once"). A close, an unmark, a new
 activation, and an unmount cancel the read in flight. A session scope change, a hold, and a release start no read: the props only
-gate what shows. The held attempt reads nothing, fills nothing, and keeps its number (FS12); the sent body and key do not change.
+gate what shows. A hold cancels no read (corrected in fixG): a read from before the send can end or retry while held, and its
+answer shows only after the release. The held attempt starts no read, fills nothing, and keeps its number (FS12); the sent body
+and key do not change.
 A replacement after `QC_INTERNAL_BATCH_TAKEN` is a new activation: a read sent before the refusal never gives it. The replacement
 guarantee is limited: only a successful fresh answer without an edit before it goes over the refused value. After a failed
 replacement read, or after an edit, the typed value stays in the field. The submit button checks `busy` and `detailRead` only
@@ -151,8 +165,10 @@ Verify after merge (T21, T22): the merged routes keep these keys.
   fingerprint. Two payloads with the same request but another display state can get two keys only when no attempt is held (after a
   sure refusal or a success), so no committed command is sent again under a new key.
 - FS12, Terima Fisik: a lost answer keeps the grouped request (key, versions, files, rows) in the page slot. The dialog reopens
-  read-only with the visible lines (`attemptValues`), and "Kirim Ulang" sends the same key and body. The suggestion read stops while
-  an attempt is held (`held`, `incoming-receive-dialog.tsx:181`). `QC_INTERNAL_BATCH_TAKEN` unlocks the form (`use.incoming.ts:218`).
+  read-only with the visible lines (`attemptValues`), and "Kirim Ulang" sends the same key and body. While an attempt is held
+  (`held`, `incoming-receive-dialog.tsx:180`), no event starts a suggestion read, and no answer fills or shows. A hold does not
+  cancel a read that started before the send. That read can end, or retry up to two times (`lib/query.ts:8-13`; never on 401,
+  403, or 429). Its answer shows only after the release. `QC_INTERNAL_BATCH_TAKEN` unlocks the form (`use.incoming.ts:264`).
   This is safe: the server gives it after the locked replay check (`api.md:138-140`), and a committed first attempt stores the
   number on this Incoming, so another Incoming cannot hold it. `QC_INTERNAL_BATCH_FIXED` is not in the receive list, so a lost
   receive followed by it stays uncertain (api.md defines it only for the PATCH).
@@ -160,9 +176,10 @@ Verify after merge (T21, T22): the merged routes keep these keys.
   after the locked replay check (`api.md:190`). A resend reuses the key and body of the slot; the form values and the suggestion
   never feed a resend. The identity is read at each send (`useCommandOutcome.resend`).
 - Late answers: the suggestion key holds the date (`received_on` or null), so an answer of an old date stays in its own key and never
-  fills the field. A read carries its `activationId`; the end of a read of another activation, or of a read that a deactivation or a
-  hold cancelled, changes nothing (`internal-batch-suggestion.ts:94`). A manual edit is not overwritten (`fieldTarget`,
-  `internal-batch-suggestion.ts:118`), except by the answer that replaces a refused number.
+  fills the field. A read carries its `activationId`; the end of a read of another activation, or of a read that a deactivation,
+  a new activation, or an unmount cancelled, changes nothing (`internal-batch-suggestion.ts:82`). A hold cancels no read; it hides
+  the answer until the release. A manual edit is not overwritten (`fieldTarget`, `internal-batch-suggestion.ts:104`), except by
+  the answer that replaces a refused number.
 - FS11: the only new search param is `received_on` (a date). The query key holds the slug, the session scope, and the date. The
   scope string holds the user id and the grants, not a name, email, phone, or address (`auth-scope.ts:9-13`, an existing pattern).
 
