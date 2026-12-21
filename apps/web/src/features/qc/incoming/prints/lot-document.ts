@@ -11,6 +11,12 @@ export const INTERNAL_BATCH_MARK = "Tanpa batch supplier";
 /** A batch as text: an internal number carries its mark, "SJ-2612-IMP-001 (Tanpa batch supplier)" (BR60); a supplier batch stays as it is. */
 export const batchText = (batch: string, internal: boolean | undefined): string => (internal ? `${batch} (${INTERNAL_BATCH_MARK})` : batch);
 
+/**
+ * A batch on a print. I17 keeps inner spaces, and the print HTML collapses a run of spaces, so each space before another
+ * space prints as a no-break space: "B  1" and "B 1" stay apart. The last space of a run still wraps; escaping stays.
+ */
+export const printBatchText = (batch: string, internal: boolean | undefined): string => batchText(batch, internal).replace(/ (?= )/g, "\u00a0");
+
 /** What every document of a lot prints from. */
 export type LotPrint = DecisionLotRow & { incoming: ResponseQCIncomingDTO };
 
@@ -21,7 +27,7 @@ export const lotSourceFields = ({ incoming, item, lot }: LotPrint): PrintDocumen
   { label: "Surat Jalan", value: incoming.sj_number ? `${formatSjNumber(incoming.sj_number)} (${formatSjDate(incoming.sj_date)})` : null },
   { label: "Item", value: `${item.rm.code} ${item.rm.name}` },
   { label: "Lot", value: lot.lot_code },
-  { label: "Batch supplier", value: lot.supplier_batch === null ? null : batchText(lot.supplier_batch, lot.supplier_batch_internal) },
+  { label: "Batch supplier", value: lot.supplier_batch === null ? null : printBatchText(lot.supplier_batch, lot.supplier_batch_internal) },
 ];
 
 /** The source fields of a form that has its own item table: the item is in the table, not in the identity block. */

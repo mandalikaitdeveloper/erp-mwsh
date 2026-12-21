@@ -50,7 +50,8 @@ export function InternalBatchText({ number }: InternalBatchTextProps) {
         ? <span className="text-sm text-muted-foreground">Nomor tanpa batch belum diisi</span>
         : (
           <span className="flex flex-wrap items-center gap-1.5 text-sm">
-            <strong className="break-all">{number}</strong>
+            {/* I17 keeps inner spaces, so a run of spaces shows as typed (BR60). */}
+            <strong className="whitespace-pre-wrap break-all">{number}</strong>
             <InternalBatchBadge />
           </span>
         )}
