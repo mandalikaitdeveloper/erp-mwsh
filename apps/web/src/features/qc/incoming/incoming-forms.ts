@@ -134,6 +134,93 @@ export function sjDifferenceText(receivedQty: number, sjQty: number, unit: strin
   return difference === 0 ? null : `${difference < 0 ? "Kurang" : "Lebih"} ${qty(Math.abs(difference), unit)} dari jumlah dikirim`;
 }
 
+// ─── Batch per box line (final-decision BR54–BR57, change 2026-12-21) ───────
+// The ReceiveRow helpers above stay until the Terima Fisik dialog moves to these lines (plan N7).
+
+/** One box line with its own batch (BR54) or the mark "Tidak ada batch" (BR56). Field names of the request (FF03). */
+export type ReceiveLine = ReceiveBox & { supplier_batch: string; supplier_batch_absent: boolean };
+/** The box lines of one item. Its over-receipt reason goes on each lot row of the item (ui.md → Alasan kelebihan terima). */
+export type ReceiveItemLines = { po_item_slug: string; lines: ReceiveLine[]; over_receipt_reason: string };
+/** The visible lines of one request row: `item` is the index of the item in the form, `lines[p]` the line of packing index p. */
+export type ReceiveRowLines = { item: number; lines: number[] };
+/**
+ * What an uncertain receive keeps beside its request, for display only (ui.md → Terima ke Gudang QC): the visible lines,
+ * the absent items, the number, and the map of the rows. The request never sends it.
+ */
+export type ReceiveAttemptDisplay = { items: ReceiveItemLines[]; absent: AbsentItems; internal_batch_number: string; rows: ReceiveRowLines[] };
+
+type ReceiveRequestRow = Pick<QCIncomingItemInputDTO, "po_item_slug" | "over_receipt_reason" | "supplier_batch" | "supplier_batch_absent">
+  & Required<Pick<QCIncomingItemInputDTO, "received_qty" | "packing_lines">>;
+
+// A receipt has at most 100 lots: the request takes at most 100 rows (`RequestQCIncomingSchema` → items, AC88).
+const RECEIVE_MAX_LOTS = 100;
+export const RECEIVE_MAX_LOTS_MESSAGE = "Maksimal 100 lot per Terima Fisik";
+
+/** The lot of a line: its trimmed batch, no batch, or the internal batch number. The shared request uses the same kinds. */
+const lotKeyOf = (line: ReceiveLine): string => {
+  if (line.supplier_batch_absent) return "INTERNAL";
+  const batch = optionalText(line.supplier_batch);
+  return batch === undefined ? "NONE" : `BATCH:${batch}`;
+};
+
+/** The lines of each lot of an item, by line index, in the order of the first line of each lot. */
+const lotsOf = (item: ReceiveItemLines): number[][] => {
+  const lots = new Map<string, number[]>();
+  item.lines.forEach((line, index) => {
+    const key = lotKeyOf(line);
+    lots.set(key, [...(lots.get(key) ?? []), index]);
+  });
+  return [...lots.values()];
+};
+
+/** The number of lots of an item: one per batch, one for the lines without a batch, one for the internal number. */
+export const receiveItemLotCount = (item: ReceiveItemLines): number => lotsOf(item).length;
+
+/** "Maksimal 100 lot per Terima Fisik" when the items that arrived have more lots than one request takes (AC88). */
+export const receiveLotLimitMessage = (items: readonly ReceiveItemLines[], absent: AbsentItems): string | null =>
+  items.filter((item) => !absent[item.po_item_slug]).reduce((sum, item) => sum + receiveItemLotCount(item), 0) > RECEIVE_MAX_LOTS ? RECEIVE_MAX_LOTS_MESSAGE : null;
+
+const itemReceivedQuantity = (item: ReceiveItemLines): number => receivedQuantity({ ...blankReceiveRow(item.po_item_slug), boxes: item.lines });
+
+/** The line of the rest (BR29). It copies the batch and the mark of the line that made it. */
+export const receiveRestLine = (source: ReceiveLine, rest: number): ReceiveLine =>
+  ({ box_count: 1, box_content_qty: rest, suggested: "REST", supplier_batch: source.supplier_batch, supplier_batch_absent: source.supplier_batch_absent });
+
+/**
+ * The receive request: one row per item and lot, in the order of the first line of each lot (BR54). A line that cannot be
+ * read sends no packing line until receiveProblems names its field. `internal_batch_number` goes only with a marked row (BR57).
+ */
+export function buildReceiveRequest(
+  items: readonly ReceiveItemLines[], references: ReadonlyMap<string, number>, absent: AbsentItems, internalBatchNumber: string,
+): { items: ReceiveRequestRow[]; internal_batch_number?: string; rows: ReceiveRowLines[] } {
+  const rows: ReceiveRowLines[] = [];
+  const requestItems = items.flatMap((item, itemIndex): ReceiveRequestRow[] => {
+    if (absent[item.po_item_slug]) return [];
+    const reason = optionalText(item.over_receipt_reason);
+    const over = reason !== undefined && itemReceivedQuantity(item) > (references.get(item.po_item_slug) ?? 0);
+    return lotsOf(item).map((lineIndexes) => {
+      const packed = lineIndexes.flatMap((index) => {
+        const { box_count, box_content_qty } = item.lines[index]!;
+        const parsed = QCPackingLineSchema.safeParse({ box_count, box_content_qty }).data;
+        return parsed ? [{ index, parsed }] : [];
+      });
+      const packing_lines = packed.map(({ parsed }) => parsed);
+      rows.push({ item: itemIndex, lines: packed.map(({ index }) => index) });
+      const row: ReceiveRequestRow = { po_item_slug: item.po_item_slug, received_qty: boxLinesQuantity(packing_lines), packing_lines };
+      // Every line of a lot has the same mark and trimmed batch.
+      const first = item.lines[lineIndexes[0]!]!;
+      const batch = optionalText(first.supplier_batch);
+      if (first.supplier_batch_absent) row.supplier_batch_absent = true;
+      else if (batch) row.supplier_batch = batch;
+      if (over) row.over_receipt_reason = reason;
+      return row;
+    });
+  });
+  const number = optionalText(internalBatchNumber);
+  const marked = requestItems.some((row) => row.supplier_batch_absent);
+  return { items: requestItems, ...(marked && number ? { internal_batch_number: number } : {}), rows };
+}
+
 // Receive: an item that did not arrive is not posted as an empty receipt (contract §7). The over-receipt
 // reason field shows only when the item total is above its reference; a hidden value is not sent.
 export const buildReceiveItems = (rows: readonly ReceiveRow[], references: ReadonlyMap<string, number>, absent: AbsentItems) =>

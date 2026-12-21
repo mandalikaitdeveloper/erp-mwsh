@@ -129,9 +129,9 @@ describe("useIncomingSupplierBatch (FS10, FS12, N12)", () => {
         expect(result.current.batch.pending).toBe(false);
     });
 
-    it("lists exactly the four refusals that the server gives after its replay check", () => {
+    it("lists exactly the six refusals that the server gives after its replay check", () => {
         expect([...SUPPLIER_BATCH_POST_REPLAY_CODES].sort()).toEqual([
-            "QC_STATE_INVALID", "QC_SUPPLIER_BATCH_DUPLICATE", "QC_SUPPLIER_BATCH_UNCHANGED", "STALE_VERSION",
+            "QC_INTERNAL_BATCH_FIXED", "QC_INTERNAL_BATCH_TAKEN", "QC_STATE_INVALID", "QC_SUPPLIER_BATCH_DUPLICATE", "QC_SUPPLIER_BATCH_UNCHANGED", "STALE_VERSION",
         ]);
     });
 

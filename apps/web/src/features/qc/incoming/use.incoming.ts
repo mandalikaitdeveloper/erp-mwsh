@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { skipToken, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
@@ -14,6 +14,7 @@ import { invalidateAllFGStockCaches } from "@/features/inventory/fg/stock/reject
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
 import { purchaseTrackingKeys, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import * as incomingService from "./incoming.service";
+import type { ReceiveAttemptDisplay } from "./incoming-forms";
 import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
 import { useQCMutation } from "./qc-mutation";
 
@@ -76,6 +77,54 @@ export function useIncomingDetail(slug: string | undefined) {
   return useQuery({ ...options, queryFn: slug && scope ? options.queryFn : skipToken });
 }
 
+type InternalBatchSuggestionInput = {
+  /** Tanggal terima of the form before the receipt (no read while it is ""); undefined after the receipt, for the stored date. */
+  receivedOn: string | undefined;
+  /** False while no line has "Tidak ada batch": no read. */
+  enabled: boolean;
+  /** The value of the field "Nomor tanpa batch", and how a suggestion goes into it. */
+  value: string;
+  fill: (number: string) => void;
+};
+
+/**
+ * The suggestion of "Nomor tanpa batch" (final-decision BR57, BR58). The field starts with the suggestion of the current date
+ * and session scope; a new date replaces it unless the warehouse typed another value. An answer of an old date or scope never
+ * fills it. After QC_INTERNAL_BATCH_TAKEN, `renew` reads again and puts the next suggestion over any value (BR59).
+ */
+export function useInternalBatchSuggestion(slug: string, { receivedOn, enabled, value, fill }: InternalBatchSuggestionInput) {
+  const store = useStore();
+  const scope = useAuthScope();
+  const options = incomingQueries.internalBatchSuggestion(slug, receivedOn, scope, () => authScopeFromStore(store));
+  const active = enabled && slug !== "" && scope !== "" && receivedOn !== "";
+  const query = useQuery({ ...options, queryFn: active ? options.queryFn : skipToken });
+  const number = query.data?.number ?? null;
+  // The suggestion that the field shows untouched. The refs hold the latest render, so a late await reads the current key.
+  const filled = useRef<string | null>(null);
+  const latest = useRef({ value, fill, key: JSON.stringify(options.queryKey), active, refetch: query.refetch });
+  latest.current = { value, fill, key: JSON.stringify(options.queryKey), active, refetch: query.refetch };
+  const put = useCallback((next: string) => {
+    filled.current = next;
+    if (latest.current.value !== next) latest.current.fill(next);
+  }, []);
+
+  useEffect(() => {
+    const current = latest.current.value;
+    if (number === null || (current.trim() !== "" && current !== filled.current)) return;
+    put(number);
+  }, [number, put]);
+
+  const renew = useCallback(async (): Promise<void> => {
+    if (!latest.current.active) return;
+    const key = latest.current.key;
+    const result = await latest.current.refetch();
+    if (latest.current.key !== key || !result.isSuccess) return;
+    put(result.data.number ?? "");
+  }, [put]);
+
+  return { number, stored: query.data?.stored ?? false, isLoading: query.isLoading, isSuccess: query.isSuccess, isError: query.isError, renew };
+}
+
 export function useIncomingEdit(slug: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.edit>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.edit(slug, { ...body, idempotency_key }),
@@ -84,7 +133,8 @@ export function useIncomingEdit(slug: string) {
   });
 }
 
-type ReceivePayload = Vars<Parameters<typeof incomingService.receive>[1]>;
+// An uncertain receive keeps its display state beside the request in the slot; the request never sends it (ui.md → Terima ke Gudang QC).
+type ReceivePayload = Vars<Parameters<typeof incomingService.receive>[1]> & { display?: ReceiveAttemptDisplay };
 export type IncomingReceiveSlot = CommandAttemptSlot<ReceivePayload, QCSession, string>;
 
 // The page owns the receive slot: its attempt outlives the dialog that started it (FS12-1).
@@ -101,6 +151,8 @@ export const RECEIVE_POST_REPLAY_CODES = [
   "QC_QUANTITY_MISMATCH",
   "WAREHOUSE_STOCK_ROLE_INVALID",
   "QC_DESTINATION_NOT_ALLOWED",
+  // Another Incoming stores the internal batch number (BR59). QC_INTERNAL_BATCH_FIXED belongs only to the batch change (api.md).
+  "QC_INTERNAL_BATCH_TAKEN",
 ] as const;
 
 // The attempt lives in the slot of the incoming page (FS12-1): a dialog that hides keeps an uncertain receive. The key
@@ -113,7 +165,7 @@ export function useIncomingReceive(slug: string, slot: IncomingReceiveSlot, onRe
     slot,
     target: slug,
     readIdentity: () => store.get(qcSessionAtom),
-    execute: (payload, key, isCurrent, target) => incomingService.receive(target, { ...payload, idempotency_key: key }, isCurrent),
+    execute: ({ display: _display, ...payload }, key, isCurrent, target) => incomingService.receive(target, { ...payload, idempotency_key: key }, isCurrent),
     postReplayCodes: RECEIVE_POST_REPLAY_CODES,
     refreshQueryKeys: [qcIncomingKeys.scopedDetail(slug, session.scope)],
     onCommit: () => {

@@ -26,6 +26,15 @@ describe("supplierBatchRows", () => {
 
     expect(supplierBatchRows(incoming, { lots: [line("lot-a", "B1", "B2")] })).toEqual({ lots: [line("lot-a", "B1", "B2"), line("lot-b", null, "")] });
   });
+
+  it("a kept attempt line with 'Tidak ada batch' keeps its mark and an empty batch field (BR61, DS-M07)", () => {
+    const incoming = incomingWith([wireBatchLot("lot-a", "LOT-A"), wireBatchLot("lot-b", "LOT-B")]);
+    const attempt = { internal_batch_number: "SJ-2612-IMP-002", lots: [{ lot_slug: "lot-a", expected_supplier_batch: null, supplier_batch_absent: true as const }] };
+
+    expect(supplierBatchRows(incoming, attempt)).toEqual({
+      lots: [{ lot_slug: "lot-a", expected_supplier_batch: null, supplier_batch: "", supplier_batch_absent: true }, line("lot-b", null, "")],
+    });
+  });
 });
 
 describe("rematchSupplierBatchRows", () => {

@@ -18,6 +18,9 @@ export const SUPPLIER_BATCH_POST_REPLAY_CODES = [
   "QC_STATE_INVALID",
   "QC_SUPPLIER_BATCH_DUPLICATE",
   "QC_SUPPLIER_BATCH_UNCHANGED",
+  // The internal batch number (final-decision api.md → Supplier batch request): another Incoming stores it, or this Incoming has another.
+  "QC_INTERNAL_BATCH_TAKEN",
+  "QC_INTERNAL_BATCH_FIXED",
 ] as const;
 
 /**

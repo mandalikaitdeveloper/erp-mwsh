@@ -39,7 +39,13 @@ export function supplierBatchRows(incoming: ResponseQCIncomingDTO, attempt?: Sup
   return {
     lots: lotsOf(incoming).flatMap((lot) => {
       const sent = attempt?.lots.find((line) => line.lot_slug === lot.slug);
-      if (sent) return [{ lot_slug: sent.lot_slug, expected_supplier_batch: sent.expected_supplier_batch, supplier_batch: sent.supplier_batch }];
+      // A line sent with "Tidak ada batch" has no batch text; it keeps its mark (BR61).
+      if (sent) {
+        return [{
+          lot_slug: sent.lot_slug, expected_supplier_batch: sent.expected_supplier_batch, supplier_batch: sent.supplier_batch ?? "",
+          ...(sent.supplier_batch_absent ? { supplier_batch_absent: true as const } : {}),
+        }];
+      }
       return isLotBatchOpen(lot) ? [rowOf(lot)] : [];
     }),
   };
