@@ -103,6 +103,16 @@ export function supplierBatchRows(incoming: ResponseQCIncomingDTO, attempt?: Sup
   };
 }
 
+/**
+ * The number that a checked lot shows (BR60, DS-M07). A lot that a held attempt marked shows the number of that attempt. An
+ * untouched lot with the internal number shows its stored batch. A newly checked lot shows `number`: the stored or typed one.
+ */
+export function absentBatchNumberOf(row: Row, attempt: SupplierBatchCommand | undefined, number: string): string {
+  const sent = attempt?.lots.some((line) => line.lot_slug === row.lot_slug && line.supplier_batch_absent === true);
+  if (sent) return attempt?.internal_batch_number ?? number;
+  return row.supplier_batch_internal === true ? row.expected_supplier_batch ?? number : number;
+}
+
 const sameRow = (a: Row, b: Row): boolean =>
   a.lot_slug === b.lot_slug && a.expected_supplier_batch === b.expected_supplier_batch && a.supplier_batch === b.supplier_batch
   && (a.supplier_batch_absent === true) === (b.supplier_batch_absent === true) && (a.supplier_batch_internal === true) === (b.supplier_batch_internal === true);

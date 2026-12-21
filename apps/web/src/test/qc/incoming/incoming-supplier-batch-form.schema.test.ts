@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import {
-  canMarkAbsentBatch, rematchSupplierBatchRows, supplierBatchFieldOf, supplierBatchFormSchema, supplierBatchRows, toSupplierBatchCommand,
+  absentBatchNumberOf, canMarkAbsentBatch, rematchSupplierBatchRows, supplierBatchFieldOf, supplierBatchFormSchema, supplierBatchRows, toSupplierBatchCommand,
   type SupplierBatchFormValues,
 } from "@/features/qc/incoming/incoming-supplier-batch-form.schema";
 import { wireBatchIncoming, wireBatchLot, wireDecidedLot } from "../qc.fixtures";
@@ -179,6 +179,20 @@ describe("Tidak ada batch in Ubah Terima Fisik (BR61, BR62)", () => {
     expect(supplierBatchRows(incoming, attempt)).toEqual({
       internal_batch_number: "", lots: [{ lot_slug: "lot-a", expected_supplier_batch: NUMBER, supplier_batch: "B-2413", supplier_batch_internal: true }],
     });
+  });
+
+  // Review fe r2 F1 (BR60, DS-M07): the held number goes only on the lots that its attempt marked.
+  it("the shown number of a checked lot: the sent number on a lot that the attempt marked, the stored batch on an untouched internal lot", () => {
+    const OTHER = "SJ-2612-IMP-003";
+    const attempt = { internal_batch_number: "SJ-2612-IMP-002", lots: [{ lot_slug: "lot-a", expected_supplier_batch: null, supplier_batch_absent: true as const }] };
+    const untouched = { ...internal("lot-d"), expected_supplier_batch: OTHER };
+
+    expect(absentBatchNumberOf(marked("lot-a"), attempt, "SJ-2612-IMP-002")).toBe("SJ-2612-IMP-002");
+    expect(absentBatchNumberOf({ ...marked("lot-a"), supplier_batch_internal: true }, attempt, "SJ-2612-IMP-002")).toBe("SJ-2612-IMP-002");
+    expect(absentBatchNumberOf(untouched, attempt, "SJ-2612-IMP-002")).toBe(OTHER);
+    // Without an attempt: a new mark shows the number of the Incoming, an untouched internal lot its own batch.
+    expect(absentBatchNumberOf(marked("lot-b"), undefined, "SJ-2612-IMP-004")).toBe("SJ-2612-IMP-004");
+    expect(absentBatchNumberOf(untouched, undefined, "SJ-2612-IMP-004")).toBe(OTHER);
   });
 
   it("a fresh read keeps a checked row and the typed number (BR61)", () => {

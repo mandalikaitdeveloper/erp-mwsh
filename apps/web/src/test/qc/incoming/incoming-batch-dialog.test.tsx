@@ -914,9 +914,12 @@ describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61
   // Review fe r1 F5 (FS12, DS-M07): the number of the held PATCH goes first on its checked lots, whatever a read shows since.
   const OTHER = "SJ-2612-IMP-003";
   const otherStored = () => incomingOf([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D, { supplier_batch: OTHER, supplier_batch_internal: true })], { internal_batch_number: OTHER });
+  // Review fe r2 F1 (BR60, DS-M07): the sent number goes only on the lots that the attempt marked; D keeps its stored batch.
   const expectSentNumber = () => {
     expect(lotGroup(LOT_A).getByText("SJ-2612-IMP-002")).toBeDefined();
     expect(lotGroup(LOT_A).queryByText(OTHER)).toBeNull();
+    expect(lotGroup(LOT_D).getByText(OTHER)).toBeDefined();
+    expect(lotGroup(LOT_D).queryByText("SJ-2612-IMP-002")).toBeNull();
     expect(numberField().value).toBe("SJ-2612-IMP-002");
     expect(numberField().matches(":disabled")).toBe(true);
   };

@@ -17,7 +17,7 @@ import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCFormError, QCStatusBadge } from "../../components/qc-ui";
 import { isCountableLot } from "../incoming-count-forms";
 import {
-  canMarkAbsentBatch, hasNewAbsentBatch, rematchSupplierBatchRows, storedInternalBatch, supplierBatchFieldOf, supplierBatchFormSchema, supplierBatchRows,
+  absentBatchNumberOf, canMarkAbsentBatch, hasNewAbsentBatch, rematchSupplierBatchRows, storedInternalBatch, supplierBatchFieldOf, supplierBatchFormSchema, supplierBatchRows,
   toSupplierBatchCommand, type SupplierBatchFormValues,
 } from "../incoming-supplier-batch-form.schema";
 import { useInternalBatchSuggestion } from "../use.incoming";
@@ -321,7 +321,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
                     {row ? (
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
                         <div className="min-w-0 flex-1">
-                          {row.supplier_batch_absent === true ? <InternalBatchText number={stored ?? typedNumber ?? ""} /> : (
+                          {row.supplier_batch_absent === true ? <InternalBatchText number={absentBatchNumberOf(row, attempt, stored ?? typedNumber ?? "")} /> : (
                             <InputForm name={`lots.${index}.supplier_batch`} control={form.control} label="Batch supplier" aria-label={`Batch supplier ${lot.lot_code}`}
                               className={touchField} error={errors.lots?.[index]?.supplier_batch} />
                           )}
