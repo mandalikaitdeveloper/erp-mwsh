@@ -3298,6 +3298,9 @@ model QCIncoming {
   id                       String                 @id @default(uuid()) @db.Uuid
   slug                     String                 @unique @db.VarChar(255)
   incoming_number          String                 @unique @db.VarChar(30)
+  // Set once, NULL to a value; one Incoming per number (final-decision I18, I19).
+  // SQL only (migration): the pattern CHECK of I17 and the trigger qc_incomings_internal_batch_guard.
+  internal_batch_number    String?                @unique(map: "qc_incomings_internal_batch_number_key") @db.VarChar(100)
   po_id                    String
   // One arrival per shipment; null for pre-release incomings.
   tracking_shipment_id     String?                @unique
@@ -3401,6 +3404,9 @@ model QCLot {
   // Changes only while hold_qty > 0 (final-decision I15, I17).
   // SQL only (migration): the CHECK qc_lots_supplier_batch_check and the trigger qc_lots_closed_batch_guard.
   supplier_batch           String?   @db.VarChar(100)
+  // True when supplier_batch is the internal batch number of the Incoming (final-decision I20).
+  // SQL only (migration): the CHECK qc_lots_internal_batch_check and the trigger qc_lots_internal_batch_guard.
+  supplier_batch_internal  Boolean   @default(false)
   receipt_item_id          String    @unique
   received_qty             Decimal   @db.Decimal(18, 2)
   accepted_qty             Decimal   @db.Decimal(18, 2)
@@ -3476,6 +3482,10 @@ model QCLotBatchChange {
   // Null for the first batch of a lot.
   old_value     String?  @db.VarChar(100)
   new_value     String   @db.VarChar(100)
+  // The internal mark of old_value and new_value (final-decision I21).
+  // SQL only (migration): the CHECK qc_lot_batch_changes_internal_check and the trigger qc_lot_batch_changes_internal_guard.
+  old_internal  Boolean  @default(false)
+  new_internal  Boolean  @default(false)
   changed_by    String   @db.VarChar(100)
   changed_by_id String   @db.VarChar(36)
   changed_at    DateTime @default(now())
