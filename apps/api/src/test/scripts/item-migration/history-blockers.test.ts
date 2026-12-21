@@ -3,7 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { runDryRun } from "../../../../scripts/item-migration/index.js";
 import { collectBlockers, emptyMapping, type LegacySnapshot } from "../../../../scripts/item-migration/blockers.js";
 import {
-    createLegacyConditionDocument, createLegacyMovement, createLegacyOpname, createLegacyTransfer, createLegacyTransferLine, createWarehouse, createFgStock,
+    createLegacyConditionDocument, createLegacyMovement, createLegacyOpname, createLegacyTransfer, createLegacyTransferLine, createWarehouse, createFgStock, createOutlet,
 } from "./legacy-fixture.js";
 import { resetApplyWorld, seedFg, seedPair, seedRm } from "./apply-fixture.js";
 
@@ -12,11 +12,21 @@ import { resetApplyWorld, seedFg, seedPair, seedRm } from "./apply-fixture.js";
 const snapshot = (extra: Partial<LegacySnapshot> = {}): LegacySnapshot => ({
     fgs: [], rms: [], supplier_rows: [], issuance_collisions: [], unknown_locations: [], key_collisions: [], incomplete_items: [],
     issuance_fractional: [], recipe_quantity_invalid: [], stock_fractional: [], stock_refused: [], category_names_too_long: [],
-    history_line_collisions: [], history_qty_fractional: [], history_location_unknown: [], history_transfer_condition: [], ...extra,
+    history_line_collisions: [], history_qty_fractional: [], history_location_unknown: [], history_transfer_condition: [], history_condition_document_check: [], ...extra,
 });
 const NOV = new Date("2026-11-01T00:00:00.000Z");
 
 describe("collectBlockers: S12f history blockers", () => {
+    test("HISTORY_CONDITION_DOCUMENT_CHECK is one blocker that the user fixes in the old system (Q68)", () => {
+        const blockers = collectBlockers(snapshot({
+            history_condition_document_check: [{ reason: "RM_UNPAIRED", document_number: "RJF-202611-00001", sku: "FO-GOR" }],
+        }), emptyMapping());
+
+        expect(blockers.map((blocker) => blocker.kind)).toEqual(["HISTORY_CONDITION_DOCUMENT_CHECK"]);
+        expect(blockers[0]!.resolvers).toEqual([]);
+        expect(blockers[0]!.message).toContain("RJF-202611-00001");
+    });
+
     test("each of the four kinds is one blocker that the user fixes in the old system", () => {
         const blockers = collectBlockers(snapshot({
             history_line_collisions: [{ kind: "OPNAME", document_number: "SO-202611-00001", sku: "GOR-30" }],
@@ -91,6 +101,56 @@ describe("dry run lists the S12f blockers", () => {
 
         expect(dry.blockers.map((blocker) => blocker.kind)).toEqual(["HISTORY_QTY_FRACTIONAL"]);
         expect(dry.lines.join("\n")).toContain("12.5");
+    });
+
+    test("HISTORY_QTY_FRACTIONAL: a condition document of a paired RM with qty 2.5 would become an FG document", async () => {
+        const { rm } = await seedPair("GOR-30");
+        const warehouse = await createWarehouse();
+        await createLegacyConditionDocument({ document_number: "RJF-202611-00010", entity_type: "RM", entity_id: rm.id, location_id: warehouse, qty: 2.5 });
+
+        const dry = await runDryRun(prisma, { mapping: null });
+
+        expect(dry.blockers.map((blocker) => blocker.kind)).toEqual(["HISTORY_QTY_FRACTIONAL"]);
+        const text = dry.lines.join("\n");
+        expect(text).toContain("RJF-202611-00010");
+        expect(text).toContain("2.5");
+    });
+
+    test("HISTORY_CONDITION_DOCUMENT_CHECK: a condition document of an unpaired RM (the item CHECK allows FG only)", async () => {
+        const rm = await seedRm("FO-GOR");
+        const warehouse = await createWarehouse();
+        await createLegacyConditionDocument({ document_number: "RJF-202611-00011", entity_type: "RM", entity_id: rm.id, location_id: warehouse, qty: 2 });
+
+        const dry = await runDryRun(prisma, { mapping: null });
+
+        expect(dry.exitCode).toBe(1);
+        expect(dry.blockers.map((blocker) => blocker.kind)).toEqual(["HISTORY_CONDITION_DOCUMENT_CHECK"]);
+        expect(dry.lines.join("\n")).toContain("RJF-202611-00011");
+    });
+
+    test("HISTORY_CONDITION_DOCUMENT_CHECK: an outlet document that moves GOOD to REJECT", async () => {
+        const fg = await seedFg("GOR-30");
+        const outlet = await createOutlet();
+        await createLegacyConditionDocument({
+            document_number: "RJF-202611-00012", entity_type: "FG", entity_id: fg.id, location_id: outlet, location_type: "OUTLET", qty: 1,
+        });
+
+        const dry = await runDryRun(prisma, { mapping: null });
+
+        expect(dry.blockers.map((blocker) => blocker.kind)).toEqual(["HISTORY_CONDITION_DOCUMENT_CHECK"]);
+        expect(dry.lines.join("\n")).toContain("RJF-202611-00012");
+    });
+
+    // The legacy table refuses RETURN (`stock_condition_documents_no_return_check`), so the allowed outlet directions of
+    // `item_stock_cd_outlet_direction_check` cannot exist as a legacy row; every legacy outlet document is a blocker.
+    test("a condition document of a paired RM and of an FG in a Warehouse are not blockers", async () => {
+        const { rm } = await seedPair("GOR-30");
+        const fg = await seedFg("GOR-40");
+        const warehouse = await createWarehouse();
+        await createLegacyConditionDocument({ document_number: "RJF-202611-00013", entity_type: "RM", entity_id: rm.id, location_id: warehouse, qty: 2 });
+        await createLegacyConditionDocument({ document_number: "RJF-202611-00014", entity_type: "FG", entity_id: fg.id, location_id: warehouse, qty: 1 });
+
+        expect(await kindsOf()).toEqual([]);
     });
 
     test("an unpaired RM opname line of 12.5 is not a blocker (an RM item keeps two decimals)", async () => {

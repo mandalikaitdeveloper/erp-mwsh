@@ -3,7 +3,7 @@ import { carriedFgStock, carriedRmStock, loadSkippedTrashStock, rmItemIsLive, ty
 import { rmLabelSql } from "./item-label.js";
 import type { IssuanceCollision, LegacySnapshot, SupplierRow, UnknownLocation } from "./blockers.js";
 import {
-    loadDeletedAttachments, loadHistoryFractional, loadHistoryLineCollisions, loadHistoryTransferConditions, loadHistoryUnknownLocations, type DeletedAttachment,
+    loadDeletedAttachments, loadHistoryConditionDocumentChecks, loadHistoryFractional, loadHistoryLineCollisions, loadHistoryTransferConditions, loadHistoryUnknownLocations, type DeletedAttachment,
 } from "./snapshot-history.js";
 import { loadIncompleteItems, loadKeyCollisions, loadLongCategoryNames } from "./snapshot-items.js";
 import { loadFractionalIssuances, loadFractionalStock, loadInvalidRecipeQuantities, loadRefusedStock } from "./snapshot-quantities.js";
@@ -108,6 +108,7 @@ export async function loadSnapshot(
             history_qty_fractional: await loadHistoryFractional(db),
             history_location_unknown: await loadHistoryUnknownLocations(db),
             history_transfer_condition: await loadHistoryTransferConditions(db),
+            history_condition_document_check: await loadHistoryConditionDocumentChecks(db),
         },
         counts: counts!,
         stock_skipped_trash: await loadSkippedTrashStock(db, month),

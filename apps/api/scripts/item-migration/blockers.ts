@@ -27,6 +27,8 @@ export type HistoryFractional = { kind: "OPNAME" | "CONDITION"; document_number:
 export type HistoryUnknownLocation = { source: "MOVEMENT" | "SNAPSHOT" | "CONDITION_DOCUMENT"; location_id: string; rows: number };
 /** S12f: a LEGACY transfer line of an unpaired RM in a condition other than GOOD (CHECK `stock_transfer_items_item_condition_check`). */
 export type HistoryTransferCondition = { document_number: string; sku: string; stock_condition: string };
+/** S12f: a legacy condition document that a CHECK of `item_stock_condition_documents` refuses (data.md §9, Q68). */
+export type HistoryConditionDocumentCheck = { reason: "RM_UNPAIRED" | "OUTLET_DIRECTION"; document_number: string; sku: string };
 /** An FG or unpaired RM that lacks a column `items` needs (NOT NULL columns, CHECK `items_type_fields_check`). */
 export type IncompleteItem = { type: "FG" | "RM"; label: string; missing: string[] };
 
@@ -55,6 +57,7 @@ export type LegacySnapshot = {
     history_qty_fractional: HistoryFractional[];
     history_location_unknown: HistoryUnknownLocation[];
     history_transfer_condition: HistoryTransferCondition[];
+    history_condition_document_check: HistoryConditionDocumentCheck[];
 };
 
 /** The valid rows of the mapping file, keyed by the source they change. */
@@ -79,7 +82,8 @@ export type BlockerKind =
     | "SUPPLIER_NO_PREFERRED" | "SUPPLIER_TOO_MANY" | "SUPPLIER_DUPLICATE" | "SUPPLIER_LEAD_TIME_INVALID"
     | "ISSUANCE_COLLISION" | "ISSUANCE_QTY_FRACTIONAL" | "STOCK_LOCATION_UNKNOWN" | "STOCK_QTY_FRACTIONAL" | "STOCK_CONDITION_REFUSED"
     | "KEY_COLLISION" | "ITEM_INCOMPLETE" | "RECIPE_QTY_INVALID" | "CATEGORY_NAME_TOO_LONG"
-    | "HISTORY_LINE_COLLISION" | "HISTORY_QTY_FRACTIONAL" | "HISTORY_LOCATION_UNKNOWN" | "HISTORY_TRANSFER_CONDITION";
+    | "HISTORY_LINE_COLLISION" | "HISTORY_QTY_FRACTIONAL" | "HISTORY_LOCATION_UNKNOWN" | "HISTORY_TRANSFER_CONDITION"
+    | "HISTORY_CONDITION_DOCUMENT_CHECK";
 
 export type Blocker = {
     kind: BlockerKind;
@@ -93,6 +97,7 @@ export const BLOCKER_KIND_ORDER: readonly BlockerKind[] = [
     "SUPPLIER_DUPLICATE", "SUPPLIER_LEAD_TIME_INVALID", "ISSUANCE_COLLISION", "ISSUANCE_QTY_FRACTIONAL", "STOCK_LOCATION_UNKNOWN",
     "STOCK_QTY_FRACTIONAL", "STOCK_CONDITION_REFUSED", "KEY_COLLISION", "ITEM_INCOMPLETE", "RECIPE_QTY_INVALID", "CATEGORY_NAME_TOO_LONG",
     "HISTORY_LINE_COLLISION", "HISTORY_QTY_FRACTIONAL", "HISTORY_LOCATION_UNKNOWN", "HISTORY_TRANSFER_CONDITION",
+    "HISTORY_CONDITION_DOCUMENT_CHECK",
 ];
 
 const HISTORY_SOURCE_LABEL = { MOVEMENT: "pergerakan stok", SNAPSHOT: "snapshot bulanan", CONDITION_DOCUMENT: "dokumen kondisi" } as const;
@@ -166,6 +171,12 @@ export function collectBlockers(snapshot: LegacySnapshot, applied: AppliedMappin
         ...snapshot.history_transfer_condition.map((row): Blocker => ({
             kind: "HISTORY_TRANSFER_CONDITION", resolvers: [],
             message: `Baris transfer ${sanitizeEcho(row.document_number)} item RM ${sanitizeEcho(row.sku)} berkondisi ${row.stock_condition}: item RM hanya boleh GOOD (perbaiki di sistem lama)`,
+        })),
+        ...snapshot.history_condition_document_check.map((row): Blocker => ({
+            kind: "HISTORY_CONDITION_DOCUMENT_CHECK", resolvers: [],
+            message: row.reason === "RM_UNPAIRED"
+                ? `Dokumen kondisi ${sanitizeEcho(row.document_number)} memakai item RM ${sanitizeEcho(row.sku)} tanpa pasangan FG: dokumen kondisi item hanya untuk item FG (perbaiki di sistem lama)`
+                : `Dokumen kondisi ${sanitizeEcho(row.document_number)} item ${sanitizeEcho(row.sku)} di outlet bukan arah yang diizinkan (GOOD ke RETURN atau kebalikannya) (perbaiki di sistem lama)`,
         })),
     ];
     return blockers.sort((a, b) => BLOCKER_KIND_ORDER.indexOf(a.kind) - BLOCKER_KIND_ORDER.indexOf(b.kind) || a.message.localeCompare(b.message));

@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import type { HistoryFractional, HistoryLineCollision, HistoryTransferCondition, HistoryUnknownLocation } from "./blockers.js";
+import type { HistoryConditionDocumentCheck, HistoryFractional, HistoryLineCollision, HistoryTransferCondition, HistoryUnknownLocation } from "./blockers.js";
 import { rmLabelSql } from "./item-label.js";
 import { pairedFgSql } from "./pair-sql.js";
 
@@ -89,6 +89,32 @@ export async function loadHistoryTransferConditions(db: Db): Promise<HistoryTran
         JOIN raw_materials rm ON rm.id = l.rm_id
         WHERE l.stock_domain = 'LEGACY' AND ${pairedFgSql()} IS NULL AND l.stock_condition <> 'GOOD'
         ORDER BY tr.document_number, 2, 3`;
+}
+
+/**
+ * Legacy condition documents that a CHECK of `item_stock_condition_documents` refuses after the copy (Q68): an RM that maps to no FG item
+ * (`item_stock_cd_item_type_check`), or an outlet document outside the directions of `item_stock_cd_outlet_direction_check`. Set-based (D09).
+ */
+export async function loadHistoryConditionDocumentChecks(db: Db): Promise<HistoryConditionDocumentCheck[]> {
+    return db.$queryRaw<HistoryConditionDocumentCheck[]>`
+        SELECT t.reason, t.document_number, t.sku FROM (
+            SELECT 'RM_UNPAIRED' AS reason, d.document_number, ${rmLabelSql({ paired: false })} AS sku
+            FROM stock_condition_documents d
+            JOIN raw_materials rm ON d.entity_type = 'RM' AND rm.id = d.entity_id
+            WHERE ${pairedFgSql()} IS NULL
+            UNION ALL
+            SELECT 'OUTLET_DIRECTION', d.document_number, COALESCE(fg.code, pfg.code, ${rmLabelSql({ paired: false })})
+            FROM stock_condition_documents d
+            JOIN outlets o ON o.id = d.location_id
+            LEFT JOIN warehouses w ON w.id = d.location_id
+            LEFT JOIN finish_goods fg ON d.entity_type = 'FG' AND fg.id = d.entity_id
+            LEFT JOIN raw_materials rm ON d.entity_type = 'RM' AND rm.id = d.entity_id
+            LEFT JOIN finish_goods pfg ON pfg.id = ${pairedFgSql()}
+            WHERE w.id IS NULL
+              AND NOT ((d.operation = 'RECLASSIFY' AND d.from_condition = 'GOOD' AND d.to_condition = 'RETURN')
+                    OR (d.operation = 'REVERSAL' AND d.from_condition = 'RETURN' AND d.to_condition = 'GOOD'))
+        ) t
+        ORDER BY t.reason, t.document_number`;
 }
 
 /** Deleted attachments of the legacy condition documents (the script skips them; the dry run and the report list them). */

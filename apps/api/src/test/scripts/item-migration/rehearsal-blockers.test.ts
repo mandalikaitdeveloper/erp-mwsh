@@ -17,7 +17,7 @@ const supplier = (rm_id: string, supplier_code: string, is_preferred: boolean, l
 const snapshot = (extra: Partial<LegacySnapshot> = {}): LegacySnapshot => ({
     fgs: [], rms: [], supplier_rows: [], issuance_collisions: [], unknown_locations: [], key_collisions: [], incomplete_items: [],
     issuance_fractional: [], recipe_quantity_invalid: [], stock_fractional: [], stock_refused: [], category_names_too_long: [],
-    history_line_collisions: [], history_qty_fractional: [], history_location_unknown: [], history_transfer_condition: [], ...extra,
+    history_line_collisions: [], history_qty_fractional: [], history_location_unknown: [], history_transfer_condition: [], history_condition_document_check: [], ...extra,
 });
 const row = (line: number, kind: MappingRow["kind"], source_type: "FG" | "RM", source_code: string, value: string): MappingRow => ({ line, kind, source_type, source_code, value });
 const file = (...lines: string[]): Buffer => Buffer.from(["KIND,SOURCE_TYPE,SOURCE_CODE,VALUE", ...lines].join("\n"), "utf8");
