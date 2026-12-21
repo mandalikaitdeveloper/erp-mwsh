@@ -1,0 +1,118 @@
+# Plan: QC Incoming item names
+
+Date: 2026-12-21 · Branch: `feature/qc-incoming-item` · Tier: Full
+
+## Change brief
+
+QC readers currently open Incoming details to identify the items. See [BR1–BR6 and AC1–AC13](../modules/qc/incoming-item/README.md).
+Show three names and a local popover for the full list. Follow the [screen requirements](../modules/qc/incoming-item/ui.md).
+Add optional ordered item previews to the [list response](../modules/qc/incoming-item/api.md). Keep full details out of list rows.
+Use [existing relations](../modules/qc/incoming-item/data.md) in the [paged read](../modules/qc/incoming-item/flow.md).
+Inspected `QCIncoming`, `QCIncomingItem`, `PurchaseOrderItem`, `RawMaterial` and `QCLot` in `apps/api/prisma/schema.prisma`. No migration applies.
+Preserve number search, category scope, statuses and balances. Exclude item search, new permissions, routes, jobs and per-row requests.
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Kujangga | T1–T3 | Ready and UI requirements checked | ARC (Kujangga) |
+| ARC | Kujangga | T4–T6 | Plan approved and shared contract locked | BE and FE (Kujangga) |
+| BE | Kujangga | T7–T9 | Scoped read and tests pass | ARC (Kujangga) |
+| FE | Kujangga | T10–T13 | Typed list and popover checks pass | ARC (Kujangga) |
+| ARC | Kujangga | T14–T15 | Records committed after integration | QA (Kujangga) |
+| QA | Kujangga | T16–T19 | QA report signed and final checks green | User |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | docs | `docs/modules/qc/incoming-item/{README,ui}.md`, `docs/prd/README.md` | `feature-discovery`, `feature-design`, `frontend-design` | BR1–BR6 | Ready and UI requirements recorded at `edb3c889c` and `5b28609de` | – |
+| T2 | docs | SA | self-review | – | `feature-design` | BR1–BR6 | Part A, AC1–AC13, abuse cases, elements and permissions in Ready note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | `5b28609de` to ARC (Kujangga). SA stops | T2 |
+| T4 | contract | ARC | self-review | – | `feature-plan`, `feature-design` | H06, S05 | Part B, checklist, task coverage, consumers, ownership and ledger before approval | T3 |
+| T5 | contract | ARC | shared contract | `packages/shared/src/qc/incoming/incoming.schema{,.test}.ts` | `backend-endpoint`, `backend-testing` | H01, H06, BR5 | AC11 retention of `item_previews` entries with `slug` and `name` strings fails first in `cd packages/shared && bun test src/qc/incoming/incoming.schema.test.ts`. Also test missing, empty and malformed names. From root run `bun run --cwd packages/shared gate`, `bun run check:parity` and `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T4 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Record contract SHA and fork. Give both to BE and FE (Kujangga). ARC stops until records | T5 |
+| T7 | be | BE | endpoint | `apps/api/src/modules/application/qc/incoming/{incoming.service,internal/incoming-read.shared}.ts`, `apps/api/src/test/qc/incoming/incoming.{service,routes}.test.ts` | `backend-endpoint`, `backend-database`, `backend-auth`, `backend-testing` | D04, D09, D10, H04, S01, S05, T01, T02, T11, BR1, BR5, BR6 | AC1 ordered names fail first. Run `bun run --cwd apps/api test:serial src/test/qc/incoming/incoming.service.test.ts src/test/qc/incoming/incoming.routes.test.ts` and `bun run --cwd apps/api typecheck`. Cover AC1–AC2, AC10–AC13, AB1, AB2, AB4, N1 and N4 | T6 |
+| T8 | be | BE | self-review | – | `backend-security-review` | S01, S05 | Verify scoped tests, typecheck, no per-row queries and BE security evidence | T7 |
+| T9 | be | BE | hand-off | – | none (hand-off) | – | Record local BE commit and approved track review for ARC (Kujangga). BE stops | T8 |
+| T10 | fe | FE | api-client | `apps/web/src/features/qc/incoming/incoming.service.ts`, `apps/web/src/test/qc/incoming/incoming.service.test.ts` | `frontend-api-client`, `frontend-testing` | FD01, FD02, FQ01, BR5 | AC11 typed names access fails typecheck first, see N2. Run `bun run --cwd apps/web test:logic src/test/qc/incoming/incoming.service.test.ts` and `bun run --cwd apps/web typecheck` | T6 |
+| T11 | fe | FE | ui | `apps/web/src/features/qc/incoming/components/incoming-list-table.tsx`, `apps/web/src/test/qc/incoming/incoming-list-table.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | FT08, FU01–FU05, FQ02, BR1–BR4, BR6 | AC3 missing names fail first. Run `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-list-table.test.tsx` and `bun run --cwd apps/web typecheck`. Check AC1–AC9 and AC13 per N3 | T10 |
+| T12 | fe | FE | self-review | – | `frontend-security-review` | FS01, FU05 | Check focused tests, typecheck and FE security evidence | T11 |
+| T13 | fe | FE | hand-off | – | none (hand-off) | – | Run `bun run check:parity`. Match every UI Elements row and permission matrix cell. Give local FE commit and approved track review to ARC (Kujangga). FE stops | T12 |
+| T14 | docs | ARC | docs | `docs/modules/qc/incoming-item/`, `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | H06 | Merge both approved tracks locally first. Align the page read wording with N4. Mark module implemented and PRD qa with Next QA. Update existing GET documentation and run `bun run --cwd apps/api postman:validate`. Check links | T9, T13 |
+| T15 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit to QA (Kujangga) before whole-branch review. ARC stops | T14 |
+| T16 | qa | QA | black box | `docs/qa/2026-12-21-qc-incoming-item.md` | `frontend-testing`, `backend-testing` | FQ06, T11 | Record AC1–AC13 and AB1, AB2, AB4 results. Verify each N3 visual and keyboard case with browser approval. Require PASS | T15 |
+| T17 | qa | QA | white box | `docs/qa/2026-12-21-qc-incoming-item.md` | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | BR1–BR6 | Map each rule to source lines and tests. Confirm security evidence, both verification suites, strict parity and independent branch approval | T16 |
+| T18 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Verify coverage, findings and dispositions. Require independent QA final review approval | T17 |
+| T19 | qa | QA | hand-off | `docs/qa/2026-12-21-qc-incoming-item.md` | none (hand-off) | – | QA sign-off, `branch-finish`, final report to user. Stop before push | T18 |
+
+### Notes
+
+- N1. `apps/api/src/modules/application/qc/incoming/internal/incoming-read.shared.ts:42` selects quantities. T7 orders those items like detail and selects their slugs. Return the new shared row type from the list service.
+  Test a PO subset, multiple lots, equal names, fallback for empty snapshots even with a soft-deleted RM, order, empty results and unchanged totals separately.
+  Treat a missing name mapping as an internal error. Exercise this guard with an incomplete mapping in a mapper test. Parse a real 200 response through the list schema. Assert full items remain absent. Retain 401, 403, invalid query 422 and number prefix checks.
+- N2. `apps/web/src/features/qc/incoming/incoming.service.ts:29` erases the list extension through the explicit return type. T10 returns the shared list DTO.
+  Assert parsed names and legacy pages. Keep the same request. The parser already uses the shared list schema after T5. Verify existing PO coverage and Goods Issue consumers during the web gate and UI suite.
+- N3. `apps/web/src/test/qc/incoming/incoming-list-table.test.tsx:22` parses detail-shaped rows. T11 uses the shared list schema for new fixtures.
+  Use `ResponseQCIncomingListRowDTO` for table rows. Use the item slug for keys and test duplicate names. Assert each displayed name, order, the three-item boundary, four and eight item counts, all names after activation and the number link separately.
+  Test no trigger for missing, zero, one and three items. Test closure, keyboard focus, row switching and absence of extra requests.
+  Check that custom orders append Item and keep previous positions. Check scroll reachability, long names, stable row geometry, default and saved column order, narrow widths and filtered page retention visually in T16.
+- N4. `apps/api/src/modules/application/qc/incoming/internal/incoming-read.shared.ts:305` extracts unique page PO item IDs for coverage.
+  T7 reuses this extraction after the page selects item slugs and PO item IDs. Keep detail and coverage behavior unchanged. Follow [ADR 0026](../architecture/0026-paged-list-take-500.md) and the [page cost decision](../modules/qc/incoming-item/data.md).
+  Add a single tagged query with one text array parameter for all names. Skip it for no IDs. Treat the empty snapshot as missing and join the RM without a deletion filter.
+  On the isolated BE test database compare the baseline and changed page at take 25 and 500 with multiple items per row.
+  Capture `EXPLAIN (ANALYZE, BUFFERS)` for page, count and name lookup. Record request time, payload bytes and statement count in the ledger.
+  Require at most one additional statement independent of item count. Check no per-row requests and no query on popover open.
+  Keep probes under `/tmp/qc-incoming-item/`. Report the fixture size and any performance regression before integration.
+
+
+## Ownership
+
+Each track owns only its listed files. No wiring, permission, database, generated file, dependency or gate change is planned.
+ARC retains the shared contract after lock. A contract correction pauses both tracks and requires a new lock.
+Kujangga owns the administrative rows. Workers report their checks to the orchestrator for the ledger.
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC (Kujangga) | `feature/qc-incoming-item` | T5 under `packages/shared/src/qc/incoming/` | Applications, route wiring, docs |
+| be | BE (Kujangga) | `feature/qc-incoming-item-be` | T7 API sources and tests, `docs/reviews/2026-12-21-qc-incoming-item-be-security.md` | Web, shared contract, plan |
+| fe | FE (Kujangga) | `feature/qc-incoming-item-fe` | T10–T11 web sources and tests, `docs/reviews/2026-12-21-qc-incoming-item-fe-security.md` | API, shared contract, plan |
+| docs | SA then ARC (Kujangga) | `feature/qc-incoming-item` | T1, T14, plan and review records through ARC hand-off | Production code, tests, QA report |
+| qa | QA (Kujangga) | `feature/qc-incoming-item` after T15 | T16–T19 report, QA review records and subsequent ledger entries | Production code, tests, module docs |
+
+## Execution Context
+
+- Execution mode: PENDING
+- Transport: orca
+- Orchestrator: codex:gpt-6 (this session)
+- Doc author: codex:gpt-6 (Kujangga, SA and ARC)
+- Doc reviewer: claude:opus (high)
+- Main executor: claude:claude-opus-5-5 (contract)
+- Parallel executors: be = claude:claude-opus-5-5, fe = claude:claude-opus-5-5
+- Code reviewer: codex:gpt-6.1-sol (high) for Claude tracks and branch. Use claude:opus (high) for Codex-authored QA.
+- Fallback code reviewer: antigravity:gemini-4-neon-high if available and verified
+- Review cap: 5 rounds per stage
+- Finish: stop before push
+- GitHub tracking: no
+- Team mode: team
+- Positions: SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga
+- QA report: `docs/qa/2026-12-21-qc-incoming-item.md`. Scope: black box AC1–AC13, white box BR1–BR6.
+- Contract SHA: PENDING
+- Fork SHA: PENDING
+- Base commit: PENDING
+- Environment per track: PENDING (O3, separate development databases, test databases, Redis indexes and ports)
+- Browser approval: PENDING. Use isolated test data. Run no browser or E2E case without approval.
+
+Start both implementation tracks only from the recorded contract SHA. Use separate worktrees and test slots.
+Run serial API tests only with an isolated `_test` database and Redis index. Use test Redis on port 6380 for the parallel suite.
+After integration, QA runs `backend-verify`, `frontend-verify` and `bun scripts/check-parity.ts --strict`.
+Reuse valid evidence under `branch-finish`. The final QA review covers the report commit. Keep all merges local.
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | codex:gpt-6 | edb3c889c → 5b28609de | feature-design part A | 0 | Ready note, BR1–BR6, AC1–AC13, abuse cases, screen flow, elements and permissions |
+| DESIGN r1 | – | claude:opus high | 535960eac → fb4b30522 | orca orchestration worker-start, ctx_209e4c4238b8 | 0 | [REVISE, F1–F8 addressed](../reviews/2026-12-21-qc-incoming-item-design-r1.md) |
+| DESIGN r2 | – | claude:opus high | fb4b30522 → same | orca orchestration worker-start, ctx_628f64348ca2 | 0 | [APPROVED, low findings assigned](../reviews/2026-12-21-qc-incoming-item-design-r2.md) |
+| self-review ARC | – | codex:gpt-6 | fb4b30522 → plan | feature-design part B and feature-plan checklist | 0 | Confirmed source and scope, typed callers, single-owner paths, contract first, rule and AC coverage, script globs and QA scope |
