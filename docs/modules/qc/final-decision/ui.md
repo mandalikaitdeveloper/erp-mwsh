@@ -62,7 +62,8 @@ Change 2026-12-19 (BR41–BR47), implemented:
 
 ### Terima Fisik dialog
 
-The documents and the item part change. The notes stay.
+The dialog omits the general Catatan field and sends no `notes` property.
+The separate Alasan kelebihan terima field follows [BR26](../lot-inspection/README.md#business-rules).
 
 ```wireframe
 Packing List @primary

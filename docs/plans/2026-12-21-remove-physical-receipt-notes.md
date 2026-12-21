@@ -44,12 +44,15 @@ Coverage: Check field absence and request omission. Retain AC28 and AC29 for nor
 |---|---|---|---|---|---|---|
 | self-review ARC | Plan | codex:gpt-6 | ed062d6ff → aa8dd20f0 | Source and test review | 0 | The receive schema accepts omission. The receipt and item reason use separate fields. |
 | RED | T1 | codex:gpt-6 | aa8dd20f0 → 4762bf6e6 | bun run --cwd apps/web test:ui incoming-receive-dialog.test.tsx | 1 | Expected failures in DIRECT, COUNT and request omission. |
+| GREEN | T2 | codex:gpt-6 | 4762bf6e6 → 46fef70b0 | bun run --cwd apps/web test:ui incoming-receive-dialog.test.tsx incoming-receive-outcome.test.tsx | 0 | All 48 tests passed, including BR26 and retry cases. |
 
 ## Record
 
 Baseline at `ed062d6ff`: 48 tests passed across the receipt dialog and outcome suites.
 CodeGraph was unavailable. Text search located the dialog caller, request, storage, and validation.
 Development data: not read.
+Preflight at `aa8dd20f0`: 636 QC Incoming UI tests, 11 architecture tests and 5,152 logic tests passed. Conventions, types and greps passed.
+Browser verification: skipped at the user's request.
 
 QA report: n/a — Fast tier (docs/qa/README.md).
 
