@@ -11,7 +11,23 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan, a
 Skill: frontend-security-review
 Findings: 1. FE-S1 (low, FS12) apps/web/src/features/qc/incoming/components/incoming-batch-dialog.tsx:124 — the suggestion read of "Ubah Terima Fisik" is not stopped while the save is uncertain. No high or medium finding.
 Remediation: FE-S1: add `&& !uncertain` to `enabled` of `useInternalBatchSuggestion` at incoming-batch-dialog.tsx:124, as in incoming-receive-dialog.tsx:177. Accepted by the orchestrator and fixed in 11ce203aa (see Dispositions).
-Re-review: 2026-12-21, fix of the whole-branch CODE review r1, track fe, on 350dcdafe (F1 f7accc7c6, F2 8eed8c27d, F3
+Re-review: 2026-12-21, fix of the whole-branch CODE review r2, track fe, on 36194fe32 (F1 and F2 c9fd3d937, F3 36194fe32).
+F1 (D12, AB28, FS12): a held receive keeps the stored SJ number and date that the form followed at the send in `display.stored_sj`
+(`incoming-receive-dialog.tsx:297`). A reopen of the held attempt restores that baseline (`receive-stored-sj.ts`, open effect).
+At the release, the check compares the latest detail with that baseline. So a correction of Purchasing made during the hold
+replaces an untouched field, or raises a conflict on an edited field. The stale SJ value is not sent with the fresh versions.
+`execute` still removes `display` before the request (`use.incoming.ts:277`), so the request fields, the replay body, and the
+key do not change. `display` is part of the key fingerprint, as before (FS10). F2 (DS-M06): a conflicting SJ field shows
+"Data server: <value>" as React text with a link button "Pakai data server". The conflict and its field error end together when
+the warehouse presses it, or when the field value equals the server value, also while focused. A focus no longer ends it. The
+send stays off while a conflict is open (`incoming-receive-dialog.tsx:375`). That is UX only: the server checks the versions
+(AB28) and stays the authority for the SJ data. F3 (I17, BR60): `renderDocumentPrintHtml` has an opt-in `keepSpaces` on a field
+and a column. That value or cell gets the class `keep-spaces` (`white-space: pre-wrap`), and only the cell, not the header. The
+value still goes through `escapeHtml` (`print-report.ts:421`, `:426`), so FS03 holds; tests print `<b>x</b>` plus a line break as
+escaped text. The Batch supplier field of the lot documents and the Keterangan cells of the arrival and `Penyerahan` prints use it.
+The no-break space replacement (`printBatchText`) is gone. No new entry point, key, or storage. `check:security -- --base
+66ba6706f --head HEAD` passed on 36194fe32 (exit 0, 50 changed files, 1 security scope).
+Before it: fix of the whole-branch CODE review r1, track fe, on 350dcdafe (F1 f7accc7c6, F2 8eed8c27d, F3
 350dcdafe; F4–F7 belong to the ARC session). F1 (D12, AB28): Terima Fisik keeps the stored SJ number and date that it last
 followed (`receive-stored-sj.ts`). After the read of a 409 STALE_VERSION, an untouched field takes the fresh stored value. An
 edited field stays. When its stored value also changed, the field shows "Data Surat Jalan berubah di server. Periksa sebelum
@@ -154,7 +170,7 @@ Verify after merge (T21, T22): the merged routes keep these keys.
   `incoming-batch-dialog.tsx` `AbsentBatchText`, `incoming-lot-quantities.tsx`, `incoming-count-history.tsx:72`,
   `penyerahan-detail.tsx`). No `dangerouslySetInnerHTML`.
 - Prints: `batchText` (`lot-document.ts:12`) builds plain text. Every print passes it through `renderDocumentPrintHtml`, which
-  escapes each field value (`print-report.ts:414`) and each table cell (`print-report.ts:419`). The arrival print puts it in the
+  escapes each field value (`print-report.ts:421`) and each table cell (`print-report.ts:426`), also with `keepSpaces`. The arrival print puts it in the
   `note` cell (`arrival-print.ts:43`), the lot documents in the "Batch supplier" field (`lot-document.ts:24`), and the
   `Penyerahan` print in the `note` cell (`penyerahan-print.ts:51`). Tests print a batch of `<b>x</b>` as `&lt;b&gt;x&lt;/b&gt;`:
   `arrival-print.test.ts:36`, `count-report-print.test.ts:69`, `ba-hold-print.test.ts:96`, and the quality report and `Penyerahan`

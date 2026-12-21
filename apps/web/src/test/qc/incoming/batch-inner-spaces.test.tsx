@@ -4,15 +4,18 @@ import { afterEach, describe, expect, it } from "vitest";
 import { InternalBatchText } from "@/features/qc/incoming/components/internal-batch-number";
 import { buildArrivalDocument, renderArrivalPrint } from "@/features/qc/incoming/prints/arrival-print";
 import { lotSourceFields } from "@/features/qc/incoming/prints/lot-document";
+import { buildQualityReportDocument, renderQualityReportPrint } from "@/features/qc/incoming/prints/quality-report-print";
 import { buildPenyerahanDocument, renderPenyerahanPrint } from "@/features/qc/penyerahan/penyerahan-print";
 import { incomingWith, wireLot } from "./decision.fixtures";
 import { documentOf, wireLine } from "../penyerahan/penyerahan.fixtures";
 
-// CODE review branch r1 F3 (BR60, I17): inner spaces of a batch are significant. Two numbers that differ only by a run of
-// spaces stay apart on screen and on every print that shows a batch; the print text stays escaped and can still wrap.
+// CODE review branch r1 F3 and r2 F3 (BR60, I17): inner whitespace of a batch is significant. Two batches that differ only by
+// a run of spaces, a tab, or a line break stay apart on screen and on every print that shows a batch. The print keeps the text
+// as it is in a pre-wrap cell or metadata value, so it stays escaped and can still wrap.
 const ONE = "IMP 01";
 const TWO = "IMP  01";
-const NBSP = "\u00a0";
+const TAB = "B\t 1";
+const BREAK = "B\n 1";
 
 afterEach(cleanup);
 
@@ -21,9 +24,10 @@ const sourceOf = (batch: string, internal: boolean) => {
   const item = incoming.items![0]!;
   return { incoming, item, lot: item.lots[0]! };
 };
-const batchField = (batch: string, internal: boolean) => lotSourceFields(sourceOf(batch, internal)).find(({ label }) => label === "Batch supplier")?.value;
+const batchField = (batch: string, internal: boolean) => lotSourceFields(sourceOf(batch, internal)).find(({ label }) => label === "Batch supplier");
+const noteColumn = (columns: readonly { key: string; keepSpaces?: boolean }[]) => columns.find(({ key }) => key === "note");
 
-describe("CR branch r1 F3: a batch keeps its inner spaces", () => {
+describe("CR branch r1 F3 and r2 F3: a batch keeps its inner whitespace", () => {
   it("the internal number on screen keeps a run of spaces and still wraps", () => {
     const { container } = render(<><InternalBatchText number={ONE} /><InternalBatchText number={TWO} /></>);
     const shown = [...container.querySelectorAll("strong")];
@@ -32,28 +36,35 @@ describe("CR branch r1 F3: a batch keeps its inner spaces", () => {
     for (const element of shown) expect(element.className).toMatch(/break-all/);
   });
 
-  it("the Batch supplier field of a lot print keeps the run as a no-break space, with the mark of an internal number", () => {
-    expect(batchField(ONE, false)).toBe(ONE);
-    expect(batchField(TWO, false)).toBe(`IMP${NBSP} 01`);
-    expect(batchField(TWO, true)).toBe(`IMP${NBSP} 01 (Tanpa batch supplier)`);
+  it("the Batch supplier field of a lot print keeps the batch as it is, with the mark of an internal number, in a pre-wrap value", () => {
+    expect(batchField(TWO, false)).toEqual({ label: "Batch supplier", value: TWO, keepSpaces: true });
+    expect(batchField(TAB, true)?.value).toBe(`${TAB} (Tanpa batch supplier)`);
+    const html = (batch: string) => renderQualityReportPrint(sourceOf(batch, false));
+    for (const batch of [TWO, TAB, BREAK]) expect(html(batch)).toContain(`<span class="meta-value keep-spaces">${batch}</span>`);
+    expect(buildQualityReportDocument(sourceOf(TAB, false)).fields.filter(({ keepSpaces }) => keepSpaces).map(({ label }) => label)).toEqual(["Batch supplier"]);
   });
 
-  it("the arrival print keeps two batches that differ only by spaces apart, escaped", () => {
-    const incoming = incomingWith([wireLot("lot-0012", { supplier_batch: ONE }), wireLot("lot-0013", { supplier_batch: TWO }), wireLot("lot-0014", { supplier_batch: "<b>x</b>  y" })]);
-    expect(buildArrivalDocument(incoming).rows[0]).toMatchObject({ note: `Batch ${ONE}, IMP${NBSP} 01, <b>x</b>${NBSP} y` });
+  it("the arrival print keeps batches that differ only by whitespace apart in a pre-wrap note, escaped", () => {
+    const incoming = incomingWith([
+      wireLot("lot-0012", { supplier_batch: ONE }), wireLot("lot-0013", { supplier_batch: TWO }),
+      wireLot("lot-0014", { supplier_batch: TAB }), wireLot("lot-0015", { supplier_batch: "B\t1" }), wireLot("lot-0016", { supplier_batch: `<b>x</b>${BREAK}` }),
+    ]);
+    const document = buildArrivalDocument(incoming);
+    expect(document.rows[0]).toMatchObject({ note: `Batch ${ONE}, ${TWO}, ${TAB}, B\t1, <b>x</b>${BREAK}` });
+    expect(noteColumn(document.columns)?.keepSpaces).toBe(true);
     const html = renderArrivalPrint(incoming);
-    expect(html).toContain(`IMP${NBSP} 01`);
-    expect(html).toContain(`&lt;b&gt;x&lt;/b&gt;${NBSP} y`);
+    expect(html).toContain(`<td class="keep-spaces">Batch ${ONE}, ${TWO}, ${TAB}, B\t1, &lt;b&gt;x&lt;/b&gt;${BREAK}</td>`);
     expect(html).not.toContain("<b>x</b>");
   });
 
-  it("the Penyerahan print keeps the run of an internal number", () => {
+  it("the Penyerahan print keeps a tab and a line break of an internal number in a pre-wrap note", () => {
     const line = (batch: string) => wireLine({ lot: { slug: "lot-0012", lot_code: "LOT-0012", supplier_batch: batch, supplier_batch_internal: true } });
-    const notes = [ONE, TWO].map((batch) => buildPenyerahanDocument(documentOf({ items: [line(batch)] })).rows[0]?.note);
+    const notes = [TAB, BREAK].map((batch) => buildPenyerahanDocument(documentOf({ items: [line(batch)] })).rows[0]?.note);
     expect(notes).toEqual([
-      `Lot LOT-0012 · Batch ${ONE} (Tanpa batch supplier) · PO PO-0012`,
-      `Lot LOT-0012 · Batch IMP${NBSP} 01 (Tanpa batch supplier) · PO PO-0012`,
+      `Lot LOT-0012 · Batch ${TAB} (Tanpa batch supplier) · PO PO-0012`,
+      `Lot LOT-0012 · Batch ${BREAK} (Tanpa batch supplier) · PO PO-0012`,
     ]);
-    expect(renderPenyerahanPrint(documentOf({ items: [line(TWO)] }))).toContain(`IMP${NBSP} 01`);
+    expect(noteColumn(buildPenyerahanDocument(documentOf({ items: [line(TAB)] })).columns)?.keepSpaces).toBe(true);
+    expect(renderPenyerahanPrint(documentOf({ items: [line(BREAK)] }))).toContain(`<td class="keep-spaces">Lot LOT-0012 · Batch ${BREAK} (Tanpa batch supplier) · PO PO-0012</td>`);
   });
 });

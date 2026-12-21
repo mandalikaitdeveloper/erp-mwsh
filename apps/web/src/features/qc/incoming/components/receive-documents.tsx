@@ -11,6 +11,7 @@ import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
 import { PACKING_LIST_REQUIRED_MESSAGE } from "../incoming-forms";
 import { ArrivalFileAreaField } from "./arrival-files";
 import type { ReceiveFormValues } from "./receive-item";
+import { formatSjDate, formatSjNumber } from "../../qc-format";
 import type { StoredSjField } from "./receive-stored-sj";
 
 type FileField = "sj_files" | "packing_list_files";
@@ -31,10 +32,12 @@ export const receiveDocumentProblems = (
 };
 
 /** The documents of Terima Fisik: a Packing List file and the SJ number, date, and file are required (final-decision BR24). */
-export function ReceiveDocuments({ form, stored, locked, onPreview, onSjTouch }: {
+export function ReceiveDocuments({ form, stored, locked, onPreview, sjConflicts = {}, onUseServer }: {
   form: UseFormReturn<ReceiveFormValues>;
-  /** A focus on the SJ number or date: the warehouse checks a value that the server changed (D12, AB28). */
-  onSjTouch?: (field: StoredSjField) => void;
+  /** The server value of each SJ field whose stored value changed after an edit of the warehouse (D12, AB28). */
+  sjConflicts?: Partial<Record<StoredSjField, string>>;
+  /** "Pakai data server": the field takes the server value, and its conflict ends. */
+  onUseServer?: (field: StoredSjField) => void;
   /** Every active stored document of the arrival (arrival-document BR14). */
   stored: readonly ResponseQCAttachmentDTO[];
   locked: boolean;
@@ -63,11 +66,13 @@ export function ReceiveDocuments({ form, stored, locked, onPreview, onSjTouch }:
       <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
         <legend className="px-1 text-sm font-bold text-foreground">Surat Jalan</legend>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div className="min-w-0" onFocus={() => onSjTouch?.("sj_number")}>
+          <div className="flex min-w-0 flex-col gap-1">
             <InputForm name="sj_number" control={form.control} label="Nomor SJ" required maxLength={100} error={errors.sj_number} />
+            <ServerValue label="nomor SJ" value={sjConflicts.sj_number} text={formatSjNumber} onUse={() => onUseServer?.("sj_number")} />
           </div>
-          <div className="min-w-0" onFocus={() => onSjTouch?.("sj_date")}>
+          <div className="flex min-w-0 flex-col gap-1">
             <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" required error={errors.sj_date} />
+            <ServerValue label="tanggal SJ" value={sjConflicts.sj_date} text={formatSjDate} onUse={() => onUseServer?.("sj_date")} />
           </div>
         </div>
         <StoredDocuments title="Dokumen tersimpan" documents={others} onPreview={onPreview} />
@@ -75,6 +80,21 @@ export function ReceiveDocuments({ form, stored, locked, onPreview, onSjTouch }:
           onChange={change("sj_files")} error={errors.sj_files?.message} disabled={locked} />
       </fieldset>
     </>
+  );
+}
+
+/** The server value of a conflicting SJ field with its resolution "Pakai data server" (D12, DS-M06). Nothing without a conflict. */
+function ServerValue({ label, value, text, onUse }: {
+  /** Lower case, so that the field label stays the only label of its field. */
+  label: string; value: string | undefined; text: (value: string) => string; onUse: () => void }) {
+  if (value === undefined) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+      <span className="whitespace-pre-wrap break-all">Data server: {text(value)}</span>
+      <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs max-sm:min-h-11" aria-label={`Pakai data server untuk ${label}`} onClick={onUse}>
+        Pakai data server
+      </Button>
+    </p>
   );
 }
 
