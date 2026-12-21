@@ -416,7 +416,7 @@ export function toDecisionCommand(values: DecisionFormValues, context: DecisionC
 
 /** Maps a path of the request, or of the decision item, to the field that the user sees. */
 /** A path under `special_tests` of the request: the field of its card (ui.md → Forms). */
-function specialTestField(path: string, tests: readonly SpecialTestLine[]): FieldPath<DecisionFormValues> | null {
+function specialTestField(path: string, tests: readonly SpecialTestLine[], code: string | undefined): FieldPath<DecisionFormValues> | null {
   const [, card, field, line, lineField] = /^special_tests(?:\.(\d+)(?:\.(\w+)(?:\.(\d+)(?:\.(\w+))?)?)?)?/.exec(path) ?? [];
   // BR21 and BR8 refuse the whole set of cards: the notice above "Simpan".
   if (card === undefined) return "special_tests";
@@ -428,8 +428,9 @@ function specialTestField(path: string, tests: readonly SpecialTestLine[]): Fiel
     case undefined: case "sampling_standard_slug": case "sampling_plan_key": return `special_tests.${index}.sampling_standard_slug`;
     case "name": case "destructive": case "sampling_reason": case "total_issue_qty": return `special_tests.${index}.${field}`;
     case "defects": {
-      // The message of all lines together shows at the number that they must add up to, as for the visual test.
-      if (line === undefined) return `special_tests.${index}.total_issue_qty`;
+      // The photo limit of the test shows in its photo part (ui.md → Forms). The message of all lines together shows at the number
+      // that they must add up to, as for the visual test.
+      if (line === undefined) return code === "QC_DEFECT_PHOTO_LIMIT" ? `special_tests.${index}.defects` : `special_tests.${index}.total_issue_qty`;
       const position = Number(line);
       if (position >= sentSpecialLines(test).length) return null;
       return lineField === "reason" || lineField === "photos"
@@ -440,7 +441,8 @@ function specialTestField(path: string, tests: readonly SpecialTestLine[]): Fiel
   }
 }
 
-export function decisionPathMapper(values: DecisionFormValues, context: DecisionContext) {
+/** `code`: the domain code of the refusal, which tells a photo error from a sum error at the same path. */
+export function decisionPathMapper(values: DecisionFormValues, context: DecisionContext, code?: string) {
   const tests = sentSpecialTests(values, context);
   const fileLines: (readonly [FieldPath<DecisionFormValues>, DefectLine])[] = [
     ...sentLines(values, context).map((line, index) => [`defects.${index}.photos`, line] as const),
@@ -459,7 +461,7 @@ export function decisionPathMapper(values: DecisionFormValues, context: Decision
       return null;
     }
     const path = wirePath.replace(/^decision_items\.0\.?/, "");
-    if (path.startsWith("special_tests")) return specialTestField(path, tests);
+    if (path.startsWith("special_tests")) return specialTestField(path, tests, code);
     const defect = /^defects\.(\d+)(?:\.(\w+))?/.exec(path);
     if (defect) {
       const index = Number(defect[1]);

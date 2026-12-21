@@ -199,6 +199,17 @@ describe("the fields of a card", () => {
     expect(decideMock).not.toHaveBeenCalled();
   });
 
+  it("F10 the last issue line of a card leaves, and Tambah Keterangan stays while Total Issue is 1, so the line comes back", () => {
+    openDecision(l1());
+    tick();
+    fillCard(1, "Uji Bocor", "1");
+    fireEvent.click(cardLine(1, 1).getByRole("button", { name: "Hapus issue 1 (Uji Khusus 1)" }));
+    expect(card(1).queryByRole("group", { name: "Issue 1 (Uji Khusus 1)" })).toBeNull();
+    fireEvent.click(card(1).getByRole("button", { name: "Tambah Keterangan Uji Khusus 1" }));
+    expect(cardLine(1, 1).getByRole("textbox", { name: named("Jumlah") })).toBeTruthy();
+    expect(cardField(1, "Total Issue").value).toBe("1");
+  });
+
   it("Keluarkan uji khusus asks first when the card has entries: Batal keeps it, Keluarkan removes it (DS-W01)", () => {
     openDecision(l1());
     tick();
@@ -363,6 +374,22 @@ describe("the photos of every test", () => {
     expect(cardLine(1, 1).queryByRole("button", { name: "Lihat Foto 6: Bocor" })).toBeNull();
     expect(card(1).getByText("Paling banyak 5 foto per uji")).toBeTruthy();
     expect(cardLine(1, 1).getByRole("button", { name: "Tambah Foto issue 1 (Uji Khusus 1)" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("F13 a 422 QC_DEFECT_PHOTO_LIMIT at the defects of a card shows in the photo part of that card, not at its Total Issue", async () => {
+    openDecision(l1());
+    typeTotal("0");
+    tick();
+    fillCard(1, "Uji Bocor", "1");
+    await fillCardLine(1, 1, "1", "Bocor", ["s1.jpg"]);
+    pick("Hold");
+    decideMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
+      code: "QC_DEFECT_PHOTO_LIMIT", details: [{ path: ["decision_items", 0, "special_tests", 0, "defects"], message: "Paling banyak 5 foto per uji khusus" }],
+    }));
+    click(SAVE);
+    const photoPart = within(screen.getByRole("region", { name: "Rincian issue (Uji Khusus 1)" }));
+    expect(await photoPart.findByText("Paling banyak 5 foto per uji khusus")).toBeTruthy();
+    expect(cardField(1, "Total Issue").getAttribute("aria-invalid")).not.toBe("true");
   });
 
   it("AC24 Hold with a special line without a photo shows Foto wajib untuk Hold at the line and sends nothing", async () => {

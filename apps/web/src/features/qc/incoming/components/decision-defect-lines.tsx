@@ -45,6 +45,9 @@ const ownedBy = (text: string, owner: string | undefined) => (owner ? `${text} (
 export function DecisionDefectLines({ form, name = "defects", owner, hint, whole, onPreparing, onOpenPhoto, children }: DefectLinesProps) {
   const { fields, append, remove } = useFieldArray({ control: form.control, name });
   const photos = photoTotal(form.watch(name));
+  // A server refusal of the photos of the whole test (QC_DEFECT_PHOTO_LIMIT) sits at the lines (special-test ui.md → Forms).
+  const lineError = form.getFieldState(name, form.formState).error;
+  const serverError = lineError?.type === "server" ? lineError.message : undefined;
   const add = useRef<HTMLButtonElement>(null);
   const removeLine = (index: number) => {
     remove(index);
@@ -63,6 +66,7 @@ export function DecisionDefectLines({ form, name = "defects", owner, hint, whole
       {photos > QC_DECISION_PHOTO_LIMIT
         ? <p role="alert" tabIndex={-1} data-form-error className="text-xs text-destructive">{TOO_MANY_PHOTOS}</p>
         : photos === QC_DECISION_PHOTO_LIMIT && <p role="status" className="text-xs text-muted-foreground">{TOO_MANY_PHOTOS}</p>}
+      {serverError && photos <= QC_DECISION_PHOTO_LIMIT && <p role="alert" tabIndex={-1} data-field-error className="text-xs text-destructive">{serverError}</p>}
       <Button ref={add} type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" aria-label={owner ? `Tambah Keterangan ${owner}` : undefined}
         onClick={() => append(blankDefectLine(), { focusName: `${name}.${fields.length}.defect_qty` })}>
         <Plus className="size-3.5" aria-hidden /> Tambah Keterangan

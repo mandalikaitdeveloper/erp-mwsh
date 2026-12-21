@@ -529,4 +529,13 @@ describe("special-test: drafts, start values, and field paths", () => {
         expect(mapPath("photos.3")).toBe("special_tests.1.defects.1.photos");
         expect(mapPath("photos.4")).toBeNull();
     });
+
+    test("F13 QC_DEFECT_PHOTO_LIMIT at the defects of a card reaches the photo part of that card; the sum error stays at its Total Issue", () => {
+        const { entered, context } = specialFormOf({}, {
+            total_reject_qty: "1", defects: [line("1", "a")], result: "HOLD",
+            ...ticked(special(), special({ name: "Uji Tekan", total_issue_qty: "2", defects: [line("1", "b", [photo()]), line("1", "c", [photo()])] })),
+        });
+        expect(decisionPathMapper(entered, context, "QC_DEFECT_PHOTO_LIMIT")("decision_items.0.special_tests.1.defects")).toBe("special_tests.1.defects");
+        expect(decisionPathMapper(entered, context, "VALIDATION_ERROR")("decision_items.0.special_tests.1.defects")).toBe("special_tests.1.total_issue_qty");
+    });
 });

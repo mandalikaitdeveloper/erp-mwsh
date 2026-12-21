@@ -11,7 +11,7 @@ import { formatNumber } from "@/lib/utils";
 import { QCIconButton } from "@/features/qc/components/qc-icon-button";
 import { qty } from "../../qc-format";
 import {
-  blankDefectLine, blankSpecialTest, destructiveRefusal, readQuantity, sentSpecialLines, type DecisionContext, type DecisionFormValues, type SpecialTestLine,
+  blankDefectLine, blankSpecialTest, destructiveRefusal, readQuantity, type DecisionContext, type DecisionFormValues, type SpecialTestLine,
 } from "../incoming-decision-forms";
 import { samplingVersionName } from "../incoming-decision-plans";
 import type { IncomingDecisionForm } from "../use.incoming-decision-form";
@@ -141,7 +141,8 @@ function SpecialTestCard({ form, index, context, special, canChoose, search, dis
   const pickerOpen = slug !== "" || defaultPlan === null || opened || special.readFailed(index);
   const refusal = destructiveRefusal(context, index);
   const slugError = form.getFieldState(`${path}.sampling_standard_slug`, form.formState).error?.message;
-  const counts = sentSpecialLines(test).length > 0;
+  // BR4: the lines stay open while Total Issue is above 0, also after the last line left, so "Tambah Keterangan" brings one back.
+  const counts = readQuantity(test.total_issue_qty) > 0;
   const { uom } = context;
   return (
     <section role="group" aria-labelledby={`${id}-title`} className="flex flex-col gap-3 rounded-md border border-border p-3">
