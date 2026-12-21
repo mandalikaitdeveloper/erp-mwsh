@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useFieldArray, useForm, type FieldPath, type UseFormSetError } from "react-hook-form";
 import { PackageCheck } from "lucide-react";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -17,12 +18,13 @@ import {
 } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
-import { PACKING_LIST_REQUIRED_MESSAGE, blankReceiveRow, buildReceiveItems, receiveProblems, receiveReferences, syncReceiveRows } from "../incoming-forms";
+import { PACKING_LIST_REQUIRED_MESSAGE, blankReceiveRow, buildReceiveItems, itemsAboveTolerance, receiveProblems, receiveReferences, syncReceiveRows, type ReceiveAboveTolerance } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
 import { ReceiveDocuments } from "./receive-documents";
 import { ReceiveItem, type ReceiveFormValues as Values } from "./receive-item";
+import { ReceiveConfirmDialog, type ReceiveConfirmationItem } from "./receive-confirm-dialog";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type ReceiveCommand = ReturnType<typeof useIncomingReceive>;
@@ -137,6 +139,15 @@ const showReceiveError = (error: unknown, setError: UseFormSetError<Values>, map
   else showQCApiError(error, setError, mapPath);
 };
 
+// receive-quantity-difference AC4, AC19: the 422 of a receive above 110% without the confirmation lists the items.
+const ConfirmationSchema = z.object({
+  details: z.object({ items: z.array(z.object({ po_item_slug: z.string(), reference_qty: z.number(), received_qty: z.number() })).min(1) }),
+});
+const confirmationOf = (error: unknown): ReceiveAboveTolerance[] | null => {
+  if (apiErrorCode(error) !== "QC_RECEIVE_CONFIRMATION_REQUIRED" || !(error instanceof ApiClientError)) return null;
+  return ConfirmationSchema.safeParse(error.body).data?.details.items ?? null;
+};
+
 export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, reload, canPreview = false }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -154,6 +165,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const storedKinds = { packingList: storedDocuments.some((attachment) => attachment.document_type === "PACKING_LIST"), sj: storedDocuments.some((attachment) => attachment.document_type === "SURAT_JALAN") };
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
+  // The items above 110% that the open question lists (receive-quantity-difference BR3). Null while no question is open.
+  const [aboveTolerance, setAboveTolerance] = useState<ReceiveAboveTolerance[] | null>(null);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
   // Part B: a DIRECT arrival receives into a destination warehouse; the RM choices come from the lookup (BR12).
   const direct = incoming.coverage_rule === "DIRECT";
@@ -166,6 +179,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const busy = isSubmitting || receive.isSaving;
   const locked = busy || uncertain;
   const references = receiveReferences(incoming);
+  const basis = incoming.shipment ? "dikirim" : "dialokasikan";
 
   // The stored destinations that the form last followed. A value that differs from them is a choice of QC.
   const followed = useRef<Record<string, string>>({});
@@ -174,6 +188,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   // shows the values it was sent with, so a reopen never edits the payload of its key.
   useEffect(() => {
     if (!open) return;
+    setAboveTolerance(null);
     form.reset(receive.attempt ? attemptValues(receive.attempt.payload, incoming) : initialValues(incoming));
     followed.current = storedDestinations(items);
   }, [open, form]);
@@ -209,9 +224,34 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const refusal = receive.firstSendFailure ?? receive.postReplayRejection;
   useEffect(() => {
     if (!open || !refusal || !receive.acknowledge(refusal.key)) return;
+    // The server asks the 110% confirmation: the same question opens; "Simpan" sends a new body with the flags (AC19).
+    const asked = confirmationOf(refusal.error);
+    if (asked) {
+      setAboveTolerance(asked);
+      return;
+    }
     const wireRows = buildReceiveItems(form.getValues("rows"), references, form.getValues("absent")).wireRows;
     showReceiveError(refusal.error, form.setError, pathMapper(wireRows, refusal.attempt.payload.items.map((row) => row.po_item_slug)));
   }, [open, refusal, receive.acknowledge, form]);
+
+  // `confirmed`: the PO items that the user confirmed above 110%; every batch row of each carries the flag (BR3).
+  const send = async (values: Values, confirmed: ReadonlySet<string>) => {
+    const { items: wireItems } = buildReceiveItems(values.rows, references, values.absent, confirmed);
+    const sentItems = direct ? withChangedDestinations(wireItems, values.destinations, items) : wireItems;
+    const isCurrent = startRequest();
+    const result = await receive.submit({
+      received_on: values.received_on,
+      notes: optionalText(values.notes),
+      items: sentItems,
+      ...(optionalText(values.sj_number) && { sj_number: values.sj_number.trim() }),
+      ...(values.sj_date && { sj_date: values.sj_date }),
+      sj_files: values.sj_files,
+      packing_list_files: values.packing_list_files,
+      expected_version: incoming.version,
+      expected_po_version: incoming.po.version,
+    }).catch(() => null);
+    if (result?.sent && isCurrent()) onOpenChange(false);
+  };
 
   const submit = form.handleSubmit(async (values) => {
     const { items: wireItems, wireRows } = buildReceiveItems(values.rows, references, values.absent);
@@ -230,17 +270,24 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     rowProblems.forEach(({ row, field, message }, index) =>
       form.setError(`rows.${row}.${field}`, { type: "validate", message }, { shouldFocus: index === 0 && problems.length === 0 }));
     if (!checked.success || problems.length > 0 || rowProblems.length > 0) return;
-    const isCurrent = startRequest();
-    const result = await receive.submit({
-      ...body,
-      ...(optionalText(values.sj_number) && { sj_number: values.sj_number.trim() }),
-      ...(values.sj_date && { sj_date: values.sj_date }),
-      sj_files: values.sj_files,
-      packing_list_files: values.packing_list_files,
-      expected_version: incoming.version,
-      expected_po_version: incoming.po.version,
-    }).catch(() => null);
-    if (result?.sent && isCurrent()) onOpenChange(false);
+    // Above 110% is a question, not an error (BR3, AC16): no request before "Simpan".
+    const above = itemsAboveTolerance(values.rows, references, values.absent);
+    if (above.length > 0) {
+      setAboveTolerance(above);
+      return;
+    }
+    await send(values, new Set());
+  });
+
+  function confirmAboveTolerance() {
+    const confirmed = new Set((aboveTolerance ?? []).map((item) => item.po_item_slug));
+    setAboveTolerance(null);
+    void send(form.getValues(), confirmed);
+  }
+
+  const confirmationItems: ReceiveConfirmationItem[] | null = aboveTolerance && aboveTolerance.map((above) => {
+    const item = items.find((entry) => entry.po_item_slug === above.po_item_slug);
+    return { ...above, name: item?.rm.name ?? above.po_item_slug, unit: item?.rm.uom ?? null };
   });
 
   // An uncertain attempt asks before the dialog closes: closing discards the attempt (FS12-1).
@@ -320,6 +367,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
           )}
         </DialogContent>
       </Dialog>
+      <ReceiveConfirmDialog items={open ? confirmationItems : null} basis={basis} onCancel={() => setAboveTolerance(null)} onConfirm={confirmAboveTolerance} />
       <ConfirmDialog
         open={open && confirmClose}
         onOpenChange={setConfirmClose}

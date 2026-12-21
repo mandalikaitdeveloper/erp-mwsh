@@ -1,0 +1,42 @@
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import { qty } from "../../qc-format";
+import type { ReceiveAboveTolerance, ReferenceBasis } from "../incoming-forms";
+import { useReturnFocus } from "../use.return-focus";
+
+/** One listed item with the name and unit of its PO item. */
+export type ReceiveConfirmationItem = ReceiveAboveTolerance & { name: string; unit: string | null };
+
+/**
+ * The question before a receive with an item above 110% of its reference (receive-quantity-difference BR3, AC16, AC27).
+ * One question for every listed item. The focus starts on "Batal"; "Batal" keeps the form entries.
+ */
+export function ReceiveConfirmDialog({ items, basis, onCancel, onConfirm }: {
+  items: readonly ReceiveConfirmationItem[] | null;
+  basis: ReferenceBasis;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const open = items !== null;
+  const returnFocus = useReturnFocus(open);
+  return (
+    <ConfirmDialog
+      open={open} onOpenChange={(next) => { if (!next) onCancel(); }} onCloseAutoFocus={returnFocus}
+      title="Simpan jumlah di atas 110%?"
+      description={`Jumlah diterima lebih dari 110% jumlah ${basis}. Periksa lagi isi per box dan jumlah box.`}
+      confirmLabel="Simpan" onConfirm={onConfirm}
+    >
+      <dl className="grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-1 text-sm tabular-nums">
+        <dt className="text-xs font-semibold text-muted-foreground">Item</dt>
+        <dd className="text-right text-xs font-semibold text-muted-foreground">{basis === "dikirim" ? "Dikirim" : "Dialokasikan"}</dd>
+        <dd className="text-right text-xs font-semibold text-muted-foreground">Diterima</dd>
+        {(items ?? []).map((item) => (
+          <div key={item.po_item_slug} className="contents">
+            <dt className="text-foreground">{item.name}</dt>
+            <dd className="text-right text-foreground">{qty(item.reference_qty, item.unit)}</dd>
+            <dd className="text-right font-semibold text-foreground">{qty(item.received_qty, item.unit)}</dd>
+          </div>
+        ))}
+      </dl>
+    </ConfirmDialog>
+  );
+}

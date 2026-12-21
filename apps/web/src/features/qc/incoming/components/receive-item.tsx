@@ -8,6 +8,7 @@ import { QC_COUNT_MAX_BOX_LINES, type ResponseQCIncomingDTO } from "@erp/shared/
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { formatQuantity } from "@/lib/utils";
 import { qty } from "../../qc-format";
+import { isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
 import { blankReceiveBox, isOverReceived, receivedQuantity, receivedTotal, sjDifferenceText, suggestBoxes, type ReceiveRow } from "../incoming-forms";
 import type { useReceiveDestinationOptions } from "../use.incoming";
 
@@ -110,7 +111,11 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
   const over = isOverReceived(all, item.po_item_slug, references);
   const total = receivedTotal(all, item.po_item_slug);
   const boxCount = all.filter((row) => row.po_item_slug === item.po_item_slug).flatMap((row) => row.boxes).reduce((sum, box) => sum + (box.box_count ?? 0), 0);
-  const difference = total > 0 ? sjDifferenceText(total, item.sj_qty, uom) : null;
+  // receive-quantity-difference BR1: one reference for the text and the checks: the shipment, or the allocation without one.
+  const reference = references.get(item.po_item_slug) ?? item.sj_qty;
+  const basis = shipped ? "dikirim" : "dialokasikan";
+  const difference = total > 0 ? sjDifferenceText(total, reference, uom, basis) : null;
+  const aboveTolerance = isAboveTolerance(total, reference);
   const stored = item.destination_warehouse?.slug;
   const chosen = form.watch(`destinations.${item.po_item_slug}`);
   const destinationError = form.formState.errors.destinations?.[item.po_item_slug];
@@ -156,8 +161,9 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
               <Plus className="mr-1 size-3.5" aria-hidden /> Tambah batch
             </Button>
             <p className="text-sm tabular-nums text-foreground" role="status">
-              {formatQuantity(boxCount)} box · Jumlah diterima <strong>{qty(total, uom)}</strong> dari {qty(item.sj_qty, uom)}
+              {formatQuantity(boxCount)} box · Jumlah diterima <strong>{qty(total, uom)}</strong> dari {qty(reference, uom)}
               {difference && <span className="block text-xs text-warning">{difference}</span>}
+              {aboveTolerance && <span className="block text-xs font-medium text-warning">Di atas 110% jumlah {basis}. Konfirmasi saat simpan.</span>}
             </p>
           </div>
         </>
