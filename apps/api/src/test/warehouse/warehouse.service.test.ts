@@ -462,16 +462,12 @@ describe("system Warehouse and transfer guards", () => {
         expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: a.id } })).stock_role).toBe("STANDARD");
     });
 
-    test("a type change that drops the type of an open transfer is refused; other changes pass", async () => {
+    test("a type change passes while an open transfer names the Warehouse (a transfer may cross Warehouse types, BR12); other changes pass", async () => {
         const { a, b } = await pair(["RAW_MATERIAL", "FINISH_GOODS"]);
         await transferFixture(a, b, { entity_type: "RM" });
 
-        await expect(warehouseService.update(a.slug, { type: ["FINISH_GOODS"] }, ACTOR))
-            .rejects.toMatchObject({ statusCode: 409, code: "WAREHOUSE_HAS_TRANSFER" });
-        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: a.id } })).type).toEqual(["RAW_MATERIAL", "FINISH_GOODS"]);
-
-        const dropFg = await warehouseService.update(a.slug, { type: ["RAW_MATERIAL"] }, ACTOR);
-        expect(dropFg.type).toEqual(["RAW_MATERIAL"]);
+        const dropRm = await warehouseService.update(a.slug, { type: ["FINISH_GOODS"] }, ACTOR);
+        expect(dropRm.type).toEqual(["FINISH_GOODS"]);
         const renamed = await warehouseService.update(b.slug, { name: "WH-TEST-T8-B2" }, ACTOR);
         expect(renamed.name).toBe("WH-TEST-T8-B2");
     });

@@ -10,7 +10,7 @@ import type { WarehouseScope } from "../../modules/application/warehouse/warehou
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { demoteQcWarehouse } from "../fixtures/qc-warehouse.js";
-import { cleanupLegacyFgStock, createLegacyStockMovement, removeLegacyStockMovements, seedLegacyFgStock } from "../fixtures/legacy-rows.js";
+import { cleanupLegacyFgStock, seedLegacyFgStock } from "../fixtures/legacy-rows.js";
 
 // BR18 and BR48 (warehouse.item-stock-guard): the role lock of a Warehouse with item stock, and the Clean Trash
 // that keeps a Warehouse with item stock history (flow.md → Clean Trash of Warehouses). Real Postgres, route and service.
@@ -71,19 +71,6 @@ describe("AC20 (BR18): the role of a Warehouse with item stock is locked", () =>
 
         await expect(warehouseService.update(`${PREFIX}role`, { stock_role: "QC_INCOMING" }, ACTOR))
             .rejects.toMatchObject({ statusCode: 400, code: "WAREHOUSE_STOCK_ROLE_LOCKED" });
-    });
-
-    test("a role change of a Warehouse with only a legacy stock movement answers 400 WAREHOUSE_STOCK_ROLE_LOCKED", async () => {
-        // OLD-ROW: the frozen `stock_movements` history still locks the role until S12d decides.
-        const warehouseId = await newWarehouse({ slug: `${PREFIX}role-legacy`, name: "GRD role legacy", types: ["RAW_MATERIAL"] });
-        const entityId = randomUUID();
-        await createLegacyStockMovement({ entityId, locationId: warehouseId, createdBy: ACTOR, idempotencyScope: `${PREFIX}scope`, idempotencyKey: randomUUID() });
-        try {
-            await expect(warehouseService.update(`${PREFIX}role-legacy`, { stock_role: "QC_INCOMING" }, ACTOR))
-                .rejects.toMatchObject({ statusCode: 400, code: "WAREHOUSE_STOCK_ROLE_LOCKED" });
-        } finally {
-            await removeLegacyStockMovements(entityId);
-        }
     });
 
     test("a role change of a Warehouse without item stock still succeeds (the refusal comes from item stock)", async () => {

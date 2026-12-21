@@ -1,4 +1,3 @@
-import type { StockDomain } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { AppError, ForbiddenError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
@@ -37,13 +36,9 @@ function assertApprover(authority: OpnameActor, opname: { pic_account_id: string
 }
 
 // BR60: an ITEM opname may be approved by its own PJ when the PJ holds the approve key (an S14 exception that the user approved,
-// AB26 accepted risk). The key is read from `authority`, which the caller loaded inside the transaction. LEGACY keeps BR18.
-function assertCanApprove(authority: OpnameActor, opname: { pic_account_id: string; stock_domain: StockDomain }): void {
-    if (opname.stock_domain === "ITEM") {
-        if (!hasKey(authority, OPNAME_APPROVE_KEY)) throw new ForbiddenError(`Permission required: ${OPNAME_APPROVE_KEY}`);
-        return;
-    }
-    assertApprover(authority, opname);
+// AB26 accepted risk). The key is read from `authority`, which the caller loaded inside the transaction.
+function assertCanApprove(authority: OpnameActor): void {
+    if (!hasKey(authority, OPNAME_APPROVE_KEY)) throw new ForbiddenError(`Permission required: ${OPNAME_APPROVE_KEY}`);
 }
 
 const requestHashOf = (slug: string, kind: PostKind, actor: OpnameActor): string =>
@@ -75,13 +70,6 @@ async function postItemDifferences(tx: OpnameClient, opname: LockedOpname, actor
     }
 }
 
-// BR20, BR21 (flow.md → Posting). Runs inside the transaction of post and approve, after the opname row lock.
-async function postDifferences(tx: OpnameClient, opname: LockedOpname, actor: OpnameActor): Promise<void> {
-    // S12b: the old FG/RM ledger no longer takes a posting. A LEGACY opname stays readable as history (Q23) and cannot post.
-    if (opname.stock_domain !== "ITEM") throw statusConflict("Stock opname lama tidak dapat diposting lagi");
-    return postItemDifferences(tx, opname, actor);
-}
-
 // Post (PJ, status COUNTED) and approve (approver, status WAITING_APPROVAL) share one posting and one S11 key pair.
 async function postOpname(
     slug: string,
@@ -96,7 +84,7 @@ async function postOpname(
             const opname = await lockOpname(tx, slug, scope);
             // S14: the approver is checked before the replay answer, so a revoked key gets no result back.
             // BR60: for an ITEM opname the PJ may approve with the key; the key is the one the Role holds now (S14).
-            if (kind === "approve") assertCanApprove(await currentAuthority(tx, actor), opname);
+            if (kind === "approve") assertCanApprove(await currentAuthority(tx, actor));
             // A replay is read after the lock: an identical request that held it has committed its key (S11).
             if (opname.post_idempotency_key === key) {
                 if (opname.post_request_hash !== requestHash) throw idempotencyConflict();
@@ -114,7 +102,7 @@ async function postOpname(
 
             // An ITEM post uses the opname id as the posting group, so the movements and the header name the same group (the ledger).
             const postingGroupId = opname.id;
-            await postDifferences(tx, opname, actor);
+            await postItemDifferences(tx, opname, actor);
             if (kind === "approve") {
                 await tx.stockOpnameDecision.create({ data: { stock_opname_id: opname.id, type: "APPROVE", round: opname.count_round, decided_by_id: actor.id } });
             }

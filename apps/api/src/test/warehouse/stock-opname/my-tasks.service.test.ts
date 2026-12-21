@@ -90,12 +90,6 @@ describe("Perlu Tindakan Saya of Stock Opname", () => {
         expect(mine(ani.items)).not.toContain(rows.waitingAni.slug);
     });
 
-    test("AC26: the approver is never the PJ, so Budi does not see his own waiting opname (BR18)", async () => {
-        await seed();
-        const budi = await listOf(actorOfPerson("budi"), { view: "my_tasks" });
-        expect(mine(budi.items)).toEqual([rows.waitingAni.slug]);
-    });
-
     test("AC27: SO-2 PLANNED with the scheduled date tomorrow is not listed for the PJ Ani", async () => {
         await seed();
         const ani = await listOf(actorOfPerson("ani"), { view: "my_tasks" });
@@ -183,11 +177,6 @@ describe("Perlu Tindakan Saya of Stock Opname", () => {
         expect(brief(await stepsOf(rows.waitingAni.slug, actorOfPerson("ani")))).toEqual([["DECIDE", false, "NO_PERMISSION"]]);
     });
 
-    test("C7: detail of the approver's own opname gives DECIDE false with ACTOR_RULE (BR18)", async () => {
-        await seed();
-        expect(brief(await stepsOf(rows.waitingBudi.slug, actorOfPerson("budi")))).toEqual([["DECIDE", false, "ACTOR_RULE"]]);
-    });
-
     test("N4: a system position gets NOT_YET on the PJ's PLANNED opname before its date, and DECIDE on SO-1", async () => {
         await seed();
         expect(brief(await stepsOf(rows.planTomorrow.slug, systemActor))).toEqual([["START", false, "NOT_YET"]]);
@@ -219,8 +208,8 @@ describe("Perlu Tindakan Saya of Stock Opname", () => {
     });
 });
 
-// BR60: the PJ of an ITEM opname who holds the approve key may approve it, so DECIDE is open for the PJ. A LEGACY opname keeps BR18.
-// Budi holds the approve key. `rows.waitingBudi` is his LEGACY opname; `rows.itemWaitingBudi` is his ITEM opname at another Warehouse.
+// BR60: the PJ of an opname who holds the approve key may approve it, so DECIDE is open for the PJ.
+// Budi holds the approve key. `rows.waitingBudi` and `rows.itemWaitingBudi` are his own opnames at two Warehouses.
 describe("DECIDE for the PJ of an ITEM opname (BR60)", () => {
     async function seedWithItemOpname() {
         await seed();
@@ -233,19 +222,12 @@ describe("DECIDE for the PJ of an ITEM opname (BR60)", () => {
         expect(brief(await stepsOf(rows.itemWaitingBudi.slug, actorOfPerson("budi")))).toEqual([["DECIDE", true, null]]);
     });
 
-    test("the detail of the LEGACY opname of the same PJ keeps DECIDE false with ACTOR_RULE", async () => {
-        await seedWithItemOpname();
-
-        expect(brief(await stepsOf(rows.waitingBudi.slug, actorOfPerson("budi")))).toEqual([["DECIDE", false, "ACTOR_RULE"]]);
-    });
-
-    test("my_tasks of that PJ lists the ITEM opname and not the LEGACY one, and the list row carries DECIDE", async () => {
+    test("my_tasks of that PJ lists both of his opnames, and the list row carries DECIDE", async () => {
         await seedWithItemOpname();
 
         const budi = await listOf(actorOfPerson("budi"), { view: "my_tasks" });
 
-        expect(mine(budi.items)).toEqual([rows.itemWaitingBudi.slug, rows.waitingAni.slug].sort());
-        expect(mine(budi.items)).not.toContain(rows.waitingBudi.slug);
+        expect(mine(budi.items)).toEqual([rows.itemWaitingBudi.slug, rows.waitingAni.slug, rows.waitingBudi.slug].sort());
         const row = budi.items.find((item) => item.slug === rows.itemWaitingBudi.slug);
         expect(row?.next_steps?.map((step) => [step.code, step.can_act])).toEqual([["DECIDE", true]]);
     });

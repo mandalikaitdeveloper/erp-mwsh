@@ -7,7 +7,6 @@ import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/syste
 import {
     actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture,
 } from "../../fixtures/transfer.js";
-import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../../fixtures/legacy-rows.js";
 
 // S12b: the steps before the send (prepare, request-send, the send approval) run on ITEM documents of the item RM and FG.
 // The old FG/RM posting paths are gone: send and every later step answer 409 for a LEGACY document (the last describe).
@@ -213,30 +212,5 @@ describe("request-send and the send approval (BR6–BR8, AC8–AC11, AC14, AC38)
         await expect(transfers.rejectSend(t.slug, act({ reason: "x" }), U.approver)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
         await expect(transfers.send(t.slug, act(), U.sender)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
         expect(await rmStock(fx.source.id)).toBe(100);
-    });
-});
-
-// S12b: the old FG/RM ledger takes no posting. A LEGACY document that reaches READY_TO_SEND answers 409 at the send,
-// changes no balance, and moves no status. (S12a leaves no open LEGACY document; this guards a document that was missed.)
-describe("a LEGACY document has no send path (S12b)", () => {
-    test("send of a READY_TO_SEND LEGACY document answers 409 STOCK_TRANSFER_STATE_INVALID and writes nothing", async () => {
-        // The guard covers a LEGACY document that S12a missed, so the test needs one frozen RM row (BR14 helper).
-        const catalog = await seedLegacyCatalog(Date.now().toString(36));
-        try {
-            const legacy = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination: fx.destination, actor: U.maker, lines: [{ item_id: catalog.rm.id, qty: 5 }] });
-            await prisma.stockTransfer.update({ where: { id: legacy.id }, data: { status: "READY_TO_SEND" } });
-            const version = await versionOf(legacy.slug);
-            await seedItemStock(fx.itemRm, "RM", fx.source.id, 100);
-
-            await expect(transfers.send(legacy.slug, act({ expected_version: version }), U.sender))
-                .rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
-
-            expect(await statusOf(legacy.slug)).toBe("READY_TO_SEND");
-            expect(await versionOf(legacy.slug)).toBe(version);
-            expect(await rmStock(fx.source.id)).toBe(100);
-            expect(await prisma.itemStockMovement.count({ where: { stock_transfer_id: legacy.id } })).toBe(0);
-        } finally {
-            await cleanupLegacyTransferCatalog();
-        }
     });
 });

@@ -1,4 +1,4 @@
-import { Prisma, type StockDomain, type StockTransferReceiptStatus, type StockTransferResolutionKind, type StockTransferResolutionStatus, type StockTransferStatus } from "@prisma/client";
+import { Prisma, type StockTransferReceiptStatus, type StockTransferResolutionKind, type StockTransferResolutionStatus, type StockTransferStatus } from "@prisma/client";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import type { WarehouseNextStepCodeEnumDTO, WarehouseNextStepDTO, WarehouseNextStepReasonEnumDTO } from "@erp/shared/warehouse/next-step.schema";
 import type { WarehouseScopeOfKeys } from "@erp/shared/rbac/warehouse-access";
@@ -20,7 +20,6 @@ export type NextStepActor = Pick<TransferActor, "id" | "perms" | "is_system">;
 /** The loaded rows that one transfer's steps read. The list and the detail load this shape (no query per row). */
 export type NextStepSnapshot = {
     status: StockTransferStatus;
-    stock_domain: StockDomain;
     created_by_id: string;
     // An outlet end fills these with the outlet reference; the kinds below tell them apart (S7f). Absent means a Warehouse.
     source_warehouse: { slug: string; name: string };
@@ -70,8 +69,8 @@ const isPreparer = (s: NextStepSnapshot, actorId: string): boolean =>
 const pendingReceipts = (s: NextStepSnapshot) => s.receipts.filter((receipt) => receipt.status === "PENDING_APPROVAL");
 const pendingLosses = (s: NextStepSnapshot) => s.resolutions.filter((item) => item.kind === "LOSS" && item.status === "PENDING");
 const pendingReturns = (s: NextStepSnapshot) => s.resolutions.filter((item) => item.kind === "RETURN" && item.status === "PENDING");
-// AC109, BR54: an ITEM draft with Dipesan 0 on every line has nothing to submit. A LEGACY draft has no reservation (A30).
-const hasNothingReserved = (s: NextStepSnapshot): boolean => s.stock_domain === "ITEM" && s.items.every((item) => item.reserved_qty.lessThanOrEqualTo(0));
+// AC109, BR54: a draft with Dipesan 0 on every line has nothing to submit.
+const hasNothingReserved = (s: NextStepSnapshot): boolean => s.items.every((item) => item.reserved_qty.lessThanOrEqualTo(0));
 
 // The table, in the order of flow.md (T1–T9). Labels and roles are the flow.md and README A6 values.
 const STEPS: readonly Step[] = [
@@ -80,10 +79,10 @@ const STEPS: readonly Step[] = [
         // A Retur has no submit: it goes from DRAFT to Send (BR78).
         open: (s) => s.status === "DRAFT" && s.source_kind !== "OUTLET" && !hasNothingReserved(s),
         allowed: (s, actorId) => s.created_by_id === actorId,
-        // The same rule in Prisma form: a LEGACY draft, or an ITEM draft with a line of Dipesan above 0.
+        // The same rule in Prisma form: a draft with a line of Dipesan above 0.
         where: ({ actorId }) => ({
             status: "DRAFT", created_by_id: actorId,
-            OR: [{ stock_domain: "LEGACY" }, { items: { some: { reserved_qty: { gt: 0 } } } }],
+            items: { some: { reserved_qty: { gt: 0 } } },
         }),
     },
     {

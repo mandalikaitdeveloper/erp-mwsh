@@ -32,17 +32,17 @@ import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { ResponseStockTransferSchema } from "./transfer.schema.js";
 import { NEXT_STEP_INCLUDE, myTasksWhere, nextStepEnds, transferNextSteps } from "./internal/transfer-next-steps.shared.js";
 import {
-    assertItemSubmittable, assertItemWarehouseUsable, assertNoRaiseOnShortKey, assertNotHeld, assertPreparedWithinReserved, conditionInvalid, conditionOf, domainInvalid,
+    assertItemSubmittable, assertItemWarehouseUsable, assertNoRaiseOnShortKey, assertNotHeld, assertPreparedWithinReserved, conditionInvalid, conditionOf,
     heldTransferIds, itemLineRows, itemOptionRows, keepReducedReservations, lineShortages, lockAndCheckItemEnds, lockAndCheckReturEnds, locationFields, outletItemOptionRows,
     postItemMoves, postItemOutletReceipt, postItemReturSend, postItemSend, releaseItemReservations, replaceItemLines, reservationEntries, resolveItemLines, sourceLocationOf,
     type ItemDestination, type ItemLocation,
 } from "./internal/transfer-item.shared.js";
 import {
-    DETAIL_INCLUDE, END_INCLUDE, STATUS_GROUPS, assertVersion, assertWarehousesUsable, detailActorIds, dec, groupOfStatus,
+    DETAIL_INCLUDE, END_INCLUDE, STATUS_GROUPS, assertVersion, detailActorIds, dec, groupOfStatus,
     loadActorNames, lockIdempotencyKey, lockTransfer, lockWarehouses, mapDetail, mapHeader, quantityInvalid,
     reasonRequired, pendingExists, resolveActor, serverPeriod, stateInvalid, transferNotFound, transferIdempotency, transferInvalid,
-    assertSupplyRoute, assertTransferSide, assertWarehouseKey, assertOutletKey, scopeOfActor, slugInScope, transferVisibleWhere, type TransferSide, type TransferStepAccess,
-    findReplay, storeResponse, writeEvent, assertLineInputs, assertWarehouseUsable, bumpCounters, decideReceipt, decideResolution, insertReceipt,
+    assertTransferSide, assertWarehouseKey, assertOutletKey, scopeOfActor, slugInScope, transferVisibleWhere, type TransferSide, type TransferStepAccess,
+    findReplay, storeResponse, writeEvent, assertLineInputs, bumpCounters, decideReceipt, decideResolution, insertReceipt,
     insertResolution, isClosed, lineOf, loadLines, markSent, preparedTotal, preparerIds, readPolicySwitches,
     receiptCheckerIds, savePrepared, actorInvalid, systemWarehouseId, takeSharedPolicyLock, freeQty,
     type StockMove, type ItemSums, type LineRow, type LockedTransfer, type ResolvedActor, type TransferActor, type TransferClient,
@@ -77,10 +77,10 @@ export const detail = async (slug: string, actor: TransferActor): Promise<Respon
     const sourceWarehouseId = row.source_warehouse_id;
     const [names, shortages, active] = await Promise.all([
         loadActorNames(prisma, detailActorIds(row)),
-        row.stock_domain === "ITEM" && sourceWarehouseId !== null ? lineShortages(prisma, { source_warehouse_id: sourceWarehouseId }, row.items) : Promise.resolve(new Map<string, number>()),
+        sourceWarehouseId !== null ? lineShortages(prisma, { source_warehouse_id: sourceWarehouseId }, row.items) : Promise.resolve(new Map<string, number>()),
         activeOpnamesAt(prisma, warehouseIdsOf(row)),
     ]);
-    const held = row.stock_domain === "ITEM" && (UNSENT_STATUSES as readonly StockTransferStatus[]).includes(row.status) && shortages.size > 0;
+    const held = (UNSENT_STATUSES as readonly StockTransferStatus[]).includes(row.status) && shortages.size > 0;
     const base = mapDetail(row, names);
     // Every open step of the document (C5), from the rows that the detail already loaded. A blocked step stays, with its reason.
     return {
@@ -479,7 +479,6 @@ const assertStatus = (locked: LockedTransfer, allowed: readonly StockTransferSta
  * Edits an ITEM draft (BR5). PUT takes the full create request: the new lines replace the old lines (transfer api.md → S7c1).
  * The reservation changes by the difference in the same transaction (BR50). A refusal changes no line and no reservation.
  * Lock order of N3: transfer row, scope, replay, status and version, Warehouses (old and new source), items, balances.
- * A LEGACY document has no item lines to replace, so it answers 409 (transfer flow.md → S7c1, hand-off (f)).
  */
 export const edit = async (slug: string, input: RequestStockTransferDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
     const { expected_version, idempotency_key, entity_type, items, notes } = input;
@@ -491,7 +490,6 @@ export const edit = async (slug: string, input: RequestStockTransferDTO, actor: 
     });
     return withAnyTransfer(slug, actor, idempotency, STEP.write, async (tx, locked, who) => {
         assertStatus(locked, ["DRAFT"], "Hanya draft yang dapat diubah");
-        if (locked.stock_domain !== "ITEM") throw domainInvalid();
         assertVersion(locked, expected_version);
         // A Retur stays a Retur and a Kiriman stays a Kiriman: the reservation sits at a Warehouse or at an outlet, and the steps differ (BR78).
         if ((ends.kind === "RETURN") !== (locked.source_kind === "OUTLET")) throw transferInvalid("Jenis transfer tidak dapat diubah. Batalkan draft ini lalu buat transfer baru");
@@ -530,22 +528,10 @@ export const submit = async (slug: string, input: RequestStockTransferActionDTO,
         assertStatus(locked, ["DRAFT"], "Hanya draft yang dapat diajukan");
         assertVersion(locked, input.expected_version);
         if ((await tx.stockTransferItem.count({ where: { transfer_id: locked.id } })) === 0) throw transferInvalid("Dokumen belum punya baris");
-        if (locked.stock_domain === "ITEM") {
-            // BR54, AC109: Dipesan 0 on every line refuses the submit. The Warehouse checks follow in the same helper.
-            await assertItemSubmittable(tx, locked);
-            await assertNotFrozen(tx, [locked.source_warehouse_id]);
-            await assertNotHeld(tx, locked);
-        } else {
-            // BR2, BR3, BR34: the Warehouses are locked FOR SHARE (level 3), then the pair is checked again on its committed state.
-            const destinationId = requireDestinationWarehouse(locked);
-            const warehouses = await lockWarehouses(tx, [locked.source_warehouse_id, destinationId]);
-            const source = warehouses.get(locked.source_warehouse_id);
-            const destination = warehouses.get(destinationId);
-            if (!source || !destination) throw transferInvalid("Gudang tidak ditemukan");
-            assertWarehousesUsable(locked.entity_type, source, destination);
-            await assertSupplyRoute(tx, source.id, destination.id);
-            await assertNotFrozen(tx, [source.id]);
-        }
+        // BR54, AC109: Dipesan 0 on every line refuses the submit. The Warehouse checks follow in the same helper.
+        await assertItemSubmittable(tx, locked);
+        await assertNotFrozen(tx, [locked.source_warehouse_id]);
+        await assertNotHeld(tx, locked);
         await transition(tx, locked, ["DRAFT"], "PACKING_LIST");
         await writeEvent(tx, { transfer_id: locked.id, action: "SUBMIT", status_before: "DRAFT", status_after: "PACKING_LIST", actor: who, idempotency });
     });
@@ -564,7 +550,7 @@ export const cancel = async (slug: string, input: RequestStockTransferActionDTO,
     return withAnyTransfer(slug, actor, idempotency, STEP.write, async (tx, locked, who) => {
         assertStatus(locked, BEFORE_SEND, "Transfer yang sudah dikirim atau selesai tidak dapat dibatalkan");
         assertVersion(locked, input.expected_version);
-        if (locked.stock_domain === "ITEM") await releaseItemReservations(tx, locked);
+        await releaseItemReservations(tx, locked);
         await transition(tx, locked, BEFORE_SEND, "CANCELLED", {
             cancel_reason: reason, cancelled_by_id: actor.id, cancelled_by: actor.email, cancelled_at: new Date(),
         });
@@ -621,7 +607,7 @@ async function saveReserved(tx: TransferClient, plan: readonly ReductionPlan[]):
  * Lowers the reservation of ITEM lines before Send, with a reason (BR54, AC108, AC109). `requested_qty` and `prepared_qty` do
  * not change. The release is a reservation-only ledger entry: no movement. Lock order of N3: transfer row, scope, replay,
  * status and version, the source Warehouse FOR SHARE, the items FOR UPDATE (sorted), then the balances (ledger).
- * A LEGACY document has no reservation, so it answers 409 (A30). The event keeps the old and new value of each line.
+ * The event keeps the old and new value of each line.
  */
 export const reduceReservation = async (slug: string, input: RequestStockTransferReservationReductionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
     const reason = input.reason?.trim();
@@ -631,7 +617,6 @@ export const reduceReservation = async (slug: string, input: RequestStockTransfe
     });
     return withAnyTransfer(slug, actor, idempotency, STEP.write, async (tx, locked, who) => {
         assertStatus(locked, BEFORE_SEND, "Reservasi hanya dapat dikurangi sebelum transfer dikirim");
-        if (locked.stock_domain !== "ITEM") throw domainInvalid();
         assertVersion(locked, input.expected_version);
         const plan = planReduction(locked.entity_type, await loadLines(tx, locked.id), input.lines);
         // A Retur holds its reservation at the source outlet (S7f): the outlet is locked FOR SHARE instead of the Warehouse.
@@ -657,12 +642,12 @@ export const reduceReservation = async (slug: string, input: RequestStockTransfe
 /**
  * BR57 and BR61 for a step that books or sends the source and posts nothing itself (prepare, request send, approve send). Order of
  * transfer flow.md → Check order: the source Warehouse FOR SHARE, the freeze check, then (ITEM) the items, the balance rows, and the
- * hold check. The caller has done the status, version, and actor checks. A LEGACY document has no reservation, so no hold.
+ * hold check. The caller has done the status, version, and actor checks.
  */
 async function assertSourceOpen(tx: TransferClient, locked: WarehouseSourceTransfer): Promise<void> {
     await lockWarehouses(tx, [locked.source_warehouse_id]);
     await assertNotFrozen(tx, [locked.source_warehouse_id]);
-    if (locked.stock_domain === "ITEM") await assertNotHeld(tx, locked);
+    await assertNotHeld(tx, locked);
 }
 
 const PREPARABLE = ["PACKING_LIST", "PREPARED"] as const satisfies readonly StockTransferStatus[];
@@ -673,12 +658,11 @@ async function applyPrepared(tx: TransferClient, transfer: LockedTransfer, items
     assertLineInputs(transfer.entity_type, entries);
     const lines = await loadLines(tx, transfer.id);
     for (const entry of entries) {
-        const line = lineOf(lines, entry.line_id);
+        lineOf(lines, entry.line_id);
         if (entry.qty < 0) throw quantityInvalid("Qty disiapkan tidak boleh negatif");
-        if (transfer.stock_domain === "LEGACY" && dec(entry.qty).greaterThan(line.requested_qty)) throw quantityInvalid("Qty disiapkan melebihi qty packing list");
     }
-    // BR52, AB27: an ITEM line is bound by the reservation it still holds, which is at most its requested quantity.
-    if (transfer.stock_domain === "ITEM") assertPreparedWithinReserved(entries.map((entry) => ({ line: lineOf(lines, entry.line_id), qty: dec(entry.qty) })));
+    // BR52, AB27: a line is bound by the reservation it still holds, which is at most its requested quantity.
+    assertPreparedWithinReserved(entries.map((entry) => ({ line: lineOf(lines, entry.line_id), qty: dec(entry.qty) })));
     await savePrepared(tx, entries);
 }
 
@@ -782,26 +766,18 @@ const warehouseOf = (warehouses: Awaited<ReturnType<typeof lockWarehouses>>, id:
 };
 
 /**
- * BR2, BR3, BR12 on the Warehouses a step books. An ITEM document needs a live STANDARD Warehouse and no type match;
- * a LEGACY document keeps its type rule (A30).
+ * BR2, BR3, BR12 on the Warehouses a step books. A document needs a live STANDARD Warehouse and no type match.
  */
 function assertRouteUsable(locked: LockedTransfer, route: Route, warehouses: Awaited<ReturnType<typeof lockWarehouses>>, sides: readonly TransferSide[]): void {
     // A Retur has no source Warehouse, and an outlet end is checked by `lockAndCheckSuppliedOutlet` or `assertOutletUsable`: only a Warehouse end is read here.
     const source = route.source_id === null ? null : warehouseOf(warehouses, route.source_id);
     const destination = route.destination_id === null ? null : warehouseOf(warehouses, route.destination_id);
-    if (locked.stock_domain === "ITEM") {
-        if (source !== null && sides.includes("source")) assertItemWarehouseUsable(source);
-        if (destination !== null && sides.includes("destination")) assertItemWarehouseUsable(destination);
-    } else if (sides.length === 2) {
-        assertWarehousesUsable(route.entity, warehouseOf(warehouses, sourceOf(route)), warehouseOf(warehouses, destinationOf(route)));
-    } else {
-        assertWarehouseUsable(route.entity, sides[0] === "source" ? warehouseOf(warehouses, sourceOf(route)) : warehouseOf(warehouses, destinationOf(route)));
-    }
+    if (source !== null && sides.includes("source")) assertItemWarehouseUsable(source);
+    if (destination !== null && sides.includes("destination")) assertItemWarehouseUsable(destination);
 }
 
-/** One posting group for the moves of a receipt, return, or loss on the item ledger. A LEGACY document has no posting path (S12b). */
+/** One posting group for the moves of a receipt, return, or loss on the item ledger. */
 const postStep = async (tx: TransferClient, locked: LockedTransfer, route: Route, moves: readonly StockMove[], actor: TransferActor, label: string): Promise<string> => {
-    if (locked.stock_domain !== "ITEM") throw stateInvalid("Transfer lama tidak dapat diposting lagi");
     return postItemMoves(tx, locked.id, moves, { actor: actor.email, reason: `Transfer ${route.document_number}: ${label}` });
 };
 
@@ -843,10 +819,8 @@ export const send = async (slug: string, input: RequestStockTransferActionDTO, a
         if (route.destination_outlet_id !== null) await lockAndCheckSuppliedOutlet(tx, route.destination_outlet_id, sourceId);
         // BR57, BR61: the source is not frozen and not held. A frozen destination does not stop the Send (ARC decision 3, AC113).
         await assertNotFrozen(tx, [sourceId]);
-        if (locked.stock_domain === "ITEM") await assertNotHeld(tx, requireSourceWarehouse(locked), { alsoWarehouseIds: [route.transit_id] });
-        // An ITEM document posts the prepared quantity and releases the rest of its reservation in one step (BR52, AC105).
-        // S12b: a LEGACY document has no send path on the old ledger.
-        if (locked.stock_domain !== "ITEM") throw stateInvalid("Transfer lama tidak dapat dikirim lagi");
+        await assertNotHeld(tx, requireSourceWarehouse(locked), { alsoWarehouseIds: [route.transit_id] });
+        // The send posts the prepared quantity and releases the rest of its reservation in one step (BR52, AC105).
         const group = await postItemSend(tx, { id: locked.id, source_id: sourceId, transit_id: route.transit_id }, { actor: actor.email, reason: `Transfer ${route.document_number}: kirim` }, { locked: true });
         await markSent(tx, locked.id);
         await transition(tx, locked, ["READY_TO_SEND"], "IN_TRANSIT", { send_posting_group_id: group, sent_by_id: actor.id, sent_by: actor.email, sent_at: new Date() });
