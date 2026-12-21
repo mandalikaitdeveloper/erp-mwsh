@@ -266,6 +266,17 @@ export const RequestQCIncomingSchema = z.strictObject({
 });
 export type RequestQCIncomingDTO = z.input<typeof RequestQCIncomingSchema>;
 
+// ─── Error details: QC_RECEIVE_CONFIRMATION_REQUIRED (receive-quantity-difference BR3, api.md → Errors) ──
+// The 422 of a receive above 110% lists each PO item with its reference and the received total. The client reads it with
+// safeParse to ask the question again; any other shape is an ordinary refusal.
+export const QCReceiveConfirmationDetailsSchema = z.object({
+  items: z
+    .array(z.object({ po_item_slug: z.string().min(1), reference_qty: z.number().nonnegative(), received_qty: z.number().nonnegative() }))
+    .min(1)
+    .max(100),
+});
+export type QCReceiveConfirmationDetailsDTO = z.infer<typeof QCReceiveConfirmationDetailsSchema>;
+
 type QCIncomingRequestRules = {
   items?: ReadonlyArray<{
     po_item_slug: string;
