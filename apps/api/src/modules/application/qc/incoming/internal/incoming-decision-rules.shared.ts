@@ -26,7 +26,11 @@ import { planQuantity, type ActiveStandard } from "./incoming-decision-view.shar
 // @erp/shared decision-calculation; this file reads their input and turns their result into an answer.
 
 // special-test N10: a line names its test by `special_test_id`; the tests of the lines come in one read (loadDecisionHistory).
-const decisionInclude = { defects: { select: { source: true, defect_qty: true, special_test_id: true } }, sampling_plan: true } satisfies Prisma.QCDecisionInclude;
+// The lines keep their stored order, so the history shows the visual lines before the special ones (review be r1 B6, T06).
+const decisionInclude = {
+    defects: { select: { source: true, defect_qty: true, special_test_id: true }, orderBy: { position: "asc" } },
+    sampling_plan: true,
+} satisfies Prisma.QCDecisionInclude;
 type DecisionRow = Prisma.QCDecisionGetPayload<{ include: typeof decisionInclude }>;
 
 /**
