@@ -49,7 +49,9 @@ export async function createReplayDatabase(label: string, lastApplied: string): 
     const client = new Client({ connectionString: target.toString() });
     await client.connect();
     const notices: string[] = [];
-    client.on("notice", (notice) => notices.push(notice.message));
+    client.on("notice", (notice) => {
+        if (notice.message !== undefined) notices.push(notice.message);
+    });
     try {
         for (const migration of migrationNames()) {
             if (migration > lastApplied) break;
