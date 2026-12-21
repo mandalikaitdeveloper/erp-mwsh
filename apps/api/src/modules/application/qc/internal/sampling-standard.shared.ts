@@ -63,6 +63,17 @@ export async function readDefaultSamplingStandard(client: QCClient): Promise<Sam
 }
 
 /**
+ * The slug of the version with the mark "Default Uji Khusus", or null when no version holds it (special-test BR6, BR7).
+ * The partial unique index `qc_sampling_standards_one_special_default_key` allows one mark, and the CHECK
+ * `qc_sampling_standards_special_default_published_check` keeps it PUBLISHED. Unlike the visual default, no rule keeps
+ * a mark while a version is published (ASSUMPTION A1).
+ */
+export async function readSpecialDefaultSlug(client: QCClient): Promise<string | null> {
+    const row = await client.qCSamplingStandard.findFirst({ where: { is_special_default: true }, select: { slug: true } });
+    return row?.slug ?? null;
+}
+
+/**
  * The PUBLISHED version of `slug` with its matrix, for a plan of a chosen version (BR12). Throws 404
  * SAMPLING_STANDARD_NOT_FOUND for an unknown slug and 409 SAMPLING_STANDARD_NOT_PUBLISHED for the draft or an
  * archived version (api.md → Error cases).
@@ -173,13 +184,15 @@ type StandardHeader = Omit<SamplingStandardRow, "ranges">;
 
 /**
  * The version fields of a list row and of the detail (api.md → Version response). The default mark is the stored
- * `is_default` of the row (BR9); no read selects a version by its effective date (BR11).
+ * `is_default` of the row (BR9); no read selects a version by its effective date (BR11). The mark "Default Uji Khusus"
+ * is the stored `is_special_default` (special-test BR6).
  */
 export const toListItem = (row: StandardHeader): ResponseQCSamplingStandardListItemDTO => ({
     slug: row.slug,
     name: row.name,
     status: row.status,
     is_default: row.is_default,
+    is_special_default: row.is_special_default,
     iso_based: row.iso_based,
     version_number: row.version_number,
     document_code: row.document_code,
@@ -274,6 +287,17 @@ export const toDetail = (row: SamplingStandardRow): ResponseQCSamplingStandardDT
 export const loadStandard = (client: QCClient, id: string): Promise<SamplingStandardRow> =>
     client.qCSamplingStandard.findUniqueOrThrow({ where: { id }, include: samplingStandardInclude });
 
+/**
+ * The answer of the detail and of every write: the detail plus the slug of the version with the mark "Default Uji
+ * Khusus", read by `client` in its snapshot or under its table lock (special-test api.md). One more statement (D09).
+ */
+export const toAnswer = async (client: QCClient, row: SamplingStandardRow): Promise<ResponseQCSamplingStandardDTO> =>
+    ({ ...toDetail(row), special_default_slug: await readSpecialDefaultSlug(client) });
+
+/** The answer of the version `id`, as `toAnswer`. */
+export const loadAnswer = async (client: QCClient, id: string): Promise<ResponseQCSamplingStandardDTO> =>
+    toAnswer(client, await loadStandard(client, id));
+
 /** The state of a version in an event row: the version with its matrix. `replayed` is a mark of the answer, not state. */
 const stateOf = (version: ResponseQCSamplingStandardDTO): Prisma.InputJsonObject => {
     const { replayed: _replayMark, ...state } = version;
@@ -292,12 +316,17 @@ type EventInput = {
     result: ResponseQCSamplingStandardDTO;
     /** A default move only: the slug of the default before the move, kept in before_state (flow.md → Status lifecycle). */
     previous_default_slug?: string | null;
+    /** A move of the mark "Default Uji Khusus" only: the slug of the marked version before the move (special-test data.md). */
+    previous_special_default_slug?: string | null;
 };
 
 const beforeStateOf = (input: EventInput): Prisma.InputJsonObject | undefined => {
     if (!input.before) return undefined;
-    const state = stateOf(input.before);
-    return input.previous_default_slug === undefined ? state : { ...state, previous_default_slug: input.previous_default_slug };
+    return {
+        ...stateOf(input.before),
+        ...(input.previous_default_slug !== undefined && { previous_default_slug: input.previous_default_slug }),
+        ...(input.previous_special_default_slug !== undefined && { previous_special_default_slug: input.previous_special_default_slug }),
+    };
 };
 
 /** The one event row of an accepted write, in its transaction: the audit record (S14) and the replay record (S11). */
