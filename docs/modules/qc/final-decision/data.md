@@ -1,6 +1,6 @@
 # QC final decision (S4) — data
 
-Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (internal batch number): planned (docs/plans/2026-12-21-qc-receipt-batch-per-row.md). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
+Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (internal batch number): implemented (docs/plans/2026-12-21-qc-receipt-batch-per-row.md). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
 
 ## Changes
 
@@ -21,9 +21,9 @@ Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans
 | `qc_lot_batch_changes` | implemented: new table, one row per batch change: `slug` (unique), `lot_id` (foreign key to `qc_lots`, Restrict; the Incoming comes through the lot), `old_value` (text up to 100, nullable), `new_value` (text up to 100), `changed_by`, `changed_by_id`, `changed_at`. Delete strategy: never (history, D11) | BR45 |
 | `qc_lots` (`incoming_item_id`, `supplier_batch`) | implemented: new unique index `qc_lots_item_supplier_batch_key`, without `WHERE`; NULL values are distinct (I12) | BR47 |
 | `qc_lots` | implemented: trigger `qc_lots_closed_batch_guard` before an update of `supplier_batch` (I15); CHECK `qc_lots_supplier_batch_check` (I17) | BR42, BR44 |
-| `qc_incomings.internal_batch_number` | planned 2026-12-21: text up to 100, nullable, unique index `qc_incomings_internal_batch_number_key` (NULL values distinct); the pattern CHECK of I17; set once (I19). Old rows stay NULL | BR57, BR59 |
-| `qc_lots.supplier_batch_internal` | planned 2026-12-21: boolean, required, default false. Old rows get false, so no old lot gets the mark (L223) | BR60 |
-| `qc_lot_batch_changes.old_internal`, `new_internal` | planned 2026-12-21: boolean, required, default false: the mark of the old and the new value. Old rows get false | BR60, BR62 |
+| `qc_incomings.internal_batch_number` | implemented 2026-12-21: text up to 100, nullable, unique index `qc_incomings_internal_batch_number_key` (NULL values distinct); the pattern CHECK of I17; set once (I19). Old rows stay NULL | BR57, BR59 |
+| `qc_lots.supplier_batch_internal` | implemented 2026-12-21: boolean, required, default false. Old rows get false, so no old lot gets the mark (L223) | BR60 |
+| `qc_lot_batch_changes.old_internal`, `new_internal` | implemented 2026-12-21: boolean, required, default false: the mark of the old and the new value. Old rows get false | BR60, BR62 |
 
 ## Invariants
 
@@ -96,7 +96,7 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
    two lots of one item have the same batch; the copy of production on 2026-12-19 has no batch at all. It is forward-only: a
    rollback of the API keeps the table and the index, and the older API does not read them. Never drop the table after a batch
    change exists, because its rows are the history of BR45 (I14).
-8. `<ts>_qc_internal_batch` (planned 2026-12-21): the column `qc_incomings.internal_batch_number` with its unique index, CHECK, and
+8. `<ts>_qc_internal_batch` (implemented 2026-12-21): the column `qc_incomings.internal_batch_number` with its unique index, CHECK, and
    trigger (I18, I19); `qc_lots.supplier_batch_internal` with its CHECK and trigger (I20); the two columns of `qc_lot_batch_changes`
    with their CHECK and trigger (I21). Defaults give every old row false or NULL, so it changes no meaning of a row. It adds no enum
    value. It is forward-only: an older API ignores the columns. An older API that changes the batch of a marked lot fails closed: its

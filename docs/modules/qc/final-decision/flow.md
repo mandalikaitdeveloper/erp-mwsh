@@ -116,7 +116,7 @@ The batch belongs to the physical lot (BR47). A document of the lot, such as a `
 has now (`apps/api/src/modules/application/qc/penyerahan/penyerahan.service.ts:275`). For an older lot with a part decision (BR13), a later batch therefore shows on the earlier
 document too; the history row keeps the old value.
 
-## Internal batch number (BR54–BR62, planned 2026-12-21)
+## Internal batch number (BR54–BR62, implemented 2026-12-21)
 
 Plan: docs/plans/2026-12-21-qc-receipt-batch-per-row.md.
 

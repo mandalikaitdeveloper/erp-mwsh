@@ -2,7 +2,7 @@
 
 Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19
 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (batch per box line, goods
-without a batch): planned (docs/plans/2026-12-21-qc-receipt-batch-per-row.md). Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
+without a batch): implemented (docs/plans/2026-12-21-qc-receipt-batch-per-row.md). Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
 
 | Method and path | Permission | Change | Consumer |
 |---|---|---|---|
@@ -22,11 +22,11 @@ without a batch): planned (docs/plans/2026-12-21-qc-receipt-batch-per-row.md). E
 | `GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos` | `qc:incoming:read` + PO category `read` (service) | implemented, new: the short-lived links of every photo of one decision of this Incoming, ordered by line and photo position. The BA print asks the decision whose lines it prints (BR52). A decision of another Incoming answers 404 (AB24) | BA print of a quality Hold |
 | `POST /qc/incoming/:slug/decisions` | as above | implemented: under the locks, after the replay reads, a `HOLD` with a baris cacat without a photo answers 422 `QC_HOLD_PHOTO_REQUIRED` at `decision_items.0.defects.<i>.photos`, and a decision with more than 5 photos answers 422 `QC_DEFECT_PHOTO_LIMIT` at `decision_items.0.defects` (BR50, BR53). More than 5 photos in one line stay a parse error (422 `VALIDATION_ERROR` at that line). A resend of a request saved before the change replays (AB26). The `ba_number` of a new `HOLD` has the form of BR48 | Cek Kualitas |
 | `POST /qc/incoming/:slug/counts` | as above | implemented: the `ba_number` of a new quantity `HOLD` has the form of BR48 | Cek Kuantitas |
-| `POST /qc/incoming/:slug/receive` | as above | planned 2026-12-21, additive: `internal_batch_number` and `items[].supplier_batch_absent` (BR54–BR59). The web app sends one row per item and batch from the box lines | Terima Fisik |
-| `GET /qc/incoming/:slug/internal-batch-suggestion` | `qc:incoming:receive` + PO category `read` and `receive` (service) | planned 2026-12-21, new: the stored internal number of the Incoming, or the next suggestion (BR58, AB30) | Terima Fisik, Ubah Terima Fisik |
-| `PATCH /qc/incoming/:slug/supplier-batches` | as above | planned 2026-12-21, additive: `internal_batch_number` and `lots[].supplier_batch_absent` (BR61, BR62) | Ubah Terima Fisik |
-| `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | planned 2026-12-21, additive and optional: `internal_batch_number`; `items[].lots[].supplier_batch_internal`; `items[].lots[].batch_changes[].from_internal` and `to_internal` (BR60, H06) | Incoming detail, Riwayat, Ubah Terima Fisik, the arrival and lot prints |
-| `GET /qc/penyerahan/:slug` | `qc:penyerahan:read` + PO category `read`, or the keys of a receiver (as before) | planned 2026-12-21, additive and optional: `items[].lot.supplier_batch_internal` (BR60). `GET /qc/penyerahan/lots` does not change: "Siap Diserahkan" shows no batch | Penyerahan detail, Penyerahan print |
+| `POST /qc/incoming/:slug/receive` | as above | implemented 2026-12-21, additive: `internal_batch_number` and `items[].supplier_batch_absent` (BR54–BR59). The web app sends one row per item and batch from the box lines | Terima Fisik |
+| `GET /qc/incoming/:slug/internal-batch-suggestion` | `qc:incoming:receive` + PO category `read` and `receive` (service) | implemented 2026-12-21, new: the stored internal number of the Incoming, or the next suggestion (BR58, AB30) | Terima Fisik, Ubah Terima Fisik |
+| `PATCH /qc/incoming/:slug/supplier-batches` | as above | implemented 2026-12-21, additive: `internal_batch_number` and `lots[].supplier_batch_absent` (BR61, BR62) | Ubah Terima Fisik |
+| `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | implemented 2026-12-21, additive and optional: `internal_batch_number`; `items[].lots[].supplier_batch_internal`; `items[].lots[].batch_changes[].from_internal` and `to_internal` (BR60, H06). The list `GET /qc/incoming` returns `internal_batch_number` on each row too, because it shares `ResponseQCIncomingSchema` | Incoming detail, Riwayat, Ubah Terima Fisik, the arrival and lot prints |
+| `GET /qc/penyerahan/:slug` | `qc:penyerahan:read` + PO category `read`, or the keys of a receiver (as before) | implemented 2026-12-21, additive and optional: `items[].lot.supplier_batch_internal` (BR60). `GET /qc/penyerahan/lots` does not change: "Siap Diserahkan" shows no batch | Penyerahan detail, Penyerahan print |
 
 ## Boxes of the Packing List
 
@@ -113,7 +113,7 @@ without an active paired FG (AB6). The choices come from `GET /qc/incoming/desti
   their expected values. The same key replays, also when it arrives while the first request holds the lock; the same key
   with another body answers 409 `IDEMPOTENCY_CONFLICT` (S11).
 
-## Internal batch number (change 2026-12-21, planned)
+## Internal batch number (change 2026-12-21)
 
 Receive request, additive (the other fields stay):
 
@@ -217,8 +217,8 @@ Supplier batch request, additive:
 | `QC_SUPPLIER_BATCH_REQUIRED` | 422 | implemented: a final decision or a `REJECT_LOT` of a lot without a supplier batch. The message names the lot and "Ubah Terima Fisik" (BR43, AB20) |
 | `QC_SUPPLIER_BATCH_DUPLICATE` | 400 | implemented (rules: a duplicate is 400; both the service check and the index give it): two lots of one item with the same batch after a batch change; field `lots[i].supplier_batch` (AC57) |
 | `QC_SUPPLIER_BATCH_UNCHANGED` | 400 | implemented (a rule on stored data, as `QC_STATE_INVALID`): a batch change where no line changes; field `lots` |
-| `QC_INTERNAL_BATCH_TAKEN` | 400 | planned 2026-12-21 (a duplicate is 400): another Incoming stores the internal number; field `internal_batch_number`. The service check and the unique index give it (BR59, AB27, AB28) |
-| `QC_INTERNAL_BATCH_FIXED` | 400 | planned 2026-12-21: a batch change sends another internal number than the stored one; field `internal_batch_number` (BR57) |
+| `QC_INTERNAL_BATCH_TAKEN` | 400 | implemented 2026-12-21 (a duplicate is 400): another Incoming stores the internal number; field `internal_batch_number`. The service check and the unique index give it (BR59, AB27, AB28) |
+| `QC_INTERNAL_BATCH_FIXED` | 400 | implemented 2026-12-21: a batch change sends another internal number than the stored one; field `internal_batch_number` (BR57) |
 | `QC_STATE_INVALID` | 400 | a receipt or a reversal of a document that no longer waits; a final decision or a `REJECT_LOT` before the count, a final decision without a quality Release (AB3), or a Goods Issue of undecided goods of a lot that waits for the final decision (AB8) |
 
 `QC_HOLD_REQUIRED` goes away with S2 BR39, and `QC_HOLD_BA_REQUIRED` with S2 BR53.
