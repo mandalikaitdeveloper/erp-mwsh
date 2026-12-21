@@ -273,3 +273,6 @@ exception. Without it, the run stops at T14 and T20 for a push.
 | review-CODE branch r1 | – | codex:gpt-6.3-astra high | b397f8284 | Orca ctx_b9c245f158d5, review worktree `platy-review` | REVISE | 2 medium, 5 low, all accepted; `…-code-branch-r1.md` |
 | records fix branch r1 | – | claude:opus-5.5 (ARC session) | 7cd7f5cd7 ← e60d54005 | `bun run --cwd apps/api postman:validate` | 0 | F4–F7: Postman envelope and PATCH text, receive keys, duplicate paths, AB28 |
 | fix fe branch r1 | – | claude:opus-5.5 | ec4034810 → 43f817ff2 → merge 8fd2b9692 | Orca ctx_1340635a8823; fe track checks; after the merge web typecheck, `test:ui src/test/qc`, `test:logic src/test/qc` | 0 | 1079 QC UI, 914 QC logic tests |
+| review-CODE branch r2 | – | codex:gpt-6.3-astra high | 8fd2b9692 | Orca ctx_a04e2db43338 | REVISE | 1 medium, 2 low, accepted; `…-code-branch-r2.md` |
+| fix fe branch r2 | – | claude:opus-5.5 | 43f817ff2 → bc254d590 → merge f715c5896 | Orca ctx_51fc5ac05bbd; fe track checks; after the merge web typecheck, `test:ui src/test/qc`, `test:logic src/test/qc src/test/lib/print-report.test.ts` | 0 | 1083 QC UI, 929 logic tests |
+| review-CODE branch r3 | – | codex:gpt-6.3-astra high | f715c5896 | Orca ctx_933bda4babb1 | APPROVED | 1 low (DS-M06) accepted; `…-code-branch-r3.md` |
