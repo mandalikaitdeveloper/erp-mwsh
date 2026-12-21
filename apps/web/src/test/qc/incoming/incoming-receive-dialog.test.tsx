@@ -467,6 +467,7 @@ describe("lot-release AC1: the receive goes to Gudang QC", () => {
     const { wrapper } = setupQueryClient();
     render(<ReceiveHost onOpenChange={vi.fn()} incoming={incoming()} />, { wrapper });
     expect(dialog().getByRole("button", { name: "Terima ke Gudang QC" })).toBeTruthy();
+    expect(dialog().queryByRole("textbox", { name: "Catatan" })).toBeNull();
     expect(screen.getByRole("dialog").textContent).not.toMatch(/HOLD|langsung masuk/);
   });
 });
@@ -504,6 +505,7 @@ describe("IncomingReceiveDialog quantity of its own shipment (AC28, AC29)", () =
     submit();
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
     expect(receiveMock.mock.calls[0]?.[1]).toMatchObject({ items: [{ received_qty: 7300, over_receipt_reason: "Kirim lebih" }] });
+    expect(receiveMock.mock.calls[0]?.[1]).not.toHaveProperty("notes");
   });
 
   it("refuses 7.921 at its field, also with a reason (AC29)", async () => {
