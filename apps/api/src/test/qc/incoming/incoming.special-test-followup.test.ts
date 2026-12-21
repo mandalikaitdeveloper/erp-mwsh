@@ -1,5 +1,4 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { Client } from "pg";
 import { ResponseQCIssueSchema } from "@erp/shared/qc/issue/issue.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
@@ -13,7 +12,7 @@ import * as issueService from "../../../modules/application/qc/issue/issue.servi
 import { QueryQCIssueSchema } from "../../../modules/application/qc/issue/issue.schema.js";
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { statementsOf } from "../../fixtures/statements.js";
+import { statementsOf, traceStatements } from "../../fixtures/statements.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { countBody, countItem } from "./incoming.count-body.fixture.js";
@@ -122,22 +121,6 @@ const everything = async (seeded: SeededPlanIncoming) => {
     };
 };
 
-/** The SQL text of every statement that `run` sends to Postgres (D09, as T15.17 of the sampling-standard plan). */
-const traceStatements = async <T>(run: () => Promise<T>): Promise<{ result: T; statements: string[] }> => {
-    const spy = spyOn(Client.prototype, "query");
-    spy.mockClear();
-    try {
-        const result = await run();
-        const statements = spy.mock.calls.map(([query]) => {
-            if (typeof query === "string") return query;
-            const config: unknown = query;
-            return typeof config === "object" && config !== null && "text" in config && typeof config.text === "string" ? config.text : "";
-        });
-        return { result, statements };
-    } finally {
-        spy.mockRestore();
-    }
-};
 const readsOf = (statements: readonly string[], table: string): number =>
     statements.filter((text) => new RegExp(`FROM\\s+(?:"public"\\.)?"?${table}"?(?!\\w)`).test(text)).length;
 

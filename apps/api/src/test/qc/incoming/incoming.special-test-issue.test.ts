@@ -8,6 +8,7 @@ import { loadDecisionHistory, toDecisionLot } from "../../../modules/application
 import * as qcShared from "../../../modules/application/qc/internal/qc.shared.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
+import { traceStatements } from "../../fixtures/statements.js";
 import { connectTestClient, type StandardRow } from "../sampling-standard/sampling-standard.fixture.js";
 import { checkItem, decisionBody, defectItem, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { seedSampledLot, THREE } from "./incoming.decision-lot.fixture.js";
@@ -37,6 +38,9 @@ afterEach(cleanupPlanIncoming);
 
 const UJI_KHUSUS = { name: "Uji Khusus AQL 1,0", aql: 1, default_level: "S2" } as const;
 const ANY_KEY = "a".repeat(64);
+/** The read of the last QCG number in nextQcNumbers (qc.shared.ts → Document numbers): one per number allocation. */
+const QCG_NUMBER_READ = /FROM\s+qc_issues\s+WHERE\s+issue_number\s+LIKE/;
+const insertInto = (table: string): RegExp => new RegExp(`INSERT\\s+INTO\\s+(?:"public"\\.)?"?${table}"?(?!\\w)`);
 const DECIDE_KEYS = [...QC_INCOMING_KEYS, ...LOCAL_PURCHASE_KEYS];
 
 const markSpecialDefault = async (standard: StandardRow): Promise<void> => {
@@ -189,15 +193,12 @@ describe("T14 the save of a check posts the destroyed units (BR11, plan N3)", ()
 
     test("two destructive tests post two Goods Issues of 13 from one number allocation; 974 undecided", async () => {
         const seeded = await seedL1();
-        const numbers = spyOn(qcShared, "nextQcNumbers");
-        numbers.mockClear();
-        try {
-            await decideAs(seeded, await recheckOf(seeded, (key) => [destructive(key, { name: "Uji A" }, 1), destructive(key, { name: "Uji B" }, 2)]));
+        const request = await recheckOf(seeded, (key) => [destructive(key, { name: "Uji A" }, 1), destructive(key, { name: "Uji B" }, 2)]);
 
-            expect(numbers.mock.calls.map(([, prefix, count]) => [prefix, count])).toEqual([["QCG", 2]]);
-        } finally {
-            numbers.mockRestore();
-        }
+        const { statements } = await traceStatements(() => decideAs(seeded, request));
+
+        // One allocation reads the last QCG number once for both Goods Issues; an allocation per test reads it twice.
+        expect(statements.filter((text) => QCG_NUMBER_READ.test(text))).toHaveLength(1);
         const issues = await issuesOf(seeded.lot_ids[0]!);
         expect(issues.map((issue) => [issue.special_test?.name, issue.purpose_detail, issue.items.map((item) => Number(item.issued_qty))])).toEqual([
             ["Uji A", "Uji khusus merusak: Uji A", [13]],
@@ -208,19 +209,23 @@ describe("T14 the save of a check posts the destroyed units (BR11, plan N3)", ()
         expect(await lotQuantities(seeded.lot_ids[0]!)).toEqual({ hold: 974, issued: 26, special: 26, status: null });
     });
 
-    test("flow.md → Failure: a failure after the stock write rolls back the decision, the tests, the Goods Issue, and the lot quantities", async () => {
+    test("flow.md → Failure: a refusal after the stock write rolls back the decision, the tests, the Goods Issue, the stock, and the audit", async () => {
         const seeded = await seedL1();
-        const request = await recheckOf(seeded);
+        // An old photo that no corrected decision of this lot holds. createDefects refuses it after postSpecialTestIssues.
+        const unknownPhoto = { defect_qty: 1, reason: "Bocor", photos: [{ photo_slug: `qdp-${crypto.randomUUID()}` }] };
+        const request = await recheckOf(seeded, (key) => [destructive(key, { defects: [unknownPhoto] })]);
         const before = await savedStateOf(seeded);
-        const refresh = spyOn(qcShared, "refreshIncomingStatuses").mockImplementationOnce(async () => {
-            throw new Error("refresh failed after the stock write");
-        });
-        try {
-            await expect(decideAs(seeded, request)).rejects.toThrow("refresh failed after the stock write");
-        } finally {
-            refresh.mockRestore();
-        }
 
+        const { result: refused, statements } = await traceStatements(() => refusalOf(decideAs(seeded, request)));
+
+        expect(refused).toEqual({
+            statusCode: 422, code: "QC_DEFECT_PHOTO_INVALID", details: [{ path: ["decision_items", 0, "special_tests", 0, "defects", 0, "photos", 0] }],
+        });
+        // The Goods Issue and its stock movement were written before the refusal, so only the rollback removes them.
+        const issueInsert = statements.findIndex((text) => insertInto("qc_issues").test(text));
+        expect(issueInsert).toBeGreaterThan(-1);
+        expect(statements.findIndex((text) => insertInto("stock_movements").test(text))).toBeGreaterThan(-1);
+        expect(statements.slice(issueInsert)).toContain("ROLLBACK");
         expect(await savedStateOf(seeded)).toEqual(before);
         expect(await holdBalance(seeded)).toBe(1000);
     });
