@@ -7,7 +7,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { QCIconButton } from "@/features/qc/components/qc-icon-button";
-import { SAMPLE_PURPOSE } from "../../components/qc-labels";
+import { SAMPLE_PURPOSE } from "@/features/qc/components/qc-labels";
 import { blankSampleLine, FIXED_SAMPLES, type FinalFormValues } from "../incoming-final-form.schema";
 import { sectionTitle, touchField } from "./lot-fields";
 

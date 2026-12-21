@@ -21,7 +21,7 @@ import { lotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { IncomingWorkSearch } from "../incoming-work-search";
 import { incomingStatusView } from "../incoming-status";
 import { useIncomingDecisionRecovery } from "../use.incoming-decision-recovery";
-import { useQCSession } from "../../use.qc-session";
+import { useQCSession } from "@/features/qc/use.qc-session";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
 import { QCError, QCLoading, QCField, QCStatusBadge, QCTimeline } from "@/features/qc/components/qc-ui";

@@ -10,11 +10,11 @@ import { formatQuantity } from "@/lib/utils";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import { showQCApiError } from "../../qc-form";
-import { formatSjDate, formatSjNumber, qty } from "../../qc-format";
-import { useQCRefusal } from "../../use.qc-command";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCFormError, QCStatusBadge } from "../../components/qc-ui";
+import { showQCApiError } from "@/features/qc/qc-form";
+import { formatSjDate, formatSjNumber, qty } from "@/features/qc/qc-format";
+import { useQCRefusal } from "@/features/qc/use.qc-command";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCFormError, QCStatusBadge } from "@/features/qc/components/qc-ui";
 import { isCountableLot } from "../incoming-count-forms";
 import {
   rematchSupplierBatchRows, SupplierBatchFormSchema, supplierBatchFieldOf, supplierBatchRows, toSupplierBatchCommand, type SupplierBatchFormValues,

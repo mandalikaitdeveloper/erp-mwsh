@@ -1,8 +1,8 @@
 import type { ResponseQCSamplingStandardDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { formatNumber } from "@/lib/utils";
-import { QCField } from "../../components/qc-ui";
-import { formatAuditTime, formatBusinessDate } from "../../qc-format";
+import { QCField } from "@/features/qc/components/qc-ui";
+import { formatAuditTime, formatBusinessDate } from "@/features/qc/qc-format";
 import { formatAql } from "../sampling-standard.labels";
 
 export function SamplingStandardInfo({ version }: { version: ResponseQCSamplingStandardDTO }) {

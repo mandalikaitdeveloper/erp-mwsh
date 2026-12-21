@@ -5,11 +5,11 @@ import { QC_DECISION_PHOTO_LIMIT } from "@erp/shared/qc/incoming/incoming-decisi
 import { Button } from "@/components/ui/button";
 import { QCIconButton } from "@/features/qc/components/qc-icon-button";
 import { InputForm } from "@/components/ui/form/input";
-import { selectQCFile } from "../../qc-file-selection";
-import { qty } from "../../qc-format";
+import { selectQCFile } from "@/features/qc/qc-file-selection";
+import { qty } from "@/features/qc/qc-format";
 import { copyDefectPhoto, DEFECT_PHOTO_UNREADABLE } from "../defect-photo-copy";
 import { blankDefectLine, type DecisionFormValues, type DefectPhoto } from "../incoming-decision-forms";
-import { defectPhotoTitle } from "../../components/defect-photo-dialog";
+import { defectPhotoTitle } from "@/features/qc/components/defect-photo-dialog";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
 import { sectionTitle, touchField } from "./lot-fields";
 

@@ -1,7 +1,7 @@
 import { ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { QCDialogHeader } from "../../components/qc-ui";
+import { QCDialogHeader } from "@/features/qc/components/qc-ui";
 
 /**
  * A count dialog without a lot to work on, for example after another user counted the last one (ui.md → States). It can

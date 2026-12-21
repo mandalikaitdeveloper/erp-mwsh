@@ -1,5 +1,5 @@
 import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/print-report";
-import { qty } from "../../qc-format";
+import { qty } from "@/features/qc/qc-format";
 import { holdSample, type IncomingLot } from "../incoming-decision-forms";
 import { BA_FINDINGS_TITLE, BA_PHOTOS_TITLE, baForm, defectTotal, lotSourceFieldsWithoutItem, planFields, type LotPrint } from "./lot-document";
 

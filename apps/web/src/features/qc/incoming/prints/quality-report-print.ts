@@ -1,9 +1,9 @@
 import { renderDocumentPrintHtml, type PrintDocumentOptions, type PrintDocumentSection } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
 import { rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
-import { SAMPLE_PURPOSE } from "../../components/qc-labels";
-import { formatBusinessDate, qty } from "../../qc-format";
-import { round2 } from "../../qc-form";
+import { SAMPLE_PURPOSE } from "@/features/qc/components/qc-labels";
+import { formatBusinessDate, qty } from "@/features/qc/qc-format";
+import { round2 } from "@/features/qc/qc-form";
 import type { IncomingLot } from "../incoming-decision-forms";
 import { activeDecisions, defectTotal, lotSourceFields, planFields, signatureBox, type LotPrint } from "./lot-document";
 

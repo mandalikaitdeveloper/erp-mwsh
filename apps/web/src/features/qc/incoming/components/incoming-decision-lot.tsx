@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { InputForm } from "@/components/ui/form/input";
 import { cn, formatNumber, formatQuantity } from "@/lib/utils";
-import { samplingPlanReason } from "../../components/qc-labels";
-import { qty } from "../../qc-format";
+import { samplingPlanReason } from "@/features/qc/components/qc-labels";
+import { qty } from "@/features/qc/qc-format";
 import {
   asksDeviationReason, blankDefectLine, checkedGood, checkedQuantity, defectSum, entryResult, readQuantity, rejectsLot, shownRecommendation, showsDefects, startingCheck,
   type DecisionContext, type DecisionFormValues, type IncomingLot,

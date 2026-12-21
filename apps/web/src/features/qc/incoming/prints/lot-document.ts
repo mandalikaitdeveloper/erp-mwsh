@@ -2,7 +2,7 @@ import type { PrintDocumentField, PrintDocumentOptions, PrintDocumentSignature }
 import { formatQuantity } from "@/lib/utils";
 import { activeDecisions as countingDecisions } from "@erp/shared/qc/incoming/decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { formatBusinessDayAndDate, formatSjDate, formatSjNumber } from "../../qc-format";
+import { formatBusinessDayAndDate, formatSjDate, formatSjNumber } from "@/features/qc/qc-format";
 import type { DecisionLotRow, IncomingLot } from "../incoming-decision-forms";
 
 /** What every document of a lot prints from. */

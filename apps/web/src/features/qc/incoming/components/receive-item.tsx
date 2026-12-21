@@ -8,7 +8,7 @@ import { QC_COUNT_MAX_BOX_LINES, type ResponseQCIncomingDTO } from "@erp/shared/
 import { QCItemIdentity, QCItemQty } from "@/features/qc/components/qc-item-display";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { formatQuantity } from "@/lib/utils";
-import { qty } from "../../qc-format";
+import { qty } from "@/features/qc/qc-format";
 import { blankReceiveBox, isOverReceived, receivedQuantity, receivedTotal, sjDifferenceText, suggestBoxes, type ReceiveRow } from "../incoming-forms";
 import type { useReceiveDestinationOptions } from "../use.incoming";
 

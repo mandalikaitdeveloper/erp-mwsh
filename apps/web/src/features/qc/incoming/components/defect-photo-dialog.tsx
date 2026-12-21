@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { DefectPhotoDialog } from "../../components/defect-photo-dialog";
+import { DefectPhotoDialog } from "@/features/qc/components/defect-photo-dialog";
 import type { DefectPhoto } from "../incoming-decision-forms";
 import { useDefectPhotoLink } from "../use.defect-photo-link";
 

@@ -1,10 +1,10 @@
 import { AlertTriangle } from "lucide-react";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
-import { formatAuditTime, formatBusinessDate, qty } from "../../qc-format";
-import { round2 } from "../../qc-form";
+import { formatAuditTime, formatBusinessDate, qty } from "@/features/qc/qc-format";
+import { round2 } from "@/features/qc/qc-form";
 import { countBoxText, releaseReason } from "../incoming-count-forms";
-import { CHECK_OUTCOME } from "../../components/qc-labels";
+import { CHECK_OUTCOME } from "@/features/qc/components/qc-labels";
 import { activeBaFiles } from "../incoming-decision-forms";
 import { IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";
 

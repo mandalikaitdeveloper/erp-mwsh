@@ -8,13 +8,13 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { RequestQCIssueSchema, validateQCIssueRequest, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import type { IssueReturn } from "../use.issue";
 import { buildEventItems, type EventRow } from "../issue-forms";
-import { applyQCIssues, optionalText, showQCApiError, syncRows } from "../../qc-form";
+import { applyQCIssues, optionalText, showQCApiError, syncRows } from "@/features/qc/qc-form";
 import { LeaveUnknownSave, useLeaveUnknownSave } from "@/features/qc/components/leave-unknown-save";
 import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
-import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
-import { QCItemIdentity, qcItemUnitText, qcQty } from "../../components/qc-item-display";
+import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
+import { QCItemIdentity, qcItemUnitText, qcQty } from "@/features/qc/components/qc-item-display";
 
 type Item = NonNullable<ResponseQCIssueDTO["items"]>[number];
 type Values = { notes: string; rows: EventRow[] };

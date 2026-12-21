@@ -5,8 +5,8 @@ import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.sch
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { QCFormError } from "../../components/qc-ui";
-import { qty } from "../../qc-format";
+import { QCFormError } from "@/features/qc/components/qc-ui";
+import { qty } from "@/features/qc/qc-format";
 import { baHoldOf, canRecheck, defectSum, type DecisionLotRow } from "../incoming-decision-forms";
 import { decisionReloadMessage } from "../incoming-errors";
 import { useIncomingDecisionForm, type DecisionDraft } from "../use.incoming-decision-form";

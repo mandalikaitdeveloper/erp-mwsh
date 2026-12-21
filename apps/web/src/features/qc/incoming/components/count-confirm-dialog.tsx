@@ -1,5 +1,5 @@
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { qty } from "../../qc-format";
+import { qty } from "@/features/qc/qc-format";
 import { useReturnFocus } from "../use.return-focus";
 
 export type CountConfirmation = { received_qty: number; counted_qty: number };

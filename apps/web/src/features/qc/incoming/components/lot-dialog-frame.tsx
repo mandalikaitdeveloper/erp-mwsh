@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { QCDialogHeader, QCForm, QCLoading } from "../../components/qc-ui";
+import { QCDialogHeader, QCForm, QCLoading } from "@/features/qc/components/qc-ui";
 import { focusOpenerOrTitle } from "../use.return-focus";
 import type { LotCheck } from "./lot-check-view";
 

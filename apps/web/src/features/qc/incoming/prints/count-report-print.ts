@@ -1,8 +1,8 @@
 import { rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
-import { formatBusinessDate, qty } from "../../qc-format";
-import { round2 } from "../../qc-form";
+import { formatBusinessDate, qty } from "@/features/qc/qc-format";
+import { round2 } from "@/features/qc/qc-form";
 import { countBoxText, releaseReason } from "../incoming-count-forms";
 import type { IncomingLot } from "../incoming-decision-forms";
 import { BA_FINDINGS_TITLE, BA_PHOTOS_TITLE, baForm, lotSourceFields, lotSourceFieldsWithoutItem, signatureBox, type LotPrint } from "./lot-document";

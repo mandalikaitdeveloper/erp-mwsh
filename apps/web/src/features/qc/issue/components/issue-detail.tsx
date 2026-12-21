@@ -15,13 +15,13 @@ import { QCCommandNotice, QCSavedNotice } from "@/features/qc/components/qc-comm
 import { terminalIncomingError } from "@/features/qc/incoming/incoming-errors";
 import { useQCSession } from "@/features/qc/use.qc-session";
 import { loanOverdue } from "../issue-forms";
-import { AttachmentList, AttachmentUploadDialog } from "../../attachment/components";
-import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "../../components/qc-labels";
-import { QCReasonDialog } from "../../components/qc-reason-dialog";
-import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline } from "../../components/qc-ui";
-import { formatAuditTime, formatBusinessDate, sjLabel } from "../../qc-format";
-import { QCItemName, QCItemQty, qcQty, qcSku } from "../../components/qc-item-display";
-import { todayInJakarta } from "../../qc-form";
+import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
+import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "@/features/qc/components/qc-labels";
+import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
+import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline } from "@/features/qc/components/qc-ui";
+import { formatAuditTime, formatBusinessDate, sjLabel } from "@/features/qc/qc-format";
+import { QCItemName, QCItemQty, qcQty, qcSku } from "@/features/qc/components/qc-item-display";
+import { todayInJakarta } from "@/features/qc/qc-form";
 import { IssueReturnDialog } from "./issue-return-dialog";
 import { IssueSettlementDialog } from "./issue-settlement-dialog";
 

@@ -8,7 +8,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { BaUploadNotice, BaUploadProvider } from "@/features/qc/incoming/components/ba-upload-provider";
 import { useQCSession } from "@/features/qc/use.qc-session";
-import { QCPageHeader } from "../../components/qc-ui";
+import { QCPageHeader } from "@/features/qc/components/qc-ui";
 import { startLines } from "../penyerahan-form.schema";
 import { parsePenyerahanSearch, type PenyerahanSearch } from "../penyerahan-search";
 import { usePenyerahanBaUpload, usePenyerahanCreate } from "../use.penyerahan";

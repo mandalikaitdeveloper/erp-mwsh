@@ -7,9 +7,9 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { lineItemName, lineSku } from "@/features/purchase/po/po-item-display";
 import { PoItemTypeChip } from "@/features/purchase/po/components/po-item-type-chip";
 import { useIncomingList } from "../use.incoming";
-import { INCOMING_STATUS } from "../../components/qc-labels";
-import { QCStatusBadge } from "../../components/qc-ui";
-import { formatSjDate, formatSjNumber, qty } from "../../qc-format";
+import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
+import { QCStatusBadge } from "@/features/qc/components/qc-ui";
+import { formatSjDate, formatSjNumber, qty } from "@/features/qc/qc-format";
 
 const head = "border border-border bg-muted px-2 py-1.5 text-[9px] uppercase text-muted-foreground";
 const num = "border border-border px-2 py-1.5 text-right font-mono text-xs tabular-nums";

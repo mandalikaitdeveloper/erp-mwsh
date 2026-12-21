@@ -1,8 +1,8 @@
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
-import { INCOMING_STATUS } from "../../components/qc-labels";
-import { formatBusinessDate, formatSjDate, formatSjNumber, qty } from "../../qc-format";
+import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
+import { formatBusinessDate, formatSjDate, formatSjNumber, qty } from "@/features/qc/qc-format";
 import { signatureBox } from "./lot-document";
 
 type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];

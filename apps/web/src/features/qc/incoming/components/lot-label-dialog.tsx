@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { InputForm } from "@/components/ui/form/input";
 import { formatNumber } from "@/lib/utils";
-import { QCDialogHeader, QCForm } from "../../components/qc-ui";
+import { QCDialogHeader, QCForm } from "@/features/qc/components/qc-ui";
 import type { DecisionLotRow } from "../incoming-decision-forms";
 import { LOT_LABEL_MAX, lotLabel, renderLotLabelPrint } from "../prints/lot-label-print";
 import { parseQCNumber } from "../qc-number";

@@ -6,7 +6,7 @@ import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
-import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
+import { QC_DOCUMENT_TYPE } from "@/features/qc/components/qc-labels";
 import { ArrivalFileAreaField } from "./arrival-files";
 import type { ReceiveFormValues } from "./receive-item";
 
