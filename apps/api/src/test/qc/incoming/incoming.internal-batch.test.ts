@@ -81,11 +81,14 @@ const takenErrorOf = (number: string) => ({
 const takenError = takenErrorOf(NUMBER);
 
 // ─── Held-lock races (backend-testing → integrity.md, Pattern B; L036, L042, L153) ───
-/** Sessions that wait for an advisory lock now: the number lock of flow.md step 2. */
-async function advisoryWaiters(): Promise<number> {
+/**
+ * Sessions that wait now on the number lock of flow.md step 2 (`advisory`), or on the transaction of another writer, as a write at
+ * the unique index of I18 does (`transactionid`).
+ */
+async function waitersOn(event: "advisory" | "transactionid"): Promise<number> {
     const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
         SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = 'advisory'`;
+        WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = ${event}`;
     return row?.waiting ?? 0;
 }
 
@@ -220,7 +223,7 @@ describe("a taken internal batch number is refused (BR59)", () => {
             () => arrivals.map(({ incoming }, index) => incomingService.receive(
                 incoming.slug, receiveBody(contexts[index]!, incoming, [{ qty: 60, absent: true }], { internal_batch_number: NUMBER }), SYSTEM_ACTOR,
             )),
-            () => waitUntil(async () => (await advisoryWaiters()) >= 2, "two receives at the number lock"),
+            () => waitUntil(async () => (await waitersOn("advisory")) >= 2, "two receives at the number lock"),
         );
 
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
@@ -281,7 +284,7 @@ describe("a receive and an Ubah Terima Fisik save race for one number (BR59, BR6
                     lots: [{ lot_slug: openLot.slug, expected_supplier_batch: null, supplier_batch_absent: true }],
                 }, SYSTEM_ACTOR),
             ],
-            () => waitUntil(async () => (await advisoryWaiters()) >= 2, "a receive and a batch change at the number lock"),
+            () => waitUntil(async () => (await waitersOn("advisory")) >= 2, "a receive and a batch change at the number lock"),
         );
 
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
@@ -304,6 +307,66 @@ describe("a receive and an Ubah Terima Fisik save race for one number (BR59, BR6
         const suggestion = await app.request(loserPath, { headers: auth(receiver) });
         expect(suggestion.status).toBe(200);
         expect(((await suggestion.json()) as { data: unknown }).data).toEqual({ number: `${head}002`, stored: false });
+    });
+});
+
+describe("a write that meets the unique index of I18 answers QC_INTERNAL_BATCH_TAKEN (BR59, N4, E03)", () => {
+    /**
+     * Another Incoming takes the number in a test transaction without the number lock. The read of flow.md step 2 does not see the
+     * uncommitted owner, so the command reaches its own write, which waits at the unique index until the holder commits.
+     */
+    const ownerWithoutNumberLock = async (number: string) => {
+        const owner = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ownerIncoming = await legacyArrival(owner, [100]);
+        return {
+            slug: ownerIncoming.slug,
+            take: async (tx: Prisma.TransactionClient): Promise<void> => {
+                await tx.qCIncoming.update({ where: { slug: ownerIncoming.slug }, data: { internal_batch_number: number } });
+            },
+        };
+    };
+    const writeAtUniqueIndex = () => waitUntil(async () => (await waitersOn("transactionid")) >= 1, "the write at the unique index");
+
+    test("receive: the number committed by a writer without the number lock answers 400 QC_INTERNAL_BATCH_TAKEN at the field; nothing is received", async () => {
+        const owner = await ownerWithoutNumberLock(NUMBER);
+        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const incoming = await legacyArrival(ctx, [100]);
+
+        const [result] = await settleUnderHeldLock(
+            owner.take,
+            () => [incomingService.receive(incoming.slug, receiveBody(ctx, incoming, [{ qty: 100, absent: true }], { internal_batch_number: NUMBER }), SYSTEM_ACTOR)],
+            writeAtUniqueIndex,
+        );
+
+        expect(result?.status).toBe("rejected");
+        expect((result as PromiseRejectedResult).reason).toMatchObject(takenError);
+        await expectNothingReceived(ctx, incoming.slug);
+        expect((await storedOf(owner.slug)).internal_batch_number).toBe(NUMBER);
+    });
+
+    test("batch change: the number committed by a writer without the number lock answers 400 QC_INTERNAL_BATCH_TAKEN at the field; the lot keeps no batch", async () => {
+        const owner = await ownerWithoutNumberLock(NUMBER);
+        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const incoming = await legacyArrival(ctx, [100]);
+        await incomingService.receive(incoming.slug, receiveBody(ctx, incoming, [{ qty: 100 }]), SYSTEM_ACTOR);
+        const openLot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incoming.slug } }, select: { id: true, slug: true } });
+
+        const [result] = await settleUnderHeldLock(
+            owner.take,
+            () => [changeSupplierBatches(incoming.slug, {
+                idempotency_key: crypto.randomUUID(),
+                internal_batch_number: NUMBER,
+                lots: [{ lot_slug: openLot.slug, expected_supplier_batch: null, supplier_batch_absent: true }],
+            }, SYSTEM_ACTOR)],
+            writeAtUniqueIndex,
+        );
+
+        expect(result?.status).toBe("rejected");
+        expect((result as PromiseRejectedResult).reason).toMatchObject(takenError);
+        expect(await storedOf(incoming.slug)).toMatchObject({ internal_batch_number: null, lots: [{ supplier_batch: null, supplier_batch_internal: false }] });
+        expect(await prisma.qCLotBatchChange.count({ where: { lot_id: openLot.id } })).toBe(0);
+        expect(await prisma.qCAuditEvent.count({ where: { incoming: { slug: incoming.slug }, source_type: "QC_SUPPLIER_BATCH" } })).toBe(0);
+        expect((await storedOf(owner.slug)).internal_batch_number).toBe(NUMBER);
     });
 });
 
