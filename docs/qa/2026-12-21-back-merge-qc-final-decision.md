@@ -3,7 +3,7 @@
 Date: 2026-12-21 · Branch: `feature/qc-back-merge-items` · Plan: [2026-12-21-back-merge-qc-final-decision](../plans/2026-12-21-back-merge-qc-final-decision.md)
 Modules: [qc/final-decision](../modules/qc/final-decision/README.md), [purchase/po-qc-items](../modules/purchase/po-qc-items/README.md)
 Head commit: `3bce9fb40` · Base: `2997cb497` · Team mode: team · QA holder: Mikael Aditya N
-Result: PASS (44 BB and 18 WB PASS; Q1 and Q2 fixed in `b69d0a1b5`, BB14 rerun PASS) · Sign-off: pending (T21 follows the QA final review round)
+Result: PASS (44 BB and 18 WB PASS; Q1 and Q2 fixed in `b69d0a1b5`, BB14 rerun PASS) · Sign-off: Mikael Aditya N (QA), 2026-12-21
 
 Scope: the plan `## Discovery`, black box AC1–AC14, white box BR1–BR16 (`docs/qa/README.md`). The BR and AC rows live in the plan; the
 module folder `docs/modules/qc/final-decision/` carries the #995 rows that this branch keeps (BR9).
@@ -185,7 +185,8 @@ Black box: 44 rows (BB1–BB44), 44 PASS (BB14 reran PASS). White box: 18 rows (
 from BR1 to BR16 has a row. N6 has five UI rows: list status (BB9), reason required (BB10), received and sent quantity (BB9), "Terima" hidden
 without the key (BB14, PASS after the rerun), no release section (BB35).
 
-Self-review QA (T20, `docs/qa/README.md` → Findings and result): every AC has a BB case, every BR a WB row, every finding a status. The
-report is not signed. The QA final review round and T21 follow.
+Self-review QA (T20, `docs/qa/README.md` → Findings and result): every AC has a BB case, every BR a WB row, every finding a status.
+QA final review: r1 REVISE (QF-F1, self-review rows) and r2 APPROVED at `e729637c6`
+(`docs/reviews/2026-12-21-back-merge-qc-final-decision-qa-final-r2.md`).
 
-QA sign-off: pending.
+QA sign-off (T21): Mikael Aditya N (QA), 2026-12-21, in the end stop of this session.

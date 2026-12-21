@@ -505,3 +505,4 @@ Why step 3 runs before step 4. `qc-hold-backfill.ts` selects lots with `stock_pl
 | 94 | 2026-12-21 | codex:gpt-6-luna high | CODE review whole branch r2 at `3e6784284` (delta) | APPROVED |
 | 95 | 2026-12-21 | codex:gpt-6-luna high | QA final review r1 at `3e6784284` | REVISE (QF-F1 accepted: self-review rows added) |
 | 96 | 2026-12-21 | codex:gpt-6-luna high | QA final review r2 at `e729637c6` | APPROVED |
+| 97 | 2026-12-21 | QA (Mikael Aditya N) | T21 sign-off: QA report PASS signed in the end stop; finish: push + draft PR to staging (user 2026-12-21) | signed |
