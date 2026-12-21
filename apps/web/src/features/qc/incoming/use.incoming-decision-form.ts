@@ -10,10 +10,10 @@ import { useQCDraft } from "../use.qc-draft";
 import { decisionFormSchema, parseDecisionDraft } from "./incoming-decision-form.schema";
 import {
   decidableLots, decisionContext, decisionPathMapper, defectSum, entryResult, finalLots, isHeldLot, rejectsLot, startDecisionValues, toDecisionCommand,
-  type DecisionFormValues, type DecisionLotRow,
+  type DecisionFormValues, type DecisionLotRow, type IncomingLot, type SpecialTestLine,
 } from "./incoming-decision-forms";
 import {
-  decisionDefaultStandard, decisionLotPlan, isSamplingVersionGone, sameLotPlan, settleChoice, type VersionReads,
+  clearSpecialChoice, decisionDefaultStandard, decisionLotPlan, isSamplingVersionGone, sameLotPlan, settleChoice, specialTestPlan, type VersionReads,
 } from "./incoming-decision-plans";
 import { decisionReloadMessage, isDecisionPlanFieldError } from "./incoming-errors";
 import { useIncomingSamplingPlans } from "./use.incoming-decide";
@@ -22,8 +22,11 @@ import { useDecisionRefresh } from "./use.incoming-decision-refresh";
 
 /** "stay": the same lot, for its next check. "final": "Keputusan Akhir". "close": the dialog closes. */
 type AfterSave = "stay" | "final" | "close";
-/** The entries of the last sent save. The dialog shows them again while the answer of that save is unknown (DS-M07). */
-export type DecisionDraft = { row: DecisionLotRow; values: DecisionFormValues; reads: VersionReads; after: AfterSave };
+/**
+ * The entries of the last sent save. The dialog shows them again while the answer of that save is unknown (DS-M07). `reads` are the
+ * VISUAL plans of the chosen versions, `specialReads` the SPECIAL plans of the versions that the special test cards chose.
+ */
+export type DecisionDraft = { row: DecisionLotRow; values: DecisionFormValues; reads: VersionReads; specialReads: VersionReads; after: AfterSave };
 
 type Options = {
   incoming: ResponseQCIncomingDTO;
@@ -39,6 +42,8 @@ type Options = {
 };
 
 const defaultSlugOf = (row: DecisionLotRow | null) => decisionDefaultStandard([row?.lot.sampling_plan])?.slug;
+type ByCard = Readonly<Record<number, string>>;
+const withoutCard = (record: ByCard, index: number): ByCard => Object.fromEntries(Object.entries(record).filter(([card]) => Number(card) !== index));
 
 /**
  * The state of "Cek Kualitas" for the shown lot: its entries, its confirmed plan, the version choice, and the save. The
@@ -52,6 +57,12 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const [confirmed, setConfirmed] = useState<DecisionLotRow | null>(() => draft?.row ?? all.find(({ lot }) => lot.slug === initialLot) ?? waitingRows[0] ?? all[0] ?? null);
   // The confirmed plans of each chosen version: the reads that the dialog showed (L461).
   const [reads, setReads] = useState<VersionReads>(draft?.reads ?? {});
+  // special-test BR5: the confirmed SPECIAL plans of the versions that the cards chose, a cache of their own per version.
+  const [specialReads, setSpecialReads] = useState<VersionReads>(draft?.specialReads ?? {});
+  // The choice read and the passing failure of each card, by card.
+  const [specialPending, setSpecialPending] = useState<ByCard>({});
+  const [specialFailed, setSpecialFailed] = useState<ByCard>({});
+  const specialRuns = useRef<Record<number, number>>({});
   const [pending, setPending] = useState<string | null>(null);
   const [failedChoice, setFailedChoice] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
@@ -92,7 +103,11 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
 
   const defaultStandard = decisionDefaultStandard([row?.lot.sampling_plan]);
   const { plan, chosen } = row ? decisionLotPlan(row.lot.sampling_plan, values.standard, reads, row.lot.slug) : { plan: undefined, chosen: false };
-  const context = row ? decisionContext(row.lot, row.item.rm.uom, plan, values.recheck) : null;
+  const specialDefault = row?.lot.special_plan;
+  // A dialog without a lot left has no entries at all (no start values), so the cards read as none.
+  const cards: readonly SpecialTestLine[] = values.special_tests ?? [];
+  const specialPlans = row ? cards.map((test) => specialTestPlan(specialDefault, test.sampling_standard_slug, specialReads, row.lot.slug)) : [];
+  const context = row ? decisionContext(row.lot, row.item.rm.uom, plan, values.recheck, specialPlans) : null;
   check.current = context && decisionFormSchema(context, chosen);
   // ui.md → Batch gate: the hold offers "Tolak seluruh lot" (BR28, lot-inspection AC66), or a restored draft holds it, and the
   // lot has no supplier batch (BR43).
@@ -102,17 +117,24 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const rejectBlocked = batchMissing && context !== null && rejectsLot(values, context);
 
   const versions = useIncomingSamplingPlans(incoming.slug, values.standard ? [values.standard] : [], canChoose);
-  const { state: refresh, refreshing, start: refreshPlans } = useDecisionRefresh({ open: true, detail: detailRead, reads: versions.reads, choosing: pending !== null });
   const versionRead = values.standard ? versions.reads[0] : undefined;
   const versionGone = isSamplingVersionGone(versionRead?.error);
+  // The cards keep their chosen versions mounted, so a reload compares each with a new SPECIAL read (BR5, ui.md → States).
+  const specialChosen = [...new Set(values.has_special_tests ? cards.map((test) => test.sampling_standard_slug).filter(Boolean) : [])];
+  const specialVersions = useIncomingSamplingPlans(incoming.slug, specialChosen, canChoose, "SPECIAL");
+  const specialReadOf = (slug: string) => specialVersions.reads[specialChosen.indexOf(slug)];
+  const { state: refresh, refreshing, start: refreshPlans } = useDecisionRefresh({
+    open: true, detail: detailRead, reads: [...versions.reads, ...specialVersions.reads], choosing: pending !== null || Object.keys(specialPending).length > 0,
+  });
 
   const uncertain = Boolean(command.attempt?.replay);
   const busy = isSubmitting || command.isSaving;
   const settling = busy || moving !== null || saved !== null;
   const plansDiffer = !settling && !followsLive && confirmed !== null && differsFromLive();
   const warning = !uncertain && moving === null && (planChanged || needsReview || plansDiffer);
-  // "Simpan" waits until every read answered (ready), and until each chosen photo has its copy.
-  const waiting = refresh !== "ready" || preparing > 0 || moving !== null;
+  // "Simpan" waits until every read answered (ready), and until each chosen photo has its copy. A card whose plan read failed for a
+  // moment keeps "Simpan" off until its retry (special-test ui.md → States).
+  const waiting = refresh !== "ready" || preparing > 0 || moving !== null || Object.keys(specialFailed).length > 0;
   const entered = JSON.stringify(values);
   const dirty = start !== null && entered !== JSON.stringify(start);
   const entries = useQCDraft<DecisionFormValues>({
@@ -122,13 +144,28 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   function differsFromLive(): boolean {
     const shown = confirmed!.lot;
     if (!live || shown.version !== live.lot.version || shown.hold_qty !== live.lot.hold_qty) return true;
+    return visualPlanDiffers(shown, live.lot) || specialPlansDiffer(shown, live.lot);
+  }
+
+  function visualPlanDiffers(shown: IncomingLot, now: IncomingLot): boolean {
     const before = shown.sampling_plan;
-    const now = live.lot.sampling_plan;
-    if (!chosen) return before?.state !== now?.state || before?.plan_key !== now?.plan_key;
+    const after = now.sampling_plan;
+    if (!chosen) return before?.state !== after?.state || before?.plan_key !== after?.plan_key;
     // A lot on a chosen version compares a new read of that version, not the default plan (ui.md → comparison).
     const latest = versionRead?.data;
     const known = reads[values.standard];
-    return before?.state !== now?.state || versionGone || (latest !== undefined && known !== undefined && !sameLotPlan(known, latest, shown.slug));
+    return before?.state !== after?.state || versionGone || (latest !== undefined && known !== undefined && !sameLotPlan(known, latest, shown.slug));
+  }
+
+  /** special-test AC10: a card on the default compares the Default Uji Khusus of the lot, a card on a chosen version a new SPECIAL read. */
+  function specialPlansDiffer(shown: IncomingLot, now: IncomingLot): boolean {
+    if (!context?.special.offered || !values.has_special_tests) return false;
+    return cards.some(({ sampling_standard_slug: slug }) => {
+      if (!slug) return shown.special_plan?.plan_key !== now.special_plan?.plan_key;
+      const read = specialReadOf(slug);
+      const known = specialReads[slug];
+      return isSamplingVersionGone(read?.error) || (read?.data !== undefined && known !== undefined && !sameLotPlan(known, read.data, shown.slug));
+    });
   }
 
   // A warning waits for the user, also when the data changes back meanwhile (BR14).
@@ -152,8 +189,18 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
 
   /** The entries of an earlier visit. A chosen version reads its plans again first, so the save names the plans of now (BR14). */
   function restore({ standard, standard_reason, ...entered }: DecisionFormValues) {
-    form.reset({ ...entered, standard: "", standard_reason: "" }, { keepDefaultValues: true });
-    if (!standard || !canChoose) return;
+    const restored = entered.special_tests;
+    form.reset({ ...entered, standard: "", standard_reason: "", special_tests: restored.map((card) => ({ ...card, sampling_standard_slug: "", sampling_reason: "" })) },
+      { keepDefaultValues: true });
+    if (!canChoose) return;
+    // The cards keep their special tests (special-test ui.md → States); a card on a chosen version reads its plans again too.
+    restored.forEach(({ sampling_standard_slug: slug, sampling_reason: reason }, index) => {
+      if (!slug) return;
+      void chooseSpecial(index, slug).then(() => {
+        if (form.getValues(`special_tests.${index}.sampling_standard_slug`) === slug) form.setValue(`special_tests.${index}.sampling_reason`, reason);
+      });
+    });
+    if (!standard) return;
     void choose(standard).then(() => { if (form.getValues("standard") === standard) form.setValue("standard_reason", standard_reason); });
   }
 
@@ -162,6 +209,10 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     choiceRun.current += 1;
     setPending(null);
     setFailedChoice(null);
+    // special-test BR16: the next check starts without a card, so no card read of the shown lot is left.
+    specialRuns.current = {};
+    setSpecialPending({});
+    setSpecialFailed({});
     setChanged(false);
     setNeedsReview(false);
     setConfirmed(next);
@@ -222,6 +273,53 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     }
   }
 
+  // A removed card moves the cards after it, so the read states by card start again.
+  const cardCount = useRef(cards.length);
+  useEffect(() => {
+    if (cards.length < cardCount.current) {
+      specialRuns.current = {};
+      setSpecialPending({});
+      setSpecialFailed({});
+    }
+    cardCount.current = cards.length;
+  }, [cards.length]);
+
+  /** special-test BR7: a card on another version reads its SPECIAL plans first. The reason belongs to the version it was written for. */
+  function applySpecialChoice(index: number, standard: string) {
+    if (form.getValues(`special_tests.${index}.sampling_standard_slug`) !== standard) form.setValue(`special_tests.${index}.sampling_reason`, "");
+    form.setValue(`special_tests.${index}.sampling_standard_slug`, standard);
+    form.clearErrors(`special_tests.${index}.sampling_reason`);
+  }
+
+  /**
+   * The version choice of one card. ui.md → States: a gone version (`isSamplingVersionGone`) clears the choice and the reason of this
+   * card only, so it returns to the Default Uji Khusus; a passing failure keeps the last plan and offers a retry.
+   */
+  async function chooseSpecial(index: number, picked: string) {
+    const standard = settleChoice(picked, specialDefault?.standard.slug);
+    const run = (specialRuns.current[index] ?? 0) + 1;
+    specialRuns.current[index] = run;
+    setSpecialFailed((failed) => withoutCard(failed, index));
+    if (standard === "" || form.getValues(`special_tests.${index}.sampling_standard_slug`) === standard) {
+      setSpecialPending((pendingNow) => withoutCard(pendingNow, index));
+      applySpecialChoice(index, standard);
+      return;
+    }
+    setSpecialPending((pendingNow) => ({ ...pendingNow, [index]: standard }));
+    try {
+      const plans = await specialVersions.read(standard);
+      if (run !== specialRuns.current[index]) return;
+      setSpecialReads((previous) => ({ ...previous, [standard]: plans }));
+      applySpecialChoice(index, standard);
+    } catch (error) {
+      if (run !== specialRuns.current[index]) return;
+      if (isSamplingVersionGone(error)) form.setValue("special_tests", clearSpecialChoice(form.getValues("special_tests"), index));
+      else setSpecialFailed((failed) => ({ ...failed, [index]: standard }));
+    } finally {
+      if (run === specialRuns.current[index]) setSpecialPending((pendingNow) => withoutCard(pendingNow, index));
+    }
+  }
+
   const reloadPlans = () => refreshPlans(reload());
   // BR2-F2: "Muat Ulang" of the batch Alert runs the same cycle as the read of its refusal, so a success ends a failed cycle.
   // onRefused keeps the dialog and its entries through a failed read (L472).
@@ -237,11 +335,28 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     const latest = standard ? versionRead?.data ?? reads[standard] : undefined;
     const nextReads = standard && latest ? { [standard]: latest } : {};
     const nextPlan = decisionLotPlan(live.lot.sampling_plan, standard, nextReads, live.lot.slug).plan;
+    // special-test ui.md → States: each card takes the new read of its version; a gone version clears only its own card.
+    let nextCards = form.getValues("special_tests");
+    const nextSpecialReads: Record<string, VersionReads[string]> = {};
+    nextCards.forEach(({ sampling_standard_slug: slug }, index) => {
+      if (!slug) return;
+      const read = specialReadOf(slug);
+      if (isSamplingVersionGone(read?.error)) { nextCards = clearSpecialChoice(nextCards, index); return; }
+      const latest = read?.data ?? specialReads[slug];
+      if (latest) nextSpecialReads[slug] = latest;
+    });
+    const specialChanged = values.has_special_tests && nextCards.some((card, index) =>
+      specialTestPlan(live.lot.special_plan, card.sampling_standard_slug, nextSpecialReads, live.lot.slug).plan?.plan_key !== specialPlans[index]?.plan?.plan_key);
     choiceRun.current += 1;
     setPending(null);
     setFailedChoice(null);
-    setChanged(nextPlan?.plan_key !== plan?.plan_key || nextPlan?.state !== plan?.state || live.lot.hold_qty !== confirmed?.lot.hold_qty);
+    specialRuns.current = {};
+    setSpecialPending({});
+    setSpecialFailed({});
+    setChanged(nextPlan?.plan_key !== plan?.plan_key || nextPlan?.state !== plan?.state || live.lot.hold_qty !== confirmed?.lot.hold_qty || specialChanged);
     setReads(nextReads);
+    setSpecialReads(nextSpecialReads);
+    if (nextCards !== form.getValues("special_tests")) form.setValue("special_tests", nextCards);
     setConfirmed(live);
     setNeedsReview(false);
     if (standard !== values.standard) {
@@ -292,7 +407,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
         return;
       }
       const result = entryResult(entered, context);
-      const sentDraft: DecisionDraft = { row, values: entered, reads, 
+      const sentDraft: DecisionDraft = { row, values: entered, reads, specialReads,
         // BR13: a Hold ends the check. Its BA and its follow-up are on the page.
         after: result === "HOLD" ? "close" : result === "RECHECK" ? "stay" : result === "RELEASED" && !hasNext ? "final" : "close" };
       onDraft(sentDraft);
@@ -335,6 +450,17 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     standard: {
       defaultStandard, value: values.standard, selectedName: reads[values.standard]?.standard.name, loading: pending !== null,
       readFailed: failedChoice !== null, choose: (picked: string) => void choose(picked), retry: () => { if (failedChoice !== null) void choose(failedChoice); },
+    },
+    /** The special test cards (special-test ui.md → Standar): the plan of each card, its version choice, and its read state. */
+    special: {
+      /** The plan of the Default Uji Khusus for the shown lot; null when no version holds the mark (BR7). */
+      defaultPlan: specialDefault ?? null,
+      plans: specialPlans,
+      selectedName: (index: number) => specialReads[cards[index]?.sampling_standard_slug ?? ""]?.standard.name,
+      choose: (index: number, picked: string) => chooseSpecial(index, picked),
+      retry: (index: number) => { const failed = specialFailed[index]; return failed === undefined ? Promise.resolve() : chooseSpecial(index, failed); },
+      loading: (index: number) => specialPending[index] !== undefined,
+      readFailed: (index: number) => specialFailed[index] !== undefined,
     },
   };
 }
