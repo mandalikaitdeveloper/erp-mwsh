@@ -238,7 +238,7 @@ it("T24.2 successful replay refreshes the detail, lists and stock and reports a 
     expect(result.current.attempt).toBeNull();
     await waitFor(() => expect(result.current.saved).toBe("failed"));
     expect(store.get(notificationAtom)).toEqual({ title: "Cek kualitas LOT-0012 tersimpan", message: "" });
-    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue", "list"], ["qc.penyerahan"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS]));
+    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue"], ["qc.penyerahan"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS]));
 });
 
 const final: FinalCommand = {
@@ -258,7 +258,19 @@ it("a final decision shares the attempt of the page: a lost answer resends the s
     expect(incomingDecisionService.decide).not.toHaveBeenCalled();
     expect(store.get(notificationAtom)).toEqual({ title: "Keputusan akhir LOT-0012 tersimpan", message: "" });
     // The goods left for an RM or FG warehouse with a new Penyerahan, and the PO has a new "Tindak Lanjut REJECT".
-    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue", "list"], ["qc.penyerahan"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS]));
+    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue"], ["qc.penyerahan"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS]));
+});
+it.each([
+    ["Tolak seluruh lot", { ...decision, decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, result: "REJECT_LOT" as const }], photos: [] }],
+    ["a final decision", final],
+])("F7 %s marks a fresh cached Goods Issue detail stale, so its Balik reads reversal_blocked again (special-test BR23)", async (_, command) => {
+    const { result, client } = mountDecide();
+    const issueDetail = ["qc.issue", "detail", "iss-1"];
+    client.setQueryData(issueDetail, { slug: "iss-1", reversal_blocked: null });
+    expect(client.getQueryState(issueDetail)?.isInvalidated).toBe(false);
+
+    await act(async () => { expect(await result.current.submit(command)).toMatchObject({ sent: true }); });
+    expect(client.getQueryState(issueDetail)?.isInvalidated).toBe(true);
 });
 it.each(["WAREHOUSE_ARCHIVED", "QC_STATE_INVALID"])("a final decision that %s refuses after the replay check unlocks the page", async (code) => {
     const { result } = mountDecide();

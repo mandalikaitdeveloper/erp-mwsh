@@ -43,7 +43,8 @@ export function useIncomingDecide(slug: string) {
       void invalidateAllRMStockCaches(client);
       void invalidateAllFGStockCaches(client);
       for (const queryKey of INCOMING_PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
-      void client.invalidateQueries({ queryKey: qcIssueKeys.lists() });
+      // The lists and each Goods Issue detail: a decided lot ends the reversal of its special test samples (special-test BR23).
+      void client.invalidateQueries({ queryKey: qcIssueKeys.all });
       void client.invalidateQueries({ queryKey: qcPenyerahanKeys.all });
     },
   });
