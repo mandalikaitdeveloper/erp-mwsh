@@ -110,13 +110,13 @@ describe("permission scope hierarchy", () => {
             });
             expect(qcItems.map((item) => item.key)).toContain(key);
         }
-        // S4-2c: the release key sits in the Goods Issue scope by its prefix (T15).
-        expect(classifyPermission(permission("qc:issue:release"))).toMatchObject({ id: "qc-issue", label: "QC — Goods Issue", breadcrumb: ["QC", "Goods Issue"] });
-        expect(qcItems.map((item) => item.key)).toContain("qc:issue:release");
+        // The Goods Issue keys sit in the Goods Issue scope by their prefix. The S4-2c release key is removed (T22).
+        expect(classifyPermission(permission("qc:issue:reverse"))).toMatchObject({ id: "qc-issue", label: "QC — Goods Issue", breadcrumb: ["QC", "Goods Issue"] });
+        expect(qcItems.map((item) => item.key)).toContain("qc:issue:reverse");
         // The release decision key of the final decision (BR36) sits in the Incoming scope by its prefix.
         expect(classifyPermission(permission("qc:incoming:release")).id).toBe("qc-incoming");
         expect(qcItems.map((item) => item.key)).toContain("qc:incoming:release");
-        expect(qcItems).toHaveLength(22);
+        expect(qcItems).toHaveLength(21);
         const scopes = getPermissionScopes(qcItems);
         expect(scopes.map((scope) => scope.id)).toEqual(["qc-incoming", "qc-issue", "qc-penyerahan", "qc-sampling-standard"]);
         expect(scopes.every((scope) => scope.module === "qc")).toBe(true);

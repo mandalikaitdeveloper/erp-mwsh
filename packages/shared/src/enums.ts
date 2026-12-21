@@ -167,7 +167,7 @@ export const QCAuditEventType = [
   "ISSUE_SETTLEMENT_REVERSED", "HANDOVER_CREATED", "HANDOVER_REVISED", "HANDOVER_SUBMITTED", "HANDOVER_QC_APPROVED",
   "HANDOVER_RM_APPROVED", "HANDOVER_REJECTED", "HANDOVER_CANCELLED", "HANDOVER_RECEIVED", "HANDOVER_REVERSED",
   "ATTACHMENT_ADDED", "ATTACHMENT_DELETED", "LOT_PLACE_DECIDED",
-  // S4-2c release "Lepas ke Good" (BR48, M3). The release flow is dormant; its rows keep these values (A1).
+  // Dormant S4-2c values: no wire schema or route uses them. They stay because the Prisma enum keeps them (A1, T22).
   "ISSUE_RELEASED", "ISSUE_RELEASE_REVERSED",
 ] as const;
 // Quality decision and place of a lot (docs/modules/qc/lot-inspection/data.md and docs/modules/qc/lot-release/data.md → Enums).

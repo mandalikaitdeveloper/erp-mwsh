@@ -80,10 +80,10 @@ describe("IssueDetailPage item rows (AC35)", () => {
     expect(screen.getByText(/Kembali 0,6 ROLL/)).toBeTruthy();
   });
 
-  it("N6: the issue detail shows no release section, even with the release permission", async () => {
+  it("N6: the issue detail shows no release section (the S4-2c release is removed)", async () => {
     detail.mockResolvedValue(itemIssue());
 
-    mountDetail(["qc:issue:read", "qc:issue:release"]);
+    mountDetail(["qc:issue:read"]);
 
     await screen.findByText("SHR-10");
     expect(screen.queryByText(/Lepas ke Good/)).toBeNull();

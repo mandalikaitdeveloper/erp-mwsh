@@ -465,8 +465,6 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         };
         const event = (overrides: Record<string, unknown>) => ({ created_at: stamp, created_by: "qc-system@test.local", occurred_on: jakartaToday(), reversed: false, slug: text, ...overrides });
         const timelineEntry = (event_type: string, lot_slug: string | null) => ({ actor_email: "qc-system@test.local", created_at: stamp, event_type, lot_slug, slug: text });
-        // BR5: the S4-2c release is removed; the contract still requires its two fields until T22 (A1), so they are constant.
-        const noRelease = { released_qty: 0, releases: [] };
 
         // Detail A: a partial return on a GOOD item and a partial settlement on a HOLD item.
         // Both items share one created_at, so their order is the random id order: sort by source_condition (GOOD, HOLD).
@@ -474,8 +472,8 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         expect({ ...detailA, items: [...detailA.items!].sort((left, right) => left.source_condition.localeCompare(right.source_condition)) }).toEqual(pinned({
             ...expectedRows[1],
             items: [
-                { issued_qty: 8, item_unit_qty: 8, lot: lotView, outstanding_qty: 4, returned_qty: 4, returns: [event({ notes: null, qty: 4 })], settled_qty: 0, settlements: [], slug: text, source_condition: "GOOD", ...noRelease },
-                { issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 1, returned_qty: 0, returns: [], settled_qty: 1, settlements: [event({ qty: 1, reason: "Habis dipakai" })], slug: text, source_condition: "HOLD", ...noRelease },
+                { issued_qty: 8, item_unit_qty: 8, lot: lotView, outstanding_qty: 4, returned_qty: 4, returns: [event({ notes: null, qty: 4 })], settled_qty: 0, settlements: [], slug: text, source_condition: "GOOD" },
+                { issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 1, returned_qty: 0, returns: [], settled_qty: 1, settlements: [event({ qty: 1, reason: "Habis dipakai" })], slug: text, source_condition: "HOLD" },
             ],
             corrections: [],
             timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_RETURNED", lot.lot_slug), timelineEntry("ISSUE_SETTLED", lot.lot_slug)],
@@ -484,7 +482,7 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         // Detail B: a reversed return keeps the event flagged and adds a RETURN correction; outstanding is back to 6.
         expect(await issueService.detail(loanB.slug, SYSTEM_ACTOR)).toEqual(pinned({
             ...expectedRows[2],
-            items: [{ issued_qty: 6, item_unit_qty: 6, lot: lotView, outstanding_qty: 6, returned_qty: 0, returns: [event({ notes: null, qty: 2, reversed: true })], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD", ...noRelease }],
+            items: [{ issued_qty: 6, item_unit_qty: 6, lot: lotView, outstanding_qty: 6, returned_qty: 0, returns: [event({ notes: null, qty: 2, reversed: true })], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
             corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "RETURN", occurred_on: jakartaToday(), reason: "Salah", slug: text, source_event_slug: text }],
             timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_RETURNED", lot.lot_slug), timelineEntry("ISSUE_RETURN_REVERSED", lot.lot_slug)],
             attachments: [],
@@ -492,7 +490,7 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         // Detail D: a reversed issue keeps issued 2, shows outstanding 0, and adds an ISSUE correction.
         expect(await issueService.detail(reversedD.slug, SYSTEM_ACTOR)).toEqual(pinned({
             ...expectedRows[4],
-            items: [{ issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 0, returned_qty: 0, returns: [], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD", ...noRelease }],
+            items: [{ issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 0, returned_qty: 0, returns: [], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
             corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "ISSUE", occurred_on: jakartaToday(), reason: "Salah catat", slug: text, source_event_slug: null }],
             timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_REVERSED", null)],
             attachments: [],

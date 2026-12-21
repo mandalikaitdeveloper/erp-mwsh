@@ -85,7 +85,7 @@ describe("QC enums", () => {
     expect(QCApprovalStage).toEqual(["QC", "RM"]);
     expect(QCApprovalDecision).toEqual(["APPROVED", "REJECTED"]);
     expect(QCAttachmentOwnerType).toEqual(["INCOMING", "ISSUE", "HANDOVER", "DECISION", "COUNT"]);
-    // Main's 25 values + the dormant S4-2c ISSUE_RELEASED and ISSUE_RELEASE_REVERSED (A1); T22 of the back-merge keeps the Prisma values.
+    // Main's 25 values + the dormant ISSUE_RELEASED and ISSUE_RELEASE_REVERSED, which stay because the Prisma enum keeps them (A1, T22).
     expect(QCAuditEventType).toHaveLength(27);
     expect(QCAuditEventType).toContain("LOT_PLACE_DECIDED");
     expect(QCAuditEventType).not.toContain("PENYERAHAN_POSTED");

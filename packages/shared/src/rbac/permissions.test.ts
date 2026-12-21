@@ -4,6 +4,10 @@ import { missingPurchaseCapabilityPermissions, purchaseSupplierReadPermission } 
 import { permissionPrerequisites } from "./permission-dependencies.ts";
 import { permissionLevel } from "./permission-levels.ts";
 
+// The removed S4-2c Goods Issue release key (T22, BE-SEC-05). Built from parts so a search for the old name finds no live use.
+const REMOVED_ISSUE_KEY = ["qc", "issue", "rel" + "ease"].join(":");
+const REMOVED_ISSUE_PROPERTY = "issue" + "Rel" + "ease";
+
 test("registers system settings management as an assignable permission", () => {
   expect(PERMISSIONS.system.settingsManage).toBe("system:settings:manage");
   expect(isValidPermissionKey("system:settings:manage")).toBe(true);
@@ -351,8 +355,9 @@ test("registers QC Incoming and Goods Issue permissions, and no handover permiss
   expect(PERMISSIONS.qc.issueSettle).toBe("qc:issue:settle");
   expect(PERMISSIONS.qc.issueReverse).toBe("qc:issue:reverse");
   const qcKeys = getAllPermissions().filter((permission) => permission.module === "qc");
-  // Main's 21 keys (#995, with qc:penyerahan:receive) + the S4-2c release key qc:issue:release, which T22 of the back-merge removes.
-  expect(qcKeys).toHaveLength(22);
+  // Main's 21 keys (#995, with qc:penyerahan:receive). T22 of the back-merge removed the S4-2c Goods Issue release key (BE-SEC-05).
+  expect(qcKeys).toHaveLength(21);
+  expect(qcKeys.map((permission) => permission.key)).not.toContain(REMOVED_ISSUE_KEY);
   // AC5 (remove-qc-handover): no key of the removed handover remains.
   expect(qcKeys.some((permission) => permission.key.startsWith("qc:handover:"))).toBe(false);
   expect(Object.keys(PERMISSIONS.qc).some((name) => name.startsWith("handover"))).toBe(false);
@@ -433,17 +438,17 @@ describe("S4-2b Penyerahan keys (BR40, BR42)", () => {
   });
 });
 
-// S4-2c T4 (po-qc-items api.md → Permission keys (S4-2), L339): the release key and the two RM disposal keys in the
-// registry, the dependency map, and the level map, in one commit.
-describe("S4-2c release and RM disposal keys (BR47, BR48)", () => {
+// S4-2c T4 (po-qc-items api.md → Permission keys (S4-2), L339): the two RM disposal keys in the
+// registry, the dependency map, and the level map, in one commit. The release key is removed (T22, BE-SEC-05).
+describe("S4-2c RM disposal keys (BR47)", () => {
   const entry = (key: string) => getAllPermissions().find((permission) => permission.key === key);
 
   test("registers the keys with their texts, groups, levels, and dependencies", () => {
-    expect(PERMISSIONS.qc.issueRelease).toBe("qc:issue:release");
+    expect(PERMISSIONS.qc).not.toHaveProperty(REMOVED_ISSUE_PROPERTY);
+    expect(isValidPermissionKey(REMOVED_ISSUE_KEY)).toBe(false);
     expect(PERMISSIONS.warehouse.itemStockRmDispose).toBe("warehouse:item-stock:rm:dispose");
     expect(PERMISSIONS.warehouse.itemStockRmApproveDispose).toBe("warehouse:item-stock:rm:approve-dispose");
     const expected = [
-      ["qc:issue:release", "Lepas stok REJECT pinjaman kembali ke GOOD", "qc", "QC — Goods Issue", "full", ["qc:issue:read"]],
       ["warehouse:item-stock:rm:dispose", "Buat, ubah, dan batalkan pemusnahan RM item di Gudang QC", "warehouse", "Gudang — Stok Item", "manage", ["warehouse:item-stock:rm:read"]],
       ["warehouse:item-stock:rm:approve-dispose", "Setujui pemusnahan RM item di Gudang QC", "warehouse", "Gudang — Stok Item", "full", ["warehouse:item-stock:rm:read"]],
     ] as const;

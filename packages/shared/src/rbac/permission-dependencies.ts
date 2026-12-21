@@ -177,7 +177,6 @@ export const PERMISSION_PREREQUISITES = {
   "qc:issue:return": ["qc:issue:read"],
   "qc:issue:settle": ["qc:issue:read"],
   "qc:issue:reverse": ["qc:issue:read"],
-  "qc:issue:release": ["qc:issue:read"],
   "qc:penyerahan:read": [],
   "qc:penyerahan:submit": ["qc:penyerahan:read"],
   "qc:penyerahan:receive": ["qc:penyerahan:read"],

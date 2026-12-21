@@ -202,7 +202,6 @@ export const PERMISSION_LEVELS = {
   "qc:issue:return": "manage",
   "qc:issue:settle": "full",
   "qc:issue:reverse": "full",
-  "qc:issue:release": "full",
   "qc:penyerahan:read": "view",
   "qc:penyerahan:submit": "manage",
   "qc:penyerahan:receive": "manage",

@@ -143,8 +143,6 @@ export const wireIssue = {
             item_unit_qty: 5,
             returns: [],
             settlements: [],
-            released_qty: 0,
-            releases: [],
         },
     ],
     replayed: false,

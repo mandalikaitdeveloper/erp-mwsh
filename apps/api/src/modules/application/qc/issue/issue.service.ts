@@ -182,9 +182,6 @@ function mapIssue(row: IssueRow): ResponseQCIssueDTO {
             settled_qty: toQty(item.settled_qty),
             outstanding_qty: toQty(outstanding(item)),
             item_unit_qty: itemUnitQtyOf(item),
-            // The S4-2c release is removed (BR5, A1: its schema stays dormant). The contract still requires these two fields until T22.
-            released_qty: 0,
-            releases: [],
             returns: item.returns.map((entry) => ({
                 slug: entry.slug, qty: toQty(entry.qty), notes: entry.notes, occurred_on: dateOnly(entry.occurred_on),
                 created_by: entry.created_by, created_at: entry.created_at, reversed: entry.corrections.length > 0,

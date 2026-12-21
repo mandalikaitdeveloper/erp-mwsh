@@ -174,8 +174,9 @@ describe("AC11: the removed S4-2c routes answer 404", () => {
         expect(await movements()).toBe(before);
     });
 
-    test("the issue response keeps the dormant release fields at zero (A1; the contract drops them in T22)", async () => {
-        const { data } = await (await send(tokens.super, BASE, loanBody())).json() as IssueBody & { data: { items: Array<{ released_qty: number; releases: unknown[] }> } };
-        expect(data.items?.[0]).toMatchObject({ released_qty: 0, releases: [] });
+    test("the issue response has no release fields (T22: the contract dropped them)", async () => {
+        const { data } = await (await send(tokens.super, BASE, loanBody())).json() as IssueBody;
+        expect(data.items?.[0]).not.toHaveProperty("released_qty");
+        expect(data.items?.[0]).not.toHaveProperty("releases");
     });
 });
