@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { TEST_STAFF_ID } from "../../setup.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
@@ -549,5 +552,43 @@ describe("Goods Issue list category scope (ADR 0026 §3, Q1)", () => {
         const visible = await issueService.list(query, staffActor(ALL_READ_KEYS));
         expect(visible.items.map((item) => item.slug).sort()).toEqual([mixed, pureLocal].sort());
         expect(visible.total).toBe(2);
+    });
+});
+
+// special-test plan N3 (T14): `specialTestHold` is an option of the internal posting of a quality check only. The Goods Issue route
+// and the Goods Issue service never take it, so a DIRECT lot in Gudang QC still issues GOOD only (A4).
+describe("special-test N3: a manual Goods Issue never takes the internal specialTestHold option", () => {
+    const seedDirectLotInQc = async (): Promise<CountedLot> => {
+        const lot = await seedCountedLot({ qty: 20 });
+        await prisma.qCIncoming.update({ where: { slug: lot.incoming.slug }, data: { coverage_rule: "DIRECT" } });
+        await prisma.qCLot.update({ where: { id: lot.lotId }, data: { stock_place: "QC_WAREHOUSE" } });
+        return lot;
+    };
+
+    test("the Goods Issue route refuses a body with specialTestHold (strict object) and posts nothing", async () => {
+        const lot = await seedDirectLotInQc();
+        const before = await lotState(lot.lotSlug);
+        const token = await encryptAccess({
+            sub: TEST_STAFF_ID, role: "staff", perms: [PERMISSIONS.qc.issueRead, PERMISSIONS.qc.issueWrite, ...LOCAL_PURCHASE_KEYS], is_system: false, email: "staff@test.local",
+        });
+
+        const res = await app.request("/api/app/qc/issue", {
+            method: "POST", headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+            body: JSON.stringify({ ...issueInput(lot, { type: "CONSUMPTION", qty: 1, version: before.version }), specialTestHold: true }),
+        });
+
+        expect(res.status).toBe(422);
+        expect(await res.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+        expect(await lotState(lot.lotSlug)).toEqual(before);
+        expect(await prisma.qCIssue.count({ where: { items: { some: { lot_id: lot.lotId } } } })).toBe(0);
+    });
+
+    test("the Goods Issue service ignores a specialTestHold field: a HOLD issue of a DIRECT lot in Gudang QC is refused", async () => {
+        const lot = await seedDirectLotInQc();
+        const before = await lotState(lot.lotSlug);
+        const input = { ...issueInput(lot, { type: "CONSUMPTION", qty: 1, version: before.version }), specialTestHold: true };
+
+        await expect(issueService.create(input, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "QC_ISSUE_CONDITION_INVALID" });
+        expect(await lotState(lot.lotSlug)).toEqual(before);
     });
 });
