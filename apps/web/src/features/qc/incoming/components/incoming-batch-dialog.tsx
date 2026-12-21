@@ -126,8 +126,8 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   const [resync, setResync] = useState(false);
   // The read after a QC_STATE_INVALID refusal failed: the rows may still hold a lot that closed (BR1-S2-03).
   const [readFailed, setReadFailed] = useState(false);
-  // QC_INTERNAL_BATCH_TAKEN: the next suggestion and the focus wait until the form is open again (BR59).
-  const [renewNumber, setRenewNumber] = useState(false);
+  // QC_INTERNAL_BATCH_TAKEN: the field takes the focus once the form is open again (BR59).
+  const [focusNumber, setFocusNumber] = useState(false);
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const startRequest = useQCDialogSession(true);
@@ -199,9 +199,11 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
     const code = apiErrorCode(error);
     if (code === "STALE_VERSION") return setStale(true);
     if (code === "QC_INTERNAL_BATCH_TAKEN") {
-      // BR59: another Incoming stores the number. The field names it and takes the next suggestion, as in Terima Fisik.
+      // BR59: another Incoming stores the number. The field names it; the refusal released the attempt, so the one read of the
+      // next suggestion starts here, never from a render (FT05), as in Terima Fisik.
       form.setError("internal_batch_number", { type: "server", message: `Nomor ${payload.internal_batch_number ?? values.internal_batch_number ?? ""} sudah dipakai` });
-      return setRenewNumber(true);
+      void suggestion.replace();
+      return setFocusNumber(true);
     }
     if (code === "QC_INTERNAL_BATCH_FIXED") {
       // Another session gave the Incoming its number. The read shows it on the checked lots and the field goes; the entries stay.
@@ -215,11 +217,10 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   });
 
   useEffect(() => {
-    if (!renewNumber || locked || held) return;
-    setRenewNumber(false);
-    void suggestion.replace();
+    if (!focusNumber || locked || held) return;
+    setFocusNumber(false);
     form.setFocus("internal_batch_number");
-  }, [renewNumber, locked, held]);
+  }, [focusNumber, locked, held]);
 
   // A suggestion that the Incoming has a number: read the Incoming again, as after QC_INTERNAL_BATCH_FIXED (ui.md → Simpan).
   // A held attempt waits for its outcome first.

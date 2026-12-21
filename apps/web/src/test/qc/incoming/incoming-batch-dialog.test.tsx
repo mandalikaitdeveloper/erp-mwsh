@@ -922,6 +922,31 @@ describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61
     expect(save.mock.calls[1]?.[2]).toBe(save.mock.calls[0]?.[2]);
   });
 
+  // Review fe r6 F1 (FT05): the refusal handler starts the one replacement read, before the render that unlocks the form.
+  it("a lost reply, then QC_INTERNAL_BATCH_TAKEN on Kirim Ulang: exactly one replacement read, started while the field is still locked", async () => {
+    let lockedAtRead: boolean | undefined;
+    suggest.mockReset();
+    suggest.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-002")).mockImplementationOnce(async () => {
+      lockedAtRead = numberField().matches(":disabled");
+      return wireInternalBatchSuggestion("SJ-2612-IMP-003");
+    });
+    openDialog(incomingOf([wireBatchLot("lot-a", LOT_A)]));
+    save.mockRejectedValueOnce(lost()).mockRejectedValueOnce(taken("SJ-2612-IMP-002"));
+    await markWithSuggestion(LOT_A);
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+    expect(suggest).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+
+    expect(await dialog().findByText("Nomor SJ-2612-IMP-002 sudah dipakai")).toBeDefined();
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-003"));
+    await waitFor(() => expect(document.activeElement).toBe(numberField()));
+    expect(lockedAtRead).toBe(true);
+    expect(suggest).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
   // Review fe r1 F5 (FS12, DS-M07): the number of the held PATCH goes first on its checked lots, whatever a read shows since.
   const OTHER = "SJ-2612-IMP-003";
   const otherStored = () => incomingOf([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D, { supplier_batch: OTHER, supplier_batch_internal: true })], { internal_batch_number: OTHER });

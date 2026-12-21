@@ -1171,7 +1171,12 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     let refuseResend: (error: unknown) => void = () => undefined;
     const resend = new Promise<never>((_resolve, reject) => { refuseResend = reject; });
     suggestMock.mockReset();
-    suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-001")).mockReturnValueOnce(next);
+    // Review fe r6 F1 (FT05): the replacement read starts in the refusal handler, before the render that unlocks the form.
+    let lockedAtRead: boolean | undefined;
+    suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-001")).mockImplementationOnce(() => {
+      lockedAtRead = numberField().closest("fieldset")?.disabled;
+      return next;
+    });
     receiveMock.mockRejectedValueOnce(new TypeError("Lost")).mockReturnValueOnce(resend);
     mount();
     itemNotArrived("BOTOL KACA");
@@ -1191,8 +1196,10 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     await act(async () => { refuseResend(taken("SJ-2612-IMP-GDG1")); });
     expect(await dialog().findByText("Nomor SJ-2612-IMP-GDG1 sudah dipakai")).toBeDefined();
     await waitFor(() => expect(suggestMock).toHaveBeenCalledTimes(2));
+    expect(lockedAtRead).toBe(true);
     expect(numberField().value).toBe("SJ-2612-IMP-GDG1");
     await act(async () => { answerNext("SJ-2612-IMP-002"); });
+    expect(suggestMock).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-002"));
     expect(sentBody(1)).toEqual(sentBody(0));
     expect(sentBody(1).internal_batch_number).toBe("SJ-2612-IMP-GDG1");

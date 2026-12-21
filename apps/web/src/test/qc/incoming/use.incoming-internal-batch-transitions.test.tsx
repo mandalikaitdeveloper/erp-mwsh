@@ -95,6 +95,26 @@ describe("useInternalBatchSuggestion: one read per activation (F2)", () => {
         expect(suggest).toHaveBeenCalledTimes(1);
     });
 
+    // Review fe r6 F1 (FT05): the confirmed-refusal handler releases the attempt and calls `replace` in the same event. Its
+    // render still holds; the read starts there, and the render of the release starts none.
+    it("a 'replace' from the refusal handler, in the render that still holds, starts exactly one read; the release render reads nothing", async () => {
+        suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockResolvedValueOnce(answer("SJ-2612-IMP-002"));
+        const { result, rerender, fills } = mountSuggestion(DATE);
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+        rerender({ ...DATE, held: true });
+
+        let replaced: Promise<void> = Promise.resolve();
+        act(() => { replaced = result.current.suggestion.replace(); });
+        expect(suggest).toHaveBeenCalledTimes(2);
+        await act(async () => { await replaced; });
+        expect(fills).toEqual(["SJ-2612-IMP-001"]);
+        rerender({ ...DATE, held: false });
+
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-002"));
+        expect(suggest).toHaveBeenCalledTimes(2);
+        expect(fills).toEqual(["SJ-2612-IMP-001", "SJ-2612-IMP-002"]);
+    });
+
     it("an unmount retires the read in flight", async () => {
         suggest.mockReturnValueOnce(new Promise<ResponseQCInternalBatchSuggestionDTO>(() => undefined));
         const { unmount } = mountSuggestion(DATE);

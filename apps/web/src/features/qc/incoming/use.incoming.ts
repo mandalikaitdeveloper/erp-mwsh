@@ -84,7 +84,10 @@ type InternalBatchSuggestionInput = {
   receivedOn: string | undefined;
   /** False while the dialog is closed or no line has "Tidak ada batch": nothing shows. */
   enabled: boolean;
-  /** True while an attempt holds the number it sent, from its send until its release (FS12): no read, no fill, no answer. */
+  /**
+   * True while an attempt holds the number it sent, from its send until its release (FS12): no event reads, nothing fills, and
+   * no answer shows. A read from before the send can still end (or retry) while held; its answer shows only after the release.
+   */
   held: boolean;
   /** The value of the field "Nomor tanpa batch", and how a suggestion goes into it. */
   value: string;
@@ -99,6 +102,7 @@ type SuggestionReadInFlight = { activationId: number; queryKey: readonly unknown
  * no observer, and each read is one `client.query` that an event function starts. `activate` (a mark, a new date, the open
  * after its reset) starts one read per activation; `retry` ("Coba Lagi") and `replace` (QC_INTERNAL_BATCH_TAKEN, a new
  * activation) start one more. Each read first marks its exact key stale, so a cached answer never stands for it (BR59).
+ * The confirmed-refusal handler calls `replace` in the event that releases the attempt, so the release render reads nothing.
  * `deactivate`, a new activation, and an unmount cancel the read in flight. The props only gate what shows. The change
  * handler of the field calls `markEdited`; a reset of the form (a dialog open) calls `restart`.
  */
@@ -150,14 +154,17 @@ export function useInternalBatchSuggestion(slug: string, { receivedOn, enabled, 
     render();
   }, [client, retire]);
 
-  /** The field becomes live. `date` is the Tanggal terima of the event; omitted, the one of the last render. No read while held. */
-  const activate = useCallback((date: string | undefined = latest.current.receivedOn) => {
-    const { slug: own, scope: session, held: holding, optionsOf: options } = latest.current;
-    if (holding) return;
+  // Starts the activation of `date` (the hold is checked by the caller).
+  const start = useCallback((date: string | undefined) => {
+    const { slug: own, scope: session, optionsOf: options } = latest.current;
     if (own === "" || session === "" || date === "") return apply({ type: "deactivate" });
     reading.current = options(date);
     apply({ type: "show", key: JSON.stringify(reading.current.queryKey), scope: session });
   }, [apply]);
+  /** The field becomes live. `date` is the Tanggal terima of the event; omitted, the one of the last render. No read while held. */
+  const activate = useCallback((date: string | undefined = latest.current.receivedOn) => {
+    if (!latest.current.held) start(date);
+  }, [start]);
   const deactivate = useCallback(() => apply({ type: "deactivate" }), [apply]);
 
   // An unmount retires the read in flight.
@@ -177,15 +184,16 @@ export function useInternalBatchSuggestion(slug: string, { receivedOn, enabled, 
   const restart = useCallback((reset = "") => apply({ type: "reset", edited: reset.trim() !== "" }), [apply]);
   const retry = useCallback(() => apply({ type: "read" }), [apply]);
   // QC_INTERNAL_BATCH_TAKEN: a new activation of the shown key, so a read sent before the refusal counts for nothing. Its
-  // successful answer goes over the refused value, unless an edit comes first.
+  // successful answer goes over the refused value, unless an edit comes first. Only the confirmed-refusal handler calls it,
+  // after the refusal released the attempt: its render still shows the hold, so the read starts here, past the held prop (FT05).
   const replace = useCallback((): Promise<void> => {
-    const { liveKey: shownKey, held: holding, value: refused } = latest.current;
-    if (shownKey === null || holding) return Promise.resolve();
+    const { liveKey: shownKey, receivedOn: date, value: refused } = latest.current;
+    if (shownKey === null) return Promise.resolve();
     deactivate();
-    activate();
+    start(date);
     apply({ type: "refuse", number: refused.trim() });
     return inflight.current?.promise ?? Promise.resolve();
-  }, [apply, activate, deactivate]);
+  }, [apply, start, deactivate]);
 
   const answer = shown && state.read.status === "answered" ? state.read.answer : undefined;
   return {

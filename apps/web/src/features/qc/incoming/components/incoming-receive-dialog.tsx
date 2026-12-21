@@ -156,8 +156,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [detailRead, setDetailRead] = useState<DetailRead>("idle");
-  // QC_INTERNAL_BATCH_TAKEN: the next suggestion and the focus wait until the refusal releases the attempt (BR59).
-  const [replaceNumber, setReplaceNumber] = useState(false);
+  const [focusNumber, setFocusNumber] = useState(false);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
   // Part B: a DIRECT arrival receives into a destination warehouse; the RM choices come from the lookup (BR12).
   const direct = incoming.coverage_rule === "DIRECT";
@@ -236,13 +235,12 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     if (fresh) onRecoveryChange?.(false);
   };
 
-  // The refused number takes the next suggestion and the focus once the form is open again (BR59).
+  // QC_INTERNAL_BATCH_TAKEN: the refused number takes the focus once the form is open again (BR59). Its next suggestion starts at the refusal.
   useEffect(() => {
-    if (!replaceNumber || locked || receive.attempt) return;
-    setReplaceNumber(false);
-    void suggestion.replace();
+    if (!focusNumber || locked || receive.attempt) return;
+    setFocusNumber(false);
     form.setFocus("internal_batch_number");
-  }, [replaceNumber, locked, receive.attempt, form]);
+  }, [focusNumber, locked, receive.attempt, form]);
 
   // A confirmed rejection (a first send rejected for sure, or a resend answered with a listed code) unlocks the form.
   // The error shows on its field, then the slot releases the attempt. The values are the ones the attempt was sent with.
@@ -252,9 +250,10 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     const { payload } = refusal.attempt;
     const code = apiErrorCode(refusal.error);
     if (code === "QC_INTERNAL_BATCH_TAKEN") {
-      // BR59: another Incoming stores the number. The field names it and takes the next suggestion.
+      // BR59: another Incoming stores the number. The field names it; the released attempt lets the next suggestion read here (FT05).
       form.setError("internal_batch_number", { type: "server", message: `Nomor ${payload.internal_batch_number ?? form.getValues("internal_batch_number").trim()} sudah dipakai` });
-      setReplaceNumber(true);
+      void suggestion.replace();
+      setFocusNumber(true);
       return;
     }
     const rows = payload.display?.rows ?? buildReceiveRequest(form.getValues("items"), references, form.getValues("absent"), "").rows;
