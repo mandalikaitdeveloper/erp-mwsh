@@ -13,7 +13,7 @@ After a supplier payment, nobody is told to start or check the production tracki
 This module stores one unread notification per eligible account and shows it in a topbar bell.
 It serves two events. The first is a payment recorded on a PO (user 2026-12-11: "Bell minimal").
 The second is a QC count with a difference ([lot-inspection](../qc/lot-inspection/README.md) BR34). Its rules and text are there.
-The third is a QC `Terima Fisik` with a difference ([receive-quantity-difference](../qc/receive-quantity-difference/README.md), planned). It also sets the recipients of both QC notifications (BR5).
+The third is a QC `Terima Fisik` with a difference ([receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR4). It also sets the recipients of both QC notifications (BR5).
 
 ## Problem and impact
 
