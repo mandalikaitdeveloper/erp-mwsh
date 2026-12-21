@@ -71,10 +71,10 @@ Simpan @success | Batal @muted
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Uji Visual | the section of today, with the title "Uji Visual"; photo hint "Paling banyak 5 foto per uji" | – | `qc:incoming:decide` + PO category `read` | AC1, AC22, AC37 |
-| Ada uji khusus | a checkbox, unticked on open. Hidden when the lot has no plan. Off with the hint "Belum ada standar default uji khusus" when `special_plan` is null and the user lacks `qc:incoming:sampling-choose`. Hidden on a follow-up that reuses the first sample; that follow-up shows the stored special tests read-only. A new check after Cek ulang or "Mulai Cek N" starts unticked, with no copied test | ticking adds "Uji Khusus 1"; with a null `special_plan` the card opens with an empty Standar that the user must pick | same | AC1, AC2, AC17, AC18, AC33 |
+| Ada uji khusus | a checkbox, unticked on open. The blockers of the tick "Uji merusak sampel" come from `special_test_blockers`. Hidden when the lot has no plan. Off with the hint "Belum ada standar default uji khusus" when `special_plan` is null and the user lacks `qc:incoming:sampling-choose`. Hidden on a follow-up that reuses the first sample; that follow-up shows the stored special tests read-only. A new check after Cek ulang or "Mulai Cek N" starts unticked, with no copied test | ticking adds "Uji Khusus 1"; with a null `special_plan` the card opens with an empty Standar that the user must pick | same | AC1, AC2, AC17, AC18, AC33 |
 | Nama uji | text, required, at most 100 characters; "Nama uji wajib diisi", "Nama uji sudah dipakai" | – | same | AC6, AC7 |
-| Standar (special test) | the version name with "(Default Uji Khusus)" for the marked one. "Ubah Standar" opens the version combobox and the required field "Alasan memakai standar ini" of this card | versions → `GET /api/app/qc/sampling-standard?status=PUBLISHED`; plan → `GET /api/app/qc/incoming/:slug/sampling-plans?standard&purpose=SPECIAL` (cached per purpose and version) | combobox: `qc:incoming:sampling-choose`; without it the text only | AC2, AC15, AC16 |
-| Uji merusak sampel | checkbox. Ticked: the line "<n> Pcs keluar dari stok saat disimpan" in Rumus pengecekan. Off with its reason when the lot is not counted ("Selesaikan Cek Kuantitas dulu"), when the lot is `DIRECT` ("Uji merusak tidak bisa dipakai pada lot langsung ke gudang tujuan"), or when the plan is a full inspection ("Uji merusak tidak bisa dipakai pada pemeriksaan penuh") | – | same | AC25, AC28, AC38, AC39 |
+| Standar (special test) | the version name with "(Default Uji Khusus)" for the marked one. "Ubah Standar" opens the version combobox and the required field "Alasan memakai standar ini" of this card. The confirmed plan of each card is kept per purpose and version. When the save answers that the chosen version is no longer `PUBLISHED`, the card clears its version and reason (and, with a Default Uji Khusus, returns to it) and asks for a new pick. A failed plan read keeps the choice and shows "Rencana gagal dimuat. Coba lagi." with a retry. "Tampilkan Rencana Terbaru" refreshes every card | versions → `GET /api/app/qc/sampling-standard?status=PUBLISHED`; plan → `GET /api/app/qc/incoming/:slug/sampling-plans?standard&purpose=SPECIAL` (cached per purpose and version) | combobox: `qc:incoming:sampling-choose`; without it the text only | AC2, AC15, AC16 |
+| Uji merusak sampel | checkbox. Ticked: the line "<n> Pcs keluar dari stok saat disimpan" in Rumus pengecekan. Off with its reason when the lot is not counted ("Selesaikan Cek Kuantitas dulu"), when the lot's stock is in the destination warehouse ("Uji merusak tidak bisa dipakai: stok lot sudah di gudang tujuan"), or when the plan is a full inspection ("Uji merusak tidak bisa dipakai pada pemeriksaan penuh") | – | same | AC25, AC28, AC38, AC39 |
 | Rumus pengecekan (special test) | Diperiksa (`sample_size`), Diterima 0–Ac, Ditahan Re or more, the version name | – | same | AC2 |
 | Hasil pemeriksaan (special test) | Diperiksa and Total Issue (required; "Isi 0 bila tidak ada issue"). No Good for a special test | – | same | AC8, AC9 |
 | Baris issue (special test) | quantity (whole, above 0), reason, photos, as the visual lines, with their own 5-photo cap. With Hold chosen, a line without a photo shows "Foto wajib untuk Hold" | – | same | AC23, AC24 |
@@ -92,13 +92,13 @@ Floorplan: dialog (as today). No new element: the destroyed units are Goods Issu
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Card 1 | Good = undecided − REJECT − the samples added here (the destroyed units are already out of the undecided quantity). Issue Kualitas counts the lines of BR13. No "Sampel uji khusus" line | – | `qc:incoming:release` + PO category `read` | AC30, AC31 |
+| Card 1 | Good, Issue Kuantitas, Issue Kualitas, and the totals as today (`final-decision-calculation.ts:60-69`): Good comes from the decision, Total Good subtracts the samples added here. The destroyed units are already out of the undecided quantity and never enter these numbers. Issue Kualitas counts the lines of BR13. No "Sampel uji khusus" line | – | `qc:incoming:release` + PO category `read` | AC30, AC31 |
 
 ### Goods Issue list (existing)
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Row of a destructive test | issue number, purpose QC (`SAMPLING`), the lot, quantity, and the purpose detail "Uji khusus merusak: <nama uji>" | the existing list read | as the Goods Issue list today | AC31 |
+| Row of a destructive test | issue number, purpose QC (`SAMPLING`), the lot code (new in the list projection), quantity, and the mark "Uji khusus" from `special_test` (not from the free-text purpose detail) | the existing list read, with `lot_code` and `special_test` added in one batched query | as the Goods Issue list today | AC31 |
 
 ### Riwayat (delta of the Incoming detail)
 
@@ -113,7 +113,7 @@ Floorplan: dialog (as today). No new element: the destroyed units are Goods Issu
 | BA I. Data Barang | held quantity (`held_qty`, after the destroyed units left) and "Unit rusak karena uji: <qty> Pcs" when the HOLD has destructive tests | – | as the BA print today | AC34, AC41 |
 | BA II. Hasil Temuan | one sub-table per test: "Uji Visual", then "Uji Khusus — <nama uji>" with the version, n unit, Ac / Re, and Jumlah cacat above its lines | – | same | AC34 |
 | BA III. Dokumentasi | the photos of every test, captioned with the test name. The caption comes from the decision detail (photo slug → line → test); the photo link response keeps its shape | photo links → `GET /api/app/qc/incoming/:slug/decisions/:decisionSlug/defect-photos` | same | AC34 |
-| Laporan Kualitas | one row per special test: name, version, n unit, Ac / Re, Jumlah cacat, destroyed units. GOOD = undecided − REJECT − the samples of Keputusan Akhir; the special samples show apart and are not subtracted | – | as Laporan Kualitas today | AC36 |
+| Laporan Kualitas | one row per special test: name, version, n unit, Ac / Re, Jumlah cacat, destroyed units with the Goods Issue status. Good is the `good_qty` of the active decisions; Total Good subtracts the samples of Keputusan Akhir that are not reversed (`quality-report-print.ts:43-48`). The destroyed units show once per Goods Issue and are never subtracted | – | as Laporan Kualitas today | AC36 |
 
 The BA keeps its signature boxes; this change adds no box and changes no role (L272).
 
@@ -121,7 +121,7 @@ The BA keeps its signature boxes; this change adds no box and changes no role (L
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Balik | a Goods Issue of a special test shows "Uji khusus merusak: <nama uji>". After the final decision or "Tolak seluruh lot" of its lot, "Balik" is off with "Lot sudah diputuskan" | the existing reversal endpoint | `qc:issue:reverse` | AC42 |
+| Balik | a Goods Issue of a special test shows "Uji khusus merusak: <nama uji>" from `special_test`. When `reversal_blocked` is `LOT_DECIDED`, "Balik" is off with "Lot sudah diputuskan". The server checks it again under the lot lock | detail → the existing Goods Issue detail read with `special_test` and `reversal_blocked`; Balik → the existing reversal endpoint | `qc:issue:reverse` | AC42 |
 
 ### Purchasing REJECT follow-up (delta)
 
@@ -139,7 +139,7 @@ Kritis AQL 0,65 | Terbit | Jadikan Default @primary | Jadikan Default Uji Khusus
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Pill "Default Uji Khusus" | `is_special_default`; also in the list rows next to "Default" | – | `qc:sampling-standard:read` | AC11 |
-| Jadikan Default Uji Khusus | shown on a `PUBLISHED` version without the mark. When no version holds the mark, `ConfirmDialog` "Jadikan <nama> default uji khusus? Tanda ini bisa dipindah, tetapi tidak bisa dihapus." | `POST /api/app/qc/sampling-standard/:slug/set-special-default` → toast "<nama> sekarang menjadi default uji khusus" | `qc:sampling-standard:publish` | AC11, AC12, AC14, AC45 |
+| Jadikan Default Uji Khusus | shown on a `PUBLISHED` version without the mark. When `special_default_slug` is null (no version holds the mark), `ConfirmDialog` "Jadikan <nama> default uji khusus? Tanda ini bisa dipindah, tetapi tidak bisa dihapus." with "Jadikan Default Uji Khusus" and "Batal" | `POST /api/app/qc/sampling-standard/:slug/set-special-default` → toast "<nama> sekarang menjadi default uji khusus" | `qc:sampling-standard:publish` | AC11, AC12, AC14, AC45 |
 | Arsipkan | hidden on the marked version, as on the default | – | `qc:sampling-standard:publish` | AC13 |
 
 ## Permission matrix
@@ -175,10 +175,15 @@ No new list screen. The version list of "Standar Sampling" keeps its mode; it on
 - No Default Uji Khusus: the tick is off with its hint for a user without `qc:incoming:sampling-choose` (AC17).
 - Plan read for a chosen version fails: the card keeps the last plan, shows the error under "Standar", and "Simpan" is off.
 - A draft of the dialog keeps the special tests, as the draft keeps the visual entries today (final-decision BR21).
-- Lost answer of "Simpan" (DS-M07): the form stays locked with its entries and photos, and offers "Kirim Ulang" with the same
-  `idempotency_key`. A resend that ends with a refusal that only the replay check can give (`IDEMPOTENCY_CONFLICT`: the same key with another body)
-  unlocks the form with the message. The other codes of the request show as for a first send.
-- Lost answer of "Jadikan Default Uji Khusus": the page reads the version again before it offers the action again, as `set-default`.
+- Both commands use `useCommandOutcome` (`@/hooks/use-command-outcome`), as `set-default` and the decision do today.
+- Lost answer of "Simpan" (DS-M07): the outcome is unknown. The form stays locked with its entries, photos, and `idempotency_key`, and
+  offers "Kirim Ulang" with the same key. A 429 or a network error on the resend keeps the outcome unknown. A replay success shows the
+  stored result. A definite refusal unlocks the form with its message. The definite refusals after the replay check are listed per
+  command in the plan: for "Simpan" `IDEMPOTENCY_CONFLICT`, `SAMPLING_PLAN_CHANGED`, `QC_SPECIAL_SAMPLE_ABOVE_LOT`,
+  `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED`, and the existing ones of `use.incoming-decide.ts:15-22`.
+- Lost answer of "Jadikan Default Uji Khusus": the outcome is unknown; the page resends with the same key. A replay success sets the
+  mark; `SAMPLING_STANDARD_NOT_PUBLISHED` and `IDEMPOTENCY_CONFLICT` are definite refusals. A failed reload after a success shows the
+  success and a reload action.
 
 ## Known deviations
 

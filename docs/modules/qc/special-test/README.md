@@ -83,8 +83,10 @@ the lot when the check is saved.
   (`wc -l`, 2026-12-21). A special test section needs its own component to stay under 400 lines (`AGENTS.md:283`, advisory).
 - Exists: Cek Kuantitas and Cek Kualitas do not wait for each other; only the stock steps wait for the count (final-decision BR28,
   `final-decision/README.md:241`). A Goods Issue before the count is refused (`goods-issue.shared.ts:168`).
-- Exists: a `DIRECT` Incoming puts its goods in the destination warehouse (`incoming-arrival.shared.ts:374`), and a Goods Issue of a
-  `DIRECT` lot takes GOOD only (`goods-issue.shared.ts:158-165`).
+- Exists: every new Incoming is `DIRECT`: the arrival form is the only open create path (`incoming-arrival.shared.ts:374`; the `LEGACY`
+  path is closed to clients, `incoming.service.ts:249`). `Terima Fisik` puts a new lot in Gudang QC as HOLD (`stock_place
+  QC_WAREHOUSE`, `incoming.receive.service.ts:294`); older lots can have `stock_place DESTINATION`. A manual Goods Issue of a `DIRECT`
+  lot takes GOOD only (`goods-issue.shared.ts:158-165`); the destructive posting is an internal path (L598).
 - Exists: "Tolak seluruh lot" needs the whole accepted quantity undecided (`canRejectLot`, `decision-calculation.ts:131-139`), and the
   REJECT status needs `reject_qty = accepted_qty` (migration `20261216094251_qc_lot_quality/migration.sql:199-204`).
 - Exists: the outcome choice opens only with a visual Total Reject above 0 (`incoming-decision-forms.ts:209-213`,
@@ -171,7 +173,7 @@ Out of scope: see the non-goals.
 | BR9 | The recommendation is "HOLD" when the visual Jumlah cacat or the Jumlah cacat of any special test is at or above its Re. Otherwise it is "Terima". The deviation reason of lot-inspection BR40 and final-decision BR12 follows this recommendation | proposal 2026-12-21, not refused; ASSUMPTION A3 | pure function, service, form | planned |
 | BR10 | Each test has at most 5 photos: the visual test 5, and each special test 5. A quality Hold needs a photo on each baris issue of every test (final-decision BR50) | user 2026-12-21 (5 per test) | contract, service, form | planned |
 | BR11 | A special test with the tick "Uji merusak sampel" destroys its n unit. The save of the check posts them as one `CONSUMPTION` Goods Issue with purpose `SAMPLING` from the undecided quantity in Gudang QC, for every outcome. The server computes the quantity. `qc:incoming:decide` is enough | user 2026-12-21 (deduct at the check; posted with the decide permission); SAP sample destroyed | service, DB constraint | planned |
-| BR12 | The tick "Uji merusak sampel" is refused when the lot is `DIRECT` (its goods are not in Gudang QC), when the lot is not counted yet, or when the test's plan is a full inspection. The form shows the reason under the tick | user 2026-12-21 (small lot, count first, `DIRECT`); final-decision BR28 (stock steps wait for the count) | service, form | planned |
+| BR12 | The tick "Uji merusak sampel" is refused when the lot's stock is in the destination warehouse (`stock_place = DESTINATION`, older lots), when the lot is not counted yet, or when the test's plan is a full inspection. A lot in Gudang QC, `DIRECT` included, can have a destructive test. The form shows the reason under the tick | user 2026-12-21 (small lot, count first, stock place); final-decision BR28 (stock steps wait for the count) | service, form | planned |
 | BR13 | Each test takes its own units. REJECT and the sorting base count the lines of the visual test and of the special tests without "Uji merusak sampel", once, on the decision that took the sample. The lines of a destructive test count only for its Jumlah cacat, the recommendation, and the BA. The REJECT follow-up of Purchasing shows only the lines that make up REJECT | user 2026-12-21 (separate units per test) | pure function, service | planned |
 | BR14 | The sorting base ("Hasil sortir", Diperiksa) is the undecided quantity minus the open issue of BR13. Destroyed units are already out of the undecided quantity | user 2026-12-21 (sorting uses the available pcs); `decision-calculation.ts:111-117` | pure function | planned |
 | BR15 | The Hold follow-up keeps Release, "Tolak seluruh lot", "Mulai Cek N", and sorting. When a destructive test reached its Re, it shows the hint "Uji khusus merusak sampel: sortir tidak bisa memeriksa karakteristik ini" | user 2026-12-21 ("tetap tampil") | form | planned |
@@ -181,13 +183,13 @@ Out of scope: see the non-goals.
 | BR19 | A correction of a check keeps the Goods Issue of its destroyed units, and is not refused because of it | user 2026-12-21 (Goods Issue stays) | service | planned |
 | BR20 | The special tests of a saved check never change (S13). "Riwayat" and Laporan Kualitas show them; a later change of a default or a version does not change them | S13; sampling-standard-simplify BR12; ASSUMPTION A5 (Laporan Kualitas) | service, DB constraint, print | planned |
 | BR21 | The n unit of the visual test and of every special test add up to at most the undecided quantity. Otherwise the save is refused, and QC removes a test or picks a version with a smaller n | user 2026-12-21 (refuse, pick another standard) | service, form | planned |
-| BR22 | After destroyed units left, "Tolak seluruh lot" stays available. It rejects the whole undecided rest, and the lot ends as REJECT. The BA of the Hold names the destroyed units for the claim | user 2026-12-21 (BA records the destroyed units); follows BR11 | service, DB constraint | planned |
+| BR22 | After destroyed units left, "Tolak seluruh lot" stays available. It rejects the whole undecided rest, and the lot ends as REJECT. The lot carries the quantity of its posted special-test Goods Issues, so every rule that compares with the accepted quantity uses the accepted quantity minus it. The BA of the Hold names the destroyed units for the claim | user 2026-12-21 (BA records the destroyed units); follows BR11 | pure function, service, DB constraint | planned |
 | BR23 | A destructive Goods Issue can be reversed only while the lot has an undecided quantity and no final decision or "Tolak seluruh lot". After that the reversal is refused | review r1 F28; S13 (downstream documents stay valid) | service | planned |
 | BR24 | The outcome choice (Cek ulang, Hold, Release) opens when the visual test or any special test has an issue. Without any issue the check is a Release | user 2026-12-21 (choice with any issue) | contract, service, form | planned |
 
 ## Acceptance criteria
 
-Data of the examples: lot L1 of 1.000 `PCS`, counted, in Gudang QC (not `DIRECT`), with a plan. Every version has full-inspection limit
+Data of the examples: lot L1 of 1.000 `PCS`, counted, in Gudang QC (`stock_place QC_WAREHOUSE`), with a plan. Every version has full-inspection limit
 0. The visual default "Umum AQL 4,0" (level II) gives n 80, Ac 7 / Re 8. The Default Uji Khusus "Uji Khusus AQL 1,0" (level S2) gives
 n 13, Ac 0 / Re 1. "Kritis AQL 0,65" (level S2) gives n 20, Ac 0 / Re 1. Values from `sampling-iso.shared.ts:92`.
 
@@ -220,7 +222,7 @@ n 13, Ac 0 / Re 1. "Kritis AQL 0,65" (level S2) gives n 20, Ac 0 / Re 1. Values 
 | AC25 | BR11 | Given L1 with 1.000 undecided and a destructive special test of 13 pcs, when QC saves "Cek ulang", then one Goods Issue `SAMPLING` of 13 exists and the lot has 987 undecided | Cek Kualitas | API test |
 | AC26 | BR11 | Given the request of AC25 with a quantity field for the destroyed units, when it is sent, then the request is refused and nothing is posted | - | API test |
 | AC27 | BR11 | Given a QC user with `qc:incoming:decide` and without `qc:issue` write, when the user saves AC25, then the save succeeds | - | API test |
-| AC28 | BR12 | Given a counted lot of 10 pcs and "Uji Khusus AQL 1,0" (cell n 13, so the plan is a full inspection of 10), when QC ticks "Uji merusak sampel", then the save is refused with "Uji merusak tidak bisa dipakai pada pemeriksaan penuh" | Cek Kualitas | API test + FE UI test |
+| AC28 | BR12 | Given a counted lot of 10 pcs and "Uji Khusus AQL 1,0" (cell n 13, so the plan is a full inspection of 10), when QC opens the card, then "Uji merusak sampel" is off with "Uji merusak tidak bisa dipakai pada pemeriksaan penuh". A request with `destructive: true` is refused with `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED` (BR12 is checked before BR21) | Cek Kualitas | FE UI test + API test |
 | AC29 | BR21 | Given a counted lot of 30 pcs, the visual test (AQL 4,0 level II: 13 pcs) and two special tests of 13 pcs (39 in all), when QC saves, then it is refused with "Jumlah sampel semua uji melebihi sisa lot". With one special test (26) it saves | Cek Kualitas | API test + FE logic test |
 | AC30 | BR13 | Given visual baris issue 3 and a non-destructive special test with baris issue 2, when Kepala QC opens Keputusan Akhir after a Release, then Issue Kualitas is 5 | Keputusan Akhir | API test + shared unit test |
 | AC31 | BR13, BR17 | Given visual baris issue 3 and a destructive special test of 13 pcs with baris issue 1, saved as Release with a reason, when Kepala QC opens Keputusan Akhir, then Issue Kualitas is 3, Good is 984, and no "Sampel uji khusus" line shows. The Goods Issue of 13 shows in the Goods Issue list and in Riwayat | Keputusan Akhir, Goods Issue list | API test + FE UI test |
@@ -230,14 +232,14 @@ n 13, Ac 0 / Re 1. "Kritis AQL 0,65" (level S2) gives n 20, Ac 0 / Re 1. Values 
 | AC35 | BR19 | Given the check of AC25, when a user with `qc:incoming:correct` corrects it with a reason, then the correction succeeds, the Goods Issue of 13 stays `POSTED`, the lot has 987 undecided, and Riwayat shows "Goods Issue uji khusus tetap keluar: 13 Pcs" | Riwayat | API test |
 | AC36 | BR20 | Given the check of AC15 saved as Release and its Keputusan Akhir saved, when a publisher later archives "Kritis AQL 0,65" and marks another Default Uji Khusus, then "Riwayat" and Laporan Kualitas still show "Kritis AQL 0,65", 20 pcs, Ac 0 / Re 1 | Riwayat, Laporan Kualitas | API test + FE logic test |
 | AC37 | BR1 | Given L1, when QC saves a check without the tick, then it saves as today: no special test, no Goods Issue, the visual plan key only | Cek Kualitas | API test |
-| AC38 | BR12 | Given a lot that is not counted yet, when QC opens the check, then "Uji merusak sampel" is off with "Selesaikan Cek Kuantitas dulu", and a request with a destructive test is refused | Cek Kualitas | API test + FE UI test |
-| AC39 | BR12 | Given a `DIRECT` lot with a plan, when QC ticks "Uji merusak sampel", then it is refused with "Uji merusak tidak bisa dipakai pada lot langsung ke gudang tujuan"; a non-destructive special test saves | Cek Kualitas | API test + FE UI test |
+| AC38 | BR12 | Given a lot that is not counted yet, when QC opens the card, then "Uji merusak sampel" is off with "Selesaikan Cek Kuantitas dulu". A request with `destructive: true` is refused | Cek Kualitas | FE UI test + API test |
+| AC39 | BR12 | Given an older lot whose stock is in the destination warehouse, when QC opens the card, then "Uji merusak sampel" is off with "Uji merusak tidak bisa dipakai: stok lot sudah di gudang tujuan", and a request with `destructive: true` is refused; a non-destructive special test saves. Given a `DIRECT` lot in Gudang QC, a destructive test saves and posts its Goods Issue from HOLD | Cek Kualitas | FE UI test + API test |
 | AC40 | BR16 | Given the HOLD of AC32, when Kepala QC saves a Release from the follow-up without a new check, then no Goods Issue is added and the lot keeps 987 undecided | Cek Kualitas (follow-up) | API test |
-| AC41 | BR22 | Given the HOLD of AC32, when Kepala QC chooses "Tolak seluruh lot", then REJECT is 987, the lot status is REJECT, and the BA still shows "Unit rusak karena uji: 13 pcs" | Cek Kualitas (follow-up) | API test |
+| AC41 | BR22 | Given the HOLD of AC32, when Kepala QC chooses "Tolak seluruh lot", then REJECT is 987, the lot status is REJECT (987 + 13 = 1.000), and the BA still shows "Unit rusak karena uji: 13 pcs". Given the check of AC25 corrected (AC35) and a new HOLD, "Tolak seluruh lot" still compares with 1.000 − 13 | Cek Kualitas (follow-up) | API test + shared unit test |
 | AC42 | BR23 | Given the check of AC25 and no final decision, when a user with `qc:issue:reverse` reverses its Goods Issue, then the lot has 1.000 undecided. Given the final decision of L1 saved, the same reversal is refused | Goods Issue detail | API test |
 | AC43 | BR24 | Given visual Total Issue 0 and a special test with Jumlah cacat 1, when QC opens the outcome, then Cek ulang, Hold, and Release show; Release needs a reason against "HOLD" | Cek Kualitas | FE UI test + API test |
 | AC44 | BR13 | Given the lot of AC31 decided with REJECT 3, when Purchasing opens its REJECT follow-up, then it shows the 3 visual lines and their photos, not the line of the destructive test | Purchasing follow-up | API test |
-| AC45 | BR6 | Given no version with the mark, when a publisher clicks "Jadikan Default Uji Khusus", then a confirmation says the mark can move but cannot be removed; after "Ya" the mark is set | Standar Sampling | FE UI test |
+| AC45 | BR6 | Given no version with the mark, when a publisher clicks "Jadikan Default Uji Khusus", then a confirmation says the mark can move but cannot be removed, with the buttons "Jadikan Default Uji Khusus" and "Batal"; after the first button the mark is set. Given another version holds the mark, the same click asks nothing | Standar Sampling | FE UI test |
 
 QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 
@@ -251,6 +253,7 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 | AB4 | Cross-scope lot | A user without the PO category grant saves a check with a special test | 403 `FORBIDDEN`, as the decision today (`qc.shared.ts:75-79`); nothing saved | S05, S09 | API test | planned |
 | AB5 | Photo flood | A special test with more than 5 photos, or more than 3 tests | Refused before any file is stored | BR2, BR10, S19 | API test | planned |
 | AB6 | Whole lot destroyed | Destructive tests on a full-inspection plan, or samples above the undecided quantity | Refused; no Goods Issue | BR12, BR21, D14 | API test | planned |
+| AB12 | Forged special balance | A direct write links a Goods Issue to a non-destructive test, or raises `special_sample_qty` without a posted special-test Goods Issue, to reach REJECT | Refused at commit by the deferred triggers | BR22, D13 | migration test | planned |
 | AB7 | Stale plan | The Default Uji Khusus moves between open and save | Refused with the plan-changed conflict; nothing is posted | BR5 | API test | planned |
 | AB8 | Correction to recover stock | QC corrects a destructive check to get the destroyed units back | The correction keeps the Goods Issue; undecided stays lower | BR19, S13 | API test | planned |
 | AB9 | Concurrent Goods Issue | A manual Goods Issue and a destructive check on the same lot at once | The lot lock serializes them; `hold_qty` never goes below 0 | BR11, D12–D14 | API test | planned |
@@ -283,7 +286,7 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 | C5 | Data, lifecycle, delete strategy | Clear | S13; `schema.prisma:4150-4183` (rows never change); BR19 |
 | C6 | States and transitions | Clear | outcomes unchanged (final-decision BR12, BR13); BR16 |
 | C7 | UX flow and list mode | Clear | screens: Cek Kualitas, Keputusan Akhir, BA, Standar Sampling; no new list (list mode N/A). Layout in `ui.md` (design) |
-| C8 | Edge, failure, and abuse cases | Clear | BR12, BR16, BR19, BR21–BR23; AB1–AB11 |
+| C8 | Edge, failure, and abuse cases | Clear | BR12, BR16, BR19, BR21–BR23; AB1–AB12 |
 | C9 | Integrations and background work | Clear | photos use the existing S3 path; no job; the integration API does not read decisions |
 | C10 | Non-functional, privacy, compliance | Clear | 3 tests, 5 photos per test (parse limit 30 holds 20), checked before upload (S19); audit as the decision; stock invariant AB9 |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; `@erp/shared` decision and standard DTOs; `purchase` REJECT follow-up |
@@ -318,7 +321,10 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 ### Session 2026-12-21 (DESIGN review r1)
 
 - Q: Destructive test before the count? → A: no; wait for Cek Kuantitas (user)
-- Q: Destructive test on a `DIRECT` lot? → A: refused; a non-destructive special test stays allowed (user)
+- Q: Destructive test on a `DIRECT` lot? → A: refused; a non-destructive special test stays allowed (user). Corrected in r2: the question
+  said that a `DIRECT` lot has its goods in the destination warehouse, which is wrong for new lots (L598)
+- Q (r2): refuse by `DIRECT` or by the stock place? → A: refuse only when the lot's stock is in the destination warehouse; every lot in
+  Gudang QC, `DIRECT` included, can have a destructive test (user)
 - Q: Samples of all tests above the lot? → A: refused; pick another standard (user)
 - Q: Outcome choice when only a special test has an issue? → A: the choice opens with an issue in any test (user)
 - Q (user iteration): the units of a special test go to a Goods Issue, not to a sample of Keputusan Akhir? → A: the Goods Issue at the save of Cek Kualitas stays; Keputusan Akhir shows no "Sampel uji khusus" line; the Goods Issue list and Riwayat show the units (user)

@@ -12,9 +12,10 @@ sequenceDiagram
     participant A as apps/api
     U->>W: tick Ada uji khusus, fill 1 to 3 tests, Simpan
     W->>A: POST /qc/incoming/:slug/decisions (multipart with special_tests)
-    A->>A: parse the payload and check the permission of each chosen version
+    A->>A: parse the payload, check the permissions and the PO category, hash the request
+    A->>A: look up the replay key and answer a stored result at once
     A->>A: count the photo references per line, per test, and per request, then upload
-    A->>A: open the transaction, lock the Incoming and the lot, look up the replay key
+    A->>A: open the transaction, lock the PO and the Incoming, look up the replay key again, lock the lot
     A->>A: lock qc_sampling_standards in share mode, compute every plan, compare every plan key
     A->>A: check the HOLD photo rule, BR12, and BR21 against hold_qty
     A->>A: compute the recommendation, the deviation reason, the held quantity, and the BA number
@@ -26,7 +27,8 @@ sequenceDiagram
 
 | Step | Lock or guard before the side effect | Status |
 |---|---|---|
-| Photo count | runs on the parsed payload before any upload (S19, AB5). Failed later steps remove the uploaded objects through the existing cleanup of the decision service | planned |
+| Replay first | the replay lookup runs before the new photo limits, so a request saved before this change still replays (S11) | planned |
+| Photo count | runs on the parsed payload after the first replay lookup and before any upload (S19, AB5). Failed later steps remove the uploaded objects through the existing cleanup of the decision service | planned |
 | Plan computation | `LOCK TABLE qc_sampling_standards IN SHARE MODE` (as today), so a move of either mark waits for the save | planned |
 | Values before the insert | the recommendation over all tests, the deviation reason, `held_qty` (the undecided quantity after the destroyed units of this check), and the BA number of a HOLD are computed before the insert, because the `qc_decisions` CHECKs need them at insert (migration `20261217090100_qc_check_outcome:37-38`) | planned |
 | Defect lines | one position sequence per decision: visual lines first, then test 1, 2, 3; one batch write (`@@unique([decision_id, position])`) | planned |
@@ -50,7 +52,7 @@ sequenceDiagram
 | Cek ulang, then the next check | the next check takes a new sample: the form starts without special tests; new tests post new Goods Issues (BR16) | planned |
 | Hold, then "Mulai Cek N" with a new plan key | as above | planned |
 | Hold, then Release or sorting without a new sample | the decision reuses the first sample (`sample_decision_id`); it reads the stored tests and posts nothing | planned |
-| Hold, then "Tolak seluruh lot" | REJECT of the whole undecided rest; the lot becomes REJECT, with `reject_qty + special_sample_qty = accepted_qty`; the BA of the Hold names the destroyed units (BR22) | planned |
+| Hold, then "Tolak seluruh lot" | REJECT of the whole undecided rest; the shared rules compare with `accepted_qty − special_sample_qty`; the lot becomes REJECT, with `reject_qty + special_sample_qty = accepted_qty`; the BA of the Hold names the destroyed units (BR22) | planned |
 | Keputusan Akhir | GOOD = undecided − REJECT − its own samples, as today; no line for the destroyed units (BR17) | planned |
 | Correction of a check | the correction guard skips the Goods Issues with `special_test_id`; they stay `POSTED`, and the lot keeps the lower `hold_qty` (BR19) | planned |
 | Reversal of a destructive Goods Issue while the lot is undecided | `hold_qty` goes back up and `special_sample_qty` goes down in the same transaction, under the lot lock; the stored test keeps its data, and Riwayat shows the issue as reversed | planned |

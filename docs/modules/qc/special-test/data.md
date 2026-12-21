@@ -96,10 +96,18 @@ erDiagram
   `defect_qty >= 0 AND defect_qty <= sample_size`; `defect_qty = trunc(defect_qty)`; `NOT destructive OR full_inspection_reason IS NULL`
   (BR12); the plan CHECKs of `qc_decision_sampling_plans` (sample size, Ac, cell, lot bounds, full-inspection reason).
 - The unique index on `(decision_id, lower(btrim(name)))` enforces BR3 in the database.
-- Deferred constraint trigger `qc_decision_special_tests_issue_match`, checked at commit of the transaction that inserts a special
-  test (D13 exception: a check across two tables at creation time). A destructive test has exactly one Goods Issue with its
-  `special_test_id`, whose one item has the quantity `sample_size`, source condition HOLD, and the lot of the decision. A non-destructive
-  test has none. The trigger fires on insert only, so a later reversal (status `REVERSED`) and later decisions stay valid.
+- Deferred constraint triggers for the test ↔ Goods Issue match (D13 exception: checks across tables, at commit):
+  - on insert of `qc_decision_special_tests`: a destructive test has exactly one Goods Issue with its `special_test_id`, whose one item
+    has the quantity `sample_size`, source condition HOLD, and the lot of the decision; a non-destructive test has none;
+  - on insert of `qc_issues` with `special_test_id`, and on an update of that column: the test exists, is destructive, and has no other
+    Goods Issue; `special_test_id` never changes after insert;
+  - on insert or update of `qc_issue_items` of such a Goods Issue: the quantity stays `sample_size` and the lot stays the lot of the
+    decision.
+  A status change to `REVERSED` keeps every match valid, so a reversal and later decisions stay valid.
+- Deferred constraint trigger on `qc_lots` update of `special_sample_qty`, and on `qc_issues` status change of a special-test Goods
+  Issue: at commit, `special_sample_qty` equals the sum of the item quantities of the posted (not `REVERSED`) special-test Goods Issues
+  of the lot. A plain Goods Issue never counts (AB12).
+- The BR21 check (the samples of all tests fit the undecided quantity) runs at creation only, in the service.
 - The `qc_issues` CHECK above ties a special-test Goods Issue to a decision, purpose `SAMPLING`, and type `CONSUMPTION`.
 - Published-frozen trigger: the column list that may change on a `PUBLISHED` version adds `is_special_default`. An update that sets
   `status = 'ARCHIVED'` on a row whose old `is_special_default` is true is refused, also when the same update clears the mark. The rule
@@ -110,7 +118,7 @@ erDiagram
   the posted special-test Goods Issues of the lot. The migration keeps this as a stored column on `qc_lots` (`special_sample_qty`,
   default 0), written in the same transaction as each posting and reversal, because a CHECK cannot read another table. Named reason
   for the stored derived value: the status CHECK.
-- The rules "destroyed units only after the count, not on `DIRECT`" (BR12) and "the samples of all tests fit the undecided quantity"
+- The rules "destroyed units only after the count, not when the stock is in the destination warehouse" (BR12) and "the samples of all tests fit the undecided quantity"
   (BR21) are service checks under the lot lock. `hold_qty >= 0` stays the database guard of today.
 - Before the migration: grep `qc_decision_defects`, `qc_issues`, `qc_lots`, and `qc_sampling_standards` in `scripts/`, seeds, and test
   fixtures (L137), and the test deletes of the new FK targets (L290). The new FKs are nullable; existing rows keep null, and
