@@ -192,7 +192,8 @@ describe("incoming idempotency and conflicts", () => {
         expect(calls[1]?.[1]).toEqual(calls[0]?.[1]);
     });
 
-    it.each(["QC_DESTINATION_NOT_ALLOWED", "WAREHOUSE_STOCK_ROLE_INVALID"])("BRB-F1: a resend rejected with %s is a confirmed failure that unlocks the receive", async (code) => {
+    // receive-quantity-difference AC19: the confirmation question comes after the replay check, so its 422 on a resend did not commit.
+    it.each(["QC_DESTINATION_NOT_ALLOWED", "WAREHOUSE_STOCK_ROLE_INVALID", "QC_RECEIVE_CONFIRMATION_REQUIRED"])("BRB-F1, AC19: a resend rejected with %s is a confirmed failure that unlocks the receive", async (code) => {
         const { wrapper } = setupQueryClient();
         const { result } = renderHook(() => {
             const slot = useIncomingReceiveSlot();

@@ -1,4 +1,4 @@
-import { boxLinesQuantity, isAboveTolerance, toleranceLimit } from "@erp/shared/qc/incoming/count-calculation";
+import { boxLinesQuantity, isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
 import { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE, QCPackingLineSchema, type QCIncomingItemInputDTO, type QCPackingLineDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/qc/attachment/attachment.schema";
 import { QC_ARRIVAL_MAX_FILES, QC_ARRIVAL_MAX_PACKING_LIST_FILES, QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
@@ -105,44 +105,55 @@ const boxProblems = (row: ReceiveRow, index: number): ReceiveProblem[] => row.bo
     return message ? [{ row: index, field: `boxes.${line}.${name}`, message }] : [];
   }));
 
+/** An item above 110% of its reference: the dialog asks the confirmation before the request (receive-quantity-difference BR3). */
+export type ReceiveAboveTolerance = { po_item_slug: string; reference_qty: number; received_qty: number };
+
+/** The items whose total over all batches is above 110% of the reference, in reference order. An absent item is not listed. */
+export const itemsAboveTolerance = (rows: readonly ReceiveRow[], references: ReadonlyMap<string, number>, absent: AbsentItems): ReceiveAboveTolerance[] =>
+  [...references].flatMap(([po_item_slug, reference_qty]) => {
+    const received_qty = receivedTotal(rows, po_item_slug);
+    return !absent[po_item_slug] && isAboveTolerance(received_qty, reference_qty) ? [{ po_item_slug, reference_qty, received_qty }] : [];
+  });
+
 /**
  * UX check before the request (FF05). Every item has its boxes or the mark that it did not arrive (final-decision BR22), and
- * its total stays in the limit of its shipment (BR26). The server checks the limit again.
+ * an item above its reference has its reason on each batch. Above 110% the dialog asks a confirmation instead of an error
+ * (receive-quantity-difference BR3, `itemsAboveTolerance`).
  */
 export function receiveProblems(
-  rows: readonly ReceiveRow[], references: ReadonlyMap<string, number>, units: ReadonlyMap<string, string | null>, absent: AbsentItems,
+  rows: readonly ReceiveRow[], references: ReadonlyMap<string, number>, absent: AbsentItems,
 ): ReceiveProblem[] {
   const present = rows.flatMap((row, index) => (absent[row.po_item_slug] ? [] : [{ row, index }]));
-  const overs = [...references].flatMap(([poItemSlug, reference]): ReceiveProblem[] => {
+  const overs = [...references].flatMap(([poItemSlug]): ReceiveProblem[] => {
     if (absent[poItemSlug] || !isOverReceived(rows, poItemSlug, references)) return [];
-    const batches = present.filter(({ row }) => row.po_item_slug === poItemSlug);
-    // The limit counts every batch of the item. The last box line shows it.
-    if (isAboveTolerance(receivedTotal(rows, poItemSlug), reference)) {
-      return batches.slice(-1).map(({ row, index }) => ({
-        row: index, field: `boxes.${row.boxes.length - 1}.box_count`, message: `Paling banyak ${qty(toleranceLimit(reference), units.get(poItemSlug))} (110% dari jumlah kiriman)`,
-      }));
-    }
-    return batches.filter(({ row }) => !optionalText(row.over_receipt_reason))
+    return present.filter(({ row }) => row.po_item_slug === poItemSlug && !optionalText(row.over_receipt_reason))
       .map(({ index }) => ({ row: index, field: "over_receipt_reason", message: "Alasan kelebihan terima wajib diisi" }));
   });
   return [...present.flatMap(({ row, index }) => boxProblems(row, index)), ...overs];
 }
 
-/** "Kurang 100 Pcs dari jumlah dikirim". Null when the boxes add up to the quantity of the shipment. */
-export function sjDifferenceText(receivedQty: number, sjQty: number, unit: string | null): string | null {
-  const difference = round2(receivedQty - sjQty);
-  return difference === 0 ? null : `${difference < 0 ? "Kurang" : "Lebih"} ${qty(Math.abs(difference), unit)} dari jumlah dikirim`;
+/** What the reference of `receiveReferences` is called: the shipment quantity, or the allocation without a shipment (BR1). */
+export type ReferenceBasis = "dikirim" | "dialokasikan";
+
+/** "Kurang 100 Pcs dari jumlah dikirim". Null when the boxes add up to the reference. */
+export function sjDifferenceText(receivedQty: number, referenceQty: number, unit: string | null, basis: ReferenceBasis = "dikirim"): string | null {
+  const difference = round2(receivedQty - referenceQty);
+  return difference === 0 ? null : `${difference < 0 ? "Kurang" : "Lebih"} ${qty(Math.abs(difference), unit)} dari jumlah ${basis}`;
 }
 
 // Receive: an item that did not arrive is not posted as an empty receipt (contract §7). The over-receipt
-// reason field shows only when the item total is above its reference; a hidden value is not sent.
-export const buildReceiveItems = (rows: readonly ReceiveRow[], references: ReadonlyMap<string, number>, absent: AbsentItems) =>
+// reason field shows only when the item total is above its reference; a hidden value is not sent. `confirmed` holds the
+// items that the user confirmed above 110%; every batch row of such an item carries the flag (receive-quantity-difference BR3).
+export const buildReceiveItems = (
+  rows: readonly ReceiveRow[], references: ReadonlyMap<string, number>, absent: AbsentItems, confirmed: ReadonlySet<string> = new Set(),
+) =>
   keepRows(rows, (row) => !absent[row.po_item_slug], (row) => {
-    const item: Pick<QCIncomingItemInputDTO, "po_item_slug" | "over_receipt_reason" | "supplier_batch">
+    const item: Pick<QCIncomingItemInputDTO, "po_item_slug" | "over_receipt_reason" | "supplier_batch" | "confirm_over_tolerance">
       & Required<Pick<QCIncomingItemInputDTO, "received_qty" | "packing_lines">> = { po_item_slug: row.po_item_slug, received_qty: receivedQuantity(row), packing_lines: readBoxes(row) };
     const batch = optionalText(row.supplier_batch);
     const reason = optionalText(row.over_receipt_reason);
     if (batch) item.supplier_batch = batch;
     if (reason && isOverReceived(rows, row.po_item_slug, references)) item.over_receipt_reason = reason;
+    if (confirmed.has(row.po_item_slug)) item.confirm_over_tolerance = true;
     return item;
   });

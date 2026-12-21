@@ -101,6 +101,8 @@ export const RECEIVE_POST_REPLAY_CODES = [
   "QC_QUANTITY_MISMATCH",
   "WAREHOUSE_STOCK_ROLE_INVALID",
   "QC_DESTINATION_NOT_ALLOWED",
+  // receive-quantity-difference AC19: the 110% confirmation question. The dialog asks it, and "Simpan" sends a new body.
+  "QC_RECEIVE_CONFIRMATION_REQUIRED",
 ] as const;
 
 // The attempt lives in the slot of the incoming page (FS12-1): a dialog that hides keeps an uncertain receive. The key
