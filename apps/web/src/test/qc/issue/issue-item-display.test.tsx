@@ -52,8 +52,6 @@ const itemIssue = (): ResponseQCIssueDTO => {
       item_unit_qty: 500,
       returns: [{ slug: "ret-1", qty: 0.6, notes: null, occurred_on: "2026-12-17", created_by: "qc@example.com", created_at: "2026-12-17T03:00:00.000Z", reversed: false }],
       settlements: [],
-      released_qty: 0,
-      releases: [],
     }],
     corrections: [],
     timeline: [],

@@ -130,7 +130,9 @@ Every QC action that moves stock calls `postQcLotStock` (or `postQcReceiptRows` 
 2. Convert each delta from the PO line unit to the item unit.
 3. Sum the entries of one ledger key (item, warehouse, condition) and drop a zero sum. The receive keeps one group per receipt row and sums nothing (R3).
 4. Lock the warehouses in id order, then the items in sorted order. The ledger refuses a warehouse under stock opname with 409 `STOCK_WAREHOUSE_FROZEN` and a shortage with `STOCK_INSUFFICIENT`.
-5. Post one posting group. The caller stores the group id where #995 stores it (for example `receive_posting_group_id`).
+5. Post the posting group. The caller stores the group id. The two receive paths differ:
+   - Incoming receipt (`incoming.receive.service.ts`, `postQcReceiptRows`): one posting group and one movement per receipt row. The row stores the movement in `purchase_receipt_items.item_stock_movement_id`. The `INCOMING_RECEIVED` audit event of the row stores the group in `posting_group_id`.
+   - Penyerahan receive (`handover.shared.ts`, `postReceipt`): one posting group per document action, shared by all lines. The document stores it in `qc_handovers.receive_posting_group_id`. A document with no arrived quantity stores null.
 
 The caller locks the document, the incoming, and the lots before step 4 (lock order N2). A race of two actions on one lot is decided by these locks, not by the ledger.
 
