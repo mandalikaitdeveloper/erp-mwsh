@@ -15,12 +15,12 @@ Result: PASS for the approved non-browser scope · Sign-off: Kujangga, 2026-12-2
 
 | Check | Exit | Result | Evidence |
 |---|---:|---|---|
-| Serial API service and route tests | 0 | 41 passed, 0 failed | `/tmp/qc-incoming-item/qa/api.log` |
-| Incoming table component | 0 | 28 passed | `/tmp/qc-incoming-item/qa/ui.log` |
-| Web list service | 0 | 21 passed | `/tmp/qc-incoming-item/qa/web-service.log` |
-| Shared Incoming schema | 0 | 87 passed | `/tmp/qc-incoming-item/qa/shared.log` |
-| Existing list page and query tests | 0 | 2 and 10 passed | `/tmp/qc-incoming-item/qa/page.log`, `/tmp/qc-incoming-item/qa/query.log` |
-| Extra loading, error, empty, and retained-filter DOM checks | 0 | 4 passed | `/tmp/qc-incoming-item/qa/list-states.log` |
+| Serial API service and route tests | 0 | 41 passed, 0 failed | `.design-board/qa/qc-incoming-item/api.log` |
+| Incoming table component | 0 | 28 passed | `.design-board/qa/qc-incoming-item/ui.log` |
+| Web list service | 0 | 21 passed | `.design-board/qa/qc-incoming-item/web-service.log` |
+| Shared Incoming schema | 0 | 87 passed | `.design-board/qa/qc-incoming-item/shared.log` |
+| Existing list page and query tests | 0 | 2 and 10 passed | `.design-board/qa/qc-incoming-item/page.log`, `.design-board/qa/qc-incoming-item/query.log` |
+| Extra loading, error, empty, and retained-filter DOM checks | 0 | 4 passed | `.design-board/qa/qc-incoming-item/list-states.log` |
 
 Existing O7 evidence at `0c7c4c11b` passed 10,645 API tests with `--workers=2`, 2,659 shared tests, 5,155 web logic tests, and 4,665 UI tests.
 The prior four-worker API attempts failed during benchmark fixture setup. The two-worker complete run passed.
@@ -40,8 +40,8 @@ These cases inspect service results, route responses, and rendered DOM behavior.
 | BB4 | AC4 | Empty | Render zero previews and an older row without previews. | Each shows `—` without a trigger. | PASS | `incoming-list-table.test.tsx:134,141` |
 | BB5 | AC5 | Boundary | Render one and three previews. | All names appear; neither row has a trigger. | PASS | `incoming-list-table.test.tsx:148` |
 | BB6 | AC6 | Boundary | Render four and eight previews. | First three names and `+1` or `+5 lainnya` appear. | PASS | `incoming-list-table.test.tsx:155` |
-| BB7 | AC7 | DOM interaction | Open the eight-name trigger. | Portal dialog contains all eight in order; row retains three. | PASS | `incoming-list-table.test.tsx:218` |
-| BB8 | AC8 | DOM reachability | Open eight names; inspect the named region. | Region accepts keyboard focus and contains the last name. | PASS | `incoming-list-table.test.tsx:230` |
+| BB7 | AC7 | DOM interaction | Open the eight-name trigger. | Portal dialog contains all eight in order; row retains three. | PASS (DOM scope) | `incoming-list-table.test.tsx:218`. See [limits](#findings-and-limits). |
+| BB8 | AC8 | DOM reachability | Open eight names; inspect the named region. | Region accepts keyboard focus and contains the last name. | PASS (DOM scope) | `incoming-list-table.test.tsx:230`. See [limits](#findings-and-limits). |
 | BB9 | AC9 | DOM interaction | Open names on page two with search and status; press Escape. | Focus returns; page and filters remain; no patch runs. | PASS | `incoming-list-table.test.tsx:240`; ignored harness `list-states.test.tsx` |
 | BB10 | AC10 | Permission | List as a local-only reader with an import PO. | Filtered page is empty; unfiltered page omits import names. | PASS | `incoming.service.test.ts:377` |
 | BB11 | AC11 | Response | Request a readable row and parse its response. | Slug/name pairs exist; full items, lots, timeline, and attachments do not. | PASS | `incoming.routes.test.ts:67`; `incoming.schema.test.ts:377,389` |
@@ -76,10 +76,10 @@ The service throws on a missing PO item name mapping; its mapper test covers tha
 | be | [BE security](../reviews/2026-12-21-qc-incoming-item-be-security.md) | 0 | PASS |
 | fe | [FE security](../reviews/2026-12-21-qc-incoming-item-fe-security.md) | 0 | PASS |
 
-BE-SEC-01 is an accepted low payload-size risk. The list includes every name for the popover.
+BE-SEC-01 is a low risk related to response size. The list includes every name for the popover.
 The API documentation records the take cap and measured payload growth. The page query count stays fixed.
 The integrated CODE review by `codex:gpt-6.1-sol`, high, [approved round 1](../reviews/2026-12-21-qc-incoming-item-code-branch-r1.md).
-O7 strict parity and security-quality passed. The independent QA final review of this report remains pending with the coordinator.
+O7 strict parity and security-quality passed. Claude Opus [approved QA round 1](../reviews/2026-12-21-qc-incoming-item-qa-final-r1.md) at `96fe08158`.
 
 ## Findings and limits
 
@@ -87,7 +87,7 @@ No new high, medium, or low QA defect was found in the authorized checks.
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | BE-SEC-01 | The response grows with all names on a bounded page. | BE/ARC | Accepted by coordinator; documented in `api.md`. |
+| Q1 | low | BE-SEC-01 | The response grows with all names on a bounded page. | BE/ARC | Open. See `api.md` for measured sizes. |
 
 - Row geometry, responsive width, long-name wrapping, popover collision, touch targets, and actual scrolling were not verified visually.
 - The DOM proves the last name exists in a focusable region. It does not prove scrolling reaches that name in a browser.
@@ -100,6 +100,6 @@ No new high, medium, or low QA defect was found in the authorized checks.
 - [x] Every BB and WB row passes within its stated non-browser observation.
 - [x] No high or medium finding is open.
 - [x] Evidence contains no password, token, cookie, or reset link.
-- [ ] Independent QA final review approval: coordinator pending.
+- [x] Independent QA final review approved at `96fe08158`.
 
 QA sign-off: Kujangga, 2026-12-21. Browser and human sign-off: not performed.
