@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { useSetAtom } from "jotai";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, PackageCheck, PackageMinus, Paperclip, FileText, Undo2, XCircle } from "lucide-react";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
@@ -12,10 +11,9 @@ import { usePageTitle } from "@/components/providers/page-title";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
-import { notificationAtom } from "@/shared/store";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { canCancelIncoming, useIncomingCancel, useIncomingCorrect, useIncomingReceive, useIncomingReceiveSlot } from "../use.incoming";
+import { canCancelIncoming, useIncomingCancel, useIncomingCorrect } from "../use.incoming";
 import { useAfterLastCount, useIncomingCountPart, type IncomingCountPart } from "../use.incoming-count";
 import { lotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { IncomingWorkSearch } from "../incoming-work-search";
@@ -30,6 +28,7 @@ import { IncomingLotHistory, IncomingLots } from "./incoming-lots";
 import type { LotActions } from "./incoming-lot-work";
 import type { IncomingCorrectionTarget, IncomingReasonCorrectionTarget } from "./incoming-history-row";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
+import { IncomingReceiveNotice, useIncomingReceivePart, type IncomingReceivePart } from "./incoming-receive-part";
 import { ArrivalPrintButton } from "./arrival-print-button";
 import { IncomingCountDialogs, IncomingCountNotice } from "./incoming-count-actions";
 import { CountStatusNotice } from "./count-lot-dialog";
@@ -48,18 +47,14 @@ type Dialog = "receive" | "cancel" | "attach" | "issue" | "sj" | null;
 
 type IncomingDetailViewProps = {
   incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; decision: IncomingDecisionPart; count: IncomingCountPart; batch: IncomingBatchPartState;
-  receive: ReturnType<typeof useIncomingReceive>;
-  // True once Periksa Data found the uncertain receive landed: its dialog closes as a success (FS12-1).
-  receiveLanded: boolean;
-  // The receive dialog waits for its read after a 409 STALE_VERSION (AB28): the page keeps the detail through a failed read.
-  onReceiveRecovery: (pending: boolean) => void;
+  receive: IncomingReceivePart;
   reload: () => Promise<boolean>;
   issue: IssueCreate;
   /** The step to open at once. The page keeps it, so a hidden detail does not open it again. */
   work: RefObject<IncomingWorkSearch>;
 };
 
-function IncomingDetailView({ incoming, listSearch, decision, count, receive, receiveLanded, onReceiveRecovery, reload, issue, batch, work }: IncomingDetailViewProps) {
+function IncomingDetailView({ incoming, listSearch, decision, count, receive, reload, issue, batch, work }: IncomingDetailViewProps) {
   usePageTitle(incoming.incoming_number);
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -164,10 +159,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
 
   return (
     <div className="flex w-full flex-col gap-5">
-      {dialog !== "receive" && receive.attempt?.phase === "uncertain" && (
-        <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Buka Terima Fisik untuk memastikan status."
-          actionLabel={receive.canResend ? "Periksa Data" : "Periksa Akses"} onAction={() => void reload()} />
-      )}
+      <IncomingReceiveNotice receive={receive} onReload={reload} open={dialog === "receive"} />
       <IncomingCountNotice count={count} allowed={countAllowed} reload={reload} />
       {(canDecide || canFinish) && <IncomingDecisionNotice decision={decision} />}
       <BaUploadNotice />
@@ -303,8 +295,8 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
         </TabsContent>
       </Tabs>
       {dialog === "sj" && sjFiles[0] && categoryRead && <AttachmentPreviewDialog open onOpenChange={close} attachment={sjFiles[0]} ownerType="INCOMING" ownerSlug={incoming.slug} />}
-      <IncomingReceiveDialog open={dialog === "receive" && !receiveLanded} onOpenChange={close} incoming={incoming} receive={receive} reload={reload} canPreview={categoryRead}
-        onRecoveryChange={onReceiveRecovery} />
+      <IncomingReceiveDialog open={dialog === "receive" && !receive.landed} onOpenChange={close} incoming={incoming} receive={receive.command} reload={reload} canPreview={categoryRead}
+        onRecoveryChange={receive.setRecovering} />
       <IncomingCountDialogs incoming={incoming} count={count} reload={reload} />
       <IssueDialog open={dialog === "issue"} onOpenChange={close} incomingSlug={incoming.slug} create={issue} />
       <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} />
@@ -352,41 +344,24 @@ export function IncomingDetailPage(props: PageProps) {
 
 function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: start = {} }: PageProps) {
   const work = useRef(start);
-  const notify = useSetAtom(notificationAtom);
   const { has } = usePermissions();
-  // The receive attempt lives on this page, so it outlives the dialog (FS12-1).
-  const receiveSlot = useIncomingReceiveSlot();
-  const [receiveStale, setReceiveStale] = useState(false);
-  const [receiveLanded, setReceiveLanded] = useState(false);
-  const [receiveRecovery, setReceiveRecovery] = useState(false);
-  const receive = useIncomingReceive(slug, receiveSlot, fresh => setReceiveStale(!fresh));
+  const receive = useIncomingReceivePart(slug);
   // The count attempt lives on this page for the same reason (L472).
   const count = useIncomingCountPart(slug);
   const upload = useIncomingBaUpload(slug);
   const issue = useIssueCreate();
   const batch = useIncomingBatchPart(slug);
   const { detail, command, decision: recovery, decisionOpen, decisionLot, showDecision, hideDetail, showDetail, saved, reload } = useIncomingDecisionRecovery(slug, {
-    pending: Boolean(receive.attempt || receiveStale || receiveRecovery || count.recovery.pending || upload.pending || issue.pending || batch.pending),
-    // The Periksa Data reload learns whether an uncertain receive landed. A received Incoming ends the attempt as a
-    // confirmed success, so no resend can commit it again (FS12-1).
+    pending: Boolean(receive.pending || count.recovery.pending || upload.pending || issue.pending || batch.pending),
     onReloaded: (incoming) => {
-      setReceiveStale(false);
       count.recovery.clearSaved();
       upload.clearSaved();
-      const attempt = receiveSlot.get();
-      if (attempt?.phase === "uncertain" && incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED") {
-        receiveSlot.release(attempt.key, true);
-        // The discard resets the local outcome of the attempt, so the dialog never reads it as still uncertain.
-        receive.discard();
-        notify({ title: "QC Incoming", message: `Incoming ${incoming.incoming_number} diterima.` });
-        setReceiveLanded(true);
-      }
+      receive.onReloaded(incoming);
     },
   });
   useEffect(() => {
     if (!hideDetail) return;
-    setReceiveStale(false);
-    setReceiveRecovery(false);
+    receive.clear();
     count.recovery.clearSaved();
     count.close();
     upload.clearSaved();
@@ -407,9 +382,9 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
       {detail.isError && error}
       {saved === "failed" && <MutationOutcomeNotice title="Keputusan tersimpan. Data terbaru gagal dimuat."
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
-      {receiveStale && <MutationOutcomeNotice title="Terima fisik tersimpan. Data terbaru gagal dimuat."
+      {receive.stale && <MutationOutcomeNotice title="Terima fisik tersimpan. Data terbaru gagal dimuat."
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
-      <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} receiveLanded={receiveLanded} onReceiveRecovery={setReceiveRecovery} reload={reload} issue={issue} batch={batch} work={work} />
+      <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} reload={reload} issue={issue} batch={batch} work={work} />
     </>;
   } else if (hideDetail && count.uncertain) {
     content = <CountStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
