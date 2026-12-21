@@ -303,8 +303,9 @@ new column to the old `stock_movement_id` and sets `stock_movement_id` to NULL.
 | `HISTORY_QTY_FRACTIONAL` | A converted document line of a paired RM has a fractional quantity and becomes an FG line, which needs whole numbers (CHECK `stock_opname_items_*_qty_check`) |
 | `HISTORY_TRANSFER_CONDITION` | A LEGACY transfer line of an RM item with a condition other than GOOD: CHECK `stock_transfer_items_item_condition_check` allows REJECT and RETURN only on FG lines of the ITEM domain. LEGACY lines never hold RETURN (CHECK `stock_transfer_items_legacy_no_return_check`) |
 | `HISTORY_LOCATION_UNKNOWN` | A legacy movement, snapshot, or condition document names a location that is neither a Warehouse nor an outlet |
+| `HISTORY_CONDITION_DOCUMENT_CHECK` | A legacy condition document that the item condition document CHECKs refuse: an RM item that maps to no FG item (`item_stock_cd_item_type_check` allows FG only), or an outlet document other than the directions of `item_stock_cd_outlet_direction_check`. Without this code the apply stops on the CHECK (exit 3, rollback) after a clean dry run (T8 report, 2026-12-21) |
 
-On the `mandalika` clone (2026-12-20) each count is 0 (README Codebase findings S12f).
+On the `mandalika` clone (2026-12-20) each count is 0 (README Codebase findings S12f); the clone has 0 legacy condition documents.
 
 ### Control totals (BR35)
 
