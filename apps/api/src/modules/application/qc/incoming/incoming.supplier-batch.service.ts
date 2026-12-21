@@ -137,7 +137,7 @@ async function changeBatches(
     if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
     const number = internalNumberOf(stored.internal_batch_number, data);
 
-    const lots = await lockRequestedLots(tx, incoming.id, data.lots.map((line) => line.lot_slug), number.first);
+    const lots = await lockRequestedLots(tx, incoming.id, data.lots.map((line) => line.lot_slug), number.first ? "incoming" : "requested-items");
     const changed = changedLines(lots, data, number.value);
     if (changed.length === 0) throw new ValidationError(UNCHANGED_MESSAGE, [{ path: ["lots"], message: UNCHANGED_MESSAGE }], 400, "QC_SUPPLIER_BATCH_UNCHANGED");
     if (number.first) {
@@ -246,15 +246,20 @@ function assertNumberApartFromBatches(lots: readonly LockedLot[], number: string
 }
 
 /**
- * Locks every lot of the items of the requested lots, closed lots too, in two reads and one lock (D09, I12). A first number
- * locks every lot of the Incoming instead, for the check of ASSUMPTION 3. A requested lot of another Incoming, or one missing
+ * The lots that a change locks: every lot of the items of the requested lots (`requested-items`, D09, I12), or every lot of the
+ * Incoming (`incoming`), which a first number needs for the check of ASSUMPTION 3. Closed lots count in both.
+ */
+type LotLockScope = "incoming" | "requested-items";
+
+/**
+ * Locks the lots of the scope, closed lots too, in two reads and one lock. A requested lot of another Incoming, or one missing
  * after the lock, answers 404 (L045).
  */
-async function lockRequestedLots(tx: QCClient, incomingId: string, slugs: readonly string[], wholeIncoming: boolean): Promise<LockedLot[]> {
+async function lockRequestedLots(tx: QCClient, incomingId: string, slugs: readonly string[], scope: LotLockScope): Promise<LockedLot[]> {
     const requested = await tx.qCLot.findMany({ where: { incoming_id: incomingId, slug: { in: [...slugs] } }, select: { incoming_item_id: true } });
     if (requested.length !== slugs.length) throw qcNotFound("Lot tidak ditemukan pada Incoming ini");
     const siblings = await tx.qCLot.findMany({
-        where: wholeIncoming ? { incoming_id: incomingId } : { incoming_item_id: { in: requested.map((lot) => lot.incoming_item_id) } },
+        where: scope === "incoming" ? { incoming_id: incomingId } : { incoming_item_id: { in: requested.map((lot) => lot.incoming_item_id) } },
         select: { id: true },
     });
     const lots = await lockLots(tx, siblings.map((lot) => lot.id));
