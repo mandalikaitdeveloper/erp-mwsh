@@ -335,7 +335,7 @@ describe("StockOpnamePlanDialog", () => {
 
     it("sends a changed create payload with a new key after a 4xx answer released the first key (FS10, F2)", async () => {
         createMock
-            .mockRejectedValueOnce(new ApiClientError(422, "PJ tidak valid", { code: "STOCK_OPNAME_PJ_INVALID", message: "PJ tidak valid" }))
+            .mockRejectedValueOnce(new ApiClientError(422, "PJ tidak valid", { code: "STOCK_OPNAME_PIC_INVALID", message: "PJ tidak valid" }))
             .mockResolvedValueOnce({ slug: "so-202611-00002" });
         renderDialog(null, true);
         await fillCreate();
@@ -356,7 +356,7 @@ describe("StockOpnamePlanDialog", () => {
     it("maps a listed post-replay code of a create resend onto the PJ field and unlocks the form (FS12)", async () => {
         createMock
             .mockRejectedValueOnce(lost())
-            .mockRejectedValueOnce(new ApiClientError(422, "PJ tidak valid", { code: "STOCK_OPNAME_PJ_INVALID", message: "PJ tidak valid" }));
+            .mockRejectedValueOnce(new ApiClientError(422, "PJ tidak valid", { code: "STOCK_OPNAME_PIC_INVALID", message: "PJ tidak valid" }));
         renderDialog(null, true);
         await fillCreate();
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
@@ -397,10 +397,10 @@ describe("StockOpnamePlanDialog", () => {
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledTimes(2));
     });
 
-    it("maps 422 STOCK_OPNAME_PJ_INVALID onto pic_account_id on plan create submit (FF06)", async () => {
+    it("maps 422 STOCK_OPNAME_PIC_INVALID onto pic_account_id on plan create submit (FF06)", async () => {
         createMock.mockRejectedValueOnce(
             new ApiClientError(422, "PJ harus akun aktif dengan izin kelola Stock Opname", {
-                code: "STOCK_OPNAME_PJ_INVALID",
+                code: "STOCK_OPNAME_PIC_INVALID",
             }),
         );
 

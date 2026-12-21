@@ -569,7 +569,7 @@ const PLAN_CREATE_TARGET = "plan-create";
 // Codes that plan.service `create` raises after its idempotency replay check and before any write (WAREHOUSE_INVALID,
 // PJ_INVALID): a resend that gets one proves the first send did not commit. A 404, 429, and the generic 422
 // VALIDATION_ERROR stay uncertain (L305).
-const PLAN_CREATE_POST_REPLAY_CODES = ["STOCK_OPNAME_WAREHOUSE_INVALID", "STOCK_OPNAME_PJ_INVALID"] as const;
+const PLAN_CREATE_POST_REPLAY_CODES = ["STOCK_OPNAME_WAREHOUSE_INVALID", "STOCK_OPNAME_PIC_INVALID"] as const;
 
 export function useActionCreateStockOpnamePlan(suppliedSlot?: StockOpnamePlanCreateSlot) {
     const localSlot = useCommandAttemptSlot<PlanCreateAttempt, string | null, string>();

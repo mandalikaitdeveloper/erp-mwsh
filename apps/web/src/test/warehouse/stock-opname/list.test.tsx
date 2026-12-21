@@ -249,6 +249,15 @@ describe("StockOpnameList", () => {
         expect(screen.getAllByRole("row")[1].querySelector('[data-column-id="stock_period"]')?.textContent).toBe("–");
     });
 
+    it("marks no badge on a row, whatever its stock_domain (AC59)", () => {
+        const row = { ...ROW, stock_domain: "LEGACY" as const };
+        hookMocks.queryResult.data = [row];
+        hookMocks.queryResult.meta.items = [row];
+        renderList();
+        expect(screen.getByRole("link", { name: ROW.document_number })).toBeDefined();
+        expect(screen.queryByText("Stok lama")).toBeNull();
+    });
+
     it("renders document number link, status pill, and writes search filter to URL state", () => {
         renderList();
         const link = screen.getByRole("link", { name: "SO-202611-00001" });

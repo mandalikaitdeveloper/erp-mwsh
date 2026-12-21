@@ -166,7 +166,7 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixed
         if (handled) return;
 
         if (err instanceof ApiClientError) {
-            if (err.status === 422 && apiErrorCode(err) === "STOCK_OPNAME_PJ_INVALID") {
+            if (err.status === 422 && apiErrorCode(err) === "STOCK_OPNAME_PIC_INVALID") {
                 form.setError("pic_account_id", { type: "server", message: err.message });
                 return;
             }

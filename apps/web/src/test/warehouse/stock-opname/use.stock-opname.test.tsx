@@ -291,7 +291,7 @@ describe("plan create and edit command outcomes (FS10, FS12, review F2)", () => 
 
     it("releases the key of a create that a 4xx answer rejected: a changed payload gets a new key", async () => {
         const { wrapper } = setup();
-        const rejected = new ApiClientError(422, "PJ tidak valid", { code: "STOCK_OPNAME_PJ_INVALID", message: "PJ tidak valid" });
+        const rejected = new ApiClientError(422, "PJ tidak valid", { code: "STOCK_OPNAME_PIC_INVALID", message: "PJ tidak valid" });
         const service = vi.mocked(stockOpnameService.create);
         service.mockRejectedValueOnce(rejected).mockResolvedValueOnce(SAMPLE_DETAIL);
         const { result } = renderHook(() => useActionCreateStockOpnamePlan(), { wrapper });
@@ -309,7 +309,7 @@ describe("plan create and edit command outcomes (FS10, FS12, review F2)", () => 
 
     it("unlocks and ends a create that its resend answers with a listed post-replay code", async () => {
         const { wrapper } = setup();
-        const rejected = new ApiClientError(422, "PJ tidak valid", { code: "STOCK_OPNAME_PJ_INVALID", message: "PJ tidak valid" });
+        const rejected = new ApiClientError(422, "PJ tidak valid", { code: "STOCK_OPNAME_PIC_INVALID", message: "PJ tidak valid" });
         const service = vi.mocked(stockOpnameService.create);
         service.mockRejectedValueOnce(lost()).mockRejectedValueOnce(rejected).mockResolvedValueOnce(SAMPLE_DETAIL);
         const { result } = renderHook(() => useActionCreateStockOpnamePlan(), { wrapper });
@@ -360,7 +360,7 @@ describe("plan create and edit command outcomes (FS10, FS12, review F2)", () => 
 
     it.each([
         ["STOCK_OPNAME_STATUS_CONFLICT", 409, "Rencana sudah dimulai"],
-        ["STOCK_OPNAME_PJ_INVALID", 422, "PJ tidak valid"],
+        ["STOCK_OPNAME_PIC_INVALID", 422, "PJ tidak valid"],
     ] as const)("keeps an uncertain edit uncertain when its resend answers %s", async (code, status, message) => {
         const { wrapper } = setup();
         const service = vi.mocked(stockOpnameService.update);

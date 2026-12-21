@@ -178,7 +178,7 @@ const BASE_OPNAME: ResponseStockOpnameDTO = {
     count_month: "2026-11",
     count_round: 1,
     tolerance_pct: 2,
-    pic: { id: "acc-pj", name: "Budi PJ" },
+    pic: { id: "acc-pic", name: "Budi PJ" },
     created_by: "planner@erp.local",
     started_at: new Date("2026-11-22T08:00:00Z"),
     finished_at: null,
@@ -293,7 +293,7 @@ describe("StockOpnameDetail", () => {
     it("shows correction history before decision history", () => {
         hookMocks.correctionsTotal = 1;
         hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", status: "COUNTED", finished_at: new Date(), summary: { item_count: 1, counted_count: 1, outside_count: 0, accuracy_pct: 100 } };
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.getByText("Riwayat koreksi").compareDocumentPosition(screen.getByText(/Riwayat keputusan/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
@@ -302,7 +302,7 @@ describe("StockOpnameDetail", () => {
         hookMocks.correctionsTotal = 1;
         hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", stock_period: null, count_month: null, status: "WAITING_APPROVAL", finished_at: new Date(), summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 }, next_steps: [nextStep("DECIDE")] };
         hookMocks.items = [{ ...BLIND_ITEM, entity_type: undefined, code: undefined, sku: "SKU-001", item_type: "FG", initial_counted_qty: 8, system_qty: 9, difference: 1, difference_pct: 11, within_tolerance: false }];
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.queryByText("Periode stok")).toBeNull();
         expect(screen.queryByText("Bulan hitung")).toBeNull();
         expect(screen.getByRole("button", { name: "Approve" })).toBeDefined();
@@ -318,7 +318,7 @@ describe("StockOpnameDetail", () => {
     it("shows type for a mixed warehouse and hides initial count without correction history", () => {
         hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", warehouse: { ...BASE_OPNAME.warehouse, type: ["FINISH_GOODS", "RAW_MATERIAL"] }, status: "COUNTED", finished_at: new Date(), summary: { item_count: 2, counted_count: 2, outside_count: 0, accuracy_pct: 100 } };
         hookMocks.items = [{ ...BLIND_ITEM, entity_type: undefined, code: undefined, sku: "FG-1", item_type: "FG", initial_counted_qty: 8 }];
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.getByRole("columnheader", { name: "Jenis" })).toBeDefined();
         expect(screen.queryByRole("columnheader", { name: "Hitungan awal" })).toBeNull();
     });
@@ -327,14 +327,14 @@ describe("StockOpnameDetail", () => {
         hookMocks.correctionsTotal = 1;
         hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", status: "COUNTED", finished_at: new Date(), summary: { item_count: 1, counted_count: 1, outside_count: 0, accuracy_pct: 100 } };
         hookMocks.items = [{ ...BLIND_ITEM, entity_type: undefined, code: undefined, sku: "FG-1", item_type: "FG", initial_counted_qty: 10 }];
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.getByRole("columnheader", { name: "Hitungan awal" })).toBeDefined();
         expect(screen.getAllByRole("row")[1].querySelector('[data-column-id="initial_counted_qty"]')?.textContent).toBe("—");
     });
 
     it("shows the item posting confirmation without a month", () => {
         hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", status: "COUNTED", finished_at: new Date(), summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 }, next_steps: [nextStep("POST")] };
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         fireEvent.click(screen.getByRole("button", { name: "Posting" }));
         expect(screen.getByText("Selisih 1 item masuk ke stok GOOD sekarang.")).toBeDefined();
     });
@@ -348,13 +348,13 @@ describe("StockOpnameDetail", () => {
 
     it("shows the item start and approval confirmation texts", () => {
         hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", status: "PLANNED", next_steps: [nextStep("START")] };
-        const { unmount } = renderDetail("acc-pj");
+        const { unmount } = renderDetail("acc-pic");
         fireEvent.click(screen.getByRole("button", { name: "Mulai hitung" }));
         expect(screen.getByText("Stok Gudang Gudang FG SBY, untuk item dan stok lama, dibekukan sampai SO diposting atau dibatalkan. Stok Dipesan ikut disimpan.")).toBeDefined();
         unmount();
         perms.held.add("warehouse:opname:approve");
         hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", status: "WAITING_APPROVAL", summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 }, next_steps: [nextStep("DECIDE")] };
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         fireEvent.click(screen.getByRole("button", { name: "Approve" }));
         expect(screen.getByText("Selisih 1 item masuk ke stok GOOD sekarang. 1 item di luar toleransi.")).toBeDefined();
     });
@@ -362,14 +362,14 @@ describe("StockOpnameDetail", () => {
     it("does not require a correction reason for a previously uncounted row in a returned round", () => {
         hookMocks.opname = { ...BASE_OPNAME, stock_domain: "ITEM", count_round: 2 };
         hookMocks.items = [{ ...BLIND_ITEM, entity_type: undefined, code: undefined, sku: "FG-001", item_type: "FG", counted_qty: null }];
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         fireEvent.change(screen.getByLabelText("Hitungan FG-001"), { target: { value: "5" } });
         expect(screen.queryByLabelText(/Alasan koreksi/)).toBeNull();
         expect(screen.getByRole("button", { name: /Simpan hitungan/ })).toBeDefined();
     });
 
     it("hides system_qty, difference, accuracy, and tolerance filter in round 1 blind count (BR10)", () => {
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.queryByText("Saldo sistem")).toBeNull();
         expect(screen.queryByText("Selisih")).toBeNull();
         expect(screen.queryByText("Akurasi")).toBeNull();
@@ -378,7 +378,7 @@ describe("StockOpnameDetail", () => {
 
     it("activates unsaved guard and blocks Selesai hitung while rows are unsaved", async () => {
         hookMocks.opname = { ...BASE_OPNAME, next_steps: [nextStep("COUNT")] };
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(blockerMock.lastConfig?.disabled).toBe(true);
 
         const countInput = screen.getByLabelText("Hitungan FG-001");
@@ -406,7 +406,7 @@ describe("StockOpnameDetail", () => {
             { ...BLIND_ITEM, system_qty: 20, difference: -10, difference_pct: -50, within_tolerance: false },
         ];
 
-        const { unmount } = renderDetail("acc-pj");
+        const { unmount } = renderDetail("acc-pic");
         expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Kembalikan" })).toBeNull();
         expect(screen.getByRole("button", { name: "Batalkan" })).toBeDefined();
@@ -434,7 +434,7 @@ describe("StockOpnameDetail", () => {
             count_month: null,
             next_steps: [nextStep("START", { canAct: false, reason: "NOT_YET" })],
         };
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.getByText("Dijadwalkan 30 Nov 2026, PJ Budi PJ.")).toBeDefined();
     });
 
@@ -447,7 +447,7 @@ describe("StockOpnameDetail", () => {
             count_month: null,
             next_steps: [nextStep("START", { canAct: false, reason: "NOT_YET" })],
         };
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.queryByRole("button", { name: "Mulai hitung" })).toBeNull();
     });
 
@@ -461,7 +461,7 @@ describe("StockOpnameDetail", () => {
             summary: { item_count: 1, counted_count: 1, outside_count: null, accuracy_pct: null },
         };
         hookMocks.items = [BLIND_ITEM];
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.queryByText("Saldo sistem")).toBeNull();
         expect(screen.queryByText("Selisih")).toBeNull();
         expect(screen.queryByText("Akurasi")).toBeNull();
@@ -516,7 +516,7 @@ describe("StockOpnameDetail", () => {
             }),
         );
 
-        const { store } = renderDetail("acc-pj");
+        const { store } = renderDetail("acc-pic");
         fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
         fireEvent.change(screen.getByPlaceholderText("Tuliskan alasan pembatalan"), {
             target: { value: "Salah periode" },
@@ -558,7 +558,7 @@ describe("StockOpnameDetail", () => {
 
         // With write key and PJ actor on PLANNED, header renders Mulai hitung, Edit plan, Batalkan
         perms.held = new Set(["warehouse:opname:read", "warehouse:opname:write"]);
-        const { unmount: unmountWritePj } = render(
+        const { unmount: unmountWritePic } = render(
             <StockOpnameDetailHeader
                 opname={plannedOpname}
                 isPicActor
@@ -567,13 +567,13 @@ describe("StockOpnameDetail", () => {
         );
         expect(screen.getByRole("button", { name: "Edit plan" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Batalkan" })).toBeDefined();
-        unmountWritePj();
+        unmountWritePic();
 
         // Read-only user sees no write controls across COUNTING, COUNTED, and WAITING_APPROVAL
         perms.held = new Set(["warehouse:opname:read"]);
         for (const status of ["PLANNED", "COUNTING", "COUNTED", "WAITING_APPROVAL"] as const) {
             hookMocks.opname = { ...BASE_OPNAME, status };
-            const { unmount } = renderDetail(status === "WAITING_APPROVAL" ? "acc-approver" : "acc-pj");
+            const { unmount } = renderDetail(status === "WAITING_APPROVAL" ? "acc-approver" : "acc-pic");
             expect(screen.queryByRole("button", { name: "Mulai hitung" })).toBeNull();
             expect(screen.queryByRole("button", { name: "Edit plan" })).toBeNull();
             expect(screen.queryByRole("button", { name: "Selesai hitung" })).toBeNull();
@@ -586,13 +586,13 @@ describe("StockOpnameDetail", () => {
     });
 
     it("warns in cancel dialog when page has unsaved count rows and omits warning when clean (DS-M03)", async () => {
-        const { unmount } = renderDetail("acc-pj");
+        const { unmount } = renderDetail("acc-pic");
         fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
         expect(screen.getByText(/Batalkan SO-202611-00001\?/)).toBeDefined();
         expect(screen.queryByText("Hitungan yang belum disimpan akan hilang.")).toBeNull();
         unmount();
 
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         const countInput = screen.getByLabelText("Hitungan FG-001");
         fireEvent.change(countInput, { target: { value: "18" } });
 
@@ -619,7 +619,7 @@ describe("StockOpnameDetail", () => {
             { ...BLIND_ITEM, id: "11111111-1111-4111-8111-111111111111", code: "FG-001", counted_qty: null },
             { ...BLIND_ITEM, id: "22222222-2222-4222-8222-222222222222", code: "FG-002", name: "Parfum B", counted_qty: null },
         ];
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
 
         const firstInput = screen.getByLabelText("Hitungan FG-001") as HTMLInputElement;
         firstInput.focus();
@@ -650,7 +650,7 @@ describe("StockOpnameDetail", () => {
             { ...BLIND_ITEM, id: "11111111-1111-4111-8111-111111111111", entity_type: "FG", code: "FG-001", counted_qty: null },
             { ...BLIND_ITEM, id: "22222222-2222-4222-8222-222222222222", entity_type: "RM", code: "RM-001", name: "Bibit A", counted_qty: null },
         ];
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
 
         const fgInput = screen.getByLabelText("Hitungan FG-001") as HTMLInputElement;
         const rmInput = screen.getByLabelText("Hitungan RM-001") as HTMLInputElement;
@@ -675,7 +675,7 @@ describe("StockOpnameDetail", () => {
         }> = [
             {
                 status: "PLANNED",
-                actor: "acc-pj",
+                actor: "acc-pic",
                 permsHeld: ["warehouse:opname:read", "warehouse:opname:write"],
                 stepCode: "START",
                 triggerLabel: "Mulai hitung",
@@ -684,7 +684,7 @@ describe("StockOpnameDetail", () => {
             },
             {
                 status: "COUNTING",
-                actor: "acc-pj",
+                actor: "acc-pic",
                 permsHeld: ["warehouse:opname:read", "warehouse:opname:write"],
                 stepCode: "COUNT",
                 triggerLabel: "Selesai hitung",
@@ -693,7 +693,7 @@ describe("StockOpnameDetail", () => {
             },
             {
                 status: "COUNTED",
-                actor: "acc-pj",
+                actor: "acc-pic",
                 permsHeld: ["warehouse:opname:read", "warehouse:opname:write"],
                 stepCode: "POST",
                 triggerLabel: "Posting",
@@ -790,7 +790,7 @@ describe("StockOpnameDetail", () => {
             },
         ];
 
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
 
         expect(screen.getByText("−20,00 %")).toBeDefined();
         expect(screen.getByText("2,50 %")).toBeDefined();
@@ -833,7 +833,7 @@ describe("StockOpnameDetail card steps and stepper (N8, BR21, AC28)", () => {
             count_month: null,
             next_steps: [nextStep("START")],
         };
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         fireEvent.click(
             within(cardLine("Menunggu: Mulai hitung oleh PJ: Budi PJ · Gudang FG SBY")).getByRole("button", {
                 name: "Mulai hitung",
@@ -882,7 +882,7 @@ describe("StockOpnameDetail card steps and stepper (N8, BR21, AC28)", () => {
 
     it("BR21 marks Persetujuan as dilewati on the COUNTED path and Diposting as the next step", () => {
         hookMocks.opname = { ...BASE_OPNAME, status: "COUNTED", next_steps: [nextStep("POST")] };
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         const stepper = screen.getByRole("list", { name: "Langkah stock opname" });
         expect(stepStates(stepper)).toEqual(["done", "done", "skipped", "current"]);
         expect(within(stepper).getByText("dilewati")).toBeDefined();
@@ -896,7 +896,7 @@ describe("StockOpnameDetail card steps and stepper (N8, BR21, AC28)", () => {
             cancelled_at: new Date("2026-11-22T09:30:00Z"),
             cancel_reason: "Salah jadwal",
         };
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         const stepper = screen.getByRole("list", { name: "Langkah stock opname" });
         expect(stepStates(stepper)).toEqual(["done", "current", "next", "next"]);
         expect(within(stepper).getByText("Dibatalkan")).toBeDefined();
@@ -910,7 +910,7 @@ describe("StockOpnameDetail card steps and stepper (N8, BR21, AC28)", () => {
             posted_at: new Date("2026-11-22T09:45:00Z"),
             decisions: [],
         };
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.getByText("Stock opname diposting.")).toBeDefined();
         const stepper = screen.getByRole("list", { name: "Langkah stock opname" });
         expect(stepStates(stepper)).toEqual(["done", "done", "skipped", "current"]);
@@ -924,7 +924,7 @@ describe("StockOpnameDetail card steps and stepper (N8, BR21, AC28)", () => {
             count_month: null,
             next_steps: [nextStep("START")],
         };
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.getByRole("button", { name: "Edit plan" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Batalkan" })).toBeDefined();
     });
@@ -945,7 +945,7 @@ describe("StockOpnameDetail item opname (BR60, BR18, DS-O, review fe r1)", () =>
     it("does not rewrite the server decision: DECIDE with can_act false shows no Approve to the PJ (S2-F3)", () => {
         perms.held.add("warehouse:opname:approve");
         hookMocks.opname = itemOpname({ status: "WAITING_APPROVAL", finished_at: new Date(), summary: WAITING_SUMMARY, next_steps: [nextStep("DECIDE", { canAct: false })] });
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
     });
 
@@ -959,15 +959,15 @@ describe("StockOpnameDetail item opname (BR60, BR18, DS-O, review fe r1)", () =>
 
     it("shows no Approve to the PJ without the approve key, even when can_act is true", () => {
         hookMocks.opname = itemOpname({ status: "WAITING_APPROVAL", finished_at: new Date(), summary: WAITING_SUMMARY, next_steps: [nextStep("DECIDE")] });
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Kembalikan" })).toBeNull();
     });
 
     it.each([
         ["a user who is not the PJ", "acc-other", ["warehouse:opname:read", "warehouse:opname:write"], "COUNTED"],
-        ["a PJ without the write key", "acc-pj", ["warehouse:opname:read"], "COUNTED"],
-        ["a PJ while the opname is COUNTING", "acc-pj", ["warehouse:opname:read", "warehouse:opname:write"], "COUNTING"],
+        ["a PJ without the write key", "acc-pic", ["warehouse:opname:read"], "COUNTED"],
+        ["a PJ while the opname is COUNTING", "acc-pic", ["warehouse:opname:read", "warehouse:opname:write"], "COUNTING"],
     ] as const)("hides Koreksi hitungan for %s", (_label, userId, held, status) => {
         perms.held = new Set(held);
         hookMocks.opname = itemOpname({ status, count_round: 2, finished_at: status === "COUNTING" ? null : new Date(), summary: WAITING_SUMMARY });
@@ -977,7 +977,7 @@ describe("StockOpnameDetail item opname (BR60, BR18, DS-O, review fe r1)", () =>
 
     it("hides Saldo sistem, Selisih, Toleransi, and the tolerance filter in round 1 COUNTING (BR10)", () => {
         hookMocks.opname = itemOpname({ status: "COUNTING", count_round: 1 });
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.getByText("SKU-001")).toBeDefined();
         for (const name of ["Saldo sistem", "Selisih", "Selisih %", "Toleransi"]) expect(screen.queryByRole("columnheader", { name })).toBeNull();
         expect(screen.queryByLabelText("Hanya di luar toleransi")).toBeNull();
@@ -986,7 +986,7 @@ describe("StockOpnameDetail item opname (BR60, BR18, DS-O, review fe r1)", () =>
 
     it("hides Koreksi hitungan while the correction mode is open and keeps the drafts (S2-F1)", () => {
         hookMocks.opname = itemOpname({ status: "COUNTED", finished_at: new Date(), summary: WAITING_SUMMARY });
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         fireEvent.click(screen.getByRole("button", { name: "Koreksi hitungan" }));
         fireEvent.change(screen.getByLabelText("Hitungan SKU-001"), { target: { value: "15" } });
         expect(screen.queryByRole("button", { name: "Koreksi hitungan" })).toBeNull();
@@ -995,7 +995,7 @@ describe("StockOpnameDetail item opname (BR60, BR18, DS-O, review fe r1)", () =>
 
     it("leaves the correction mode when the status leaves COUNTED and WAITING_APPROVAL (S2-F7)", () => {
         hookMocks.opname = itemOpname({ status: "COUNTED", finished_at: new Date(), summary: WAITING_SUMMARY });
-        const view = renderDetail("acc-pj");
+        const view = renderDetail("acc-pic");
         fireEvent.click(screen.getByRole("button", { name: "Koreksi hitungan" }));
         expect(screen.getByLabelText("Hitungan SKU-001")).toBeDefined();
         hookMocks.opname = itemOpname({ status: "POSTED", finished_at: new Date(), posted_at: new Date(), summary: WAITING_SUMMARY });
@@ -1006,12 +1006,12 @@ describe("StockOpnameDetail item opname (BR60, BR18, DS-O, review fe r1)", () =>
 
     it("uses the SKU wording for an ITEM opname and the code wording for a LEGACY one (S2-F6)", () => {
         hookMocks.opname = itemOpname({ status: "COUNTING", count_round: 1 });
-        const view = renderDetail("acc-pj");
+        const view = renderDetail("acc-pic");
         expect(screen.getByLabelText("Cari SKU atau nama")).toBeDefined();
         view.unmount();
         hookMocks.opname = { ...BASE_OPNAME, warehouse: { ...BASE_OPNAME.warehouse, type: ["FINISH_GOODS", "RAW_MATERIAL"] } };
         hookMocks.items = [BLIND_ITEM];
-        renderDetail("acc-pj");
+        renderDetail("acc-pic");
         expect(screen.getByLabelText("Cari kode atau nama")).toBeDefined();
         expect(screen.getByRole("columnheader", { name: "Tipe" })).toBeDefined();
     });
@@ -1024,7 +1024,7 @@ describe("StockOpnameDetail item opname (BR60, BR18, DS-O, review fe r1)", () =>
             hookMocks.opname = RETURNED();
             hookMocks.items = [COUNTED_LINE];
             hookMocks.returnedSubmit.mockResolvedValue({ sent: true, response: {} });
-            renderDetail("acc-pj");
+            renderDetail("acc-pic");
             fireEvent.change(screen.getByLabelText("Hitungan SKU-001"), { target: { value: "6" } });
             expect(screen.getByLabelText(/Alasan koreksi/)).toBeDefined();
             expect(screen.getAllByRole("button", { name: /Simpan hitungan/ })).toHaveLength(1);
@@ -1037,7 +1037,7 @@ describe("StockOpnameDetail item opname (BR60, BR18, DS-O, review fe r1)", () =>
         it("asks no reason for a line that was first counted in the returned round (S2-F4)", () => {
             hookMocks.opname = RETURNED();
             hookMocks.items = [{ ...ITEM_LINE, counted_qty: 4, initial_counted_qty: null }];
-            renderDetail("acc-pj");
+            renderDetail("acc-pic");
             fireEvent.change(screen.getByLabelText("Hitungan SKU-001"), { target: { value: "6" } });
             expect(screen.queryByLabelText(/Alasan koreksi/)).toBeNull();
             expect(screen.getByRole("button", { name: /Simpan hitungan/ })).toBeDefined();

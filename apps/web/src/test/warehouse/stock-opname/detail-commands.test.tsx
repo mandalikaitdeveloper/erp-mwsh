@@ -95,7 +95,7 @@ const COUNTED: ResponseStockOpnameDTO = {
     count_month: null,
     count_round: 1,
     tolerance_pct: 2,
-    pic: { id: "acc-pj", name: "Budi PJ" },
+    pic: { id: "acc-pic", name: "Budi PJ" },
     created_by: "planner@erp.local",
     started_at: new Date("2026-12-01T08:00:00Z"),
     finished_at: new Date("2026-12-01T09:00:00Z"),
@@ -115,7 +115,7 @@ const OPTION: ResponseStockOpnameItemOptionDTO = { id: OPTION_ID, sku: "SKU-9", 
 
 function renderDetail() {
     const store = createStore();
-    const user: AuthUser = { id: "acc-pj", email: "pj@erp.local", status: "ACTIVE", role: "STAFF", is_system: false, permissions: ["warehouse:opname:read", "warehouse:opname:write"], profile: { first_name: "PJ", last_name: null, photo: null } };
+    const user: AuthUser = { id: "acc-pic", email: "pj@erp.local", status: "ACTIVE", role: "STAFF", is_system: false, permissions: ["warehouse:opname:read", "warehouse:opname:write"], profile: { first_name: "PJ", last_name: null, photo: null } };
     store.set(currentUserAtom, user);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     // A fresh element per call, so `rerender(tree())` re-renders the page with the same store and query client.

@@ -176,6 +176,13 @@ describe("TransferForm", () => {
     expect(screen.getByRole("combobox", { name: "Jenis barang" })).toHaveProperty("disabled", true);
   });
 
+  it("renders the editable form for any stock_domain value and no legacy edit guard (AC59)", () => {
+    // reason: this component mock reads only these transfer fields.
+    renderEditForm({ slug: "transfer-a", document_number: "TRF-1", stock_domain: "LEGACY", entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" }, items: [] } as unknown as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
+    expect(screen.queryByText(/Dokumen stok lama tidak dapat diubah/)).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Jenis barang" })).toBeDefined();
+  });
+
   it("shows skeleton rows while items load", async () => {
     mocks.itemsPending = true;
     renderForm(true);

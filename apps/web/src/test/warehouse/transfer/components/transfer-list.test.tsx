@@ -65,6 +65,14 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("TransferList", () => {
+  it("marks no row with the Stok lama pill, whatever its stock_domain (AC59)", () => {
+    const row = transferRow({ stock_domain: "LEGACY" });
+    listMock.mockReturnValue({ data: { ...emptyData, total: 1, items: [row] }, isLoading: false, isFetching: false, isError: false });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByRole("link", { name: row.document_number })).toBeDefined();
+    expect(screen.queryByText("Stok lama")).toBeNull();
+  });
+
   it("shows status tabs with API counts", () => {
     listMock.mockReturnValueOnce({ data: { ...emptyData, total: 3, group_counts: { ...emptyData.group_counts, draft: 3, in_transit: 5 } }, isLoading: false, isFetching: false });
     renderList([PERMISSIONS.warehouse.transferRead]);
