@@ -72,6 +72,10 @@ export function formatQuantity(value?: number | null, decimals = 2) {
 }
 
 /** A difference with its sign: "+60", "−2", or "0", with the unit. */
+/** "125 kg", or "125" without a unit. */
+export const formatQuantityWithUnit = (value: number | null | undefined, unit?: string | null): string =>
+    `${formatQuantity(value)}${unit ? ` ${unit}` : ""}`;
+
 export const formatSignedQuantity = (value: number, unit?: string | null): string =>
     `${value > 0 ? "+" : value < 0 ? "−" : ""}${formatQuantity(Math.abs(value))}${unit ? ` ${unit}` : ""}`;
 

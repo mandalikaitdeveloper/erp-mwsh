@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useFieldArray, useForm, type FieldPath, type UseFormSetError } from "react-hook-form";
 import { PackageCheck } from "lucide-react";
-import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -17,7 +16,7 @@ import {
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import { useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
+import { receiveConfirmationOf, useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
 import { PACKING_LIST_REQUIRED_MESSAGE, blankReceiveRow, buildReceiveItems, itemsAboveTolerance, receiveProblems, receiveReferences, syncReceiveRows, type ReceiveAboveTolerance } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
@@ -139,14 +138,11 @@ const showReceiveError = (error: unknown, setError: UseFormSetError<Values>, map
   else showQCApiError(error, setError, mapPath);
 };
 
-// receive-quantity-difference AC4, AC19: the 422 of a receive above 110% without the confirmation lists the items.
-const ConfirmationSchema = z.object({
-  details: z.object({ items: z.array(z.object({ po_item_slug: z.string(), reference_qty: z.number(), received_qty: z.number() })).min(1) }),
-});
-const confirmationOf = (error: unknown): ReceiveAboveTolerance[] | null => {
-  if (apiErrorCode(error) !== "QC_RECEIVE_CONFIRMATION_REQUIRED" || !(error instanceof ApiClientError)) return null;
-  return ConfirmationSchema.safeParse(error.body).data?.details.items ?? null;
-};
+/**
+ * The open 110% question (receive-quantity-difference BR3) and the data the user saw when it opened: both versions and the
+ * references. A reload that changes one of them makes the answer stale, so the question closes without a request.
+ */
+type AboveToleranceQuestion = { items: ReceiveAboveTolerance[]; version: number; poVersion: number; referencesKey: string };
 
 export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, reload, canPreview = false }: {
   open: boolean;
@@ -165,8 +161,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const storedKinds = { packingList: storedDocuments.some((attachment) => attachment.document_type === "PACKING_LIST"), sj: storedDocuments.some((attachment) => attachment.document_type === "SURAT_JALAN") };
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
-  // The items above 110% that the open question lists (receive-quantity-difference BR3). Null while no question is open.
-  const [aboveTolerance, setAboveTolerance] = useState<ReceiveAboveTolerance[] | null>(null);
+  // The open 110% question with what the user saw (receive-quantity-difference BR3). Null while no question is open.
+  const [aboveTolerance, setAboveTolerance] = useState<AboveToleranceQuestion | null>(null);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
   // Part B: a DIRECT arrival receives into a destination warehouse; the RM choices come from the lookup (BR12).
   const direct = incoming.coverage_rule === "DIRECT";
@@ -180,6 +176,17 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const locked = busy || uncertain;
   const references = receiveReferences(incoming);
   const basis = incoming.shipment ? "dikirim" : "dialokasikan";
+  const referencesKey = JSON.stringify([...references]);
+  const ask = (asked: ReceiveAboveTolerance[]) =>
+    setAboveTolerance({ items: asked, version: incoming.version, poVersion: incoming.po.version, referencesKey });
+  const isStale = (question: AboveToleranceQuestion) =>
+    question.version !== incoming.version || question.poVersion !== incoming.po.version || question.referencesKey !== referencesKey;
+
+  // A reload under an open question: another version or reference was not seen by the user, so the question closes. A
+  // running request keeps it; its answer closes it.
+  useEffect(() => {
+    if (aboveTolerance && !busy && isStale(aboveTolerance)) setAboveTolerance(null);
+  }, [aboveTolerance, busy, incoming.version, incoming.po.version, referencesKey]);
 
   // The stored destinations that the form last followed. A value that differs from them is a choice of QC.
   const followed = useRef<Record<string, string>>({});
@@ -225,9 +232,9 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   useEffect(() => {
     if (!open || !refusal || !receive.acknowledge(refusal.key)) return;
     // The server asks the 110% confirmation: the same question opens; "Simpan" sends a new body with the flags (AC19).
-    const asked = confirmationOf(refusal.error);
+    const asked = receiveConfirmationOf(refusal.error);
     if (asked) {
-      setAboveTolerance(asked);
+      ask(asked);
       return;
     }
     const wireRows = buildReceiveItems(form.getValues("rows"), references, form.getValues("absent")).wireRows;
@@ -273,18 +280,20 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     // Above 110% is a question, not an error (BR3, AC16): no request before "Simpan".
     const above = itemsAboveTolerance(values.rows, references, values.absent);
     if (above.length > 0) {
-      setAboveTolerance(above);
+      ask(above);
       return;
     }
     await send(values, new Set());
   });
 
   // The question stays open and busy until the answer (ui.md → States); then ConfirmDialog closes it, also after a refusal.
-  function confirmAboveTolerance(): Promise<void> {
-    return send(form.getValues(), new Set((aboveTolerance ?? []).map((item) => item.po_item_slug)));
+  // A stale question sends nothing: the check runs again at "Simpan", as the reload effect may not have run yet.
+  async function confirmAboveTolerance(): Promise<void> {
+    if (!aboveTolerance || isStale(aboveTolerance)) return;
+    await send(form.getValues(), new Set(aboveTolerance.items.map((item) => item.po_item_slug)));
   }
 
-  const confirmationItems: ReceiveConfirmationItem[] | null = aboveTolerance && aboveTolerance.map((above) => {
+  const confirmationItems: ReceiveConfirmationItem[] | null = aboveTolerance && aboveTolerance.items.map((above) => {
     const item = items.find((entry) => entry.po_item_slug === above.po_item_slug);
     return { ...above, name: item?.rm.name ?? above.po_item_slug, unit: item?.rm.uom ?? null };
   });

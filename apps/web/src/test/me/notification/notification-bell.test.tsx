@@ -301,7 +301,12 @@ describe("NotificationBell row of a receive difference (receive-quantity-differe
         renderBell();
         fireEvent.click(screen.getByRole("button", { name: "Notifikasi" }));
     };
-    const lines = () => [...screen.getByRole("button", { name: new RegExp(RECEIVE_MESSAGE) }).querySelectorAll("[data-receive-item]")].map((line) => line.textContent);
+    // FT08: the item lines are one text block, one line per item, so no element needs a key of its own.
+    const lines = () => {
+        const blocks = screen.getByRole("button", { name: new RegExp(RECEIVE_MESSAGE) }).querySelectorAll("[data-receive-items]");
+        expect(blocks).toHaveLength(1);
+        return blocks[0]!.textContent!.split("\n");
+    };
 
     it("AC6: shows the PO, the transport, the shipment, and the item with its reference and received quantity", () => {
         state.list = listOf([receiveRow("r")]);

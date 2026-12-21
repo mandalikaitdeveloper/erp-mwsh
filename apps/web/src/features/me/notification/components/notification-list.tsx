@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadMoreStatus } from "@/components/ui/table/load-more-status";
 import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentinel";
-import { cn, formatQuantity, formatSignedQuantity, formatWib } from "@/lib/utils";
+import { cn, formatQuantity, formatQuantityWithUnit, formatSignedQuantity, formatWib } from "@/lib/utils";
 import { formatCurrencyAmount } from "@/lib/utils/currency";
 import type { NotificationReceiveDifferenceDTO, ResponseNotificationDTO } from "@erp/shared/me/notification/notification.schema";
 import { useNotificationList } from "../use.notification";
@@ -27,8 +27,6 @@ function detailOf({ po, payment, count_difference: difference, receive_differenc
     return parts.filter(Boolean).join(" · ");
 }
 
-const withUnit = (value: number, unit: string | null): string => `${formatQuantity(value)}${unit ? ` ${unit}` : ""}`;
-
 /**
  * One line per differing item of a receive (receive-quantity-difference BR4, BR8): "<item> 100 → 125 kg", or
  * "<item> tidak datang (dikirim 100 kg)". Without a shipment the reference is the allocation ("dialokasikan").
@@ -36,8 +34,8 @@ const withUnit = (value: number, unit: string | null): string => `${formatQuanti
 function receiveLinesOf({ shipment_slug, items }: NotificationReceiveDifferenceDTO): string[] {
     const basis = shipment_slug === null ? "dialokasikan" : "dikirim";
     return items.map((item) => (item.is_absent
-        ? `${item.item_name} tidak datang (${basis} ${withUnit(item.reference_qty, item.unit)})`
-        : `${item.item_name} ${formatQuantity(item.reference_qty)} → ${withUnit(item.received_qty, item.unit)}`));
+        ? `${item.item_name} tidak datang (${basis} ${formatQuantityWithUnit(item.reference_qty, item.unit)})`
+        : `${item.item_name} ${formatQuantity(item.reference_qty)} → ${formatQuantityWithUnit(item.received_qty, item.unit)}`));
 }
 
 /** Popover body: loading, error, empty, and the infinite list (ui.md → Popover Notifikasi). */
@@ -117,11 +115,12 @@ export function NotificationList({ onSelect }: NotificationListProps) {
                                     <span className="text-xs font-normal text-muted-foreground">
                                         {detailOf(row)}
                                     </span>
-                                    {row.receive_difference && receiveLinesOf(row.receive_difference).map((line, index) => (
-                                        <span key={index} data-receive-item className="text-xs font-normal text-muted-foreground">
-                                            {line}
+                                    {/* One text block, one line per item: the lines need no key of their own (FT08). */}
+                                    {row.receive_difference && (
+                                        <span data-receive-items className="whitespace-pre-line text-xs font-normal text-muted-foreground">
+                                            {receiveLinesOf(row.receive_difference).join("\n")}
                                         </span>
-                                    ))}
+                                    )}
                                 </span>
                             </Button>
                         </li>

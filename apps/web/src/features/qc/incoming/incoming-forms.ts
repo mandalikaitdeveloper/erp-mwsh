@@ -1,5 +1,5 @@
 import { boxLinesQuantity, isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
-import { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE, QCPackingLineSchema, type QCIncomingItemInputDTO, type QCPackingLineDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE, QCPackingLineSchema, type QCIncomingItemInputDTO, type QCPackingLineDTO, type QCReceiveConfirmationDetailsDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/qc/attachment/attachment.schema";
 import { QC_ARRIVAL_MAX_FILES, QC_ARRIVAL_MAX_PACKING_LIST_FILES, QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
@@ -106,7 +106,7 @@ const boxProblems = (row: ReceiveRow, index: number): ReceiveProblem[] => row.bo
   }));
 
 /** An item above 110% of its reference: the dialog asks the confirmation before the request (receive-quantity-difference BR3). */
-export type ReceiveAboveTolerance = { po_item_slug: string; reference_qty: number; received_qty: number };
+export type ReceiveAboveTolerance = QCReceiveConfirmationDetailsDTO["items"][number];
 
 /** The items whose total over all batches is above 110% of the reference, in reference order. An absent item is not listed. */
 export const itemsAboveTolerance = (rows: readonly ReceiveRow[], references: ReadonlyMap<string, number>, absent: AbsentItems): ReceiveAboveTolerance[] =>

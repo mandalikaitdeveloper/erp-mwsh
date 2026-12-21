@@ -144,7 +144,7 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
           )}
           {rows.map(({ id, index }, batch) => (
             <div key={id} className="flex flex-col gap-2">
-              <ReceiveBoxLines form={form} row={index} name={batch > 0 ? `${name} batch ${batch + 1}` : name} unit={uom} sentQty={item.sj_qty} />
+              <ReceiveBoxLines form={form} row={index} name={batch > 0 ? `${name} batch ${batch + 1}` : name} unit={uom} sentQty={reference} />
               <div className="flex items-start gap-2">
                 <InputForm name={`rows.${index}.supplier_batch`} control={form.control} label="Batch supplier" maxLength={100} />
                 {rows.length > 1 && (

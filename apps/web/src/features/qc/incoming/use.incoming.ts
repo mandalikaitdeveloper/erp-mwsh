@@ -6,7 +6,8 @@ import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useStore } from "jotai";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { qcSessionAtom, useQCSession, type QCSession } from "../use.qc-session";
-import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QCReceiveConfirmationDetailsSchema, type QCReceiveConfirmationDetailsDTO, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
@@ -104,6 +105,17 @@ export const RECEIVE_POST_REPLAY_CODES = [
   // receive-quantity-difference AC19: the 110% confirmation question. The dialog asks it, and "Simpan" sends a new body.
   "QC_RECEIVE_CONFIRMATION_REQUIRED",
 ] as const;
+
+/**
+ * receive-quantity-difference AC4, AC19 (N6): the items of a 422 QC_RECEIVE_CONFIRMATION_REQUIRED, read with the shared
+ * schema. Null for any other refusal, so the dialog shows it as an ordinary error.
+ */
+export const receiveConfirmationOf = (error: unknown): QCReceiveConfirmationDetailsDTO["items"] | null => {
+  if (apiErrorCode(error) !== "QC_RECEIVE_CONFIRMATION_REQUIRED" || !(error instanceof ApiClientError)) return null;
+  const { body } = error;
+  const details = typeof body === "object" && body !== null && "details" in body ? body.details : undefined;
+  return QCReceiveConfirmationDetailsSchema.safeParse(details).data?.items ?? null;
+};
 
 // The attempt lives in the slot of the incoming page (FS12-1): a dialog that hides keeps an uncertain receive. The key
 // changes only with the payload (the files count by selection id) or after a confirmed success.

@@ -599,19 +599,76 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
     expect(receiveMock.mock.calls[0]?.[1].items[0]).not.toHaveProperty("confirm_over_tolerance");
   });
 
-  it("AC28: without a shipment the total and the question name the allocation", async () => {
-    // The SJ states 150; the allocation of 100 is the reference (BR1).
-    const allocated = ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), shipment: null, items: [{ ...item, rm: { ...item.rm, uom: "Pcs" }, sj_qty: 150, allocated_qty: 100 }] });
-    show(allocated);
-    enter("Bahan A", "160");
-    const text = (receiveDialog().getByRole("group", { name: "Bahan A" }).textContent ?? "").replace(/\s+/g, " ");
-    expect(text).toContain("Jumlah diterima 160 Pcs dari 100 Pcs");
-    expect(text).toContain("Lebih 60 Pcs dari jumlah dialokasikan");
-    expect(text).toContain("Di atas 110% jumlah dialokasikan. Konfirmasi saat simpan.");
+  // AC28: the SJ states 150 kg; the allocation of 100 kg is the reference (BR1).
+  const allocated = () => ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), shipment: null, items: [{ ...item, rm: { ...item.rm, uom: "kg" }, sj_qty: 150, allocated_qty: 100 }] });
+  const textOfA = () => (receiveDialog().getByRole("group", { name: "Bahan A" }).textContent ?? "").replace(/\s+/g, " ");
 
+  it("AC28: 5 box of 25 kg against an allocation of 100 kg (SJ 150 kg): the total, the difference, the warning, and the question name the allocation", async () => {
+    show(allocated());
+    fireEvent.change(receiveDialog().getByRole("spinbutton", { name: "Jumlah Box Bahan A" }), { target: { value: "5" } });
+    fireEvent.change(receiveDialog().getByRole("spinbutton", { name: "Isi per Box Bahan A" }), { target: { value: "25" } });
+    fireEvent.change(receiveDialog().getByRole("textbox", { name: /^Alasan kelebihan terima/ }), { target: { value: "Kirim lebih" } });
+
+    expect(textOfA()).toContain("Jumlah diterima 125 kg dari 100 kg");
+    expect(textOfA()).toContain("Lebih 25 kg dari jumlah dialokasikan");
+    expect(textOfA()).toContain("Di atas 110% jumlah dialokasikan. Konfirmasi saat simpan.");
     save();
     expect((await question()).getByText("Dialokasikan")).toBeDefined();
+    expect(confirmDialog().getByText("100 kg")).toBeDefined();
+    expect(confirmDialog().getByText("125 kg")).toBeDefined();
     expect(confirmDialog().getByText(/lebih dari 110% jumlah dialokasikan/)).toBeDefined();
+  });
+
+  it("AC28: the box suggestion follows the allocation, not the SJ quantity, so 1 box of 125 kg adds no rest line", () => {
+    show(allocated());
+    fireEvent.change(receiveDialog().getByRole("spinbutton", { name: "Jumlah Box Bahan A" }), { target: { value: "1" } });
+    fireEvent.change(receiveDialog().getByRole("spinbutton", { name: "Isi per Box Bahan A" }), { target: { value: "125" } });
+
+    expect(receiveDialog().queryByRole("spinbutton", { name: "Isi per Box Bahan A baris 2" })).toBeNull();
+    expect(textOfA()).toContain("Jumlah diterima 125 kg dari 100 kg");
+  });
+
+  it("a reload that changes the version closes the open question, and nothing is sent; a refetch of the same version keeps it", async () => {
+    const { wrapper } = setupQueryClient();
+    const view = render(<ReceiveHost incoming={shipped()} onOpenChange={vi.fn()} />, { wrapper });
+    enter("Bahan A", "125");
+    save();
+    await question();
+
+    view.rerender(<ReceiveHost incoming={shipped()} onOpenChange={vi.fn()} />);
+    expect(screen.getByRole("dialog", { name: CONFIRM })).toBeDefined();
+    // Another arrival lowered the shipment quantity to 80 and moved the version: the user has not seen that reference.
+    const changed = shipped([{ ...item, rm: { ...item.rm, uom: "Pcs" }, sj_qty: 80, allocated_qty: 100 }]);
+    view.rerender(<ReceiveHost incoming={{ ...changed, version: changed.version + 1 }} onOpenChange={vi.fn()} />);
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: CONFIRM })).toBeNull());
+    expect(receiveMock).not.toHaveBeenCalled();
+  });
+
+  it("the question cannot be closed with Escape or the close button while the confirmed request runs", async () => {
+    let finish: (value: ResponseQCIncomingDTO) => void = () => undefined;
+    receiveMock.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    show(shipped());
+    enter("Bahan A", "125");
+    save();
+    fireEvent.click((await question()).getByRole("button", { name: "Simpan" }));
+    await confirmDialog().findByRole("button", { name: "Memproses..." });
+
+    fireEvent.keyDown(screen.getByRole("dialog", { name: CONFIRM }), { key: "Escape" });
+    fireEvent.click(confirmDialog().getByRole("button", { name: "Close" }));
+
+    expect(screen.getByRole("dialog", { name: CONFIRM })).toBeDefined();
+    expect(confirmDialog().getByRole("button", { name: "Memproses..." })).toBeDefined();
+    finish(shipped());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: CONFIRM })).toBeNull());
+  });
+
+  it("DS-B01: \"Simpan\" of the question is the success action", async () => {
+    show(shipped());
+    enter("Bahan A", "125");
+    save();
+
+    expect((await question()).getByRole("button", { name: "Simpan" }).className).toContain("bg-success");
   });
 
   it("the question stays open and busy while the confirmed request runs, then closes with the form", async () => {
