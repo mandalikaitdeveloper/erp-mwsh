@@ -151,3 +151,5 @@ Reuse valid evidence under `branch-finish`. The final QA review covers the repor
 | CODE fe r2 | – | codex:gpt-6.1-sol high | 2fb5aafad → same | worker-start ctx_1fde4da00d92 | 0 | [APPROVED](../reviews/2026-12-21-qc-incoming-item-code-fe-r2.md) |
 | hand-off FE | T13 | codex:gpt-6 | 2fb5aafad → ARC | parity, UI and access mapping | 0 | Local FE branch ready for integration by Kujangga. |
 | BE continuation | – | claude:claude-opus-5-5 | ca5152c88 → 0726f3309 | worker-start ctx_cd7ca61784b5 | 0 | QC rerun 1359 passed. Parity passed. BE-SEC-01 disposition recorded. |
+| CODE be r1 | – | codex:gpt-6.1-sol high | 0726f3309 → same | worker-start ctx_d6b23f3612f6 | 0 | [APPROVED](../reviews/2026-12-21-qc-incoming-item-code-be-r1.md) |
+| hand-off BE | T9 | codex:gpt-6 | 0726f3309 → ARC | parity, scoped tests, security evidence | 0 | Local BE branch ready for integration by Kujangga. |
