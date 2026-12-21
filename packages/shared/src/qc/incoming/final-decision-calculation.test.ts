@@ -46,6 +46,28 @@ describe("summarizeFinalDecision (BR3, BR15–BR18)", () => {
   });
 });
 
+// special-test AC30, AC31 (BR13, BR17, BR22): L1 of 1.000 PCS received and counted 1.000; a special test of 13 pcs.
+describe("summarizeFinalDecision with special tests (special-test BR13, BR17, BR22)", () => {
+  const line = (defect_qty: number, special_test_position?: number) => ({ source: "SAMPLE" as const, defect_qty, special_test_position });
+  const released = (destructive: boolean): LotDecision =>
+    check("RELEASED", 3, { defects: [line(3), line(destructive ? 1 : 2, 1)], special_tests: [{ position: 1, destructive }] });
+
+  test("AC30: visual baris issue 3 and a non-destructive test with baris issue 2 give Issue Kualitas 5", () => {
+    expect(summarizeFinalDecision({ received_qty: 1_000, lot: lotOf(1_000, [released(false)]), samples: [] })).toEqual({
+      good_qty: 995, reject_quantity_qty: 0, reject_quality_qty: 5, sample_qty: 0, total_good_qty: 995, total_reject_qty: 5,
+    });
+  });
+
+  test("AC31: a destructive test with baris issue 1 gives Issue Kualitas 3, Issue Kuantitas 0, Good 984, and no sample line", () => {
+    // 1.000 − 13 destroyed = 987 undecided; Good = 987 − 3. The count compares 1.000 received with 1.000 accepted.
+    const lot: DecisionLot = { ...lotOf(1_000, [released(true)]), undecided_qty: 987, special_sample_qty: 13 };
+
+    expect(summarizeFinalDecision({ received_qty: 1_000, lot, samples: [] })).toEqual({
+      good_qty: 984, reject_quantity_qty: 0, reject_quality_qty: 3, sample_qty: 0, total_good_qty: 984, total_reject_qty: 3,
+    });
+  });
+});
+
 describe("lotSteps (data.md, BR28)", () => {
   const counts = (...outcomes: Array<"RECHECK" | "HOLD" | "RELEASED">) => outcomes.map((outcome) => ({ outcome, reversed: false }));
   const decisions = (...results: LotDecision["result"][]) => results.map((result) => ({ result, reversed: false }));
