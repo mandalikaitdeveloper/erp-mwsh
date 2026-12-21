@@ -4,6 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import {
     matchesPackingTotal,
     QC_BATCH_EQUALS_INTERNAL_MESSAGE,
+    QC_INTERNAL_BATCH_REQUIRED_MESSAGE,
     QC_PACKING_TOTAL_MESSAGE,
     QCPackingLineSchema,
     type QCPackingLineDTO,
@@ -121,6 +122,16 @@ const assertBatchesApartFromInternal = (data: ReceiveIncomingInput, internalBatc
 };
 
 /**
+ * The batch of the "Tidak ada batch" rows (BR56, BR57): the internal number, or null without a marked row. A marked row without a
+ * number answers 422 at the field, as the shared schema does, before any write (I20).
+ */
+const markedRowsBatch = (data: ReceiveIncomingInput, internalBatch: string | undefined): string | null => {
+    if (!data.items.some((item) => item.supplier_batch_absent)) return null;
+    if (internalBatch !== undefined) return internalBatch;
+    throw new ValidationError(QC_INTERNAL_BATCH_REQUIRED_MESSAGE, [{ path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_REQUIRED_MESSAGE }]);
+};
+
+/**
  * The SJ fields and the type and SHA-256 of each new file join the hash only when the request sends them (S11, L464). `sj_files`
  * keeps its name, so a key of an old request keeps its hash.
  */
@@ -189,6 +200,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         // final-decision BR59 (flow.md → Internal batch number): after the version checks, so a stale request answers 409 first (AB28),
         // and before the shipment arrival and the number sequences. The Incoming stores the number before its lots (I19, I20).
         // Step 1 is the first check of the block, after the replay lookup, so a resend of a saved request still replays (L578).
+        const markedBatch = markedRowsBatch(data, internalBatch);
         if (internalBatch !== undefined) {
             assertBatchesApartFromInternal(data, internalBatch);
             await assertInternalBatchFree(tx, incoming.id, internalBatch);
@@ -327,7 +339,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                 // BR14: a DIRECT lot keeps the destination of its row for its Penyerahan.
                 destination_warehouse_id: destinations ? destinations.get(row.po_item_slug)!.warehouse_id : incoming.destination_warehouse_id,
                 // BR56: a marked row has the internal number with the mark; I20 checks it against the Incoming row.
-                supplier_batch: row.supplier_batch_absent ? internalBatch! : row.supplier_batch?.trim() || null,
+                supplier_batch: row.supplier_batch_absent ? markedBatch : row.supplier_batch?.trim() || null,
                 supplier_batch_internal: row.supplier_batch_absent === true,
                 receipt_item_id: receiptItemId,
                 received_qty: row.received_qty,

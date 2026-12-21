@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
-import { QC_BATCH_EQUALS_INTERNAL_MESSAGE } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_BATCH_EQUALS_INTERNAL_MESSAGE, QC_INTERNAL_BATCH_REQUIRED_MESSAGE } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -160,6 +160,17 @@ describe("Terima Fisik stores the internal batch number (BR56, BR57)", () => {
             { qty: 60, absent: true },
         ], { internal_batch_number: NUMBER }), SYSTEM_ACTOR)).rejects.toMatchObject({
             statusCode: 422, details: [{ path: ["items", 0, "supplier_batch"], message: QC_BATCH_EQUALS_INTERNAL_MESSAGE }],
+        });
+
+        await expectNothingReceived(ctx, incoming.slug);
+    });
+
+    test("BR57: a direct service call with a Tidak ada batch row and no internal number answers 422 at internal_batch_number, and nothing is received", async () => {
+        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const incoming = await legacyArrival(ctx, [100]);
+
+        await expect(incomingService.receive(incoming.slug, receiveBody(ctx, incoming, [{ qty: 100, absent: true }]), SYSTEM_ACTOR)).rejects.toMatchObject({
+            statusCode: 422, details: [{ path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_REQUIRED_MESSAGE }],
         });
 
         await expectNothingReceived(ctx, incoming.slug);
