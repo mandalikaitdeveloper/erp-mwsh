@@ -11,7 +11,14 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan, a
 Skill: frontend-security-review
 Findings: 1. FE-S1 (low, FS12) apps/web/src/features/qc/incoming/components/incoming-batch-dialog.tsx:124 — the suggestion read of "Ubah Terima Fisik" is not stopped while the save is uncertain. No high or medium finding.
 Remediation: FE-S1: add `&& !uncertain` to `enabled` of `useInternalBatchSuggestion` at incoming-batch-dialog.tsx:124, as in incoming-receive-dialog.tsx:177. Accepted by the orchestrator and fixed in 11ce203aa (see Dispositions).
-Re-review: 2026-12-21, fixC of CODE review fe r2 on bf4b76b1f (F1 ddb07d4e7, F2–F4 771d47d66, F5 bf4b76b1f). fixC: a
+Re-review: 2026-12-21, fixD of CODE review fe r3 on 8951066db (F1 and F2 8951066db). fixD: each activation of "Nomor tanpa
+batch" (first mark, mark after unmark, reopen, new date or scope, refusal) records its time and update count and sends one GET
+with `cancelRefetch`; only a successful read written after it fills the field, never the cache. A deactivation (no marked line,
+a close) cancels the read in flight and empties an untouched field. The change handler of the field calls `markEdited`; an edit
+ends a pending replacement and blocks automatic fills until a refusal, a reopen, or a new session scope. No read starts on its
+own (staleTime Infinity on this query), so the GET count does not grow. The held attempt still reads nothing and keeps its
+number (FS12); the sent body and key do not change. No new entry point, key, or storage. `check:security` passed on 8951066db.
+Before it: fixC of CODE review fe r2 on bf4b76b1f (F1 ddb07d4e7, F2–F4 771d47d66, F5 bf4b76b1f). fixC: a
 checked lot shows the sent number only when the held attempt marked it; an untouched internal lot shows its stored batch
 (display only, DS-M07). The suggestion counts only a read that ends after its generation starts (a new date or scope, an open,
 a refusal). A send cancels the read that runs before it (FS12), so the replacement after QC_INTERNAL_BATCH_TAKEN comes from a
