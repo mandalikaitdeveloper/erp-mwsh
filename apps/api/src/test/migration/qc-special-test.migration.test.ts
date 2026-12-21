@@ -42,9 +42,10 @@ const INCOMING_ITEM = uuid(2);
 const WAREHOUSE = "wh-qc-special-test";
 const OLD = { decision: uuid(11), lotReject: uuid(12), lotRelease: uuid(13), lotOpen: uuid(14), issue: uuid(15), defect: uuid(16) };
 
-// AC32 and AC41 of docs/modules/qc/special-test/README.md: lot L1 of 1.000 units; the destructive test "Uji Bocor" destroys
-// n unit 13 at the Hold, so the Hold keeps 987 (1.000 − 13) and the Goods Issue carries 13 (issued_permanent_qty, as every
-// CONSUMPTION). "Tolak seluruh lot" then rejects 987, and the REJECT branch holds: 987 + 13 = 1.000 (BR22).
+// The balance bounds of BR11 and BR22 of docs/modules/qc/special-test/README.md on a lot of 1.000 units: the destructive test
+// "Uji Bocor" destroys n unit 13 at a Hold, so the Hold keeps 987 (1.000 − 13) and the Goods Issue carries 13
+// (issued_permanent_qty, as every CONSUMPTION). "Tolak seluruh lot" then rejects 987, and the REJECT branch holds: 987 + 13 = 1.000.
+// The rows carry only what the constraints read (no visual lines, no photos); the full AC32 and AC41 scenarios are service tests.
 const LOT_QTY = 1000;
 const DESTROYED = 13;
 const HELD = LOT_QTY - DESTROYED;
@@ -303,13 +304,13 @@ type CaseIds = { lot: string; decision: string; test: string; issue: string; ite
 const caseIds = (): CaseIds => ({
     lot: crypto.randomUUID(), decision: crypto.randomUUID(), test: crypto.randomUUID(), issue: crypto.randomUUID(), item: crypto.randomUUID(),
 });
-/** The Hold of AC32: held 987, with a BA number; recommendation HOLD, because the test found 1 unit with Ac 0. */
+/** A Hold of BR11: held 987, with a BA number; recommendation HOLD, because the test found 1 unit with Ac 0. */
 const decisionInsert = (ids: Pick<CaseIds, "decision" | "lot">): Statement => sql`
     INSERT INTO "qc_decisions" ("id", "slug", "incoming_id", "lot_id", "good_qty", "reject_qty", "result", "defect_qty",
       "recommendation", "held_qty", "ba_number", "occurred_on", "created_by", "created_by_id")
     VALUES (${ids.decision}, ${`qcd-${ids.decision}`}, ${INCOMING}, ${ids.lot}, 0, 0, 'HOLD', 1, 'HOLD', ${HELD},
             ${`BA-${ids.decision.slice(-12)}`}, '2026-12-21', 'qc-staff@test.local', 'qc-staff')`;
-/** "Uji Bocor" of AC32: n unit 13, Ac 0, baris issue 1, the plan of a lot of 1.000 in the range 501–1.200 of the version. */
+/** "Uji Bocor" of the BR11 post: n unit 13, Ac 0, baris issue 1, the plan of a lot of 1.000 in the range 501–1.200 of the version. */
 const specialTestInsert = (
     ids: Pick<CaseIds, "decision" | "test">,
     standard: string,
@@ -346,7 +347,7 @@ const specialDefaultEvent = (states: { before: object | null; after: object }): 
             'QC_SAMPLING_STANDARD_SPECIAL_DEFAULT:kepala-qc', ${crypto.randomUUID()}, ${"c".repeat(64)},
             ${states.before === null ? null : JSON.stringify(states.before)}, ${JSON.stringify(states.after)}, '{"slug":"qcs-old-1"}')`;
 
-/** The save of AC32 on an open lot of 1.000: the Hold, the destructive test, its Goods Issue of 13 from HOLD, the balance. */
+/** The BR11 post on an open lot of 1.000: the Hold, the destructive test, its Goods Issue of 13 from HOLD, the balance. */
 const post = (ids: CaseIds, standard: string): Statement[] => [
     decisionInsert(ids),
     specialTestInsert(ids, standard, { destructive: true }),
@@ -354,7 +355,7 @@ const post = (ids: CaseIds, standard: string): Statement[] => [
     itemInsert(ids, { id: ids.item }),
     lotSet(ids.lot, { hold: HELD, issued: DESTROYED, special: DESTROYED, status: "HOLD" }),
 ];
-/** "Tolak seluruh lot" of AC41: REJECT 987 beside the 13 destroyed units. */
+/** "Tolak seluruh lot" of BR22: REJECT 987 beside the 13 destroyed units. */
 const rejectWholeLot = (lot: string): Statement => lotSet(lot, { hold: 0, reject: HELD, issued: DESTROYED, special: DESTROYED, status: "REJECT" });
 
 async function lotState(db: Client, lot: string) {
@@ -415,7 +416,7 @@ describe("20261221152204 and 20261221152205 on the schema before the change", ()
 // ─── On the migrated schema ─────────────────────────────────────────────────────────────────────────
 
 describe("BR11, BR22, BR23: a valid post, then a reversal or Tolak seluruh lot, commits", () => {
-    test("AC32 the post of 13 destroyed units commits; its reversal gives them back and commits", async () => {
+    test("BR11, BR23 the post of 13 destroyed units commits; its reversal gives them back and commits", async () => {
         const ids = caseIds();
         expect(await commitOf(client, lotInsert(ids.lot, { hold: LOT_QTY }))).toBeNull();
 
@@ -426,7 +427,7 @@ describe("BR11, BR22, BR23: a valid post, then a reversal or Tolak seluruh lot, 
         expect(await lotState(client, ids.lot)).toEqual({ hold: "1000.00", reject: "0.00", issued: "0.00", special: "0.00", status: "HOLD" });
     });
 
-    test("AC41 Tolak seluruh lot after the post commits REJECT 987 (987 + 13 = 1.000); a later reversal is refused by the status CHECK", async () => {
+    test("BR22 Tolak seluruh lot after the post commits REJECT 987 (987 + 13 = 1.000); a later reversal is refused by the status CHECK", async () => {
         const ids = caseIds();
         expect(await commitOf(client, lotInsert(ids.lot, { hold: LOT_QTY }))).toBeNull();
         expect(await commitOf(client, ...post(ids, standardId))).toBeNull();

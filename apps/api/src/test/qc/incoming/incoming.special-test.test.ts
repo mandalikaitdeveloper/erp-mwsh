@@ -265,7 +265,7 @@ describe("T13 who may name a version, and where a special test is allowed (BR7, 
         expect(await prisma.qCDecision.count({ where: { lot_id: lot.lotId } })).toBe(0);
     });
 
-    test("AC18: REJECT_LOT and a follow-up of a HOLD without a new sample refuse a special test with QC_SPECIAL_TEST_NOT_ALLOWED", async () => {
+    test("BR16: REJECT_LOT and a follow-up of a HOLD without a new sample refuse a special test with QC_SPECIAL_TEST_NOT_ALLOWED", async () => {
         const { seeded } = await seedL1();
         const key = (await lotOf(seeded)).row.special_plan!.plan_key;
         await seedHold(seeded.lot_ids[0]!, 9);
