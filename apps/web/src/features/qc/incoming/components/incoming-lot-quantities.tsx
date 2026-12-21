@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
@@ -10,6 +11,7 @@ import { HoldBaButton } from "./hold-ba-button";
 import { IncomingLotWork, type LotActions } from "./incoming-lot-work";
 import { IncomingSamplingPlan } from "./incoming-sampling-plan";
 import { LotDocumentsMenu } from "./lot-documents-menu";
+import { INTERNAL_BATCH_MARK } from "../prints/lot-document";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type Lot = Item["lots"][number];
@@ -69,8 +71,13 @@ export function IncomingLotQuantities({ incoming, item, locked, actions }: { inc
             <TableRow className="border-b-0 hover:bg-transparent max-md:grid max-md:grid-cols-2 max-md:pt-2">
               <TableCell className="whitespace-normal break-words max-md:col-span-2">
                 <strong>{lot.lot_code}</strong>
-                {lot.supplier_batch ? <span className="block whitespace-pre-wrap text-xs text-muted-foreground">Batch {lot.supplier_batch}</span>
-                  : isLotBatchOpen(lot) && <span className="block text-xs text-muted-foreground">Batch belum diisi</span>}
+                {/* An internal number has the muted mark beside it (final-decision BR60). */}
+                {lot.supplier_batch ? (
+                  <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="whitespace-pre-wrap">Batch {lot.supplier_batch}</span>
+                    {lot.supplier_batch_internal === true && <Badge variant="outline" className="text-muted-foreground">{INTERNAL_BATCH_MARK}</Badge>}
+                  </span>
+                ) : isLotBatchOpen(lot) && <span className="block text-xs text-muted-foreground">Batch belum diisi</span>}
                 <LotPlace lot={lot} qcWarehouse={incoming.qc_warehouse.name} />
               </TableCell>
               <TableCell className="md:text-right">

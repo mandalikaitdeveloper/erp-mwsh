@@ -3,6 +3,7 @@ import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/
 import { PENYERAHAN_STATUS } from "../components/qc-labels";
 import { formatQuantity } from "@/lib/utils";
 import { formatAuditTime, formatBusinessDayAndDate, qty } from "../qc-format";
+import { batchText } from "../incoming/prints/lot-document";
 
 /** QC took the document back, before or after the receipt. */
 export const isTakenBack = ({ status }: ResponseQCPenyerahanDTO): boolean => status === "CANCELLED" || status === "REVERSED";
@@ -47,7 +48,7 @@ export function buildPenyerahanDocument(document: ResponseQCPenyerahanDTO): Prin
       no: index + 1, code: line.rm.code, name: line.rm.name, ...(toFG && { fg: line.fg ? `${line.fg.code} ${line.fg.name}` : "—" }),
       // ERP has no size of a raw material: the cell stays empty to fill in by hand.
       size: null, qty: formatQuantity(line.qty), uom: line.rm.uom,
-      note: [`Lot ${line.lot.lot_code}`, line.lot.supplier_batch && `Batch ${line.lot.supplier_batch}`, line.po.po_number && `PO ${line.po.po_number}`].filter(Boolean).join(" · "),
+      note: [`Lot ${line.lot.lot_code}`, line.lot.supplier_batch && `Batch ${batchText(line.lot.supplier_batch, line.lot.supplier_batch_internal)}`, line.po.po_number && `PO ${line.po.po_number}`].filter(Boolean).join(" · "),
       ...(received && { received: formatQuantity(line.received_qty ?? 0) }),
     })),
     statement: "Barang tersebut telah diperiksa bersama dan diterima oleh pihak penerima dalam jumlah sesuai rincian di atas untuk diproses lebih lanjut. Demikian form serah terima ini dibuat dengan sebenarnya untuk dapat dipergunakan sebagaimana mestinya.",
