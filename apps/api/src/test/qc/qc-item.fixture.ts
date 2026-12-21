@@ -174,7 +174,7 @@ export const qcQty = async (ctx: ItemQcContext, index: number, condition: "GOOD"
 /** The ledger movements of one item of the context PO (all conditions and warehouses). */
 export const itemMovements = (ctx: ItemQcContext, index = 0) => prisma.itemStockMovement.count({ where: { item_id: ctx.po.item_ids[index]! } });
 
-// ─── The item twin of `qc-flow.fixture.ts` (S4-2b T15): a counted and decided lot of an item incoming at Q ──────────────────────
+// ─── The counted item lot (S4-2b T15): a counted and decided lot of an item incoming at Q ──────────────────────
 
 export type CountedItemLot = { ctx: ItemQcContext; incoming: ResponseQCIncomingDTO; lotSlug: string; lotId: string };
 

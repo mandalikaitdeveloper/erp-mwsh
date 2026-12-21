@@ -106,7 +106,7 @@ describe("PATCH /qc/incoming/:slug/supplier-batches: the request (BR41, BR42, AC
         ["a quantity", { received_qty: 90 }],
         ["a box line", { packing_lines: [{ box_content_qty: 25, box_count: 40 }] }],
         ["an item", { po_item_slug: "po-item-other" }],
-        ["a Surat Jalan field", { sj_number: "SJ-OTHER" }],
+        ["a Surat Jalan field", { delivery_note_number: "SJ-OTHER" }],
     ];
     for (const [name, field] of HIDDEN_FIELDS) {
         test(`AB16: ${name} at the top level answers 422 at the body with no change`, async () => {
