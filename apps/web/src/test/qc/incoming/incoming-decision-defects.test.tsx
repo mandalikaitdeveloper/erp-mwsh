@@ -199,11 +199,11 @@ describe("the photos of a line", () => {
     choose([image("rusak.heic")]);
     expect((await screen.findByText("Foto tidak bisa dibaca. Gunakan JPEG, PNG, atau WebP.")).getAttribute("role")).toBe("alert");
     choose([1, 2, 3, 4, 5, 6].map((number) => image(`${number}.jpg`)));
-    // The cap of the decision (BR53) is the cap of a line too.
-    expect(await screen.findByText("Paling banyak 5 foto per keputusan")).toBeTruthy();
+    // The cap of the test (BR53, special-test BR10) is the cap of a line too.
+    expect(await screen.findByText("Paling banyak 5 foto per uji")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /^Lihat Foto/ })).toHaveLength(5);
     click("Hapus Foto 5: Tutup bocor");
-    expect(screen.queryByText("Paling banyak 5 foto per keputusan")).toBeNull();
+    expect(screen.queryByText("Paling banyak 5 foto per uji")).toBeNull();
   });
 
   it("drops the copy of a line that went away, and the save is free again", async () => {
@@ -231,7 +231,8 @@ describe("the photos of a line", () => {
 });
 
 describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
-  const LIMIT = "Paling banyak 5 foto per keputusan";
+  // special-test ui.md → Uji Visual: the visual test has its own 5 photos.
+  const LIMIT = "Paling banyak 5 foto per uji";
   const choose = (position: number, files: File[]) => fireEvent.change(screen.getByLabelText(`File foto issue ${position}`), { target: { files } });
   const addButtons = () => screen.getAllByRole<HTMLButtonElement>("button", { name: /^Tambah Foto issue/ });
   const photoCount = () => screen.queryAllByRole("button", { name: /^Lihat Foto/ }).length;

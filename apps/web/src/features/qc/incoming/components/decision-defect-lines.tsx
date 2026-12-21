@@ -14,11 +14,19 @@ import type { ShownDefectPhoto } from "./defect-photo-dialog";
 import { sectionTitle, touchField } from "./lot-fields";
 
 const REASON_MAX = 500;
-const TOO_MANY_PHOTOS = `Paling banyak ${QC_DECISION_PHOTO_LIMIT} foto per keputusan`;
+// special-test BR10: each test has its own 5 photos, the visual test and each special test (ui.md → Uji Visual).
+const TOO_MANY_PHOTOS = `Paling banyak ${QC_DECISION_PHOTO_LIMIT} foto per uji`;
 const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp";
+
+/** The lines of the visual test, or of one special test card. */
+export type DefectLinesName = "defects" | `special_tests.${number}.defects`;
 
 type DefectLinesProps = {
   form: UseFormReturn<DecisionFormValues>;
+  /** Default: the lines of the visual test. */
+  name?: DefectLinesName;
+  /** The test that owns the lines, such as "Uji Khusus 1". It names the lines apart from those of the other tests. */
+  owner?: string;
   hint?: ReactNode;
   /** A lot with a plan counts whole units (BR45). */
   whole: boolean;
@@ -30,10 +38,13 @@ type DefectLinesProps = {
 /** The photos of all lines together. */
 const photoTotal = (lines: DecisionFormValues["defects"] | undefined) => (lines ?? []).reduce((sum, line) => sum + (line.photos?.length ?? 0), 0);
 
-/** The baris reject: a number, a reason, and photos, at most 5 in the whole check (final-decision BR10, BR53). */
-export function DecisionDefectLines({ form, hint, whole, onPreparing, onOpenPhoto, children }: DefectLinesProps) {
-  const { fields, append, remove } = useFieldArray({ control: form.control, name: "defects" });
-  const photos = photoTotal(form.watch("defects"));
+/** "Issue 1", or "Issue 1 (Uji Khusus 1)" for a line of a special test. */
+const ownedBy = (text: string, owner: string | undefined) => (owner ? `${text} (${owner})` : text);
+
+/** The baris reject: a number, a reason, and photos, at most 5 per test (final-decision BR10, BR53; special-test BR10). */
+export function DecisionDefectLines({ form, name = "defects", owner, hint, whole, onPreparing, onOpenPhoto, children }: DefectLinesProps) {
+  const { fields, append, remove } = useFieldArray({ control: form.control, name });
+  const photos = photoTotal(form.watch(name));
   const add = useRef<HTMLButtonElement>(null);
   const removeLine = (index: number) => {
     remove(index);
@@ -41,19 +52,19 @@ export function DecisionDefectLines({ form, hint, whole, onPreparing, onOpenPhot
     add.current?.focus();
   };
   return (
-    <section aria-label="Rincian issue" className="flex flex-col gap-2">
+    <section aria-label={ownedBy("Rincian issue", owner)} className="flex flex-col gap-2">
       <h3 className={sectionTitle}>Rincian issue</h3>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       {fields.map((field, index) => (
-        <DefectLineFields key={field.id} form={form} index={index} whole={whole}
+        <DefectLineFields key={field.id} form={form} name={name} owner={owner} index={index} whole={whole}
           onRemove={() => removeLine(index)} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto} />
       ))}
       {/* At the cap a hint; above it (an older check) an error that the save points to (DS-M01). */}
       {photos > QC_DECISION_PHOTO_LIMIT
         ? <p role="alert" tabIndex={-1} data-form-error className="text-xs text-destructive">{TOO_MANY_PHOTOS}</p>
         : photos === QC_DECISION_PHOTO_LIMIT && <p role="status" className="text-xs text-muted-foreground">{TOO_MANY_PHOTOS}</p>}
-      <Button ref={add} type="button" variant="outline" size="sm" className="w-fit max-sm:h-11"
-        onClick={() => append(blankDefectLine(), { focusName: `defects.${fields.length}.defect_qty` })}>
+      <Button ref={add} type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" aria-label={owner ? `Tambah Keterangan ${owner}` : undefined}
+        onClick={() => append(blankDefectLine(), { focusName: `${name}.${fields.length}.defect_qty` })}>
         <Plus className="size-3.5" aria-hidden /> Tambah Keterangan
       </Button>
       {children}
@@ -61,10 +72,10 @@ export function DecisionDefectLines({ form, hint, whole, onPreparing, onOpenPhot
   );
 }
 
-type LineProps = Pick<DefectLinesProps, "form" | "whole" | "onPreparing" | "onOpenPhoto"> & { index: number; onRemove: () => void };
+type LineProps = Pick<DefectLinesProps, "form" | "owner" | "whole" | "onPreparing" | "onOpenPhoto"> & { name: DefectLinesName; index: number; onRemove: () => void };
 
-function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPhoto }: LineProps) {
-  const path = `defects.${index}` as const;
+function DefectLineFields({ form, name, owner, index, whole, onRemove, onPreparing, onOpenPhoto }: LineProps) {
+  const path = `${name}.${index}` as const;
   const photosPath = `${path}.photos` as const;
   const photos = form.watch(photosPath) ?? [];
   const reason = form.watch(`${path}.reason`) ?? "";
@@ -93,9 +104,9 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
 
   const setPhotos = (next: DefectPhoto[]) => { if (target.current) form.setValue(target.current, next); };
   const current = () => (target.current ? form.getValues(target.current) ?? [] : []);
-  // Counted again before each copied file is added: another line can copy at the same time (ui.md → Tambah Foto).
-  const full = () => photoTotal(form.getValues("defects")) >= QC_DECISION_PHOTO_LIMIT;
-  const atCap = photoTotal(form.watch("defects")) >= QC_DECISION_PHOTO_LIMIT;
+  // Counted again before each copied file is added: another line of the same test can copy at the same time (ui.md → Tambah Foto).
+  const full = () => photoTotal(form.getValues(name)) >= QC_DECISION_PHOTO_LIMIT;
+  const atCap = photoTotal(form.watch(name)) >= QC_DECISION_PHOTO_LIMIT;
 
   async function choose(files: File[]) {
     if (files.length === 0) return;
@@ -122,14 +133,15 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
   // The rule of the save first, then the file problem: a file problem never hides "Foto wajib untuk Hold" (DS-M01).
   const messages = [form.getFieldState(photosPath, form.formState).error?.message, problem].filter((text): text is string => Boolean(text));
   const messageId = `${path}-photos-error`;
+  const issue = (text: string) => ownedBy(`${text} ${index + 1}`, owner);
   return (
-    <div ref={line} role="group" aria-label={`Issue ${index + 1}`} className="flex flex-col gap-2 rounded-md border border-border p-3">
+    <div ref={line} role="group" aria-label={issue("Issue")} className="flex flex-col gap-2 rounded-md border border-border p-3">
       <div className="flex items-start gap-2">
         <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-[7rem_minmax(0,1fr)]">
           <InputForm name={`${path}.defect_qty`} control={form.control} label="Jumlah" required inputMode={whole ? "numeric" : "decimal"} autoComplete="off" className={touchField} />
           <InputForm name={`${path}.reason`} control={form.control} label="Keterangan" required maxLength={REASON_MAX} autoComplete="off" className={touchField} />
         </div>
-        <QCIconButton className="mt-5" label={`Hapus issue ${index + 1}`} onClick={onRemove}>
+        <QCIconButton className="mt-5" label={issue("Hapus issue")} onClick={onRemove}>
           <X className="size-4" aria-hidden />
         </QCIconButton>
       </div>
@@ -142,10 +154,10 @@ function DefectLineFields({ form, index, whole, onRemove, onPreparing, onOpenPho
           }} />
         <Button ref={addPhoto} type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={blocked}
           aria-invalid={messages.length > 0 || undefined} aria-describedby={messages.length > 0 ? messageId : undefined}
-          aria-label={`Tambah Foto issue ${index + 1}`} onClick={() => input.current?.click()}>
+          aria-label={issue("Tambah Foto issue")} onClick={() => input.current?.click()}>
           <Camera className="size-3.5" aria-hidden /> Tambah Foto
         </Button>
-        <input ref={input} type="file" multiple accept={PHOTO_ACCEPT} className="hidden" tabIndex={-1} aria-label={`File foto issue ${index + 1}`}
+        <input ref={input} type="file" multiple accept={PHOTO_ACCEPT} className="hidden" tabIndex={-1} aria-label={issue("File foto issue")}
           onChange={(event) => {
             const files = Array.from(event.target.files ?? []);
             event.target.value = "";
