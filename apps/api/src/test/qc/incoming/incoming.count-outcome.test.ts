@@ -3,16 +3,18 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
-import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { attachReceiveDocuments } from "../qc.fixture.js";
+import { cleanupItemQcPos } from "../../purchase/po/po-item-qc.fixture.js";
 import { boxEntry, countBody } from "./incoming.count-body.fixture.js";
 import { decide, finalRequestOf, finish, issuePaths, requestOf, THREE } from "./incoming.decision-lot.fixture.js";
-import { balanceOf, cleanupQcIncoming, createInput, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { cleanupItemFlow, lotOf, qcStockOf, seedReceivedFlow, type ItemFlow } from "./incoming.item-flow.fixture.js";
 import { auth, BASE, send, token } from "./incoming.routes.fixture.js";
+import { renameItemUnit } from "./incoming.sampling-plan.fixture.js";
 
 // The outcome of the quantity check (final-decision BR4-BR7, AC3-AC6, AB3, AB5) and the signed BA of its HOLD. The lot of AC2:
 // 1.000 pcs in 40 box @ 25, and one opened box with 23.
@@ -25,26 +27,24 @@ afterAll(() => {
     del.mockRestore();
     presign.mockRestore();
 });
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+const cleanup = async () => {
+    await cleanupItemFlow();
+    await cleanupItemQcPos();
+};
+beforeEach(cleanup);
+afterEach(cleanup);
 
 type Outcome = "RECHECK" | "HOLD" | "RELEASED" | undefined;
 type Lot = Awaited<ReturnType<typeof seedReceived>>;
 
+// T6f: the lot is made by the real receive service on an item PO (BR2); the stock is the item stock of Gudang QC in the item unit.
 const seedReceived = async () => {
-    const ctx = await seedQcContext({ ordered: [1000] });
-    const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 1000 }] }), SYSTEM_ACTOR);
-    await attachReceiveDocuments(incoming.slug);
-    await incomingService.receive(incoming.slug, {
-        expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
-        // final-decision BR43: the final decision and the rejection of the lot need the batch, so these cases keep their own refusal.
-        items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 1000, supplier_batch: "B-1" }],
-    }, SYSTEM_ACTOR);
+    // final-decision BR43: the final decision and the rejection of the lot need the batch (the fixture gives `B-1`).
+    const flow = await seedReceivedFlow({ batches: [1000], coverage_rule: "DIRECT" });
     // A finding needs a lot that is not weighed, and the coverage follows the count (lot-inspection BR16, BR22).
-    await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: incoming.slug } }, data: { uom_snapshot: "PCS" } });
-    await prisma.qCIncoming.update({ where: { slug: incoming.slug }, data: { coverage_rule: "DIRECT" } });
-    const { id, slug: lotSlug } = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incoming.slug } } });
-    return { ctx, slug: incoming.slug, lotId: id, lot_slugs: [lotSlug] };
+    await renameItemUnit(flow.po.item_ids[0]!, "PCS");
+    const { id, slug: lotSlug } = await lotOf(flow);
+    return { flow, slug: flow.incoming_slug, lotId: id, lot_slugs: [lotSlug] };
 };
 const read = async (lot: Lot) => {
     const view = await incomingService.detail(lot.slug, SYSTEM_ACTOR);
@@ -74,10 +74,10 @@ const correctNewest = async (lot: Lot) => {
     }, SYSTEM_ACTOR);
 };
 const stateOf = async (lot: Lot) => {
-    const [coverage] = await loadSupplierCoverage(prisma, [lot.ctx.po.po_id]);
+    const [coverage] = await loadSupplierCoverage(prisma, [lot.flow.po.po_id]);
     const row = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lotId } });
     return {
-        hold: await balanceOf(lot.ctx.po.rm_ids[0]!, lot.ctx.qcWarehouse.id, "HOLD", jakartaPeriod()),
+        hold: (await qcStockOf(lot.flow)).hold,
         accepted: Number(row.accepted_qty), counted: row.counted_at !== null, open: Number(coverage!.open_qty),
     };
 };
@@ -112,10 +112,10 @@ describe("the outcome (BR4, AC3)", () => {
 describe("Cek ulang (BR5, AC4)", () => {
     test("three move nothing and tell nobody, the fourth is refused, and a Release still counts the lot", async () => {
         const lot = await seedReceived();
-        const before = [await prisma.stockMovement.count(), await prisma.notification.count()];
+        const before = [await prisma.itemStockMovement.count(), await prisma.notification.count()];
         for (let round = 0; round < 3; round += 1) await count(lot, "RECHECK");
         expect(await stateOf(lot)).toEqual(WAITING);
-        expect([await prisma.stockMovement.count(), await prisma.notification.count()]).toEqual(before);
+        expect([await prisma.itemStockMovement.count(), await prisma.notification.count()]).toEqual(before);
         expect((await read(lot)).view.status).toBe("QUANTITY_CHECK");
         await expect(count(lot, "RECHECK")).rejects.toMatchObject({ statusCode: 409, code: "QC_RECHECK_LIMIT" });
         await count(lot, "RELEASED");
@@ -220,13 +220,13 @@ describe("the two checks run in any order (BR28, AC38)", () => {
 
     test("AC38: the quality check is stored before the count and during its HOLD, and it moves no stock", async () => {
         const lot = await seedReceived();
-        const movements = await prisma.stockMovement.count();
+        const movements = await prisma.itemStockMovement.count();
         await decide(lot, await requestOf(lot, { result: "RECHECK", total_reject_qty: 3, defects: THREE }));
         await count(lot, "HOLD");
         await decide(lot, await requestOf(lot, { result: "RELEASED", total_reject_qty: 0 }));
         expect(await steps(lot)).toEqual(["RECHECK", "RELEASED"]);
         expect(await stateOf(lot)).toEqual(WAITING);
-        expect(await prisma.stockMovement.count()).toBe(movements);
+        expect(await prisma.itemStockMovement.count()).toBe(movements);
     });
 
     test("AC38: the count after the quality Release sets the quantity, and the final decision waits for it", async () => {
@@ -265,10 +265,10 @@ describe("corrections (BR6)", () => {
         expect(await stateOf(lot)).toEqual(WAITING);
         expect(await issuePaths(count(lot, "RELEASED"))).toEqual([["count_items", 0, "release_reason"]]);
 
-        const movements = await prisma.stockMovement.count();
+        const movements = await prisma.itemStockMovement.count();
         await correctNewest(lot);
         expect(await stateOf(lot)).toEqual(WAITING);
-        expect(await prisma.stockMovement.count()).toBe(movements);
+        expect(await prisma.itemStockMovement.count()).toBe(movements);
         await expect(upload(lot, slug)).rejects.toMatchObject({ statusCode: 409 });
         await count(lot, "RECHECK");
         expect((await read(lot)).row.counts.map((item) => [item.outcome, item.reversed])).toEqual([["HOLD", true], ["RELEASED", true], ["RECHECK", false]]);

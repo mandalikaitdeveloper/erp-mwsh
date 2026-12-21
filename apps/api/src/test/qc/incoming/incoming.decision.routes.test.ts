@@ -5,10 +5,12 @@ import { QC_DECISION_PAYLOAD_FIELD } from "@erp/shared/qc/incoming/incoming-deci
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
-import { receiveAndCount } from "../qc-flow.fixture.js";
+import { seedCountedItemLot } from "../qc-item.fixture.js";
 import { commitTemplateDraft, commitTemplateVersion, connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { checkItem, decisionBody, decisionForm, defectItem, sendDecision } from "./incoming.decision-body.fixture.js";
-import { cleanupQcIncoming, LOCAL_PURCHASE_KEYS, seedQcContext, type QcContext } from "./incoming.fixture.js";
+import { LOCAL_PURCHASE_KEYS } from "./incoming.fixture.js";
+import { cleanupItemIncoming } from "./incoming.item-cleanup.fixture.js";
+import { cleanupItemFlow } from "./incoming.item-flow.fixture.js";
 import { auth, BASE, routeTokens, send, token } from "./incoming.routes.fixture.js";
 import {
     commitArchive,
@@ -16,6 +18,7 @@ import {
     countedLot,
     decisionRequestOf,
     decisionStateOf,
+    pcsItem,
     planKeysOf,
     publishNamedVersion,
     publishPlanVersion,
@@ -28,16 +31,18 @@ let tokens: Awaited<ReturnType<typeof routeTokens>>;
 beforeAll(async () => {
     tokens = await routeTokens();
 });
-let ctx: QcContext;
-beforeEach(async () => {
-    await cleanupQcIncoming();
-    ctx = await seedQcContext({ ordered: [100] });
-});
-afterEach(cleanupQcIncoming);
+// T6f: a counted lot comes from `seedCountedItemLot` (shipment save, receive, and count through the real services, on items).
+const cleanup = async () => {
+    // The tracking and shipping rows of `seedCountedItemLot` go first: they reference the PO lines that `cleanupItemFlow` removes.
+    await cleanupItemIncoming();
+    await cleanupItemFlow();
+};
+beforeEach(cleanup);
+afterEach(cleanup);
 
 describe("POST /qc/incoming/:slug/decisions", () => {
     test("401 without a token; needs qc:incoming:decide; 422 for lines that do not cover Total Reject, or two lots; 201 then 200 on retry", async () => {
-        const { incoming: counted } = await receiveAndCount(ctx, 100);
+        const { incoming: counted } = await seedCountedItemLot({ qty: 100 });
         const path = `${BASE}/${counted.slug}/decisions`;
         const body = decisionBody(counted, [checkItem(counted.items![0]!.lots[0]!, { defects: [defectItem(20, "Rusak")] })]);
         const [item] = body.decision_items;
@@ -55,7 +60,7 @@ describe("POST /qc/incoming/:slug/decisions", () => {
     });
 
     test("a JSON body of an old tab answers 400 VALIDATION_ERROR and stores nothing", async () => {
-        const { incoming: counted } = await receiveAndCount(ctx, 100);
+        const { incoming: counted } = await seedCountedItemLot({ qty: 100 });
         const lot = counted.items![0]!.lots[0]!;
 
         const res = await send(tokens.local, "POST", `${BASE}/${counted.slug}/decisions`, {
@@ -108,7 +113,7 @@ describe("T14.12 GET /qc/incoming/:slug with a sampling plan (S01, S05, AB4)", (
     /** The path of an Incoming whose one lot has a computed plan of the active version: a PCS snapshot, counted 150. */
     const incomingWithPlan = async (): Promise<string> => {
         await commitTemplateVersion(observer, 1, { default_level: "III", full_inspection_limit: 3, effective_from: "2026-07-13" });
-        const seeded = await seedPlanIncoming([{ uom_snapshot: "PCS", lots: [{ received: "152", counted: "150" }] }]);
+        const seeded = await seedPlanIncoming([pcsItem({ received: "152", counted: "150" })]);
         return `${BASE}/${seeded.slug}`;
     };
 
@@ -158,7 +163,7 @@ describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling pl
     /** A decidable lot of 150 with a PCS snapshot under version 1, its decision path, and the valid body with the live key. */
     const decidablePlan = async () => {
         await publishPlanVersion(observer, 1);
-        const seeded = await seedPlanIncoming([{ uom_snapshot: "PCS", lots: [countedLot("150")] }], { hold_balance: true });
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("150"))], { hold_balance: true });
         const [key] = await planKeysOf(seeded);
         const body = await decisionRequestOf(seeded, [{ lot: 0, sampling_plan_key: key! }]);
         return { seeded, path: `${BASE}/${seeded.slug}/decisions`, body };
@@ -246,7 +251,7 @@ describe("T47.6 to T47.8 GET /qc/incoming/:slug gives the plan of the default ve
 
     /** An Incoming with one counted lot of 150 under a PCS snapshot. */
     const seedLot = async (): Promise<string> => {
-        const seeded = await seedPlanIncoming([{ uom_snapshot: "PCS", lots: [countedLot("150")] }]);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("150"))]);
         return `${BASE}/${seeded.slug}`;
     };
 
@@ -314,7 +319,7 @@ describe("T12 GET /qc/incoming/:slug/sampling-plans?standard (AC14, BR12, S01, S
     const seedChoice = async () => {
         await publishNamedVersion(observer, 1, { name: "Umum AQL 4,0", aql: 4 });
         const kritis = await publishNamedVersion(observer, 2, { name: "Kritis AQL 1,0", aql: 1 });
-        const seeded = await seedPlanIncoming([{ uom_snapshot: "PCS", lots: [countedLot("1000")] }]);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
         const plansPath = (standard: string, incomingSlug = seeded.slug) => `${BASE}/${incomingSlug}/sampling-plans?standard=${standard}`;
         return { kritis, seeded, plansPath };
     };

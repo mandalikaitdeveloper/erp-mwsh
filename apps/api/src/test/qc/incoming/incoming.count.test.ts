@@ -3,10 +3,10 @@ import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { postQcLotStock } from "../../../modules/application/qc/internal/qc-item-stock.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { poItemFixture } from "../../purchase/po/po-item.fixture.js";
 import { cleanupItemQcPos } from "../../purchase/po/po-item-qc.fixture.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { countedAs } from "./incoming.count-body.fixture.js";
+import { countBody, countedAs, countItem, NO_WEIGHT } from "./incoming.count-body.fixture.js";
+import { seedPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 import { SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
     cleanupItemFlow, countLot, countRequestOf, lotOf, qcStockOf, seedReceivedFlow, stockOf, versionsOf, type ItemFlow,
@@ -41,7 +41,8 @@ const snapshot = async (flow: ItemFlow) => ({
 
 describe("QC count on items (QC-05, QC-06, QC-07)", () => {
     test("a count equal to Jumlah diterima records the count without a movement or a coverage correction", async () => {
-        const flow = await seedReceivedFlow({ batches: [100] });
+        // The receipt counts at once on a DIRECT incoming (the coverage of main's cases): a count then moves only the difference.
+        const flow = await seedReceivedFlow({ batches: [100], coverage_rule: "DIRECT" });
         const before = await snapshot(flow);
 
         const { incoming } = await countLot(flow);
@@ -60,7 +61,7 @@ describe("QC count on items (QC-05, QC-06, QC-07)", () => {
     });
 
     test("BR2, BR15: count 98 of 100 posts HOLD −2 in the item unit (factor 2: −4), reopens 2 on the PO, and keeps the receipt quantity", async () => {
-        const flow = await seedReceivedFlow({ batches: [100], ratio: 2 });
+        const flow = await seedReceivedFlow({ batches: [100], ratio: 2, coverage_rule: "DIRECT" });
         expect((await poOf(flow)).status).toBe("RECEIVED");
         expect(await qcStockOf(flow)).toEqual({ hold: 200, good: 0, reject: 0 });
 
@@ -90,17 +91,18 @@ describe("QC count on items (QC-05, QC-06, QC-07)", () => {
     });
 
     test("an actual quantity of zero is allowed and leaves the whole order open", async () => {
-        const flow = await seedReceivedFlow({ batches: [100] });
+        const flow = await seedReceivedFlow({ batches: [100], coverage_rule: "DIRECT" });
 
         await countLot(flow, countedAs(0, "Barang salah kirim"));
 
         expect(await lotRow(flow)).toMatchObject({ accepted: 0, hold: 0 });
         expect(await qcStockOf(flow)).toEqual({ hold: 0, good: 0, reject: 0 });
-        expect((await poOf(flow)).status).toBe("PARTIALLY_RECEIVED");
+        // Nothing is received any more: the PO derives ORDERED from the coverage (received 0), and the whole line is open.
+        expect((await poOf(flow)).status).toBe("ORDERED");
     });
 
     test("a surplus above the PO remainder needs the reason field (BR23, BR24), and with it posts HOLD +10", async () => {
-        const flow = await seedReceivedFlow({ batches: [100] });
+        const flow = await seedReceivedFlow({ batches: [100], coverage_rule: "DIRECT" });
         const before = await snapshot(flow);
 
         await expect(countLot(flow, countedAs(110))).rejects.toMatchObject({
@@ -165,7 +167,7 @@ describe("QC corrections COUNT and RECEIVE (Q06 step 5)", () => {
     };
 
     test("COUNT correction reverses the count once: HOLD +2 comes back in the item unit and the PO coverage is restored", async () => {
-        const flow = await seedReceivedFlow({ batches: [100], ratio: 2 });
+        const flow = await seedReceivedFlow({ batches: [100], ratio: 2, coverage_rule: "DIRECT" });
         await countLot(flow, countedAs(98, "Kurang 2"));
         expect(await qcStockOf(flow)).toEqual({ hold: 196, good: 0, reject: 0 });
         const { slug, input } = await correctCount(flow);
@@ -221,7 +223,8 @@ describe("QC corrections COUNT and RECEIVE (Q06 step 5)", () => {
         const { slug, input } = await correctCount(flow);
         const held = await holdLock(async (tx) => {
             await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ${lot.id}::uuid FOR UPDATE`;
-            await tx.qCLot.update({ where: { id: lot.id }, data: { loan_outstanding_qty: 1 } });
+            // The balance check of the lot keeps accepted = HOLD + loan (+ GOOD, REJECT, issued): 98 = 97 + 1.
+            await tx.qCLot.update({ where: { id: lot.id }, data: { loan_outstanding_qty: 1, hold_qty: 97 } });
         });
 
         const correcting = incomingService.correct(slug, input as Parameters<typeof incomingService.correct>[1], SYSTEM_ACTOR)
@@ -277,16 +280,17 @@ describe("QC count refusals: no recount (BR7), downstream, the ledger", () => {
     });
 
     test("AC5: a count of 10.5 for an FG line answers 422 QC_ITEM_UNIT_QTY_INVALID and keeps the HOLD", async () => {
-        const flow = await seedReceivedFlow({ batches: [100] });
-        const fg = await poItemFixture("PIQC-").createFg({ sku: `PIQC-${crypto.randomUUID().slice(0, 8)}-FG` });
-        const unitId = (await prisma.item.findUniqueOrThrow({ where: { id: fg.id }, select: { unit_id: true } })).unit_id;
-        // The line becomes an FG line in one piece; the check reads the item type of the PO line (BR9, BR15).
-        await prisma.purchaseOrderItem.update({ where: { id: flow.po.po_item_ids[0]! }, data: { item_id: fg.id, item_type: "FG", unit_id: unitId } });
-        const before = await snapshot(flow);
+        // The PO line, the Incoming item, and the lot are one FG item (BR9, BR15): the check reads the item type of the PO line.
+        const seeded = await seedPlanIncoming([{ item_type: "FG", lots: [{ received: "100" }] }], { hold_balance: true });
+        const view = await incomingService.detail(seeded.slug, SYSTEM_ACTOR);
+        const lot = view.items![0]!.lots[0]!;
+        const before = await prisma.qCLot.findUniqueOrThrow({ where: { id: seeded.lot_ids[0]! }, select: { hold_qty: true, version: true, counted_at: true } });
 
-        await expect(countLot(flow, countedAs(10.5))).rejects.toMatchObject({ statusCode: 422, code: "QC_ITEM_UNIT_QTY_INVALID" });
+        await expect(incomingService.recordCounts(seeded.slug, countBody(view, [countItem(lot, { ...countedAs(10.5), ...NO_WEIGHT })]), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ statusCode: 422, code: "QC_ITEM_UNIT_QTY_INVALID" });
 
-        expect(await snapshot(flow)).toEqual(before);
+        expect(await prisma.qCLot.findUniqueOrThrow({ where: { id: seeded.lot_ids[0]! }, select: { hold_qty: true, version: true, counted_at: true } })).toEqual(before);
+        expect(await prisma.qCCount.count({ where: { lot_id: seeded.lot_ids[0]! } })).toBe(0);
     });
 
     test("the unit factor 1/3 makes an item-unit quantity with 3 decimals: a count of 10 answers 422 and posts nothing", async () => {

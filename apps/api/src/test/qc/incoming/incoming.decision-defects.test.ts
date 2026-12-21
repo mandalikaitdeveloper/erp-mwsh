@@ -8,14 +8,14 @@ import type { DecideIncomingInput } from "../../../modules/application/qc/incomi
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { qcRequestHash, toQcResultJson } from "../../../modules/application/qc/internal/qc.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { lotState, seedCountedLot } from "../qc-flow.fixture.js";
+import { lotState } from "../qc-item.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { defectItem, photoFile, sendDecision, type DefectItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, issuePaths, requestOf, seedSampledLot, THREE, type Entry } from "./incoming.decision-lot.fixture.js";
 import { seedHold } from "./incoming.decision-place.fixture.js";
 import { LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { BASE, routeTokens } from "./incoming.routes.fixture.js";
-import { cleanupPlanIncoming, decisionStateOf, planKeysOf } from "./incoming.sampling-plan.fixture.js";
+import { cleanupPlanIncoming, countedLot, decisionStateOf, planKeysOf, seedPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
 // The quality check of a lot with its baris reject and photos (final-decision BR8-BR14, AC8-AC11; lot-inspection BR41, BR44, BR45).
 // The lot of S2 AC42 has 1.000 pcs under "Umum AQL 4,0": 80 unit, Ac 7 / Re 8.
@@ -44,7 +44,7 @@ describe("the first check", () => {
             const seeded = await seedSampledLot(observer, place ? { place } : {});
             const [key] = await planKeysOf(seeded);
             const before = await lotState(seeded.lot_slugs[0]!);
-            const movements = await prisma.stockMovement.count();
+            const movements = await prisma.itemStockMovement.count();
 
             await decide(seeded, await requestOf(seeded, { defects: THREE, sampling_plan_key: key }));
 
@@ -56,7 +56,7 @@ describe("the first check", () => {
                 .toEqual([["SAMPLE", 2, "Tutup bocor", ["foto-1.jpg"]], ["SAMPLE", 1, "Cetakan miring", ["foto-2.jpg"]]]);
             expect(decision!.defects.flatMap((defect) => defect.photos.map((photo) => photo.file_key)).sort()).toEqual(storedKeys());
             expect(await lotState(seeded.lot_slugs[0]!)).toEqual({ ...before, version: before.version + 1 });
-            expect(await prisma.stockMovement.count()).toBe(movements);
+            expect(await prisma.itemStockMovement.count()).toBe(movements);
             expect(await prisma.purchaseRejectFollowup.count({ where: { qc_lot_id: seeded.lot_ids[0]! } })).toBe(0);
             expect(deletedKeys()).toEqual([]);
         },
@@ -103,9 +103,10 @@ describe("the first check", () => {
     });
 
     test("a KG lot has no plan and no recommendation; 5 'Basah' is released", async () => {
-        const lot = await seedCountedLot({ qty: 100 });
-        await decide(lot.incoming, await requestOf({ slug: lot.incoming.slug, lot_slugs: [lot.lotSlug] }, { defects: [defectItem(5, "Basah")] }));
-        const [decision] = await decisionsOf(lot.lotId);
+        // The unit of the item is KG (BR16): only a lot in PCS has a sampling plan.
+        const lot = await seedPlanIncoming([{ rm_unit: "KG", lots: [countedLot("100")] }]);
+        await decide(lot, await requestOf(lot, { defects: [defectItem(5, "Basah")] }));
+        const [decision] = await decisionsOf(lot.lot_ids[0]!);
         expect(decision).toMatchObject({ result: "RELEASED", recommendation: null, sampling_plan: null });
         expect(Number(decision!.defect_qty)).toBe(5);
     });

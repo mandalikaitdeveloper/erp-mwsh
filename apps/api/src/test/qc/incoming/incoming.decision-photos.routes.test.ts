@@ -5,7 +5,6 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { statementsOf } from "../../fixtures/statements.js";
-import { seedCountedLot } from "../qc-flow.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { defectItem } from "./incoming.decision-body.fixture.js";
 import { decide, decisionsOf, requestOf, seedSampledLot } from "./incoming.decision-lot.fixture.js";
@@ -13,7 +12,7 @@ import { seedHold, seedLaterDecision } from "./incoming.decision-place.fixture.j
 import { LOCAL_PURCHASE_KEYS } from "./incoming.fixture.js";
 import { StorageError } from "../../../lib/errors.js";
 import { auth, BASE, token } from "./incoming.routes.fixture.js";
-import { cleanupPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+import { cleanupPlanIncoming, countedLot, pcsItem, seedPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
 // GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos: the links of every photo of one decision for the BA print
 // (final-decision BR52, AC69, AC70, AC73, AB24).
@@ -145,7 +144,7 @@ describe("GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos", () => {
         const lot = await seedSampledLot(observer);
         await decide(lot, await requestOf(lot, { result: "HOLD", defects: [defectItem(9)] }));
         const [decision] = await decisionsOf(lot.lot_ids[0]!);
-        const other = await seedCountedLot({ qty: 10 });
+        const other = { incoming: await seedPlanIncoming([pcsItem(countedLot("10"))]) };
         presign.mockClear();
 
         // T01: the status and the code of each refusal.

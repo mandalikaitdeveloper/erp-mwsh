@@ -7,7 +7,6 @@ import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import * as incomingDecisionService from "../../../modules/application/qc/incoming/incoming.decision.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { seedCountedLot } from "../qc-flow.fixture.js";
 import { seedCountBoxes } from "../qc.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { defectItem } from "./incoming.decision-body.fixture.js";
@@ -15,7 +14,7 @@ import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, request
 import { seedBaFiles } from "./incoming.decision-place.fixture.js";
 import { LOCAL_PURCHASE_KEYS, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { auth, BASE, token } from "./incoming.routes.fixture.js";
-import { cleanupPlanIncoming, planKeysOf, publishNamedVersion } from "./incoming.sampling-plan.fixture.js";
+import { cleanupPlanIncoming, countedLot, pcsItem, planKeysOf, publishNamedVersion, seedPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
 // The quality decision in the Incoming detail, and the link of one photo (lot-inspection api.md → Response changes; AC47, AC49,
 // AC61, AB12; lot-release BR5, BR11, BR12; plan T15).
@@ -174,7 +173,7 @@ describe("GET /qc/incoming/:slug/defect-photos/:photoSlug", () => {
         const lot = await seedSampledLot(observer);
         await save(lot, { defects: [defectItem(1)] });
         const slug = (await decisionsOf(lot.lot_ids[0]!))[0]!.defects[0]!.photos[0]!.slug;
-        const other = await seedCountedLot({ qty: 10 });
+        const other = { incoming: await seedPlanIncoming([pcsItem(countedLot("10"))]) };
         presign.mockClear();
 
         expect((await app.request(`${BASE}/${lot.slug}/defect-photos/${slug}`)).status).toBe(401);

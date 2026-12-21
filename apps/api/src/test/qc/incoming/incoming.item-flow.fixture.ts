@@ -1,6 +1,8 @@
 import prisma from "../../../config/prisma.js";
 import { recordCounts } from "../../../modules/application/qc/incoming/incoming.count.service.js";
 import { receive } from "../../../modules/application/qc/incoming/incoming.receive.service.js";
+import { readLotUnits } from "../../../modules/application/qc/internal/lot-unit.shared.js";
+import { postQcLotStock } from "../../../modules/application/qc/internal/qc-item-stock.shared.js";
 import type { QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
 import { itemBalance } from "../../fixtures/transfer.js";
 import { countBody, countItem, MATCHES_SJ, type CountRow } from "./incoming.count-body.fixture.js";
@@ -20,12 +22,19 @@ export type SeedFlowInput = {
     /** Item-unit quantity of 1 line unit (frozen factor). Default 1. */
     ratio?: number;
     coverage_rule?: "DIRECT" | "COUNT";
+    /** The PO quantity when it is above the sum of the lots. Default: the sum of the lots. */
+    ordered?: number;
+    /** The quantity of the delivery note when it differs from the sum of the lots. Default: the sum of the lots. */
+    delivery_note_qty?: number;
 };
 
 /** One item PO, one Incoming, and the received lots. The received lots hold HOLD at Gudang QC (item unit). */
 export const seedReceivedFlow = async (input: SeedFlowInput): Promise<ItemFlow> => {
     const total = input.batches.reduce((sum, qty) => sum + qty, 0);
-    const ctx = await seedAwaitingReceive({ qty: total, ...(input.ratio !== undefined && { ratio: input.ratio }), coverage_rule: input.coverage_rule ?? "COUNT" });
+    const ctx = await seedAwaitingReceive({
+        qty: input.delivery_note_qty ?? total, ...(input.ordered !== undefined && { ordered: input.ordered }),
+        ...(input.ratio !== undefined && { ratio: input.ratio }), coverage_rule: input.coverage_rule ?? "COUNT",
+    });
     await receive(ctx.incoming_slug, receiveBody(ctx, input.batches.map((qty, index) => ({ qty, batch: `B-${index + 1}` }))), RECEIVE_ACTOR);
     return { ...ctx, actor: RECEIVE_ACTOR };
 };
@@ -41,14 +50,21 @@ export const versionsOf = async (flow: Pick<ItemFlow, "incoming_id" | "po">) => 
 export const lotOf = (flow: Pick<ItemFlow, "incoming_id">, batch = "B-1") =>
     prisma.qCLot.findFirstOrThrow({ where: { incoming_id: flow.incoming_id, supplier_batch: batch } });
 
+/** One count item of a lot on its current version (the replacement of a Koreksi Hitung is one too). */
+export const countItemOf = async (flow: Pick<ItemFlow, "incoming_id">, row: CountRow = MATCHES_SJ, over: { batch?: string; expected_lot_version?: number } = {}) => {
+    const lot = await lotOf(flow, over.batch);
+    // Only a lot in KG has weights (BR16): the item unit of the lot decides, not the default of the body fixture.
+    const unit = row.unit ?? (await readLotUnits(prisma, [lot.id])).get(lot.id) ?? "";
+    return countItem({ slug: lot.slug, version: over.expected_lot_version ?? lot.version, received_qty: lot.received_qty }, { ...row, unit });
+};
+
 /** The count request of one lot on the current versions. A new idempotency key unless `over.idempotency_key` names one. */
 export const countRequestOf = async (
     flow: ItemFlow, row: CountRow = MATCHES_SJ,
     over: { batch?: string; expected_lot_version?: number; expected_version?: number; expected_po_version?: number; idempotency_key?: string } = {},
 ) => {
-    const lot = await lotOf(flow, over.batch);
     const { incoming } = await versionsOf(flow);
-    const body = countBody(incoming, [countItem({ slug: lot.slug, version: over.expected_lot_version ?? lot.version, received_qty: lot.received_qty }, row)]);
+    const body = countBody(incoming, [await countItemOf(flow, row, over)]);
     return {
         ...body,
         ...(over.expected_version !== undefined && { expected_version: over.expected_version }),
@@ -71,6 +87,25 @@ export const qcStockOf = async (flow: Pick<ItemFlow, "po">) => ({
     good: await stockOf(flow, flow.po.qc_warehouse_id, "GOOD"),
     reject: await stockOf(flow, flow.po.qc_warehouse_id, "REJECT"),
 });
+
+/** A second Incoming (shipment) of the same PO, received in the given lots. Its batches are `B-1`, `B-2`, and so on. */
+export const seedSiblingFlow = async (flow: Pick<ItemFlow, "po">, batches: number[], coverageRule: "DIRECT" | "COUNT" = "COUNT"): Promise<ItemFlow> => {
+    const { version } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: flow.po.po_id }, select: { version: true } });
+    const ctx = await seedAwaitingReceive({ qty: batches.reduce((sum, qty) => sum + qty, 0), po: { ...flow.po, version }, coverage_rule: coverageRule });
+    await receive(ctx.incoming_slug, receiveBody(ctx, batches.map((qty, index) => ({ qty, batch: `B-${index + 1}` }))), RECEIVE_ACTOR);
+    return { ...ctx, actor: RECEIVE_ACTOR };
+};
+
+/** Moves the whole lot from Gudang QC to its destination, as the Release of a DIRECT lot does (BR17). */
+export const placeLotAtDestination = async (flow: ItemFlow, batch = "B-1"): Promise<void> => {
+    const lot = await lotOf(flow, batch);
+    const qty = Number(lot.hold_qty);
+    await prisma.$transaction((tx) => postQcLotStock(tx, [
+        { lot_id: lot.id, warehouse_id: flow.po.qc_warehouse_id, stock_condition: "HOLD", delta: -qty },
+        { lot_id: lot.id, warehouse_id: flow.po.warehouse_id, stock_condition: "GOOD", delta: qty },
+    ], { actor: "test", reason: "lot at destination" }));
+    await prisma.qCLot.update({ where: { id: lot.id }, data: { stock_place: "DESTINATION", destination_warehouse_id: flow.po.warehouse_id } });
+};
 
 export const cleanupItemFlow = async (): Promise<void> => {
     await cleanupPlanIncoming();

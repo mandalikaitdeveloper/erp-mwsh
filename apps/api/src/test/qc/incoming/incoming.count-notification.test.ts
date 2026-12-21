@@ -85,7 +85,7 @@ describe("one notification per recipient for a count with a Selisih", () => {
         expect(items).toHaveLength(1);
         expect(items[0]).toMatchObject({
             type: "QC_COUNT_DIFFERENCE", read_at: null, payment: null, po: { slug: po.po_slug, po_number: stored.po_number },
-            count_difference: { transport_method: "AIR", shipment_reference: "SJ-UDARA", item_name: item.rm.name, unit: "PCS", difference_qty: 60 },
+            count_difference: { transport_method: "AIR", shipment_reference: "SJ-UDARA", item_name: item.item.name, unit: "PCS", difference_qty: 60 },
         });
     });
 

@@ -10,7 +10,7 @@ import { isPrismaForeignKeyError } from "../../../lib/prisma-errors.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.service.js";
 import { decideLot } from "../../purchase/po/reject-followup.fixture.js";
-import { cleanupTracking, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
+import { cleanupTracking, type ItemTrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import {
     commitTemplateDraft,
@@ -30,12 +30,11 @@ import {
     countedLot,
     decisionRequestOf,
     decisionStateOf,
-    giveRmUnit,
     pcsItem,
     planKeysOf,
     publishNamedVersion,
     publishPlanVersion,
-    renameRmUnit,
+    renameItemUnit,
     seedPlanIncoming,
     seedTrackingDecisionLot,
     versionTwoRanges,
@@ -277,20 +276,20 @@ describe("T15.5 changed version (AC35, AB13 key two)", () => {
     });
 });
 
-/** One unit change of T15.6 on an item with an empty `uom_snapshot`: the label, the item, and the change of its RM unit. */
-type UnitChange = [label: string, item: PlanItemInput, change: (rmId: string) => Promise<void>];
+/** One unit change of T15.6 on an item: the label, the item, and the change of the unit row of its item. */
+type UnitChange = [label: string, item: PlanItemInput, change: (itemId: string) => Promise<void>];
+// Main's third case, "an empty unit to ROLL", is dropped by BR5: an item always has a unit, so no lot gets a unit it did not have.
 const UNIT_CHANGES: UnitChange[] = [
-    ["PCS to ROLL", { rm_unit: "PCS", lots: [countedLot("150")] }, (rmId) => renameRmUnit(rmId, "ROLL")],
-    ["ROLL to ML", { rm_unit: "ROLL", lots: [countedLot("150")] }, (rmId) => renameRmUnit(rmId, "ML")],
-    ["an empty unit to ROLL", { rm_unit: null, lots: [countedLot("150")] }, (rmId) => giveRmUnit(rmId, "ROLL")],
+    ["PCS to ROLL", { rm_unit: "PCS", lots: [countedLot("150")] }, (itemId) => renameItemUnit(itemId, "ROLL")],
+    ["ROLL to ML", { rm_unit: "ROLL", lots: [countedLot("150")] }, (itemId) => renameItemUnit(itemId, "ML")],
 ];
 
-describe("T15.6 changed unit (AC37, AC38), an empty uom_snapshot", () => {
+describe("T15.6 changed unit (AC37, AC38) of an item", () => {
     test.each(UNIT_CHANGES)("T15.6 %s: the old key answers 409 SAMPLING_PLAN_CHANGED and nothing is stored", async (_label, item, change) => {
         await publishVersion(1);
         const seeded = await seedDecidable([item]);
         const [oldKey] = await planKeysOf(seeded);
-        await change(seeded.rm_ids[0]!);
+        await change(seeded.item_ids[0]!);
         const before = await decisionStateOf(seeded);
 
         await expect(decide(seeded, await requestOf(seeded, [{ lot: 0, sampling_plan_key: oldKey! }])))
@@ -303,7 +302,7 @@ describe("T15.6 changed unit (AC37, AC38), an empty uom_snapshot", () => {
         await publishVersion(1);
         const seeded = await seedDecidable([item]);
         const [oldKey] = await planKeysOf(seeded);
-        await change(seeded.rm_ids[0]!);
+        await change(seeded.item_ids[0]!);
         await expect(decide(seeded, await requestOf(seeded, [{ lot: 0, sampling_plan_key: oldKey! }])))
             .rejects.toMatchObject({ code: "SAMPLING_PLAN_CHANGED" });
         const [newKey] = await planKeysOf(seeded);
@@ -426,9 +425,9 @@ const readsOf = (statements: readonly string[], table: string): number =>
 /** The statements that name a table anywhere, a JOIN included. */
 const mentionsOf = (statements: readonly string[], table: string): number =>
     statements.filter((text) => new RegExp(`\\b${table}\\b`).test(text)).length;
-/** The raw read of the unit sources of the locked lots: it reads FROM qc_lots and joins units. */
-const lotUnitReadsOf = (statements: readonly string[]): number =>
-    statements.filter((text) => /FROM\s+qc_lots\b/.test(text) && /\bunits\b/.test(text)).length;
+/** The read of the PO line of the locked lots (`readLotLines`): a Prisma read of the lots that selects their Incoming item. */
+const lotLineReadsOf = (statements: readonly string[]): number =>
+    statements.filter((text) => /"qc_lots"\."id", "public"\."qc_lots"\."incoming_item_id", "public"\."qc_lots"\."incoming_id", "public"\."qc_lots"\."po_item_id", "public"\."qc_lots"\."item_id" FROM/.test(text)).length;
 const insertsInto = (statements: readonly string[], table: string): number =>
     statements.filter((text) => new RegExp(`INSERT INTO\\s+(?:"public"\\.)?"?${table}"?(?!\\w)`).test(text)).length;
 const writesOf = (statements: readonly string[]): string[] => statements.filter((text) => /^\s*(?:INSERT|UPDATE|DELETE)\b/i.test(text));
@@ -497,8 +496,10 @@ describe("T15.17 no N+1 (N11)", () => {
         expect(small.statements.length).toBeGreaterThan(0);
         expect(large.statements.length).toBe(small.statements.length);
         for (const trace of [small, large]) {
-            // The unit sources of the locked lot: one raw statement (lot-unit.shared.ts → readLotUnits).
-            expect(lotUnitReadsOf(trace.statements)).toBe(1);
+            // The unit sources of the lots (lot-unit.shared.ts → readLotLines, BR5) are no raw statement any more: one chain of Prisma reads
+            // (lots, Incoming items, PO lines, line units, item units) for the locked lot, and one for the answer build. Each chain is
+            // one set of statements for all lots, so the count stays equal for the small and the large Incoming.
+            expect(lotLineReadsOf(trace.statements)).toBe(2);
             // The one read of the active version (flow.md): one statement for each of its three tables, the answer build included.
             expect(["qc_sampling_standards", "qc_sampling_ranges", "qc_sampling_cells"].map((table) => readsOf(trace.statements, table))).toEqual([1, 1, 1]);
             // The other mentions: the table lock in SHARE mode before the read (flow.md → Locks step 4, T13), and the
@@ -507,8 +508,9 @@ describe("T15.17 no N+1 (N11)", () => {
             expect(trace.statements.filter((text) => /LOCK TABLE\s+"?qc_sampling_standards"?\s+IN SHARE MODE/.test(text))).toHaveLength(1);
             // The plan row of the decision: one insert.
             expect(insertsInto(trace.statements, "qc_decision_sampling_plans")).toBe(1);
-            // The RM units of the answer build: one statement.
-            expect(readsOf(trace.statements, "units")).toBe(1);
+            // The units (BR5): the line units and the item units are one statement each in each of three chains (the two lot-line chains above
+            // and the PO line read of the answer rows), whatever the number of lots.
+            expect(readsOf(trace.statements, "units")).toBe(6);
         }
     });
 
@@ -546,7 +548,7 @@ describe("T15.17 no N+1 (N11)", () => {
 const failureOf = (call: Promise<void>): Promise<unknown> => call.then(() => null, (error: unknown) => error);
 
 /** Every row of one T15.18 fixture that the cleanup must remove, by the ids of the fixture. */
-const trackingRowsOf = async (po: TrackingPoFixture, incomingSlug: string) => ({
+const trackingRowsOf = async (po: Pick<ItemTrackingPoFixture, "po_id">, incomingSlug: string) => ({
     po: await prisma.purchaseOrder.count({ where: { id: po.po_id } }),
     incoming: await prisma.qCIncoming.count({ where: { slug: incomingSlug } }),
     receipts: await prisma.purchaseReceipt.count({ where: { po_id: po.po_id } }),

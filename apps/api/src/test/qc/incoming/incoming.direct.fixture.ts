@@ -80,7 +80,7 @@ export const openQtyOf = async (s: Scenario, index: number): Promise<number> => 
  * real shipment save with a Surat Jalan file (BR2, S4-2b T8). The ship date, ETA, and SJ date are set on the rows after the save,
  * because the item save sets the ship date from today (BR39 input is T43). `arrived_on` stays empty until Terima Fisik (BR16).
  */
-export const seedLinkedIncoming = async (over: { shipped_on?: Date | null; eta_date?: Date | null; sj_date?: string } = {}) => {
+export const seedLinkedIncoming = async (over: { shipped_on?: Date | null; eta_date?: Date | null; delivery_note_date?: string } = {}) => {
     const warehouses = await seedMainWarehouses();
     const po = await seedItemTrackingPo({ quantities: [100] });
     const { incoming: row, outcome } = await shipItemPo(po, { destination: warehouses.w1.slug, items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 60 }] });
@@ -92,7 +92,7 @@ export const seedLinkedIncoming = async (over: { shipped_on?: Date | null; eta_d
             ...(over.eta_date !== undefined && { eta_date: over.eta_date }),
         },
     });
-    await prisma.qCIncoming.update({ where: { id: row.id }, data: { delivery_note_number: `SJ-${tag()}`, delivery_note_date: new Date(`${over.sj_date ?? jakartaDate()}T00:00:00.000Z`) } });
+    await prisma.qCIncoming.update({ where: { id: row.id }, data: { delivery_note_number: `SJ-${tag()}`, delivery_note_date: new Date(`${over.delivery_note_date ?? jakartaDate()}T00:00:00.000Z`) } });
     const incoming = await incomingService.detail(row.slug, SYSTEM_ACTOR);
     return { po, shipment, destination: warehouses.w1, warehouses, incoming };
 };

@@ -7,7 +7,7 @@ import { poItemFixture } from "../../purchase/po/po-item.fixture.js";
 import { cleanupItemQcPos, seedItemOrderedPo, seedItemReceipt, type ItemQcPo } from "../../purchase/po/po-item-qc.fixture.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import type { Client } from "pg";
-import type { TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
+import type { ItemTrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import type { QCSamplingAqlDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import { samplingIsoMatrix } from "../../../modules/application/qc/internal/sampling-iso.shared.js";
 import {
@@ -457,13 +457,13 @@ export const decisionStateOf = async (seeded: SeededPlanIncoming) => {
 };
 
 /**
- * T15.18 (plan N2): one counted lot of a `seedTrackingPo` PO through the coverage helpers: an arrival of 600, the physical
- * receipt of 600, and a count without a difference. The PO item snapshot is `PCS`, so the effective unit of the lot is
- * `PCS`. Its cleanup is `cleanupCoverage`.
+ * T15.18 (plan N2): one counted lot of a `seedItemTrackingPo` PO through the coverage helpers: an arrival of 600, the physical
+ * receipt of 600, and a count without a difference. The unit row of the item is renamed `PCS` (units are read by id, BR5), so the
+ * effective unit of the lot is `PCS`. Its cleanup is `cleanupCoverage`.
  */
-export const seedTrackingDecisionLot = async (): Promise<{ po: TrackingPoFixture; incomingSlug: string }> => {
+export const seedTrackingDecisionLot = async (): Promise<{ po: ItemTrackingPoFixture; incomingSlug: string }> => {
     const po = await seedCountPo(1_000);
-    await prisma.purchaseOrderItem.update({ where: { id: po.po_item_ids[0]! }, data: { rm_uom_snapshot: "PCS" } });
+    await renameItemUnit(po.item_ids[0]!, "PCS");
     const warehouse = await seedCoverageWarehouse();
     const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
     await receivePhysical(po, incomingSlug, 600);

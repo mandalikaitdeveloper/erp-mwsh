@@ -24,7 +24,7 @@ import {
     planKeysOf,
     publishNamedVersion,
     publishPlanVersion,
-    renameRmUnit,
+    renameItemUnit,
     seedPlanIncoming,
     versionTwoRanges,
     wireOf,
@@ -67,7 +67,7 @@ const holdRowLock = async (lock: Statement) => {
 type SourceChange = [label: string, change: (seeded: SeededPlanIncoming) => Promise<unknown>];
 const SOURCE_CHANGES: SourceChange[] = [
     ["case one: another session makes version 2 active", () => publishPlanVersion(observer, 2, { ranges: versionTwoRanges(), as_default: true })],
-    ["case two: the RM unit name changes from PCS to ROLL, with an empty uom_snapshot", (seeded) => renameRmUnit(seeded.rm_ids[0]!, "ROLL")],
+    ["case two: the unit name of the item changes from PCS to ROLL", (seeded) => renameItemUnit(seeded.item_ids[0]!, "ROLL")],
 ];
 
 describe("T15.11 plan check after the lot locks (N3)", () => {
@@ -103,7 +103,7 @@ describe("T15.12 two equal sends (N3)", () => {
         const seeded = await seedPlanIncoming([pcsItem(countedLot("10000"))], { hold_balance: true });
         const [key] = await planKeysOf(seeded);
         const request = await decisionRequestOf(seeded, [{ lot: 0, sampling_plan_key: key! }]);
-        const movements = await prisma.stockMovement.count();
+        const movements = await prisma.itemStockMovement.count();
         const holder = await holdRowLock(sql`SELECT "id" FROM "qc_incomings" WHERE "id" = ${seeded.id}::uuid FOR UPDATE`);
         try {
             const first = settle(incomingService.recordDecisions(seeded.slug, request, SYSTEM_ACTOR));
@@ -120,7 +120,7 @@ describe("T15.12 two equal sends (N3)", () => {
             expect([one.value.replayed, two.value.replayed]).toEqual([false, true]);
             expect(wireOf(two.value.incoming)).toEqual(wireOf(one.value.incoming));
             // A check moves no stock.
-            expect(await prisma.stockMovement.count()).toBe(movements);
+            expect(await prisma.itemStockMovement.count()).toBe(movements);
             expect(await prisma.qCDecision.count({ where: { incoming_id: seeded.id } })).toBe(1);
             expect(await prisma.qCDecisionSamplingPlan.count()).toBe(1);
         } finally {

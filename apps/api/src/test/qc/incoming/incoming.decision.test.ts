@@ -55,6 +55,8 @@ describe("QC decisions per lot (QC-08, QC-09, QC-20, QC-25)", () => {
         // Consumption 5 of the sample, written directly: the Goods Issue service is Q07 (T7). The HOLD leaves through the adapter.
         await prisma.$transaction((tx) => postQcLotStock(tx, [{ lot_id: lot.id, warehouse_id: flow.po.qc_warehouse_id, stock_condition: "HOLD", delta: -5 }], { actor: "test", reason: "sample" }));
         await prisma.qCLot.update({ where: { id: lot.id }, data: { hold_qty: 95, issued_permanent_qty: 5 } });
+        // The count of a COUNT lot owns one coverage row (its receipt); the decision adds none.
+        const coverageRows = await prisma.purchaseReceiptQuantityCorrection.count({ where: { po_id: flow.po.po_id } });
 
         const { incoming } = await decide(flow, { good: 80, reject: 10, reason: "Kemasan rusak" });
 
@@ -70,7 +72,7 @@ describe("QC decisions per lot (QC-08, QC-09, QC-20, QC-25)", () => {
         const decision = await prisma.qCDecision.findFirstOrThrow({ where: { lot_id: lot.id } });
         expect(decision.posting_group_id).toBe(decided[0]!.posting_group_id);
         // REJECT opens no supplier obligation and no claim on a COUNT lot without a coverage change (QC-20).
-        expect(await prisma.purchaseReceiptQuantityCorrection.count({ where: { po_id: flow.po.po_id } })).toBe(0);
+        expect(await prisma.purchaseReceiptQuantityCorrection.count({ where: { po_id: flow.po.po_id } })).toBe(coverageRows);
     });
 
     test("BR2: the quantities post in the item unit: a lot of 50 ROLL of 2 PCS each, GOOD 30 and REJECT 10, moves 60 and 20 PCS", async () => {

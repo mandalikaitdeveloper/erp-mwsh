@@ -27,9 +27,11 @@ export type AwaitingReceive = {
  * allocates `qty` of line 0, with a delivery note file and a Packing List file (final-decision BR24). `coverage_rule` DIRECT keeps the
  * destination of the arrival on the item row (BR14).
  */
-export const seedAwaitingReceive = async (input: { qty: number; ratio?: number; documents?: boolean; coverage_rule?: "DIRECT" | "COUNT" }): Promise<AwaitingReceive> => {
+export const seedAwaitingReceive = async (input: { qty: number; ordered?: number; ratio?: number; documents?: boolean; coverage_rule?: "DIRECT" | "COUNT"; po?: ItemQcPo }): Promise<AwaitingReceive> => {
     const tag = crypto.randomUUID().slice(0, 8);
-    const po = await seedItemOrderedPo([input.qty]);
+    // `ordered` is the PO quantity when it is above the allocation of the Incoming (the rest stays open on the PO).
+    // `po` adds one more Incoming (a second shipment) to a PO that another call made; its version must be the current one.
+    const po = input.po ?? await seedItemOrderedPo([input.ordered ?? input.qty]);
     if (input.ratio !== undefined) {
         await prisma.purchaseOrderItem.update({ where: { id: po.po_item_ids[0]! }, data: { item_unit_ratio_n: input.ratio, item_unit_ratio_d: 1 } });
     }

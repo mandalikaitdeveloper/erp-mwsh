@@ -267,12 +267,8 @@ describe("T14.4 reasons on the read", () => {
         expect(await planOf(seeded)).toEqual(notApplicable("UNIT_NOT_PCS", "ROLL"));
     });
 
-    test("T14.4 UNIT_NOT_PCS with an empty unit for a lot without a unit (AC32)", async () => {
-        await publishVersion(1);
-        const seeded = await seedPlanIncoming([{ rm_unit: null, lots: [{ received: "150", counted: "150" }] }]);
-
-        expect(await planOf(seeded)).toEqual(notApplicable("UNIT_NOT_PCS", ""));
-    });
+    // Main's case "UNIT_NOT_PCS with an empty unit for a lot without a unit" is dropped by BR5: an item always has a unit, so the lot of an
+    // item has no empty unit (the unit is read by id from the PO line and the item). The ROLL case above is the same reason with a unit.
 
     test("T14.4 QTY_ABOVE_LIMIT for a PCS lot of 1.000.000.000.000", async () => {
         await publishVersion(1);
@@ -299,11 +295,11 @@ describe("T14.5 bound (AB6, api.md → lot_qty)", () => {
 // ─── T14.6: the unit source ───────────────────────────────────────────────────
 
 describe("T14.6 unit source", () => {
-    test("T14.6 with an empty uom_snapshot the unit is the RM unit name: PCS gives a plan, ROLL shows ROLL", async () => {
+    test("T14.6 the unit is the unit of the item: PCS gives a plan, ROLL shows ROLL", async () => {
         await publishVersion(1);
         const seeded = await seedPlanIncoming([
-            { rm_unit: "PCS", uom_snapshot: null, lots: [{ received: "150", counted: "150" }] },
-            { rm_unit: "ROLL", uom_snapshot: null, lots: [{ received: "150", counted: "150" }] },
+            { rm_unit: "PCS", lots: [{ received: "150", counted: "150" }] },
+            { rm_unit: "ROLL", lots: [{ received: "150", counted: "150" }] },
         ]);
 
         const view = await detailOf(seeded.slug);
@@ -312,7 +308,9 @@ describe("T14.6 unit source", () => {
         expect(lotOf(view, seeded.lot_slugs[1]!).sampling_plan).toEqual(notApplicable("UNIT_NOT_PCS", "ROLL"));
     });
 
-    test("T14.6 with a snapshot the snapshot wins: ML over an RM in PCS, PCS over an RM in ML", async () => {
+    // Back-merge BR5 (item unit): main's rule "a text snapshot wins over the RM unit" is gone. The unit is found by id on the PO line and its
+    // item, never by the text snapshot (`lot-unit.shared.ts`), so a snapshot changes nothing.
+    test("T14.6 the text snapshot of the Incoming item is ignored: PCS stays PCS under an ML snapshot, ML stays ML under a PCS snapshot", async () => {
         await publishVersion(1);
         const seeded = await seedPlanIncoming([
             { rm_unit: "PCS", uom_snapshot: "ML", lots: [{ received: "150", counted: "150" }] },
@@ -321,8 +319,8 @@ describe("T14.6 unit source", () => {
 
         const view = await detailOf(seeded.slug);
 
-        expect(lotOf(view, seeded.lot_slugs[0]!).sampling_plan).toEqual(notApplicable("UNIT_NOT_PCS", "ML"));
-        expect(lotOf(view, seeded.lot_slugs[1]!).sampling_plan).toMatchObject({ state: "APPLICABLE", sample_size: 32 });
+        expect(lotOf(view, seeded.lot_slugs[0]!).sampling_plan).toMatchObject({ state: "APPLICABLE", sample_size: 32 });
+        expect(lotOf(view, seeded.lot_slugs[1]!).sampling_plan).toEqual(notApplicable("UNIT_NOT_PCS", "ML"));
     });
 });
 
@@ -546,8 +544,8 @@ describe("T14.11 no N+1 (N11)", () => {
             // The stored plans of all decisions: one statement, which joins the labels of their versions.
             expect(readsOf(trace.statements, "qc_decision_sampling_plans")).toBe(1);
             expect(mentionsOf(trace.statements, "qc_sampling_standards")).toBe(2);
-            // The RM units of all lots: one statement.
-            expect(readsOf(trace.statements, "units")).toBe(1);
+            // The units of all lots (BR5): one statement for the line units and one for the item units, not one per lot or per item.
+            expect(readsOf(trace.statements, "units")).toBe(2);
         }
     });
 });

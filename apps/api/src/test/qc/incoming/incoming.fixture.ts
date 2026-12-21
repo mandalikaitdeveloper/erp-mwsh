@@ -159,7 +159,7 @@ export const saveShipmentDocuments = async (poSlug: string, shipmentSlug: string
 export const createArrivalWithFile = async (
     ctx: QcContext,
     over: {
-        sj_number?: string; qty?: number; files?: ArrivalFilesInput; actor?: RequestUser; sj_data?: false;
+        delivery_note_number?: string; qty?: number; files?: ArrivalFilesInput; actor?: RequestUser; delivery_note_data?: false;
         destination_warehouse_slug?: string; items?: Array<{ po_item_slug: string; destination_warehouse_slug: string }>;
     } = {},
 ) => {
@@ -170,9 +170,9 @@ export const createArrivalWithFile = async (
         shipped_on: new Date("2026-11-10T00:00:00.000Z"),
         items: ctx.po.po_item_ids.map((_id, index) => ({ index, qty: over.qty ?? 60 })),
     });
-    // `sj_data: false` is the Packing List only save of BR1 (no SJ number, no SJ date).
-    const sjData = over.sj_data === false ? {} : {
-        delivery_note_number: over.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
+    // `delivery_note_data: false` is the Packing List only save of BR1 (no delivery note number, no delivery note date).
+    const sjData = over.delivery_note_data === false ? {} : {
+        delivery_note_number: over.delivery_note_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
         delivery_note_date: jakartaDate(),
     };
     const { arrival } = await saveShipmentDocuments(ctx.po.po_slug, shipment.slug, {
