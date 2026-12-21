@@ -137,6 +137,8 @@ describe("useIncomingSupplierBatch (FS10, FS12, N12)", () => {
 
     it.each([
         [409, "STALE_VERSION"], [400, "QC_STATE_INVALID"], [400, "QC_SUPPLIER_BATCH_DUPLICATE"], [400, "QC_SUPPLIER_BATCH_UNCHANGED"],
+        // BR59, BR61: the number checks come after the locked replay check, so they are sure refusals too.
+        [400, "QC_INTERNAL_BATCH_TAKEN"], [400, "QC_INTERNAL_BATCH_FIXED"],
     ] as const)("a resend answered %i %s is a sure refusal that unlocks the page", async (status, code) => {
         const { result } = await mount();
         const refusal = new ApiClientError(status, "Ditolak", { code });
@@ -201,5 +203,36 @@ describe("useIncomingSupplierBatch (FS10, FS12, N12)", () => {
         expect(result.current.batch.pending).toBe(true);
         expect(send).toHaveBeenCalledTimes(1);
         expect(store.get(notificationAtom)).toEqual({ title: "Batch supplier tersimpan", message: "" });
+    });
+});
+
+describe("useIncomingSupplierBatch with Tidak ada batch (BR61, FS10)", () => {
+    it("AC84 sends the marked line and the first number with one key, as the dialog built them", async () => {
+        const { result } = await mount();
+        const marked: SupplierBatchCommand = {
+            internal_batch_number: "SJ-2612-IMP-002", lots: [{ lot_slug: "lot-1", expected_supplier_batch: null, supplier_batch_absent: true }],
+        };
+
+        await act(async () => { await result.current.batch.command.submit(marked); });
+
+        expect(send.mock.calls).toEqual([["inc-1", marked, expect.stringMatching(UUID), expect.any(Function)]]);
+    });
+
+    it("a lost answer, then QC_INTERNAL_BATCH_TAKEN on the resend: the same key and body went twice, and the page unlocks", async () => {
+        const { result } = await mount();
+        const marked: SupplierBatchCommand = {
+            internal_batch_number: "SJ-2612-IMP-001", lots: [{ lot_slug: "lot-1", expected_supplier_batch: null, supplier_batch_absent: true }],
+        };
+        const taken = new ApiClientError(400, "Nomor SJ-2612-IMP-001 sudah dipakai", { code: "QC_INTERNAL_BATCH_TAKEN" });
+        send.mockRejectedValueOnce(lost()).mockRejectedValueOnce(taken);
+
+        await act(() => expect(result.current.batch.command.submit(marked)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
+        const key = result.current.batch.command.attempt?.key;
+        await act(() => expect(result.current.batch.command.resend()).rejects.toBe(taken));
+
+        expect(send.mock.calls).toEqual([["inc-1", marked, key, expect.any(Function)], ["inc-1", marked, key, expect.any(Function)]]);
+        act(() => expect(result.current.batch.command.acknowledge(result.current.batch.command.postReplayRejection!.key)).toBe(true));
+        await waitFor(() => expect(result.current.batch.pending).toBe(false));
+        expect(result.current.batch.uncertain).toBe(false);
     });
 });

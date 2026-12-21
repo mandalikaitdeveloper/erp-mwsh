@@ -15,7 +15,7 @@ import { useQCSession } from "@/features/qc/use.qc-session";
 import { IncomingBatchDialog } from "@/features/qc/incoming/components/incoming-batch-dialog";
 import { formatSjDate } from "@/features/qc/qc-format";
 import { signInWith } from "../../purchase/tracking/render-with-store";
-import { wireBatchIncoming, wireBatchLot, wireDecidedLot } from "../qc.fixtures";
+import { wireBatchIncoming, wireBatchLot, wireDecidedLot, wireInternalBatchSuggestion } from "../qc.fixtures";
 import { leaveUnknown, setupQueryClient } from "../qc.render";
 import { UUID } from "./render-incoming-hook";
 
@@ -73,6 +73,8 @@ const reopen = async () => {
 };
 
 const save = vi.spyOn(service, "updateSupplierBatches");
+// "Nomor tanpa batch" reads its suggestion after the receipt without a date (final-decision api.md → Suggestion read).
+const suggest = vi.spyOn(service, "internalBatchSuggestion");
 const dialog = () => within(screen.getByRole("dialog", { name: "Ubah Terima Fisik" }));
 const batchField = (lotCode: string) => dialog().getByRole<HTMLInputElement>("textbox", { name: `Batch supplier ${lotCode}` });
 const typeBatch = (lotCode: string, value: string) => fireEvent.change(batchField(lotCode), { target: { value } });
@@ -86,6 +88,8 @@ const fieldError = (lotCode: string) => {
 
 beforeEach(() => {
   save.mockReset();
+  suggest.mockReset();
+  suggest.mockResolvedValue(wireInternalBatchSuggestion("SJ-2612-IMP-002"));
   // L517: mockReset also drops the Once queue of a failed test; the read answers true again.
   reload.mockReset();
 });
@@ -145,12 +149,13 @@ describe("Ubah Terima Fisik: the receipt as text (AC51)", () => {
     expect(absent.textContent).toBe("BOTOL KACATidak datang");
   });
 
-  it("AC51 only Batch supplier is a field: no upload area and no Item ini tidak datang", () => {
+  // README → Rules that this change replaces: an open lot without a batch also has "Tidak ada batch" (BR61).
+  it("AC51 only Batch supplier and Tidak ada batch are fields: no upload area and no Item ini tidak datang", () => {
     const view = openDialog(incomingWith([wireBatchLot("lot-a", LOT_A)]));
 
     expect(view.getAllByRole("textbox").map((input) => input.getAttribute("aria-label"))).toEqual([`Batch supplier ${LOT_A}`]);
     expect(document.querySelector('input[type="file"]')).toBeNull();
-    expect(view.queryByRole("checkbox")).toBeNull();
+    expect(view.getAllByRole("checkbox").map((box) => box.getAttribute("aria-label"))).toEqual([`Tidak ada batch ${LOT_A}`]);
     expect(view.queryByText("Item ini tidak datang")).toBeNull();
     expect(view.queryByText(/Tambah file/)).toBeNull();
   });
@@ -179,12 +184,13 @@ describe("Ubah Terima Fisik: the batch field (AC52, AC55, AC56)", () => {
     expect(save.mock.calls).toEqual([["inc-1", { lots: [{ lot_slug: "lot-a", expected_supplier_batch: null, supplier_batch: "B-2412" }] }, expect.stringMatching(UUID), expect.any(Function)]]);
   });
 
-  it("AC52 has no choice for a lot without a batch, and an empty field of such a lot is not sent", async () => {
+  // README → Rules that this change replaces: the dialog has "Tidak ada batch" for a lot without a batch (BR61).
+  it("AC52 has Tidak ada batch for a lot without a batch, and an empty unchecked field of such a lot is not sent", async () => {
     const incoming = incomingWith([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]);
     save.mockResolvedValue(incoming);
     const view = openDialog(incoming);
 
-    expect(view.queryByRole("checkbox")).toBeNull();
+    expect(lotGroup(LOT_A).getByRole("checkbox", { name: `Tidak ada batch ${LOT_A}` }).getAttribute("aria-checked")).toBe("false");
     expect(view.queryByRole("radio")).toBeNull();
     typeBatch(LOT_D, "B-2412");
     fireEvent.click(saveButton());
@@ -683,6 +689,206 @@ describe("Ubah Terima Fisik: the key per open", () => {
     await reopen();
     fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
     await screen.findByText("Dialog tertutup");
+    expect(save.mock.calls[1]?.[2]).toBe(save.mock.calls[0]?.[2]);
+  });
+});
+
+// "Tidak ada batch" in Ubah Terima Fisik (final-decision BR59–BR62, ui.md → Ubah Terima Fisik dialog, change 2026-12-21).
+describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61, BR62)", () => {
+  const LOT_G = "LOT-202612-00023";
+  const STORED = "SJ-2612-IMP-001";
+  const NUMBER = /^Nomor tanpa batch/;
+  /** BOX PARFUM in `boxLots`, BOTOL KACA in `glassLots`, and the Incoming fields of `overrides`. */
+  const incomingOf = (boxLots: readonly Record<string, unknown>[], overrides: Record<string, unknown> = {}, glassLots: readonly Record<string, unknown>[] = []) => {
+    const wire = wireBatchIncoming(boxLots);
+    const [box, glass] = wire.items;
+    const glassItem = glassLots.length > 0 ? { ...glass, received_qty: 1000, accepted_qty: 1000, difference_qty: 500, lots: glassLots } : glass;
+    return ResponseQCIncomingSchema.parse({ ...wire, ...overrides, items: [box, glassItem] });
+  };
+  const internalLot = (slug: string, lotCode: string) => wireBatchLot(slug, lotCode, { supplier_batch: STORED, supplier_batch_internal: true });
+  const absentBox = (lotCode: string) => dialog().getByRole("checkbox", { name: `Tidak ada batch ${lotCode}` });
+  const checkAbsent = (lotCode: string) => fireEvent.click(absentBox(lotCode));
+  const numberField = () => dialog().getByRole<HTMLInputElement>("textbox", { name: NUMBER });
+  const refusal = (code: string, path: string, message: string) => new ApiClientError(400, message, { code, details: [{ path, message }] });
+  const taken = (number: string) => refusal("QC_INTERNAL_BATCH_TAKEN", "internal_batch_number", `Nomor ${number} sudah dipakai`);
+  const fixed = (number: string) => refusal("QC_INTERNAL_BATCH_FIXED", "internal_batch_number", `Nomor tanpa batch Incoming ini sudah ${number}`);
+  const errorOf = (element: HTMLElement) => {
+    const id = element.getAttribute("aria-describedby");
+    return id ? document.getElementById(id)?.textContent : undefined;
+  };
+  const markWithSuggestion = async (lotCode: string) => {
+    checkAbsent(lotCode);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-002"));
+  };
+
+  it("AC84 the checkbox is only on an open lot without a batch; checked, the field takes SJ-2612-IMP-002 and Simpan sends the mark and the number", async () => {
+    const incoming = incomingOf([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D, { supplier_batch: "B-2411" })]);
+    save.mockResolvedValue(incoming);
+    openDialog(incoming);
+    expect(lotGroup(LOT_D).queryByRole("checkbox")).toBeNull();
+    expect(dialog().queryByRole("textbox", { name: NUMBER })).toBeNull();
+
+    await markWithSuggestion(LOT_A);
+
+    expect(lotGroup(LOT_A).queryByRole("textbox")).toBeNull();
+    expect(lotGroup(LOT_A).getByText("SJ-2612-IMP-002")).toBeDefined();
+    expect(lotGroup(LOT_A).getByText("Tanpa batch supplier")).toBeDefined();
+    expect(suggest.mock.calls.map(([slug, receivedOn]) => [slug, receivedOn])).toEqual([["inc-1", undefined]]);
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies()).toEqual([{ internal_batch_number: "SJ-2612-IMP-002", lots: [{ lot_slug: "lot-a", expected_supplier_batch: null, supplier_batch_absent: true }] }]);
+  });
+
+  it("AC85 a stored number shows as text on the checked lot of another item, without a field, and Simpan sends no root number", async () => {
+    const incoming = incomingOf([wireDecidedLot("lot-a", LOT_A, { supplier_batch: STORED, supplier_batch_internal: true })], { internal_batch_number: STORED }, [wireBatchLot("lot-g", LOT_G)]);
+    save.mockResolvedValue(incoming);
+    openDialog(incoming);
+    expect(lotGroup(LOT_A).getByText(`Batch supplier: ${STORED}`)).toBeDefined();
+    expect(lotGroup(LOT_A).getByText("Tanpa batch supplier")).toBeDefined();
+
+    checkAbsent(LOT_G);
+
+    expect(lotGroup(LOT_G).getByText(STORED)).toBeDefined();
+    expect(lotGroup(LOT_G).getByText("Tanpa batch supplier")).toBeDefined();
+    expect(dialog().queryByRole("textbox", { name: NUMBER })).toBeNull();
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies()).toEqual([{ lots: [{ lot_slug: "lot-g", expected_supplier_batch: null, supplier_batch_absent: true }] }]);
+    expect(sentBodies()[0]).not.toHaveProperty("internal_batch_number");
+    expect(suggest).not.toHaveBeenCalled();
+  });
+
+  it("AC86 a lot with the number starts checked; unchecked, an empty batch asks Batch supplier wajib diisi, and B-2413 is sent", async () => {
+    const incoming = incomingOf([internalLot("lot-a", LOT_A)], { internal_batch_number: STORED });
+    save.mockResolvedValue(incoming);
+    openDialog(incoming);
+    expect(absentBox(LOT_A).getAttribute("aria-checked")).toBe("true");
+    expect(lotGroup(LOT_A).getByText(STORED)).toBeDefined();
+    expect(lotGroup(LOT_A).getByText("Tanpa batch supplier")).toBeDefined();
+    expect(saveButton().disabled).toBe(true);
+
+    checkAbsent(LOT_A);
+    expect(batchField(LOT_A).value).toBe("");
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(fieldError(LOT_A)).toBe("Batch supplier wajib diisi"));
+    expect(save).not.toHaveBeenCalled();
+    typeBatch(LOT_A, "B-2413");
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies()).toEqual([{ lots: [{ lot_slug: "lot-a", expected_supplier_batch: STORED, supplier_batch: "B-2413" }] }]);
+  });
+
+  it("AC81 QC_INTERNAL_BATCH_TAKEN shows Nomor SJ-2612-IMP-001 sudah dipakai, puts SJ-2612-IMP-002 in the field, and focuses it", async () => {
+    suggest.mockReset();
+    suggest.mockResolvedValueOnce(wireInternalBatchSuggestion(STORED)).mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-002"));
+    save.mockRejectedValueOnce(taken(STORED));
+    openDialog(incomingOf([wireBatchLot("lot-a", LOT_A)]));
+    checkAbsent(LOT_A);
+    await waitFor(() => expect(numberField().value).toBe(STORED));
+
+    fireEvent.click(saveButton());
+
+    expect(await dialog().findByText(`Nomor ${STORED} sudah dipakai`)).toBeDefined();
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-002"));
+    expect(errorOf(numberField())).toBe(`Nomor ${STORED} sudah dipakai`);
+    await waitFor(() => expect(document.activeElement).toBe(numberField()));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(suggest).toHaveBeenCalledTimes(2);
+  });
+
+  it("QC_INTERNAL_BATCH_FIXED reads the Incoming again: the stored number shows as text, the field goes, the other entry stays, and the next save has no root number", async () => {
+    openDialog(incomingOf([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]));
+    save.mockRejectedValueOnce(fixed("SJ-2612-IMP-003"));
+    await markWithSuggestion(LOT_A);
+    typeBatch(LOT_D, "B-2412");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+
+    update(incomingOf([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)], { internal_batch_number: "SJ-2612-IMP-003" }));
+
+    await waitFor(() => expect(dialog().queryByRole("textbox", { name: NUMBER })).toBeNull());
+    expect(lotGroup(LOT_A).getByText("SJ-2612-IMP-003")).toBeDefined();
+    expect(absentBox(LOT_A).getAttribute("aria-checked")).toBe("true");
+    expect(batchField(LOT_D).value).toBe("B-2412");
+    expect(dialog().getByText("Nomor tanpa batch Incoming ini sudah SJ-2612-IMP-003")).toBeDefined();
+    save.mockResolvedValueOnce(incomingOf([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]));
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies().at(-1)).toEqual({ lots: [
+      { lot_slug: "lot-a", expected_supplier_batch: null, supplier_batch_absent: true },
+      { lot_slug: "lot-d", expected_supplier_batch: null, supplier_batch: "B-2412" },
+    ] });
+    expect(sentBodies().at(-1)).not.toHaveProperty("internal_batch_number");
+  });
+
+  it("a suggestion read with stored: true shows that number as text, hides the field, reads the Incoming again, and keeps the other entry", async () => {
+    suggest.mockResolvedValue(wireInternalBatchSuggestion("SJ-2612-IMP-004", true));
+    const incoming = incomingOf([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]);
+    save.mockResolvedValue(incoming);
+    openDialog(incoming);
+    typeBatch(LOT_D, "B-2412");
+
+    checkAbsent(LOT_A);
+
+    await waitFor(() => expect(lotGroup(LOT_A).getByText("SJ-2612-IMP-004")).toBeDefined());
+    expect(dialog().queryByRole("textbox", { name: NUMBER })).toBeNull();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(batchField(LOT_D).value).toBe("B-2412");
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies()[0]).not.toHaveProperty("internal_batch_number");
+  });
+
+  it("QC_SUPPLIER_BATCH_DUPLICATE at lots.N.supplier_batch shows Batch sama dengan nomor tanpa batch at the batch field of that lot", async () => {
+    openDialog(incomingOf([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2410" }), wireBatchLot("lot-d", LOT_D)]));
+    save.mockRejectedValueOnce(refusal("QC_SUPPLIER_BATCH_DUPLICATE", "lots.0.supplier_batch", "Batch sama dengan nomor tanpa batch"));
+    typeBatch(LOT_D, "SJ-2612-IMP-009");
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(fieldError(LOT_D)).toBe("Batch sama dengan nomor tanpa batch"));
+    expect(fieldError(LOT_A)).toBeUndefined();
+  });
+
+  it("QC_SUPPLIER_BATCH_DUPLICATE at lots.N.supplier_batch_absent shows at the Tidak ada batch checkbox of that lot", async () => {
+    openDialog(incomingOf([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2410" }), wireBatchLot("lot-d", LOT_D)]));
+    save.mockRejectedValueOnce(refusal("QC_SUPPLIER_BATCH_DUPLICATE", "lots.0.supplier_batch_absent", "Item PO ini sudah punya lot dengan nomor tanpa batch"));
+    await markWithSuggestion(LOT_D);
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(errorOf(absentBox(LOT_D))).toBe("Item PO ini sudah punya lot dengan nomor tanpa batch"));
+    expect(absentBox(LOT_D).getAttribute("aria-invalid")).toBe("true");
+    expect(dialog().queryByText("Item PO ini sudah punya lot dengan nomor tanpa batch", { selector: "[role=alert] *" })).toBeNull();
+  });
+
+  it("QC_SUPPLIER_BATCH_DUPLICATE at internal_batch_number shows Nomor sama dengan batch supplier with the lot code at the number field", async () => {
+    openDialog(incomingOf([wireBatchLot("lot-a", LOT_A), wireDecidedLot("lot-b", LOT_B, { supplier_batch: "SJ-2612-IMP-002" })]));
+    save.mockRejectedValueOnce(refusal("QC_SUPPLIER_BATCH_DUPLICATE", "internal_batch_number", `Nomor sama dengan batch supplier ${LOT_B}`));
+    await markWithSuggestion(LOT_A);
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(errorOf(numberField())).toBe(`Nomor sama dengan batch supplier ${LOT_B}`));
+    expect(numberField().getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it.each(["QC_INTERNAL_BATCH_TAKEN", "QC_INTERNAL_BATCH_FIXED"])("a lost reply, then %s on Kirim Ulang, unlocks the form with the entries", async (code) => {
+    openDialog(incomingOf([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]));
+    save.mockRejectedValueOnce(lost()).mockRejectedValueOnce(code === "QC_INTERNAL_BATCH_TAKEN" ? taken("SJ-2612-IMP-002") : fixed("SJ-2612-IMP-003"));
+    await markWithSuggestion(LOT_A);
+    typeBatch(LOT_D, "B-2412");
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+    expect(batchField(LOT_D).matches(":disabled")).toBe(true);
+
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+
+    await waitFor(() => expect(batchField(LOT_D).matches(":disabled")).toBe(false));
+    expect(dialog().queryByText("Status penyimpanan belum pasti")).toBeNull();
+    expect(batchField(LOT_D).value).toBe("B-2412");
+    expect(absentBox(LOT_A).getAttribute("aria-checked")).toBe("true");
     expect(save.mock.calls[1]?.[2]).toBe(save.mock.calls[0]?.[2]);
   });
 });
