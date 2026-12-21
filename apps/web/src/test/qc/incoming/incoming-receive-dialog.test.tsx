@@ -753,7 +753,7 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
     view.rerender(<ReceiveHost incoming={newerPoVersion()} onOpenChange={vi.fn()} />);
     refuse(lateConfirmation());
 
-    expect(await receiveDialog().findByText(/Konfirmasi dulu, lalu simpan lagi/)).toBeDefined();
+    expect(await receiveDialog().findByText("Data penerimaan berubah. Periksa lagi jumlah diterima, lalu simpan lagi.")).toBeDefined();
     expect(screen.queryByRole("dialog", { name: CONFIRM })).toBeNull();
   });
 
@@ -767,6 +767,25 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
     view.rerender(<ReceiveHost incoming={newerPoVersion()} onOpenChange={vi.fn()} />);
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: CONFIRM })).toBeNull());
+  });
+
+  it("a stale hidden question does not come back while the next save runs", async () => {
+    let finish: (value: ResponseQCIncomingDTO) => void = () => undefined;
+    receiveMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const { wrapper } = setupQueryClient();
+    const view = render(<ReceiveHost incoming={shipped()} onOpenChange={vi.fn()} />, { wrapper });
+    enter("Bahan A", "125");
+    save();
+    await question();
+    view.rerender(<ReceiveHost incoming={newerPoVersion()} onOpenChange={vi.fn()} />);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: CONFIRM })).toBeNull());
+
+    fireEvent.change(receiveDialog().getByRole("spinbutton", { name: "Isi per Box Bahan A" }), { target: { value: "110" } });
+    save();
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+
+    expect(screen.queryByRole("dialog", { name: CONFIRM })).toBeNull();
+    finish(newerPoVersion());
   });
 
   it("a reload during the confirmed request keeps the busy question until the answer", async () => {
@@ -798,9 +817,14 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
     view.rerender(<ReceiveHost incoming={newerVersion()} onOpenChange={vi.fn()} />);
     refuse(lateConfirmation());
 
-    expect(await receiveDialog().findByText(/Konfirmasi dulu, lalu simpan lagi/)).toBeDefined();
+    expect(await receiveDialog().findByText("Data penerimaan berubah. Periksa lagi jumlah diterima, lalu simpan lagi.")).toBeDefined();
     expect(screen.queryByRole("dialog", { name: CONFIRM })).toBeNull();
     expect(receiveMock).toHaveBeenCalledTimes(1);
+
+    // The next save checks the newest reference: 110 against the shipment of 80 asks again.
+    save();
+    expect((await question()).getByText("80 Pcs")).toBeDefined();
+    expect(confirmDialog().getByText("110 Pcs")).toBeDefined();
   });
 
   it("AC19: a resend of an older version answered with the confirmation code opens no question", async () => {
@@ -815,7 +839,7 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
     view.rerender(<ReceiveHost incoming={newerVersion()} onOpenChange={vi.fn()} />);
     fireEvent.click(resend);
 
-    expect(await receiveDialog().findByText(/Konfirmasi dulu, lalu simpan lagi/)).toBeDefined();
+    expect(await receiveDialog().findByText("Data penerimaan berubah. Periksa lagi jumlah diterima, lalu simpan lagi.")).toBeDefined();
     expect(screen.queryByRole("dialog", { name: CONFIRM })).toBeNull();
     expect(receiveMock).toHaveBeenCalledTimes(2);
   });

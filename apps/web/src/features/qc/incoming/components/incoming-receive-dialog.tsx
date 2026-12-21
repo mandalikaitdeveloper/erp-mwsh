@@ -143,6 +143,8 @@ const showReceiveError = (error: unknown, setError: UseFormSetError<Values>, map
  * references. A reload that changes one of them makes the answer stale, so the question closes without a request.
  */
 type AboveToleranceQuestion = { items: ReceiveAboveTolerance[]; version: number; poVersion: number; referencesKey: string };
+// A 422 confirmation of a request with older versions: the question is not asked, because its reference is no longer shown.
+const STALE_CONFIRMATION_MESSAGE = "Data penerimaan berubah. Periksa lagi jumlah diterima, lalu simpan lagi.";
 
 export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, reload, canPreview = false }: {
   open: boolean;
@@ -163,6 +165,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const [confirmClose, setConfirmClose] = useState(false);
   // The open 110% question with what the user saw (receive-quantity-difference BR3). Null while no question is open.
   const [aboveTolerance, setAboveTolerance] = useState<AboveToleranceQuestion | null>(null);
+  // True only while the request that "Simpan" of the question started runs; no other request shows the question.
+  const [confirming, setConfirming] = useState(false);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
   // Part B: a DIRECT arrival receives into a destination warehouse; the RM choices come from the lookup (BR12).
   const direct = incoming.coverage_rule === "DIRECT";
@@ -182,8 +186,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const isStale = (question: AboveToleranceQuestion) =>
     question.version !== incoming.version || question.poVersion !== incoming.po.version || question.referencesKey !== referencesKey;
   // A reload under an open question: the user did not see the new version or reference, so the question is not shown
-  // (derived at render, FT05). A running request keeps it; its answer closes it.
-  const openQuestion = aboveTolerance && (busy || !isStale(aboveTolerance)) ? aboveTolerance : null;
+  // (derived at render, FT05). The request of its own "Simpan" keeps it; that answer closes it.
+  const openQuestion = aboveTolerance && (confirming || !isStale(aboveTolerance)) ? aboveTolerance : null;
 
   // The stored destinations that the form last followed. A value that differs from them is a choice of QC.
   const followed = useRef<Record<string, string>>({});
@@ -229,12 +233,13 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   useEffect(() => {
     if (!open || !refusal || !receive.acknowledge(refusal.key)) return;
     // The server asks the 110% confirmation: the same question opens; "Simpan" sends a new body with the flags (AC19).
-    // A 422 of a request with older versions names a reference that the dialog no longer shows: its message shows on the
-    // form, and the next save checks the current references again (BR1, BR3).
+    // A 422 of a request with older versions names a reference that the dialog no longer shows: a stale-data message
+    // shows on the form, and the next save checks the current references again (BR1, BR3).
     const asked = receiveConfirmationOf(refusal.error);
     const sent = refusal.attempt.payload;
-    if (asked && sent.expected_version === incoming.version && sent.expected_po_version === incoming.po.version) {
-      ask(asked);
+    if (asked) {
+      if (sent.expected_version === incoming.version && sent.expected_po_version === incoming.po.version) ask(asked);
+      else form.setError("root", { type: "server", message: STALE_CONFIRMATION_MESSAGE });
       return;
     }
     const wireRows = buildReceiveItems(form.getValues("rows"), references, form.getValues("absent")).wireRows;
@@ -290,7 +295,12 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   // A stale question sends nothing: the check runs again at "Simpan", as the reload effect may not have run yet.
   async function confirmAboveTolerance(): Promise<void> {
     if (!aboveTolerance || isStale(aboveTolerance)) return;
-    await send(form.getValues(), new Set(aboveTolerance.items.map((item) => item.po_item_slug)));
+    setConfirming(true);
+    try {
+      await send(form.getValues(), new Set(aboveTolerance.items.map((item) => item.po_item_slug)));
+    } finally {
+      setConfirming(false);
+    }
   }
 
   const confirmationItems: ReceiveConfirmationItem[] | null = openQuestion && openQuestion.items.map((above) => {
