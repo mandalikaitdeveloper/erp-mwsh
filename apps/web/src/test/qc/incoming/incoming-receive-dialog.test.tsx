@@ -574,7 +574,7 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
     ]);
   });
 
-  it("AC27: two items above 110% are listed in one question; an item within 110% gets no flag", async () => {
+  it("AC27: two items above 110% are listed in one question, and both get the flag", async () => {
     receiveMock.mockResolvedValue(twoItems());
     show(twoItems());
     enter("Bahan A", "111");
@@ -714,7 +714,7 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
   it("AC19: a resend of an uncertain save answered with the confirmation code unlocks the form and asks", async () => {
     receiveMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     receiveMock.mockRejectedValueOnce(new ApiClientError(422, "Konfirmasi", {
-      code: "QC_RECEIVE_CONFIRMATION_REQUIRED", details: { items: [{ po_item_slug: "po-item-a", reference_qty: 100, received_qty: 110 }] },
+      code: "QC_RECEIVE_CONFIRMATION_REQUIRED", details: { items: [{ po_item_slug: "po-item-a", reference_qty: 90, received_qty: 110 }] },
     }));
     show(shipped());
     enter("Bahan A", "110");

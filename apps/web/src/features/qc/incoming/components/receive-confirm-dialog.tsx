@@ -1,8 +1,8 @@
 import { useRef } from "react";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { qty } from "../../qc-format";
-import type { ReceiveAboveTolerance, ReferenceBasis } from "../incoming-forms";
-import { useReturnFocus } from "../use.return-focus";
+import { qty } from "@/features/qc/qc-format";
+import type { ReceiveAboveTolerance, ReferenceBasis } from "@/features/qc/incoming/incoming-forms";
+import { useReturnFocus } from "@/features/qc/incoming/use.return-focus";
 
 /** One listed item with the name and unit of its PO item. */
 export type ReceiveConfirmationItem = ReceiveAboveTolerance & { name: string; unit: string | null };

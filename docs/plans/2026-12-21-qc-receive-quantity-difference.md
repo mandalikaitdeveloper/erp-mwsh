@@ -177,7 +177,7 @@ Notes (only decisions a skill template cannot show):
 - Contract SHA: `8e0293eb9` (T6; = the hand-off SHA). Contract revision: `644fd45f5` (ARC, additive `QCReceiveConfirmationDetailsSchema` and its DTO for CODE fe r1 F3), merged into the fe branch at `efe068527`; no be change
 - Fork SHA (track worktrees start here): `8e0293eb9` (the T6 SHA, = the contract SHA)
 - Base commit: `daf82e39c` (approval commit; branch fork from `main` at `ed062d6ff`)
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): contract and docs (this worktree): `flamboyan_qcrd`, `flamboyan_qcrd_test`, `REDIS_DB` 5 (dev) and 6 (test), API 3040, Vite 3001; be and fe: `PENDING` until their worktrees exist (N8)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): contract and docs (this worktree): `flamboyan_qcrd`, `flamboyan_qcrd_test`, `REDIS_DB` 5 (dev) and 6 (test), API 3040, Vite 3001; be (`proteus-be`): `flamboyan_qcrd_be`, `flamboyan_qcrd_be_test`, `REDIS_DB` 3 (dev) and 4 (test), API 3041; fe (`proteus-fe`): Vitest only, no Postgres or Redis (N8; recorded at the CODE branch review r1 F8)
 
 ## Ledger
 

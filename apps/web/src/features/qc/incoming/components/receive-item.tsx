@@ -33,7 +33,9 @@ type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
  * reference, and a new line takes the rest (BR29): the shipment quantity, or the allocation without a shipment
  * (receive-quantity-difference BR1). `name`: the item, and its batch when it has several.
  */
-function ReceiveBoxLines({ form, row, name, unit, sentQty, basis }: { form: Form; row: number; name: string; unit: string | null; sentQty: number; basis: ReferenceBasis }) {
+type ReceiveBoxLinesProps = { form: Form; row: number; name: string; unit: string | null; sentQty: number; basis: ReferenceBasis };
+
+function ReceiveBoxLines({ form, row, name, unit, sentQty, basis }: ReceiveBoxLinesProps) {
   const { fields, append, remove } = useFieldArray({ control: form.control, name: `rows.${row}.boxes` });
   const boxes = form.watch(`rows.${row}.boxes`) ?? [];
   const suggest = (line: number, edited: "box_count" | "box_content_qty") => {
@@ -91,7 +93,7 @@ function ReceiveBoxLines({ form, row, name, unit, sentQty, basis }: { form: Form
  * One item of Terima Fisik: its boxes per batch, and the mark that it did not arrive. Every item goes into Gudang QC. The
  * warehouse after Keputusan Akhir comes from Tandai Tiba, so its select shows only when that one is missing or refused.
  */
-export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped, direct, destinations, onAddBatch, onRemoveBatch }: {
+export type ReceiveItemProps = {
   form: Form;
   item: Item;
   /** The batches of this item: the key and the place of each form row. */
@@ -105,7 +107,9 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
   destinations: ReturnType<typeof useReceiveDestinationOptions>;
   onAddBatch: () => void;
   onRemoveBatch: (index: number) => void;
-}) {
+};
+
+export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped, direct, destinations, onAddBatch, onRemoveBatch }: ReceiveItemProps) {
   const { name, uom } = item.rm;
   const all = form.watch("rows");
   const absent = form.watch(`absent.${item.po_item_slug}`) === true;

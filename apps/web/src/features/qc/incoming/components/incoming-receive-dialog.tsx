@@ -21,7 +21,7 @@ import { PACKING_LIST_REQUIRED_MESSAGE, blankReceiveRow, buildReceiveItems, item
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
-import { ReceiveDocuments } from "./receive-documents";
+import { ReceiveDocuments, receiveDocumentProblems } from "./receive-documents";
 import { ReceiveItem, type ReceiveFormValues as Values } from "./receive-item";
 import { ReceiveConfirmDialog, type ReceiveConfirmationItem } from "./receive-confirm-dialog";
 
@@ -116,20 +116,6 @@ const withChangedDestinations = <T extends Pick<QCIncomingItemInputDTO, "po_item
   });
 };
 
-type DocumentProblem = { field: "sj_number" | "sj_date" | "sj_files" | "packing_list_files"; message: string };
-
-// final-decision BR24: a Packing List file and the SJ number, date, and file are required. A stored file counts.
-const documentProblems = (values: Values, incoming: ResponseQCIncomingDTO, stored: { packingList: boolean; sj: boolean }): DocumentProblem[] => {
-  const problems: DocumentProblem[] = [];
-  if (!stored.packingList && values.packing_list_files.length === 0) problems.push({ field: "packing_list_files", message: PACKING_LIST_REQUIRED_MESSAGE });
-  if (values.sj_number.trim() === "") {
-    problems.push({ field: "sj_number", message: incoming.sj_number ? `Nomor SJ sudah tersimpan (${incoming.sj_number}) dan tidak bisa dikosongkan` : "Nomor SJ wajib diisi" });
-  }
-  if (!values.sj_date) problems.push({ field: "sj_date", message: "Tanggal SJ wajib diisi" });
-  if (!stored.sj && values.sj_files.length === 0) problems.push({ field: "sj_files", message: "File Surat Jalan wajib diunggah" });
-  return problems;
-};
-
 // A server refusal of the receive: the Packing List and the receive date show on their fields; the rest follows the shared mapping.
 const showReceiveError = (error: unknown, setError: UseFormSetError<Values>, mapPath: QCPathMapper<Values>) => {
   const code = apiErrorCode(error);
@@ -146,7 +132,7 @@ type AboveToleranceQuestion = { items: ReceiveAboveTolerance[]; version: number;
 // A 422 confirmation of a request with older versions: the question is not asked, because its reference is no longer shown.
 const STALE_CONFIRMATION_MESSAGE = "Data penerimaan berubah. Periksa lagi jumlah diterima, lalu simpan lagi.";
 
-export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, reload, canPreview = false }: {
+export type IncomingReceiveDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   incoming: ResponseQCIncomingDTO;
@@ -156,7 +142,9 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   reload: () => Promise<boolean>;
   // The caller decides from the Purchase category read key: a preview needs the download right.
   canPreview?: boolean;
-}) {
+};
+
+export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, reload, canPreview = false }: IncomingReceiveDialogProps) {
   const items = incoming.items ?? [];
   // Every active stored document shows (BR14); only a stored Packing List lifts the file rule (final-decision BR24).
   const storedDocuments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
@@ -271,7 +259,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     const body = { received_on: values.received_on, notes: optionalText(values.notes), items: sentItems };
     const mapPath = pathMapper(wireRows, sentItems.map((row) => row.po_item_slug));
     const checked = ReceiveCheckSchema.safeParse(body);
-    const problems = documentProblems(values, incoming, storedKinds);
+    const problems = receiveDocumentProblems(values, incoming, storedKinds);
     const rowProblems = receiveProblems(values.rows, references, values.absent);
     // receiveProblems names the wrong box fields of a row, so the same fault of the request is not shown again.
     const named = new Set(rowProblems.map((problem) => problem.row));

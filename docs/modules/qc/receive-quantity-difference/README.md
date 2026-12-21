@@ -3,15 +3,15 @@
 Status: implemented ([plan](../../../plans/2026-12-21-qc-receive-quantity-difference.md))
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, `apps/api/src/lib/notification.ts`; contract `packages/shared/src/qc/incoming/`, `packages/shared/src/me/notification/`; frontend `apps/web/src/features/qc/incoming/`, `apps/web/src/features/me/notification/`
 Base path: `/api/app/qc`, `/api/app/me/notifications`
-Plans: none yet
+Plans: [2026-12-21-qc-receive-quantity-difference](../../../plans/2026-12-21-qc-receive-quantity-difference.md)
 
 Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 
 ## Purpose
 
 A supplier can deliver more or less than the shipment quantity. `Terima Fisik` must record the actual
-quantity, also above 110% of the shipment. Purchasing and the Manager Supply Chain get a bell
-notification for each item that differs.
+quantity, also above 110% of the shipment. Purchasing and the Manager Supply Chain get one bell
+notification per receipt. It lists each item that differs.
 
 This change builds on [lot-inspection](../lot-inspection/README.md) and the [notification](../../notification/README.md)
 module. Their rules stay, except the rows of "Rules that this change replaces".
@@ -208,7 +208,7 @@ QA scope: report needed: black box AC1–AC28, white box BR1–BR9.
 | C5 | Data, lifecycle, delete strategy | Clear | notifications are never deleted (notification README → Non-goals); the new source follows the table check |
 | C6 | States and transitions | N/A | no new status; the receive keeps its states |
 | C7 | UX flow and list mode | Clear | existing receive form and bell; no new list screen |
-| C8 | Edge, failure, and abuse cases | Clear | Abuse cases AB1–AB4; replay `incoming.receive.service.ts:147` |
+| C8 | Edge, failure, and abuse cases | Clear | Abuse cases AB1–AB5; replay `incoming.receive.service.ts:147` |
 | C9 | Integrations and background work | N/A | the notification is written in the receive transaction; no job |
 | C10 | Non-functional, privacy, compliance | Clear | audit through the receive audit events (unchanged); chunked insert `notification.ts:48-53` |
 | C11 | Impact on modules and the contract | Clear | Codebase findings → Affected |

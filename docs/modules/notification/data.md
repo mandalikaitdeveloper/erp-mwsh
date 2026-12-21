@@ -8,9 +8,9 @@ Source of truth after migration: `apps/api/prisma/schema.prisma` and `apps/api/p
 erDiagram
     ACCOUNT ||--o{ NOTIFICATION : "receives"
     PURCHASE_ORDER ||--o{ NOTIFICATION : "is about"
-    PURCHASE_ORDER_PAYMENT ||--o{ NOTIFICATION : "is caused by"
-    QC_COUNT ||--o{ NOTIFICATION : "is caused by"
-    PURCHASE_RECEIPT ||--o{ NOTIFICATION : "is caused by"
+    PURCHASE_ORDER_PAYMENT |o--o{ NOTIFICATION : "is caused by (PO_PAYMENT_RECORDED)"
+    QC_COUNT |o--o{ NOTIFICATION : "is caused by (QC_COUNT_DIFFERENCE)"
+    PURCHASE_RECEIPT |o--o{ NOTIFICATION : "is caused by (QC_RECEIVE_DIFFERENCE)"
     NOTIFICATION {
         string slug
         string type
@@ -25,6 +25,8 @@ erDiagram
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
 | `Notification` (`notifications`), new | One notification for one account (BR31) | `slug` unique; FK `account_id` → `accounts` `Cascade`; FK `po_id` → `purchase_orders` `Restrict`; FK `payment_id` → `purchase_order_payments` `Restrict`; FK `count_id` → `qc_counts` `Restrict`; composite FK `(receipt_id, po_id)` → `purchase_receipts(id, po_id)` `Restrict` (AB5 of [receive-quantity-difference](../qc/receive-quantity-difference/README.md)); `@@unique([account_id, payment_id, type])`, `@@unique([account_id, count_id])`, `@@unique([account_id, receipt_id])`; CHECK `category IN ('FRAGRANCE', 'IMPORT', 'LOCAL')`; CHECK `notifications_source_check`: exactly the source column of the `type` is set | `@@index([account_id, created_at(sort: Desc), id(sort: Desc)])` (list); partial index `(account_id, category) WHERE read_at IS NULL` in the migration SQL (count); `@@index([count_id])`, `@@index([receipt_id, po_id])` | implemented |
+
+Each notification has exactly one source, the one of its `type`; the other two are null (`notifications_source_check`).
 
 Columns: `id`, `slug`, `account_id`, `type`, `po_id`, `payment_id` (nullable), `count_id` (nullable, lot-inspection),
 `receipt_id` (nullable, [receive-quantity-difference](../qc/receive-quantity-difference/README.md)), `category` (VarChar 20), `read_at` (nullable), `created_at`. No `updated_at`: the only change is `read_at`.

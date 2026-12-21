@@ -8,7 +8,8 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/me/notifica
 ```mermaid
 flowchart LR
   shell["Any page: topbar"] -->|"Bell (Notifikasi)"| pop{{"Notification popover"}}
-  pop -->|"Click a notification"| detail["/purchase/tracking/$poSlug"]
+  pop -->|"Click a payment notification"| detail["/purchase/tracking/$poSlug"]
+  pop -->|"Click a QC count or receive difference"| delivery["/purchase/delivery/$poSlug (tab all)"]
   pop -->|"Esc or click outside"| shell
 ```
 
@@ -64,12 +65,14 @@ refresh shows the server state. The list and the count refetch after a successfu
 
 ## Permission matrix
 
-| Action (permission) | Purchasing with tracking write | Account without tracking write |
-|---|---|---|
-| See the bell (UX only; `purchase:tracking:read` ([receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR9)) | allow | deny |
-| List, count, and mark read own notifications (self-service, own rows, readable categories) | allow | allow (the API answers; it receives no notification) |
-| Mark read another account's notification | deny (404) | deny (404) |
-| Mark read in an act-as session (`forbidActAs`) | deny (403) | deny (403) |
+| Action (permission) | Purchasing with tracking write | Purchasing reader (tracking read, no write) | Account without tracking read |
+|---|---|---|---|
+| See the bell (UX only; `purchase:tracking:read` ([receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR9)) | allow | allow | deny |
+| Receive a payment notification (`purchase:tracking:write`, `purchase:tracking:read`, PO category `read`) | allow | deny | deny |
+| Receive a QC count or receive difference (`purchase:tracking:read`, PO category `read`; [receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR5) | allow | allow | deny |
+| List, count, and mark read own notifications (self-service, own rows, readable categories) | allow | allow | allow (the API answers; it receives no notification) |
+| Mark read another account's notification | deny (404) | deny (404) | deny (404) |
+| Mark read in an act-as session (`forbidActAs`) | deny (403) | deny (403) | deny (403) |
 
 ## List loading mode (user decision, FD04)
 

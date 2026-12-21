@@ -204,7 +204,7 @@ No new permission key. The PO category keys are checked in the service (`qc.shar
 | QC staff | Enter a Permintaan Sampel in the decision | as the decision, and `qc:issue:write` | PO categories of the role | implemented |
 | Purchasing | See the flags and the detail per shipment | `purchase:tracking:read` and the PO category `read` key | PO categories of the role | implemented |
 | Purchasing | See the baris cacat and open the photos in "Tindak Lanjut REJECT" | the read access of the PO detail, with the PO category `read` key | PO categories of the role | implemented |
-| Purchasing (recipient) | Receive the bell | `purchase:tracking:write`, `purchase:tracking:read`, and the PO category `read` key | PO category of the count | implemented |
+| Purchasing (recipient) | Receive the bell | `purchase:tracking:read` and the PO category `read` key ([receive-quantity-difference](../receive-quantity-difference/README.md) BR5; was: also `purchase:tracking:write`) | PO category of the count | implemented |
 
 ## Scope
 
@@ -372,7 +372,7 @@ and "Laut" 7.200. The tables name a screen as `/qc/incoming/$slug` (Incoming) or
 | AC26 | BR25 | Given Laut received 7.200 and 2.400 box @ 30 typed by mistake, when QC saves, then a confirmation shows 7.200 and 72.000. With "Batal" nothing is saved | Incoming | FE UI test |
 | AC27 | BR25 | Given the count of AC26 in a direct request without the confirmation, then the API refuses it and nothing changes | - | API test |
 | AC28 | BR26 | Given AC23 is saved, when the warehouse receives Laut 7.200, then it is saved without a reason | Incoming | API test + FE UI test |
-| AC29 | BR26 | Given Laut 7.200, when the warehouse receives 7.300 without a reason, then the reason field shows an error; with a reason it is saved. 7.920 with a reason is saved, and 7.921 is refused | Incoming | API test |
+| AC29 | BR26 | Given Laut 7.200, when the warehouse receives 7.300 without a reason, then the reason field shows an error; with a reason it is saved. 7.920 with a reason is saved. 7.921 with a reason answers 422 `QC_RECEIVE_CONFIRMATION_REQUIRED`, and with the confirmation it is saved ([receive-quantity-difference](../receive-quantity-difference/README.md) BR3; was: refused) | Incoming | API test |
 | AC30 | BR27 | Given setup P without Laut and Udara counted as 1.860, when Purchasing records Laut 7.200, then it is saved. 7.201 is refused with "Kuantitas melebihi sisa yang dapat dikirim (7200)" | Delivery | API test |
 | AC31 | BR28, BR31 | Given Udara counted as 1.860 and Laut as 7.200, when the PO is completed, then the list shows "Ada kelebihan" | Tracking | API test + FE UI test |
 | AC32 | BR29 | Given received 9.900, then the flag is "Ada kelebihan". Given received 9.930 (Udara 2.730, Laut 7.200), then it is "Kelebihan lebih dari 10%" | Tracking | API test |

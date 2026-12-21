@@ -27,7 +27,9 @@ flowchart LR
   DS-M03 allows it: the receipt posts stock and is never edited (S13); only a separate Koreksi Terima Fisik reverses it.
   The focus starts on "Batal", as the count confirmation
   (`apps/web/src/features/qc/incoming/components/count-confirm-dialog.tsx`).
-- A server 422 `QC_RECEIVE_CONFIRMATION_REQUIRED` opens the same dialog, also after a resend of an uncertain save (AC19).
+- A server 422 `QC_RECEIVE_CONFIRMATION_REQUIRED` opens the same dialog, also after a resend of an uncertain save (AC19),
+  when the Incoming and PO versions of the sent request still equal the shown ones. When either version changed, the
+  form shows "Data penerimaan berubah. Periksa lagi jumlah diterima, lalu simpan lagi." and asks nothing; the next save asks again with the current quantities.
 - The bell row shows every differing item, one line per item (BR4). The PO Delivery detail lists only shipments
   (`apps/api/src/modules/application/purchase/tracking/tracking.service.ts:591-597`), so it cannot show an Incoming
   without a shipment. The popover scrolls when a row is long.
@@ -72,7 +74,7 @@ Batal | Simpan @primary
 | Item list | per PO item above 110%: item name, Dikirim or Dialokasikan (the reference), Diterima (total of its batches) | – | same | AC16, AC27 |
 | Simpan | – | sends the request with `confirm_over_tolerance: true` on every batch row of each listed item | same | AC1, AC17 |
 | Batal | – | closes the dialog; the form keeps its entries | – | AC16 |
-| Server refusal `QC_RECEIVE_CONFIRMATION_REQUIRED` | `details.items[]` (`po_item_slug`, `reference_qty`, `received_qty`) fills the item list | opens the same dialog; after an uncertain resend the form unlocks first (FS12) | – | AC4, AC19 |
+| Server refusal `QC_RECEIVE_CONFIRMATION_REQUIRED` | `details.items[]` (`po_item_slug`, `reference_qty`, `received_qty`) fills the item list | opens the same dialog when the sent versions equal the current ones; after an uncertain resend the form unlocks first (FS12). Otherwise the form message of the States table | – | AC4, AC19 |
 
 ### Topbar bell — delta
 
@@ -113,5 +115,6 @@ Notifikasi @title
 |---|---|---|
 | Confirmation dialog | busy after "Simpan" | the button shows the busy state; the dialog stays open until the answer |
 | Confirmation dialog | refusal other than confirmation | the dialog closes; the form shows the error as today |
+| Confirmation dialog | Incoming or PO version changed after the question was shown, or before a late 422 | the question closes or does not open; form message "Data penerimaan berubah. Periksa lagi jumlah diterima, lalu simpan lagi." |
 | Bell row | item without a unit | the quantity shows without a unit |
 | Bell row | Incoming without a shipment | no transport and reference part; "dialokasikan" in place of "dikirim" |

@@ -18,7 +18,7 @@ When a design changes notification recipients, change the bell visibility gate a
 
 ## Guard
 
-BR9 and AC21 in `docs/modules/qc/receive-quantity-difference/README.md`; plan task T15 tests the bell for
+BR9 and AC21 in `docs/modules/qc/receive-quantity-difference/README.md`; plan task T18 tests the bell for
 `purchase:tracking:read`. The skill line is a follow-up for the next fold (`frontend-auth`).
 
 ## Evidence
