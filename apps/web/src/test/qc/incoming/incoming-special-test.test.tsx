@@ -692,7 +692,13 @@ describe("the plan reads of the cards", () => {
       await savesKritis();
     });
 
-    it("a draft hidden by the HOLD of another operator, then the reversal of that HOLD and Tampilkan Rencana Terbaru", async () => {
+    // F26: at the HOLD the mark is on Kritis, and the reversal moves it back to Uji Khusus AQL 1,0. The card keeps Kritis against
+    // the accepted default, not against the default of the render before the click.
+    const kritisDefault = () => specialPlan({ standard: { ...kritis, is_special_default: true }, cell_sample_size: 20, sample_size: 20, plan_key: KRITIS_MOVED_KEY });
+    it.each([
+      ["the mark stays on Uji Khusus AQL 1,0", {}],
+      ["the mark is on Kritis at the HOLD and moves back to Uji Khusus AQL 1,0 with the reversal", { special_plan: kritisDefault() }],
+    ])("a draft hidden by the HOLD of another operator, then the reversal of that HOLD and Tampilkan Rencana Terbaru: %s", async (_, mark) => {
       await visit();
       typeTotal("0");
       tick();
@@ -700,7 +706,7 @@ describe("the plan reads of the cards", () => {
       await written();
       cleanup();
 
-      const { update } = openDecision(l1({ version: 3, quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields }), CHOOSER);
+      const { update } = openDecision(l1({ version: 3, quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields, ...mark }), CHOOSER);
       expect(await screen.findByText("Isian terakhir dipulihkan.")).toBeTruthy();
       expect(screen.queryByRole("checkbox", { name: "Ada uji khusus" })).toBeNull();
       expect(reads()).toEqual(["kritis:SPECIAL"]);

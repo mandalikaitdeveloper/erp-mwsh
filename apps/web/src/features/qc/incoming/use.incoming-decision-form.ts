@@ -218,7 +218,9 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     // BR1, BR16: the restored values decide the stage (a restored Cek 2 of a HOLD) and the tick, not the values before the reset. The
     // cards that these values send read now; hidden cards read nothing until a handler shows them (`confirmKept`).
     const shownRow = followedLive(shown.recheck) ?? confirmed;
-    if (shownRow && sendsSpecialTests(shown, decisionContext(shownRow.lot, shownRow.item.rm.uom, shownRow.lot.sampling_plan, shown.recheck))) confirmKept();
+    if (shownRow && sendsSpecialTests(shown, decisionContext(shownRow.lot, shownRow.item.rm.uom, shownRow.lot.sampling_plan, shown.recheck))) {
+      confirmKept(shownRow.lot.special_plan?.standard.slug);
+    }
     if (!standard) return;
     void choose(standard).then(() => { if (form.getValues("standard") === standard) form.setValue("standard_reason", standard_reason); });
   }
@@ -292,15 +294,16 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
 
   /**
    * BR5, BR16: the kept cards confirm their chosen versions. Call it where the form starts to send them: the restore, the tick, and
-   * "Tampilkan Rencana Terbaru". A card that left, or that is on the default now, has nothing to read.
+   * "Tampilkan Rencana Terbaru". A card that left, or that is on the default now, has nothing to read. `defaultSlug`: the version that
+   * holds the mark for the lot that the handler shows, also when the render of that lot did not happen yet (BR7).
    */
-  function confirmKept() {
+  function confirmKept(defaultSlug: string | undefined) {
     const keys = keptChoices.current;
     keptChoices.current = [];
     keys.forEach((key) => {
       const index = cardKeys.current.indexOf(key);
       const slug = index < 0 ? "" : form.getValues(`special_tests.${index}.sampling_standard_slug`);
-      if (slug) void chooseSpecial(index, slug, true);
+      if (slug) void chooseSpecial(index, slug, true, defaultSlug);
     });
   }
 
@@ -337,12 +340,13 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   /**
    * The version choice of one card. ui.md → States: a gone version (`isSamplingVersionGone`) clears the choice and the reason of this
    * card only, so it returns to the Default Uji Khusus; a passing failure keeps the last plan and offers a retry. `confirm`: read
-   * also when the card names that version already (a restored card, a retry), so the version and its reason stay.
+   * also when the card names that version already (a restored card, a retry), so the version and its reason stay. `defaultSlug`: the
+   * Default Uji Khusus of the lot that the card belongs to; the default of this render when the user acts on the shown card.
    */
-  async function chooseSpecial(index: number, picked: string, confirm = false) {
+  async function chooseSpecial(index: number, picked: string, confirm = false, defaultSlug = specialDefault?.standard.slug) {
     const key = cardKeys.current[index];
     if (key === undefined) return;
-    const standard = settleChoice(picked, specialDefault?.standard.slug);
+    const standard = settleChoice(picked, defaultSlug);
     const request = ++lastSpecialRequest.current;
     specialRequests.current[key] = request;
     setSpecialFailed((failed) => withoutCard(failed, key));
@@ -422,7 +426,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     form.clearErrors();
     // The new plans can show the hidden cards of a restored draft, for example after a reversed HOLD: they confirm their versions now.
     const accepted = form.getValues();
-    if (sendsSpecialTests(accepted, decisionContext(live.lot, live.item.rm.uom, nextPlan, accepted.recheck))) confirmKept();
+    if (sendsSpecialTests(accepted, decisionContext(live.lot, live.item.rm.uom, nextPlan, accepted.recheck))) confirmKept(live.lot.special_plan?.standard.slug);
   }
 
   const refusal = command.firstSendFailure ?? command.postReplayRejection;
@@ -526,7 +530,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
       /** "Keluarkan": call before the card leaves the form. */
       forget: forgetCard,
       /** The change of "Ada uji khusus": the tick shows the kept cards of a restored draft, so they confirm their versions. */
-      onTick: (checked: boolean) => { if (checked) confirmKept(); },
+      onTick: (checked: boolean) => { if (checked) confirmKept(specialDefault?.standard.slug); },
     },
   };
 }
