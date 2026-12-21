@@ -39,8 +39,8 @@ flowchart LR
 | Task | QC records the visual test and one to three special tests of one lot, then picks the outcome. Several times a day | – |
 | Floorplan | Cek Kualitas stays a dialog with stacked sections (user 2026-12-21; lot-inspection DEC21). The special tests are sub-objects, so this extends the known deviation of DS-F04 (below) | DS-F04 deviation |
 | Region order | Uji Visual (Rumus pengecekan, Hasil pemeriksaan, baris issue) → the tick "Ada uji khusus" → one card per special test → "Tambah Uji Khusus" → Rekomendasi → Kelanjutan lot → footer | DS-F02 |
-| Special test card | Title "Uji Khusus <n>" with a remove action (ghost icon button, `aria-label` "Hapus uji khusus <n>"). Fields: Nama uji, Standar (with "Ubah Standar" and its reason), the tick "Uji merusak sampel", Rumus pengecekan, Hasil pemeriksaan (Diperiksa n unit, Total Issue), baris issue with photos. Each card keeps its own version, reason, and plan | DS-O01 |
-| Actions | One primary per dialog: "Simpan". "Tambah Uji Khusus" is outline. Remove of an empty card asks nothing; with entries it uses `ConfirmDialog` "Hapus uji khusus ini? Isiannya hilang." | DS-B01, DS-M03 |
+| Special test card | Title "Uji Khusus <n>" with a remove action (ghost icon button, `aria-label` "Keluarkan uji khusus <n>", DS-W01: an unsaved line). Fields: Nama uji, Standar (with "Ubah Standar" and its reason), the tick "Uji merusak sampel", Rumus pengecekan, Hasil pemeriksaan (Diperiksa n unit, Total Issue), baris issue with photos. Each card keeps its own version, reason, and plan | DS-O01 |
+| Actions | One primary per dialog: "Simpan". "Tambah Uji Khusus" is outline. Remove of an empty card asks nothing; with entries it uses `ConfirmDialog` "Keluarkan uji khusus ini? Isiannya hilang." with "Keluarkan" and "Batal" | DS-B01, DS-M03 |
 | Messages | Field errors under the field. A refused save with a plan change shows the existing Alert with "Tampilkan Rencana Terbaru". The reasons of BR12 and BR21 show under the tick or above "Simpan" | DS-M01, DS-M02 |
 | Version page | "Jadikan Default Uji Khusus" is an outline header action next to "Jadikan Default". The marked version shows the pill "Default Uji Khusus" and no such action. The first mark (no version holds it) asks a confirmation; a move does not, and shows a toast | DS-B01, DS-M03, W04 |
 
@@ -57,7 +57,7 @@ Rumus pengecekan: Jumlah lot 1.000 | Diperiksa 80 Pcs | Diterima 0–7 | Ditahan
 Hasil pemeriksaan: Diperiksa 80 − Total Issue 3 = Good 77 @card
 Jumlah | Keterangan | Tambah Foto | Tambah Keterangan
 [x] Ada uji khusus
-Uji Khusus 1 | Hapus @muted
+Uji Khusus 1 | Keluarkan @muted
 Nama uji: Uji Bocor | Standar: Uji Khusus AQL 1,0 (Default Uji Khusus), Ubah Standar | [x] Uji merusak sampel @card
 Rumus pengecekan: Diperiksa 13 Pcs | Diterima 0 | Ditahan 1 atau lebih | 13 Pcs keluar dari stok saat disimpan @card
 Hasil pemeriksaan: Diperiksa 13 | Total Issue 1 @card
@@ -79,7 +79,7 @@ Simpan @success | Batal @muted
 | Hasil pemeriksaan (special test) | Diperiksa and Total Issue (required; "Isi 0 bila tidak ada issue"). No Good for a special test | – | same | AC8, AC9 |
 | Baris issue (special test) | quantity (whole, above 0), reason, photos, as the visual lines, with their own 5-photo cap. With Hold chosen, a line without a photo shows "Foto wajib untuk Hold" | – | same | AC23, AC24 |
 | Tambah Uji Khusus | adds a card; off at 3 cards with the hint "Paling banyak 3 uji khusus". The ticked tick with every card removed shows "Tambahkan minimal satu uji khusus" | – | same | AC3, AC5 |
-| Jumlah sampel | above "Simpan" when the n unit of all tests are above the undecided quantity: "Jumlah sampel semua uji melebihi sisa lot", and "Simpan" is off | – | same | AC29 |
+| Jumlah sampel | on "Simpan" when the n unit of all tests are above the undecided quantity: the form stays open and shows "Jumlah sampel semua uji melebihi sisa lot" above "Simpan"; "Simpan" stays on (DS-O04) | – | same | AC29 |
 | Rekomendasi | "Terima" or "HOLD". With HOLD it names each test at or above its Re: "<nama uji>: <Jumlah cacat> cacat, batas <Ac>" | – | same | AC19 |
 | Kelanjutan lot | Cek ulang, Hold, Release open when the visual test or any special test has an issue; otherwise Release | – | same | AC43 |
 | Simpan | the request with `special_tests` | `POST /api/app/qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | AC4, AC10, AC20, AC21, AC25, AC27 |

@@ -14,7 +14,8 @@ sequenceDiagram
     W->>A: POST /qc/incoming/:slug/decisions (multipart with special_tests)
     A->>A: parse the payload, check the permissions and the PO category, hash the request
     A->>A: look up the replay key and answer a stored result at once
-    A->>A: count the photo references per line, per test, and per request, then upload
+    A->>A: count the photo references per line, per test, and per request
+    A->>A: within the limits upload, above a limit skip the upload and refuse after the second replay lookup
     A->>A: open the transaction, lock the PO and the Incoming, look up the replay key again, lock the lot
     A->>A: lock qc_sampling_standards in share mode, compute every plan, compare every plan key
     A->>A: check the HOLD photo rule, BR12, and BR21 against hold_qty
@@ -28,7 +29,7 @@ sequenceDiagram
 | Step | Lock or guard before the side effect | Status |
 |---|---|---|
 | Replay first | the replay lookup runs before the new photo limits, so a request saved before this change still replays (S11) | planned |
-| Photo count | runs on the parsed payload after the first replay lookup and before any upload (S19, AB5). Failed later steps remove the uploaded objects through the existing cleanup of the decision service | planned |
+| Photo count | runs on the parsed payload after the first replay lookup and before any upload (S19, AB5). Above a limit nothing is uploaded, and the refusal comes only after the second replay lookup under the PO and Incoming locks, so a first request that commits while its resend waits still replays. Failed later steps remove the uploaded objects through the existing cleanup of the decision service | planned |
 | Plan computation | `LOCK TABLE qc_sampling_standards IN SHARE MODE` (as today), so a move of either mark waits for the save | planned |
 | Values before the insert | the recommendation over all tests, the deviation reason, `held_qty` (the undecided quantity after the destroyed units of this check), and the BA number of a HOLD are computed before the insert, because the `qc_decisions` CHECKs need them at insert (migration `20261217090100_qc_check_outcome:37-38`) | planned |
 | Defect lines | one position sequence per decision: visual lines first, then test 1, 2, 3; one batch write (`@@unique([decision_id, position])`) | planned |

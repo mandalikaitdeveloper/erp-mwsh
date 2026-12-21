@@ -51,14 +51,16 @@ When the item may carry `special_tests`:
 
 Order of the checks (S11, S19): parse, permission and PO category, request hash, then the replay lookup (`storedReplay`, as
 `incoming.decision.service.ts:184-196`). A stored result answers at once, also for a request saved before this change. Then the photo
-counts, then the upload, then the locks of the PO and the Incoming with a second replay lookup, then the lot lock and the business rules.
+counts. Within the limits: the upload, then the locks of the PO and the Incoming with a second replay lookup, then the lot lock and the
+business rules. Above a limit: no upload; the service takes the PO and Incoming locks, looks up the replay again, answers a stored
+result when one exists (a first request that committed while the resend waited), and otherwise answers 422.
 
 Photo rules (BR10, S19):
 
 - After the first replay lookup and before any upload, the service counts the photo references (new files and earlier photo slugs) per
   line, per test, and of the whole request, from the parsed payload. More than 5 in one line stays a parse error. More than 5 in the visual test or in one special test
-  answers 422 `QC_DEFECT_PHOTO_LIMIT` at `decision_items.0.defects` or `decision_items.0.special_tests.<i>.defects`, and nothing is
-  uploaded.
+  answers 422 `QC_DEFECT_PHOTO_LIMIT` at `decision_items.0.defects` or `decision_items.0.special_tests.<i>.defects` after the second
+  replay lookup under the locks, and nothing is uploaded.
 - Every `file_position` names exactly one line in the visual test or in a special test. A file that no line names is refused, as today.
 - A `HOLD` line without a photo, in any test: 422 `QC_HOLD_PHOTO_REQUIRED` at the path of that line, after the replay lookup (as today).
 - The parse limit stays 30 files and the request size limit stays as today: 5 + 3 × 5 = 20 photos fit.
@@ -101,8 +103,9 @@ references and are not counted again.
 
 ## Plan key
 
-A special plan key uses the tuple of the visual key with the version part `[slug, version_number, name, is_special_default]` and the
-literal `"SPECIAL"` as its first element. A move of the mark changes the key of every lot on the old marked version (AC10). The visual
+A special plan key hashes the whole tuple of the visual key (`sampling-plan.calc.utils.ts:61-75`: lot quantity, provisional flag,
+cell, n, Ac, Re, full-inspection reason, and the version part), with two changes: the literal `"SPECIAL"` comes first, and the version
+part ends with `is_special_default` instead of `is_default`. A move of the mark changes the key of every lot on the old marked version (AC10). The visual
 key does not change (H06).
 
 ## Destructive Goods Issue
