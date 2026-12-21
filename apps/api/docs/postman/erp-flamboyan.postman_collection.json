@@ -19655,11 +19655,11 @@
                     {
                       "key": "received_on",
                       "value": "{{qc_today}}",
-                      "description": "Tanggal terima of the form, YYYY-MM-DD. Required before the receipt; not allowed after it (the stored receipt date counts)."
+                      "description": "Tanggal terima of the form, YYYY-MM-DD. Required before the receipt; ignored after it (the stored receipt date counts) and when the Incoming stores its number."
                     }
                   ]
                 },
-                "description": "Final-decision BR57, BR58, AB30: the internal batch number of the Incoming for goods without a supplier batch. Answers { number, stored }. stored true: the Incoming already stores its internal number (set once, I19), and number is that value. stored false: number is the next suggestion SJ-YYMM-<IMP or LCL>-NNN, where YYMM comes from received_on (before the receipt) or the stored receipt date (after it), IMP or LCL from the PO supplier source, and NNN is one more than the highest numeric suffix of the stored numbers with that prefix; number is null when the next value would pass 100 characters. The read reserves nothing: the receive or the batch change checks the number again (400 QC_INTERNAL_BATCH_TAKEN). Requires qc:incoming:receive and the PO category read and receive keys. 200; 404 unknown Incoming or a PO category without the read key; 403 without qc:incoming:receive; 422 VALIDATION_ERROR (received_on missing before the receipt, or sent after it)."
+                "description": "Final-decision BR57, BR58, AB30: the internal batch number of the Incoming for goods without a supplier batch. Answers { number, stored }. stored true: the Incoming already stores its internal number (set once, I19), and number is that value. stored false: number is the next suggestion SJ-YYMM-<IMP or LCL>-NNN, where YYMM comes from received_on (before the receipt) or the stored received_on (after it), IMP or LCL from the PO supplier source, and NNN is one more than the highest numeric suffix of the stored numbers with that prefix; number is null when the next value would pass 100 characters. The read reserves nothing: the receive or the batch change checks the number again (400 QC_INTERNAL_BATCH_TAKEN). Requires qc:incoming:receive and the PO category read and receive keys. 200; 403 without qc:incoming:receive or without the PO category read or receive key (AB30); 404 unknown Incoming; 422 VALIDATION_ERROR at received_on when it is missing before the receipt."
               },
               "event": [
                 {
@@ -19712,7 +19712,7 @@
                         {
                           "key": "received_on",
                           "value": "{{qc_today}}",
-                          "description": "Tanggal terima of the form, YYYY-MM-DD. Required before the receipt; not allowed after it (the stored receipt date counts)."
+                          "description": "Tanggal terima of the form, YYYY-MM-DD. Required before the receipt; ignored after it (the stored receipt date counts) and when the Incoming stores its number."
                         }
                       ]
                     }
