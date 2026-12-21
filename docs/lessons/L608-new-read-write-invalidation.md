@@ -1,4 +1,4 @@
-# L540 — A screen that starts to show another module's data stays stale after its write
+# L608 — A screen that starts to show another module's data stays stale after its write
 
 Date: 2026-12-16 · Area: frontend · Source: review · Status: active
 Keywords: invalidateQueries, query key, cross-module, stale, staleTime, count result, PO Delivery, FD05

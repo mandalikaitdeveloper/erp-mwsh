@@ -1,4 +1,4 @@
-# L539 — A required response field breaks the replay of a stored result
+# L607 — A required response field breaks the replay of a stored result
 
 Date: 2026-12-16 · Area: backend · Source: review · Status: active
 Keywords: replay, idempotency, stored result, response schema, required field, ZodError, S11, release, deploy

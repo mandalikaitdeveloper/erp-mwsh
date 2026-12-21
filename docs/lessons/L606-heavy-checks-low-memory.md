@@ -1,4 +1,4 @@
-# L538 — Heavy checks on a machine that swaps time out
+# L606 — Heavy checks on a machine that swaps time out
 
 Date: 2026-12-16 · Area: tooling · Source: execution · Status: active
 Keywords: vitest, test:ui, timeout, memory, swap, maxWorkers, tsc, flaky

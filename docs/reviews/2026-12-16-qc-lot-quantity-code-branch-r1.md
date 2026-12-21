@@ -18,7 +18,7 @@ web calls against routes, permissions, error codes of FS12, the calculation, one
   "Jumlah Box Dibuka" now shows "Paling banyak 500 box dibuka untuk lot dengan satuan KG". The limit of 500 is not new.
   Test: `incoming-count-form.schema.test.ts` → "more opened boxes than weight fields shows its limit at Jumlah Box Dibuka, not at a hidden list". It failed before the fix.
 
-Lesson: L541.
+Lesson: L609.
 
 ## Round 2
 

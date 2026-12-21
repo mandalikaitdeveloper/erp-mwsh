@@ -1,4 +1,4 @@
-# L541 — A server error of a whole list stayed invisible in the form
+# L609 — A server error of a whole list stayed invisible in the form
 
 Date: 2026-12-16 · Area: frontend · Source: review · Status: active
 Keywords: mapPath, setError, array error, field array, 422, details, hidden section, FF06, countFormPath

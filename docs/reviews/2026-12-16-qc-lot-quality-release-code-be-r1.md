@@ -60,4 +60,4 @@ Each test below failed before its fix.
 The author also found two weak tests in the sweep: `incoming.direct-lot-destination.test.ts` picked a random item, and AB8 in
 `incoming.direct-receive.test.ts` accepted a failed second send. Both are fixed.
 
-Lessons: L542, L543. Round 2 reviews the fix commit.
+Lessons: L610, L611. Round 2 reviews the fix commit.

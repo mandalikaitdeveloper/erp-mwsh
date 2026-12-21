@@ -1,4 +1,4 @@
-# L545 — A QA case passed on a defect, because its expected result copied the app
+# L613 — A QA case passed on a defect, because its expected result copied the app
 
 Date: 2026-12-16 · Area: review · Source: review · Status: active
 Keywords: QA report, black box, expected, actual, ui.md, Kirim Ulang, Simpan & Lanjut

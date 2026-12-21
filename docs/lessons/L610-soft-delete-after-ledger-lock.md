@@ -1,4 +1,4 @@
-# L542 — A soft-deleted FG took stock, because the check ran before the lock
+# L610 — A soft-deleted FG took stock, because the check ran before the lock
 
 Date: 2026-12-16 · Area: database · Source: review · Status: active
 Keywords: deleted_at, soft delete, FG, postStockEntries, D14, check-then-act, stock ledger

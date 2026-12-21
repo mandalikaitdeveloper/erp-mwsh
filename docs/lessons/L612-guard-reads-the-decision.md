@@ -1,4 +1,4 @@
-# L544 — A correction passed while a decision was active, because the guard read only balances
+# L612 — A correction passed while a decision was active, because the guard read only balances
 
 Date: 2026-12-16 · Area: backend · Source: review · Status: active
 Keywords: guard, balance, hasDownstream, assertUndecided, loan return, active decision, correction

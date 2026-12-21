@@ -35,4 +35,4 @@ No finding is high. The author checked each finding against the code before the 
 - **be5-2 (low, T06): BR16 also refused the request of the case "findings for 3 of 2 opened boxes".**
   Accepted. `incoming.count.routes.test.ts` now uses a PCS lot, checks the path `count_items.0.opened_box_count`, and counts 2 of 2 as the control.
 
-Lesson: L539. Round 2 reviews only the changed slices: be2, be3, be4, and be5.
+Lesson: L607. Round 2 reviews only the changed slices: be2, be3, be4, and be5.

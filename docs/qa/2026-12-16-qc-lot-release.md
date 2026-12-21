@@ -291,7 +291,7 @@ CODE review (another model family): `codex:gpt-6.1-sol`, [whole branch r1](../re
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | medium | security review BE | A Penyerahan did not subtract GOOD that an old draft reserves | BE | fixed before the CODE review (be-security record) |
-| Q2 | medium | CODE review, branch-1 | An old lot whose loan returned as HOLD accepted a count correction while its decision was active | BE | fixed in `38a18d5f6` (L544) |
+| Q2 | medium | CODE review, branch-1 | An old lot whose loan returned as HOLD accepted a count correction while its decision was active | BE | fixed in `38a18d5f6` (L612) |
 | Q3 | low | QA environment | `shipment-arrival.migration.test.ts:264` expects the error code of PostgreSQL 18 and fails on 16, the version of the CI job. The branch does not change this test | ARC | open, for the user |
 | Q4 | low | QA states | Three web tests used the code `WAREHOUSE_FROZEN`; the API answers `STOCK_WAREHOUSE_FROZEN`. The app reads no wrong code | FE | fixed with this report (tests only) |
 

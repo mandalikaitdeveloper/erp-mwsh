@@ -1,4 +1,4 @@
-# L543 — A race test passed while the loser died on a deadlock
+# L611 — A race test passed while the loser died on a deadlock
 
 Date: 2026-12-16 · Area: backend · Source: review · Status: active
 Keywords: race, allSettled, rejected, deadlock, 40P01, lock order, attachment, foreign key, T07

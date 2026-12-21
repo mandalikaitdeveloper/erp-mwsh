@@ -16,7 +16,7 @@ Verdict: **REVISE**, one medium finding.
   QC can still work back: reverse the return, reverse the loan, correct the decision, and then correct the count.
   Tests: `issue.lot-place.test.ts` → "a lot of the old rule whose whole GOOD came back from a loan as HOLD" (2 tests). The refusal failed before the fix.
 
-Lesson: L544.
+Lesson: L612.
 
 ## Round 2
 

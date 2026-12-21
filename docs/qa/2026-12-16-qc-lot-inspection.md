@@ -219,7 +219,7 @@ CODE review (another model family): `codex:gpt-6.1-sol`, [branch r1](../reviews/
 |---|---|---|---|---|---|
 | Q1 | medium | CODE review, branch-1 | A count above 1.000.000.000 was refused without a message in the dialog | FE | fixed in `7c09ae843` |
 | Q2 | medium | author, same fix | A `KG` lot with more than 500 opened boxes did not save and showed no reason | FE | fixed in `7c09ae843` |
-| Q3 | low | QA states | After a lost answer of "Simpan & Lanjut", a successful "Kirim Ulang" closes the dialog instead of showing the next lot. The count was stored once | FE | fixed in `d3c138d9a` (L545) |
+| Q3 | low | QA states | After a lost answer of "Simpan & Lanjut", a successful "Kirim Ulang" closes the dialog instead of showing the next lot. The count was stored once | FE | fixed in `d3c138d9a` (L613) |
 
 The black box pass found no high or medium defect of the app.
 
