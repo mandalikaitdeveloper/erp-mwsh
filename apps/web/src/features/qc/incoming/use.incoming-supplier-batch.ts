@@ -3,8 +3,11 @@ import type { RequestQCIncomingSupplierBatchDTO } from "@erp/shared/qc/incoming/
 import * as incomingService from "./incoming.service";
 import { useLotCommandRecovery, type LotCommandRecovery } from "./use.lot-command-recovery";
 
-/** One save of "Ubah Terima Fisik": the changed lots with the batch that the dialog showed (final-decision api.md). */
-export type SupplierBatchCommand = Omit<RequestQCIncomingSupplierBatchDTO, "idempotency_key">;
+/**
+ * One save of "Ubah Terima Fisik": the changed lots with the batch that the dialog showed (final-decision api.md). `display` is
+ * the stored number that its checked lots showed; the attempt keeps it for a reopen, and the request never sends it (DS-M07).
+ */
+export type SupplierBatchCommand = Omit<RequestQCIncomingSupplierBatchDTO, "idempotency_key"> & { display?: { internal_batch_number: string } };
 export type SupplierBatchRecovery = LotCommandRecovery<SupplierBatchCommand> & {
   /** A 409 STALE_VERSION waits for "Muat Ulang". The page keeps its data through a failed read meanwhile (L472). */
   stale: boolean;
@@ -31,7 +34,7 @@ export function useIncomingSupplierBatch(slug: string): SupplierBatchRecovery {
   const [stale, setStale] = useState(false);
   const recovery = useLotCommandRecovery<SupplierBatchCommand>({
     slug,
-    send: (target, command, idempotencyKey, isCurrent) => incomingService.updateSupplierBatches(target, command, idempotencyKey, isCurrent),
+    send: (target, { display: _display, ...command }, idempotencyKey, isCurrent) => incomingService.updateSupplierBatches(target, command, idempotencyKey, isCurrent),
     postReplayCodes: SUPPLIER_BATCH_POST_REPLAY_CODES,
     savedTitle: () => "Batch supplier tersimpan",
     draftOf: () => null,
