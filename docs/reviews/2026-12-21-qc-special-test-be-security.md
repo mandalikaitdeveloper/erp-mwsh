@@ -9,12 +9,35 @@ T15 `a6f995d0f`, T16 `21bdc5f73`); the contract `3283bd065` (ARC) is read as inp
 
 Scope: apps/api (qc/incoming the special tests of a quality check, the photo limits per test, the destructive Goods Issue, the correction and the decision view; qc/internal goods-issue `specialTestHold`, sampling plan purpose, the mark reads; qc/sampling-standard `POST /:slug/set-special-default` and the archive guard; qc/issue the reversal guard of BR23 and the list and detail fields; purchase/internal reject-followup and purchase/po/reject-followup the REJECT lines and the photo link of AB11; apps/api/src/test/migration/qc-special-test.migration.test.ts the AB12 triggers)
 Skill: backend-security-review
-Findings: 5 found, 5 open for disposition. Severity count: High 0, Medium 0, Low 5. BE-SEC-01 (low, A10, S05, H02), BE-SEC-02 (low, S22, H02), BE-SEC-03 (low, D13, T11), BE-SEC-04 (low, T07), BE-SEC-05 (low, T07, D14).
-Remediation: none applied in this launch (orchestrator O6: the security launch fixes nothing). Each finding names its proposed fix and owner below. BE-SEC-01 and BE-SEC-02 touch the locked contract (`packages/shared`, ARC).
-Re-review: no fix in this launch, so no finding is re-checked yet. Track checks on `21bdc5f73` plus this file: API gate exit 0, `bun run --cwd apps/api test src/test/qc/` 1508 pass, 0 fail, `bun run check:parity` 0 error, 0 warn. Scan on `4508f9871`: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` → `security-quality: PASS (83 changed files, 1 security scope(s))`.
+Findings: 5 found, 0 open. Severity count: High 0, Medium 0, Low 5. BE-SEC-01 (low, A10, S05, H02): accepted risk, follow-up for ARC. BE-SEC-02 (low, S22, H02): accepted risk, follow-up for ARC. BE-SEC-03 (low, D13, T11): accepted, fixed. BE-SEC-04 (low, T07): accepted, fixed. BE-SEC-05 (low, T07, D14): rejected.
+Disposition: orchestrator, continuation after T17 (Orca task `task_48e3829c43f6`).
+Remediation:
+- BE-SEC-03, commit `f093e6fb9`: `qc-special-test.migration.test.ts:526-538` adds two AB12 rows, rule `balance`. A special-test Goods Issue set to
+  REVERSED without the lowered balance, and a reversed one set back to POSTED without the raised balance (reversal fields cleared, so
+  `qc_issues_reversal_check` passes). Each is refused at the commit by `qc_lots_special_sample_balance`. Each RED case commits in the RED
+  schema with only that rule emptied.
+- BE-SEC-04, commit `3b8c8b1ef`: `incoming.special-test.race.test.ts:104` pins `STALE_VERSION`, no decision, no special-test Goods Issue, and
+  the lot and HOLD stock at 10 (issued 20). The new case `:124` reads the lot after the manual Goods Issue. It is refused with
+  `QC_SPECIAL_SAMPLE_ABOVE_LOT` (BR21) under the lot lock, with the same stock state.
+- Coding guidelines 6, commit `9d532b3a5`: `readDefaultSamplingStandard` removed from `qc/internal/sampling-standard.shared.ts`. Its three test
+  reads use `prisma.qCSamplingStandard.findFirst({ where: { is_default: true } })`; the matrix read keeps `samplingStandardInclude`.
+- BE-SEC-01, BE-SEC-02: no change. `packages/shared` is not edited on this branch (contract `3283bd065`, ARC).
+- BE-SEC-05: no change; see the rejection below.
+Re-review:
+- BE-SEC-03: closed. The two new rows pass on the main schema. Their RED cases commit with the balance rule emptied, so each row sees
+  that one rule (`bun test --serial src/test/migration/qc-special-test.migration.test.ts`: 36 pass, 0 fail).
+- BE-SEC-04: closed, with RED by a broken guard (patch applied, file run, restored with `git apply -R`; never committed).
+  Case `:104` with both version guards off (`incoming-lock.shared.ts:60,81`) answers `QC_SPECIAL_SAMPLE_ABOVE_LOT`, not `STALE_VERSION`: RED.
+  With one of them off, the other still answers `STALE_VERSION`: the two guards back each other up.
+  Case `:124` with `assertSpecialSamplesFit` off answers `STOCK_INSUFFICIENT` (the HOLD balance), not `QC_SPECIAL_SAMPLE_ABOVE_LOT`: RED.
+- Track checks on `9d532b3a5`: API gate exit 0 (conventions 0 error, 0 warn; arch 74 pass; tsc exit 0).
+  `bun run --cwd apps/api test src/test/qc/`: 1509 pass, 0 fail. `bun run --cwd apps/api test src/test/purchase/po`: 1204 pass, 0 fail.
+  `bun run --cwd apps/api test:migration`: 711 pass, 3 skip, 1 fail. The fail is `shipment-arrival.migration.test.ts:264`, pre-existing (L358).
+  `bun run check:parity`: 0 error, 0 warn.
+- Scan: see the scan line at the end of this header.
 Status: PASS
 
-Status rule of this launch: PASS means no high or medium finding is open. The five low findings wait for the orchestrator disposition.
+Status rule: PASS means no high or medium finding is open, and every low finding has a disposition.
 
 ## Routes reviewed
 
@@ -79,7 +102,7 @@ No route lost its gate. No `me/` route and no global lookup list is in scope.
   impact. The function reads one row by a fixed condition and no route reaches it. The production callers left in T12 (`8ca4c68ae`); its
   remaining users are `sampling-standard.service.test.ts:508,548` and `sampling-standard.publish.test.ts:267`. This branch made it
   unused, so AGENTS.md Coding guidelines 6 asks to remove it (switch the three test reads to `prisma.qCSamplingStandard.findFirst`) or to
-  keep it with a reason. Passed to the CODE review; not a security finding.
+  keep it with a reason. Passed to the CODE review; not a security finding. Removed in `9d532b3a5` (see Remediation).
 
 ## 🟢 Low
 
@@ -92,12 +115,15 @@ No route lost its gate. No `me/` route and no global lookup list is in scope.
    Risk: no data leak and no write; an error log and a 500 for a crafted body by a user with `qc:incoming:sampling-choose`.
    Fix (owner ARC, the contract is locked): wrap both slugs in `refuseNulCharacter`, with a shared schema case and a route case
    (422 at `decision_items.0.special_tests.0.sampling_standard_slug`), test first.
+   Disposition: accepted risk, follow-up for ARC. The fix needs a locked-contract change. The item slug has had the same shape since
+   before this branch.
 
 2. **BE-SEC-02 — `incoming-decision.schema.ts:78-81` (`SpecialTestTotalIssueSchema`) — no upper bound in the shared schema (S22, H02)**
    Evidence: `z.number().int().min(0)`. Zod 4 `.int()` keeps it a safe integer. The service refuses a value above n unit in
    `assertCheckRules` (`incoming-decision-rules.shared.ts`, `specialTestIssues`) before any write [Certain]; AC9 tests it.
    Risk: none beyond a 422; the rule "every number has a range in the shared schema" is not met.
    Fix (owner ARC): add `.max(QC_SAMPLING_PLAN_MAX_LOT_QTY)`, or reject the finding with the evidence above.
+   Disposition: accepted risk, follow-up for ARC. The fix needs a locked-contract change; the service bound refuses the value today.
 
 3. **BE-SEC-03 — `apps/api/src/test/migration/qc-special-test.migration.test.ts:462-519` — no AB12 row forges the status of a
    special-test Goods Issue (D13, T11)**
@@ -107,6 +133,7 @@ No route lost its gate. No `me/` route and no global lookup list is in scope.
    Risk: a later change to that trigger (its WHEN clause) passes the suite; a direct status write could then give destroyed units back to
    the lot balance and reach REJECT with a false sum.
    Fix (owner BE): add the row "a special-test Goods Issue set to REVERSED without the lowered balance" with its RED case, rule `balance`.
+   Disposition: accepted, fixed in `f093e6fb9` (both directions: REVERSED and back to POSTED). See Remediation.
 
 4. **BE-SEC-04 — `apps/api/src/test/qc/incoming/incoming.special-test.race.test.ts:98-114` — the AB9 "manual first" case does not pin
    its refusal (T07)**
@@ -115,6 +142,7 @@ No route lost its gate. No `me/` route and no global lookup list is in scope.
    Fix (owner BE): assert the exact code of the refused check (the lot version guard answers `STALE_VERSION` first [Likely]) and the
    stock state. Add a second case where the check reads the lot after the manual Goods Issue (a fresh version), so BR21 and the HOLD
    balance refuse it under the lock (`QC_SPECIAL_SAMPLE_ABOVE_LOT`).
+   Disposition: accepted, fixed in `3b8c8b1ef`. See Remediation and Re-review (RED per case).
 
 5. **BE-SEC-05 — `apps/api/src/modules/application/qc/issue/issue.service.ts:549-555` — no deterministic race test of the BR23 reversal
    against the final decision or "Tolak seluruh lot" (T07, D14)**
@@ -124,6 +152,8 @@ No route lost its gate. No `me/` route and no global lookup list is in scope.
    `qc_lots` status CHECK refuses the REJECT case; a database guard for the RELEASE case was not found [Guessing].
    Fix (owner BE): add a held-lock race test (`holdLock` on the lot): the final decision queued first wins and the reversal answers 409
    `QC_SPECIAL_SAMPLE_LOT_DECIDED`; the reversal queued first wins and the final decision reads 1.000 undecided.
+   Disposition: rejected. `apps/api/src/test/qc/incoming/incoming.special-test-followup.test.ts:360` (T15) already has these held-lock races.
+   A reversal runs against the final decision and against "Tolak seluruh lot", in both orders (`:391`, `:411`). This review missed them.
 
 ## Coverage (owasp.md)
 
@@ -133,7 +163,7 @@ No route lost its gate. No `me/` route and no global lookup list is in scope.
   `setSpecialDefault` runs in `standardWrite` (advisory lock of the key, replay read, then the table lock); tests
   `sampling-standard.idempotency.test.ts:559,623`. The reversal keeps its existing S11 flow. Per L222, every mutating endpoint of the
   changed services keeps its key.
-- Race conditions: BE-SEC-04 and BE-SEC-05 (low, test strength). The destructive Goods Issue posts under the Incoming and lot locks of
+- Race conditions: BE-SEC-04 (low, test strength, fixed) and BE-SEC-05 (rejected: `special-test-followup.test.ts:360`). The destructive Goods Issue posts under the Incoming and lot locks of
   the decision, in its transaction; the deferred triggers check the match and the balance at the commit with advisory locks. The mark
   move locks the target and the current holder FOR UPDATE in id order under `SHARE ROW EXCLUSIVE`; `planDecision` reads both marks under
   `SHARE` mode, so a move between open and save gives `SAMPLING_PLAN_CHANGED` (AB7, `incoming.special-test.test.ts:285`).
@@ -154,19 +184,19 @@ No route lost its gate. No `me/` route and no global lookup list is in scope.
   the server under the locks; the form checks are UX only. "Tolak seluruh lot" and the status use `accepted - special_sample_qty`, backed
   by the status CHECK and the balance trigger.
 - A07 Authentication / API2: n/a, no change to tokens, sessions, or identity per route group.
-- A08 Data integrity: BE-SEC-03 (low, test gap). The destroyed quantity, the plans, the recommendations, and the BA held quantity are
+- A08 Data integrity: BE-SEC-03 (low, test gap, fixed). The destroyed quantity, the plans, the recommendations, and the BA held quantity are
   server values (S10). Special tests are frozen (S13 guard, migration test `:571`); a correction keeps their Goods Issue (BR19, AB8);
   a late reversal is refused (BR23, AB10).
 - A09 Logging and alerting: not found. `setSpecialDefaultHandler` logs a fixed text with the server slug and version number; a replay
   logs nothing (S02). The decision POST keeps its log line. No user value enters a new log message (L139).
-- A10 Exceptional conditions: BE-SEC-01 (low). The new refusals are `ValidationError` 422 or `ConflictError` 409 with fixed Indonesian
+- A10 Exceptional conditions: BE-SEC-01 (low, accepted risk, follow-up for ARC). The new refusals are `ValidationError` 422 or `ConflictError` 409 with fixed Indonesian
   messages (`QC_SPECIAL_TEST_NOT_ALLOWED`, `QC_SPECIAL_DEFAULT_MISSING`, `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED`,
   `QC_SPECIAL_SAMPLE_ABOVE_LOT`, `QC_SPECIAL_SAMPLE_LOT_DECIDED`, `SAMPLING_STANDARD_IS_SPECIAL_DEFAULT`). `versionOf` throws a plain
   `Error` only for a row that the CHECK of `qc_sampling_standards` forbids.
 - API3 Object properties: not found. The responses add the special plan, the blockers, the stored special tests (name, plan snapshot,
   Jumlah cacat, recommendation, Goods Issue slug and number), `special_sample_qty`, the issue `lot_code`, `special_test.name`, and
   `reversal_blocked`; no file key, storage path, or actor id. The REJECT follow-up keeps its DTO and drops the destructive lines.
-- API4 Resource consumption: BE-SEC-02 (low). At most 3 special tests, 50 lines per test, 5 photos per line, 30 files per request
+- API4 Resource consumption: BE-SEC-02 (low, accepted risk, follow-up for ARC). At most 3 special tests, 50 lines per test, 5 photos per line, 30 files per request
   (10 MB each, 100 MB in all), all checked before any store; the plan reads are bounded.
 - API9 Inventory: not found. One new route, documented in `docs/modules/qc/special-test/api.md`; the Postman request is a docs-track task.
 - API10 Third-party APIs: n/a. S3 storage of the photos is unchanged.
@@ -176,8 +206,8 @@ No route lost its gate. No `me/` route and no global lookup list is in scope.
 - Business rules: the AB rows each name an API or migration test: AB1 (`routes.test.ts:84`), AB2 (`special-test-issue.test.ts:288-316`,
   `race.test.ts:64`), AB3 and AB4 (`special-test.test.ts:220,232`, `routes.test.ts:123`), AB5 (`special-test.test.ts:330`), AB6
   (`special-test-issue.test.ts:230,277`), AB7 (`special-test.test.ts:285`), AB8 (`special-test-followup.test.ts:222`), AB9
-  (`race.test.ts:98,116`), AB10 (`special-test-followup.test.ts:276-322`), AB11 (`po.reject-followup.test.ts:542,556`), AB12
-  (`qc-special-test.migration.test.ts:460-541`).
+  (`race.test.ts:104,124,138`), AB10 (`special-test-followup.test.ts:276-322,360`), AB11 (`po.reject-followup.test.ts:542,556`), AB12
+  (`qc-special-test.migration.test.ts:465-560`).
 - Authorization: 36 routes gated; the new route has its 401 and 403 tests (`sampling-standard.routes.test.ts`).
 - SQL: no unsafe raw query; no dynamic `orderBy`; no new `contains` search; every new list read keeps its `take` cap.
 - Input: every body and query goes through `validate`; no `z.coerce`; `purpose` is an enum; the test name refuses NUL and has a length.
@@ -190,6 +220,6 @@ No route lost its gate. No `me/` route and no global lookup list is in scope.
 |---|---|---|---|---|---|---|---|
 | POST `/qc/incoming/:slug/decisions` (special tests) | ok: destroyed qty and plan from the server, strict objects (AB1, S10) | ok: one decision and one Goods Issue per test, replay, conflict (AB2) | ok: 403 for a named version without the choose key (AB3) | ok: 403 without the PO category grant (AB4) | ok: n unit bound, BR21, BR12 (AB6, AC9); schema bound BE-SEC-02 | ok: tests frozen; correction keeps the Goods Issue (AB8) | ok: 5 photos per test before any store, magic bytes unchanged (AB5, S19) |
 | POST `/qc/sampling-standard/:slug/set-special-default` | ok: server-computed state | ok: S11 replay, STALE_VERSION | ok: 403 without publish (AC12) | n/a: global master data | n/a | ok: a draft is refused (AC14); the archive of the marked version is refused (AC13) | n/a |
-| POST `/qc/issue/:slug/reverse` (destructive Goods Issue) | ok | ok: second reversal refused (AC42) | ok: `qc:issue:reverse` unchanged | ok: category check unchanged | n/a | ok: refused after a final decision, a rejection, a Penyerahan, or an undecided quantity of 0 (AB10); race BE-SEC-05 | n/a |
+| POST `/qc/issue/:slug/reverse` (destructive Goods Issue) | ok | ok: second reversal refused (AC42) | ok: `qc:issue:reverse` unchanged | ok: category check unchanged | n/a | ok: refused after a final decision, a rejection, a Penyerahan, or an undecided quantity of 0 (AB10); held-lock races (`special-test-followup.test.ts:360`) | n/a |
 | GET `/purchase/po/:slug/reject-followups/photos/:photoSlug` | n/a | n/a | ok: category read check first | ok: 404 for another PO and for a destructive line (AB11) | n/a | n/a | ok: presigned private link |
 | GET `/qc/incoming/:slug/sampling-plans?purpose=SPECIAL` | n/a | n/a | ok: `qc:incoming:read` and the category read check | ok | n/a | n/a | n/a |
