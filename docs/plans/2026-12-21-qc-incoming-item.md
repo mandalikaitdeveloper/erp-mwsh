@@ -5,7 +5,8 @@ Date: 2026-12-21 · Branch: `feature/qc-incoming-item` · Tier: Full
 ## Change brief
 
 QC readers currently open Incoming details to identify the items. See [BR1–BR6 and AC1–AC13](../modules/qc/incoming-item/README.md).
-Show three names and a local popover for the full list. Follow the [screen requirements](../modules/qc/incoming-item/ui.md).
+Disclose at approval that Item follows Supplier by default. Existing custom orders append Item and keep saved positions.
+Show up to three names and a local popover for the full list. Follow the [screen requirements](../modules/qc/incoming-item/ui.md).
 Add optional ordered item previews to the [list response](../modules/qc/incoming-item/api.md). Keep full details out of list rows.
 Use [existing relations](../modules/qc/incoming-item/data.md) in the [paged read](../modules/qc/incoming-item/flow.md).
 Inspected `QCIncoming`, `QCIncomingItem`, `PurchaseOrderItem`, `RawMaterial` and `QCLot` in `apps/api/prisma/schema.prisma`. No migration applies.
@@ -30,16 +31,16 @@ Preserve number search, category scope, statuses and balances. Exclude item sear
 | T2 | docs | SA | self-review | – | `feature-design` | BR1–BR6 | Part A, AC1–AC13, abuse cases, elements and permissions in Ready note | T1 |
 | T3 | docs | SA | hand-off | – | none (hand-off) | – | `5b28609de` to ARC (Kujangga). SA stops | T2 |
 | T4 | contract | ARC | self-review | – | `feature-plan`, `feature-design` | H06, S05 | Part B, checklist, task coverage, consumers, ownership and ledger before approval | T3 |
-| T5 | contract | ARC | shared contract | `packages/shared/src/qc/incoming/incoming.schema{,.test}.ts` | `backend-endpoint`, `backend-testing` | H01, H06, BR5 | AC11 retention of `item_previews` entries with `slug` and `name` strings fails first in `cd packages/shared && bun test src/qc/incoming/incoming.schema.test.ts`. Also test missing, empty and malformed names. From root run `bun run --cwd packages/shared gate`, `bun run check:parity` and `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T4 |
+| T5 | contract | ARC | shared contract | `packages/shared/src/qc/incoming/incoming.schema{,.test}.ts` | `backend-endpoint`, `backend-testing` | H01, H06, BR5 | AC11 retention of `item_previews` entries with `slug` and `name` strings fails first in `cd packages/shared && bun test src/qc/incoming/incoming.schema.test.ts`. See N5. Test omission, empty arrays, empty names and invalid types. From root run `bun run --cwd packages/shared gate`, `bun run check:parity` and `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T4 |
 | T6 | contract | ARC | hand-off | – | none (hand-off) | – | Record contract SHA and fork. Give both to BE and FE (Kujangga). ARC stops until records | T5 |
-| T7 | be | BE | endpoint | `apps/api/src/modules/application/qc/incoming/{incoming.service,internal/incoming-read.shared}.ts`, `apps/api/src/test/qc/incoming/incoming.{service,routes}.test.ts` | `backend-endpoint`, `backend-database`, `backend-auth`, `backend-testing` | D04, D09, D10, H04, S01, S05, T01, T02, T11, BR1, BR5, BR6 | AC1 ordered names fail first. Run `bun run --cwd apps/api test:serial src/test/qc/incoming/incoming.service.test.ts src/test/qc/incoming/incoming.routes.test.ts` and `bun run --cwd apps/api typecheck`. Cover AC1–AC2, AC10–AC13, AB1, AB2, AB4, N1 and N4 | T6 |
+| T7 | be | BE | endpoint | `apps/api/src/modules/application/qc/incoming/{incoming.service,internal/incoming-read.shared}.ts`, `apps/api/src/test/qc/incoming/incoming.{service,routes}.test.ts` | `backend-endpoint`, `backend-database`, `backend-auth`, `backend-testing` | D04, D09, D10, H04, S01, S05, T01, T02, T11, BR1, BR5, BR6 | AC1 ordered names fail first. Run `bun run --cwd apps/api test:serial src/test/qc/incoming/incoming.service.test.ts src/test/qc/incoming/incoming.routes.test.ts` and `bun run --cwd apps/api typecheck`. Cover AC1–AC2, AC10–AC12, AC13 filter only, AB1, AB2, AB4, N1 and N4 | T6 |
 | T8 | be | BE | self-review | – | `backend-security-review` | S01, S05 | Verify scoped tests, typecheck, no per-row queries and BE security evidence | T7 |
-| T9 | be | BE | hand-off | – | none (hand-off) | – | Record local BE commit and approved track review for ARC (Kujangga). BE stops | T8 |
+| T9 | be | BE | hand-off | – | none (hand-off) | – | Record local BE commit and independent FE peer approval by `codex:gpt-6.1-sol` under the same-holder rule for ARC (Kujangga). BE stops | T8 |
 | T10 | fe | FE | api-client | `apps/web/src/features/qc/incoming/incoming.service.ts`, `apps/web/src/test/qc/incoming/incoming.service.test.ts` | `frontend-api-client`, `frontend-testing` | FD01, FD02, FQ01, BR5 | AC11 typed names access fails typecheck first, see N2. Run `bun run --cwd apps/web test:logic src/test/qc/incoming/incoming.service.test.ts` and `bun run --cwd apps/web typecheck` | T6 |
-| T11 | fe | FE | ui | `apps/web/src/features/qc/incoming/components/incoming-list-table.tsx`, `apps/web/src/test/qc/incoming/incoming-list-table.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | FT08, FU01–FU05, FQ02, BR1–BR4, BR6 | AC3 missing names fail first. Run `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-list-table.test.tsx` and `bun run --cwd apps/web typecheck`. Check AC1–AC9 and AC13 per N3 | T10 |
+| T11 | fe | FE | ui | `apps/web/src/features/qc/incoming/components/incoming-list-table.tsx`, `apps/web/src/test/qc/incoming/incoming-list-table.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | FT08, FU01–FU05, FQ02, BR1–BR4, BR6 | AC3 missing names fail first. Run `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-list-table.test.tsx` and `bun run --cwd apps/web typecheck`. Check AC1–AC9 and AC13 per N3 and N5 | T10 |
 | T12 | fe | FE | self-review | – | `frontend-security-review` | FS01, FU05 | Check focused tests, typecheck and FE security evidence | T11 |
-| T13 | fe | FE | hand-off | – | none (hand-off) | – | Run `bun run check:parity`. Match every UI Elements row and permission matrix cell. Give local FE commit and approved track review to ARC (Kujangga). FE stops | T12 |
-| T14 | docs | ARC | docs | `docs/modules/qc/incoming-item/`, `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | H06 | Merge both approved tracks locally first. Align the page read wording with N4. Mark module implemented and PRD qa with Next QA. Update existing GET documentation and run `bun run --cwd apps/api postman:validate`. Check links | T9, T13 |
+| T13 | fe | FE | hand-off | – | none (hand-off) | – | Run `bun run check:parity`. Match every UI Elements row and permission matrix cell. Give local FE commit and independent BE peer approval by `codex:gpt-6.1-sol` under the same-holder rule to ARC (Kujangga). FE stops | T12 |
+| T14 | docs | ARC | docs | `docs/modules/qc/incoming-item/`, `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | H06 | Merge both approved tracks locally first. Align flow with N4. Link API to Page cost and document N5. Correct the ADR 0026 summary, cite L132 in findings and remove the Clarifications gap. Mark module implemented and PRD qa with Next QA. Update existing GET documentation and run `bun run --cwd apps/api postman:validate`. Check links | T9, T13 |
 | T15 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit to QA (Kujangga) before whole-branch review. ARC stops | T14 |
 | T16 | qa | QA | black box | `docs/qa/2026-12-21-qc-incoming-item.md` | `frontend-testing`, `backend-testing` | FQ06, T11 | Record AC1–AC13 and AB1, AB2, AB4 results. Verify each N3 visual and keyboard case with browser approval. Require PASS | T15 |
 | T17 | qa | QA | white box | `docs/qa/2026-12-21-qc-incoming-item.md` | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | BR1–BR6 | Map each rule to source lines and tests. Confirm security evidence, both verification suites, strict parity and independent branch approval | T16 |
@@ -58,13 +59,21 @@ Preserve number search, category scope, statuses and balances. Exclude item sear
   Test no trigger for missing, zero, one and three items. Test closure, keyboard focus, row switching and absence of extra requests.
   Check that custom orders append Item and keep previous positions. Check scroll reachability, long names, stable row geometry, default and saved column order, narrow widths and filtered page retention visually in T16.
 - N4. `apps/api/src/modules/application/qc/incoming/internal/incoming-read.shared.ts:305` extracts unique page PO item IDs for coverage.
-  T7 reuses this extraction after the page selects item slugs and PO item IDs. Keep detail and coverage behavior unchanged. Follow [ADR 0026](../architecture/0026-paged-list-take-500.md) and the [page cost decision](../modules/qc/incoming-item/data.md).
+  T7 follows N5 and reuses this extraction after the page selects item slugs and PO item IDs. Keep detail and coverage behavior unchanged. Follow [ADR 0026](../architecture/0026-paged-list-take-500.md) and the [page cost decision](../modules/qc/incoming-item/data.md).
   Add a single tagged query with one text array parameter for all names. Skip it for no IDs. Treat the empty snapshot as missing and join the RM without a deletion filter.
   On the isolated BE test database compare the baseline and changed page at take 25 and 500 with multiple items per row.
   Capture `EXPLAIN (ANALYZE, BUFFERS)` for page, count and name lookup. Record request time, payload bytes and statement count in the ledger.
   Require at most one additional statement independent of item count. Check no per-row requests and no query on popover open.
   Keep probes under `/tmp/qc-incoming-item/`. Report the fixture size and any performance regression before integration.
 
+
+  Fail T7 on extra statements beyond that bound, per-item binds, incomplete pages, query errors or timeouts.
+  Latency measurements are diagnostic. Use isolated reads only. No load test or new response-time target applies.
+- N5. `packages/shared/src/qc/incoming/incoming.schema.ts:71–76` accepts any string as the detail name.
+  T5 defines optional `item_previews` on the list row. Each element requires two strings, `slug` and `name`. Missing properties, nulls and non-strings fail.
+  Allow an empty name. T7 uses the RM name when the PO snapshot is empty. If both are empty, return the empty string.
+  T11 shows `—` in that item's position in both views and preserves its key and count. Test that other rows still render.
+  T14 records these exact keys and empty-name semantics in the API and UI docs.
 
 ## Ownership
 
@@ -85,6 +94,7 @@ Kujangga owns the administrative rows. Workers report their checks to the orches
 - Execution mode: PENDING
 - Transport: orca
 - Orchestrator: codex:gpt-6 (this session)
+- Records executor (T14–T15): codex:gpt-6 as ARC. QA executor (T16–T19): fresh codex:gpt-6 QA session for Kujangga. No builder reviews its own work.
 - Doc author: codex:gpt-6 (Kujangga, SA and ARC)
 - Doc reviewer: claude:opus (high)
 - Main executor: claude:claude-opus-5-5 (contract)
@@ -115,4 +125,5 @@ Reuse valid evidence under `branch-finish`. The final QA review covers the repor
 | self-review SA | – | codex:gpt-6 | edb3c889c → 5b28609de | feature-design part A | 0 | Ready note, BR1–BR6, AC1–AC13, abuse cases, screen flow, elements and permissions |
 | DESIGN r1 | – | claude:opus high | 535960eac → fb4b30522 | orca orchestration worker-start, ctx_209e4c4238b8 | 0 | [REVISE, F1–F8 addressed](../reviews/2026-12-21-qc-incoming-item-design-r1.md) |
 | DESIGN r2 | – | claude:opus high | fb4b30522 → same | orca orchestration worker-start, ctx_628f64348ca2 | 0 | [APPROVED, low findings assigned](../reviews/2026-12-21-qc-incoming-item-design-r2.md) |
+| PLAN r1 | – | claude:opus high | a77ada0e7 → revision | orca orchestration worker-start, ctx_8e4d2c7f624f | 0 | [REVISE, F1–F6 addressed](../reviews/2026-12-21-qc-incoming-item-plan-r1.md) |
 | self-review ARC | – | codex:gpt-6 | fb4b30522 → plan | feature-design part B and feature-plan checklist | 0 | Confirmed source and scope, typed callers, single-owner paths, contract first, rule and AC coverage, script globs and QA scope |
