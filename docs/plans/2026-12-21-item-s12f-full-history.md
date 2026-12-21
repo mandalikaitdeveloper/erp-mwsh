@@ -113,9 +113,9 @@ Notes:
 - Team mode: `team`
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-2x-item-s12f.md` (black box AC48–AC67 on the `mandalika` clone, white box BR30–BR39)
-- Contract SHA: `PENDING` (after N0)
-- Fork SHA: `PENDING`
-- Base commit: `PENDING`
+- Contract SHA: `f628cdbe0` (merge of `feature/item-s12f-full-history-contract`: `9aea8aa78` T4, `d1084e7db` T4 Q67 amendment)
+- Fork SHA: the ARC hand-off commit after `f628cdbe0` (`docs(item): S12f contract locked`), recorded in the ledger
+- Base commit: `06ecbac5d` (the contract worktree start)
 - Environment per track (O3, 2026-12-21): all on 127.0.0.1:5432 and Redis 6379. The main checkout's `apps/api/.env` points at a
   remote database, so the contract track runs in its own worktree `../ERP-FLAMBOYAN-s12f-contract`, branch
   `feature/item-s12f-full-history-contract` from `06ecbac5d`, merged back with `--no-ff`.
@@ -151,3 +151,8 @@ Notes:
 | report T4 phase B | T4 | claude:sonnet (orca) | `9aea8aa78` (branch `-contract`) | item-s12f migration test 14 pass (RED 13 fail first); shared gate 3154 pass; check:parity 0 error; turbo typecheck errors only in N3 callers; `test:migration` folder 34 fail in old caller tests (T7) | – | Orchestrator check: both migration checksums equal on the contract dev and test databases; N0 catalog query finds no `sj_` or `pj` name. Open points: `pj_name` and `peran` (→ Q67), history tables missing from `src/test/setup.ts` (→ T7), AC62 backup-table counts need the clone (→ T19) |
 | scope change | – | user | `9aea8aa78` | – | – | Q67: next-step `peran` → `role` (`staff`, `head`, `pic`) and `pj_name` → `pic_name` in S12f; T4 reopens for the contract part |
 | review DESIGN+PLAN r9 | – | codex:gpt-6-luna medium | `daa0bd230` | 1 whole run (BLOCKED, cut output) + 2 slices (b retried once) | 0 | R9a1 and R9b1 (medium) rejected with evidence: planned code change, and T7 already names the transfer caller; APPROVED by disposition. `docs/reviews/2026-12-21-item-s12f-design-plan-r9.md` |
+| launch T4 Q67 amendment | T4 | claude:sonnet (orca) | `c16002f59` (branch `-contract`) | – | – | Dispatch `ctx_f1a572ddb0e1`; next-step `role` and `pic_name` in `@erp/shared`, RED first |
+| report T4 Q67 amendment | T4 | claude:sonnet (orca) | `d1084e7db` | next-step test RED (missing export) then 16 pass; shared gate 3158 pass; check:parity 0 error; typecheck errors only in T7/T13 callers | – | Orchestrator reran the next-step test: 16 pass. Schema is not `.strict()` (no neighbor is); `peran` fails by the missing required `role` |
+| merge contract | T4 | orchestrator | `f628cdbe0` | `git merge --no-ff` | 0 | Contract SHA |
+| self-review ARC (contract) | T5 | claude:claude-opus-5-5 | `f628cdbe0` | catalog query, checksums, next-step test | – | Contract matches data.md §9–§10 and Q67; both migrations equal by checksum on the contract dev and test databases; no `sj_` or `pj` catalog name; no alias; caller errors only in the T7 and T13 folders. Pass |
+| hand-off ARC → BE, FE | T6 | claude:claude-opus-5-5 | this commit | – | – | PRD row S12f `contract-locked`, Next: BE, FE (Mikael). Boundary question skipped: the user holds every position and approved mode 1 |
