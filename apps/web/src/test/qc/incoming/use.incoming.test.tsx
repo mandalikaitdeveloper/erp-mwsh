@@ -149,7 +149,7 @@ describe("incoming mutation hooks", () => {
             hook: () => useIncomingCorrect("inc-1"),
             vars: { expected_version: 3, expected_po_version: 5, correction_kind: "RECEIVE" as const, source_event_slug: "rcv-1", reason: "Salah terima" },
             service: incomingService.correct,
-            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ...RM_STOCK_KEYS, ...FG_STOCK_KEYS],
+            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ["qc.issue"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS],
         },
         {
             name: "useIncomingCancel",
