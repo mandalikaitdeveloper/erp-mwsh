@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import type { z } from "zod";
+import { z } from "zod";
 import {
   QC_DECISION_MAX_DEFECTS,
   QC_DECISION_MAX_PHOTOS,
   QC_DECISION_MAX_SAMPLES,
+  QC_DECISION_MAX_SPECIAL_TESTS,
   QC_DECISION_PHOTO_LIMIT,
   QCDecisionItemInputSchema,
+  qcDecisionHasIssue,
+  QCSpecialTestFieldsSchema,
   ParamQCDecisionPhotosSchema,
   ParamQCDefectPhotoSchema,
   qcDecisionPhotoRuleIssues,
@@ -101,6 +104,141 @@ describe("QCDecisionItemInputSchema", () => {
     for (const key of [digest.slice(1), `${digest}0`, `A${digest.slice(1)}`, `F${digest.slice(1)}`, `g${digest.slice(1)}`]) {
       expect(itemPaths({ ...item, sampling_plan_key: key })).toEqual(["sampling_plan_key"]);
     }
+  });
+});
+
+// special-test T6 (docs/modules/qc/special-test/api.md → Special test item; BR2–BR4, BR24).
+describe("special tests of a check (special-test BR2–BR4, BR24)", () => {
+  const PLAN_KEY = "b".repeat(64);
+  const specialLine = { defect_qty: 1, reason: "Bocor", photos: [] };
+  const special = (patch: Record<string, unknown> = {}): Record<string, unknown> => ({
+    name: "Uji Bocor", destructive: false, sampling_plan_key: PLAN_KEY, total_issue_qty: 0, defects: [], ...patch,
+  });
+  const withTests = (tests: unknown, patch: Record<string, unknown> = {}): Record<string, unknown> =>
+    ({ ...item, total_reject_qty: 0, defects: [], special_tests: tests, ...patch });
+  const messages = (value: unknown): string[] => {
+    const result = QCDecisionItemInputSchema.safeParse(value);
+    return result.success ? [] : result.error.issues.map((issue) => issue.message);
+  };
+
+  test("absent means no special test; one to three tests parse (BR2)", () => {
+    expect(itemPaths({ ...item })).toEqual([]);
+    expect(itemPaths(withTests([special()]))).toEqual([]);
+    expect(itemPaths(withTests([special(), special({ name: "Uji Tarik" }), special({ name: "Uji Jatuh" })]))).toEqual([]);
+  });
+
+  test("AC4: four tests are refused; AC5: an empty array is refused with its message", () => {
+    const four = ["A", "B", "C", "D"].map((name) => special({ name: `Uji ${name}` }));
+    expect(itemPaths(withTests(four))).toEqual(["special_tests"]);
+    expect(messages(withTests(four))).toEqual(["Paling banyak 3 uji khusus"]);
+    expect(itemPaths(withTests([]))).toEqual(["special_tests"]);
+    expect(messages(withTests([]))).toEqual(["Tambahkan minimal satu uji khusus"]);
+  });
+
+  test("AC6: the name is unique in the check without case and outer spaces; the second one is refused", () => {
+    const twice = withTests([special({ name: "Uji Bocor" }), special({ name: " uji bocor " })]);
+    expect(itemPaths(twice)).toEqual(["special_tests.1.name"]);
+    expect(messages(twice)).toEqual(["Nama uji sudah dipakai"]);
+    expect(QCDecisionItemInputSchema.parse(withTests([special({ name: "  Uji Bocor  " })])).special_tests?.[0]?.name).toBe("Uji Bocor");
+  });
+
+  test("AC7: the name is required, at most 100 characters after the trim, and holds no NUL (BR3)", () => {
+    for (const name of ["", "   "]) {
+      expect(itemPaths(withTests([special({ name })]))).toEqual(["special_tests.0.name"]);
+      expect(messages(withTests([special({ name })]))).toEqual(["Nama uji wajib diisi"]);
+    }
+    expect(itemPaths(withTests([special({ name: "x".repeat(100) })]))).toEqual([]);
+    expect(itemPaths(withTests([special({ name: ` ${"x".repeat(100)} ` })]))).toEqual([]);
+    expect(itemPaths(withTests([special({ name: "x".repeat(101) })]))).toEqual(["special_tests.0.name"]);
+    expect(itemPaths(withTests([special({ name: "Uji\u0000Bocor" })]))).toEqual(["special_tests.0.name"]);
+    const { name: _name, ...withoutName } = special();
+    expect(itemPaths(withTests([withoutName]))).toEqual(["special_tests.0.name"]);
+  });
+
+  test("AC8: Total Issue is required and a whole number 0 or more; 0 without a line saves (BR4)", () => {
+    const { total_issue_qty: _total, ...withoutTotal } = special();
+    expect(itemPaths(withTests([withoutTotal]))).toEqual(["special_tests.0.total_issue_qty"]);
+    expect(itemPaths(withTests([special({ total_issue_qty: 0, defects: [] })]))).toEqual([]);
+    const { defects: _defects, ...withoutLines } = special();
+    expect(itemPaths(withTests([withoutLines]))).toEqual([]);
+    for (const total of [-1, 1.5, Number.NaN]) {
+      expect(itemPaths(withTests([special({ total_issue_qty: total })]))).toContain("special_tests.0.total_issue_qty");
+    }
+  });
+
+  test("BR4: the lines are whole numbers above 0 and add up to Total Issue; an issue needs at least one line", () => {
+    const two = { ...specialLine, defect_qty: 2 };
+    expect(itemPaths(withTests([special({ total_issue_qty: 3, defects: [specialLine, two] })]))).toEqual([]);
+    expect(itemPaths(withTests([special({ total_issue_qty: 3, defects: [specialLine] })]))).toEqual(["special_tests.0.defects"]);
+    expect(messages(withTests([special({ total_issue_qty: 3, defects: [specialLine] })]))).toEqual(["Jumlah baris 1 dari 3"]);
+    expect(itemPaths(withTests([special({ total_issue_qty: 2, defects: [] })]))).toEqual(["special_tests.0.defects"]);
+    expect(itemPaths(withTests([special({ total_issue_qty: 0, defects: [specialLine] })]))).toEqual(["special_tests.0.defects"]);
+    expect(itemPaths(withTests([special({ total_issue_qty: 1, defects: [{ ...specialLine, defect_qty: 0 }] })])))
+      .toContain("special_tests.0.defects.0.defect_qty");
+    expect(itemPaths(withTests([special({ total_issue_qty: 1.5, defects: [{ ...specialLine, defect_qty: 1.5 }] })])))
+      .toContain("special_tests.0.defects.0.defect_qty");
+    expect(itemPaths(withTests([special({ total_issue_qty: 1, defects: [{ ...specialLine, reason: "  " }] })])))
+      .toEqual(["special_tests.0.defects.0.reason"]);
+    const sixPhotos = Array.from({ length: 6 }, (_value, index) => ({ file_position: index + 1 }));
+    expect(itemPaths(withTests([special({ total_issue_qty: 1, defects: [{ ...specialLine, photos: sixPhotos }] })])))
+      .toEqual(["special_tests.0.defects.0.photos"]);
+    const manyLines = Array.from({ length: QC_DECISION_MAX_DEFECTS + 1 }, () => specialLine);
+    expect(itemPaths(withTests([special({ total_issue_qty: QC_DECISION_MAX_DEFECTS + 1, defects: manyLines })])))
+      .toEqual(["special_tests.0.defects"]);
+  });
+
+  test("BR5, BR7: the plan key is required; a reason only with a chosen version, and a chosen version needs one", () => {
+    const { sampling_plan_key: _key, ...withoutKey } = special();
+    expect(itemPaths(withTests([withoutKey]))).toEqual(["special_tests.0.sampling_plan_key"]);
+    expect(itemPaths(withTests([special({ sampling_plan_key: "B".repeat(64) })]))).toEqual(["special_tests.0.sampling_plan_key"]);
+    expect(itemPaths(withTests([special({ sampling_standard_slug: "std", sampling_reason: "Botol kaca" })]))).toEqual([]);
+    expect(itemPaths(withTests([special({ sampling_standard_slug: "std" })]))).toEqual(["special_tests.0.sampling_reason"]);
+    expect(itemPaths(withTests([special({ sampling_reason: "Botol kaca" })]))).toEqual(["special_tests.0.sampling_reason"]);
+    for (const reason of ["   ", "x".repeat(501), "Botol\u0000kaca"]) {
+      expect(itemPaths(withTests([special({ sampling_standard_slug: "std", sampling_reason: reason })]))).toEqual(["special_tests.0.sampling_reason"]);
+    }
+    expect(itemPaths(withTests([special({ destructive: "ya" })]))).toEqual(["special_tests.0.destructive"]);
+  });
+
+  test("AB1: a test object is strict; a destroyed quantity or a Goods Issue line is refused (S10)", () => {
+    for (const extra of [
+      { destroyed_qty: 13 }, { issued_qty: 13 }, { sample_size: 13 }, { qty: 13 }, { ac: 0 }, { recommendation: "ACCEPT" }, { defect_qty: 0 },
+      { issue: { qty: 13 } }, { goods_issue: { items: [{ lot_slug: "lot-a", qty: 13 }] } }, { items: [{ lot_slug: "lot-a", source_condition: "HOLD", qty: 13 }] },
+      { position: 1 },
+    ]) {
+      expect(QCDecisionItemInputSchema.safeParse(withTests([special(extra)])).success).toBe(false);
+    }
+    expect(itemPaths(withTests([special({ defects: [{ ...specialLine, source: "SAMPLE" }], total_issue_qty: 1 })]))).toContain("special_tests.0.defects.0");
+  });
+
+  test("AC43, BR24: an issue in any test opens Cek ulang, Hold, and Release; without one only Release", () => {
+    const withIssue = withTests([special({ total_issue_qty: 1, defects: [specialLine] })]);
+    for (const result of ["RECHECK", "HOLD", "RELEASED"]) expect(itemPaths({ ...withIssue, result })).toEqual([]);
+    const withoutIssue = withTests([special(), special({ name: "Uji Tarik" })]);
+    expect(itemPaths({ ...withoutIssue, result: "RELEASED" })).toEqual([]);
+    for (const result of ["RECHECK", "HOLD"]) {
+      expect(itemPaths({ ...withoutIssue, result })).toEqual(["result"]);
+      expect(messages({ ...withoutIssue, result })).toEqual(["Tanpa issue, lot hanya bisa di-release"]);
+    }
+    // The visual test alone keeps its rule (final-decision BR12).
+    expect(itemPaths({ ...item, result: "HOLD", total_reject_qty: 0, defects: [] })).toEqual(["result"]);
+    expect(qcDecisionHasIssue({ total_reject_qty: 0, special_tests: [{ total_issue_qty: 0 }, { total_issue_qty: 2 }] })).toBe(true);
+    expect(qcDecisionHasIssue({ total_reject_qty: 0, special_tests: [{ total_issue_qty: 0 }] })).toBe(false);
+    expect(qcDecisionHasIssue({ total_reject_qty: 1 })).toBe(true);
+    expect(qcDecisionHasIssue({ total_reject_qty: undefined })).toBe(false);
+  });
+
+  test("a form can extend the unrefined test fields (FF02)", () => {
+    const form = QCSpecialTestFieldsSchema.extend({ card_id: z.string() });
+    expect(form.safeParse({ ...special({ total_issue_qty: 2, defects: [] }), card_id: "c1" }).success).toBe(true);
+    expect(QC_DECISION_MAX_SPECIAL_TESTS).toBe(3);
+  });
+
+  test("the whole request carries the tests of its one item", () => {
+    const request = { expected_version: 4, idempotency_key: KEY, decision_items: [withTests([special()])] };
+    expect(paths(RequestQCIncomingDecisionSchema.safeParse(request))).toEqual([]);
+    const four = ["A", "B", "C", "D"].map((name) => special({ name }));
+    expect(paths(RequestQCIncomingDecisionSchema.safeParse({ ...request, decision_items: [withTests(four)] }))).toEqual(["decision_items.0.special_tests"]);
   });
 });
 

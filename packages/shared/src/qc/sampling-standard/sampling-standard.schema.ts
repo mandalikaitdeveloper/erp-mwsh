@@ -154,6 +154,11 @@ export type RequestQCSamplingStandardPublishDTO = z.input<typeof RequestQCSampli
 export const RequestQCSamplingStandardSetDefaultSchema = z.strictObject(transitionFields);
 export type RequestQCSamplingStandardSetDefaultDTO = z.input<typeof RequestQCSamplingStandardSetDefaultSchema>;
 
+// POST /api/app/qc/sampling-standard/:slug/set-special-default moves the mark "Default Uji Khusus" to this PUBLISHED
+// version (special-test BR6). The body is the one of set-default.
+export const RequestQCSamplingStandardSetSpecialDefaultSchema = z.strictObject(transitionFields);
+export type RequestQCSamplingStandardSetSpecialDefaultDTO = z.input<typeof RequestQCSamplingStandardSetSpecialDefaultSchema>;
+
 // POST /api/app/qc/sampling-standard/:slug/archive: PUBLISHED → ARCHIVED, never the default (BR10).
 export const RequestQCSamplingStandardArchiveSchema = z.strictObject(transitionFields);
 export type RequestQCSamplingStandardArchiveDTO = z.input<typeof RequestQCSamplingStandardArchiveSchema>;
@@ -256,6 +261,9 @@ export const ResponseQCSamplingStandardListItemSchema = z.object({
   status: QCSamplingStandardStatusEnumSchema,
   // At most one version, always PUBLISHED (BR9).
   is_default: z.boolean(),
+  // Additive (special-test BR6): the mark "Default Uji Khusus", on at most one PUBLISHED version. Absent in an answer stored
+  // before that change (H06).
+  is_special_default: z.boolean().optional(),
   // False on a version from before this change: its matrix has no ISO comparison (BR19).
   iso_based: z.boolean(),
   // Null on a draft; set at publish.
@@ -283,6 +291,9 @@ export type ResponseQCSamplingStandardListItemDTO = z.infer<typeof ResponseQCSam
 // The detail adds the matrix. A write answer is the detail plus replayed.
 export const ResponseQCSamplingStandardSchema = ResponseQCSamplingStandardListItemSchema.extend({
   ranges: z.array(ResponseQCSamplingRangeSchema),
+  // Additive (special-test BR6): the slug of the version with the mark "Default Uji Khusus", read in the same snapshot; null
+  // when no version holds it.
+  special_default_slug: z.string().nullable().optional(),
   // Mutation responses: true when an idempotent replay returns the first result.
   replayed: z.boolean().optional(),
 });

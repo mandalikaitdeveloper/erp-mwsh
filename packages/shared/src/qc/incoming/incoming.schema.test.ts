@@ -41,8 +41,12 @@ import {
   ResponseQCIncomingListSchema,
   ResponseQCIncomingSamplingPlansSchema,
   ResponseQCIncomingSchema,
+  ResponseQCDecisionSpecialTestSchema,
+  QCSamplingPlanPurpose,
+  QCSpecialTestBlocker,
   validateQCIncomingRequest,
 } from "./incoming.schema.js";
+import { ResponseQCDecisionDefectSchema } from "./decision-defect.schema.js";
 
 const KEY = "4f42e875-6912-4239-a98e-e589e9240564";
 
@@ -822,5 +826,87 @@ describe("lots[].batch_changes (api.md → GET /qc/incoming/:slug, BR45)", () =>
     expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, to: null }] }).success).toBe(false);
     expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, changed_by: undefined }] }).success).toBe(false);
     expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, changed_at: "kemarin" }] }).success).toBe(false);
+  });
+});
+
+// special-test T6 (docs/modules/qc/special-test/api.md → GET /qc/incoming/:slug, Stored result and read model, Plan key; H06).
+describe("special tests in the Incoming read (special-test BR2, BR5, BR12, BR22; H06)", () => {
+  const DIGEST = "0123456789abcdef".repeat(4);
+  const lotSchema = ResponseQCIncomingSchema.shape.items.unwrap().element.shape.lots.element;
+  const decisionSchema = lotSchema.shape.decisions.element;
+  const specialPlan = {
+    state: "APPLICABLE",
+    standard: { slug: "uji-khusus-v1", version_number: 3, document_code: "IK.QC.01.02", revision: "00", name: "Uji Khusus S2", is_default: false, is_special_default: true },
+    level: "S2", lot_min: 281, lot_max: 500, lot_qty: 300, is_provisional: false,
+    cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1, full_inspection: null, plan_key: DIGEST,
+  };
+  const { plan_key: _key, ...storedSpecialPlan } = specialPlan;
+  const decisionRow = lot.decisions[0]!;
+  const specialTest = {
+    position: 1, name: "Uji Bocor", destructive: true,
+    sampling_plan: { ...storedSpecialPlan, was_default: true, chosen_reason: null },
+    defect_qty: 1, recommendation: "HOLD",
+    issue: { slug: "qc-issue-a", issue_number: "QCG-202612-0001", qty: 13, status: "POSTED" },
+  };
+
+  test("AC2: a lot carries special_plan (the Default Uji Khusus plan), or null without a mark", () => {
+    expect(lotSchema.parse({ ...lot, special_plan: specialPlan }).special_plan?.sample_size).toBe(13);
+    expect(lotSchema.parse({ ...lot, special_plan: null }).special_plan).toBeNull();
+    expect(lotSchema.safeParse({ ...lot, special_plan: storedSpecialPlan }).success).toBe(false);
+    expect(QCSamplingPlanApplicableSchema.parse(specialPlan).standard.is_special_default).toBe(true);
+  });
+
+  test("BR12, BR22: special_test_blockers names NOT_COUNTED or DESTINATION; special_sample_qty is the posted special units", () => {
+    expect(QCSpecialTestBlocker).toEqual(["NOT_COUNTED", "DESTINATION"]);
+    const parsed = lotSchema.parse({ ...lot, special_test_blockers: ["NOT_COUNTED", "DESTINATION"], special_sample_qty: 13 });
+    expect(parsed.special_test_blockers).toEqual(["NOT_COUNTED", "DESTINATION"]);
+    expect(parsed.special_sample_qty).toBe(13);
+    expect(lotSchema.parse({ ...lot, special_test_blockers: [] }).special_test_blockers).toEqual([]);
+    expect(lotSchema.safeParse({ ...lot, special_test_blockers: ["FULL_INSPECTION"] }).success).toBe(false);
+    expect(lotSchema.safeParse({ ...lot, special_sample_qty: -1 }).success).toBe(false);
+  });
+
+  test("a decision carries its special tests with the stored plan, Jumlah cacat, the recommendation, and the Goods Issue", () => {
+    const parsed = decisionSchema.parse({ ...decisionRow, special_tests: [specialTest, { ...specialTest, position: 2, name: "Uji Tarik", destructive: false, issue: null, defect_qty: 0, recommendation: "ACCEPT" }] });
+    expect(parsed.special_tests?.map((test) => [test.position, test.name, test.issue?.qty ?? null])).toEqual([[1, "Uji Bocor", 13], [2, "Uji Tarik", null]]);
+    expect(ResponseQCDecisionSpecialTestSchema.safeParse({ ...specialTest, sampling_plan: specialPlan }).success).toBe(false);
+    expect(ResponseQCDecisionSpecialTestSchema.safeParse({ ...specialTest, position: 4 }).success).toBe(false);
+    expect(ResponseQCDecisionSpecialTestSchema.safeParse({ ...specialTest, defect_qty: 1.5 }).success).toBe(false);
+    expect(ResponseQCDecisionSpecialTestSchema.safeParse({ ...specialTest, issue: { ...specialTest.issue, status: "LOST" } }).success).toBe(false);
+  });
+
+  test("N10: a defect line names its special test position; a visual line has null", () => {
+    const visualLine = { position: 1, source: "SAMPLE", defect_qty: 2, reason: "Penyok", photos: [], special_test_position: null };
+    const specialLine = { ...visualLine, position: 2, defect_qty: 1, reason: "Bocor", special_test_position: 1 };
+    expect(ResponseQCDecisionDefectSchema.parse(specialLine).special_test_position).toBe(1);
+    expect(ResponseQCDecisionDefectSchema.parse(visualLine).special_test_position).toBeNull();
+    expect(ResponseQCDecisionDefectSchema.safeParse({ ...specialLine, special_test_position: 4 }).success).toBe(false);
+    expect(ResponseQCDecisionDefectSchema.safeParse({ ...specialLine, special_test_position: 0 }).success).toBe(false);
+    expect(decisionSchema.parse({ ...decisionRow, defects: [visualLine, specialLine] }).defects[1]?.special_test_position).toBe(1);
+  });
+
+  test("H06: a lot, a decision, and a line stored before the change still parse without the new fields", () => {
+    const parsed = lotSchema.parse(lot);
+    expect(parsed.special_plan).toBeUndefined();
+    expect(parsed.special_test_blockers).toBeUndefined();
+    expect(parsed.special_sample_qty).toBeUndefined();
+    expect(parsed.decisions[0]?.special_tests).toBeUndefined();
+    const oldLine = { position: 1, source: "SAMPLE", defect_qty: 2, reason: "Penyok", photos: [] };
+    expect(ResponseQCDecisionDefectSchema.parse(oldLine).special_test_position).toBeUndefined();
+  });
+
+  test("sampling-plans takes the optional purpose VISUAL or SPECIAL; absent is the visual plan", () => {
+    expect(QCSamplingPlanPurpose).toEqual(["VISUAL", "SPECIAL"]);
+    expect(QueryQCIncomingSamplingPlansSchema.parse({ standard: "uji-khusus-v1" })).toEqual({ standard: "uji-khusus-v1" });
+    expect(QueryQCIncomingSamplingPlansSchema.parse({ standard: "uji-khusus-v1", purpose: "SPECIAL" }).purpose).toBe("SPECIAL");
+    expect(QueryQCIncomingSamplingPlansSchema.parse({ standard: "uji-khusus-v1", purpose: "VISUAL" }).purpose).toBe("VISUAL");
+    expect(QueryQCIncomingSamplingPlansSchema.safeParse({ standard: "uji-khusus-v1", purpose: "special" }).success).toBe(false);
+    const answer = {
+      standard: { slug: "uji-khusus-v1", version_number: 3, name: "Uji Khusus S2", is_default: false, is_special_default: true },
+      lots: [{ lot_slug: "lot-a", sampling_plan: specialPlan }],
+    };
+    expect(ResponseQCIncomingSamplingPlansSchema.parse(answer).standard.is_special_default).toBe(true);
+    const { is_special_default: _mark, ...olderStandard } = answer.standard;
+    expect(ResponseQCIncomingSamplingPlansSchema.safeParse({ ...answer, standard: olderStandard }).success).toBe(true);
   });
 });

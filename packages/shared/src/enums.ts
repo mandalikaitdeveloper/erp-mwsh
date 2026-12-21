@@ -170,7 +170,8 @@ export const QCSamplingStandardStatus = ["DRAFT", "PUBLISHED", "ARCHIVED"] as co
 export const QCInspectionLevel = ["S1", "S2", "S3", "S4", "I", "II", "III"] as const;
 // LIMIT: lot at or below the full-inspection limit. LOT_NOT_ABOVE_SAMPLE: lot not larger than n unit of its cell.
 export const QCFullInspectionReason = ["LIMIT", "LOT_NOT_ABOVE_SAMPLE"] as const;
-export const QCSamplingStandardEventType = ["CREATED", "UPDATED", "PUBLISHED", "DELETED", "DEFAULT_SET", "ARCHIVED", "RESTORED"] as const;
+// SPECIAL_DEFAULT_SET: the Default Uji Khusus mark moved (special-test BR6).
+export const QCSamplingStandardEventType = ["CREATED", "UPDATED", "PUBLISHED", "DELETED", "DEFAULT_SET", "ARCHIVED", "RESTORED", "SPECIAL_DEFAULT_SET"] as const;
 
 // z.enum wrappers + DTOs
 export const StatusEnumSchema = z.enum(STATUS);

@@ -15,6 +15,7 @@ import {
   QCIncomingStatusEnumSchema,
   QCInspectionLevelEnumSchema,
   QCIssuePurposeEnumSchema,
+  QCIssueStatusEnumSchema,
   QCLotQualityStatusEnumSchema,
   QCLotStockPlaceEnumSchema,
 } from "../../enums.js";
@@ -164,6 +165,8 @@ export const QCSamplingPlanApplicableSchema = z.object({
     ...samplingPlanStandardFields,
     // Additive: true when the version is the default now.
     is_default: z.boolean().optional(),
+    // Additive (special-test BR5, BR6): true when the version holds the mark "Default Uji Khusus" now.
+    is_special_default: z.boolean().optional(),
   }),
   plan_key: QCSamplingPlanKeySchema,
 });
@@ -207,6 +210,37 @@ export type QCSamplingPlanStoredDTO = z.infer<typeof QCSamplingPlanStoredSchema>
 // Lot field: the live plan, or the stored plan of a lot without HOLD quantity.
 export const QCSamplingPlanSchema = z.union([QCSamplingPlanLiveSchema, QCSamplingPlanStoredSchema]);
 export type QCSamplingPlanDTO = z.infer<typeof QCSamplingPlanSchema>;
+
+// ─── Special test (Uji Khusus) reads (docs/modules/qc/special-test/api.md) ────────
+// The purpose of a plan read: VISUAL is the plan of today; SPECIAL builds the special plan key (BR5, api.md → Plan key).
+export const QCSamplingPlanPurpose = ["VISUAL", "SPECIAL"] as const;
+export const QCSamplingPlanPurposeSchema = z.enum(QCSamplingPlanPurpose, { error: "Tujuan rencana sampling tidak valid" });
+export type QCSamplingPlanPurposeDTO = z.infer<typeof QCSamplingPlanPurposeSchema>;
+
+// Why a lot refuses "Uji merusak sampel" now (BR12): no count yet, or the stock is in the destination warehouse. A full-inspection
+// plan is a third reason that the card reads from its own plan.
+export const QCSpecialTestBlocker = ["NOT_COUNTED", "DESTINATION"] as const;
+export const QCSpecialTestBlockerSchema = z.enum(QCSpecialTestBlocker);
+export type QCSpecialTestBlockerDTO = z.infer<typeof QCSpecialTestBlockerSchema>;
+
+// One stored special test of a decision (api.md → Stored result and read model). The plan is the stored snapshot of the test
+// (BR20); a destructive test names its Goods Issue, a test that is not destructive has null.
+export const ResponseQCDecisionSpecialTestSchema = z.object({
+  position: z.number().int().min(1).max(3),
+  name: z.string(),
+  destructive: z.boolean(),
+  sampling_plan: QCSamplingPlanStoredSchema,
+  // Jumlah cacat of this test: a whole number (BR4).
+  defect_qty: z.number().int().nonnegative(),
+  recommendation: QCDecisionRecommendationEnumSchema,
+  issue: z.object({
+    slug: z.string(),
+    issue_number: z.string(),
+    qty: RMStockBalanceQuantitySchema,
+    status: QCIssueStatusEnumSchema,
+  }).nullable(),
+});
+export type ResponseQCDecisionSpecialTestDTO = z.infer<typeof ResponseQCDecisionSpecialTestSchema>;
 
 // ─── Boxes of the Packing List ────────────────────────────────────────────────
 // Limits of the box lines of the receive and of the count. The count starts from the lines of the receive (final-decision BR23).
@@ -429,6 +463,8 @@ const QCIncomingDecisionResponseSchema = z.object({
     qty: RMStockBalanceQuantitySchema,
     reversed: z.boolean(),
   })),
+  // Additive (special-test BR2): the special tests of this decision, by position. Absent in a result stored before the change.
+  special_tests: z.array(ResponseQCDecisionSpecialTestSchema).optional(),
 });
 
 const QCIncomingCorrectionResponseSchema = z.object({
@@ -493,6 +529,13 @@ const QCIncomingLotResponseSchema = z.object({
   packing_lines: z.array(QCPackingLineSchema).optional(),
   // Additive (final-decision BR45): the 20 newest batch changes of the lot, oldest first. Absent in an answer stored before them.
   batch_changes: z.array(ResponseQCLotBatchChangeSchema).optional(),
+  // Additive (special-test BR5, BR6): the plan of the Default Uji Khusus for a decidable lot with a plan, or null when no version
+  // holds the mark. Absent on a lot without a plan and in an answer stored before the change.
+  special_plan: QCSamplingPlanApplicableSchema.nullable().optional(),
+  // Additive (special-test BR12): why "Uji merusak sampel" is refused now; empty when nothing blocks it.
+  special_test_blockers: z.array(QCSpecialTestBlockerSchema).optional(),
+  // Additive (special-test BR22): the units of the posted special-test Goods Issues of the lot.
+  special_sample_qty: RMStockBalanceQuantitySchema.optional(),
 });
 
 const QCIncomingItemResponseSchema = z.object({
@@ -625,6 +668,8 @@ export type ParamQCIncomingDTO = z.infer<typeof ParamQCIncomingSchema>;
 // PUBLISHED version. It needs qc:incoming:sampling-choose.
 export const QueryQCIncomingSamplingPlansSchema = z.object({
   standard: StockSlugSchema,
+  // Additive (special-test BR5): absent is VISUAL, the plan of today.
+  purpose: QCSamplingPlanPurposeSchema.optional(),
 });
 export type QueryQCIncomingSamplingPlansDTO = z.infer<typeof QueryQCIncomingSamplingPlansSchema>;
 
@@ -634,6 +679,8 @@ export const ResponseQCIncomingSamplingPlansSchema = z.object({
     version_number: z.number().int().positive(),
     name: z.string(),
     is_default: z.boolean(),
+    // Additive (special-test BR6): the version holds the mark "Default Uji Khusus" now.
+    is_special_default: z.boolean().optional(),
   }),
   // One row per decidable lot. A plan of the chosen version is always live (row 2 to 6), never stored.
   lots: z.array(z.object({
