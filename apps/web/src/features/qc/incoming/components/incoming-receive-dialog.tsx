@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useFieldArray, useForm, useWatch, type FieldPath, type UseFormSetError } from "react-hook-form";
+import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { PackageCheck } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -8,22 +8,16 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
-import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { apiErrorCode } from "@/lib/api";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
-import {
-  RequestQCIncomingSchema,
-  validateQCIncomingRequest,
-  type QCIncomingItemInputDTO,
-  type ResponseQCIncomingDTO,
-} from "@erp/shared/qc/incoming/incoming.schema";
+import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { receiveConfirmationOf, useInternalBatchSuggestion, useReceiveDestinationOptions, useSuggestionActivation, type useIncomingReceive } from "../use.incoming";
 import {
-  PACKING_LIST_REQUIRED_MESSAGE, blankReceiveItem, buildReceiveRequest, hasAbsentBatch, itemsAboveTolerance, receiveDocumentProblems, receiveItemsOfRequest,
-  receiveLotLimitMessage, receiveProblems, receiveReferences, syncReceiveItems, RECEIVE_SUGGESTION_FIELDS, receiveSuggestionDate,
-  type ReceiveAboveTolerance, type ReceiveItemLines, type ReceiveRowLines,
+  buildReceiveRequest, hasAbsentBatch, itemsAboveTolerance, receiveDocumentProblems, receiveLotLimitMessage, receiveProblems, receiveReferences,
+  syncReceiveItems, RECEIVE_SUGGESTION_FIELDS, receiveSuggestionDate, type ReceiveAboveTolerance,
 } from "../incoming-forms";
-import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
+import { applyQCIssues, optionalText } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
 import { ReceiveDocuments } from "./receive-documents";
@@ -31,108 +25,9 @@ import { InternalBatchNumber } from "./internal-batch-number";
 import { ReceiveItem, type ReceiveFormValues as Values } from "./receive-item";
 import { ReceiveConfirmDialog, type ReceiveConfirmationItem } from "./receive-confirm-dialog";
 import { useStoredSjFollow } from "./receive-stored-sj";
+import { ReceiveCheckSchema, attemptValues, initialValues, pathMapper, showReceiveError, storedDestinations, withChangedDestinations } from "./receive-form";
 
-type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type ReceiveCommand = ReturnType<typeof useIncomingReceive>;
-type ReceivePayload = Parameters<ReceiveCommand["submit"]>[0];
-
-// Check the receipt date and items against the shared request schema.
-const ReceiveCheckSchema = RequestQCIncomingSchema
-  .pick({ received_on: true, items: true, internal_batch_number: true })
-  .required({ received_on: true, items: true })
-  .superRefine(validateQCIncomingRequest);
-
-// Terima Fisik has no note (plan 2026-12-21-remove-physical-receipt-notes): a refused `notes` path names no field.
-const ROOT_FIELDS: readonly string[] = ["received_on", "sj_number", "sj_date", "internal_batch_number"];
-const isRootField = (path: string): path is "received_on" | "sj_number" | "sj_date" | "internal_batch_number" => ROOT_FIELDS.includes(path);
-
-// `rows` maps each request row and its packing index to the line that the warehouse typed (ui.md → Terima ke Gudang QC);
-// `wireItemSlugs` are the PO item slugs of the request rows: a refused destination of row N belongs to the Tujuan select of that PO item (BR14).
-const pathMapper = (rows: readonly ReceiveRowLines[], wireItemSlugs: readonly string[], items: readonly ReceiveItemLines[]) => (path: string): FieldPath<Values> | null => {
-  if (isRootField(path)) return path;
-  // A refused file (size, type, or the file rule of the server) shows on its file area.
-  if (path === "sj_files" || path.startsWith("sj_files.")) return "sj_files";
-  if (path === "packing_list_files" || path.startsWith("packing_list_files.")) return "packing_list_files";
-  const match = /^items\.(\d+)(?:\.(.+))?$/.exec(path);
-  if (!match) return null;
-  if (match[2] === "destination_warehouse_slug") {
-    const poItemSlug = wireItemSlugs[Number(match[1])];
-    return poItemSlug === undefined ? null : `destinations.${poItemSlug}`;
-  }
-  const row = rows[Number(match[1])];
-  if (!row) return null;
-  const field = match[2];
-  const lineOf = (packing: number) => row.lines[packing] ?? row.lines[0];
-  // The quantity is the total of the boxes, so its error shows on the first box line of the row.
-  const box = /^packing_lines\.(\d+)\.(box_count|box_content_qty)$/.exec(field ?? "");
-  const line = lineOf(box ? Number(box[1]) : 0);
-  if (line === undefined) return null;
-  if (box) return `items.${row.item}.lines.${line}.${box[2] === "box_content_qty" ? "box_content_qty" : "box_count"}`;
-  if (field === "received_qty" || field === "packing_lines") return `items.${row.item}.lines.${line}.box_count`;
-  if (field === "over_receipt_reason") return `items.${row.item}.over_receipt_reason`;
-  // A duplicate row or a batch with the mark is reported on the row: it shows on the batch of its first line, or on the root
-  // when that line has "Tidak ada batch" and so no batch field.
-  if (field !== undefined && field !== "supplier_batch" && field !== "supplier_batch_absent") return null;
-  return items[row.item]?.lines[line]?.supplier_batch_absent ? null : `items.${row.item}.lines.${line}.supplier_batch`;
-};
-
-// The stored destination of each item (BR14). An old-flow item has none.
-const storedDestinations = (items: Item[]): Record<string, string> =>
-  Object.fromEntries(items.flatMap((item) => (item.destination_warehouse ? [[item.po_item_slug, item.destination_warehouse.slug]] : [])));
-
-// The SJ data prefills from the arrival. Files are always new selections; the stored ones stay on the arrival.
-const initialValues = (incoming: ResponseQCIncomingDTO): Values => ({
-  received_on: todayInJakarta(),
-  items: (incoming.items ?? []).map((item) => blankReceiveItem(item.po_item_slug)),
-  absent: {},
-  sj_number: incoming.sj_number ?? "",
-  sj_date: incoming.sj_date ?? "",
-  sj_files: [],
-  packing_list_files: [],
-  destinations: storedDestinations(incoming.items ?? []),
-  internal_batch_number: "",
-});
-
-// The values a pending receive was sent with. A dialog that opens on an uncertain attempt shows them read-only (FS12-1): the
-// visible lines, the absent items, and the number that the attempt keeps for display. An attempt without them shows its rows.
-// An item that the attempt did not name gets an empty line and no mark: it can be newer than the attempt, so QC decides after a refusal.
-// An item that the attempt did not change shows its stored destination.
-const attemptValues = (payload: ReceivePayload, incoming: ResponseQCIncomingDTO): Values => {
-  const slugs = (incoming.items ?? []).map((item) => item.po_item_slug);
-  const { display } = payload;
-  return {
-    received_on: payload.received_on,
-    items: display ? [...syncReceiveItems(display.items, slugs)] : receiveItemsOfRequest(payload.items, slugs),
-    absent: display ? { ...display.absent } : {},
-    // The request sends no empty SJ field, and the stored value stays then.
-    sj_number: payload.sj_number ?? incoming.sj_number ?? "",
-    sj_date: payload.sj_date ?? incoming.sj_date ?? "",
-    sj_files: [...(payload.sj_files ?? [])],
-    packing_list_files: [...(payload.packing_list_files ?? [])],
-    destinations: {
-      ...storedDestinations(incoming.items ?? []),
-      ...Object.fromEntries(payload.items.flatMap((item) => (item.destination_warehouse_slug ? [[item.po_item_slug, item.destination_warehouse_slug]] : []))),
-    },
-    internal_batch_number: display?.internal_batch_number ?? payload.internal_batch_number ?? "",
-  };
-};
-
-// BR14: a destination goes on the row only when QC changed it; the stored one stays otherwise.
-const withChangedDestinations = <T extends Pick<QCIncomingItemInputDTO, "po_item_slug">>(wireItems: T[], destinations: Record<string, string>, items: Item[]): T[] => {
-  const stored = storedDestinations(items);
-  return wireItems.map((row) => {
-    const chosen = destinations[row.po_item_slug];
-    return chosen && chosen !== stored[row.po_item_slug] ? { ...row, destination_warehouse_slug: chosen } : row;
-  });
-};
-
-// A server refusal of the receive: the Packing List and the receive date show on their fields; the rest follows the shared mapping.
-const showReceiveError = (error: unknown, setError: UseFormSetError<Values>, mapPath: QCPathMapper<Values>) => {
-  const code = apiErrorCode(error);
-  if (code === "QC_PACKING_LIST_REQUIRED") setError("packing_list_files", { type: "server", message: PACKING_LIST_REQUIRED_MESSAGE });
-  else if (code === "STOCK_DATE_INVALID" && error instanceof ApiClientError) setError("received_on", { type: "server", message: error.message });
-  else showQCApiError(error, setError, mapPath);
-};
 
 /**
  * The open 110% question (receive-quantity-difference BR3) and the data the user saw when it opened: both versions and the
