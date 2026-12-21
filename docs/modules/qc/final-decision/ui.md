@@ -1,6 +1,6 @@
 # QC final decision (S4) — UI
 
-Status: implemented; change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (batch per box line, goods without a batch): planned. Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
+Status: implemented; change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (batch per box line, goods without a batch): planned (docs/plans/2026-12-21-qc-receipt-batch-per-row.md). Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
 "Keputusan Kualitas dialog", its decisions D5 and D13, and the parts of "Hitung Kuantitas dialog" named below.
 
 ## Screen flow

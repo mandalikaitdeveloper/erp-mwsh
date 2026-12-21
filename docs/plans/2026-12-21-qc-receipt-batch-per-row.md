@@ -172,7 +172,7 @@ exception. Without it, the run stops at T14 and T20 for a push.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (start bundle, user 2026-12-21)
 - Transport: orca (Orca 1.4.314 app running; this session is an Orca terminal)
 - Orchestrator: claude:opus-5.5 (this session)
 - Doc author: claude:opus-5.5 (this session; SA and ARC = Kujangga)
@@ -185,7 +185,7 @@ exception. Without it, the run stops at T14 and T20 for a push.
 - GitHub tracking: no
 - Team mode: team
 - Positions: SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga
-- Track PR exception: `PENDING` (start bundle)
+- Track PR exception: approved (start bundle, user 2026-12-21): the BE and FE tracks merge locally with `git merge --no-ff` after their CODE review `APPROVED`; no push, no track PR
 - QA report: `docs/qa/2026-12-21-qc-receipt-batch-per-row.md`; scope from README `## Acceptance criteria` (change 2026-12-21): black box
   AC75–AC88 and AB27–AB31, white box BR54–BR62, plus the re-run of AC26, AC27, AC51, AC52, AC57 with the replaced assertions
 - Contract SHA: `PENDING`
@@ -206,3 +206,4 @@ exception. Without it, the run stops at T14 and T20 for a push.
 | review-PLAN r2 | – | codex:gpt-6.3-astra high | 451f8cb59 | Orca worker ctx_eb2224fb2fd4 | REVISE | 4 medium, 1 low; all accepted, fixed in the next commit; `docs/reviews/2026-12-21-qc-receipt-batch-per-row-plan-r2.md` |
 | review-PLAN r3 | – | codex:gpt-6.3-astra high | e4fccb71a | Orca worker ctx_50f78de356df | APPROVED | 0 high or medium; 1 low (CODE branch record owner) fixed in the next commit; `docs/reviews/2026-12-21-qc-receipt-batch-per-row-plan-r3.md` |
 | self-review ARC | T5 | claude:opus-5.5 | 914da9e9f → (this commit) | `feature-plan` Checklist; `references/plan-checks.md` | 0 | every task has Owner, skill, rules, Verification; groups in hand-off order; no `fe` task before T7; one owner per path; every AC75–AC88 clause and BR54–BR62 mapped; the suggestion endpoint has two consumers (T16, T17); greps: named constraints and triggers are asserted by name filter (`qc-lot-batch-changes.migration.test.ts:229-245`), no exact index list (`qc.list-indexes.test.ts:12`), widened-line callers listed in N2 |
+| start bundle | T6 | claude:opus-5.5 | 0968f9f48 → (this commit) | AskUserQuestion | 0 | user approved the module docs and the plan; mode 1; track PR exception approved |

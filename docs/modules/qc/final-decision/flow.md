@@ -118,6 +118,8 @@ document too; the history row keeps the old value.
 
 ## Internal batch number (BR54–BR62, planned 2026-12-21)
 
+Plan: docs/plans/2026-12-21-qc-receipt-batch-per-row.md.
+
 Receive (`POST /qc/incoming/:slug/receive`), in the existing transaction (lock order PO, shipment, Incoming,
 `incoming.receive.service.ts:154-158`), after the replay look-up, the status check, both version checks, and `assertReceivablePo`
 (`:159-164`), and before the shipment arrival write (`:166`) and the number sequences. A stale PO or Incoming version therefore answers
