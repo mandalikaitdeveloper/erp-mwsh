@@ -334,6 +334,11 @@ const reversal = (issue: string): Statement => sql`
     UPDATE "qc_issues" SET "status" = 'REVERSED', "reversed_by" = 'qc-staff@test.local', "reversed_at" = now(),
            "reverse_reason" = 'Salah input', "version" = "version" + 1
      WHERE "id" = ${issue}`;
+/** A forged status write: a REVERSED Goods Issue set back to POSTED, with the reversal fields cleared (qc_issues_reversal_check). */
+const unreversal = (issue: string): Statement => sql`
+    UPDATE "qc_issues" SET "status" = 'POSTED', "reversed_by" = NULL, "reversed_at" = NULL, "reverse_reason" = NULL,
+           "version" = "version" + 1
+     WHERE "id" = ${issue}`;
 const specialDefaultEvent = (states: { before: object | null; after: object }): Statement => sql`
     INSERT INTO "qc_sampling_standard_events" ("id", "event_type", "standard_id", "standard_slug", "actor_id", "actor_email",
       "idempotency_scope", "idempotency_key", "request_hash", "before_state", "after_state", "result")
@@ -516,6 +521,23 @@ describe("AB12 a forged special balance is refused at the commit by its deferred
             rule: "balance",
             setup: (ids) => [[lotInsert(ids.lot, { hold: LOT_QTY })]],
             forge: (ids) => [decisionInsert(ids), issueInsert(ids, null), itemInsert(ids, { id: ids.item }), rejectWholeLot(ids.lot)],
+        },
+        {
+            // BE-SEC-03: only qc_issues_special_sample_balance (AFTER UPDATE OF status) queues an event for this write.
+            name: "a special-test Goods Issue set to REVERSED without the lowered balance",
+            rule: "balance",
+            setup: (ids, standard) => [[lotInsert(ids.lot, { hold: LOT_QTY })], post(ids, standard)],
+            forge: (ids) => [reversal(ids.issue)],
+        },
+        {
+            name: "a reversed special-test Goods Issue set back to POSTED without the raised balance",
+            rule: "balance",
+            setup: (ids, standard) => [
+                [lotInsert(ids.lot, { hold: LOT_QTY })],
+                post(ids, standard),
+                [reversal(ids.issue), lotSet(ids.lot, { hold: LOT_QTY, issued: 0, special: 0, status: "HOLD" })],
+            ],
+            forge: (ids) => [unreversal(ids.issue)],
         },
     ];
 
