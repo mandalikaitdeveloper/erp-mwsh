@@ -150,3 +150,4 @@ Reuse valid evidence under `branch-finish`. The final QA review covers the repor
 | FE fix | T11 | claude:claude-opus-5-5 | ab464189d → 2fb5aafad | worker-start ctx_70cac5cb02d5 | 0 | Named props type. Gate 5155 and QC UI 1030 passed. Focused 28 passed. Coordinator repeated parity. |
 | CODE fe r2 | – | codex:gpt-6.1-sol high | 2fb5aafad → same | worker-start ctx_1fde4da00d92 | 0 | [APPROVED](../reviews/2026-12-21-qc-incoming-item-code-fe-r2.md) |
 | hand-off FE | T13 | codex:gpt-6 | 2fb5aafad → ARC | parity, UI and access mapping | 0 | Local FE branch ready for integration by Kujangga. |
+| BE continuation | – | claude:claude-opus-5-5 | ca5152c88 → 0726f3309 | worker-start ctx_cd7ca61784b5 | 0 | QC rerun 1359 passed. Parity passed. BE-SEC-01 disposition recorded. |
