@@ -14,7 +14,8 @@ export function ReceiveConfirmDialog({ items, basis, onCancel, onConfirm }: {
   items: readonly ReceiveConfirmationItem[] | null;
   basis: ReferenceBasis;
   onCancel: () => void;
-  onConfirm: () => void;
+  /** Sends the request; the dialog shows its busy state until the promise settles. */
+  onConfirm: () => Promise<void>;
 }) {
   const open = items !== null;
   const returnFocus = useReturnFocus(open);

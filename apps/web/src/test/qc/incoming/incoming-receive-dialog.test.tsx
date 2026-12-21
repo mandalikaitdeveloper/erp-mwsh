@@ -612,7 +612,7 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
     expect(confirmDialog().getByText(/lebih dari 110% jumlah dialokasikan/)).toBeDefined();
   });
 
-  it("the save is busy while the confirmed request runs", async () => {
+  it("the question stays open and busy while the confirmed request runs, then closes with the form", async () => {
     let finish: (value: ResponseQCIncomingDTO) => void = () => undefined;
     receiveMock.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     show(shipped());
@@ -620,8 +620,10 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
     save();
     fireEvent.click((await question()).getByRole("button", { name: "Simpan" }));
 
-    expect(await receiveDialog().findByRole("button", { name: "Menyimpan...", hidden: true })).toBeDefined();
+    expect(await confirmDialog().findByRole("button", { name: "Memproses..." })).toBeDefined();
+    expect(receiveMock).toHaveBeenCalledTimes(1);
     finish(shipped());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: CONFIRM })).toBeNull());
   });
 
   it("AC4: a server 422 QC_RECEIVE_CONFIRMATION_REQUIRED opens the question with its items; \"Simpan\" sends the flag", async () => {

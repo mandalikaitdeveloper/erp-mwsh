@@ -279,10 +279,9 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     await send(values, new Set());
   });
 
-  function confirmAboveTolerance() {
-    const confirmed = new Set((aboveTolerance ?? []).map((item) => item.po_item_slug));
-    setAboveTolerance(null);
-    void send(form.getValues(), confirmed);
+  // The question stays open and busy until the answer (ui.md → States); then ConfirmDialog closes it, also after a refusal.
+  function confirmAboveTolerance(): Promise<void> {
+    return send(form.getValues(), new Set((aboveTolerance ?? []).map((item) => item.po_item_slug)));
   }
 
   const confirmationItems: ReceiveConfirmationItem[] | null = aboveTolerance && aboveTolerance.map((above) => {
