@@ -30,7 +30,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(), useBlocker: () => ({ status: "idle" }),
 }));
 
-import { incomingWith, livePlan, noPlan, PLAN_KEY, wireLot } from "./decision.fixtures";
+import { incomingWith, livePlan, noPlan, PLAN_KEY, planFields, wireHold, wireLot } from "./decision.fixtures";
 import { click, fillDefect, image, openDecision, pick, RELEASE_GRANTS, reload, typeTotal } from "./decision.render";
 
 const SAVE = "Simpan";
@@ -605,6 +605,41 @@ describe("the plan reads of the cards", () => {
     await waitFor(() => expect(item().special_tests).toEqual([
       sentTest({ sampling_plan_key: KRITIS_KEY, sampling_standard_slug: "kritis", sampling_reason: "Botol kaca baru" }),
     ]));
+  });
+
+  it.each([
+    ["failed", () => samplingPlansMock.mockRejectedValue(unavailable())],
+    ["stalled", () => samplingPlansMock.mockImplementation(() => deferred().promise)],
+  ])("F18 a restored draft with Kritis on a lot that another operator held: a %s SPECIAL read keeps Simpan on, and the follow-up saves", async (_, read) => {
+    const visit = async (incoming: ReturnType<typeof l1>) => {
+      openDecision(incoming, CHOOSER);
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    };
+    // The entries are written 300 ms after the last change.
+    const written = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+    await visit(l1());
+    typeTotal("0");
+    tick();
+    fillCard(1, "Uji Bocor", "0");
+    await chooseCard(1, "Kritis AQL 0,65");
+    await waitFor(() => expect(formula(1)).toContain("Diperiksa20 Pcs"));
+    typeCard(1, "Alasan memakai standar ini", "Botol kaca baru");
+    await written();
+    cleanup();
+
+    // Another operator saved a HOLD of 9 issue in 80 (version 3). The SPECIAL read of Kritis fails or never answers.
+    read();
+    await visit(l1({ version: 3, quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields }));
+    expect(await screen.findByText("Isian terakhir dipulihkan.")).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Ada uji khusus" })).toBeNull();
+    pick("Release");
+    fireEvent.change(screen.getByRole("textbox", { name: /^Alasan release/ }), { target: { value: "Disetujui pembeli" } });
+    await waitFor(() => expect(save().hasAttribute("disabled")).toBe(false));
+    click(SAVE);
+    await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
+    expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "RELEASED", total_reject_qty: 0, deviation_reason: "Disetujui pembeli" });
+    // Only the choice of the first visit read Kritis: the hidden card of the draft reads no plan.
+    expect(samplingPlansMock.mock.calls.map(([, standard, , purpose]) => `${standard}:${purpose}`)).toEqual(["kritis:SPECIAL"]);
   });
 
   it("F9 the mark moves to Kritis AQL 0,65 at the same lot version: the card on Kritis becomes the default and loses its reason", async () => {

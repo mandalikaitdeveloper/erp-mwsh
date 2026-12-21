@@ -9,7 +9,7 @@ import { useQCDialogSession } from "../use.qc-dialog-session";
 import { useQCDraft } from "../use.qc-draft";
 import { decisionFormSchema, parseDecisionDraft } from "./incoming-decision-form.schema";
 import {
-  decidableLots, decisionContext, decisionPathMapper, defectSum, entryResult, finalLots, isHeldLot, rejectsLot, startDecisionValues, toDecisionCommand,
+  decidableLots, decisionContext, decisionPathMapper, defectSum, entryResult, finalLots, isHeldLot, rejectsLot, sendsSpecialTests, startDecisionValues, toDecisionCommand,
   type DecisionFormValues, type DecisionLotRow, type IncomingLot, type SpecialTestLine,
 } from "./incoming-decision-forms";
 import {
@@ -127,12 +127,13 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const versions = useIncomingSamplingPlans(incoming.slug, values.standard ? [values.standard] : [], canChoose);
   const versionRead = values.standard ? versions.reads[0] : undefined;
   const versionGone = isSamplingVersionGone(versionRead?.error);
+  // BR1, BR16: the reads of the cards hold the save only while the form sends the special tests (offered and ticked). Hidden draft
+  // entries, such as the cards of a lot that another operator held since, stay in the form without a read of their plans.
+  const sendsSpecial = context !== null && sendsSpecialTests(values, context);
   // The cards keep their chosen versions mounted, so a reload compares each with a new SPECIAL read (BR5, ui.md → States).
-  const specialChosen = [...new Set(values.has_special_tests ? cards.map((test) => test.sampling_standard_slug).filter(Boolean) : [])];
+  const specialChosen = [...new Set(sendsSpecial ? cards.map((test) => test.sampling_standard_slug).filter(Boolean) : [])];
   const specialVersions = useIncomingSamplingPlans(incoming.slug, specialChosen, canChoose, "SPECIAL");
   const specialReadOf = (slug: string) => specialVersions.reads[specialChosen.indexOf(slug)];
-  // BR1: the reads of the cards hold the save only while the form sends the special tests (offered and ticked).
-  const sendsSpecial = Boolean(context?.special.offered && values.has_special_tests);
   const anyCard = (record: ByCard) => sendsSpecial && cardKeys.current.some((key) => record[key] !== undefined);
   const { state: refresh, refreshing, start: refreshPlans } = useDecisionRefresh({
     open: true, detail: detailRead, reads: [...versions.reads, ...specialVersions.reads], choosing: pending !== null || anyCard(specialPending),
@@ -203,10 +204,12 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     // The cards keep their special tests (special-test ui.md → States). A card on a chosen version keeps the version and its reason
     // in the form, so the entries on this device keep them too; the card has no plan until a new read of that version confirms it.
     const restored = canChoose ? entered.special_tests : entered.special_tests.map((card) => ({ ...card, sampling_standard_slug: "", sampling_reason: "" }));
-    form.reset({ ...entered, standard: "", standard_reason: "", special_tests: restored }, { keepDefaultValues: true });
+    const shown = { ...entered, standard: "", standard_reason: "", special_tests: restored };
+    form.reset(shown, { keepDefaultValues: true });
     renewCards(restored.length);
     if (!canChoose) return;
-    restored.forEach(({ sampling_standard_slug: slug }, index) => { if (slug) void chooseSpecial(index, slug, true); });
+    // BR16: cards that this lot no longer offers stay hidden with their entries; they read no plan.
+    if (context && sendsSpecialTests(shown, context)) restored.forEach(({ sampling_standard_slug: slug }, index) => { if (slug) void chooseSpecial(index, slug, true); });
     if (!standard) return;
     void choose(standard).then(() => { if (form.getValues("standard") === standard) form.setValue("standard_reason", standard_reason); });
   }
