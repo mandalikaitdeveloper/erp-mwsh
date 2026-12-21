@@ -121,7 +121,7 @@ The BA keeps its signature boxes; this change adds no box and changes no role (L
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Balik | a Goods Issue of a special test shows "Uji khusus merusak: <nama uji>" from `special_test`. When `reversal_blocked` is `LOT_DECIDED`, "Balik" is off with "Lot sudah diputuskan". The server checks it again under the lot lock | detail → the existing Goods Issue detail read with `special_test` and `reversal_blocked`; Balik → the existing reversal endpoint | `qc:issue:reverse` | AC42 |
+| Balik | a Goods Issue of a special test shows "Uji khusus merusak: <nama uji>" from `special_test`. When `reversal_blocked` is `LOT_DECIDED`, "Balik" is off with "Lot sudah diputuskan". The server checks it again under the lot lock | detail → the existing Goods Issue detail read with `special_test` and `reversal_blocked`; Balik → the existing reversal endpoint, with the recovery of States | `qc:issue:reverse` | AC42 |
 
 ### Purchasing REJECT follow-up (delta)
 
@@ -139,7 +139,7 @@ Kritis AQL 0,65 | Terbit | Jadikan Default @primary | Jadikan Default Uji Khusus
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Pill "Default Uji Khusus" | `is_special_default`; also in the list rows next to "Default" | – | `qc:sampling-standard:read` | AC11 |
-| Jadikan Default Uji Khusus | shown on a `PUBLISHED` version without the mark. When `special_default_slug` is null (no version holds the mark), `ConfirmDialog` "Jadikan <nama> default uji khusus? Tanda ini bisa dipindah, tetapi tidak bisa dihapus." with "Jadikan Default Uji Khusus" and "Batal" | `POST /api/app/qc/sampling-standard/:slug/set-special-default` → toast "<nama> sekarang menjadi default uji khusus" | `qc:sampling-standard:publish` | AC11, AC12, AC14, AC45 |
+| Jadikan Default Uji Khusus | shown on a `PUBLISHED` version without the mark. When `special_default_slug` is null (no version holds the mark), `ConfirmDialog` "Jadikan <nama> default uji khusus? Tanda ini bisa dipindah, tetapi tidak bisa dihapus." with "Jadikan Default Uji Khusus" and "Batal" | `POST /api/app/qc/sampling-standard/:slug/set-special-default` → the page reads the detail again and shows the mark from the current `special_default_slug`; toast "<nama> ditetapkan sebagai default uji khusus" | `qc:sampling-standard:publish` | AC11, AC12, AC14, AC45 |
 | Arsipkan | hidden on the marked version, as on the default | – | `qc:sampling-standard:publish` | AC13 |
 
 ## Permission matrix
@@ -187,15 +187,22 @@ No new list screen. The version list of "Standar Sampling" keeps its mode; it on
   `QC_SPECIAL_SAMPLE_ABOVE_LOT`, `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED`, `QC_SPECIAL_DEFAULT_MISSING`, and `QC_SPECIAL_TEST_NOT_ALLOWED`;
   the release codes stay `IDEMPOTENCY_CONFLICT` and `SAMPLING_PLAN_CHANGED`. The server raises each new code after the replay lookup,
   under the locks; the plan task tests that order.
-- Lost answer of "Jadikan Default Uji Khusus": the outcome is unknown; the page resends with the same key. A replay success sets the
-  mark. The command `set-special-default` takes the post-replay codes of `set-default` (`use.sampling-standard.ts:37-43`:
-  `SAMPLING_STANDARD_NOT_FOUND`, `STALE_VERSION`, `SAMPLING_STANDARD_NOT_PUBLISHED`) and `IDEMPOTENCY_CONFLICT` as definite refusals.
-  After `STALE_VERSION` the page reads the version again, so it shows a mark that another publisher moved. A failed reload after a
-  success shows the success and a reload action.
+- Lost answer of "Jadikan Default Uji Khusus": the outcome is unknown; the page resends with the same key and body. A replay success
+  confirms only that the first send set the mark; another publisher may have moved it since. The page therefore reads the detail again
+  after every success and shows the mark from the current `special_default_slug`. The definite refusals are only the post-replay codes
+  of `set-default` (`use.sampling-standard.ts:37-43`: `SAMPLING_STANDARD_NOT_FOUND`, `STALE_VERSION`,
+  `SAMPLING_STANDARD_NOT_PUBLISHED`). A 429 and a 409 `IDEMPOTENCY_CONFLICT` on the resend keep the outcome unknown, with the key and the
+  body (ADR 0015 §7). A failed reload after a success shows the success and a reload action.
 - The command `archive` adds `SAMPLING_STANDARD_IS_SPECIAL_DEFAULT` to its post-replay codes.
-- Lost answer of "Balik" on a Goods Issue: the existing reversal hook stays (`use.issue.ts:81-87`, `useQCMutation`). It keeps the
-  key while the payload is the same (`qc-mutation.ts:15-18`), so a resend replays. Its recovery is not changed here (pre-existing,
-  out of scope). `QC_SPECIAL_SAMPLE_LOT_DECIDED` shows as an error message and the detail reloads, so "Balik" turns off.
+- "Balik" on a Goods Issue adopts FS12, because this change touches it (backlog B5 of
+  `docs/plans/2026-11-25-mutation-outcome-states.md`). Only this action moves: `useIssueReverse` (`use.issue.ts:81-87`) becomes a
+  page-owned `useQCCommand`, as `useIssueReturn` (`use.issue.ts:57-69`), with `isCurrent` passed to the service. The other reversal
+  hooks (`use.issue.ts:90-108`) stay on `useQCMutation`.
+- Lost answer of "Balik": the outcome is unknown. The reason dialog stays read-only with its reason, `expected_version`, and key; "Kirim
+  Ulang" resends the same body. A replay success confirms the reversal and reloads the detail. The post-replay codes of the reversal
+  (the plan lists them from the service, among them `QC_SPECIAL_SAMPLE_LOT_DECIDED`, raised under the lot lock after the replay lookup)
+  are definite refusals. A 429 and `IDEMPOTENCY_CONFLICT` keep the outcome unknown. A failed reload after a success shows the success
+  and a reload action.
 
 ## Known deviations
 
