@@ -82,7 +82,7 @@ const savedStateOf = async (seeded: SeededPlanIncoming) => ({
 });
 
 describe("T13 POST /qc/incoming/:slug/decisions with special tests: the parse (BR2–BR4, AB1)", () => {
-    test("AC4, AC5, AC6, AC7, AC8, AB1: refused at their paths with nothing saved; three valid tests answer 201 and are stored", async () => {
+    test("AC4, AC5, AC6, AC7, AC8, AB5: refused at their paths with nothing saved; three valid tests answer 201 and are stored", async () => {
         const { seeded, path } = await seedL1();
         const t = await decider();
         const before = await savedStateOf(seeded);
