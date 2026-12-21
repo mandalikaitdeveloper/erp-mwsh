@@ -14,7 +14,7 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions | Status |
 |---|---|---|---|---|
-| `/qc/incoming` | Compare arrivals | `qc:incoming:read` | Read names and open all names | planned change |
+| `/qc/incoming` | Compare arrivals | `qc:incoming:read` | Read names and open all names | implemented |
 | `/qc/incoming/$slug` | Inspect one Incoming | `qc:incoming:read` | Follow the existing number link | implemented, unchanged |
 
 ## Elements
@@ -88,5 +88,5 @@ Keep `page`, `take`, `search`, `status`, sorting and existing filters in the URL
 ## States
 
 Keep the current loading skeleton, `Belum ada Incoming` state, retry after `Gagal memuat daftar Incoming.` and permission guard.
-An empty or unavailable name list shows `—` without a trigger. One to three items show all names without a trigger.
+An empty or unavailable name list shows `—` without a trigger. An empty item name occupies one position and displays `—` in both views. One to three items show all names without a trigger.
 The popover uses the current response. It has no independent loading, error or busy state.

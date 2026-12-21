@@ -2,7 +2,7 @@
 
 ## Main flow
 
-Planned addition to the existing paged read. No QC status changes.
+Implemented on the existing paged read. No QC status changes.
 
 ```mermaid
 sequenceDiagram
@@ -13,7 +13,7 @@ sequenceDiagram
     Reader->>List: Open the existing list
     List->>API: GET /api/app/qc/incoming on a query cache miss
     API->>API: Check permission and validate query
-    API->>DB: Read scoped page with item name sources and count matching records
+    API->>DB: Read scoped page with item slugs and PO item IDs and count matching records
     DB-->>API: Incoming records and total
     opt Nonempty item set
         API->>DB: Resolve all page names with one array parameter

@@ -153,3 +153,9 @@ Reuse valid evidence under `branch-finish`. The final QA review covers the repor
 | BE continuation | – | claude:claude-opus-5-5 | ca5152c88 → 0726f3309 | worker-start ctx_cd7ca61784b5 | 0 | QC rerun 1359 passed. Parity passed. BE-SEC-01 disposition recorded. |
 | CODE be r1 | – | codex:gpt-6.1-sol high | 0726f3309 → same | worker-start ctx_d6b23f3612f6 | 0 | [APPROVED](../reviews/2026-12-21-qc-incoming-item-code-be-r1.md) |
 | hand-off BE | T9 | codex:gpt-6 | 0726f3309 → ARC | parity, scoped tests, security evidence | 0 | Local BE branch ready for integration by Kujangga. |
+| discovery | T1 | codex:gpt-6 | ed062d6ff → edb3c889c | feature-discovery | 0 | User approved Ready before design. |
+| SA check and hand-off | T2, T3 | codex:gpt-6 | edb3c889c → 5b28609de | feature-design part A | 0 | UI and requirements complete. |
+| ARC check | T4 | codex:gpt-6 | fb4b30522 → 1a8d64e52 | feature-plan | 0 | Checklist and both approvals recorded. |
+| BE security | T8 | codex:gpt-6 | ca5152c88 → 0726f3309 | review disposition | 0 | BE-SEC-01 accepted. |
+| FE security | T12 | codex:gpt-6 | ae4b134f7 → ab464189d | review disposition | 0 | No findings. |
+| Integration | T14 | codex:gpt-6 | 89bb98b68 → a9377e2a4 | git merge --no-ff | 0 | Both local tracks merged. Postman valid. 17 local links verified. |

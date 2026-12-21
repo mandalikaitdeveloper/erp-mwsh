@@ -19346,7 +19346,7 @@
                     }
                   ]
                 },
-                "description": "Requires qc:incoming:read. Rows are limited to the Purchase categories that the actor can read. Query: search (prefix of incoming_number or sj_number), status, po_slug, qc_warehouse_slug, destination_warehouse_slug, date_from, date_to (sj_date), page, take, sortBy, sortOrder. 200 paginated list."
+                "description": "Requires qc:incoming:read. Rows are limited to the Purchase categories that the actor can read. Search matches Incoming, SJ or PO number prefixes. Filter by status, po_slug, qc_warehouse_slug, destination_warehouse_slug, date_from and date_to (SJ date). Use page, take, sortBy and sortOrder. The 200 page includes item_previews in detail order. Each entry has the Incoming item slug and display name. The list omits full item and lot records."
               },
               "event": [
                 {

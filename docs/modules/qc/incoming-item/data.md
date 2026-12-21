@@ -22,7 +22,7 @@ erDiagram
 
 ## Data rules
 
-- Planned read (BR1, BR5): use the Incoming items already selected for the current page. Select the item slug alongside its PO item ID.
+- Implemented read (BR1, BR5): use the Incoming items already selected for the current page. Select the item slug alongside its PO item ID.
 - Order items by `created_at` then `id` ascending, like the detail. Use the same snapshot fallback as detail.
 - Retain separate items with equal display names. Exclude other items on the PO, even when the PO has several arrivals.
 - Keep the full ordered names for the popover. Its count uses the array length. The page total still counts Incoming records.

@@ -1,6 +1,6 @@
 # Item names in QC Incoming
 
-- Status: planned
+- Status: implemented
 - Plans: [2026-12-21-qc-incoming-item](../../../plans/2026-12-21-qc-incoming-item.md)
 - Owner modules: `apps/api/src/modules/application/qc/incoming/`, `packages/shared/src/qc/incoming/`, `apps/web/src/features/qc/incoming/`
 - Base path: `/api/app/qc/incoming`
@@ -22,7 +22,7 @@ Exclude item search, barcodes, per-item quantities, lot details and changes to o
 
 ## Codebase findings
 
-Paths below use API for `apps/api/src/modules/application/qc/incoming/` and web for `apps/web/src/features/qc/incoming/`.
+Findings refer to the baseline at `ed062d6ff`. Paths below use API for `apps/api/src/modules/application/qc/incoming/` and web for `apps/web/src/features/qc/incoming/`.
 
 - Exists: arrivals record the shipment subset (API `internal/incoming-arrival.shared.ts:326`). Prisma links each Incoming item to its PO item (`apps/api/prisma/schema.prisma:3358`).
 - Exists: the route checks read access (API `incoming.route.ts:67`). The service filters by purchase category and paginates before mapping (API `incoming.service.ts:159–190`).
@@ -34,7 +34,7 @@ Paths below use API for `apps/api/src/modules/application/qc/incoming/` and web 
 - Affected: the list loader (`apps/web/src/app/(application)/qc/incoming/index.tsx:14`) and list page (web `components/index.tsx:24`) share the query.
 - Affected: PO coverage (web `components/po-qc-coverage.tsx:17`) and Goods Issue (`apps/web/src/features/qc/issue/components/issue-dialog.tsx:112`) also read the list.
 - Affected: API `incoming.service.ts:159`, web `incoming.service.ts:27–30` and web `components/incoming-list-table.tsx:10` currently use the detail type for list rows.
-- Practice: [ADR 0026 section 3](../../../architecture/0026-paged-list-take-500.md) limits page queries at 500 rows. See `apps/api/src/modules/application/purchase/internal/purchase.coverage.shared.ts:268–270` for one array parameter.
+- Practice: [ADR 0026 section 3](../../../architecture/0026-paged-list-take-500.md) requires list-only fields and one array parameter for coverage IDs (L132). See `apps/api/src/modules/application/purchase/internal/purchase.coverage.shared.ts:268–270` for one array parameter.
 - Not found: item names in the current list response, a separate preview component or a queue for this read. Development data: not read.
 - Practice: select only needed relation fields ([Prisma 7, Select fields](https://www.prisma.io/docs/orm/v7/prisma-client/queries/select-fields)).
 - Practice: limit response properties to authorized data ([OWASP API3, Broken Object Property Level Authorization](https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/)).
@@ -65,12 +65,12 @@ Permission registry: `packages/shared/src/rbac/permissions.ts:189`. The same sco
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | Show each Incoming item once in detail order with its detail name, regardless of lot count. | User scope and detail mapping above | API | planned |
-| BR2 | Show up to three names after Supplier by default. Show a dash for zero items. | User request and existing missing-value convention | List | planned |
-| BR3 | Only above three items, show `+N lainnya` where N equals the item count minus three. | User request | List | planned |
-| BR4 | Open all names in a scrollable popover without moving rows or navigating. Preserve list state on dismissal. | User choice and Radix Popover | List | planned |
-| BR5 | Return names only for readable rows. Keep full item records out of the list. | Existing access and response tests | API | planned |
-| BR6 | Preserve number search, filters, pagination and detail navigation. | User exclusion and existing list behavior | API and list | planned |
+| BR1 | Show each Incoming item once in detail order with its detail name, regardless of lot count. | User scope and detail mapping above | API | implemented |
+| BR2 | Show up to three names after Supplier by default. Show a dash for zero items. | User request and existing missing-value convention | List | implemented |
+| BR3 | Only above three items, show `+N lainnya` where N equals the item count minus three. | User request | List | implemented |
+| BR4 | Open all names in a scrollable popover without moving rows or navigating. Preserve list state on dismissal. | User choice and Radix Popover | List | implemented |
+| BR5 | Return names only for readable rows. Keep full item records out of the list. | Existing access and response tests | API | implemented |
+| BR6 | Preserve number search, filters, pagination and detail navigation. | User exclusion and existing list behavior | API and list | implemented |
 
 ## Acceptance criteria
 
@@ -100,9 +100,9 @@ AB4 is the reserved scope case. AB3 concerns stock writes and does not apply.
 
 | ID | Case | Attempt | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | No token | Request the list anonymously | 401 | BR5 | Route | Planned |
-| AB2 | Missing permission | Request the list without the read key as a non-system user | 403 | BR5 | Route | Planned |
-| AB4 | Cross-scope read | Filter by an import PO as a local-only reader | No row or names from that PO | BR5 | Service | Planned |
+| AB1 | No token | Request the list anonymously | 401 | BR5 | Route | implemented |
+| AB2 | Missing permission | Request the list without the read key as a non-system user | 403 | BR5 | Route | implemented |
+| AB4 | Cross-scope read | Filter by an import PO as a local-only reader | No row or names from that PO | BR5 | Service | implemented |
 
 ## Coverage
 
@@ -128,7 +128,6 @@ AB4 is the reserved scope case. AB3 concerns stock writes and does not apply.
 
 - Should search include names? → No. Keep number search unchanged (user).
 - How should readers see more than three items? → Use a popover (user).
-
 - Which items appear first? → Use detail order, including its ID tie-break (BR1).
 - Where does Item appear? → After Supplier by default. Existing custom orders append new columns (shared table behavior).
 
