@@ -1,6 +1,7 @@
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { Prisma, type QCDestinationKind } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { ValidationError } from "../../../../lib/errors.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { lockStockWarehouse } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
@@ -52,10 +53,16 @@ import {
 } from "./internal/incoming-lock.shared.js";
 import { coverageFor, incomingListSelect, loadIncomingRows, mapIncomingSummary, projectIncoming } from "./internal/incoming-read.shared.js";
 import { correctReceive } from "./internal/incoming-receive-correction.shared.js";
+import { internalBatchHead, suggestInternalBatch } from "./internal/incoming-internal-batch.shared.js";
 import { correctCount } from "./internal/incoming-count-posting.shared.js";
 import { correctDecision } from "./internal/incoming-decision-correction.shared.js";
 import { countItemHash, type CountIncomingInput } from "./incoming.count.service.js";
-import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "./incoming.schema.js";
+import type {
+    QCInternalBatchSuggestionQueryDTO,
+    QueryQCIncomingDTO,
+    ResponseQCIncomingDTO,
+    ResponseQCInternalBatchSuggestionDTO,
+} from "./incoming.schema.js";
 
 // QC Incoming aggregate: arrival, allocation of PO remaining quantity, receipt into QC HOLD,
 // counts, quality decisions, and corrections. Lock order on every path: PO, Incoming, lots, then (decision only) the
@@ -203,6 +210,31 @@ export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIn
         assertPurchaseCategory(actor, row.po.supplier, "read");
         return projectIncoming(tx, row);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: TX_OPTIONS.timeout });
+
+const SUGGESTION_DATE_MESSAGE = "Tanggal terima wajib diisi";
+
+/**
+ * The internal batch number suggestion of an Incoming (BR58, api.md → Internal batch number, "Suggestion read"). An Incoming with a
+ * number answers it with `stored: true`. After the receipt the stored `received_on` gives the month; before it, the query does.
+ * Refusals: 404 `QC_DOCUMENT_NOT_FOUND` for an unknown Incoming; 403 without the PO category `read` and `receive` keys, as Terima
+ * Fisik (AB30); 422 at `received_on` before the receipt without it. It reads only and reserves nothing (W17).
+ */
+export const internalBatchSuggestion = async (
+    slug: string, query: QCInternalBatchSuggestionQueryDTO, actor: QCActor,
+): Promise<ResponseQCInternalBatchSuggestionDTO> => {
+    const incoming = await prisma.qCIncoming.findUnique({
+        where: { slug },
+        select: { internal_batch_number: true, received_on: true, po: { select: { supplier: { select: { is_fragrance: true, source: true } } } } },
+    });
+    if (!incoming) throw qcNotFound("Incoming QC tidak ditemukan");
+    assertPurchaseCategory(actor, incoming.po.supplier, "receive");
+    if (incoming.internal_batch_number !== null) return { number: incoming.internal_batch_number, stored: true };
+    const businessDate = incoming.received_on?.toISOString().slice(0, 10) ?? query.received_on;
+    if (businessDate === undefined) {
+        throw new ValidationError(SUGGESTION_DATE_MESSAGE, [{ path: ["received_on"], message: SUGGESTION_DATE_MESSAGE }]);
+    }
+    return { number: await suggestInternalBatch(prisma, internalBatchHead(incoming.po.supplier.source, businessDate)), stored: false };
+};
 
 // ─── Create, edit, cancel ────────────────────────────────────────────────────
 export const create = async (data: CreateIncomingInput, actor: QCActor): Promise<IncomingResult> => {

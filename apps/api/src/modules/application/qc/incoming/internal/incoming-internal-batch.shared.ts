@@ -1,9 +1,11 @@
+import type { SupplierSource } from "@prisma/client";
 import { ValidationError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueViolationOn } from "../../../../../lib/prisma-errors.js";
 import type { QCClient } from "../../internal/qc.shared.js";
 
-// The internal batch number of an Incoming (final-decision BR57, BR59, I18, I19; flow.md → Internal batch number). The receive and
-// the batch change run these helpers under the Incoming row lock, after the replay check, and before the number sequences.
+// The internal batch number of an Incoming (final-decision BR57–BR59, I18, I19; flow.md → Internal batch number). The receive and
+// the batch change run the check and the store under the Incoming row lock, after the replay check, and before the number
+// sequences. The suggestion read takes no lock.
 
 /** The unique index of I18; a write that loses a race against another Incoming fails on it. */
 const INTERNAL_BATCH_UNIQUE_KEY = "qc_incomings_internal_batch_number_key";
@@ -22,6 +24,29 @@ export async function assertInternalBatchFree(tx: QCClient, incomingId: string, 
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`qc-internal-batch:${number}`}))`;
     const owner = await tx.qCIncoming.findFirst({ where: { internal_batch_number: number, id: { not: incomingId } }, select: { id: true } });
     if (owner) throw internalBatchTaken(number);
+}
+
+/** The field length of an internal batch number (BR57, `qc_incomings.internal_batch_number` VARCHAR(100)). */
+const INTERNAL_BATCH_MAX_LENGTH = 100;
+const SOURCE_CODE: Record<SupplierSource, string> = { IMPORT: "IMP", LOCAL: "LCL" };
+
+/** The head `SJ-<YYMM>-<IMP|LCL>-` of a business date `YYYY-MM-DD` and a PO supplier source (BR58). */
+export const internalBatchHead = (source: SupplierSource, businessDate: string): string =>
+    `SJ-${businessDate.slice(2, 4)}${businessDate.slice(5, 7)}-${SOURCE_CODE[source]}-`;
+
+/**
+ * The next number of a head (BR58, flow.md → Internal batch number, "Suggestion"). One aggregate over the stored numbers that are
+ * the head followed by digits only, read as `numeric`, so a suffix of any length counts exactly and `0009` counts as 9. The suffix
+ * is padded to 3 digits or more. Null when the next number would pass the field length. No lock and no write: it reserves nothing (W17).
+ */
+export async function suggestInternalBatch(client: QCClient, head: string): Promise<string | null> {
+    const [row] = await client.$queryRaw<Array<{ next: string }>>`
+        SELECT (COALESCE(MAX(substr(internal_batch_number, ${head.length + 1}::int)::numeric), 0) + 1)::text AS next
+        FROM qc_incomings
+        WHERE left(internal_batch_number, ${head.length}::int) = ${head}
+          AND substr(internal_batch_number, ${head.length + 1}::int) ~ '^[0-9]+$'`;
+    const number = `${head}${(row?.next ?? "1").padStart(3, "0")}`;
+    return number.length > INTERNAL_BATCH_MAX_LENGTH ? null : number;
 }
 
 /** Stores the number on the Incoming before its lots (I19, I20). A writer without the advisory lock still meets the index (N4). */
