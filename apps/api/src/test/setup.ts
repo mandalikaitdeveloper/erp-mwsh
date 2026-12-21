@@ -97,6 +97,11 @@ export async function resetDatabase(): Promise<void> {
   // Transfer rows restrict their Warehouses and RM/FG items (RESTRICT FKs): children first.
   // S7c1: an item stock movement points to its transfer (RESTRICT), so the movements go before the transfers.
   await prisma.itemStockMovement.deleteMany();
+  // S12f: the history movements and snapshots restrict their item, Warehouse, outlet, and condition document (L144).
+  // A correction points to its original (RESTRICT): corrections first, then the rest. They go before the condition documents below.
+  await prisma.itemStockHistoryMovement.deleteMany({ where: { correction_of_id: { not: null } } });
+  await prisma.itemStockHistoryMovement.deleteMany();
+  await prisma.itemStockHistorySnapshot.deleteMany();
   // S7g: a sales import restricts its outlets and items; its movements went above. Lines, outlet rows, then the header.
   await prisma.itemStockSalesImportLine.deleteMany();
   await prisma.itemStockSalesImportOutlet.deleteMany();

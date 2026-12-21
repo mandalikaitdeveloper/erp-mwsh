@@ -6,7 +6,7 @@ import { lockItemStockItems, lockItemStockWarehouse, postItemStockOpname, type I
 import { stockRequestHash } from "../../../../../lib/stock-lock.js";
 import type { WarehouseScope } from "../../warehouse.shared.js";
 import {
-    OPNAME_APPROVE_KEY, OPNAME_WRITE_KEY, assertPj, hasKey, idempotencyConflict, isActiveStatus, loadDetail, lockOpname,
+    OPNAME_APPROVE_KEY, OPNAME_WRITE_KEY, assertPic, hasKey, idempotencyConflict, isActiveStatus, loadDetail, lockOpname,
     statusConflict,
     type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
@@ -29,16 +29,16 @@ async function currentAuthority(tx: OpnameClient, actor: OpnameActor): Promise<O
     return { ...actor, is_system: account.role.position.is_system, perms: account.role.permissions };
 }
 
-// BR18: the approver is any approve-key holder except the PJ account, a system position included (AB5).
-// "Kembalikan" always uses this rule (BR60: the return stays not-PJ for both domains).
-function assertApprover(authority: OpnameActor, opname: { pj_account_id: string }): void {
+// BR18: the approver is any approve-key holder except the PIC account, a system position included (AB5).
+// "Kembalikan" always uses this rule (BR60: the return stays not-PIC for both domains).
+function assertApprover(authority: OpnameActor, opname: { pic_account_id: string }): void {
     if (!hasKey(authority, OPNAME_APPROVE_KEY)) throw new ForbiddenError(`Permission required: ${OPNAME_APPROVE_KEY}`);
-    if (authority.id === opname.pj_account_id) throw new ForbiddenError("PJ tidak dapat menyetujui atau mengembalikan stock opname sendiri");
+    if (authority.id === opname.pic_account_id) throw new ForbiddenError("PJ tidak dapat menyetujui atau mengembalikan stock opname sendiri");
 }
 
 // BR60: an ITEM opname may be approved by its own PJ when the PJ holds the approve key (an S14 exception that the user approved,
 // AB26 accepted risk). The key is read from `authority`, which the caller loaded inside the transaction. LEGACY keeps BR18.
-function assertCanApprove(authority: OpnameActor, opname: { pj_account_id: string; stock_domain: StockDomain }): void {
+function assertCanApprove(authority: OpnameActor, opname: { pic_account_id: string; stock_domain: StockDomain }): void {
     if (opname.stock_domain === "ITEM") {
         if (!hasKey(authority, OPNAME_APPROVE_KEY)) throw new ForbiddenError(`Permission required: ${OPNAME_APPROVE_KEY}`);
         return;
@@ -102,7 +102,7 @@ async function postOpname(
                 if (opname.post_request_hash !== requestHash) throw idempotencyConflict();
                 return { id: opname.id, replayed: true };
             }
-            if (kind === "post") assertPj(actor, opname);
+            if (kind === "post") assertPic(actor, opname);
             const expected = kind === "post" ? "COUNTED" : "WAITING_APPROVAL";
             if (opname.status !== expected) {
                 throw statusConflict(kind === "post"
@@ -162,7 +162,7 @@ export const cancel = async (slug: string, data: RequestCancelStockOpnameDTO, ac
         if (opname.status === "PLANNED") {
             if (!hasKey(authority, OPNAME_WRITE_KEY)) throw new ForbiddenError(`Permission required: ${OPNAME_WRITE_KEY}`);
         } else if (isActiveStatus(opname.status)) {
-            if (!authority.is_system && authority.id !== opname.pj_account_id && !hasKey(authority, OPNAME_APPROVE_KEY)) {
+            if (!authority.is_system && authority.id !== opname.pic_account_id && !hasKey(authority, OPNAME_APPROVE_KEY)) {
                 throw new ForbiddenError("Hanya PJ atau penyetuju yang dapat membatalkan stock opname yang berjalan");
             }
         } else {

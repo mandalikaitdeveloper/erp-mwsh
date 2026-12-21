@@ -6,7 +6,7 @@ import { stockRequestHash } from "../../../../../lib/stock-lock.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { WarehouseScope } from "../../warehouse.shared.js";
 import {
-    ACTIVE_STATUSES, FG_WHOLE_MESSAGE, accountName, assertItemDomain, assertPj, idempotencyConflict, isActiveStatus,
+    ACTIVE_STATUSES, FG_WHOLE_MESSAGE, accountName, assertItemDomain, assertPic, idempotencyConflict, isActiveStatus,
     isFractionalFgCount, isOpnameWarehouseRole, isResultHidden, itemLineRowOf, jakartaToday, likeEscape, loadDetail, lockOpname,
     opnameNotFound, quantityText, scopedOpnameWhere, statusConflict, summarizeItems, toCorrectionResponse,
     toItemLineResponse, warehouseInvalid, type ItemLineRow, type OpnameActor, type OpnameClient,
@@ -81,7 +81,7 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
     try {
         const id = await prisma.$transaction(async (tx) => {
             const opname = await lockOpname(tx, slug, scope);
-            assertPj(actor, opname);
+            assertPic(actor, opname);
             if (opname.status !== "PLANNED") throw statusConflict("Mulai hitung hanya untuk rencana yang belum dimulai");
             if (calendar.today < opname.scheduled_on.toISOString().slice(0, 10)) {
                 throw new ConflictError("Mulai hitung belum boleh sebelum tanggal jadwal", "STOCK_OPNAME_NOT_SCHEDULED");
@@ -251,7 +251,7 @@ export type SaveCountsOutcome = { result: ResponseStockOpnameDTO; replayed: bool
 export const saveCountsWithReplay = async (slug: string, data: RequestSaveStockOpnameCountsDTO, actor: OpnameActor, scope: WarehouseScope): Promise<SaveCountsOutcome> => {
     const saved = await prisma.$transaction(async (tx) => {
         const opname = await lockOpname(tx, slug, scope);
-        assertPj(actor, opname);
+        assertPic(actor, opname);
         if (opname.stock_domain === "ITEM") {
             return { id: opname.id, replayed: await saveItemCounts(tx, opname, data, actor) };
         }
@@ -327,9 +327,9 @@ async function previewItemCounts(opnameId: string, parsed: ParsedCountRow[]): Pr
 // CSV preview: parses in memory and writes nothing (AC16). "Terapkan" sends the valid rows to saveCounts.
 export const previewCounts = async (slug: string, file: Buffer, actor: OpnameActor, scope: WarehouseScope): Promise<ResponseStockOpnameCountsPreviewDTO> => {
     if (file.length > COUNT_CSV_MAX_BYTES) throw new PayloadTooLargeError("Ukuran file melebihi 1 MB");
-    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, pj_account_id: true, stock_domain: true } });
+    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, pic_account_id: true, stock_domain: true } });
     if (!opname) throw opnameNotFound();
-    assertPj(actor, opname);
+    assertPic(actor, opname);
     if (opname.status !== "COUNTING") throw statusConflict("Unggah hitungan hanya saat status Sedang dihitung");
     if (opname.stock_domain !== "ITEM") throw legacyOpnameRefused();
     return previewItemCounts(opname.id, parseCountCsv(file));
@@ -364,7 +364,7 @@ async function finishItemLines(tx: OpnameClient, opname: LockedOpname, now: Date
 export const finish = async (slug: string, actor: OpnameActor, scope: WarehouseScope, now: Date = new Date()): Promise<ResponseStockOpnameDTO> => {
     const id = await prisma.$transaction(async (tx) => {
         const opname = await lockOpname(tx, slug, scope);
-        assertPj(actor, opname);
+        assertPic(actor, opname);
         if (opname.status !== "COUNTING") throw statusConflict("Selesai hitung hanya saat status Sedang dihitung");
         if (opname.stock_domain !== "ITEM") throw legacyOpnameRefused();
         await finishItemLines(tx, opname, now);
@@ -399,7 +399,7 @@ export const addItem = async (slug: string, data: RequestAddStockOpnameItemDTO, 
         return await prisma.$transaction(async (tx) => {
             const opname = await lockOpname(tx, slug, scope);
             assertItemDomain(opname);
-            assertPj(actor, opname);
+            assertPic(actor, opname);
             // The replay is read before the status guard: a later status change must not hide the first result (S11, L232).
             const stored = await tx.stockOpnameItem.findUnique({ where: { add_idempotency_key: data.idempotency_key }, select: { id: true, stock_opname_id: true, add_request_hash: true } });
             if (stored) {
@@ -477,7 +477,7 @@ export const correct = async (slug: string, data: RequestStockOpnameCorrectionsD
     return prisma.$transaction(async (tx) => {
         const opname = await lockOpname(tx, slug, scope);
         assertItemDomain(opname);
-        assertPj(actor, opname);
+        assertPic(actor, opname);
         // The replay is read before the status guard: a later status change must not hide the first result (S11, L232).
         await lockCorrectionKey(tx, data.idempotency_key);
         const replay = await findCorrectionReplay(tx, opname.id, data.idempotency_key, requestHash);

@@ -58,7 +58,7 @@ afterAll(async () => {
 });
 
 const input = (extra: Partial<RequestCreateStockOpnameDTO> = {}): RequestCreateStockOpnameDTO => ({
-    warehouse_slug: `${WH}gfg`, scheduled_on: "2026-11-28", pj_account_id: people.pj.id,
+    warehouse_slug: `${WH}gfg`, scheduled_on: "2026-11-28", pic_account_id: people.pj.id,
     idempotency_key: crypto.randomUUID(), ...extra,
 });
 const planner = () => actorOf(people.planner);
@@ -74,7 +74,7 @@ describe("plan create", () => {
         expect(ResponseStockOpnameSchema.safeParse(opname).success).toBe(true);
         expect(opname).toMatchObject({
             stock_domain: "ITEM", status: "PLANNED", scheduled_on: "2026-11-28", stock_period: null, count_month: null, count_round: 1,
-            tolerance_pct: 2.5, warehouse: { slug: `${WH}gfg`, name: "SOPL GFG" }, pj: { id: people.pj.id },
+            tolerance_pct: 2.5, warehouse: { slug: `${WH}gfg`, name: "SOPL GFG" }, pic: { id: people.pj.id },
             created_by: people.planner.email, started_at: null, posted_at: null, decisions: [],
             summary: { item_count: 0, counted_count: 0, outside_count: null, accuracy_pct: null },
         });
@@ -108,17 +108,17 @@ describe("plan create", () => {
 
     test("refuses a PJ without the write key or without the scope of the Warehouse with 422 (AC3)", async () => {
         for (const pj of [people.noWrite, people.wrongScope]) {
-            await expect(create(input({ pj_account_id: pj.id }))).rejects.toMatchObject({ statusCode: 422, code: "STOCK_OPNAME_PJ_INVALID" });
+            await expect(create(input({ pic_account_id: pj.id }))).rejects.toMatchObject({ statusCode: 422, code: "STOCK_OPNAME_PIC_INVALID" });
         }
-        await expect(create(input({ pj_account_id: crypto.randomUUID() }))).rejects.toMatchObject({ statusCode: 422, code: "STOCK_OPNAME_PJ_INVALID" });
+        await expect(create(input({ pic_account_id: crypto.randomUUID() }))).rejects.toMatchObject({ statusCode: 422, code: "STOCK_OPNAME_PIC_INVALID" });
         expect(await prisma.stockOpname.count({ where: { warehouse: { slug: { startsWith: WH } } } })).toBe(0);
     });
 
     test("accepts a PJ whose scoped key names the Warehouse and a system position as PJ", async () => {
-        const scoped = await create(input({ pj_account_id: people.otherPj.id }));
+        const scoped = await create(input({ pic_account_id: people.otherPj.id }));
 
-        expect(scoped.opname.pj.id).toBe(people.otherPj.id);
-        await expect(create(input({ pj_account_id: systemActor.id }))).resolves.toBeDefined();
+        expect(scoped.opname.pic.id).toBe(people.otherPj.id);
+        await expect(create(input({ pic_account_id: systemActor.id }))).resolves.toBeDefined();
     });
 
     // S7c2 (api.md rules 1, 2): every new opname is an ITEM opname with no month key, whatever its schedule month.
@@ -198,9 +198,9 @@ describe("plan update", () => {
     test("edits date and PJ of a planned ITEM plan and keeps it without a period", async () => {
         const { opname } = await create();
 
-        const updated = await planService.update(opname.slug, { scheduled_on: "2026-11-30", pj_account_id: people.otherPj.id }, planner(), all);
+        const updated = await planService.update(opname.slug, { scheduled_on: "2026-11-30", pic_account_id: people.otherPj.id }, planner(), all);
 
-        expect(updated).toMatchObject({ stock_domain: "ITEM", scheduled_on: "2026-11-30", stock_period: null, pj: { id: people.otherPj.id }, status: "PLANNED", tolerance_pct: 0 });
+        expect(updated).toMatchObject({ stock_domain: "ITEM", scheduled_on: "2026-11-30", stock_period: null, pic: { id: people.otherPj.id }, status: "PLANNED", tolerance_pct: 0 });
     });
 
     test("accepts a date in any month, because an ITEM plan has no period to fit (BR3 is LEGACY only)", async () => {
@@ -214,25 +214,25 @@ describe("plan update", () => {
     test("answers 409 STOCK_OPNAME_DOMAIN_INVALID for a LEGACY plan and changes nothing", async () => {
         const legacy = await createPlanRow({ warehouseId: ids.gfg, pjId: people.pj.id });
 
-        await expect(planService.update(legacy.slug, { pj_account_id: people.otherPj.id }, planner(), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_DOMAIN_INVALID" });
+        await expect(planService.update(legacy.slug, { pic_account_id: people.otherPj.id }, planner(), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_DOMAIN_INVALID" });
         await expect(planService.update(legacy.slug, { scheduled_on: "2026-11-25" }, planner(), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_DOMAIN_INVALID" });
 
         const row = await prisma.stockOpname.findUniqueOrThrow({ where: { id: legacy.id } });
-        expect(row).toMatchObject({ pj_account_id: people.pj.id, stock_domain: "LEGACY" });
+        expect(row).toMatchObject({ pic_account_id: people.pj.id, stock_domain: "LEGACY" });
         expect(row.scheduled_on.toISOString().slice(0, 10)).toBe("2026-11-20");
     });
 
     test("refuses an invalid PJ with 422", async () => {
         const { opname } = await create();
 
-        await expect(planService.update(opname.slug, { pj_account_id: people.noWrite.id }, planner(), all)).rejects.toMatchObject({ statusCode: 422, code: "STOCK_OPNAME_PJ_INVALID" });
+        await expect(planService.update(opname.slug, { pic_account_id: people.noWrite.id }, planner(), all)).rejects.toMatchObject({ statusCode: 422, code: "STOCK_OPNAME_PIC_INVALID" });
     });
 
     test("answers 409 once the opname started (AC6)", async () => {
         const { opname } = await create();
         await prisma.stockOpname.update({ where: { slug: opname.slug }, data: { status: "COUNTING" } });
 
-        await expect(planService.update(opname.slug, { pj_account_id: people.otherPj.id }, planner(), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
+        await expect(planService.update(opname.slug, { pic_account_id: people.otherPj.id }, planner(), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
     });
 
     test("answers 404 outside the scope", async () => {
@@ -551,7 +551,7 @@ describe("plan items: outside_only and difference_pct in SQL (B4-F1, LEGACY)", (
 
 describe("plan PJ options", () => {
     test("lists only Accounts that can be PJ of the Warehouse (BR2), with search", async () => {
-        const options = await planService.pjOptions({ warehouse: `${WH}gfg` }, all);
+        const options = await planService.picOptions({ warehouse: `${WH}gfg` }, all);
         const emails = options.map((o) => o.email);
 
         expect(emails).toContain(people.pj.email);
@@ -559,12 +559,12 @@ describe("plan PJ options", () => {
         expect(emails).not.toContain(people.noWrite.email);
         expect(emails).not.toContain(people.wrongScope.email);
         expect(options.find((o) => o.id === people.pj.id)).toMatchObject({ name: "pj" });
-        expect((await planService.pjOptions({ warehouse: `${WH}gfg`, search: "sopl-nowrite" }, all))).toEqual([]);
-        expect((await planService.pjOptions({ warehouse: `${WH}gfg`, search: "sopl-pj" }, all)).map((o) => o.id)).toEqual([people.pj.id]);
+        expect((await planService.picOptions({ warehouse: `${WH}gfg`, search: "sopl-nowrite" }, all))).toEqual([]);
+        expect((await planService.picOptions({ warehouse: `${WH}gfg`, search: "sopl-pj" }, all)).map((o) => o.id)).toEqual([people.pj.id]);
     });
 
     test("answers 404 outside the scope and the eligible PJ list for the QC_INCOMING Warehouse (BR49)", async () => {
-        await expect(planService.pjOptions({ warehouse: `${WH}gfg` }, { all: false, slugs: [`${WH}gfg2`] })).rejects.toMatchObject({ statusCode: 404 });
-        expect((await planService.pjOptions({ warehouse: ids.qcSlug, search: "sopl-pj" }, all)).map((o) => o.id)).toEqual([people.pj.id]);
+        await expect(planService.picOptions({ warehouse: `${WH}gfg` }, { all: false, slugs: [`${WH}gfg2`] })).rejects.toMatchObject({ statusCode: 404 });
+        expect((await planService.picOptions({ warehouse: ids.qcSlug, search: "sopl-pj" }, all)).map((o) => o.id)).toEqual([people.pj.id]);
     });
 });

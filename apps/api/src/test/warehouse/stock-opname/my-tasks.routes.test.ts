@@ -116,7 +116,7 @@ describe("Perlu Tindakan Saya of Stock Opname over HTTP", () => {
         const body = await json(res);
         expect(ResponseStockOpnameSchema.safeParse(body.data).success).toBe(true);
         expect((body.data as { next_steps: unknown }).next_steps).toEqual([{
-            code: "START", label: "Mulai hitung", peran: "PJ", pj_name: "ani",
+            code: "START", label: "Mulai hitung", role: "pic", pic_name: "ani",
             warehouse: { slug: SBY, name: "SOPMTR SBY" }, can_act: false, reason: "NOT_YET",
         }]);
     });

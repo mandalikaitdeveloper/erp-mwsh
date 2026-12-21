@@ -5,7 +5,7 @@ import { getValidated } from "../../../../../lib/validator.js";
 import { requestContext } from "../stock-opname.shared.js";
 import * as planService from "./plan.service.js";
 import type {
-    ParamStockOpnameDTO, QueryStockOpnameDTO, QueryStockOpnameItemDTO, QueryStockOpnamePjOptionDTO,
+    ParamStockOpnameDTO, QueryStockOpnameDTO, QueryStockOpnameItemDTO, QueryStockOpnamePicOptionDTO,
     RequestCreateStockOpnameDTO, RequestUpdateStockOpnameDTO,
 } from "./plan.schema.js";
 
@@ -15,9 +15,9 @@ export const listHandler = async (c: Context) => {
     return sendSuccess(c, await planService.list(query, scope, actor), 200);
 };
 
-export const pjOptionsHandler = async (c: Context) => {
-    const query = getValidated<QueryStockOpnamePjOptionDTO>(c, "query");
-    return sendSuccess(c, await planService.pjOptions(query, requestContext(c).scope), 200);
+export const picOptionsHandler = async (c: Context) => {
+    const query = getValidated<QueryStockOpnamePicOptionDTO>(c, "query");
+    return sendSuccess(c, await planService.picOptions(query, requestContext(c).scope), 200);
 };
 
 export const detailHandler = async (c: Context) => {

@@ -4,10 +4,10 @@ import { rateLimiter } from "../../../../../middleware/rate.limit.js";
 import { validate } from "../../../../../lib/validator.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import {
-    ParamStockOpnameSchema, QueryStockOpnameItemSchema, QueryStockOpnamePjOptionSchema, QueryStockOpnameSchema,
+    ParamStockOpnameSchema, QueryStockOpnameItemSchema, QueryStockOpnamePicOptionSchema, QueryStockOpnameSchema,
     RequestCreateStockOpnameSchema, RequestUpdateStockOpnameSchema,
 } from "./plan.schema.js";
-import { createHandler, detailHandler, itemsHandler, listHandler, pjOptionsHandler, updateHandler } from "./plan.controller.js";
+import { createHandler, detailHandler, itemsHandler, listHandler, picOptionsHandler, updateHandler } from "./plan.controller.js";
 
 // The key opens the endpoint. The service adds the Warehouse read scope and answers 404 outside it (S05).
 const planRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -22,10 +22,10 @@ planRoute.get("/",
     listHandler,
 );
 
-planRoute.get("/pj-options",
+planRoute.get("/pic-options",
     requirePerm("warehouse:opname:write"),
-    validate("query", QueryStockOpnamePjOptionSchema),
-    pjOptionsHandler,
+    validate("query", QueryStockOpnamePicOptionSchema),
+    picOptionsHandler,
 );
 
 planRoute.post("/",

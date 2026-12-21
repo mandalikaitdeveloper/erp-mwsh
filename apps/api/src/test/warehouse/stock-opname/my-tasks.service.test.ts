@@ -158,7 +158,7 @@ describe("Perlu Tindakan Saya of Stock Opname", () => {
         await seed();
         const steps = await stepsOf(rows.planTomorrow.slug, actorOfPerson("ani"));
         expect(steps).toHaveLength(1);
-        expect(steps[0]).toMatchObject({ code: "START", label: "Mulai hitung", peran: "PJ", can_act: false, reason: "NOT_YET", pj_name: "ani" });
+        expect(steps[0]).toMatchObject({ code: "START", label: "Mulai hitung", role: "pic", can_act: false, reason: "NOT_YET", pic_name: "ani" });
     });
 
     test("C7: detail of SO-3 on its scheduled date gives START with can_act true for the PJ", async () => {
@@ -175,8 +175,11 @@ describe("Perlu Tindakan Saya of Stock Opname", () => {
     test("C7: detail of SO-1 gives DECIDE for the approver Budi, and NO_PERMISSION for the PJ Ani", async () => {
         await seed();
         const budi = await stepsOf(rows.waitingAni.slug, actorOfPerson("budi"));
-        expect(budi).toMatchObject([{ code: "DECIDE", peran: "Kepala Gudang", can_act: true, reason: null }]);
-        expect(budi[0]?.pj_name).toBeUndefined();
+        expect(budi).toMatchObject([{ code: "DECIDE", role: "head", can_act: true, reason: null }]);
+        expect(budi[0]?.pic_name).toBeUndefined();
+        // AC67: no step carries the old keys.
+        expect(Object.keys(budi[0] ?? {})).not.toContain("peran");
+        expect(Object.keys(budi[0] ?? {})).not.toContain("pj_name");
         expect(brief(await stepsOf(rows.waitingAni.slug, actorOfPerson("ani")))).toEqual([["DECIDE", false, "NO_PERMISSION"]]);
     });
 

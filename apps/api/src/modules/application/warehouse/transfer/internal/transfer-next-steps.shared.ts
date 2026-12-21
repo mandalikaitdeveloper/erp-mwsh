@@ -44,7 +44,7 @@ type FilterContext = { actorId: string; freeDifferenceIds: readonly string[] };
 type Step = {
     code: WarehouseNextStepCodeEnumDTO;
     label: string;
-    peran: "Staf Gudang" | "Kepala Gudang";
+    role: "staff" | "head";
     key: PermissionKey;
     side: TransferSide;
     /** The step checks the freeze of its side (BR57). APPROVE_LOSS posts from transit only and has no Warehouse check. */
@@ -73,10 +73,10 @@ const pendingReturns = (s: NextStepSnapshot) => s.resolutions.filter((item) => i
 // AC109, BR54: an ITEM draft with Dipesan 0 on every line has nothing to submit. A LEGACY draft has no reservation (A30).
 const hasNothingReserved = (s: NextStepSnapshot): boolean => s.stock_domain === "ITEM" && s.items.every((item) => item.reserved_qty.lessThanOrEqualTo(0));
 
-// The table, in the order of flow.md (T1–T9). Labels and Peran are the flow.md and README A6 values.
+// The table, in the order of flow.md (T1–T9). Labels and roles are the flow.md and README A6 values.
 const STEPS: readonly Step[] = [
     {
-        code: "SUBMIT", label: "Ajukan draft", peran: "Staf Gudang", key: P.transferWrite, side: "source", freezes: true, holdable: true,
+        code: "SUBMIT", label: "Ajukan draft", role: "staff", key: P.transferWrite, side: "source", freezes: true, holdable: true,
         // A Retur has no submit: it goes from DRAFT to Send (BR78).
         open: (s) => s.status === "DRAFT" && s.source_kind !== "OUTLET" && !hasNothingReserved(s),
         allowed: (s, actorId) => s.created_by_id === actorId,
@@ -87,19 +87,19 @@ const STEPS: readonly Step[] = [
         }),
     },
     {
-        code: "PREPARE", label: "Siapkan barang", peran: "Staf Gudang", key: P.transferPrepare, side: "source", freezes: true, holdable: true,
+        code: "PREPARE", label: "Siapkan barang", role: "staff", key: P.transferPrepare, side: "source", freezes: true, holdable: true,
         open: (s) => s.status === "PACKING_LIST",
         allowed: () => true,
         where: () => ({ status: "PACKING_LIST" }),
     },
     {
-        code: "REQUEST_SEND", label: "Ajukan persetujuan kirim", peran: "Staf Gudang", key: P.transferPrepare, side: "source", freezes: true, holdable: true,
+        code: "REQUEST_SEND", label: "Ajukan persetujuan kirim", role: "staff", key: P.transferPrepare, side: "source", freezes: true, holdable: true,
         open: (s) => s.status === "PREPARED",
         allowed: () => true,
         where: () => ({ status: "PREPARED" }),
     },
     {
-        code: "APPROVE_SEND", label: "Setujui kirim", peran: "Kepala Gudang", key: P.transferApproveSend, side: "source", freezes: true, holdable: true,
+        code: "APPROVE_SEND", label: "Setujui kirim", role: "head", key: P.transferApproveSend, side: "source", freezes: true, holdable: true,
         open: (s) => s.status === "PENDING_SEND_APPROVAL",
         // BR6: the actor has no PREPARE or REQUEST_SEND event on the transfer.
         allowed: (s, actorId) => !isPreparer(s, actorId),
@@ -109,14 +109,14 @@ const STEPS: readonly Step[] = [
         }),
     },
     {
-        code: "SEND", label: "Kirim barang", peran: "Staf Gudang", key: P.transferSend, side: "source", freezes: true, holdable: true,
+        code: "SEND", label: "Kirim barang", role: "staff", key: P.transferSend, side: "source", freezes: true, holdable: true,
         // A Retur sends from DRAFT at the outlet (BR78). S7f adds no outlet next step (BR16, flow.md → My tasks), so this step never shows for a Retur.
         open: (s) => s.status === "READY_TO_SEND",
         allowed: () => true,
         where: () => ({ status: "READY_TO_SEND" }),
     },
     {
-        code: "RECEIVE", label: "Catat penerimaan", peran: "Staf Gudang", key: P.transferReceive, side: "destination", freezes: true, holdable: false, difference: true,
+        code: "RECEIVE", label: "Catat penerimaan", role: "staff", key: P.transferReceive, side: "destination", freezes: true, holdable: false, difference: true,
         // No receipt waits, and one line has a free difference above 0. A Kiriman to an outlet shows it from the first outlet receipt: the source Warehouse then records the difference.
         open: (s) => s.status === "IN_TRANSIT" && pendingReceipts(s).length === 0 && s.items.some((item) => freeQty(item).greaterThan(0))
             && (s.destination_kind !== "OUTLET" || s.receipts.length > 0),
@@ -128,7 +128,7 @@ const STEPS: readonly Step[] = [
         }),
     },
     {
-        code: "APPROVE_RECEIPT", label: "Setujui penerimaan", peran: "Kepala Gudang", key: P.transferApproveReceive, side: "destination", freezes: true, holdable: false,
+        code: "APPROVE_RECEIPT", label: "Setujui penerimaan", role: "head", key: P.transferApproveReceive, side: "destination", freezes: true, holdable: false,
         open: (s) => s.status === "IN_TRANSIT" && pendingReceipts(s).length > 0,
         // BR13: the actor did not enter that check.
         allowed: (s, actorId) => pendingReceipts(s).some((receipt) => receipt.checked_by_id !== actorId),
@@ -138,7 +138,7 @@ const STEPS: readonly Step[] = [
         }),
     },
     {
-        code: "APPROVE_LOSS", label: "Setujui kehilangan", peran: "Kepala Gudang", key: P.transferApproveLoss, side: "destination", freezes: false, holdable: false, difference: true,
+        code: "APPROVE_LOSS", label: "Setujui kehilangan", role: "head", key: P.transferApproveLoss, side: "destination", freezes: false, holdable: false, difference: true,
         open: (s) => s.status === "IN_TRANSIT" && pendingLosses(s).length > 0,
         // BR17: the actor entered no receipt check of the transfer, and did not record that loss.
         allowed: (s, actorId) => !s.receipts.some((receipt) => receipt.checked_by_id === actorId)
@@ -150,7 +150,7 @@ const STEPS: readonly Step[] = [
         }),
     },
     {
-        code: "CONFIRM_RETURN", label: "Konfirmasi retur", peran: "Staf Gudang", key: P.transferSend, side: "source", freezes: true, holdable: false,
+        code: "CONFIRM_RETURN", label: "Konfirmasi retur", role: "staff", key: P.transferSend, side: "source", freezes: true, holdable: false,
         // The outlet of a Retur confirms its return (BR78) with the outlet key. It is no next step: S7f adds no outlet next step (BR16).
         open: (s) => s.status === "IN_TRANSIT" && s.source_kind !== "OUTLET" && pendingReturns(s).length > 0,
         allowed: () => true,
@@ -195,7 +195,7 @@ export function transferNextSteps(s: NextStepSnapshot, actor: NextStepActor): Wa
         return {
             code: step.code,
             label: step.label,
-            peran: step.peran,
+            role: step.role,
             warehouse: { slug: warehouse.slug, name: warehouse.name },
             can_act: reason === null,
             reason,

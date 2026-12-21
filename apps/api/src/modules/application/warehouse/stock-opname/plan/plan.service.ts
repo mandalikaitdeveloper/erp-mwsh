@@ -10,23 +10,23 @@ import { warehouseScopeWhere, type WarehouseScope } from "../../warehouse.shared
 import {
     ACTIVE_STATUSES, accountName, domainInvalid, idempotencyConflict, isOpnameWarehouseRole, isResultHidden, itemResultJoinSql, jakartaToday, loadDetail,
     loadListAccuracies, lockOpname, opnameInclude, opnameListNextSteps, opnameMyTasksWhere, opnameNextStepSnapshot, opnameNextSteps, opnameNotFound,
-    pjEligibleWhere, pjInvalid, scopedOpnameWhere, statusConflict, toDay, toItemLineResponse, toItemResponse, toListItem, toMonth, warehouseInvalid,
+    picEligibleWhere, picInvalid, scopedOpnameWhere, statusConflict, toDay, toItemLineResponse, toItemResponse, toListItem, toMonth, warehouseInvalid,
     warehouseNotFound, type ItemLineRow, type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
 import type {
-    QueryStockOpnameDTO, QueryStockOpnameItemDTO, QueryStockOpnamePjOptionDTO, RequestCreateStockOpnameDTO,
+    QueryStockOpnameDTO, QueryStockOpnameItemDTO, QueryStockOpnamePicOptionDTO, RequestCreateStockOpnameDTO,
     RequestUpdateStockOpnameDTO, ResponseStockOpnameDTO, ResponseStockOpnameItemDTO, ResponseStockOpnameListItemDTO,
-    ResponseStockOpnamePjOptionDTO,
+    ResponseStockOpnamePicOptionDTO,
 } from "./plan.schema.js";
 
 export type CreateStockOpnameResult = { opname: ResponseStockOpnameDTO; replayed: boolean };
 
-const PJ_OPTIONS_MAX = 50;
+const PIC_OPTIONS_MAX = 50;
 
-// BR2: the PJ is an ACTIVE Account with the write key that reads the Warehouse.
-async function assertPjEligible(client: OpnameClient, accountId: string, warehouseSlug: string): Promise<void> {
-    const eligible = await client.account.count({ where: { AND: [{ id: accountId }, pjEligibleWhere(warehouseSlug)] } });
-    if (eligible === 0) throw pjInvalid();
+// BR2: the PIC (PJ) is an ACTIVE Account with the write key that reads the Warehouse.
+async function assertPicEligible(client: OpnameClient, accountId: string, warehouseSlug: string): Promise<void> {
+    const eligible = await client.account.count({ where: { AND: [{ id: accountId }, picEligibleWhere(warehouseSlug)] } });
+    if (eligible === 0) throw picInvalid();
 }
 
 // The same key and payload answers the first plan; the same key with another payload or actor is a conflict (S11).
@@ -43,7 +43,7 @@ async function findReplay(client: OpnameClient, key: string, requestHash: string
 export const create = async (data: RequestCreateStockOpnameDTO, actor: OpnameActor, scope: WarehouseScope): Promise<CreateStockOpnameResult> => {
     // The hash covers the actor: the same key from another actor is another request.
     const requestHash = stockRequestHash({
-        actor_id: actor.id, warehouse_slug: data.warehouse_slug, scheduled_on: data.scheduled_on, pj_account_id: data.pj_account_id,
+        actor_id: actor.id, warehouse_slug: data.warehouse_slug, scheduled_on: data.scheduled_on, pic_account_id: data.pic_account_id,
     });
     const replay = await findReplay(prisma, data.idempotency_key, requestHash, scope);
     if (replay) return { opname: replay, replayed: true };
@@ -56,7 +56,7 @@ export const create = async (data: RequestCreateStockOpnameDTO, actor: OpnameAct
             });
             if (!warehouse) throw warehouseNotFound();
             if (warehouse.deleted_at || !isOpnameWarehouseRole(warehouse.stock_role)) throw warehouseInvalid();
-            await assertPjEligible(tx, data.pj_account_id, warehouse.slug);
+            await assertPicEligible(tx, data.pic_account_id, warehouse.slug);
             // Inside the transaction: a refused or replayed create gives its number back (no gap).
             const documentNumber = await nextStockDocumentNumber("SO", tx);
             const created = await tx.stockOpname.create({
@@ -70,7 +70,7 @@ export const create = async (data: RequestCreateStockOpnameDTO, actor: OpnameAct
                     scheduled_on: toDay(data.scheduled_on),
                     // BR4: the plan keeps the tolerance of this moment.
                     tolerance_pct: warehouse.opname_tolerance_pct,
-                    pj_account_id: data.pj_account_id,
+                    pic_account_id: data.pic_account_id,
                     created_by_id: actor.id,
                     create_idempotency_key: data.idempotency_key,
                     create_request_hash: requestHash,
@@ -97,12 +97,12 @@ export const update = async (slug: string, data: RequestUpdateStockOpnameDTO, _a
         if (opname.stock_domain !== "ITEM") throw domainInvalid("Rencana Stock Opname stok lama tidak dapat diubah");
         if (opname.status !== "PLANNED") throw statusConflict("Rencana hanya dapat diubah sebelum Mulai hitung");
         // An ITEM plan has no period, so no BR3 check applies to the new date.
-        if (data.pj_account_id !== undefined) await assertPjEligible(tx, data.pj_account_id, opname.warehouse.slug);
+        if (data.pic_account_id !== undefined) await assertPicEligible(tx, data.pic_account_id, opname.warehouse.slug);
         await tx.stockOpname.update({
             where: { id: opname.id },
             data: {
                 ...(data.scheduled_on !== undefined && { scheduled_on: toDay(data.scheduled_on) }),
-                ...(data.pj_account_id !== undefined && { pj_account_id: data.pj_account_id }),
+                ...(data.pic_account_id !== undefined && { pic_account_id: data.pic_account_id }),
             },
         });
         return opname.id;
@@ -304,7 +304,7 @@ export const listItems = async (
     return listItemsPage(opname.id, { ...query, sortBy: legacySortBy(query.sortBy) }, opname.tolerance_pct, hidden);
 };
 
-export const pjOptions = async (query: QueryStockOpnamePjOptionDTO, scope: WarehouseScope): Promise<ResponseStockOpnamePjOptionDTO[]> => {
+export const picOptions = async (query: QueryStockOpnamePicOptionDTO, scope: WarehouseScope): Promise<ResponseStockOpnamePicOptionDTO[]> => {
     const warehouse = await prisma.warehouse.findFirst({
         where: { AND: [{ slug: query.warehouse }, { deleted_at: null }, warehouseScopeWhere(scope)] },
         select: { slug: true, stock_role: true },
@@ -314,7 +314,7 @@ export const pjOptions = async (query: QueryStockOpnamePjOptionDTO, scope: Wareh
     const accounts = await prisma.account.findMany({
         where: {
             AND: [
-                pjEligibleWhere(warehouse.slug),
+                picEligibleWhere(warehouse.slug),
                 ...(query.search ? [{ OR: [
                     { email: { contains: query.search, mode: "insensitive" as const } },
                     { user: { first_name: { contains: query.search, mode: "insensitive" as const } } },
@@ -324,7 +324,7 @@ export const pjOptions = async (query: QueryStockOpnamePjOptionDTO, scope: Wareh
         },
         select: { id: true, email: true, user: { select: { first_name: true, last_name: true } } },
         orderBy: { email: "asc" },
-        take: PJ_OPTIONS_MAX,
+        take: PIC_OPTIONS_MAX,
     });
     return accounts.map((account) => ({ id: account.id, name: accountName(account), email: account.email }));
 };

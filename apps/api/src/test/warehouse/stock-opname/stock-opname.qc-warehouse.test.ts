@@ -74,7 +74,7 @@ afterAll(async () => {
 
 const bal = async (itemId: string, condition: StockCondition) => (await itemBalance(itemId, qc.id, condition)).qty;
 const planAtQ = () =>
-    planService.create({ warehouse_slug: qc.slug, scheduled_on: "2026-11-28", pj_account_id: pj.id, idempotency_key: randomUUID() }, actorOf(pj), all);
+    planService.create({ warehouse_slug: qc.slug, scheduled_on: "2026-11-28", pic_account_id: pj.id, idempotency_key: randomUUID() }, actorOf(pj), all);
 const lines = async (opnameId: string) => {
     const rows = await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opnameId }, include: { item: { select: { sku: true } } } });
     return Object.fromEntries(rows.map((row) => [row.item?.sku ?? "?", Number(row.system_qty)]));
@@ -91,7 +91,7 @@ describe("AC63: the opname at Q counts GOOD only and lists the items with a bala
             { itemId: ktp, itemType: "FG", delta: 100 },
         ]);
 
-        const options = await planService.pjOptions({ warehouse: qc.slug }, all);
+        const options = await planService.picOptions({ warehouse: qc.slug }, all);
         const { opname } = await planAtQ();
         const detail = await countService.start(opname.slug, actorOf(pj), all);
 
