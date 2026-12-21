@@ -1,7 +1,14 @@
 import { Prisma } from "@prisma/client";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import prisma from "../../../../config/prisma.js";
-import { matchesPackingTotal, QC_PACKING_TOTAL_MESSAGE, QCPackingLineSchema, type QCPackingLineDTO } from "./incoming.schema.js";
+import {
+    matchesPackingTotal,
+    QC_BATCH_EQUALS_INTERNAL_MESSAGE,
+    QC_INTERNAL_BATCH_REQUIRED_MESSAGE,
+    QC_PACKING_TOTAL_MESSAGE,
+    QCPackingLineSchema,
+    type QCPackingLineDTO,
+} from "./incoming.schema.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { loadPurchaseOrderCoverageStatus, nextPurchaseReceiptNumber } from "../../purchase/internal/purchase.coverage.shared.js";
@@ -42,6 +49,7 @@ import {
     storeArrivalFiles,
     type ArrivalFile,
 } from "./internal/incoming-arrival-files.shared.js";
+import { assertInternalBatchFree, storeInternalBatch } from "./internal/incoming-internal-batch.shared.js";
 import {
     TX_OPTIONS,
     findIncomingIdentity,
@@ -62,11 +70,15 @@ export type ReceiveIncomingInput = {
     idempotency_key: string;
     received_on: string;
     notes?: string | undefined;
+    /** The internal batch number of the rows with `supplier_batch_absent` (final-decision BR57). One per Incoming. */
+    internal_batch_number?: string | undefined;
     items: Array<{
         po_item_slug: string;
         received_qty: number;
         over_receipt_reason?: string | undefined;
         supplier_batch?: string | undefined;
+        /** "Tidak ada batch" (BR56): the lot takes `internal_batch_number` with the mark. Never with `supplier_batch`. */
+        supplier_batch_absent?: true | undefined;
         /** QC change of the destination of this row (BR14); absent keeps the stored destination. */
         destination_warehouse_slug?: string | undefined;
         /** The boxes of the Packing List (final-decision BR22). They add up to `received_qty`. */
@@ -85,18 +97,39 @@ export const listDestinationWarehouses = (): Promise<ResponsePurchaseTrackingDes
     listDestinationWarehouseOptions(prisma);
 
 // ─── Receive into QC HOLD (Q05) ──────────────────────────────────────────────
-// S11: the QC destination and the boxes of a row join the hash only when the request sends them, so a key of an old request keeps its hash.
+// S11: the QC destination, the boxes, and the mark of a row join the hash only when the request sends them, so a key of an old
+// request keeps its hash (L464). A marked row sorts after the unmarked row without a batch of its item (api.md → Replay, N4).
 const receiveItemsHash = (items: ReceiveIncomingInput["items"]) =>
     items.map((item) => ({
         po_item_slug: item.po_item_slug,
         received_qty: new Prisma.Decimal(item.received_qty).toFixed(2),
         over_receipt_reason: item.over_receipt_reason?.trim() || null,
         supplier_batch: item.supplier_batch?.trim() || null,
+        ...(item.supplier_batch_absent ? { supplier_batch_absent: true } : {}),
         ...(item.destination_warehouse_slug === undefined ? {} : { destination_warehouse_slug: item.destination_warehouse_slug }),
         ...(item.packing_lines === undefined ? {} : {
             packing_lines: item.packing_lines.map((line) => ({ box_content_qty: new Prisma.Decimal(line.box_content_qty).toFixed(2), box_count: line.box_count })),
         }),
-    })).sort((left, right) => `${left.po_item_slug}|${left.supplier_batch ?? ""}`.localeCompare(`${right.po_item_slug}|${right.supplier_batch ?? ""}`));
+    })).sort((left, right) =>
+        `${left.po_item_slug}|${left.supplier_batch ?? ""}`.localeCompare(`${right.po_item_slug}|${right.supplier_batch ?? ""}`)
+        || Number(left.supplier_batch_absent ?? false) - Number(right.supplier_batch_absent ?? false));
+
+/** ASSUMPTION 3 (api.md → Internal batch number): a supplier batch equal to the internal number of the same request. The schema refuses it first. */
+const assertBatchesApartFromInternal = (data: ReceiveIncomingInput, internalBatch: string): void => {
+    const index = data.items.findIndex((item) => item.supplier_batch?.trim() === internalBatch);
+    if (index < 0) return;
+    throw new ValidationError(QC_BATCH_EQUALS_INTERNAL_MESSAGE, [{ path: ["items", index, "supplier_batch"], message: QC_BATCH_EQUALS_INTERNAL_MESSAGE }]);
+};
+
+/**
+ * The batch of the "Tidak ada batch" rows (BR56, BR57): the internal number, or null without a marked row. A marked row without a
+ * number answers 422 at the field, as the shared schema does, before any write (I20).
+ */
+const markedRowsBatch = (data: ReceiveIncomingInput, internalBatch: string | undefined): string | null => {
+    if (!data.items.some((item) => item.supplier_batch_absent)) return null;
+    if (internalBatch !== undefined) return internalBatch;
+    throw new ValidationError(QC_INTERNAL_BATCH_REQUIRED_MESSAGE, [{ path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_REQUIRED_MESSAGE }]);
+};
 
 /**
  * The SJ fields and the type and SHA-256 of each new file join the hash only when the request sends them (S11, L464). `sj_files`
@@ -131,6 +164,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
     const identity = await findIncomingIdentity(prisma, slug);
     await assertReceiveCategory(identity.po_id, actor);
     const files = await readArrivalFiles(newFiles);
+    const internalBatch = data.internal_batch_number?.trim();
     const idempotency: QCIdempotency = {
         scope: qcScope("QC_INCOMING_RECEIVE", actor.id),
         key: data.idempotency_key,
@@ -141,6 +175,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             received_on: data.received_on,
             notes: data.notes?.trim() || null,
             items: receiveItemsHash(data.items),
+            ...(internalBatch === undefined ? {} : { internal_batch_number: internalBatch }),
             ...receiveDocumentHash(data, files),
         }),
     };
@@ -162,6 +197,15 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
         assertReceivablePo(po, ARRIVED_GOODS_PO_STATUSES);
+        // final-decision BR59 (flow.md → Internal batch number): after the version checks, so a stale request answers 409 first (AB28),
+        // and before the shipment arrival and the number sequences. The Incoming stores the number before its lots (I19, I20).
+        // Step 1 is the first check of the block, after the replay lookup, so a resend of a saved request still replays (L578).
+        const markedBatch = markedRowsBatch(data, internalBatch);
+        if (internalBatch !== undefined) {
+            assertBatchesApartFromInternal(data, internalBatch);
+            await assertInternalBatchFree(tx, incoming.id, internalBatch);
+            await storeInternalBatch(tx, incoming.id, internalBatch);
+        }
         // BR15, BR16: the receive date is not before the ship date; the shipment ATA becomes the receive date. A later refusal rolls both back.
         if (shipment) await recordShipmentArrival(tx, { shipment, receivedOn: receivedOn.date, actorEmail: actor.email });
         // final-decision BR24: the SJ number, date, and file are required. The request values win, or the stored ones stay.
@@ -294,7 +338,9 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                 stock_place: "QC_WAREHOUSE" as const,
                 // BR14: a DIRECT lot keeps the destination of its row for its Penyerahan.
                 destination_warehouse_id: destinations ? destinations.get(row.po_item_slug)!.warehouse_id : incoming.destination_warehouse_id,
-                supplier_batch: row.supplier_batch?.trim() || null,
+                // BR56: a marked row has the internal number with the mark; I20 checks it against the Incoming row.
+                supplier_batch: row.supplier_batch_absent ? markedBatch : row.supplier_batch?.trim() || null,
+                supplier_batch_internal: row.supplier_batch_absent === true,
                 receipt_item_id: receiptItemId,
                 received_qty: row.received_qty,
                 accepted_qty: row.received_qty,
@@ -349,6 +395,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                     receipt_number: receiptNumber,
                     received_on: receivedOn.value,
                     items: receiveItemsHash(data.items),
+                    ...(internalBatch === undefined ? {} : { internal_batch_number: internalBatch }),
                     // AB1: the audit row keeps the SJ data and the type of each new file.
                     sj_number: sjNumber,
                     sj_date: sjDate?.toISOString().slice(0, 10) ?? null,

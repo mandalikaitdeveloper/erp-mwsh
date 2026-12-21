@@ -9,12 +9,14 @@ import { incomingBodyLimit, multipartFilesBodyLimit } from "./internal/incoming-
 import {
     ParamQCIncomingSchema,
     QCIncomingItemInputSchema,
+    QCInternalBatchSuggestionQuerySchema,
     QueryQCIncomingSchema,
     RequestQCIncomingCountCorrectionSchema,
     RequestQCIncomingCountSchema,
     RequestQCIncomingSchema,
     RequestQCIncomingSupplierBatchSchema,
     validateQCIncomingRequest,
+    validateQCSupplierBatchRequest,
 } from "./incoming.schema.js";
 import {
     cancelHandler,
@@ -22,6 +24,7 @@ import {
     countHandler,
     createHandler,
     detailHandler,
+    internalBatchSuggestionHandler,
     listDestinationWarehousesHandler,
     listHandler,
     receiveHandler,
@@ -60,6 +63,8 @@ const CorrectOtherIncomingSchema = RequestQCIncomingSchema
     });
 // Only a COUNT correction takes a replacement count, with the entry of a count request (lot-inspection BR14).
 const CorrectIncomingSchema = z.discriminatedUnion("correction_kind", [RequestQCIncomingCountCorrectionSchema, CorrectOtherIncomingSchema]);
+// Ubah Terima Fisik: the internal batch number needs a marked line (BR61). The web form omits the key, so the rule lives here.
+const ChangeSupplierBatchSchema = RequestQCIncomingSupplierBatchSchema.superRefine(validateQCSupplierBatchRequest);
 const CancelIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, idempotency_key: true, reason: true })
     .required({ expected_version: true, reason: true });
@@ -69,6 +74,14 @@ incomingRoute.post("/", requirePerm(PERMISSIONS.qc.incomingCreate), incomingBody
 // FS01-B1: static path, registered before `/:slug`. Terima Fisik (BR14) and Keputusan Akhir (final-decision BR26) read it (S01).
 incomingRoute.get("/destination-warehouses", requireAnyPerm(PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.incomingDecide), listDestinationWarehousesHandler);
 incomingRoute.get("/:slug", requirePerm(PERMISSIONS.qc.incomingRead), validate("param", ParamQCIncomingSchema), detailHandler);
+// The internal batch number suggestion (BR58, AB30): the key of Terima Fisik; the service checks the PO category read and receive keys.
+incomingRoute.get(
+    "/:slug/internal-batch-suggestion",
+    requirePerm(PERMISSIONS.qc.incomingReceive),
+    validate("param", ParamQCIncomingSchema),
+    validate("query", QCInternalBatchSuggestionQuerySchema),
+    internalBatchSuggestionHandler,
+);
 incomingRoute.patch(
     "/:slug",
     requirePerm(PERMISSIONS.qc.incomingCreate),
@@ -102,7 +115,7 @@ incomingRoute.patch(
     requirePerm(PERMISSIONS.qc.incomingReceive),
     validate("param", ParamQCIncomingSchema),
     incomingBodyLimit,
-    validate("json", RequestQCIncomingSupplierBatchSchema),
+    validate("json", ChangeSupplierBatchSchema),
     supplierBatchHandler,
 );
 
