@@ -538,3 +538,4 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L598 | 2026-12-21 | database | Before a read derives from a column, check later writes; snapshot the value when a write resets it. | snapshot, derive, read, reset, allocated_qty, notification, reference | active |
 | L599 | 2026-12-21 | frontend | When a design changes notification recipients, change the bell visibility gate and its test too. | notification, bell, recipient, permission, usePermissions, gate, tracking | active |
 | L600 | 2026-12-21 | frontend | Before a truncated list points to another screen, check that screen shows every source row. | truncate, overflow, bell, notification, more, PO-Delivery, shipment | active |
+| L601 | 2026-12-21 | process | Fork both track worktrees at the contract SHA; a later ARC commit reaches a track by a named merge. | hand-off, contract-sha, fork, worktree, team-mode, setup.ts, plan | active |

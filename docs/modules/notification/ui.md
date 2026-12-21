@@ -18,7 +18,7 @@ Entry point: a holder of `purchase:tracking:write` sees the bell on every page o
 
 | Place | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| Topbar bell + popover | Unread count and the latest notifications | none (self-service); shown to `purchase:tracking:write` holders (UX only) | mark read on click (own rows) | implemented |
+| Topbar bell + popover | Unread count and the latest notifications | none (self-service); shown to `purchase:tracking:write` holders (UX only; [receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR9, planned: `purchase:tracking:read`) | mark read on click (own rows) | implemented |
 
 ## Elements
 
