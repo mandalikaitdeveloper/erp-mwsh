@@ -69,8 +69,9 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const lastCardKey = useRef(0);
   const specialRequests = useRef<Record<number, number>>({});
   const lastSpecialRequest = useRef(0);
-  // The keys of restored cards whose chosen version waits for its read. A card reads when the form sends it (BR5, BR16).
-  const [unconfirmed, setUnconfirmed] = useState<readonly number[]>([]);
+  // The keys of restored cards that the form hides and whose chosen version waits for its read. The handler that shows them, the tick
+  // or "Tampilkan Rencana Terbaru", reads them (BR5, BR16). Nothing renders from it.
+  const keptChoices = useRef<readonly number[]>([]);
   const [pending, setPending] = useState<string | null>(null);
   const [failedChoice, setFailedChoice] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
@@ -104,8 +105,11 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   });
   const values = form.watch();
   // The follow-up of a HOLD shows no plan to confirm: a new BA file only changes the version of the lot, and the entries stay.
-  const followsLive = live !== undefined && !values.recheck && openHold(live) !== undefined && openHold(live) === openHold(confirmed);
-  const row = followsLive ? live : confirmed;
+  // `recheck`: the entries of the form, also the restored entries before their render.
+  const followedLive = (recheck: boolean) => (live !== undefined && !recheck && openHold(live) !== undefined && openHold(live) === openHold(confirmed) ? live : undefined);
+  const followed = followedLive(values.recheck);
+  const followsLive = followed !== undefined;
+  const row = followed ?? confirmed;
   const { isSubmitted, isSubmitting } = form.formState;
   const startRequest = useQCDialogSession(true);
 
@@ -210,8 +214,11 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     form.reset(shown, { keepDefaultValues: true });
     renewCards(restored.length);
     if (!canChoose) return;
-    // The restored values decide the stage (a restored Cek 2 of a HOLD) and the tick, so the cards read after the render of these values.
-    setUnconfirmed(cardKeys.current.filter((_, index) => restored[index]?.sampling_standard_slug));
+    keptChoices.current = cardKeys.current.filter((_, index) => restored[index]?.sampling_standard_slug);
+    // BR1, BR16: the restored values decide the stage (a restored Cek 2 of a HOLD) and the tick, not the values before the reset. The
+    // cards that these values send read now; hidden cards read nothing until a handler shows them (`confirmKept`).
+    const shownRow = followedLive(shown.recheck) ?? confirmed;
+    if (shownRow && sendsSpecialTests(shown, decisionContext(shownRow.lot, shownRow.item.rm.uom, shownRow.lot.sampling_plan, shown.recheck))) confirmKept();
     if (!standard) return;
     void choose(standard).then(() => { if (form.getValues("standard") === standard) form.setValue("standard_reason", standard_reason); });
   }
@@ -283,16 +290,19 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     }
   }
 
-  // BR5, BR16: a restored card confirms its version when the form sends it, also after a later tick. A hidden card reads nothing.
-  useEffect(() => {
-    if (!sendsSpecial || unconfirmed.length === 0) return;
-    setUnconfirmed([]);
-    unconfirmed.forEach((key) => {
+  /**
+   * BR5, BR16: the kept cards confirm their chosen versions. Call it where the form starts to send them: the restore, the tick, and
+   * "Tampilkan Rencana Terbaru". A card that left, or that is on the default now, has nothing to read.
+   */
+  function confirmKept() {
+    const keys = keptChoices.current;
+    keptChoices.current = [];
+    keys.forEach((key) => {
       const index = cardKeys.current.indexOf(key);
-      const slug = form.getValues(`special_tests.${index}.sampling_standard_slug`);
-      if (index >= 0 && slug) void chooseSpecial(index, slug, true);
+      const slug = index < 0 ? "" : form.getValues(`special_tests.${index}.sampling_standard_slug`);
+      if (slug) void chooseSpecial(index, slug, true);
     });
-  }, [sendsSpecial, unconfirmed]);
+  }
 
   /** New cards (a lot change, a reset): no read of the cards before them reaches them. */
   function renewCards(count: number) {
@@ -300,7 +310,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     specialRequests.current = {};
     setSpecialPending({});
     setSpecialFailed({});
-    setUnconfirmed([]);
+    keptChoices.current = [];
   }
 
   /** "Keluarkan" of one card: call it before the card leaves the form. The other cards keep their keys and their read states. */
@@ -311,7 +321,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     delete specialRequests.current[key];
     setSpecialPending((pendingNow) => withoutCard(pendingNow, key));
     setSpecialFailed((failed) => withoutCard(failed, key));
-    setUnconfirmed((keys) => keys.filter((card) => card !== key));
+    keptChoices.current = keptChoices.current.filter((card) => card !== key);
   }
 
   /** The position of the card of a read now, or -1 when a newer read of the card started or the card left. */
@@ -410,6 +420,9 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
       form.setValue("standard_reason", "");
     }
     form.clearErrors();
+    // The new plans can show the hidden cards of a restored draft, for example after a reversed HOLD: they confirm their versions now.
+    const accepted = form.getValues();
+    if (sendsSpecialTests(accepted, decisionContext(live.lot, live.item.rm.uom, nextPlan, accepted.recheck))) confirmKept();
   }
 
   const refusal = command.firstSendFailure ?? command.postReplayRejection;
@@ -512,6 +525,8 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
       readFailed: (index: number) => specialFailed[cardKeys.current[index] ?? -1] !== undefined,
       /** "Keluarkan": call before the card leaves the form. */
       forget: forgetCard,
+      /** The change of "Ada uji khusus": the tick shows the kept cards of a restored draft, so they confirm their versions. */
+      onTick: (checked: boolean) => { if (checked) confirmKept(); },
     },
   };
 }

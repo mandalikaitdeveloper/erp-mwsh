@@ -701,6 +701,24 @@ describe("the plan reads of the cards", () => {
       tick();
       await savesKritis();
     });
+
+    it("a draft hidden by the HOLD of another operator, then the reversal of that HOLD and Tampilkan Rencana Terbaru", async () => {
+      await visit(l1());
+      typeTotal("0");
+      tick();
+      await chooseKritis();
+      await written();
+      cleanup();
+
+      const { update } = openDecision(l1({ version: 3, quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields }), CHOOSER);
+      expect(await screen.findByText("Isian terakhir dipulihkan.")).toBeTruthy();
+      expect(screen.queryByRole("checkbox", { name: "Ada uji khusus" })).toBeNull();
+      expect(reads()).toEqual(["kritis:SPECIAL"]);
+      // The HOLD was reversed (version 4): the lot waits for its first check again, so the plans of the dialog change.
+      update(l1({ version: 4 }));
+      fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
+      await savesKritis();
+    });
   });
 
   it("F9 the mark moves to Kritis AQL 0,65 at the same lot version: the card on Kritis becomes the default and loses its reason", async () => {

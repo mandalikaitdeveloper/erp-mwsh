@@ -97,7 +97,10 @@ export function SpecialTestSection({ form, values, context, special, canChoose, 
   return (
     <section aria-label="Uji khusus" className="flex flex-col gap-3">
       <TickField form={form} name="has_special_tests" label="Ada uji khusus" disabled={off && !ticked} hint={off ? "Belum ada standar default uji khusus" : null}
-        onChecked={(checked) => { if (checked && form.getValues("special_tests").length === 0) append(blankSpecialTest(), { focusName: "special_tests.0.name" }); }} />
+        onChecked={(checked) => {
+          if (checked && form.getValues("special_tests").length === 0) append(blankSpecialTest(), { focusName: "special_tests.0.name" });
+          special.onTick(checked);
+        }} />
       {ticked && (
         <>
           {fields.map((field, index) => (
