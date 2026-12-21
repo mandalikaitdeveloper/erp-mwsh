@@ -45,6 +45,16 @@ Coverage: Check field absence and request omission. Retain AC28 and AC29 for nor
 | self-review ARC | Plan | codex:gpt-6 | ed062d6ff → aa8dd20f0 | Source and test review | 0 | The receive schema accepts omission. The receipt and item reason use separate fields. |
 | RED | T1 | codex:gpt-6 | aa8dd20f0 → 4762bf6e6 | bun run --cwd apps/web test:ui incoming-receive-dialog.test.tsx | 1 | Expected failures in DIRECT, COUNT and request omission. |
 | GREEN | T2 | codex:gpt-6 | 4762bf6e6 → 46fef70b0 | bun run --cwd apps/web test:ui incoming-receive-dialog.test.tsx incoming-receive-outcome.test.tsx | 0 | All 48 tests passed, including BR26 and retry cases. |
+| task | T3 | codex:gpt-6 | 46fef70b0 → 6ca055dcd | git diff --check | 0 | Both UI documents now omit receipt notes. The arrival form retains its note. |
+| self-review FE | T1–T3 | codex:gpt-6 | 6ca055dcd | Check the form, request and tests | 0 | The form omits notes and retains the separate reason. Handed off to QA (Kujangga). |
+| security | T3 | codex:gpt-6 | 6ca055dcd | bun run check:security | 0 | [Fast security review](../reviews/2026-12-21-remove-physical-receipt-notes-fe-security.md) passed. |
+| launch | CODE 1 | codex:gpt-6 | 6ca055dcd | Claude Code CLI, read-only tools, high effort | 0 | The CLI restricted the review to Read, Grep and Glob. |
+| review-CODE | 1 | claude:opus | 6ca055dcd | Review the branch diff | APPROVED 6ca055dcd, 0 open high or medium | [Review](../reviews/2026-12-21-remove-physical-receipt-notes-code-branch-r1.md). Record T3 and final verification here. |
+| verify | T3 | codex:gpt-6 | 6ca055dcd | bun run --cwd apps/web gate | 0 | Types, 11 architecture tests and 5,152 logic tests passed. Three existing warnings match the baseline. |
+| verify | T3 | codex:gpt-6 | 6ca055dcd | bun run --cwd apps/web test:ui | 1 | 4,646 passed. AC35 in incoming-final-dialog.test.tsx could not find the Gudang RM B option. |
+| verify | AC35 | codex:gpt-6 | 6ca055dcd | bun run --cwd apps/web test:ui incoming-final-dialog.test.tsx | 0 | All 26 tests passed in isolation without edits. The cause of the earlier failure remains unconfirmed. |
+| verify | T3 | codex:gpt-6 | 6ca055dcd | CI=1 bun run --cwd apps/web test:ui | 0 | The full rerun passed all 4,647 tests in 387 files without edits to code or tests. |
+| verify | T3 | codex:gpt-6 | 6ca055dcd | Branch, position, plan, commit, golden fixture, parity, Bun and frontend grep checks | 0 | All passed. The route tree stayed unchanged. |
 
 ## Record
 
