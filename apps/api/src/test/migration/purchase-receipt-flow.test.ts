@@ -52,10 +52,10 @@ const FIXTURE = `
     ('prfmig-ri-a1', 'prfmig-ri-a1', 'prfmig-rc-a', 'prfmig-po-a', 'prfmig-poi-a1', 'RECEIPT', 60, 'a@test.local'),
     ('prfmig-ri-a2', 'prfmig-ri-a2', 'prfmig-rc-a', 'prfmig-po-a', 'prfmig-poi-a2', 'RECEIPT', 40, 'a@test.local');
   INSERT INTO "qc_incomings" ("id", "slug", "incoming_number", "po_id", "qc_warehouse_id", "destination_warehouse_id",
-    "sj_number", "sj_date", "status", "received_on", "receipt_id", "created_by", "created_by_id", "updated_at") VALUES
+    "delivery_note_number", "delivery_note_date", "status", "received_on", "receipt_id", "created_by", "created_by_id", "updated_at") VALUES
     ('${INC_A}', 'prfmig-inc-a', 'PRFMIG-INC-A', 'prfmig-po-a', 'prfmig-wh-qc', 'prfmig-wh-rm', 'SJ-1', '2026-10-04',
      'QUANTITY_CHECK', '2026-10-05', 'prfmig-rc-a', 'a@test.local', 'actor-1', now());
-  INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "sj_qty", "received_qty", "updated_at") VALUES
+  INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "delivery_note_qty", "received_qty", "updated_at") VALUES
     ('${ITEM_A1}', 'prfmig-item-a1', '${INC_A}', 'prfmig-po-a', 'prfmig-poi-a1', 'prfmig-rm-1', 60, 60, now()),
     ('${ITEM_A2}', 'prfmig-item-a2', '${INC_A}', 'prfmig-po-a', 'prfmig-poi-a2', 'prfmig-rm-2', 40, 40, now());
   INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id", "stock_place",
@@ -165,7 +165,7 @@ describe(`Migrations ${FLOW_MIGRATION} and ${NULLABLE_MIGRATION}: constraints`, 
 
   test("a new incoming and its lot accept null destinations; the lot keeps its incoming (N6)", async () => {
     const incoming = (id: string, slug: string, warehouse: string) => `
-      INSERT INTO "qc_incomings" ("id", "slug", "incoming_number", "po_id", "qc_warehouse_id", "sj_number", "sj_date",
+      INSERT INTO "qc_incomings" ("id", "slug", "incoming_number", "po_id", "qc_warehouse_id", "delivery_note_number", "delivery_note_date",
         "created_by", "created_by_id", "updated_at")
       VALUES ('${id}', '${slug}', '${slug}', 'prfmig-po-a', '${warehouse}', 'SJ-N', '2026-10-06', 'a@test.local', 'actor-1', now())`;
     const second = "a0000000-0000-4000-8000-000000000002";
@@ -244,7 +244,7 @@ describe(`Migrations ${FLOW_MIGRATION} and ${NULLABLE_MIGRATION}: constraints`, 
 
   test("a quantity correction ties source_kind to its follow-up, one REPLACE and one REVERSAL per follow-up (N1)", async () => {
     const count = (id: string, slug: string) => `
-      INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_sj", "expected_qty", "previous_qty", "actual_qty",
+      INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_delivery_note", "expected_qty", "previous_qty", "actual_qty",
         "delta_qty", "reason", "posting_group_id", "occurred_on", "created_by", "created_by_id")
       VALUES ('${id}', '${slug}', '${INC_A}', '${LOT_A1}', false, 60, 60, 58, -2, 'Kurang', gen_random_uuid(), '2026-10-05', 'a@test.local', 'actor-1')`;
     await client.query(count(COUNT_1, "prfmig-cnt-1"));
@@ -296,7 +296,7 @@ describe(`Migration ${FLOW_MIGRATION}: backfills on existing rows`, () => {
     await client.query(`ALTER TABLE "qc_incomings" ALTER COLUMN "coverage_rule" SET DEFAULT 'COUNT'`);
     const existing = (await client.query<{ coverage_rule: string }>(`SELECT coverage_rule FROM "qc_incomings" WHERE id = '${INC_A}'`)).rows[0];
     expect(existing?.coverage_rule).toBe("LEGACY");
-    await client.query(`INSERT INTO "qc_incomings" ("id", "slug", "incoming_number", "po_id", "qc_warehouse_id", "sj_number", "sj_date",
+    await client.query(`INSERT INTO "qc_incomings" ("id", "slug", "incoming_number", "po_id", "qc_warehouse_id", "delivery_note_number", "delivery_note_date",
       "created_by", "created_by_id", "updated_at")
       VALUES (gen_random_uuid(), 'prfmig-inc-new', 'PRFMIG-INC-NEW', 'prfmig-po-a', 'prfmig-wh-qc', 'SJ-N', '2026-10-06', 'a@test.local', 'actor-1', now())`);
     const created = (await client.query<{ coverage_rule: string }>(`SELECT coverage_rule FROM "qc_incomings" WHERE slug = 'prfmig-inc-new'`)).rows[0];
@@ -307,7 +307,7 @@ describe(`Migration ${FLOW_MIGRATION}: backfills on existing rows`, () => {
     const sql = await readFile(new URL(`${FLOW_MIGRATION}/migration.sql`, MIGRATIONS_DIR), "utf8");
     const add = `"source_kind" "PurchaseReceiptQuantityCorrectionSourceKind" NOT NULL DEFAULT 'COUNT'`;
     expect(sql).toContain(add);
-    await client.query(`INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_sj", "expected_qty", "previous_qty", "actual_qty",
+    await client.query(`INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_delivery_note", "expected_qty", "previous_qty", "actual_qty",
       "delta_qty", "reason", "posting_group_id", "occurred_on", "created_by", "created_by_id")
       VALUES ('${COUNT_1}', 'prfmig-cnt-b', '${INC_A}', '${LOT_A1}', false, 60, 60, 58, -2, 'Kurang', gen_random_uuid(), '2026-10-05', 'a@test.local', 'actor-1')`);
     await client.query(`INSERT INTO "purchase_receipt_quantity_corrections" ("id", "slug", "po_id", "po_item_id", "receipt_item_id", "count_id",

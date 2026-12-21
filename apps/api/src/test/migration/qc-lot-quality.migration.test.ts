@@ -278,10 +278,10 @@ describe("qc_lot_quality on the schema before the migration", () => {
             VALUES (gen_random_uuid(), 'qca-new', '${owner}', '${id}', '${type}', 'BA', 'key-new', 'ba.pdf', 'application/pdf', 10, 'qc', gen_random_uuid(), 'hash')`;
         const typeRule = check("qc_attachments_document_type_owner_check");
         expect(await refusalOf(attachment("DECISION", "BERITA_ACARA", "decision_id", DECISION.release))).toBeNull();
-        expect(await refusalOf(attachment("INCOMING", "SURAT_JALAN", "incoming_id", DIRECT))).toBeNull();
+        expect(await refusalOf(attachment("INCOMING", "DELIVERY_NOTE", "incoming_id", DIRECT))).toBeNull();
         expect(await refusalOf(attachment("ISSUE", "OTHER", "issue_id", ISSUE_ID))).toBeNull();
         expect(await refusalOf(attachment("DECISION", "OTHER", "decision_id", DECISION.release))).toEqual(typeRule);
-        expect(await refusalOf(attachment("DECISION", "SURAT_JALAN", "decision_id", DECISION.release))).toEqual(typeRule);
+        expect(await refusalOf(attachment("DECISION", "DELIVERY_NOTE", "decision_id", DECISION.release))).toEqual(typeRule);
         expect(await refusalOf(attachment("INCOMING", "BERITA_ACARA", "incoming_id", DIRECT))).toEqual(typeRule);
         expect(await refusalOf(attachment("ISSUE", "BERITA_ACARA", "issue_id", ISSUE_ID))).toEqual(typeRule);
         expect(await refusalOf(attachment("DECISION", "BERITA_ACARA", "incoming_id", DIRECT))).toEqual(check("qc_attachments_owner_check"));

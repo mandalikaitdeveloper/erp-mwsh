@@ -27,14 +27,14 @@ beforeAll(async () => {
   const incoming = await prisma.qCIncoming.create({
     data: {
       slug: `qrf-mig-in-${tag}`, incoming_number: `QCI-RF-${tag}`, po_id: po.po_id, qc_warehouse_id: po.qc_warehouse_id,
-      coverage_rule: "COUNT", sj_number: `SJ-${tag}`, sj_date: new Date(), status: "INSPECTION_COMPLETED",
+      coverage_rule: "COUNT", delivery_note_number: `SJ-${tag}`, delivery_note_date: new Date(), status: "INSPECTION_COMPLETED",
       received_on: new Date(), receipt_id: receipt.receipt_id, created_by: "mig@test.local", created_by_id: "mig",
     },
   });
   const incomingItem = await prisma.qCIncomingItem.create({
     data: {
       slug: `qrf-mig-ii-${tag}`, incoming_id: incoming.id, po_id: po.po_id, po_item_id: po.po_item_ids[0]!,
-      item_id: line.item_id, item_type: line.item_type, sj_qty: 10, received_qty: 10, destination_kind: "RM",
+      item_id: line.item_id, item_type: line.item_type, delivery_note_qty: 10, received_qty: 10, destination_kind: "RM",
       destination_warehouse_id: po.warehouse_id,
     },
   });
@@ -42,7 +42,7 @@ beforeAll(async () => {
     data: {
       slug: `qrf-mig-lot-${tag}`, lot_code: `LOT-RF-${tag}`, incoming_id: incoming.id, incoming_item_id: incomingItem.id,
       po_item_id: po.po_item_ids[0]!, item_id: line.item_id, item_type: line.item_type, qc_warehouse_id: po.qc_warehouse_id,
-      receipt_item_id: receipt.receipt_item_id, received_qty: 10, accepted_qty: 10, good_qty: 10,
+      receipt_item_id: receipt.receipt_item_id, received_qty: 10, accepted_qty: 10, good_qty: 10, stock_place: "QC_WAREHOUSE",
     },
   });
   seed = { lotId: lot.id, qcWarehouseId: po.qc_warehouse_id };
