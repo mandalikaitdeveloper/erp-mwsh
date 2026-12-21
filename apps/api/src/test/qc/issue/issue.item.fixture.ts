@@ -175,6 +175,10 @@ export const cleanupIssueLots = async (): Promise<void> => {
         await tx.qCIssue.deleteMany({ where: { id: { in: issueIds } } });
         await tx.$executeRaw`TRUNCATE TABLE "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines"`;
         // T8: a correction of an incoming restricts its decision, so the corrections of these incomings go first.
+        // A COUNT correction also writes a receipt quantity correction that points at the incoming correction (RESTRICT): reversal rows go first.
+        const ofCorrection = { incoming_correction: { incoming: mine } };
+        await tx.purchaseReceiptQuantityCorrection.deleteMany({ where: { ...ofCorrection, reversal_of_id: { not: null } } });
+        await tx.purchaseReceiptQuantityCorrection.deleteMany({ where: ofCorrection });
         await tx.qCIncomingCorrection.deleteMany({ where: { incoming: mine } });
         // The decision rows of `decideLot` and of `seedHold` (no sample or defect rows).
         await tx.qCDecision.deleteMany({ where: { lot: { incoming: mine } } });

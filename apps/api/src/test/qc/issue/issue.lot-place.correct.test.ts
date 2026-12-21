@@ -10,11 +10,6 @@ import { cleanupIssueLots, issueInput, lotState, lotVersion, seedCountedLot, SYS
 // A lot whose whole GOOD came back from a loan as HOLD keeps its decision (lot-release flow.md, Penyerahan). These tests call the incoming
 // service (`correct`, `detail`), which loads only after T7b (plan N1): the file is red until then, and it has no skip.
 const cleanup = async () => {
-    // A COUNT correction writes a receipt quantity correction that points at the incoming correction (RESTRICT). `cleanupIssueLots`
-    // deletes the incoming corrections first and the receipt rows only by count, so these rows go before it (reversal rows first).
-    const ofCorrection = { incoming_correction: { incoming: { po: { supplier: { code: { startsWith: "PIQC-S-" } } } } } };
-    await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { ...ofCorrection, reversal_of_id: { not: null } } });
-    await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: ofCorrection });
     await cleanupIssueLots();
     await ensureQcWarehouse();
 };

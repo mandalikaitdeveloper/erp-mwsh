@@ -120,13 +120,6 @@ describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
     beforeAll(() => { presign = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`); });
     afterAll(() => { presign.mockRestore(); });
     const THREE = { defects: [defectItem(2, "Tutup bocor", [1]), defectItem(1, "Cetakan miring", [2])] };
-    // The final decision and the rejection of the lot need the supplier batch of the lot (final-decision BR43). The shared
-    // `receivePhysical` of the coverage fixture sends none, so the lot gets the batch main's fixture gave it (`B-1`).
-    const seedBatchedScenario = async () => {
-        const scenario = await seedRejectScenario(null);
-        await prisma.qCLot.updateMany({ where: { incoming: { slug: scenario.incomingSlug }, supplier_batch: null }, data: { supplier_batch: "B-1" } });
-        return scenario;
-    };
     const photoOf = (t: string | null, poSlug: string, photoSlug: string) =>
         app.request(`${PO_BASE}/${poSlug}/reject-followups/photos/${photoSlug}`, t === null ? {} : { headers: json(t) });
     const followupsOf = async (poSlug: string) => {
@@ -150,7 +143,7 @@ describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
     });
 
     test("AC21: the final decision after a HOLD shows the cacat sampel of the HOLD before the sorted lines of the Release, and every photo opens", async () => {
-        const { po, incomingSlug } = await seedBatchedScenario();
+        const { po, incomingSlug } = await seedRejectScenario(null);
         const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incomingSlug } }, select: { id: true, slug: true } });
         const seeded = { slug: incomingSlug, lot_slugs: [lot.slug] };
         await decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [defectItem(9, "Tutup bocor")], deviation_reason: "Tunggu supplier" }));
@@ -175,7 +168,7 @@ describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
     });
 
     test("a VOIDED follow-up keeps the lines of its own Release after a correction, and the new one shows only the new lines", async () => {
-        const { po, incomingSlug } = await seedBatchedScenario();
+        const { po, incomingSlug } = await seedRejectScenario(null);
         const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incomingSlug } }, select: { id: true, slug: true } });
         const seeded = { slug: incomingSlug, lot_slugs: [lot.slug] };
         await decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [defectItem(9, "Tutup bocor")], deviation_reason: "Tunggu supplier" }));
@@ -202,7 +195,7 @@ describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
     });
 
     test("the rejection of the lot after a corrected Release shows the cacat sampel only", async () => {
-        const { po, incomingSlug } = await seedBatchedScenario();
+        const { po, incomingSlug } = await seedRejectScenario(null);
         const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incomingSlug } }, select: { id: true, slug: true } });
         const seeded = { slug: incomingSlug, lot_slugs: [lot.slug] };
         await decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [defectItem(9, "Tutup bocor")], deviation_reason: "Tunggu supplier" }));
@@ -214,7 +207,7 @@ describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
     });
 
     test("after a loan returns to a decided lot, the second follow-up shows only the lines of its own checks", async () => {
-        const { po, incomingSlug } = await seedBatchedScenario();
+        const { po, incomingSlug } = await seedRejectScenario(null);
         const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incomingSlug } } });
         const seeded = { slug: incomingSlug, lot_slugs: [lot.slug] };
         const hold = async (qty: number, reason: string) => {

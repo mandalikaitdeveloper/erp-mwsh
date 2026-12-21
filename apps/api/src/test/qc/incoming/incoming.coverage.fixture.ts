@@ -71,14 +71,16 @@ export type IncomingView = Awaited<ReturnType<typeof incomingService.detail>>;
 
 export const incomingOf = (slug: string): Promise<IncomingView> => incomingService.detail(slug, SYSTEM_ACTOR);
 
+/** Receives `qty` of the first PO item. The new lot gets the batch `B-<position>` of its place in the Incoming (final-decision BR43). */
 export const receivePhysical = async (po: TrackingPoFixture, incomingSlug: string, qty: number): Promise<IncomingView> => {
     const current = await incomingOf(incomingSlug);
+    const position = (current.items ?? []).flatMap((item) => item.lots).length + 1;
     return (await incomingService.receive(incomingSlug, {
         expected_version: current.version,
         expected_po_version: current.po.version,
         idempotency_key: crypto.randomUUID(),
         received_on: jakartaDate(),
-        items: [{ po_item_slug: po.po_item_slugs[0]!, received_qty: qty }],
+        items: [{ po_item_slug: po.po_item_slugs[0]!, received_qty: qty, supplier_batch: `B-${position}` }],
     }, SYSTEM_ACTOR)).incoming;
 };
 
