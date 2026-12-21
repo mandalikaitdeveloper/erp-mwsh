@@ -107,8 +107,8 @@ Kujangga owns the administrative rows. Workers report their checks to the orches
 - Team mode: team
 - Positions: SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga
 - QA report: `docs/qa/2026-12-21-qc-incoming-item.md`. Scope: black box AC1–AC13, white box BR1–BR6.
-- Contract SHA: PENDING
-- Fork SHA: PENDING
+- Contract SHA: 865e139a7
+- Fork SHA: 865e139a7
 - Base commit: e053cec5a
 - Environment per track: local PostgreSQL, Redis 6379 for serial checks, dedicated Redis 6380 for the parallel runner.
   - Contract: `flamboyan_qciitem_contract` and `flamboyan_qciitem_contract_test`, Redis 3 and 4, API 3124.
@@ -137,3 +137,5 @@ Reuse valid evidence under `branch-finish`. The final QA review covers the repor
 | O3 reviewer | – | codex:gpt-6.1-sol | 44d962fed → same | worker-start ctx_61a1ac5f91b4 | 0 | Read-only SHA and status matched |
 | O3 fallback | – | antigravity:gemini-4-neon-high | 44d962fed → same | worker-start ctx_63fb72a03884 | 0 | Read-only SHA and status matched |
 | O3 environment | – | codex:gpt-6 | 44d962fed → same | check:bun, pg_isready, redis-cli ping, prisma migrate deploy, prisma generate, API build | 0 | Four fresh databases migrated. Empty Redis slots checked. Temporary Redis 7.4.7 on loopback. |
+| contract | T5 | claude:claude-opus-5-5 | 43bae9de7 → 865e139a7 | worker-start ctx_7a194e2cd4c7 | 0 | Baseline passed. 6 RED, then 87 GREEN. Shared gate, parity, turbo typecheck passed. Coordinator reran 87 tests. |
+| hand-off contract | T6 | codex:gpt-6 | 865e139a7 → same | git show and scoped retest | 0 | Locked shared list row. Parallel BE and FE assigned to Kujangga. |
