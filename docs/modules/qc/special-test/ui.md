@@ -73,7 +73,7 @@ Simpan @success | Batal @muted
 | Uji Visual | the section of today, with the title "Uji Visual"; photo hint "Paling banyak 5 foto per uji" | – | `qc:incoming:decide` + PO category `read` | AC1, AC22, AC37 |
 | Ada uji khusus | a checkbox, unticked on open. The blockers of the tick "Uji merusak sampel" come from `special_test_blockers`. Hidden when the lot has no plan. Off with the hint "Belum ada standar default uji khusus" when `special_plan` is null and the user lacks `qc:incoming:sampling-choose`. Hidden on a follow-up that reuses the first sample; that follow-up shows the stored special tests read-only. A new check after Cek ulang or "Mulai Cek N" starts unticked, with no copied test | ticking adds "Uji Khusus 1"; with a null `special_plan` the card opens with an empty Standar that the user must pick | same | AC1, AC2, AC17, AC18, AC33 |
 | Nama uji | text, required, at most 100 characters; "Nama uji wajib diisi", "Nama uji sudah dipakai" | – | same | AC6, AC7 |
-| Standar (special test) | the version name with "(Default Uji Khusus)" for the marked one. "Ubah Standar" opens the version combobox and the required field "Alasan memakai standar ini" of this card. The confirmed plan of each card is kept per purpose and version. When the save answers that the chosen version is no longer `PUBLISHED`, the card clears its version and reason (and, with a Default Uji Khusus, returns to it) and asks for a new pick. A failed plan read keeps the choice and shows "Rencana gagal dimuat. Coba lagi." with a retry. "Tampilkan Rencana Terbaru" refreshes every card | versions → `GET /api/app/qc/sampling-standard?status=PUBLISHED`; plan → `GET /api/app/qc/incoming/:slug/sampling-plans?standard&purpose=SPECIAL` (cached per purpose and version) | combobox: `qc:incoming:sampling-choose`; without it the text only | AC2, AC15, AC16 |
+| Standar (special test) | the version name with "(Default Uji Khusus)" for the marked one. "Ubah Standar" opens the version combobox and the required field "Alasan memakai standar ini" of this card. The confirmed plan of each card is kept per purpose and version. A gone version is found by the plan read of that card (States) | versions → `GET /api/app/qc/sampling-standard?status=PUBLISHED`; plan → `GET /api/app/qc/incoming/:slug/sampling-plans?standard&purpose=SPECIAL` (cached per purpose and version) | combobox: `qc:incoming:sampling-choose`; without it the text only | AC2, AC15, AC16 |
 | Uji merusak sampel | checkbox. Ticked: the line "<n> Pcs keluar dari stok saat disimpan" in Rumus pengecekan. Off with its reason when the lot is not counted ("Selesaikan Cek Kuantitas dulu"), when the lot's stock is in the destination warehouse ("Uji merusak tidak bisa dipakai: stok lot sudah di gudang tujuan"), or when the plan is a full inspection ("Uji merusak tidak bisa dipakai pada pemeriksaan penuh") | – | same | AC25, AC28, AC38, AC39 |
 | Rumus pengecekan (special test) | Diperiksa (`sample_size`), Diterima 0–Ac, Ditahan Re or more, the version name | – | same | AC2 |
 | Hasil pemeriksaan (special test) | Diperiksa and Total Issue (required; "Isi 0 bila tidak ada issue"). No Good for a special test | – | same | AC8, AC9 |
@@ -173,17 +173,29 @@ No new list screen. The version list of "Standar Sampling" keeps its mode; it on
 
 - Loading, error, and busy: as the dialogs today.
 - No Default Uji Khusus: the tick is off with its hint for a user without `qc:incoming:sampling-choose` (AC17).
-- Plan read for a chosen version fails: the card keeps the last plan, shows the error under "Standar", and "Simpan" is off.
+- Plan read for a chosen version fails: the card tells a gone version from a passing failure with `isSamplingVersionGone`
+  (`incoming-decision-plans.ts`). A gone version (`SAMPLING_STANDARD_NOT_PUBLISHED`, 404) clears the choice and the reason of that card
+  only, and returns it to the Default Uji Khusus when one exists; without one, the card asks for a new pick. A passing failure keeps the
+  last plan, shows the error under "Standar" with a retry, and "Simpan" is off. "Tampilkan Rencana Terbaru" after
+  `SAMPLING_PLAN_CHANGED` reads the plan of every card again, so each card finds its own gone version this way.
 - A draft of the dialog keeps the special tests, as the draft keeps the visual entries today (final-decision BR21).
-- Both commands use `useCommandOutcome` (`@/hooks/use-command-outcome`), as `set-default` and the decision do today.
+- "Simpan" keeps the existing recovery of the decision (`useLotCommandRecovery`, `use.incoming-decide.ts:29`). "Jadikan Default Uji
+  Khusus" uses `useCommandOutcome` (`@/hooks/use-command-outcome`), as `set-default` does (`use.sampling-standard.ts:123`).
 - Lost answer of "Simpan" (DS-M07): the outcome is unknown. The form stays locked with its entries, photos, and `idempotency_key`, and
   offers "Kirim Ulang" with the same key. A 429 or a network error on the resend keeps the outcome unknown. A replay success shows the
-  stored result. A definite refusal unlocks the form with its message. The definite refusals after the replay check are listed per
-  command in the plan: for "Simpan" `IDEMPOTENCY_CONFLICT`, `SAMPLING_PLAN_CHANGED`, `QC_SPECIAL_SAMPLE_ABOVE_LOT`,
-  `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED`, and the existing ones of `use.incoming-decide.ts:15-22`.
+  stored result. A definite refusal unlocks the form with its message. The post-replay codes (`use.incoming-decide.ts:15-22`) add
+  `QC_SPECIAL_SAMPLE_ABOVE_LOT`, `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED`, `QC_SPECIAL_DEFAULT_MISSING`, and `QC_SPECIAL_TEST_NOT_ALLOWED`;
+  the release codes stay `IDEMPOTENCY_CONFLICT` and `SAMPLING_PLAN_CHANGED`. The server raises each new code after the replay lookup,
+  under the locks; the plan task tests that order.
 - Lost answer of "Jadikan Default Uji Khusus": the outcome is unknown; the page resends with the same key. A replay success sets the
-  mark; `SAMPLING_STANDARD_NOT_PUBLISHED` and `IDEMPOTENCY_CONFLICT` are definite refusals. A failed reload after a success shows the
-  success and a reload action.
+  mark. The command `set-special-default` takes the post-replay codes of `set-default` (`use.sampling-standard.ts:37-43`:
+  `SAMPLING_STANDARD_NOT_FOUND`, `STALE_VERSION`, `SAMPLING_STANDARD_NOT_PUBLISHED`) and `IDEMPOTENCY_CONFLICT` as definite refusals.
+  After `STALE_VERSION` the page reads the version again, so it shows a mark that another publisher moved. A failed reload after a
+  success shows the success and a reload action.
+- The command `archive` adds `SAMPLING_STANDARD_IS_SPECIAL_DEFAULT` to its post-replay codes.
+- Lost answer of "Balik" on a Goods Issue: the existing reversal hook stays (`use.issue.ts:81-87`, `useQCMutation`). It keeps the
+  key while the payload is the same (`qc-mutation.ts:15-18`), so a resend replays. Its recovery is not changed here (pre-existing,
+  out of scope). `QC_SPECIAL_SAMPLE_LOT_DECIDED` shows as an error message and the detail reloads, so "Balik" turns off.
 
 ## Known deviations
 

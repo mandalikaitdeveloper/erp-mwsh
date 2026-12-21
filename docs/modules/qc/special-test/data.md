@@ -101,12 +101,14 @@ erDiagram
     has the quantity `sample_size`, source condition HOLD, and the lot of the decision; a non-destructive test has none;
   - on insert of `qc_issues` with `special_test_id`, and on an update of that column: the test exists, is destructive, and has no other
     Goods Issue; `special_test_id` never changes after insert;
-  - on insert or update of `qc_issue_items` of such a Goods Issue: the quantity stays `sample_size` and the lot stays the lot of the
-    decision.
+  - on insert, update, and delete of `qc_issue_items` of such a Goods Issue: the Goods Issue has exactly one item, with source
+    condition HOLD, the quantity `sample_size`, and the lot of the decision; an item never moves to another Goods Issue. A second item
+    (also GOOD) or a changed condition fails the commit.
   A status change to `REVERSED` keeps every match valid, so a reversal and later decisions stay valid.
-- Deferred constraint trigger on `qc_lots` update of `special_sample_qty`, and on `qc_issues` status change of a special-test Goods
-  Issue: at commit, `special_sample_qty` equals the sum of the item quantities of the posted (not `REVERSED`) special-test Goods Issues
-  of the lot. A plain Goods Issue never counts (AB12).
+- Balance match of `special_sample_qty`, as a deferred constraint trigger: at commit, `special_sample_qty` equals the sum of the item
+  quantities of the posted (not `REVERSED`) special-test Goods Issues of the lot. It fires on insert of `qc_lots`, on update of
+  `special_sample_qty`, on insert of a special-test Goods Issue, on its status change, and on insert, update, or delete of its items.
+  A plain Goods Issue never counts (AB12).
 - The BR21 check (the samples of all tests fit the undecided quantity) runs at creation only, in the service.
 - The `qc_issues` CHECK above ties a special-test Goods Issue to a decision, purpose `SAMPLING`, and type `CONSUMPTION`.
 - Published-frozen trigger: the column list that may change on a `PUBLISHED` version adds `is_special_default`. An update that sets

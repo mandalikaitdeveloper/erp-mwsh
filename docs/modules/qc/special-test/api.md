@@ -89,6 +89,8 @@ reason rules read the decision `recommendation`.
 The lot read adds `special_sample_qty`. The shared rules that compare with the accepted quantity (`canRejectLot`, `lotQualityStatus`,
 `statusOf`; `decision-calculation.ts:131-139,163-167`, `incoming-decision-posting.shared.ts:49-53`) use `accepted_qty −
 special_sample_qty`. The value counts every posted special-test Goods Issue of the lot, also of a corrected or replaced check.
+The count comparison (`rejectedByCount`, `final-decision-calculation.ts:62`) keeps the original `accepted_qty`: the destroyed units are
+not a count difference, so Issue Kuantitas stays 0 when the count matches (AC31).
 
 ## REJECT and the sorting base (BR13, BR14)
 
@@ -110,6 +112,11 @@ key does not change (H06).
 - The server fills `recipient_name` with "QC", `reason` with "Uji khusus merusak" (required for `CONSUMPTION`, migration
   `20261019090000_qc_incoming:915-916`), and `purpose_detail` with "Uji khusus merusak: <nama uji>", as `postDecisionSamples` fills its
   issues (`incoming-decision-posting.shared.ts:137-140`). The request carries none of them.
+- `postGoodsIssues` refuses every non-GOOD line of a `DIRECT` lot (`goods-issue.shared.ts:162-165`), a rule for manual Goods Issues
+  (A4). The internal call of the check passes one option, `specialTestHold`, that allows source HOLD for a `DIRECT` lot with
+  `stock_place = QC_WAREHOUSE`. The option exists only on the internal path; the Goods Issue routes never pass it. The count check, the
+  receipt-correction check, the version check, and the stock balance stay. A manual Goods Issue on the same `DIRECT` lot still takes GOOD
+  only.
 - All Goods Issues of one check go through `postGoodsIssueBatch` with one `nextQcNumbers(tx, "QCG", n)` allocation. They share the
   idempotency key of the decision command: the decision stores the key once; the Goods Issues store no key of their own.
 
