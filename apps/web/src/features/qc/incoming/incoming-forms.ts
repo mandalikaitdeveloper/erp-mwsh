@@ -163,11 +163,14 @@ export function receiveItemsOfRequest(rows: readonly Pick<QCIncomingItemInputDTO
 
 /** The visible lines of one request row: `item` is the index of the item in the form, `lines[p]` the line of packing index p. */
 export type ReceiveRowLines = { item: number; lines: number[] };
+/** The stored Surat Jalan data that Terima Fisik follows ("" when none is stored, D12, AB28). */
+export type StoredSj = { sj_number: string; sj_date: string };
 /**
  * What an uncertain receive keeps beside its request, for display only (ui.md → Terima ke Gudang QC): the visible lines,
- * the absent items, the number, and the map of the rows. The request never sends it.
+ * the absent items, the number, the map of the rows, and the stored SJ data that the form followed at the send. The request
+ * never sends it.
  */
-export type ReceiveAttemptDisplay = { items: ReceiveItemLines[]; absent: AbsentItems; internal_batch_number: string; rows: ReceiveRowLines[] };
+export type ReceiveAttemptDisplay = { items: ReceiveItemLines[]; absent: AbsentItems; internal_batch_number: string; rows: ReceiveRowLines[]; stored_sj?: StoredSj };
 
 type ReceiveRequestRow = Pick<QCIncomingItemInputDTO, "po_item_slug" | "over_receipt_reason" | "supplier_batch" | "supplier_batch_absent">
   & Required<Pick<QCIncomingItemInputDTO, "received_qty" | "packing_lines">>;

@@ -186,7 +186,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   // The stored destinations that the form last followed. A value that differs from them is a choice of QC.
   const followed = useRef<Record<string, string>>({});
   // The stored Surat Jalan data, followed in the same way (D12, AB28).
-  const storedSj = useStoredSjFollow(form, incoming, { open, held: receive.attempt !== null });
+  const storedSj = useStoredSjFollow(form, incoming, { open, held: receive.attempt !== null, baseline: receive.attempt?.payload.display?.stored_sj });
 
   // Reset only when the dialog opens: a 409 reload keeps the entries and the message. A pending attempt shows the values it
   // was sent with, so a reopen never edits its payload; without one, the open takes a new key, also after a sure refusal (FS10).
@@ -294,7 +294,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
       expected_version: incoming.version,
       expected_po_version: incoming.po.version,
       // For display only: a reopen of an uncertain save shows the lines as typed (ui.md → Terima ke Gudang QC).
-      display: { items: values.items, absent: values.absent, internal_batch_number: values.internal_batch_number, rows },
+      display: { items: values.items, absent: values.absent, internal_batch_number: values.internal_batch_number, rows, stored_sj: storedSj.baseline() },
     }).catch(() => null);
     if (result?.sent && isCurrent()) onOpenChange(false);
   });
@@ -337,7 +337,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
             )}
             <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
               <DatePickerForm name="received_on" control={form.control} label="Tanggal terima fisik" required error={errors.received_on} />
-              <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? setPreviewing : undefined} onSjTouch={storedSj.touch} />
+              <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? setPreviewing : undefined} sjConflicts={storedSj.conflicts} onUseServer={storedSj.takeServer} />
               {marked && <InternalBatchNumber suggestion={suggestion}
                 field={<InputForm name="internal_batch_number" control={form.control} label="Nomor tanpa batch" required autoComplete="off"
                   onChange={suggestion.markEdited} />} />}

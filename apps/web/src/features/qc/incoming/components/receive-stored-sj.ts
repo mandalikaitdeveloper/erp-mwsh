@@ -1,55 +1,84 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { UseFormReturn } from "react-hook-form";
+import { useWatch, type UseFormReturn } from "react-hook-form";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { StoredSj } from "../incoming-forms";
 import type { ReceiveFormValues } from "./receive-item";
 
-export type StoredSjField = "sj_number" | "sj_date";
+export type StoredSjField = keyof StoredSj;
 
 const SJ_FIELDS: readonly StoredSjField[] = ["sj_number", "sj_date"];
 export const SJ_CHANGED_MESSAGE = "Data Surat Jalan berubah di server. Periksa sebelum mengirim.";
 
-const storedSj = (incoming: Pick<ResponseQCIncomingDTO, "sj_number" | "sj_date">): Record<StoredSjField, string> =>
+const storedSj = (incoming: Pick<ResponseQCIncomingDTO, "sj_number" | "sj_date">): StoredSj =>
   ({ sj_number: incoming.sj_number ?? "", sj_date: incoming.sj_date ?? "" });
 
 /**
  * The stored Surat Jalan data that Terima Fisik last followed, as for the destinations (D12, AB28). Purchasing can correct it
  * while the dialog is open; the read after a 409 STALE_VERSION then brings the correction. An untouched field takes the fresh
- * value. An edited field stays; when its stored value also changed, it shows a message and the send waits until the
- * warehouse touches that field. A held attempt keeps its values: the check runs at its release.
+ * value. An edited field stays; when its stored value also changed, it is a conflict: the field shows its message and the server
+ * value, and the send waits. "Pakai data server", or a field value equal to the server value, ends the conflict and its message.
+ * A held attempt keeps its values and the data it followed (`baseline`, kept in its display): the check runs at its release.
  */
-export function useStoredSjFollow(form: UseFormReturn<ReceiveFormValues>, incoming: ResponseQCIncomingDTO, { open, held }: { open: boolean; held: boolean }) {
+export function useStoredSjFollow(form: UseFormReturn<ReceiveFormValues>, incoming: ResponseQCIncomingDTO, { open, held, baseline }: {
+  open: boolean; held: boolean; baseline: StoredSj | undefined;
+}) {
   const followed = useRef(storedSj(incoming));
   const [conflicts, setConflicts] = useState<readonly StoredSjField[]>([]);
-  const latest = useRef(incoming);
-  latest.current = incoming;
+  const latest = useRef({ incoming, baseline });
+  latest.current = { incoming, baseline };
+  const server = storedSj(incoming);
+  const shown = useWatch({ control: form.control, name: SJ_FIELDS });
 
-  // Each open starts from the stored data, before the check below; the reset of the dialog puts the values.
+  // Each open starts from the data of the held attempt, else from the stored data, before the check below; the reset of the
+  // dialog puts the values.
   useEffect(() => {
     if (!open) return;
-    followed.current = storedSj(latest.current);
+    followed.current = latest.current.baseline ?? storedSj(latest.current.incoming);
     setConflicts([]);
   }, [open]);
 
   useEffect(() => {
     if (!open || held) return;
-    const stored = storedSj(incoming);
     const raised: StoredSjField[] = [];
     for (const field of SJ_FIELDS) {
       const before = followed.current[field];
-      const shown = form.getValues(field);
-      if (stored[field] === before || shown === stored[field]) continue;
-      if (shown === before) {
-        form.setValue(field, stored[field]);
+      const value = form.getValues(field);
+      if (server[field] === before || value === server[field]) continue;
+      if (value === before) {
+        form.setValue(field, server[field]);
         form.clearErrors(field);
       } else {
         raised.push(field);
         form.setError(field, { type: "server", message: SJ_CHANGED_MESSAGE });
       }
     }
-    followed.current = stored;
+    followed.current = server;
     if (raised.length > 0) setConflicts((current) => [...current.filter((field) => !raised.includes(field)), ...raised]);
-  }, [open, held, incoming.sj_number, incoming.sj_date, form]);
+  }, [open, held, server.sj_number, server.sj_date, form]);
 
-  const touch = useCallback((field: StoredSjField) => setConflicts((current) => current.filter((item) => item !== field)), []);
-  return { waiting: conflicts.length > 0, touch };
+  const resolve = useCallback((field: StoredSjField) => {
+    form.clearErrors(field);
+    setConflicts((current) => current.filter((item) => item !== field));
+  }, [form]);
+
+  // A conflict ends when its field shows the server value, also while the field keeps the focus (DS-M06).
+  const [shownNumber, shownDate] = shown;
+  useEffect(() => {
+    const solved = conflicts.filter((field) => form.getValues(field) === server[field]);
+    for (const field of solved) resolve(field);
+  }, [conflicts, shownNumber, shownDate, server.sj_number, server.sj_date, form, resolve]);
+
+  const takeServer = useCallback((field: StoredSjField) => {
+    form.setValue(field, storedSj(latest.current.incoming)[field]);
+    resolve(field);
+  }, [form, resolve]);
+
+  return {
+    waiting: conflicts.length > 0,
+    /** The server value of each open conflict, for the field to show. */
+    conflicts: Object.fromEntries(conflicts.map((field) => [field, server[field]])) as Partial<StoredSj>,
+    takeServer,
+    /** The stored data that the form follows now: a send keeps it in its display. */
+    baseline: () => followed.current,
+  };
 }

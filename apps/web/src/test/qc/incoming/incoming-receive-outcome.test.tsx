@@ -342,7 +342,7 @@ describe("AB28: a sure 409 STALE_VERSION keeps the receive dialog through its de
     expect(second?.[1].sj_files?.[0]?.file).toBe(first?.[1].sj_files?.[0]?.file);
   });
 
-  it("CR branch r1 F1: an edited SJ number whose stored value also changed stays, shows the message, and the send waits until the field is touched", async () => {
+  it("CR branch r1 F1: an edited SJ number whose stored value also changed stays, shows the message, and the send waits for 'Pakai data server'", async () => {
     const p = page();
     await openWithStoredSj();
     fireEvent.change(sjNumberInput(), { target: { value: "SJ-01" } });
@@ -356,12 +356,15 @@ describe("AB28: a sure 409 STALE_VERSION keeps the receive dialog through its de
     await waitFor(() => expect(dateInput().value).toBe("2026-10-18"));
     expect(sendButton().disabled).toBe(true);
 
+    // CODE review branch r2 F2: a focus is no resolution; the warehouse takes the server value.
     fireEvent.focus(sjNumberInput());
+    expect(sendButton().disabled).toBe(true);
+    fireEvent.click(dialog().getByRole("button", { name: "Pakai data server untuk nomor SJ" }));
 
     await waitFor(() => expect(sendButton().disabled).toBe(false));
     submit();
     await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
-    expect(p.write.mock.calls[1]?.[1]).toMatchObject({ expected_version: 4, sj_number: "SJ-01", sj_date: "2026-10-18" });
+    expect(p.write.mock.calls[1]?.[1]).toMatchObject({ expected_version: 4, sj_number: "SJ-002", sj_date: "2026-10-18" });
   });
 
   it.each([403, 404])("AB28: a %s read after STALE_VERSION closes the dialog", async (status) => {
