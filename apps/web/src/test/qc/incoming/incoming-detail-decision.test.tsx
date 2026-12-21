@@ -604,11 +604,15 @@ describe("special-test: the lot and the Hold follow-up after a destructive test"
     expect(dialog.queryByRole("group", { name: "Issue 2" })).toBeNull();
   });
 
-  it("AC40 F15 a Release from the follow-up sends no special test, so no Goods Issue is added and 987 stays", async () => {
+  it("AC40 F15 F21 a Release from the follow-up sends no special test, so no Goods Issue is added and 987 stays", async () => {
     const p = page(releaser(), undefined, heldL1());
     // The answer and the next read: L1 released with 987 undecided, and the Release reuses the sample of the HOLD with its one Goods Issue.
+    // As the server stores it (incoming.decision.service.ts → storeDecision), the Release has no Jumlah cacat, no recommendation, and
+    // no SAMPLE line of its own. It carries the special tests of the sample that it references.
     const hold = check("qcd-hold", { result: "HOLD", ba_number: "BA-QC-KUA-26-12-21-001", held_qty: 987 });
-    const release = check("qcd-release", { result: "RELEASED", sample_decision_slug: "qcd-hold", deviation_reason: "Disetujui pembeli" });
+    const release = check("qcd-release", {
+      result: "RELEASED", sample_decision_slug: "qcd-hold", deviation_reason: "Disetujui pembeli", sample_defect_qty: null, recommendation: null, defects: [],
+    });
     const released = incomingWith([wireLot("lot-0012", {
       version: 3, quality_status: "RELEASE", hold_qty: 987, special_sample_qty: 13, special_test_blockers: [], decisions: [hold, release],
     })], { version: 9 });
@@ -628,6 +632,13 @@ describe("special-test: the lot and the Hold follow-up after a destructive test"
     await waitFor(() => expect(table()).toContain("RELEASEBelum diputuskan 987 Pcs"));
     // One Goods Issue of 13 left for the test: a second one would show 26.
     expect(table()).toContain("Keluar untuk uji khusus 13 Pcs");
+    // The refreshed Riwayat names that Goods Issue once: at the HOLD that took the sample, not again at the Release.
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Riwayat/, hidden: true }), { button: 0 });
+    expect(await screen.findByText(/^HOLD .*BA-QC-KUA-26-12-21-001/)).toBeTruthy();
+    expect(screen.getByText(/Cek kualitas .*: Release/)).toBeTruthy();
+    expect(screen.getAllByText(/QCG-202612-00013/).map((line) => line.textContent)).toEqual([
+      expect.stringContaining("Uji khusus 1: Uji Bocor · Sampel 13 pcs · Ac 0 / Re 1"),
+    ]);
   });
 
   it("AC41 Tolak seluruh lot stays after the 13 destroyed units and rejects the 987 undecided", async () => {

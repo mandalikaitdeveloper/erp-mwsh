@@ -130,16 +130,17 @@ describe("Laporan Kualitas with special tests (special-test BR17, BR20)", () => 
     expect(section(sourceOf([corrected, aroma, accepted()]))!.rows).toMatchObject([{ check: "Cek ulang 16 Des 2026 (dikoreksi)", issue: "QCG-202612-00001", status: "Diposting" }]);
   });
 
-  test("F12 a replaced Cek ulang keeps a row for each of its tests, with and without a Goods Issue; GOOD reads only the active decisions", () => {
+  test("F12 F22 a replaced Cek ulang keeps a row for each of its tests, with and without a Goods Issue; GOOD reads only the active decisions", () => {
+    // The lot accepts 1.000; the Cek ulang destroyed 13, so the decision splits 987 into GOOD 984 and ISSUE 3 (special-test BR17, BR22).
     const tekan = bocor({ position: 1, name: "Uji Tekan", destructive: false, defect_qty: 1, recommendation: "HOLD" });
     const leak = bocor({ position: 2, defect_qty: 0, recommendation: "ACCEPT", issue: issue("iss-a", "QCG-202612-00001") });
     const recheck = wireDecision("qcd-0", { result: "RECHECK", sample_defect_qty: 0, sampling_plan: planFields, special_tests: [tekan, leak] });
-    const source = sourceOf([recheck, accepted({ slug: "qcd-1" })], { special_sample_qty: 13 });
+    const source = sourceOf([recheck, accepted({ slug: "qcd-1", good_qty: 984 })], { special_sample_qty: 13 });
     expect(section(source)!.rows.map(({ check, name, defects, issue: number }) => [check, name, defects, number])).toEqual([
       ["Cek ulang 16 Des 2026", "Uji Tekan", "1", null],
       ["Cek ulang 16 Des 2026", "Uji Bocor", "0", "QCG-202612-00001"],
     ]);
-    expect(values(source)).toMatchObject({ GOOD: "997 Pcs", ISSUE: "3 Pcs" });
+    expect(values(source)).toMatchObject({ GOOD: "984 Pcs", ISSUE: "3 Pcs", "Total Good": "984 Pcs" });
   });
 
   test("the lines of a special test name their test, and FS03 escapes its name", () => {
