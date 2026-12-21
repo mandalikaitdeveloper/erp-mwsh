@@ -15,6 +15,10 @@ sequenceDiagram
     API->>API: Check permission and validate query
     API->>DB: Read scoped page with item name sources and count matching records
     DB-->>API: Incoming records and total
+    opt Nonempty item set
+        API->>DB: Resolve all page names with one array parameter
+        DB-->>API: PO item IDs and resolved names
+    end
     API->>API: Keep summaries and map ordered names per Incoming
     API-->>List: Page with names
     List-->>Reader: Up to three names per row

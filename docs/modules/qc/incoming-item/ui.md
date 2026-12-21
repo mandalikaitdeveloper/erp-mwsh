@@ -38,9 +38,9 @@ Halaman 1 @muted
 
 | Element | Data shown | Action and source | Permission | AC |
 |---|---|---|---|---|
-| Item after Supplier | First three item names in detail order | Read `GET /api/app/qc/incoming` | `qc:incoming:read` | AC1–AC4, AC10–AC11 |
+| Item after Supplier | First three item names in detail order | Read `GET /api/app/qc/incoming` | `qc:incoming:read` | AC1–AC4 |
 | `+N lainnya` | Count beyond three | Open the current row locally | `qc:incoming:read` | AC5–AC7 |
-| Search, status, pager | Query and total | Refresh `GET /api/app/qc/incoming` | `qc:incoming:read` | AC9, AC12–AC13 |
+| Search, status, pager | Query and total | Refresh `GET /api/app/qc/incoming` | `qc:incoming:read` | AC9, AC13 |
 | Nomor | Incoming number and slug | Navigate to `/qc/incoming/$slug` | `qc:incoming:read` | AC13 |
 
 - Keep Nomor first. Left-align the Item header and names. Use one block per name with compact spacing.
@@ -48,6 +48,7 @@ Halaman 1 @muted
 - Keep horizontal scrolling in the table on narrow screens. Place Item after Supplier in the default order.
 - Preserve saved column order. The shared table appends new columns to custom orders (`apps/web/src/components/ui/table/data.tsx:346–353`).
 - Use a link-style `Button` after the third name only above three items. Include the Incoming number in its accessible name.
+- Provide a minimum 44 px touch target on touch devices. Key preview and popover entries by item slug. Display only names.
 - Keep the trigger secondary. There is no new primary action, edit, confirmation or toast.
 
 ### All items popover

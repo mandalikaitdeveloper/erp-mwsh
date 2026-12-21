@@ -1,8 +1,13 @@
 # Item names in QC Incoming
 
-- Status: ready
+- Status: planned
+- Plans: `docs/plans/2026-12-21-qc-incoming-item.md` (pending approval)
 - Owner modules: `apps/api/src/modules/application/qc/incoming/`, `packages/shared/src/qc/incoming/`, `apps/web/src/features/qc/incoming/`
 - Base path: `/api/app/qc/incoming`
+
+## Purpose
+
+Help QC readers compare Incoming items without leaving the list.
 
 ## Problem and impact
 
@@ -28,6 +33,8 @@ Paths below use API for `apps/api/src/modules/application/qc/incoming/` and web 
 - Affected: list and detail share `mapIncomingSummary` (API `incoming.service.ts:190`, `internal/incoming-read.shared.ts:248`). Keep detail responses unchanged.
 - Affected: the list loader (`apps/web/src/app/(application)/qc/incoming/index.tsx:14`) and list page (web `components/index.tsx:24`) share the query.
 - Affected: PO coverage (web `components/po-qc-coverage.tsx:17`) and Goods Issue (`apps/web/src/features/qc/issue/components/issue-dialog.tsx:112`) also read the list.
+- Affected: API `incoming.service.ts:159`, web `incoming.service.ts:27–30` and web `components/incoming-list-table.tsx:10` currently use the detail type for list rows.
+- Practice: [ADR 0026 section 3](../../../architecture/0026-paged-list-take-500.md) limits page queries at 500 rows. See `apps/api/src/modules/application/purchase/internal/purchase.coverage.shared.ts:268–270` for one array parameter.
 - Not found: item names in the current list response, a separate preview component or a queue for this read. Development data: not read.
 - Practice: select only needed relation fields ([Prisma 7, Select fields](https://www.prisma.io/docs/orm/v7/prisma-client/queries/select-fields)).
 - Practice: limit response properties to authorized data ([OWASP API3, Broken Object Property Level Authorization](https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/)).
@@ -39,8 +46,9 @@ Paths below use API for `apps/api/src/modules/application/qc/incoming/` and web 
 | Rule | Decision | Reason |
 |---|---|---|
 | S05 | Keep the existing category predicate on the list and its total. | Names belong to authorized rows only. |
-| D09 | Select name sources through the existing page relations. | Avoid per-row detail queries. |
-| D10, FD04 | Retain server paging, the existing window, query and URL state. | The preview changes no list controls. |
+| D04, D09 | Use a tagged, batched PO item name read with one array parameter. | Avoid per-row queries and composite parameter growth. |
+| FT08 | Key names by Incoming item slug. | Equal names can represent different items. |
+| D10, FD04 | Retain server paging, the existing window, query and URL state. Check take 500 per ADR 0026 and L132. | The preview changes no list controls. |
 | D11 | Keep current retention and deletion policies. | No new persistent data. |
 | H06 | Accept the additive list field as optional during rollout. | Old and new clients can read both versions. |
 | FU01, FU05 | Reuse the QC popover and an accessible button. | Readers can dismiss the list without navigating. |
@@ -58,7 +66,7 @@ Permission registry: `packages/shared/src/rbac/permissions.ts:189`. The same sco
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR1 | Show each Incoming item once in detail order with its detail name, regardless of lot count. | User scope and detail mapping above | API | planned |
-| BR2 | Show the first three names or fewer after Supplier. Show a dash for zero items. | User request and existing missing-value convention | List | planned |
+| BR2 | Show up to three names after Supplier by default. Show a dash for zero items. | User request and existing missing-value convention | List | planned |
 | BR3 | Only above three items, show `+N lainnya` where N equals the item count minus three. | User request | List | planned |
 | BR4 | Open all names in a scrollable popover without moving rows or navigating. Preserve list state on dismissal. | User choice and Radix Popover | List | planned |
 | BR5 | Return names only for readable rows. Keep full item records out of the list. | Existing access and response tests | API | planned |
@@ -72,7 +80,7 @@ All cases use `/qc/incoming` or its existing list API. Test names describe inten
 |---|---|---|---|---|
 | AC1 | BR1 | Given PO items A, B and C, when only B arrives in two lots, then the row shows B once. | `/qc/incoming` | Service |
 | AC2 | BR1 | Given a renamed RM, when the detail shows its PO snapshot, then the list shows that same name. | `/qc/incoming` | Service |
-| AC3 | BR2 | Given three items, when the list loads, then all three names appear after Supplier without a click. | `/qc/incoming` | UI |
+| AC3 | BR2 | Given three items and default columns, when the list loads, then all three names appear after Supplier without a click. | `/qc/incoming` | UI |
 | AC4 | BR2 | Given an empty item list, when the row renders, then it shows a dash without a trigger. | `/qc/incoming` | UI |
 | AC5 | BR3 | Given three items, when the row renders, then it has no popover trigger. | `/qc/incoming` | UI |
 | AC6 | BR3 | Given eight items, when the row renders, then it shows the first three names and `+5 lainnya`. | `/qc/incoming` | UI |
@@ -87,6 +95,8 @@ All cases use `/qc/incoming` or its existing list API. Test names describe inten
 QA scope: black box AC1–AC13, white box BR1–BR6.
 
 ## Abuse cases
+
+AB4 is the reserved scope case. AB3 concerns stock writes and does not apply.
 
 | ID | Case | Attempt | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
@@ -119,8 +129,17 @@ QA scope: black box AC1–AC13, white box BR1–BR6.
 - Should search include names? → No. Keep number search unchanged (user).
 - How should readers see more than three items? → Use a popover (user).
 
+- Which items appear first? → Use detail order, including its ID tie-break (BR1).
+- Where does Item appear? → After Supplier by default. Existing custom orders append new columns (shared table behavior).
+
 ## Ready
 
 Ready: 2026-12-21, user.
 
 SA hand-off to ARC (Kujangga), 2026-12-21. Self-review passed for BR1–BR6, AC1–AC13, abuse cases, screen flow, elements and permissions. No open questions.
+
+ARC self-review passed on 2026-12-21. Part B covered the read scope, compatibility, data sources, consumers, keys and query bounds.
+
+## Open questions
+
+None.

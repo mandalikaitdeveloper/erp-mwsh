@@ -17,16 +17,16 @@ Keep number prefix search, status, PO, warehouse and SJ date filters. Exclude na
 
 | Date | Change | Breaking (H06) | Status |
 |---|---|---|---|
-| 2026-12-21 | Add `item_names` to list rows only | No | planned |
+| 2026-12-21 | Add `item_previews` to list rows only | No | planned |
 
-Extend the list row from `ResponseQCIncomingSchema` inside the shared list contract.
-Accept an omitted name list for older servers. New servers always return an ordered array of names, including an empty array for no items.
-Export the inferred list type through `ResponseQCIncomingListDTO`. Type table rows from that shared list type.
+Extend `ResponseQCIncomingSchema` as `ResponseQCIncomingListRowSchema`. Export `ResponseQCIncomingListRowDTO` for the API list return type and table rows.
+Accept omitted previews for older servers. New servers return an ordered array of Incoming item slug and display name pairs. Return an empty array for no items.
+Use that row schema in `ResponseQCIncomingListSchema`. Return `ResponseQCIncomingListDTO` from the web service.
 Keep `ResponseQCIncomingDTO`, detail responses and mutation responses unchanged.
 Older clients parse non-strict row objects and ignore the new key. Other list readers need no UI changes.
 
 Build the name list in the list path after `mapIncomingSummary`. That function also serves detail.
-Never populate the optional full `items`, timeline or attachments on list rows. Return no new identifiers or lot properties.
+Never populate the optional full `items`, timeline or attachments on list rows. Reuse only the item slug already visible in detail. Exclude internal IDs and lot properties.
 Use [the existing relations](data.md). Do not add a separate request for each row or popover.
 
 ## Error cases

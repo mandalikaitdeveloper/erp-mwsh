@@ -22,12 +22,21 @@ erDiagram
 
 ## Data rules
 
-- Planned read (BR1, BR5): use the Incoming items already selected for the current page. Select the two name sources through the PO item.
+- Planned read (BR1, BR5): use the Incoming items already selected for the current page. Select the item slug alongside its PO item ID.
 - Order items by `created_at` then `id` ascending, like the detail. Use the same snapshot fallback as detail.
 - Retain separate items with equal display names. Exclude other items on the PO, even when the PO has several arrivals.
 - Keep the full ordered names for the popover. Its count uses the array length. The page total still counts Incoming records.
-- Preserve the existing header, balance and coverage sources in `incoming-read.shared.ts`. Use nested selection without per-row queries.
+- Preserve the existing header, balance and coverage sources in `incoming-read.shared.ts`. Keep the existing coverage query unchanged.
 - There is no new table, column, index, data invariant, persisted display state or migration.
+
+## Page cost (ADR 0026, L132)
+
+Collect distinct PO item IDs from the authorized page. Reuse the ID extraction in `coverageFor` without changing detail reads.
+Skip empty pages. Run one additional tagged Prisma query with a single bound text array using `ANY` on the PO item ID.
+Join the RM for the fallback. Return each ID and its resolved name to the mapper. Never accept client IDs for this query.
+Index names by PO item ID. Walk each ordered Incoming item once to pair its slug with its name. Never skip a missing mapping silently.
+Avoid composite filters per PO item. Check the page, count and name query plans at take 500 with multiple items per Incoming.
+Record query counts, timings and payload size. Compare to the original list read.
 
 ## Delete strategy (D11)
 
