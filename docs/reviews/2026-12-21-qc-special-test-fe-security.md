@@ -11,7 +11,7 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/issue, apps/w
 Skill: frontend-security-review
 Findings: none (no high, medium, or low finding in apps/web). Route-side items are marked "verify after merge" below.
 Remediation: none needed
-Re-review: pending the scan of the committed evidence (the orchestrator records the output, gate protocol → Under the orchestrator).
+Re-review: no fix to re-check. `bun run check:security -- --base ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` on 0fbf332af → `security-quality: PASS (96 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed
