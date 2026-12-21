@@ -13,7 +13,6 @@ import type { useReceiveDestinationOptions } from "../use.incoming";
 
 export type ReceiveFormValues = {
   received_on: string;
-  notes: string;
   rows: ReceiveRow[];
   /** The items that did not arrive, by PO item slug. */
   absent: Record<string, boolean>;
