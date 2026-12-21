@@ -1163,6 +1163,36 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     expect(sentBody(1).internal_batch_number).toBe("SJ-2612-IMP-GDG1");
   });
 
+  // Review fe r2 F4 (BR59, AC80, AC81): a failed replacement read stays pending until a success, an edit, or a new key.
+  it.each([
+    ["without an edit, Coba Lagi puts SJ-2612-IMP-002 over the refused number", null, "SJ-2612-IMP-002"],
+    ["after an edit, Coba Lagi keeps the typed number", "SJ-2612-IMP-GDG2", "SJ-2612-IMP-GDG2"],
+  ] as const)("a typed number refused with QC_INTERNAL_BATCH_TAKEN and a failed replacement read: %s", async (_case, edit, shown) => {
+    suggestMock.mockReset();
+    suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-001"))
+      .mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "RATE_LIMITED" }))
+      .mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-002"));
+    receiveMock.mockRejectedValueOnce(taken("SJ-2612-IMP-GDG1"));
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "40", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    fireEvent.change(numberField(), { target: { value: "SJ-2612-IMP-GDG1" } });
+    submit();
+    expect(await dialog().findByText("Nomor SJ-2612-IMP-GDG1 sudah dipakai")).toBeDefined();
+    expect(await dialog().findByText("Saran nomor gagal dimuat.")).toBeDefined();
+    expect(numberField().value).toBe("SJ-2612-IMP-GDG1");
+    if (edit) fireEvent.change(numberField(), { target: { value: edit } });
+
+    fireEvent.click(dialog().getByRole("button", { name: "Coba Lagi" }));
+
+    await waitFor(() => expect(suggestMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(dialog().queryByText("Saran nomor gagal dimuat.")).toBeNull());
+    expect(numberField().value).toBe(shown);
+    expect(receiveMock).toHaveBeenCalledTimes(1);
+  });
+
   // BR29, BR54, BR56 (review fe r1 F1): the automatic rest line follows the line whose edit made it, with its batch and its mark.
   describe("the rest line of a second source line", () => {
     const typeContent = (line: number, content: string) =>

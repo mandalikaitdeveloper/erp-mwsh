@@ -39,8 +39,9 @@ const refusal = (status: number, code: string) => new ApiClientError(status, cod
 
 function deferred<T>() {
     let resolve!: (value: T) => void;
-    const promise = new Promise<T>((done) => { resolve = done; });
-    return { promise, resolve };
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+    return { promise, resolve, reject };
 }
 
 beforeEach(() => {
@@ -342,8 +343,9 @@ describe("useInternalBatchSuggestion (BR57, BR58)", () => {
             await replaced;
         });
 
-        expect(result.current.value).toBe("SJ-2612-IMP-001");
-        expect(fills).toEqual(["SJ-2612-IMP-001"]);
+        // Review fe r2 F2: the refused number came from the earlier read, so the untouched field is empty from the refusal on.
+        expect(result.current.value).toBe("");
+        expect(fills).toEqual(["SJ-2612-IMP-001", ""]);
     });
 
     // Review fe r1 F4 (FS12): a held attempt keeps the number it sent; an answer of a read in flight counts for nothing.
@@ -362,6 +364,131 @@ describe("useInternalBatchSuggestion (BR57, BR58)", () => {
         expect(fills).toEqual([]);
         expect(result.current.value).toBe("");
         expect(result.current.suggestion).toMatchObject({ number: null, stored: false, isLoading: false, isError: false });
+    });
+
+    // Review fe r2 F2 (BR57, BR58, FU04): only a read that ended well in the current generation gives the number, never the cache.
+    it("a revisit of a cached date shows no old number while its new read runs, and none after that read fails", async () => {
+        const revisit = deferred<ResponseQCInternalBatchSuggestionDTO>();
+        suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockResolvedValueOnce(answer("SJ-2701-IMP-001")).mockReturnValueOnce(revisit.promise);
+        const { result, rerender } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+        rerender({ receivedOn: "2027-01-02", enabled: true });
+        await waitFor(() => expect(result.current.value).toBe("SJ-2701-IMP-001"));
+
+        rerender({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(suggest).toHaveBeenCalledTimes(3));
+
+        expect(result.current.value).toBe("");
+        expect(result.current.suggestion).toMatchObject({ number: null, isLoading: true, isSuccess: false });
+        await act(async () => { revisit.reject(refusal(429, "RATE_LIMITED")); });
+        await waitFor(() => expect(result.current.suggestion.isError).toBe(true));
+        expect(result.current.value).toBe("");
+        expect(result.current.suggestion).toMatchObject({ number: null, stored: false, isLoading: false, isSuccess: false });
+    });
+
+    it("a reopen whose new read fails shows no number of the earlier open", async () => {
+        suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001", true)).mockRejectedValueOnce(refusal(429, "RATE_LIMITED"));
+        const { result, rerender } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+        // Terima Fisik closes, opens with a reset form, and a line takes "Tidak ada batch" again.
+        rerender({ receivedOn: "2026-12-21", enabled: false });
+        act(() => {
+            result.current.setValue("");
+            result.current.suggestion.restart();
+        });
+        rerender({ receivedOn: "2026-12-21", enabled: true });
+
+        await waitFor(() => expect(result.current.suggestion.isError).toBe(true));
+        expect(suggest).toHaveBeenCalledTimes(2);
+        expect(result.current.value).toBe("");
+        expect(result.current.suggestion).toMatchObject({ number: null, stored: false, isSuccess: false });
+    });
+
+    it("a remount (Ubah Terima Fisik opens again) whose read fails shows no number of the earlier mount", async () => {
+        suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001", true)).mockRejectedValueOnce(refusal(429, "RATE_LIMITED"));
+        const { wrapper } = signedIn(["qc:incoming:receive"]);
+        const mount = () => renderHook(() => {
+            const [value, setValue] = useState("");
+            return { value, suggestion: useInternalBatchSuggestion("inc-1", { receivedOn: undefined, enabled: true, held: false, value, fill: setValue }) };
+        }, { wrapper });
+        const first = mount();
+        await waitFor(() => expect(first.result.current.value).toBe("SJ-2612-IMP-001"));
+        first.unmount();
+
+        const { result } = mount();
+
+        await waitFor(() => expect(result.current.suggestion.isError).toBe(true));
+        expect(result.current.value).toBe("");
+        expect(result.current.suggestion).toMatchObject({ number: null, stored: false });
+    });
+
+    // Review fe r2 F3 (BR59, AC80, AC81): the replacement comes from a read sent after the refusal, never from an earlier one.
+    it("after a refusal a read sent before the send counts for nothing: a new read gives the replacement", async () => {
+        const beforeSend = deferred<ResponseQCInternalBatchSuggestionDTO>();
+        const afterRefusal = deferred<ResponseQCInternalBatchSuggestionDTO>();
+        suggest.mockReturnValueOnce(beforeSend.promise).mockReturnValueOnce(afterRefusal.promise);
+        const { result, rerender, fills } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(suggest).toHaveBeenCalledTimes(1));
+        act(() => result.current.setValue("SJ-2612-IMP-001"));
+        // The send holds the number; QC_INTERNAL_BATCH_TAKEN releases it, and the dialog asks for the replacement.
+        rerender({ receivedOn: "2026-12-21", enabled: true, held: true });
+        rerender({ receivedOn: "2026-12-21", enabled: true, held: false });
+        let replaced: Promise<void> = Promise.resolve();
+        act(() => { replaced = result.current.suggestion.replace(); });
+
+        await waitFor(() => expect(suggest).toHaveBeenCalledTimes(2));
+        await act(async () => { beforeSend.resolve(answer("SJ-2612-IMP-001")); });
+        expect(result.current.value).toBe("SJ-2612-IMP-001");
+        expect(result.current.suggestion.number).toBeNull();
+        await act(async () => {
+            afterRefusal.resolve(answer("SJ-2612-IMP-002"));
+            await replaced;
+        });
+
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-002"));
+        expect(fills).toEqual(["SJ-2612-IMP-002"]);
+    });
+
+    // Review fe r2 F4 (BR59, AC80, AC81): a replacement stays pending through a failed read until a success, an edit, or a new key.
+    const failReplacement = async () => {
+        suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockRejectedValueOnce(refusal(429, "RATE_LIMITED")).mockResolvedValueOnce(answer("SJ-2612-IMP-002"));
+        const view = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(view.result.current.value).toBe("SJ-2612-IMP-001"));
+        act(() => view.result.current.setValue("SJ-2612-IMP-GDG1"));
+        await act(async () => { await view.result.current.suggestion.replace(); });
+        await waitFor(() => expect(view.result.current.suggestion.isError).toBe(true));
+        expect(view.result.current.value).toBe("SJ-2612-IMP-GDG1");
+        return view;
+    };
+
+    it("a replacement whose read fails stays pending: Coba Lagi puts the next suggestion over the refused value", async () => {
+        const { result } = await failReplacement();
+
+        act(() => result.current.suggestion.retry());
+
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-002"));
+        expect(suggest).toHaveBeenCalledTimes(3);
+    });
+
+    it("an edit after a failed replacement ends it: Coba Lagi keeps the typed value", async () => {
+        const { result } = await failReplacement();
+        act(() => result.current.setValue("SJ-2612-IMP-GDG2"));
+
+        act(() => result.current.suggestion.retry());
+
+        await waitFor(() => expect(result.current.suggestion.number).toBe("SJ-2612-IMP-002"));
+        expect(result.current.value).toBe("SJ-2612-IMP-GDG2");
+    });
+
+    it("a new date after a failed replacement ends it: the refused value that the warehouse typed stays", async () => {
+        const { result, rerender } = await failReplacement();
+        suggest.mockReset();
+        suggest.mockResolvedValueOnce(answer("SJ-2701-IMP-001"));
+
+        rerender({ receivedOn: "2027-01-02", enabled: true });
+
+        await waitFor(() => expect(result.current.suggestion.number).toBe("SJ-2701-IMP-001"));
+        expect(result.current.value).toBe("SJ-2612-IMP-GDG1");
     });
 });
 
