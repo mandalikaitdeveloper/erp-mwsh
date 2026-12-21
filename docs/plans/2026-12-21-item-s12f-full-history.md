@@ -129,3 +129,4 @@ Notes:
 | review DESIGN+PLAN r4 | – | codex:gpt-6-luna medium | `4c1d502b7` → `04ce93817` | 1 delta slice | 0 | REVISE; R41, R42 accepted. `docs/reviews/2026-12-21-item-s12f-design-plan-r4.md` |
 | review DESIGN+PLAN r5 | – | codex:gpt-6-luna medium | `04ce93817` | 1 delta slice | 0 | APPROVED. `docs/reviews/2026-12-21-item-s12f-design-plan-r5.md` |
 | review DESIGN+PLAN r6 | – | codex:gpt-6-luna medium | `0082c5620` | 1 delta slice | 0 | Low only (R61, fixed: full `schema.prisma` path in N0); counts as APPROVED. `docs/reviews/2026-12-21-item-s12f-design-plan-r6.md` |
+| review DESIGN+PLAN r7 | – | codex:gpt-6-luna medium | `c2247ecdf` | 1 delta slice | 0 | APPROVED (AC58 excludes the two stored-result files of the #995 port). `docs/reviews/2026-12-21-item-s12f-design-plan-r7.md` |
