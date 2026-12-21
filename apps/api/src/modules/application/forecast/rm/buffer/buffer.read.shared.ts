@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { applyRmForecastBuffer } from "@erp/shared/forecast/rm/buffer.schema";
+import { PLANNING_STOCK_CONDITION } from "../../internal/forecast.stock.shared.js";
 
 export type RmForecastActiveBuffer = { name: string; percentage: number };
 
@@ -70,7 +71,7 @@ const LIVE_WAREHOUSE_ROLES = Prisma.sql`('STANDARD', 'QC_INCOMING', 'IN_TRANSIT'
  * BA10 on items (BR26): the buffered `need_produce` of the anchor month in SQL, the same formula as the mapper (BA7):
  * GREATEST(0, ROUND(final + base × pct ÷ 100) − live stock) for an actionable row with a non-zero base. `pct` is the snapshot
  * of a FINALIZED row, else the active buffer (a parameter). A row with no `pct`, or one that does not qualify, keeps `stored`.
- * The live stock is the GOOD balance over the live Warehouses (`loadLiveStockOfItems`), clamped at 0. With the buffer
+ * The live stock is the planning stock over the live Warehouses (GOOD plus HOLD in the QC Warehouse, BR16; `loadLiveStockOfItems`), clamped at 0. With the buffer
  * disabled (FG Forecast active) the result is `stored` and no join is added.
  */
 export const bufferedItemNeedProduceSql = (input: {
@@ -90,7 +91,7 @@ export const bufferedItemNeedProduceSql = (input: {
             FROM item_stock_balances b
             JOIN warehouses w ON w.id = b.warehouse_id
             WHERE b.item_id = ${input.itemId}
-              AND b.stock_condition = 'GOOD'
+              AND ${PLANNING_STOCK_CONDITION}
               AND w.deleted_at IS NULL
               AND w.stock_role IN ${LIVE_WAREHOUSE_ROLES}
         ) bstk ON TRUE
