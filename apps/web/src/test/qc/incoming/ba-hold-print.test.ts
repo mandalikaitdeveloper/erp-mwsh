@@ -1,0 +1,98 @@
+import { describe, expect, test } from "vitest";
+import { baHoldPhotoSlugs, buildBaHoldDocument, renderBaHoldPrint } from "@/features/qc/incoming/prints/ba-hold-print";
+import { incomingWith, planFields, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
+
+function printOf(lotFields: Record<string, unknown>, fields = {}) {
+  const incoming = incomingWith([wireLot("lot-0012", { supplier_batch: "B-77", sampling_plan: planFields, ...lotFields })], fields);
+  const item = incoming.items![0]!;
+  const lot = item.lots[0]!;
+  return { incoming, item, lot, hold: lot.decisions.find((decision) => decision.result === "HOLD")! };
+}
+const links = new Map([["photo-1", "https://files.example.com/photo-1.jpg"], ["photo-2", "https://files.example.com/photo-2.jpg"]]);
+const values = (data: ReturnType<typeof printOf>) => Object.fromEntries(buildBaHoldDocument(data).fields.map(({ label, value }) => [label, value]));
+
+describe("BA HOLD print (BR51, form FRM-QC-11)", () => {
+  test("AC61 follows FRM-QC-11: the day, the item table, each baris cacat, the photos, and three signatures with an empty third role", () => {
+    const data = printOf({ decisions: [{ ...wireHold(), defects: [wireDefect(1, 6, "Tutup bocor"), wireDefect(2, 3, "Cetakan miring")] }] });
+    const document = buildBaHoldDocument({ ...data, photoLinks: links });
+    expect(document).toMatchObject({
+      title: "Berita Acara Pemeriksaan Barang", documentNumber: "BAH-202612-00001", status: "HOLD", watermark: null, orientation: "portrait",
+      intro: "Pada hari Rabu, tanggal 16 Desember 2026, telah dilakukan pemeriksaan oleh Quality Control terhadap barang berikut dan ditemukan ketidaksesuaian dengan rincian sebagai berikut:",
+      tableTitle: "I. Data Barang",
+      statement: "Demikian Berita Acara ini dibuat dengan sebenar-benarnya untuk dapat dipergunakan sebagaimana mestinya.",
+    });
+    expect(values(data)).toEqual({
+      "Nomor PO": "PO-2026-0001", Supplier: "PT Pemasok", "Surat Jalan": "SJ-001 (16 Okt 2026)", Lot: "LOT-0012",
+      "Batch supplier": "B-77", "Unit diperiksa (n)": "80", "Ac / Re": "7 / 8", "Jumlah cacat": "9 dari 80 unit", "Alasan menahan": null,
+    });
+    expect(document.rows).toEqual([{ no: 1, name: "Box Parfum 50 ml", code: "RM01", qty: "1.000 Pcs" }]);
+    expect(document.sections).toEqual([expect.objectContaining({
+      title: "II. Hasil Temuan",
+      rows: [{ no: 1, reason: "Tutup bocor", defect_qty: "6", photos: 1 }, { no: 2, reason: "Cetakan miring", defect_qty: "3", photos: 1 }],
+    })]);
+    expect(document.photos).toEqual({ title: "III. Dokumentasi", items: [
+      { src: "https://files.example.com/photo-1.jpg", caption: "Foto 1. Tutup bocor" },
+      { src: "https://files.example.com/photo-2.jpg", caption: "Foto 2. Cetakan miring" },
+    ] });
+    expect(document.signatures.map(({ title, role }) => [title, role])).toEqual([["Dibuat Oleh", "Quality Control"], ["Diperiksa Oleh", "Kepala Unit QC"], ["Diketahui Oleh", ""]]);
+  });
+
+  test("the Catatan of the HOLD is Akar Masalah dan Kesimpulan; Tindakan Perbaikan and Pencegahan stay empty lines", () => {
+    const document = buildBaHoldDocument(printOf({ decisions: [{ ...wireHold(), notes: "Supplier salah cetak" }] }));
+    expect(document.blocks).toEqual([
+      { title: "IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan)", lines: [{ label: "Tindakan Perbaikan", text: null }, { label: "Tindakan Pencegahan", text: null }] },
+      { title: "V. Akar Masalah dan Kesimpulan", lines: [{ text: "Supplier salah cetak" }] },
+    ]);
+    const empty = buildBaHoldDocument(printOf({ decisions: [{ ...wireHold(), notes: null }] }));
+    expect(empty.blocks?.[1]?.lines).toEqual([{ text: null }, { text: null }]);
+  });
+
+  test("baHoldPhotoSlugs lists the photos that the BA prints", () => {
+    const data = printOf({ decisions: [{ ...wireHold(), defects: [wireDefect(1, 6, "Tutup bocor"), wireDefect(2, 3, "Cetakan miring")] }] });
+    expect(baHoldPhotoSlugs(data)).toEqual(["photo-1", "photo-2"]);
+  });
+
+  test("AC65 a corrected HOLD keeps 1.000 after a new count of 990 and has the watermark", () => {
+    const data = printOf({ accepted_qty: 990, hold_qty: 990, decisions: [{ ...wireHold(), reversed: true }] });
+    expect(buildBaHoldDocument(data).rows).toMatchObject([{ qty: "1.000 Pcs" }]);
+    expect(renderBaHoldPrint(data)).toContain("DIBATALKAN");
+  });
+
+  test("AC66 the held rest shows 400, the sample of the first decision, and the typed reason", () => {
+    const first = wireDecision("qcd-1", { good_qty: 600, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields, defects: [wireDefect(1, 3, "Tutup bocor")] });
+    const hold = { ...wireHold(), sample_defect_qty: null, sample_decision_slug: "qcd-1", defects: [], held_qty: 400, deviation_reason: "Cetakan pudar" };
+    const data = printOf({ good_qty: 600, hold_qty: 400, decisions: [first, hold] });
+    expect(values(data)).toMatchObject({ "Jumlah cacat": "3 dari 80 unit", "Alasan menahan": "Cetakan pudar" });
+    expect(buildBaHoldDocument(data).rows).toMatchObject([{ qty: "400 Pcs" }]);
+    expect(buildBaHoldDocument(data).sections?.[0]?.rows).toHaveLength(1);
+  });
+
+  test("the held rest with sorted lines of its own still shows the 3 rejects of the first sample", () => {
+    const first = wireDecision("qcd-1", { good_qty: 600, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields, defects: [wireDefect(1, 3, "Tutup bocor")] });
+    const sorted = { ...wireDefect(1, 2, "Penyok"), source: "SORTING" };
+    const hold = { ...wireHold(), sample_defect_qty: null, sample_decision_slug: "qcd-1", defects: [sorted], held_qty: 397 };
+    const document = buildBaHoldDocument(printOf({ good_qty: 600, hold_qty: 397, decisions: [first, hold] }));
+    expect(document.sections?.[0]?.rows).toMatchObject([{ reason: "Tutup bocor", defect_qty: "3" }]);
+  });
+
+  test("a KG lot without a plan has units on its numbers, and no n unit or Ac / Re", () => {
+    const hold = { ...wireHold(), sampling_plan: undefined, recommendation: null, sample_defect_qty: 5.5, held_qty: 100, defects: [wireDefect(1, 5.5, "Bau")] };
+    const data = printOf({ sampling_plan: undefined, decisions: [hold] }, { uom: "KG" });
+    expect(values(data)).toMatchObject({ "Unit diperiksa (n)": null, "Ac / Re": null, "Jumlah cacat": "5,5 KG" });
+    expect(buildBaHoldDocument(data).rows[0]).toMatchObject({ qty: "100 KG" });
+    expect(buildBaHoldDocument(data).sections?.[0]?.rows[0]).toMatchObject({ defect_qty: "5,5 KG" });
+  });
+
+  test("a HOLD without a baris cacat says so and prints two empty photo boxes", () => {
+    const document = buildBaHoldDocument(printOf({ decisions: [{ ...wireHold(), defects: [], sample_defect_qty: 0 }] }));
+    expect(document.sections?.[0]?.rows).toEqual([{ reason: "Tidak ada cacat" }]);
+    expect(document.photos?.items).toEqual([]);
+  });
+
+  test("FS03 escapes typed text", () => {
+    const html = renderBaHoldPrint(printOf({ decisions: [{ ...wireHold(), deviation_reason: "<script>alert(1)</script>", defects: [wireDefect(1, 9, "<img src=x>")] }] }));
+    expect(html).not.toContain("<script>alert(1)");
+    expect(html).not.toContain("<img src=x>");
+    expect(html).toContain("&lt;img src=x&gt;");
+  });
+});

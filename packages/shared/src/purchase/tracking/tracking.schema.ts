@@ -25,8 +25,10 @@ export const PURCHASE_TRACKING_TAB = ["active", "history"] as const;
 export const PURCHASE_TRACKING_ACTIVE_STATUS = ["ORDERED", "PARTIALLY_RECEIVED"] as const;
 export const PURCHASE_TRACKING_HISTORY_STATUS = ["RECEIVED", "CANCELLED"] as const;
 export const PURCHASE_TRACKING_STATUS = [...PURCHASE_TRACKING_ACTIVE_STATUS, ...PURCHASE_TRACKING_HISTORY_STATUS] as const;
-export const PURCHASE_TRACKING_FOLLOW_UP = ["OVERDUE_ARRIVAL", "PRODUCTION_BLOCKER", "EXCESS_SHIPPED"] as const;
+export const PURCHASE_TRACKING_FOLLOW_UP = ["OVERDUE_ARRIVAL", "PRODUCTION_BLOCKER"] as const;
 export const PURCHASE_TRACKING_CHANGE_TARGET = ["PRODUCTION", "SHIPMENT", "REMARK", "PRODUCTION_BATCH"] as const;
+// Quantity flag of a PO item (lot-inspection BR28 to BR30): received above the net order, above 110% of it, or a short count.
+export const PURCHASE_TRACKING_QUANTITY_FLAG = ["SURPLUS", "SURPLUS_OVER_TOLERANCE", "SHORTAGE"] as const;
 // PUT production = SET, POST shipment = CREATE, PATCH shipment = UPDATE, PATCH remark = SET (BR21).
 // AUTO_START = the first payment starts production on its own (termin-tracking BR15, S2).
 // A caller that narrows by target (apps/api OPERATIONS_OF_TARGET, a web label map) gains the key in its track.
@@ -285,8 +287,8 @@ export const RequestPurchaseTrackingShipmentCreateBaseSchema = z.strictObject({
   items: ShipmentItemsSchema,
   // Additive (single form, BR1, BR3, BR12): the service requires shipped_on and the destination once a document exists.
   note: ShipmentNoteSchema.optional(),
-  sj_number: ShipmentSjNumberSchema.optional(),
-  sj_date: StockBusinessDateSchema.optional(),
+  delivery_note_number: ShipmentSjNumberSchema.optional(),
+  delivery_note_date: StockBusinessDateSchema.optional(),
   destination_warehouse_slug: StockSlugSchema.optional(),
 });
 export type RequestPurchaseTrackingShipmentCreateBaseDTO = z.input<typeof RequestPurchaseTrackingShipmentCreateBaseSchema>;
@@ -309,14 +311,14 @@ export const RequestPurchaseTrackingShipmentUpdateSchema = z
     items: ShipmentItemsSchema.optional(),
     // Additive (single form, BR12): required by the service when a save changes an existing ship date or transit days.
     note: ShipmentNoteSchema.optional(),
-    sj_number: ShipmentSjNumberSchema.nullable().optional(),
-    sj_date: StockBusinessDateSchema.nullable().optional(),
+    delivery_note_number: ShipmentSjNumberSchema.nullable().optional(),
+    delivery_note_date: StockBusinessDateSchema.nullable().optional(),
     destination_warehouse_slug: StockSlugSchema.optional(),
   })
   .superRefine((value, ctx) => {
     const changed = [
       value.transport_method, value.reference, value.shipped_on, value.transit_days, value.items,
-      value.note, value.sj_number, value.sj_date, value.destination_warehouse_slug,
+      value.note, value.delivery_note_number, value.delivery_note_date, value.destination_warehouse_slug,
     ].some((field) => field !== undefined);
     if (!changed) ctx.addIssue({ code: "custom", message: "Minimal satu data pengiriman harus diubah" });
   });
@@ -391,6 +393,23 @@ export type ResponsePurchaseTrackingBatchDTO = z.infer<typeof ResponsePurchaseTr
 export const ResponsePurchaseTrackingBatchDeleteSchema = z.object({ slug: z.string(), batch_no: z.number().int().positive() });
 export type ResponsePurchaseTrackingBatchDeleteDTO = z.infer<typeof ResponsePurchaseTrackingBatchDeleteSchema>;
 
+// The count result of one item in one shipment (lot-inspection BR32, BR33).
+export const ResponsePurchaseTrackingCountResultSchema = z.object({
+  received_qty: z.number().nonnegative(),
+  // Both are null until every active lot of the item is counted.
+  counted_qty: z.number().nonnegative().nullable(),
+  // Hasil hitung − Dikirim.
+  difference_qty: z.number().finite().nullable(),
+  // One row per counted lot: the automatic note and the typed reasons.
+  lots: z.array(z.object({
+    lot_code: z.string(),
+    note: z.string().nullable(),
+    opened_box_reason: z.string().nullable(),
+    over_receipt_reason: z.string().nullable(),
+  })),
+});
+export type ResponsePurchaseTrackingCountResultDTO = z.infer<typeof ResponsePurchaseTrackingCountResultSchema>;
+
 export const ResponsePurchaseTrackingShipmentItemSchema = z.object({
   po_item_slug: z.string(),
   unit: z.string().nullable(),
@@ -399,6 +418,8 @@ export const ResponsePurchaseTrackingShipmentItemSchema = z.object({
   arrival_room_qty: z.number().nonnegative().optional(),
   // Additive (single form): the destination of this item; null when the shipment destination applies.
   destination: z.object({ slug: z.string(), name: z.string(), kind: QCDestinationKindEnumSchema }).nullable().optional(),
+  // lot-inspection BR32: null before `Terima Fisik`.
+  count_result: ResponsePurchaseTrackingCountResultSchema.nullable(),
   // S4-1: `quantity` is in the line unit; item_unit_qty is that quantity in the item unit.
   ...trackingItemLineFields,
 });
@@ -464,8 +485,8 @@ export const ResponsePurchaseTrackingShipmentSchema = z.object({
   qc_incoming: ResponsePurchaseTrackingQcIncomingSchema.nullable().optional(),
   // Additive (single form): arrived_on is the ATA, the receive date of `Terima Fisik` (BR16).
   note: z.string().nullable().optional(),
-  sj_number: z.string().nullable().optional(),
-  sj_date: zDate.nullable().optional(),
+  delivery_note_number: z.string().nullable().optional(),
+  delivery_note_date: zDate.nullable().optional(),
   destination: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
   documents: z.array(ResponsePurchaseTrackingShipmentDocumentSchema).optional(),
   // arrived_on != null; the web locks the sheet on it (BR6).
@@ -543,6 +564,8 @@ export const ResponsePurchaseTrackingRowSchema = z.object({
   missing_eta: z.boolean(),
   // Empty on the history tab.
   follow_up: z.array(z.enum(PURCHASE_TRACKING_FOLLOW_UP)),
+  // lot-inspection BR31: the different flags of the items. Empty on a cancelled PO.
+  quantity_flags: z.array(z.enum(PURCHASE_TRACKING_QUANTITY_FLAG)),
   totals: z.array(ResponsePurchaseTrackingTotalSchema),
 });
 export type ResponsePurchaseTrackingRowDTO = z.infer<typeof ResponsePurchaseTrackingRowSchema>;
@@ -567,6 +590,9 @@ export const ResponsePurchaseTrackingItemSchema = z.object({
   open_qty: z.number().nonnegative().optional(),
   // Shippable quantity (BR31): arrival room minus the other shipments that have not arrived.
   shippable_qty: z.number().nonnegative(),
+  // lot-inspection BR27 to BR30: null without a flag. The surplus is the sum over the counted lots.
+  quantity_flag: z.enum(PURCHASE_TRACKING_QUANTITY_FLAG).nullable(),
+  count_surplus_qty: z.number().nonnegative(),
   production: ResponsePurchaseTrackingProductionSchema.nullable(),
   // S4-1: quantities are in the line unit; item_unit_qty is net_ordered_qty in the item unit.
   ...trackingItemLineFields,
@@ -658,6 +684,8 @@ export const ResponsePurchaseTrackingDeliverySchema = z.object({
   // Additive (BR34): arrived_on − eta_date; null without either date.
   arrival_deviation_days: z.number().int().nullable().optional(),
   arrival_status: z.enum(PURCHASE_TRACKING_ARRIVAL_STATUS).nullable().optional(),
+  // lot-inspection BR31: the different flags of the items in this shipment.
+  quantity_flags: z.array(z.enum(PURCHASE_TRACKING_QUANTITY_FLAG)),
 });
 export type ResponsePurchaseTrackingDeliveryDTO = z.infer<typeof ResponsePurchaseTrackingDeliverySchema>;
 

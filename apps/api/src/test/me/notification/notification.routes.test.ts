@@ -5,6 +5,10 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { ResponseNotificationListSchema, ResponseNotificationSchema, ResponseNotificationUnreadCountSchema } from "@erp/shared/me/notification/notification.schema";
 import { actAsTokenFor, cleanupActAsPair, createActAsPair, endActAs, dataOf, codeOf, getJson, postJson } from "../../forecast/sign-off/sign-off.route-helpers.js";
+import { cleanupQcCoverageWarehouses, cleanupQcRows, seedCountCorrection, seedCountNotification } from "../../qc/qc.fixture.js";
+import { cleanupReceiptFixtures, seedLegacyReceipt, seedOrderedPo } from "../../purchase/receipt/receipt.fixtures.js";
+import { seedItemCountCorrection, seedItemReceipt } from "../../purchase/po/po-item-qc.fixture.js";
+import { cleanupTracking, seedItemTrackingPo, seedShipment } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupPaymentFixtures, cleanupRecipientAccounts, seedPaymentPo, seedRecipientAccount, type PaymentPoFixture } from "../../purchase/po/payment/payment.fixture.js";
 
 // BR31, BR32: the bell routes. Self-service under `me/` (S01 exception): own-row scope instead of 403.
@@ -97,7 +101,8 @@ describe("GET /api/app/me/notifications", () => {
 
         const row = body.items.find((item) => item.slug === slugs.rl);
         expect(row).toMatchObject({ type: "PO_PAYMENT_RECORDED", message: MESSAGE, read_at: null, po: { slug: localPo.slug }, payment: { amount: 100 } });
-        expect(typeof row?.payment.currency).toBe("string");
+        expect(typeof row?.payment?.currency).toBe("string");
+        expect(row?.count_difference ?? null).toBeNull();
     });
 
     test("page and take page through the rows in the same order", async () => {
@@ -174,6 +179,100 @@ describe("GET /api/app/me/notifications/unread-count", () => {
 
         expect(res.status).toBe(200);
         expect(await dataOf(res)).toEqual({ unread_count: 0 });
+    });
+});
+
+describe("QC_COUNT_DIFFERENCE rows (lot-inspection BR34, AC39, AB7)", () => {
+    let buyer: Account;
+    let po: Awaited<ReturnType<typeof seedItemTrackingPo>>;
+
+    beforeAll(async () => {
+        buyer = await seedRecipientAccount("ntf-rt", "buyer", [LOCAL_READ], { user: "active" });
+        po = await seedItemTrackingPo({ quantities: [200, 50], category: "LOCAL", units: ["PCS", "KG"] });
+        const shipment = await seedShipment(po, { transport_method: "Udara", reference: "AWB-1", items: [{ index: 0, qty: 100 }] });
+        const seedRow = async (index: 0 | 1, received: number, actual: number, minute: number) => {
+            const receipt = await seedItemReceipt(po, { item_index: index, qty: received });
+            const seeded = await seedItemCountCorrection(po, receipt, actual);
+            await seedCountNotification({ count_id: seeded.count_id, po_id: po.po_id, account_id: buyer.id, created_at: new Date(`2026-06-02T10:0${minute}:00.000Z`) });
+            return seeded;
+        };
+        const shipped = await seedRow(0, 100, 160, 1);
+        await seedRow(1, 50, 49.4, 0);
+        await prisma.qCIncoming.update({ where: { id: shipped.incoming_id }, data: { tracking_shipment_id: shipment.id } });
+        await prisma.qCIncomingItem.updateMany({ where: { incoming_id: shipped.incoming_id }, data: { uom_snapshot: "PCS" } });
+    });
+    afterAll(async () => {
+        await cleanupQcRows();
+        await cleanupReceiptFixtures();
+        await cleanupTracking();
+        await cleanupQcCoverageWarehouses();
+    });
+
+    test("AC39: a row names the transport, the shipment, the item, the unit, and the signed difference, and has no payment", async () => {
+        const res = await getJson(BASE, await tokenFor(buyer, [LOCAL_READ]));
+        const body = ResponseNotificationListSchema.parse(await dataOf(res));
+        const items = await prisma.purchaseOrderItem.findMany({ where: { po_id: po.po_id }, select: { id: true, item: { select: { name: true, unit: { select: { name: true } } } } } });
+        const item = (index: 0 | 1) => items.find((row) => row.id === po.po_item_ids[index])!;
+
+        expect(res.status).toBe(200);
+        expect(body.items).toHaveLength(2);
+        expect(body.items[0]).toMatchObject({
+            type: "QC_COUNT_DIFFERENCE", message: "Selisih hitung QC", payment: null, read_at: null, po: { slug: po.po_slug },
+            count_difference: { transport_method: "Udara", shipment_reference: "AWB-1", item_name: item(0).item!.name, unit: "PCS", difference_qty: 60 },
+        });
+        // An Incoming without a shipment has no transport. Without a unit snapshot the unit is the unit of the item.
+        expect(body.items[1]).toMatchObject({
+            payment: null, count_difference: { transport_method: null, shipment_reference: null, unit: item(1).item!.unit?.name ?? null, difference_qty: -0.6 },
+        });
+    });
+
+    test("AC39: a click marks the row read and answers the same difference", async () => {
+        const token = await tokenFor(buyer, [LOCAL_READ]);
+        const [first] = ResponseNotificationListSchema.parse(await dataOf(await getJson(BASE, token))).items;
+
+        const res = await postJson(`${BASE}/${first!.slug}/read`, {}, token);
+        const row = ResponseNotificationSchema.parse(await dataOf(res));
+
+        expect(res.status).toBe(200);
+        expect(row.read_at).not.toBeNull();
+        expect(row.count_difference).toEqual(first!.count_difference);
+        const unread = ResponseNotificationUnreadCountSchema.parse(await dataOf(await getJson(`${BASE}/unread-count`, token)));
+        expect(unread.unread_count).toBe(1);
+    });
+
+    test("BE-SEC-03: a count row of a lot without its item is skipped; the total is the same on every page", async () => {
+        const token = await tokenFor(buyer, [LOCAL_READ]);
+        // A real old RM lot (rm_id, no item_id) is the lot without its item. Its notification is the newest row, so it sits on page 1.
+        const oldPo = await seedOrderedPo({ version: 1, ordered_quantities: [100] });
+        const seededReceipt = await seedLegacyReceipt(oldPo, [{ item_index: 0, qty: 100 }]);
+        const receiptItem = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { receipt: { slug: seededReceipt.receipt_slug } } });
+        const oldCount = await seedCountCorrection({
+            po_id: oldPo.po_id, po_item_id: oldPo.po_item_ids[0]!, rm_id: oldPo.rm_ids[0]!, destination_warehouse_id: oldPo.warehouse_id,
+            receipt_id: receiptItem.receipt_id, receipt_item_id: receiptItem.id, received_qty: 100,
+        }, 98);
+        await seedCountNotification({ count_id: oldCount.count_id, po_id: oldPo.po_id, account_id: buyer.id, created_at: new Date("2026-06-02T10:09:00.000Z") });
+
+        const page1 = await getJson(`${BASE}?page=1&take=1`, token);
+        const page2 = await getJson(`${BASE}?page=2&take=1`, token);
+        const all = await getJson(BASE, token);
+
+        expect([page1.status, page2.status, all.status]).toEqual([200, 200, 200]);
+        const first = ResponseNotificationListSchema.parse(await dataOf(page1));
+        const second = ResponseNotificationListSchema.parse(await dataOf(page2));
+        const whole = ResponseNotificationListSchema.parse(await dataOf(all));
+        expect(whole.items).toHaveLength(2);
+        expect(first.total).toBe(2);
+        expect(second.total).toBe(2);
+        expect(first.items).toHaveLength(1);
+        expect(second.items).toHaveLength(1);
+        expect(first.items[0]!.slug).toBe(whole.items[0]!.slug);
+        expect(second.items[0]!.slug).toBe(whole.items[1]!.slug);
+    });
+
+    test("AB7: a token without the read key of the PO category does not list the rows", async () => {
+        const body = ResponseNotificationListSchema.parse(await dataOf(await getJson(BASE, await tokenFor(buyer, [IMPORT_READ]))));
+
+        expect(body).toMatchObject({ items: [], total: 0 });
     });
 });
 

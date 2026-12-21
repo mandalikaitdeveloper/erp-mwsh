@@ -105,3 +105,25 @@ export function isPrismaCheckViolationOn(err: unknown, constraint: string): bool
     const message: unknown = cause !== null && "originalMessage" in cause ? cause.originalMessage : null;
     return startsWithConstraint(message, constraint);
 }
+
+// A unique violation (23505) of the named index. adapter-pg answers P2002 for an ORM write and P2010 for a raw query. Its meta
+// keeps only the columns, so the index name comes from the PostgreSQL message. lc_messages translates the words and, in some
+// languages, the quotes (»name«, « name »), so only the identifier counts, as a whole word: a longer name does not match.
+export function isPrismaUniqueViolationOn(err: unknown, constraint: string): boolean {
+    if (!isPrismaError(err) || (err.code !== "P2002" && err.code !== "P2010") || rawQuerySqlState(err) !== "23505") return false;
+    const cause = driverAdapterCause(err);
+    const message: unknown = cause !== null && "originalMessage" in cause ? cause.originalMessage : null;
+    return typeof message === "string" && containsIdentifier(message, constraint);
+}
+
+const IDENTIFIER_CHAR = /[A-Za-z0-9_$]/;
+
+/** True when `identifier` occurs in `text` with no identifier character directly before or after it. */
+function containsIdentifier(text: string, identifier: string): boolean {
+    for (let at = text.indexOf(identifier); at !== -1; at = text.indexOf(identifier, at + 1)) {
+        const before = text.charAt(at - 1);
+        const after = text.charAt(at + identifier.length);
+        if (!IDENTIFIER_CHAR.test(before) && !IDENTIFIER_CHAR.test(after)) return true;
+    }
+    return false;
+}

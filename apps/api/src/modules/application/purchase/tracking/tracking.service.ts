@@ -43,6 +43,8 @@ import {
 import { arrivalLockKey, withArrivalLock } from "../../qc/incoming/internal/incoming-arrival-lock.shared.js";
 import { loadSupplierCoverage, loadSupplierCoverageForItems, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { distinctFlags, loadShortItemIds, quantityFlagOf, shipmentLotSelect, type QuantityFlag } from "./tracking-quantity-flag.shared.js";
+import { parseStoredShipment } from "./tracking-stored-result.shared.js";
 import { purchaseTrackingArrival } from "@erp/shared/purchase/tracking/tracking-arrival";
 import { purchaseTrackingTimeline } from "@erp/shared/purchase/tracking/tracking-timeline";
 import {
@@ -54,7 +56,6 @@ import {
     ResponsePurchaseTrackingBatchSchema,
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingRemarkSchema,
-    ResponsePurchaseTrackingShipmentSchema,
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDeliveryDTO,
     type QueryPurchaseTrackingDTO,
@@ -83,7 +84,7 @@ import {
     type ResponsePurchaseTrackingShipmentListDTO,
 } from "./tracking.schema.js";
 import {
-    arrivalRoomBySlug,
+    shipmentRoomBySlug,
     buildDetail,
     buildRow,
     dayOrNull,
@@ -160,10 +161,14 @@ const shipmentSelect = {
             incoming_number: true,
             status: true,
             version: true,
-            sj_number: true,
-            sj_date: true,
+            delivery_note_number: true,
+            delivery_note_date: true,
             items: {
-                select: { destination_kind: true, destination_warehouse: { select: { slug: true, name: true } }, po_item: { select: { slug: true } } },
+                // The lots with their active count are the count result of the item (lot-inspection BR32).
+                select: {
+                    destination_kind: true, destination_warehouse: { select: { slug: true, name: true } }, po_item: { select: { slug: true } },
+                    lots: shipmentLotSelect,
+                },
             },
             attachments: {
                 where: { deleted_at: null },
@@ -248,10 +253,12 @@ type MutableFacts = {
     productions: Map<string, TrackingProductionRow>;
     batches: Map<string, TrackingBatchRow[]>;
     coverage: Map<string, SupplierCoverageRow>;
+    shortItemIds: ReadonlySet<string>;
 };
 const mutableFacts = (): MutableFacts => ({
     hasShipments: false, shippedByItem: new Map(), openShippedByItem: new Map(), earliestOpenEta: null, hasOpenWithoutEta: false,
     latestArrivedOn: null, remark: null, productions: new Map(), batches: new Map(), coverage: new Map(),
+    shortItemIds: new Set(),
 });
 
 /**
@@ -285,7 +292,7 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
     if (poIds.length === 0) return facts;
     const inPos = { in: [...poIds] };
     // Sequential on purpose: one transaction connection runs one query at a time (concurrent queries on a single pg
-    // client are deprecated), and the five reads stay a fixed number per page.
+    // client are deprecated), and the reads stay a fixed number per page.
     const coverage = await loadSupplierCoverage(db, poIds);
     const shipped = await db.purchaseTrackingShipmentItem.groupBy({
         by: ["po_id", "po_item_id"],
@@ -308,6 +315,8 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
     // Production batches by item (production batches plan).
     const batchRows = await db.purchaseTrackingProductionBatch.findMany({ where: { po_id: inPos }, orderBy: [{ po_item_id: "asc" }, { batch_no: "asc" }] });
     const remarks = await db.purchaseTrackingPoRemark.findMany({ where: { po_id: inPos } });
+    const shortItemIds = await loadShortItemIds(db, poIds);
+    for (const entry of facts.values()) entry.shortItemIds = shortItemIds;
     for (const row of remarks) {
         const entry = facts.get(row.po_id);
         if (entry) entry.remark = row;
@@ -471,6 +480,23 @@ const deliveryFlags = (
     return { status: lateDays !== null && lateDays > 0 ? "LATE" : "IN_TRANSIT", late_days: lateDays };
 };
 
+/** Quantity flag per PO item of a page of shipments (lot-inspection BR31), in three queries: the same facts as the PO detail. */
+const loadItemFlags = async (db: Db, pos: ReadonlyArray<{ id: string; status: string }>): Promise<Map<string, QuantityFlag | null>> => {
+    const statusByPo = new Map(pos.map((po) => [po.id, po.status]));
+    const poIds = [...statusByPo.keys()];
+    if (poIds.length === 0) return new Map();
+    const coverage = await loadSupplierCoverage(db, poIds);
+    const openShipped = new Map((await loadOpenShippedByItem(db, { poIds })).map((row) => [row.po_item_id, row.quantity]));
+    const shortItemIds = await loadShortItemIds(db, poIds);
+    return new Map(coverage.map((row) => [
+        row.po_item_id,
+        quantityFlagOf(statusByPo.get(row.po_id) ?? "", row, {
+            shippable: shippableQty(row, openShipped.get(row.po_item_id)),
+            short: shortItemIds.has(row.po_item_id),
+        }),
+    ]));
+};
+
 /**
  * One row per shipment of the PO in the tracking scope. The tab, the search, the page and its count come from one snapshot.
  * The category scope applies before the page and the count (S01, S05, AB4).
@@ -509,11 +535,12 @@ export const listDeliveries = async (
             take,
             select: {
                 slug: true, transport_method: true, reference: true, shipped_on: true, eta_date: true, transit_days: true, arrived_on: true,
-                po: { select: { slug: true, po_number: true, status: true, supplier: { select: { slug: true, name: true, source: true, is_fragrance: true } } } },
-                _count: { select: { items: true } },
+                po: { select: { id: true, slug: true, po_number: true, status: true, supplier: { select: { slug: true, name: true, source: true, is_fragrance: true } } } },
+                items: { select: { po_item_id: true } },
             },
         });
         const total = await db.purchaseTrackingShipment.count({ where });
+        const flags = await loadItemFlags(db, rows.map((row) => row.po));
         return {
             items: rows.map((row): ResponsePurchaseTrackingDeliveryDTO => {
                 // BR34: ATA − ETA; a stored legacy ETA without transit days counts (no extra query).
@@ -533,7 +560,8 @@ export const listDeliveries = async (
                     status: row.po.status as ResponsePurchaseTrackingDeliveryDTO["po"]["status"],
                     supplier: { slug: row.po.supplier.slug, name: row.po.supplier.name },
                 },
-                item_count: row._count.items,
+                item_count: row.items.length,
+                quantity_flags: distinctFlags(row.items.map((item) => flags.get(item.po_item_id))),
                 ...deliveryFlags(row, today),
                 arrival_deviation_days: arrival?.days ?? null,
                 arrival_status: arrival?.status ?? null,
@@ -575,7 +603,7 @@ export const listShipments = async (
             where, select: shipmentSelect, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take,
         });
         const total = await db.purchaseTrackingShipment.count({ where });
-        const room = arrivalRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id]));
+        const room = shipmentRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id]));
         return { items: rows.map((row) => toShipment(po.slug, po.status, row, now, room)), total, page: query.page, take };
     });
 };
@@ -590,7 +618,7 @@ export const getShipment = async (
         const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: true });
         const row = await db.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: shipmentSelect });
         if (!row) throw new NotFoundError("Pengiriman tidak ditemukan");
-        return toShipment(po.slug, po.status, row, now, arrivalRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id])));
+        return toShipment(po.slug, po.status, row, now, shipmentRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id])));
     });
 };
 
@@ -1161,8 +1189,8 @@ const canonicalItems = (items: ReadonlyArray<{ po_item_slug: string; quantity: n
 // ─── Shipment save with documents (shipment-arrival T8) ──────────────────────
 type ShipmentSaveFields = {
     destination_warehouse_slug?: string | undefined;
-    sj_number?: string | null | undefined;
-    sj_date?: string | null | undefined;
+    delivery_note_number?: string | null | undefined;
+    delivery_note_date?: string | null | undefined;
     items?: ReadonlyArray<{ destination_warehouse_slug?: string | undefined }> | undefined;
 };
 
@@ -1170,8 +1198,8 @@ type ShipmentSaveFields = {
 const touchesIncoming = (body: ShipmentSaveFields, fileCount: number): boolean =>
     fileCount > 0 ||
     body.destination_warehouse_slug !== undefined ||
-    body.sj_number !== undefined ||
-    body.sj_date !== undefined ||
+    body.delivery_note_number !== undefined ||
+    body.delivery_note_date !== undefined ||
     (body.items ?? []).some((row) => row.destination_warehouse_slug !== undefined);
 
 /** The FG options of a request, each with its request row (`index`) for the error path `items.N.destination_warehouse_slug`. */
@@ -1337,7 +1365,7 @@ const executeShipmentSave = async (input: {
     if (input.read.length === 0) return executeCommand(input.command({ stored: [], incomingId }));
     const lookup = async () => {
         const replay = await findStoredResponse(prisma, input.known.id, { actor: input.actor, idempotencyKey: input.idempotencyKey, hash: input.hash });
-        return replay.found ? { result: ResponsePurchaseTrackingShipmentSchema.parse(replay.response), replayed: true, changed: false } : undefined;
+        return replay.found ? { result: parseStoredShipment(replay.response), replayed: true, changed: false } : undefined;
     };
     return withArrivalLock(arrivalLockKey(input.known.id, input.actor.id, input.idempotencyKey), {
         settled: lookup,
@@ -1376,11 +1404,11 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
         select: {
             id: true,
             status: true,
-            sj_number: true,
-            sj_date: true,
+            delivery_note_number: true,
+            delivery_note_date: true,
             items: {
                 select: {
-                    sj_qty: true,
+                    delivery_note_qty: true,
                     destination_kind: true,
                     po_item: { select: { slug: true } },
                     destination_warehouse: { select: { slug: true } },
@@ -1396,15 +1424,15 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
     return {
         id: row.id,
         status: row.status,
-        sj_number: row.sj_number,
-        sj_date: row.sj_date,
+        delivery_note_number: row.delivery_note_number,
+        delivery_note_date: row.delivery_note_date,
         documents: row._count.attachments,
         // The shipment default: the warehouse of the RM-kind items. An FG item with the FG option keeps its own FG warehouse (BR13).
         defaultDestination: items.find((item) => item.destination_kind === "RM")?.destination_warehouse?.slug,
         warehouseOf,
         fgOverrides: items.flatMap((item) =>
             item.destination_kind === "FG" && item.destination_warehouse ? [{ po_item_slug: item.po_item.slug, destination_warehouse_slug: item.destination_warehouse.slug }] : []),
-        quantityOf: new Map(items.map((item) => [item.po_item.slug, item.sj_qty])),
+        quantityOf: new Map(items.map((item) => [item.po_item.slug, item.delivery_note_qty])),
     };
 };
 
@@ -1418,7 +1446,7 @@ const runCreateShipment = async (
     const note = body.note?.trim() || undefined;
     const transport = body.transport_method.trim();
     const reference = body.reference?.trim() || null;
-    const sjNumber = trimmedOrNull(body.sj_number) ?? null;
+    const deliveryNoteNumber = trimmedOrNull(body.delivery_note_number) ?? null;
     const { known, read } = await prepareShipmentFiles(poSlug, null, body, actor, files);
     const direct = touchesIncoming(body, read.length);
     // BR39: the ship date is the sent date, else the day the shipment is created (Asia/Jakarta). A create always has one.
@@ -1427,7 +1455,7 @@ const runCreateShipment = async (
     const hash = hashRequest({
         action: "SHIPMENT_CREATE", po_slug: poSlug, transport_method: transport, reference, shipped_on: body.shipped_on ?? null,
         transit_days: body.transit_days ?? null, items: canonicalItems(body.items), note: note ?? null,
-        sj_number: sjNumber, sj_date: body.sj_date ?? null, destination_warehouse_slug: body.destination_warehouse_slug ?? null,
+        delivery_note_number: deliveryNoteNumber, delivery_note_date: body.delivery_note_date ?? null, destination_warehouse_slug: body.destination_warehouse_slug ?? null,
         destinations: itemDestinationsOf(body.items), files: arrivalFilesHash(read),
     });
     const outcome = await executeShipmentSave({
@@ -1451,7 +1479,7 @@ const runCreateShipment = async (
             idempotencyKey: body.idempotency_key,
             hash,
             authorize: (category) => { if (direct) assertArrivalAccess(actor, category); },
-            parse: (value) => ResponsePurchaseTrackingShipmentSchema.parse(value),
+            parse: parseStoredShipment,
             run: async (tx, po, identity) => {
                 // New entries need an active PO; a completed PO only corrects existing entries.
                 assertEditable(po, { allowCompleted: false, reason: note });
@@ -1488,8 +1516,8 @@ const runCreateShipment = async (
                     items: body.items.map((row) => ({ po_item_slug: row.po_item_slug, quantity: new Prisma.Decimal(row.quantity) })),
                     destination_warehouse_slug: body.destination_warehouse_slug!,
                     destination_overrides: overridesOf(body.items),
-                    sj_number: sjNumber,
-                    sj_date: body.sj_date ?? null,
+                    delivery_note_number: deliveryNoteNumber,
+                    delivery_note_date: body.delivery_note_date ?? null,
                     shipped_on_set: null,
                     actor: { id: actor.id, email: identity.email },
                     incomingId,
@@ -1542,7 +1570,7 @@ const runUpdateShipment = async (
     const note = body.note?.trim() || undefined;
     const transport = body.transport_method?.trim();
     const reference = body.reference === undefined ? undefined : body.reference?.trim() || null;
-    const sjNumber = trimmedOrNull(body.sj_number);
+    const deliveryNoteNumber = trimmedOrNull(body.delivery_note_number);
     const { known, read } = await prepareShipmentFiles(poSlug, shipmentSlug, body, actor, files);
     const direct = touchesIncoming(body, read.length);
     const hash = hashRequest({
@@ -1551,7 +1579,8 @@ const runUpdateShipment = async (
         shipped_on: body.shipped_on ?? null, shipped_on_set: body.shipped_on !== undefined,
         transit_days: body.transit_days ?? null, transit_days_set: body.transit_days !== undefined,
         items: canonicalItems(body.items), note: note ?? null,
-        sj_number: sjNumber ?? null, sj_number_set: sjNumber !== undefined, sj_date: body.sj_date ?? null, sj_date_set: body.sj_date !== undefined,
+        delivery_note_number: deliveryNoteNumber ?? null, delivery_note_number_set: deliveryNoteNumber !== undefined,
+        delivery_note_date: body.delivery_note_date ?? null, delivery_note_date_set: body.delivery_note_date !== undefined,
         destination_warehouse_slug: body.destination_warehouse_slug ?? null, destinations: itemDestinationsOf(body.items), files: arrivalFilesHash(read),
     });
     const outcome = await executeShipmentSave({
@@ -1605,7 +1634,7 @@ const runUpdateShipment = async (
             idempotencyKey: body.idempotency_key,
             hash,
             authorize: (category) => { if (direct) assertArrivalAccess(actor, category); },
-            parse: (value) => ResponsePurchaseTrackingShipmentSchema.parse(value),
+            parse: parseStoredShipment,
             run: async (tx, po, identity) => {
                 if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
                 const found = await tx.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: { id: true } });
@@ -1655,8 +1684,8 @@ const runUpdateShipment = async (
                     (body.destination_warehouse_slug !== undefined && body.destination_warehouse_slug !== incoming.defaultDestination) ||
                     (body.items ?? []).some((row) => row.destination_warehouse_slug !== undefined && row.destination_warehouse_slug !== incoming.warehouseOf.get(row.po_item_slug)));
                 const sjChanged = incoming !== null && (
-                    (sjNumber !== undefined && sjNumber !== incoming.sj_number) ||
-                    (body.sj_date !== undefined && (body.sj_date ?? null) !== (incoming.sj_date ? incoming.sj_date.toISOString().slice(0, 10) : null)));
+                    (deliveryNoteNumber !== undefined && deliveryNoteNumber !== incoming.delivery_note_number) ||
+                    (body.delivery_note_date !== undefined && (body.delivery_note_date ?? null) !== (incoming.delivery_note_date ? incoming.delivery_note_date.toISOString().slice(0, 10) : null)));
 
                 // BR6 (X4, S13): after Terima Fisik only transport, reference, and note change. `arrived_on` is the ATA; a
                 // status past AWAITING_RECEIPT is the same fact (the sync refuses such an incoming too).
@@ -1730,8 +1759,8 @@ const runUpdateShipment = async (
                     items: finalItems,
                     destination_warehouse_slug: destination!,
                     destination_overrides: editedOverrides(finalItems.map((row) => row.po_item_slug), incoming?.fgOverrides ?? [], body.items),
-                    sj_number: sjNumber === undefined ? incoming?.sj_number ?? null : sjNumber,
-                    sj_date: body.sj_date === undefined ? (incoming?.sj_date ? incoming.sj_date.toISOString().slice(0, 10) : null) : body.sj_date,
+                    delivery_note_number: deliveryNoteNumber === undefined ? incoming?.delivery_note_number ?? null : deliveryNoteNumber,
+                    delivery_note_date: body.delivery_note_date === undefined ? (incoming?.delivery_note_date ? incoming.delivery_note_date.toISOString().slice(0, 10) : null) : body.delivery_note_date,
                     shipped_on_set: null,
                     actor: { id: actor.id, email: identity.email },
                     incomingId,

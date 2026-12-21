@@ -129,7 +129,7 @@ Floorplan: list report (unchanged, list mode unchanged). Three new columns after
 | List status | "Dalam Perjalanan" for `AWAITING_RECEIPT` with a shipment; other statuses unchanged | `GET /api/app/qc/incoming` | `qc:incoming:read` | AC24 |
 | List column ETA | `shipment.eta_date`; pill "Terlambat N hari" (`shipment.overdue_days`) | same | same | AC24 |
 | Detail actions | no `Batal` for an incoming with a shipment; `Terima Fisik` unchanged | `GET /api/app/qc/incoming/:slug` | – | AC14 |
-| Detail hint | "Item dan dokumen diubah dari pengiriman di PO Tracking." with a link to the PO Tracking detail | – | `purchase:tracking:read` for the link | AC12 |
+| Detail hint | removed (user decision 2026-12-19): QC does not need the PO Tracking hint; AC12 and AC14 hold through the API and the missing `Batal` action | – | – | AC12 |
 
 ## `Terima Fisik` dialog (QC Incoming detail)
 

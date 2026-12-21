@@ -23,15 +23,21 @@ const boxShipment = parse({
 describe("TrackingShipmentCard items", () => {
     test("shows the item name, the line unit, and the equivalent in the item unit from the server value", () => {
         render(<TrackingShipmentCard shipment={boxShipment} canWrite canOpenIncoming={false} onOpenShipment={vi.fn()} />);
-        const line = screen.getByText(/Bahan A × 3 BOX/);
-        expect(line.textContent).toBe("RM-A Bahan A × 3 BOX (= 1.500 PCS)");
-        expect(within(line).getByText("RM-A")).toBeDefined();
+        // The items of a shipment are one table row each (Hasil hitung table): SKU and name in the Item cell, the equivalent under them.
+        const row = screen.getByRole("row", { name: /Bahan A/ });
+        const item = within(row).getAllByRole("cell")[0]!;
+        expect(item.textContent).toBe("RM-ABahan A= 1.500 PCS");
+        expect(within(item).getByText("RM-A")).toBeDefined();
+        expect(within(row).getByText("3 BOX")).toBeDefined();
     });
 
     test("shows no equivalent while the line unit is the item unit", () => {
         const same = parse();
         render(<TrackingShipmentCard shipment={same} canWrite canOpenIncoming={false} onOpenShipment={vi.fn()} />);
-        expect(screen.getByText(/Bahan A × 40 KG/).textContent).not.toContain("=");
+        const row = screen.getByRole("row", { name: /Bahan A/ });
+        expect(within(row).getAllByRole("cell")[0]!.textContent).toBe("RM-ABahan A");
+        expect(within(row).getByText("40 KG")).toBeDefined();
+        expect(row.textContent).not.toContain("=");
     });
 });
 

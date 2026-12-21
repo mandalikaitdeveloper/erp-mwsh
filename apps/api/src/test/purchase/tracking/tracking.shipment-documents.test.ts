@@ -107,12 +107,12 @@ const WITH_SJ: Files = { sj: [pdfFile("sj.pdf", "sj")], packing: [pdfFile("pl.pd
  */
 const receiveIncoming = async (po: TrackingPoFixture) => {
     const [incoming] = await incomingsOf(po);
-    const lines = await prisma.qCIncomingItem.findMany({ where: { incoming_id: incoming!.id }, select: { sj_qty: true, po_item: { select: { slug: true } } } });
+    const lines = await prisma.qCIncomingItem.findMany({ where: { incoming_id: incoming!.id }, select: { delivery_note_qty: true, po_item: { select: { slug: true } } } });
     const { version } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
     await incomingService.receive(incoming!.slug, {
         expected_version: incoming!.version, expected_po_version: version, idempotency_key: key(), received_on: jakartaDate(),
-        sj_number: incoming!.sj_number ?? "SJ-RCV", sj_date: jakartaDate(),
-        items: lines.map((line) => ({ po_item_slug: line.po_item!.slug, received_qty: Number(line.sj_qty) })),
+        delivery_note_number: incoming!.delivery_note_number ?? "SJ-RCV", delivery_note_date: jakartaDate(),
+        items: lines.map((line) => ({ po_item_slug: line.po_item!.slug, received_qty: Number(line.delivery_note_qty) })),
         ...(incoming!.attachments.length === 0 && { sj_files: [pdfFile("sj-rcv.pdf", key())] }),
     }, SYSTEM_ACTOR);
 };
@@ -132,7 +132,7 @@ const seedDocumented = async (files: Files = { packing: [pdfFile("pl.pdf")] }) =
     const planned = await seedPlanned();
     const destination = await createWarehouse("STANDARD");
     const response = await save(tokens.full, "PATCH", `/${planned.po.po_slug}/shipments/${planned.shipment.slug}`,
-        patchPayload(planned.shipment.revision, { destination_warehouse_slug: destination, sj_number: "SJ-DOC-1", sj_date: "2026-12-10", note: "Dokumen tiba" }), files);
+        patchPayload(planned.shipment.revision, { destination_warehouse_slug: destination, delivery_note_number: "SJ-DOC-1", delivery_note_date: "2026-12-10", note: "Dokumen tiba" }), files);
     expect(response.status).toBe(200);
     return { ...planned, destination, shipment: ResponsePurchaseTrackingShipmentSchema.parse(await data(response)) };
 };
@@ -332,7 +332,7 @@ describe("create and edit with documents (AC2, AC3, AC4, AC7)", () => {
         const [incoming] = await incomingsOf(po);
         expect(await incomingsOf(po)).toHaveLength(1);
         expect(incoming).toMatchObject({ status: "AWAITING_RECEIPT", coverage_rule: "DIRECT", tracking_shipment_id: expect.any(String) });
-        expect(incoming!.items.map((item) => Number(item.sj_qty))).toEqual([60]);
+        expect(incoming!.items.map((item) => Number(item.delivery_note_qty))).toEqual([60]);
         expect(incoming!.attachments.map((file) => file.document_type)).toEqual(["PACKING_LIST"]);
         expect(shipment).toMatchObject({ incoming_created: true, qc_incoming: { slug: incoming!.slug, incoming_number: incoming!.incoming_number, status: "AWAITING_RECEIPT" } });
         expect(putSpy).toHaveBeenCalledTimes(1);
@@ -343,12 +343,12 @@ describe("create and edit with documents (AC2, AC3, AC4, AC7)", () => {
         const destination = await createWarehouse("STANDARD");
 
         const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`,
-            createPayload(po, { destination_warehouse_slug: destination, sj_number: "SJ-9", sj_date: "2026-12-12" }), { sj: [pdfFile("sj.pdf")] });
+            createPayload(po, { destination_warehouse_slug: destination, delivery_note_number: "SJ-9", delivery_note_date: "2026-12-12" }), { sj: [pdfFile("sj.pdf")] });
 
         expect(response.status).toBe(201);
         const created = ResponsePurchaseTrackingShipmentSchema.parse(await data(response));
         const [incoming] = await incomingsOf(po);
-        expect(incoming).toMatchObject({ sj_number: "SJ-9", status: "AWAITING_RECEIPT" });
+        expect(incoming).toMatchObject({ delivery_note_number: "SJ-9", status: "AWAITING_RECEIPT" });
         expect(created.incoming_created).toBe(true);
         expect(await prisma.loggingActivity.count({ where: { description: { contains: created.slug } } })).toBe(1);
     });
@@ -436,7 +436,7 @@ describe("create and edit with documents (AC2, AC3, AC4, AC7)", () => {
         expect(updated.items.map((item) => item.quantity)).toEqual([50]);
         expect(updated).toMatchObject({ incoming_created: false, qc_incoming: { status: "AWAITING_RECEIPT" } });
         const [after] = await incomingsOf(po);
-        expect(after!.items.map((item) => [Number(item.sj_qty), Number(item.allocated_qty)])).toEqual([[50, 50]]);
+        expect(after!.items.map((item) => [Number(item.delivery_note_qty), Number(item.allocated_qty)])).toEqual([[50, 50]]);
         expect(after).toMatchObject({ status: "AWAITING_RECEIPT", version: before!.version + 1 });
         expect(putSpy).toHaveBeenCalledTimes(1);
     });
@@ -448,12 +448,12 @@ describe("create and edit with documents (AC2, AC3, AC4, AC7)", () => {
             patchPayload(shipment.revision, { items: [{ po_item_slug: po.po_item_slugs[0], quantity: 101 }] }));
         expect(above.status).toBe(422);
         expect((await failure(above)).details).toEqual([expect.objectContaining({ path: ["items", 0, "quantity"], message: "Kuantitas melebihi sisa yang dapat dikirim (100)" })]);
-        expect((await incomingsOf(po))[0]!.items.map((item) => Number(item.sj_qty))).toEqual([60]);
+        expect((await incomingsOf(po))[0]!.items.map((item) => Number(item.delivery_note_qty))).toEqual([60]);
 
         const limit = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`,
             patchPayload(shipment.revision, { items: [{ po_item_slug: po.po_item_slugs[0], quantity: 100 }] }));
         expect(limit.status).toBe(200);
-        expect((await incomingsOf(po))[0]!.items.map((item) => Number(item.sj_qty))).toEqual([100]);
+        expect((await incomingsOf(po))[0]!.items.map((item) => Number(item.delivery_note_qty))).toEqual([100]);
         const [coverage] = await loadSupplierCoverage(prisma, [po.po_id]);
         expect(coverage?.active_incoming_qty.toNumber()).toBe(100);
     });
@@ -487,7 +487,7 @@ describe("access (BR4, X1)", () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const destination = await createWarehouse("STANDARD");
 
-        for (const extra of [{ destination_warehouse_slug: destination }, { sj_number: "SJ-1" }, { sj_date: "2026-12-12" }]) {
+        for (const extra of [{ destination_warehouse_slug: destination }, { delivery_note_number: "SJ-1" }, { delivery_note_date: "2026-12-12" }]) {
             expect((await save(tokens.noQc, "POST", `/${po.po_slug}/shipments`, createPayload(po, extra))).status).toBe(403);
         }
         expect(await shipmentsOf(po)).toHaveLength(0);
@@ -521,13 +521,13 @@ describe("the shipment DTO of the single form (T10, BR1, BR12, BR16)", () => {
         // BR3 hides both reads of an old-row PO (N14, they answer 404): the save response is the DTO under test.
         for (const dto of [shipment]) {
             expect(dto).toMatchObject({
-                note: "Dokumen tiba", sj_number: "SJ-DOC-1", is_received: false, arrived_on: null,
+                note: "Dokumen tiba", delivery_note_number: "SJ-DOC-1", is_received: false, arrived_on: null,
                 qc_incoming: { slug: incoming!.slug, version: incoming!.version, incoming_number: incoming!.incoming_number },
             });
-            expect(dto.sj_date?.toISOString().slice(0, 10)).toBe("2026-12-10");
+            expect(dto.delivery_note_date?.toISOString().slice(0, 10)).toBe("2026-12-10");
             expect(dto.destination).toMatchObject({ slug: destination });
             expect(dto.items.map((item) => item.destination)).toEqual([null]);
-            expect(dto.documents?.map((file) => [file.file_name, file.document_type]).sort()).toEqual([["pl.pdf", "PACKING_LIST"], ["sj.pdf", "SURAT_JALAN"]]);
+            expect(dto.documents?.map((file) => [file.file_name, file.document_type]).sort()).toEqual([["pl.pdf", "PACKING_LIST"], ["sj.pdf", "DELIVERY_NOTE"]]);
             expect(dto.documents?.every((file) => file.size > 0 && file.url.endsWith(`/${file.slug}/download`))).toBe(true);
         }
     });
@@ -535,7 +535,7 @@ describe("the shipment DTO of the single form (T10, BR1, BR12, BR16)", () => {
     test("a shipment without an incoming reads null SJ data, no destination, no documents", async () => {
         const { shipment } = await seedPlanned();
 
-        expect(shipment).toMatchObject({ sj_number: null, sj_date: null, destination: null, documents: [], is_received: false, qc_incoming: null });
+        expect(shipment).toMatchObject({ delivery_note_number: null, delivery_note_date: null, destination: null, documents: [], is_received: false, qc_incoming: null });
     });
 
     test("AC21: after Terima Fisik the shipment is received and its ATA is the receive date", async () => {
@@ -580,7 +580,7 @@ describe("after Terima Fisik (BR6, AC9, AC10, X4)", () => {
         const other = await createWarehouse("STANDARD");
         const attempts: Array<[string, Record<string, unknown>, Files]> = [
             ["transit_days", { transit_days: 20, note: "Koreksi" }, {}],
-            ["sj_number", { sj_number: "SJ-LOCK" }, {}],
+            ["delivery_note_number", { delivery_note_number: "SJ-LOCK" }, {}],
             ["destination", { destination_warehouse_slug: other }, {}],
             // The update schema wants one changed field; the file alone is not enough, so the note rides along.
             ["file", { note: "Dokumen susulan" }, { sj: [pdfFile("late.pdf", "late")] }],
@@ -730,7 +730,7 @@ describe("replay and races (X2, X3, AC27)", () => {
             patchPayload(shipment.revision, { items: [{ po_item_slug: po.po_item_slugs[0], quantity: 55 }] }));
 
         expect(response.status).toBe(409);
-        expect((await incomingsOf(po))[0]!.items.map((item) => Number(item.sj_qty))).toEqual([60]);
+        expect((await incomingsOf(po))[0]!.items.map((item) => Number(item.delivery_note_qty))).toEqual([60]);
     });
 });
 

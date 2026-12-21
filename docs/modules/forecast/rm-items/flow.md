@@ -23,7 +23,7 @@ sequenceDiagram
     A->>D: item recipes + lines (unit_id) + component unit conversions
     A->>A: BOM projection: FG stock allocation, × line converted to the component unit (BR4, BR7)
     A->>A: flagged FG items: + own gross forecast and own safety line (BR5, BR6)
-    A->>D: live GOOD balance per item over live Warehouses (BR8)
+    A->>D: live GOOD balance + HOLD in a QC Warehouse, per item over live Warehouses (BR8)
     A->>D: item overrides, visibility, notes, corrections, Work Orders (item_id IS NOT NULL)
     A->>A: calculatePlanning(need, overrides, horizon, safety, stock, covering = 0) (BR9)
     A-->>W: 200 rows (item_id, sku, name, item_type, …)
@@ -38,7 +38,7 @@ sequenceDiagram
 | Recipe | `fg_recipe_items` (`quantity`, `use_size_calc`) | `production_recipe_lines` (`quantity`, `unit_id`, `use_size_calc`) of live recipes | BR4 |
 | Unit | none (hidden decimals) | `quantityInItemUnit` (`packages/shared/src/lib/unit-ratio.ts:145`) through the component conversion; one shared helper, the recipe report copy (`recipe-report.shared.ts:119`) moves to it | BR7, ID6 |
 | Flagged FG | paired RM through the 1:1 recipe line | own gross item FG forecast + own safety line | BR5, BR6, ID5 |
-| Stock | GOOD `rm_stocks` month row outside QC; "Di QC"; PS1 paired FG stock | live GOOD balance over STANDARD, QC_INCOMING, IN_TRANSIT; one value | BR8, ID4 |
+| Stock | GOOD `rm_stocks` month row outside QC; "Di QC"; PS1 paired FG stock | live GOOD balance over STANDARD, QC_INCOMING, IN_TRANSIT, plus HOLD in a QC Warehouse (QC back-merge BR16); one value | BR8, ID4 |
 | Open PO, Prodev supply | `purchase_order_items.rm_id`; `prodevSupplySql` | 0 (not read) | BR9 |
 | Group | preferred `supplier_materials`; TESTER = anchor membership | preferred `item_suppliers`; category `fragrance-oil`; TESTER = SKU prefix (BR11) | BR10, BR11 |
 | Anchor | `loadValidAnchorGroups`, `calculateGroupPlanning`, member rounding | not read; regular `calculatePlanning` for every item | BR12 |
@@ -61,7 +61,7 @@ sequenceDiagram
     Q->>D: planned items, not Others (BR22, BR26)
     Q->>D: usage: item_issuances (RM, every channel) + FG item issuance × item recipe (BR23, BR24)
     Q->>D: parameters: item parameter row or defaults (BR25)
-    Q->>D: stock: live GOOD balance (BR8)
+    Q->>D: stock: live GOOD balance + HOLD in a QC Warehouse (BR8)
     Q->>D: write rm_forecasts, rm_safety_stocks, model decisions keyed by item_id; FINALIZED unchanged (BR27)
     Q->>A: release lock in finally
 ```

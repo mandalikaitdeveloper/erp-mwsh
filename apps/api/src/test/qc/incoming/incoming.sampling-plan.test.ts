@@ -77,7 +77,7 @@ const publishVersion = (versionNumber: number, input: { effective_from?: string;
         ...(input.ranges && { ranges: input.ranges }),
     });
 
-const pcsItem = (...lots: PlanLotInput[]): PlanItemInput => ({ unit: "PCS", lots });
+const pcsItem = (...lots: PlanLotInput[]): PlanItemInput => ({ rm_unit: "PCS", lots });
 /**
  * The version of a stored plan. Without `name`, the fixture name: the slug of the version (sampling-standard.fixture.ts →
  * standardInsert).
@@ -256,20 +256,19 @@ describe("T14.4 reasons on the read", () => {
 
     test("T14.4 UNIT_NOT_PCS with unit ML for an ML lot (AC12)", async () => {
         await publishVersion(1);
-        const seeded = await seedPlanIncoming([{ unit: "ML", lots: [{ received: "150", counted: "150" }] }]);
+        const seeded = await seedPlanIncoming([{ rm_unit: "ML", lots: [{ received: "150", counted: "150" }] }]);
 
         expect(await planOf(seeded)).toEqual(notApplicable("UNIT_NOT_PCS", "ML"));
     });
 
     test("T14.4 UNIT_NOT_PCS with unit ROLL for a ROLL lot without an active version: the one reason is the unit (AC32)", async () => {
-        const seeded = await seedPlanIncoming([{ unit: "ROLL", lots: [{ received: "150", counted: "150" }] }]);
+        const seeded = await seedPlanIncoming([{ rm_unit: "ROLL", lots: [{ received: "150", counted: "150" }] }]);
 
         expect(await planOf(seeded)).toEqual(notApplicable("UNIT_NOT_PCS", "ROLL"));
     });
 
-    // Retired (L234): "UNIT_NOT_PCS with an empty unit for a lot without a unit" (AC32) proved the old RM with no unit.
-    // BR16 finds the units by id on the PO line and its item; an item PO line and an item always carry a unit
-    // (`items.unit_id` is required), so the empty-unit input cannot exist on an item row.
+    // Main's case "UNIT_NOT_PCS with an empty unit for a lot without a unit" is dropped by BR5: an item always has a unit, so the lot of an
+    // item has no empty unit (the unit is read by id from the PO line and the item). The ROLL case above is the same reason with a unit.
 
     test("T14.4 QTY_ABOVE_LIMIT for a PCS lot of 1.000.000.000.000", async () => {
         await publishVersion(1);
@@ -296,11 +295,11 @@ describe("T14.5 bound (AB6, api.md → lot_qty)", () => {
 // ─── T14.6: the unit source ───────────────────────────────────────────────────
 
 describe("T14.6 unit source", () => {
-    test("T14.6 the unit is found by id (BR16): an item in PCS gives a plan, an item in ROLL shows ROLL", async () => {
+    test("T14.6 the unit is the unit of the item: PCS gives a plan, ROLL shows ROLL", async () => {
         await publishVersion(1);
         const seeded = await seedPlanIncoming([
-            { unit: "PCS", uom_snapshot: null, lots: [{ received: "150", counted: "150" }] },
-            { unit: "ROLL", uom_snapshot: null, lots: [{ received: "150", counted: "150" }] },
+            { rm_unit: "PCS", lots: [{ received: "150", counted: "150" }] },
+            { rm_unit: "ROLL", lots: [{ received: "150", counted: "150" }] },
         ]);
 
         const view = await detailOf(seeded.slug);
@@ -309,12 +308,13 @@ describe("T14.6 unit source", () => {
         expect(lotOf(view, seeded.lot_slugs[1]!).sampling_plan).toEqual(notApplicable("UNIT_NOT_PCS", "ROLL"));
     });
 
-    // BR16 reverses the old "the snapshot wins" rule: the unit text of the incoming item is ignored, the units are found by id.
-    test("T14.6 the unit text snapshot does not decide (BR16): ML text over a PCS unit still plans, PCS text over an ML unit does not", async () => {
+    // Back-merge BR5 (item unit): main's rule "a text snapshot wins over the RM unit" is gone. The unit is found by id on the PO line and its
+    // item, never by the text snapshot (`lot-unit.shared.ts`), so a snapshot changes nothing.
+    test("T14.6 the text snapshot of the Incoming item is ignored: PCS stays PCS under an ML snapshot, ML stays ML under a PCS snapshot", async () => {
         await publishVersion(1);
         const seeded = await seedPlanIncoming([
-            { unit: "PCS", uom_snapshot: "ML", lots: [{ received: "150", counted: "150" }] },
-            { unit: "ML", uom_snapshot: "PCS", lots: [{ received: "150", counted: "150" }] },
+            { rm_unit: "PCS", uom_snapshot: "ML", lots: [{ received: "150", counted: "150" }] },
+            { rm_unit: "ML", uom_snapshot: "PCS", lots: [{ received: "150", counted: "150" }] },
         ]);
 
         const view = await detailOf(seeded.slug);
@@ -329,7 +329,7 @@ describe("T14.6 unit source", () => {
 describe("T14.7 plan_key", () => {
     const holdLots = (): PlanItemInput[] => [
         pcsItem({ received: "150", counted: "150" }, { received: "100.50", counted: "100.50" }),
-        { unit: "ML", lots: [{ received: "150", counted: "150" }] },
+        { rm_unit: "ML", lots: [{ received: "150", counted: "150" }] },
     ];
     /** The plans of the lots in input order: items of one create tie on created_at, so the detail orders them by random id. */
     const plansOf = (seeded: SeededPlanIncoming, view: ResponseQCIncomingDTO) => seeded.lot_slugs.map((slug) => lotOf(view, slug).sampling_plan);
@@ -459,7 +459,7 @@ describe("T14.10 detail contract", () => {
         const version = await publishVersion(1);
         const seeded = await seedPlanIncoming([
             pcsItem({ received: "150", counted: "150" }, { received: "150", counted: "150", decisions: [{ plan: storedRow(version, 150, [91, 150], 32, 3) }] }),
-            { unit: "ML", lots: [{ received: "150", counted: "150" }] },
+            { rm_unit: "ML", lots: [{ received: "150", counted: "150" }] },
         ]);
 
         const parsed = ResponseQCIncomingSchema.safeParse(JSON.parse(JSON.stringify(await detailOf(seeded.slug))));
@@ -521,7 +521,7 @@ describe("T14.11 no N+1 (N11)", () => {
         const small = await traceStatements(() => detailOf(smallSeed.slug));
         await cleanupPlanIncoming();
 
-        // Large input: five items (one unit row each), each with an empty uom_snapshot; ten lots; five PCS lots
+        // Large input: five items of five RMs (one unit row each), each with an empty uom_snapshot; ten lots; five PCS lots
         // with HOLD, one of each RM; three decided lots with stored plans; two decided lots without a plan; one decision
         // correction; the template version with 15 ranges.
         const template = await publishVersion(1);
@@ -544,7 +544,7 @@ describe("T14.11 no N+1 (N11)", () => {
             // The stored plans of all decisions: one statement, which joins the labels of their versions.
             expect(readsOf(trace.statements, "qc_decision_sampling_plans")).toBe(1);
             expect(mentionsOf(trace.statements, "qc_sampling_standards")).toBe(2);
-            // The units of all lots, found by id (BR16): one statement for the line units and one for the item units, however many lots.
+            // The units of all lots (BR5): one statement for the line units and one for the item units, not one per lot or per item.
             expect(readsOf(trace.statements, "units")).toBe(2);
         }
     });
@@ -630,30 +630,31 @@ describe("T11 AC14 the plans of a chosen version", () => {
         });
     });
 
-    test("T11 only the decidable lots (counted, HOLD above 0) are in the answer; a decidable ML lot gets UNIT_NOT_PCS", async () => {
+    test("T11 only the lots with HOLD above 0 are in the answer, counted or not (final-decision BR28); a decidable ML lot gets UNIT_NOT_PCS", async () => {
         const { kritis } = await publishUmumAndKritis();
         const seeded = await seedPlanIncoming([
             pcsItem(countedLot("1000"), { received: "500" }, { ...countedLot("150"), decisions: [{}] }),
-            { unit: "ML", lots: [countedLot("150")] },
+            { rm_unit: "ML", lots: [countedLot("150")] },
         ]);
 
         const answer = await samplingPlansOf(seeded, kritis);
         const bySlug = new Map(answer.lots.map((lot) => [lot.lot_slug, lot.sampling_plan]));
 
-        expect([...bySlug.keys()].sort()).toEqual([seeded.lot_slugs[0]!, seeded.lot_slugs[3]!].sort());
+        expect([...bySlug.keys()].sort()).toEqual([0, 1, 3].map((index) => seeded.lot_slugs[index]!).sort());
+        expect(bySlug.get(seeded.lot_slugs[1]!)).toMatchObject({ state: "APPLICABLE", lot_qty: 500, is_provisional: true, sample_size: 50, ac: 1, re: 2 });
         expect(bySlug.get(seeded.lot_slugs[0]!)).toMatchObject({ state: "APPLICABLE", sample_size: 80, ac: 2, re: 3 });
         expect(bySlug.get(seeded.lot_slugs[3]!)).toEqual(notApplicable("UNIT_NOT_PCS", "ML"));
     });
 
     test("T11 the default version gives each decidable lot the plan and the plan_key of the Incoming detail (flow.md → one calculation)", async () => {
         const { umum } = await publishUmumAndKritis();
-        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"), countedLot("150")), { unit: "ML", lots: [countedLot("150")] }]);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"), countedLot("150"), { received: "500" }), { rm_unit: "ML", lots: [countedLot("150")] }]);
 
         const answer = await samplingPlansOf(seeded, umum);
         const view = await detailOf(seeded.slug);
 
         expect(answer.standard).toEqual({ slug: umum.slug, version_number: 1, name: "Umum AQL 4,0", is_default: true });
-        expect(answer.lots).toHaveLength(3);
+        expect(answer.lots).toHaveLength(4);
         for (const lot of answer.lots) expect(lot.sampling_plan).toEqual(lotOf(view, lot.lot_slug).sampling_plan as typeof lot.sampling_plan);
     });
 
@@ -746,19 +747,19 @@ describe("T11 no N+1 in the plans of a chosen version (D09)", () => {
         })();
         await cleanupPlanIncoming();
 
-        // Large input: five items of five RMs, ten lots: decidable PCS lots, an ML lot, a lot not counted, and a decided lot.
+        // Large input: five items of five RMs, ten lots: a decided lot, and nine that wait: decidable PCS lots, an ML lot, a lot not counted, and a decided lot.
         const { kritis } = await publishUmumAndKritis();
         const seeded = await seedPlanIncoming([
             pcsItem(countedLot("1000"), countedLot("150")),
             pcsItem(countedLot("10000"), { received: "500" }),
             pcsItem(countedLot("20"), { ...countedLot("150"), decisions: [{}] }),
-            { unit: "ML", lots: [countedLot("150"), countedLot("90")] },
+            { rm_unit: "ML", lots: [countedLot("150"), countedLot("90")] },
             pcsItem(countedLot("2"), countedLot("600000")),
         ]);
         const large = await traceStatements(() => samplingPlansOf(seeded, kritis));
 
         expect(small.result.lots).toHaveLength(1);
-        expect(large.result.lots).toHaveLength(8);
+        expect(large.result.lots).toHaveLength(9);
         expect(small.statements.length).toBeGreaterThan(0);
         expect(large.statements.length).toBe(small.statements.length);
         for (const trace of [small, large]) {

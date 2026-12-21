@@ -2,7 +2,7 @@ import { Prisma, type ItemType, type PurchaseOrderStatus, type QCDestinationKind
 import { BadRequestError, ConflictError, ValidationError } from "../../../../../lib/errors.js";
 import { lockItemStockWarehouse } from "../../../../../lib/item-stock-ledger.js";
 import { findMainWarehouse } from "../../../../../lib/warehouse-destination.js";
-import { arrivalRoomQty, loadSupplierCoverageForItems } from "../../../../../lib/purchase-coverage/coverage.js";
+import { loadSupplierCoverageForItems, shipmentRoomQty } from "../../../../../lib/purchase-coverage/coverage.js";
 import {
     arrivalDocumentRequired,
     nextQcNumbers,
@@ -48,8 +48,14 @@ export async function lockPurchaseOrder(tx: QCClient, poId: string): Promise<Loc
 
 const RECEIVABLE_PO_STATUSES: readonly PurchaseOrderStatus[] = ["ORDERED", "PARTIALLY_RECEIVED"];
 
-export function assertReceivablePo(po: LockedPo): void {
-    if (!RECEIVABLE_PO_STATUSES.includes(po.status)) throw stateInvalid("Status PO tidak dapat menerima kedatangan");
+/**
+ * Terima Fisik or a shipment edit of an existing Incoming: a count surplus of one shipment can complete the PO while
+ * another shipment is on the way, and those goods still arrive (lot-inspection BR26). A new arrival needs an open PO.
+ */
+export const ARRIVED_GOODS_PO_STATUSES: readonly PurchaseOrderStatus[] = [...RECEIVABLE_PO_STATUSES, "RECEIVED"];
+
+export function assertReceivablePo(po: LockedPo, allowed = RECEIVABLE_PO_STATUSES): void {
+    if (!allowed.includes(po.status)) throw stateInvalid("Status PO tidak dapat menerima kedatangan");
     if (po.supplier_deleted_at !== null) throw stateInvalid("Supplier PO sudah tidak aktif");
 }
 
@@ -90,9 +96,9 @@ export type ArrivalIncomingInput = {
     /** The FG option (BR13): an FG item line may name the main FG Warehouse. `index` is the request row, for the error path. */
     destination_overrides: ReadonlyArray<{ po_item_slug: string; destination_warehouse_slug: string; index?: number }>;
     /** The SJ number, or null when the arrival has none (BR2). */
-    sj_number: string | null;
+    delivery_note_number: string | null;
     /** The SJ date (YYYY-MM-DD), or null when the arrival has none (BR2). */
-    sj_date: string | null;
+    delivery_note_date: string | null;
     notes?: string | undefined;
     /** The ship date (YYYY-MM-DD) that the arrival itself set, or null when the shipment already had one. */
     shipped_on_set: string | null;
@@ -250,18 +256,23 @@ export async function resolveItemReceiveDestinations(
 }
 
 /**
- * Arrival room per PO item: supplier open minus the active arrivals minus the received but not yet counted quantity
- * of COUNT lots (BR5). A quantity above the room is refused, never clamped (AC6).
+ * Shipment room per PO item (lot-inspection BR27): the Incoming of a shipment accepts what the shipment save accepts. A
+ * quantity above the room is refused, never clamped (AC6). `previous` holds the quantities of the edited Incoming by PO
+ * item id: a kept or lowered quantity passes, as in the shipment save, also when a surplus took the Open quantity to 0.
  */
 async function assertArrivalRoom(
     tx: QCClient,
     items: ReadonlyArray<Pick<ResolvedItemLine, "id" | "slug" | "rm_name_snapshot" | "rm_code_snapshot">>,
     requested: ReadonlyMap<string, Prisma.Decimal>,
+    previous: ReadonlyMap<string, Prisma.Decimal> = new Map(),
 ): Promise<void> {
     const coverage = new Map((await loadSupplierCoverageForItems(tx, items.map((item) => item.id))).map((row) => [row.po_item_id, row]));
     for (const item of items) {
-        const room = arrivalRoomQty(coverage.get(item.id));
-        if (requested.get(item.slug)!.greaterThan(room)) {
+        const quantity = requested.get(item.slug)!;
+        const before = previous.get(item.id);
+        if (before && quantity.lessThanOrEqualTo(before)) continue;
+        const room = shipmentRoomQty(coverage.get(item.id));
+        if (quantity.greaterThan(room)) {
             throw new ValidationError(
                 `Kuantitas ${item.rm_name_snapshot}${item.rm_code_snapshot ? ` (${item.rm_code_snapshot})` : ""} melebihi sisa yang dapat tiba (${toQty(room)})`,
                 { po_item_slug: item.slug, room_qty: toQty(room) },
@@ -321,7 +332,7 @@ async function writeIncomingItems(
                 item_id: item.item_id,
                 item_type: item.item_type,
                 uom_snapshot: item.rm_uom_snapshot,
-                sj_qty: input.requested.get(item.slug)!,
+                delivery_note_qty: input.requested.get(item.slug)!,
                 allocated_qty: input.requested.get(item.slug)!,
                 destination_warehouse_id: destination.warehouse_id,
                 destination_kind: destination.kind,
@@ -349,7 +360,7 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
     }, tx);
     await assertArrivalRoom(tx, items, requested);
 
-    const sjNumber = input.sj_number?.trim() || null;
+    const deliveryNoteNumber = input.delivery_note_number?.trim() || null;
     const incoming = await tx.qCIncoming.create({
         data: {
             id: input.incomingId,
@@ -360,11 +371,11 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
             qc_warehouse_id: qcWarehouseId,
             // Part B: the stock of a DIRECT arrival posts on the item destination at Terima Fisik (BR15).
             coverage_rule: "DIRECT",
-            sj_number: sjNumber,
-            sj_date: input.sj_date ? new Date(`${input.sj_date}T00:00:00.000Z`) : null,
+            delivery_note_number: deliveryNoteNumber,
+            delivery_note_date: input.delivery_note_date ? new Date(`${input.delivery_note_date}T00:00:00.000Z`) : null,
             notes: input.notes?.trim() || null,
             // BR1 at the database: the deferred trigger of the migration refuses a commit without an active Surat Jalan file (D13).
-            sj_document_required: true,
+            delivery_note_document_required: true,
             created_by: input.actor.email,
             created_by_id: input.actor.id,
         },
@@ -375,7 +386,7 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
         incomingId: incoming.id,
         files: input.files,
         // api.md: the SJ number names the file; without one, the incoming number does.
-        title: (item) => `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber ?? incomingNumber!}`,
+        title: (item) => `${item.kind === "DELIVERY_NOTE" ? "Surat Jalan" : "Packing List"} ${deliveryNoteNumber ?? incomingNumber!}`,
         uploadedBy: input.actor.email,
     });
     await writeAuditEvents(tx, [
@@ -385,11 +396,11 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
             actor: input.actor,
             payload: {
                 po_slug: po.slug,
-                sj_number: sjNumber,
+                delivery_note_number: deliveryNoteNumber,
                 shipment_slug: input.shipment.slug,
                 shipment_reference: input.shipment.reference,
                 shipped_on_set: input.shipped_on_set,
-                items: input.items.map((item) => ({ po_item_slug: item.po_item_slug, sj_qty: item.quantity.toFixed(2) })),
+                items: input.items.map((item) => ({ po_item_slug: item.po_item_slug, delivery_note_qty: item.quantity.toFixed(2) })),
             },
         },
         ...attachments.map((attachment) => ({
@@ -411,7 +422,8 @@ export async function createArrivalIncoming(tx: QCClient, input: ArrivalIncoming
  * - an AWAITING_RECEIPT incoming: its items, destinations, and SJ fields follow the shipment, the new files are added,
  *   and `version` goes up by one, so a receive that read the old version answers 409 STALE_VERSION;
  * - any other status: 400 QC_STATE_INVALID before any write (the shipment is posted, BR6).
- * The own quantity of the incoming leaves the room check: the items are replaced first, in the same transaction.
+ * The own quantity of the incoming leaves the room check: the items are replaced first, in the same transaction. A kept
+ * or lowered quantity needs no room.
  */
 export async function syncShipmentIncoming(tx: QCClient, input: ArrivalIncomingInput): Promise<{ incoming: ArrivalIncoming; created: boolean }> {
     const [existing] = await tx.$queryRaw<Array<{ id: string; status: QCIncomingStatus }>>`
@@ -424,7 +436,7 @@ export async function syncShipmentIncoming(tx: QCClient, input: ArrivalIncomingI
     if (existing.status !== "AWAITING_RECEIPT") throw stateInvalid("Incoming hanya dapat diubah sebelum diterima");
 
     const po = await lockPurchaseOrder(tx, input.poId);
-    assertReceivablePo(po);
+    assertReceivablePo(po, ARRIVED_GOODS_PO_STATUSES);
     const items = await resolveItemLines(tx, po.id, input.items.map((item) => item.po_item_slug));
     const requested = new Map(input.items.map((item) => [item.po_item_slug, item.quantity]));
     // The destinations come first: a refusal leaves the stored items as they are.
@@ -435,16 +447,17 @@ export async function syncShipmentIncoming(tx: QCClient, input: ArrivalIncomingI
     }, tx);
     // No lot exists before the receive, so the item set is replaced (as the QC patch does). Done before the room
     // check, so the active quantity of this incoming does not count against itself.
+    const previous = await tx.qCIncomingItem.findMany({ where: { incoming_id: existing.id }, select: { po_item_id: true, allocated_qty: true } });
     await tx.qCIncomingItem.deleteMany({ where: { incoming_id: existing.id } });
-    await assertArrivalRoom(tx, items, requested);
+    await assertArrivalRoom(tx, items, requested, new Map(previous.map((row) => [row.po_item_id, row.allocated_qty])));
     await writeIncomingItems(tx, { incomingId: existing.id, poId: po.id, items, requested, destinations });
 
-    const sjNumber = input.sj_number?.trim() || null;
+    const deliveryNoteNumber = input.delivery_note_number?.trim() || null;
     const incoming = await tx.qCIncoming.update({
         where: { id: existing.id },
         data: {
-            sj_number: sjNumber,
-            sj_date: input.sj_date ? new Date(`${input.sj_date}T00:00:00.000Z`) : null,
+            delivery_note_number: deliveryNoteNumber,
+            delivery_note_date: input.delivery_note_date ? new Date(`${input.delivery_note_date}T00:00:00.000Z`) : null,
             ...(input.notes !== undefined && { notes: input.notes.trim() || null }),
             version: { increment: 1 },
         },
@@ -455,7 +468,7 @@ export async function syncShipmentIncoming(tx: QCClient, input: ArrivalIncomingI
         : await createIncomingAttachments(tx, {
             incomingId: incoming.id,
             files: input.files,
-            title: (item) => `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber ?? incoming.incoming_number}`,
+            title: (item) => `${item.kind === "DELIVERY_NOTE" ? "Surat Jalan" : "Packing List"} ${deliveryNoteNumber ?? incoming.incoming_number}`,
             uploadedBy: input.actor.email,
         });
     await writeAuditEvents(tx, [
@@ -465,10 +478,10 @@ export async function syncShipmentIncoming(tx: QCClient, input: ArrivalIncomingI
             actor: input.actor,
             payload: {
                 po_slug: po.slug,
-                sj_number: sjNumber,
+                delivery_note_number: deliveryNoteNumber,
                 shipment_slug: input.shipment.slug,
                 shipment_reference: input.shipment.reference,
-                items: input.items.map((item) => ({ po_item_slug: item.po_item_slug, sj_qty: item.quantity.toFixed(2) })),
+                items: input.items.map((item) => ({ po_item_slug: item.po_item_slug, delivery_note_qty: item.quantity.toFixed(2) })),
             },
         },
         ...attachments.map((attachment) => ({

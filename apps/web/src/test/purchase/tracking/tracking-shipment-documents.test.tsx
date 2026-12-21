@@ -40,7 +40,7 @@ const WAREHOUSES = {
 const storedDocument = (overrides: Record<string, unknown> = {}) => ({
     slug: "att-1",
     file_name: "sj-0123.pdf",
-    document_type: "SURAT_JALAN",
+    document_type: "DELIVERY_NOTE",
     size: 2048,
     url: "https://files.test/sj-0123.pdf",
     ...overrides,
@@ -139,7 +139,7 @@ describe("new files (BR1)", () => {
         expect(await screen.findByText("packing-list.pdf")).toBeTruthy();
         expect(latest.getValues("documents").map((entry) => [entry.selection.file.name, entry.kind])).toEqual([["packing-list.pdf", "PACKING_LIST"]]);
         setKind("packing-list.pdf", "Surat Jalan");
-        await waitFor(() => expect(latest.getValues("documents")[0]?.kind).toBe("SURAT_JALAN"));
+        await waitFor(() => expect(latest.getValues("documents")[0]?.kind).toBe("DELIVERY_NOTE"));
     });
 
     test("removes a chosen file with its control", async () => {
@@ -175,7 +175,7 @@ describe("new files (BR1)", () => {
 
 describe("saved SJ data and the incoming hint (AC19)", () => {
     test("AC19: a saved shipment shows SJ-01 and the SJ date 2026-12-12", () => {
-        view(parse({ sj_number: "SJ-01", sj_date: "2026-12-12T00:00:00.000Z", qc_incoming: INCOMING, documents: [storedDocument()] }));
+        view(parse({ delivery_note_number: "SJ-01", delivery_note_date: "2026-12-12T00:00:00.000Z", qc_incoming: INCOMING, documents: [storedDocument()] }));
         expect(screen.getByLabelText<HTMLInputElement>("Nomor SJ").value).toBe("SJ-01");
         expect(screen.getByLabelText<HTMLInputElement>("Tanggal SJ").value).toBe("2026-12-12");
     });
@@ -304,7 +304,7 @@ describe("stored documents and their delete (BR7, AC11)", () => {
 
 describe("locked state after Terima Fisik (BR6)", () => {
     test("the documents, the SJ data, and the destination are read-only", () => {
-        view(parse({ qc_incoming: INCOMING, documents: [storedDocument()], sj_number: "SJ-01" }), KEYS, { locked: true });
+        view(parse({ qc_incoming: INCOMING, documents: [storedDocument()], delivery_note_number: "SJ-01" }), KEYS, { locked: true });
         expect(screen.getByRole<HTMLButtonElement>("button", { name: /Pilih file/ }).disabled).toBe(true);
         expect(screen.getByLabelText<HTMLInputElement>("Nomor SJ").disabled).toBe(true);
         expect(screen.getByText("sj-0123.pdf · Surat Jalan")).toBeTruthy();

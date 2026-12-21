@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { QC_INCOMING_RECEIVE_PAYLOAD_FIELD, QC_INCOMING_RECEIVE_SJ_FILES_FIELD } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_INCOMING_RECEIVE_PAYLOAD_FIELD, QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, QC_INCOMING_RECEIVE_SJ_FILES_FIELD } from "@erp/shared/qc/incoming/incoming.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -43,13 +43,14 @@ const receiveForm = (payloadText: string): FormData => {
     fakeS3Storage();
     const form = new FormData();
     form.append(QC_INCOMING_RECEIVE_PAYLOAD_FIELD, payloadText);
-    form.append(QC_INCOMING_RECEIVE_SJ_FILES_FIELD, pdfFile());
+    form.append(QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, pdfFile());
+    form.append(QC_INCOMING_RECEIVE_SJ_FILES_FIELD, pdfFile("sj.pdf", "sj"));
     return form;
 };
 
 const receivePayload = (sjNumber: string, versions: { incoming: number; po: number }) => ({
-    sj_number: sjNumber,
-    sj_date: jakartaDate(),
+    delivery_note_number: sjNumber,
+    delivery_note_date: jakartaDate(),
     expected_version: versions.incoming,
     expected_po_version: versions.po,
     idempotency_key: crypto.randomUUID(),
@@ -63,7 +64,7 @@ const activityRowsContaining = (text: string) =>
 describe("BE-SEC-01: user text in the activity log keeps no control character", () => {
     test("BE-SEC-01: a receive with a line break in the SJ number logs one line without the break", async () => {
         // The shipment save leaves out the SJ fields (BR1), so the receive stores the SJ data of its payload.
-        const incoming = await shipToQc(ctx, 60, { sj_number: null, sj_date: null });
+        const incoming = await shipToQc(ctx, 60, { delivery_note_number: null, delivery_note_date: null });
         const path = `${BASE}/${incoming.slug}/receive`;
 
         const res = await app.request(path, {
@@ -82,7 +83,7 @@ describe("BE-SEC-01: user text in the activity log keeps no control character", 
         const res = await app.request(BASE, {
             method: "POST",
             headers: { Authorization: `Bearer ${localToken}`, "content-type": "application/json" },
-            body: JSON.stringify(createInput(ctx, { sj_number: "SJ-REF\nFORGED" })),
+            body: JSON.stringify(createInput(ctx, { delivery_note_number: "SJ-REF\nFORGED" })),
         });
 
         expect(res.status).toBe(409);
@@ -92,17 +93,17 @@ describe("BE-SEC-01: user text in the activity log keeps no control character", 
     });
 });
 
-describe("BE-SEC-03: the receive payload cap counts bytes (16 KiB)", () => {
+describe("BE-SEC-03: the receive payload cap counts bytes (128 KiB)", () => {
     // The payload is valid JSON: 6 bytes of prefix, filler, and 2 bytes of suffix. A euro sign is 3 bytes, one UTF-16 unit.
     const euroPayload = (bytes: number) => {
         const filler = (bytes - 8) / 3;
         return `{"x":"${"€".repeat(filler)}"}`;
     };
 
-    test("BE-SEC-03: a payload of 16 KiB + 1 byte in multibyte characters is refused with 422", async () => {
-        const payload = euroPayload(16 * 1024 + 1);
-        expect(Buffer.byteLength(payload, "utf8")).toBe(16 * 1024 + 1);
-        expect(payload.length).toBeLessThanOrEqual(16 * 1024);
+    test("BE-SEC-03: a payload of 128 KiB + 3 bytes in multibyte characters is refused with 422", async () => {
+        const payload = euroPayload(128 * 1024 + 3);
+        expect(Buffer.byteLength(payload, "utf8")).toBe(128 * 1024 + 3);
+        expect(payload.length).toBeLessThanOrEqual(128 * 1024);
 
         const res = await app.request(`${BASE}/qci-unknown-${crypto.randomUUID()}/receive`, {
             method: "POST",
@@ -111,13 +112,13 @@ describe("BE-SEC-03: the receive payload cap counts bytes (16 KiB)", () => {
         });
 
         expect(res.status).toBe(422);
-        expect(((await res.json()) as { message?: string }).message).toBe("Bagian payload terlalu besar (maksimal 16 KiB)");
+        expect(((await res.json()) as { message?: string }).message).toBe("Bagian payload terlalu besar (maksimal 128 KiB)");
     });
 
-    test("BE-SEC-03: a payload of exactly 16 KiB in multibyte characters passes the size check", async () => {
-        // "é" is 2 bytes: 8 bytes of prefix and suffix plus 8188 letters make exactly 16 KiB.
-        const payload = `{"x":"${"é".repeat((16 * 1024 - 8) / 2)}"}`;
-        expect(Buffer.byteLength(payload, "utf8")).toBe(16 * 1024);
+    test("BE-SEC-03: a payload of exactly 128 KiB in multibyte characters passes the size check", async () => {
+        // "é" is 2 bytes: 8 bytes of prefix and suffix plus 65532 letters make exactly 128 KiB.
+        const payload = `{"x":"${"é".repeat((128 * 1024 - 8) / 2)}"}`;
+        expect(Buffer.byteLength(payload, "utf8")).toBe(128 * 1024);
 
         const res = await app.request(`${BASE}/qci-unknown-${crypto.randomUUID()}/receive`, {
             method: "POST",
@@ -125,6 +126,6 @@ describe("BE-SEC-03: the receive payload cap counts bytes (16 KiB)", () => {
             body: receiveForm(payload),
         });
 
-        expect(((await res.json()) as { message?: string }).message).not.toBe("Bagian payload terlalu besar (maksimal 16 KiB)");
+        expect(((await res.json()) as { message?: string }).message).not.toBe("Bagian payload terlalu besar (maksimal 128 KiB)");
     });
 });

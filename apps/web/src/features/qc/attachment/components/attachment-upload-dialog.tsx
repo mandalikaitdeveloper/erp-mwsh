@@ -6,14 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
-import { z } from "zod";
 import { RequestQCAttachmentSchema } from "@erp/shared/qc/attachment/attachment.schema";
-import { QCAttachmentDocumentType, type QCAttachmentDocumentTypeDTO, type QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
+import type { QCAttachmentDocumentTypeDTO, QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { showQCApiError } from "@/features/qc/qc-form";
 import { selectQCFile, type QCFileSelection } from "@/features/qc/qc-file-selection";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { QCForm, QCFormError } from "@/features/qc/components/qc-ui";
-import { QC_INCOMING_DOCUMENT_TYPE_OPTIONS } from "@/features/qc/components/qc-labels";
+import { QC_INCOMING_DOCUMENT_TYPE_OPTIONS, QCIncomingDocumentTypeSchema } from "@/features/qc/components/qc-labels";
 import { useAttachmentUpload } from "../use.attachment";
 import { defaultQCAttachmentTitle } from "../qc-attachment-files";
 import { AttachmentDropzone } from "./attachment-dropzone";
@@ -23,7 +22,7 @@ import { AttachmentDropzone } from "./attachment-dropzone";
 const TitleFormSchema = RequestQCAttachmentSchema.pick({ title: true }).required({ title: true });
 // The type has no default: the officer chooses it (ui.md → Tambah Lampiran dialog).
 const IncomingUploadFormSchema = TitleFormSchema.extend({
-  document_type: z.enum(QCAttachmentDocumentType, { error: "Tipe dokumen wajib dipilih" }),
+  document_type: QCIncomingDocumentTypeSchema,
 });
 type UploadFormValues = { title: string; document_type?: QCAttachmentDocumentTypeDTO };
 

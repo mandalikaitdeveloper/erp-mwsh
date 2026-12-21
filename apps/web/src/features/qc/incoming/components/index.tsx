@@ -66,7 +66,8 @@ export function IncomingListPage({ search, onPatch }: {
             <IncomingListTable
               rows={rows}
               total={data?.total ?? 0}
-              search={search}
+              page={search.page}
+              take={search.take}
               onPage={(page) => onPatch({ page })}
               onTake={(take) => onPatch({ take, page: 1 })}
             />

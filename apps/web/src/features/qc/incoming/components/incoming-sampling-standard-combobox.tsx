@@ -57,7 +57,7 @@ type SamplingStandardComboboxProps = {
 };
 
 /**
- * "Standar sampling" of "Keputusan Kualitas" (ui.md → Elements). DS-O02: the PUBLISHED versions are searched on the
+ * "Standar sampling" of "Cek Kualitas" (ui.md → Elements). DS-O02: the PUBLISHED versions are searched on the
  * server by name, page by page, so every version is reachable. The list shows the server answer as it is (FU06); the
  * trigger names the active choice apart from it. The value "" is the default version of the dialog; it shows as
  * "<nama> (Default)".

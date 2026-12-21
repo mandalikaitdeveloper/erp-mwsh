@@ -99,7 +99,7 @@ export type ItemReceipt = Awaited<ReturnType<typeof seedItemReceipt>>;
 const incomingOf = async (po: ItemQcPo, receipt: ItemReceipt | null, tag: string, status: "AWAITING_RECEIPT" | "QUALITY_CHECK" | "CANCELLED") =>
     prisma.qCIncoming.create({ data: {
         slug: `piqc-in-${tag}`, incoming_number: `QCI-PIQC-${tag}`.slice(0, 30), po_id: po.po_id, qc_warehouse_id: po.qc_warehouse_id,
-        destination_warehouse_id: receipt ? po.warehouse_id : null, coverage_rule: receipt ? "LEGACY" : "COUNT", sj_number: `SJ-${tag}`, sj_date: new Date(), status,
+        destination_warehouse_id: receipt ? po.warehouse_id : null, coverage_rule: receipt ? "LEGACY" : "COUNT", delivery_note_number: `SJ-${tag}`, delivery_note_date: new Date(), status,
         received_on: receipt ? new Date() : null, receipt_id: receipt?.receipt_id ?? null, created_by: ACTOR, created_by_id: "po-item-qc-fixture",
     } });
 
@@ -110,7 +110,7 @@ export const seedItemAwaitingIncoming = async (po: ItemQcPo, qty: number) => {
     const line = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.po_item_ids[0]! }, select: { item_id: true, item_type: true } });
     await prisma.qCIncomingItem.create({ data: {
         slug: `piqc-in-item-${tag}`, incoming_id: incoming.id, po_id: po.po_id, po_item_id: po.po_item_ids[0]!, item_id: line.item_id, item_type: line.item_type,
-        sj_qty: qty, allocated_qty: qty,
+        delivery_note_qty: qty, allocated_qty: qty,
     } });
     return incoming;
 };
@@ -122,15 +122,15 @@ export const seedItemCountCorrection = async (po: ItemQcPo, receipt: ItemReceipt
     const line = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: receipt.po_item_id }, select: { item_id: true, item_type: true } });
     const incomingItem = await prisma.qCIncomingItem.create({ data: {
         slug: `piqc-in-item-${tag}`, incoming_id: incoming.id, po_id: po.po_id, po_item_id: receipt.po_item_id, item_id: line.item_id, item_type: line.item_type,
-        sj_qty: receipt.received_qty, received_qty: receipt.received_qty,
+        delivery_note_qty: receipt.received_qty, received_qty: receipt.received_qty,
     } });
     const lot = await prisma.qCLot.create({ data: {
         slug: `piqc-lot-${tag}`, lot_code: `LOT-PIQC-${tag}`, incoming_id: incoming.id, incoming_item_id: incomingItem.id, po_item_id: receipt.po_item_id,
         item_id: line.item_id, item_type: line.item_type, qc_warehouse_id: po.qc_warehouse_id, destination_warehouse_id: po.warehouse_id,
-        receipt_item_id: receipt.receipt_item_id, received_qty: receipt.received_qty, accepted_qty: actualQty, hold_qty: actualQty, counted_at: new Date(),
+        receipt_item_id: receipt.receipt_item_id, received_qty: receipt.received_qty, accepted_qty: actualQty, hold_qty: actualQty, stock_place: "QC_WAREHOUSE", counted_at: new Date(),
     } });
     const count = await prisma.qCCount.create({ data: {
-        slug: `piqc-count-${tag}`, incoming_id: incoming.id, lot_id: lot.id, matches_sj: false, expected_qty: receipt.received_qty, previous_qty: receipt.received_qty,
+        slug: `piqc-count-${tag}`, incoming_id: incoming.id, lot_id: lot.id, matches_delivery_note: false, expected_qty: receipt.received_qty, previous_qty: receipt.received_qty,
         actual_qty: actualQty, delta_qty: delta, reason: "Selisih hitung fixture", posting_group_id: delta.isZero() ? null : crypto.randomUUID(),
         occurred_on: new Date(), created_by: ACTOR, created_by_id: "po-item-qc-fixture",
     } });

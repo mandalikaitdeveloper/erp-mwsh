@@ -1,0 +1,135 @@
+import { Prisma, type QCDecisionResult, type QCIssuePurpose, type QCLotQualityStatus } from "@prisma/client";
+import { lotQualityStatus, type LotDecision } from "@erp/shared/qc/incoming/decision-calculation";
+import { postGoodsIssueBatch } from "../../internal/goods-issue.shared.js";
+import { postQcLotStock } from "../../internal/qc-item-stock.shared.js";
+import { createRejectFollowups } from "../../../purchase/internal/reject-followup.shared.js";
+import { toQty, writeAuditEvents, type BusinessDate, type LockedItemLot, type QCActor, type QCClient, type QCIdempotency } from "../../internal/qc.shared.js";
+import type { LockedPo } from "./incoming-arrival.shared.js";
+import { loadDecisionHistory, type DecisionPlanRow } from "./incoming-decision-rules.shared.js";
+import type { LockedIncoming } from "./incoming-lock.shared.js";
+import { undecidedStockPlace, type LotPostingLedger } from "./incoming-undecided-stock.shared.js";
+
+// The effect of a quality decision on the stock and on its lot. A correction is the same effect with negated quantities.
+
+export type DecidedQuantity = { good: Prisma.Decimal; reject: Prisma.Decimal };
+
+/** The quantities that take the effect of a decision back. */
+export const reversed = ({ good, reject }: DecidedQuantity): DecidedQuantity => ({ good: good.negated(), reject: reject.negated() });
+
+/**
+ * Moves the decided quantity at the place of the lot (lot-release BR3, BR5). `good` and `reject` leave the undecided quantity.
+ * The quantities are in the PO line unit; the adapter posts them in the item unit as one posting group (BR2, D3).
+ */
+export async function postDecidedStock(tx: QCClient, lot: LockedItemLot, { good, reject }: DecidedQuantity, ledger: LotPostingLedger): Promise<void> {
+    const place = await undecidedStockPlace(tx, lot);
+    const entry = (stock_condition: "GOOD" | "HOLD" | "REJECT", delta: Prisma.Decimal) => ({ lot_id: lot.id, warehouse_id: place.warehouse_id, stock_condition, delta });
+    if (place.direct) {
+        // Part B (BR18): the goods are GOOD at the destination since the receive, so only the rejected part moves.
+        if (!reject.isZero()) await postQcLotStock(tx, [entry("GOOD", reject.negated()), entry("REJECT", reject)], ledger);
+        return;
+    }
+    await postQcLotStock(tx, [
+        entry("HOLD", good.plus(reject).negated()),
+        ...(good.isZero() ? [] : [entry("GOOD", good)]),
+        ...(reject.isZero() ? [] : [entry("REJECT", reject)]),
+    ], ledger);
+}
+
+type LotQuantities = { accepted_qty: Prisma.Decimal; hold_qty: Prisma.Decimal; reject_qty: Prisma.Decimal };
+
+/**
+ * The status of BR50 that the quantities of the lot still carry (I13). A loan of an older lot returns as undecided, so a GOOD
+ * decision alone does not make a RELEASE.
+ */
+function statusOf(lot: LotQuantities, decisions: readonly LotDecision[]): QCLotQualityStatus | null {
+    const status = lotQualityStatus(toQty(lot.accepted_qty), decisions);
+    if (status === "RELEASE" && lot.accepted_qty.lte(lot.hold_qty.plus(lot.reject_qty))) return null;
+    if (status === "REJECT" && !lot.reject_qty.equals(lot.accepted_qty)) return null;
+    return status;
+}
+
+/** Writes the quantities and the quality status of a lot after a decision or a correction row is stored (BR50). Returns the new lot. */
+export async function applyDecidedQuantity(tx: QCClient, lot: LockedItemLot, { good, reject }: DecidedQuantity): Promise<LockedItemLot> {
+    const { decisions } = await loadDecisionHistory(tx, lot.id);
+    const hold_qty = lot.hold_qty.minus(good).minus(reject);
+    const reject_qty = lot.reject_qty.plus(reject);
+    const values = {
+        hold_qty, good_qty: lot.good_qty.plus(good), reject_qty,
+        quality_status: statusOf({ accepted_qty: lot.accepted_qty, hold_qty, reject_qty }, decisions),
+        version: lot.version + 1,
+    };
+    await tx.qCLot.update({ where: { id: lot.id }, data: values });
+    return { ...lot, ...values };
+}
+
+export type NewDecision = {
+    result: QCDecisionResult;
+    /** Both are 0 for a check, because only DECIDED moves stock (final-decision BR14). */
+    quantity: DecidedQuantity;
+    hold?: { held_qty: Prisma.Decimal; ba_number: string } | undefined;
+    /** Own Jumlah cacat and its recommendation, or the decision that has them (lot-inspection BR44). */
+    sample: { defect_qty: number; recommendation: "ACCEPT" | "HOLD" | null } | { sample_decision_id: string };
+    deviation_reason?: string | null | undefined;
+    notes?: string | undefined;
+    plan: DecisionPlanRow | null;
+};
+export type DecisionContext = {
+    po: LockedPo; incoming: LockedIncoming; lot: LockedItemLot; occurredOn: BusinessDate; actor: QCActor; idempotency: QCIdempotency;
+};
+
+/**
+ * Writes one decision of a locked lot: its stock, the row with its plan, the follow-up of a REJECT, the balances of the lot, and
+ * the audit event with the key of the request. Returns the lot as it is after the write. The caller refreshes the Incoming.
+ */
+export async function storeDecision(tx: QCClient, context: DecisionContext, decision: NewDecision): Promise<{ id: string; lot: LockedItemLot }> {
+    const { po, incoming, lot, occurredOn, actor, idempotency } = context;
+    const { good, reject } = decision.quantity;
+    const postingGroupId = decision.result === "DECIDED" ? crypto.randomUUID() : null;
+    if (postingGroupId) await postDecidedStock(tx, lot, decision.quantity, { posting_group_id: postingGroupId, actor: actor.email, reason: "QC quality decision" });
+    const { id } = await tx.qCDecision.create({
+        data: {
+            slug: `qcd-${crypto.randomUUID()}`, incoming_id: incoming.id, lot_id: lot.id, result: decision.result, good_qty: good, reject_qty: reject,
+            ...decision.hold, ...decision.sample, deviation_reason: decision.deviation_reason ?? null, notes: decision.notes || null,
+            posting_group_id: postingGroupId, occurred_on: occurredOn.date, created_by: actor.email, created_by_id: actor.id,
+        },
+        select: { id: true },
+    });
+    if (decision.plan) await tx.qCDecisionSamplingPlan.create({ data: { ...decision.plan, decision_id: id } });
+    // BR6, BR18: a REJECT of a COUNT or DIRECT incoming waits for Purchasing. A LEGACY incoming keeps today's behavior (BR12).
+    if (reject.gt(0) && incoming.coverage_rule !== "LEGACY") {
+        await createRejectFollowups(tx, [{ po_id: po.id, po_item_id: lot.po_item_id, qc_lot_id: lot.id, qc_decision_id: id, reject_qty: reject }]);
+    }
+    const after = await applyDecidedQuantity(tx, lot, decision.quantity);
+    await writeAuditEvents(tx, [{
+        event_type: "INCOMING_DECIDED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
+        source_type: "QC_DECISION", source_id: id, posting_group_id: postingGroupId,
+        payload: {
+            result: decision.result, good_qty: good.toFixed(2), reject_qty: reject.toFixed(2),
+            ...(decision.hold && { held_qty: decision.hold.held_qty.toFixed(2), ba_number: decision.hold.ba_number }),
+            ...("defect_qty" in decision.sample && { defect_qty: new Prisma.Decimal(decision.sample.defect_qty).toFixed(2) }),
+        },
+    }]);
+    return { id, lot: after };
+}
+
+export type DecisionSample = { purpose: QCIssuePurpose; recipient_name: string; qty: number; purpose_detail: string };
+
+/**
+ * One permanent Goods Issue per sample of the final decision (final-decision BR16, BR20), in its transaction. `lot` is the lot
+ * after the decision. The caller took the numbers before its first posting (N6). One batch writes all samples, and each one is
+ * its own document with its own posting group.
+ */
+export async function postDecisionSamples(
+    tx: QCClient, lot: LockedItemLot, samples: readonly DecisionSample[],
+    { numbers, decision_id, occurredOn, actor }: { numbers: readonly string[]; decision_id: string; occurredOn: BusinessDate; actor: QCActor },
+): Promise<void> {
+    if (samples.length === 0) return;
+    await postGoodsIssueBatch(tx, samples.map((sample, index) => ({
+        document: {
+            issue_number: numbers[index]!, decision_id, type: "CONSUMPTION", purpose: sample.purpose, purpose_detail: sample.purpose_detail,
+            occurred_on: occurredOn.date, recipient_name: sample.recipient_name, custodian_location: null, due_date: null,
+            reason: `Pengambilan sampel dari keputusan akhir lot ${lot.lot_code}`, notes: null,
+        },
+        lines: [{ lot, expected_version: lot.version, source_condition: "GOOD", qty: new Prisma.Decimal(sample.qty) }],
+    })), { period: occurredOn.period, actor });
+}

@@ -7,7 +7,6 @@ import { formatNumber } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { FULL_INSPECTION_REASON, samplingPlanReason } from "@/features/qc/components/qc-labels";
 import { QCStatusBadge } from "@/features/qc/components/qc-ui";
-import { qcQty, type QCItemFields } from "@/features/qc/components/qc-item-display";
 import { samplingVersionName } from "../incoming-decision-plans";
 
 type ApplicablePlan = Extract<QCSamplingPlanDTO, { state: "APPLICABLE" }>;
@@ -26,21 +25,12 @@ export function SamplingDecisionSummary({ plan }: { plan: QCSamplingPlanStoredDT
     {plan.chosen_reason && <> · Alasan standar: {plan.chosen_reason}</>}</>;
 }
 
-// BR16 (AC17): the plan counts the lot in PCS. When the lot is kept in another line unit, "Qty Lot" shows its quantity in
-// that unit; a provisional plan (no count yet) takes the received quantity.
-type PlanLot = QCItemFields & { received_qty: number; accepted_qty: number; counted_at: Date | null };
-const lotQtyField = (lot: PlanLot | undefined) => {
-  if (!lot?.unit || !lot.item_unit || lot.unit.id === lot.item_unit.id) return [];
-  return [{ label: "Qty Lot", value: qcQty(lot, lot.counted_at === null ? lot.received_qty : lot.accepted_qty), numeric: true }];
-};
-
-function SamplingSteps({ plan, result, lot }: { plan: ApplicablePlan; result: string; lot?: PlanLot | undefined }) {
+function SamplingSteps({ plan, result }: { plan: ApplicablePlan; result: string }) {
   const range = plan.lot_max === null
     ? `${formatNumber(plan.lot_min)} dan seterusnya`
     : `${formatNumber(plan.lot_min)}–${formatNumber(plan.lot_max)}`;
   const fields = [
     { label: "Jumlah Lot", value: `${formatNumber(plan.lot_qty)} pcs`, numeric: true },
-    ...lotQtyField(lot),
     { label: "Sumber", value: plan.is_provisional ? "Terima fisik, sementara" : "Hasil hitung" },
     { label: "Standar", value: versionLabel(plan) },
     { label: "Kode Dokumen", value: plan.standard.document_code },
@@ -53,7 +43,7 @@ function SamplingSteps({ plan, result, lot }: { plan: ApplicablePlan; result: st
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs">Langkah Hitung</Button>
+        <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs max-sm:min-h-11">Langkah Hitung</Button>
       </PopoverTrigger>
       <PopoverContent aria-label="Langkah Hitung" align="end"
         className="max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto text-sm">
@@ -80,20 +70,19 @@ function SamplingSteps({ plan, result, lot }: { plan: ApplicablePlan; result: st
   );
 }
 
-export function IncomingSamplingPlan({ plan, lot }: { plan?: QCSamplingPlanDTO | undefined; lot?: PlanLot | undefined }) {
+export function IncomingSamplingPlan({ plan }: { plan?: QCSamplingPlanDTO }) {
   if (!plan) return <>—</>;
   if (plan.state === "NOT_APPLICABLE") {
-    return <div className="text-right">Tidak berlaku<span className="block text-xs text-muted-foreground">{samplingPlanReason(plan)}</span></div>;
+    return <div>Tidak berlaku<span className="block text-xs text-muted-foreground">{samplingPlanReason(plan)}</span></div>;
   }
   const size = formatNumber(plan.sample_size);
   const result = `${size} pcs${plan.full_inspection ? " (100%)" : ""} · ${samplingLimits(plan)}`;
   return (
     <div className="space-y-1">
-      <p className="text-right tabular-nums">{result}</p>
-      <div className="flex flex-wrap items-center justify-end gap-1">
-        {plan.is_provisional && <QCStatusBadge label="Sementara" tone="info" />}
-        <span className="text-xs text-muted-foreground">{versionLabel(plan)}</span>
-        <SamplingSteps plan={plan} result={result} lot={lot} />
+      <p className="flex flex-wrap items-center gap-2 tabular-nums">{result}{plan.is_provisional && <QCStatusBadge label="Sementara" tone="info" />}</p>
+      <div className="flex flex-wrap items-center gap-x-2 text-xs">
+        <span className="text-muted-foreground">{versionLabel(plan)}</span>
+        <SamplingSteps plan={plan} result={result} />
       </div>
     </div>
   );

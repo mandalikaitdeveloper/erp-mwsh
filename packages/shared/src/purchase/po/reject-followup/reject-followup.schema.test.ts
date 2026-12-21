@@ -61,7 +61,7 @@ describe("ParamPurchaseRejectFollowupSchema", () => {
 describe("reject follow-up responses", () => {
   const pending = {
     slug: "rf-a", po_item_slug: "poi-a", lot_code: "LOT-202611-0001", qc_incoming_code: "QCI-202611-0001",
-    reject_qty: 10, qc_reason: "Kemasan rusak", status: "PENDING", outcome: null, reason: null,
+    reject_qty: 10, qc_reason: "Kemasan rusak", defects: [], status: "PENDING", outcome: null, reason: null,
     decided_by: null, decided_at: null, voided_by: null, voided_at: null, voided_reason: null,
     viewer_can_follow_up: true,
   };
@@ -70,6 +70,14 @@ describe("reject follow-up responses", () => {
     const parsed = ResponsePurchaseRejectFollowupSchema.parse(pending);
     expect(parsed.status).toBe("PENDING");
     expect(parsed.outcome).toBeNull();
+  });
+
+  test("a row of a new decision carries its baris cacat with the photo slugs, and no file key (lot-inspection BR48)", () => {
+    const defect = { position: 1, source: "SORTING" as const, defect_qty: 4, reason: "Tutup bocor", photos: [{ slug: "qdp-a", position: 1, original_name: "a.jpg" }] };
+    const parsed = ResponsePurchaseRejectFollowupSchema.parse({
+      ...pending, defects: [{ ...defect, photos: [{ ...defect.photos[0], file_key: "qc/defects/a.jpg" }] }],
+    });
+    expect(parsed.defects).toEqual([defect]);
   });
 
   test("viewer_can_follow_up is a required boolean", () => {

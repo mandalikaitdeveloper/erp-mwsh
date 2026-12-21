@@ -306,3 +306,23 @@ describe("TrackingList browser title (AC22)", () => {
         expect(document.title).toBe(`${appEnv.titlePrefix}${brand.name} — PO Tracking`);
     });
 });
+
+describe("Riwayat: quantity flags under Status PO (lot-inspection BR31)", () => {
+    const statusCell = () => within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell")[3] as HTMLElement;
+
+    test.each([
+        ["AC31", ["SURPLUS"], "Ada kelebihan"],
+        ["AC32", ["SURPLUS_OVER_TOLERANCE"], "Kelebihan lebih dari 10%"],
+        ["AC33", ["SHORTAGE"], "Ada kekurangan"],
+    ])("%s: %s", (_name, quantity_flags, text) => {
+        feed = feedOf(parsePage([{ status: "RECEIVED", quantity_flags }]));
+        renderList({ tab: "history" });
+        expect(within(statusCell()).getByText(text)).toBeTruthy();
+    });
+
+    test("AC36: a cancelled PO shows no flag", () => {
+        feed = feedOf(parsePage([{ status: "CANCELLED", quantity_flags: [] }]));
+        renderList({ tab: "history" });
+        expect(statusCell().textContent).not.toMatch(/kelebihan|kekurangan/i);
+    });
+});

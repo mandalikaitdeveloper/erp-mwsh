@@ -5,7 +5,7 @@ import { QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.sch
 import { PayloadTooLargeError, ValidationError } from "../../../../../lib/errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
 
-// The multipart writes with Surat Jalan or Packing List files: arrival (Tandai Tiba) and receive (Terima Fisik).
+// The multipart writes with files: arrival (Tandai Tiba), receive (Terima Fisik), and the photos of a quality decision.
 // validate() supports json, query, and param only, so these routes parse the parts here with the shared schema.
 
 type MultipartContext = Context<{ Variables: { user: RequestUser } }>;
@@ -45,7 +45,7 @@ export type MultipartPayloadOptions<T> = {
     schema: z.ZodType<T>;
     /** The message of a schema failure (422) with the field paths of the JSON route. */
     invalidMessage: string;
-    /** The byte cap of the payload text; the default is the 16 KiB of the arrival and receive routes. */
+    /** The byte cap of the payload text; the default is 16 KiB. */
     payloadMaxBytes?: number;
 };
 
@@ -55,7 +55,7 @@ export async function readMultipartPayload<T>(
     options: MultipartPayloadOptions<T>,
 ): Promise<{ payload: T; parts: MultipartParts }> {
     if (!c.req.header("content-type")?.toLowerCase().startsWith("multipart/form-data")) {
-        throw refuse("Permintaan harus multipart/form-data dengan bagian payload dan file Surat Jalan", [options.payloadField]);
+        throw refuse("Permintaan harus multipart/form-data dengan bagian payload", [options.payloadField]);
     }
     // A broken multipart body (for example a missing boundary) makes parseBody throw; that is a client error, not a 500.
     const parts: MultipartParts = await c.req.parseBody({ all: true }).catch(() => {
@@ -82,3 +82,11 @@ export async function readMultipartPayload<T>(
     }
     return { payload: parsed.data, parts };
 }
+
+// S06 (QA Q6): the largest body of these writes is smaller than a decision body (incoming.decision.route.ts), so the
+// 2 MiB limit keeps a margin. A larger body is refused with 413 before it is parsed.
+const INCOMING_MAX_BODY_BYTES = 2 * 1024 * 1024;
+export const incomingBodyLimit = bodyLimit({
+    maxSize: INCOMING_MAX_BODY_BYTES,
+    onError: () => { throw new PayloadTooLargeError("Body permintaan melebihi 2 MB"); },
+});

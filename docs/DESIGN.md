@@ -634,6 +634,12 @@ screen that differs is a Known Deviation.
   when nothing changed. Build the guard with the `useBlocker` recipe of
   `frontend-forms`; the first guard is `features/purchase/po/use.po-unsaved-guard.ts`, and the item
   module adds the first side-panel guard (user decision 2026-11-28).
+  or in-app navigation drops unsaved changes. Skip the warning when nothing
+  changed. A dialog form has no guard. **Exception:** a QC dialog with line
+  items asks "Buang perubahan?" before it drops unsaved entries (user
+  2026-12-16, `docs/modules/qc/lot-inspection/ui.md` → D5). Build a page guard
+  with the `useBlocker` recipe of `frontend-forms`; ask the user before another
+  screen gets its first guard.
 - **DS-O06** Deleting a saved object MUST go through `ConfirmDialog` and name
   the object type and its code, or the count for several. MUST NOT promise an
   undo.
@@ -936,6 +942,10 @@ jangan menambah yang baru.
 | DS-O02 mass edit in a `Dialog` (rule changed 2026-11-28) | `components/ui/dialog/bulk-others-dialog.tsx` and its callers (for example `features/inventory/fg/components/index.tsx`). Move it to a side panel when touched |
 | DS-F04 create or edit in a `Dialog` (rule changed 2026-11-28) | Every create and edit dialog built before 2026-11-28 (for example `features/inventory/rm/components/rm-form-dialog.tsx`, `features/inventory/fg/components/fg-form-dialog.tsx`). Move it to a side panel when its file is touched |
 | DS-M07 lost answer shown as a failure (added 2026-11-25) | Every write dialog except the tracking shipment sheet and the PO sheet "Ubah PO" and the PO approve and submit dialogs (`docs/modules/purchase/po-number-format/ui.md`); the list is the Backlog of `docs/plans/2026-11-25-mutation-outcome-states.md` (B1–B6). Adopt DS-M07 and FS12 when such a dialog is touched |
+| DS-F04 dialog with line items | QC Incoming `Hitung Kuantitas` and `Keputusan Kualitas` dialogs hold several lot rows (`features/qc/incoming/components/incoming-{count,decision}-dialog.tsx`); kept by `docs/modules/qc/count-decision-ux/ui.md` → Known deviations kept. The `Penyerahan` dialog "Serahkan" (`features/qc/penyerahan/`) holds one row per selected lot; kept by `docs/modules/qc/lot-release/ui.md` → Known deviations. The QC Incoming dialog "Ubah Terima Fisik" (`features/qc/incoming/components/incoming-batch-dialog.tsx`) holds one batch field per open lot, as the `Terima Fisik` dialog that it mirrors; kept by `docs/modules/qc/final-decision/ui.md` → Known deviations (change 2026-12-19) |
+| DS-O05 no unsaved-change guard | Long page forms without a guard drop changes silently. Screens with one (checked 2026-12-16): the PO form, stock transfer, stock opname, and the users of `hooks/use-panel-guard.ts` |
+| DS-O05 dialog with an unsaved-change guard | The QC Incoming dialogs `Hitung Kuantitas`, `Koreksi Hitung`, and `Keputusan Kualitas`: they hold line items and photos. Kept by `docs/modules/qc/lot-inspection/ui.md` → D5. Do not copy it to a dialog without line items |
+| DS-M07 lost answer shown as a failure (added 2026-11-25) | Every write dialog except the tracking shipment sheet and the PO sheet "Ubah PO" and the PO approve and submit dialogs (`docs/modules/purchase/po-number-format/ui.md`) and the QC dialogs Terima Fisik, Hitung Kuantitas, Keputusan Kualitas, Unggah BA, Serahkan, Batalkan Penyerahan, Pengeluaran, and Pengembalian; the list is the Backlog of `docs/plans/2026-11-25-mutation-outcome-states.md` (B1–B6). Adopt DS-M07 and FS12 when such a dialog is touched |
 
 ## Change Process
 

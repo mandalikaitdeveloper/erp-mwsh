@@ -47,6 +47,7 @@ routes, and menu change in place on `staging`. `discontinue_anchors` keeps its r
    (`discontinue.calc.utils.ts:78-88`, `forecast/internal/forecast.stock.shared.ts:150-160`). On items, stock = the live
    GOOD balance of every live Warehouse with role `STANDARD`, `QC_INCOMING`, or `IN_TRANSIT`
    (`forecast.stock.shared.ts:31,37-51`). So HOLD in QC stops counting and GOOD in transit starts counting. [Certain]
+   Changed 2026-12-21 (QC back-merge BR16, user): HOLD in a QC Warehouse counts again, because a receipt posts HOLD in Gudang QC until the decision. REJECT and HOLD outside a QC Warehouse still do not count.
 
 ## Codebase findings
 
@@ -86,7 +87,7 @@ routes, and menu change in place on `staging`. `discontinue_anchors` keeps its r
 | ID | Old (`main`) | New (`staging`) | Source |
 |---|---|---|---|
 | ID1 | Effective quantity × FG size (`use_size_calc`) × `stock_per_anchor_unit` | Effective quantity = recipe line quantity × (FG size when `use_size_calc`), converted from the line unit to the component stock unit by the item unit conversion; no anchor group factor | User Q4 and design r1 correction (2026-12-16); rm-items ID1, ID6 |
-| ID2 | Supply = operational stock + "Di QC" (GOOD and HOLD in QC) + Open PO | Supply = live GOOD balance (STANDARD, QC_INCOMING, IN_TRANSIT Warehouses) + Open PO; no "Di QC" column | User Q4; rm-items ID4 |
+| ID2 | Supply = operational stock + "Di QC" (GOOD and HOLD in QC) + Open PO | Supply = live GOOD balance (STANDARD, QC_INCOMING, IN_TRANSIT Warehouses) + HOLD in a QC Warehouse (changed 2026-12-21, QC back-merge BR16) + Open PO; no "Di QC" column | User Q4; rm-items ID4; user, 2026-12-21 |
 | ID3 | Open PO from old PO lines (`rm_id`) | Open PO of the item (item PO lines, item unit) | po-qc-items BR17 |
 | ID4 | Price from the active preferred `supplier_materials` row in the supplier currency | Price from the preferred item supplier row (`item_suppliers.currency`, live supplier only) | rm-items ID8 |
 | ID5 | Excluded by RM barcode; Others RM out | Excluded by SKU (`EXCLUDED_FORECAST_SKUS`); Others items out | rm-items scope |
@@ -114,7 +115,7 @@ No new permission key.
 | BR3 | Effective quantity of a line = the line quantity × (the FG item size when `use_size_calc` is on), converted from the line unit to the component stock unit by the component's unit conversion, in exact ratios before any rounding; lines of one component in one FG item are summed. The recipe write keeps every line unit inside its component's conversion (recipe BR46, BR47), so every line converts | User Q4 and design r1 (2026-12-16); rm-items ID6; old BR2 | service | implemented |
 | BR4 | An anchor = one FG item, one counted component item of it with effective quantity > 0, and a quantity in the anchor item's stock unit, > 0 and ≤ 999,999,999 with at most 6 decimals; one per FG item and month (upsert). Old anchors (`fg_id`) never show or count | User Q6, 2026-12-16; old BR4; ADR 0029 | contract, service | implemented |
 | BR5 | Equivalent FG = anchor quantity ÷ effective quantity of the anchor component. Need per component = equivalent FG × its effective quantity; round only the final need to 8 decimals. An anchor whose component is no longer counted is invalid: every need of that FG item is 0 and the row shows "Anchor tidak valid" | Old BR5 | calc utils | implemented |
-| BR6 | Loss row per component: stock = max(0, live GOOD total of every live Warehouse, QC included); Open PO = max(0, item Open PO); need to buy = max(0, need − stock − Open PO); remaining = max(0, stock − need); values = quantity × unit price | Old BR6; ID2, ID3 | service | implemented |
+| BR6 | Loss row per component: stock = max(0, live GOOD total of every live Warehouse, QC included, plus HOLD in a QC Warehouse; changed 2026-12-21, QC back-merge BR16); Open PO = max(0, item Open PO); need to buy = max(0, need − stock − Open PO); remaining = max(0, stock − need); values = quantity × unit price | Old BR6; ID2, ID3 | service | implemented |
 | BR7 | Unit price = the item's preferred supplier price, converted to IDR by the latest valid exchange-rate snapshot for a foreign currency; no preferred supplier or no valid rate → null values and the row counts in `missing_prices` | Old BR7; ID4 | service | implemented |
 | BR8 | Material row per component = Σ need of every valid anchor of the month; recommendation = max(0, total need − stock − Open PO), rounded half-up to 2 decimals; each row lists the FG item breakdown and the Discontinue Work Order of the month | Old BR8 | service | implemented |
 | BR9 | Save writes Discontinue Work Orders with `item_id`, source DISCONTINUE, as DRAFT, by old BR9 (skip APPROVED, skip a PO allocation, skip a finalized item period with code `ITEM_PERIOD_FINALIZED`, delete a DRAFT with 0, idempotency batch). The body stays `{ month, year, idempotency_key }`; the server computes the rows. The source CHECK no longer limits `item_id` | Old BR9; S9a data | migration, service | implemented |

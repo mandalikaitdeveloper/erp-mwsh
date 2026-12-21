@@ -38,6 +38,7 @@ export function InputForm({
             control={control}
             render={({ field: { onChange, ...field }, fieldState: { error: fieldError } }) => {
                 const displayError = error || fieldError;
+                const errorId = `${name}-error`;
                 return (
                     <div className="w-full space-y-1.5">
                     {label && (
@@ -52,6 +53,8 @@ export function InputForm({
                             {...field}
                             {...props}
                             id={name}
+                            aria-invalid={displayError ? true : props["aria-invalid"]}
+                            aria-describedby={[props["aria-describedby"], displayError?.message && errorId].filter(Boolean).join(" ") || undefined}
                             value={field.value ?? ""}
                             onChange={(e) => {
                                 let val = e.target.value;
@@ -100,7 +103,7 @@ export function InputForm({
                         )}
                     </div>
 
-                    {displayError?.message && <p role="alert" className="text-destructive text-xs mt-1">{displayError.message}</p>}
+                    {displayError?.message && <p id={errorId} role="alert" className="text-destructive text-xs mt-1">{displayError.message}</p>}
                     </div>
                 );
             }}

@@ -5,13 +5,13 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { Provider } from "jotai";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
-    ResponseQCIncomingDetailSchema, type QCSamplingPlanApplicableDTO, type QCSamplingPlanDTO,
+    ResponseQCIncomingSchema, type QCSamplingPlanApplicableDTO, type QCSamplingPlanDTO,
     type QCSamplingPlanNotApplicableDTO, type QCSamplingPlanStoredDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { ApiClientError } from "@/lib/api";
-import { wireIncoming, wireItemFields } from "../qc.fixtures";
+import { plainLot, wireIncoming, wireItemFields } from "../qc.fixtures";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 
 const stored: QCSamplingPlanStoredDTO = {
@@ -49,18 +49,17 @@ async function showLots(plans: QCSamplingPlanDTO[], unit = "PCS", grants: string
     const lots = plans.map((plan, i) => {
         const amount = plan.state === "APPLICABLE" ? plan.lot_qty : 100;
         return {
-            ...wireItemFields({ sku: "RM01", name: "Bahan", unit }), item_unit_qty: amount,
             slug: "lot-" + i, lot_code: "LOT-" + i, receipt_item_slug: "receipt-" + i, supplier_batch: null,
             version: 4, received_qty: amount, accepted_qty: amount, hold_qty: plan.plan_key ? amount : 0,
             counted_at: plan.state === "APPLICABLE" && plan.is_provisional ? null : "2026-12-05T03:00:00Z",
             good_qty: plan.plan_key ? 0 : amount, free_good_qty: 0, reject_qty: 0, allocated_good_qty: 0,
             permanent_issue_qty: 0, outstanding_loan_qty: 0,
-            counts: [], decisions: [], corrections: [], sampling_plan: plan,
+            surplus_remainder_qty: 0, ...plainLot, counts: [], decisions: [], corrections: [], sampling_plan: plan,
         };
     });
     const item = { slug: "item", po_item_slug: "po-item", ...wireItemFields({ sku: "RM01", name: "Bahan", unit }), item_unit_qty: 100,
-        sj_qty: 100, allocated_qty: 100, received_qty: 100, accepted_qty: 100, difference_qty: 0, lots };
-    const answer = ResponseQCIncomingDetailSchema.parse({ ...wireIncoming, items: [item] });
+        delivery_note_qty: 100, allocated_qty: 100, received_qty: 100, accepted_qty: 100, difference_qty: 0, lots };
+    const answer = ResponseQCIncomingSchema.parse({ ...wireIncoming, items: [item] });
     vi.spyOn(incomingService, "detail").mockResolvedValue(answer);
     const store = signInWith(["qc:incoming:read", "purchase:po:local:read", ...grants]);
     const root = createRootRoute();

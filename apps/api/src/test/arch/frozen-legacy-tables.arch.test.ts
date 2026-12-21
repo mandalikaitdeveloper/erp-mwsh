@@ -26,7 +26,6 @@ const FROZEN_TABLES: readonly { table: string; delegate: string }[] = [
     { table: "fg_sheet_sync_failures", delegate: "fGSheetSyncFailure" },
     { table: "raw_material_sheet_sync_failures", delegate: "rawMaterialSheetSyncFailure" },
     { table: "rm_anchor_group_items", delegate: "rmAnchorGroupItem" },
-    { table: "qc_handover_items", delegate: "qCHandoverItem" },
 ];
 /** Relation of `purchase_approval_corrections` to the legacy RM. The column `anchor_rm_id` stays (old rows). */
 const BANNED_RELATION = "anchor_rm";

@@ -2,7 +2,7 @@
 
 # QC — Handover to FG (Kertas Tester)
 
-Status: removed 2026-12-14 ([plan](../../../plans/2026-12-14-remove-qc-handover.md)); first implemented by [2026-10-22-kt-receive-to-fg](../../../plans/2026-10-22-kt-receive-to-fg.md). The handover code is gone; the forecast rules BR9 to BR12 ("Di QC") and the Kertas Tester pairing stay in force.
+Status: removed 2026-12-14 ([plan](../../../plans/2026-12-14-remove-qc-handover.md)); first implemented by [2026-10-22-kt-receive-to-fg](../../../plans/2026-10-22-kt-receive-to-fg.md). The handover code is gone; the forecast rules BR9 to BR12 ("Di QC") and the Kertas Tester pairing stay in force. A `Penyerahan` to an FG warehouse is back since 2026-12-16 with new rules: [lot-release](../lot-release/README.md) BR16, BR17.
 Owner modules: purchase `apps/api/src/modules/application/purchase/po/`, qc `apps/api/src/modules/application/qc/handover/`, forecast `apps/api/src/modules/application/forecast/rm/`; contracts in `packages/shared/src/{purchase/po,qc/handover,forecast/rm}/`; web `apps/web/src/features/{purchase/po,qc/handover,forecast/rm}/`
 Related: [Kertas Tester anchor groups](../../forecast/anchor-group/README.md) (BR8)
 

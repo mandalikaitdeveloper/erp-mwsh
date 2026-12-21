@@ -67,24 +67,6 @@ export const reverseReturnHandler = async (c: QCContext) => {
     return created(c, result);
 };
 
-export const releaseHandler = async (c: QCContext) => {
-    const { slug } = getValidated<ParamQCIssueDTO>(c, "param");
-    const body = getValidated<issueService.ReleaseIssueInput>(c, "json");
-    const result = await issueService.release(slug, body, c.get("user"));
-    if (result.replayed) return replayed(c, result);
-    await logActivity(c, "CREATE", `Released ${body.qty} to GOOD on QC Goods Issue ${result.issue.issue_number} (${result.issue.slug}): ${body.reason}`);
-    return created(c, result);
-};
-
-export const reverseReleaseHandler = async (c: QCContext) => {
-    const { slug, event_slug } = getValidated<EventParam>(c, "param");
-    const body = getValidated<issueService.ReverseIssueInput>(c, "json");
-    const result = await issueService.reverseRelease(slug, event_slug, body, c.get("user"));
-    if (result.replayed) return replayed(c, result);
-    await logActivity(c, "CREATE", `Reversed QC release ${event_slug} on ${result.issue.issue_number} (${result.issue.slug}): ${body.reason}`);
-    return created(c, result);
-};
-
 export const reverseSettlementHandler = async (c: QCContext) => {
     const { slug, event_slug } = getValidated<EventParam>(c, "param");
     const body = getValidated<issueService.ReverseIssueInput>(c, "json");

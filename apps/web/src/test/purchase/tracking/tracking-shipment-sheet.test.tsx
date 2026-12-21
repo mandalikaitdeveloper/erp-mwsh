@@ -1652,7 +1652,7 @@ describe("uncertain shipment outcome presentation", () => {
 const pdf = (name: string) => new File(["x"], name, { type: "application/pdf" });
 const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]') as HTMLInputElement;
 const choose = (...files: File[]) => fireEvent.change(fileInput(), { target: { files } });
-const STORED = { slug: "att-1", file_name: "sj-0123.pdf", document_type: "SURAT_JALAN", size: 2048, url: "https://files.test/sj-0123.pdf" };
+const STORED = { slug: "att-1", file_name: "sj-0123.pdf", document_type: "DELIVERY_NOTE", size: 2048, url: "https://files.test/sj-0123.pdf" };
 const INCOMING = { slug: "qci-1", code: "QCI-0001", incoming_number: "QCI-0001", status: "AWAITING_RECEIPT" };
 
 describe("documents in the shipment sheet (BR1, BR3, BR4)", () => {
@@ -1749,7 +1749,7 @@ describe("documents in the shipment sheet (BR1, BR3, BR4)", () => {
     });
 
     test("AC19: a saved SJ number and SJ date show in the sheet", () => {
-        setShipment({ qc_incoming: INCOMING, documents: [STORED], sj_number: "SJ-01", sj_date: "2026-12-12T00:00:00.000Z", destination: { slug: "gudang-rm-a", name: "Gudang RM A" } });
+        setShipment({ qc_incoming: INCOMING, documents: [STORED], delivery_note_number: "SJ-01", delivery_note_date: "2026-12-12T00:00:00.000Z", destination: { slug: "gudang-rm-a", name: "Gudang RM A" } });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(input("Nomor SJ").value).toBe("SJ-01");
         expect(input("Tanggal SJ").value).toBe("2026-12-12");
@@ -1949,5 +1949,43 @@ describe("uncertain save keeps the chosen files", () => {
         expect(screen.getByText("packing-list.pdf")).toBeTruthy();
         expect(screen.getByRole<HTMLButtonElement>("button", { name: /Pilih file/ }).disabled).toBe(true);
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+    });
+});
+
+describe("count surplus and the shippable quantity (lot-inspection BR27, AC30)", () => {
+    const HINT = "Sisa PO 7.140. Kelebihan hitung 60 tidak mengurangi jumlah yang dapat dikirim.";
+    const counted = (overrides: Record<string, unknown> = {}) =>
+        setDetail({ items: [trackingItem({ net_ordered_qty: 9000, shippable_qty: 7200, open_qty: 7140, supplier_open_qty: 7140, count_surplus_qty: 60, ...overrides })] });
+    const open = () => render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+
+    test("AC30: 7.200 stays shippable, and the hint names the PO remainder and the surplus", () => {
+        counted();
+        open();
+        expect(screen.getByText("7.200 KG")).toBeTruthy();
+        const hint = screen.getByText(HINT);
+        expect(input("Kuantitas Bahan A").getAttribute("aria-describedby")?.split(" ")).toContain(hint.id);
+    });
+
+    test("AC30: 7.201 shows the refusal of the server at the quantity, with the hint", async () => {
+        const message = "Kuantitas melebihi sisa yang dapat dikirim (7200)";
+        counted();
+        createMutate.mockImplementationOnce((_variables, options) => {
+            options.onError?.(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR", details: [{ path: ["items", 0, "quantity"], message }] }));
+        });
+        open();
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "7201");
+        save();
+        expect(await screen.findByText(message)).toBeTruthy();
+        expect(screen.getByText(HINT)).toBeTruthy();
+    });
+
+    test.each([
+        ["no count surplus", { count_surplus_qty: 0 }],
+        ["nothing left to ship (A4)", { shippable_qty: 0, open_qty: 0 }],
+    ])("no hint with %s", (_name, overrides) => {
+        counted(overrides);
+        open();
+        expect(screen.queryByText(/Kelebihan hitung/)).toBeNull();
     });
 });

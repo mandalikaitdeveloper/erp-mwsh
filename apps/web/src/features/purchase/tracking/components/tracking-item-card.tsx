@@ -13,6 +13,7 @@ import { arrivalOfDates, formatTrackingDate, formatTrackingQuantity } from "../t
 import { TRACKING_ARRIVAL_TONE, TRACKING_STAGE_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
 import { TrackingProgressBar } from "./tracking-progress-bar";
 import { TrackingBatchRow } from "./tracking-batch-row";
+import { TrackingQuantityFlags } from "./tracking-quantity-flag";
 import type { TrackingStatusNotice } from "./tracking-status-notice";
 
 const PILL = "w-fit rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest";
@@ -82,12 +83,13 @@ export function TrackingItemCard({ detail, item, view, writable, canShip, onEdit
     return (
         <li className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
             <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 flex-col">
+                <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="font-mono text-[11px] font-bold text-muted-foreground">{trackingItemSku(item)}</span>
                     <span className="text-sm font-bold text-foreground">
                         {name}
                         <PoItemTypeChip type={item.item?.type} />
                     </span>
+                    {item.quantity_flag && <TrackingQuantityFlags flags={[item.quantity_flag]} />}
                 </div>
                 <div className="flex shrink-0 flex-col items-end text-right">
                     <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Dipesan</span>

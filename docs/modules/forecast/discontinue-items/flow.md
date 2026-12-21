@@ -14,7 +14,7 @@ flowchart LR
   eq --> need["need per material = equivalent FG × effective qty"]
   need --> loss["loss row (BR6, BR7)"]
   need --> mat["material row Σ over anchors (BR8)"]
-  stock["live GOOD item balance: STANDARD, QC_INCOMING, IN_TRANSIT Warehouses"] --> loss
+  stock["live GOOD item balance: STANDARD, QC_INCOMING, IN_TRANSIT Warehouses, plus HOLD in a QC Warehouse"] --> loss
   stock --> mat
   opo["item Open PO (po-qc-items BR17)"] --> loss
   opo --> mat

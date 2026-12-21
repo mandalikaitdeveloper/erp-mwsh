@@ -40,7 +40,10 @@ The parts and limits of arrival-sj-document stay, with these changes:
 
 ## Receive request (multipart, new encoding)
 
-- Part `payload`: one JSON text, at most 16 KiB. It holds the present receive fields
+Since 2026-12-17 this request needs a Packing List file, and the SJ fields and file are optional. Read
+[final-decision api.md](../final-decision/api.md) → Packing List at Terima Fisik for the present rule. `QC_SJ_DOCUMENT_REQUIRED` is no longer an answer of the receive.
+
+- Part `payload`: one JSON text, at most 128 KiB (final-decision BR22). It holds the present receive fields
   (`expected_version`, `expected_po_version`, `idempotency_key`, `received_on`, `notes`, `items`)
   plus `sj_number` (required, trimmed, 1–100 characters) and `sj_date` (required, business date).
   An invalid field answers 422 (AC9).
@@ -85,10 +88,10 @@ The parts and limits of arrival-sj-document stay, with these changes:
 |---|---|---|---|
 | 400 | `QC_ARRIVAL_DOCUMENT_REQUIRED` | The arrival request has no `sj_files` and no `packing_list_files` part. `details` path `["documents"]` | implemented (new) |
 | 400 | `QC_ARRIVAL_DOCUMENT_REQUIRED` | A delete would leave an `AWAITING_RECEIPT` arrival without an active Surat Jalan or Packing List file | implemented (replaces the SJ-only guard) |
-| 400 | `QC_SJ_DOCUMENT_REQUIRED` | The receive would leave the incoming without an active Surat Jalan file. `details` path `["sj_files"]` | implemented (new use of the code) |
+| 400 | `QC_SJ_DOCUMENT_REQUIRED` | The receive would leave the incoming without an active Surat Jalan file. `details` path `["sj_files"]` | removed; final-decision BR24 answers `QC_PACKING_LIST_REQUIRED` |
 | 400 | `STOCK_DATE_INVALID` | The receive date is before the SJ date of the request | implemented (source of `sj_date` changes) |
 | 400 | `VALIDATION_ERROR` | The receive request is not multipart, or its `payload` part is missing or not JSON | implemented |
-| 422 | `VALIDATION_ERROR` | The receive `payload` lacks `sj_number` or `sj_date`, has an invalid field, an unknown part, or is over 16 KiB | implemented |
+| 422 | `VALIDATION_ERROR` | The receive `payload` lacks `sj_number` or `sj_date`, has an invalid field, an unknown part, or is over 128 KiB | implemented |
 | 409 | `QC_ATTACHMENT_LOCKED` | A delete after the receive | implemented |
 | 413 | `DOCUMENT_FILE_TOO_LARGE` | A file over 50 MB, or the files of one request over 100 MB | implemented (now also on receive) |
 | 400 | existing file codes | Content not PDF, JPEG, PNG, or WebP; `details` path names the part and the index | implemented (now also on receive) |
@@ -99,6 +102,7 @@ The parts and limits of arrival-sj-document stay, with these changes:
 |---|---|---|---|
 | 2026-12-10 | Arrival: `sj_number` and `sj_date` optional; `sj_files` 0–5 and `packing_list_files` 0–5, together 1–5 | request: looser, no consumer breaks. Web form updated in the same change | `docs/plans/2026-12-10-po-arrival-document-open-po.md` |
 | 2026-12-10 | Receive: JSON → multipart with `payload` and `sj_files`; `sj_number` and `sj_date` required | yes — one consumer (`incoming-receive-dialog.tsx`), updated in the same change. The integration API has no receive endpoint | same |
+| 2026-12-17 | Receive: `packing_list_files` 0–5 and one active Packing List file required; `sj_number`, `sj_date`, and the SJ file optional | yes — one consumer (`incoming-receive-dialog.tsx`), updated in the same change | `docs/plans/2026-12-17-qc-final-decision.md` |
 | 2026-12-10 | QC Incoming response: `sj_number`, `sj_date` nullable | yes — consumers `incoming-list-table.tsx`, `incoming-detail.tsx`, `po-qc-coverage.tsx`, updated in the same change. Integration API: no QC Incoming read | same |
 | 2026-12-10 | Discontinue: `in_qc` on material and loss rows, report key `in_qc` | no — additive | same |
 | 2026-12-10 | Forecast RM `open_po_quantity`, `open_po_monthly`: value excludes the received but not counted quantity | no shape change; value change, announced to planners | same |
@@ -109,7 +113,7 @@ The parts and limits of arrival-sj-document stay, with these changes:
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
 | GET | `/api/app/purchase/tracking/destination-warehouses` | Destinations for `Tandai Tiba`: active STANDARD warehouses with `{ slug, name, kind }`, `kind` RM (type RAW_MATERIAL) or FG (type FINISH_GOODS). Replaces `GET /purchase/tracking/qc-warehouses` (removed: no consumer left). Consumer: `Tandai Tiba` | `purchase:tracking:write` + `qc:incoming:create` (as the removed lookup) | 200 | 401, 403 | implemented |
-| GET | `/api/app/qc/incoming/destination-warehouses` | The same destination list for the `Terima Fisik` dialog (BR14); response `ResponsePurchaseTrackingDestinationWarehouseListSchema`. Added after fe security finding FS01-B1: the warehouse role holds `qc:incoming:receive` only. Consumer: `Terima Fisik` | `qc:incoming:receive` | 200 | 401, 403 | implemented |
+| GET | `/api/app/qc/incoming/destination-warehouses` | The same destination list for the `Terima Fisik` dialog (BR14) and the `Keputusan Akhir` dialog (final-decision BR26); response `ResponsePurchaseTrackingDestinationWarehouseListSchema`. Added after fe security finding FS01-B1: the warehouse role holds `qc:incoming:receive` only. Consumer: `Terima Fisik` | `qc:incoming:receive` or `qc:incoming:decide` | 200 | 401, 403 | implemented |
 | POST | `.../shipments/:shipmentSlug/arrival` | Payload: `qc_warehouse_slug` removed; `destination_warehouse_slug` required (kind RM); `items` optional array `{ po_item_slug, destination_warehouse_slug }` overriding the destination of a Kertas Tester item (kind FG, the paired FG must be active) | as today | 201, 200 replay | 400, 401, 403, 404, 409, 413, 422 (`WAREHOUSE_STOCK_ROLE_INVALID`, `QC_DESTINATION_NOT_ALLOWED` on `items.N.destination_warehouse_slug`) | implemented |
 | POST | `/api/app/qc/incoming/:slug/receive` | Payload: `items[].destination_warehouse_slug` optional per row (QC change, BR14). New-flow incoming: posts GOOD on the destination (BR15). The request hash covers the normalized per-item destinations (S11) | as today | 201, 200 replay | + 409 idempotency conflict (same key, other destination), 409 `STOCK_WAREHOUSE_FROZEN` from the ledger | implemented |
 | POST | `/api/app/qc/incoming/:slug/counts`, `/decisions`, `/corrections`; `/api/app/qc/issue` | New-flow lots post on their destination: count delta GOOD, REJECT moves GOOD → REJECT, a receive correction removes GOOD, a goods issue takes GOOD (A4). Shortage → 400 `STOCK_INSUFFICIENT` (BR19, existing ledger code) | as today | as today | + 400 `STOCK_INSUFFICIENT` | implemented |

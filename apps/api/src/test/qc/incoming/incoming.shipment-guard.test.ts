@@ -38,7 +38,7 @@ describe("AC12 BR8 X5: QC PATCH of a linked incoming", () => {
 
         const response = await send("PATCH", `${BASE}/${slug}`, {
             expected_version: linked.incoming.version, idempotency_key: crypto.randomUUID(), notes: "ubah",
-            items: [{ po_item_slug: linked.po.po_item_slugs[0], sj_qty: 10 }],
+            items: [{ po_item_slug: linked.po.po_item_slugs[0], delivery_note_qty: 10 }],
         });
 
         expect(response.status).toBe(409);
@@ -48,7 +48,7 @@ describe("AC12 BR8 X5: QC PATCH of a linked incoming", () => {
         const stored = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug }, include: { items: true } });
         expect(stored.version).toBe(linked.incoming.version);
         expect(stored.notes).toBe(linked.incoming.notes);
-        expect(Number(stored.items[0]!.sj_qty)).toBe(60);
+        expect(Number(stored.items[0]!.delivery_note_qty)).toBe(60);
     });
 
     test("refuses before the version check: a stale version still answers INCOMING_FROM_SHIPMENT", async () => {

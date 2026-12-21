@@ -1,0 +1,191 @@
+/** @vitest-environment jsdom */
+import { afterEach, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+
+const { printMock, uploadMock, incomingDetail } = vi.hoisted(() => ({ printMock: vi.fn(), uploadMock: vi.fn(), incomingDetail: vi.fn() }));
+vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
+vi.mock("@/features/qc/attachment/attachment.service", () => ({ upload: uploadMock, download: vi.fn(async () => ({ url: "https://files.example.com/ba.pdf", expires_at: new Date() })), remove: vi.fn() }));
+vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: incomingDetail }));
+vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
+  ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), defectPhotoLink: vi.fn(async (_slug: string, photo: string) => ({ url: `https://files.example.com/${photo}.jpg`, expires_at: new Date() })),
+  // The BA print reads every link of its decision in one call (final-decision BR52).
+  // The link of the one photo of wireHold: the BA prints exactly the photos of its decision (final-decision BR52).
+  decisionPhotoLinks: vi.fn(async () => ({ photos: [{ slug: "photo-1", url: "https://files.example.com/photo-1.jpg", expires_at: new Date() }] })),
+}));
+vi.mock("@/features/qc/penyerahan/penyerahan.service", () => ({ listLots: vi.fn(), list: vi.fn(), detail: vi.fn(), create: vi.fn(), reverse: vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useBlocker: () => ({ status: "idle" }),
+  Link: ({ children, to, params, search, ...rest }: { children: ReactNode; to: string; params?: Record<string, string>; search?: Record<string, string> }) =>
+    <a {...rest} href={to.replace("$slug", params?.slug ?? "") + (search ? `?${new URLSearchParams(search)}` : "")}>{children}</a>,
+}));
+
+import { ApiClientError } from "@/lib/api";
+import { errorAtom } from "@/shared/store";
+import * as penyerahanService from "@/features/qc/penyerahan/penyerahan.service";
+import { incomingWith, wireBaFile, wireHold, wireLot } from "../incoming/decision.fixtures";
+import { lotPage, wireHoldLot, wireReadyLot } from "./penyerahan.fixtures";
+import { QC_STAFF, READER, block, onSearch, openPage, tableRow } from "./penyerahan.render";
+
+class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
+vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+Element.prototype.scrollIntoView = vi.fn();
+
+const listLots = vi.mocked(penyerahanService.listLots);
+const heldIncoming = (files: Record<string, unknown>[] = []) => incomingWith([wireLot("lot-0013", { quality_status: "HOLD", decisions: [wireHold(files)] })]);
+afterEach(() => { vi.resetAllMocks(); });
+
+const RELEASE_VALUES = {
+  "PO / Supplier": "PO-0012PT Pemasok", Status: "RELEASE", "Gudang tujuan": "Kandangan", "Hasil hitung": "1.000 Pcs", Issue: "3 Pcs", "Sampel & pengeluaran": "15 Pcs",
+  "Sudah diserahkan": "0 Pcs", "Dapat diserahkan": "982 Pcs", Aksi: "Laporan Serahkan",
+};
+const HOLD_VALUES = {
+  "PO / Supplier": "PO-0012PT Pemasok", Status: "Menunggu keputusan rilisHold kualitas · BAH-202612-00001 · 1.000 Pcs", "Gudang tujuan": "Kandangan", "Hasil hitung": "1.000 Pcs", Issue: "–", "Sampel & pengeluaran": "–",
+  "Sudah diserahkan": "–", "Dapat diserahkan": "–", Aksi: "Laporan Unduh BA Unggah BAMenunggu Kepala QC. Cek lagi di Incoming",
+};
+
+it("AC11 AC12 AC22 shows a held and a RELEASE lot, and ISSUE 3 is not in Dapat diserahkan", async () => {
+  listLots.mockResolvedValue(lotPage([wireReadyLot(), wireHoldLot()]));
+  openPage(QC_STAFF);
+  expect((await tableRow(/LOT-0012/)).values).toEqual({ "": "", "Lot / Item": "LOT-0012BOX PARFUM", ...RELEASE_VALUES });
+  expect((await tableRow(/LOT-0013/)).values).toEqual({ "": "", "Lot / Item": "LOT-0013TUTUP BOTOL", ...HOLD_VALUES });
+  expect(screen.getByText("2 lot")).toBeTruthy();
+  expect(listLots.mock.calls).toEqual([[{ page: 1, take: 25 }]]);
+});
+
+it("L533 the narrow blocks show every value of the table", async () => {
+  listLots.mockResolvedValue(lotPage([wireReadyLot(), wireHoldLot()]));
+  openPage(QC_STAFF);
+  await tableRow(/LOT-0012/);
+  expect(block("Lot", /LOT-0012/).values).toEqual(RELEASE_VALUES);
+  expect(block("Lot", /LOT-0013/).values).toEqual(HOLD_VALUES);
+});
+
+it("AC12 the filter Menunggu keputusan rilis asks the server for page 1, and Reset filter takes it away", async () => {
+  listLots.mockResolvedValue(lotPage([wireReadyLot()]));
+  openPage(QC_STAFF, { page: 3 });
+  await tableRow(/LOT-0012/);
+  fireEvent.click(screen.getByRole("combobox", { name: "Filter status" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Menunggu keputusan rilis" }));
+  await waitFor(() => expect(listLots).toHaveBeenLastCalledWith({ page: 1, take: 25, status: "WAITING" }));
+  fireEvent.click(screen.getByRole("button", { name: /Reset filter/ }));
+  expect(onSearch).toHaveBeenLastCalledWith({ tab: "ready", page: 1, take: 25, search: undefined, status: undefined });
+});
+
+it("DS-G06 no lot, no match, a failed read, and an empty last page have their own text", async () => {
+  listLots.mockResolvedValue(lotPage([]));
+  openPage(READER);
+  expect(await screen.findByText("Belum ada lot untuk diserahkan.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("combobox", { name: "Filter status" }));
+  fireEvent.click(await screen.findByRole("option", { name: "RELEASE" }));
+  expect(await screen.findByText("Tidak ada lot yang cocok.")).toBeTruthy();
+
+  listLots.mockRejectedValue(new ApiClientError(500, "x"));
+  fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
+  expect(await screen.findByText("Gagal memuat daftar lot.")).toBeTruthy();
+
+  listLots.mockResolvedValue(lotPage([], 25));
+  fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Ke Halaman Pertama" }));
+  expect(onSearch).toHaveBeenLastCalledWith(expect.objectContaining({ tab: "ready", page: 1 }));
+});
+
+it("AC13 Unduh BA prints the BA of the HOLD from its Incoming", async () => {
+  listLots.mockResolvedValue(lotPage([wireHoldLot()]));
+  incomingDetail.mockResolvedValue(heldIncoming());
+  openPage(READER);
+  fireEvent.click(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: "Unduh BA LOT-0013" }));
+  await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
+  const html = await printMock.mock.calls[0]![0]();
+  expect(incomingDetail.mock.calls[0]![0]).toBe("inc-1");
+  expect(html).toContain("BAH-202612-00001");
+  expect(html).toContain("Tutup bocor");
+  expect(html).toContain('<img src="https://files.example.com/photo-1.jpg"');
+});
+
+it("BR14 Laporan prints the result of the quality check of a lot on HOLD, and says when the count has none", async () => {
+  listLots.mockResolvedValue(lotPage([wireHoldLot()]));
+  incomingDetail.mockResolvedValue(heldIncoming());
+  printMock.mockImplementation(async (render: () => Promise<string>) => render());
+  const store = openPage(READER);
+  const choose = async (name: string) => {
+    fireEvent.keyDown(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: "Laporan LOT-0013" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name }));
+  };
+  await choose("Unduh Laporan Kualitas");
+  await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
+  const html = await printMock.mock.results[0]!.value;
+  for (const text of ["Laporan Kualitas", "HOLD", "9 dari 80 unit", "Tutup bocor"]) expect(html).toContain(text);
+  expect(html).not.toContain("Total Good");
+  await choose("Unduh Laporan Kuantitas");
+  await waitFor(() => expect(store.get(errorAtom)?.message).toContain("Laporan Kuantitas belum ada"));
+});
+
+it("a HOLD that a correction removed gives a message and no print", async () => {
+  listLots.mockResolvedValue(lotPage([wireHoldLot()]));
+  incomingDetail.mockResolvedValue(incomingWith([wireLot("lot-0013")]));
+  printMock.mockImplementation(async (render: () => Promise<string>) => { await render(); });
+  const store = openPage(READER);
+  fireEvent.click(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: "Unduh BA LOT-0013" }));
+  await waitFor(() => expect(store.get(errorAtom)).toMatchObject({ message: "BA tidak ditemukan. Muat ulang daftar." }));
+});
+
+it("AC13 Unggah BA sends the file with the version of the lot, and the list reads again", async () => {
+  listLots.mockResolvedValueOnce(lotPage([wireHoldLot()])).mockResolvedValue(lotPage([wireHoldLot(1)]));
+  uploadMock.mockResolvedValue({ slug: "ba-1", owner_version: 3 });
+  openPage(QC_STAFF);
+  fireEvent.click(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: "Unggah BA LOT-0013" }));
+  const dialog = screen.getByRole("dialog", { name: "Unggah BA BAH-202612-00001" });
+  fireEvent.change(within(dialog).getByLabelText("File BA bertanda tangan"), { target: { files: [new File(["%PDF"], "ba.pdf", { type: "application/pdf" })] } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Unggah" }));
+  await waitFor(() => expect(uploadMock).toHaveBeenCalledWith("DECISION", "qcd-hold", expect.objectContaining({ document_type: "BERITA_ACARA", expected_version: 2 }), expect.any(Function)));
+  // The row stays on HOLD and leads to the decision.
+  const { row, values } = await waitFor(async () => {
+    const found = await tableRow(/LOT-0013/);
+    expect(found.values.Aksi).toBe("Laporan Unduh BA Lihat BAMenunggu Kepala QC. Cek lagi di Incoming");
+    return found;
+  });
+  expect(values.Status).toContain("Menunggu keputusan rilis");
+  expect(within(row).getByRole("link", { name: "Cek lagi di Incoming" }).getAttribute("href")).toBe("/qc/incoming/inc-1");
+  expect(within(row).queryByRole("button", { name: /Unggah BA/ })).toBeNull();
+});
+
+it("Lihat BA opens the signed files of the HOLD", async () => {
+  listLots.mockResolvedValue(lotPage([wireHoldLot(1)]));
+  incomingDetail.mockResolvedValue(heldIncoming([wireBaFile()]));
+  openPage(READER);
+  fireEvent.click(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: "Lihat BA LOT-0013" }));
+  expect(await within(screen.getByRole("dialog", { name: "BA BAH-202612-00001" })).findByRole("button", { name: "Lihat ba-1.pdf" })).toBeTruthy();
+});
+
+it("permission matrix: a reader has no upload, no selection, and no Serahkan", async () => {
+  listLots.mockResolvedValue(lotPage([wireReadyLot(), wireHoldLot()]));
+  openPage(READER);
+  expect((await tableRow(/LOT-0013/)).values.Aksi).toBe("Laporan Unduh BAMenunggu Kepala QC. Cek lagi di Incoming");
+  expect((await tableRow(/LOT-0012/)).values.Aksi).toBe("Laporan");
+  expect(screen.queryByRole("button", { name: /Serahkan/ })).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});
+it("final-decision BR36: Kepala QC gets Putuskan for each open step, and nobody else does", async () => {
+  const counted = { owner: "COUNT", slug: "qcc-1", ba_number: "BAK-202612-00001", held_qty: 1000, ba_file_count: 0 };
+  const quality = { owner: "DECISION", slug: "qcd-hold", ba_number: "BAH-202612-00001", held_qty: 1000, ba_file_count: 0 };
+  listLots.mockResolvedValue(lotPage([
+    wireHoldLot(), wireHoldLot(0, { slug: "lot-0014", lot_code: "LOT-0014", holds: [counted, quality] }), wireHoldLot(0, { slug: "lot-0015", lot_code: "LOT-0015", holds: [] }),
+  ]));
+  openPage([...READER, "qc:incoming:count", "qc:incoming:decide", "qc:incoming:release"]);
+  expect((await tableRow(/LOT-0013/)).values.Aksi).toBe("PutuskanLaporan Unduh BA Unggah BA");
+  expect((await tableRow(/LOT-0014/)).values).toMatchObject({
+    "Hasil hitung": "–", Aksi: "Putuskan Kuantitas Putuskan KualitasLaporan Unduh BA Kuantitas Unggah BA Kuantitas Unduh BA Kualitas Unggah BA Kualitas",
+  });
+  const ready = await tableRow(/LOT-0015/);
+  expect(ready.values).toMatchObject({ Status: "Menunggu keputusan rilisCek kuantitas dan kualitas selesai", Aksi: "PutuskanLaporan" });
+  expect(within(ready.row).getByRole("link", { name: "Putuskan LOT-0015" }).getAttribute("href")).toBe("/qc/incoming/inc-1?lot=lot-0015&step=final");
+});
+
+it("permission matrix: Penyerahan read alone shows the lot codes as text", async () => {
+  listLots.mockResolvedValue(lotPage([wireReadyLot(), wireHoldLot()]));
+  openPage(["qc:penyerahan:read", "purchase:po:local:read"]);
+  expect((await tableRow(/LOT-0013/)).values.Aksi).toBe("");
+  expect(screen.queryByRole("link")).toBeNull();
+});

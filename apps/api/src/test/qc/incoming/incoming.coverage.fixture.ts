@@ -8,14 +8,16 @@ import { ensureQcWarehouse } from "../../fixtures/qc-warehouse.js";
 import { setMainWarehouse } from "../../fixtures/main-warehouse.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import { seedItemReceipt, type ItemQcPo } from "../../purchase/po/po-item-qc.fixture.js";
+import { countBody, countItem, type CountRow } from "./incoming.count-body.fixture.js";
 import { jakartaDate, saveShipmentDocuments, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // The helpers read only the common PO fields, so an item PO (`seedCountPo`) and an old-row PO (the BR3 cases) both fit.
 type TrackingPoFixture = Pick<ItemTrackingPoFixture, "po_id" | "po_slug" | "po_item_ids" | "po_item_slugs">;
 
-// Receipt flow T5 support, on ITEM rows (S4-2b T11): COUNT incomings are created through the item shipment save (the only
-// create path after the release, BR28), then received and counted through the QC service. One PO item per PO keeps the
-// quantities readable. The shipment destination is the main RM Warehouse (BR13): `seedCoverageWarehouse` makes it the holder.
+// Receipt flow T5 support, on ITEM rows (S4-2b T11), with main's HOLD at the physical receipt (back-merge BR5, AC6): COUNT incomings
+// are created through the item shipment save (the only create path after the release, BR28), then received and counted through
+// the QC service. One PO item per PO keeps the quantities readable. The shipment destination is the main RM Warehouse (BR13):
+// `seedCoverageWarehouse` makes it the holder.
 export const COVERAGE_WAREHOUSE_PREFIX = "qc-cov5-wh-";
 
 export const ARRIVER = trackingActor(
@@ -59,7 +61,7 @@ export const arriveShipmentOf = async (po: TrackingPoFixture, qty: number, wareh
 
 /** The shipment save that adds the Surat Jalan file to an existing shipment (the name stays for the callers of the old arrival). */
 export const arriveRaw = async (po: TrackingPoFixture, shipmentSlug: string, warehouse: string, reference = "SJ-COV5") => {
-    const result = await saveShipmentDocuments(po.po_slug, shipmentSlug, { destination_warehouse_slug: warehouse, sj_number: reference, sj_date: jakartaDate(), actor: ARRIVER });
+    const result = await saveShipmentDocuments(po.po_slug, shipmentSlug, { destination_warehouse_slug: warehouse, delivery_note_number: reference, delivery_note_date: jakartaDate(), actor: ARRIVER });
     // Old flow on purpose (BR20): these fixtures keep the COUNT rule that a part A arrival had. A DIRECT arrival is part B.
     await prisma.qCIncoming.update({ where: { slug: result.arrival.qc_incoming.slug }, data: { coverage_rule: "COUNT" } });
     return result;
@@ -69,30 +71,28 @@ export type IncomingView = Awaited<ReturnType<typeof incomingService.detail>>;
 
 export const incomingOf = (slug: string): Promise<IncomingView> => incomingService.detail(slug, SYSTEM_ACTOR);
 
+/** Receives `qty` of the first PO item. The new lot gets the batch `B-<position>` of its place in the Incoming (final-decision BR43). */
 export const receivePhysical = async (po: TrackingPoFixture, incomingSlug: string, qty: number): Promise<IncomingView> => {
     const current = await incomingOf(incomingSlug);
+    const position = (current.items ?? []).flatMap((item) => item.lots).length + 1;
     return (await incomingService.receive(incomingSlug, {
         expected_version: current.version,
         expected_po_version: current.po.version,
         idempotency_key: crypto.randomUUID(),
         received_on: jakartaDate(),
-        items: [{ po_item_slug: po.po_item_slugs[0]!, received_qty: qty }],
+        items: [{ po_item_slug: po.po_item_slugs[0]!, received_qty: qty, supplier_batch: `B-${position}` }],
     }, SYSTEM_ACTOR)).incoming;
 };
 
-export const countInputOf = (current: IncomingView, item: { matches_sj: boolean; actual_qty?: number; reason?: string }) => {
-    const lot = current.items![0]!.lots[0]!;
-    return {
-        expected_version: current.version,
-        expected_po_version: current.po.version,
-        idempotency_key: crypto.randomUUID(),
-        count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, ...item }],
-    };
+/** The count body of the first lot. The row takes the unit of the item line, so a KG lot gets its weight (BR16). */
+export const countInputOf = (current: IncomingView, row: CountRow) => {
+    const item = current.items![0]!;
+    return countBody(current, [countItem(item.lots[0]!, { unit: item.unit.name, ...row })]);
 };
 
-export const countLot = async (incomingSlug: string, item: { matches_sj: boolean; actual_qty?: number; reason?: string }): Promise<IncomingView> => {
+export const countLot = async (incomingSlug: string, row: CountRow): Promise<IncomingView> => {
     const current = await incomingOf(incomingSlug);
-    return (await incomingService.recordCounts(incomingSlug, countInputOf(current, item), SYSTEM_ACTOR)).incoming;
+    return (await incomingService.recordCounts(incomingSlug, countInputOf(current, row), SYSTEM_ACTOR)).incoming;
 };
 
 /** Supplier coverage of the PO item, read through the one coverage source. */
@@ -182,17 +182,17 @@ export const seedItemUncountedLot = async (po: ItemQcPo, qty: number) => {
     const line = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: receipt.po_item_id }, select: { item_id: true, item_type: true } });
     const incoming = await prisma.qCIncoming.create({ data: {
         slug: `piqc-in-${tag}`, incoming_number: `QCI-PIQC-${tag}`.slice(0, 30), po_id: po.po_id, qc_warehouse_id: po.qc_warehouse_id, destination_warehouse_id: po.warehouse_id,
-        coverage_rule: "COUNT", sj_number: `SJ-${tag}`, sj_date: new Date(), status: "QUALITY_CHECK", received_on: new Date(), receipt_id: receipt.receipt_id,
+        coverage_rule: "COUNT", delivery_note_number: `SJ-${tag}`, delivery_note_date: new Date(), status: "QUALITY_CHECK", received_on: new Date(), receipt_id: receipt.receipt_id,
         created_by: "cov-item@test.local", created_by_id: "cov-item-fixture",
     } });
     const incomingItem = await prisma.qCIncomingItem.create({ data: {
         slug: `piqc-in-item-${tag}`, incoming_id: incoming.id, po_id: po.po_id, po_item_id: receipt.po_item_id, item_id: line.item_id, item_type: line.item_type,
-        sj_qty: qty, received_qty: qty,
+        delivery_note_qty: qty, received_qty: qty,
     } });
     await prisma.qCLot.create({ data: {
         slug: `piqc-lot-${tag}`, lot_code: `LOT-PIQC-${tag}`, incoming_id: incoming.id, incoming_item_id: incomingItem.id, po_item_id: receipt.po_item_id,
         item_id: line.item_id, item_type: line.item_type, qc_warehouse_id: po.qc_warehouse_id, destination_warehouse_id: po.warehouse_id,
-        receipt_item_id: receipt.receipt_item_id, received_qty: qty, accepted_qty: qty, hold_qty: qty,
+        receipt_item_id: receipt.receipt_item_id, received_qty: qty, accepted_qty: qty, hold_qty: qty, stock_place: "QC_WAREHOUSE",
     } });
     return incoming;
 };

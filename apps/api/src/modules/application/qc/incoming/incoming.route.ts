@@ -1,18 +1,19 @@
 import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { QCIncomingCorrectionKindEnumSchema } from "@erp/shared/enums";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
 import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { multipartFilesBodyLimit } from "./internal/incoming-multipart.shared.js";
+import { incomingBodyLimit, multipartFilesBodyLimit } from "./internal/incoming-multipart.shared.js";
 import {
     ParamQCIncomingSchema,
     QCIncomingItemInputSchema,
-    QueryQCIncomingSamplingPlansSchema,
     QueryQCIncomingSchema,
+    RequestQCIncomingCountCorrectionSchema,
+    RequestQCIncomingCountSchema,
     RequestQCIncomingSchema,
+    RequestQCIncomingSupplierBatchSchema,
     validateQCIncomingRequest,
 } from "./incoming.schema.js";
 import {
@@ -20,78 +21,54 @@ import {
     correctionHandler,
     countHandler,
     createHandler,
-    decisionHandler,
     detailHandler,
     listDestinationWarehousesHandler,
     listHandler,
     receiveHandler,
-    samplingPlansHandler,
+    supplierBatchHandler,
     updateHandler,
 } from "./incoming.controller.js";
+import incomingDecisionRoute from "./incoming.decision.route.js";
 
 const incomingRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Routes pick and require the fields of one operation from the shared base, then apply the cross-field helper.
-const ArrivalItemSchema = QCIncomingItemInputSchema.pick({ po_item_slug: true, sj_qty: true }).required({ sj_qty: true });
+const ArrivalItemSchema = QCIncomingItemInputSchema.pick({ po_item_slug: true, delivery_note_qty: true }).required({ delivery_note_qty: true });
 const ArrivalItemsSchema = z.array(ArrivalItemSchema).min(1, "Minimal 1 item").max(100, "Maksimal 100 item");
 const CreateIncomingSchema = RequestQCIncomingSchema
     .pick({
-        po_slug: true, expected_po_version: true, idempotency_key: true, sj_number: true, sj_date: true,
+        po_slug: true, expected_po_version: true, idempotency_key: true, delivery_note_number: true, delivery_note_date: true,
         qc_warehouse_slug: true, destination_warehouse_slug: true, notes: true,
     })
-    .required({ po_slug: true, expected_po_version: true, sj_number: true, sj_date: true, qc_warehouse_slug: true })
+    .required({ po_slug: true, expected_po_version: true, delivery_note_number: true, delivery_note_date: true, qc_warehouse_slug: true })
     .extend({ items: ArrivalItemsSchema })
     .superRefine(validateQCIncomingRequest);
 const UpdateIncomingSchema = RequestQCIncomingSchema
-    .pick({ expected_version: true, idempotency_key: true, sj_number: true, sj_date: true, qc_warehouse_slug: true, notes: true })
+    .pick({ expected_version: true, idempotency_key: true, delivery_note_number: true, delivery_note_date: true, qc_warehouse_slug: true, notes: true })
     .required({ expected_version: true })
     .extend({ items: ArrivalItemsSchema.optional() })
     .superRefine(validateQCIncomingRequest);
-const CountIncomingSchema = RequestQCIncomingSchema
-    .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, count_items: true })
-    .required({ expected_version: true, expected_po_version: true, count_items: true })
-    .superRefine(validateQCIncomingRequest);
-const DecideIncomingSchema = RequestQCIncomingSchema
-    .pick({ expected_version: true, idempotency_key: true, decision_items: true })
-    .required({ expected_version: true, decision_items: true })
-    .superRefine(validateQCIncomingRequest);
-// RECEIVE and COUNT corrections change the supplier coverage, so they carry the PO version.
-const CorrectIncomingSchema = RequestQCIncomingSchema
-    .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, correction_kind: true, source_event_slug: true, reason: true, count_items: true })
-    .required({ expected_version: true, correction_kind: true, source_event_slug: true, reason: true })
+// RECEIVE corrections change the supplier coverage, so they carry the PO version. A DECISION correction changes none.
+const CorrectOtherIncomingSchema = RequestQCIncomingSchema
+    .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, source_event_slug: true, reason: true })
+    .required({ expected_version: true, source_event_slug: true, reason: true })
+    .extend({ correction_kind: QCIncomingCorrectionKindEnumSchema.exclude(["COUNT"]) })
     .superRefine((value, ctx) => {
-        validateQCIncomingRequest(value, ctx);
         if (value.correction_kind !== "DECISION" && value.expected_po_version === undefined) {
-            ctx.addIssue({ code: "custom", path: ["expected_po_version"], message: "Versi PO wajib untuk koreksi penerimaan atau hitung" });
+            ctx.addIssue({ code: "custom", path: ["expected_po_version"], message: "Versi PO wajib untuk koreksi penerimaan" });
         }
     });
+// Only a COUNT correction takes a replacement count, with the entry of a count request (lot-inspection BR14).
+const CorrectIncomingSchema = z.discriminatedUnion("correction_kind", [RequestQCIncomingCountCorrectionSchema, CorrectOtherIncomingSchema]);
 const CancelIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, idempotency_key: true, reason: true })
     .required({ expected_version: true, reason: true });
 
-// S06 (QA Q6): the largest decision body is about 1.7 MB: 100 decision lots, each with a slug of 255, a reason of 500,
-// and its own note of 2,000 characters, every character an escaped control character (6 bytes). The other writes are
-// smaller. The 2 MiB limit keeps a margin above that. A larger body is refused with 413 before it is parsed.
-const INCOMING_MAX_BODY_BYTES = 2 * 1024 * 1024;
-const incomingBodyLimit = bodyLimit({
-    maxSize: INCOMING_MAX_BODY_BYTES,
-    onError: () => { throw new PayloadTooLargeError("Body permintaan melebihi 2 MB"); },
-});
-
 incomingRoute.get("/", requirePerm(PERMISSIONS.qc.incomingRead), validate("query", QueryQCIncomingSchema), listHandler);
 incomingRoute.post("/", requirePerm(PERMISSIONS.qc.incomingCreate), incomingBodyLimit, validate("json", CreateIncomingSchema), createHandler);
-// FS01-B1: static path, registered before `/:slug`. Guard is the receive key only (BR14, S01).
-incomingRoute.get("/destination-warehouses", requirePerm(PERMISSIONS.qc.incomingReceive), listDestinationWarehousesHandler);
+// FS01-B1: static path, registered before `/:slug`. Terima Fisik (BR14) and Keputusan Akhir (final-decision BR26) read it (S01).
+incomingRoute.get("/destination-warehouses", requireAnyPerm(PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.incomingDecide), listDestinationWarehousesHandler);
 incomingRoute.get("/:slug", requirePerm(PERMISSIONS.qc.incomingRead), validate("param", ParamQCIncomingSchema), detailHandler);
-// sampling-standard-simplify api.md: the choose key and the read key; the service checks the PO category grant (S05).
-incomingRoute.get(
-    "/:slug/sampling-plans",
-    requirePerm(PERMISSIONS.qc.incomingRead),
-    requirePerm(PERMISSIONS.qc.incomingSamplingChoose),
-    validate("param", ParamQCIncomingSchema),
-    validate("query", QueryQCIncomingSamplingPlansSchema),
-    samplingPlansHandler,
-);
 incomingRoute.patch(
     "/:slug",
     requirePerm(PERMISSIONS.qc.incomingCreate),
@@ -118,21 +95,24 @@ incomingRoute.post(
     receiveHandler,
 );
 
+// Ubah Terima Fisik (final-decision BR41-BR47): the keys of Terima Fisik; the service checks the PO category read and receive keys
+// (BR46). The strict body refuses every other receive field (AB16); the body is bounded before it is parsed (S06, AB22).
+incomingRoute.patch(
+    "/:slug/supplier-batches",
+    requirePerm(PERMISSIONS.qc.incomingReceive),
+    validate("param", ParamQCIncomingSchema),
+    incomingBodyLimit,
+    validate("json", RequestQCIncomingSupplierBatchSchema),
+    supplierBatchHandler,
+);
+
 incomingRoute.post(
     "/:slug/counts",
     requirePerm(PERMISSIONS.qc.incomingCount),
     validate("param", ParamQCIncomingSchema),
     incomingBodyLimit,
-    validate("json", CountIncomingSchema),
+    validate("json", RequestQCIncomingCountSchema),
     countHandler,
-);
-incomingRoute.post(
-    "/:slug/decisions",
-    requirePerm(PERMISSIONS.qc.incomingDecide),
-    validate("param", ParamQCIncomingSchema),
-    incomingBodyLimit,
-    validate("json", DecideIncomingSchema),
-    decisionHandler,
 );
 incomingRoute.post(
     "/:slug/corrections",
@@ -143,5 +123,8 @@ incomingRoute.post(
     validate("json", CorrectIncomingSchema),
     correctionHandler,
 );
+
+// The decision part has its own route file: the plans of a chosen version and the quality decisions.
+incomingRoute.route("/", incomingDecisionRoute);
 
 export default incomingRoute;

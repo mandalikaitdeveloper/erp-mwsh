@@ -1,0 +1,281 @@
+# QC final decision (S4) — UI
+
+Status: implemented; change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md). Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
+"Keputusan Kualitas dialog", its decisions D5 and D13, and the parts of "Hitung Kuantitas dialog" named below.
+
+## Screen flow
+
+```mermaid
+flowchart LR
+  detail["/qc/incoming/$slug (entry: QC staff, warehouse for Terima Fisik and Ubah Terima Fisik)"] -->|"Terima Fisik"| receive{{"Terima Fisik"}}
+  receive -->|"Terima ke Gudang QC"| detail
+  detail -->|"Ubah Terima Fisik"| edit{{"Ubah Terima Fisik"}}
+  edit -->|"Simpan"| detail
+  detail -->|"Cek Kuantitas"| count{{"Cek Kuantitas"}}
+  count -->|"Cek Ulang"| count
+  count -->|"Hold"| detail
+  detail -->|"Tindak Lanjut Hold"| followup{{"Tindak Lanjut Hold"}}
+  followup -->|"Mulai Cek N"| count
+  followup -->|"Mulai Cek N"| quality
+  followup -->|"Release, other check done"| final
+  followup -->|"Tolak seluruh lot"| detail
+  count -->|"Release, quality check done"| final{{"Keputusan Akhir"}}
+  detail -->|"Cek Kualitas"| quality{{"Cek Kualitas"}}
+  quality -->|"Cek Ulang"| quality
+  quality -->|"Hold"| detail
+  quality -->|"Release, count done"| final
+  detail -->|"Keputusan Akhir"| final
+  final -->|"Simpan"| detail
+  final -.->|"waits for the warehouse"| waiting["Penyerahan, tab Menunggu Diterima (entry: warehouse)"]
+  waiting -->|"open the number"| handover["/qc/penyerahan/$slug"]
+  handover -->|"Terima"| receive{{"Terima QCH-..."}}
+  receive -->|"Terima / Tolak Semua"| handover
+```
+
+Under the quantities of each lot, a second row has one box per step of the lot: "Cek Kuantitas", "Cek Kualitas", and "Keputusan Akhir" (BR28). Each box has its
+status ("Belum dicek", "Menunggu cek ke-N", "Hold", "Selesai", "Menunggu kedua cek", "Siap diputuskan") and an outline button while the step
+is open. The button opens the dialog on that lot. A decided lot shows only its result. The header of the page has no button of a check.
+After a Hold the dialog closes. The step of the lot then has "Tindak Lanjut Hold" and "Unduh BA" in place of the button of the check (BR34). A check that releases the
+last lot opens "Keputusan Akhir" only when both checks of a lot are done. Cek Kuantitas and Cek Kualitas have only "Simpan" and "Batal" (user 2026-12-19, lot-inspection D3); their entries still stay on the device. Keputusan Akhir has only "Simpan" and "Tutup" (user 2026-12-19): "Simpan" closes the dialog, and the saved lot shows in Penyerahan. No save moves to the next lot.
+
+Change 2026-12-19 (BR41–BR47), implemented:
+
+- After the receipt, the receipt panel of the page shows the outline button "Ubah Terima Fisik" in place of "Terima Fisik". It shows
+  while one lot is open (`isLotBatchOpen`: an undecided quantity is left; a final decision, "Tolak seluruh lot", and a receipt
+  correction leave none). It needs the keys of `Terima Fisik`. Without them, or without an open lot, it is hidden (DS-O03).
+- The cell "Lot / Batch" shows the batch under the lot code. An open lot without a batch shows "Batch belum diisi" as muted text.
+- The step box "Keputusan Akhir" of a lot without a batch says "Batch supplier belum diisi" in place of "Menunggu keputusan rilis". Its
+  button stays, so Kepala QC can see the numbers (BR43).
+- The "Riwayat" of a lot has one row per batch change: "Batch supplier B-2411 → B-2412", the account, and the time. A first
+  batch shows "Batch supplier - → B-2412" (BR45). It shows the 20 newest changes of the lot (`api.md`).
+
+## Elements
+
+### Incoming detail (change 2026-12-19, implemented)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| "Ubah Terima Fisik" (receipt panel) | outline button; shown when `isLotBatchOpen` is true for a lot of `GET /qc/incoming/:slug` → `items[].lots[]` | opens the dialog | `qc:incoming:receive` + PO category `read` and `receive`; hidden without them | AC51, AC56 |
+| "Lot / Batch" cell | `lots[].lot_code`, `lots[].supplier_batch`, or "Batch belum diisi" for an open lot without a batch | – | `qc:incoming:read` + PO category `read` | AC51 |
+| Step box "Keputusan Akhir" | "Batch supplier belum diisi" while `supplier_batch` is null and the step is ready | the button of the step opens the dialog | `qc:incoming:release` + PO category `read` for the button | AC53 |
+| "Riwayat" row of a batch change | `lots[].batch_changes[]`: `slug` (row key), `from` ("-" when null), `to`, `changed_by`, `changed_at` | – | `qc:incoming:read` + PO category `read` | AC55 |
+
+### Terima Fisik dialog
+
+The documents and the item part change. The notes stay.
+
+```wireframe
+Packing List @primary
+Packing List tersimpan: packing-list.pdf | Lihat
++ Tambah file Packing List @muted
+Surat Jalan @primary
+Nomor SJ * | Tanggal SJ * | Tambah File Surat Jalan
+BOTOL KACA 30 ML: Jumlah dikirim supplier 3.100 Pcs | [ ] Item ini tidak datang @primary
+Masuk ke Gudang QC
+Isi box sesuai Packing List @muted
+Jumlah Box 10 | Isi per Box 200 | = 2.000 Pcs
+Jumlah Box 11 | Isi per Box 100 | = 1.100 Pcs
+Tambah Isi Lain
+Batch supplier | Tambah batch
+21 box · Jumlah diterima 3.100 Pcs dari 3.100 Pcs @card
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Packing List | the stored files with "Lihat"; a new file is required when none is stored ("File Packing List wajib diunggah"). With a stored file, the upload area opens only from "Tambah file Packing List"; the Surat Jalan does the same | Pilih file, sent as `packing_list_files` | `qc:incoming:receive` + PO category `receive` | AC32, AC33 |
+| Surat Jalan | Nomor SJ, Tanggal SJ, and a file, all required: "Nomor SJ wajib diisi", "Tanggal SJ wajib diisi", "File Surat Jalan wajib diunggah". A stored file counts. A stored number or date cannot be emptied | Pilih file, sent as `sj_files` | same | AC32 |
+| Gudang | text "Masuk ke Gudang QC". The select "Gudang sesudah QC" shows only for an item whose destination is missing or refused | – | same | arrival-document AC32 |
+| Baris box | Isi per Box from the Packing List fills Jumlah Box and a line for the rest (BR29), and QC can change them; the total of the line is read-only | Tambah Isi Lain, remove | `qc:incoming:receive` + PO category `receive` | AC26, AC39 |
+| Jumlah diterima | boxes and quantity of the item; "Kurang 1.100 Pcs dari jumlah dikirim" or "Lebih …" when it differs | – | same | AC26 |
+| Item ini tidak datang | hides the fields of the item; the item stays in the PO remainder | – | same | AC27 |
+| Batch | each supplier batch has its own boxes and becomes its own lot | Tambah batch, remove | same | AC26 |
+| Terima ke Gudang QC | – | `POST /qc/incoming/:slug/receive` | same | AC26, AC27 |
+
+### Ubah Terima Fisik dialog
+
+Change 2026-12-19, implemented (docs/plans/2026-12-19-qc-supplier-batch.md). The layout of `Terima Fisik`, as text. Only the batch of an open lot is a field (BR41).
+The dialog keeps the lots of all items, as the `Terima Fisik` dialog does (DS-F03: one layout for create and edit). This is a DS-F04
+deviation; see Known deviations below. The body scrolls; a refused save focuses the first field with an error.
+
+```wireframe
+Ubah Terima Fisik @primary
+Hanya batch supplier yang dapat diubah. @muted
+Packing List: packing-list.pdf | Lihat
+Surat Jalan: SJ-0912 · 18/12/2026 · surat-jalan.pdf | Lihat
+HARDBOX 120ML NO1 PARFUM: Jumlah dikirim supplier 5.470 Pcs @card
+LOT-202612-00019: 54 box @ 100 · 1 box @ 70 = 5.470 Pcs · Stok di Gudang QC
+Batch supplier [B-2412]
+LOT-202612-00020: 10 box @ 100 = 1.000 Pcs · RELEASE
+Batch supplier: B-2411 @muted
+Simpan @success | Batal @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Hint | "Hanya batch supplier yang dapat diubah." | – | `qc:incoming:receive` + PO category `read` and `receive` | AC51 |
+| Packing List, Surat Jalan | the stored files with "Lihat", `sj_number`, `sj_date`; text only, no upload area | Lihat: the file preview of the page | same | AC51 |
+| Item | the RM name, "Jumlah dikirim supplier"; text only, no "Item ini tidak datang". An item that did not come shows only its name and "Tidak datang", without a warehouse | – | same | AC51 |
+| Lot | `lot_code`, `packing_lines` as "54 box @ 100", `received_qty`, and the place of the lot from `stock_place` with the labels of the detail (`incoming-lot-quantities.tsx:17-31`: "Stok di" the QC warehouse, or "Stok di" or "Tujuan" the destination); text only | – | same | AC51 |
+| Batch supplier, open lot | input with the stored `supplier_batch`, at most 100 characters. A lot without a batch may stay empty. A lot with a batch cannot be emptied: "Batch supplier wajib diisi" (BR42). A refusal shows at the field: "Batch supplier maksimal 100 karakter", "Teks tidak boleh berisi karakter NUL", "Item PO dan batch supplier tidak boleh duplikat" | – | same | AC52, AC57 |
+| Batch supplier, closed lot | text, "-" when empty, beside the status badge of the lot as the page shows it (`IncomingLotStatus`: "RELEASE", "ISSUE", "Selesai diperiksa"; or "Penerimaan dikoreksi") | – | same | AC56 |
+| Simpan | sends only the changed lots; off while nothing changed. A changed batch of another account answers 409: an `Alert` "Batch sudah diubah. Muat ulang untuk melihat batch terbaru." `STALE_VERSION`, `QC_STATE_INVALID`, `QC_SUPPLIER_BATCH_DUPLICATE`, and `QC_SUPPLIER_BATCH_UNCHANGED` are sure refusals. A `QC_STATE_INVALID` reads the Incoming again: a lot that closed becomes text, and the other rows keep their entries; a failed read shows "Data terbaru gagal dimuat. Coba lagi." with "Muat Ulang". A server message at a field is checked again at each change of that field; another lost answer follows the uncertain-save rule | `PATCH /qc/incoming/:slug/supplier-batches` | same | AC52, AC55, AC57 |
+| Batal | closes the dialog. With a changed field it asks "Buang perubahan?" first, with "Buang" and "Batal" (DS-M03, DS-W01). An unknown save result follows the uncertain-save rule of lot-inspection | – | – | – |
+
+### Cek Kuantitas dialog
+
+```wireframe
+Cek Kuantitas @primary | Cek ke-1 @muted
+Jumlah diterima 1.000 Pcs @muted
+Total Pcs: 1.000 Pcs @card
+40 box @ 25 Pcs
+Dari Packing List saat Terima Fisik. @muted
+Jumlah box berbeda @muted
+Jumlah box dibuka: 8 box (√40 + 1 = 8 box, dibulatkan ke atas) @card
+Good: 7 box | Total good lot 998 Pcs | Jumlah Box | Isi per Box 25 Pcs | Box isi lebih @card
+Issue: 1 box | 2 Pcs | Jumlah Box | Issue per Box | Tambah Issue @card
+Good 998 · Issue 2
+Ulangi Pengecekan | Hold | Release @success | Tutup @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Tab per cek | from the second check: "Cek 1 · Cek ulang", "Cek 2 · Sekarang". The last tab of a follow-up is "Tindak Lanjut". An earlier tab is read-only, and its only button is "Kembali ke Cek 2". Cek Kualitas has the same tabs | – | same as the dialog | AC37 |
+| Total Pcs | the total of the boxes, and the boxes of Terima Fisik as text. A lot without box lines shows empty fields | "Jumlah box berbeda" opens the fields, with the boxes of the Packing List above them; then Tambah Isi Lain, remove | `qc:incoming:count` + PO category keys | AC28, AC29, AC31 |
+| Jumlah box dibuka | text: the number and its formula, or "Naik dari 6 box karena 8 box tidak sesuai" | – | `qc:incoming:count` + PO category keys | AC1, AC30 |
+| Good | Jumlah box of the opened boxes, Total good lot, and how that total is made. Jumlah Box is a field: it shows the opened boxes without an issue, and another number moves the difference to Issue (BR31). Rows "Box isi lebih": Jumlah Box, Lebih per Box | Box isi lebih, remove | same | AC2, AC40 |
+| Issue | Jumlah box, Jumlah isi. Rows: Jumlah Box, Issue per Box. An empty row is ignored. A lot in KG has no rows | Tambah Issue, remove | same | AC2 |
+| Ulangi Pengecekan, Hold, Release | replace "Simpan" from the first entry in Issue, and with every difference. "Ulangi Pengecekan" shows no count, and it is off when no recheck is left | `POST /qc/incoming/:slug/counts` with the outcome | same | AC3–AC6 |
+| Simpan | a count without a difference | `POST /qc/incoming/:slug/counts` | same | AC3, AC5 |
+
+### Cek Kualitas dialog
+
+```wireframe
+Cek Kualitas @primary | Cek ke-1 @muted
+Rumus pengecekan: Jumlah lot 1.000 | Diperiksa 80 Pcs dari 8 box, 10 per box | Diterima 0–7 | Ditahan 8 atau lebih | Standar, Ubah Standar @card
+Hasil pemeriksaan: Diperiksa 80 − Total Issue 3 = Good 77 @card
+Jumlah | Keterangan | Tambah Foto | Tambah Keterangan
+Jumlah baris 3 dari 3 @card
+(x) Cek ulang | ( ) Hold | ( ) Release
+Simpan @success | Batal @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Rumus pengecekan | Jumlah lot with its range and level, Diperiksa with the units per box, Diterima (Ac), Ditahan (Re), Standar | Ubah Standar | same as the dialog | AC42 |
+| Hasil pemeriksaan | Diperiksa − Total Issue = Good. Only Total Issue is typed. In the follow-up of a HOLD the title is "Hasil sortir", and Total Issue starts at 0 | – | `qc:incoming:decide` + PO category `read` | AC7 |
+| Baris issue | quantity, reason, photos; the first line opens by itself above 0 | Tambah Keterangan, remove | same | AC8 |
+| Jumlah baris | the sum against Total Issue; "Simpan" is off while they differ | – | same | AC9 |
+| Hasil pilihan, Alasan | as above; a red notice at or above Re; the reason of BR12 | – | same | AC10, AC11 |
+| Tindak Lanjut Hold | without `qc:incoming:release` only "Mulai Cek N" and "Menunggu keputusan rilis" (BR36); with it: the result of the Hold; BA download and optional upload, with "BA bertanda tangan belum ada"; "Mulai Cek N"; "Release" with a reason and optional sorted defects, or "Tolak seluruh lot". Cek Kuantitas has the same dialog with "Mulai Cek N" and "Release" with a reason. A held rest of a partly GOOD lot shows only "Release", with a hint | `POST /qc/incoming/:slug/decisions` | same | AC12, AC13, AC43, AC44 |
+
+Change 2026-12-19 (BA number and defect photos), implemented (docs/plans/2026-12-19-qc-ba-number-photos.md):
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Photo of a baris issue | the photos of the line, as today. No "opsional" text anywhere in the photo part (BR51). With Hold chosen, "Simpan" checks each line: a line without a photo shows "Foto wajib untuk Hold" below its photo buttons, and nothing is sent. Cek ulang and Release send lines without a photo (BR50) | Simpan → `POST /qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | AC65, AC66, AC67, AC68 |
+| Tambah Foto | at 5 photos in the whole check, "Tambah Foto" of every line is off and the hint "Paling banyak 5 foto per keputusan" shows below the lines. A file picked past the cap is not added; the count is checked again when a copied file is ready, so two lines that copy at once stay at 5. An older draft with more than 5 photos shows the hint and cannot be saved until photos are removed (BR53) | – | same | AC71, AC72 |
+
+### Keputusan Akhir dialog
+
+```wireframe
+Keputusan Akhir @primary
+Good 995 | Issue Kuantitas 2 | Issue Kualitas 3 @card
+Sampel QC: Jumlah | Penerima | Keterangan @card
+Sampel Prodev: Jumlah | Penerima | Keterangan | Tambah Pengambilan @card
+Total Good 978 · Total Issue 22 @primary
+Gudang tujuan: Gudang RM
+978 Pcs dikirim ke Gudang RM
+Simpan @success | Tutup @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Card 1 | Good, Issue kuantitas, Issue kualitas; read-only | – | `qc:incoming:release` + PO category `read` | AC15 |
+| Card 2 | lines "Sampel QC" and "Sampel Prodev" stand ready with their Penerima filled in; an empty quantity is no sample | Tambah Pengambilan, remove | also `qc:issue:write`; hidden without it | AC16, AC17 |
+| Gudang tujuan | the destination of Tandai Tiba, filled in; RM warehouses, and FG warehouses for an item with a paired FG. Hidden when the goods are not in Gudang QC; off when nothing is left | select; `GET /qc/incoming/destination-warehouses` | same | AC35 |
+| Totals | Total Good, Total Issue, the quantity and its warehouse | – | same | AC16 |
+| Simpan | – | `POST /qc/incoming/:slug/final-decisions` | same | AC18–AC20 |
+
+### Batch gate (change 2026-12-19, implemented)
+
+Keputusan Akhir and "Tolak seluruh lot" of a lot without a batch (BR43). The dialog opens; its save stays off. The close button
+stays "Tutup", because the entries stay on the device (BR21).
+
+```wireframe
+Keputusan Akhir @primary
+Batch supplier belum diisi: isi batch supplier LOT-202612-00019 lewat Ubah Terima Fisik sebelum keputusan akhir. @card
+Good 995 | Issue Kuantitas 2 | Issue Kualitas 3 @card
+Simpan (off) @success | Tutup @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Alert, Keputusan Akhir | warning `Alert` at the top: title "Batch supplier belum diisi", body with `lot_code` and "Ubah Terima Fisik", and "Muat Ulang": a batch saved in another session opens the save after this read; the entries stay, also through a failed read. A failed read adds the line "Data terbaru gagal dimuat. Coba lagi." in the `Alert` until a read succeeds | "Muat Ulang" → `GET /qc/incoming/:slug` | `qc:incoming:release` + PO category `read` | AC53, AC54 |
+| Simpan | off while the lot of the view has no batch, also on Enter in the form. The "Lot 1 dari 3" select still moves to a lot with a batch, whose save is on. The API refuses a direct request with 422 `QC_SUPPLIER_BATCH_REQUIRED` | `POST /qc/incoming/:slug/final-decisions` | same | AC53, AC54 |
+| Tindak Lanjut Hold, "Tolak seluruh lot" | the same `Alert`; the choice is off while the lot has no batch. "Muat Ulang" runs the plan read of the dialog: a failed read shows "Rencana sampling terbaru gagal dimuat." with "Coba Lagi", and a successful read opens "Simpan" again. "Mulai Cek N" and "Release" stay | `POST /qc/incoming/:slug/decisions` (`REJECT_LOT`) | `qc:incoming:decide` + `qc:incoming:release` + PO category `read` (BR36); a missing key answers 403 | AC59 |
+| 422 `QC_SUPPLIER_BATCH_REQUIRED` from the server | a refusal after the replay check, not an unknown result: the dialog keeps the entries, shows the `Alert`, and reloads the lot. Other writes of the page stay possible (FS12) | both endpoints above | the key of each endpoint above | AC54 |
+
+### Terima dialog (Penyerahan detail)
+
+```wireframe
+Terima QCH-202612-00005 @primary
+LOT-0012 BOX PARFUM: Dikirim QC 997 Pcs | Jumlah diterima 970
+Alasan selisih: Kurang satu box
+Selisih 27 Pcs kembali ke Gudang QC @primary
+Terima @success | Batal @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Tab Menunggu Diterima | the documents with status `SENT`; paged; search by number, item, or PO. Empty: "Tidak ada barang yang menunggu diterima." | open the number; `GET /qc/penyerahan?status=SENT` | `qc:penyerahan:read` | AC46 |
+| Terima (header of the detail) | only when the server answers `can_receive`. Without it a note says who can receive | opens the dialog | `qc:penyerahan:receive` + the warehouse | AC46, AB13 |
+| Jumlah diterima | one per lot, filled in with the sent quantity | – | same | AC46, AC47 |
+| Alasan selisih | shows while a line is short; required | – | same | AC47 |
+| Terima, Tolak Semua | "Tolak Semua" when every line is 0 | `POST /qc/penyerahan/:slug/receive` | same | AC46–AC48 |
+| Detail after the receipt | the column "Diterima", who and when, and the reason of a difference | – | `qc:penyerahan:read` | AC46, AC47 |
+
+Status labels: "Menunggu diterima gudang", "Diterima gudang", "Ditolak gudang", "Dibatalkan".
+
+### Prints
+
+| Print | When | Content |
+|---|---|---|
+| Laporan Kuantitas | a Release of the quantity check | lot data, boxes, opened boxes, Good, Issue, the missing boxes, and the reasons. An older count also shows why fewer boxes were opened |
+| BA Kuantitas | a quantity Hold | the Berita Acara layout below, with II = the boxes not as expected, the count fields in the identity block, and two empty photo boxes (a count has no photos) |
+| BA (quality Hold) | a quality Hold | the Berita Acara layout below, with II = the baris cacat and III = their photos. Before the print, one request `GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos` gives a new short-lived link for every photo that the BA prints: of the Hold, or of the first decision for a held rest (implemented, BR52, AC69, AC73). A failed request, a missing or an extra link, or a link that is not an absolute `http(s)://` address stops the print. A BA without photos sends no request. The print tab starts with "Cetak / Simpan PDF" off. Until every photo has loaded, a print from the browser shows only "Foto belum termuat. Tunggu sebentar, lalu cetak lagi." When every photo has loaded, the tab prints. A photo that does not load, or that has no image, stops the print. The tab then shows "Foto tidak termuat. Tutup halaman ini, lalu cetak lagi." without the print button. A print from the browser shows only that note (BR52, implemented) |
+| Laporan Kualitas | after the final decision | as today, plus the reason of BR12, the samples, Total Good, and Total Issue |
+
+Berita Acara layout (form FRM-QC-11, user decision 2026-12-19; implemented by [2026-12-19-qc-print-form-templates](../../../plans/2026-12-19-qc-print-form-templates.md)): A4 portrait, title "Berita Acara
+Pemeriksaan Barang", the BA number of the server, the sentence "Pada hari …, tanggal …", I Data Barang (name, code, held quantity),
+II Hasil Temuan, III Dokumentasi, IV Tindakan Perbaikan and Tindakan Pencegahan as empty lines, V Akar Masalah dan Kesimpulan from the
+Catatan of the check (empty lines without one), the form statement, and the boxes "Dibuat Oleh" Quality Control, "Diperiksa Oleh"
+Kepala Unit QC, and "Diketahui Oleh" without a role. The ERP fields (PO, Supplier, SJ, Lot, Batch, n and Ac/Re) stay in the identity
+block. No company name, logo, or form number prints (AGENTS.md → Project). The BA number is the stored `ba_number`: a new BA has
+`BA-QC-KUA-YY-MM-DD-NNN` (quality) or `BA-QC-KTS-YY-MM-DD-NNN` (quantity), an older BA keeps `BAH-` or `BAK-YYYYMM-NNNNN`
+(implemented, BR48, BR49). The print does not build or change the number.
+
+## Permission matrix (change 2026-12-19)
+
+| Action (permission) | RM warehouse staff | QC staff | Kepala QC | QC reader |
+|---|---|---|---|---|
+| Ubah Terima Fisik: open it and change a batch (`qc:incoming:receive` + PO category `read` and `receive`) | allow | deny | deny | deny |
+| See the batch and its rows in "Riwayat" (`qc:incoming:read` + PO category `read`) | allow | allow | allow | allow |
+| Keputusan Akhir of a lot with a batch (`qc:incoming:release` + PO category `read`) | deny | deny | allow | deny |
+| "Tolak seluruh lot" of a lot with a batch (`qc:incoming:decide` + `qc:incoming:release` + PO category `read`; a missing key answers 403) | deny | deny | allow | deny |
+| Hold in Cek Kualitas with a photo on each baris issue (`qc:incoming:decide` + PO category `read`), implemented | deny | allow | allow | deny |
+| Print the BA of a quality Hold with its photos (`qc:incoming:read` + PO category `read`), implemented | allow | allow | allow | allow |
+
+Roles are table-driven. The columns name the usual grants; an account with both keys can do both actions.
+
+## Known deviations (change 2026-12-19)
+
+- DS-F04: the dialog "Ubah Terima Fisik" holds one batch field per open lot, as the `Terima Fisik` dialog that it mirrors
+  (DS-F03). An object page would give a second layout of the same receipt. The records task adds it to `docs/DESIGN.md` → Known
+  Deviations, beside the QC dialogs that keep line items.
+
+## Entries that stay (BR21)
+
+- A form stores its entries 300 ms after each change. Closing keeps them and asks nothing.
+- The next open shows the entries and "Isian terakhir dipulihkan" with "Mulai dari awal".
+- Entries for another version of the lot stay, and the form checks them against the fresh lot.
+- Entries older than 7 days are removed. A browser that refuses storage keeps today's behavior, without an error.

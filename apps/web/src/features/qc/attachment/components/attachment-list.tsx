@@ -17,7 +17,7 @@ import type { PermissionKey } from "@/shared/permissions";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentOwnerTypeDTO, QCIncomingStatusDTO } from "@erp/shared/enums";
 import { QC_DOCUMENT_TYPE } from "@/features/qc/components/qc-labels";
-import { formatAuditTime } from "@/features/qc/components/qc-ui";
+import { formatAuditTime } from "@/features/qc/qc-format";
 import { useAttachmentDownload } from "../use.attachment";
 import { AttachmentDeleteDialog, LAST_ARRIVAL_FILE_MESSAGE } from "./attachment-delete-dialog";
 import { AttachmentPreviewDialog } from "./attachment-preview-dialog";
@@ -67,7 +67,7 @@ export function AttachmentList({
   // BR5: before the receive, a delete that leaves no active Surat Jalan or Packing List file is refused.
   // The API refuses the same delete with QC_ARRIVAL_DOCUMENT_REQUIRED.
   const arrivalFiles = attachments.filter((attachment) => attachment.deleted_at === null
-    && (attachment.document_type === "SURAT_JALAN" || attachment.document_type === "PACKING_LIST"));
+    && (attachment.document_type === "DELIVERY_NOTE" || attachment.document_type === "PACKING_LIST"));
   const refusesDelete = (attachment: ResponseQCAttachmentDTO): boolean =>
     isIncoming && !arrivalFiles.some((file) => file.slug !== attachment.slug);
 

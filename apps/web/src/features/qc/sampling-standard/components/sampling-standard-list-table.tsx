@@ -4,7 +4,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import type { QueryQCSamplingStandardDTO, ResponseQCSamplingStandardListDTO, ResponseQCSamplingStandardListItemDTO } from "@erp/shared/qc/sampling-standard/sampling-standard.schema";
 import { DataTable } from "@/components/ui/table/data";
 import { DataTablePagination } from "@/components/ui/table/data-table-pagination";
-import { formatAuditTime, QCStatusBadge } from "@/features/qc/components/qc-ui";
+import { QCStatusBadge } from "@/features/qc/components/qc-ui";
+import { formatAuditTime } from "@/features/qc/qc-format";
 import { formatAql, standardStatus } from "../sampling-standard.labels";
 
 /** The version link carries the list search, so "Standar Sampling" on the version page returns to this page (QA Q11). */

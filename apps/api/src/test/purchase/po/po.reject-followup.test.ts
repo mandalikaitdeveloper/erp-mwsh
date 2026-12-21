@@ -1,11 +1,18 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import { ResponsePurchaseRejectFollowupDecisionSchema } from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
+import { ResponsePurchaseRejectFollowupDecisionSchema, ResponsePurchaseRejectFollowupSchema } from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
+import { ResponseQCDefectPhotoLinkSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
+import * as s3Lib from "../../../lib/s3.js";
 import { decideRejectFollowup } from "../../../modules/application/purchase/po/reject-followup/reject-followup.service.js";
 import { detail } from "../../../modules/application/purchase/po/po.service.js";
+import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
+import { SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
+import { defectItem } from "../../qc/incoming/incoming.decision-body.fixture.js";
+import { seedBaFiles } from "../../qc/incoming/incoming.decision-place.fixture.js";
+import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, requestOf } from "../../qc/incoming/incoming.decision-lot.fixture.js";
 import { coverageOf, raceBehindPoLock } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import {
@@ -14,6 +21,7 @@ import {
     BUYER_B,
     DECIDER,
     cleanupRejectFollowup,
+    decideLot,
     correctDecision,
     followupBody,
     followupRow,
@@ -104,6 +112,171 @@ describe("AC8: REPLACE raises Open by the rejected quantity", () => {
             slug: scenario.followupSlug, status: "DONE", outcome: "REPLACE", reject_qty: 30, lot_code: expect.any(String),
             qc_incoming_code: expect.any(String), qc_reason: "Kemasan rusak", decided_by: BUYER.email, viewer_can_follow_up: false,
         });
+    });
+});
+
+describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
+    let presign: ReturnType<typeof spyOn<typeof s3Lib, "presignUrl">>;
+    beforeAll(() => { presign = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`); });
+    afterAll(() => { presign.mockRestore(); });
+    const THREE = { defects: [defectItem(2, "Tutup bocor", [1]), defectItem(1, "Cetakan miring", [2])] };
+    const photoOf = (t: string | null, poSlug: string, photoSlug: string) =>
+        app.request(`${PO_BASE}/${poSlug}/reject-followups/photos/${photoSlug}`, t === null ? {} : { headers: json(t) });
+    const followupsOf = async (poSlug: string) => {
+        const rows = (await detail(poSlug, BUYER)).reject_followups!;
+        for (const row of rows) expect(ResponsePurchaseRejectFollowupSchema.safeParse(JSON.parse(JSON.stringify(row))).error).toBeUndefined();
+        return rows;
+    };
+
+    test("AC54: 2 'Tutup bocor' and 1 'Cetakan miring' with their photos; qc_reason joins the reasons, and each photo opens", async () => {
+        const { po } = await seedRejectScenario({ good: 577, reject: 3, ...THREE });
+        const [row] = await followupsOf(po.po_slug);
+        expect(row).toMatchObject({
+            qc_reason: "Tutup bocor; Cetakan miring",
+            defects: [{ position: 1, defect_qty: 2, reason: "Tutup bocor", photos: [{ original_name: "foto-1.jpg" }] }, { position: 2, defect_qty: 1, reason: "Cetakan miring", photos: [{ original_name: "foto-2.jpg" }] }],
+        });
+        for (const defect of row!.defects!) {
+            const response = await photoOf(tokens.noOrder, po.po_slug, defect.photos[0]!.slug);
+            expect(response.status).toBe(200);
+            expect(ResponseQCDefectPhotoLinkSchema.parse(await dataOf(response)).url).toStartWith("https://s3.test/qc-attachments/decision-defects/");
+        }
+    });
+
+    test("AC21: the final decision after a HOLD shows the cacat sampel of the HOLD before the sorted lines of the Release, and every photo opens", async () => {
+        const { po, incomingSlug } = await seedRejectScenario(null);
+        const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incomingSlug } }, select: { id: true, slug: true } });
+        const seeded = { slug: incomingSlug, lot_slugs: [lot.slug] };
+        await decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [defectItem(9, "Tutup bocor")], deviation_reason: "Tunggu supplier" }));
+        const [hold] = await decisionsOf(lot.id);
+        const heldPhoto = hold!.defects[0]!.photos[0]!.slug;
+        expect((await photoOf(tokens.buyer, po.po_slug, heldPhoto)).status).toBe(404);
+        await seedBaFiles(hold!);
+        await decide(seeded, await requestOf(seeded, { deviation_reason: "Sudah disortir", defects: [defectItem(51, "Penyok")] }));
+        const sortedPhoto = (await decisionsOf(lot.id))[1]!.defects[0]!.photos[0]!.slug;
+        // Purchasing sees the lines only after the final decision.
+        expect(await followupsOf(po.po_slug)).toEqual([]);
+        expect((await photoOf(tokens.buyer, po.po_slug, sortedPhoto)).status).toBe(404);
+
+        await finish(seeded, await finalRequestOf(seeded, { samples: [{ purpose: "SAMPLING", recipient_name: "Lab QC", qty: 5, purpose_detail: "Uji" }] }));
+
+        const [row] = await followupsOf(po.po_slug);
+        expect(row).toMatchObject({
+            reject_qty: 60, qc_reason: "Tutup bocor; Penyok",
+            defects: [{ position: 1, source: "SAMPLE", defect_qty: 9, photos: [{ slug: heldPhoto }] }, { position: 2, source: "SORTING", defect_qty: 51, photos: [{ slug: sortedPhoto }] }],
+        });
+        for (const slug of [heldPhoto, sortedPhoto]) expect((await photoOf(tokens.buyer, po.po_slug, slug)).status).toBe(200);
+    });
+
+    test("a VOIDED follow-up keeps the lines of its own Release after a correction, and the new one shows only the new lines", async () => {
+        const { po, incomingSlug } = await seedRejectScenario(null);
+        const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incomingSlug } }, select: { id: true, slug: true } });
+        const seeded = { slug: incomingSlug, lot_slugs: [lot.slug] };
+        await decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [defectItem(9, "Tutup bocor")], deviation_reason: "Tunggu supplier" }));
+        await seedBaFiles((await decisionsOf(lot.id))[0]!);
+        const round = async (qty: number, reason: string) => {
+            await decide(seeded, await requestOf(seeded, { deviation_reason: "Sudah disortir", defects: [defectItem(qty, reason)] }));
+            await finish(seeded, await finalRequestOf(seeded));
+            return (await decisionsOf(lot.id)).slice(-2);
+        };
+        const [release, final] = await round(51, "Penyok");
+        await correctDecisionOf(seeded, final!.slug);
+        await correctDecisionOf(seeded, release!.slug);
+        const oldPhoto = release!.defects[0]!.photos[0]!.slug;
+        await decide(seeded, await requestOf(seeded, { deviation_reason: "Sudah disortir", defects: [defectItem(20, "Gores")] }));
+        const newPhoto = (await decisionsOf(lot.id)).at(-1)!.defects[0]!.photos[0]!.slug;
+        const statuses = async () => [(await photoOf(tokens.buyer, po.po_slug, oldPhoto)).status, (await photoOf(tokens.buyer, po.po_slug, newPhoto)).status];
+        // The lines of the new Release wait for its final decision.
+        expect(await statuses()).toEqual([200, 404]);
+        await finish(seeded, await finalRequestOf(seeded));
+        expect(await statuses()).toEqual([200, 200]);
+        expect((await followupsOf(po.po_slug)).map((row) => [row.status, row.reject_qty, row.qc_reason])).toEqual([
+            ["VOIDED", 60, "Tutup bocor; Penyok"], ["PENDING", 29, "Tutup bocor; Gores"],
+        ]);
+    });
+
+    test("the rejection of the lot after a corrected Release shows the cacat sampel only", async () => {
+        const { po, incomingSlug } = await seedRejectScenario(null);
+        const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incomingSlug } }, select: { id: true, slug: true } });
+        const seeded = { slug: incomingSlug, lot_slugs: [lot.slug] };
+        await decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [defectItem(9, "Tutup bocor")], deviation_reason: "Tunggu supplier" }));
+        await seedBaFiles((await decisionsOf(lot.id))[0]!);
+        await decide(seeded, await requestOf(seeded, { deviation_reason: "Sudah disortir", defects: [defectItem(51, "Penyok")] }));
+        await correctDecisionOf(seeded, (await decisionsOf(lot.id)).at(-1)!.slug);
+        await decide(seeded, await requestOf(seeded, { result: "REJECT_LOT", deviation_reason: "Semua bocor" }));
+        expect((await followupsOf(po.po_slug)).map((row) => row.qc_reason)).toEqual(["Tutup bocor"]);
+    });
+
+    test("after a loan returns to a decided lot, the second follow-up shows only the lines of its own checks", async () => {
+        const { po, incomingSlug } = await seedRejectScenario(null);
+        const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incomingSlug } } });
+        const seeded = { slug: incomingSlug, lot_slugs: [lot.slug] };
+        const hold = async (qty: number, reason: string) => {
+            await decide(seeded, await requestOf(seeded, { result: "HOLD", defects: [defectItem(qty, reason)], deviation_reason: "Tunggu supplier" }));
+            await seedBaFiles((await decisionsOf(lot.id)).at(-1)!);
+        };
+        const release = async (qty: number, reason: string) =>
+            decide(seeded, await requestOf(seeded, { deviation_reason: "Sudah disortir", defects: [defectItem(qty, reason)] }));
+        const left = lot.hold_qty.toNumber() - 5;
+        const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+        const { issue } = await issueService.create({
+            idempotency_key: crypto.randomUUID(), type: "LOAN", purpose: "SAMPLING", occurred_on: today, due_date: today, recipient_name: "Lab QC", custodian_location: "Lab",
+            items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, source_condition: "HOLD", qty: 5 }],
+        }, SYSTEM_ACTOR);
+        await hold(9, "Tutup bocor");
+        await release(left - 9, "Penyok");
+        await finish(seeded, await finalRequestOf(seeded));
+        const { version } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.id } });
+        await issueService.recordReturns(issue.slug, {
+            expected_version: issue.version, idempotency_key: crypto.randomUUID(),
+            event_items: [{ issue_item_slug: issue.items![0]!.slug, qty: 5, expected_lot_version: version }],
+        }, SYSTEM_ACTOR);
+
+        await hold(1, "Basah");
+        await release(2, "Gores");
+        await correctDecisionOf(seeded, (await decisionsOf(lot.id)).at(-1)!.slug);
+        await decide(seeded, await requestOf(seeded, { result: "REJECT_LOT", deviation_reason: "Semua bocor" }));
+
+        expect((await followupsOf(po.po_slug)).map((row) => [row.reject_qty, row.qc_reason])).toEqual([[left, "Tutup bocor; Penyok"], [5, "Tutup bocor; Basah"]]);
+    });
+
+    test("a decision from before the release keeps its text and has no lines", async () => {
+        const { po, followupSlug } = await seedRejectScenario();
+        const { qc_decision_id } = await followupRow(followupSlug);
+        const { id: _id, slug: _slug, ...old } = await prisma.qCDecision.findUniqueOrThrow({ where: { id: qc_decision_id } });
+        const decision = await prisma.qCDecision.create({ data: { ...old, slug: `qcd-old-${crypto.randomUUID()}`, reason: "Alasan lama", defect_qty: null, recommendation: null, posting_group_id: crypto.randomUUID() } });
+        await prisma.purchaseRejectFollowup.update({ where: { slug: followupSlug }, data: { qc_decision_id: decision.id } });
+        expect((await followupsOf(po.po_slug))[0]).toMatchObject({ qc_reason: "Alasan lama", defects: [] });
+    });
+
+    test("a REJECT of the rest shows the cacat sampel of the first decision, when its own lines do not cover it", async () => {
+        const { po, incomingSlug } = await seedRejectScenario({ good: 300, reject: 0, defects: [defectItem(3, "Tutup bocor")] });
+        await decideLot(incomingSlug, { good: 277, reject: 3, defects: [] });
+
+        const [row] = await followupsOf(po.po_slug);
+        expect(row).toMatchObject({ reject_qty: 3, qc_reason: "Tutup bocor", defects: [{ position: 1, source: "SAMPLE", defect_qty: 3 }] });
+        expect((await photoOf(tokens.buyer, po.po_slug, row!.defects![0]!.photos[0]!.slug)).status).toBe(200);
+    });
+
+    test("a REJECT of the rest with enough cacat sortir shows only its own lines", async () => {
+        const { po, incomingSlug } = await seedRejectScenario({ good: 300, reject: 3, defects: [defectItem(3, "Tutup bocor")] });
+        await decideLot(incomingSlug, { good: 267, reject: 10, defects: [defectItem(10, "Penyok")] });
+
+        expect((await followupsOf(po.po_slug)).map((row) => row.qc_reason)).toEqual(["Tutup bocor", "Penyok"]);
+    });
+
+    test("AB12: 401 without a token, 403 without the read key of the category, 404 for a photo of another PO or an unknown one", async () => {
+        const first = await seedRejectScenario();
+        const second = await seedRejectScenario();
+        const photo = (await followupsOf(first.po.po_slug))[0]!.defects![0]!.photos[0]!.slug;
+        const importOnly = await token([P.importRead], false, TEST_STAFF_ID, "import@test.local");
+        const noRead = await token([P.localOrder], false, TEST_STAFF_ID, "order@test.local");
+
+        expect((await photoOf(null, first.po.po_slug, photo)).status).toBe(401);
+        expect((await photoOf(noRead, first.po.po_slug, photo)).status).toBe(403);
+        expect((await photoOf(importOnly, first.po.po_slug, photo)).status).toBe(403);
+        expect((await photoOf(tokens.buyer, second.po.po_slug, photo)).status).toBe(404);
+        expect((await photoOf(tokens.buyer, first.po.po_slug, "qdp-unknown")).status).toBe(404);
+        expect((await photoOf(tokens.buyer, first.po.po_slug, photo)).status).toBe(200);
     });
 });
 

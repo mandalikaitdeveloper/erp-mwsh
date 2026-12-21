@@ -458,3 +458,25 @@ describe("PO Tracking: batch rows (PB-BR11, PB-AC1, PB-AC3, PB-AC7, PB-AC18)", (
         expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 2, production_days: 7, blocker_note: "Menunggu", finished: true } });
     });
 });
+
+describe("item card quantity flag (lot-inspection BR28 to BR31)", () => {
+    const flagged = (view: "production" | "delivery", quantity_flag: string | null) => {
+        const data = parseDetail({ items: [bankItem({ quantity_flag })] });
+        render(<TrackingItemList view={view} detail={data} writable={false} onEditBatch={onEditBatch} />, { store: signInWith(READER_PERMISSIONS) });
+        return screen.getByRole("listitem");
+    };
+
+    test.each([
+        ["AC31, AC35, AC55", "SURPLUS", "Ada kelebihan"],
+        ["AC32", "SURPLUS_OVER_TOLERANCE", "Kelebihan lebih dari 10%"],
+        ["AC33", "SHORTAGE", "Ada kekurangan"],
+    ])("%s: %s shows on PO Tracking and PO Delivery", (_name, flag, text) => {
+        expect(within(flagged("production", flag)).getByText(text)).toBeTruthy();
+        cleanup();
+        expect(within(flagged("delivery", flag)).getByText(text)).toBeTruthy();
+    });
+
+    test("AC33, AC34, AC36: no flag, no pill", () => {
+        expect(flagged("delivery", null).textContent).not.toMatch(/kelebihan|kekurangan/i);
+    });
+});

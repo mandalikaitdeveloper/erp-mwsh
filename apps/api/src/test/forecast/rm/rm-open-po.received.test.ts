@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { loadLiveStockOfItems } from "../../../modules/application/forecast/internal/forecast.stock.shared.js";
 import { fetchItemOpenPoQuantityMap } from "../../../modules/application/forecast/rm/internal/rm-open-po.shared.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { countBody, countedAs, countItem, NO_WEIGHT } from "../../qc/incoming/incoming.count-body.fixture.js";
 import { cleanupDirectScenario } from "../../qc/incoming/incoming.direct.fixture.js";
 import { fakeS3Storage, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
 import { receiveAtQc, seedItemQcContext, shipToQc, type ItemQcContext } from "../../qc/qc-item.fixture.js";
@@ -43,10 +44,7 @@ describe("AC16: the QC count moves the quantity from stock to Open PO (BR6)", ()
         const created = await shipToQc(ctx, 60);
         const received = await receiveAtQc(ctx, created.slug, [{ qty: 60 }]);
         const lot = received.items![0]!.lots[0]!;
-        await incomingService.recordCounts(created.slug, {
-            expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
-            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: 58, reason: "Kurang 2 saat hitung" }],
-        }, SYSTEM_ACTOR);
+        await incomingService.recordCounts(created.slug, countBody(received, [countItem(lot, { ...countedAs(58, "Kurang 2 saat hitung"), ...NO_WEIGHT })]), SYSTEM_ACTOR);
 
         const item = await readItem(ctx);
 
@@ -75,10 +73,7 @@ describe("AC14 (Open PO part): a count below the received quantity raises Open P
         const before = await readItem(ctx);
         const lot = received.items![0]!.lots[0]!;
 
-        await incomingService.recordCounts(created.slug, {
-            expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
-            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: 2.9, reason: "Kurang 0.1 ROLL" }],
-        }, SYSTEM_ACTOR);
+        await incomingService.recordCounts(created.slug, countBody(received, [countItem(lot, { ...countedAs(2.9, "Kurang 0.1 ROLL"), ...NO_WEIGHT })]), SYSTEM_ACTOR);
         const after = await readItem(ctx);
 
         expect(before).toEqual({ open_po_quantity: 0, stock_quantity: 1500 });

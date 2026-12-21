@@ -1,10 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
-import { formatQuantity } from "@/lib/utils";
 import { arrivalOfDates, formatTrackingDate, formatTransitDays } from "../tracking-format";
-import { trackingItemEquivalent, trackingItemName, trackingItemSku } from "../tracking-item-display";
 import { TRACKING_ARRIVAL_TONE, TRACKING_MISSING_ETA_LABEL, TRACKING_SHIPMENT_STATUS_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
+import { TrackingCountResultTable } from "./tracking-count-result-table";
 
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
 const STEP_TONE = {
@@ -69,9 +68,7 @@ export function TrackingShipmentCard({ shipment, canWrite, canOpenIncoming, onOp
                 <div><dt className="text-muted-foreground">ATA</dt><dd className="tabular-nums">{formatTrackingDate(shipment.arrived_on)}</dd></div>
                 <div><dt className="text-muted-foreground">Ketepatan</dt><dd>{arrival === null ? "-" : <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[TRACKING_ARRIVAL_TONE[arrival.status]]}`}>{trackingArrivalLabel(arrival.status, arrival.days)}</span>}</dd></div>
             </dl>
-            <ul className="flex flex-col gap-0.5 text-xs">
-                {shipment.items.map((entry) => <li key={entry.po_item_slug}>{entry.item ? <span className="mr-1 font-mono text-muted-foreground">{trackingItemSku(entry)}</span> : null}{entry.item ? " " : ""}{trackingItemName(entry)} × {formatQuantity(entry.quantity)}{entry.unit ? ` ${entry.unit}` : ""}{trackingItemEquivalent(entry) !== null ? ` (${trackingItemEquivalent(entry)})` : ""}</li>)}
-            </ul>
+            <TrackingCountResultTable items={shipment.items} />
             {shipment.note && <p className="text-xs text-muted-foreground">Catatan: {shipment.note}</p>}
             <ol aria-label="Tahap pengiriman" className="flex flex-wrap gap-1.5">
                 {shipmentSteps(shipment).map((step) => (

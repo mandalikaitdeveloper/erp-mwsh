@@ -1,17 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ParamQCIncomingSchema, QueryQCIncomingSchema, type QueryQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { ParamQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { requirePermission } from "@/features/auth/require-permission";
 import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { incomingQueries } from "@/features/qc/incoming/incoming.queries";
 import { IncomingDetailPage } from "@/features/qc/incoming/components";
+import { parseIncomingWorkSearch } from "@/features/qc/incoming/incoming-work-search";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/qc/incoming/$slug/")({
-    validateSearch: (search: Record<string, unknown>): { queue?: QueryQCIncomingDTO } => {
-        const queue = QueryQCIncomingSchema.safeParse(search.queue);
-        return queue.success ? { queue: queue.data } : {};
-    },
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.qc.incomingRead),
+    validateSearch: parseIncomingWorkSearch,
     // The detail component shows 404 and other errors; a failed prefetch does not block the page.
     loader: async ({ context, params }) => {
         const currentScope = () => authScopeFromStore(context.store);
@@ -24,5 +22,5 @@ export const Route = createFileRoute("/(application)/qc/incoming/$slug/")({
 
 function IncomingDetailRoute() {
     const { slug } = Route.useParams();
-    return <IncomingDetailPage key={slug} slug={slug} listSearch={Route.useSearch().queue} />;
+    return <IncomingDetailPage slug={slug} work={Route.useSearch()} />;
 }

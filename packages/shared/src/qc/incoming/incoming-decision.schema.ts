@@ -1,0 +1,178 @@
+import { z } from "zod";
+import { zDate } from "../../lib/boundary.js";
+import { QCIssuePurposeEnumSchema, QCQualityCheckResultEnumSchema, type QCQualityCheckResultDTO } from "../../enums.js";
+import {
+  RMStockNonnegativeQuantitySchema,
+  RMStockQuantitySchema,
+  StockNotesSchema,
+  StockReasonSchema,
+  StockSlugSchema,
+} from "../../warehouse/stock/stock-condition.schema.js";
+import { QCIdempotencyKeySchema, QCSamplingPlanKeySchema, QCVersionSchema, refuseNulCharacter } from "./incoming.schema.js";
+
+// Quality check of one lot, and its final decision (docs/modules/qc/final-decision/api.md). The check is multipart: the part
+// `payload` holds this JSON as text, and the part `photos` holds the new files. The server computes the source of each baris
+// reject, n unit, Ac, Re, the recommendation, GOOD, REJECT, the BA number, and the held quantity. Every object is strict, so a
+// body with one of those values answers 422 (AB1, AB6).
+
+export const QC_DECISION_PAYLOAD_FIELD = "payload";
+export const QC_DECISION_PHOTOS_FIELD = "photos";
+export const QC_DECISION_MAX_PAYLOAD_BYTES = 256 * 1024;
+export const QC_DECISION_MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+export const QC_DECISION_MAX_TOTAL_PHOTO_BYTES = 100 * 1024 * 1024;
+export const QC_DECISION_PHOTO_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export const QC_DECISION_MAX_DEFECTS = 50;
+export const QC_DECISION_MAX_PHOTOS_PER_DEFECT = 5;
+/**
+ * New and earlier photos of one request together: the structural limit of the parse and of the checks before the replay lookup.
+ * It stays at 30, so a request saved before final-decision BR53 still parses and replays (AB26).
+ */
+export const QC_DECISION_MAX_PHOTOS = 30;
+/** Photos of one decision together (final-decision BR53). `qcDecisionPhotoRuleIssues` checks it after the replay lookup. */
+export const QC_DECISION_PHOTO_LIMIT = 5;
+export const QC_DECISION_MAX_SAMPLES = 10;
+
+const DecisionReasonSchema = refuseNulCharacter(StockReasonSchema);
+
+// A photo is a new file, by its position in the part `photos` from 1, or an earlier photo of a corrected decision of the
+// lot (AB11). The service answers QC_DEFECT_PHOTO_INVALID for a photo that is named twice or not at all.
+export const QCDefectPhotoInputSchema = z.union([
+  z.strictObject({ file_position: z.number().int().min(1, "Foto tidak valid").max(QC_DECISION_MAX_PHOTOS, "Maksimal 30 foto") }),
+  z.strictObject({ photo_slug: refuseNulCharacter(StockSlugSchema) }),
+]);
+export type QCDefectPhotoInputDTO = z.input<typeof QCDefectPhotoInputSchema>;
+
+// Baris reject (final-decision BR10). The number is whole for a lot with a sampling plan; the server knows the plan.
+export const QCDecisionDefectInputSchema = z.strictObject({
+  defect_qty: RMStockQuantitySchema,
+  reason: DecisionReasonSchema,
+  photos: z.array(QCDefectPhotoInputSchema).max(QC_DECISION_MAX_PHOTOS_PER_DEFECT, "Maksimal 5 foto per baris").default([]),
+});
+export type QCDecisionDefectInputDTO = z.input<typeof QCDecisionDefectInputSchema>;
+
+// Sample of the final decision (final-decision BR16): the peminta is the purpose of its Goods Issue. A sample for QC is SAMPLING.
+export const QCDecisionSamplePurposeSchema = QCIssuePurposeEnumSchema.extract(["SAMPLING", "PRODEV", "OTHER"], { error: "Peminta harus QC, Prodev, atau Lainnya" });
+export type QCDecisionSamplePurposeDTO = z.infer<typeof QCDecisionSamplePurposeSchema>;
+
+export const QCDecisionSampleInputSchema = z.strictObject({
+  purpose: QCDecisionSamplePurposeSchema,
+  recipient_name: refuseNulCharacter(z.string().trim().min(1, "Penerima wajib diisi").max(255, "Penerima maksimal 255 karakter")),
+  qty: RMStockQuantitySchema,
+  purpose_detail: refuseNulCharacter(z.string().trim().min(1, "Keterangan wajib diisi").max(500, "Keterangan maksimal 500 karakter")),
+});
+export type QCDecisionSampleInputDTO = z.input<typeof QCDecisionSampleInputSchema>;
+
+// The fields of one check without the cross-field rules, so a form can extend them.
+export const QCDecisionItemFieldsSchema = z.strictObject({
+  lot_slug: StockSlugSchema,
+  expected_lot_version: QCVersionSchema,
+  result: QCQualityCheckResultEnumSchema,
+  // The sum of the baris reject (BR11). Absent only for REJECT_LOT.
+  total_reject_qty: RMStockNonnegativeQuantitySchema.optional(),
+  defects: z.array(QCDecisionDefectInputSchema).max(QC_DECISION_MAX_DEFECTS, "Maksimal 50 baris").optional(),
+  // A choice against the sampling plan (BR12). The server knows when it is required.
+  deviation_reason: DecisionReasonSchema.optional(),
+  notes: refuseNulCharacter(StockNotesSchema).optional(),
+  // The plan that QC saw, and a version other than the default with its reason (sampling-standard-simplify BR12–BR14).
+  sampling_plan_key: QCSamplingPlanKeySchema.optional(),
+  sampling_standard_slug: StockSlugSchema.optional(),
+  sampling_reason: DecisionReasonSchema.optional(),
+});
+export type QCDecisionItemFieldsDTO = z.input<typeof QCDecisionItemFieldsSchema>;
+
+// Quantities have 2 decimals, so the sum in hundredths is exact (D07).
+const toHundredths = (value: number): number => Math.round(value * 100);
+const quantityText = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
+
+/** "Jumlah baris 2 dari 3": null when the lines add up to Total Reject (BR11). The form shows the same text. */
+export function defectSumMessage(totalRejectQty: number, quantities: readonly number[]): string | null {
+  const sum = quantities.reduce((total, quantity) => total + toHundredths(quantity), 0);
+  return sum === toHundredths(totalRejectQty) ? null : `Jumlah baris ${quantityText.format(sum / 100)} dari ${quantityText.format(totalRejectQty)}`;
+}
+
+/** Rules that the entry alone can break. The rules that need the lot or its plan are in decision-calculation.ts. */
+export function validateQCDecisionItem(value: z.output<typeof QCDecisionItemFieldsSchema>, ctx: z.RefinementCtx): void {
+  const { total_reject_qty: total, defects = [] } = value;
+  const addIssue = (path: (string | number)[], message: string): void => { ctx.addIssue({ code: "custom", path, message }); };
+
+  if (value.result === "REJECT_LOT") {
+    if (total !== undefined) addIssue(["total_reject_qty"], "Penolakan seluruh lot tidak punya total issue");
+    if (defects.length > 0) addIssue(["defects"], "Penolakan seluruh lot tidak punya baris issue");
+  } else if (total === undefined) {
+    addIssue(["total_reject_qty"], "Total issue wajib diisi");
+  } else {
+    const message = defectSumMessage(total, defects.map((defect) => defect.defect_qty));
+    if (message) addIssue(["defects"], message);
+    if (total === 0 && value.result !== "RELEASED") addIssue(["result"], "Tanpa issue, lot hanya bisa di-release");
+  }
+
+  if (value.sampling_standard_slug !== undefined && value.sampling_reason === undefined) addIssue(["sampling_reason"], "Alasan wajib diisi");
+  if (value.sampling_standard_slug === undefined && value.sampling_reason !== undefined) {
+    addIssue(["sampling_reason"], "Alasan hanya untuk standar sampling selain default");
+  }
+  if (value.sampling_standard_slug !== undefined && value.sampling_plan_key === undefined) {
+    addIssue(["sampling_plan_key"], "Rencana sampling wajib dikirim bersama standar pilihan");
+  }
+}
+
+export const QCDecisionItemInputSchema = QCDecisionItemFieldsSchema.superRefine(validateQCDecisionItem);
+
+export type QCDecisionPhotoRuleCode = "QC_HOLD_PHOTO_REQUIRED" | "QC_DEFECT_PHOTO_LIMIT";
+export type QCDecisionPhotoRuleIssue = { code: QCDecisionPhotoRuleCode; path: (string | number)[]; message: string };
+type PhotoRuleItem = { result: QCQualityCheckResultDTO; defects?: ReadonlyArray<{ photos: readonly unknown[] }> | undefined };
+
+/**
+ * The photo rules of final-decision BR50 and BR53, with paths from the item. They are not in the parse schema: the service runs
+ * them under the locks after the replay lookup, so a resend of an older request replays; the form runs them before the send.
+ */
+export function qcDecisionPhotoRuleIssues({ result, defects = [] }: PhotoRuleItem): QCDecisionPhotoRuleIssue[] {
+  const total = defects.reduce((sum, defect) => sum + defect.photos.length, 0);
+  if (total > QC_DECISION_PHOTO_LIMIT) {
+    return [{ code: "QC_DEFECT_PHOTO_LIMIT", path: ["defects"], message: `Paling banyak ${QC_DECISION_PHOTO_LIMIT} foto per keputusan` }];
+  }
+  if (result !== "HOLD") return [];
+  return defects.flatMap((defect, index): QCDecisionPhotoRuleIssue[] => defect.photos.length > 0
+    ? []
+    : [{ code: "QC_HOLD_PHOTO_REQUIRED", path: ["defects", index, "photos"], message: "Foto wajib untuk Hold" }]);
+}
+export type QCDecisionItemInputDTO = z.input<typeof QCDecisionItemInputSchema>;
+
+// The part `payload` of POST /api/app/qc/incoming/:slug/decisions. One save decides one lot.
+export const RequestQCIncomingDecisionSchema = z.strictObject({
+  expected_version: QCVersionSchema,
+  idempotency_key: QCIdempotencyKeySchema,
+  decision_items: z.array(QCDecisionItemInputSchema).length(1, "Putuskan tepat satu lot per simpan"),
+});
+export type RequestQCIncomingDecisionDTO = z.input<typeof RequestQCIncomingDecisionSchema>;
+
+// GET /api/app/qc/incoming/:slug/defect-photos/:photoSlug and
+// GET /api/app/purchase/po/:slug/reject-followups/photos/:photoSlug. slug is the Incoming or the PO of the path.
+export const ParamQCDefectPhotoSchema = z.strictObject({ slug: StockSlugSchema, photoSlug: StockSlugSchema });
+export type ParamQCDefectPhotoDTO = z.infer<typeof ParamQCDefectPhotoSchema>;
+
+export const ResponseQCDefectPhotoLinkSchema = z.strictObject({ url: z.url(), expires_at: zDate });
+export type ResponseQCDefectPhotoLinkDTO = z.infer<typeof ResponseQCDefectPhotoLinkSchema>;
+
+// GET /api/app/qc/incoming/:slug/decisions/:decisionSlug/defect-photos (final-decision BR52): every photo of one decision of the
+// Incoming, in line and photo order. The BA print asks the decision whose lines it prints.
+// Hono decodes the path, so an encoded NUL reaches the schema: refuse it here instead of a 500 at the read.
+export const ParamQCDecisionPhotosSchema = z.strictObject({ slug: refuseNulCharacter(StockSlugSchema), decisionSlug: refuseNulCharacter(StockSlugSchema) });
+export type ParamQCDecisionPhotosDTO = z.infer<typeof ParamQCDecisionPhotosSchema>;
+
+export const ResponseQCDecisionPhotoLinksSchema = z.strictObject({
+  photos: z.array(z.strictObject({ slug: z.string(), url: z.url(), expires_at: zDate })),
+});
+export type ResponseQCDecisionPhotoLinksDTO = z.infer<typeof ResponseQCDecisionPhotoLinksSchema>;
+
+// POST /api/app/qc/incoming/:slug/final-decisions (final-decision BR15–BR19). It names the samples and the warehouse;
+// the server computes GOOD, REJECT, and every total (S10). Without a warehouse, the goods go to the destination of the lot.
+export const RequestQCIncomingFinalDecisionSchema = z.strictObject({
+  expected_version: QCVersionSchema,
+  idempotency_key: QCIdempotencyKeySchema,
+  lot_slug: StockSlugSchema,
+  expected_lot_version: QCVersionSchema,
+  samples: z.array(QCDecisionSampleInputSchema).max(QC_DECISION_MAX_SAMPLES, "Maksimal 10 pengambilan").optional(),
+  destination_warehouse_slug: StockSlugSchema.optional(),
+  notes: refuseNulCharacter(StockNotesSchema).optional(),
+});
+export type RequestQCIncomingFinalDecisionDTO = z.input<typeof RequestQCIncomingFinalDecisionSchema>;
