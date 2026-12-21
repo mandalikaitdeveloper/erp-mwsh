@@ -31,7 +31,9 @@ function perBoxText(units: number, boxes: number, uom: string | null): string {
   return `${Number.isInteger(each) ? "" : "± "}${qty(Math.max(1, Math.round(each)), uom)} per box`;
 }
 
-export function PlanRow({ label, children }: { label: string; children: ReactNode }) {
+type PlanRowProps = { label: string; children: ReactNode };
+
+export function PlanRow({ label, children }: PlanRowProps) {
   return (
     <div className="grid grid-cols-[6.5rem_1fr] gap-3 py-1.5">
       <dt className="text-muted-foreground">{label}</dt>
@@ -89,8 +91,10 @@ const HOLD_HINT: Record<DecisionFormValues["result"], string> = {
 };
 const REASON_LABEL = { RECHECK: "Alasan", RELEASED: "Alasan release di atas batas", HOLD: "Alasan menahan lot", REJECT_LOT: "Alasan menolak lot" } as const;
 
+type AmountProps = { id: string; label: string; htmlFor?: string; children: ReactNode };
+
 /** One number of "Diperiksa − Total Issue = Good" that QC does not type. */
-export function Amount({ id, label, htmlFor, children }: { id: string; label: string; htmlFor?: string; children: ReactNode }) {
+export function Amount({ id, label, htmlFor, children }: AmountProps) {
   return (
     <div className="space-y-1.5">
       <p id={id} className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</p>

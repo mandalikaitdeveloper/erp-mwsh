@@ -71,8 +71,10 @@ export function SamplingStandardActions({ version, onOpen, onEdit, onTransition 
     </Can>;
 }
 
+type SpecialDefaultConfirmProps = { name: string; onConfirm: () => Promise<void>; onClose: () => void };
+
 /** special-test AC45: the first mark "Default Uji Khusus" asks; the confirm stays busy until the send settles. */
-export function SpecialDefaultConfirm({ name, onConfirm, onClose }: { name: string; onConfirm: () => Promise<void>; onClose: () => void }) {
+export function SpecialDefaultConfirm({ name, onConfirm, onClose }: SpecialDefaultConfirmProps) {
     return <ConfirmDialog open title={specialDefaultText.question(name)} description={specialDefaultText.description}
         confirmLabel={specialDefaultText.action} onConfirm={onConfirm} onOpenChange={open => { if (!open) onClose(); }} />;
 }

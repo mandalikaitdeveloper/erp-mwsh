@@ -140,8 +140,10 @@ export function DecisionSpecialTests({ decision, uom, onOpen }: DecisionDefectsP
   });
 }
 
+type KeptSpecialIssuesProps = { decision: Decision; uom: string | null };
+
 /** special-test BR19, AC35: a correction keeps the Goods Issue of the destroyed units, so the corrected row says what stays out. */
-function KeptSpecialIssues({ decision, uom }: { decision: Decision; uom: string | null }) {
+function KeptSpecialIssues({ decision, uom }: KeptSpecialIssuesProps) {
   const kept = round2(ownSpecialTests(decision).reduce((sum, { issue }) => sum + (issue && issue.status !== "REVERSED" ? issue.qty : 0), 0));
   return kept > 0 ? <Line>Goods Issue uji khusus tetap keluar: {qty(kept, uom)}</Line> : null;
 }
