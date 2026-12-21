@@ -386,6 +386,20 @@ describe("special-test: the entries and the request", () => {
         expect(specialFormOf(thirty, ticked(special())).errors).toEqual({});
     });
 
+    test("C2 BR21 a first check without a special test still fits its visual sample: 12 undecided with n 13 is refused, 13 saves", () => {
+        // Cek ulang, then a destructive test of 13 and a manual Goods Issue of 5 leave 12 of a lot of 30 (CODE review branch r1 C2).
+        const lot = (hold_qty: number) => ({ accepted_qty: 30, received_qty: 30, hold_qty, sampling_plan: { ...livePlan, lot_qty: 30, lot_min: 26, lot_max: 50, cell_sample_size: 13, sample_size: 13, ac: 1, re: 2 } });
+        expect(specialFormOf(lot(12), { has_special_tests: false, special_tests: [] }).errors).toEqual({ special_tests: "Jumlah sampel semua uji melebihi sisa lot" });
+        expect(specialFormOf(lot(13), { has_special_tests: false, special_tests: [] }).errors).toEqual({});
+    });
+
+    test("C2 BR21 a later check that reuses the first sample takes no new sample, so 12 undecided with n 13 saves", () => {
+        const first = wireDecision("qcd-1", { good_qty: 15, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", defects: [wireDefect(1, 3, "Bocor")], sampling_plan: planFields });
+        const later = specialFormOf({ accepted_qty: 30, received_qty: 30, good_qty: 15, reject_qty: 3, hold_qty: 12, decisions: [first] }, {});
+        expect(later.context.stage).toBe("LATER");
+        expect(later.errors).toEqual({});
+    });
+
     test("BR8 BR16 a later check that reuses the first sample sends no special test", () => {
         const first = wireDecision("qcd-1", { good_qty: 597, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", defects: [wireDefect(1, 3, "Bocor")], sampling_plan: planFields });
         const form = specialFormOf({ good_qty: 597, reject_qty: 3, hold_qty: 400, decisions: [first] }, ticked(special({ total_issue_qty: "" })));

@@ -90,7 +90,7 @@ function numberIssues(values: DecisionFormValues, context: DecisionContext): For
  * the item alone (BR2, BR3, the sums) come from the shared contract below.
  */
 function specialTestIssues(values: DecisionFormValues, context: DecisionContext, result: QCQualityCheckResultDTO): FormIssue[] {
-  if (!sendsSpecialTests(values, context)) return [];
+  if (!sendsSpecialTests(values, context)) return sampleIssues(values, context);
   if (values.special_tests.length === 0) return [{ path: "has_special_tests", message: "Tambahkan minimal satu uji khusus" }];
   const issues: FormIssue[] = [];
   values.special_tests.forEach((test, index) => {
@@ -110,9 +110,17 @@ function specialTestIssues(values: DecisionFormValues, context: DecisionContext,
         : { path: `${card}.${path.join(".")}`, message });
     }
   });
-  // BR21: the notice above "Simpan". "Simpan" stays on, so the save shows it (DS-O04).
-  if (samplesAboveUndecided(context.lot, specialTestChecks(values, context))) issues.push({ path: "special_tests", message: QC_SPECIAL_SAMPLE_ABOVE_LOT_MESSAGE });
-  return issues;
+  return [...issues, ...sampleIssues(values, context)];
+}
+
+/**
+ * BR21: the n unit of the visual test and of every sent special test fit the undecided quantity. The server bounds every check that
+ * takes a new sample, also one without a special test; a later check that reuses the first sample takes none. The notice sits above
+ * "Simpan", which stays on, so the save shows it (DS-O04).
+ */
+function sampleIssues(values: DecisionFormValues, context: DecisionContext): FormIssue[] {
+  if (context.stage !== "FIRST" || !samplesAboveUndecided(context.lot, specialTestChecks(values, context))) return [];
+  return [{ path: "special_tests", message: QC_SPECIAL_SAMPLE_ABOVE_LOT_MESSAGE }];
 }
 
 /** A sum with an unreadable number is not the sum of the lines: the totals wait for the numbers. */
