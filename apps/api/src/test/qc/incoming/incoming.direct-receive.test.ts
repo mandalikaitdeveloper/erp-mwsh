@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { setMainWarehouse } from "../../fixtures/main-warehouse.js";
-import type { ItemTrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
+import { day, seedShipment, type ItemTrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import {
     cleanupDirectScenario,
     movementsOf,
@@ -13,9 +13,21 @@ import {
     seedDirectScenario,
     seedLinkedIncoming,
 } from "./incoming.direct.fixture.js";
-import { arriveShipmentOf, cleanupCoverage, countLot, coverageOf, incomingOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
+import { ARRIVER, cleanupCoverage, countLot, coverageOf, incomingOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
 import { countedAs } from "./incoming.count-body.fixture.js";
-import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { jakartaDate, saveShipmentDocuments, SYSTEM_ACTOR } from "./incoming.fixture.js";
+
+/**
+ * One shipment of `qty` for the single PO item (a new shipment of the same PO each call), saved with its documents. The incoming keeps the
+ * rule DIRECT of every new shipment: `arriveShipmentOf` of the coverage fixture forces the old COUNT rule, whose receipts count at the count.
+ * Returns the slug of its Incoming.
+ */
+const arriveDirect = async (po: ItemTrackingPoFixture, qty: number, warehouse: string): Promise<string> => {
+    const reference = `SJ-${crypto.randomUUID().slice(0, 6)}`;
+    const shipment = await seedShipment(po, { reference, shipped_on: day("2026-11-10"), items: [{ index: 0, qty }] });
+    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: warehouse, delivery_note_number: reference, delivery_note_date: jakartaDate(), actor: ARRIVER });
+    return arrival.qc_incoming.slug;
+};
 
 // lot-release BR1, BR2 (it replaces arrival-document BR15) on ITEM rows (back-merge T6e, BR2, BR5, BR13): Terima Fisik posts HOLD at the
 // QC Warehouse Q in the item ledger and nothing at the destination. The destination of each row (BR14) stays on its item and its lot for
@@ -85,7 +97,7 @@ describe("AC2: PO Open after a receive and a count", () => {
 
     test("AC2: a PO of 1.000 received in full has Open 0; a count of 990 leaves HOLD 990 at Q and Open 10", async () => {
         const po = await seedCountPo(1000);
-        const { incomingSlug } = await arriveShipmentOf(po, 1000, await seedCoverageWarehouse());
+        const incomingSlug = await arriveDirect(po, 1000, await seedCoverageWarehouse());
         await receivePhysical(po, incomingSlug, 1000);
         expect((await coverageOf(po)).open_qty.toNumber()).toBe(0);
 
@@ -250,9 +262,6 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
 describe("Terima Fisik compares each item with its own shipment (lot-inspection BR26)", () => {
     beforeEach(cleanupCoverage);
     afterEach(cleanupCoverage);
-
-    /** One shipment of `qty` for the single PO item (a new shipment of the same PO each call). Returns the slug of its Incoming. */
-    const arriveDirect = async (po: ItemTrackingPoFixture, qty: number, warehouse: string): Promise<string> => (await arriveShipmentOf(po, qty, warehouse)).incomingSlug;
 
     /** Terima Fisik of the single PO item with an optional reason for a receipt above the shipment (the fixture helper takes none). */
     const receiveWithReason = async (po: ItemTrackingPoFixture, incomingSlug: string, qty: number, reason?: string) => {

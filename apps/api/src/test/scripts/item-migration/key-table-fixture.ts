@@ -109,7 +109,7 @@ export async function seedPoChain(rmId: string): Promise<{ poId: string; poItemI
     });
     made.incoming.push(incoming.id);
     const incomingItem = await prisma.qCIncomingItem.create({
-        data: { slug: `imig-qii-${suffix}`, incoming_id: incoming.id, po_id: po.id, po_item_id: poItemId, rm_id: rmId, sj_qty: 10 },
+        data: { slug: `imig-qii-${suffix}`, incoming_id: incoming.id, po_id: po.id, po_item_id: poItemId, rm_id: rmId, delivery_note_qty: 10 },
     });
     made.incomingItem.push(incomingItem.id);
     const receipt = await prisma.purchaseReceipt.create({
@@ -127,6 +127,8 @@ export async function seedPoChain(rmId: string): Promise<{ poId: string; poItemI
         data: {
             slug: `imig-lot-${suffix}`, lot_code: `IMIG-LOT-${suffix}`, incoming_id: incoming.id, incoming_item_id: incomingItem.id, po_item_id: poItemId,
             rm_id: rmId, qc_warehouse_id: warehouseId, receipt_item_id: receiptItem.id, received_qty: 10, accepted_qty: 10, good_qty: 10,
+            // A lot of the old RM key sits in Gudang QC (stock_place has no default, back-merge BR11).
+            stock_place: "QC_WAREHOUSE",
         },
     });
     made.lot.push(lot.id);

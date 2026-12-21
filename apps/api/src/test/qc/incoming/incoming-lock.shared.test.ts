@@ -15,7 +15,6 @@ describe("incoming-lock on items (T6a)", () => {
         expect(row).toMatchObject({ id: lot.incoming_id, qc_warehouse_id: lot.qc_warehouse_id, coverage_rule: "COUNT" });
         expect(row.delivery_note_number).toMatch(/^SJ-/);
         expect(row.delivery_note_date).toBeInstanceOf(Date);
-        expect(row).not.toHaveProperty("sj_number");
     });
 
     test("lockIncomingLots returns the item lots by slug and checks the expected version", async () => {

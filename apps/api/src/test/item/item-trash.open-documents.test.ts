@@ -10,7 +10,9 @@ import { cleanupItemQcPos, seedItemOrderedPo } from "../purchase/po/po-item-qc.f
 import { cleanupTracking } from "../purchase/tracking/tracking.fixture.js";
 import { cleanupShipping } from "../purchase/tracking/tracking.shipping.fixture.js";
 import { cleanupQcIncoming, fakeS3Storage, jakartaDate, SYSTEM_ACTOR } from "../qc/incoming/incoming.fixture.js";
+import { recordSplit, splitBody } from "../qc/incoming/incoming.split-decision.fixture.js";
 import { cleanupPenyerahan, receiveAll, seedWaitingLot, sendOver } from "../qc/penyerahan/penyerahan.fixture.js";
+import { cleanupQcRows } from "../qc/qc.fixture.js";
 import { cleanupQcItemFixture, countAllLots, receiveAtQc, seedItemQcContext, seedMainWarehouses, shipToQc, type MainWarehouses } from "../qc/qc-item.fixture.js";
 import { TEST_STAFF_ID } from "../setup.js";
 
@@ -33,10 +35,14 @@ const deletedAt = async (id: string) => (await prisma.item.findUniqueOrThrow({ w
 
 let warehouses: MainWarehouses;
 const cleanupAll = async () => {
-    await cleanupPenyerahan();
-    await cleanupQcIncoming();
+    // A REJECT decision (`rejectAllLots`) opens a reject follow-up and writes baris cacat, which restrict their decision; the issue lot cleanup of
+    // `cleanupPenyerahan` knows neither, so the full QC row cleanup (it truncates the guarded tables) goes first.
+    await cleanupQcRows();
+    // The tracking shipments of `shipToQc` restrict their PO lines, and `cleanupPenyerahan` deletes the PO lines of the PIQC- fixtures: tracking goes first.
     await cleanupTracking();
     await cleanupShipping();
+    await cleanupPenyerahan();
+    await cleanupQcIncoming();
     await cleanupQcItemFixture();
     await cleanupItemQcPos();
     await ensureQcWarehouse();
@@ -56,13 +62,13 @@ const incomingStatus = async (slug: string) => (await prisma.qCIncoming.findUniq
 
 /** Decides every counted lot REJECT in full: the incoming completes and no `Penyerahan` is open. */
 const rejectAllLots = async (incomingSlug: string) => {
-    const current = await incomingService.detail(incomingSlug, SYSTEM_ACTOR);
-    await incomingService.recordDecisions(incomingSlug, {
-        expected_version: current.version, idempotency_key: crypto.randomUUID(),
-        decision_items: current.items!.flatMap((item) => item.lots).map((lot) => ({
-            lot_slug: lot.slug, expected_lot_version: lot.version, good_qty: 0, reject_qty: lot.received_qty, reason: "Reject fixture",
-        })),
-    }, SYSTEM_ACTOR);
+    // The endpoint takes no free split since final-decision: `recordSplit` decides one lot per call, on the current incoming version.
+    const lots = (await incomingService.detail(incomingSlug, SYSTEM_ACTOR)).items!.flatMap((item) => item.lots);
+    for (const lot of lots) {
+        const current = await incomingService.detail(incomingSlug, SYSTEM_ACTOR);
+        const fresh = current.items!.flatMap((item) => item.lots).find((row) => row.slug === lot.slug)!;
+        await recordSplit(incomingSlug, splitBody(current, fresh, { good: 0, reject: fresh.hold_qty, reason: "Reject fixture" }), SYSTEM_ACTOR);
+    }
 };
 
 const expectOpenPurchase = async (response: Response) => {

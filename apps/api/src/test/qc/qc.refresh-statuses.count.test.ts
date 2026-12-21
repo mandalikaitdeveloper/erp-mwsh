@@ -30,7 +30,7 @@ async function seedIncomings(count: number, status: "CANCELLED" | "AWAITING_RECE
         const incoming = await prisma.qCIncoming.create({
             data: {
                 slug: `qcrc-in-${count}-${status}-${index}`.toLowerCase(), incoming_number: `QCRC-${count}${status[0]}${index}`, po_id: po.id,
-                qc_warehouse_id: warehouse.id, sj_number: `SJ-${index}`, sj_date: new Date("2026-10-01"), status,
+                qc_warehouse_id: warehouse.id, delivery_note_number: `SJ-${index}`, delivery_note_date: new Date("2026-10-01"), status,
                 ...(status === "CANCELLED" ? { cancel_reason: "awal", cancelled_by: ACTOR, cancelled_at: new Date() } : {}),
                 created_by: ACTOR, created_by_id: "qc-refresh-count",
             },

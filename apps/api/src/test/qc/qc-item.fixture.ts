@@ -11,6 +11,7 @@ import { SHIPPER, documentFor, finishProduction } from "../purchase/tracking/tra
 import { countBody, countItem, MATCHES_SJ, NO_WEIGHT } from "./incoming/incoming.count-body.fixture.js";
 import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
 import { fakeS3Storage, jakartaDate, pdfFile, SYSTEM_ACTOR } from "./incoming/incoming.fixture.js";
+import { recordSplit, splitBody } from "./incoming/incoming.split-decision.fixture.js";
 
 // S4-2b T8: an item shipment and its QC incoming at the QC Warehouse Q, through the real shipment save (never a direct row
 // insert). The main marks are written with `setMainWarehouse` (S4-2a). Every warehouse of this fixture carries one slug prefix, so
@@ -199,10 +200,8 @@ export const seedCountedItemLot = async (
     const reject = input.reject ?? 0;
     if (good + reject > 0) {
         const counted = current.items![0]!.lots[0]!;
-        current = (await incomingService.recordDecisions(created.slug, {
-            expected_version: current.version, idempotency_key: crypto.randomUUID(),
-            decision_items: [{ lot_slug: counted.slug, expected_lot_version: counted.version, good_qty: good, reject_qty: reject, ...(reject > 0 && { reason: "Reject fixture" }) }],
-        }, SYSTEM_ACTOR)).incoming;
+        // The endpoint takes no free split since final-decision: the fixture decides through `recordSplit`, as the other suites of stock do.
+        current = (await recordSplit(created.slug, splitBody(current, counted, { good, reject, reason: "Reject fixture" }), SYSTEM_ACTOR)).incoming;
     }
     const lot = current.items![0]!.lots[0]!;
     const row = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lot.slug }, select: { id: true } });

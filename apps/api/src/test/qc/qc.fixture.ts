@@ -193,8 +193,10 @@ export const seedCountCorrection = async (
 
 /** Adds one baris isi with one baris temuan to a seeded count. The rows refuse a delete: run `cleanupQcRows` after it. */
 export const seedCountBoxes = async (countId: string): Promise<void> => {
+    // A count made by the count service already has its own baris isi (positions from 1): the seeded row takes the next free position.
+    const last = await prisma.qCCountBoxLine.aggregate({ where: { count_id: countId }, _max: { position: true } });
     await prisma.qCCountBoxLine.create({
-        data: { count_id: countId, position: 1, box_content_qty: 30, box_count: 3, findings: { create: { position: 1, box_count: 1, content_qty: 28 } } },
+        data: { count_id: countId, position: (last._max.position ?? 0) + 1, box_content_qty: 30, box_count: 3, findings: { create: { position: 1, box_count: 1, content_qty: 28 } } },
     });
 };
 

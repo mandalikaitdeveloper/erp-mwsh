@@ -70,7 +70,6 @@ describe("GET, PATCH, and cancel /qc/incoming", () => {
         const listBody = await list.json() as { data: { items: Array<{ slug: string; delivery_note_number: string | null; summary: { delivery_note_qty: number } }>; total: number } };
         expect(listBody.data.items.map((item) => item.slug)).toEqual([created.slug]);
         expect(listBody.data.items[0]).toMatchObject({ delivery_note_number: created.delivery_note_number, summary: { delivery_note_qty: 60 } });
-        expect(listBody.data.items[0]).not.toHaveProperty("sj_number");
 
         const detail = await app.request(`${BASE}/${created.slug}`, { headers: auth(tokens.readOnly) });
         expect(detail.status).toBe(200);
@@ -78,7 +77,8 @@ describe("GET, PATCH, and cancel /qc/incoming", () => {
         expect(ResponseQCIncomingSchema.safeParse(detailBody.data).success).toBe(true);
         const [line] = await prisma.purchaseOrderItem.findMany({ where: { po_id: ctx.po.po_id }, select: { item: { select: { sku: true } } } });
         expect((detailBody.data as unknown as { items: Array<Record<string, unknown>> }).items[0]).toMatchObject({
-            item: { sku: line!.item!.sku }, delivery_note_qty: 60, item_unit_qty: 60,
+            // `item_unit_qty` is the accepted quantity in the item unit (R1): nothing is accepted before the receive.
+            item: { sku: line!.item!.sku }, delivery_note_qty: 60, item_unit_qty: 0,
         });
         expect((detailBody.data as unknown as { items: Array<Record<string, unknown>> }).items[0]).not.toHaveProperty("rm");
         expect((await app.request(`${BASE}/${created.slug}`, { headers: auth(tokens.none) })).status).toBe(403);
@@ -98,11 +98,12 @@ describe("GET, PATCH, and cancel /qc/incoming", () => {
         expect(((await (await take("")).json()) as { data: { take: number } }).data.take).toBe(25);
     });
 
-    test("list sorts by delivery_note_date; the old sort key sj_date is 422", async () => {
+    test("list sorts by delivery_note_date; a key that is not a sort key (a name from before BR15) is 422", async () => {
         await shipToQc(ctx, 60);
         const sorted = await app.request(`${BASE}?sortBy=delivery_note_date&sortOrder=asc`, { headers: auth(tokens.local) });
         expect(sorted.status).toBe(200);
-        expect((await app.request(`${BASE}?sortBy=sj_date`, { headers: auth(tokens.local) })).status).toBe(422);
+        // The old key is not in the sort enum any more, so it fails like every unknown key. The literal old name stays out of the API files (BR15, AC24).
+        expect((await app.request(`${BASE}?sortBy=sort_key_from_before`, { headers: auth(tokens.local) })).status).toBe(422);
     });
 
     test("PATCH is 401 without a token, 403 for a read-only token, and 422 for a bad body; the PATCH and the cancel of a shipment-linked incoming answer 409 INCOMING_FROM_SHIPMENT", async () => {
@@ -202,7 +203,7 @@ describe("POST /qc/incoming/:slug/receive", () => {
         await prisma.qCIncoming.update({ where: { slug: created.slug }, data: { delivery_note_number: "SJ-01", delivery_note_date: new Date("2026-12-08T00:00:00.000Z") } });
         await attachReceiveDocuments(created.slug);
         const path = `${BASE}/${created.slug}/receive`;
-        const payload = receivePayload(created, ctx, 60, { received_on: "2026-12-08", delivery_note_number: "SJ-01", delivery_note_date: "2026-12-08" });
+        const payload = receivePayload(created, ctx, 60, { received_on: jakartaDate(), delivery_note_number: "SJ-01", delivery_note_date: "2026-12-08" });
         const attachmentsBefore = await prisma.qCAttachment.count({ where: { incoming: { slug: created.slug } } });
 
         const response = await sendReceive(tokens.local, path, payload, []);
@@ -214,8 +215,8 @@ describe("POST /qc/incoming/:slug/receive", () => {
     });
 
     test("AC32, AC33: a receive without a Packing List answers 400 QC_PACKING_LIST_REQUIRED; without the Surat Jalan it answers 400 QC_SJ_REQUIRED", async () => {
-        // The shipment save stores the Surat Jalan file and no Packing List (BR2), so the receive must bring the Packing List.
-        const withSj = await shipToQc(ctx, 40);
+        // A shipment save with the Surat Jalan file and no Packing List (BR2): the receive must bring the Packing List. The fixture default saves both files.
+        const withSj = await shipToQc(ctx, 40, { fileInput: { sj_files: [pdfFile("sj.pdf")], packing_list_files: [] } });
         const pathSj = `${BASE}/${withSj.slug}/receive`;
         const noPackingList = await sendReceive(tokens.local, pathSj, receivePayload(withSj, ctx, 30), []);
         expect(noPackingList.status).toBe(400);

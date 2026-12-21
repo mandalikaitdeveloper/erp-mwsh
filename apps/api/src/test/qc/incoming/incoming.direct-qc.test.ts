@@ -35,7 +35,7 @@ const lotOf = (s: Scenario, itemIndex: number) => prisma.qCLot.findFirstOrThrow(
 /** Counts the lot of one item with the current versions of the incoming and the lot. */
 const countLotOf = async (s: Scenario, itemIndex: number, row: CountRow): Promise<void> => {
     const incoming = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
-    await incomingService.recordCounts(s.incoming.slug, countBody(incoming, [countItem(await lotOf(s, itemIndex), row)]), SYSTEM_ACTOR);
+    await incomingService.recordCounts(s.incoming.slug, countBody(incoming, [countItem(await lotOf(s, itemIndex), { ...NO_WEIGHT, ...row })]), SYSTEM_ACTOR);
 };
 
 /** A decision request for the current versions of the incoming and its lot. */
