@@ -120,14 +120,16 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   const newMark = hasNewAbsentBatch(rows);
   const storedOfIncoming = storedInternalBatch(incoming);
   const uncertain = recovery.uncertain;
+  // A held attempt shows what it sent, from its send until its release, also through "Kirim Ulang" (FS12, DS-M07).
+  const held = command.attempt !== null;
   // After the receipt the suggestion takes the stored receipt date (api.md → Suggestion read), so it sends no date.
-  // An uncertain save shows what it sent, so no suggestion is read until its outcome is known (FS12).
   const suggestion = useInternalBatchSuggestion(incoming.slug, {
-    receivedOn: undefined, enabled: newMark && storedOfIncoming === null && !uncertain, value: typedNumber ?? "",
+    receivedOn: undefined, enabled: newMark && storedOfIncoming === null, held, value: typedNumber ?? "",
     fill: (number) => form.setValue("internal_batch_number", number),
   });
-  // A suggestion with `stored: true` means another session gave the Incoming its number; it counts before the next read.
-  const stored = storedOfIncoming ?? (suggestion.stored ? suggestion.number : null);
+  // The number of a held attempt goes first on its checked lots, also when a read since then has another stored number.
+  // Otherwise a suggestion with `stored: true` means another session gave the Incoming its number; it counts before the next read.
+  const stored = attempt?.internal_batch_number !== undefined ? null : storedOfIncoming ?? (suggestion.stored ? suggestion.number : null);
   storedNumber.current = stored;
   const changed = toSupplierBatchCommand({ lots: rows }, stored).lots.length > 0;
   // "Muat Ulang" runs: the fields wait for the new read, so nothing typed meanwhile is lost at the reset.
@@ -222,14 +224,15 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   });
 
   useEffect(() => {
-    if (!renewNumber || locked) return;
+    if (!renewNumber || locked || held) return;
     setRenewNumber(false);
-    void suggestion.renew();
+    void suggestion.replace();
     form.setFocus("internal_batch_number");
-  }, [renewNumber, locked]);
+  }, [renewNumber, locked, held]);
 
   // A suggestion that the Incoming has a number: read the Incoming again, as after QC_INTERNAL_BATCH_FIXED (ui.md → Simpan).
-  useEffect(() => { if (suggestion.stored && storedOfIncoming === null) void readClosedLots(); }, [suggestion.stored]);
+  // A held attempt waits for its outcome first.
+  useEffect(() => { if (suggestion.stored && storedOfIncoming === null && !held) void readClosedLots(); }, [suggestion.stored]);
 
   // The fields wait for the read. Its success matches the rows again by slug (the effect above); a failure offers a retry.
   async function readClosedLots() {
@@ -307,10 +310,11 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
               <InputForm name="internal_batch_number" control={form.control} label="Nomor tanpa batch" required autoComplete="off" className={touchField}
                 error={errors.internal_batch_number} />
               <p className="text-xs text-muted-foreground">Saran dari sistem; boleh diubah. Nomor tidak boleh sama dengan Incoming lain.</p>
+              {suggestion.isLoading && <p role="status" className="text-xs text-muted-foreground">Memuat saran nomor...</p>}
               {suggestion.isError && (
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-xs text-destructive">Saran nomor gagal dimuat.</p>
-                  <Button type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={suggestion.isLoading} onClick={() => void suggestion.renew()}>
+                  <Button type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={suggestion.isLoading} onClick={suggestion.retry}>
                     Coba Lagi
                   </Button>
                 </div>

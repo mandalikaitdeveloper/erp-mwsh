@@ -155,7 +155,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [detailRead, setDetailRead] = useState<DetailRead>("idle");
-  const [focusNumber, setFocusNumber] = useState(false);
+  // QC_INTERNAL_BATCH_TAKEN: the next suggestion and the focus wait until the refusal releases the attempt (BR59).
+  const [replaceNumber, setReplaceNumber] = useState(false);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
   // Part B: a DIRECT arrival receives into a destination warehouse; the RM choices come from the lookup (BR12).
   const direct = incoming.coverage_rule === "DIRECT";
@@ -171,10 +172,12 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const [lineValues, absentValues, receivedOn, internalNumber] = useWatch({ control: form.control, name: ["items", "absent", "received_on", "internal_batch_number"] });
   const marked = hasAbsentBatch(lineValues ?? [], absentValues ?? {});
   const lotLimit = receiveLotLimitMessage(lineValues ?? [], absentValues ?? {});
-  // "Nomor tanpa batch" starts with the suggestion of the server for the Tanggal terima of the form (BR57, BR58).
+  // "Nomor tanpa batch" starts with the suggestion of the server for the Tanggal terima of the form (BR57, BR58). An attempt
+  // keeps the number it sent from its send until its release, also through "Kirim Ulang" (FS12).
   const suggestion = useInternalBatchSuggestion(incoming.slug, {
     receivedOn: receivedOn ?? "",
-    enabled: open && marked && !uncertain,
+    enabled: open && marked,
+    held: receive.attempt !== null,
     value: internalNumber ?? "",
     fill: (number) => form.setValue("internal_batch_number", number),
   });
@@ -187,6 +190,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   useEffect(() => {
     if (!open) return;
     form.reset(receive.attempt ? attemptValues(receive.attempt.payload, incoming) : initialValues(incoming));
+    suggestion.restart();
     followed.current = storedDestinations(items);
     setDetailRead("idle");
     // A closed dialog no longer waits for its read.
@@ -228,12 +232,13 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     if (fresh) onRecoveryChange?.(false);
   };
 
-  // The refused number gets the focus once the form is open again (BR59).
+  // The refused number takes the next suggestion and the focus once the form is open again (BR59).
   useEffect(() => {
-    if (!focusNumber || locked) return;
+    if (!replaceNumber || locked || receive.attempt) return;
+    setReplaceNumber(false);
+    void suggestion.replace();
     form.setFocus("internal_batch_number");
-    setFocusNumber(false);
-  }, [focusNumber, locked, form]);
+  }, [replaceNumber, locked, receive.attempt, form]);
 
   // A confirmed rejection (a first send rejected for sure, or a resend answered with a listed code) unlocks the form.
   // The error shows on its field, then the slot releases the attempt. The values are the ones the attempt was sent with.
@@ -245,8 +250,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     if (code === "QC_INTERNAL_BATCH_TAKEN") {
       // BR59: another Incoming stores the number. The field names it and takes the next suggestion.
       form.setError("internal_batch_number", { type: "server", message: `Nomor ${payload.internal_batch_number ?? form.getValues("internal_batch_number").trim()} sudah dipakai` });
-      setFocusNumber(true);
-      void suggestion.renew();
+      setReplaceNumber(true);
       return;
     }
     const rows = payload.display?.rows ?? buildReceiveRequest(form.getValues("items"), references, form.getValues("absent"), "").rows;

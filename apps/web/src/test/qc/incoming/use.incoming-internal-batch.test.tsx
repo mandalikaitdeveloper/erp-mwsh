@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { useState } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/features/qc/incoming/incoming.service", () => ({
@@ -68,7 +69,7 @@ describe("qcIncomingKeys.internalBatchSuggestion (FD05, AB30)", () => {
     });
 });
 
-type Props = { receivedOn: string | undefined; enabled: boolean };
+type Props = { receivedOn: string | undefined; enabled: boolean; held?: boolean };
 
 /** The field of the dialog holds the value; the hook fills it from the suggestion. */
 const mountSuggestion = (initialProps: Props) => {
@@ -80,7 +81,7 @@ const mountSuggestion = (initialProps: Props) => {
             fills.push(number);
             setValue(number);
         };
-        const suggestion = useInternalBatchSuggestion("inc-1", { ...props, value, fill });
+        const suggestion = useInternalBatchSuggestion("inc-1", { held: false, ...props, value, fill });
         return { value, setValue, suggestion };
     }, { wrapper, initialProps });
     return { ...view, store, client, fills };
@@ -196,27 +197,171 @@ describe("useInternalBatchSuggestion (BR57, BR58)", () => {
         expect(suggest.mock.calls.map(([slug, date]) => [slug, date])).toEqual([["inc-1", "2026-12-21"], ["inc-1", "2026-12-21"]]);
     });
 
-    it("AC80: after QC_INTERNAL_BATCH_TAKEN 'renew' forces a fresh read and puts the next suggestion over the typed value", async () => {
+    it("AC80: after QC_INTERNAL_BATCH_TAKEN 'replace' forces a fresh read and puts the next suggestion over the typed value", async () => {
         suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockResolvedValueOnce(answer("SJ-2612-IMP-002"));
         const { result, fills } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
         await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
         act(() => result.current.setValue("SJ-2612-IMP-001 "));
 
-        await act(async () => { await result.current.suggestion.renew(); });
+        await act(async () => { await result.current.suggestion.replace(); });
 
         expect(result.current.value).toBe("SJ-2612-IMP-002");
         expect(fills).toEqual(["SJ-2612-IMP-001", "SJ-2612-IMP-002"]);
         expect(suggest.mock.calls.map(([slug, date]) => [slug, date])).toEqual([["inc-1", "2026-12-21"], ["inc-1", "2026-12-21"]]);
     });
 
-    it("a renew that answers null empties the field, so the warehouse types a number", async () => {
+    it("a replacement that answers null empties the field, so the warehouse types a number", async () => {
         suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockResolvedValueOnce(answer(null));
         const { result } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
         await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
 
-        await act(async () => { await result.current.suggestion.renew(); });
+        await act(async () => { await result.current.suggestion.replace(); });
 
         expect(result.current.value).toBe("");
+    });
+
+    // Review fe r1 F2 (BR57, BR58, FT05): the number of an old date never stays while the new date has no answer.
+    it.each([
+        ["pending", () => new Promise<ResponseQCInternalBatchSuggestionDTO>(() => undefined)],
+        ["failed", () => Promise.reject(refusal(429, "RATE_LIMITED"))],
+        ["null", () => Promise.resolve(answer(null))],
+    ] as const)("a %s read of a new date empties the untouched number of the old date", async (_state, january) => {
+        suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockImplementationOnce(january);
+        const { result, rerender } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+
+        rerender({ receivedOn: "2027-01-02", enabled: true });
+
+        await waitFor(() => expect(result.current.value).toBe(""));
+        expect(result.current.suggestion.number).toBeNull();
+        expect(suggest.mock.calls.map(([slug, date]) => [slug, date])).toEqual([["inc-1", "2026-12-21"], ["inc-1", "2027-01-02"]]);
+    });
+
+    it("a pending or failed read of a new date keeps a value that the warehouse typed", async () => {
+        suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockRejectedValueOnce(refusal(429, "RATE_LIMITED"));
+        const { result, rerender } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+        act(() => result.current.setValue("SJ-2612-IMP-GDG1"));
+
+        rerender({ receivedOn: "2027-01-02", enabled: true });
+
+        await waitFor(() => expect(result.current.suggestion.isError).toBe(true));
+        expect(result.current.value).toBe("SJ-2612-IMP-GDG1");
+    });
+
+    it("the first read shows as loading (FU04)", async () => {
+        const first = deferred<ResponseQCInternalBatchSuggestionDTO>();
+        suggest.mockReturnValueOnce(first.promise);
+        const { result } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+
+        await waitFor(() => expect(result.current.suggestion.isLoading).toBe(true));
+        await act(async () => { first.resolve(answer("SJ-2612-IMP-001")); });
+
+        await waitFor(() => expect(result.current.suggestion.isLoading).toBe(false));
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+    });
+
+    it("'restart' after a reset of the form fills the field again with the unchanged suggestion (a reopen)", async () => {
+        suggest.mockResolvedValue(answer("SJ-2612-IMP-001"));
+        const { result, rerender } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+        // The dialog closes; the next open resets the form, and the read answers the same number again.
+        rerender({ receivedOn: "2026-12-21", enabled: false });
+        rerender({ receivedOn: "2026-12-21", enabled: true });
+
+        act(() => {
+            result.current.setValue("");
+            result.current.suggestion.restart();
+        });
+
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+        await waitFor(() => expect(suggest).toHaveBeenCalledTimes(2));
+        expect(result.current.value).toBe("SJ-2612-IMP-001");
+    });
+
+    // Review fe r1 F3 (BR57, BR59): a retry fills only an untouched field; a replacement drops an answer after an edit.
+    it("'retry' after a failed read fills an untouched field, and a value typed while it is pending stays", async () => {
+        const retried = deferred<ResponseQCInternalBatchSuggestionDTO>();
+        suggest.mockRejectedValueOnce(refusal(429, "RATE_LIMITED")).mockReturnValueOnce(retried.promise);
+        const { result, fills } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(result.current.suggestion.isError).toBe(true));
+
+        act(() => result.current.suggestion.retry());
+        await waitFor(() => expect(suggest).toHaveBeenCalledTimes(2));
+        act(() => result.current.setValue("SJ-2612-IMP-GDG1"));
+        await act(async () => { retried.resolve(answer("SJ-2612-IMP-001")); });
+
+        await waitFor(() => expect(result.current.suggestion.number).toBe("SJ-2612-IMP-001"));
+        expect(result.current.value).toBe("SJ-2612-IMP-GDG1");
+        expect(fills).toEqual([]);
+    });
+
+    it("'retry' fills the field when nothing was typed", async () => {
+        suggest.mockRejectedValueOnce(refusal(429, "RATE_LIMITED")).mockResolvedValueOnce(answer("SJ-2612-IMP-001"));
+        const { result } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(result.current.suggestion.isError).toBe(true));
+
+        act(() => result.current.suggestion.retry());
+
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+    });
+
+    it("a replacement keeps a value typed while its read is pending", async () => {
+        const next = deferred<ResponseQCInternalBatchSuggestionDTO>();
+        suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockReturnValueOnce(next.promise);
+        const { result } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+
+        let replaced: Promise<void> = Promise.resolve();
+        act(() => { replaced = result.current.suggestion.replace(); });
+        await waitFor(() => expect(suggest).toHaveBeenCalledTimes(2));
+        act(() => result.current.setValue("SJ-2612-IMP-GDG1"));
+        await act(async () => {
+            next.resolve(answer("SJ-2612-IMP-002"));
+            await replaced;
+        });
+
+        expect(result.current.value).toBe("SJ-2612-IMP-GDG1");
+    });
+
+    it.each([
+        ["the mark is unchecked", { receivedOn: "2026-12-21", enabled: false }],
+        ["an attempt holds the number", { receivedOn: "2026-12-21", enabled: true, held: true }],
+    ] as const)("a replacement whose read ends after %s puts nothing", async (_case, props) => {
+        const next = deferred<ResponseQCInternalBatchSuggestionDTO>();
+        suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockReturnValueOnce(next.promise);
+        const { result, rerender, fills } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+
+        let replaced: Promise<void> = Promise.resolve();
+        act(() => { replaced = result.current.suggestion.replace(); });
+        await waitFor(() => expect(suggest).toHaveBeenCalledTimes(2));
+        rerender(props);
+        await act(async () => {
+            next.resolve(answer("SJ-2612-IMP-002"));
+            await replaced;
+        });
+
+        expect(result.current.value).toBe("SJ-2612-IMP-001");
+        expect(fills).toEqual(["SJ-2612-IMP-001"]);
+    });
+
+    // Review fe r1 F4 (FS12): a held attempt keeps the number it sent; an answer of a read in flight counts for nothing.
+    it("a held attempt reads nothing, puts nothing, and gives no number", async () => {
+        const first = deferred<ResponseQCInternalBatchSuggestionDTO>();
+        suggest.mockReturnValueOnce(first.promise);
+        const { result, rerender, fills } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(suggest).toHaveBeenCalledTimes(1));
+
+        rerender({ receivedOn: "2026-12-21", enabled: true, held: true });
+        await act(async () => { first.resolve(answer("SJ-2612-IMP-001", true)); });
+        rerender({ receivedOn: "2027-01-02", enabled: true, held: true });
+        await act(async () => { await Promise.resolve(); });
+
+        expect(suggest).toHaveBeenCalledTimes(1);
+        expect(fills).toEqual([]);
+        expect(result.current.value).toBe("");
+        expect(result.current.suggestion).toMatchObject({ number: null, stored: false, isLoading: false, isError: false });
     });
 });
 
@@ -274,6 +419,28 @@ describe("sure refusals of the internal batch number (FS12, api.md)", () => {
         act(() => { expect(result.current.acknowledge(result.current.postReplayRejection?.key ?? "")).toBe(true); });
         expect(result.current.status).toBe("failure");
         expect(result.current.isSaving).toBe(false);
+    });
+
+    // FQ08 (review fe r1 F8): the grouped resend waits offline, the session changes, and the reconnect sends nothing.
+    it("an identity change before a grouped resend that waited offline sends no request", async () => {
+        receive.mockRejectedValueOnce(lost());
+        const { wrapper, store, client } = signedIn(["qc:incoming:receive"]);
+        const { result } = renderHook(() => useIncomingReceive("inc-1", useIncomingReceiveSlot()), { wrapper });
+        await act(async () => { await result.current.submit({ ...wire, display }).catch(() => undefined); });
+        expect(result.current.status).toBe("uncertain");
+        let queued: Promise<unknown> = Promise.resolve();
+        try {
+            onlineManager.setOnline(false);
+            act(() => { queued = result.current.resend().catch(() => undefined); });
+            await waitFor(() => expect(client.getMutationCache().getAll().some((entry) => entry.state.isPaused)).toBe(true));
+
+            act(() => store.set(currentUserAtom, { ...store.get(currentUserAtom)!, id: "other" }));
+            onlineManager.setOnline(true);
+            await act(async () => { await queued; });
+
+            expect(receive).toHaveBeenCalledTimes(1);
+            expect(result.current.attempt).toBeNull();
+        } finally { onlineManager.setOnline(true); }
     });
 
     it.each([[400, "QC_INTERNAL_BATCH_FIXED"], [422, "VALIDATION_ERROR"]] as const)("a lost receive followed by %i %s stays uncertain", async (status, code) => {

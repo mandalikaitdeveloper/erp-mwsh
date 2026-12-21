@@ -892,6 +892,71 @@ describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61
     expect(save.mock.calls[1]?.[2]).toBe(save.mock.calls[0]?.[2]);
   });
 
+  // Review fe r1 F5 (FS12, DS-M07): the number of the held PATCH goes first on its checked lots, whatever a read shows since.
+  const OTHER = "SJ-2612-IMP-003";
+  const otherStored = () => incomingOf([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D, { supplier_batch: OTHER, supplier_batch_internal: true })], { internal_batch_number: OTHER });
+  const expectSentNumber = () => {
+    expect(lotGroup(LOT_A).getByText("SJ-2612-IMP-002")).toBeDefined();
+    expect(lotGroup(LOT_A).queryByText(OTHER)).toBeNull();
+    expect(numberField().value).toBe("SJ-2612-IMP-002");
+    expect(numberField().matches(":disabled")).toBe(true);
+  };
+  const loseFirstSave = async () => {
+    openDialog(incomingOf([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]));
+    save.mockRejectedValueOnce(lost());
+    await markWithSuggestion(LOT_A);
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+  };
+
+  it("Periksa Data that reads another stored number keeps the sent number on the checked lot and in the field; Kirim Ulang sends it", async () => {
+    await loseFirstSave();
+
+    fireEvent.click(dialog().getByRole("button", { name: "Periksa Data" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    update(otherStored());
+
+    expectSentNumber();
+    save.mockResolvedValueOnce(otherStored());
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies()).toHaveLength(2);
+    expect(sentBodies()[1]).toEqual(sentBodies()[0]);
+    expect(sentBodies()[1]).toMatchObject({ internal_batch_number: "SJ-2612-IMP-002" });
+  });
+
+  it("a reopen after a read with another stored number shows the sent number", async () => {
+    await loseFirstSave();
+    fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await screen.findByText("Dialog tertutup");
+    update(otherStored());
+
+    await reopen();
+
+    expectSentNumber();
+  });
+
+  it("an answer with stored: true that arrives while the save is held reads nothing again and shows nothing", async () => {
+    let answerRead: (number: string) => void = () => undefined;
+    suggest.mockReturnValueOnce(new Promise((resolve) => { answerRead = (number) => resolve(wireInternalBatchSuggestion(number, true)); }));
+    openDialog(incomingOf([wireBatchLot("lot-a", LOT_A)]));
+    save.mockRejectedValueOnce(lost());
+    checkAbsent(LOT_A);
+    await waitFor(() => expect(suggest).toHaveBeenCalledTimes(1));
+    fireEvent.change(numberField(), { target: { value: "SJ-2612-IMP-GDG1" } });
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+
+    await act(async () => { answerRead("SJ-2612-IMP-004"); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(lotGroup(LOT_A).getByText("SJ-2612-IMP-GDG1")).toBeDefined();
+    expect(lotGroup(LOT_A).queryByText("SJ-2612-IMP-004")).toBeNull();
+    expect(numberField().value).toBe("SJ-2612-IMP-GDG1");
+  });
+
   // FE-S1 (FS12): an uncertain save shows what it sent, so the suggestion stays unread until the outcome is known.
   it("a reopen of an uncertain save with Tidak ada batch reads no suggestion and shows the sent number", async () => {
     openDialog(incomingOf([wireBatchLot("lot-a", LOT_A)]));

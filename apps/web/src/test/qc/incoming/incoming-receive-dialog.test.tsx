@@ -1052,6 +1052,73 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     ]);
   });
 
+  // Review fe r1 F2 (BR57, BR58, FU04): the number of an old date never stays, the first read shows, and a reopen fills again.
+  it("a new Tanggal terima empties the number of the old date while its read is pending, with 'Memuat saran nomor...'", async () => {
+    let answerJanuary: (number: string) => void = () => undefined;
+    const january = new Promise<ReturnType<typeof wireInternalBatchSuggestion>>((resolve) => { answerJanuary = (number) => resolve(wireInternalBatchSuggestion(number)); });
+    suggestMock.mockImplementation(async (_slug, receivedOn) => (receivedOn === "2027-01-02" ? january : wireInternalBatchSuggestion("SJ-2612-IMP-001")));
+    mount();
+    fillLine("BOX PARFUM", 1, "20", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+
+    fireEvent.change(dialog().getByLabelText(/Tanggal terima fisik/), { target: { value: "2027-01-02" } });
+
+    await waitFor(() => expect(numberField().value).toBe(""));
+    expect(dialog().getByText("Memuat saran nomor...")).toBeDefined();
+    await act(async () => { answerJanuary("SJ-2701-IMP-001"); });
+    await waitFor(() => expect(numberField().value).toBe("SJ-2701-IMP-001"));
+    expect(dialog().queryByText("Memuat saran nomor...")).toBeNull();
+  });
+
+  it("a reopen fills the field again with the unchanged suggestion", async () => {
+    const view = render(<BatchHost incoming={receiveIncoming()} />, { wrapper: signedInWrapper() });
+    fillLine("BOX PARFUM", 1, "20", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+
+    view.rerender(<BatchHost incoming={receiveIncoming()} open={false} />);
+    view.rerender(<BatchHost incoming={receiveIncoming()} />);
+    fillLine("BOX PARFUM", 1, "20", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+  });
+
+  // Review fe r1 F4 (FS12, BR59, AC80, AC81): the attempt keeps its number through Kirim Ulang; the replacement waits for the release.
+  it("a typed number, a lost reply, and QC_INTERNAL_BATCH_TAKEN on Kirim Ulang: no read during the resend, then the next suggestion replaces the typed number", async () => {
+    let answerNext: (number: string) => void = () => undefined;
+    const next = new Promise<ReturnType<typeof wireInternalBatchSuggestion>>((resolve) => { answerNext = (number) => resolve(wireInternalBatchSuggestion(number)); });
+    let refuseResend: (error: unknown) => void = () => undefined;
+    const resend = new Promise<never>((_resolve, reject) => { refuseResend = reject; });
+    suggestMock.mockReset();
+    suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-001")).mockReturnValueOnce(next);
+    receiveMock.mockRejectedValueOnce(new TypeError("Lost")).mockReturnValueOnce(resend);
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "40", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    fireEvent.change(numberField(), { target: { value: "SJ-2612-IMP-GDG1" } });
+    submit();
+    expect(await dialog().findByText("Status penyimpanan belum pasti")).toBeDefined();
+
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(2));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    expect(suggestMock).toHaveBeenCalledTimes(1);
+    expect(numberField().value).toBe("SJ-2612-IMP-GDG1");
+    await act(async () => { refuseResend(taken("SJ-2612-IMP-GDG1")); });
+    expect(await dialog().findByText("Nomor SJ-2612-IMP-GDG1 sudah dipakai")).toBeDefined();
+    await waitFor(() => expect(suggestMock).toHaveBeenCalledTimes(2));
+    expect(numberField().value).toBe("SJ-2612-IMP-GDG1");
+    await act(async () => { answerNext("SJ-2612-IMP-002"); });
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-002"));
+    expect(sentBody(1)).toEqual(sentBody(0));
+    expect(sentBody(1).internal_batch_number).toBe("SJ-2612-IMP-GDG1");
+  });
+
   // BR29, BR54, BR56 (review fe r1 F1): the automatic rest line follows the line whose edit made it, with its batch and its mark.
   describe("the rest line of a second source line", () => {
     const typeContent = (line: number, content: string) =>

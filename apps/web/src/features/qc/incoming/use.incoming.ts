@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { skipToken, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
@@ -80,49 +80,89 @@ export function useIncomingDetail(slug: string | undefined) {
 type InternalBatchSuggestionInput = {
   /** Tanggal terima of the form before the receipt (no read while it is ""); undefined after the receipt, for the stored date. */
   receivedOn: string | undefined;
-  /** False while no line has "Tidak ada batch": no read. */
+  /** False while the dialog is closed or no line has "Tidak ada batch": no read. */
   enabled: boolean;
+  /** True while an attempt holds the number it sent, from its send until its release (FS12): no read, no fill, no answer. */
+  held: boolean;
   /** The value of the field "Nomor tanpa batch", and how a suggestion goes into it. */
   value: string;
   fill: (number: string) => void;
 };
 
 /**
- * The suggestion of "Nomor tanpa batch" (final-decision BR57, BR58). The field starts with the suggestion of the current date
- * and session scope; a new date replaces it unless the warehouse typed another value. An answer of an old date or scope never
- * fills it. After QC_INTERNAL_BATCH_TAKEN, `renew` reads again and puts the next suggestion over any value (BR59).
+ * The suggestion of "Nomor tanpa batch" (final-decision BR57, BR58). An untouched field (empty, or the value that this hook put)
+ * shows the answer of the current read: of the date, the session scope, and the dialog. While that read is pending or failed,
+ * or answers null, the untouched field is empty, so the number of an old date never stays. A value that the warehouse typed stays.
+ * `restart` starts the field again after a reset of the form (a dialog open). `retry` reads again after a failed read.
+ * After QC_INTERNAL_BATCH_TAKEN, `replace` puts the next suggestion over the refused value, unless the field changed, the
+ * dialog changed, or the read stopped counting while it ran (BR59).
  */
-export function useInternalBatchSuggestion(slug: string, { receivedOn, enabled, value, fill }: InternalBatchSuggestionInput) {
+export function useInternalBatchSuggestion(slug: string, { receivedOn, enabled, held, value, fill }: InternalBatchSuggestionInput) {
   const store = useStore();
   const scope = useAuthScope();
   const options = incomingQueries.internalBatchSuggestion(slug, receivedOn, scope, () => authScopeFromStore(store));
-  const active = enabled && slug !== "" && scope !== "" && receivedOn !== "";
+  const active = enabled && !held && slug !== "" && scope !== "" && receivedOn !== "";
   const query = useQuery({ ...options, queryFn: active ? options.queryFn : skipToken });
-  const number = query.data?.number ?? null;
-  // The suggestion that the field shows untouched. The refs hold the latest render, so a late await reads the current key.
+  // A held attempt shows what it sent: an answer that arrives meanwhile counts for nothing (FS12).
+  const answer = held ? undefined : query.data;
+  const suggested = answer?.number ?? "";
+  // Each reset of the form starts a new dialog session; `filled` is the value that this hook put last in that session.
+  const [session, setSession] = useState(0);
   const filled = useRef<string | null>(null);
-  const latest = useRef({ value, fill, key: JSON.stringify(options.queryKey), active, refetch: query.refetch });
-  latest.current = { value, fill, key: JSON.stringify(options.queryKey), active, refetch: query.refetch };
+  // Changes of the field that this hook did not make: an edit of the warehouse or a reset.
+  const edits = useRef(0);
+  // The latest render, so that a late await reads the current state.
+  const key = JSON.stringify(options.queryKey);
+  const latest = useRef({ value, fill, key, active, session, refetch: query.refetch });
+  latest.current = { value, fill, key, active, session, refetch: query.refetch };
   const put = useCallback((next: string) => {
     filled.current = next;
     if (latest.current.value !== next) latest.current.fill(next);
   }, []);
 
   useEffect(() => {
-    const current = latest.current.value;
-    if (number === null || (current.trim() !== "" && current !== filled.current)) return;
-    put(number);
-  }, [number, put]);
+    if (value !== filled.current) edits.current += 1;
+  }, [value]);
 
-  const renew = useCallback(async (): Promise<void> => {
-    if (!latest.current.active) return;
-    const key = latest.current.key;
-    const result = await latest.current.refetch();
-    if (latest.current.key !== key || !result.isSuccess) return;
+  // The field is a form value outside React state: an untouched field follows the current answer.
+  useEffect(() => {
+    if (!active) return;
+    const current = latest.current.value;
+    if (current.trim() !== "" && current !== filled.current) return;
+    put(suggested);
+  }, [active, suggested, session, put]);
+
+  const restart = useCallback(() => {
+    filled.current = null;
+    setSession((count) => count + 1);
+  }, []);
+
+  // The answer fills the field through the rule above, so a value typed while the read runs stays.
+  const retry = useCallback(() => {
+    if (latest.current.active) void latest.current.refetch();
+  }, []);
+
+  const replace = useCallback(async (): Promise<void> => {
+    const start = latest.current;
+    if (!start.active) return;
+    const edit = edits.current;
+    // A release enables the read again, and its own fetch starts first: the replacement waits for it, with no second request.
+    const result = await start.refetch({ cancelRefetch: false });
+    const now = latest.current;
+    if (!now.active || now.key !== start.key || now.session !== start.session || edits.current !== edit || !result.isSuccess) return;
     put(result.data.number ?? "");
   }, [put]);
 
-  return { number, stored: query.data?.stored ?? false, isLoading: query.isLoading, isSuccess: query.isSuccess, isError: query.isError, renew };
+  return {
+    number: answer?.number ?? null,
+    stored: answer?.stored ?? false,
+    isLoading: active && query.isLoading,
+    isSuccess: active && query.isSuccess,
+    isError: active && query.isError,
+    restart,
+    retry,
+    replace,
+  };
 }
 
 export function useIncomingEdit(slug: string) {
