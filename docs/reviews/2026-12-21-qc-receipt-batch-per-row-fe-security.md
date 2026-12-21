@@ -11,9 +11,10 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan, a
 Skill: frontend-security-review
 Findings: 1. FE-S1 (low, FS12) apps/web/src/features/qc/incoming/components/incoming-batch-dialog.tsx:124 — the suggestion read of "Ubah Terima Fisik" is not stopped while the save is uncertain. No high or medium finding.
 Remediation: FE-S1: add `&& !uncertain` to `enabled` of `useInternalBatchSuggestion` at incoming-batch-dialog.tsx:124, as in incoming-receive-dialog.tsx:177. Accepted by the orchestrator and fixed in 11ce203aa (see Dispositions).
-Re-review: 2026-12-21, continuation launch on 2c3c42f33: FE-S1 fixed in 11ce203aa (see Dispositions). `bun run check:security --
---base 66ba6706f --head HEAD` runs after this update; the check on the merge base with `origin/main` runs at the orchestrator O7
-(result in the plan ledger).
+Re-review: 2026-12-21, fixA of CODE review fe r1 on 8e22771c3 (F1 173ebaa8b; F2–F5 and F8 8e22771c3). The suggestion now stops for
+the whole held attempt (`held`, from the send to the release, also through Kirim Ulang), which replaces the `!uncertain` of FE-S1;
+no new entry point, key, or storage. `bun run check:security -- --base 66ba6706f --head HEAD` passed on 8e22771c3; the check on the
+merge base with `origin/main` runs at the orchestrator O7 (result in the plan ledger).
 Status: PASS
 
 ## Entry points reviewed
