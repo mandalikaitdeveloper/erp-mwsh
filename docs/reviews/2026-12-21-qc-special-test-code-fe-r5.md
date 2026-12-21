@@ -45,4 +45,4 @@ Limitations: Static delta review only. The dispatch prohibited tests, gates and 
 
 | Finding | Disposition |
 |---|---|
-| F26 | accepted as valid — the review cap is reached with this medium open; the orchestrator stops the FE loop and asks the user (orchestrator → Stop rules) |
+| F26 | accepted — the cap was reached with this medium open; the user chose on 2026-12-22 to raise the FE cap to 6 for F26 only: one fix dispatch, then round 6 on its delta |
