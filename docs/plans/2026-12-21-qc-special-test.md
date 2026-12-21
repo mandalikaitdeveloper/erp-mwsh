@@ -231,7 +231,7 @@ never edit the PRD row; ARC sets it on `feature/qc-special-test` at each merge (
   | Owner | Worktree / branch | Dev database | Test database | `REDIS_DB` (test Redis 6380) | API port | Command scope |
   |---|---|---|---|---|---|---|
   | contract (ARC) | `jawfish` / `feature/qc-special-test` | `flamboyan_qcst_contract` | `flamboyan_qcst_contract_test` | 7 | 3131 | T6–T8, records T27 |
-  | be (BE) | `jawfish-be` / `feature/qc-special-test-be` | `flamboyan_qcst_be` | `flamboyan_qcst_be_test` | 8 | 3141 | T10–T16 scoped `bun run test src/test/qc/...`; O7 baseline reuses it after the track settles |
+  | be (BE) | `jawfish-be` / `feature/qc-special-test-be` | `flamboyan_qcst_be` | `flamboyan_qcst_be_test` | 8 (dev Redis 56390 index 9) | 3141 | T10–T16 scoped `bun run test src/test/qc/...`; O7 baseline reuses it after the track settles |
   | fe (FE) | `jawfish-fe` / `feature/qc-special-test-fe` | – | – | – | – (Vite 3151 only with the FQ06 browser yes) | Vitest logic and UI only |
 
 ## GitHub
