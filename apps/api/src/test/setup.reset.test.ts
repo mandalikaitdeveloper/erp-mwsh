@@ -149,6 +149,22 @@ describe("resetDatabase", () => {
         expect(await prisma.purchaseOrder.count()).toBe(0);
     });
 
+    test("removes a receive notification before the receipt it restricts (receive-quantity-difference, plan N9)", async () => {
+        const fixture = await seedDecisionFixture();
+        await prisma.notification.create({
+            data: {
+                slug: `ntf-receive-${crypto.randomUUID()}`, account_id: TEST_STAFF_ID, type: "QC_RECEIVE_DIFFERENCE",
+                po_id: fixture.po_id, receipt_id: fixture.receipt_id, category: "LOCAL",
+            },
+        });
+
+        await resetDatabase();
+
+        expect(await prisma.notification.count()).toBe(0);
+        expect(await prisma.purchaseReceipt.count()).toBe(0);
+        expect(await prisma.purchaseOrder.count()).toBe(0);
+    });
+
     // Plan N14: the baris cacat and the photos refuse a row delete, and a later decision restricts the first one.
     test.each([["resetDatabase", resetDatabase], ["cleanupQcRows", cleanupQcRows]] as const)(
         "%s removes a HOLD with its baris cacat, its photo, its BA file, and a later decision",

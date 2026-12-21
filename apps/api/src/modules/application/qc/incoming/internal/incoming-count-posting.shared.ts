@@ -14,7 +14,6 @@ import { rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { ValidationError } from "../../../../../lib/errors.js";
 import { notifyAccounts } from "../../../../../lib/notification.js";
-import { PURCHASE_ORDER_PERMISSIONS } from "../../../purchase/internal/purchase-order.shared.js";
 import { loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
 import {
     assertFgWholeQuantities,
@@ -46,6 +45,7 @@ import type { LockedPo } from "./incoming-arrival.shared.js";
 import { lotSurplusRemainder } from "./incoming-count-view.shared.js";
 import type { CorrectionContext, CorrectionInput, LockedIncoming } from "./incoming-lock.shared.js";
 import { postUndecidedStock } from "./incoming-undecided-stock.shared.js";
+import { qcDifferenceRecipients } from "./quantity-difference-notification.shared.js";
 
 // QC Incoming, count part: the postings of a count and of its correction. They run in the transaction of the caller.
 
@@ -173,7 +173,7 @@ type PostedCount = { countId: string; differenceQty: number; coverageMoved: bool
 
 /**
  * BR34: tells Purchasing about the Selisih of a saved count, one unread row per recipient, in the transaction of the count.
- * The recipients are those of the payment bell. The actor never receives, and in act-as neither does the person behind it.
+ * The recipients are those of a QC quantity difference (receive-quantity-difference BR5).
  * A correction passes the Selisih of the count it replaces: the same result tells Purchasing nothing new.
  */
 export async function notifyCountDifference(
@@ -188,8 +188,7 @@ export async function notifyCountDifference(
         po_id: po.id,
         source: { count_id: countId },
         category,
-        required_keys: [PERMISSIONS.purchase.trackingWrite, PERMISSIONS.purchase.trackingRead, PURCHASE_ORDER_PERMISSIONS[category].read],
-        excluded_account_ids: actor.act === undefined ? [actor.id] : [actor.id, actor.act.id],
+        ...qcDifferenceRecipients(category, actor),
     });
 }
 

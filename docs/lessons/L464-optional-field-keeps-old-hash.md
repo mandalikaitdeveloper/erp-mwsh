@@ -17,8 +17,12 @@ When a request gains an optional field, keep the idempotency hash of a request w
 
 ## Guard
 
-None yet. Follow-up for the next lessons fold: add the line to `.agents/skills/backend-endpoint/SKILL.md`, beside L232. A skill edit needs its own `docs/` branch and review (flow §2.0).
+A test compares the stored `request_hash` with the hash of a hand-written pre-change payload, never through the changed helper
+(`apps/api/src/test/qc/incoming/incoming.routes.test.ts`, test AC18/N2). None yet in a skill. Follow-up for the next lessons fold: add the line to `.agents/skills/backend-endpoint/SKILL.md`, beside L232. A skill edit needs its own `docs/` branch and review (flow §2.0).
 
 ## Evidence
 
 Review `docs/reviews/2026-12-04-qc-sampling-standard-design-r2.md` finding F25. The fix is `docs/modules/qc/sampling-standard/flow.md` → Main flow (request hash of the decision) and AB15 of the README.
+
+Repeat 2026-12-21: CODE review BE r1 F1 (`docs/reviews/2026-12-21-qc-receive-quantity-difference-code-be-r1.md`). The N2 test
+replayed through the changed hash helper, so a changed hash still passed. The fix compares the stored `request_hash` with an independent pre-T10 hash.
