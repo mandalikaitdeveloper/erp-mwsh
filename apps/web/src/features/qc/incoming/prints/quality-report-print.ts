@@ -41,14 +41,15 @@ const defectSection = (decision: Decision, uom: string | null): PrintDocumentSec
 });
 
 /**
- * special-test BR17, BR20: one row per stored special test of a check that took its own sample. A check that is no result (Cek ulang,
- * a replaced HOLD, a corrected check) keeps a row only for its Goods Issue, because its destroyed units stay out. A later decision
- * that reuses the sample carries the same tests, so it adds none: each Goods Issue shows once. The units never leave GOOD here.
+ * special-test BR17, BR20, ui.md → Laporan Kualitas: one row per stored special test of the check that took its sample, also of a
+ * check that a later one replaced (Cek ulang, a replaced HOLD). A corrected check keeps a row only for its Goods Issue, because its
+ * destroyed units stay out. A later decision that reuses the sample carries the same tests, so it adds none: each Goods Issue shows
+ * once. The units never leave GOOD here, and GOOD reads only the active decisions.
  */
-function specialTestSection(lot: IncomingLot, active: readonly Decision[], uom: string | null): PrintDocumentSection[] {
+function specialTestSection(lot: IncomingLot, uom: string | null): PrintDocumentSection[] {
   const shownIssues = new Set<string>();
   const shows = (decision: Decision, { issue }: SpecialTest): boolean => {
-    if (!issue) return active.includes(decision);
+    if (!issue) return !decision.reversed;
     if (shownIssues.has(issue.slug)) return false;
     shownIssues.add(issue.slug);
     return true;
@@ -119,7 +120,7 @@ export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptio
     rows: decisions.map((decision) => decisionRow(decision, uom)),
     sections: [
       ...decisions.filter((decision) => decision.defects.length > 0).map((decision) => defectSection(decision, uom)),
-      ...specialTestSection(lot, decisions, uom),
+      ...specialTestSection(lot, uom),
       ...(samples.length > 0 ? [{
         title: "Pengambilan sampel",
         columns: [{ key: "number", label: "Nomor" }, { key: "purpose", label: "Peminta" }, { key: "recipient", label: "Penerima" }, { key: "detail", label: "Keperluan" }, { key: "qty", label: "Jumlah", align: "right" as const }],

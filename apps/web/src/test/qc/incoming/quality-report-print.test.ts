@@ -130,6 +130,18 @@ describe("Laporan Kualitas with special tests (special-test BR17, BR20)", () => 
     expect(section(sourceOf([corrected, aroma, accepted()]))!.rows).toMatchObject([{ check: "Cek ulang 16 Des 2026 (dikoreksi)", issue: "QCG-202612-00001", status: "Diposting" }]);
   });
 
+  test("F12 a replaced Cek ulang keeps a row for each of its tests, with and without a Goods Issue; GOOD reads only the active decisions", () => {
+    const tekan = bocor({ position: 1, name: "Uji Tekan", destructive: false, defect_qty: 1, recommendation: "HOLD" });
+    const leak = bocor({ position: 2, defect_qty: 0, recommendation: "ACCEPT", issue: issue("iss-a", "QCG-202612-00001") });
+    const recheck = wireDecision("qcd-0", { result: "RECHECK", sample_defect_qty: 0, sampling_plan: planFields, special_tests: [tekan, leak] });
+    const source = sourceOf([recheck, accepted({ slug: "qcd-1" })], { special_sample_qty: 13 });
+    expect(section(source)!.rows.map(({ check, name, defects, issue: number }) => [check, name, defects, number])).toEqual([
+      ["Cek ulang 16 Des 2026", "Uji Tekan", "1", null],
+      ["Cek ulang 16 Des 2026", "Uji Bocor", "0", "QCG-202612-00001"],
+    ]);
+    expect(values(source)).toMatchObject({ GOOD: "997 Pcs", ISSUE: "3 Pcs" });
+  });
+
   test("the lines of a special test name their test, and FS03 escapes its name", () => {
     const release = accepted({ defects: [wireDefect(1, 3, "Tutup retak"), specialLine(2, 1, "Bocor di segel")], special_tests: [bocor({ name: "<script>alert(1)</script>", destructive: false })] });
     const source = sourceOf([release]);
