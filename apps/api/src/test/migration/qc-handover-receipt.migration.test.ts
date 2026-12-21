@@ -4,7 +4,7 @@ import { Client } from "pg";
 import { env } from "../../config/env.js";
 
 // Run only this path: bun test src/test/migration/qc-handover-receipt.migration.test.ts
-// Checks 20261217140000_qc_handover_sent_status and 20261217140100_qc_handover_receipt (final-decision BR37 to BR39). Each case
+// Checks 20261221090900_qc_handover_sent_status and 20261221091000_qc_handover_receipt (final-decision BR37 to BR39). Each case
 // works on temp copies of the tables inside a rolled-back transaction, so the test needs no parent rows.
 const client = new Client({ connectionString: env.DATABASE_URL });
 beforeAll(async () => {
@@ -45,7 +45,7 @@ const document: Row = {
 const received: Row = { ...document, status: "RECEIVED", received_at: "2026-12-17", receive_posting_group_id: UUID, received_by_id: "gudang" };
 const item: Row = { id: UUID, slug: "qchi-probe", handover_id: UUID, lot_id: UUID, source_warehouse_id: "qc", destination_warehouse_id: "rm", qty: 10, updated_at: "2026-12-17" };
 
-describe("20261217140100_qc_handover_receipt", () => {
+describe("20261221091000_qc_handover_receipt", () => {
     it("a sent document names its sender and has no receipt yet", async () => {
         expect(await violated("qc_handovers", document)).toBeNull();
         for (const extra of [{ surrendered_by_id: null }, { received_at: "2026-12-17" }, { receive_posting_group_id: UUID }] as Row[]) {
@@ -65,7 +65,7 @@ describe("20261217140100_qc_handover_receipt", () => {
     });
 
     it("the backfill fills the lines of posted documents only", async () => {
-        const sql = readFileSync(new URL("../../../prisma/migrations/20261217140100_qc_handover_receipt/migration.sql", import.meta.url), "utf8");
+        const sql = readFileSync(new URL("../../../prisma/migrations/20261221091000_qc_handover_receipt/migration.sql", import.meta.url), "utf8");
         const backfill = /UPDATE "qc_handover_items"[^;]+;/.exec(sql)![0];
         const rows = await inTransaction(async () => {
             await copyOf("qc_handovers");

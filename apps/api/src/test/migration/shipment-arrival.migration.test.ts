@@ -54,7 +54,7 @@ const incomingSql = (name: string, status: IncomingStatus, receivedOn: string | 
     : "";
   return `${receipt}
   INSERT INTO "qc_incomings" ("id", "slug", "incoming_number", "po_id", "qc_warehouse_id", "destination_warehouse_id",
-    "sj_number", "sj_date", "sj_document_required", "status", "receipt_id", "received_on", "cancelled_at", "cancel_reason",
+    "delivery_note_number", "delivery_note_date", "delivery_note_document_required", "status", "receipt_id", "received_on", "cancelled_at", "cancel_reason",
     "tracking_shipment_id", "created_by", "created_by_id", "updated_at")
   VALUES (gen_random_uuid(), 'sam-in-${name}', 'SAM-${name}', 'sam-po', 'sam-wh-qc', 'sam-wh-rm',
     ${received ? "'SJ-SAM'" : "NULL"}, ${received ? `'${sjDate}'` : "NULL"}, false, '${status}',

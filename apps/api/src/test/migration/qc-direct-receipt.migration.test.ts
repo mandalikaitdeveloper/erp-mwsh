@@ -29,12 +29,12 @@ const FIXTURE = `
   INSERT INTO "purchase_order_items" ("id", "slug", "po_id", "rm_id", "rm_name_snapshot", "ordered_qty", "unit_price", "updated_at") VALUES
     ('dr-poi-1', 'dr-poi-1', 'dr-po', 'dr-rm-1', 'RM DR 1', 100, 1, now());
   INSERT INTO "qc_incomings" ("id", "slug", "incoming_number", "po_id", "qc_warehouse_id", "destination_warehouse_id",
-    "sj_number", "sj_date", "sj_document_required", "created_by", "created_by_id", "updated_at")
+    "delivery_note_number", "delivery_note_date", "delivery_note_document_required", "created_by", "created_by_id", "updated_at")
   VALUES ('${INC_DIRECT}', 'dr-inc', 'DR-INC-1', 'dr-po', 'dr-wh-qc', NULL, 'SJ-DR-1', '2026-12-02', false, 'a@test.local', 'actor-1', now());
 `;
 
 const itemSql = (id: string, destinationWarehouse: string | null, destinationKind: string | null): string => `
-  INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "sj_qty",
+  INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "delivery_note_qty",
     "destination_warehouse_id", "destination_kind", "updated_at")
   VALUES ('${id}', 'dr-item-${id.slice(-4)}', '${INC_DIRECT}', 'dr-po', 'dr-poi-1', 'dr-rm-1', 60,
     ${destinationWarehouse ? `'${destinationWarehouse}'` : "NULL"}, ${destinationKind ? `'${destinationKind}'::"QCDestinationKind"` : "NULL"}, now())`;

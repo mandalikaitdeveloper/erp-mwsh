@@ -6,7 +6,7 @@ import { env } from "../../config/env.js";
 // T4 of docs/plans/2026-12-16-qc-lot-quantity.md: the real migration.sql runs on a scratch schema that holds qc_counts and
 // notifications as they were before it, with one old row each, as qc-sampling-standard.migration.test.ts does. Public
 // tables are only read. Every statement is a constant, and a run that crashed is cleaned by the first statement.
-const MIGRATION = new URL("../../../prisma/migrations/20261216074827_qc_lot_count/migration.sql", import.meta.url);
+const MIGRATION = new URL("../../../prisma/migrations/20261221090100_qc_lot_count/migration.sql", import.meta.url);
 const COUNT_ID = "7a1d2c3b-0000-4000-8000-000000000001";
 const LINE_ID = "7a1d2c3b-0000-4000-8000-000000000002";
 const FINDING_ID = "7a1d2c3b-0000-4000-8000-000000000003";
@@ -22,6 +22,8 @@ beforeAll(async () => {
     await client.query(`SET search_path TO "test_qc_lot_count_migration", public`);
     // The copies go back to the columns and rules before the migration. A dropped column drops the CHECK rules and indexes that use it.
     await client.query(`CREATE TABLE "qc_counts" (LIKE public."qc_counts" INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING INDEXES)`);
+    // 20261221100200_qc_delivery_note_names renamed matches_sj later; the migration under test still uses the old name.
+    await client.query(`ALTER TABLE "qc_counts" RENAME COLUMN "matches_delivery_note" TO "matches_sj"`);
     await client.query(`ALTER TABLE "qc_counts" DROP COLUMN IF EXISTS "opened_box_count", DROP COLUMN IF EXISTS "minimum_opened_box_count",
         DROP COLUMN IF EXISTS "opened_box_reason", DROP CONSTRAINT IF EXISTS "qc_counts_reason_check"`);
     await client.query(`ALTER TABLE "qc_counts" ADD CONSTRAINT "qc_counts_reason_check" CHECK (("matches_sj" AND "actual_qty" = "expected_qty")
