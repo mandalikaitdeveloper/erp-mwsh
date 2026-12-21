@@ -148,3 +148,5 @@ Reuse valid evidence under `branch-finish`. The final QA review covers the repor
 | N4 | T7 | claude:claude-opus-5-5 | 865e139a7 → 5110027e9 | /tmp/qc-incoming-item/be/list-probe.test.ts | 0 | 500 arrivals, four items each. 13 to 14 statements. Median 7.0 to 8.3 ms at 25, 26.4 to 25.3 ms at 500. No migration indicated. |
 | self-review BE | – | codex:gpt-6 | 5110027e9 → ca5152c88 | backend-security-review and scope checks | 0 | BE-SEC-01 accepted low. Preserve all names and document the payload at T14. Worker reported a masked test environment view and Python edits outside the requested editing method. |
 | FE fix | T11 | claude:claude-opus-5-5 | ab464189d → 2fb5aafad | worker-start ctx_70cac5cb02d5 | 0 | Named props type. Gate 5155 and QC UI 1030 passed. Focused 28 passed. Coordinator repeated parity. |
+| CODE fe r2 | – | codex:gpt-6.1-sol high | 2fb5aafad → same | worker-start ctx_1fde4da00d92 | 0 | [APPROVED](../reviews/2026-12-21-qc-incoming-item-code-fe-r2.md) |
+| hand-off FE | T13 | codex:gpt-6 | 2fb5aafad → ARC | parity, UI and access mapping | 0 | Local FE branch ready for integration by Kujangga. |
