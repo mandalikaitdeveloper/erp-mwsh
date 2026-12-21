@@ -290,6 +290,35 @@ describe("T15 a correction keeps the Goods Issue of the destroyed units (BR19)",
     });
 });
 
+describe("T15 the status after a loan return leaves the destroyed units out of the whole (BR22, review be r1 B2)", () => {
+    const lotVersion = async (lotId: string): Promise<number> => (await prisma.qCLot.findUniqueOrThrow({ where: { id: lotId }, select: { version: true } })).version;
+
+    test("B2: a COUNT lot of 1.000 with a destructive test of 13 and GOOD 987: the full loan return leaves no status, and its reversal gives RELEASE back", async () => {
+        await seedL1();
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))], { coverage_rule: "COUNT", hold_balance: true });
+        const lotId = seeded.lot_ids[0]!;
+        await saveAc25(seeded);
+        await saveRelease(seeded);
+        await finish(seeded, await finalRequestOf(seeded));
+        expect(await lotQuantities(lotId)).toMatchObject({ good: 987, hold: 0, reject: 0, special: 13, status: "RELEASE" });
+        const loan = (await issueService.create({
+            type: "LOAN", purpose: "PRODEV", occurred_on: jakartaDate(), recipient_name: "Lab R&D", custodian_location: "Lab R&D", due_date: jakartaDate(7),
+            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: seeded.lot_slugs[0]!, expected_lot_version: await lotVersion(lotId), source_condition: "GOOD", qty: 987 }],
+        }, SYSTEM_ACTOR)).issue;
+
+        // An older lot gets its loan back as HOLD: GOOD 0, HOLD 987, REJECT 0, so no unit carries the RELEASE (I13, BR22).
+        const returned = (await issueService.recordReturns(loan.slug, {
+            expected_version: loan.version, idempotency_key: crypto.randomUUID(),
+            event_items: [{ issue_item_slug: loan.items![0]!.slug, qty: 987, expected_lot_version: await lotVersion(lotId) }],
+        }, SYSTEM_ACTOR)).issue;
+        expect(await lotQuantities(lotId)).toMatchObject({ good: 0, hold: 987, reject: 0, special: 13, status: null });
+
+        await issueService.reverseReturn(loan.slug, returned.items![0]!.returns[0]!.slug, { expected_version: returned.version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
+        // The reversal opens the loan again: the 987 are out on loan, not HOLD, so the lot is RELEASE again.
+        expect(await lotQuantities(lotId)).toMatchObject({ good: 0, hold: 0, reject: 0, special: 13, status: "RELEASE" });
+    });
+});
+
 describe("T15 a reversal of a destructive Goods Issue only while the lot is undecided (BR23)", () => {
     test("AC42: before the final decision, a user with qc:issue:reverse reverses the Goods Issue of the AC25 check: 1.000 undecided and special balance 0", async () => {
         const seeded = await seedL1();

@@ -93,7 +93,8 @@ export type LotChange = { lotId: string } & Partial<Record<(typeof LOT_COLUMNS)[
  * Updates lot balances with one statement: signed changes per column, version + 1. Changes are summed per lot
  * first, because UPDATE … FROM applies only one source row to a target row (one issue can hold GOOD and HOLD of a lot).
  * The loan of an older lot returns as HOLD. A RELEASE lot with nothing but undecided and REJECT units loses that status
- * (lot-inspection I13), and it gets the status back when the return is reversed.
+ * (lot-inspection I13), and it gets the status back when the return is reversed. The posted special-test units are out of the whole
+ * (special-test BR22), as in `statusOf` of the decision posting: the new `special_sample_qty` leaves the accepted quantity first.
  */
 export async function applyLotChanges(tx: QCClient, changes: readonly LotChange[]): Promise<void> {
     const totals = new Map<string, Record<(typeof LOT_COLUMNS)[number], Prisma.Decimal>>();
@@ -114,7 +115,7 @@ export async function applyLotChanges(tx: QCClient, changes: readonly LotChange[
             special_sample_qty = lot.special_sample_qty + change.special,
             quality_status = CASE
                 WHEN lot.quality_status IN ('HOLD', 'REJECT') THEN lot.quality_status
-                WHEN lot.accepted_qty > lot.hold_qty + change.hold + lot.reject_qty + change.reject AND EXISTS (
+                WHEN lot.accepted_qty - (lot.special_sample_qty + change.special) > lot.hold_qty + change.hold + lot.reject_qty + change.reject AND EXISTS (
                     SELECT 1 FROM qc_decisions AS decision
                     WHERE decision.lot_id = lot.id AND decision.good_qty > 0
                       AND NOT EXISTS (SELECT 1 FROM qc_incoming_corrections AS correction WHERE correction.decision_id = decision.id)
