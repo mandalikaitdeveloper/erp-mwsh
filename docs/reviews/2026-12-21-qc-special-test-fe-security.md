@@ -36,6 +36,15 @@ shows (the restore, the tick, "Tampilkan Rencana Terbaru"), still in handlers on
 unchanged: a kept choice still sends its slug, its reason, and the plan key of its own read (FS10/FD09). FS12 is not touched.
 `bun run check:security -- --base ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` on 0501f72c5 → `security-quality: PASS
 (97 changed files, 1 security scope(s))`.
+Re-review: 2026-12-22, after the FE fixes of the whole-branch CODE review r1 (C1–C5, C8 tests, C11): `git diff 4c82342e1..acb9c1b0a --
+apps/web packages/shared` (8 source files, 11 test files, the shared photo cap message). No new finding. Added lines have no
+`dangerouslySetInnerHTML`, Web Storage, `console.*`, `eval`, `window.location`, `href`, `import.meta.env`, `apiFetch`, or `fetch`.
+FD05: a lot movement and a decision correction invalidate the Goods Issue details by the factory keys (C1). FS12: the page's own detail
+still reads through `refreshQueryKeys`, so a failed refresh keeps its notice; the other details only go stale. FF05/FD09: the sample
+bound (C2) and the payload size (C5) are UX checks; the API checks both again. C5 runs before `command.submit`, so no key is taken and
+a resend sends the same body. C3 keeps the copy on the line it was picked for; no file name becomes a path. C4 renders stored test names
+as React text and sends nothing new. `bun run check:security -- --base ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` on
+acb9c1b0a → `security-quality: PASS (160 changed files, 2 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed
