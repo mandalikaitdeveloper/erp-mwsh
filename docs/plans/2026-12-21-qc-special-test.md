@@ -246,3 +246,6 @@ never edit the PRD row; ARC sets it on `feature/qc-special-test` at each merge (
 | PLAN r1 | – | codex:gpt-6.3-astra high | `9ec22e33b` | orca worker-start | 0 | REVISE, 20 findings, all accepted (`docs/reviews/2026-12-21-qc-special-test-plan-r1.md`) |
 | PLAN r2 | – | codex:gpt-6.3-astra high | `5d843efbf` | orca worker-start | 0 | REVISE, 7 findings, all accepted (`docs/reviews/2026-12-21-qc-special-test-plan-r2.md`) |
 | PLAN r3 | – | codex:gpt-6.3-astra high | `7e509b044` | orca worker-start | 0 | REVISE, 2 medium, both accepted (`docs/reviews/2026-12-21-qc-special-test-plan-r3.md`) |
+| PLAN r4 | – | codex:gpt-6.3-astra high | `990e32ed3` | orca worker-start | 0 | APPROVED, no findings (`docs/reviews/2026-12-21-qc-special-test-plan-r4.md`) |
+| hand-off SA | T3 | claude:claude-opus-5-5 | `ff8028711` | – | – | SA hand-off to ARC (Kujangga); Ready again after review r1; no open question for ARC |
+| self-review ARC | T4 | claude:claude-opus-5-5 | `990e32ed3` | plan-checks greps (N7) | 0 | Plan checklist: every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; every AC and AB in the AC map; no two tracks share a path; contract SHA before every `fe` task; every endpoint in api.md has a consumer in ui.md; Execution mode PENDING for the start bundle |
