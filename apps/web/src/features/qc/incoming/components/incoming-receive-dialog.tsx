@@ -286,7 +286,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   return (
     <>
       <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
           <QCDialogHeader
             icon={PackageCheck}
             title="Terima Fisik ke Gudang QC"
@@ -294,7 +294,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
               ? "Barang pindah ke gudang tujuan sesudah Keputusan Akhir."
               : "Item yang tidak datang tetap menjadi sisa PO."}`}
           />
-          <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-4">
+          <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3.5">
             {uncertain && (
               <MutationOutcomeNotice
                 title="Status penyimpanan belum pasti"
@@ -306,7 +306,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                 disabled={busy}
               />
             )}
-            <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+            <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-3.5 border-0 p-0">
               <DatePickerForm name="received_on" control={form.control} label="Tanggal terima fisik" required error={errors.received_on} />
               <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? setPreviewing : undefined} sjConflicts={storedSj.conflicts} onUseServer={storedSj.takeServer} />
               {marked && <InternalBatchNumber suggestion={suggestion}

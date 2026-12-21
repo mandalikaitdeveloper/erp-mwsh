@@ -19,9 +19,11 @@ type InternalBatchNumberProps = {
  */
 export function InternalBatchNumber({ field, suggestion }: InternalBatchNumberProps) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-border p-3">
-      {field}
-      <p className="text-xs text-muted-foreground">Saran dari sistem; boleh diubah. Nomor tidak boleh sama dengan Incoming lain.</p>
+    <div className="flex flex-col gap-1.5 rounded-md border border-border bg-muted/20 p-2.5 sm:p-3">
+      <div className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-3">
+        <div className="w-full md:max-w-xs md:shrink-0">{field}</div>
+        <p className="text-xs text-muted-foreground md:pt-6">Saran dari sistem; boleh diubah. Nomor tidak boleh sama dengan Incoming lain.</p>
+      </div>
       {suggestion.isLoading && <p role="status" className="text-xs text-muted-foreground">Memuat saran nomor...</p>}
       {suggestion.isError && (
         <div className="flex flex-wrap items-center gap-2">
@@ -46,15 +48,17 @@ export function InternalBatchText({ number }: InternalBatchTextProps) {
   return (
     <div className="flex flex-col gap-1.5">
       <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">Batch</span>
-      {number.trim() === ""
-        ? <span className="text-sm text-muted-foreground">Nomor tanpa batch belum diisi</span>
-        : (
-          <span className="flex flex-wrap items-center gap-1.5 text-sm">
-            {/* I17 keeps inner spaces, so a run of spaces shows as typed (BR60). */}
-            <strong className="whitespace-pre-wrap break-all">{number}</strong>
-            <InternalBatchBadge />
-          </span>
-        )}
+      <div className="flex min-h-9 flex-wrap items-center gap-1.5 text-sm">
+        {number.trim() === ""
+          ? <span className="text-muted-foreground">Nomor tanpa batch belum diisi</span>
+          : (
+            <>
+              {/* I17 keeps inner spaces, so a run of spaces shows as typed (BR60). */}
+              <strong className="whitespace-pre-wrap break-all">{number}</strong>
+              <InternalBatchBadge />
+            </>
+          )}
+      </div>
     </div>
   );
 }

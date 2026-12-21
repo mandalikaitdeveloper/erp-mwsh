@@ -1490,9 +1490,9 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     ]);
   });
 
-  // CODE review fe r1 F10 and fe r2 F5 (DS-L07, DS-O01, FU10): one column in the dialog at every width. jsdom has no layout, so
-  // this checks the classes and the order; the browser check at 640px and 767px waits for its approval.
-  it("a marked and an unmarked line with a delete button keep one column at every width, in the order of the form", async () => {
+  // User-approved layout (2026-12-22-qc-receive-form-layout, CountBoxLines pattern, ui.md:118-120):
+  // compact 2-column grid on mobile and one horizontal row from md, preserving DOM and keyboard order.
+  it("a marked and an unmarked line with a delete button use the responsive row grid, in the order of the form", async () => {
     mount();
     fillLine("BOX PARFUM", 1, "10", "25", "B-1");
     fillLine("BOX PARFUM", 2, "10", "25");
@@ -1502,9 +1502,11 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     for (const line of [1, 2]) {
       const group = dialog().getByRole("group", { name: `Baris box ${line} BOX PARFUM` });
       const remove = lineOf("BOX PARFUM", line).getByRole("button", { name: `Hapus baris box ${line} BOX PARFUM` });
-      expect(group.className.split(" ")).toEqual(expect.arrayContaining(["flex", "flex-col"]));
-      const classes = [group, ...group.querySelectorAll("*")].map((element) => element.getAttribute("class") ?? "").join(" ");
-      expect(classes).not.toMatch(/(?:^|\s)(?:sm|md|lg|xl):(?:flex-row|grid|grid-cols-\S+|flex-wrap)(?=\s|$)|grid-cols|minmax/);
+      expect(group.className.split(" ")).toEqual(expect.arrayContaining([
+        "grid",
+        "grid-cols-2",
+        "md:grid-cols-[5.5rem_8rem_minmax(0,1fr)_auto_auto]",
+      ]));
       const order = [
         lineOf("BOX PARFUM", line).getByRole("spinbutton", { name: `Jumlah Box BOX PARFUM${place(line)}` }),
         lineOf("BOX PARFUM", line).getByRole("spinbutton", { name: `Isi per Box BOX PARFUM${place(line)}` }),

@@ -56,14 +56,14 @@ type LineAbsentBatchProps = { form: Form; path: LinePath; id: string; label: str
 function LineAbsentBatch({ form, path, id, label }: LineAbsentBatchProps) {
   return (
     <Controller control={form.control} name={`${path}.supplier_batch_absent`} render={({ field }) => (
-      <div className="flex items-center gap-2 max-sm:min-h-11">
+      <div className="flex items-center gap-2 max-sm:min-h-11 md:mt-5 md:h-9">
         <Checkbox id={id} checked={field.value === true} aria-label={`Tidak ada batch ${label}`} onCheckedChange={(checked) => {
           field.onChange(checked === true);
           ownRestLine(form, path);
           form.setValue(`${path}.supplier_batch`, "");
           form.clearErrors(`${path}.supplier_batch`);
         }} />
-        <label htmlFor={id} className="text-xs font-medium text-foreground">Tidak ada batch</label>
+        <label htmlFor={id} className="whitespace-nowrap text-xs font-medium text-foreground">Tidak ada batch</label>
       </div>
     )} />
   );
@@ -108,20 +108,22 @@ function ReceiveBoxLines({ form, index, name, unit, sentQty, basis }: ReceiveBox
         const path = `items.${index}.lines.${line}` as const;
         const box = lines[line];
         const total = box ? receivedQuantity([box]) : 0;
-        // One column in the dialog at every width (DS-O01, DS-L07): the boxes, the batch, its mark, then the total with the delete button.
+        // Responsive line-item row (CountBoxLines pattern, ui.md:118-120): compact 2-column group on mobile, single horizontal row from md.
         return (
           <div key={field.id} role="group" aria-label={`Baris box ${line + 1} ${name}`}
-            className="flex flex-col gap-2 border-b border-border pb-2 last:border-b-0">
+            className="grid grid-cols-2 items-start gap-x-2.5 gap-y-2 border-b border-border pb-2.5 last:border-b-0 last:pb-0 md:grid-cols-[5.5rem_8rem_minmax(0,1fr)_auto_auto]">
             <InputForm name={`${path}.box_count`} control={form.control} type="number" step="1" min="0" blankNumberValue={null} required
-              onChange={() => suggest(line, "box_count")} label="Jumlah Box" aria-label={`Jumlah Box ${label}`} />
+              className="tabular-nums" onChange={() => suggest(line, "box_count")} label="Jumlah Box" aria-label={`Jumlah Box ${label}`} />
             <InputForm name={`${path}.box_content_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} required
-              onChange={() => suggest(line, "box_content_qty")} label={unit ? `Isi per Box (${unit})` : "Isi per Box"} aria-label={`Isi per Box ${label}`} />
-            <LineBatch form={form} path={path} label={label} number={number} />
+              className="tabular-nums" onChange={() => suggest(line, "box_content_qty")} label={unit ? `Isi per Box (${unit})` : "Isi per Box"} aria-label={`Isi per Box ${label}`} />
+            <div className="col-span-2 min-w-0 md:col-span-1">
+              <LineBatch form={form} path={path} label={label} number={number} />
+            </div>
             <LineAbsentBatch form={form} path={path} id={`absent-batch-${field.id}`} label={label} />
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-semibold tabular-nums text-foreground">= {total === 0 ? "—" : qty(total, unit)}</p>
+            <div className="flex items-center justify-end gap-1 md:mt-5 md:h-9">
+              <p className="whitespace-nowrap text-right text-sm font-semibold tabular-nums text-foreground md:min-w-24">= {total === 0 ? "—" : qty(total, unit)}</p>
               {fields.length > 1 && (
-                <Button type="button" variant="ghost" size="icon" aria-label={`Hapus baris box ${line + 1} ${name}`} onClick={() => remove(line)}>
+                <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 max-sm:size-11" aria-label={`Hapus baris box ${line + 1} ${name}`} onClick={() => remove(line)}>
                   <Trash2 className="size-4" aria-hidden />
                 </Button>
               )}
@@ -176,15 +178,22 @@ export function ReceiveItem({ form, item, index, references, qcWarehouse, shippe
   const destinationError = form.formState.errors.destinations?.[item.po_item_slug];
   const choosesDestination = direct && (!stored || destinationError !== undefined || Boolean(chosen && chosen !== stored));
   return (
-    <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
+    <fieldset className="flex flex-col gap-2.5 rounded-md border border-border p-3">
       <legend className="px-1 text-sm font-bold text-foreground">{name}</legend>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-foreground">{shipped ? "Jumlah dikirim supplier" : "Jumlah surat jalan"}: <strong className="tabular-nums">{qty(item.sj_qty, uom)}</strong></p>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-foreground">
+          <p>{shipped ? "Jumlah dikirim supplier" : "Jumlah surat jalan"}: <strong className="tabular-nums">{qty(item.sj_qty, uom)}</strong></p>
+          {!absent && (
+            <>
+              <span aria-hidden className="text-muted-foreground">·</span>
+              <p>Masuk ke <strong>{qcWarehouse}</strong></p>
+            </>
+          )}
+        </div>
         <CheckboxForm name={`absent.${item.po_item_slug}`} control={form.control} label="Item ini tidak datang" className="text-xs font-medium normal-case text-foreground" />
       </div>
       {!absent && (
         <>
-          <p className="text-sm text-foreground">Masuk ke <strong>{qcWarehouse}</strong></p>
           {choosesDestination && (
             <SelectForm
               name={`destinations.${item.po_item_slug}`}
