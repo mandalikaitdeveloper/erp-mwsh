@@ -10,10 +10,12 @@ import { decideRejectFollowup } from "../../../modules/application/purchase/po/r
 import { detail } from "../../../modules/application/purchase/po/po.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
-import { defectItem } from "../../qc/incoming/incoming.decision-body.fixture.js";
+import { defectItem, specialTestItem } from "../../qc/incoming/incoming.decision-body.fixture.js";
 import { seedBaFiles } from "../../qc/incoming/incoming.decision-place.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, requestOf } from "../../qc/incoming/incoming.decision-lot.fixture.js";
 import { coverageOf, raceBehindPoLock } from "../../qc/incoming/incoming.coverage.fixture.js";
+import { cleanupPlanIncoming } from "../../qc/incoming/incoming.sampling-plan.fixture.js";
+import { connectTestClient } from "../../qc/sampling-standard/sampling-standard.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import {
     BUYER,
@@ -23,10 +25,15 @@ import {
     cleanupRejectFollowup,
     decideLot,
     correctDecision,
+    destructiveTest,
     followupBody,
     followupRow,
     poVersionOf,
+    seedAc31Lot,
     seedRejectScenario,
+    seedSpecialTestLot,
+    specialCheckOf,
+    VISUAL_THREE,
     type RejectScenario,
 } from "./reject-followup.fixture.js";
 
@@ -48,6 +55,8 @@ beforeAll(async () => {
 
 beforeEach(cleanupRejectFollowup);
 afterEach(cleanupRejectFollowup);
+/** The client that commits the sampling standard versions of the special-test cases (they need a committed matrix). */
+const observer = await connectTestClient();
 
 const num = (value: { toNumber: () => number }) => value.toNumber();
 const json = (t: string) => ({ Authorization: `Bearer ${t}`, "content-type": "application/json" });
@@ -59,6 +68,14 @@ const post = (t: string | null, scenario: RejectScenario, payload: Record<string
     });
 const errorBody = async (response: Response) => await response.json() as { code?: string; message?: string };
 const dataOf = async <T>(response: Response): Promise<T> => (await response.json() as { data: T }).data;
+const photoOf = (t: string | null, poSlug: string, photoSlug: string) =>
+    app.request(`${PO_BASE}/${poSlug}/reject-followups/photos/${photoSlug}`, t === null ? {} : { headers: json(t) });
+/** The follow-up rows of the PO detail, each checked against the shared response schema. */
+const followupsOf = async (poSlug: string) => {
+    const rows = (await detail(poSlug, BUYER)).reject_followups!;
+    for (const row of rows) expect(ResponsePurchaseRejectFollowupSchema.safeParse(JSON.parse(JSON.stringify(row))).error).toBeUndefined();
+    return rows;
+};
 
 describe("AC8: REPLACE raises Open by the rejected quantity", () => {
     test("picking 'minta pengganti' gives Diterima 550, Open 450, a quantity correction, no PO change row, and one version bump", async () => {
@@ -110,13 +127,6 @@ describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
     beforeAll(() => { presign = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`); });
     afterAll(() => { presign.mockRestore(); });
     const THREE = { defects: [defectItem(2, "Tutup bocor", [1]), defectItem(1, "Cetakan miring", [2])] };
-    const photoOf = (t: string | null, poSlug: string, photoSlug: string) =>
-        app.request(`${PO_BASE}/${poSlug}/reject-followups/photos/${photoSlug}`, t === null ? {} : { headers: json(t) });
-    const followupsOf = async (poSlug: string) => {
-        const rows = (await detail(poSlug, BUYER)).reject_followups!;
-        for (const row of rows) expect(ResponsePurchaseRejectFollowupSchema.safeParse(JSON.parse(JSON.stringify(row))).error).toBeUndefined();
-        return rows;
-    };
 
     test("AC54: 2 'Tutup bocor' and 1 'Cetakan miring' with their photos; qc_reason joins the reasons, and each photo opens", async () => {
         const { po } = await seedRejectScenario({ good: 577, reject: 3, ...THREE });
@@ -510,5 +520,64 @@ describe("T07: a decision correction racing a REPLACE follow-up", () => {
         expect(await replaceCount(scenario)).toBe(0);
         expect(await reversalCount(scenario)).toBe(0);
         expect(num((await coverageOf(scenario.po)).open_qty)).toBe(420);
+    });
+});
+
+// T16 of docs/plans/2026-12-21-qc-special-test.md (docs/modules/qc/special-test/README.md BR13, AC44, AB11): the follow-up shows
+// only the lines that make up REJECT, and the photo link opens only their photos (lot-inspection AB12, S05).
+describe("special-test BR13: the follow-up shows only the lines that make up REJECT", () => {
+    let presign: ReturnType<typeof spyOn<typeof s3Lib, "presignUrl">>;
+    beforeAll(() => { presign = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`); });
+    afterAll(async () => {
+        presign.mockRestore();
+        await observer.end();
+    });
+    beforeEach(cleanupPlanIncoming);
+    afterEach(cleanupPlanIncoming);
+
+    const photoSlugOf = (line: { photos: Array<{ slug: string }> }) => line.photos[0]!.slug;
+    /** The photo slug of every stored line of lot 0, by its reason. */
+    const storedPhotos = async (lotId: string) => new Map((await decisionsOf(lotId)).flatMap((decision) => decision.defects.map((line) => [line.reason!, photoSlugOf(line)] as const)));
+
+    test("AC44, AB11: the follow-up of the AC31 lot (REJECT 3) shows the 3 visual lines and their photos, not the line of the destructive test", async () => {
+        const seeded = await seedAc31Lot(observer);
+
+        const [row, ...more] = await followupsOf(seeded.po_slug);
+
+        expect(more).toEqual([]);
+        expect(row).toMatchObject({ status: "PENDING", reject_qty: 3, qc_reason: "Tutup bocor; Cetakan miring; Label sobek" });
+        expect(row!.defects!.map((line) => [line.position, line.source, line.defect_qty, line.reason, line.special_test_position])).toEqual([
+            [1, "SAMPLE", 1, "Tutup bocor", null], [2, "SAMPLE", 1, "Cetakan miring", null], [3, "SAMPLE", 1, "Label sobek", null],
+        ]);
+        const photos = await storedPhotos(seeded.lot_ids[0]!);
+        expect(row!.defects!.map(photoSlugOf)).toEqual([photos.get("Tutup bocor")!, photos.get("Cetakan miring")!, photos.get("Label sobek")!]);
+    });
+
+    test("AB11: the photo of a destructive line answers 404 on the same PO; the visual, non-destructive, and sorting photos of REJECT open", async () => {
+        // Hold with the visual lines of 3 (photos 1-3), "Uji Tekan" (not destructive) with 2 (photo 4), and "Uji Bocor" (destructive)
+        // with 1 (photo 5): both tests reach Re 1. The Release sorts 10 more. REJECT = 3 + 2 + 10 = 15; the destructive line is not in it.
+        const seeded = await seedSpecialTestLot(observer);
+        await decide(seeded, await specialCheckOf(seeded, { result: "HOLD", defects: VISUAL_THREE }, (key) => [
+            specialTestItem(key, { name: "Uji Tekan", defects: [defectItem(2, "Retak", [4])] }),
+            destructiveTest(key, 5),
+        ]));
+        await decide(seeded, await specialCheckOf(seeded, { deviation_reason: "Sudah disortir", defects: [defectItem(10, "Penyok")] }));
+        await finish(seeded, await finalRequestOf(seeded));
+        const photos = await storedPhotos(seeded.lot_ids[0]!);
+
+        const destroyed = await photoOf(tokens.buyer, seeded.po_slug, photos.get("Bocor")!);
+
+        expect(destroyed.status).toBe(404);
+        for (const reason of ["Tutup bocor", "Cetakan miring", "Label sobek", "Retak", "Penyok"]) {
+            const response = await photoOf(tokens.buyer, seeded.po_slug, photos.get(reason)!);
+            expect([reason, response.status]).toEqual([reason, 200]);
+            expect(ResponseQCDefectPhotoLinkSchema.parse(await dataOf(response)).url).toStartWith("https://s3.test/qc-attachments/decision-defects/");
+        }
+        const [row] = await followupsOf(seeded.po_slug);
+        expect(row).toMatchObject({ reject_qty: 15 });
+        expect(row!.defects!.map((line) => [line.position, line.source, line.defect_qty, line.reason, line.special_test_position])).toEqual([
+            [1, "SAMPLE", 1, "Tutup bocor", null], [2, "SAMPLE", 1, "Cetakan miring", null], [3, "SAMPLE", 1, "Label sobek", null],
+            [4, "SAMPLE", 2, "Retak", 1], [5, "SORTING", 10, "Penyok", null],
+        ]);
     });
 });

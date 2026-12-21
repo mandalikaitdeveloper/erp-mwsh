@@ -1,12 +1,13 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { ResponseQCDefectPhotoLinkSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
-import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingSchema, type QCSamplingPlanStoredDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import * as incomingDecisionService from "../../../modules/application/qc/incoming/incoming.decision.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { parseStoredIncoming } from "../../../modules/application/qc/incoming/internal/incoming-stored-result.shared.js";
 import { seedCountedLot } from "../qc-flow.fixture.js";
 import { seedCountBoxes } from "../qc.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
@@ -15,7 +16,7 @@ import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, request
 import { seedBaFiles } from "./incoming.decision-place.fixture.js";
 import { LOCAL_PURCHASE_KEYS, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { auth, BASE, token } from "./incoming.routes.fixture.js";
-import { cleanupPlanIncoming, planKeysOf, publishNamedVersion } from "./incoming.sampling-plan.fixture.js";
+import { cleanupPlanIncoming, planKeysOf, publishNamedVersion, wireOf } from "./incoming.sampling-plan.fixture.js";
 
 // The quality decision in the Incoming detail, and the link of one photo (lot-inspection api.md → Response changes; AC47, AC49,
 // AC61, AB12; lot-release BR5, BR11, BR12; plan T15).
@@ -185,5 +186,159 @@ describe("GET /qc/incoming/:slug/defect-photos/:photoSlug", () => {
         expect((await read(reader, `qci-unknown/defect-photos/${slug}`)).status).toBe(404);
         expect((await read(reader, `${other.incoming.slug}/defect-photos/${slug}`)).status).toBe(404);
         expect(presign).not.toHaveBeenCalled();
+    });
+});
+
+// ─── T12 (plan 2026-12-21-qc-special-test): the special tests in the decision view ────────────────────────────
+// docs/modules/qc/special-test/api.md → Stored result and read model; README BR2, BR11, BR13, BR17, BR20, BR22; plan N10.
+// The save of special tests is T13, so these cases write the rows as that save will: three tests of one decision on
+// "Uji Khusus AQL 1,0" (Level S2: n 13, Ac 0 / Re 1 for the counted lot of 1.000), test 1 with one baris issue, tests 2
+// and 3 destructive with their Goods Issue of 13 from HOLD; the Goods Issue of test 3 is reversed. The deferred triggers
+// of data.md check every row at the commit.
+
+const SPECIAL_ACTOR = { created_by: "qc-special-view@test.local", created_by_id: "qc-special-view" };
+
+/** The three special tests of `decision` and the line of test 1, then the reversal of the Goods Issue of test 3. */
+const seedSpecialTests = async (lot: Lot & { qc_warehouse_id: string }, decision: { id: string }, standardId: string) => {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const testIds = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()] as const;
+    const issueIds = [crypto.randomUUID(), crypto.randomUUID()] as const;
+    const plan = {
+        standard_id: standardId, level: "S2" as const, lot_min: 501, lot_max: 1200, lot_qty: 1000,
+        cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, was_default: true, decision_id: decision.id,
+    };
+    await prisma.$transaction(async (tx) => {
+        const visualLines = await tx.qCDecisionDefect.count({ where: { decision_id: decision.id } });
+        await tx.qCDecisionSpecialTest.createMany({
+            data: [
+                { ...plan, id: testIds[0], position: 1, name: "Uji Bocor", destructive: false, defect_qty: 1, recommendation: "HOLD" },
+                { ...plan, id: testIds[1], position: 2, name: "Uji bakar", destructive: true, defect_qty: 0, recommendation: "ACCEPT" },
+                { ...plan, id: testIds[2], position: 3, name: "Uji tekan", destructive: true, defect_qty: 0, recommendation: "ACCEPT" },
+            ],
+        });
+        // N2: one numbering per decision, the visual lines first.
+        await tx.qCDecisionDefect.create({
+            data: { decision_id: decision.id, position: visualLines + 1, source: "SAMPLE", defect_qty: 1, reason: "Bocor di tutup", special_test_id: testIds[0] },
+        });
+        await tx.qCIssue.createMany({
+            data: issueIds.map((id, index) => ({
+                id, slug: `qcg-sv-${tag}-${index + 1}`, issue_number: `QCG-SV-${tag}-${index + 1}`, type: "CONSUMPTION" as const, purpose: "SAMPLING" as const,
+                qc_warehouse_id: lot.qc_warehouse_id, occurred_on: new Date(), recipient_name: "QC", reason: "Uji khusus merusak",
+                purpose_detail: `Uji khusus merusak: ${index === 0 ? "Uji bakar" : "Uji tekan"}`, decision_id: decision.id, special_test_id: testIds[index + 1], ...SPECIAL_ACTOR,
+            })),
+        });
+        await tx.qCIssueItem.createMany({
+            data: issueIds.map((issue_id, index) => ({
+                slug: `qcgi-sv-${tag}-${index + 1}`, issue_id, lot_id: lot.lot_ids[0]!, qc_warehouse_id: lot.qc_warehouse_id, source_condition: "HOLD" as const, issued_qty: 13,
+            })),
+        });
+        await tx.qCLot.update({ where: { id: lot.lot_ids[0]! }, data: { special_sample_qty: 26 } });
+    });
+    await prisma.$transaction(async (tx) => {
+        await tx.qCIssue.update({
+            where: { id: issueIds[1] },
+            data: { status: "REVERSED", reversed_by: SPECIAL_ACTOR.created_by, reversed_at: new Date(), reverse_reason: "Salah input", version: { increment: 1 } },
+        });
+        await tx.qCLot.update({ where: { id: lot.lot_ids[0]! }, data: { special_sample_qty: 13 } });
+    });
+    return prisma.qCIssue.findMany({ where: { id: { in: [...issueIds] } }, orderBy: { issue_number: "asc" }, select: { slug: true, issue_number: true } });
+};
+
+/** A HOLD of the lot of 1.000 with one visual line of 9, and the three special tests of seedSpecialTests on it. */
+const seedHoldWithSpecialTests = async () => {
+    const lot = await seedSampledLot(observer, { place: "QC_WAREHOUSE" });
+    const ujiKhusus = await publishNamedVersion(observer, 2, { name: "Uji Khusus AQL 1,0", aql: 1, default_level: "S2" });
+    await save(lot, { result: "HOLD", defects: [defectItem(9, "Tutup bocor")] });
+    const [hold] = await decisionsOf(lot.lot_ids[0]!);
+    const issues = await seedSpecialTests(lot, hold!, ujiKhusus.id);
+    return { lot, ujiKhusus, hold: hold!, issues };
+};
+
+/** The stored plan of every special test of seedSpecialTests (special-test BR20: the snapshot, never a live value). */
+const storedSpecialPlan = (standard: { slug: string }): QCSamplingPlanStoredDTO => ({
+    state: "APPLICABLE",
+    standard: { slug: standard.slug, version_number: 2, document_code: "IK.QC.01.01", revision: "Rev 00", name: "Uji Khusus AQL 1,0" },
+    level: "S2", lot_min: 501, lot_max: 1200, lot_qty: 1000, is_provisional: false,
+    cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1, full_inspection: null, was_default: true, chosen_reason: null,
+});
+
+/** The new fields of the special test, removed from a wire answer: the stored form of a result from before the change. */
+const withoutSpecialFields = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(withoutSpecialFields);
+    if (typeof value !== "object" || value === null) return value;
+    const removed = new Set(["special_tests", "special_test_position", "special_plan", "special_test_blockers", "special_sample_qty"]);
+    return Object.fromEntries(Object.entries(value).filter(([key]) => !removed.has(key)).map(([key, inner]) => [key, withoutSpecialFields(inner)]));
+};
+
+describe("T12 the special tests of a decision (BR2, BR13, BR17, BR20, BR22, N10)", () => {
+    test("T12 the detail gives each special test by position with its stored plan, Jumlah cacat, recommendation, and Goods Issue; each line its special_test_position; the lot its special_sample_qty", async () => {
+        const { lot, ujiKhusus, issues } = await seedHoldWithSpecialTests();
+
+        const view = await detailOf(lot);
+        const [decision] = view.decisions;
+
+        expect(decision!.special_tests).toEqual([
+            { position: 1, name: "Uji Bocor", destructive: false, sampling_plan: storedSpecialPlan(ujiKhusus), defect_qty: 1, recommendation: "HOLD", issue: null },
+            {
+                position: 2, name: "Uji bakar", destructive: true, sampling_plan: storedSpecialPlan(ujiKhusus), defect_qty: 0, recommendation: "ACCEPT",
+                issue: { slug: issues[0]!.slug, issue_number: issues[0]!.issue_number, qty: 13, status: "POSTED" },
+            },
+            {
+                position: 3, name: "Uji tekan", destructive: true, sampling_plan: storedSpecialPlan(ujiKhusus), defect_qty: 0, recommendation: "ACCEPT",
+                issue: { slug: issues[1]!.slug, issue_number: issues[1]!.issue_number, qty: 13, status: "REVERSED" },
+            },
+        ]);
+        expect(decision!.defects).toMatchObject([
+            { position: 1, source: "SAMPLE", defect_qty: 9, reason: "Tutup bocor", special_test_position: null },
+            { position: 2, source: "SAMPLE", defect_qty: 1, reason: "Bocor di tutup", special_test_position: 1, photos: [] },
+        ]);
+        // api.md → Stored result and read model: the Goods Issues of special tests show only under their test.
+        expect(decision!.samples).toEqual([]);
+        // BR22: the posted special-test Goods Issues of the lot; the reversed one does not count.
+        expect(view.special_sample_qty).toBe(13);
+    });
+
+    test("T12 a decision without special tests gives an empty list, and its lines special_test_position null", async () => {
+        const lot = await seedSampledLot(observer);
+        await save(lot, { defects: THREE });
+
+        const [decision] = (await detailOf(lot)).decisions;
+
+        expect(decision!.special_tests).toEqual([]);
+        expect(decision!.defects.map((defect) => defect.special_test_position)).toEqual([null, null]);
+    });
+
+    test("T12 the stored result of a later write holds the special tests and the line positions, and its replay gives them again", async () => {
+        const { lot } = await seedHoldWithSpecialTests();
+        const request = await requestOf(lot, { deviation_reason: "Sudah disortir" });
+
+        const first = await decide(lot, request);
+        const again = await decide(lot, request);
+
+        expect([first.replayed, again.replayed]).toEqual([false, true]);
+        for (const answer of [first, again]) {
+            const [hold, release] = answer.incoming.items![0]!.lots[0]!.decisions;
+            expect(hold!.special_tests?.map((test) => [test.position, test.destructive, test.issue?.status ?? null])).toEqual([[1, false, null], [2, true, "POSTED"], [3, true, "REVERSED"]]);
+            expect(hold!.defects.map((defect) => defect.special_test_position)).toEqual([null, 1]);
+            expect(hold!.samples).toEqual([]);
+            expect(release).toMatchObject({ result: "RELEASED", special_tests: [], samples: [] });
+            expect(answer.incoming.items![0]!.lots[0]!.special_sample_qty).toBe(13);
+        }
+        expect(wireOf(again.incoming.items![0]!.lots[0]!.decisions)).toEqual(wireOf(first.incoming.items![0]!.lots[0]!.decisions));
+    });
+
+    test("T12 H06: a stored result from before the change still parses at its replay, without any special-test field", async () => {
+        const { lot } = await seedHoldWithSpecialTests();
+        const { incoming } = await decide(lot, await requestOf(lot, { deviation_reason: "Sudah disortir" }));
+
+        const old = withoutSpecialFields(wireOf(incoming));
+        const replayed = parseStoredIncoming(old);
+
+        const replayedLot = replayed.items![0]!.lots[0]!;
+        expect(replayedLot).not.toHaveProperty("special_sample_qty");
+        expect(replayedLot).not.toHaveProperty("special_plan");
+        expect(replayedLot.decisions[0]).not.toHaveProperty("special_tests");
+        expect(replayedLot.decisions[0]!.defects[0]).not.toHaveProperty("special_test_position");
+        expect(replayedLot.decisions.map((decision) => decision.result)).toEqual(["HOLD", "RELEASED"]);
     });
 });

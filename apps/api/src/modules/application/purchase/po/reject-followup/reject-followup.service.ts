@@ -119,7 +119,10 @@ export const decideRejectFollowup = async (
     });
 };
 
-/** A short-lived link of one photo in "Tindak Lanjut REJECT" (lot-inspection BR48, AB12). 404 for a photo of another PO. */
+/**
+ * A short-lived link of one photo in "Tindak Lanjut REJECT" (lot-inspection BR48, AB12). 404 for a photo of another PO, and for a
+ * photo of a line outside REJECT, such as a line of a destructive special test (special-test BR13, AB11).
+ */
 export const rejectFollowupPhotoLink = async (slug: string, photoSlug: string, actor: RequestUser): Promise<ResponseQCDefectPhotoLinkDTO> => {
     // The category check runs before the lookup, so a caller without read access cannot probe which photos exist.
     const po = await prisma.purchaseOrder.findUnique({ where: { slug }, select: { id: true, supplier: { select: { source: true, is_fragrance: true } } } });

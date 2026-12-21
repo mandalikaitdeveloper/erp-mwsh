@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import type { Client } from "pg";
 import type { QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
 import * as service from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
-import { TEST_SUPERADMIN_ID } from "../../setup.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import {
     asViolation,
@@ -361,6 +361,12 @@ describe("T9 lock protocol: every standard write takes SHARE ROW EXCLUSIVE on th
         { name: "set default", target: publishedTarget, run: async (slug) => service.setDefault(slug!, transition(await service.detail(slug!)), MANAGER) },
         { name: "archive", target: publishedTarget, run: async (slug) => service.archive(slug!, transition(await service.detail(slug!)), MANAGER) },
         { name: "restore", target: archivedTarget, run: async (slug) => service.restore(slug!, transition(await service.detail(slug!)), MANAGER) },
+        // Plan 2026-12-21 T11: "Jadikan Default Uji Khusus" (special-test BR6) follows the same lock order.
+        {
+            name: "set special default",
+            target: publishedTarget,
+            run: async (slug) => service.setSpecialDefault(slug!, transition(await service.detail(slug!)), MANAGER),
+        },
     ];
 
     for (const write of writes) {
@@ -400,5 +406,64 @@ describe("T9 lock protocol: every standard write takes SHARE ROW EXCLUSIVE on th
         expect(share).toMatchObject(LOCK_NOT_AVAILABLE);
         expect(await moving).toBeNull();
         expect((await service.detail(target.slug)).is_default).toBe(true);
+    });
+});
+
+// ─── Plan 2026-12-21 T11: two moves of the mark "Default Uji Khusus" (special-test BR6, D13, D14) ─
+
+describe("T11 two different moves of the special default mark in parallel keep one mark", () => {
+    const MANAGER: QCActor = { id: TEST_SUPERADMIN_ID, email: "qc-sampling-manager@test.local", perms: [], is_system: false };
+    const OTHER_MANAGER: QCActor = { id: TEST_STAFF_ID, email: "qc-sampling-other@test.local", perms: [], is_system: false };
+    const transition = (version: { version: number }) => ({ expected_version: version.version, idempotency_key: crypto.randomUUID() });
+    const specialDefaults = async (): Promise<string[]> => {
+        const { rows } = await observer.query<{ slug: string }>(sql`SELECT "slug" FROM "qc_sampling_standards" WHERE "is_special_default" ORDER BY "slug"`);
+        return rows.map((row) => row.slug);
+    };
+
+    beforeEach(async () => {
+        await cleanupQcRows();
+    });
+
+    afterAll(async () => {
+        await cleanupQcRows();
+    });
+
+    test("T11 while A holds the marked row, moves to B and to C both wait; after the release both pass in turn and exactly one version holds the mark", async () => {
+        await commitTemplateVersion(observer, 1);
+        const marked = await commitTemplateVersion(observer, 2);
+        await observer.query(sql`UPDATE "qc_sampling_standards" SET "is_special_default" = true WHERE "id" = ${marked.id}`);
+        const toB = await service.detail((await commitTemplateVersion(observer, 3)).slug);
+        const toC = await service.detail((await commitTemplateVersion(observer, 4)).slug);
+        await holder.query(sql`BEGIN`);
+        await holder.query(sql`SELECT "id" FROM "qc_sampling_standards" WHERE "id" = ${marked.id} FOR UPDATE`);
+
+        const first = service.setSpecialDefault(toB.slug, transition(toB), MANAGER).then((value) => ({ value }), (error: unknown) => ({ error }));
+        const firstWait = await waitForLockWait(observer, (wait) => isRowLockWait(wait) && wait.blockers.includes(holderPid), "the move to B waits for the marked row");
+        const second = service.setSpecialDefault(toC.slug, transition(toC), OTHER_MANAGER).then((value) => ({ value }), (error: unknown) => ({ error }));
+        await waitForLockWait(observer, (wait) => wait.locktype === "relation" && wait.blockers.includes(firstWait.pid), "the move to C waits for the table lock of the move to B");
+        await holder.query(sql`ROLLBACK`);
+        const results = await Promise.all([first, second]);
+
+        expect(results.map((result) => ("value" in result ? result.value.is_special_default : (result.error as { code: string }).code))).toEqual([true, true]);
+        expect(await specialDefaults()).toEqual([toC.slug]);
+        const { rows } = await observer.query<{ total: number }>(sql`
+            SELECT count(*)::int AS "total" FROM "qc_sampling_standard_events" WHERE "event_type" = 'SPECIAL_DEFAULT_SET'`);
+        expect(rows[0]!.total).toBe(2);
+    });
+
+    test("T11 two moves to two versions sent at once leave exactly one marked version", async () => {
+        await commitTemplateVersion(observer, 1);
+        const toB = await service.detail((await commitTemplateVersion(observer, 2)).slug);
+        const toC = await service.detail((await commitTemplateVersion(observer, 3)).slug);
+
+        const results = await Promise.allSettled([
+            service.setSpecialDefault(toB.slug, transition(toB), MANAGER),
+            service.setSpecialDefault(toC.slug, transition(toC), OTHER_MANAGER),
+        ]);
+
+        expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+        const marks = await specialDefaults();
+        expect(marks).toHaveLength(1);
+        expect([toB.slug, toC.slug]).toContain(marks[0]!);
     });
 });

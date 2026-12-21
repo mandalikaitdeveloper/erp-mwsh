@@ -22,10 +22,12 @@ import {
     insertSamplingMatrix,
     isSamplingIsoCells,
     isSamplingIsoRanges,
+    loadAnswer,
     loadStandard,
     samplingStandardInclude,
     samplingStandardNotFound,
     samplingStandardNotPublished,
+    toAnswer,
     toDetail,
     toListItem,
     writeEvent,
@@ -46,6 +48,7 @@ import {
     type RequestQCSamplingStandardSaveDTO,
     type RequestQCSamplingStandardSaveLegacyDTO,
     type RequestQCSamplingStandardSetDefaultDTO,
+    type RequestQCSamplingStandardSetSpecialDefaultDTO,
     type ResponseQCSamplingIsoMatrixDTO,
     type ResponseQCSamplingStandardDTO,
     type ResponseQCSamplingStandardListItemDTO,
@@ -53,7 +56,8 @@ import {
 
 // QC sampling standard: versions of the AQL matrix (docs/modules/qc/sampling-standard/ and its change
 // docs/modules/qc/sampling-standard-simplify/). A draft is created from the ISO matrix, saved whole, deleted, and
-// published; a published version takes the default mark, is archived, and is restored. Lock order of each write
+// published; a published version takes the default mark or the mark "Default Uji Khusus" (special-test BR6), is
+// archived, and is restored. Lock order of each write
 // (sampling-standard-simplify/flow.md → Locks, D14): the advisory lock of the idempotency key, the replay read, the
 // table lock in SHARE ROW EXCLUSIVE mode, then the standard rows FOR UPDATE in id order, then the ranges and the cells.
 // Each write is one READ COMMITTED transaction: the database guards refuse another isolation level (data.md → Data
@@ -75,6 +79,12 @@ const nameTaken = () => new ConflictError("Nama standar sampling sudah dipakai v
 const notArchived = () => new ConflictError("Versi standar sampling tidak berstatus arsip", "SAMPLING_STANDARD_NOT_ARCHIVED");
 const isDefaultVersion = () =>
     new ConflictError("Versi default tidak dapat diarsipkan. Jadikan versi lain default lebih dulu.", "SAMPLING_STANDARD_IS_DEFAULT");
+// special-test BR6, AC13: the archive guard of the database names this rule `qc_sampling_standards_special_default_archive`.
+const isSpecialDefaultVersion = () =>
+    new ConflictError(
+        "Versi Default Uji Khusus tidak dapat diarsipkan. Jadikan versi lain Default Uji Khusus lebih dulu.",
+        "SAMPLING_STANDARD_IS_SPECIAL_DEFAULT",
+    );
 // BR20: the first send may have had an effect, so this code is not a post-replay code (flow.md → Post-replay codes).
 const replayUnavailable = () =>
     new ConflictError("Hasil kiriman sebelumnya tidak tersedia. Muat ulang halaman untuk melihat data terbaru.", "IDEMPOTENCY_REPLAY_UNAVAILABLE");
@@ -107,6 +117,7 @@ type SamplingStandardOperation =
     | "QC_SAMPLING_STANDARD_PUBLISH"
     | "QC_SAMPLING_STANDARD_DELETE"
     | "QC_SAMPLING_STANDARD_SET_DEFAULT"
+    | "QC_SAMPLING_STANDARD_SET_SPECIAL_DEFAULT"
     | "QC_SAMPLING_STANDARD_ARCHIVE"
     | "QC_SAMPLING_STANDARD_RESTORE";
 
@@ -169,7 +180,9 @@ async function refuseLegacyShape(operation: SamplingStandardOperation, actor: QC
 // ─── Locks ───────────────────────────────────────────────────────────────────
 type LockedStandard = { id: string; slug: string; status: QCSamplingStandardStatus; version: number };
 type LockedDraft = LockedStandard & { iso_based: boolean };
-type LockedVersion = LockedStandard & { is_default: boolean };
+type LockedVersion = LockedStandard & { is_default: boolean; is_special_default: boolean };
+/** The mark that a move locks with its target: the visual default (BR9) or "Default Uji Khusus" (special-test BR6). */
+type VersionMark = "default" | "special_default";
 
 /**
  * Locks the standard row (FOR UPDATE, D14), then checks its state under that lock (D12): no row → 404, a published
@@ -185,18 +198,30 @@ async function lockDraft(tx: QCClient, slug: string, expectedVersion: number): P
     return row;
 }
 
+/** The row that holds `mark` now, among the locked rows. */
+const holderOf = (rows: readonly LockedVersion[], mark: VersionMark | null): LockedVersion | undefined => {
+    if (mark === "default") return rows.find((row) => row.is_default);
+    if (mark === "special_default") return rows.find((row) => row.is_special_default);
+    return undefined;
+};
+
+/** The extra rows that a move locks with its target: the current holder of the mark, or none. Fixed SQL, no input. */
+const markCondition = (mark: VersionMark | null): Prisma.Sql => {
+    if (mark === "default") return Prisma.sql`OR is_default`;
+    if (mark === "special_default") return Prisma.sql`OR is_special_default`;
+    return Prisma.empty;
+};
+
 /**
- * Step 3 of flow.md → Locks: the target row, and with `withDefault` the current default too, FOR UPDATE in id order.
- * ORDER BY runs before the row locks, so two writers lock the two rows in one order.
+ * Step 3 of flow.md → Locks: the target row, and with `mark` the current holder of that mark too, FOR UPDATE in id
+ * order. ORDER BY runs before the row locks, so two writers lock the two rows in one order (special-test flow.md →
+ * Mark "Default Uji Khusus": both rows locked).
  */
-async function lockVersions(tx: QCClient, slug: string, withDefault: boolean): Promise<{ target?: LockedVersion; current?: LockedVersion }> {
-    const rows = withDefault
-        ? await tx.$queryRaw<LockedVersion[]>`
-            SELECT id, slug, status::text AS status, version, is_default FROM qc_sampling_standards
-             WHERE slug = ${slug} OR is_default ORDER BY id FOR UPDATE`
-        : await tx.$queryRaw<LockedVersion[]>`
-            SELECT id, slug, status::text AS status, version, is_default FROM qc_sampling_standards WHERE slug = ${slug} FOR UPDATE`;
-    return { target: rows.find((row) => row.slug === slug), current: rows.find((row) => row.is_default) };
+async function lockVersions(tx: QCClient, slug: string, mark: VersionMark | null): Promise<{ target?: LockedVersion; current?: LockedVersion }> {
+    const rows = await tx.$queryRaw<LockedVersion[]>`
+        SELECT id, slug, status::text AS status, version, is_default, is_special_default FROM qc_sampling_standards
+         WHERE slug = ${slug} ${markCondition(mark)} ORDER BY id FOR UPDATE`;
+    return { target: rows.find((row) => row.slug === slug), current: holderOf(rows, mark) };
 }
 
 /** The checks of a transition under its row lock (D12): no row → 404, another status → `refusal`, another row version → STALE_VERSION. */
@@ -349,11 +374,15 @@ export const list = async (query: QueryQCSamplingStandardDTO): Promise<Paginated
 /** One version with its matrix; a draft is readable too (BR14). Throws 404 SAMPLING_STANDARD_NOT_FOUND. */
 export const detail = async (slug: string): Promise<ResponseQCSamplingStandardDTO> =>
     // The version with its matrix on one snapshot; the default mark is a column of the row (BR9, BR11).
+    // special_default_slug comes from the same statement (special-test api.md): it reads this version and the marked one,
+    // so the read stays one statement per table (D09) and still selects no version by date (BR11). The cost is the
+    // matrix of at most one more version.
     prisma.$transaction(async (tx) => {
         await beginRead(tx);
-        const row = await tx.qCSamplingStandard.findUnique({ where: { slug }, include: samplingStandardInclude });
+        const rows = await tx.qCSamplingStandard.findMany({ where: { OR: [{ slug }, { is_special_default: true }] }, include: samplingStandardInclude });
+        const row = rows.find((candidate) => candidate.slug === slug);
         if (!row) throw samplingStandardNotFound();
-        return toDetail(row);
+        return { ...toDetail(row), special_default_slug: rows.find((candidate) => candidate.is_special_default)?.slug ?? null };
     }, READ_TX_OPTIONS);
 
 /** The ISO matrix of one AQL value for the edit form (BR4, BR6). Pure: no version is read. */
@@ -391,7 +420,7 @@ export const create = async (data: RequestQCSamplingStandardCreateDTO, actor: QC
                 select: { id: true, slug: true },
             });
             await insertSamplingMatrix(tx, created.id, samplingIsoMatrix(data.aql));
-            const draft = toDetail(await loadStandard(tx, created.id));
+            const draft = await loadAnswer(tx, created.id);
             await writeEvent(tx, { event_type: "CREATED", standard: created, actor, idempotency, after: draft, result: draft });
             return draft;
         }), TX_OPTIONS);
@@ -426,7 +455,7 @@ export const save = async (slug: string, data: RequestQCSamplingStandardSaveDTO,
             // The 15 ISO ranges are no proof of a refill. An ISO draft keeps its corrections: the detail marks them.
             if (!locked.iso_based && !isSamplingIsoCells(data.ranges, data.aql)) throw notIsoCells();
             // before_state is read under the row lock, before any row changes (data.md → Data rules).
-            const before = toDetail(await loadStandard(tx, locked.id));
+            const before = await loadAnswer(tx, locked.id);
             await tx.qCSamplingStandard.update({
                 where: { id: locked.id },
                 data: {
@@ -445,7 +474,7 @@ export const save = async (slug: string, data: RequestQCSamplingStandardSaveDTO,
             // The cells go with the cascade of their ranges.
             await tx.qCSamplingRange.deleteMany({ where: { standard_id: locked.id } });
             await insertSamplingMatrix(tx, locked.id, data.ranges);
-            const after = toDetail(await loadStandard(tx, locked.id));
+            const after = await loadAnswer(tx, locked.id);
             await writeEvent(tx, { event_type: "UPDATED", standard: locked, actor, idempotency, before, after, result: after });
             return after;
         }), TX_OPTIONS);
@@ -479,7 +508,7 @@ export const publish = async (slug: string, data: RequestQCSamplingStandardPubli
             // A matrix write needs this row lock (data.md → Lock protocol), so before_state and the rules read the
             // matrix that the update publishes.
             const draft = await loadStandard(tx, locked.id);
-            const before = toDetail(draft);
+            const before = await toAnswer(tx, draft);
             const cause = incompleteCause(draft);
             if (cause) throw publishRefused(cause);
             // The table lock keeps every other standard write out, so the highest number and the default are stable.
@@ -496,7 +525,7 @@ export const publish = async (slug: string, data: RequestQCSamplingStandardPubli
                     version: { increment: 1 },
                 },
             });
-            const after = toDetail(await loadStandard(tx, locked.id));
+            const after = await loadAnswer(tx, locked.id);
             await writeEvent(tx, { event_type: "PUBLISHED", standard: locked, actor, idempotency, before, after, result: after });
             return after;
         }), TX_OPTIONS);
@@ -514,7 +543,7 @@ export const remove = async (slug: string, query: QueryQCSamplingStandardDeleteD
     const idempotency = idempotencyOf("QC_SAMPLING_STANDARD_DELETE", actor, query.idempotency_key, { slug, expected_version: query.expected_version });
     return prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
         const locked = await lockDraft(tx, slug, query.expected_version);
-        const before = toDetail(await loadStandard(tx, locked.id));
+        const before = await loadAnswer(tx, locked.id);
         await tx.qCSamplingStandard.delete({ where: { id: locked.id } });
         await writeEvent(tx, { event_type: "DELETED", standard: locked, actor, idempotency, before, result: before });
         return before;
@@ -522,7 +551,11 @@ export const remove = async (slug: string, query: QueryQCSamplingStandardDeleteD
 };
 
 // ─── Status and default transitions (flow.md → Status lifecycle) ─────────────
-type TransitionInput = RequestQCSamplingStandardSetDefaultDTO | RequestQCSamplingStandardArchiveDTO | RequestQCSamplingStandardRestoreDTO;
+type TransitionInput =
+    | RequestQCSamplingStandardSetDefaultDTO
+    | RequestQCSamplingStandardSetSpecialDefaultDTO
+    | RequestQCSamplingStandardArchiveDTO
+    | RequestQCSamplingStandardRestoreDTO;
 
 /** The hash of a transition holds the slug of the path and the row version (S11). */
 const transitionIdempotency = (operation: SamplingStandardOperation, actor: QCActor, slug: string, data: TransitionInput): QCIdempotency =>
@@ -537,15 +570,15 @@ const transitionIdempotency = (operation: SamplingStandardOperation, actor: QCAc
 export const setDefault = async (slug: string, data: RequestQCSamplingStandardSetDefaultDTO, actor: QCActor): Promise<SamplingStandardResult> => {
     const idempotency = transitionIdempotency("QC_SAMPLING_STANDARD_SET_DEFAULT", actor, slug, data);
     return prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
-        const { target, current } = await lockVersions(tx, slug, true);
+        const { target, current } = await lockVersions(tx, slug, "default");
         const locked = checkTransition(target, "PUBLISHED", samplingStandardNotPublished, data.expected_version);
-        const before = toDetail(await loadStandard(tx, locked.id));
+        const before = await loadAnswer(tx, locked.id);
         if (current?.id !== locked.id) {
             // The partial unique index allows one default at a time, so the old mark goes first (D13).
             if (current) await tx.qCSamplingStandard.update({ where: { id: current.id }, data: { is_default: false, version: { increment: 1 } } });
             await tx.qCSamplingStandard.update({ where: { id: locked.id }, data: { is_default: true, version: { increment: 1 } } });
         }
-        const after = toDetail(await loadStandard(tx, locked.id));
+        const after = await loadAnswer(tx, locked.id);
         await writeEvent(tx, {
             event_type: "DEFAULT_SET",
             standard: locked,
@@ -561,18 +594,54 @@ export const setDefault = async (slug: string, data: RequestQCSamplingStandardSe
 };
 
 /**
- * "Arsipkan" (BR10, AC10): PUBLISHED → ARCHIVED; never the default (AB7). Throws 404 SAMPLING_STANDARD_NOT_FOUND, 409
- * SAMPLING_STANDARD_NOT_PUBLISHED, 409 STALE_VERSION, 409 SAMPLING_STANDARD_IS_DEFAULT, and 409 IDEMPOTENCY_CONFLICT.
+ * "Jadikan Default Uji Khusus" (special-test BR6, AC11, AC14): the mark moves from the marked version, when one holds it,
+ * to this PUBLISHED version in one transaction; each changed row raises `version` by 1. The mark has no clear action.
+ * The marked version itself keeps its row and stores the event. The event names the old marked version in before_state.
+ * Throws 404 SAMPLING_STANDARD_NOT_FOUND, 409 SAMPLING_STANDARD_NOT_PUBLISHED, 409 STALE_VERSION, and 409
+ * IDEMPOTENCY_CONFLICT.
  */
-export const archive = async (slug: string, data: RequestQCSamplingStandardArchiveDTO, actor: QCActor): Promise<SamplingStandardResult> => {
+export const setSpecialDefault = async (slug: string, data: RequestQCSamplingStandardSetSpecialDefaultDTO, actor: QCActor): Promise<SamplingStandardResult> => {
+    const idempotency = transitionIdempotency("QC_SAMPLING_STANDARD_SET_SPECIAL_DEFAULT", actor, slug, data);
+    return prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
+        const { target, current } = await lockVersions(tx, slug, "special_default");
+        const locked = checkTransition(target, "PUBLISHED", samplingStandardNotPublished, data.expected_version);
+        const before = await loadAnswer(tx, locked.id);
+        if (current?.id !== locked.id) {
+            // The partial unique index allows one mark at a time, so the old mark goes first (D13, flow.md: clears A first).
+            if (current) await tx.qCSamplingStandard.update({ where: { id: current.id }, data: { is_special_default: false, version: { increment: 1 } } });
+            await tx.qCSamplingStandard.update({ where: { id: locked.id }, data: { is_special_default: true, version: { increment: 1 } } });
+        }
+        const after = await loadAnswer(tx, locked.id);
+        await writeEvent(tx, {
+            event_type: "SPECIAL_DEFAULT_SET",
+            standard: locked,
+            actor,
+            idempotency,
+            before,
+            after,
+            result: after,
+            previous_special_default_slug: current?.slug ?? null,
+        });
+        return after;
+    }), TX_OPTIONS);
+};
+
+/**
+ * "Arsipkan" (BR10, AC10): PUBLISHED → ARCHIVED; never the default (AB7) and never the version with the mark "Default Uji
+ * Khusus" (special-test BR6, AC13). Throws 404 SAMPLING_STANDARD_NOT_FOUND, 409 SAMPLING_STANDARD_NOT_PUBLISHED, 409
+ * STALE_VERSION, 409 SAMPLING_STANDARD_IS_DEFAULT, 409 SAMPLING_STANDARD_IS_SPECIAL_DEFAULT, and 409 IDEMPOTENCY_CONFLICT.
+ * A version with both marks answers SAMPLING_STANDARD_IS_DEFAULT, the older code of the visual mark (review be r1 B4).
+ */
+export const archive =async (slug: string, data: RequestQCSamplingStandardArchiveDTO, actor: QCActor): Promise<SamplingStandardResult> => {
     const idempotency = transitionIdempotency("QC_SAMPLING_STANDARD_ARCHIVE", actor, slug, data);
     return prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
-        const { target } = await lockVersions(tx, slug, false);
+        const { target } = await lockVersions(tx, slug, null);
         const locked = checkTransition(target, "PUBLISHED", samplingStandardNotPublished, data.expected_version);
         if (locked.is_default) throw isDefaultVersion();
-        const before = toDetail(await loadStandard(tx, locked.id));
+        if (locked.is_special_default) throw isSpecialDefaultVersion();
+        const before = await loadAnswer(tx, locked.id);
         await tx.qCSamplingStandard.update({ where: { id: locked.id }, data: { status: "ARCHIVED", version: { increment: 1 } } });
-        const after = toDetail(await loadStandard(tx, locked.id));
+        const after = await loadAnswer(tx, locked.id);
         await writeEvent(tx, { event_type: "ARCHIVED", standard: locked, actor, idempotency, before, after, result: after });
         return after;
     }), TX_OPTIONS);
@@ -585,11 +654,11 @@ export const archive = async (slug: string, data: RequestQCSamplingStandardArchi
 export const restore = async (slug: string, data: RequestQCSamplingStandardRestoreDTO, actor: QCActor): Promise<SamplingStandardResult> => {
     const idempotency = transitionIdempotency("QC_SAMPLING_STANDARD_RESTORE", actor, slug, data);
     return prisma.$transaction((tx) => standardWrite(tx, idempotency, async () => {
-        const { target } = await lockVersions(tx, slug, false);
+        const { target } = await lockVersions(tx, slug, null);
         const locked = checkTransition(target, "ARCHIVED", notArchived, data.expected_version);
-        const before = toDetail(await loadStandard(tx, locked.id));
+        const before = await loadAnswer(tx, locked.id);
         await tx.qCSamplingStandard.update({ where: { id: locked.id }, data: { status: "PUBLISHED", version: { increment: 1 } } });
-        const after = toDetail(await loadStandard(tx, locked.id));
+        const after = await loadAnswer(tx, locked.id);
         await writeEvent(tx, { event_type: "RESTORED", standard: locked, actor, idempotency, before, after, result: after });
         return after;
     }), TX_OPTIONS);

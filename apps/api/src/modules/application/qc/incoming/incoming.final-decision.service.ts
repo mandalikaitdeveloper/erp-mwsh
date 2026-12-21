@@ -101,7 +101,7 @@ async function decideLot(
     const samples = data.samples ?? [];
     const target = await destinationOf(tx, lot, data.destination_warehouse_slug);
     samples.forEach((sample, index) => assertFgWholeQuantities(target?.kind ?? destinationKind(lot), [sample.qty], ["samples", index, "qty"]));
-    const { active, row: plan } = await planDecision(tx, lot, history, {});
+    const { active, special, row: plan } = await planDecision(tx, lot, history, {});
     const summary = summarizeFinalDecision({ received_qty: toQty(lot.received_qty), lot: toDecisionLot(lot, history, plan), samples: samples.map((sample) => sample.qty) });
     if (summary.total_good_qty < 0) {
         const unit = (await readLotUnits(tx, [lot.id])).get(lot.id);
@@ -133,5 +133,6 @@ async function decideLot(
         await sendHandover(tx, [{ lot: current!, qty: totalGood }], { number: handoverNumber!, destination, posting: occurredOn, actor });
     }
     await refreshIncomingStatuses(tx, [incoming.id]);
-    return storeResult(tx, idempotency, incoming.id, { active });
+    // special-test T12 note (a): the marked version of the same read gives the other lots their special plans without a second read.
+    return storeResult(tx, idempotency, incoming.id, { active, special });
 }
