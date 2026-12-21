@@ -90,6 +90,8 @@ const samplingPlanLotsSelect = {
  * "Cek Kualitas" with a chosen version (BR12, AC14): the live plan of each decidable lot from one PUBLISHED
  * version, at the default level of that version, with its `plan_key`. The calculation is the one of the detail and the
  * decision (flow.md → Main flow — decision with a chosen version), so the default version gives the keys of the detail.
+ * `purpose` SPECIAL gives the plans of a special test (special-test BR5, BR7): the mark "Default Uji Khusus" in place of the
+ * default mark and the special key (plan N5), so the Default Uji Khusus gives the `special_plan` keys of the detail.
  * Two reads, one statement per table and none per lot (D09): the Incoming with its decidable lots and their units, then
  * the version with its matrix. Throws 404 QC_DOCUMENT_NOT_FOUND, 403 without the PO category grant, 404
  * SAMPLING_STANDARD_NOT_FOUND, and 409 SAMPLING_STANDARD_NOT_PUBLISHED.
@@ -99,9 +101,12 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
     if (!incoming) throw qcNotFound("Incoming QC tidak ditemukan");
     assertPurchaseCategory(actor, incoming.po.supplier, "read");
     const version = await readPublishedSamplingStandard(prisma, query.standard);
-    const standard = toSamplingPlanStandard(version);
+    const purpose = query.purpose ?? "VISUAL";
+    // The visual answer stays the answer of today (H06): only a special one shows the mark.
+    const mark = purpose === "SPECIAL" ? { is_special_default: version.is_special_default } : {};
+    const standard = { ...toSamplingPlanStandard(version), ...mark };
     return {
-        standard: { slug: version.slug, version_number: standard.version_number, name: version.name, is_default: version.is_default },
+        standard: { slug: version.slug, version_number: standard.version_number, name: version.name, is_default: version.is_default, ...mark },
         lots: incoming.items.flatMap((item) => {
             const unit = effectiveLotUnit(item);
             return item.lots.flatMap((lot) => {
@@ -109,7 +114,7 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
                 // A held lot can start a new check (final-decision BR34). BR44: a later decision keeps the plan of the first one, so its lot has no version choice.
                 const before = decisionsBeforeRecheck(active) ?? active;
                 if (before.some((decision) => decision.defect_qty !== null)) return [];
-                return [{ lot_slug: lot.slug, sampling_plan: computeSamplingPlan({ unit, ...planQuantity(lot, before) }, standard) }];
+                return [{ lot_slug: lot.slug, sampling_plan: computeSamplingPlan({ unit, ...planQuantity(lot, before) }, standard, purpose) }];
             });
         }),
     };
