@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma, type ItemType } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import * as ledger from "../../../lib/item-stock-ledger.js";
-import { postQcLotStock, type QcLotStockEntry } from "../../../modules/application/qc/internal/qc-item-stock.shared.js";
+import { postQcLotStock, postQcReceiptRows, type QcLotStockEntry } from "../../../modules/application/qc/internal/qc-item-stock.shared.js";
 import { DIRECT_STOCK_SHORT_MESSAGE } from "../../../modules/application/qc/internal/direct-stock.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { createItem } from "../../../modules/application/item/item.service.js";
@@ -224,6 +224,96 @@ describe("postQcLotStock (T5, D3, D4)", () => {
         const outcome = await second;
         expect(outcome.ok).toBe(true);
         expect(await qty(ids.rm, ids.whA)).toBe("0");
+        expect(await prisma.itemStockMovement.count({ where: { item_id: ids.rm } })).toBe(2);
+    });
+});
+
+// T6a (design → Revision R3): `purchase_receipt_items.item_stock_movement_id` is unique per row, so a receipt posts ONE group per
+// receipt row and never sums two rows of one ledger key. Locks, conversion, idempotency, and the shortage message are those of the sum mode.
+describe("postQcReceiptRows (T6a, R3)", () => {
+    test("posts one group and one movement per row, and does not sum rows of one ledger key", async () => {
+        const [lotA, lotB] = [randomUUID(), randomUUID()];
+        const result = await prisma.$transaction(async (tx) => {
+            const db = lotsTx(tx, [{ id: lotA, item_id: ids.rm, item_type: "RM" }, { id: lotB, item_id: ids.rm, item_type: "RM" }]);
+            return postQcReceiptRows(db, [entry(lotA, ids.whA, 5, "HOLD"), entry(lotB, ids.whA, "7.5", "HOLD")], context());
+        }, TX);
+        expect(result).toHaveLength(2);
+        expect(new Set(result.map((posting) => posting.posting_group_id)).size).toBe(2);
+        expect(result.map((posting) => posting.movements.length)).toEqual([1, 1]);
+        expect(new Set(result.map((posting) => posting.movements[0]!.movement_id)).size).toBe(2);
+        expect(await qty(ids.rm, ids.whA, "HOLD")).toBe("12.5");
+        expect(await prisma.itemStockMovement.count({ where: { item_id: ids.rm } })).toBe(2);
+    });
+
+    test("converts each row by the frozen factor of its line", async () => {
+        const [lotA, lotB] = [randomUUID(), randomUUID()];
+        const result = await prisma.$transaction(async (tx) => {
+            const db = lotsTx(tx, [{ id: lotA, item_id: ids.fg, item_type: "FG", ratio_n: 12, ratio_d: 1 }, { id: lotB, item_id: ids.fg, item_type: "FG", ratio_n: 6, ratio_d: 1 }]);
+            return postQcReceiptRows(db, [entry(lotA, ids.whA, 2, "HOLD"), entry(lotB, ids.whA, 1, "HOLD")], context());
+        }, TX);
+        expect(result).toHaveLength(2);
+        expect(await qty(ids.fg, ids.whA, "HOLD")).toBe("30");
+        const movements = await prisma.itemStockMovement.findMany({ where: { item_id: ids.fg }, orderBy: { id: "asc" }, select: { qty: true } });
+        expect(movements.map((row) => row.qty.toFixed())).toEqual(["24", "6"]);
+    });
+
+    test("keeps the index of a row that has no movement (zero quantity)", async () => {
+        const [lotA, lotB] = [randomUUID(), randomUUID()];
+        const result = await prisma.$transaction(async (tx) => {
+            const db = lotsTx(tx, [{ id: lotA, item_id: ids.rm, item_type: "RM" }, { id: lotB, item_id: ids.rm2, item_type: "RM" }]);
+            return postQcReceiptRows(db, [entry(lotA, ids.whA, 0, "HOLD"), entry(lotB, ids.whA, 3, "HOLD")], context());
+        }, TX);
+        expect(result).toHaveLength(2);
+        expect(result[0]!.movements).toEqual([]);
+        expect(result[1]!.movements).toHaveLength(1);
+        expect(await prisma.itemStockMovement.count({ where: { item_id: ids.rm } })).toBe(0);
+    });
+
+    test("returns an empty list for no rows", async () => {
+        expect(await prisma.$transaction((tx) => postQcReceiptRows(tx, [], context()), TX)).toEqual([]);
+    });
+
+    test("locks the Warehouses once in id order, then the items once, then posts row by row (N2)", async () => {
+        const [lotA, lotB] = [randomUUID(), randomUUID()];
+        const order: string[] = [];
+        const warehouses = [ids.whA, ids.whB].sort();
+        const lockWh = spyOn(ledger, "lockItemStockWarehouse").mockImplementation(async (...args) => { order.push(`wh:${args[1]}`); return { id: args[1], stock_role: "STANDARD", deleted_at: null }; });
+        const lockItems = spyOn(ledger, "lockItemStockItems").mockImplementation(async (_tx, itemIds) => { order.push(`items:${[...itemIds].join(",")}`); return []; });
+        const post = spyOn(ledger, "postItemStockEntries").mockImplementation(async (_tx, entries) => { order.push("post"); return entries.map((e) => ({ entry: e, qty_before: new Prisma.Decimal(0), qty_after: new Prisma.Decimal(0), movement_id: 1 })); });
+        await prisma.$transaction(async (tx) => {
+            const db = lotsTx(tx, [{ id: lotA, item_id: ids.rm, item_type: "RM" }, { id: lotB, item_id: ids.rm2, item_type: "RM" }]);
+            await postQcReceiptRows(db, [entry(lotB, warehouses[1]!, 1, "HOLD"), entry(lotA, warehouses[0]!, 1, "HOLD")], context());
+        }, TX);
+        expect(lockWh).toHaveBeenCalledTimes(2);
+        expect(lockItems).toHaveBeenCalledTimes(1);
+        expect(post).toHaveBeenCalledTimes(2);
+        expect(order).toEqual([`wh:${warehouses[0]}`, `wh:${warehouses[1]}`, `items:${[ids.rm, ids.rm2].sort().join(",")}`, "post", "post"]);
+    });
+
+    test("maps STOCK_INSUFFICIENT to the stock opname message", async () => {
+        const lot = randomUUID();
+        const failed = prisma.$transaction(async (tx) => {
+            const db = lotsTx(tx, [{ id: lot, item_id: ids.rm, item_type: "RM" }]);
+            return postQcReceiptRows(db, [entry(lot, ids.whA, -1, "HOLD")], context());
+        }, TX);
+        await expect(failed).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT", message: DIRECT_STOCK_SHORT_MESSAGE });
+    });
+
+    test("passes the caller idempotency context and the key of each row, and replays the stored rows", async () => {
+        const [lotA, lotB] = [randomUUID(), randomUUID()];
+        const idempotency = { scope: `${P}scope`, request_hash: "hash-1" };
+        const [keyA, keyB] = [randomUUID(), randomUUID()];
+        const post = spyOn(ledger, "postItemStockEntries");
+        const run = () => prisma.$transaction(async (tx) => {
+            const db = lotsTx(tx, [{ id: lotA, item_id: ids.rm, item_type: "RM" }, { id: lotB, item_id: ids.rm, item_type: "RM" }]);
+            return postQcReceiptRows(db, [{ ...entry(lotA, ids.whA, 5, "HOLD"), idempotency_key: keyA }, { ...entry(lotB, ids.whA, 2, "HOLD"), idempotency_key: keyB }], { actor: ACTOR, reason: "idem", idempotency });
+        }, TX);
+        const first = await run();
+        expect(post.mock.calls.map((call) => call[1][0]!.idempotency_key)).toEqual([keyA, keyB]);
+        expect(post.mock.calls.every((call) => call[2].idempotency === idempotency)).toBe(true);
+        const second = await run();
+        expect(second.map((posting) => posting.movements[0]!.movement_id)).toEqual(first.map((posting) => posting.movements[0]!.movement_id));
+        expect(await qty(ids.rm, ids.whA, "HOLD")).toBe("7");
         expect(await prisma.itemStockMovement.count({ where: { item_id: ids.rm } })).toBe(2);
     });
 });

@@ -28,6 +28,19 @@ export const lotPlanInput = (line: QcItemLine, quantity: Prisma.Decimal.Value): 
 };
 
 /**
+ * The unit text that the sampling plan reads for the lots of one PO line (BR16, design → Revision R2): the line unit, or the item unit when
+ * only that one is `PCS`. It is the unit of `lotPlanInput`, so a reader and a decision read the same one. A caller that also needs the
+ * plan quantity calls `lotPlanInput`.
+ */
+export const effectiveLotUnit = (line: QcItemLine): string => lotPlanInput(line, 0).unit;
+
+/** The unit of the plan of each given lot, by lot id: one statement for all lots (D09). A lot without a PO line has no entry. */
+export async function readLotUnits(client: QCClient, lotIds: readonly string[]): Promise<Map<string, string>> {
+    const lines = await readLotLines(client, lotIds);
+    return new Map([...lines].map(([lotId, line]) => [lotId, effectiveLotUnit(line)]));
+}
+
+/**
  * The PO line of each given lot, by lot id: one statement for all lots (D09). The decision write reads it after the lot locks, in
  * its transaction, so a unit change that commits while the decision waits is seen (plan T15.11).
  */
