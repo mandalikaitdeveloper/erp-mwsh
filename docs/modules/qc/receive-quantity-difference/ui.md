@@ -115,6 +115,7 @@ Notifikasi @title
 |---|---|---|
 | Confirmation dialog | busy after "Simpan" | the button shows the busy state; the dialog stays open until the answer |
 | Confirmation dialog | refusal other than confirmation | the dialog closes; the form shows the error as today |
-| Confirmation dialog | Incoming or PO version changed after the question was shown, or before a late 422 | the question closes or does not open; form message "Data penerimaan berubah. Periksa lagi jumlah diterima, lalu simpan lagi." |
+| Confirmation dialog | reload with another Incoming or PO version, or other references, while the question is open and no request runs | the question closes; no form message |
+| Confirmation dialog | a 422 `QC_RECEIVE_CONFIRMATION_REQUIRED` that answers a request of older versions | the question does not open; form message "Data penerimaan berubah. Periksa lagi jumlah diterima, lalu simpan lagi." |
 | Bell row | item without a unit | the quantity shows without a unit |
 | Bell row | Incoming without a shipment | no transport and reference part; "dialokasikan" in place of "dikirim" |

@@ -5,28 +5,12 @@ import { Button } from "@/components/ui/button";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { PACKING_LIST_REQUIRED_MESSAGE } from "@/features/qc/incoming/incoming-forms";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
 import { ArrivalFileAreaField } from "./arrival-files";
 import type { ReceiveFormValues } from "./receive-item";
 
 type FileField = "sj_files" | "packing_list_files";
-
-type DocumentProblem = { field: "sj_number" | "sj_date" | "sj_files" | "packing_list_files"; message: string };
-
-// final-decision BR24: a Packing List file and the SJ number, date, and file are required. A stored file counts.
-export const receiveDocumentProblems = (values: ReceiveFormValues, incoming: ResponseQCIncomingDTO, stored: { packingList: boolean; sj: boolean }): DocumentProblem[] => {
-  const problems: DocumentProblem[] = [];
-  if (!stored.packingList && values.packing_list_files.length === 0) problems.push({ field: "packing_list_files", message: PACKING_LIST_REQUIRED_MESSAGE });
-  if (values.sj_number.trim() === "") {
-    problems.push({ field: "sj_number", message: incoming.sj_number ? `Nomor SJ sudah tersimpan (${incoming.sj_number}) dan tidak bisa dikosongkan` : "Nomor SJ wajib diisi" });
-  }
-  if (!values.sj_date) problems.push({ field: "sj_date", message: "Tanggal SJ wajib diisi" });
-  if (!stored.sj && values.sj_files.length === 0) problems.push({ field: "sj_files", message: "File Surat Jalan wajib diunggah" });
-  return problems;
-};
 
 /** The documents of Terima Fisik: a Packing List file and the SJ number, date, and file are required (final-decision BR24). */
 export function ReceiveDocuments({ form, stored, locked, onPreview }: {

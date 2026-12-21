@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { PACKING_LIST_REQUIRED_MESSAGE, buildReceiveItems, itemsAboveTolerance, receiveProblems, sjDifferenceText, receiveReferences, receivedQuantity, suggestBoxes, validateArrivalFile, type ReceiveRow } from "@/features/qc/incoming/incoming-forms";
+import { PACKING_LIST_REQUIRED_MESSAGE, buildReceiveItems, receiveDocumentProblems, itemsAboveTolerance, receiveProblems, sjDifferenceText, receiveReferences, receivedQuantity, suggestBoxes, validateArrivalFile, type ReceiveRow } from "@/features/qc/incoming/incoming-forms";
 
 const fileOf = (name: string, size: number, type: string): File => {
   const file = new File(["x"], name, { type });
@@ -57,6 +57,35 @@ describe("validateArrivalFile", () => {
   test("checks the type before the size and the count", () => {
     const current = { sj: [pdf("1.pdf"), pdf("2.pdf"), pdf("3.pdf"), pdf("4.pdf"), pdf("5.pdf")], packing_list: [] as File[] };
     expect(validateArrivalFile(fileOf("a.html", 60 * MB, "text/html"), current, "sj")).toBe("Tipe file harus PDF, JPG, PNG, atau WebP");
+  });
+});
+
+describe("receiveDocumentProblems (final-decision BR24)", () => {
+  const filled = { packing_list_files: [pdf("pl.pdf")], sj_number: "SJ-1", sj_date: "2026-12-21", sj_files: [pdf("sj.pdf")] };
+  const empty = { packing_list_files: [], sj_number: " ", sj_date: "", sj_files: [] };
+  const none = { packingList: false, sj: false };
+
+  test("accepts a complete set of new documents", () => {
+    expect(receiveDocumentProblems(filled, { sj_number: null }, none)).toEqual([]);
+  });
+
+  test("names every missing document in field order", () => {
+    expect(receiveDocumentProblems(empty, { sj_number: null }, none)).toEqual([
+      { field: "packing_list_files", message: PACKING_LIST_REQUIRED_MESSAGE },
+      { field: "sj_number", message: "Nomor SJ wajib diisi" },
+      { field: "sj_date", message: "Tanggal SJ wajib diisi" },
+      { field: "sj_files", message: "File Surat Jalan wajib diunggah" },
+    ]);
+  });
+
+  test("a stored Packing List and a stored Surat Jalan file count as present", () => {
+    expect(receiveDocumentProblems({ ...empty, sj_number: "SJ-1", sj_date: "2026-12-21" }, { sj_number: null }, { packingList: true, sj: true })).toEqual([]);
+  });
+
+  test("a stored SJ number cannot be cleared", () => {
+    expect(receiveDocumentProblems({ ...filled, sj_number: "" }, { sj_number: "SJ-OLD" }, none)).toEqual([
+      { field: "sj_number", message: "Nomor SJ sudah tersimpan (SJ-OLD) dan tidak bisa dikosongkan" },
+    ]);
   });
 });
 

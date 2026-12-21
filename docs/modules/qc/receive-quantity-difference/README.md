@@ -10,8 +10,8 @@ Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 ## Purpose
 
 A supplier can deliver more or less than the shipment quantity. `Terima Fisik` must record the actual
-quantity, also above 110% of the shipment. Purchasing and the Manager Supply Chain get one bell
-notification per receipt. It lists each item that differs.
+quantity, also above 110% of the shipment. For a receipt with at least one difference, Purchasing and
+the Manager Supply Chain each get one bell notification. It lists each item that differs.
 
 This change builds on [lot-inspection](../lot-inspection/README.md) and the [notification](../../notification/README.md)
 module. Their rules stay, except the rows of "Rules that this change replaces".

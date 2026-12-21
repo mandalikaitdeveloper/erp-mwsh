@@ -48,6 +48,21 @@ export function suggestBoxes(
 }
 
 export const PACKING_LIST_REQUIRED_MESSAGE = "File Packing List wajib diunggah";
+
+type ReceiveDocumentProblem = { field: "sj_number" | "sj_date" | "sj_files" | "packing_list_files"; message: string };
+type ReceiveDocumentValues = { packing_list_files: readonly unknown[]; sj_number: string; sj_date: string; sj_files: readonly unknown[] };
+
+// final-decision BR24: a Packing List file and the SJ number, date, and file are required. A stored file counts.
+export const receiveDocumentProblems = (values: ReceiveDocumentValues, incoming: Pick<ResponseQCIncomingDTO, "sj_number">, stored: { packingList: boolean; sj: boolean }): ReceiveDocumentProblem[] => {
+  const problems: ReceiveDocumentProblem[] = [];
+  if (!stored.packingList && values.packing_list_files.length === 0) problems.push({ field: "packing_list_files", message: PACKING_LIST_REQUIRED_MESSAGE });
+  if (values.sj_number.trim() === "") {
+    problems.push({ field: "sj_number", message: incoming.sj_number ? `Nomor SJ sudah tersimpan (${incoming.sj_number}) dan tidak bisa dikosongkan` : "Nomor SJ wajib diisi" });
+  }
+  if (!values.sj_date) problems.push({ field: "sj_date", message: "Tanggal SJ wajib diisi" });
+  if (!stored.sj && values.sj_files.length === 0) problems.push({ field: "sj_files", message: "File Surat Jalan wajib diunggah" });
+  return problems;
+};
 export const MAX_FILES_MESSAGE = "Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.";
 const TOTAL_TOO_LARGE_MESSAGE = "Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman dokumen QC.";
 const SUPPORTED_MIME: readonly string[] = QC_ATTACHMENT_MIME_TYPES;
