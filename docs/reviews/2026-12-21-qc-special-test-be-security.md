@@ -11,7 +11,7 @@ Scope: apps/api (qc/incoming the special tests of a quality check, the photo lim
 Skill: backend-security-review
 Findings: 5 found, 5 open for disposition. Severity count: High 0, Medium 0, Low 5. BE-SEC-01 (low, A10, S05, H02), BE-SEC-02 (low, S22, H02), BE-SEC-03 (low, D13, T11), BE-SEC-04 (low, T07), BE-SEC-05 (low, T07, D14).
 Remediation: none applied in this launch (orchestrator O6: the security launch fixes nothing). Each finding names its proposed fix and owner below. BE-SEC-01 and BE-SEC-02 touch the locked contract (`packages/shared`, ARC).
-Re-review: pending. The orchestrator runs `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` after this commit (O7) and records its output here.
+Re-review: no fix in this launch, so no finding is re-checked yet. Track checks on `21bdc5f73` plus this file: API gate exit 0, `bun run --cwd apps/api test src/test/qc/` 1508 pass, 0 fail, `bun run check:parity` 0 error, 0 warn. Scan on `4508f9871`: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` → `security-quality: PASS (83 changed files, 1 security scope(s))`.
 Status: PASS
 
 Status rule of this launch: PASS means no high or medium finding is open. The five low findings wait for the orchestrator disposition.
