@@ -1052,6 +1052,22 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     ]);
   });
 
+  // CODE review fe r1 F10 (DS-L07, DS-O01, FU10): no fixed-width grid; the fields stack below 640px and their groups wrap from 640px.
+  it("a marked and an unmarked line with a delete button stack at base and wrap their groups", async () => {
+    mount();
+    fillLine("BOX PARFUM", 1, "10", "25", "B-1");
+    fillLine("BOX PARFUM", 2, "10", "25");
+    markAbsentBatch("BOX PARFUM", 2);
+    expect(await lineOf("BOX PARFUM", 2).findByText("Tanpa batch supplier")).toBeDefined();
+
+    for (const line of [1, 2]) {
+      const group = dialog().getByRole("group", { name: `Baris box ${line} BOX PARFUM` });
+      expect(lineOf("BOX PARFUM", line).getByRole("button", { name: `Hapus baris box ${line} BOX PARFUM` })).toBeDefined();
+      expect(group.className.split(" ")).toEqual(expect.arrayContaining(["flex", "flex-col", "sm:flex-row", "sm:flex-wrap"]));
+      expect(group.className).not.toMatch(/grid-cols|minmax/);
+    }
+  });
+
   // CODE review fe r1 F7 (FS10, FQ07): a sure refusal ends the attempt, so a new open starts with a new key, also for identical input.
   it("a sure refusal, Batal, a reopen, and identical input send the identical body with a new key", async () => {
     receiveMock.mockRejectedValueOnce(new ApiClientError(400, "Status berubah", { code: "QC_STATE_INVALID" })).mockResolvedValueOnce(receiveIncoming({ status: "QUANTITY_CHECK" }));

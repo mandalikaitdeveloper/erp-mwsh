@@ -105,21 +105,33 @@ function ReceiveBoxLines({ form, index, name, unit, sentQty }: { form: Form; ind
         const path = `items.${index}.lines.${line}` as const;
         const box = lines[line];
         const total = box ? receivedQuantity([box]) : 0;
+        // One column below 640px (DS-O01). From 640px three groups wrap as the dialog width allows: the boxes, the batch with its
+        // mark, and the total with the delete button (DS-L07). No group has a fixed width, so a line never overflows the dialog.
         return (
           <div key={field.id} role="group" aria-label={`Baris box ${line + 1} ${name}`}
-            className="grid grid-cols-2 items-start gap-2 border-b border-border pb-2 last:border-b-0 sm:grid-cols-[minmax(5rem,1fr)_minmax(6rem,1fr)_minmax(9rem,1.5fr)_auto_minmax(6rem,auto)_auto]">
-            <InputForm name={`${path}.box_count`} control={form.control} type="number" step="1" min="0" blankNumberValue={null} required
-              onChange={() => suggest(line, "box_count")} label="Jumlah Box" aria-label={`Jumlah Box ${label}`} />
-            <InputForm name={`${path}.box_content_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} required
-              onChange={() => suggest(line, "box_content_qty")} label={unit ? `Isi per Box (${unit})` : "Isi per Box"} aria-label={`Isi per Box ${label}`} />
-            <LineBatch form={form} path={path} label={label} number={number} />
-            <LineAbsentBatch form={form} path={path} id={`absent-batch-${field.id}`} label={label} />
-            <p className="self-center text-sm font-semibold tabular-nums text-foreground sm:pt-5">= {total === 0 ? "—" : qty(total, unit)}</p>
-            {fields.length > 1 && (
-              <Button type="button" variant="ghost" size="icon" className="justify-self-end sm:mt-5" aria-label={`Hapus baris box ${line + 1} ${name}`} onClick={() => remove(line)}>
-                <Trash2 className="size-4" aria-hidden />
-              </Button>
-            )}
+            className="flex flex-col gap-2 border-b border-border pb-2 last:border-b-0 sm:flex-row sm:flex-wrap sm:items-start sm:gap-x-3">
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-[2_1_14rem]">
+              <div className="min-w-0 sm:flex-1">
+                <InputForm name={`${path}.box_count`} control={form.control} type="number" step="1" min="0" blankNumberValue={null} required
+                  onChange={() => suggest(line, "box_count")} label="Jumlah Box" aria-label={`Jumlah Box ${label}`} />
+              </div>
+              <div className="min-w-0 sm:flex-1">
+                <InputForm name={`${path}.box_content_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} required
+                  onChange={() => suggest(line, "box_content_qty")} label={unit ? `Isi per Box (${unit})` : "Isi per Box"} aria-label={`Isi per Box ${label}`} />
+              </div>
+            </div>
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-[2_1_14rem]">
+              <div className="min-w-0 sm:flex-1"><LineBatch form={form} path={path} label={label} number={number} /></div>
+              <LineAbsentBatch form={form} path={path} id={`absent-batch-${field.id}`} label={label} />
+            </div>
+            <div className="flex items-center justify-between gap-2 sm:flex-[0_0_auto] sm:pt-5">
+              <p className="text-sm font-semibold tabular-nums text-foreground">= {total === 0 ? "—" : qty(total, unit)}</p>
+              {fields.length > 1 && (
+                <Button type="button" variant="ghost" size="icon" aria-label={`Hapus baris box ${line + 1} ${name}`} onClick={() => remove(line)}>
+                  <Trash2 className="size-4" aria-hidden />
+                </Button>
+              )}
+            </div>
           </div>
         );
       })}
