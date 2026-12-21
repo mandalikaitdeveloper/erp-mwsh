@@ -4,6 +4,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
+import { cleanupRecipientAccounts, seedRecipientAccount } from "../../purchase/po/payment/payment.fixture.js";
 import { attachReceiveDocuments } from "../qc.fixture.js";
 import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, pdfFile, QC_INCOMING_KEYS, seedQcContext, type QcContext } from "./incoming.fixture.js";
 import { auth, BASE, legacyIncoming, receivedIncoming, receiveForm, routeTokens, send, sendReceive, SJ_FIELDS, token } from "./incoming.routes.fixture.js";
@@ -360,6 +361,41 @@ describe("POST /qc/incoming/:slug/receive with a quantity difference", () => {
 
         expect(conflict.status).toBe(409);
         expect(await receiptCount()).toBe(1);
+    });
+
+    test("AC12, AB1, N10: a serial replay answers 201 then 200 with the same receipt and replayed; two parallel requests give one effect", async () => {
+        const recipient = await seedRecipientAccount("qc-route-ntf", "r1", ["purchase:tracking:read", "purchase:po:local:read"], { user: "active" });
+        try {
+            const effects = async () => [
+                await receiptCount(),
+                await prisma.stockMovement.count({ where: { reason: { startsWith: "QC receive" }, entity_id: ctx.po.rm_ids[0]! } }),
+                await prisma.notification.count({ where: { account_id: recipient.id, type: "QC_RECEIVE_DIFFERENCE" } }),
+            ];
+            type ReceiveBody = { data: { receipt?: { slug: string } | null; replayed: boolean } };
+            const serialPath = `${BASE}/${(await incomingOf100()).slug}/receive`;
+            const serial = receiveBody([itemA(80)]);
+
+            const first = await sendReceive(tokens.local, serialPath, serial);
+            const second = await sendReceive(tokens.local, serialPath, serial);
+
+            expect([first.status, second.status]).toEqual([201, 200]);
+            const [firstBody, secondBody] = [await first.json() as ReceiveBody, await second.json() as ReceiveBody];
+            expect([firstBody.data.replayed, secondBody.data.replayed]).toEqual([false, true]);
+            expect(secondBody.data.receipt?.slug).toBe(firstBody.data.receipt?.slug);
+            expect(await effects()).toEqual([1, 1, 1]);
+
+            await cleanupQcIncoming();
+            ctx = await seedQcContext({ ordered: [100] });
+            const parallelPath = `${BASE}/${(await incomingOf100()).slug}/receive`;
+            const parallel = receiveBody([itemA(80)]);
+            const answers = await Promise.all([1, 2].map(() => sendReceive(tokens.local, parallelPath, parallel)));
+
+            expect(answers.map((answer) => answer.status).sort()).toEqual([200, 201]);
+            expect(await effects()).toEqual([1, 1, 1]);
+        } finally {
+            await cleanupQcIncoming();
+            await cleanupRecipientAccounts("qc-route-ntf");
+        }
     });
 
     test("AC24: a quantity above 1.000.000.000 is refused by the schema (the FG whole-number rule: incoming.direct-receive.test.ts)", async () => {

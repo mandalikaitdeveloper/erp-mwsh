@@ -46,15 +46,15 @@ const actorOf = (seeded: Seeded, act?: Seeded): RequestUser => ({
     ...(act && { act: { id: act.id, email: act.email, sid: "test-session" } }),
 });
 
-/** Shipment Udara of 1.800 PCS on a PO of 1.800, received and not counted. */
-const receivedUdara = async () => {
+/** Shipment Udara of 1.800 PCS on a PO of 1.800, received (1.800 by default) and not counted. */
+const receivedUdara = async (receivedQty = 1800, reason?: string) => {
     const po = await seedCountPo(1800);
     const shipment = await seedShipment(po, { reference: "SJ-UDARA", shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 1800 }] });
     await prisma.purchaseTrackingShipment.update({ where: { id: shipment.id }, data: { transport_method: "AIR" } });
     const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: await seedCoverageWarehouse(), sj_number: "SJ-UDARA", sj_date: jakartaDate() });
     const slug = arrival.qc_incoming.slug;
     await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug } }, data: { uom_snapshot: "PCS" } });
-    await receivePhysical(po, slug, 1800);
+    await receivePhysical(po, slug, receivedQty, reason, reason === undefined ? undefined : true);
     return { po, slug };
 };
 
@@ -136,6 +136,18 @@ describe("one notification per recipient for a count with a Selisih", () => {
         await count(slug, { ...SURPLUS, outcome });
 
         expect(await recipientsOf(po.po_id)).toEqual([]);
+    });
+});
+
+describe("receive-quantity-difference AC13 (BR7): the count compares with Jumlah diterima, not with the shipment", () => {
+    test("a receive of 2.250 against 1.800, then a count of 2.250, gives one receive row and no count row per recipient", async () => {
+        const { po, slug } = await receivedUdara(2250, "Supplier mengirim lebih");
+
+        await count(slug, { ...boxes(75), opened_box_count: 10 });
+
+        const rows = await prisma.notification.findMany({ where: { po_id: po.po_id, account_id: accounts.reader.id }, select: { type: true } });
+        expect(rows).toEqual([{ type: "QC_RECEIVE_DIFFERENCE" }]);
+        expect(await prisma.notification.count({ where: { po_id: po.po_id, type: "QC_COUNT_DIFFERENCE" } })).toBe(0);
     });
 });
 

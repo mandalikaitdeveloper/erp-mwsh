@@ -3,6 +3,7 @@ import type { ResponsePurchaseTrackingDestinationWarehouseListDTO } from "@erp/s
 import prisma from "../../../../config/prisma.js";
 import { matchesPackingTotal, QC_PACKING_TOTAL_MESSAGE, QCPackingLineSchema, type QCPackingLineDTO } from "./incoming.schema.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
+import { notifyAccounts } from "../../../../lib/notification.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { loadPurchaseOrderCoverageStatus, nextPurchaseReceiptNumber } from "../../purchase/internal/purchase.coverage.shared.js";
 import { classifyOverReceipt } from "../../purchase/internal/purchase.coverage.utils.js";
@@ -12,6 +13,7 @@ import {
     assertPurchaseCategory,
     findQcReplay,
     nextQcNumbers,
+    purchaseCategoryOf,
     qcNotFound,
     qcRequestHash,
     qcScope,
@@ -42,6 +44,7 @@ import {
     storeArrivalFiles,
     type ArrivalFile,
 } from "./internal/incoming-arrival-files.shared.js";
+import { qcDifferenceRecipients } from "./internal/quantity-difference-notification.shared.js";
 import {
     TX_OPTIONS,
     findIncomingIdentity,
@@ -353,6 +356,16 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             where: { id: incoming.id },
             data: { status: "QUANTITY_CHECK", received_on: receivedOn.date, receipt_id: receiptId, version: { increment: 1 } },
         });
+        // receive-quantity-difference BR4, BR8: an item whose received total differs from its reference, an absent item
+        // included, tells Purchasing once per recipient, in this transaction. A replay never reaches this line (BR6).
+        const hasDifference = incomingItems.some((item) =>
+            !sumDecimal(rows.filter((entry) => entry.item.id === item.id), (entry) => entry.row.received_qty).equals(referenceOf(item)));
+        if (hasDifference) {
+            const category = purchaseCategoryOf(po);
+            await notifyAccounts(tx, {
+                type: "QC_RECEIVE_DIFFERENCE", po_id: po.id, source: { receipt_id: receiptId }, category, ...qcDifferenceRecipients(category, actor),
+            });
+        }
         const status = await loadPurchaseOrderCoverageStatus(tx, po.id);
         const poUpdate = await tx.purchaseOrder.updateMany({
             where: { id: po.id, version: data.expected_po_version },
