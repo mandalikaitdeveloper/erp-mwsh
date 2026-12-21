@@ -372,6 +372,33 @@ describe("IncomingDetailPage correction dialogs", () => {
     });
 });
 
+// QCReasonDialog without recovery props, as before special-test N9: a fresh reason on each open, a close after the action.
+describe("IncomingDetailPage Batalkan Kedatangan keeps the reason dialog of today", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("starts with an empty reason on each open and closes after the cancel is saved", async () => {
+        incoming = { ...arrival(), shipment: null };
+        heldPermissions.add(PERMISSIONS.qc.incomingCancel);
+        const cancel = vi.spyOn(incomingService, "cancel").mockResolvedValue(incoming);
+        renderDetail();
+        const dialog = () => within(screen.getByRole("alertdialog", { name: "Batalkan Kedatangan" }));
+        const reason = () => dialog().getByRole<HTMLTextAreaElement>("textbox", { name: /^Alasan/ });
+
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
+        fireEvent.change(reason(), { target: { value: "Supplier salah kirim" } });
+        fireEvent.click(dialog().getByRole("button", { name: "Batal" }));
+        await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Batalkan Kedatangan" })).toBeNull());
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
+        expect(reason().value).toBe("");
+
+        fireEvent.change(reason(), { target: { value: "Supplier salah kirim" } });
+        fireEvent.click(dialog().getByRole("button", { name: "Batalkan Kedatangan" }));
+        await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Batalkan Kedatangan" })).toBeNull());
+        expect(cancel.mock.calls.map(([slug, body]) => [slug, { ...body, idempotency_key: UUID.test(body.idempotency_key) }]))
+            .toEqual([["inc-1", { expected_version: incoming.version, reason: "Supplier salah kirim", idempotency_key: true }]]);
+    });
+});
+
 describe("IncomingDetailPage SJ before the receive (AC5)", () => {
     it("AC5: shows - for the SJ number and the SJ date, without a receive hint", () => {
         incoming = { ...arrival(), sj_number: null, sj_date: null };

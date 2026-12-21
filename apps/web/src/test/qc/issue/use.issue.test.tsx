@@ -20,7 +20,6 @@ import * as issueService from "@/features/qc/issue/issue.service";
 import {
     useIssueDetail,
     useIssueList,
-    useIssueReverse,
     useIssueReverseCommand,
     useIssueReverseReturn,
     useIssueReverseSettlement,
@@ -84,14 +83,6 @@ describe("issue mutation hooks", () => {
             service: issueService.settle,
             args: (vars: object, key: string) => ["iss-1", { ...vars, idempotency_key: key }],
             keys: [LISTS, DETAIL, INCOMING],
-        },
-        {
-            name: "useIssueReverse",
-            hook: () => useIssueReverse("iss-1"),
-            vars: reverseVars,
-            service: issueService.reverse,
-            args: (vars: object, key: string) => ["iss-1", { ...vars, idempotency_key: key }],
-            keys: [LISTS, DETAIL, INCOMING, PO, ...RM_STOCK_KEYS],
         },
         {
             name: "useIssueReverseReturn",
@@ -163,7 +154,7 @@ describe("issue idempotency and conflicts", () => {
     });
 });
 
-// special-test N9: "Balik" moves to a page-owned command (FS12, FQ08). The old hook stays until T24 moves its caller.
+// special-test N9: "Balik" is a page-owned command (FS12, FQ08). Its screen states: issue-detail.test.tsx.
 describe("useIssueReverseCommand (FS10, FS12, FQ08)", () => {
     const reverse = vi.mocked(issueService.reverse);
     const readDetail = vi.fn(async (): Promise<object> => ({ slug: "iss-1" }));

@@ -10,7 +10,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QueryQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
-import { useIssueDetail, useIssueReturn, useIssueReverse, useIssueReverseReturn, useIssueReverseSettlement, type IssueReturn } from "../use.issue";
+import { useIssueDetail, useIssueReturn, useIssueReverseCommand, useIssueReverseReturn, useIssueReverseSettlement, type IssueReturn, type IssueReverseCommand } from "../use.issue";
 import { QCCommandNotice, QCSavedNotice } from "@/features/qc/components/qc-command-notice";
 import { terminalIncomingError } from "@/features/qc/incoming/incoming-errors";
 import { useQCSession } from "@/features/qc/use.qc-session";
@@ -30,18 +30,20 @@ type EventTarget = { kind: "return" | "settlement"; slug: string; label: string 
 const head = "border border-border bg-muted px-2 py-1.5 text-[9px] uppercase text-muted-foreground";
 const num = "border border-border px-2 py-1.5 text-right font-mono text-xs tabular-nums";
 
-type IssueDetailViewProps = { issue: ResponseQCIssueDTO; recordReturn: IssueReturn };
+type IssueDetailViewProps = { issue: ResponseQCIssueDTO; recordReturn: IssueReturn; reverse: IssueReverseCommand };
 
-function IssueDetailView({ issue, recordReturn }: IssueDetailViewProps) {
+function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps) {
   usePageTitle(issue.issue_number);
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [eventTarget, setEventTarget] = useState<EventTarget | null>(null);
-  const reverse = useIssueReverse(issue.slug);
   const reverseReturn = useIssueReverseReturn(issue.slug);
   const reverseSettlement = useIssueReverseSettlement(issue.slug);
   // One unknown save at a time: the other writes of this document wait for its result (DS-M07).
-  const locked = recordReturn.uncertain;
+  const locked = recordReturn.uncertain || reverse.uncertain;
+  // special-test BR23: the lot of a special test sample is decided, so the reversal is refused. The server checks it again.
+  const reverseBlocked = issue.reversal_blocked === "LOT_DECIDED";
+  const blockedHintId = `${issue.slug}-reverse-blocked`;
   const status = ISSUE_STATUS[issue.status];
   const items = issue.items ?? [];
   const active = issue.status !== "REVERSED";
@@ -55,8 +57,10 @@ function IssueDetailView({ issue, recordReturn }: IssueDetailViewProps) {
 
   return (
     <div className="flex w-full flex-col gap-5">
-      {locked && dialog !== "return" && <QCCommandNotice command={recordReturn.command} subject="pengembalian" onCheck={() => void recordReturn.check()} open={{ label: "Lihat Pengembalian", onClick: () => setDialog("return") }} />}
+      {recordReturn.uncertain && dialog !== "return" &&<QCCommandNotice command={recordReturn.command} subject="pengembalian" onCheck={() => void recordReturn.check()} open={{ label: "Lihat Pengembalian", onClick: () => setDialog("return") }} />}
       {recordReturn.saved === "failed" && <QCSavedNotice what="Pengembalian" onReload={() => void recordReturn.check()} />}
+      {reverse.uncertain && dialog !== "reverse" && <QCCommandNotice command={reverse.command} subject="pembalikan" onCheck={() => void reverse.check()} open={{ label: "Lihat Pembalikan", onClick: () => setDialog("reverse") }} />}
+      {reverse.saved === "failed" && <QCSavedNotice what="Pembalikan" onReload={() => void reverse.check()} />}
       <Link to="/qc/issue" search={QueryQCIssueSchema.parse({})} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" aria-hidden /> Kembali ke daftar Goods Issue
       </Link>
@@ -69,6 +73,7 @@ function IssueDetailView({ issue, recordReturn }: IssueDetailViewProps) {
               {ISSUE_TYPE[issue.type]} · {ISSUE_PURPOSE[issue.purpose]}
               {issue.purpose_detail && <span className="font-normal text-muted-foreground"> ({issue.purpose_detail})</span>}
             </p>
+            {issue.special_test && <p className="text-xs font-semibold text-foreground">Uji khusus merusak: {issue.special_test.name}</p>}
             <p className="text-xs text-muted-foreground">dibuat {issue.created_by} · {formatAuditTime(issue.created_at)}</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -93,9 +98,12 @@ function IssueDetailView({ issue, recordReturn }: IssueDetailViewProps) {
           )}
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
             {active && has(PERMISSIONS.qc.issueReverse) && (
-              <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setDialog("reverse")}>
-                <RotateCcw className="mr-1.5 size-3.5" aria-hidden /> Balik Pengeluaran
-              </Button>
+              <>
+                {reverseBlocked && <span id={blockedHintId} className="text-xs text-muted-foreground">Lot sudah diputuskan</span>}
+                <Button type="button" size="sm" variant="outline" disabled={locked || reverseBlocked} aria-describedby={reverseBlocked ? blockedHintId : undefined} onClick={() => setDialog("reverse")}>
+                  <RotateCcw className="mr-1.5 size-3.5" aria-hidden /> Balik Pengeluaran
+                </Button>
+              </>
             )}
             {openLoan && has(PERMISSIONS.qc.issueSettle) && (
               <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setDialog("settle")}>
@@ -221,7 +229,7 @@ function IssueDetailView({ issue, recordReturn }: IssueDetailViewProps) {
         description="Barang kembali ke saldo QC. Pengembalian atau penyelesaian aktif harus dibalik dahulu."
         confirmLabel="Balik Pengeluaran"
         destructive
-        onSubmit={(reason) => reverse.mutateAsync({ expected_version: issue.version, reason })}
+        recovery={{ ...reverse, subject: "pembalikan", submit: (reason) => reverse.command.submit({ expected_version: issue.version, reason }) }}
       />
       <QCReasonDialog
         open={eventTarget !== null}
@@ -251,14 +259,15 @@ export function IssueDetailPage({ slug }: IssueDetailPageProps) {
 
 function ScopedIssueDetail({ slug }: IssueDetailPageProps) {
   const { data, isLoading, isError, error, refetch } = useIssueDetail(slug);
-  // The attempt lives on this page, so it outlives its dialog (L472).
+  // The attempts live on this page, so they outlive their dialogs (L472).
   const recordReturn = useIssueReturn(slug);
+  const reverse = useIssueReverseCommand(slug);
   if (isLoading && !data) return <QCLoading />;
-  // A temporary read failure keeps the document while a return needs an answer. A lost access never does.
-  const keep = recordReturn.pending && !terminalIncomingError(error);
+  // A temporary read failure keeps the document while a return or a reversal needs an answer. A lost access never does.
+  const keep = (recordReturn.pending || reverse.pending) && !terminalIncomingError(error);
   if (!data || (isError && !keep)) {
     const notFound = error instanceof ApiClientError && error.status === 404;
     return <QCError message={notFound ? "Goods Issue tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Goods Issue."} onRetry={notFound ? undefined : () => void refetch()} />;
   }
-  return <IssueDetailView issue={data} recordReturn={recordReturn} />;
+  return <IssueDetailView issue={data} recordReturn={recordReturn} reverse={reverse} />;
 }

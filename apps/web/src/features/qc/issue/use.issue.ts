@@ -98,16 +98,6 @@ export function useIssueReverseCommand(slug: string) {
 }
 export type IssueReverseCommand = ReturnType<typeof useIssueReverseCommand>;
 
-// The old "Balik", until issue-detail.tsx moves to useIssueReverseCommand (special-test N9).
-export function useIssueReverse(slug: string) {
-  return useQCMutation<ResponseQCIssueDTO, ReverseVars>({
-    mutationFn: (body, idempotency_key) => issueService.reverse(slug, { ...body, idempotency_key }),
-    invalidates: () => moved(slug),
-    alsoInvalidate: invalidateAllRMStockCaches,
-    reloads: () => reloadOwn(slug),
-  });
-}
-
 export function useIssueReverseReturn(slug: string) {
   return useQCMutation<ResponseQCIssueDTO, ReverseVars & { event_slug: string }>({
     mutationFn: ({ event_slug, ...body }, idempotency_key) => issueService.reverseReturn(slug, event_slug, { ...body, idempotency_key }),
