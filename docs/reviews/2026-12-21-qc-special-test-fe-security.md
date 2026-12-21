@@ -22,6 +22,13 @@ reload, an unknown resend keeps its key and payload, and a stored reversal locks
 FS10/FD09: the hidden cards of a restored draft and the stored tests of a later check never reach the request body (F11, F18).
 `bun run check:security -- --base ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` on 41cae595c → `security-quality: PASS
 (96 changed files, 1 security scope(s))`.
+Re-review: 2026-12-22, after the fixes of CODE review fe r3 (F23) and fe r4 (F24, F25): `git diff 548334e84..498f715cb -- apps/web`
+(2 source files, 2 test files). No new finding. Added lines have no `dangerouslySetInnerHTML`, Web Storage, `console.*`, `eval`,
+`window.location`, `href`, `import.meta.env`, or `apiFetch`. A restored card reads its SPECIAL plan only in the restore and in the
+handlers of the tick and "Tampilkan Rencana Terbaru", not in an effect (FT05). Hidden cards read nothing and never hold "Simpan"
+(FS10/FD09, F18). FS12: the restore waits while an outcome is uncertain, and the tick is off on the read-only form.
+`bun run check:security -- --base ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` on 498f715cb → `security-quality: PASS
+(97 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed
