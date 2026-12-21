@@ -280,7 +280,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
 
     test("a receive refused after the ATA write leaves the ATA as it was (same transaction)", async () => {
         const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
-        // 1000 kg is above 110% of the shipment; the refusal comes after the ATA write.
+        // 1000 kg is above the shipment without a reason (receive-quantity-difference BR2); the refusal comes after the ATA write.
         const request = { ...receiveLinked(linked, jakartaDate(-1)), items: [{ po_item_slug: linked.po.po_item_slugs[0]!, received_qty: 1000 }] };
         const before = await shipmentOf(linked.shipment.id);
 
@@ -347,15 +347,30 @@ describe("Terima Fisik compares each item with its own shipment (lot-inspection 
         expect((await coverageOf(po)).supplier_received_qty.toNumber()).toBe(9060);
     });
 
-    test("AC29: 7.300 needs a reason, 7.920 with a reason is saved, and 7.921 is refused", async () => {
+    test("AC29: 7.300 needs a reason, 7.920 with a reason is saved (exactly 110%, receive-quantity-difference AC5)", async () => {
         const { po, laut } = await seedUdaraSurplus({ ordered: 9000, laut: 7200, counted: 1800 });
 
         await expect(receivePhysical(po, laut, 7300)).rejects.toMatchObject(refused);
-        await expect(receivePhysical(po, laut, 7921, "Supplier mengirim lebih")).rejects.toMatchObject(refused);
         expect((await incomingOf(laut)).status).toBe("AWAITING_RECEIPT");
 
         const received = await receivePhysical(po, laut, 7920, "Supplier mengirim lebih");
         expect(received.items![0]!.lots[0]).toMatchObject({ received_qty: 7920, accepted_qty: 7920 });
+    });
+
+    test("receive-quantity-difference AC1, AC4: 7.921 with a reason needs the confirmation, then saves against the shipment", async () => {
+        const { po, laut } = await seedUdaraSurplus({ ordered: 9000, laut: 7200, counted: 1800 });
+
+        await expect(receivePhysical(po, laut, 7921, "Supplier mengirim lebih")).rejects.toMatchObject({
+            statusCode: 422, code: "QC_RECEIVE_CONFIRMATION_REQUIRED",
+            details: { items: [{ po_item_slug: po.po_item_slugs[0], reference_qty: 7200, received_qty: 7921 }] },
+        });
+        expect((await incomingOf(laut)).status).toBe("AWAITING_RECEIPT");
+
+        const received = await receivePhysical(po, laut, 7921, "Supplier mengirim lebih", true);
+        expect(received.items![0]!.lots[0]).toMatchObject({ received_qty: 7921, accepted_qty: 7921 });
+        // BR1: the reference of an Incoming with a shipment is the shipment quantity.
+        const stored = await prisma.qCIncomingItem.findFirstOrThrow({ where: { incoming: { slug: laut } }, select: { receive_reference_qty: true, allocated_qty: true } });
+        expect([stored.receive_reference_qty?.toNumber(), stored.allocated_qty.toNumber()]).toEqual([7200, 0]);
     });
 
     test("AC29: 7.300 with a reason is saved, and the receipt keeps the reason", async () => {

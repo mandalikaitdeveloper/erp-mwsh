@@ -34,7 +34,7 @@ const arrival = async (ctx: QcContext, sjQty: number[] = ctx.po.po_item_slugs.ma
     return incoming;
 };
 
-const receiveInput = (ctx: QcContext, items: Array<{ index?: number; qty: number; batch?: string; reason?: string; boxes?: Array<[count: number, content: number]> }>, overrides: Partial<{
+const receiveInput = (ctx: QcContext, items: Array<{ index?: number; qty: number; batch?: string; reason?: string; confirm?: boolean; boxes?: Array<[count: number, content: number]> }>, overrides: Partial<{
     expected_version: number; expected_po_version: number; received_on: string; idempotency_key: string;
 }> = {}) => ({
     expected_version: overrides.expected_version ?? 1,
@@ -46,6 +46,7 @@ const receiveInput = (ctx: QcContext, items: Array<{ index?: number; qty: number
         received_qty: item.qty,
         ...(item.batch !== undefined && { supplier_batch: item.batch }),
         ...(item.reason !== undefined && { over_receipt_reason: item.reason }),
+        ...(item.confirm !== undefined && { confirm_over_tolerance: item.confirm }),
         ...(item.boxes && { packing_lines: item.boxes.map(([box_count, box_content_qty]) => ({ box_count, box_content_qty })) }),
     })),
 });
@@ -152,17 +153,34 @@ describe("QC receive into HOLD (QC-02, QC-03, QC-04)", () => {
         expect(await prisma.purchaseReceiptItem.count({ where: { po_item_id: ctx.po.po_item_ids[1]! } })).toBe(0);
     });
 
-    test("an incoming without a shipment compares with its allocated quantity: a reason above 10, never above 11 (lot-inspection BR26)", async () => {
+    test("an incoming without a shipment compares with its allocated quantity: a reason above 10, a confirmation above 11 (receive-quantity-difference BR1-BR3)", async () => {
         const ctx = await seedQcContext({ ordered: [10] });
-        const incoming = await arrival(ctx, [11]);
+        const incoming = await arrival(ctx, [10]);
         await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 11 }]), SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
         await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 12, reason: "Bonus supplier" }]), SYSTEM_ACTOR))
-            .rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
-        const { incoming: received } = await incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 11, reason: "Bonus supplier" }]), SYSTEM_ACTOR);
-        expect(received.summary.received_qty).toBe(11);
+            .rejects.toMatchObject({ code: "QC_RECEIVE_CONFIRMATION_REQUIRED", statusCode: 422, details: { items: [{ reference_qty: 10, received_qty: 12 }] } });
+        expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(0);
+
+        const { incoming: received } = await incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 12, reason: "Bonus supplier", confirm: true }]), SYSTEM_ACTOR);
+
+        expect(received.summary.received_qty).toBe(12);
         const item = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { po_item_id: ctx.po.po_item_ids[0]! } });
         expect(item.over_receipt_reason).toBe("Bonus supplier");
+    });
+
+    test("receive-quantity-difference BR1: the receive stores the allocation of every item as its reference, also of an item that did not arrive", async () => {
+        const ctx = await seedQcContext({ ordered: [100, 50] });
+        const incoming = await arrival(ctx, [100, 50]);
+
+        await incomingService.receive(incoming.slug, receiveInput(ctx, [{ index: 0, qty: 80 }]), SYSTEM_ACTOR);
+
+        const items = await prisma.qCIncomingItem.findMany({
+            where: { incoming: { slug: incoming.slug } }, orderBy: [{ created_at: "asc" }, { id: "asc" }],
+            select: { po_item_id: true, receive_reference_qty: true, allocated_qty: true },
+        });
+        const byPoItem = new Map(items.map((item) => [item.po_item_id, [item.receive_reference_qty?.toNumber(), item.allocated_qty.toNumber()]]));
+        expect(ctx.po.po_item_ids.map((id) => byPoItem.get(id))).toEqual([[100, 0], [50, 0]]);
     });
 
     test("received_on sets the receipt date and stock period and cannot be in the future or before the SJ date", async () => {

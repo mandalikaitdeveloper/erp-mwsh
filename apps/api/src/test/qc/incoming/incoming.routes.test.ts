@@ -247,6 +247,132 @@ describe("POST /qc/incoming/:slug/receive", () => {
     });
 });
 
+// receive-quantity-difference BR1-BR3, BR6: the reference of a legacy Incoming is its allocation (100 here).
+describe("POST /qc/incoming/:slug/receive with a quantity difference", () => {
+    type ErrorBody = { code?: string; message?: string; details?: { items?: unknown[] } };
+    const REASON = "Supplier kirim lebih";
+    const incomingOf100 = async (target: QcContext = ctx) =>
+        (await legacyIncoming(createInput(target, { items: target.po.po_item_slugs.map((slug, index) => ({ po_item_slug: slug, sj_qty: index === 0 ? 100 : 50 })) }))).data;
+    const receiveBody = (rows: Array<Record<string, unknown>>, idempotency_key: string = crypto.randomUUID()) => ({
+        expected_version: 1, expected_po_version: 1, idempotency_key, received_on: jakartaDate(), items: rows,
+    });
+    const itemA = (received_qty: number, extra: Record<string, unknown> = {}) => ({ po_item_slug: ctx.po.po_item_slugs[0], received_qty, ...extra });
+    const receiptCount = () => prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } });
+
+    test("AC2, AC5: 105 without a reason answers 400 with the reason message; 110 with a reason and no confirmation saves", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+
+        const refused = await sendReceive(tokens.local, path, receiveBody([itemA(105)]));
+        expect(refused.status).toBe(400);
+        expect(await refused.json() as ErrorBody).toMatchObject({ code: "QC_QUANTITY_MISMATCH", message: `Alasan kelebihan terima wajib diisi untuk item PO ${ctx.po.po_item_slugs[0]}` });
+        expect(await receiptCount()).toBe(0);
+
+        expect((await sendReceive(tokens.local, path, receiveBody([itemA(110, { over_receipt_reason: REASON })]))).status).toBe(201);
+    });
+
+    test("AC3: 80 without a reason saves 80", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+
+        expect((await sendReceive(tokens.local, path, receiveBody([itemA(80)]))).status).toBe(201);
+
+        expect((await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { po_id: ctx.po.po_id } })).qty.toNumber()).toBe(80);
+    });
+
+    test("AC4, AC1: 125 with a reason answers 422 with both quantities and writes nothing; with the confirmation it saves 125 HOLD", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+
+        const refused = await sendReceive(tokens.local, path, receiveBody([itemA(125, { over_receipt_reason: REASON })]));
+        expect(refused.status).toBe(422);
+        expect(await refused.json() as ErrorBody).toMatchObject({
+            code: "QC_RECEIVE_CONFIRMATION_REQUIRED", message: "Jumlah diterima lebih dari 110% jumlah dikirim. Konfirmasi dulu, lalu simpan lagi.",
+            details: { items: [{ po_item_slug: ctx.po.po_item_slugs[0], reference_qty: 100, received_qty: 125 }] },
+        });
+        expect(await receiptCount()).toBe(0);
+
+        const saved = await sendReceive(tokens.local, path, receiveBody([itemA(125, { over_receipt_reason: REASON, confirm_over_tolerance: true })]));
+        expect(saved.status).toBe(201);
+        const lot = await prisma.qCLot.findFirstOrThrow({ where: { po_item_id: ctx.po.po_item_ids[0]! }, select: { received_qty: true, hold_qty: true } });
+        expect([lot.received_qty.toNumber(), lot.hold_qty.toNumber()]).toEqual([125, 125]);
+    });
+
+    test("AB2: the confirmation never replaces the reason, with or without the flag", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+
+        for (const extra of [{ confirm_over_tolerance: true }, {}]) {
+            const refused = await sendReceive(tokens.local, path, receiveBody([itemA(125, extra)]));
+            expect(refused.status).toBe(400);
+            expect(((await refused.json()) as ErrorBody).code).toBe("QC_QUANTITY_MISMATCH");
+        }
+        expect(await receiptCount()).toBe(0);
+    });
+
+    test("AC17: two batches of 60 and 65 need the confirmation on both rows", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+        const batch = (received_qty: number, supplier_batch: string, confirm: boolean) =>
+            itemA(received_qty, { supplier_batch, over_receipt_reason: REASON, ...(confirm && { confirm_over_tolerance: true }) });
+
+        const refused = await sendReceive(tokens.local, path, receiveBody([batch(60, "B-1", true), batch(65, "B-2", false)]));
+        expect(refused.status).toBe(422);
+        expect(((await refused.json()) as ErrorBody).code).toBe("QC_RECEIVE_CONFIRMATION_REQUIRED");
+        expect(await receiptCount()).toBe(0);
+
+        expect((await sendReceive(tokens.local, path, receiveBody([batch(60, "B-1", true), batch(65, "B-2", true)]))).status).toBe(201);
+    });
+
+    test("AC27: two items above 110% without confirmations answer one 422 that lists both", async () => {
+        await cleanupQcIncoming();
+        ctx = await seedQcContext({ ordered: [100, 50] });
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+
+        const refused = await sendReceive(tokens.local, path, receiveBody([
+            itemA(125, { over_receipt_reason: REASON }), { po_item_slug: ctx.po.po_item_slugs[1], received_qty: 60, over_receipt_reason: REASON },
+        ]));
+
+        expect(refused.status).toBe(422);
+        expect(((await refused.json()) as ErrorBody).details?.items).toEqual([
+            { po_item_slug: ctx.po.po_item_slugs[0], reference_qty: 100, received_qty: 125 },
+            { po_item_slug: ctx.po.po_item_slugs[1], reference_qty: 50, received_qty: 60 },
+        ]);
+        expect(await receiptCount()).toBe(0);
+    });
+
+    test("AC18, N2: a key keeps its old hash without the flag or with false, and another confirmation answers 409", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+        const key = crypto.randomUUID();
+        // The request of an old client: no confirm_over_tolerance, so its hash is the hash of the code before this change.
+        const old = receiveBody([itemA(110, { over_receipt_reason: REASON })], key);
+
+        expect((await sendReceive(tokens.local, path, old)).status).toBe(201);
+        expect((await sendReceive(tokens.local, path, old)).status).toBe(200);
+        expect((await sendReceive(tokens.local, path, receiveBody([itemA(110, { over_receipt_reason: REASON, confirm_over_tolerance: false })], key))).status).toBe(200);
+        const conflict = await sendReceive(tokens.local, path, receiveBody([itemA(110, { over_receipt_reason: REASON, confirm_over_tolerance: true })], key));
+        expect(conflict.status).toBe(409);
+        expect(((await conflict.json()) as ErrorBody).code).toBe("IDEMPOTENCY_CONFLICT");
+        expect(await receiptCount()).toBe(1);
+    });
+
+    test("AC18: a key saved with the confirmation answers 409 for the same request without it", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+        const key = crypto.randomUUID();
+
+        expect((await sendReceive(tokens.local, path, receiveBody([itemA(125, { over_receipt_reason: REASON, confirm_over_tolerance: true })], key))).status).toBe(201);
+        const conflict = await sendReceive(tokens.local, path, receiveBody([itemA(125, { over_receipt_reason: REASON })], key));
+
+        expect(conflict.status).toBe(409);
+        expect(await receiptCount()).toBe(1);
+    });
+
+    test("AC24: a quantity above 1.000.000.000 is refused by the schema (the FG whole-number rule: incoming.direct-receive.test.ts)", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+
+        const refused = await sendReceive(tokens.local, path, receiveBody([itemA(1_000_000_001, { over_receipt_reason: REASON, confirm_over_tolerance: true })]));
+
+        expect(refused.status).toBe(422);
+        expect(((await refused.json()) as ErrorBody).code).toBe("VALIDATION_ERROR");
+        expect(await receiptCount()).toBe(0);
+    });
+});
+
 describe("Purchase category read on Incoming mutations (code-be r1 F3)", () => {
     // Every QC operation key plus the category receive and reverse keys, but not the category read key.
     const noCategoryRead = () => token([...QC_INCOMING_KEYS, PERMISSIONS.purchase.localReceive, PERMISSIONS.purchase.localReverse]);

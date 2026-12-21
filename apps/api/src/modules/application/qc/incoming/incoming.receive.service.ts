@@ -66,6 +66,8 @@ export type ReceiveIncomingInput = {
         po_item_slug: string;
         received_qty: number;
         over_receipt_reason?: string | undefined;
+        /** receive-quantity-difference BR3: the user accepted a total above 110% of the reference of this PO item. */
+        confirm_over_tolerance?: boolean | undefined;
         supplier_batch?: string | undefined;
         /** QC change of the destination of this row (BR14); absent keeps the stored destination. */
         destination_warehouse_slug?: string | undefined;
@@ -85,13 +87,15 @@ export const listDestinationWarehouses = (): Promise<ResponsePurchaseTrackingDes
     listDestinationWarehouseOptions(prisma);
 
 // ─── Receive into QC HOLD (Q05) ──────────────────────────────────────────────
-// S11: the QC destination and the boxes of a row join the hash only when the request sends them, so a key of an old request keeps its hash.
+// S11: the QC destination and the boxes of a row join the hash only when the request sends them, and the confirmation only when it
+// is true (receive-quantity-difference N2), so a key of an old request keeps its hash.
 const receiveItemsHash = (items: ReceiveIncomingInput["items"]) =>
     items.map((item) => ({
         po_item_slug: item.po_item_slug,
         received_qty: new Prisma.Decimal(item.received_qty).toFixed(2),
         over_receipt_reason: item.over_receipt_reason?.trim() || null,
         supplier_batch: item.supplier_batch?.trim() || null,
+        ...(item.confirm_over_tolerance === true ? { confirm_over_tolerance: true } : {}),
         ...(item.destination_warehouse_slug === undefined ? {} : { destination_warehouse_slug: item.destination_warehouse_slug }),
         ...(item.packing_lines === undefined ? {} : {
             packing_lines: item.packing_lines.map((line) => ({ box_content_qty: new Prisma.Decimal(line.box_content_qty).toFixed(2), box_count: line.box_count })),
@@ -113,6 +117,17 @@ async function assertReceiveCategory(poId: string, actor: QCActor): Promise<void
     if (!po) throw qcNotFound("PO tidak ditemukan");
     assertPurchaseCategory(actor, po.supplier, "receive");
 }
+
+/**
+ * receive-quantity-difference BR3: the user accepts a total above 110% of the reference first. `details.items` lists each
+ * PO item with both quantities for the question (api.md → Errors). Same shape of refusal as QC_COUNT_CONFIRMATION_REQUIRED.
+ */
+const receiveConfirmationRequired = (items: Array<{ po_item_slug: string; reference_qty: number; received_qty: number }>) => new ValidationError(
+    "Jumlah diterima lebih dari 110% jumlah dikirim. Konfirmasi dulu, lalu simpan lagi.",
+    { items },
+    422,
+    "QC_RECEIVE_CONFIRMATION_REQUIRED",
+);
 
 /** final-decision BR24: Terima Fisik needs the number, the date, and a file of the Surat Jalan. */
 const sjRequired = (missing: Array<{ path: string[]; message: string }>) =>
@@ -223,16 +238,22 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
 
         // BR26: each item compares with the quantity of its own shipment, never with the PO remainder. A surplus of another
         // shipment does not refuse these goods. An Incoming without a shipment compares with its allocation.
+        // receive-quantity-difference BR1-BR3: any quantity saves; above the reference it needs a reason, and above 110% every
+        // batch row of the PO item needs the confirmation. One 422 lists every item without it, before the first write.
+        const referenceOf = (item: (typeof incomingItems)[number]) => (shipment ? item.sj_qty : item.allocated_qty);
+        const unconfirmed: Array<{ po_item_slug: string; reference_qty: number; received_qty: number }> = [];
         for (const item of incomingItems) {
             const rows = data.items.filter((row) => row.po_item_slug === item.po_item.slug);
             if (rows.length === 0) continue;
-            const expected = shipment ? item.sj_qty : item.allocated_qty;
             const total = sumDecimal(rows, (row) => row.received_qty);
-            const check = classifyOverReceipt(expected, total, rows.every((row) => Boolean(row.over_receipt_reason?.trim())));
+            const check = classifyOverReceipt(referenceOf(item), total, rows.every((row) => Boolean(row.over_receipt_reason?.trim())));
             if (check === "NO_REMAINING") throw quantityMismatch(`Item PO ${item.po_item.slug} tidak memiliki jumlah kiriman pada Incoming ini`);
             if (check === "REASON_REQUIRED") throw quantityMismatch(`Alasan kelebihan terima wajib diisi untuk item PO ${item.po_item.slug}`);
-            if (check === "OVER_TOLERANCE") throw quantityMismatch(`Jumlah diterima item PO ${item.po_item.slug} melebihi 110% dari jumlah kirimannya`);
+            if (check === "OVER_TOLERANCE" && !rows.every((row) => row.confirm_over_tolerance === true)) {
+                unconfirmed.push({ po_item_slug: item.po_item.slug, reference_qty: referenceOf(item).toNumber(), received_qty: total.toNumber() });
+            }
         }
+        if (unconfirmed.length > 0) throw receiveConfirmationRequired(unconfirmed);
 
         // Document locks (receipt sequence, lot numbers), then the warehouse share lock and the ledger.
         const receiptNumber = await nextPurchaseReceiptNumber(tx, receivedOn.period);
@@ -307,13 +328,15 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             }))),
         });
         // Receive consumes the allocation of every item; items that did not arrive return to the PO remainder.
+        // receive-quantity-difference BR1: the same statement keeps the reference the check used, received or absent.
         const receivedByItem = incomingItems.map((item) => Prisma.sql`(${item.id}::uuid, ${sumDecimal(
             rows.filter((entry) => entry.item.id === item.id), (entry) => entry.row.received_qty,
-        ).toFixed(2)}::numeric)`);
+        ).toFixed(2)}::numeric, ${referenceOf(item).toFixed(2)}::numeric)`);
         await tx.$executeRaw`
             UPDATE qc_incoming_items AS item
-            SET allocated_qty = 0, received_qty = item.received_qty + received.qty, updated_at = NOW() AT TIME ZONE 'UTC'
-            FROM (VALUES ${Prisma.join(receivedByItem)}) AS received(id, qty)
+            SET allocated_qty = 0, received_qty = item.received_qty + received.qty, receive_reference_qty = received.reference,
+                updated_at = NOW() AT TIME ZONE 'UTC'
+            FROM (VALUES ${Prisma.join(receivedByItem)}) AS received(id, qty, reference)
             WHERE item.id = received.id
         `;
         // BR14: the final destination of each received item is a snapshot on its row (one statement, no loop).
