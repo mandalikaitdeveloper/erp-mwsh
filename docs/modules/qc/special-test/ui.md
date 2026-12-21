@@ -192,7 +192,8 @@ No new list screen. The version list of "Standar Sampling" keeps its mode; it on
   after every success and shows the mark from the current `special_default_slug`. The definite refusals are only the post-replay codes
   of `set-default` (`use.sampling-standard.ts:37-43`: `SAMPLING_STANDARD_NOT_FOUND`, `STALE_VERSION`,
   `SAMPLING_STANDARD_NOT_PUBLISHED`). A 429 and a 409 `IDEMPOTENCY_CONFLICT` on the resend keep the outcome unknown, with the key and the
-  body (ADR 0015 §7). A failed reload after a success shows the success and a reload action.
+  body (ADR 0015 §7). After a definite refusal the page reads the detail again, so it shows the current mark. A failed reload after a
+  success shows the success and a reload action.
 - The command `archive` adds `SAMPLING_STANDARD_IS_SPECIAL_DEFAULT` to its post-replay codes.
 - "Balik" on a Goods Issue adopts FS12, because this change touches it (backlog B5 of
   `docs/plans/2026-11-25-mutation-outcome-states.md`). Only this action moves: `useIssueReverse` (`use.issue.ts:81-87`) becomes a
@@ -201,7 +202,8 @@ No new list screen. The version list of "Standar Sampling" keeps its mode; it on
 - Lost answer of "Balik": the outcome is unknown. The reason dialog stays read-only with its reason, `expected_version`, and key; "Kirim
   Ulang" resends the same body. A replay success confirms the reversal and reloads the detail. The post-replay codes of the reversal
   (the plan lists them from the service, among them `QC_SPECIAL_SAMPLE_LOT_DECIDED`, raised under the lot lock after the replay lookup)
-  are definite refusals. A 429 and `IDEMPOTENCY_CONFLICT` keep the outcome unknown. A failed reload after a success shows the success
+  are definite refusals; after one, the detail reloads, so "Balik" follows the current `reversal_blocked`. A 429 and
+  `IDEMPOTENCY_CONFLICT` keep the outcome unknown. A failed reload after a success shows the success
   and a reload action.
 
 ## Known deviations
