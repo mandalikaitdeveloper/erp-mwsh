@@ -8,7 +8,7 @@ import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-comm
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
-import type { StockOpnameStatusDTO } from "@erp/shared";
+import type { StockDomainDTO, StockOpnameStatusDTO } from "@erp/shared";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import {
     QueryStockOpnameItemSchema,
@@ -443,7 +443,7 @@ export function useStockOpnameTableState() {
 }
 
 // 5. TABLE STATE — detail item table, URL-based filters and sort (Mode 3 infinite + virtual: no page in URL, FD04)
-export function useStockOpnameItemTableState(slug: string, domain?: "ITEM" | "LEGACY") {
+export function useStockOpnameItemTableState(slug: string, domain?: StockDomainDTO) {
     const navigate = useNavigate({ from: DETAIL_ROUTE_PATH });
     const search = QueryStockOpnameItemSchema.parse(useSearch({ from: DETAIL_ROUTE_ID }));
 

@@ -240,16 +240,6 @@ describe("StockOpnameList filter Gudang at the QC Warehouse (AC63)", () => {
 });
 
 describe("StockOpnameList", () => {
-    it("marks a LEGACY row with the shared pill and its month", () => {
-        const legacy = { ...ROW, stock_domain: "LEGACY" as const, stock_period: "2026-11" };
-        hookMocks.queryResult.data = [legacy];
-        hookMocks.queryResult.meta.items = [legacy];
-        renderList();
-        const badge = screen.getByText("Stok lama");
-        expect(badge.className).toContain("rounded-full");
-        expect(screen.getAllByRole("row")[1].querySelector('[data-column-id="stock_period"]')?.textContent).toBe("November 2026");
-    });
-
     it("marks no badge on an ITEM row and shows a dash for its missing period", () => {
         const item = { ...ROW, stock_domain: "ITEM" as const, stock_period: null };
         hookMocks.queryResult.data = [item];

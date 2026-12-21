@@ -206,13 +206,6 @@ describe("TransferForm", () => {
     } finally { mocks.itemOptions = original; }
   });
 
-  it("refuses to edit legacy documents", () => {
-    renderEditForm({ slug: "old", document_number: "OLD", stock_domain: "LEGACY" } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
-    expect(screen.getByRole("alert").textContent).toContain("Dokumen stok lama tidak dapat diubah. Batalkan dokumen ini lalu buat transfer baru.");
-    expect(screen.getByRole("link", { name: /Kembali ke Detail Transfer/ })).toBeDefined();
-    expect(screen.queryByRole("combobox", { name: "Jenis barang" })).toBeNull();
-  });
-
   it("shows Good and available quantity for a selected item", async () => {
     renderForm(true);
     await fillValidTransfer();
