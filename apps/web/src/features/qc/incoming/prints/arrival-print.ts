@@ -3,7 +3,7 @@ import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/
 import { formatQuantity } from "@/lib/utils";
 import { INCOMING_STATUS } from "../../components/qc-labels";
 import { formatBusinessDate, formatSjDate, formatSjNumber, qty } from "../../qc-format";
-import { batchText, signatureBox } from "./lot-document";
+import { printBatchText, signatureBox } from "./lot-document";
 
 type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
 
@@ -42,7 +42,7 @@ export function buildArrivalDocument(incoming: ResponseQCIncomingDTO): PrintDocu
     rows: items.map((item, index) => {
       // One entry per batch and mark: an internal X and a supplier batch "X (Tanpa batch supplier)" are two batches (BR60).
       const distinct = new Map(item.lots.flatMap(({ supplier_batch: batch, supplier_batch_internal: internal }) =>
-        (batch === null ? [] : [[`${internal === true}:${batch}`, batchText(batch, internal)] as const])));
+        (batch === null ? [] : [[`${internal === true}:${batch}`, printBatchText(batch, internal)] as const])));
       const batches = [...distinct.values()];
       return {
         no: index + 1, kind: null, code: item.rm.code, name: item.rm.name, qty: qty(item.sj_qty, item.rm.uom),

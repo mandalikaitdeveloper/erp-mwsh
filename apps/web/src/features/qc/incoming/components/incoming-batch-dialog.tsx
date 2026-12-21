@@ -116,11 +116,15 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   });
   // Only a change of a mark, or a reset (the open, a read), starts a read; a render never does (FT05).
   useSuggestionActivation(form, suggestion, NEW_MARK_FIELD, () => (hasNewAbsentBatch(form.getValues("lots")) && storedOfIncoming === null ? { receivedOn: undefined } : null));
-  // The number of a held attempt goes first on its checked lots, also when a read since then has another stored number.
-  // Otherwise a suggestion with `stored: true` means another session gave the Incoming its number; it counts before the next read.
-  const stored = attempt?.internal_batch_number !== undefined ? null : storedOfIncoming ?? (suggestion.stored ? suggestion.number : null);
+  // The number of a held attempt goes first on its checked lots, also when a read since then has another stored number; an
+  // attempt that sent none shows the stored number it saw (DS-M07). Otherwise a suggestion with `stored: true` means another
+  // session gave the Incoming its number; it counts before the next read.
+  const stored = attempt?.internal_batch_number !== undefined ? null
+    : attempt?.display?.internal_batch_number ?? storedOfIncoming ?? (suggestion.stored ? suggestion.number : null);
   storedNumber.current = stored;
   const changed = toSupplierBatchCommand({ lots: rows }, stored).lots.length > 0;
+  // CR branch r1 F2: a typed number that the stored one replaces waits for a read that shows the stored number (FS12, BR61).
+  const storedUnread = !held && storedOfIncoming === null && suggestion.stored && (typedNumber ?? "").trim() !== suggestion.number;
   // "Muat Ulang" runs: the fields wait for the new read, so nothing typed meanwhile is lost at the reset.
   const [reading, setReading] = useState(false);
   const [resync, setResync] = useState(false);
@@ -239,7 +243,11 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
     if (reading) return;
     setStale(false);
     const isCurrent = startRequest();
-    const result = await command.submit(toSupplierBatchCommand(values, stored)).catch(() => null);
+    if (reading || storedUnread) return;
+    const request = toSupplierBatchCommand(values, stored);
+    // The stored number goes with the attempt for display only (DS-M07).
+    const display = stored !== null && request.lots.some((line) => line.supplier_batch_absent === true) ? { display: { internal_batch_number: stored } } : {};
+    const result = await command.submit({ ...request, ...display }).catch(() => null);
     if (result?.sent && isCurrent()) close();
   }, focusFirstError);
 
@@ -292,7 +300,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
           </section>
         )}
         summary={null}
-        actions={<LotSaveActions saveLabel="Simpan" busy={busy} waiting={reading || !changed} uncertain={uncertain} canResend={command.canResend}
+        actions={<LotSaveActions saveLabel="Simpan" busy={busy} waiting={reading || storedUnread || !changed} uncertain={uncertain} canResend={command.canResend}
           onResend={() => void resend()} onClose={guard.requestClose} />}
       >
         <div ref={body} className="flex flex-col gap-4">

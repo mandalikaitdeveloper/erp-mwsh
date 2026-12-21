@@ -11,7 +11,22 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan, a
 Skill: frontend-security-review
 Findings: 1. FE-S1 (low, FS12) apps/web/src/features/qc/incoming/components/incoming-batch-dialog.tsx:124 — the suggestion read of "Ubah Terima Fisik" is not stopped while the save is uncertain. No high or medium finding.
 Remediation: FE-S1: add `&& !uncertain` to `enabled` of `useInternalBatchSuggestion` at incoming-batch-dialog.tsx:124, as in incoming-receive-dialog.tsx:177. Accepted by the orchestrator and fixed in 11ce203aa (see Dispositions).
-Re-review: 2026-12-21, fixH after CODE review fe r7 on be2de6846 (record only; no source or test change). fixH corrects the
+Re-review: 2026-12-21, fix of the whole-branch CODE review r1, track fe, on 350dcdafe (F1 f7accc7c6, F2 8eed8c27d, F3
+350dcdafe; F4–F7 belong to the ARC session). F1 (D12, AB28): Terima Fisik keeps the stored SJ number and date that it last
+followed (`receive-stored-sj.ts`). After the read of a 409 STALE_VERSION, an untouched field takes the fresh stored value. An
+edited field stays. When its stored value also changed, the field shows "Data Surat Jalan berubah di server. Periksa sebelum
+mengirim." and the send waits until the warehouse focuses that field. Files stay. A held attempt keeps its values; the check runs
+at its release. The request fields and the expected versions do not change; the server stays the authority for the SJ data. F2
+(FS12, DS-M07, BR61): "Simpan" of Ubah Terima Fisik waits while a `stored: true` answer differs from the typed number and no read
+has shown the stored number. A held save keeps that stored number in `display`, beside its body. The send removes `display`
+before the PATCH (`use.incoming-supplier-batch.ts:37`), so the replay body and key do not change; a test compares the Kirim
+Ulang body with the first body. The attempt keeps no entries on the device (`draftOf` is null). F3 (BR60, I17): the internal
+number text has `whitespace-pre-wrap`. The prints of a batch (`printBatchText`, `lot-document.ts:18`) print each space before
+another space as a no-break space. The renderer still escapes the text (`escapeHtml`), so FS03 holds; a test prints
+`<b>x</b>  y` as escaped text. `print-report.ts` is outside the fe ownership of this fix, so its CSS does not change. No new
+entry point, key, or storage. `check:security -- --base 66ba6706f --head HEAD` passed on 350dcdafe (exit 0, 47 changed files, 1
+security scope).
+Before it: fixH after CODE review fe r7 on be2de6846 (record only; no source or test change). fixH corrects the
 fixG text below on the trigger of the replacement read. Correction: an effect starts it, not an event handler. QC delivers a
 confirmed refusal through the pre-existing `useEffect` of `useQCRefusal` (`use.qc-command.ts:91-95`, unchanged since 66ba6706f)
 and the equivalent refusal effect of Terima Fisik (`incoming-receive-dialog.tsx:248`). In that effect, `acknowledge` releases

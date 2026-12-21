@@ -309,6 +309,61 @@ describe("AB28: a sure 409 STALE_VERSION keeps the receive dialog through its de
     expect(dialog().queryByText(READ_FAILED)).toBeNull();
   });
 
+  // CODE review branch r1 F1 (D12, AB28): Purchasing corrected the Surat Jalan and so changed the Incoming version.
+  const correctedSj = () => ResponseQCIncomingSchema.parse({ ...fresh(), sj_number: "SJ-002", sj_date: "2026-10-18" });
+  const SJ_CHANGED = "Data Surat Jalan berubah di server. Periksa sebelum mengirim.";
+  const openWithStoredSj = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Terima Fisik" }));
+    fireEvent.change(dialog().getByRole("spinbutton", { name: "Jumlah Box Bahan" }), { target: { value: "10" } });
+    fireEvent.change(dialog().getByRole("spinbutton", { name: "Isi per Box Bahan" }), { target: { value: "10" } });
+    chooseFile("SJ-001.pdf");
+  };
+  const dateInput = () => dialog().getByLabelText(/Tanggal SJ/) as HTMLInputElement;
+
+  it("CR branch r1 F1: untouched SJ fields take the corrected stored values after the read; the files stay; the next send carries them", async () => {
+    const p = page();
+    await openWithStoredSj();
+    expect(sjNumberInput().value).toBe("SJ-001");
+    p.write.mockRejectedValueOnce(stale());
+    p.read.mockResolvedValue(correctedSj());
+
+    submit();
+
+    await waitFor(() => expect(sjNumberInput().value).toBe("SJ-002"));
+    expect(dateInput().value).toBe("2026-10-18");
+    expect(dialog().queryByText(SJ_CHANGED)).toBeNull();
+    await waitFor(() => expect(sendButton().disabled).toBe(false));
+    submit();
+
+    await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
+    const [first, second] = p.write.mock.calls;
+    expect(first?.[1]).toMatchObject({ sj_number: "SJ-001", sj_date: "2026-10-16" });
+    expect(second?.[1]).toMatchObject({ expected_version: 4, expected_po_version: 6, sj_number: "SJ-002", sj_date: "2026-10-18" });
+    expect(second?.[1].sj_files?.[0]?.file).toBe(first?.[1].sj_files?.[0]?.file);
+  });
+
+  it("CR branch r1 F1: an edited SJ number whose stored value also changed stays, shows the message, and the send waits until the field is touched", async () => {
+    const p = page();
+    await openWithStoredSj();
+    fireEvent.change(sjNumberInput(), { target: { value: "SJ-01" } });
+    p.write.mockRejectedValueOnce(stale());
+    p.read.mockResolvedValue(correctedSj());
+
+    submit();
+
+    expect(await dialog().findByText(SJ_CHANGED)).toBeDefined();
+    expect(sjNumberInput().value).toBe("SJ-01");
+    await waitFor(() => expect(dateInput().value).toBe("2026-10-18"));
+    expect(sendButton().disabled).toBe(true);
+
+    fireEvent.focus(sjNumberInput());
+
+    await waitFor(() => expect(sendButton().disabled).toBe(false));
+    submit();
+    await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
+    expect(p.write.mock.calls[1]?.[1]).toMatchObject({ expected_version: 4, sj_number: "SJ-01", sj_date: "2026-10-18" });
+  });
+
   it.each([403, 404])("AB28: a %s read after STALE_VERSION closes the dialog", async (status) => {
     const p = page();
     await openReceive();
