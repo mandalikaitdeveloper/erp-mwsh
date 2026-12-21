@@ -143,3 +143,4 @@ Reuse valid evidence under `branch-finish`. The final QA review covers the repor
 | fe | T11 | claude:claude-opus-5-5 | ec3aae7e9 → ae4b134f7 | test:ui, typecheck, web gate and greps | 0 | 17 RED then 28 passed, coordinator repeated. QC UI 1030 passed. |
 | self-review FE | – | codex:gpt-6 | ae4b134f7 → ab464189d | frontend-security-review and FE checks | 0 | [Security](../reviews/2026-12-21-qc-incoming-item-fe-security.md) PASS. No findings. No browser. |
 | FE continuation | – | claude:claude-opus-5-5 | ab464189d → same | worker-start ctx_13545ecac968 | 0 | Parity passed. 21 service and 28 component tests passed. Elements and permissions checked. |
+| CODE fe r1 | – | codex:gpt-6.1-sol high | ab464189d → same | worker-start ctx_635df7c61c6b | 0 | [REVISE, FT06](../reviews/2026-12-21-qc-incoming-item-code-fe-r1.md) |
