@@ -42,6 +42,7 @@ import {
   ResponseQCIncomingSamplingPlansSchema,
   ResponseQCIncomingSchema,
   validateQCIncomingRequest,
+  type ResponseQCIncomingListRowDTO,
 } from "./incoming.schema.js";
 
 const KEY = "4f42e875-6912-4239-a98e-e589e9240564";
@@ -363,6 +364,91 @@ describe("ResponseQCIncomingListSchema", () => {
     expect(ResponseQCIncomingListSchema.safeParse(page({ page: 0 })).success).toBe(false);
     expect(ResponseQCIncomingListSchema.safeParse(page({ take: 1.5 })).success).toBe(false);
     expect(ResponseQCIncomingListSchema.safeParse(page({ items: [{ ...incoming, slug: undefined }] })).success).toBe(false);
+  });
+});
+
+describe("list row item_previews (qc/incoming-item api.md, BR5, AC11, N5)", () => {
+  const listPage = (row: Record<string, unknown>) => JSON.parse(JSON.stringify({
+    items: [row], total: 1, page: 1, take: 25, query: { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" },
+  }));
+  const parseRow = (row: Record<string, unknown>): ResponseQCIncomingListRowDTO | undefined =>
+    ResponseQCIncomingListSchema.parse(listPage(row)).items[0];
+
+  test("AC11: keeps each preview with its slug and name, in the order of the response", () => {
+    const previews = [
+      { slug: "incoming-item-b", name: "RM B" },
+      { slug: "incoming-item-a", name: "RM A" },
+      { slug: "incoming-item-c", name: "RM A" },
+    ];
+
+    const row = parseRow({ ...incoming, item_previews: previews });
+
+    expect(row?.item_previews).toEqual(previews);
+  });
+
+  test("AC11: a preview keeps only slug and name, never item or lot properties", () => {
+    const row = parseRow({
+      ...incoming,
+      item_previews: [{ slug: "incoming-item-a", name: "RM A", po_item_slug: "poi-a", sj_qty: 100, lots: [lot] }],
+    });
+
+    expect(row?.item_previews).toEqual([{ slug: "incoming-item-a", name: "RM A" }]);
+    expect(row).not.toHaveProperty("items");
+  });
+
+  test("accepts a row without item_previews from an older server", () => {
+    const row = parseRow({ ...incoming });
+
+    expect(row).toBeDefined();
+    expect(row?.item_previews).toBeUndefined();
+  });
+
+  test("accepts an empty item_previews array for an Incoming without items", () => {
+    expect(parseRow({ ...incoming, item_previews: [] })?.item_previews).toEqual([]);
+  });
+
+  test("N5: accepts an empty name when the PO snapshot and the RM name are both empty", () => {
+    const row = parseRow({ ...incoming, item_previews: [{ slug: "incoming-item-a", name: "" }] });
+
+    expect(row?.item_previews).toEqual([{ slug: "incoming-item-a", name: "" }]);
+  });
+
+  test("N5: rejects a preview without a string slug or a string name", () => {
+    const invalidPreviews: unknown[] = [
+      { name: "RM A" },
+      { slug: "incoming-item-a" },
+      { slug: null, name: "RM A" },
+      { slug: "incoming-item-a", name: null },
+      { slug: 1, name: "RM A" },
+      { slug: "incoming-item-a", name: 1 },
+      { slug: "incoming-item-a", name: ["RM A"] },
+      null,
+      "RM A",
+    ];
+
+    for (const preview of invalidPreviews) {
+      const result = ResponseQCIncomingListSchema.safeParse(listPage({ ...incoming, item_previews: [preview] }));
+
+      expect(result.success).toBe(false);
+      expect(issuePaths(result).every((path) => path.startsWith("items.0.item_previews.0"))).toBe(true);
+    }
+  });
+
+  test("N5: rejects item_previews that is not an array", () => {
+    for (const value of [null, "RM A", { slug: "incoming-item-a", name: "RM A" }, 3]) {
+      const result = ResponseQCIncomingListSchema.safeParse(listPage({ ...incoming, item_previews: value }));
+
+      expect(result.success).toBe(false);
+      expect(issuePaths(result)).toEqual(["items.0.item_previews"]);
+    }
+  });
+
+  test("H06: the detail projection stays unchanged and drops item_previews", () => {
+    const parsed = ResponseQCIncomingSchema.parse(JSON.parse(JSON.stringify({
+      ...incoming, item_previews: [{ slug: "incoming-item-a", name: "RM A" }],
+    })));
+
+    expect(parsed).not.toHaveProperty("item_previews");
   });
 });
 

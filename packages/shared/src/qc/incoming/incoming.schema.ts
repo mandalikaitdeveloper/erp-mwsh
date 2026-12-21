@@ -603,10 +603,18 @@ export const QueryQCIncomingSchema = withListWindow(z.object({
 }));
 export type QueryQCIncomingDTO = z.infer<typeof QueryQCIncomingSchema>;
 
+// ─── Response: list row (qc/incoming-item api.md, BR5, N5) ───────────────────
+// Additive: the ordered Incoming item slug and display name pairs. Optional for older servers.
+// A name may be empty when the PO snapshot and the RM name are both empty. Never full items or lots.
+export const ResponseQCIncomingListRowSchema = ResponseQCIncomingSchema.extend({
+  item_previews: z.array(z.object({ slug: z.string(), name: z.string() })).optional(),
+});
+export type ResponseQCIncomingListRowDTO = z.infer<typeof ResponseQCIncomingListRowSchema>;
+
 // ─── Response: Paginated list wrapper (shared BE↔FE contract) ────────────────
-// The list endpoint returns PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>.
+// The list endpoint returns PaginatedResponse<ResponseQCIncomingListRowDTO, QueryQCIncomingDTO>.
 export const ResponseQCIncomingListSchema = z.object({
-  items: z.array(ResponseQCIncomingSchema),
+  items: z.array(ResponseQCIncomingListRowSchema),
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   take: z.number().int().positive(),
