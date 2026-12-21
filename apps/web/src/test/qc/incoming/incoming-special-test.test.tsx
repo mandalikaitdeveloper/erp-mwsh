@@ -392,6 +392,54 @@ describe("the photos of every test", () => {
     expect(cardField(1, "Total Issue").getAttribute("aria-invalid")).not.toBe("true");
   });
 
+  describe("C3 BR10 an earlier card leaves while a photo copies (CODE review branch r1 C3)", () => {
+    /** The copies wait until the test lets them finish. */
+    function holdCopies() {
+      const held: (() => void)[] = [];
+      copyMock.mockImplementation((file: File) => new Promise<File>((resolve) => held.push(() => resolve(file))));
+      // Every held copy finishes, also one that starts after another, until no photo is preparing: "Simpan" is on again.
+      return () => waitFor(() => {
+        held.splice(0).forEach((resolve) => resolve());
+        expect(save().hasAttribute("disabled")).toBe(false);
+      });
+    }
+    const files = (count: number, prefix: string) => Array.from({ length: count }, (_, at) => `${prefix}${at + 1}.jpg`);
+    /** Uji Khusus 1 stays empty; Uji Khusus 2 has one line with `photos` photos. */
+    async function cardsWithEmptyFirst(photos: number) {
+      openDecision(l1());
+      typeTotal("0");
+      tick();
+      click("Tambah Uji Khusus");
+      fillCard(2, "Uji Bocor", "1");
+      await fillCardLine(2, 1, "1", "Bocor", files(photos, "b"));
+    }
+    const choosePhotos = (n: number, names: string[]) =>
+      fireEvent.change(cardLine(n, 1).getByLabelText(`File foto issue 1 (Uji Khusus ${n})`), { target: { files: names.map((name) => image(name)) } });
+
+    it("the fifth photo of a card lands on that card when the card after it is full", async () => {
+      await cardsWithEmptyFirst(4);
+      click("Tambah Uji Khusus");
+      fillCard(3, "Uji Tekan", "1");
+      await fillCardLine(3, 1, "1", "Retak", files(5, "c"));
+      const finish = holdCopies();
+      choosePhotos(2, ["b5.jpg"]);
+      click("Keluarkan uji khusus 1");
+      await finish();
+      expect(cardLine(1, 1).getByRole("button", { name: "Lihat Foto 5: Bocor" })).toBeTruthy();
+      expect(cardLine(2, 1).queryByRole("button", { name: "Lihat Foto 6: Retak" })).toBeNull();
+    });
+
+    it("two photos chosen at 4 keep the local cap of 5 on the card that moved up", async () => {
+      await cardsWithEmptyFirst(4);
+      const finish = holdCopies();
+      choosePhotos(2, ["b5.jpg", "b6.jpg"]);
+      click("Keluarkan uji khusus 1");
+      await finish();
+      expect(cardLine(1, 1).getByRole("button", { name: "Lihat Foto 5: Bocor" })).toBeTruthy();
+      expect(cardLine(1, 1).queryByRole("button", { name: "Lihat Foto 6: Bocor" })).toBeNull();
+    });
+  });
+
   it("AC24 Hold with a special line without a photo shows Foto wajib untuk Hold at the line and sends nothing", async () => {
     openDecision(l1());
     typeTotal("0");

@@ -99,17 +99,18 @@ function DefectLineFields({ form, name, owner, index, whole, onRemove, onPrepari
   }, [photos, path]);
   const [preparing, setPreparing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  // A copy runs longer than one render: the line can move up or go away meanwhile.
-  const target = useRef<typeof photosPath | null>(null);
+  // A copy runs longer than one render: the line, or its whole card, can move up or go away meanwhile. The lines of the test and
+  // the photos of the line move together, so a copy reads both from this one reference after each await (special-test BR10).
+  const target = useRef<{ lines: DefectLinesName; photos: typeof photosPath } | null>(null);
   useEffect(() => {
-    target.current = photosPath;
+    target.current = { lines: name, photos: photosPath };
     return () => { target.current = null; };
-  }, [photosPath]);
+  }, [name, photosPath]);
 
-  const setPhotos = (next: DefectPhoto[]) => { if (target.current) form.setValue(target.current, next); };
-  const current = () => (target.current ? form.getValues(target.current) ?? [] : []);
+  const setPhotos = (next: DefectPhoto[]) => { if (target.current) form.setValue(target.current.photos, next); };
+  const current = () => (target.current ? form.getValues(target.current.photos) ?? [] : []);
   // Counted again before each copied file is added: another line of the same test can copy at the same time (ui.md → Tambah Foto).
-  const full = () => photoTotal(form.getValues(name)) >= QC_DECISION_PHOTO_LIMIT;
+  const full = () => photoTotal(target.current ? form.getValues(target.current.lines) : undefined) >= QC_DECISION_PHOTO_LIMIT;
   const atCap = photoTotal(form.watch(name)) >= QC_DECISION_PHOTO_LIMIT;
 
   async function choose(files: File[]) {
