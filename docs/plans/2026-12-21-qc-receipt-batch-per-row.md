@@ -188,8 +188,18 @@ exception. Without it, the run stops at T14 and T20 for a push.
 - Track PR exception: approved (start bundle, user 2026-12-21): the BE and FE tracks merge locally with `git merge --no-ff` after their CODE review `APPROVED`; no push, no track PR
 - QA report: `docs/qa/2026-12-21-qc-receipt-batch-per-row.md`; scope from README `## Acceptance criteria` (change 2026-12-21): black box
   AC75–AC88 and AB27–AB31, white box BR54–BR62, plus the re-run of AC26, AC27, AC51, AC52, AC57 with the replaced assertions
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `66ba6706f` (T4, 2026-12-21). Caller type errors of the lock (T7 list; N2 predicted :40,137,171,178 and :19,27,42):
+  - `apps/api/src/modules/application/qc/incoming/incoming.supplier-batch.service.ts:136` TS2322 (`new_value: string | undefined` into
+    `QCLotBatchChangeCreateManyInput`), `:171` TS2345 (`string | undefined` to `string | null`), `:178` TS2345 (`string | undefined` to
+    `string`) → T29
+  - `apps/web/src/features/qc/incoming/incoming-supplier-batch-form.schema.ts:40` TS2322 (`supplier_batch: string | undefined` into the
+    form row with `supplier_batch: string`) → T15
+  - Contract notes for the tracks: the PATCH root rule "a number without a marked line: 422" is the exported
+    `validateQCSupplierBatchRequest`, not part of the schema (Zod 4.6 refuses `.omit()` on a refined object, and the web form omits
+    `idempotency_key`); T12 applies `RequestQCIncomingSupplierBatchSchema.superRefine(validateQCSupplierBatchRequest)` at
+    `incoming.route.ts:105`. The line rule is in the `lots` refine, issue path `lots.<i>`. T9 adds `internal_batch_number` and
+    `supplier_batch_absent` to the pick of `incoming-receive.shared.ts`. The message constants are exported (`QC_*_MESSAGE`)
+- Fork SHA (track worktrees start here): `66ba6706f`
 - Base commit: `ed062d6ff` (`origin/main`, user 2026-12-21: "semua perubahan ini menggunakan main sebagai basenya")
 - Environment per track (O3, 2026-12-21; Postgres on host 127.0.0.1:5432; development Redis 127.0.0.1:56390; test Redis 127.0.0.1:6380):
 
@@ -218,3 +228,5 @@ exception. Without it, the run stops at T14 and T20 for a push.
 | self-review ARC | T5 | claude:opus-5.5 | 914da9e9f → (this commit) | `feature-plan` Checklist; `references/plan-checks.md` | 0 | every task has Owner, skill, rules, Verification; groups in hand-off order; no `fe` task before T7; one owner per path; every AC75–AC88 clause and BR54–BR62 mapped; the suggestion endpoint has two consumers (T16, T17); greps: named constraints and triggers are asserted by name filter (`qc-lot-batch-changes.migration.test.ts:229-245`), no exact index list (`qc.list-indexes.test.ts:12`), widened-line callers listed in N2 |
 | start bundle | T6 | claude:opus-5.5 | 0968f9f48 → (this commit) | AskUserQuestion | 0 | user approved the module docs and the plan; mode 1; track PR exception approved |
 | readiness O3 | – | claude:opus-5.5 | 89c04749c → (this commit) | Orca probes; `createdb` ×4; `migrate deploy` (contract dev and test); `prisma generate`; `bun run --cwd apps/api build` | 0 | Docker started (test Redis 6380, dev Redis 56390); claude worker probe pass on the transport (two boot-sequence prompts, see `docs/testing/agent-transport-probes.md`); codex reviewer pass in use; agy fallback `agent_unconfigured`; 56390 index 11 and 13 skipped (not empty) |
+| T4 | T4 | claude:opus-5.5 (ARC worker, Orca ctx_2e5e90e78362 phase A, ctx_e8452aa1eb25 phase B) | 1e5be1470 → 66ba6706f | orchestrator: `prisma migrate diff --from-config-datasource --to-schema` into `20261221115719_qc_internal_batch`; worker: `migrate deploy` and `status` (contract dev), `prisma generate`, `migrate deploy` (contract test), `bun run test:migration`, shared RED/GREEN, `bun run --cwd packages/shared gate`, `bun run check:parity`, `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web --continue` | 0;0;0;0;1;1→0;0;0;2 | four unintended `DROP INDEX` removed; CHECKs I17, I20, I21 and triggers I19, I20, I21 read by the orchestrator; test:migration 675 pass, 1 fail = BR21 of `shipment-arrival.migration.test.ts:264` (L358, same as the 2026-12-19 rows); shared RED 18 fail, GREEN 109 pass (orchestrator rerun: 109 pass); type errors only in the T7 callers |
+| hand-off ARC | T7 | claude:opus-5.5 | 66ba6706f → (this commit) | – | 0 | contract SHA and caller list recorded; BE and FE (Kujangga) start from `66ba6706f` |
