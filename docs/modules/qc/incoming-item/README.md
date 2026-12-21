@@ -1,0 +1,113 @@
+# Item names in QC Incoming
+
+- Status: ready
+- Owner modules: `apps/api/src/modules/application/qc/incoming/`, `packages/shared/src/qc/incoming/`, `apps/web/src/features/qc/incoming/`
+- Base path: `/api/app/qc/incoming`
+
+## Problem and impact
+
+QC staff currently open each Incoming to identify its items. This adds a navigation step for every arrival they compare.
+Readers should see up to three names immediately and reach all names without leaving the list.
+Success means zero clicks for up to three items and one click for any longer list.
+
+## Scope
+
+Show names after Supplier on the existing paged list. Keep every status, filter, number search, quantity, balance and detail link.
+Exclude item search, barcodes, per-item quantities, lot details and changes to other screens.
+
+## Codebase findings
+
+Paths below use API for `apps/api/src/modules/application/qc/incoming/` and web for `apps/web/src/features/qc/incoming/`.
+
+- Exists: arrivals record the shipment subset (API `internal/incoming-arrival.shared.ts:326`). Prisma links each Incoming item to its PO item (`apps/api/prisma/schema.prisma:3358`).
+- Exists: the route checks read access (API `incoming.route.ts:67`). The service filters by purchase category and paginates before mapping (API `incoming.service.ts:159–190`).
+- Exists: the list reads items for balances (API `internal/incoming-read.shared.ts:42–59`). The detail orders by creation time and ID (line 64).
+- Reuse: detail prefers the PO name snapshot and falls back to the RM name (API `internal/incoming-read.shared.ts:262–266`).
+- Reuse: the shared list schema (`packages/shared/src/qc/incoming/incoming.schema.ts:608`) and its parser (web `incoming.service.ts:30`) own the list response.
+- Reuse: the existing paged table (web `components/incoming-list-table.tsx:15`) and scrollable QC popover (web `components/incoming-sampling-plan.tsx:44–68`).
+- Affected: list and detail share `mapIncomingSummary` (API `incoming.service.ts:190`, `internal/incoming-read.shared.ts:248`). Keep detail responses unchanged.
+- Affected: the list loader (`apps/web/src/app/(application)/qc/incoming/index.tsx:14`) and list page (web `components/index.tsx:24`) share the query.
+- Affected: PO coverage (web `components/po-qc-coverage.tsx:17`) and Goods Issue (`apps/web/src/features/qc/issue/components/issue-dialog.tsx:112`) also read the list.
+- Not found: item names in the current list response, a separate preview component or a queue for this read. Development data: not read.
+- Practice: select only needed relation fields ([Prisma 7, Select fields](https://www.prisma.io/docs/orm/v7/prisma-client/queries/select-fields)).
+- Practice: limit response properties to authorized data ([OWASP API3, Broken Object Property Level Authorization](https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/)).
+- Practice: Escape closes the popover and restores trigger focus ([Radix Popover, Keyboard interactions](https://www.radix-ui.com/primitives/docs/components/popover#keyboard-interactions)).
+- Recommendation: add names to the paged result. Avoid detail requests per row. Keep full items absent as tested in `apps/api/src/test/qc/incoming/incoming.service.test.ts:221`.
+
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope | Status |
+|---|---|---|---|---|
+| QC Incoming reader | Read names | `qc:incoming:read` | Existing readable purchase categories only | Existing |
+
+Permission registry: `packages/shared/src/rbac/permissions.ts:189`. The same scope applies to the preview and popover.
+
+## Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR1 | Show each Incoming item once in detail order with its detail name, regardless of lot count. | User scope and detail mapping above | API | planned |
+| BR2 | Show the first three names or fewer after Supplier. Show a dash for zero items. | User request and existing missing-value convention | List | planned |
+| BR3 | Only above three items, show `+N lainnya` where N equals the item count minus three. | User request | List | planned |
+| BR4 | Open all names in a scrollable popover without moving rows or navigating. Preserve list state on dismissal. | User choice and Radix Popover | List | planned |
+| BR5 | Return names only for readable rows. Keep full item records out of the list. | Existing access and response tests | API | planned |
+| BR6 | Preserve number search, filters, pagination and detail navigation. | User exclusion and existing list behavior | API and list | planned |
+
+## Acceptance criteria
+
+All cases use `/qc/incoming` or its existing list API. Test names describe intended checks.
+
+| ID | Rule | Given / when / then | Covered by |
+|---|---|---|---|
+| AC1 | BR1 | Given PO items A, B and C, when only B arrives in two lots, then the row shows B once. | Service |
+| AC2 | BR1 | Given a renamed RM, when the detail shows its PO snapshot, then the list shows that same name. | Service |
+| AC3 | BR2 | Given three items, when the list loads, then all three names appear after Supplier without a click. | UI |
+| AC4 | BR2 | Given an empty item list, when the row renders, then it shows a dash without a trigger. | UI |
+| AC5 | BR3 | Given three items, when the row renders, then it has no popover trigger. | UI |
+| AC6 | BR3 | Given eight items, when the row renders, then it shows the first three names and `+5 lainnya`. | UI |
+| AC7 | BR4 | Given eight items, when the reader clicks `+5 lainnya`, then the popover shows all eight in order without resizing the row. | UI and QA |
+| AC8 | BR4 | Given a long list, when the reader scrolls the popover, then the last name remains reachable. | QA |
+| AC9 | BR4 | Given a filtered second page, when the reader presses Escape, then focus returns to the trigger on that page. | UI and QA |
+| AC10 | BR5 | Given a local-only reader, when the list loads, then no import Incoming or its names appear. | Service |
+| AC11 | BR5 | Given a readable Incoming, when the list loads, then it includes names and omits full item and lot records. | Contract and API |
+| AC12 | BR6 | Given an item name unrelated to any number, when the reader searches for that name, then it yields no match. | Service |
+| AC13 | BR6 | Given a matching PO prefix and status, when the reader clicks the resulting Incoming number, then its detail opens. | QA |
+
+QA scope: black box AC1–AC13, white box BR1–BR6.
+
+## Abuse cases
+
+| ID | Case | Attempt | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | No token | Request the list anonymously | 401 | BR5 | Route | Planned |
+| AB2 | Missing permission | Request the list without the read key as a non-system user | 403 | BR5 | Route | Planned |
+| AB4 | Cross-scope read | Filter by an import PO as a local-only reader | No row or names from that PO | BR5 | Service | Planned |
+
+## Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | User complaint and success signal above |
+| C2 | Actors, permissions, scope | Clear | API `incoming.route.ts:67` and `incoming.service.ts:159–164` |
+| C3 | Scope and non-goals | Clear | User excluded search |
+| C4 | Rules and examples | Clear | BR1–BR6 and AC1–AC13 |
+| C5 | Data lifecycle | N/A | Existing read only, no stored changes |
+| C6 | Transitions | N/A | No QC action or status change |
+| C7 | UX and list mode | Clear | BR2–BR4. Keep paging, loading, retry and empty states in web `components/index.tsx:50–66`. |
+| C8 | Edge and abuse cases | Clear | AC1, AC4, AC8 and AB1, AB2, AB4 |
+| C9 | Integrations and jobs | N/A | Synchronous list read only |
+| C10 | Limits and privacy | Clear | BR5. Existing page size applies. No per-row request, new personal fields, stock changes or exports. |
+| C11 | Impact and contract | Clear | Shared list readers in findings |
+| C12 | Terminology | Clear | User wording and `docs/product-context.md:179` |
+| C13 | Completion signal | Clear | AC1–AC13 and QA scope |
+
+## Clarifications
+
+### Session 2026-12-21
+
+- Should search include names? → No. Keep number search unchanged (user).
+- How should readers see more than three items? → Use a popover (user).
+
+## Ready
+
+Ready: 2026-12-21, user. Next: SA for the screen requirements.
