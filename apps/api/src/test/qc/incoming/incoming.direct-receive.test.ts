@@ -179,7 +179,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     const shipmentOf = (id: string) => prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id } });
 
     test("AC20 BR15: a receive date before the ship date is refused with a field error on received_on", async () => {
-        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ delivery_note_date: jakartaDate(-3) });
         // The old arrival command refuses a ship date after its arrival date, so the date moves after the seed.
         await prisma.purchaseTrackingShipment.update({ where: { id: linked.shipment.id }, data: { shipped_on: new Date(`${jakartaDate(1)}T00:00:00.000Z`), arrived_on: null } });
 
@@ -197,7 +197,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     });
 
     test("BR15: a receive date equal to the ship date is accepted", async () => {
-        const linked = await seedLinkedIncoming({ shipped_on: new Date(`${jakartaDate(-1)}T00:00:00.000Z`), sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ shipped_on: new Date(`${jakartaDate(-1)}T00:00:00.000Z`), delivery_note_date: jakartaDate(-3) });
 
         const { incoming } = await incomingService.receive(linked.incoming.slug, receiveLinked(linked, jakartaDate(-1)), SYSTEM_ACTOR);
 
@@ -205,7 +205,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     });
 
     test("AC21 BR16: the receive sets the shipment ATA to the receive date and bumps its revision", async () => {
-        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ delivery_note_date: jakartaDate(-3) });
         const before = await shipmentOf(linked.shipment.id);
 
         await incomingService.receive(linked.incoming.slug, receiveLinked(linked, jakartaDate(-1)), SYSTEM_ACTOR);
@@ -216,7 +216,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     });
 
     test("a receive refused after the ATA write leaves the ATA as it was (same transaction)", async () => {
-        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ delivery_note_date: jakartaDate(-3) });
         // 1000 kg is above 110% of the shipment; the refusal comes after the ATA write.
         const request = { ...receiveLinked(linked, jakartaDate(-1)), items: [{ po_item_slug: linked.po.po_item_slugs[0]!, received_qty: 1000 }] };
         const before = await shipmentOf(linked.shipment.id);
@@ -229,7 +229,7 @@ describe("shipment-arrival BR15, BR16, N3: Terima Fisik of a linked incoming", (
     });
 
     test("N3: the receive waits for a held shipment lock and then finishes", async () => {
-        const linked = await seedLinkedIncoming({ sj_date: jakartaDate(-3) });
+        const linked = await seedLinkedIncoming({ delivery_note_date: jakartaDate(-3) });
         let release!: () => void;
         const released = new Promise<void>((resolve) => { release = resolve; });
         let taken!: () => void;

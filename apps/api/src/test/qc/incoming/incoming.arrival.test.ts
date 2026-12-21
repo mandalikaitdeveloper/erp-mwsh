@@ -74,7 +74,7 @@ describe("AC24 BR19: the QC list row of a shipment incoming", () => {
     };
 
     test("shows the ETA and the overdue days while the incoming waits for Terima Fisik", async () => {
-        const linked = await seedLinkedIncoming({ eta_date: new Date(`${jakartaDate(-3)}T00:00:00.000Z`), sj_date: jakartaDate(-5) });
+        const linked = await seedLinkedIncoming({ eta_date: new Date(`${jakartaDate(-3)}T00:00:00.000Z`), delivery_note_date: jakartaDate(-5) });
 
         const row = await rowOf(linked.incoming.slug);
 
@@ -94,7 +94,7 @@ describe("AC24 BR19: the QC list row of a shipment incoming", () => {
     });
 
     test("overdue_days is null after Terima Fisik, and the ETA stays", async () => {
-        const linked = await seedLinkedIncoming({ eta_date: new Date(`${jakartaDate(-3)}T00:00:00.000Z`), sj_date: jakartaDate(-5) });
+        const linked = await seedLinkedIncoming({ eta_date: new Date(`${jakartaDate(-3)}T00:00:00.000Z`), delivery_note_date: jakartaDate(-5) });
         await incomingService.receive(linked.incoming.slug, receiveLinked(linked, jakartaDate(-1)), SYSTEM_ACTOR);
 
         const row = await rowOf(linked.incoming.slug);
