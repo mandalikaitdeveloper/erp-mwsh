@@ -531,6 +531,10 @@ AC26, AC27, AC51, AC52, AC57 (their form changes).
 | Old pages during the change | On a first send, a page loaded before the change treats either new 422 as a sure failure (`apps/web/src/lib/mutation-outcome.ts:15`): the form unlocks with the error. On a resend after a lost answer, it does not know the two codes and keeps the uncertain state (`use-command-outcome.ts:246`). A reload releases the attempt and its key (`apps/web/src/features/qc/use.qc-command.ts:65`). That resend got the refusal under the locks after the second replay read, so the first attempt had not saved, and a new key after the reload repeats no save. The generic resend paths are tested in `apps/web/src/test/hooks/use.command-outcome.test.tsx:282` | S11, FS12 |
 | Deploy of the change | An old request that stores its photos while a resend reaches the new process first is the one case that the locks do not order. A restart does not drain: `apps/api/src/server.ts:50` calls `server.stop(true)`, which ends active requests, and exits after 5 s. The user accepts the risk (start bundle 2026-12-19, "Terima risikonya"); no drain step. Residual risk: the resend gets 422 and the old request saves; the next detail read shows the saved check | S11, D14 |
 | Follow-up: hash of a count request | Out of scope of the change 2026-12-19 (CODE review be r1 F7). The request hash of a count (`incoming.count.service.ts`) leaves out `release_reason`, so a resend with the same key and another reason replays instead of 409. A fix can add the reason only when it is present (as `outcome` at `incoming.count.service.ts:47`), so a request without a reason keeps its hash. A count or a COUNT correction saved before the fix with a reason would get another hash, and its resend would answer 409 instead of the replay. That case needs its own replay compatibility design (as AB26) | S11, T08 |
+| Batch per box line (2026-12-21) | The web groups the box lines into one request row per item and batch; the receive request keeps one row per lot. The API stays additive, and an old client keeps its answer. Rejected: a request of box lines that the server groups, because it changes the wire shape of every client for no new rule | H06, S11 |
+| Internal batch number (2026-12-21) | One nullable unique column on `qc_incomings` (one per Incoming, one Incoming per number) and a boolean mark on `qc_lots`; the lot keeps the number in `supplier_batch`, so the gate, the unique index, and the prints read one column. A trigger keeps the copy equal (I20) | D13, BCNF note in data.md |
+| Number check (2026-12-21) | Advisory lock on the number after the Incoming lock, one read, then the unique index as the backstop. A taken number is 400 at the field; the web reads the suggestion again. No reservation table: the suggestion is a read | D14, S11 |
+| Suggestion read (2026-12-21) | Its own read endpoint with the keys of `Terima Fisik`, because the number depends on the date of the form and on the stored numbers of other Incomings | S01, S05, H06 |
 
 ## Coverage
 
@@ -731,6 +735,10 @@ Change 2026-12-19 (BA number and defect photos): Ready: 2026-12-19, Kujangga (SA
 
 Change 2026-12-21 (batch per box line): Ready: 2026-12-21, Kujangga (SA). The user answered the Ready stop with "ya ready" and accepted
 the six ASSUMPTION rows. The change has screens, so `SA` writes the `ui.md` requirements next.
+SA hand-off (2026-12-21, Kujangga): `ui.md` "Terima Fisik dialog (change 2026-12-21)", "Ubah Terima Fisik dialog (change 2026-12-21)",
+the detail notes, the prints row, and the permission rows are written. Self-review part A: pass (every answer and ASSUMPTION is in the
+docs; each AC75–AC87 is a black-box case; every new element names its data, endpoint, key, and AC; no empty matrix cell). Open questions
+for `ARC`: none.
 
 ## Open questions
 

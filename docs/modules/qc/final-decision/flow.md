@@ -115,3 +115,32 @@ Incoming lock: the first one wins, and the second sees its result (closed lot, o
 The batch belongs to the physical lot (BR47). A document of the lot, such as a `Penyerahan` print, shows the batch that the lot
 has now (`apps/api/src/modules/application/qc/penyerahan/penyerahan.service.ts:275`). For an older lot with a part decision (BR13), a later batch therefore shows on the earlier
 document too; the history row keeps the old value.
+
+## Internal batch number (BR54–BR62, planned 2026-12-21)
+
+Receive (`POST /qc/incoming/:slug/receive`), in the existing transaction after `lockIncoming` and the replay look-up:
+
+1. The shared schema has already refused the forms of AC87. The service refuses a number equal to a `supplier_batch` row of the same
+   request (the shared schema does it first).
+2. With `internal_batch_number`: `pg_advisory_xact_lock(hashtext('qc-internal-batch:' || number))`, then one read of
+   `qc_incomings` for that number. Another Incoming answers 400 `QC_INTERNAL_BATCH_TAKEN` before any write (BR59). The advisory lock comes
+   after the Incoming lock and before the number sequences, so the lock order "PO, Incoming, lot, numbers" stays (D14).
+3. The service sets `qc_incomings.internal_batch_number`, then creates the lots: a marked row gets `supplier_batch` = the number and
+   `supplier_batch_internal` = true (I20 reads the Incoming row of step 3).
+4. A unique violation of `qc_incomings_internal_batch_number_key` maps to `QC_INTERNAL_BATCH_TAKEN` (P2002, and P2010 with SQLSTATE
+   23505, `apps/api/src/lib/prisma-errors.ts:51`). A replay of the same key answers the first result, also after another Incoming took
+   the next number (AB31).
+
+Suggestion (`GET /qc/incoming/:slug/internal-batch-suggestion`): no lock and no write. It reads the Incoming, the PO supplier
+`source`, and the highest stored `internal_batch_number` with the head `SJ-<YYMM>-<IMP|LCL>-` (the order of `nextInSequence`:
+length, then text, `internal/qc.shared.ts:168`). An Incoming with a number returns it with `stored: true`.
+
+Batch change (`PATCH /qc/incoming/:slug/supplier-batches`): the steps of "Change the supplier batch" stay. Inside step 4:
+
+- A marked line on a lot without a batch takes the Incoming number. When the Incoming has none, the advisory lock and the read of the
+  receive step 2 run first, then the Incoming row gets the number before the lot writes (I19, I20).
+- A supplier batch on a marked lot clears the mark in the same write (BR62).
+- Each history row stores `old_internal` and `new_internal`.
+- Step 5 compares the batches after the change with the Incoming number included, so an older lot of an item that already has the
+  number answers `QC_SUPPLIER_BATCH_DUPLICATE` (ASSUMPTION 4).
+
