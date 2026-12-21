@@ -1260,6 +1260,20 @@ describe("T11 the mark \"Default Uji Khusus\" through the route (special-test AC
         expect(await state()).toBe(before);
     });
 
+    test("T11 BR6 a publisher archives the version with both marks: 409 SAMPLING_STANDARD_IS_DEFAULT first (review be r1 B4); nothing stored", async () => {
+        const umum = await commitTemplateVersion(observer, 1, { name: "Umum AQL 4,0" });
+        expect((await send(specialRequest(await service.detail(umum.slug)), tokens.manager)).status).toBe(200);
+        const both = await service.detail(umum.slug);
+        expect([both.is_default, both.is_special_default]).toEqual([true, true]);
+        const before = await state();
+
+        const res = await send(transitionRequest("archive", both), tokens.manager);
+
+        expect(res.status).toBe(409);
+        expect((await errorOf(res)).code).toBe("SAMPLING_STANDARD_IS_DEFAULT");
+        expect(await state()).toBe(before);
+    });
+
     test("T11 AC14 a publisher marks a draft version: 409 SAMPLING_STANDARD_NOT_PUBLISHED; nothing stored", async () => {
         await seedCase();
         const draft = await seedDraft();
