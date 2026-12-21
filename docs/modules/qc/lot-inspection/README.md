@@ -289,7 +289,7 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | BR45 | The photo is optional since 2026-12-17 (final-decision BR10). A baris cacat has a number of defective units above 0, a typed reason of at most 500 characters, and at least one photo (JPEG, PNG, or WebP). The number is whole for a lot with a sampling plan | user 2026-12-16 ("setiap cacat … alasan masing-masing"; DEC14, DEC16) | service, form | implemented |
 | BR46 | A defective unit is in one baris cacat only, also with two defects. The reason then names both defects. The form tells QC this | user 2026-12-16 (DEC15) | form text | implemented |
 | BR47 | Defects found while sorting are cacat sortir, with the fields of BR45. They add to REJECT, not to Jumlah cacat or the recommendation. The total REJECT of a lot is at most the sum of its baris cacat, except when the whole lot is rejected: then the cacat sampel are enough | user 2026-12-16 (DEC17) | service, form | implemented |
-| BR48 | "Tindak Lanjut REJECT" on the PO detail shows the baris cacat of the decision with their reasons and photos | user 2026-12-16 (DEC14); catatan-term BR6 | service, page | implemented; planned change: [special-test](../special-test/README.md) BR13 |
+| BR48 | "Tindak Lanjut REJECT" on the PO detail shows the baris cacat of the decision with their reasons and photos | user 2026-12-16 (DEC14); catatan-term BR6 | service, page | implemented; changed by: [special-test](../special-test/README.md) BR13 |
 
 ### HOLD and Berita Acara
 
@@ -307,7 +307,7 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR54 | Replaced 2026-12-17 by final-decision BR16. "Keputusan Kualitas" has an optional section "Permintaan Sampel". Each line has the peminta (QC or Prodev), the penerima, a number above 0, and the keperluan | user 2026-12-16 (DEC30) | service, form | implemented |
-| BR55 | Moved 2026-12-17 to the final decision (final-decision BR16, BR18). The samples of a save are at most its GOOD. The decision and the samples are saved together or not at all. Each line becomes one Goods Issue that does not come back, so it lowers the quantity that QC can hand over | user 2026-12-16 ("hasil total yang sudah dikurangi"); no return: user 2026-12-16 (A13) | service | implemented; planned change: [special-test](../special-test/README.md) BR19 |
+| BR55 | Moved 2026-12-17 to the final decision (final-decision BR16, BR18). The samples of a save are at most its GOOD. The decision and the samples are saved together or not at all. Each line becomes one Goods Issue that does not come back, so it lowers the quantity that QC can hand over | user 2026-12-16 ("hasil total yang sudah dikurangi"); no return: user 2026-12-16 (A13) | service | implemented; changed by: [special-test](../special-test/README.md) BR19 |
 | BR56 | The Goods Issue screen gets the purpose "Prodev". A later request, or a sample that comes back (loan), uses that screen | user 2026-12-16 (DEC30); enum today `SAMPLING`, `CUSTOMS`, `OTHER` | service, page | implemented |
 
 ### Release

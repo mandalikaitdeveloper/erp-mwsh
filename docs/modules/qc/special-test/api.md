@@ -8,17 +8,17 @@ optional in the response schemas, and no existing response object gains a field 
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/api/app/qc/sampling-standard/:slug/set-special-default` | Move the mark "Default Uji Khusus" to this `PUBLISHED` version. Body: `expected_version`, `idempotency_key`, as `set-default`. Consumer: the version page | `qc:sampling-standard:publish` | 200; replay 200 | 401, 403, 404, 409, 422 | planned |
-| GET | `/api/app/qc/sampling-standard`, `/:slug` (existing) | Each version adds `is_special_default`; the detail adds `special_default_slug` (the marked version or null), read in the same snapshot. Consumer: the list and the version page, the combobox of a special test | `qc:sampling-standard:read` | 200 | as today | planned |
-| POST | `/api/app/qc/sampling-standard/:slug/archive` (existing) | Also refused on the marked version | `qc:sampling-standard:publish` | 200 | adds 409 `SAMPLING_STANDARD_IS_SPECIAL_DEFAULT` | planned |
-| GET | `/api/app/qc/incoming/:slug` (existing) | Each decidable lot with a plan adds `special_plan` (the plan of the Default Uji Khusus with its `plan_key`, or null) and `special_test_blockers` (`NOT_COUNTED`, `DESTINATION`), and `special_sample_qty`. Each decision adds `special_tests[]`; each defect line adds `special_test_position` (null for the visual test). Consumer: Cek Kualitas, Riwayat, the BA, Laporan Kualitas | `qc:incoming:read` + PO category grant | 200 | as today | planned |
-| GET | `/api/app/qc/incoming/:slug/sampling-plans?standard&purpose` (existing) | New optional `purpose`: `VISUAL` (default, as today) or `SPECIAL`. `SPECIAL` builds the special plan key. Consumer: "Ubah Standar" of a special test card | `qc:incoming:sampling-choose` + `qc:incoming:read` + PO category grant | 200 | as today | planned |
-| POST | `/api/app/qc/incoming/:slug/decisions` (existing) | The item adds optional `special_tests[]` (Special test item). A destructive test posts its Goods Issue in the same transaction. The outcome rule opens with an issue in any test (BR24) | `qc:incoming:decide` + PO category grant; a test with `sampling_standard_slug` also `qc:incoming:sampling-choose` | 201; replay 200 | as today, plus the codes below | planned |
-| GET | `/api/app/qc/incoming/:slug/decisions/:decisionSlug/defect-photos` (existing) | Also returns the photos of the special tests. The link object keeps its shape; the client maps a photo slug to its line and test through the decision detail | `qc:incoming:read` + PO category grant | 200 | as today | planned |
-| POST | `/api/app/qc/incoming/:slug/decisions` with `REJECT_LOT` (existing) | Allowed when the only goods that left the lot are Goods Issues of special tests; rejects the whole undecided rest; the lot becomes REJECT (BR22) | `qc:incoming:release` + PO category grant | 201 | as today | planned |
-| POST | existing Goods Issue reversal of `qc/issue` | Refused for a Goods Issue of a special test once its lot has a final decision or "Tolak seluruh lot" (BR23); checked under the lot lock. Consumer: Goods Issue detail | `qc:issue:reverse` | as today | adds 409 `QC_SPECIAL_SAMPLE_LOT_DECIDED` | planned |
-| GET | existing Goods Issue list and detail of `qc/issue` | The list rows add `lot_code` and `special_test` (`name`, or null); the detail adds `special_test` and `reversal_blocked` (`LOT_DECIDED` or null). One batched query per page; no per-row read. Consumer: the Goods Issue list and detail | as today | 200 | as today | planned |
-| GET | existing Purchasing REJECT follow-up reads (`purchase`) | Return only the lines and photos that make up REJECT (BR13). Consumer: the follow-up screen | as today | 200 | as today | planned |
+| POST | `/api/app/qc/sampling-standard/:slug/set-special-default` | Move the mark "Default Uji Khusus" to this `PUBLISHED` version. Body: `expected_version`, `idempotency_key`, as `set-default`. Consumer: the version page | `qc:sampling-standard:publish` | 200; replay 200 | 401, 403, 404, 409, 422 | implemented |
+| GET | `/api/app/qc/sampling-standard`, `/:slug` (existing) | Each version adds `is_special_default`; the detail adds `special_default_slug` (the marked version or null), read in the same snapshot. Consumer: the list and the version page, the combobox of a special test | `qc:sampling-standard:read` | 200 | as today | implemented |
+| POST | `/api/app/qc/sampling-standard/:slug/archive` (existing) | Also refused on the marked version | `qc:sampling-standard:publish` | 200 | adds 409 `SAMPLING_STANDARD_IS_SPECIAL_DEFAULT` | implemented |
+| GET | `/api/app/qc/incoming/:slug` (existing) | Each decidable lot with a plan adds `special_plan` (the plan of the Default Uji Khusus with its `plan_key`, or null) and `special_test_blockers` (`NOT_COUNTED`, `DESTINATION`), and `special_sample_qty`. Each decision adds `special_tests[]`; each defect line adds `special_test_position` (null for the visual test). Consumer: Cek Kualitas, Riwayat, the BA, Laporan Kualitas | `qc:incoming:read` + PO category grant | 200 | as today | implemented |
+| GET | `/api/app/qc/incoming/:slug/sampling-plans?standard&purpose` (existing) | New optional `purpose`: `VISUAL` (default, as today) or `SPECIAL`. `SPECIAL` builds the special plan key. Consumer: "Ubah Standar" of a special test card | `qc:incoming:sampling-choose` + `qc:incoming:read` + PO category grant | 200 | as today | implemented |
+| POST | `/api/app/qc/incoming/:slug/decisions` (existing) | The item adds optional `special_tests[]` (Special test item). A destructive test posts its Goods Issue in the same transaction. The outcome rule opens with an issue in any test (BR24) | `qc:incoming:decide` + PO category grant; a test with `sampling_standard_slug` also `qc:incoming:sampling-choose` | 201; replay 200 | as today, plus the codes below | implemented |
+| GET | `/api/app/qc/incoming/:slug/decisions/:decisionSlug/defect-photos` (existing) | Also returns the photos of the special tests. The link object keeps its shape; the client maps a photo slug to its line and test through the decision detail | `qc:incoming:read` + PO category grant | 200 | as today | implemented |
+| POST | `/api/app/qc/incoming/:slug/decisions` with `REJECT_LOT` (existing) | Allowed when the only goods that left the lot are Goods Issues of special tests; rejects the whole undecided rest; the lot becomes REJECT (BR22) | `qc:incoming:release` + PO category grant | 201 | as today | implemented |
+| POST | existing Goods Issue reversal of `qc/issue` | Refused for a Goods Issue of a special test once its lot has a final decision or "Tolak seluruh lot" (BR23); checked under the lot lock. Consumer: Goods Issue detail | `qc:issue:reverse` | as today | adds 409 `QC_SPECIAL_SAMPLE_LOT_DECIDED` | implemented |
+| GET | existing Goods Issue list and detail of `qc/issue` | The list rows add `lot_code` and `special_test` (`name`, or null); the detail adds `special_test` and `reversal_blocked` (`LOT_DECIDED` or null). One batched query per page; no per-row read. Consumer: the Goods Issue list and detail | as today | 200 | as today | implemented |
+| GET | existing Purchasing REJECT follow-up reads (`purchase`) | Return only the lines and photos that make up REJECT (BR13). Consumer: the follow-up screen | as today | 200 | as today | implemented |
 
 No endpoint changes for Keputusan Akhir (`POST /qc/incoming/:slug/final-decisions`): it shows no line for the destroyed units
 (BR17), and its GOOD already excludes them through the undecided quantity.
@@ -143,18 +143,18 @@ The request hash (S11) adds `special_tests` only when the item has it, so an old
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 409 | `SAMPLING_STANDARD_IS_SPECIAL_DEFAULT` | Archive of the version with the mark "Default Uji Khusus" (BR6, AC13) | planned |
-| 409 | `SAMPLING_STANDARD_NOT_PUBLISHED` | Existing, plus: `set-special-default` on a version that is not `PUBLISHED` (AC14) | planned |
-| 409 | `SAMPLING_PLAN_CHANGED` | Existing, plus: the special plan key differs from the current special plan (BR5, AC10) | planned |
-| 409 | `QC_SPECIAL_SAMPLE_LOT_DECIDED` | Reversal of a Goods Issue of a special test after the final decision or "Tolak seluruh lot" of its lot (BR23, AC42) | planned |
-| 403 | `FORBIDDEN` | Existing, plus: a special test with `sampling_standard_slug` from a user without `qc:incoming:sampling-choose` (AC16). A missing PO category grant stays 403 (AB4) | planned |
-| 422 | `QC_SPECIAL_TEST_NOT_ALLOWED` | `special_tests` on an item without a new sample, on `REJECT_LOT`, or on a lot without a plan (BR8, BR16, AC18) | planned |
-| 422 | `QC_SPECIAL_DEFAULT_MISSING` | A special test without `sampling_standard_slug` while no version holds the mark (BR7) | planned |
-| 422 | `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED` | A destructive test on a lot whose stock is in the destination warehouse, before the count, or on a full-inspection plan (BR12, AC28, AC38, AC39) | planned |
-| 422 | `QC_SPECIAL_SAMPLE_ABOVE_LOT` | The n unit of all tests are above the undecided quantity (BR21, AC29) | planned |
-| 422 | `QC_DEFECT_PHOTO_LIMIT` | Changed: more than 5 photos in the visual test or in one special test, before any upload (BR10, AC23) | planned |
-| 422 | `QC_HOLD_PHOTO_REQUIRED` | Existing, plus: a `HOLD` line of a special test without a photo (AC24) | planned |
-| 422 | `VALIDATION_ERROR` | More than 3 tests, an empty array, an empty or duplicate name, a reason without a slug, a missing `total_issue_qty`, a value above n unit, a line that is not a whole number above 0, a line sum that differs, an unknown field (AC4, AC5, AC6, AC7, AC8, AC9, AB1) | planned |
+| 409 | `SAMPLING_STANDARD_IS_SPECIAL_DEFAULT` | Archive of the version with the mark "Default Uji Khusus" (BR6, AC13). A version with both marks answers `SAMPLING_STANDARD_IS_DEFAULT` first, as before this change | implemented |
+| 409 | `SAMPLING_STANDARD_NOT_PUBLISHED` | Existing, plus: `set-special-default` on a version that is not `PUBLISHED` (AC14) | implemented |
+| 409 | `SAMPLING_PLAN_CHANGED` | Existing, plus: the special plan key differs from the current special plan (BR5, AC10) | implemented |
+| 409 | `QC_SPECIAL_SAMPLE_LOT_DECIDED` | Reversal of a Goods Issue of a special test after the final decision or "Tolak seluruh lot" of its lot (BR23, AC42) | implemented |
+| 403 | `FORBIDDEN` | Existing, plus: a special test with `sampling_standard_slug` from a user without `qc:incoming:sampling-choose` (AC16). A missing PO category grant stays 403 (AB4) | implemented |
+| 422 | `QC_SPECIAL_TEST_NOT_ALLOWED` | `special_tests` on an item without a new sample, on `REJECT_LOT`, or on a lot without a plan (BR8, BR16, AC18) | implemented |
+| 422 | `QC_SPECIAL_DEFAULT_MISSING` | A special test without `sampling_standard_slug` while no version holds the mark (BR7) | implemented |
+| 422 | `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED` | A destructive test on a lot whose stock is in the destination warehouse, before the count, or on a full-inspection plan (BR12, AC28, AC38, AC39) | implemented |
+| 422 | `QC_SPECIAL_SAMPLE_ABOVE_LOT` | The n unit of all tests are above the undecided quantity (BR21, AC29) | implemented |
+| 422 | `QC_DEFECT_PHOTO_LIMIT` | Changed: more than 5 photos in the visual test or in one special test, before any upload (BR10, AC23) | implemented |
+| 422 | `QC_HOLD_PHOTO_REQUIRED` | Existing, plus: a `HOLD` line of a special test without a photo (AC24) | implemented |
+| 422 | `VALIDATION_ERROR` | More than 3 tests, an empty array, an empty or duplicate name, a reason without a slug, a missing `total_issue_qty`, a value above n unit, a line that is not a whole number above 0, a line sum that differs, an unknown field (AC4, AC5, AC6, AC7, AC8, AC9, AB1) | implemented |
 
 ## Contract changes
 

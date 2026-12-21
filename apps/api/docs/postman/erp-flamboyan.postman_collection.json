@@ -22425,6 +22425,63 @@
               "response": []
             },
             {
+              "name": "Set the Default Uji Khusus of a QC sampling standard version",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/sampling-standard/{{qc_sampling_standard_slug}}/set-special-default",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "sampling-standard",
+                    "{{qc_sampling_standard_slug}}",
+                    "set-special-default"
+                  ]
+                },
+                "description": "\"Jadikan Default Uji Khusus\". Requires qc:sampling-standard:publish. Body: expected_version, idempotency_key. Moves the mark \"Default Uji Khusus\" to this PUBLISHED version; the visual \"Default\" mark does not move, and one version may hold both. The answer is the detail of this version with special_default_slug. 200; replay 200 with replayed=true. 404 SAMPLING_STANDARD_NOT_FOUND; 409 SAMPLING_STANDARD_NOT_PUBLISHED, STALE_VERSION, IDEMPOTENCY_CONFLICT, IDEMPOTENCY_REPLAY_UNAVAILABLE; 413 PAYLOAD_TOO_LARGE; 422 VALIDATION_ERROR.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_sampling_standard_version}},\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.test(\"Default Uji Khusus\", () => pm.expect(d.is_special_default).to.equal(true));",
+                      "pm.collectionVariables.set(\"qc_sampling_standard_version\", String(d.version));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
               "name": "Archive QC sampling standard version",
               "request": {
                 "method": "POST",

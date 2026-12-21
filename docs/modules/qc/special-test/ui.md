@@ -27,10 +27,10 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/qc/incoming/$slug` | Incoming detail with the dialogs, the prints, and Riwayat | `qc:incoming:read` + PO category grant | Cek Kualitas (`qc:incoming:decide`), Keputusan Akhir (`qc:incoming:release`), correction (`qc:incoming:correct`) | planned |
-| Goods Issue detail (existing) | Reverse a Goods Issue | as today | Balik (`qc:issue:reverse`) | planned |
-| Purchasing REJECT follow-up (existing) | Lines and photos of a REJECT | as today | as today | planned |
-| `/qc/sampling-standard/$slug` | Version page | `qc:sampling-standard:read` | Jadikan Default Uji Khusus (`qc:sampling-standard:publish`) | planned |
+| `/qc/incoming/$slug` | Incoming detail with the dialogs, the prints, and Riwayat | `qc:incoming:read` + PO category grant | Cek Kualitas (`qc:incoming:decide`), Keputusan Akhir (`qc:incoming:release`), correction (`qc:incoming:correct`) | implemented |
+| Goods Issue detail (existing) | Reverse a Goods Issue | as today | Balik (`qc:issue:reverse`) | implemented |
+| Purchasing REJECT follow-up (existing) | Lines and photos of a REJECT | as today | as today | implemented |
+| `/qc/sampling-standard/$slug` | Version page | `qc:sampling-standard:read` | Jadikan Default Uji Khusus (`qc:sampling-standard:publish`) | implemented |
 
 ## Screen design decisions (frontend-design, 2026-12-21)
 
@@ -167,7 +167,7 @@ No new list screen. The version list of "Standar Sampling" keeps its mode; it on
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Cek Kualitas | the item of today plus `special_tests[]`: `name`, `destructive`, `sampling_plan_key`, `sampling_standard_slug`, `sampling_reason`, `total_issue_qty`, `defects` | 409 `SAMPLING_PLAN_CHANGED` → Alert; 422 at `decision_items.0.special_tests.<i>.<field>` → that field of that card; `QC_DEFECT_PHOTO_LIMIT` and `QC_HOLD_PHOTO_REQUIRED` → the photo part of that test; `QC_SPECIAL_SAMPLE_ABOVE_LOT` → the notice above "Simpan" | planned |
+| Cek Kualitas | the item of today plus `special_tests[]`: `name`, `destructive`, `sampling_plan_key`, `sampling_standard_slug`, `sampling_reason`, `total_issue_qty`, `defects` | 409 `SAMPLING_PLAN_CHANGED` → Alert; 422 at `decision_items.0.special_tests.<i>.<field>` → that field of that card; `QC_DEFECT_PHOTO_LIMIT` and `QC_HOLD_PHOTO_REQUIRED` → the photo part of that test; `QC_SPECIAL_SAMPLE_ABOVE_LOT` → the notice above "Simpan" | implemented |
 
 ## States
 
