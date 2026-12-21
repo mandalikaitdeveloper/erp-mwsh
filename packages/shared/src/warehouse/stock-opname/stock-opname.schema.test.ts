@@ -325,8 +325,8 @@ describe("ResponseStockOpnameListItemSchema (BR16, AC40)", () => {
 const nextStep: WarehouseNextStepDTO = {
     code: "START",
     label: "Mulai hitung",
-    peran: "PJ",
-    pj_name: "Ani",
+    role: "pic",
+    pic_name: "Ani",
     warehouse: { slug: "gfg-sby", name: "Pusat SBY" },
     can_act: false,
     reason: "NOT_YET",
