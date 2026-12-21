@@ -363,7 +363,10 @@ S12f checks the result at N0 (AC58):
 | `qc_incomings` CHECK | `qc_incomings_sj_after_receipt_check` | `qc_incomings_delivery_note_after_receipt_check` | renamed in the port when it exists (migration `20261221090800` drops it on a database that ran it) |
 | named NOT NULL constraints (PostgreSQL 18) of the QC columns | `qc_incomings_sj_document_required_not_null`, `qc_incoming_items_sj_qty_not_null`, `qc_counts_matches_sj_not_null` | the same names with `delivery_note` | renamed in the port when they exist |
 
-Wire: every `@erp/shared` field with an old name takes the new name (`pj_account_id` → `pic_account_id`, `pj` → `pic`). No old name stays as an alias: the web app is the only client of
+Wire: every `@erp/shared` field with an old name takes the new name (`pj_account_id` → `pic_account_id`, `pj` → `pic`,
+`pj_name` → `pic_name`). The warehouse next step (`packages/shared/src/warehouse/next-step.schema.ts`) renames `peran` → `role`
+and its values "Staf Gudang", "Kepala Gudang", "PJ" → `staff`, `head`, `pic`; the web maps them to the same labels, with
+`WAREHOUSE_ROLE_LABELS` for `staff` and `head` (README Q67). No old name stays as an alias: the web app is the only client of
 these fields (no integration path or field uses them, README Codebase findings S12f). The UI text stays Indonesian.
 The company terms of BR37 keep their names. N0 (2026-12-21) checked the port's new columns for `pj` and the port's `sj` result (README Q65, Q66).
 
