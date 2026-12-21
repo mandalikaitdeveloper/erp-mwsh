@@ -139,3 +139,7 @@ Reuse valid evidence under `branch-finish`. The final QA review covers the repor
 | O3 environment | – | codex:gpt-6 | 44d962fed → same | check:bun, pg_isready, redis-cli ping, prisma migrate deploy, prisma generate, API build | 0 | Four fresh databases migrated. Empty Redis slots checked. Temporary Redis 7.4.7 on loopback. |
 | contract | T5 | claude:claude-opus-5-5 | 43bae9de7 → 865e139a7 | worker-start ctx_7a194e2cd4c7 | 0 | Baseline passed. 6 RED, then 87 GREEN. Shared gate, parity, turbo typecheck passed. Coordinator reran 87 tests. |
 | hand-off contract | T6 | codex:gpt-6 | 865e139a7 → same | git show and scoped retest | 0 | Locked shared list row. Parallel BE and FE assigned to Kujangga. |
+| fe | T10 | claude:claude-opus-5-5 | 865e139a7 → ec3aae7e9 | worker-start ctx_3cca1bd99aeb, typecheck and service tests | 0 | TS2339 RED then GREEN. 21 passed. |
+| fe | T11 | claude:claude-opus-5-5 | ec3aae7e9 → ae4b134f7 | test:ui, typecheck, web gate and greps | 0 | 17 RED then 28 passed, coordinator repeated. QC UI 1030 passed. |
+| self-review FE | – | codex:gpt-6 | ae4b134f7 → ab464189d | frontend-security-review and FE checks | 0 | [Security](../reviews/2026-12-21-qc-incoming-item-fe-security.md) PASS. No findings. No browser. |
+| FE continuation | – | claude:claude-opus-5-5 | ab464189d → same | worker-start ctx_13545ecac968 | 0 | Parity passed. 21 service and 28 component tests passed. Elements and permissions checked. |
