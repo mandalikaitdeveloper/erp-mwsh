@@ -500,6 +500,14 @@ const unavailable = () => new ApiClientError(503, "Unavailable");
 const retryOf = (n: number) => card(n).queryByRole("button", { name: "Coba Lagi" });
 
 describe("the plan reads of the cards", () => {
+  /** Opens "Cek Kualitas" as a chooser, after the read of the kept entries. */
+  const visit = async (incoming = l1()) => {
+    openDecision(incoming, CHOOSER);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  };
+  // The entries are written 300 ms after the last change.
+  const written = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+
   it.each([
     ["success", (late: ReturnType<typeof deferred>) => late.resolve(plansRead(kritisPlan()))],
     ["404", (late: ReturnType<typeof deferred>) => late.reject(new ApiClientError(404, "Versi tidak ditemukan", { code: "NOT_FOUND" }))],
@@ -565,12 +573,6 @@ describe("the plan reads of the cards", () => {
   });
 
   it("F3 a restored version keeps its reason through a failed read, its retry, a close, and the next open", async () => {
-    const visit = async () => {
-      openDecision(l1(), CHOOSER);
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    };
-    // The entries are written 300 ms after the last change.
-    const written = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
     const stored = () => [...drafts.values()][0];
     await visit();
     typeTotal("0");
@@ -611,13 +613,7 @@ describe("the plan reads of the cards", () => {
     ["failed", () => samplingPlansMock.mockRejectedValue(unavailable())],
     ["stalled", () => samplingPlansMock.mockImplementation(() => deferred().promise)],
   ])("F18 a restored draft with Kritis on a lot that another operator held: a %s SPECIAL read keeps Simpan on, and the follow-up saves", async (_, read) => {
-    const visit = async (incoming: ReturnType<typeof l1>) => {
-      openDecision(incoming, CHOOSER);
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    };
-    // The entries are written 300 ms after the last change.
-    const written = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
-    await visit(l1());
+    await visit();
     typeTotal("0");
     tick();
     fillCard(1, "Uji Bocor", "0");
@@ -643,12 +639,6 @@ describe("the plan reads of the cards", () => {
   });
 
   describe("F23 a restored card on Kritis reads its plan when the card becomes active", () => {
-    const visit = async (incoming: ReturnType<typeof l1>) => {
-      openDecision(incoming, CHOOSER);
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    };
-    // The entries are written 300 ms after the last change.
-    const written = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
     const reads = () => samplingPlansMock.mock.calls.map(([, standard, , purpose]) => `${standard}:${purpose}`);
     /** Kritis with its reason on card 1. */
     async function chooseKritis() {
@@ -686,7 +676,7 @@ describe("the plan reads of the cards", () => {
     });
 
     it("an unticked draft with a card on Kritis, then the tick", async () => {
-      await visit(l1());
+      await visit();
       typeTotal("0");
       tick();
       await chooseKritis();
@@ -694,7 +684,7 @@ describe("the plan reads of the cards", () => {
       await written();
       cleanup();
 
-      await visit(l1());
+      await visit();
       expect(await screen.findByText("Isian terakhir dipulihkan.")).toBeTruthy();
       // The hidden card reads nothing until the tick shows it.
       expect(reads()).toEqual(["kritis:SPECIAL"]);
@@ -703,7 +693,7 @@ describe("the plan reads of the cards", () => {
     });
 
     it("a draft hidden by the HOLD of another operator, then the reversal of that HOLD and Tampilkan Rencana Terbaru", async () => {
-      await visit(l1());
+      await visit();
       typeTotal("0");
       tick();
       await chooseKritis();
