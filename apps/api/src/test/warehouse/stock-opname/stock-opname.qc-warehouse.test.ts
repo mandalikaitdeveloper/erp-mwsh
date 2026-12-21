@@ -297,7 +297,7 @@ describe("BR49: an active opname at Q refuses every ledger writer at Q with 409 
         expect(decided.lots[0]).toMatchObject({ good: 2, reject: 1 });
     });
 
-    test("a goods issue, a Penyerahan submit, and a release", async () => {
+    test("a goods issue, a Penyerahan send, and a return", async () => {
         const lot = await decidedLot(s, 2);
         const issue = (await issueService.create({
             type: "LOAN", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", custodian_location: "Lab R&D", due_date: jakartaDate(7),
@@ -307,7 +307,6 @@ describe("BR49: an active opname at Q refuses every ledger writer at Q with 409 
             expected_version: (await issueService.detail(issue.slug, SYSTEM_ACTOR)).version, idempotency_key: randomUUID(),
             event_items: [{ issue_item_slug: issue.items![0]!.slug, qty: 0.4, expected_lot_version: (await lotBySlug(lot.slug)).version }],
         }, SYSTEM_ACTOR)).issue;
-        const draft = (await prisma.qCPenyerahan.findFirst({ where: { incoming_id: s.incoming.id, status: "DRAFT" }, include: { lines: { orderBy: { id: "asc" } } } }))!;
         const freeze = await freezeQ();
         const before = await movements(s.shrId);
 
@@ -315,17 +314,18 @@ describe("BR49: an active opname at Q refuses every ledger writer at Q with 409 
             type: "CONSUMPTION", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", reason: "Sampel uji", idempotency_key: randomUUID(),
             items: [{ lot_slug: lot.slug, expected_lot_version: (await lotBySlug(lot.slug)).version, source_condition: "GOOD", qty: 0.5 }],
         }, SYSTEM_ACTOR));
-        const submitRefused = await rejectionOf(penyerahanService.submit(draft.slug, {
-            expected_version: draft.version, idempotency_key: randomUUID(), lines: [{ line_slug: draft.lines[0]!.slug, qty: 1 }],
+        const sendRefused = await rejectionOf(penyerahanService.create({
+            idempotency_key: randomUUID(), items: [{ lot_slug: lot.slug, expected_lot_version: (await lotBySlug(lot.slug)).version, qty: 1 }],
         }, SYSTEM_ACTOR));
-        const releaseRefused = await rejectionOf(issueService.release(returned.slug, {
+        // BR5: the release step is gone; the second return of the same LOAN is the other ledger writer at Q.
+        const returnRefused = await rejectionOf(issueService.recordReturns(returned.slug, {
             expected_version: (await issueService.detail(returned.slug, SYSTEM_ACTOR)).version, idempotency_key: randomUUID(),
-            issue_item_slug: returned.items![0]!.slug, qty: 0.4, reason: "Lolos pemeriksaan ulang",
+            event_items: [{ issue_item_slug: returned.items![0]!.slug, qty: 0.3, expected_lot_version: (await lotBySlug(lot.slug)).version }],
         }, SYSTEM_ACTOR));
 
         frozen(issueRefused);
-        frozen(submitRefused);
-        frozen(releaseRefused);
+        frozen(sendRefused);
+        frozen(returnRefused);
         expect(await movements(s.shrId)).toBe(before);
         await unfreeze(freeze.id);
     });

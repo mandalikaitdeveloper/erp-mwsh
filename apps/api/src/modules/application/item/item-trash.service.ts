@@ -78,8 +78,8 @@ async function assertNoActiveOpname(tx: Prisma.TransactionClient, id: string): P
 // S4-2b BR30, D11: a live item stays out of Trash while an open document names it. The four open documents: (1) a PO line of a
 // DRAFT, PENDING_APPROVAL, ORDERED, or PARTIALLY_RECEIVED PO (the BR11 set); (2) a QC incoming item of an incoming in
 // AWAITING_RECEIPT, QUANTITY_CHECK, or QUALITY_CHECK; (3) a LOAN goods issue in POSTED or PARTIALLY_RETURNED, because its settlement
-// still posts REJECT stock (BR33); (4) a line of a `Penyerahan` DRAFT, because the submit of a trashed item fails with 404
-// `STOCK_ITEM_NOT_FOUND`. Every QC posting and a PO save lock the same item row, so the caller holds that lock (D14) and this read
+// still posts REJECT stock (BR33); (4) an item of a `Penyerahan` (`qc_handovers`) in DRAFT, PENDING_QC_APPROVAL,
+// PENDING_RM_APPROVAL, APPROVED, or SENT, because its receipt of a trashed item fails with 404 `STOCK_ITEM_NOT_FOUND`. Every QC posting and a PO save lock the same item row, so the caller holds that lock (D14) and this read
 // runs in its own statement after it. Restore and the permanent delete do not read these rows.
 const openDocumentsError = () =>
     new ConflictError("Item masih dipakai dokumen pembelian atau QC yang belum selesai", "ITEM_HAS_OPEN_PURCHASE");
@@ -105,10 +105,12 @@ async function assertNoOpenDocuments(tx: Prisma.TransactionClient, id: string): 
                   AND q.status IN ('POSTED'::"QCIssueStatus", 'PARTIALLY_RETURNED'::"QCIssueStatus")
             )
             OR EXISTS (
-                SELECT 1 FROM qc_penyerahan_lines i
-                JOIN qc_penyerahan q ON q.id = i.penyerahan_id
+                SELECT 1 FROM qc_handover_items i
+                JOIN qc_handovers q ON q.id = i.handover_id
                 JOIN qc_lots l ON l.id = i.lot_id
-                WHERE l.item_id = ${id} AND q.status = 'DRAFT'::"QCPenyerahanStatus"
+                WHERE l.item_id = ${id}
+                  AND q.status IN ('DRAFT'::"QCHandoverStatus", 'PENDING_QC_APPROVAL'::"QCHandoverStatus", 'PENDING_RM_APPROVAL'::"QCHandoverStatus",
+                                   'APPROVED'::"QCHandoverStatus", 'SENT'::"QCHandoverStatus")
             )
         ) AS open`;
     if (guard?.open) throw openDocumentsError();

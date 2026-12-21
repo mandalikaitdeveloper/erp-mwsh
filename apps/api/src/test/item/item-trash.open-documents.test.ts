@@ -4,24 +4,23 @@ import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../modules/application/qc/issue/issue.service.js";
-import * as penyerahanService from "../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
 import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
 import { cleanupItemQcPos, seedItemOrderedPo } from "../purchase/po/po-item-qc.fixture.js";
-import { cleanupTracking, seedItemTrackingPo } from "../purchase/tracking/tracking.fixture.js";
+import { cleanupTracking } from "../purchase/tracking/tracking.fixture.js";
 import { cleanupShipping } from "../purchase/tracking/tracking.shipping.fixture.js";
 import { cleanupQcIncoming, fakeS3Storage, jakartaDate, SYSTEM_ACTOR } from "../qc/incoming/incoming.fixture.js";
-import { addFgLine, cleanupQcItemFixture, countAllLots, receiveAtQc, seedCountedItemLot, seedItemQcContext, seedMainWarehouses, shipItemPo, shipToQc, type MainWarehouses } from "../qc/qc-item.fixture.js";
+import { cleanupPenyerahan, receiveAll, seedWaitingLot, sendOver } from "../qc/penyerahan/penyerahan.fixture.js";
+import { cleanupQcItemFixture, countAllLots, receiveAtQc, seedItemQcContext, seedMainWarehouses, shipToQc, type MainWarehouses } from "../qc/qc-item.fixture.js";
 import { TEST_STAFF_ID } from "../setup.js";
 
 // S4-2b T18 (BR30, D11, D14): the item Trash move is refused with 409 ITEM_HAS_OPEN_PURCHASE while an open document names the item:
 // (1) a PO line of a DRAFT, PENDING_APPROVAL, ORDERED, or PARTIALLY_RECEIVED PO, (2) a QC incoming item of an incoming in
 // AWAITING_RECEIPT, QUANTITY_CHECK, or QUALITY_CHECK, (3) a LOAN goods issue in POSTED or PARTIALLY_RETURNED, (4) a line of a
-// `Penyerahan` DRAFT. Every move goes through the route (L558). Restore and the permanent delete keep ITEM_HAS_PURCHASE. AC36, AC37,
+// `Penyerahan` that is not RECEIVED, REJECTED, or CANCELLED (T8, N5). Every move goes through the route (L558). Restore and the permanent delete keep ITEM_HAS_PURCHASE. AC36, AC37,
 // AC44, AC66, and the held-lock race of N10 (L381): a Trash move and a goods issue serialize on the item row.
 // bun test --serial src/test/item/item-trash.open-documents.test.ts
 const ACTOR = "item-trash-open-documents@test.local";
-const ROLL_LINE = { unit: "ROLL", ratio: 500, item_unit: "PCS" };
 
 fakeS3Storage();
 
@@ -34,6 +33,7 @@ const deletedAt = async (id: string) => (await prisma.item.findUniqueOrThrow({ w
 
 let warehouses: MainWarehouses;
 const cleanupAll = async () => {
+    await cleanupPenyerahan();
     await cleanupQcIncoming();
     await cleanupTracking();
     await cleanupShipping();
@@ -54,7 +54,7 @@ afterAll(cleanupAll);
 
 const incomingStatus = async (slug: string) => (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug }, select: { status: true } })).status;
 
-/** Decides every counted lot REJECT in full: the incoming completes and the decision creates no `Penyerahan` DRAFT line (BR40). */
+/** Decides every counted lot REJECT in full: the incoming completes and no `Penyerahan` is open. */
 const rejectAllLots = async (incomingSlug: string) => {
     const current = await incomingService.detail(incomingSlug, SYSTEM_ACTOR);
     await incomingService.recordDecisions(incomingSlug, {
@@ -135,17 +135,23 @@ describe("AC37: an open QC incoming item keeps the item out of Trash (BR30 rule 
     });
 });
 
-/** A received, counted, and fully GOOD decided lot of `SHR-10` (RM, 3 ROLL). A full LOAN of it leaves no DRAFT line. */
+/** A received, counted, and fully GOOD decided lot of `SHR-10` (RM, 3 ROLL). A full LOAN of it leaves no open Penyerahan. */
 const loanBody = (lot: { slug: string; version: number }, qty: number) => ({
     type: "LOAN" as const, purpose: "SAMPLING" as const, occurred_on: jakartaDate(), recipient_name: "Lab QC",
     custodian_location: "Lab R&D", due_date: jakartaDate(7), idempotency_key: crypto.randomUUID(),
     items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, source_condition: "GOOD" as const, qty }],
 });
 
+/** A counted lot of `SHR-10` (RM, 3 PCS) in Gudang QC with GOOD 3 (decision written at lot and ledger level, as the Penyerahan suites do). */
+const seedGoodLot = async () => {
+    const lot = await seedWaitingLot({ qty: 3, good: 3 });
+    return { lot, itemId: lot.item_id, lotSlug: lot.lot_slug };
+};
+
 describe("AC44: an open LOAN goods issue keeps the item out of Trash (BR30 rule 3)", () => {
     test("LOAN PARTIALLY_RETURNED → 409 and nothing changes; after the settlement the move passes", async () => {
-        const counted = await seedCountedItemLot({ qty: 3, good: 3 });
-        const itemId = counted.ctx.po.item_ids[0]!;
+        const counted = await seedGoodLot();
+        const itemId = counted.itemId;
         const lot = () => prisma.qCLot.findUniqueOrThrow({ where: { slug: counted.lotSlug } });
         const created = await issueService.create(loanBody(await lot(), 3), SYSTEM_ACTOR);
         const returned = await issueService.recordReturns(created.issue.slug, {
@@ -153,6 +159,8 @@ describe("AC44: an open LOAN goods issue keeps the item out of Trash (BR30 rule 
             event_items: [{ issue_item_slug: created.issue.items![0]!.slug, qty: 1, expected_lot_version: (await lot()).version }],
         }, SYSTEM_ACTOR);
         expect(returned.issue.status).toBe("PARTIALLY_RETURNED");
+        // The return puts the goods back for a quality check, which reopens the incoming (rule 2). Complete it, so that only rule 3 is under test.
+        await prisma.qCIncoming.updateMany({ where: { lots: { some: { slug: counted.lotSlug } } }, data: { status: "INSPECTION_COMPLETED" } });
 
         await expectOpenPurchase(await trash("rm", itemId));
         expect(await deletedAt(itemId)).toBeNull();
@@ -162,64 +170,28 @@ describe("AC44: an open LOAN goods issue keeps the item out of Trash (BR30 rule 
             event_items: [{ issue_item_slug: created.issue.items![0]!.slug, qty: 2, expected_lot_version: (await lot()).version }],
         }, SYSTEM_ACTOR);
         expect(settled.issue.status).toBe("SETTLED");
+        await prisma.qCIncoming.updateMany({ where: { lots: { some: { slug: counted.lotSlug } } }, data: { status: "INSPECTION_COMPLETED" } });
 
         expect((await trash("rm", itemId)).status).toBe(200);
         expect(await deletedAt(itemId)).not.toBeNull();
     });
 });
 
-/** `SHR-10` (1 ROLL) and `KTP-GOR` (FG, 100 PCS for F1) shipped, received, counted, and decided GOOD in full. */
-const seedDecidedFg = async () => {
-    const po = await seedItemTrackingPo({ quantities: [1], lines: [ROLL_LINE] });
-    const fgLine = await addFgLine(po, 100);
-    const { incoming } = await shipItemPo(po, {
-        destination: warehouses.w1.slug, sj_number: "SJ-TRASH", sj_date: jakartaDate(),
-        items: [
-            { po_item_slug: po.po_item_slugs[0]!, quantity: 1 },
-            { po_item_slug: fgLine.po_item_slug, quantity: 100, destination_warehouse_slug: warehouses.f1.slug },
-        ],
-    });
-    const versions = async () => ({
-        incoming: (await prisma.qCIncoming.findUniqueOrThrow({ where: { id: incoming.id }, select: { version: true } })).version,
-        po: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } })).version,
-    });
-    const lots = () => prisma.qCLot.findMany({ where: { incoming_id: incoming.id }, orderBy: { lot_code: "asc" } });
-    let v = await versions();
-    await incomingService.receive(incoming.slug, {
-        expected_version: v.incoming, expected_po_version: v.po, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
-        items: [{ po_item_slug: po.po_item_slugs[0]!, received_qty: 1 }, { po_item_slug: fgLine.po_item_slug, received_qty: 100 }],
-    }, SYSTEM_ACTOR);
-    v = await versions();
-    await incomingService.recordCounts(incoming.slug, {
-        expected_version: v.incoming, expected_po_version: v.po, idempotency_key: crypto.randomUUID(),
-        count_items: (await lots()).map((lot) => ({ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: Number(lot.received_qty), reason: "Hitung" })),
-    }, SYSTEM_ACTOR);
-    v = await versions();
-    await incomingService.recordDecisions(incoming.slug, {
-        expected_version: v.incoming, idempotency_key: crypto.randomUUID(),
-        decision_items: (await lots()).map((lot) => ({ lot_slug: lot.slug, expected_lot_version: lot.version, good_qty: Number(lot.hold_qty), reject_qty: 0 })),
-    }, SYSTEM_ACTOR);
-    return { incoming, ktpId: fgLine.item_id };
-};
 
-describe("AC66: a Penyerahan DRAFT line keeps the item out of Trash (BR30 rule 4)", () => {
-    test("DRAFT line of KTP-GOR → 409 and the item stays live; after the submit the move passes", async () => {
-        const { incoming, ktpId } = await seedDecidedFg();
-        const draft = await prisma.qCPenyerahan.findFirstOrThrow({
-            where: { incoming_id: incoming.id, destination_kind: "FG", status: "DRAFT" }, include: { lines: true },
-        });
-        expect(draft.lines).toHaveLength(1);
+describe("AC66: an open Penyerahan item keeps the item out of Trash (BR30 rule 4)", () => {
+    test("SENT item of the lot → 409 and the item stays live; after the warehouse receives it the move passes", async () => {
+        const { lot, itemId } = await seedGoodLot();
+        const sent = await sendOver([{ lot, qty: 3 }]);
+        expect(await prisma.qCHandoverItem.count({ where: { lot: { item_id: itemId }, handover: { status: "SENT" } } })).toBe(1);
 
-        await expectOpenPurchase(await trash("fg", ktpId));
-        expect(await deletedAt(ktpId)).toBeNull();
+        await expectOpenPurchase(await trash("rm", itemId));
+        expect(await deletedAt(itemId)).toBeNull();
 
-        await penyerahanService.submit(draft.slug, {
-            expected_version: draft.version, idempotency_key: crypto.randomUUID(), lines: [{ line_slug: draft.lines[0]!.slug, qty: 100 }],
-        }, SYSTEM_ACTOR);
-        expect(await prisma.qCPenyerahanLine.count({ where: { lot: { item_id: ktpId }, penyerahan: { status: "DRAFT" } } })).toBe(0);
+        await receiveAll(sent.slug);
+        expect(await prisma.qCHandoverItem.count({ where: { lot: { item_id: itemId }, handover: { status: "SENT" } } })).toBe(0);
 
-        expect((await trash("fg", ktpId)).status).toBe(200);
-        expect(await deletedAt(ktpId)).not.toBeNull();
+        expect((await trash("rm", itemId)).status).toBe(200);
+        expect(await deletedAt(itemId)).not.toBeNull();
     });
 });
 
@@ -243,8 +215,8 @@ describe("N10 (L381): a Trash move and a goods issue serialize on the item row",
     const lotOf = (slug: string) => prisma.qCLot.findUniqueOrThrow({ where: { slug } });
 
     test("the issue queues first: the LOAN commits, then the Trash move sees it and answers 409", async () => {
-        const counted = await seedCountedItemLot({ qty: 3, good: 3 });
-        const itemId = counted.ctx.po.item_ids[0]!;
+        const counted = await seedGoodLot();
+        const itemId = counted.itemId;
         const held = await holdItemRow(itemId);
 
         const issue = issueService.create(loanBody(await lotOf(counted.lotSlug), 3), SYSTEM_ACTOR).then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));
@@ -265,10 +237,8 @@ describe("N10 (L381): a Trash move and a goods issue serialize on the item row",
     });
 
     test("the Trash move queues first: it commits, then the issue is refused and nothing posts", async () => {
-        const counted = await seedCountedItemLot({ qty: 3, good: 3 });
-        const itemId = counted.ctx.po.item_ids[0]!;
-        // The lot decision made a DRAFT line (BR30 rule 4): the move needs a free item, so the DRAFT goes first.
-        await prisma.qCPenyerahan.deleteMany({ where: { incoming: { slug: counted.incoming.slug } } });
+        const counted = await seedGoodLot();
+        const itemId = counted.itemId;
         const held = await holdItemRow(itemId);
 
         const moved = trash("rm", itemId);

@@ -40,6 +40,8 @@ export const cleanupQcRows = async (): Promise<void> => {
         await tx.qCAttachment.deleteMany();
         await tx.qCAuditEvent.deleteMany();
         await tx.qCApproval.deleteMany();
+        // T8: a handover item restricts its handover and its lot (the order of `resetDatabase()`).
+        await tx.qCHandoverItem.deleteMany();
         await tx.qCHandover.deleteMany();
         await tx.qCIssueCorrection.deleteMany();
         await tx.qCReturn.deleteMany();
@@ -68,9 +70,6 @@ export const cleanupQcRows = async (): Promise<void> => {
         // A count difference restricts its count (L290). The notifications of payments stay.
         await tx.notification.deleteMany({ where: { count_id: { not: null } } });
         await tx.qCCount.deleteMany();
-        // S4-2b T16: a `Penyerahan` line restricts its lot, and the delete guards refuse a row delete of a posted document; TRUNCATE fires
-        // no row trigger (the order of `resetDatabase()`, T42).
-        await tx.$executeRaw`TRUNCATE TABLE "qc_penyerahan_lines", "qc_penyerahan"`;
         await tx.qCLot.deleteMany();
         await tx.qCIncomingItem.deleteMany();
         await tx.qCIncoming.deleteMany();

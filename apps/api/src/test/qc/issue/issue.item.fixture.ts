@@ -156,7 +156,7 @@ export const addDays = (days: number): string => {
 
 /**
  * Removes the rows of this fixture only: the issue rows of its lots, then its counts, lots, incomings, receipts, item stock, and POs.
- * `cleanupQcRows` is not used: it truncates `qc_penyerahan_lines`, a table that the back-merge migrations dropped (T8 owns that fix).
+ * `cleanupQcRows` is not used: this cleanup is scoped to the PIQC- rows.
  * The box tables refuse a row delete (count and lot guards), so they are truncated, as `cleanupQcRows` does.
  */
 export const cleanupIssueLots = async (): Promise<void> => {
@@ -174,6 +174,8 @@ export const cleanupIssueLots = async (): Promise<void> => {
         await tx.qCIssueItem.deleteMany({ where: ofIssues });
         await tx.qCIssue.deleteMany({ where: { id: { in: issueIds } } });
         await tx.$executeRaw`TRUNCATE TABLE "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines"`;
+        // T8: a correction of an incoming restricts its decision, so the corrections of these incomings go first.
+        await tx.qCIncomingCorrection.deleteMany({ where: { incoming: mine } });
         // The decision rows of `decideLot` and of `seedHold` (no sample or defect rows).
         await tx.qCDecision.deleteMany({ where: { lot: { incoming: mine } } });
         const countIds = (await tx.qCCount.findMany({ where: { lot: { incoming: mine } }, select: { id: true } })).map(({ id }) => id);

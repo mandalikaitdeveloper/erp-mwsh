@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import prisma from "../config/prisma.js";
 import { createItem } from "../modules/application/item/item.service.js";
-import { resetDatabase } from "./setup.js";
+import { seedDecisionFixture } from "./qc/sampling-standard/sampling-standard.fixture.js";
+import { cleanupQcRows, seedCountBoxes, seedCountNotification } from "./qc/qc.fixture.js";
+import { seedBaFiles, seedDefect, seedHold, seedLaterDecision } from "./qc/incoming/incoming.decision-place.fixture.js";
+import { resetDatabase, TEST_STAFF_ID } from "./setup.js";
 import { legacyRm, legacyRmAnchorGroupItem } from "./fixtures/legacy-rows.js";
 import { cleanupItemQcPos, seedItemOrderedPo, seedItemReceipt } from "./purchase/po/po-item-qc.fixture.js";
 
@@ -14,19 +17,19 @@ async function seedItemLot(tx: Tx, po: ItemPo, receipt: ItemReceipt, tag: string
     const line = await tx.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.po_item_ids[0]! }, select: { item_id: true, item_type: true } });
     const incoming = await tx.qCIncoming.create({ data: {
         slug: `reset-pyr-in-${tag}`, incoming_number: `QCI-RESET-${tag}`, po_id: po.po_id, qc_warehouse_id: po.qc_warehouse_id,
-        coverage_rule: "COUNT", sj_number: `SJ-${tag}`, sj_date: new Date(), status: "INSPECTION_COMPLETED",
+        coverage_rule: "COUNT", delivery_note_number: `SJ-${tag}`, delivery_note_date: new Date(), status: "INSPECTION_COMPLETED",
         received_on: new Date(), receipt_id: receipt.receipt_id, created_by: "reset@test.local", created_by_id: "reset",
     } });
     const incomingItem = await tx.qCIncomingItem.create({ data: {
         slug: `reset-pyr-ii-${tag}`, incoming_id: incoming.id, po_id: po.po_id, po_item_id: po.po_item_ids[0]!,
-        item_id: line.item_id, item_type: line.item_type, sj_qty: 10, received_qty: 10, destination_kind: "RM",
+        item_id: line.item_id, item_type: line.item_type, delivery_note_qty: 10, received_qty: 10, destination_kind: "RM",
         destination_warehouse_id: po.warehouse_id,
     } });
     const lot = await tx.qCLot.create({ data: {
         slug: `reset-pyr-lot-${tag}`, lot_code: `LOT-RESET-${tag}`, incoming_id: incoming.id, incoming_item_id: incomingItem.id,
         po_item_id: po.po_item_ids[0]!, item_id: line.item_id, item_type: line.item_type, qc_warehouse_id: po.qc_warehouse_id,
         receipt_item_id: receipt.receipt_item_id, received_qty: 10, accepted_qty: 10, good_qty: 10 - handedOverQty,
-        handed_over_qty: handedOverQty,
+        handed_over_qty: handedOverQty, stock_place: "QC_WAREHOUSE",
     } });
     return { incoming, lot };
 }
@@ -40,31 +43,32 @@ describe("resetDatabase", () => {
         await expect(seedItemOrderedPo([10])).resolves.toBeDefined();
     });
 
-    // S4-2b T42 (N1, L144, L290): a posted Penyerahan line restricts its lot, and its header restricts the incoming and
-    // the main Warehouse. The delete guards refuse a row delete of a posted header or line, so the reset truncates both.
-    test("removes a POSTED Penyerahan and its posted line before the lots, incomings, and Warehouses", async () => {
+    // T8 (N5, L144): a handover item restricts its lot, and its header restricts the main Warehouses. The reset deletes the
+    // items before the header and both before the lots and incomings.
+    test("removes a RECEIVED handover and its item before the lots, incomings, and Warehouses", async () => {
         const po = await seedItemOrderedPo([10]);
         const receipt = await seedItemReceipt(po, { qty: 10 });
         const tag = crypto.randomUUID().slice(0, 8);
         await prisma.$transaction(async (tx) => {
             const { incoming, lot } = await seedItemLot(tx, po, receipt, tag, 3);
-            const penyerahan = await tx.qCPenyerahan.create({ data: {
-                slug: `reset-pyr-${tag}`, penyerahan_number: `QCP-RESET-${tag}`, status: "POSTED", incoming_id: incoming.id,
-                qc_warehouse_id: po.qc_warehouse_id, destination_kind: "RM", destination_warehouse_id: po.warehouse_id,
-                submitted_by: "reset@test.local", submitted_by_id: "reset", submitted_at: new Date(),
+            const handover = await tx.qCHandover.create({ data: {
+                slug: `reset-pyr-${tag}`, handover_number: `QCH-RESET-${tag}`, status: "RECEIVED",
+                source_warehouse_id: po.qc_warehouse_id, destination_warehouse_id: po.warehouse_id, destination_kind: "RM",
+                occurred_on: new Date(), surrendered_by_id: "reset", surrendered_by_name: "Reset", received_at: new Date(),
+                receive_posting_group_id: crypto.randomUUID(), created_by: "reset@test.local", created_by_id: "reset",
             } });
-            await tx.qCPenyerahanLine.create({ data: {
-                slug: `reset-pyr-line-${tag}`, penyerahan_id: penyerahan.id, lot_id: lot.id, qc_warehouse_id: po.qc_warehouse_id,
-                qty: 3, posting_group_id: crypto.randomUUID(),
+            await tx.qCHandoverItem.create({ data: {
+                slug: `reset-pyr-item-${tag}`, handover_id: handover.id, lot_id: lot.id, source_warehouse_id: po.qc_warehouse_id,
+                destination_warehouse_id: po.warehouse_id, qty: 3, received_qty: 3,
             } });
         });
-        expect(await prisma.qCPenyerahan.count({ where: { status: "POSTED" } })).toBe(1);
-        expect(await prisma.qCPenyerahanLine.count({ where: { posting_group_id: { not: null } } })).toBe(1);
+        expect(await prisma.qCHandover.count({ where: { status: "RECEIVED" } })).toBe(1);
+        expect(await prisma.qCHandoverItem.count({ where: { received_qty: { not: null } } })).toBe(1);
 
         await expect(resetDatabase()).resolves.toBeUndefined();
 
-        expect(await prisma.qCPenyerahanLine.count()).toBe(0);
-        expect(await prisma.qCPenyerahan.count()).toBe(0);
+        expect(await prisma.qCHandoverItem.count()).toBe(0);
+        expect(await prisma.qCHandover.count()).toBe(0);
         expect(await prisma.qCLot.count()).toBe(0);
         expect(await prisma.qCIncoming.count()).toBe(0);
     });
