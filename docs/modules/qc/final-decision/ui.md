@@ -1,6 +1,6 @@
 # QC final decision (S4) — UI
 
-Status: implemented; change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md). Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
+Status: implemented; change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (batch per box line, goods without a batch): implemented (docs/plans/2026-12-21-qc-receipt-batch-per-row.md). Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
 "Keputusan Kualitas dialog", its decisions D5 and D13, and the parts of "Hitung Kuantitas dialog" named below.
 
 ## Screen flow
@@ -49,6 +49,16 @@ Change 2026-12-19 (BR41–BR47), implemented:
 - The "Riwayat" of a lot has one row per batch change: "Batch supplier B-2411 → B-2412", the account, and the time. A first
   batch shows "Batch supplier - → B-2412" (BR45). It shows the 20 newest changes of the lot (`api.md`).
 
+Change 2026-12-21 (BR54–BR62), implemented:
+
+- The floorplans stay: `Terima Fisik` and "Ubah Terima Fisik" stay dialogs of the Incoming detail (DS-F03). No new screen and no new list.
+- The cell "Lot / Batch" shows an internal number with the muted badge "Tanpa batch supplier" beside it (BR60). A supplier batch shows as
+  before.
+- The "Riwayat" row adds "(Tanpa batch supplier)" after a value that was an internal number: "Batch supplier - → SJ-2612-IMP-001 (Tanpa
+  batch supplier)", "Batch supplier SJ-2612-IMP-001 (Tanpa batch supplier) → B-2413" (BR60, BR62).
+- The step box "Keputusan Akhir" treats an internal number as a batch: it never says "Batch supplier belum diisi" for that lot (BR60).
+- The `Penyerahan` detail shows the same badge beside an internal number (`supplier_batch_internal` of its lot lines, BR60).
+
 ## Elements
 
 ### Incoming detail (change 2026-12-19, implemented)
@@ -92,6 +102,37 @@ Batch supplier | Tambah batch
 | Batch | each supplier batch has its own boxes and becomes its own lot | Tambah batch, remove | same | AC26 |
 | Terima ke Gudang QC | – | `POST /qc/incoming/:slug/receive` | same | AC26, AC27 |
 
+### Terima Fisik dialog (change 2026-12-21)
+
+The item part changes: the batch moves onto each box line, and "Tambah batch" goes (BR54). The documents, the warehouse, and
+"Item ini tidak datang" stay. The field "Nomor tanpa batch" shows once, below the Surat Jalan, while a line has "Tidak ada batch" (BR57).
+
+```wireframe
+Surat Jalan @primary
+Nomor SJ * | Tanggal SJ * | Tambah File Surat Jalan
+Tanggal terima * 21/12/2026
+Nomor tanpa batch * [SJ-2612-IMP-001] @primary
+Saran dari sistem; boleh diubah. Nomor tidak boleh sama dengan Incoming lain. @muted
+BOX PARFUM: Jumlah dikirim supplier 1.000 Pcs | [ ] Item ini tidak datang @primary
+Masuk ke Gudang QC
+Jumlah Box 20 | Isi per Box 25 | Batch supplier [B-2411] | [ ] Tidak ada batch | = 500 Pcs
+Jumlah Box 10 | Isi per Box 25 | Batch: SJ-2612-IMP-001 · Tanpa batch supplier | [x] Tidak ada batch | = 250 Pcs
+Jumlah Box 10 | Isi per Box 25 | Batch supplier [B-2411] | [ ] Tidak ada batch | = 250 Pcs
+Tambah Isi Lain
+40 box · 2 lot · Jumlah diterima 1.000 Pcs dari 1.000 Pcs @card
+Terima ke Gudang QC @success | Batal @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Baris box | Jumlah Box, Isi per Box, "Batch supplier" or the internal number, "Tidak ada batch", and the read-only total. An item has at most 20 lines (`QC_COUNT_MAX_BOX_LINES`). Isi per Box still fills Jumlah Box and a line for the rest (BR29); the line of the rest copies the batch and "Tidak ada batch" of the line that made it | Tambah Isi Lain, remove | `qc:incoming:receive` + PO category `read` and `receive` | AC75, AC76 |
+| Batch supplier (per line) | input, optional, at most 100 characters (BR55). The refusals at the field: "Batch supplier maksimal 100 karakter", "Teks tidak boleh berisi karakter NUL", and "Batch sama dengan nomor tanpa batch" when it equals the field "Nomor tanpa batch" (ASSUMPTION 3) | – | same | AC75, AC77, AC82 |
+| Tidak ada batch (per line) | checkbox. Checked: the batch input goes, and the line shows the value of "Nomor tanpa batch" with the muted badge "Tanpa batch supplier", or "Nomor tanpa batch belum diisi" while the field is empty. Unchecked: the batch input comes back empty | – | same | AC78 |
+| Nomor tanpa batch | one input per dialog, required while a line has "Tidak ada batch": "Nomor tanpa batch wajib diisi". It starts with `number` of the suggestion read for the Tanggal terima of the form. A changed Tanggal terima reads a new suggestion and replaces the value, unless the warehouse changed the value. While the read runs, the empty field shows "Memuat saran nomor..."; a cached answer never fills it. A failed read shows "Saran nomor gagal dimuat." with "Coba Lagi" below the empty field; the warehouse may still type. A suggestion `null` (the next number would pass 100 characters) leaves the field empty with "Ketik nomor tanpa batch." The text rules of a batch apply | `GET /qc/incoming/:slug/internal-batch-suggestion?received_on=` | same | AC78, AC79, AC82 |
+| Lot summary (per item) | boxes, the number of lots (one per batch, one for the lines without a batch, one for the internal number), and Jumlah diterima; "Kurang …" or "Lebih …" as before. Over all items, more than 100 lots refuse the send with "Maksimal 100 lot per Terima Fisik" (an `Alert` above the buttons) | – | same | AC75, AC76, AC77, AC88 |
+| Alasan kelebihan terima | one field per item while the item total is above its reference; the request sends it on each lot row of the item | – | same | AC26 |
+| Terima ke Gudang QC | sends one row per item and batch (BR54): the lines with one batch, the lines without a batch, and the lines with "Tidak ada batch", each in the order of its first line, plus `internal_batch_number`. The form keeps a map from (request row, packing index) to the visible line, so a server error at `items.<r>.packing_lines.<p>.<field>` or `items.<r>.supplier_batch` shows at the line that the warehouse typed. An uncertain save keeps the grouped request as sent (key, versions, files, rows) for an identical resend, and stores beside it, for display only, the visible lines, the absent items, the marks, the number, and that map, so a reopen shows the lines as typed and a resend sends the same body. 400 `QC_INTERNAL_BATCH_TAKEN` is a sure refusal, given after the replay check: the field shows "Nomor SJ-2612-IMP-001 sudah dipakai", the form reads the suggestion again and puts it in the field, and focuses it (BR59). A failed read keeps the error and shows "Coba Lagi". A sure 409 `STALE_VERSION` (another receive of the same PO changed its version) reads the Incoming again and keeps the entries and files; the next send uses the fresh `po.version` (AB28). The dialog stays open until that read succeeds or the warehouse closes it: a failed read shows "Data terbaru gagal dimuat. Coba lagi." with "Muat Ulang", and "Terima ke Gudang QC" stays off until a read succeeds. A 403 or 404 read closes the dialog as today. | `POST /qc/incoming/:slug/receive` | same | AC80, AC81, AC87 |
+
 ### Ubah Terima Fisik dialog
 
 Change 2026-12-19, implemented (docs/plans/2026-12-19-qc-supplier-batch.md). The layout of `Terima Fisik`, as text. Only the batch of an open lot is a field (BR41).
@@ -121,6 +162,29 @@ Simpan @success | Batal @muted
 | Batch supplier, closed lot | text, "-" when empty, beside the status badge of the lot as the page shows it (`IncomingLotStatus`: "RELEASE", "ISSUE", "Selesai diperiksa"; or "Penerimaan dikoreksi") | – | same | AC56 |
 | Simpan | sends only the changed lots; off while nothing changed. A changed batch of another account answers 409: an `Alert` "Batch sudah diubah. Muat ulang untuk melihat batch terbaru." `STALE_VERSION`, `QC_STATE_INVALID`, `QC_SUPPLIER_BATCH_DUPLICATE`, and `QC_SUPPLIER_BATCH_UNCHANGED` are sure refusals. A `QC_STATE_INVALID` reads the Incoming again: a lot that closed becomes text, and the other rows keep their entries; a failed read shows "Data terbaru gagal dimuat. Coba lagi." with "Muat Ulang". A server message at a field is checked again at each change of that field; another lost answer follows the uncertain-save rule | `PATCH /qc/incoming/:slug/supplier-batches` | same | AC52, AC55, AC57 |
 | Batal | closes the dialog. With a changed field it asks "Buang perubahan?" first, with "Buang" and "Batal" (DS-M03, DS-W01). An unknown save result follows the uncertain-save rule of lot-inspection | – | – | – |
+
+### Ubah Terima Fisik dialog (change 2026-12-21)
+
+An open lot without a batch, or with the internal number, gets the checkbox "Tidak ada batch" beside its batch field (BR61, BR62).
+
+```wireframe
+Ubah Terima Fisik @primary
+Hanya batch supplier yang dapat diubah. @muted
+Nomor tanpa batch * [SJ-2612-IMP-002] @primary
+HARDBOX 120ML NO1 PARFUM: Jumlah dikirim supplier 5.470 Pcs @card
+LOT-202612-00019: 44 box @ 100 · 1 box @ 70 = 4.470 Pcs · Stok di Gudang QC
+Batch: SJ-2612-IMP-002 · Tanpa batch supplier | [x] Tidak ada batch
+LOT-202612-00020: 10 box @ 100 = 1.000 Pcs · RELEASE
+Batch supplier: B-2411 @muted
+Simpan @success | Batal @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Tidak ada batch (open lot) | checkbox on an open lot whose batch is empty or internal (`lots[].supplier_batch_internal`). Checked on load for an internal number. Checked: the batch input goes, and the lot shows the internal number with "Tanpa batch supplier". Unchecked on a lot with an internal number: the batch input comes back empty and is required, "Batch supplier wajib diisi" (BR42, BR62). A lot with a supplier batch has no checkbox | – | `qc:incoming:receive` + PO category `read` and `receive` | AC84, AC85, AC86 |
+| Nomor tanpa batch | When the Incoming has `internal_batch_number`, the lots show it as text and no field shows (AC85). Otherwise one input shows while a lot is checked, with the suggestion of the server for the receipt date and the rules of the `Terima Fisik` field | `GET /qc/incoming/:slug/internal-batch-suggestion` | same | AC84 |
+| Batch supplier, closed lot | text as before, plus the badge "Tanpa batch supplier" for an internal number | – | same | AC56 |
+| Simpan | sends the changed lots: a supplier batch, or `supplier_batch_absent` for a checked lot, plus `internal_batch_number` when the Incoming has none. 400 `QC_INTERNAL_BATCH_TAKEN` acts as in `Terima Fisik`. 400 `QC_INTERNAL_BATCH_FIXED` means another session gave the Incoming a number: the dialog reads the Incoming again, shows the stored number as text on the checked lots, hides the field, keeps the other entries, and the warehouse saves again. A suggestion read that answers `stored: true` while the dialog had no number does the same. 400 `QC_SUPPLIER_BATCH_DUPLICATE` shows at the field that the API names, found by lot slug: `lots[i].supplier_batch` at that lot's "Batch supplier" field ("Batch sama dengan nomor tanpa batch"), `lots[i].supplier_batch_absent` at that lot's "Tidak ada batch" checkbox ("Item PO ini sudah punya lot dengan nomor tanpa batch"), `internal_batch_number` at "Nomor tanpa batch" ("Nomor sama dengan batch supplier LOT-…"). Both new codes are sure refusals, given after the locked replay check; the uncertain-save rule stays for a lost answer. The other answers stay as in the 2026-12-19 table | `PATCH /qc/incoming/:slug/supplier-batches` | same | AC84, AC86 |
 
 ### Cek Kuantitas dialog
 
@@ -245,6 +309,7 @@ Status labels: "Menunggu diterima gudang", "Diterima gudang", "Ditolak gudang", 
 | BA Kuantitas | a quantity Hold | the Berita Acara layout below, with II = the boxes not as expected, the count fields in the identity block, and two empty photo boxes (a count has no photos) |
 | BA (quality Hold) | a quality Hold | the Berita Acara layout below, with II = the baris cacat and III = their photos. Before the print, one request `GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos` gives a new short-lived link for every photo that the BA prints: of the Hold, or of the first decision for a held rest (implemented, BR52, AC69, AC73). A failed request, a missing or an extra link, or a link that is not an absolute `http(s)://` address stops the print. A BA without photos sends no request. The print tab starts with "Cetak / Simpan PDF" off. Until every photo has loaded, a print from the browser shows only "Foto belum termuat. Tunggu sebentar, lalu cetak lagi." When every photo has loaded, the tab prints. A photo that does not load, or that has no image, stops the print. The tab then shows "Foto tidak termuat. Tutup halaman ini, lalu cetak lagi." without the print button. A print from the browser shows only that note (BR52, implemented) |
 | Laporan Kualitas | after the final decision | as today, plus the reason of BR12, the samples, Total Good, and Total Issue |
+| Every print with a batch (change 2026-12-21) | as above, and the arrival print, the lot documents, and the `Penyerahan` print | an internal number prints as "SJ-2612-IMP-001 (Tanpa batch supplier)" (BR60). A supplier batch prints as before |
 
 Berita Acara layout (form FRM-QC-11, user decision 2026-12-19; implemented by [2026-12-19-qc-print-form-templates](../../../plans/2026-12-19-qc-print-form-templates.md)): A4 portrait, title "Berita Acara
 Pemeriksaan Barang", the BA number of the server, the sentence "Pada hari …, tanggal …", I Data Barang (name, code, held quantity),
@@ -265,6 +330,8 @@ block. No company name, logo, or form number prints (AGENTS.md → Project). The
 | "Tolak seluruh lot" of a lot with a batch (`qc:incoming:decide` + `qc:incoming:release` + PO category `read`; a missing key answers 403) | deny | deny | allow | deny |
 | Hold in Cek Kualitas with a photo on each baris issue (`qc:incoming:decide` + PO category `read`), implemented | deny | allow | allow | deny |
 | Print the BA of a quality Hold with its photos (`qc:incoming:read` + PO category `read`), implemented | allow | allow | allow | allow |
+| Terima Fisik and Ubah Terima Fisik: batch per box line, "Tidak ada batch", "Nomor tanpa batch", and its suggestion (`qc:incoming:receive` + PO category `read` and `receive`), implemented 2026-12-21 | allow | deny | deny | deny |
+| See "Tanpa batch supplier" on the detail, in "Riwayat", in `Penyerahan`, and on the prints (`qc:incoming:read` + PO category `read`, or the `Penyerahan` keys), implemented 2026-12-21 | allow | allow | allow | allow |
 
 Roles are table-driven. The columns name the usual grants; an account with both keys can do both actions.
 

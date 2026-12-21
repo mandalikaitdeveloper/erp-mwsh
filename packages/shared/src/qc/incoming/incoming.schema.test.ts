@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { QCReceiveConfirmationDetailsSchema, QCSignedQuantitySchema } from "./incoming.schema.js";
+import * as contract from "./incoming.schema.js";
 import {
   QCApprovalDecision,
   QCApprovalDecisionEnumSchema,
@@ -946,5 +947,178 @@ describe("QCReceiveConfirmationDetailsSchema (receive-quantity-difference BR3, a
 
     expect(QCReceiveConfirmationDetailsSchema.safeParse({ items: items(100) }).success).toBe(true);
     expect(QCReceiveConfirmationDetailsSchema.safeParse({ items: items(101) }).success).toBe(false);
+  });
+});
+
+// ─── Internal batch number (final-decision BR54–BR62; plan 2026-12-21-qc-receipt-batch-per-row N2) ──
+// The new exports are read through the module namespace, so a missing export fails each test, not the load of the file.
+describe("receive: Tidak ada batch and the internal batch number (BR54–BR57, AC87, AB29)", () => {
+  const markedReceive = () => contract.RequestQCIncomingSchema.pick({
+    expected_version: true, expected_po_version: true, idempotency_key: true, received_on: true, internal_batch_number: true, items: true,
+  }).required({ expected_version: true, expected_po_version: true, received_on: true, items: true })
+    .superRefine(contract.validateQCIncomingRequest);
+  const receive = (items: Record<string, unknown>[], rest: Record<string, unknown> = {}) => markedReceive().safeParse({
+    expected_version: 2, expected_po_version: 3, idempotency_key: KEY, received_on: "2026-12-21", items, ...rest,
+  });
+  const row = (rest: Record<string, unknown>) => ({ po_item_slug: "poi-a", received_qty: 10, ...rest });
+  const NUMBER = { internal_batch_number: "SJ-2612-IMP-001" };
+
+  test("a batch row, a marked row, and a row without a batch of one item are three rows; the number is trimmed (BR54, BR56)", () => {
+    const result = receive(
+      [row({ supplier_batch: "B-2411" }), row({ supplier_batch_absent: true }), row({})],
+      { internal_batch_number: "  SJ-2612-IMP-001  " },
+    );
+
+    expect(issuePaths(result)).toEqual([]);
+    expect(result.data?.internal_batch_number).toBe("SJ-2612-IMP-001");
+    expect(result.data?.items.map((item) => item.supplier_batch_absent)).toEqual([undefined, true, undefined]);
+  });
+
+  test("AC87: a row with supplier_batch and supplier_batch_absent is refused at that row", () => {
+    const result = receive([row({ supplier_batch: "B-2411", supplier_batch_absent: true })], NUMBER);
+
+    expect(issueAt(result, "items.0")).toEqual(["Pilih salah satu: batch supplier atau Tidak ada batch"]);
+  });
+
+  test("AC87: a row-level internal_batch_number is refused at that row as an unknown key", () => {
+    const result = receive([row({ supplier_batch_absent: true, internal_batch_number: "SJ-2612-IMP-002" })], NUMBER);
+
+    expect(result.error?.issues[0]).toMatchObject({ code: "unrecognized_keys", keys: ["internal_batch_number"], path: ["items", 0] });
+  });
+
+  test("supplier_batch_absent is the literal true when present", () => {
+    expect(issueAt(receive([row({ supplier_batch_absent: false })], NUMBER), "items.0.supplier_batch_absent")).toHaveLength(1);
+  });
+
+  test("a marked row needs the internal batch number, and the number needs a marked row (BR57)", () => {
+    expect(issueAt(receive([row({ supplier_batch_absent: true })]), "internal_batch_number")).toEqual(["Nomor tanpa batch wajib diisi"]);
+    expect(issueAt(receive([row({ supplier_batch: "B-2411" })], NUMBER), "internal_batch_number"))
+      .toEqual(["Nomor tanpa batch hanya untuk baris Tidak ada batch"]);
+  });
+
+  test("the duplicate key is the item, the row kind, and the text: two marked rows of one item fail", () => {
+    expect(issueAt(receive([row({ supplier_batch_absent: true }), row({ supplier_batch_absent: true })], NUMBER), "items.1"))
+      .toEqual(["Item PO dan batch supplier tidak boleh duplikat"]);
+    expect(issuePaths(receive([row({ supplier_batch_absent: true }), row({ po_item_slug: "poi-b", supplier_batch_absent: true })], NUMBER)))
+      .toEqual([]);
+    // A real batch "#internal" and a marked row of one item are two rows: no batch text collides with the mark.
+    expect(issuePaths(receive([row({ supplier_batch: "#internal" }), row({ supplier_batch_absent: true })], NUMBER))).toEqual([]);
+    expect(issueAt(receive([row({}), row({})]), "items.1")).toEqual(["Item PO dan batch supplier tidak boleh duplikat"]);
+  });
+
+  test("ASSUMPTION 3: a supplier batch equal to the internal batch number is refused at its field, after the trim", () => {
+    const result = receive([row({ supplier_batch: " SJ-2612-IMP-001 " }), row({ po_item_slug: "poi-b", supplier_batch_absent: true })], NUMBER);
+
+    expect(issueAt(result, "items.0.supplier_batch")).toEqual(["Batch sama dengan nomor tanpa batch"]);
+  });
+
+  test("the internal batch number follows the text rules of a batch (AC82)", () => {
+    const marked = [row({ supplier_batch_absent: true })];
+    expect(receive(marked, { internal_batch_number: "S".repeat(100) }).success).toBe(true);
+    expect(issueAt(receive(marked, { internal_batch_number: "S".repeat(101) }), "internal_batch_number")).toEqual(["Batch supplier maksimal 100 karakter"]);
+    expect(issueAt(receive(marked, { internal_batch_number: "SJ\u0000" }), "internal_batch_number")).toEqual(["Teks tidak boleh berisi karakter NUL"]);
+    expect(issueAt(receive(marked, { internal_batch_number: "   " }), "internal_batch_number")).toEqual(["Batch supplier wajib diisi"]);
+  });
+
+  test("a receipt still has at most 100 rows (AC88)", () => {
+    const rows = (count: number) => Array.from({ length: count }, (_, index) => row({ po_item_slug: `poi-${index}` }));
+    expect(receive(rows(100)).success).toBe(true);
+    expect(issueAt(receive(rows(101)), "items")).toEqual(["Maksimal 100 item"]);
+  });
+});
+
+describe("batch change: the mark and the internal batch number (BR61, BR62)", () => {
+  const line = (rest: Record<string, unknown> = {}) => ({ lot_slug: "qcl-1", expected_supplier_batch: null, ...rest });
+  const request = (lots: unknown[], rest: Record<string, unknown> = {}) =>
+    contract.RequestQCIncomingSupplierBatchSchema.safeParse({ idempotency_key: KEY, lots, ...rest });
+  const command = (lots: unknown[], rest: Record<string, unknown> = {}) =>
+    contract.RequestQCIncomingSupplierBatchSchema.superRefine(contract.validateQCSupplierBatchRequest)
+      .safeParse({ idempotency_key: KEY, lots, ...rest });
+
+  test("a marked line has no supplier batch; the number is trimmed", () => {
+    const result = request([line({ supplier_batch_absent: true })], { internal_batch_number: " SJ-2612-IMP-002 " });
+
+    expect(issuePaths(result)).toEqual([]);
+    expect(result.data).toMatchObject({ internal_batch_number: "SJ-2612-IMP-002", lots: [{ lot_slug: "qcl-1", supplier_batch_absent: true }] });
+  });
+
+  test("a line has exactly one of supplier_batch and supplier_batch_absent", () => {
+    const message = ["Pilih salah satu: batch supplier atau Tidak ada batch"];
+    expect(issueAt(request([line({ supplier_batch: "B-2413", supplier_batch_absent: true })]), "lots.0")).toEqual(message);
+    expect(issueAt(request([line()]), "lots.0")).toEqual(message);
+    expect(issueAt(request([line({ supplier_batch: "B-2413", supplier_batch_absent: false })]), "lots.0.supplier_batch_absent")).toHaveLength(1);
+  });
+
+  test("the line stays a strict object that the web form can extend, and the request can be omitted from", () => {
+    const extended = contract.QCSupplierBatchLotInputSchema.extend({ supplier_batch: z.string() });
+
+    expect(extended.safeParse({ ...line(), supplier_batch: "", extra: 1 }).error?.issues[0]).toMatchObject({ code: "unrecognized_keys", keys: ["extra"] });
+    expect(() => contract.RequestQCIncomingSupplierBatchSchema.omit({ idempotency_key: true })).not.toThrow();
+  });
+
+  test("the internal batch number follows the text rules of a batch", () => {
+    const marked = [line({ supplier_batch_absent: true })];
+    expect(issueAt(request(marked, { internal_batch_number: "S".repeat(101) }), "internal_batch_number")).toEqual(["Batch supplier maksimal 100 karakter"]);
+    expect(issueAt(request(marked, { internal_batch_number: "SJ\u0000" }), "internal_batch_number")).toEqual(["Teks tidak boleh berisi karakter NUL"]);
+  });
+
+  test("the number without a marked line is refused; a marked line without a number is left to the server (stored number)", () => {
+    expect(issueAt(command([line({ supplier_batch: "B-2413" })], { internal_batch_number: "SJ-2612-IMP-002" }), "internal_batch_number"))
+      .toEqual(["Nomor tanpa batch hanya untuk baris Tidak ada batch"]);
+    expect(issuePaths(command([line({ supplier_batch_absent: true })]))).toEqual([]);
+    expect(issuePaths(command([line({ supplier_batch_absent: true })], { internal_batch_number: "SJ-2612-IMP-002" }))).toEqual([]);
+  });
+});
+
+describe("internal batch suggestion (api.md → Suggestion read, BR58)", () => {
+  test("the query has an optional business date", () => {
+    expect(contract.QCInternalBatchSuggestionQuerySchema.safeParse({}).success).toBe(true);
+    expect(contract.QCInternalBatchSuggestionQuerySchema.parse({ received_on: "2026-12-21" })).toEqual({ received_on: "2026-12-21" });
+    expect(contract.QCInternalBatchSuggestionQuerySchema.safeParse({ received_on: "2026-02-30" }).success).toBe(false);
+  });
+
+  test("the response has a number or null, and the stored flag", () => {
+    const schema = contract.ResponseQCInternalBatchSuggestionSchema;
+    expect(schema.parse({ number: "SJ-2612-IMP-001", stored: false })).toEqual({ number: "SJ-2612-IMP-001", stored: false });
+    expect(schema.safeParse({ number: null, stored: false }).success).toBe(true);
+    expect(schema.safeParse({ number: "SJ-2612-IMP-001" }).success).toBe(false);
+    expect(schema.safeParse({ number: 1, stored: true }).success).toBe(false);
+  });
+});
+
+describe("internal batch response fields are optional in the lock (L212, BR60)", () => {
+  const change = { slug: "qcb-1", from: "SJ-2612-IMP-001", to: "B-2413", changed_by: "gudang@test.local", changed_at: "2026-12-21T02:00:00.000Z" };
+  const detail = (lotPatch: Record<string, unknown>, rest: Record<string, unknown> = {}) => ({
+    ...incoming, ...rest,
+    items: [{
+      slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [{ ...lot, ...lotPatch }],
+    }],
+  });
+
+  test("an answer from before the change still parses without the fields", () => {
+    const parsed = ResponseQCIncomingSchema.parse(detail({ batch_changes: [change] }));
+
+    expect(parsed.internal_batch_number).toBeUndefined();
+    expect(parsed.items?.[0]?.lots[0]?.supplier_batch_internal).toBeUndefined();
+    expect(parsed.items?.[0]?.lots[0]?.batch_changes?.[0]?.from_internal).toBeUndefined();
+  });
+
+  test("the Incoming number, the lot mark, and the marks of a change parse", () => {
+    const parsed = ResponseQCIncomingSchema.parse(detail(
+      { supplier_batch: "B-2413", supplier_batch_internal: false, batch_changes: [{ ...change, from_internal: true, to_internal: false }] },
+      { internal_batch_number: "SJ-2612-IMP-001" },
+    ));
+
+    expect(parsed.internal_batch_number).toBe("SJ-2612-IMP-001");
+    expect(parsed.items?.[0]?.lots[0]?.supplier_batch_internal).toBe(false);
+    expect(parsed.items?.[0]?.lots[0]?.batch_changes?.[0]).toMatchObject({ from_internal: true, to_internal: false });
+    expect(ResponseQCIncomingSchema.parse({ ...incoming, internal_batch_number: null }).internal_batch_number).toBeNull();
+  });
+
+  test("a mark is a boolean and the number is a string", () => {
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, internal_batch_number: 1 }).success).toBe(false);
+    expect(ResponseQCIncomingSchema.safeParse(detail({ supplier_batch_internal: "ya" })).success).toBe(false);
+    expect(ResponseQCIncomingSchema.safeParse(detail({ batch_changes: [{ ...change, to_internal: "ya" }] })).success).toBe(false);
   });
 });

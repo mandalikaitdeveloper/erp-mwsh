@@ -1,10 +1,14 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Provider } from "jotai";
 import { ApiClientError } from "@/lib/api";
+import { poPermission } from "@/features/purchase/po/po-permissions";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import { wireIncoming } from "@/test/qc/qc.fixtures";
+import { wireIncoming, wireInternalBatchSuggestion, wireReceiveBatchIncoming } from "@/test/qc/qc.fixtures";
+import { signInWith } from "@/test/purchase/tracking/render-with-store";
 import { setupQueryClient } from "@/test/qc/qc.render";
 import * as service from "@/features/qc/incoming/incoming.service";
 import { useIncomingReceive, useIncomingReceiveSlot } from "@/features/qc/incoming/use.incoming";
@@ -877,7 +881,7 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
   const absent = (name: string) => fireEvent.click(itemOf(name).getByRole("checkbox", { name: "Item ini tidak datang" }));
   const sentItems = () => receiveMock.mock.calls[0]?.[1].items;
 
-  it("AC26: 10 box @ 200 and 11 box @ 100 give 3.100, and the receive sends the lines", async () => {
+  it("AC26: 10 box @ 200 and 11 box @ 100 of one batch give 3.100 in one lot that keeps both lines", async () => {
     show();
     expect(dialog().queryByRole("spinbutton", { name: /Jumlah diterima/ })).toBeNull();
     enterBoxes("10", "200");
@@ -885,9 +889,10 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
     expect(textOf("Bahan A")).toContain("Kurang 1.100 Pcs dari jumlah dialokasikan");
     fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Tambah Isi Lain" }));
     enterBoxes("11", "100", " baris 2");
-    expect(textOf("Bahan A")).toContain("21 box · Jumlah diterima 3.100 Pcs");
+    expect(textOf("Bahan A")).toContain("21 box · 1 lot · Jumlah diterima 3.100 Pcs");
     // No difference line at the reference; the box hint names the allocation too, so the check reads the difference only.
     expect(textOf("Bahan A")).not.toMatch(/(Lebih|Kurang) [\d.,]+ Pcs dari jumlah dialokasikan/);
+    expect(textOf("Bahan A")).not.toContain("dari jumlah dikirim");
     absent("Bahan B");
     submit();
 
@@ -895,31 +900,70 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
     expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 3100, packing_lines: [{ box_count: 10, box_content_qty: 200 }, { box_count: 11, box_content_qty: 100 }] }]);
   });
 
-  it("AC27: an item without boxes stops the save until QC marks that it did not arrive", async () => {
+  it("AC26: 10 box @ 200 and 11 box @ 100 with the same batch B-1 form one lot of 3.100 that keeps both lines (BR54)", async () => {
+    show();
+    enterBoxes("10", "200");
+    fireEvent.change(itemOf("Bahan A").getByRole("textbox", { name: "Batch supplier Bahan A" }), { target: { value: "B-1" } });
+    fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Tambah Isi Lain" }));
+    enterBoxes("11", "100", " baris 2");
+    fireEvent.change(itemOf("Bahan A").getByRole("textbox", { name: "Batch supplier Bahan A baris 2" }), { target: { value: "B-1" } });
+    expect(textOf("Bahan A")).toContain("21 box · 1 lot · Jumlah diterima 3.100 Pcs");
+    absent("Bahan B");
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(sentItems()).toEqual([
+      { po_item_slug: "po-item-a", received_qty: 3100, supplier_batch: "B-1", packing_lines: [{ box_count: 10, box_content_qty: 200 }, { box_count: 11, box_content_qty: 100 }] },
+    ]);
+  });
+
+  it("AC26: the same lines with two batches form two lots; the total stays 3.100 (BR54)", async () => {
+    show();
+    enterBoxes("10", "200");
+    fireEvent.change(itemOf("Bahan A").getByRole("textbox", { name: "Batch supplier Bahan A" }), { target: { value: "B-1" } });
+    fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Tambah Isi Lain" }));
+    enterBoxes("11", "100", " baris 2");
+    fireEvent.change(itemOf("Bahan A").getByRole("textbox", { name: "Batch supplier Bahan A baris 2" }), { target: { value: "B-2" } });
+    expect(textOf("Bahan A")).toContain("21 box · 2 lot · Jumlah diterima 3.100 Pcs");
+    absent("Bahan B");
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(sentItems()).toEqual([
+      { po_item_slug: "po-item-a", received_qty: 2000, supplier_batch: "B-1", packing_lines: [{ box_count: 10, box_content_qty: 200 }] },
+      { po_item_slug: "po-item-a", received_qty: 1100, supplier_batch: "B-2", packing_lines: [{ box_count: 11, box_content_qty: 100 }] },
+    ]);
+  });
+
+  it("AC27: an item without boxes stops the save at its box line until QC marks that it did not arrive", async () => {
     show();
     enterBoxes("31", "100");
     submit();
-    expect(await itemOf("Bahan B").findByText("Jumlah box wajib diisi")).toBeDefined();
+    const line = within(itemOf("Bahan B").getByRole("group", { name: "Baris box 1 Bahan B" }));
+    expect(await line.findByText("Jumlah box wajib diisi")).toBeDefined();
     expect(receiveMock).not.toHaveBeenCalled();
 
     absent("Bahan B");
     expect(itemOf("Bahan B").queryByRole("spinbutton")).toBeNull();
+    expect(itemOf("Bahan B").queryByRole("checkbox", { name: /Tidak ada batch/ })).toBeNull();
     submit();
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
-    expect(sentItems()).toHaveLength(1);
+    expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 3100, packing_lines: [{ box_count: 31, box_content_qty: 100 }] }]);
   });
 
-  it("a removed batch takes its own boxes with it", async () => {
+  it("a removed line takes its batch with it", async () => {
     show();
     absent("Bahan B");
     enterBoxes("10", "200");
-    fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Tambah batch" }));
-    fireEvent.change(dialog().getByRole("spinbutton", { name: "Jumlah Box Bahan A batch 2" }), { target: { value: "11" } });
-    fireEvent.change(dialog().getByRole("spinbutton", { name: "Isi per Box Bahan A batch 2" }), { target: { value: "100" } });
-    fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Hapus batch 1 Bahan A" }));
+    fireEvent.change(itemOf("Bahan A").getByRole("textbox", { name: "Batch supplier Bahan A" }), { target: { value: "B-1" } });
+    fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Tambah Isi Lain" }));
+    enterBoxes("11", "100", " baris 2");
+    fireEvent.change(itemOf("Bahan A").getByRole("textbox", { name: "Batch supplier Bahan A baris 2" }), { target: { value: "B-2" } });
+    fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Hapus baris box 1 Bahan A" }));
+    expect(textOf("Bahan A")).toContain("11 box · 1 lot");
     submit();
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
-    expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 1100, packing_lines: [{ box_count: 11, box_content_qty: 100 }] }]);
+    expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 1100, supplier_batch: "B-2", packing_lines: [{ box_count: 11, box_content_qty: 100 }] }]);
   });
 
   it("a removed line leaves the others", async () => {
@@ -1059,5 +1103,690 @@ describe("IncomingReceiveDialog suggested boxes (final-decision BR29)", () => {
     expect(receiveMock.mock.calls[0]?.[1]?.items).toEqual([expect.objectContaining({
       received_qty: 100, packing_lines: [{ box_count: 2, box_content_qty: 35 }, { box_count: 1, box_content_qty: 30 }],
     })]);
+  });
+});
+
+// ─── Batch per box line and the internal batch number (final-decision BR54–BR59, change 2026-12-21) ───────
+const BATCH_GRANTS = ["qc:incoming:receive", poPermission("LOCAL", "read"), poPermission("LOCAL", "receive")];
+const NUMBER = /^Nomor tanpa batch/;
+const taken = (number: string) => new ApiClientError(400, `Nomor ${number} sudah dipakai`, {
+  code: "QC_INTERNAL_BATCH_TAKEN", details: [{ path: ["internal_batch_number"], message: `Nomor ${number} sudah dipakai` }],
+});
+
+// The host of the page: the real slot and receive hook, an `open` the test can toggle, and a signed-in session (the suggestion reads per scope).
+function BatchHost({ incoming, open = true, reload = async () => true }: { incoming: ResponseQCIncomingDTO; open?: boolean; reload?: () => Promise<boolean> }) {
+  const slot = useIncomingReceiveSlot();
+  const receive = useIncomingReceive(incoming.slug, slot);
+  return <IncomingReceiveDialog open={open} onOpenChange={vi.fn()} incoming={incoming} receive={receive} reload={reload} />;
+}
+
+describe("Terima Fisik batch per box line (BR54–BR59)", () => {
+  let suggestMock: MockInstance<typeof service.internalBatchSuggestion>;
+  const receiveIncoming = (overrides: Record<string, unknown> = {}) => ResponseQCIncomingSchema.parse(wireReceiveBatchIncoming(overrides));
+  const signedInWrapper = () => {
+    const store = signInWith(BATCH_GRANTS);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    return ({ children }: { children: ReactNode }) => <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>;
+  };
+  const mount = (incoming = receiveIncoming()) => render(<BatchHost incoming={incoming} />, { wrapper: signedInWrapper() });
+
+  const item = (name: string) => within(dialog().getByRole("group", { name }));
+  const lineOf = (name: string, line: number) => within(dialog().getByRole("group", { name: `Baris box ${line} ${name}` }));
+  const place = (line: number) => (line > 1 ? ` baris ${line}` : "");
+  const fillLine = (name: string, line: number, boxes: string, content: string, batch?: string) => {
+    if (line > 1) fireEvent.click(item(name).getByRole("button", { name: "Tambah Isi Lain" }));
+    fireEvent.change(dialog().getByRole("spinbutton", { name: `Jumlah Box ${name}${place(line)}` }), { target: { value: boxes } });
+    fireEvent.change(dialog().getByRole("spinbutton", { name: `Isi per Box ${name}${place(line)}` }), { target: { value: content } });
+    if (batch !== undefined) fireEvent.change(dialog().getByRole("textbox", { name: `Batch supplier ${name}${place(line)}` }), { target: { value: batch } });
+  };
+  const markAbsentBatch = (name: string, line: number) => fireEvent.click(dialog().getByRole("checkbox", { name: `Tidak ada batch ${name}${place(line)}` }));
+  const itemNotArrived = (name: string) => fireEvent.click(item(name).getByRole("checkbox", { name: "Item ini tidak datang" }));
+  const summaryOf = (name: string) => (item(name).getByRole("status").textContent ?? "").replace(/\s+/g, " ");
+  const numberField = () => dialog().getByRole("textbox", { name: NUMBER }) as HTMLInputElement;
+  const sentBody = (call = 0) => receiveMock.mock.calls[call]?.[1];
+
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2026-12-21T03:00:00.000Z"));
+    suggestMock = vi.spyOn(service, "internalBatchSuggestion").mockResolvedValue(wireInternalBatchSuggestion("SJ-2612-IMP-001"));
+  });
+
+  it("AC75: each line has a batch field and 'Tidak ada batch', there is no 'Tambah batch', and two batches render two lots", async () => {
+    receiveMock.mockResolvedValueOnce(receiveIncoming());
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "20", "25", "B-2411");
+    fillLine("BOX PARFUM", 2, "20", "25", "B-2412");
+
+    for (const line of [1, 2]) {
+      expect(lineOf("BOX PARFUM", line).getByRole("textbox", { name: /^Batch supplier BOX PARFUM/ })).toBeDefined();
+      expect(lineOf("BOX PARFUM", line).getByRole("checkbox", { name: /^Tidak ada batch BOX PARFUM/ })).toBeDefined();
+    }
+    expect(dialog().queryByRole("button", { name: "Tambah batch" })).toBeNull();
+    expect(summaryOf("BOX PARFUM")).toContain("40 box · 2 lot · Jumlah diterima 1.000 Pcs dari 1.000 Pcs");
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(sentBody().items).toEqual([
+      { po_item_slug: "po-item-box", received_qty: 500, supplier_batch: "B-2411", packing_lines: [{ box_count: 20, box_content_qty: 25 }] },
+      { po_item_slug: "po-item-box", received_qty: 500, supplier_batch: "B-2412", packing_lines: [{ box_count: 20, box_content_qty: 25 }] },
+    ]);
+    expect(sentBody()).not.toHaveProperty("internal_batch_number");
+  });
+
+  it("AC76: 10 box B-2411, 10 box B-2412, and 20 box B-2411 show 1.000 Pcs in 2 lot, and B-2411 keeps both of its lines", async () => {
+    receiveMock.mockResolvedValueOnce(receiveIncoming());
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "10", "25", "B-2411");
+    fillLine("BOX PARFUM", 2, "10", "25", "B-2412");
+    fillLine("BOX PARFUM", 3, "20", "25", "B-2411");
+
+    expect(summaryOf("BOX PARFUM")).toContain("40 box · 2 lot · Jumlah diterima 1.000 Pcs");
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(sentBody().items).toEqual([
+      { po_item_slug: "po-item-box", received_qty: 750, supplier_batch: "B-2411", packing_lines: [{ box_count: 10, box_content_qty: 25 }, { box_count: 20, box_content_qty: 25 }] },
+      { po_item_slug: "po-item-box", received_qty: 250, supplier_batch: "B-2412", packing_lines: [{ box_count: 10, box_content_qty: 25 }] },
+    ]);
+  });
+
+  it("AC77: two lines without a batch and without 'Tidak ada batch' show 1 lot and save one lot without a batch", async () => {
+    receiveMock.mockResolvedValueOnce(receiveIncoming());
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "20", "25");
+    fillLine("BOX PARFUM", 2, "20", "25");
+
+    expect(summaryOf("BOX PARFUM")).toContain("40 box · 1 lot · Jumlah diterima 1.000 Pcs");
+    expect(dialog().queryByRole("textbox", { name: NUMBER })).toBeNull();
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(sentBody().items).toEqual([
+      { po_item_slug: "po-item-box", received_qty: 1000, packing_lines: [{ box_count: 20, box_content_qty: 25 }, { box_count: 20, box_content_qty: 25 }] },
+    ]);
+  });
+
+  it("AC78: 'Nomor tanpa batch' shows once with SJ-2612-IMP-001, and the checked lines of both items show it with 'Tanpa batch supplier'", async () => {
+    receiveMock.mockResolvedValueOnce(receiveIncoming());
+    mount();
+    fillLine("BOX PARFUM", 1, "20", "25");
+    fillLine("BOX PARFUM", 2, "20", "25", "B-2411");
+    fillLine("BOTOL KACA", 1, "20", "25");
+    expect(dialog().queryByRole("textbox", { name: NUMBER })).toBeNull();
+
+    markAbsentBatch("BOX PARFUM", 1);
+    markAbsentBatch("BOTOL KACA", 1);
+
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    expect(dialog().getAllByRole("textbox", { name: NUMBER })).toHaveLength(1);
+    expect(dialog().getByText("Saran dari sistem; boleh diubah. Nomor tidak boleh sama dengan Incoming lain.")).toBeDefined();
+    for (const [name, line] of [["BOX PARFUM", 1], ["BOTOL KACA", 1]] as const) {
+      expect(lineOf(name, line).queryByRole("textbox", { name: /^Batch supplier/ })).toBeNull();
+      expect(lineOf(name, line).getByText("SJ-2612-IMP-001")).toBeDefined();
+      expect(lineOf(name, line).getByText("Tanpa batch supplier")).toBeDefined();
+    }
+    expect(suggestMock.mock.calls).toEqual([["inc-1", "2026-12-21", expect.any(Function)]]);
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(sentBody().internal_batch_number).toBe("SJ-2612-IMP-001");
+    expect(sentBody().items).toEqual([
+      { po_item_slug: "po-item-box", received_qty: 500, supplier_batch_absent: true, packing_lines: [{ box_count: 20, box_content_qty: 25 }] },
+      { po_item_slug: "po-item-box", received_qty: 500, supplier_batch: "B-2411", packing_lines: [{ box_count: 20, box_content_qty: 25 }] },
+      { po_item_slug: "po-item-glass", received_qty: 500, supplier_batch_absent: true, packing_lines: [{ box_count: 20, box_content_qty: 25 }] },
+    ]);
+  });
+
+  it("'Tidak ada batch' unchecked brings the batch field back empty; an empty number shows 'Nomor tanpa batch belum diisi'", async () => {
+    suggestMock.mockResolvedValue(wireInternalBatchSuggestion(null));
+    mount();
+    fillLine("BOX PARFUM", 1, "20", "25", "B-2411");
+    markAbsentBatch("BOX PARFUM", 1);
+    expect(await lineOf("BOX PARFUM", 1).findByText("Nomor tanpa batch belum diisi")).toBeDefined();
+
+    markAbsentBatch("BOX PARFUM", 1);
+
+    expect((lineOf("BOX PARFUM", 1).getByRole("textbox", { name: "Batch supplier BOX PARFUM" }) as HTMLInputElement).value).toBe("");
+  });
+
+  it("AC79: a new Tanggal terima on a LOCAL PO reads again and shows SJ-2701-LCL-001; an edited value stays", async () => {
+    suggestMock.mockImplementation(async (_slug, receivedOn) =>
+      wireInternalBatchSuggestion(receivedOn === "2027-01-02" ? "SJ-2701-LCL-001" : "SJ-2612-LCL-005"));
+    mount();
+    fillLine("BOX PARFUM", 1, "20", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-LCL-005"));
+
+    fireEvent.change(dialog().getByLabelText(/Tanggal terima fisik/), { target: { value: "2027-01-02" } });
+
+    await waitFor(() => expect(numberField().value).toBe("SJ-2701-LCL-001"));
+    expect(suggestMock.mock.calls.map(([slug, date]) => [slug, date])).toEqual([["inc-1", "2026-12-21"], ["inc-1", "2027-01-02"]]);
+
+    fireEvent.change(numberField(), { target: { value: "SJ-LCL-GUDANG" } });
+    fireEvent.change(dialog().getByLabelText(/Tanggal terima fisik/), { target: { value: "2026-12-21" } });
+
+    await waitFor(() => expect(suggestMock).toHaveBeenCalledTimes(3));
+    await act(async () => { await Promise.resolve(); });
+    expect(numberField().value).toBe("SJ-LCL-GUDANG");
+  });
+
+  it("a failed suggestion read shows 'Saran nomor gagal dimuat.' with 'Coba Lagi'; the warehouse may still type", async () => {
+    suggestMock.mockRejectedValueOnce(new ApiClientError(503, "Layanan tidak tersedia", { code: "SERVICE_UNAVAILABLE" }));
+    mount();
+    fillLine("BOX PARFUM", 1, "20", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+
+    expect(await dialog().findByText("Saran nomor gagal dimuat.")).toBeDefined();
+    expect(numberField().value).toBe("");
+    expect(numberField().matches(":disabled")).toBe(false);
+
+    fireEvent.click(dialog().getByRole("button", { name: "Coba Lagi" }));
+
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    expect(dialog().queryByText("Saran nomor gagal dimuat.")).toBeNull();
+  });
+
+  it("a null suggestion leaves the field empty with 'Ketik nomor tanpa batch.'", async () => {
+    suggestMock.mockResolvedValue(wireInternalBatchSuggestion(null));
+    mount();
+    fillLine("BOX PARFUM", 1, "20", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+
+    expect(await dialog().findByText("Ketik nomor tanpa batch.")).toBeDefined();
+    expect(numberField().value).toBe("");
+  });
+
+  it("AC80 and AC81: QC_INTERNAL_BATCH_TAKEN shows 'Nomor SJ-2612-IMP-001 sudah dipakai', puts SJ-2612-IMP-002 in the field, and focuses it", async () => {
+    suggestMock.mockReset();
+    suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-001")).mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-002"));
+    receiveMock.mockRejectedValueOnce(taken("SJ-2612-IMP-001"));
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "40", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+
+    submit();
+
+    expect(await dialog().findByText("Nomor SJ-2612-IMP-001 sudah dipakai")).toBeDefined();
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-002"));
+    expect(numberField().getAttribute("aria-describedby")).toBe("internal_batch_number-error");
+    expect(document.getElementById("internal_batch_number-error")?.textContent).toBe("Nomor SJ-2612-IMP-001 sudah dipakai");
+    expect(document.activeElement).toBe(numberField());
+    expect(receiveMock).toHaveBeenCalledTimes(1);
+    expect(suggestMock).toHaveBeenCalledTimes(2);
+    expect((dialog().getByRole("button", { name: "Terima ke Gudang QC" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("AC82: a number of 101 characters is refused at the field; SJ-2612-IMP-GDG1 is sent with the marked row", async () => {
+    receiveMock.mockResolvedValueOnce(receiveIncoming());
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "40", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+
+    fireEvent.change(numberField(), { target: { value: "S".repeat(101) } });
+    submit();
+
+    expect(await dialog().findByText("Batch supplier maksimal 100 karakter")).toBeDefined();
+    expect(numberField().getAttribute("aria-invalid")).toBe("true");
+    expect(receiveMock).not.toHaveBeenCalled();
+
+    fireEvent.change(numberField(), { target: { value: "SJ-2612-IMP-GDG1" } });
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(sentBody()).toMatchObject({ internal_batch_number: "SJ-2612-IMP-GDG1", items: [{ po_item_slug: "po-item-box", supplier_batch_absent: true }] });
+  });
+
+  it("a supplier batch equal to the number is refused at its line with 'Batch sama dengan nomor tanpa batch'", async () => {
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "20", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    fillLine("BOX PARFUM", 2, "20", "25", "SJ-2612-IMP-001");
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+
+    submit();
+
+    expect(await lineOf("BOX PARFUM", 2).findByText("Batch sama dengan nomor tanpa batch")).toBeDefined();
+    expect(receiveMock).not.toHaveBeenCalled();
+  });
+
+  it("a server error on the second packing line of a grouped row shows at the third visible line", async () => {
+    const message = "Jumlah box terlalu besar";
+    receiveMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", { details: [{ path: ["items", 0, "packing_lines", 1, "box_count"], message }] }));
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "10", "25", "B-1");
+    fillLine("BOX PARFUM", 2, "10", "25", "B-2");
+    fillLine("BOX PARFUM", 3, "20", "25", "B-1");
+
+    submit();
+
+    expect(await lineOf("BOX PARFUM", 3).findByText(message)).toBeDefined();
+    expect(lineOf("BOX PARFUM", 1).queryByText(message)).toBeNull();
+    expect(lineOf("BOX PARFUM", 2).queryByText(message)).toBeNull();
+  });
+
+  it("a lost reply resends the identical grouped body (same key, versions, files) after a detail refresh, and reopens with the visible lines", async () => {
+    receiveMock.mockRejectedValueOnce(new TypeError("Lost")).mockResolvedValueOnce(receiveIncoming({ status: "QUANTITY_CHECK" }));
+    const reload = vi.fn(async () => true);
+    const view = render(<BatchHost incoming={receiveIncoming()} reload={reload} />, { wrapper: signedInWrapper() });
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "10", "25", "B-1");
+    fillLine("BOX PARFUM", 2, "10", "25");
+    markAbsentBatch("BOX PARFUM", 2);
+    fillLine("BOX PARFUM", 3, "20", "25", "B-1");
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    fireEvent.click(dialog().getByRole("button", { name: "Tambah file Surat Jalan" }));
+    chooseFile("sj-baru.pdf");
+
+    submit();
+    expect(await dialog().findByText("Status penyimpanan belum pasti")).toBeDefined();
+    fireEvent.click(dialog().getByRole("button", { name: "Periksa Data" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    // The refreshed detail has new versions; the kept attempt does not take them.
+    const refreshed = receiveIncoming({ version: 4, po: { ...wireReceiveBatchIncoming().po, version: 6 } });
+    view.rerender(<BatchHost incoming={refreshed} reload={reload} open={false} />);
+    view.rerender(<BatchHost incoming={refreshed} reload={reload} />);
+
+    expect((dialog().getByRole("textbox", { name: "Batch supplier BOX PARFUM" }) as HTMLInputElement).value).toBe("B-1");
+    expect(lineOf("BOX PARFUM", 2).getByText("SJ-2612-IMP-001")).toBeDefined();
+    expect(lineOf("BOX PARFUM", 2).getByText("Tanpa batch supplier")).toBeDefined();
+    expect((dialog().getByRole("textbox", { name: "Batch supplier BOX PARFUM baris 3" }) as HTMLInputElement).value).toBe("B-1");
+    expect(item("BOTOL KACA").getByRole("checkbox", { name: "Item ini tidak datang" }).getAttribute("aria-checked")).toBe("true");
+    expect(numberField().value).toBe("SJ-2612-IMP-001");
+    expect(numberField().matches(":disabled")).toBe(true);
+
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(2));
+    const [first, second] = receiveMock.mock.calls;
+    expect(second?.[1]).toEqual(first?.[1]);
+    expect(second?.[1].idempotency_key).toBe(first?.[1].idempotency_key);
+    expect(second?.[1].sj_files?.[0]?.file).toBe(first?.[1].sj_files?.[0]?.file);
+    expect(second?.[1]).toMatchObject({ expected_version: 3, expected_po_version: 5, internal_batch_number: "SJ-2612-IMP-001" });
+    expect(second?.[1].items).toEqual([
+      { po_item_slug: "po-item-box", received_qty: 750, supplier_batch: "B-1", packing_lines: [{ box_count: 10, box_content_qty: 25 }, { box_count: 20, box_content_qty: 25 }] },
+      { po_item_slug: "po-item-box", received_qty: 250, supplier_batch_absent: true, packing_lines: [{ box_count: 10, box_content_qty: 25 }] },
+    ]);
+  });
+
+  // CODE review fe r1 F10 and fe r2 F5 (DS-L07, DS-O01, FU10): one column in the dialog at every width. jsdom has no layout, so
+  // this checks the classes and the order; the browser check at 640px and 767px waits for its approval.
+  it("a marked and an unmarked line with a delete button keep one column at every width, in the order of the form", async () => {
+    mount();
+    fillLine("BOX PARFUM", 1, "10", "25", "B-1");
+    fillLine("BOX PARFUM", 2, "10", "25");
+    markAbsentBatch("BOX PARFUM", 2);
+    expect(await lineOf("BOX PARFUM", 2).findByText("Tanpa batch supplier")).toBeDefined();
+
+    for (const line of [1, 2]) {
+      const group = dialog().getByRole("group", { name: `Baris box ${line} BOX PARFUM` });
+      const remove = lineOf("BOX PARFUM", line).getByRole("button", { name: `Hapus baris box ${line} BOX PARFUM` });
+      expect(group.className.split(" ")).toEqual(expect.arrayContaining(["flex", "flex-col"]));
+      const classes = [group, ...group.querySelectorAll("*")].map((element) => element.getAttribute("class") ?? "").join(" ");
+      expect(classes).not.toMatch(/(?:^|\s)(?:sm|md|lg|xl):(?:flex-row|grid|grid-cols-\S+|flex-wrap)(?=\s|$)|grid-cols|minmax/);
+      const order = [
+        lineOf("BOX PARFUM", line).getByRole("spinbutton", { name: `Jumlah Box BOX PARFUM${place(line)}` }),
+        lineOf("BOX PARFUM", line).getByRole("spinbutton", { name: `Isi per Box BOX PARFUM${place(line)}` }),
+        lineOf("BOX PARFUM", line).getByRole("checkbox", { name: `Tidak ada batch BOX PARFUM${place(line)}` }),
+        remove,
+      ];
+      for (const [before, after] of order.slice(0, -1).map((element, index) => [element, order[index + 1]!] as const)) {
+        expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+    }
+  });
+
+  // CODE review fe r1 F7 (FS10, FQ07): a sure refusal ends the attempt, so a new open starts with a new key, also for identical input.
+  it("a sure refusal, Batal, a reopen, and identical input send the identical body with a new key", async () => {
+    receiveMock.mockRejectedValueOnce(new ApiClientError(400, "Status berubah", { code: "QC_STATE_INVALID" })).mockResolvedValueOnce(receiveIncoming({ status: "QUANTITY_CHECK" }));
+    const view = render(<BatchHost incoming={receiveIncoming()} />, { wrapper: signedInWrapper() });
+    const fill = () => {
+      itemNotArrived("BOTOL KACA");
+      fillLine("BOX PARFUM", 1, "40", "25", "B-1");
+    };
+    fill();
+    submit();
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect((dialog().getByRole("button", { name: "Terima ke Gudang QC" }) as HTMLButtonElement).disabled).toBe(false));
+
+    view.rerender(<BatchHost incoming={receiveIncoming()} open={false} />);
+    view.rerender(<BatchHost incoming={receiveIncoming()} />);
+    fill();
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(2));
+    const [first, second] = receiveMock.mock.calls;
+    const { idempotency_key: firstKey, ...firstBody } = first?.[1] ?? {};
+    const { idempotency_key: secondKey, ...secondBody } = second?.[1] ?? {};
+    expect(secondBody).toEqual(firstBody);
+    expect(firstKey).toEqual(expect.any(String));
+    expect(secondKey).toEqual(expect.any(String));
+    expect(secondKey).not.toBe(firstKey);
+  });
+
+  // Review fe r1 F2 (BR57, BR58, FU04): the number of an old date never stays, the first read shows, and a reopen fills again.
+  it("a new Tanggal terima empties the number of the old date while its read is pending, with 'Memuat saran nomor...'", async () => {
+    let answerJanuary: (number: string) => void = () => undefined;
+    const january = new Promise<ReturnType<typeof wireInternalBatchSuggestion>>((resolve) => { answerJanuary = (number) => resolve(wireInternalBatchSuggestion(number)); });
+    suggestMock.mockImplementation(async (_slug, receivedOn) => (receivedOn === "2027-01-02" ? january : wireInternalBatchSuggestion("SJ-2612-IMP-001")));
+    mount();
+    fillLine("BOX PARFUM", 1, "20", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+
+    fireEvent.change(dialog().getByLabelText(/Tanggal terima fisik/), { target: { value: "2027-01-02" } });
+
+    await waitFor(() => expect(numberField().value).toBe(""));
+    expect(dialog().getByText("Memuat saran nomor...")).toBeDefined();
+    await act(async () => { answerJanuary("SJ-2701-IMP-001"); });
+    await waitFor(() => expect(numberField().value).toBe("SJ-2701-IMP-001"));
+    expect(dialog().queryByText("Memuat saran nomor...")).toBeNull();
+  });
+
+  it("a reopen fills the field again with the unchanged suggestion", async () => {
+    const view = render(<BatchHost incoming={receiveIncoming()} />, { wrapper: signedInWrapper() });
+    fillLine("BOX PARFUM", 1, "20", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+
+    view.rerender(<BatchHost incoming={receiveIncoming()} open={false} />);
+    view.rerender(<BatchHost incoming={receiveIncoming()} />);
+    fillLine("BOX PARFUM", 1, "20", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+  });
+
+  // Review fe r5 F1 (FT05): only an event starts a read. The open render still has the old mark; the reset of the open removes it.
+  it("a close with a marked line and a reopen read nothing until a new mark, then once", async () => {
+    const view = render(<BatchHost incoming={receiveIncoming()} />, { wrapper: signedInWrapper() });
+    fillLine("BOX PARFUM", 1, "20", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    expect(suggestMock).toHaveBeenCalledTimes(1);
+
+    view.rerender(<BatchHost incoming={receiveIncoming()} open={false} />);
+    view.rerender(<BatchHost incoming={receiveIncoming()} />);
+    await act(async () => { await Promise.resolve(); });
+
+    expect(suggestMock).toHaveBeenCalledTimes(1);
+    expect(dialog().queryByRole("textbox", { name: NUMBER })).toBeNull();
+    fillLine("BOX PARFUM", 1, "20", "25");
+    await act(async () => { await Promise.resolve(); });
+    expect(suggestMock).toHaveBeenCalledTimes(1);
+
+    markAbsentBatch("BOX PARFUM", 1);
+
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    expect(suggestMock).toHaveBeenCalledTimes(2);
+  });
+
+  // Review fe r1 F4 (FS12, BR59, AC80, AC81): the attempt keeps its number through Kirim Ulang; the replacement waits for the release.
+  it("a typed number, a lost reply, and QC_INTERNAL_BATCH_TAKEN on Kirim Ulang: no read during the resend, then the next suggestion replaces the typed number", async () => {
+    let answerNext: (number: string) => void = () => undefined;
+    const next = new Promise<ReturnType<typeof wireInternalBatchSuggestion>>((resolve) => { answerNext = (number) => resolve(wireInternalBatchSuggestion(number)); });
+    let refuseResend: (error: unknown) => void = () => undefined;
+    const resend = new Promise<never>((_resolve, reject) => { refuseResend = reject; });
+    suggestMock.mockReset();
+    // Review fe r6 F1 (FT05): the replacement read starts in the refusal handler, before the render that unlocks the form.
+    let lockedAtRead: boolean | undefined;
+    suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-001")).mockImplementationOnce(() => {
+      lockedAtRead = numberField().closest("fieldset")?.disabled;
+      return next;
+    });
+    receiveMock.mockRejectedValueOnce(new TypeError("Lost")).mockReturnValueOnce(resend);
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "40", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    fireEvent.change(numberField(), { target: { value: "SJ-2612-IMP-GDG1" } });
+    submit();
+    expect(await dialog().findByText("Status penyimpanan belum pasti")).toBeDefined();
+
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(2));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    expect(suggestMock).toHaveBeenCalledTimes(1);
+    expect(numberField().value).toBe("SJ-2612-IMP-GDG1");
+    await act(async () => { refuseResend(taken("SJ-2612-IMP-GDG1")); });
+    expect(await dialog().findByText("Nomor SJ-2612-IMP-GDG1 sudah dipakai")).toBeDefined();
+    await waitFor(() => expect(suggestMock).toHaveBeenCalledTimes(2));
+    expect(lockedAtRead).toBe(true);
+    expect(numberField().value).toBe("SJ-2612-IMP-GDG1");
+    await act(async () => { answerNext("SJ-2612-IMP-002"); });
+    expect(suggestMock).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-002"));
+    expect(sentBody(1)).toEqual(sentBody(0));
+    expect(sentBody(1).internal_batch_number).toBe("SJ-2612-IMP-GDG1");
+  });
+
+  // Review fe r2 F4 (BR59, AC80, AC81): a failed replacement read stays pending until a success, an edit, or a new key.
+  it.each([
+    ["without an edit, Coba Lagi puts SJ-2612-IMP-002 over the refused number", null, "SJ-2612-IMP-002"],
+    ["after an edit, Coba Lagi keeps the typed number", "SJ-2612-IMP-GDG2", "SJ-2612-IMP-GDG2"],
+  ] as const)("a typed number refused with QC_INTERNAL_BATCH_TAKEN and a failed replacement read: %s", async (_case, edit, shown) => {
+    suggestMock.mockReset();
+    suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-001"))
+      .mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "RATE_LIMITED" }))
+      .mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-002"));
+    receiveMock.mockRejectedValueOnce(taken("SJ-2612-IMP-GDG1"));
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "40", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    fireEvent.change(numberField(), { target: { value: "SJ-2612-IMP-GDG1" } });
+    submit();
+    expect(await dialog().findByText("Nomor SJ-2612-IMP-GDG1 sudah dipakai")).toBeDefined();
+    expect(await dialog().findByText("Saran nomor gagal dimuat.")).toBeDefined();
+    expect(numberField().value).toBe("SJ-2612-IMP-GDG1");
+    if (edit) fireEvent.change(numberField(), { target: { value: edit } });
+
+    fireEvent.click(dialog().getByRole("button", { name: "Coba Lagi" }));
+
+    await waitFor(() => expect(suggestMock).toHaveBeenCalledTimes(3));
+    // The retry shows "Memuat saran nomor..." in place of the error until its read ends.
+    await waitFor(() => expect(dialog().queryByText("Memuat saran nomor...")).toBeNull());
+    expect(dialog().queryByText("Saran nomor gagal dimuat.")).toBeNull();
+    await waitFor(() => expect(numberField().value).toBe(shown));
+    expect(receiveMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Review fe r3 F2 (BR57, BR59, AC82): a paste of the first suggestion is an edit; a later suggestion never replaces it.
+  it("a paste of the first suggestion after a failed replacement read: Coba Lagi keeps it, and the receive sends it", async () => {
+    suggestMock.mockReset();
+    suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-001"))
+      .mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "RATE_LIMITED" }))
+      .mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-003"));
+    receiveMock.mockRejectedValueOnce(taken("SJ-2612-IMP-GDG1")).mockResolvedValueOnce(receiveIncoming());
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "40", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    fireEvent.change(numberField(), { target: { value: "SJ-2612-IMP-GDG1" } });
+    submit();
+    expect(await dialog().findByText("Saran nomor gagal dimuat.")).toBeDefined();
+    fireEvent.change(numberField(), { target: { value: "SJ-2612-IMP-001" } });
+
+    fireEvent.click(dialog().getByRole("button", { name: "Coba Lagi" }));
+    await waitFor(() => expect(suggestMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(dialog().queryByText("Saran nomor gagal dimuat.")).toBeNull());
+    expect(numberField().value).toBe("SJ-2612-IMP-001");
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(2));
+    expect(sentBody(1).internal_batch_number).toBe("SJ-2612-IMP-001");
+  });
+
+  // Review fe r4 F1 (BR59, AC80, AC81): the refusal stays pending across an uncheck and a recheck on the same date.
+  it.each([
+    ["without an edit, the recheck read replaces the refused number", null, "SJ-2612-IMP-003"],
+    ["after an edit, the recheck keeps the typed number", "SJ-2612-IMP-GDG2", "SJ-2612-IMP-GDG2"],
+  ] as const)("QC_INTERNAL_BATCH_TAKEN, a failed replacement read, an uncheck and a recheck: %s, and the receive sends it", async (_case, edit, sent) => {
+    suggestMock.mockReset();
+    suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-001"))
+      .mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "RATE_LIMITED" }))
+      .mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-003"));
+    receiveMock.mockRejectedValueOnce(taken("SJ-2612-IMP-GDG1")).mockResolvedValueOnce(receiveIncoming());
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "40", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    fireEvent.change(numberField(), { target: { value: "SJ-2612-IMP-GDG1" } });
+    submit();
+    expect(await dialog().findByText("Saran nomor gagal dimuat.")).toBeDefined();
+    if (edit) fireEvent.change(numberField(), { target: { value: edit } });
+
+    markAbsentBatch("BOX PARFUM", 1);
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(suggestMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(dialog().queryByText("Memuat saran nomor...")).toBeNull());
+    await waitFor(() => expect(numberField().value).toBe(sent));
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(2));
+    expect(sentBody(1).internal_batch_number).toBe(sent);
+    expect(suggestMock).toHaveBeenCalledTimes(3);
+  });
+
+  // BR29, BR54, BR56 (review fe r1 F1): the automatic rest line follows the line whose edit made it, with its batch and its mark.
+  describe("the rest line of a second source line", () => {
+    const typeContent = (line: number, content: string) =>
+      fireEvent.change(dialog().getByRole("spinbutton", { name: `Isi per Box BOX PARFUM${place(line)}` }), { target: { value: content } });
+    const typeBatch = (line: number, batch: string) =>
+      fireEvent.change(dialog().getByRole("textbox", { name: `Batch supplier BOX PARFUM${place(line)}` }), { target: { value: batch } });
+    const restLine = () => lineOf("BOX PARFUM", 2);
+    const restMark = () => restLine().getByRole("checkbox", { name: "Tidak ada batch BOX PARFUM baris 2" }).getAttribute("aria-checked");
+    /** 1.000 Pcs: line 1 takes 33 box @ 30 and its rest line 1 box @ 10; line 3 takes 4 per box, so the rest becomes 1 box @ 2. */
+    const fillTwoSources = (first: () => void, third: () => void) => {
+      itemNotArrived("BOTOL KACA");
+      first();
+      typeContent(1, "30");
+      fireEvent.click(item("BOX PARFUM").getByRole("button", { name: "Tambah Isi Lain" }));
+      third();
+      typeContent(3, "4");
+    };
+
+    it("takes the batch B-2 of the third line, so B-1 keeps 990 Pcs and B-2 gets 10 Pcs", async () => {
+      receiveMock.mockResolvedValueOnce(receiveIncoming());
+      mount();
+      fillTwoSources(() => typeBatch(1, "B-1"), () => typeBatch(3, "B-2"));
+
+      expect((restLine().getByRole("textbox", { name: "Batch supplier BOX PARFUM baris 2" }) as HTMLInputElement).value).toBe("B-2");
+      submit();
+
+      await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+      expect(sentBody().items).toEqual([
+        { po_item_slug: "po-item-box", received_qty: 990, supplier_batch: "B-1", packing_lines: [{ box_count: 33, box_content_qty: 30 }] },
+        { po_item_slug: "po-item-box", received_qty: 10, supplier_batch: "B-2", packing_lines: [{ box_count: 1, box_content_qty: 2 }, { box_count: 2, box_content_qty: 4 }] },
+      ]);
+    });
+
+    it("drops the mark of the first line when the third line has the batch B-2", async () => {
+      receiveMock.mockResolvedValueOnce(receiveIncoming());
+      mount();
+      fillTwoSources(() => markAbsentBatch("BOX PARFUM", 1), () => typeBatch(3, "B-2"));
+
+      expect(restMark()).toBe("false");
+      await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+      submit();
+
+      await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+      expect(sentBody().items).toEqual([
+        { po_item_slug: "po-item-box", received_qty: 990, supplier_batch_absent: true, packing_lines: [{ box_count: 33, box_content_qty: 30 }] },
+        { po_item_slug: "po-item-box", received_qty: 10, supplier_batch: "B-2", packing_lines: [{ box_count: 1, box_content_qty: 2 }, { box_count: 2, box_content_qty: 4 }] },
+      ]);
+    });
+
+    it("takes the mark of the third line, so the rest goes with the internal batch number", async () => {
+      receiveMock.mockResolvedValueOnce(receiveIncoming());
+      mount();
+      fillTwoSources(() => typeBatch(1, "B-1"), () => markAbsentBatch("BOX PARFUM", 3));
+
+      expect(restMark()).toBe("true");
+      await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+      submit();
+
+      await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+      expect(sentBody().items).toEqual([
+        { po_item_slug: "po-item-box", received_qty: 990, supplier_batch: "B-1", packing_lines: [{ box_count: 33, box_content_qty: 30 }] },
+        { po_item_slug: "po-item-box", received_qty: 10, supplier_batch_absent: true, packing_lines: [{ box_count: 1, box_content_qty: 2 }, { box_count: 2, box_content_qty: 4 }] },
+      ]);
+    });
+
+    it("keeps a batch that QC typed on the rest line", () => {
+      mount();
+      itemNotArrived("BOTOL KACA");
+      typeBatch(1, "B-1");
+      typeContent(1, "30");
+      typeBatch(2, "B-9");
+      fireEvent.click(item("BOX PARFUM").getByRole("button", { name: "Tambah Isi Lain" }));
+      typeBatch(3, "B-2");
+      typeContent(3, "4");
+
+      expect((restLine().getByRole("textbox", { name: "Batch supplier BOX PARFUM baris 2" }) as HTMLInputElement).value).toBe("B-9");
+      expect(restMark()).toBe("false");
+      expect(dialog().queryByRole("group", { name: "Baris box 4 BOX PARFUM" })).toBeNull();
+    });
+  });
+});
+
+describe("Terima Fisik lot limit (AC88)", () => {
+  // The kept lines of an attempt fill the form at the open; the released attempt leaves them editable.
+  const items = (itemCount: number, lotsPerItem: number) => Array.from({ length: itemCount }, (_, itemIndex) => ({
+    slug: `item-${itemIndex}`, po_item_slug: `po-item-${itemIndex}`, rm: { slug: `rm-${itemIndex}`, code: `RM-${itemIndex}`, name: `Bahan ${itemIndex}`, uom: "Pcs" },
+    sj_qty: lotsPerItem * 10, allocated_qty: lotsPerItem * 10, received_qty: 0, accepted_qty: 0, difference_qty: 0, lots: [],
+  }));
+  const display = (itemCount: number, lotsPerItem: number) => ({
+    items: Array.from({ length: itemCount }, (_, itemIndex) => ({
+      po_item_slug: `po-item-${itemIndex}`, over_receipt_reason: "",
+      lines: Array.from({ length: lotsPerItem }, (_, lot) => ({ box_count: 1, box_content_qty: 10, supplier_batch: `B-${itemIndex}-${lot}`, supplier_batch_absent: false })),
+    })),
+    absent: {}, internal_batch_number: "", rows: [],
+  });
+  const show = (itemCount: number, lotsPerItem: number) => {
+    const { wrapper } = setupQueryClient();
+    const incoming = ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), items: items(itemCount, lotsPerItem) });
+    const submitMock = vi.fn(async (_payload: { items: readonly unknown[] }) => ({ sent: true as const, response: incoming }));
+    const idle = { isSaving: false, canResend: true, firstSendFailure: null, postReplayRejection: null, acknowledge: () => true, submit: submitMock, resend: vi.fn() };
+    const payload = { expected_version: 1, expected_po_version: 1, received_on: "2026-12-10", items: [], display: display(itemCount, lotsPerItem) };
+    const dialogOf = (state: object) => <IncomingReceiveDialog open onOpenChange={vi.fn()} incoming={incoming} reload={async () => true}
+      // reason: a stub of the page attempt; the real hook cannot hold 102 lots, because the form refuses them.
+      receive={{ ...idle, ...state } as unknown as ComponentProps<typeof IncomingReceiveDialog>["receive"]} />;
+    const view = render(dialogOf({ status: "uncertain", attempt: { key: "k", payload } }), { wrapper });
+    view.rerender(dialogOf({ status: "idle", attempt: null }));
+    return submitMock;
+  };
+
+  it("AC88: 102 lots show the Alert 'Maksimal 100 lot per Terima Fisik' and send no request", async () => {
+    const submitMock = show(6, 17);
+
+    submit();
+
+    const alert = await dialog().findByText("Maksimal 100 lot per Terima Fisik");
+    expect(alert.closest("[role='alert']")).not.toBeNull();
+    await act(async () => { await Promise.resolve(); });
+    expect(submitMock).not.toHaveBeenCalled();
+  });
+
+  it("AC88: 100 lots send one request with 100 rows", async () => {
+    const submitMock = show(5, 20);
+
+    submit();
+
+    await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+    expect(dialog().queryByText("Maksimal 100 lot per Terima Fisik")).toBeNull();
+    expect(submitMock.mock.calls[0]?.[0].items).toHaveLength(100);
   });
 });

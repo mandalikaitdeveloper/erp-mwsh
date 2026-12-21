@@ -6,7 +6,7 @@ import { QCIncomingItemInputSchema, RequestQCIncomingSchema, validateQCIncomingR
 const ReceiveItemSchema = QCIncomingItemInputSchema
     .pick({
         po_item_slug: true, received_qty: true, over_receipt_reason: true, confirm_over_tolerance: true, supplier_batch: true,
-        destination_warehouse_slug: true, packing_lines: true,
+        supplier_batch_absent: true, destination_warehouse_slug: true, packing_lines: true,
     })
     .required({ received_qty: true });
 
@@ -16,7 +16,7 @@ export const RECEIVE_MAX_PAYLOAD_BYTES = 128 * 1024;
 export const ReceiveIncomingPayloadSchema = RequestQCIncomingSchema
     .pick({
         expected_version: true, expected_po_version: true, idempotency_key: true, received_on: true, notes: true,
-        sj_number: true, sj_date: true,
+        sj_number: true, sj_date: true, internal_batch_number: true,
     })
     .required({ expected_version: true, expected_po_version: true, received_on: true })
     .extend({ items: z.array(ReceiveItemSchema).min(1, "Minimal 1 item").max(100, "Maksimal 100 item") })

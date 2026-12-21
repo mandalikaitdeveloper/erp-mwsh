@@ -89,6 +89,16 @@ describe("BA HOLD print (BR51, form FRM-QC-11)", () => {
     expect(document.photos?.items).toEqual([]);
   });
 
+  test("BR60 an internal number prints as SJ-2612-IMP-001 (Tanpa batch supplier)", () => {
+    expect(values(printOf({ ...{ supplier_batch: "SJ-2612-IMP-001", supplier_batch_internal: true }, decisions: [wireHold()] }))).toMatchObject({ "Batch supplier": "SJ-2612-IMP-001 (Tanpa batch supplier)" });
+  });
+
+  test("BR60 FS03 a supplier batch of <b>x</b> prints as text", () => {
+    const html = renderBaHoldPrint(printOf({ supplier_batch: "<b>x</b>", decisions: [wireHold()] }));
+    expect(html).not.toContain("<b>x</b>");
+    expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
+  });
+
   test("FS03 escapes typed text", () => {
     const html = renderBaHoldPrint(printOf({ decisions: [{ ...wireHold(), deviation_reason: "<script>alert(1)</script>", defects: [wireDefect(1, 9, "<img src=x>")] }] }));
     expect(html).not.toContain("<script>alert(1)");

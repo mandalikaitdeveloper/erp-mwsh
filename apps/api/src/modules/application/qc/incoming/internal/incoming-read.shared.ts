@@ -41,7 +41,7 @@ const incomingHeaderInclude = {
 // The list row reads the header columns, the item quantity, and the lot balances of its summary; nothing else (ADR 0026 §3).
 // The items keep the detail order and their slugs for the item names of the row (qc/incoming-item BR1).
 export const incomingListSelect = {
-    slug: true, incoming_number: true, version: true, status: true, sj_number: true, sj_date: true, received_on: true,
+    slug: true, incoming_number: true, version: true, status: true, sj_number: true, sj_date: true, received_on: true, internal_batch_number: true,
     coverage_rule: true, destination_kind: true, notes: true, cancel_reason: true, cancelled_by: true, cancelled_at: true,
     created_by: true, created_at: true, updated_at: true,
     ...incomingHeaderInclude,
@@ -110,7 +110,9 @@ type LotRow = IncomingRow["items"][number]["lots"][number];
 
 const isActiveLot = (lot: Pick<LotRow, "receive_corrections">) => lot.receive_corrections.length === 0;
 
-type BatchChangeRow = { lot_id: string; slug: string; old_value: string | null; new_value: string; changed_by: string; changed_at: Date };
+type BatchChangeRow = {
+    lot_id: string; slug: string; old_value: string | null; new_value: string; old_internal: boolean; new_internal: boolean; changed_by: string; changed_at: Date;
+};
 /** The shown batch changes of each lot id, oldest first. */
 type BatchHistory = Map<string, BatchChangeRow[]>;
 
@@ -122,10 +124,10 @@ async function loadBatchHistory(client: QCClient, lotIds: readonly string[]): Pr
     const history: BatchHistory = new Map();
     if (lotIds.length === 0) return history;
     const rows = await client.$queryRaw<BatchChangeRow[]>`
-        SELECT change.lot_id, change.slug, change.old_value, change.new_value, change.changed_by, change.changed_at
+        SELECT change.lot_id, change.slug, change.old_value, change.new_value, change.old_internal, change.new_internal, change.changed_by, change.changed_at
         FROM unnest(${lotIds}::uuid[]) AS lot(id)
         CROSS JOIN LATERAL (
-            SELECT bc.id, bc.lot_id, bc.slug, bc.old_value, bc.new_value, bc.changed_by, bc.changed_at
+            SELECT bc.id, bc.lot_id, bc.slug, bc.old_value, bc.new_value, bc.old_internal, bc.new_internal, bc.changed_by, bc.changed_at
             FROM qc_lot_batch_changes AS bc
             WHERE bc.lot_id = lot.id
             ORDER BY bc.changed_at DESC, bc.id DESC
@@ -164,6 +166,9 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
         sj_number: row.sj_number,
         sj_date: row.sj_date ? dateOnly(row.sj_date) : null,
         received_on: row.received_on ? dateOnly(row.received_on) : null,
+        // BR57: the internal batch number of the Incoming; null before one is set. A header field, so the list row equals the
+        // detail (ADR 0026 §3).
+        internal_batch_number: row.internal_batch_number,
         qc_warehouse: row.qc_warehouse,
         destination_warehouse: row.destination_warehouse,
         shipment: row.tracking_shipment
@@ -218,6 +223,8 @@ function mapIncoming(
         lot_code: lot.lot_code,
         version: lot.version,
         supplier_batch: lot.supplier_batch,
+        // BR60: the batch is the internal batch number of the Incoming ("Tanpa batch supplier"). An old lot gives false.
+        supplier_batch_internal: lot.supplier_batch_internal,
         receipt_item_slug: lot.receipt_item.slug,
         received_qty: toQty(lot.received_qty),
         accepted_qty: toQty(lot.accepted_qty),
@@ -231,7 +238,14 @@ function mapIncoming(
         outstanding_loan_qty: toQty(lot.loan_outstanding_qty),
         packing_lines: lot.packing_lines.map((line) => ({ box_content_qty: toQty(line.box_content_qty), box_count: line.box_count })),
         batch_changes: (history.get(lot.id) ?? []).map((change) => ({
-            slug: change.slug, from: change.old_value, to: change.new_value, changed_by: change.changed_by, changed_at: change.changed_at,
+            slug: change.slug,
+            from: change.old_value,
+            to: change.new_value,
+            // BR60, BR62: the mark of each value, for "(Tanpa batch supplier)" in the history.
+            from_internal: change.old_internal,
+            to_internal: change.new_internal,
+            changed_by: change.changed_by,
+            changed_at: change.changed_at,
         })),
         corrections: row.corrections.filter((correction) => correctionLotId(correction) === lot.id).map((correction) => ({
             slug: correction.slug,

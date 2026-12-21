@@ -1,6 +1,6 @@
 # QC final decision (S4) — data
 
-Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
+Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (internal batch number): implemented (docs/plans/2026-12-21-qc-receipt-batch-per-row.md). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
 
 ## Changes
 
@@ -21,6 +21,9 @@ Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans
 | `qc_lot_batch_changes` | implemented: new table, one row per batch change: `slug` (unique), `lot_id` (foreign key to `qc_lots`, Restrict; the Incoming comes through the lot), `old_value` (text up to 100, nullable), `new_value` (text up to 100), `changed_by`, `changed_by_id`, `changed_at`. Delete strategy: never (history, D11) | BR45 |
 | `qc_lots` (`incoming_item_id`, `supplier_batch`) | implemented: new unique index `qc_lots_item_supplier_batch_key`, without `WHERE`; NULL values are distinct (I12) | BR47 |
 | `qc_lots` | implemented: trigger `qc_lots_closed_batch_guard` before an update of `supplier_batch` (I15); CHECK `qc_lots_supplier_batch_check` (I17) | BR42, BR44 |
+| `qc_incomings.internal_batch_number` | implemented 2026-12-21: text up to 100, nullable, unique index `qc_incomings_internal_batch_number_key` (NULL values distinct); the pattern CHECK of I17; set once (I19). Old rows stay NULL | BR57, BR59 |
+| `qc_lots.supplier_batch_internal` | implemented 2026-12-21: boolean, required, default false. Old rows get false, so no old lot gets the mark (L223) | BR60 |
+| `qc_lot_batch_changes.old_internal`, `new_internal` | implemented 2026-12-21: boolean, required, default false: the mark of the old and the new value. Old rows get false | BR60, BR62 |
 
 ## Invariants
 
@@ -43,6 +46,10 @@ Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans
 | I15 | The batch of a closed lot does not change. A lot is open while `qc_lots.hold_qty` > 0. A final decision, a `REJECT_LOT`, and a receipt correction set it to 0 (`incoming-receive-correction.shared.ts:91`). An older lot with a part decision and an undecided rest (BR13) stays open | trigger `qc_lots_closed_batch_guard`: an update that changes `supplier_batch` of a row whose old `hold_qty` is 0 raises a check violation. The service checks it first under the lot lock, for the message; the shared `isLotBatchOpen` gives the same answer to the web |
 | I16 | A final decision or a `REJECT_LOT` needs a supplier batch on the lot | service, under the lot lock, before any posting |
 | I17 | The stored supplier batch is NULL, or 1 to 100 characters that start and end with a character that is not whitespace. Whitespace is the set that JavaScript `trim` removes (ECMAScript WhiteSpace and LineTerminator): space, tab, line breaks, U+00A0, and the other Unicode spaces. Whitespace inside the value is valid. The receipt stores the trimmed batch of the request, or NULL when the request gives none. A swap sets the changed lots to NULL for a moment inside its transaction | CHECK `qc_lots_supplier_batch_check` (`supplier_batch IS NULL OR supplier_batch ~ '^[^\t\n\v\f\r    -     　﻿](.*[^\t\n\v\f\r    -     　﻿])?$'`); `VARCHAR(100)` bounds the length. The shared field schema trims the same set first, so a valid request never meets the CHECK |
+| I18 | An internal batch number belongs to one Incoming | unique index `qc_incomings_internal_batch_number_key`. The service checks it first under an advisory lock on the number, after the Incoming lock, for the field message (BR59) |
+| I19 | The internal number of an Incoming is set once: NULL to a value. It never changes and never goes back to NULL. When it is set, no lot of the Incoming without the mark has that text as its batch | trigger `qc_incomings_internal_batch_guard` before an update of `internal_batch_number`: it refuses a change of a set value, and on NULL to a value it reads the lots of the Incoming for that text. The update holds the row lock of the Incoming, so a lot write that reads the Incoming `FOR SHARE` (I20) waits for it |
+| I20 | A lot with `supplier_batch_internal` has a batch, and that batch equals `internal_batch_number` of its Incoming. A lot without the mark never has a batch equal to that number | CHECK `qc_lots_internal_batch_check` (`NOT supplier_batch_internal OR supplier_batch IS NOT NULL`); trigger `qc_lots_internal_batch_guard` before an insert or an update of `supplier_batch`, `supplier_batch_internal`, or `incoming_id`, which reads the Incoming row `FOR SHARE`; an update of `incoming_id` is refused. The service sets the Incoming number before it writes the lots, and refuses a number equal to a supplier batch of the Incoming (ASSUMPTION 3) |
+| I21 | A batch change row with `old_internal` has an old value. A row never has both marks, because an Incoming has one number (I19). A marked value equals the number of the Incoming of the lot | CHECK `qc_lot_batch_changes_internal_check` (`(NOT old_internal OR old_value IS NOT NULL) AND NOT (old_internal AND new_internal)`); trigger `qc_lot_batch_changes_internal_guard` before an insert, which reads the Incoming through the lot. Old rows have both marks false |
 
 I8 replaces I1 and I3 of [arrival-document](../arrival-document/data.md). `qc_counts.opened_box_reason` stays for older counts; a new count leaves it empty.
 
@@ -53,6 +60,13 @@ I8 replaces I1 and I3 of [arrival-document](../arrival-document/data.md). `qc_co
 | Model (table) | Determinants | Check | Form |
 |---|---|---|---|
 | `QCLotBatchChange` (`qc_lot_batch_changes`), implemented | `id`, `slug` | `lot_id`, `old_value`, `new_value`, `changed_by`, `changed_by_id`, and `changed_at` depend on the row only. The Incoming comes through `lot_id`, so the row stores no `incoming_id`. `changed_by` (email) and `changed_by_id` are a snapshot of the account at the change, as `QCAuditEvent.actor_email`; a later rename of the account does not change the history | BCNF |
+
+## Normalization (change 2026-12-21)
+
+| Model (table) | Determinants | Check | Form |
+|---|---|---|---|
+| `QCIncoming` (`qc_incomings`), `internal_batch_number` | `id`, `slug`, `incoming_number`, `internal_batch_number` (a candidate key when not NULL) | the number is a fact of the Incoming: one per Incoming (BR57), one Incoming per number (BR59). Storing it on each lot only would repeat it and could not hold "one per Incoming" | BCNF |
+| `QCLot` (`qc_lots`), `supplier_batch_internal` | `id`, `slug`, `lot_code` | the mark depends on the lot: two lots of one Incoming can differ (a supplier batch and the internal number). `supplier_batch` repeats the Incoming number on a marked lot on purpose: the batch reads, the unique index I12, the batch gate I16, and the prints keep one column. I20 keeps the copy equal | 3NF with a guarded copy |
 
 ## Calculation rules
 
@@ -82,3 +96,11 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
    two lots of one item have the same batch; the copy of production on 2026-12-19 has no batch at all. It is forward-only: a
    rollback of the API keeps the table and the index, and the older API does not read them. Never drop the table after a batch
    change exists, because its rows are the history of BR45 (I14).
+8. `<ts>_qc_internal_batch` (implemented 2026-12-21): the column `qc_incomings.internal_batch_number` with its unique index, CHECK, and
+   trigger (I18, I19); `qc_lots.supplier_batch_internal` with its CHECK and trigger (I20); the two columns of `qc_lot_batch_changes`
+   with their CHECK and trigger (I21). Defaults give every old row false or NULL, so it changes no meaning of a row. It adds no enum
+   value. It is forward-only: an older API ignores the columns. An older API that changes the batch of a marked lot fails closed: its
+   first write sets the batch to NULL and keeps the mark, so I20 refuses it, and nothing changes. An older API that sets an unmarked lot
+   to the text of the Incoming number is refused by I20 too. A rollback of the API therefore blocks these two batch changes only; every
+   other change and every other command works. The audit event of an internal number
+   stays `INCOMING_UPDATED` (batch change) or the receive event.

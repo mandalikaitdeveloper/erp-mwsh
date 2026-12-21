@@ -80,6 +80,55 @@ describe("QC receive with the boxes of the Packing List (final-decision BR22)", 
     });
 });
 
+// The web app sends one row per item and batch from the box lines (final-decision BR54, BR55, api.md → Internal batch number).
+describe("QC receive with a supplier batch per box line (final-decision BR54, BR55)", () => {
+    const lotsOf = async (slug: string) => (await incomingService.detail(slug, SYSTEM_ACTOR)).items![0]!.lots
+        .map((lot) => ({ supplier_batch: lot.supplier_batch, received_qty: lot.received_qty, packing_lines: lot.packing_lines }))
+        .sort((left, right) => (left.supplier_batch ?? "").localeCompare(right.supplier_batch ?? ""));
+
+    test("AC75: two batches of 20 box @ 25 give two lots of 500, each with its box line and batch", async () => {
+        const ctx = await seedQcContext({ ordered: [1_000] });
+        const incoming = await arrival(ctx, [1_000]);
+
+        await incomingService.receive(incoming.slug, receiveInput(ctx, [
+            { qty: 500, batch: "B-2411", boxes: [[20, 25]] }, { qty: 500, batch: "B-2412", boxes: [[20, 25]] },
+        ]), SYSTEM_ACTOR);
+
+        expect(await lotsOf(incoming.slug)).toEqual([
+            { supplier_batch: "B-2411", received_qty: 500, packing_lines: [{ box_count: 20, box_content_qty: 25 }] },
+            { supplier_batch: "B-2412", received_qty: 500, packing_lines: [{ box_count: 20, box_content_qty: 25 }] },
+        ]);
+    });
+
+    test("AC76: lot B-2411 has 750 with the box lines of 10 and 20 boxes, lot B-2412 has 250; Jumlah diterima is 1.000", async () => {
+        const ctx = await seedQcContext({ ordered: [1_000] });
+        const incoming = await arrival(ctx, [1_000]);
+
+        const { incoming: received } = await incomingService.receive(incoming.slug, receiveInput(ctx, [
+            { qty: 750, batch: "B-2411", boxes: [[10, 25], [20, 25]] }, { qty: 250, batch: "B-2412", boxes: [[10, 25]] },
+        ]), SYSTEM_ACTOR);
+
+        expect(received.summary.received_qty).toBe(1_000);
+        expect(await lotsOf(incoming.slug)).toEqual([
+            { supplier_batch: "B-2411", received_qty: 750, packing_lines: [{ box_count: 10, box_content_qty: 25 }, { box_count: 20, box_content_qty: 25 }] },
+            { supplier_batch: "B-2412", received_qty: 250, packing_lines: [{ box_count: 10, box_content_qty: 25 }] },
+        ]);
+    });
+
+    test("AC77: two box lines without a batch and without the mark give one lot of 1.000 without a batch", async () => {
+        const ctx = await seedQcContext({ ordered: [1_000] });
+        const incoming = await arrival(ctx, [1_000]);
+
+        await incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 1_000, boxes: [[20, 25], [20, 25]] }]), SYSTEM_ACTOR);
+
+        expect(await lotsOf(incoming.slug)).toEqual([
+            { supplier_batch: null, received_qty: 1_000, packing_lines: [{ box_count: 20, box_content_qty: 25 }, { box_count: 20, box_content_qty: 25 }] },
+        ]);
+        expect(await prisma.qCLot.findMany({ where: { incoming: { slug: incoming.slug } }, select: { supplier_batch_internal: true } })).toEqual([{ supplier_batch_internal: false }]);
+        expect(await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { internal_batch_number: true } })).toEqual({ internal_batch_number: null });
+    });
+});
+
 describe("QC receive into HOLD (QC-02, QC-03, QC-04)", () => {
     test("receive 60 of PO 100 posts HOLD at the QC warehouse and keeps 40 open", async () => {
         const ctx = await seedQcContext({ ordered: [100] });

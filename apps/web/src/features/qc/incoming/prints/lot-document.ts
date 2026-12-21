@@ -5,6 +5,12 @@ import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.sch
 import { formatBusinessDayAndDate, formatSjDate, formatSjNumber } from "../../qc-format";
 import type { DecisionLotRow, IncomingLot } from "../incoming-decision-forms";
 
+/** The mark of an internal batch number (final-decision BR60): the goods came without a supplier batch. */
+export const INTERNAL_BATCH_MARK = "Tanpa batch supplier";
+
+/** A batch as text: an internal number carries its mark, "SJ-2612-IMP-001 (Tanpa batch supplier)" (BR60); a supplier batch stays as it is. */
+export const batchText = (batch: string, internal: boolean | undefined): string => (internal ? `${batch} (${INTERNAL_BATCH_MARK})` : batch);
+
 /** What every document of a lot prints from. */
 export type LotPrint = DecisionLotRow & { incoming: ResponseQCIncomingDTO };
 
@@ -15,7 +21,8 @@ export const lotSourceFields = ({ incoming, item, lot }: LotPrint): PrintDocumen
   { label: "Surat Jalan", value: incoming.sj_number ? `${formatSjNumber(incoming.sj_number)} (${formatSjDate(incoming.sj_date)})` : null },
   { label: "Item", value: `${item.rm.code} ${item.rm.name}` },
   { label: "Lot", value: lot.lot_code },
-  { label: "Batch supplier", value: lot.supplier_batch },
+  // I17 keeps the inner whitespace of a batch: the print keeps it too, so "B 1" and "B  1" stay apart (BR60).
+  { label: "Batch supplier", value: lot.supplier_batch === null ? null : batchText(lot.supplier_batch, lot.supplier_batch_internal), keepSpaces: true },
 ];
 
 /** The source fields of a form that has its own item table: the item is in the table, not in the identity block. */

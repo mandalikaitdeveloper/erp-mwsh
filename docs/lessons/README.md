@@ -541,3 +541,4 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L601 | 2026-12-21 | process | Fork both track worktrees at the contract SHA; a later ARC commit reaches a track by a named merge. | hand-off, contract-sha, fork, worktree, team-mode, setup.ts, plan | active |
 | L602 | 2026-12-21 | frontend | Store the versions a confirmation question showed; close it when a reload changes them. | confirmation, question, stale, reload, version, reference, ConfirmDialog, BR3 | active |
 | L603 | 2026-12-21 | frontend | Ignore onOpenChange(false) of a ConfirmDialog while its onConfirm runs; the footer lock misses Escape and X. | ConfirmDialog, onOpenChange, Escape, close, pending, Memproses, busy, onConfirm | active |
+| L604 | 2026-12-21 | tooling | In a worktree .env.test, set each deployment value of .env empty; bun test loads .env under .env.test. | env.test, worktree, PURCHASE_FRAGRANCE_PO_PREFIX, deployment, baseline | active |
