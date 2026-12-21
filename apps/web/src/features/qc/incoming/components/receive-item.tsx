@@ -36,10 +36,17 @@ type Form = UseFormReturn<ReceiveFormValues>;
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type LinePath = `items.${number}.lines.${number}`;
 
+/** A batch or a mark that QC sets on the rest line makes the line QC's own: a later rest no longer replaces it (BR29). */
+const ownRestLine = (form: Form, path: LinePath) => {
+  if (form.getValues(`${path}.suggested`) === "REST") form.setValue(`${path}.suggested`, "COUNT");
+};
+
 /** The batch of a line (BR54), or the internal batch number of the receipt for a line with "Tidak ada batch" (BR56). */
 function LineBatch({ form, path, label, number }: { form: Form; path: LinePath; label: string; number: string }) {
   const absent = useWatch({ control: form.control, name: `${path}.supplier_batch_absent` });
-  if (!absent) return <InputForm name={`${path}.supplier_batch`} control={form.control} label="Batch supplier" aria-label={`Batch supplier ${label}`} />;
+  if (!absent) {
+    return <InputForm name={`${path}.supplier_batch`} control={form.control} label="Batch supplier" aria-label={`Batch supplier ${label}`} onChange={() => ownRestLine(form, path)} />;
+  }
   return (
     <div className="flex flex-col gap-1.5">
       <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">Batch</span>
@@ -62,6 +69,7 @@ function LineAbsentBatch({ form, path, id, label }: { form: Form; path: LinePath
       <div className="flex items-center gap-2 sm:pt-6">
         <Checkbox id={id} checked={field.value === true} aria-label={`Tidak ada batch ${label}`} onCheckedChange={(checked) => {
           field.onChange(checked === true);
+          ownRestLine(form, path);
           form.setValue(`${path}.supplier_batch`, "");
           form.clearErrors(`${path}.supplier_batch`);
         }} />
@@ -73,7 +81,8 @@ function LineAbsentBatch({ form, path, id, label }: { form: Form; path: LinePath
 
 /**
  * "10 box @ 200" per line, as the Packing List states it (final-decision BR22), each with its batch (BR54). Isi per Box fills
- * Jumlah Box from the sent quantity, and a new line takes the rest with the batch of its line (BR29).
+ * Jumlah Box from the sent quantity, and a new line takes the rest with the batch and the mark of its line (BR29). A rest line
+ * that the form still owns follows the line of the latest edit; a line that QC changed stays.
  */
 function ReceiveBoxLines({ form, index, name, unit, sentQty }: { form: Form; index: number; name: string; unit: string | null; sentQty: number }) {
   const { fields, append, remove } = useFieldArray({ control: form.control, name: `items.${index}.lines` });
@@ -94,7 +103,8 @@ function ReceiveBoxLines({ form, index, name, unit, sentQty }: { form: Form; ind
     } else if (rest === null) {
       remove(restLine);
     } else {
-      form.setValue(`items.${index}.lines.${restLine}.box_content_qty`, rest);
+      // The rest belongs to the edited line now: its batch and its mark replace the ones of the line that made it first.
+      form.setValue(`items.${index}.lines.${restLine}`, receiveRestLine(current[line]!, rest));
     }
   };
   return (

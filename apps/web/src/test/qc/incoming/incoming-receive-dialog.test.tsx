@@ -1051,6 +1051,87 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
       { po_item_slug: "po-item-box", received_qty: 250, supplier_batch_absent: true, packing_lines: [{ box_count: 10, box_content_qty: 25 }] },
     ]);
   });
+
+  // BR29, BR54, BR56 (review fe r1 F1): the automatic rest line follows the line whose edit made it, with its batch and its mark.
+  describe("the rest line of a second source line", () => {
+    const typeContent = (line: number, content: string) =>
+      fireEvent.change(dialog().getByRole("spinbutton", { name: `Isi per Box BOX PARFUM${place(line)}` }), { target: { value: content } });
+    const typeBatch = (line: number, batch: string) =>
+      fireEvent.change(dialog().getByRole("textbox", { name: `Batch supplier BOX PARFUM${place(line)}` }), { target: { value: batch } });
+    const restLine = () => lineOf("BOX PARFUM", 2);
+    const restMark = () => restLine().getByRole("checkbox", { name: "Tidak ada batch BOX PARFUM baris 2" }).getAttribute("aria-checked");
+    /** 1.000 Pcs: line 1 takes 33 box @ 30 and its rest line 1 box @ 10; line 3 takes 4 per box, so the rest becomes 1 box @ 2. */
+    const fillTwoSources = (first: () => void, third: () => void) => {
+      itemNotArrived("BOTOL KACA");
+      first();
+      typeContent(1, "30");
+      fireEvent.click(item("BOX PARFUM").getByRole("button", { name: "Tambah Isi Lain" }));
+      third();
+      typeContent(3, "4");
+    };
+
+    it("takes the batch B-2 of the third line, so B-1 keeps 990 Pcs and B-2 gets 10 Pcs", async () => {
+      receiveMock.mockResolvedValueOnce(receiveIncoming());
+      mount();
+      fillTwoSources(() => typeBatch(1, "B-1"), () => typeBatch(3, "B-2"));
+
+      expect((restLine().getByRole("textbox", { name: "Batch supplier BOX PARFUM baris 2" }) as HTMLInputElement).value).toBe("B-2");
+      submit();
+
+      await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+      expect(sentBody().items).toEqual([
+        { po_item_slug: "po-item-box", received_qty: 990, supplier_batch: "B-1", packing_lines: [{ box_count: 33, box_content_qty: 30 }] },
+        { po_item_slug: "po-item-box", received_qty: 10, supplier_batch: "B-2", packing_lines: [{ box_count: 1, box_content_qty: 2 }, { box_count: 2, box_content_qty: 4 }] },
+      ]);
+    });
+
+    it("drops the mark of the first line when the third line has the batch B-2", async () => {
+      receiveMock.mockResolvedValueOnce(receiveIncoming());
+      mount();
+      fillTwoSources(() => markAbsentBatch("BOX PARFUM", 1), () => typeBatch(3, "B-2"));
+
+      expect(restMark()).toBe("false");
+      await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+      submit();
+
+      await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+      expect(sentBody().items).toEqual([
+        { po_item_slug: "po-item-box", received_qty: 990, supplier_batch_absent: true, packing_lines: [{ box_count: 33, box_content_qty: 30 }] },
+        { po_item_slug: "po-item-box", received_qty: 10, supplier_batch: "B-2", packing_lines: [{ box_count: 1, box_content_qty: 2 }, { box_count: 2, box_content_qty: 4 }] },
+      ]);
+    });
+
+    it("takes the mark of the third line, so the rest goes with the internal batch number", async () => {
+      receiveMock.mockResolvedValueOnce(receiveIncoming());
+      mount();
+      fillTwoSources(() => typeBatch(1, "B-1"), () => markAbsentBatch("BOX PARFUM", 3));
+
+      expect(restMark()).toBe("true");
+      await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+      submit();
+
+      await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+      expect(sentBody().items).toEqual([
+        { po_item_slug: "po-item-box", received_qty: 990, supplier_batch: "B-1", packing_lines: [{ box_count: 33, box_content_qty: 30 }] },
+        { po_item_slug: "po-item-box", received_qty: 10, supplier_batch_absent: true, packing_lines: [{ box_count: 1, box_content_qty: 2 }, { box_count: 2, box_content_qty: 4 }] },
+      ]);
+    });
+
+    it("keeps a batch that QC typed on the rest line", () => {
+      mount();
+      itemNotArrived("BOTOL KACA");
+      typeBatch(1, "B-1");
+      typeContent(1, "30");
+      typeBatch(2, "B-9");
+      fireEvent.click(item("BOX PARFUM").getByRole("button", { name: "Tambah Isi Lain" }));
+      typeBatch(3, "B-2");
+      typeContent(3, "4");
+
+      expect((restLine().getByRole("textbox", { name: "Batch supplier BOX PARFUM baris 2" }) as HTMLInputElement).value).toBe("B-9");
+      expect(restMark()).toBe("false");
+      expect(dialog().queryByRole("group", { name: "Baris box 4 BOX PARFUM" })).toBeNull();
+    });
+  });
 });
 
 describe("Terima Fisik lot limit (AC88)", () => {
