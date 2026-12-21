@@ -36,6 +36,19 @@ Re-review:
   `bun run check:parity`: 0 error, 0 warn.
 - Scan on `f5cd97aa7` (the fixes and this file): `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`
   (base `ed062d6ff`, no fetch) → `security-quality: PASS (84 changed files, 1 security scope(s))`, exit 0.
+- CODE review be r1, dispatch B (B5 `2be0ce83a`, B7 `d25004a9a`, B8 `dfd081348`, B9 `977cca691`): tests and
+  `src/test/fixtures/statements.ts` only; no production source changed. The backend-security-review checklist ran again on the touched files.
+  No secret or live S3 call is added: `putObject` and `deleteObject` stay spied as external IO. No internal QC function is spied (T04).
+  The tests now isolate the PO category check (S01, S05, AB4), the refused parse without an upload (S19, AB5), and the strict object of
+  AC26 (S10, AB1). They also prove the rollback of the destructive post (D12). No new finding.
+- RED by a temporary mutation per finding (patch applied, file run, restored with `git apply -R`; never committed):
+  B5 two QCG allocations (`incoming-decision-posting.shared.ts`) and the post after `createDefects` (`incoming.decision.service.ts`).
+  B7 both category checks off (`incoming.decision.service.ts`, `incoming-lock.shared.ts`) and the lot filter of the earlier photos off
+  (`incoming-decision-photos.shared.ts`). B8 `QC_DECISION_MAX_SPECIAL_TESTS` 4 and a non-strict special test (`packages/shared`). B9 is labels only.
+- Track checks on `977cca691`: API gate exit 0 (conventions 0 error, 0 warn; arch 74 pass; tsc exit 0).
+  `bun run --cwd apps/api test src/test/qc/`: 1514 pass, 0 fail. `bun run --cwd apps/api test src/test/purchase/po`: 1204 pass, 0 fail.
+  `bun run --cwd apps/api test:migration`: 711 pass, 3 skip, 1 fail. The fail is `shipment-arrival.migration.test.ts:264`, pre-existing (L358).
+  `bun run check:parity`: 0 error, 0 warn.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open, and every low finding has a disposition.
