@@ -1,6 +1,14 @@
 import type { Prisma } from "@prisma/client";
 import type { z } from "zod";
-import { activeDecisions, decisionsBeforeRecheck, entryRecommendation, needsDeviationReason, type QualityCheckEntry } from "@erp/shared/qc/incoming/decision-calculation";
+import {
+    activeDecisions,
+    decisionsBeforeRecheck,
+    entryRecommendation,
+    needsDeviationReason,
+    recommendDecision,
+    type QualityCheckEntry,
+    type SpecialTestCheck,
+} from "@erp/shared/qc/incoming/decision-calculation";
 import { QC_DECISION_MAX_PHOTOS, type RequestQCIncomingDecisionSchema, type ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
@@ -30,13 +38,25 @@ import {
     assertDecisionPhotoRules,
     checkDecisionPhotos,
     createDefects,
+    exceedsPhotoLimits,
     readDecisionPhotos,
     storeDecisionPhotos,
     type DecisionPhoto,
     type StoredDecisionPhoto,
 } from "./internal/incoming-decision-photos.shared.js";
 import { storeDecision } from "./internal/incoming-decision-posting.shared.js";
-import { assertCheckAllowed, assertCheckRules, assertLotBatch, historyBeforeRecheck, loadDecisionHistory, planDecision, toDecisionLot } from "./internal/incoming-decision-rules.shared.js";
+import {
+    assertCheckAllowed,
+    assertCheckRules,
+    assertLotBatch,
+    assertSpecialSamplesFit,
+    assertSpecialTestsAllowed,
+    historyBeforeRecheck,
+    loadDecisionHistory,
+    planDecision,
+    toDecisionLot,
+    type PlannedSpecialTest,
+} from "./internal/incoming-decision-rules.shared.js";
 import { planQuantity } from "./internal/incoming-decision-view.shared.js";
 import {
     TX_OPTIONS,
@@ -159,7 +179,10 @@ export const decisionPhotoLinks = async (slug: string, decisionSlug: string, act
 // ─── Quality check of a lot (final-decision api.md → Quality check item) ──────
 type DecisionItem = DecideIncomingInput["decision_items"][number];
 
-/** Every field of the item and each photo: the same key with other content is a conflict (S11). */
+/**
+ * Every field of the item and each photo: the same key with other content is a conflict (S11). JSON leaves out an absent field, so
+ * `special_tests` joins the hash only when the item has it, and an older retry keeps its hash (special-test api.md → Request hash).
+ */
 const decisionHash = (slug: string, data: DecideIncomingInput, item: DecisionItem, photos: readonly DecisionPhoto[]) => qcRequestHash({
     slug,
     expected_version: data.expected_version,
@@ -175,15 +198,19 @@ async function assertDecisionCategory(poId: string, actor: QCActor): Promise<voi
 }
 
 /**
- * Saves the quality check of one lot with its baris reject and photos. The server computes the plan, the recommendation, and
- * the source of each line from the locked rows (S10). The photos are stored before the transaction. A refusal, a replay, or a failed
- * write deletes them again (lot-inspection flow.md → Save a decision).
+ * Saves the quality check of one lot with its baris reject, its special tests, and the photos of every test. The server computes the
+ * plans, the recommendations, and the source of each line from the locked rows (S10). The photos are stored before the transaction,
+ * only within the photo limits (special-test N4). A refusal, a replay, or a failed write deletes them again (lot-inspection flow.md →
+ * Save a decision).
  */
 export const recordDecisions = async (slug: string, data: DecideIncomingInput, actor: QCActor): Promise<IncomingResult> => {
     const item = data.decision_items[0]!;
-    checkDecisionPhotos(item.defects ?? [], data.photos ?? []);
-    // BR12, AB1: an item that names its version needs the choose key. The key check runs before any read or write.
-    if (item.sampling_standard_slug !== undefined) assertPermission(actor, PERMISSIONS.qc.incomingSamplingChoose);
+    checkDecisionPhotos(item, data.photos ?? []);
+    // BR12, AB1; special-test BR7, AB3: an item or a special test that names its version needs the choose key. The key check runs
+    // before any read or write.
+    if (item.sampling_standard_slug !== undefined || item.special_tests?.some((test) => test.sampling_standard_slug !== undefined)) {
+        assertPermission(actor, PERMISSIONS.qc.incomingSamplingChoose);
+    }
     // final-decision BR36: the rejection of the whole lot is a final decision.
     if (item.result === "REJECT_LOT") assertPermission(actor, PERMISSIONS.qc.incomingRelease);
     const identity = await findIncomingIdentity(prisma, slug);
@@ -196,7 +223,8 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
     };
     const replay = await storedReplay(prisma, idempotency, { actor, action: "read" });
     if (replay) return replay;
-    const stored = await storeDecisionPhotos(identity.id, photos);
+    // special-test N4, AB5: above a limit nothing is stored; the refusal comes under the locks after the second replay lookup.
+    const stored = exceedsPhotoLimits(item) ? [] : await storeDecisionPhotos(identity.id, photos);
 
     const result = await settleMutation(prisma, idempotency, { actor, action: "read" }, () =>
         prisma.$transaction((tx) => checkLot(tx, { identity, data, item, stored, actor, idempotency }), TX_OPTIONS),
@@ -224,9 +252,11 @@ async function checkLot(tx: QCClient, { identity, data, item, stored, actor, ide
     assertDecisionPhotoRules(item);
     const { lot } = locked;
     const defects = item.defects ?? [];
-    const entry: QualityCheckEntry = { result: item.result, total_reject_qty: item.total_reject_qty ?? 0, defects, deviation_reason: item.deviation_reason };
-    assertFgWholeQuantities(destinationKind(lot), [entry.total_reject_qty, ...defects.map((defect) => defect.defect_qty)], ["decision_items", 0, "total_reject_qty"]);
+    const specialTests = item.special_tests ?? [];
+    const visual: QualityCheckEntry = { result: item.result, total_reject_qty: item.total_reject_qty ?? 0, defects, deviation_reason: item.deviation_reason };
+    assertFgWholeQuantities(destinationKind(lot), [visual.total_reject_qty, ...defects.map((defect) => defect.defect_qty)], ["decision_items", 0, "total_reject_qty"]);
 
+    // special-test N10: the locked history gives each line its test and each test its destructive flag to the rules.
     const loaded = await loadDecisionHistory(tx, lot.id);
     // BR34: a check of a held lot that names its plan takes a new sample, so it replaces the HOLD. Without a plan it follows the HOLD.
     const restarted = item.sampling_plan_key !== undefined && item.result !== "REJECT_LOT" ? historyBeforeRecheck(loaded) : undefined;
@@ -236,8 +266,13 @@ async function checkLot(tx: QCClient, { identity, data, item, stored, actor, ide
     // BR36: without a new sample the Release overrules the HOLD, so it needs the release key. A new check only ends the check.
     if (item.result === "RELEASED" && !restarted && loaded.decisions.at(-1)?.result === "HOLD") assertPermission(actor, PERMISSIONS.qc.incomingRelease);
     const history = restarted ?? loaded;
-    const { active, row: plan } = await planDecision(tx, lot, history, item);
+    assertSpecialTestsAllowed(item, history);
+    const { active, special, row: plan, specialTests: planned } = await planDecision(tx, lot, history, item);
     const decisionLot = toDecisionLot(lot, history, plan);
+    // special-test BR9, BR24: the recommendation, the deviation reason, and the n unit bound read every test.
+    const checks: SpecialTestCheck[] = planned.map((test, index) => ({ total_issue_qty: specialTests[index]!.total_issue_qty, plan: test.plan }));
+    const entry: QualityCheckEntry = { ...visual, special_tests: checks };
+    assertSpecialSamplesFit(decisionLot, checks);
     assertCheckRules(entry, decisionLot);
 
     const occurredOn = serverBusinessDate();
@@ -249,14 +284,38 @@ async function checkLot(tx: QCClient, { identity, data, item, stored, actor, ide
         hold: item.result === "HOLD" ? { held_qty: lot.hold_qty, ba_number: await nextBaNumber(tx, "BAH", occurredOn.value) } : undefined,
         sample: history.sample
             ? { sample_decision_id: history.sample.id }
-            : { defect_qty: entry.total_reject_qty, recommendation: entryRecommendation(decisionLot, entry.total_reject_qty) },
+            : { defect_qty: entry.total_reject_qty, recommendation: entryRecommendation(decisionLot, entry.total_reject_qty, checks) },
         // A reason that no rule asks for is not stored, so "against the recommendation" is never shown by mistake.
         deviation_reason: needsDeviationReason(entry, decisionLot) ? item.deviation_reason : null,
         notes: item.notes,
         plan,
     });
-    // BR44, BR47: the lines of the first check are the cacat sampel, and the ones after it are the cacat sortir.
-    await createDefects(tx, { id: decision.id, lot_id: lot.id }, history.sample ? "SORTING" : "SAMPLE", defects, stored);
+    const testIds = await createSpecialTests(tx, decision.id, specialTests, planned);
+    // BR44, BR47: the lines of the first check are the cacat sampel, and the ones after it are the cacat sortir. special-test N2: one
+    // position sequence, the visual lines first, then the lines of tests 1 to 3.
+    await createDefects(tx, { id: decision.id, lot_id: lot.id }, history.sample ? "SORTING" : "SAMPLE", defects, stored,
+        specialTests.map((test, index) => ({ id: testIds[index]!, defects: test.defects })));
     await refreshIncomingStatuses(tx, [locked.incoming.id]);
-    return storeResult(tx, idempotency, locked.incoming.id, { active });
+    // T12 note (a): the marked version of this read gives the answer its special plans without a second read.
+    return storeResult(tx, idempotency, locked.incoming.id, { active, special });
+}
+
+type SpecialTestInput = NonNullable<DecisionItem["special_tests"]>[number];
+
+/**
+ * Writes the special tests of a check in one batch (special-test BR2–BR5, BR20): the name, the destructive flag, the plan snapshot,
+ * the Jumlah cacat, and its recommendation (BR9). Returns their ids in the order of the request, for their lines.
+ */
+async function createSpecialTests(tx: QCClient, decisionId: string, tests: readonly SpecialTestInput[], planned: readonly PlannedSpecialTest[]): Promise<string[]> {
+    if (tests.length === 0) return [];
+    const rows = tests.map((test, index) => {
+        const { row, plan } = planned[index]!;
+        return {
+            id: crypto.randomUUID(), decision_id: decisionId, position: index + 1, name: test.name, destructive: test.destructive,
+            // A test always has a plan, so it always has a recommendation.
+            defect_qty: test.total_issue_qty, recommendation: recommendDecision(test.total_issue_qty, plan)!, ...row,
+        };
+    });
+    await tx.qCDecisionSpecialTest.createMany({ data: rows });
+    return rows.map((row) => row.id);
 }
