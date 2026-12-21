@@ -277,7 +277,9 @@ async function checkLot(tx: QCClient, { identity, data, item, stored, actor, ide
     const entry: QualityCheckEntry = { ...visual, special_tests: checks };
     // special-test BR12 before BR21 (api.md → Sample and destructive rules), so a full inspection names its own reason.
     assertDestructiveAllowed(lot, specialTests, planned);
-    assertSpecialSamplesFit(decisionLot, checks);
+    // BR21 bounds only a check that takes a new sample. A follow-up that reuses the first sample and the rejection of the whole lot take
+    // none, so a HOLD that a Goods Issue debited below the stored n unit still ends (review be r1 B1).
+    if (item.result !== "REJECT_LOT" && history.sample === undefined) assertSpecialSamplesFit(decisionLot, checks);
     // special-test BR11: the server takes the destroyed units from the stored plan of each destructive test (S10, AB1).
     const destroyed = specialTests.flatMap((test, index) => (test.destructive ? [{ index, name: test.name, qty: planned[index]!.plan.sample_size }] : []));
     const destroyedQty = destroyed.reduce((total, test) => total.plus(test.qty), ZERO);

@@ -240,7 +240,7 @@ export async function planDecision(
 
 /**
  * special-test BR21, AC29: the n unit of the visual test and of every special test fit the undecided quantity. The caller holds the
- * lot lock; the check runs at creation only (data.md → Data rules).
+ * lot lock; the check runs at creation only (data.md → Data rules), and only for a check that takes a new sample.
  */
 export function assertSpecialSamplesFit(lot: DecisionLot, specialTests: readonly SpecialTestCheck[]): void {
     if (!samplesAboveUndecided(lot, specialTests)) return;

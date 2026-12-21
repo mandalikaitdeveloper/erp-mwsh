@@ -16,6 +16,7 @@ import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { statementsOf } from "../../fixtures/statements.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
+import { countBody, countItem } from "./incoming.count-body.fixture.js";
 import { checkItem, decisionBody, defectItem, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, seedSampledLot, THREE } from "./incoming.decision-lot.fixture.js";
 import { seedWarehouse } from "./incoming.direct.fixture.js";
@@ -215,6 +216,54 @@ describe("T15 the next decisions after a destructive check (BR16, BR22)", () => 
         expect([rejected.result, Number(rejected.reject_qty)]).toEqual(["DECIDED", 987]);
         expect(await lotQuantities(seeded.lot_ids[0]!)).toEqual({ hold: 0, good: 0, reject: 987, issued: 13, special: 13, status: "REJECT" });
         expect((await specialIssuesOf(seeded.lot_ids[0]!)).map((issue) => issue.status)).toEqual(["POSTED"]);
+    });
+});
+
+/**
+ * Review be r1 B1: a COUNT lot of 30 (visual n 13, Ac 1; special n 13, Ac 0). The HOLD with the visual 3 and a destructive test of 13
+ * holds 30 − 13 = 17. A manual Goods Issue of 5 from HOLD leaves 12, below the visual n 13 of the stored plan.
+ */
+const seedHeldCount30 = async (): Promise<SeededPlanIncoming> => {
+    await seedL1();
+    const seeded = await seedPlanIncoming([pcsItem(countedLot("30"))], { coverage_rule: "COUNT", hold_balance: true });
+    await saveAc32(seeded);
+    const lot = await prisma.qCLot.findUniqueOrThrow({ where: { id: seeded.lot_ids[0]! }, select: { version: true } });
+    await issueService.create({
+        type: "CONSUMPTION", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", idempotency_key: crypto.randomUUID(), reason: "Sampel uji",
+        items: [{ lot_slug: seeded.lot_slugs[0]!, expected_lot_version: lot.version, source_condition: "HOLD", qty: 5 }],
+    }, SYSTEM_ACTOR);
+    expect(await lotQuantities(seeded.lot_ids[0]!)).toMatchObject({ hold: 12, issued: 18, special: 13, status: "HOLD" });
+    return seeded;
+};
+
+describe("T15 BR21 bounds only a check that takes a new sample (review be r1 B1)", () => {
+    test("B1: after a manual Goods Issue takes the HOLD of a COUNT lot of 30 to 12, the Release with a reason from the follow-up saves", async () => {
+        const seeded = await seedHeldCount30();
+        const [hold] = await decisionsOf(seeded.lot_ids[0]!);
+
+        await decide(seeded, await checkOf(seeded, { deviation_reason: "Sudah disortir" }));
+
+        const [, release] = await decisionsOf(seeded.lot_ids[0]!);
+        expect(release).toMatchObject({ result: "RELEASED", sample_decision_id: hold!.id });
+        expect(await lotQuantities(seeded.lot_ids[0]!)).toMatchObject({ hold: 12, special: 13 });
+    });
+
+    test("B1: a HOLD on the provisional plan of 1.000 (n 80), then a count of 50: 'Tolak seluruh lot' saves and rejects the 50", async () => {
+        await seedL1();
+        const seeded = await seedPlanIncoming([pcsItem({ received: "1000" })], { coverage_rule: "COUNT", hold_balance: true });
+        await decide(seeded, await checkOf(seeded, { result: "HOLD", defects: THREE, deviation_reason: "Perlu sortir" }));
+        const [hold] = await decisionsOf(seeded.lot_ids[0]!);
+        expect(hold!.sampling_plan).toMatchObject({ sample_size: 80 });
+        const { view, row } = await lotOf(seeded);
+        await incomingService.recordCounts(seeded.slug, countBody(view, [countItem(row, { actual_qty: 50, unit: "PCS" })]), SYSTEM_ACTOR);
+        expect(await lotQuantities(seeded.lot_ids[0]!)).toMatchObject({ hold: 50, status: "HOLD" });
+
+        // The cacat sampel 3 is at most Ac 7, so the rejection goes against the recommendation and names its reason.
+        await decide(seeded, await checkOf(seeded, { result: "REJECT_LOT", total_reject_qty: undefined, deviation_reason: "Hasil hitung kurang" }));
+
+        const rejected = (await decisionsOf(seeded.lot_ids[0]!)).at(-1)!;
+        expect([rejected.result, Number(rejected.reject_qty), rejected.sample_decision_id]).toEqual(["DECIDED", 50, hold!.id]);
+        expect(await lotQuantities(seeded.lot_ids[0]!)).toMatchObject({ hold: 0, good: 0, reject: 50, status: "REJECT" });
     });
 });
 
