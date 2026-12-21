@@ -504,3 +504,4 @@ Why step 3 runs before step 4. `qc-hold-backfill.ts` selects lots with `stock_pl
 | 93 | 2026-12-21 | QA (Mikael Aditya N; claude:sonnet-5-5) | self-review QA (T20): every AC1–AC14 has a BB case, every BR1–BR16 a WB row, every finding (Q1, Q2) a status; report `docs/qa/2026-12-21-back-merge-qc-final-decision.md` at `3e6784284`, Result PASS | pass |
 | 94 | 2026-12-21 | codex:gpt-6-luna high | CODE review whole branch r2 at `3e6784284` (delta) | APPROVED |
 | 95 | 2026-12-21 | codex:gpt-6-luna high | QA final review r1 at `3e6784284` | REVISE (QF-F1 accepted: self-review rows added) |
+| 96 | 2026-12-21 | codex:gpt-6-luna high | QA final review r2 at `e729637c6` | APPROVED |
