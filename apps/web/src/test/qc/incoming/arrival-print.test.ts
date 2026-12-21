@@ -33,6 +33,15 @@ describe("Penerimaan Barang Datang (form FRM-QC-01)", () => {
     expect(document.rows[0]).toMatchObject({ note: "Batch SJ-2612-IMP-001 (Tanpa batch supplier), B-78" });
   });
 
+  test("BR60 CR-fe F13 an internal number X and a supplier batch literally named 'X (Tanpa batch supplier)' both stay; one batch of two lots prints once", () => {
+    const document = buildArrivalDocument(incomingWith([
+      wireLot("lot-0012", { supplier_batch: "X", supplier_batch_internal: true }),
+      wireLot("lot-0013", { supplier_batch: "X (Tanpa batch supplier)" }),
+      wireLot("lot-0014", { supplier_batch: "X", supplier_batch_internal: true }),
+    ]));
+    expect(document.rows[0]).toMatchObject({ note: "Batch X (Tanpa batch supplier), X (Tanpa batch supplier)" });
+  });
+
   test("BR60 FS03 a supplier batch of <b>x</b> prints as text", () => {
     const html = renderArrivalPrint(incomingWith([wireLot("lot-0012", { supplier_batch: "<b>x</b>" })]));
     expect(html).not.toContain("<b>x</b>");
