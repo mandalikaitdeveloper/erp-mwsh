@@ -8,6 +8,7 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import { changeSupplierBatches } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
 import { internalBatchHead } from "../../../modules/application/qc/incoming/internal/incoming-internal-batch.shared.js";
 import { qcRequestHash } from "../../../modules/application/qc/internal/qc.shared.js";
+import { holdLock, waitForLockWaiters, waitUntil } from "../../fixtures/race.js";
 import { attachReceiveDocuments } from "../qc.fixture.js";
 import {
     balanceOf,
@@ -80,34 +81,36 @@ const takenErrorOf = (number: string) => ({
 const takenError = takenErrorOf(NUMBER);
 
 // ─── Held-lock races (backend-testing → integrity.md, Pattern B; L036, L042, L153) ───
-async function lockWaiters(event: "advisory" | null): Promise<number> {
+/** Sessions that wait for an advisory lock now: the number lock of flow.md step 2. */
+async function advisoryWaiters(): Promise<number> {
     const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
         SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock' AND (${event}::text IS NULL OR wait_event = ${event}::text)`;
+        WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = 'advisory'`;
     return row?.waiting ?? 0;
 }
 
-async function waitUntil(done: () => Promise<boolean>): Promise<void> {
-    for (let attempt = 0; attempt < 250; attempt += 1) {
-        if (await done()) return;
-        await Bun.sleep(20);
-    }
-    throw new Error("race setup timed out");
-}
+/** The number lock of flow.md step 2, taken by a test transaction. */
+const takeNumberLock = async (tx: Prisma.TransactionClient, number: string): Promise<void> => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`qc-internal-batch:${number}`}))`;
+};
 
-/** Holds one lock in a test transaction until `release`; `take` runs the locking statement. */
-async function holdLock(take: (tx: Prisma.TransactionClient) => Promise<unknown>): Promise<{ release: () => Promise<void> }> {
-    let release!: () => void;
-    const released = new Promise<void>((resolve) => { release = resolve; });
-    let taken!: () => void;
-    const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
-    const holder = prisma.$transaction(async (tx) => {
-        await take(tx);
-        taken();
-        await released;
-    }, { timeout: 20_000 });
-    await lockTaken;
-    return { release: async () => { release(); await holder; } };
+/**
+ * Starts the calls while a test transaction holds a lock, waits until `ready`, then releases the lock. The release and the settle
+ * of every call run in `finally`, so a setup timeout never leaves a call running into the fixture cleanup (T06).
+ */
+async function settleUnderHeldLock(
+    take: (tx: Prisma.TransactionClient) => Promise<void>, start: () => Array<Promise<unknown>>, ready: () => Promise<void>,
+): Promise<Array<PromiseSettledResult<unknown>>> {
+    const holder = await holdLock(take);
+    let settled: Promise<Array<PromiseSettledResult<unknown>>> = Promise.resolve([]);
+    try {
+        settled = Promise.allSettled(start());
+        await ready();
+    } finally {
+        await holder.release();
+        await settled;
+    }
+    return settled;
 }
 
 describe("Terima Fisik stores the internal batch number (BR56, BR57)", () => {
@@ -186,14 +189,13 @@ describe("a taken internal batch number is refused (BR59)", () => {
         const arrivals = [await createArrivalWithFile(contexts[0]!), await createArrivalWithFile(contexts[1]!)];
         const shipmentRevisions = await Promise.all(arrivals.map(({ shipment }) => prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: shipment.slug }, select: { revision: true } })));
         // Both requests wait on the advisory lock of the number, after their own PO, shipment, and Incoming locks (flow.md step 2).
-        const holder = await holdLock((tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`qc-internal-batch:${NUMBER}`}))`);
-
-        const calls = Promise.allSettled(arrivals.map(({ incoming }, index) => incomingService.receive(
-            incoming.slug, receiveBody(contexts[index]!, incoming, [{ qty: 60, absent: true }], { internal_batch_number: NUMBER }), SYSTEM_ACTOR,
-        )));
-        await waitUntil(async () => (await lockWaiters("advisory")) >= 2);
-        await holder.release();
-        const results = await calls;
+        const results = await settleUnderHeldLock(
+            (tx) => takeNumberLock(tx, NUMBER),
+            () => arrivals.map(({ incoming }, index) => incomingService.receive(
+                incoming.slug, receiveBody(contexts[index]!, incoming, [{ qty: 60, absent: true }], { internal_batch_number: NUMBER }), SYSTEM_ACTOR,
+            )),
+            () => waitUntil(async () => (await advisoryWaiters()) >= 2, "two receives at the number lock"),
+        );
 
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         const loserIndex = results.findIndex((result) => result.status === "rejected");
@@ -212,14 +214,13 @@ describe("a taken internal batch number is refused (BR59)", () => {
         const first = await legacyArrival(ctx, [50]);
         const second = await legacyArrival(ctx, [50]);
         const poVersion = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } })).version;
-        const holder = await holdLock((tx) => tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${ctx.po.po_id} FOR UPDATE`);
-
-        const calls = Promise.allSettled([first, second].map((incoming) => incomingService.receive(
-            incoming.slug, receiveBody(ctx, { version: incoming.version, po: { version: poVersion } }, [{ qty: 50, absent: true }], { internal_batch_number: NUMBER }), SYSTEM_ACTOR,
-        )));
-        await waitUntil(async () => (await lockWaiters(null)) >= 2);
-        await holder.release();
-        const results = await calls;
+        const results = await settleUnderHeldLock(
+            async (tx) => { await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${ctx.po.po_id} FOR UPDATE`; },
+            () => [first, second].map((incoming) => incomingService.receive(
+                incoming.slug, receiveBody(ctx, { version: incoming.version, po: { version: poVersion } }, [{ qty: 50, absent: true }], { internal_batch_number: NUMBER }), SYSTEM_ACTOR,
+            )),
+            () => waitForLockWaiters(2),
+        );
 
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         const loserIndex = results.findIndex((result) => result.status === "rejected");
@@ -244,19 +245,18 @@ describe("a receive and an Ubah Terima Fisik save race for one number (BR59, BR6
         await incomingService.receive(received.slug, receiveBody(receivedCtx, received, [{ qty: 100 }]), SYSTEM_ACTOR);
         const openLot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: received.slug } }, select: { id: true, slug: true } });
         // Both requests wait on the advisory lock of the number, after their own Incoming (and lot) locks (flow.md step 2).
-        const holder = await holdLock((tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`qc-internal-batch:${number}`}))`);
-
-        const calls = Promise.allSettled([
-            incomingService.receive(waiting.slug, receiveBody(waitingCtx, waiting, [{ qty: 100, absent: true }], { internal_batch_number: number }), SYSTEM_ACTOR),
-            changeSupplierBatches(received.slug, {
-                idempotency_key: crypto.randomUUID(),
-                internal_batch_number: number,
-                lots: [{ lot_slug: openLot.slug, expected_supplier_batch: null, supplier_batch_absent: true }],
-            }, SYSTEM_ACTOR),
-        ]);
-        await waitUntil(async () => (await lockWaiters("advisory")) >= 2);
-        await holder.release();
-        const results = await calls;
+        const results = await settleUnderHeldLock(
+            (tx) => takeNumberLock(tx, number),
+            () => [
+                incomingService.receive(waiting.slug, receiveBody(waitingCtx, waiting, [{ qty: 100, absent: true }], { internal_batch_number: number }), SYSTEM_ACTOR),
+                changeSupplierBatches(received.slug, {
+                    idempotency_key: crypto.randomUUID(),
+                    internal_batch_number: number,
+                    lots: [{ lot_slug: openLot.slug, expected_supplier_batch: null, supplier_batch_absent: true }],
+                }, SYSTEM_ACTOR),
+            ],
+            () => waitUntil(async () => (await advisoryWaiters()) >= 2, "a receive and a batch change at the number lock"),
+        );
 
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         const loserIndex = results.findIndex((result) => result.status === "rejected");
