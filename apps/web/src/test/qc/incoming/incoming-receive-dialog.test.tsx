@@ -553,6 +553,23 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
     expect(sentItems()).toEqual([{ po_item_slug: "po-item-a", received_qty: 3100, packing_lines: [{ box_count: 10, box_content_qty: 200 }, { box_count: 11, box_content_qty: 100 }] }]);
   });
 
+  it("AC26: 10 box @ 200 and 11 box @ 100 with the same batch B-1 form one lot of 3.100 that keeps both lines (BR54)", async () => {
+    show();
+    enterBoxes("10", "200");
+    fireEvent.change(itemOf("Bahan A").getByRole("textbox", { name: "Batch supplier Bahan A" }), { target: { value: "B-1" } });
+    fireEvent.click(itemOf("Bahan A").getByRole("button", { name: "Tambah Isi Lain" }));
+    enterBoxes("11", "100", " baris 2");
+    fireEvent.change(itemOf("Bahan A").getByRole("textbox", { name: "Batch supplier Bahan A baris 2" }), { target: { value: "B-1" } });
+    expect(textOf("Bahan A")).toContain("21 box · 1 lot · Jumlah diterima 3.100 Pcs");
+    absent("Bahan B");
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(sentItems()).toEqual([
+      { po_item_slug: "po-item-a", received_qty: 3100, supplier_batch: "B-1", packing_lines: [{ box_count: 10, box_content_qty: 200 }, { box_count: 11, box_content_qty: 100 }] },
+    ]);
+  });
+
   it("AC26: the same lines with two batches form two lots; the total stays 3.100 (BR54)", async () => {
     show();
     enterBoxes("10", "200");
