@@ -18,7 +18,7 @@ flowchart LR
   final -->|"Simpan"| detail
   detail -->|"Riwayat"| history["Riwayat"]
   detail -->|"Laporan Kualitas"| report["Laporan Kualitas print"]
-  issue["Goods Issue detail (entry: reverser)"] -->|"Balik"| issue
+  issue["Goods Issue detail (entry: reverser)"] -->|"Balik Pengeluaran"| issue
   followup["Purchasing REJECT follow-up (entry: Purchasing)"] -->|"Lihat foto"| followup
   std["/qc/sampling-standard/$slug (entry: Kepala QC)"] -->|"Jadikan Default Uji Khusus"| std
 ```
@@ -28,7 +28,7 @@ flowchart LR
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
 | `/qc/incoming/$slug` | Incoming detail with the dialogs, the prints, and Riwayat | `qc:incoming:read` + PO category grant | Cek Kualitas (`qc:incoming:decide`), Keputusan Akhir (`qc:incoming:release`), correction (`qc:incoming:correct`) | implemented |
-| Goods Issue detail (existing) | Reverse a Goods Issue | as today | Balik (`qc:issue:reverse`) | implemented |
+| Goods Issue detail (existing) | Reverse a Goods Issue | as today | Balik Pengeluaran (`qc:issue:reverse`) | implemented |
 | Purchasing REJECT follow-up (existing) | Lines and photos of a REJECT | as today | as today | implemented |
 | `/qc/sampling-standard/$slug` | Version page | `qc:sampling-standard:read` | Jadikan Default Uji Khusus (`qc:sampling-standard:publish`) | implemented |
 
@@ -98,7 +98,7 @@ Floorplan: dialog (as today). No new element: the destroyed units are Goods Issu
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Row of a destructive test | issue number, purpose QC (`SAMPLING`), the lot code (new in the list projection), quantity, and the mark "Uji khusus" from `special_test` (not from the free-text purpose detail) | the existing list read, with `lot_code` and `special_test` added in one batched query | as the Goods Issue list today | AC31 |
+| Row of a destructive test | issue number, purpose "Sampling" (`SAMPLING`), the lot code (new in the list projection), quantity, and the mark "Uji khusus" from `special_test` (not from the free-text purpose detail) | the existing list read, with `lot_code` and `special_test` added in one batched query | as the Goods Issue list today | AC31 |
 
 ### Riwayat (delta of the Incoming detail)
 
@@ -121,7 +121,7 @@ The BA keeps its signature boxes; this change adds no box and changes no role (L
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Balik | a Goods Issue of a special test shows "Uji khusus merusak: <nama uji>" from `special_test`. When `reversal_blocked` is `LOT_DECIDED`, "Balik" is off with "Lot sudah diputuskan". The server checks it again under the lot lock | detail → the existing Goods Issue detail read with `special_test` and `reversal_blocked`; Balik → the existing reversal endpoint, with the recovery of States | `qc:issue:reverse` | AC42 |
+| Balik Pengeluaran | a Goods Issue of a special test shows "Uji khusus merusak: <nama uji>" from `special_test`. When `reversal_blocked` is `LOT_DECIDED`, "Balik Pengeluaran" is off with "Lot sudah diputuskan". The server checks it again under the lot lock | detail → the existing Goods Issue detail read with `special_test` and `reversal_blocked`; Balik → the existing reversal endpoint, with the recovery of States | `qc:issue:reverse` | AC42 |
 
 ### Purchasing REJECT follow-up (delta)
 
@@ -195,14 +195,14 @@ No new list screen. The version list of "Standar Sampling" keeps its mode; it on
   body (ADR 0015 §7). After a definite refusal the page reads the detail again, so it shows the current mark. A failed reload after a
   success shows the success and a reload action.
 - The command `archive` adds `SAMPLING_STANDARD_IS_SPECIAL_DEFAULT` to its post-replay codes.
-- "Balik" on a Goods Issue adopts FS12, because this change touches it (backlog B5 of
+- "Balik Pengeluaran" on a Goods Issue adopts FS12, because this change touches it (backlog B5 of
   `docs/plans/2026-11-25-mutation-outcome-states.md`). Only this action moves: `useIssueReverse` (`use.issue.ts:81-87`) becomes a
   page-owned `useQCCommand`, as `useIssueReturn` (`use.issue.ts:57-69`), with `isCurrent` passed to the service. The other reversal
   hooks (`use.issue.ts:90-108`) stay on `useQCMutation`.
-- Lost answer of "Balik": the outcome is unknown. The reason dialog stays read-only with its reason, `expected_version`, and key; "Kirim
+- Lost answer of "Balik Pengeluaran": the outcome is unknown. The reason dialog stays read-only with its reason, `expected_version`, and key; "Kirim
   Ulang" resends the same body. A replay success confirms the reversal and reloads the detail. The post-replay codes of the reversal
   (the plan lists them from the service, among them `QC_SPECIAL_SAMPLE_LOT_DECIDED`, raised under the lot lock after the replay lookup)
-  are definite refusals; after one, the detail reloads, so "Balik" follows the current `reversal_blocked`. A 429 and
+  are definite refusals; after one, the detail reloads, so "Balik Pengeluaran" follows the current `reversal_blocked`. A 429 and
   `IDEMPOTENCY_CONFLICT` keep the outcome unknown. A failed reload after a success shows the success
   and a reload action.
 
