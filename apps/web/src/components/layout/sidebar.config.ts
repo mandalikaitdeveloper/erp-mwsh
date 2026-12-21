@@ -30,7 +30,6 @@ import {
   Factory,
   Layers,
   Package,
-  PackageCheck,
   Gauge,
   Coins,
   ClipboardCheck,

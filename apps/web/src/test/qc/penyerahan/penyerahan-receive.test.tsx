@@ -53,7 +53,7 @@ it("AC46 the dialog starts with the sent quantity, and Terima sends it without a
   expect(await screen.findByText(/^gudang@example.com · /)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Terima" })).toBeNull();
   const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey?.[0]);
-  for (const key of ["qc.penyerahan", "qc.incoming", "inventory.rm.stock", "inventory.fg.stock"]) expect(keys).toContain(key);
+  for (const key of ["qc.penyerahan", "qc.incoming", "warehouse.item-stock", "warehouse.item-stock.tab"]) expect(keys).toContain(key);
 });
 
 it("AC58 the line shows the supplier batch of the final decision, B-2412, not the batch before the change", async () => {

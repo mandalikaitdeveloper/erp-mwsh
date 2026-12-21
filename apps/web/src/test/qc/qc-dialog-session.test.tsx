@@ -24,7 +24,7 @@ import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-d
 import { IssueDetailPage } from "@/features/qc/issue/components/issue-detail";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
-import { plainLot, wireIncoming, wireIssue } from "./qc.fixtures";
+import { plainLot, wireIncoming, wireIssue, wireItemFields } from "./qc.fixtures";
 import { setupQueryClient } from "./qc.render";
 
 // The Radix checkbox measures its size; jsdom has no ResizeObserver.
@@ -78,8 +78,9 @@ const wireLot = (slug: string, counted: boolean) => ({
 const wireItem = (slug: string, lot: ReturnType<typeof wireLot>) => ({
     slug,
     po_item_slug: `po-${slug}`,
-    rm: { slug: `rm-${slug}`, code: slug.toUpperCase(), name: `Bahan ${slug}`, uom: "KG" },
-    sj_qty: 50,
+    ...wireItemFields({ sku: slug.toUpperCase(), name: `Bahan ${slug}`, unit: "KG" }),
+    item_unit_qty: 50,
+    delivery_note_qty: 50,
     allocated_qty: 50,
     received_qty: 50,
     accepted_qty: 50,

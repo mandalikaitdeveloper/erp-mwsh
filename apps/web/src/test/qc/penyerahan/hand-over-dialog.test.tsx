@@ -14,12 +14,13 @@ vi.mock("@tanstack/react-router", () => ({
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import * as penyerahanService from "@/features/qc/penyerahan/penyerahan.service";
+import { wireItemFields } from "../qc.fixtures";
 import { FG_WAREHOUSE, documentOf, documentPage, lotPage, wireHoldLot, wireReadyLot } from "./penyerahan.fixtures";
 import { QC_STAFF, openPage, tableRow } from "./penyerahan.render";
 
 const listLots = vi.mocked(penyerahanService.listLots);
 const create = vi.mocked(penyerahanService.create);
-const second = wireReadyLot({ slug: "lot-0015", lot_code: "LOT-0015", version: 7, available_qty: 500, rm: { slug: "rm-5", code: "RM05", name: "TUTUP BOTOL", uom: "Pcs" } });
+const second = wireReadyLot({ slug: "lot-0015", lot_code: "LOT-0015", version: 7, available_qty: 500, ...wireItemFields({ sku: "RM05", name: "TUTUP BOTOL", unit: "Pcs" }) });
 const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
 const refused = (status: number, code: string, message: string, details?: unknown) => new ApiClientError(status, message, { code, message, ...(details ? { details } : {}) });
 
@@ -104,12 +105,13 @@ describe("Serahkan (AC14, AC16, AC17)", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("AC17 refuses 10,5 for an FG warehouse at the line, and names the paired FG", async () => {
-    listLots.mockResolvedValue(lotPage([wireReadyLot({ available_qty: 500, destination_warehouse: FG_WAREHOUSE, fg: { code: "FG01", name: "KT SAKURA" } })]));
+  it("AC17 refuses 10,5 for an FG warehouse at the line, and shows the FG item itself (BR13)", async () => {
+    listLots.mockResolvedValue(lotPage([wireReadyLot({ available_qty: 500, destination_warehouse: FG_WAREHOUSE, ...wireItemFields({ sku: "FG01", name: "KT SAKURA", type: "FG", unit: "Pcs" }) })]));
     openPage(QC_STAFF);
     const dialog = await openRow();
     expect(screen.getByRole("dialog", { name: "Serahkan ke Gudang FG" })).toBeTruthy();
-    expect(dialog.getByText("Menjadi FG: KT SAKURA")).toBeTruthy();
+    expect(dialog.getByText("KT SAKURA")).toBeTruthy();
+    expect(dialog.queryByText(/Menjadi FG/)).toBeNull();
     type(qtyOf(dialog), "10,5");
     send(dialog);
     await waitFor(() => expect(errorsOf(dialog)).toContain("Jumlah harus bilangan bulat"));

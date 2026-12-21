@@ -264,8 +264,8 @@ export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCo
             shipped_on: FormDateSchema,
             transit_days: z.string().trim(),
             items: z.array(z.object({ po_item_slug: z.string(), quantity: z.string() })),
-            sj_number: optionalTextFrom(shipment.sj_number),
-            sj_date: FormDateSchema,
+            delivery_note_number: optionalTextFrom(shipment.delivery_note_number),
+            delivery_note_date: FormDateSchema,
             destination_warehouse_slug: z.string().trim(),
             // The destination of a Kertas Tester item, keyed by PO item slug. "" keeps the shipment destination.
             item_destinations: z.record(z.string(), z.string()),
@@ -361,8 +361,8 @@ export function shipmentFormDefaults(
             }
             return { po_item_slug: item.slug, quantity: allocated === undefined ? "" : String(allocated.quantity) };
         }),
-        sj_number: saved?.sj_number ?? "",
-        sj_date: dateInputValue(saved?.sj_date ?? null),
+        delivery_note_number: saved?.delivery_note_number ?? "",
+        delivery_note_date: dateInputValue(saved?.delivery_note_date ?? null),
         destination_warehouse_slug: saved?.destination?.slug ?? "",
         item_destinations: Object.fromEntries(
             (saved?.items ?? []).flatMap((entry) => (entry.destination ? [[entry.po_item_slug, entry.destination.slug] as const] : [])),
@@ -393,8 +393,8 @@ export function shipmentFormWithAttempt(defaults: ShipmentFormValues, body: Atte
     if (body.reference !== undefined) values.reference = body.reference ?? "";
     if (body.shipped_on !== undefined) values.shipped_on = body.shipped_on;
     if (body.transit_days !== undefined) values.transit_days = body.transit_days === null ? "" : String(body.transit_days);
-    if (body.sj_number !== undefined) values.sj_number = body.sj_number ?? "";
-    if (body.sj_date !== undefined) values.sj_date = body.sj_date ?? "";
+    if (body.delivery_note_number !== undefined) values.delivery_note_number = body.delivery_note_number ?? "";
+    if (body.delivery_note_date !== undefined) values.delivery_note_date = body.delivery_note_date ?? "";
     if (body.destination_warehouse_slug !== undefined) values.destination_warehouse_slug = body.destination_warehouse_slug;
     if (body.note !== undefined) values.note = body.note;
     const allocations = body.items;
@@ -408,7 +408,7 @@ export function shipmentFormWithAttempt(defaults: ShipmentFormValues, body: Atte
         );
     }
     values.documents = [
-        ...(files.sj_files ?? []).map((entry) => ({ selection: entry, kind: "SURAT_JALAN" as const })),
+        ...(files.sj_files ?? []).map((entry) => ({ selection: entry, kind: "DELIVERY_NOTE" as const })),
         ...(files.packing_list_files ?? []).map((entry) => ({ selection: entry, kind: "PACKING_LIST" as const })),
     ];
     return values;
@@ -417,7 +417,7 @@ export function shipmentFormWithAttempt(defaults: ShipmentFormValues, body: Atte
 /** The two multipart parts of a save: Surat Jalan files and Packing List files, each in the order of the area. */
 export function splitShipmentDocuments(documents: readonly ArrivalDocument[]): { sj_files: QCFileSelection[]; packing_list_files: QCFileSelection[] } {
     return {
-        sj_files: documents.filter((document) => document.kind === "SURAT_JALAN").map((document) => document.selection),
+        sj_files: documents.filter((document) => document.kind === "DELIVERY_NOTE").map((document) => document.selection),
         packing_list_files: documents.filter((document) => document.kind === "PACKING_LIST").map((document) => document.selection),
     };
 }
@@ -443,15 +443,15 @@ export function shipmentFormToCreateRequest(values: ShipmentFormValues): Without
     const reference = trimmed(values.reference);
     const transitDays = parseTransitDays(values.transit_days);
     const note = trimmed(values.note);
-    const sjNumber = trimmed(values.sj_number);
+    const sjNumber = trimmed(values.delivery_note_number);
     const destination = trimmed(values.destination_warehouse_slug);
     return {
         transport_method: transportMethodValue(values),
         ...(reference === null ? {} : { reference }),
         ...(values.shipped_on === "" ? {} : { shipped_on: values.shipped_on }),
         ...(transitDays === null ? {} : { transit_days: transitDays }),
-        ...(sjNumber === null ? {} : { sj_number: sjNumber }),
-        ...(values.sj_date === "" ? {} : { sj_date: values.sj_date }),
+        ...(sjNumber === null ? {} : { delivery_note_number: sjNumber }),
+        ...(values.delivery_note_date === "" ? {} : { delivery_note_date: values.delivery_note_date }),
         ...(destination === null ? {} : { destination_warehouse_slug: destination }),
         ...(note === null ? {} : { note }),
         items: filledAllocations(values),
@@ -490,8 +490,8 @@ export function shipmentFormToUpdateRequest(
     if (transport !== saved.transport_method) changes.transport_method = transport;
     const reference = trimmed(values.reference);
     if (reference !== saved.reference) changes.reference = reference;
-    const sjDate = orNull(values.sj_date);
-    if (sjDate !== orNull(dateInputValue(saved.sj_date ?? null))) changes.sj_date = sjDate;
+    const sjDate = orNull(values.delivery_note_date);
+    if (sjDate !== orNull(dateInputValue(saved.delivery_note_date ?? null))) changes.delivery_note_date = sjDate;
     // BR39: a changed ship date is sent (never cleared: a saved shipment without a ship date keeps none). BR26: the server
     // computes the ETA from the ship date and the days. A saved shipment without days (old data) that the user leaves alone
     // sends nothing.
@@ -499,8 +499,8 @@ export function shipmentFormToUpdateRequest(
     const transitDays = parseTransitDays(values.transit_days);
     const savedDays = saved.transit_days ?? null;
     if (shipmentTransitDaysAvailable(saved) && transitDays !== savedDays && (transitDays !== null || savedDays !== null)) changes.transit_days = transitDays;
-    const sjNumber = trimmed(values.sj_number);
-    if (sjNumber !== (saved.sj_number ?? null)) changes.sj_number = sjNumber;
+    const sjNumber = trimmed(values.delivery_note_number);
+    if (sjNumber !== (saved.delivery_note_number ?? null)) changes.delivery_note_number = sjNumber;
     const destination = values.destination_warehouse_slug.trim();
     if (destination !== "" && destination !== (saved.destination?.slug ?? "")) changes.destination_warehouse_slug = destination;
     const allocations = filledAllocations(values);
@@ -533,7 +533,7 @@ function pathParts(path: ApiPath): Array<string | number> {
 }
 
 const SHIPMENT_FIELDS: readonly string[] = [
-    "transport_method", "reference", "shipped_on", "transit_days", "note", "sj_number", "sj_date", "destination_warehouse_slug", "documents",
+    "transport_method", "reference", "shipped_on", "transit_days", "note", "delivery_note_number", "delivery_note_date", "destination_warehouse_slug", "documents",
 ];
 
 /**

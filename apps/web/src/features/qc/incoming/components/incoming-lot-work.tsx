@@ -3,8 +3,8 @@ import { Button } from "@/components/ui/button";
 import { lotSteps, type CheckStep } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { ReactNode } from "react";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import type { QCTone } from "../../components/qc-labels";
-import { QCStatusBadge } from "../../components/qc-ui";
+import type { QCTone } from "@/features/qc/components/qc-labels";
+import { QCStatusBadge } from "@/features/qc/components/qc-ui";
 import { isCountableLot } from "../incoming-count-forms";
 import { IncomingLotStatus } from "./incoming-lot-status";
 

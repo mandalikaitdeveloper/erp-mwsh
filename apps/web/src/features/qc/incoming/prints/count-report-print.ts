@@ -1,8 +1,8 @@
 import { rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
-import { formatBusinessDate, qty } from "../../qc-format";
-import { round2 } from "../../qc-form";
+import { formatBusinessDate, qty } from "@/features/qc/qc-format";
+import { round2 } from "@/features/qc/qc-form";
 import { countBoxText, releaseReason } from "../incoming-count-forms";
 import type { IncomingLot } from "../incoming-decision-forms";
 import { BA_FINDINGS_TITLE, BA_PHOTOS_TITLE, baForm, lotSourceFields, lotSourceFieldsWithoutItem, signatureBox, type LotPrint } from "./lot-document";
@@ -14,7 +14,8 @@ export type CountPrint = LotPrint & { count: IncomingLot["counts"][number] };
  * in the layout of form FRM-QC-11. It reads the stored count only, so a later count does not change it.
  */
 export function buildCountDocument({ count, ...source }: CountPrint): PrintDocumentOptions {
-  const { item: { rm: { uom } }, lot } = source;
+  const { item, lot } = source;
+  const uom = item.unit.name;
   const held = count.outcome === "HOLD";
   const missing = rejectedByCount(lot.received_qty, count.actual_qty);
   const surplus = Math.max(0, round2(count.actual_qty - lot.received_qty));

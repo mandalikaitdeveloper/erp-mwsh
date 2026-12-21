@@ -6,7 +6,7 @@ import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
-import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
+import { QC_DOCUMENT_TYPE } from "@/features/qc/components/qc-labels";
 import { ArrivalFileAreaField } from "./arrival-files";
 import type { ReceiveFormValues } from "./receive-item";
 
@@ -25,7 +25,7 @@ export function ReceiveDocuments({ form, stored, locked, onPreview }: {
   const sjFiles = form.watch("sj_files");
   const packingListFiles = form.watch("packing_list_files");
   const packingLists = stored.filter((attachment) => attachment.document_type === "PACKING_LIST");
-  const hasSjFile = stored.some((attachment) => attachment.document_type === "SURAT_JALAN");
+  const hasSjFile = stored.some((attachment) => attachment.document_type === "DELIVERY_NOTE");
   const others = stored.filter((attachment) => attachment.document_type !== "PACKING_LIST");
   const change = (field: FileField) => (files: QCFileSelection[]) => {
     form.setValue(field, files);
@@ -43,8 +43,8 @@ export function ReceiveDocuments({ form, stored, locked, onPreview }: {
       <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
         <legend className="px-1 text-sm font-bold text-foreground">Surat Jalan</legend>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <InputForm name="sj_number" control={form.control} label="Nomor SJ" required maxLength={100} error={errors.sj_number} />
-          <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" required error={errors.sj_date} />
+          <InputForm name="delivery_note_number" control={form.control} label="Nomor SJ" required maxLength={100} error={errors.delivery_note_number} />
+          <DatePickerForm name="delivery_note_date" control={form.control} label="Tanggal SJ" required error={errors.delivery_note_date} />
         </div>
         <StoredDocuments title="Dokumen tersimpan" documents={others} onPreview={onPreview} />
         <UploadArea stored={hasSjFile} area="sj" title="Tambah file Surat Jalan" hint={hasSjFile ? "Halaman atau file lain" : "Wajib: PDF atau foto Surat Jalan"} files={sjFiles} otherFiles={packingListFiles}

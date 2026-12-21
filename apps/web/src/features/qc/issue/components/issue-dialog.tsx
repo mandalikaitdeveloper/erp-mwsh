@@ -18,17 +18,17 @@ import {
   type QCIssueSourceConditionDTO,
 } from "@erp/shared/qc/issue/issue.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { useIncomingDetail, useIncomingList } from "../../incoming/use.incoming";
+import { useIncomingDetail, useIncomingList } from "@/features/qc/incoming/use.incoming";
 import type { IssueCreate } from "../use.issue";
 import { buildIssueItems, issueLotAvailable, type IssueRow } from "../issue-forms";
-import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
+import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "@/features/qc/qc-form";
 import { LeaveUnknownSave, useLeaveUnknownSave } from "@/features/qc/components/leave-unknown-save";
 import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
-import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_TYPE } from "../../components/qc-labels";
-import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
-import { qty, sjLabel } from "../../qc-format";
+import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_TYPE } from "@/features/qc/components/qc-labels";
+import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
+import { qty, sjLabel } from "@/features/qc/qc-format";
 
 type Values = {
   type: QCIssueTypeDTO;
@@ -81,7 +81,7 @@ const blank = (): Values => ({
 
 // Goods Issue starts after the quantity count (spec A3): only counted lots are offered.
 const countedLots = (incoming: ResponseQCIncomingDTO | undefined): Lot[] =>
-  (incoming?.items ?? []).flatMap((item) => item.lots.filter((lot) => lot.counted_at !== null).map((lot) => ({ ...lot, rmName: item.rm.name, uom: item.rm.uom })));
+  (incoming?.items ?? []).flatMap((item) => item.lots.filter((lot) => lot.counted_at !== null).map((lot) => ({ ...lot, rmName: item.item.name, uom: item.unit.name })));
 
 // One row per counted lot. The row starts on the condition that has a free balance.
 // It starts on HOLD when both conditions or neither condition has a free balance.
@@ -148,7 +148,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
 
   const incomingOptions = (candidates.data?.items ?? [])
     .filter((row) => row.status !== "CANCELLED" && row.status !== "AWAITING_RECEIPT")
-    .map((row) => ({ value: row.slug, label: `${row.incoming_number} · ${sjLabel(row.sj_number)}`, description: row.supplier.name }));
+    .map((row) => ({ value: row.slug, label: `${row.incoming_number} · ${sjLabel(row.delivery_note_number)}`, description: row.supplier.name }));
 
   const submit = form.handleSubmit(async (input) => {
     const versions = new Map(lots.map((lot) => [lot.slug, lot.version]));

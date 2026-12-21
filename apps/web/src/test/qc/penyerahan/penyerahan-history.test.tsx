@@ -17,6 +17,7 @@ import { PenyerahanDetailPage } from "@/features/qc/penyerahan/components";
 import * as penyerahanService from "@/features/qc/penyerahan/penyerahan.service";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
+import { wireItemFields } from "../qc.fixtures";
 import { FG_WAREHOUSE, documentOf, documentPage, lotPage, wireDocument, wireLine, wireReversed, wireSent } from "./penyerahan.fixtures";
 import { READER, block, onSearch, openPage, tableRow } from "./penyerahan.render";
 
@@ -92,10 +93,10 @@ describe("detail (AC18, AC19)", () => {
     expect(screen.queryByText(/Dibatalkan oleh/)).toBeNull();
   });
 
-  it("names the paired FG of a line, and who reversed the document with the reason", async () => {
-    detail.mockResolvedValue(documentOf({ ...wireReversed(), destination_warehouse: FG_WAREHOUSE, items: [wireLine({ fg: { code: "FG01", name: "KT SAKURA" } })] }));
+  it("shows the FG item of a line without an FG pair, and who reversed the document with the reason (BR13)", async () => {
+    detail.mockResolvedValue(documentOf({ ...wireReversed(), destination_warehouse: FG_WAREHOUSE, items: [wireLine({ ...wireItemFields({ sku: "FG01", name: "KT SAKURA", type: "FG", unit: "Pcs" }) })] }));
     open();
-    expect((await tableRow(/LOT-0012/)).values["Lot / Item"]).toBe("LOT-0012BOX PARFUMMenjadi FG: KT SAKURA");
+    expect((await tableRow(/LOT-0012/)).values["Lot / Item"]).toBe("LOT-0012KT SAKURA");
     expect(screen.getByText(/^Dibatalkan oleh kepala@example.com .*: Salah gudang$/)).toBeTruthy();
   });
 

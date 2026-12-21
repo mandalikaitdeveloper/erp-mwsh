@@ -292,7 +292,7 @@ describe("AttachmentList", () => {
         created_at: new Date("2026-11-20T03:00:00.000Z"),
         deleted_at: null,
     });
-    const sj = attachmentOf("att-sj", "Surat Jalan SJ-001", "SURAT_JALAN");
+    const sj = attachmentOf("att-sj", "Surat Jalan SJ-001", "DELIVERY_NOTE");
     const packing = attachmentOf("att-pl", "Packing List SJ-001", "PACKING_LIST");
     const other = attachmentOf("att-ot", "Foto kemasan", "OTHER");
     const renderList = (props: Partial<Parameters<typeof AttachmentList>[0]> = {}) => {
@@ -329,7 +329,7 @@ describe("AttachmentList", () => {
         const rows = screen.getAllByRole("row").slice(1);
         expect(rows.map((row) => within(row).getAllByRole("cell").slice(0, 5).map((cell) => cell.textContent))).toEqual(
             [sj, packing, other].map((attachment) => [
-                { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya", BERITA_ACARA: "Berita Acara" }[attachment.document_type],
+                { DELIVERY_NOTE: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya", BERITA_ACARA: "Berita Acara" }[attachment.document_type],
                 attachment.title,
                 attachment.original_name,
                 "purchase@example.com",
@@ -502,7 +502,7 @@ describe("AttachmentList", () => {
     });
 
     it("enables Hapus on a Surat Jalan row when a second Surat Jalan row exists", async () => {
-        const second = attachmentOf("att-sj2", "Surat Jalan susulan", "SURAT_JALAN");
+        const second = attachmentOf("att-sj2", "Surat Jalan susulan", "DELIVERY_NOTE");
         renderList({ attachments: [sj, second, packing] });
 
         for (const title of ["Surat Jalan SJ-001", "Surat Jalan susulan"]) {
@@ -513,7 +513,7 @@ describe("AttachmentList", () => {
     });
 
     it("ignores a deleted Surat Jalan row when it counts the active ones", async () => {
-        const deleted = { ...attachmentOf("att-sj0", "Surat Jalan lama", "SURAT_JALAN"), deleted_at: new Date("2026-11-20T04:00:00.000Z") };
+        const deleted = { ...attachmentOf("att-sj0", "Surat Jalan lama", "DELIVERY_NOTE"), deleted_at: new Date("2026-11-20T04:00:00.000Z") };
         renderList({ attachments: [deleted, sj] });
 
         const menu = await openActions("Surat Jalan SJ-001");

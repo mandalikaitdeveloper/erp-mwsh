@@ -4,8 +4,8 @@ import { InputForm } from "@/components/ui/form/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { tolerableDeficiency } from "@erp/shared/qc/incoming/count-calculation";
 import { formatQuantity } from "@/lib/utils";
-import { QCFormError } from "../../components/qc-ui";
-import { qty } from "../../qc-format";
+import { QCFormError } from "@/features/qc/components/qc-ui";
+import { qty } from "@/features/qc/qc-format";
 import { weightRowCount, type CountFormReading, type CountFormValues, type WeightKind } from "../incoming-count-form.schema";
 import { COUNT_FIELD_CLASS } from "./count-box-lines";
 

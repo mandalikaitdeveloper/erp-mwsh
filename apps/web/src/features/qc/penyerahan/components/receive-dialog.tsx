@@ -53,13 +53,12 @@ export function ReceiveDialog({ document, receive, onClose }: ReceiveDialogProps
                   <div key={line.slug} role="group" aria-label={line.lot.lot_code} className="flex flex-col gap-2 rounded-md border border-border p-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0 text-sm">
                       <p className="font-mono font-bold text-foreground">{line.lot.lot_code}</p>
-                      <p className="break-words text-foreground">{line.rm.name}</p>
-                      {line.fg && <p className="break-words text-xs text-muted-foreground">Menjadi FG: {line.fg.name}</p>}
-                      <p className="text-xs tabular-nums text-muted-foreground">Dikirim QC {qty(line.qty, line.rm.uom)}</p>
+                      <p className="break-words text-foreground">{line.item.name}</p>
+                      <p className="text-xs tabular-nums text-muted-foreground">Dikirim QC {qty(line.qty, line.unit.name)}</p>
                     </div>
                     <div className="sm:w-56 sm:shrink-0">
                       <InputForm name={`lines.${index}.qty`} control={form.control} label="Jumlah diterima" inputMode="decimal" autoComplete="off" className="text-right max-sm:h-11 max-sm:text-base"
-                        suffix={line.rm.uom && <span className="text-xs text-muted-foreground">{line.rm.uom}</span>} />
+                        suffix={line.unit.name && <span className="text-xs text-muted-foreground">{line.unit.name}</span>} />
                     </div>
                   </div>
                 ))}

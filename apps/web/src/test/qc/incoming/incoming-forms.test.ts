@@ -100,7 +100,7 @@ describe("buildReceiveItems", () => {
 });
 
 describe("receiveReferences", () => {
-  const items = [{ po_item_slug: "poi-1", sj_qty: 7200, allocated_qty: 6000 }];
+  const items = [{ po_item_slug: "poi-1", delivery_note_qty: 7200, allocated_qty: 6000 }];
 
   test("an Incoming with a shipment compares with the quantity of that shipment, also when the PO remainder is lower (BR26)", () => {
     // reason: the helper reads only these fields of the Incoming.

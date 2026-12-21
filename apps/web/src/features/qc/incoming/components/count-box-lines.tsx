@@ -7,7 +7,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { QC_COUNT_MAX_BOX_LINES } from "@erp/shared/qc/incoming/incoming-count.schema";
 import { summarizeCountBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import { formatQuantity } from "@/lib/utils";
-import { qty } from "../../qc-format";
+import { qty } from "@/features/qc/qc-format";
 import { packingText, type CountLot } from "../incoming-count-forms";
 import { isPackingEntry, removeBoxLine, type CountFormReading, type CountFormValues } from "../incoming-count-form.schema";
 import { useFocusAfterRender } from "../use.focus-after-render";

@@ -15,7 +15,6 @@ export function buildPenyerahanDocument(document: ResponseQCPenyerahanDTO): Prin
   const reversed = isTakenBack(document);
   const received = hasReceipt(document);
   const lines = document.items ?? [];
-  const toFG = lines.some((line) => line.fg !== null);
   const { day, date } = formatBusinessDayAndDate(document.occurred_on);
   return {
     title: "Serah Terima Barang QC",
@@ -39,14 +38,14 @@ export function buildPenyerahanDocument(document: ResponseQCPenyerahanDTO): Prin
       ] : []),
     ],
     columns: [
-      { key: "no", label: "No" }, { key: "code", label: "Kode Barang" }, { key: "name", label: "Nama Produk" }, ...(toFG ? [{ key: "fg", label: "Menjadi FG" }] : []),
+      { key: "no", label: "No" }, { key: "code", label: "Kode Barang" }, { key: "name", label: "Nama Produk" },
       { key: "size", label: "Ukuran" }, { key: "qty", label: "Jumlah", align: "right" as const }, { key: "uom", label: "Satuan" }, { key: "note", label: "Keterangan" },
       ...(received ? [{ key: "received", label: "Diterima", align: "right" as const }] : []),
     ],
     rows: lines.map((line, index) => ({
-      no: index + 1, code: line.rm.code, name: line.rm.name, ...(toFG && { fg: line.fg ? `${line.fg.code} ${line.fg.name}` : "—" }),
+      no: index + 1, code: line.item.sku, name: line.item.name,
       // ERP has no size of a raw material: the cell stays empty to fill in by hand.
-      size: null, qty: formatQuantity(line.qty), uom: line.rm.uom,
+      size: null, qty: formatQuantity(line.qty), uom: line.unit.name,
       note: [`Lot ${line.lot.lot_code}`, line.lot.supplier_batch && `Batch ${line.lot.supplier_batch}`, line.po.po_number && `PO ${line.po.po_number}`].filter(Boolean).join(" · "),
       ...(received && { received: formatQuantity(line.received_qty ?? 0) }),
     })),
@@ -63,6 +62,6 @@ export const renderPenyerahanPrint = (document: ResponseQCPenyerahanDTO): string
 /** "982 Pcs", or one sum per unit: the goods that the warehouse received, or that still wait for it. A reversal gives them back. */
 export function returnedText(document: ResponseQCPenyerahanDTO): string {
   const sums = new Map<string | null, number>();
-  for (const { rm, qty: sent, received_qty } of document.items ?? []) sums.set(rm.uom, (sums.get(rm.uom) ?? 0) + (received_qty ?? sent));
+  for (const { unit, qty: sent, received_qty } of document.items ?? []) sums.set(unit.name, (sums.get(unit.name) ?? 0) + (received_qty ?? sent));
   return [...sums].map(([uom, value]) => qty(value, uom)).join(" dan ");
 }

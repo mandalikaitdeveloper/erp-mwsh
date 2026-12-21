@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatNumber } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
-import { FULL_INSPECTION_REASON, samplingPlanReason } from "../../components/qc-labels";
-import { QCStatusBadge } from "../../components/qc-ui";
+import { FULL_INSPECTION_REASON, samplingPlanReason } from "@/features/qc/components/qc-labels";
+import { QCStatusBadge } from "@/features/qc/components/qc-ui";
 import { samplingVersionName } from "../incoming-decision-plans";
 
 type ApplicablePlan = Extract<QCSamplingPlanDTO, { state: "APPLICABLE" }>;

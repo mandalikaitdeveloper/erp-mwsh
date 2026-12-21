@@ -109,7 +109,7 @@ function attachDocumentAndDestination() {
 
 /** BR36: a saved shipment holds a document and a destination, so an edit of these tests needs neither again. */
 const savedShipmentWithDocument = () => shipment({
-    documents: [{ slug: "att-1", file_name: "sj-0123.pdf", document_type: "SURAT_JALAN", size: 2048, url: "https://files.test/sj-0123.pdf" }],
+    documents: [{ slug: "att-1", file_name: "sj-0123.pdf", document_type: "DELIVERY_NOTE", size: 2048, url: "https://files.test/sj-0123.pdf" }],
     destination: { slug: "gudang-rm-a", name: "Gudang RM A" },
 });
 

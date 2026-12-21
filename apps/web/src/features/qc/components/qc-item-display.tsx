@@ -3,7 +3,7 @@ import { formatRatio, quantityInItemUnit } from "@erp/shared/lib/unit-ratio";
 import type { PurchaseItemRefDTO, PurchaseRatioTextDTO, PurchaseUnitRefDTO } from "@erp/shared/purchase/po/item-options.schema";
 import { PoItemTypeChip } from "@/features/purchase/po/components/po-item-type-chip";
 import { cn, formatQuantity } from "@/lib/utils";
-import { qty } from "./qc-ui";
+import { qty } from "../qc-format";
 
 /** The item fields every QC row carries (BR29, AC35). Optional in the transition contract until plan T32. */
 export type QCItemFields = {

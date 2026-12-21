@@ -3,6 +3,7 @@ import type { ResponsePurchaseTrackingShipmentItemDTO } from "@erp/shared/purcha
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatSignedQuantity } from "@/lib/utils";
 import { formatTrackingQuantity } from "../tracking-format";
+import { trackingItemEquivalent, trackingItemName, trackingItemSku } from "../tracking-item-display";
 import { TRACKING_NOT_COUNTED_LABEL } from "../tracking.labels";
 
 const EMPTY = "–";
@@ -57,7 +58,11 @@ export function TrackingCountResultTable({ items }: TrackingCountResultTableProp
                     const difference = result?.difference_qty ?? null;
                     return (
                         <TableRow key={entry.po_item_slug} className="max-sm:grid max-sm:grid-cols-2 max-sm:py-2">
-                            <TableCell className="whitespace-normal break-words font-semibold max-sm:col-span-2">{entry.rm_name}</TableCell>
+                            <TableCell className="whitespace-normal break-words font-semibold max-sm:col-span-2">
+                                {entry.item ? <span className="mr-1 font-mono text-muted-foreground">{trackingItemSku(entry)}</span> : null}
+                                {trackingItemName(entry)}
+                                {trackingItemEquivalent(entry) !== null ? <span className="block font-normal text-muted-foreground">{trackingItemEquivalent(entry)}</span> : null}
+                            </TableCell>
                             <ValueCell label="Dikirim">{formatTrackingQuantity(entry.quantity, entry.unit)}</ValueCell>
                             <ValueCell label="Diterima">{result === null ? EMPTY : formatTrackingQuantity(result.received_qty, entry.unit)}</ValueCell>
                             <ValueCell label="Hasil hitung">{result === null || result.counted_qty === null ? TRACKING_NOT_COUNTED_LABEL : formatTrackingQuantity(result.counted_qty, entry.unit)}</ValueCell>

@@ -1,8 +1,7 @@
 import { skipToken, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
-import { invalidateAllFGStockCaches } from "@/features/inventory/fg/stock/reject/use.reject";
-import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
 import { qcIssueKeys } from "../issue/issue.queries";
 import { qcPenyerahanKeys } from "../penyerahan/penyerahan.queries";
 import type { DecisionCommand } from "./incoming-decision-forms";
@@ -37,8 +36,7 @@ export function useIncomingDecide(slug: string) {
     savedTitle: ({ kind, lot_code }) => `${kind === "FINAL" ? "Keputusan akhir" : "Cek kualitas"} ${lot_code} tersimpan`,
     draftOf: (command) => command.kind === "FINAL" ? { form: "final", lot: command.body.lot_slug } : { form: "quality", lot: command.decision_items[0].lot_slug },
     onCommit: (client) => {
-      void invalidateAllRMStockCaches(client);
-      void invalidateAllFGStockCaches(client);
+      void invalidateItemStockCaches(client);
       for (const queryKey of INCOMING_PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
       void client.invalidateQueries({ queryKey: qcIssueKeys.lists() });
       void client.invalidateQueries({ queryKey: qcPenyerahanKeys.all });

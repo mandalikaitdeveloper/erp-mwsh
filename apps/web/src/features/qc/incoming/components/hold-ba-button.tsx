@@ -13,7 +13,7 @@ export function HoldBaButton({ check, ...source }: LotPrint & { check: "count" |
   const { print, isPending } = useActionLotPrint();
   const renderBaHold = useBaHoldRender();
   const count = check === "count" ? openCountHold(source.lot) : undefined;
-  const hold = check === "quality" ? decisionContext(source.lot, source.item.rm.uom, source.lot.sampling_plan).hold : undefined;
+  const hold = check === "quality" ? decisionContext(source.lot, source.item.unit.name, source.lot.sampling_plan).hold : undefined;
   const number = (count ?? hold)?.ba_number;
   if (!canPrint || !number) return null;
   return (

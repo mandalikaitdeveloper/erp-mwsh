@@ -11,7 +11,7 @@ import {
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { ApiClientError } from "@/lib/api";
-import { plainLot, wireIncoming } from "../qc.fixtures";
+import { plainLot, wireIncoming, wireItemFields } from "../qc.fixtures";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 
 const stored: QCSamplingPlanStoredDTO = {
@@ -57,8 +57,8 @@ async function showLots(plans: QCSamplingPlanDTO[], unit = "PCS", grants: string
             surplus_remainder_qty: 0, ...plainLot, counts: [], decisions: [], corrections: [], sampling_plan: plan,
         };
     });
-    const item = { slug: "item", po_item_slug: "po-item", rm: { slug: "rm", code: "RM01", name: "Bahan", uom: unit },
-        sj_qty: 100, allocated_qty: 100, received_qty: 100, accepted_qty: 100, difference_qty: 0, lots };
+    const item = { slug: "item", po_item_slug: "po-item", ...wireItemFields({ sku: "RM01", name: "Bahan", unit }), item_unit_qty: 100,
+        delivery_note_qty: 100, allocated_qty: 100, received_qty: 100, accepted_qty: 100, difference_qty: 0, lots };
     const answer = ResponseQCIncomingSchema.parse({ ...wireIncoming, items: [item] });
     vi.spyOn(incomingService, "detail").mockResolvedValue(answer);
     const store = signInWith(["qc:incoming:read", "purchase:po:local:read", ...grants]);

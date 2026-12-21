@@ -21,7 +21,7 @@ import { lotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { IncomingWorkSearch } from "../incoming-work-search";
 import { incomingStatusView } from "../incoming-status";
 import { useIncomingDecisionRecovery } from "../use.incoming-decision-recovery";
-import { useQCSession } from "../../use.qc-session";
+import { useQCSession } from "@/features/qc/use.qc-session";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
 import { QCError, QCLoading, QCField, QCStatusBadge, QCTimeline } from "@/features/qc/components/qc-ui";
@@ -115,7 +115,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
         : [PERMISSIONS.qc.incomingCorrect, poPermission(category, "reverse")];
 
   const attachments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
-  const sjFiles = attachments.filter((attachment) => attachment.document_type === "SURAT_JALAN");
+  const sjFiles = attachments.filter((attachment) => attachment.document_type === "DELIVERY_NOTE");
   let inspectionTitle = status.label;
   if (canCount && toCount > 0 && canDecide && toCheck > 0) inspectionTitle = "Cek kuantitas dan kualitas tiap lot";
   else if (canCount && toCount > 0) inspectionTitle = "Cek kuantitas tiap lot";
@@ -186,7 +186,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <QCField label="Surat Jalan">
-              {formatSjNumber(incoming.sj_number)} · {formatSjDate(incoming.sj_date)}
+              {formatSjNumber(incoming.delivery_note_number)} · {formatSjDate(incoming.delivery_note_date)}
             </QCField>
             <QCField label="PO">
               {categoryRead ? (

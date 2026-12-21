@@ -2,7 +2,7 @@ import type { PrintDocumentField, PrintDocumentOptions, PrintDocumentSignature }
 import { formatQuantity } from "@/lib/utils";
 import { activeDecisions as countingDecisions } from "@erp/shared/qc/incoming/decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { formatBusinessDayAndDate, formatSjDate, formatSjNumber } from "../../qc-format";
+import { formatBusinessDayAndDate, formatSjDate, formatSjNumber } from "@/features/qc/qc-format";
 import type { DecisionLotRow, IncomingLot } from "../incoming-decision-forms";
 
 /** What every document of a lot prints from. */
@@ -12,8 +12,8 @@ export type LotPrint = DecisionLotRow & { incoming: ResponseQCIncomingDTO };
 export const lotSourceFields = ({ incoming, item, lot }: LotPrint): PrintDocumentField[] => [
   { label: "Nomor PO", value: incoming.po.po_number },
   { label: "Supplier", value: incoming.supplier.name },
-  { label: "Surat Jalan", value: incoming.sj_number ? `${formatSjNumber(incoming.sj_number)} (${formatSjDate(incoming.sj_date)})` : null },
-  { label: "Item", value: `${item.rm.code} ${item.rm.name}` },
+  { label: "Surat Jalan", value: incoming.delivery_note_number ? `${formatSjNumber(incoming.delivery_note_number)} (${formatSjDate(incoming.delivery_note_date)})` : null },
+  { label: "Item", value: `${item.item.sku} ${item.item.name}` },
   { label: "Lot", value: lot.lot_code },
   { label: "Batch supplier", value: lot.supplier_batch },
 ];
@@ -52,7 +52,7 @@ export function baForm({ item, occurredOn, heldQty, note }: {
     intro: `Pada hari ${day}, tanggal ${date}, telah dilakukan pemeriksaan oleh Quality Control terhadap barang berikut dan ditemukan ketidaksesuaian dengan rincian sebagai berikut:`,
     tableTitle: "I. Data Barang",
     columns: [{ key: "no", label: "No" }, { key: "name", label: "Nama Barang" }, { key: "code", label: "Kode Barang" }, { key: "qty", label: "Jumlah", align: "right" }],
-    rows: [{ no: 1, name: item.rm.name, code: item.rm.code, qty: heldQty }],
+    rows: [{ no: 1, name: item.item.name, code: item.item.sku, qty: heldQty }],
     blocks: [
       { title: "IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan)", lines: [{ label: "Tindakan Perbaikan", text: null }, { label: "Tindakan Pencegahan", text: null }] },
       { title: "V. Akar Masalah dan Kesimpulan", lines: note?.trim() ? [{ text: note }] : [{ text: null }, { text: null }] },

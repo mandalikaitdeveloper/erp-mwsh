@@ -1,8 +1,8 @@
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
-import { INCOMING_STATUS } from "../../components/qc-labels";
-import { formatBusinessDate, formatSjDate, formatSjNumber, qty } from "../../qc-format";
+import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
+import { formatBusinessDate, formatSjDate, formatSjNumber, qty } from "@/features/qc/qc-format";
 import { signatureBox } from "./lot-document";
 
 type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
@@ -25,8 +25,8 @@ export function buildArrivalDocument(incoming: ResponseQCIncomingDTO): PrintDocu
     status: INCOMING_STATUS[incoming.status].label,
     watermark: incoming.status === "CANCELLED" ? "DIBATALKAN" : null,
     fields: [
-      { label: "No. Surat Jalan", value: formatSjNumber(incoming.sj_number) },
-      { label: "Tanggal Terbit", value: formatSjDate(incoming.sj_date) },
+      { label: "No. Surat Jalan", value: formatSjNumber(incoming.delivery_note_number) },
+      { label: "Tanggal Terbit", value: formatSjDate(incoming.delivery_note_date) },
       { label: "Department", value: "" },
       { label: "Total Carton", value: boxes.length > 0 ? formatQuantity(boxes.reduce((sum, count) => sum + count, 0)) : "" },
       { label: "Nomor PO", value: incoming.po.po_number },
@@ -42,8 +42,8 @@ export function buildArrivalDocument(incoming: ResponseQCIncomingDTO): PrintDocu
     rows: items.map((item, index) => {
       const batches = [...new Set(item.lots.flatMap((lot) => lot.supplier_batch ?? []))];
       return {
-        no: index + 1, kind: null, code: item.rm.code, name: item.rm.name, qty: qty(item.sj_qty, item.rm.uom),
-        note: batches.length > 0 ? `Batch ${batches.join(", ")}` : null, actual: qty(item.received_qty, item.rm.uom),
+        no: index + 1, kind: null, code: item.item.sku, name: item.item.name, qty: qty(item.delivery_note_qty, item.unit.name),
+        note: batches.length > 0 ? `Batch ${batches.join(", ")}` : null, actual: qty(item.received_qty, item.unit.name),
       };
     }),
     signatures: [signatureBox("Dibuat Oleh", "Quality Control"), signatureBox("Diverifikasi Oleh", "Inventory Control Staff"), signatureBox("Diketahui Oleh", "FAT")],

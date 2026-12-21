@@ -140,7 +140,7 @@ describe("incoming mutation hooks", () => {
         {
             name: "useIncomingEdit",
             hook: () => useIncomingEdit("inc-1"),
-            vars: { expected_version: 3, sj_number: "SJ-001A" },
+            vars: { expected_version: 3, delivery_note_number: "SJ-001A" },
             service: incomingService.edit,
             keys: [LISTS, DETAIL, ...PURCHASE_KEYS],
         },
@@ -225,7 +225,7 @@ describe("incoming idempotency and conflicts", () => {
             return useIncomingReceive("inc-1", slot);
         }, { wrapper });
         vi.mocked(incomingService.receive).mockRejectedValueOnce(new ApiClientError(400, "Status berubah", { code: "QC_STATE_INVALID" }));
-        const first = { ...receiveVars, sj_number: "SJ-1", sj_date: "2026-10-16", sj_files: [selectQCFile(new File(["a"], "a.pdf"))] };
+        const first = { ...receiveVars, delivery_note_number: "SJ-1", delivery_note_date: "2026-10-16", sj_files: [selectQCFile(new File(["a"], "a.pdf"))] };
 
         await act(async () => {
             await result.current.submit(first).catch(() => undefined);

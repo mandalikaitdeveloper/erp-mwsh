@@ -1652,7 +1652,7 @@ describe("uncertain shipment outcome presentation", () => {
 const pdf = (name: string) => new File(["x"], name, { type: "application/pdf" });
 const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]') as HTMLInputElement;
 const choose = (...files: File[]) => fireEvent.change(fileInput(), { target: { files } });
-const STORED = { slug: "att-1", file_name: "sj-0123.pdf", document_type: "SURAT_JALAN", size: 2048, url: "https://files.test/sj-0123.pdf" };
+const STORED = { slug: "att-1", file_name: "sj-0123.pdf", document_type: "DELIVERY_NOTE", size: 2048, url: "https://files.test/sj-0123.pdf" };
 const INCOMING = { slug: "qci-1", code: "QCI-0001", incoming_number: "QCI-0001", status: "AWAITING_RECEIPT" };
 
 describe("documents in the shipment sheet (BR1, BR3, BR4)", () => {
@@ -1749,7 +1749,7 @@ describe("documents in the shipment sheet (BR1, BR3, BR4)", () => {
     });
 
     test("AC19: a saved SJ number and SJ date show in the sheet", () => {
-        setShipment({ qc_incoming: INCOMING, documents: [STORED], sj_number: "SJ-01", sj_date: "2026-12-12T00:00:00.000Z", destination: { slug: "gudang-rm-a", name: "Gudang RM A" } });
+        setShipment({ qc_incoming: INCOMING, documents: [STORED], delivery_note_number: "SJ-01", delivery_note_date: "2026-12-12T00:00:00.000Z", destination: { slug: "gudang-rm-a", name: "Gudang RM A" } });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(input("Nomor SJ").value).toBe("SJ-01");
         expect(input("Tanggal SJ").value).toBe("2026-12-12");

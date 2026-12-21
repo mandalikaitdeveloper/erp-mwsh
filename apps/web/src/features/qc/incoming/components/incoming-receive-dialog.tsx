@@ -18,9 +18,9 @@ import {
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { useReceiveDestinationOptions, type useIncomingReceive } from "../use.incoming";
 import { PACKING_LIST_REQUIRED_MESSAGE, blankReceiveRow, buildReceiveItems, receiveProblems, receiveReferences, syncReceiveRows } from "../incoming-forms";
-import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
+import { applyQCIssues, optionalText, showQCApiError, todayInJakarta, type QCPathMapper } from "@/features/qc/qc-form";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { ReceiveDocuments } from "./receive-documents";
 import { ReceiveItem, type ReceiveFormValues as Values } from "./receive-item";
 
@@ -40,7 +40,7 @@ const isRowField = (value: string | undefined): value is (typeof ROW_FIELDS)[num
 // `wireItemSlugs` are the PO item slugs of the request items in their order: a refused destination of item N belongs to
 // the Tujuan select of that PO item (BR14).
 const pathMapper = (wireRows: readonly number[], wireItemSlugs: readonly string[]) => (path: string): FieldPath<Values> | null => {
-  if (path === "received_on" || path === "notes" || path === "sj_number" || path === "sj_date") return path;
+  if (path === "received_on" || path === "notes" || path === "delivery_note_number" || path === "delivery_note_date") return path;
   // A refused file (size, type, or the file rule of the server) shows on its file area.
   if (path === "sj_files" || path.startsWith("sj_files.")) return "sj_files";
   if (path === "packing_list_files" || path.startsWith("packing_list_files.")) return "packing_list_files";
@@ -72,8 +72,8 @@ const initialValues = (incoming: ResponseQCIncomingDTO): Values => ({
   notes: "",
   rows: (incoming.items ?? []).map((item) => blankReceiveRow(item.po_item_slug)),
   absent: {},
-  sj_number: incoming.sj_number ?? "",
-  sj_date: incoming.sj_date ?? "",
+  delivery_note_number: incoming.delivery_note_number ?? "",
+  delivery_note_date: incoming.delivery_note_date ?? "",
   sj_files: [],
   packing_list_files: [],
   destinations: storedDestinations(incoming.items ?? []),
@@ -95,8 +95,8 @@ const attemptValues = (payload: ReceivePayload, incoming: ResponseQCIncomingDTO)
     })), ...missing.map(blankReceiveRow)],
     absent: {},
     // The request sends no empty SJ field, and the stored value stays then.
-    sj_number: payload.sj_number ?? incoming.sj_number ?? "",
-    sj_date: payload.sj_date ?? incoming.sj_date ?? "",
+    delivery_note_number: payload.delivery_note_number ?? incoming.delivery_note_number ?? "",
+    delivery_note_date: payload.delivery_note_date ?? incoming.delivery_note_date ?? "",
     sj_files: [...(payload.sj_files ?? [])],
     packing_list_files: [...(payload.packing_list_files ?? [])],
     destinations: {
@@ -115,16 +115,16 @@ const withChangedDestinations = <T extends Pick<QCIncomingItemInputDTO, "po_item
   });
 };
 
-type DocumentProblem = { field: "sj_number" | "sj_date" | "sj_files" | "packing_list_files"; message: string };
+type DocumentProblem = { field: "delivery_note_number" | "delivery_note_date" | "sj_files" | "packing_list_files"; message: string };
 
 // final-decision BR24: a Packing List file and the SJ number, date, and file are required. A stored file counts.
 const documentProblems = (values: Values, incoming: ResponseQCIncomingDTO, stored: { packingList: boolean; sj: boolean }): DocumentProblem[] => {
   const problems: DocumentProblem[] = [];
   if (!stored.packingList && values.packing_list_files.length === 0) problems.push({ field: "packing_list_files", message: PACKING_LIST_REQUIRED_MESSAGE });
-  if (values.sj_number.trim() === "") {
-    problems.push({ field: "sj_number", message: incoming.sj_number ? `Nomor SJ sudah tersimpan (${incoming.sj_number}) dan tidak bisa dikosongkan` : "Nomor SJ wajib diisi" });
+  if (values.delivery_note_number.trim() === "") {
+    problems.push({ field: "delivery_note_number", message: incoming.delivery_note_number ? `Nomor SJ sudah tersimpan (${incoming.delivery_note_number}) dan tidak bisa dikosongkan` : "Nomor SJ wajib diisi" });
   }
-  if (!values.sj_date) problems.push({ field: "sj_date", message: "Tanggal SJ wajib diisi" });
+  if (!values.delivery_note_date) problems.push({ field: "delivery_note_date", message: "Tanggal SJ wajib diisi" });
   if (!stored.sj && values.sj_files.length === 0) problems.push({ field: "sj_files", message: "File Surat Jalan wajib diunggah" });
   return problems;
 };
@@ -151,7 +151,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const items = incoming.items ?? [];
   // Every active stored document shows (BR14); only a stored Packing List lifts the file rule (final-decision BR24).
   const storedDocuments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
-  const storedKinds = { packingList: storedDocuments.some((attachment) => attachment.document_type === "PACKING_LIST"), sj: storedDocuments.some((attachment) => attachment.document_type === "SURAT_JALAN") };
+  const storedKinds = { packingList: storedDocuments.some((attachment) => attachment.document_type === "PACKING_LIST"), sj: storedDocuments.some((attachment) => attachment.document_type === "DELIVERY_NOTE") };
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
@@ -220,7 +220,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     const mapPath = pathMapper(wireRows, sentItems.map((row) => row.po_item_slug));
     const checked = ReceiveCheckSchema.safeParse(body);
     const problems = documentProblems(values, incoming, storedKinds);
-    const rowProblems = receiveProblems(values.rows, references, new Map(items.map((item) => [item.po_item_slug, item.rm.uom])), values.absent);
+    const rowProblems = receiveProblems(values.rows, references, new Map(items.map((item) => [item.po_item_slug, item.unit.name])), values.absent);
     // receiveProblems names the wrong box fields of a row, so the same fault of the request is not shown again.
     const named = new Set(rowProblems.map((problem) => problem.row));
     const issues = checked.success ? [] : checked.error.issues.filter((issue) =>
@@ -233,8 +233,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     const isCurrent = startRequest();
     const result = await receive.submit({
       ...body,
-      ...(optionalText(values.sj_number) && { sj_number: values.sj_number.trim() }),
-      ...(values.sj_date && { sj_date: values.sj_date }),
+      ...(optionalText(values.delivery_note_number) && { delivery_note_number: values.delivery_note_number.trim() }),
+      ...(values.delivery_note_date && { delivery_note_date: values.delivery_note_date }),
       sj_files: values.sj_files,
       packing_list_files: values.packing_list_files,
       expected_version: incoming.version,

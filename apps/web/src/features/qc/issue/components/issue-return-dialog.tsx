@@ -8,13 +8,13 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { RequestQCIssueSchema, validateQCIssueRequest, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import type { IssueReturn } from "../use.issue";
 import { buildEventItems, type EventRow } from "../issue-forms";
-import { applyQCIssues, optionalText, showQCApiError, syncRows } from "../../qc-form";
+import { applyQCIssues, optionalText, showQCApiError, syncRows } from "@/features/qc/qc-form";
 import { LeaveUnknownSave, useLeaveUnknownSave } from "@/features/qc/components/leave-unknown-save";
 import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
-import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
-import { qty } from "../../qc-format";
+import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
+import { QCItemIdentity, qcItemUnitText, qcQty } from "@/features/qc/components/qc-item-display";
 
 type Item = NonNullable<ResponseQCIssueDTO["items"]>[number];
 type Values = { notes: string; rows: EventRow[] };
@@ -58,11 +58,12 @@ export function IssueEventRows<T extends FieldValues & { rows: EventRow[] }>({ i
       {items.map((item, index) => (
         <div key={item.slug} className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 md:grid-cols-[1fr_10rem] md:items-end">
           <div className="text-xs">
-            <p className="text-sm font-bold text-foreground">{item.lot.rm.name} · <span className="font-mono">{item.lot.lot_code}</span></p>
+            <p className="text-sm font-bold text-foreground"><QCItemIdentity row={item.lot} /> · <span className="font-mono">{item.lot.lot_code}</span></p>
             <p className="text-muted-foreground">
-              Keluar {qty(item.issued_qty, item.lot.rm.uom)} · kembali {qty(item.returned_qty)} · diselesaikan {qty(item.settled_qty)} · outstanding{" "}
-              <span className="font-bold text-foreground">{qty(item.outstanding_qty, item.lot.rm.uom)}</span>
+              Keluar {qcQty(item.lot, item.issued_qty)} · kembali {qcQty(item.lot, item.returned_qty)} · diselesaikan {qcQty(item.lot, item.settled_qty)} · outstanding{" "}
+              <span className="font-bold text-foreground">{qcQty(item.lot, item.outstanding_qty)}</span>
             </p>
+            {qcItemUnitText(item.lot, item.outstanding_qty) && <span className="block text-muted-foreground">{qcItemUnitText(item.lot, item.outstanding_qty)}</span>}
           </div>
           <InputForm
             name={`rows.${index}.qty`}

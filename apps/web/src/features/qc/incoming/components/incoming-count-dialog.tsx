@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { QCFormError } from "../../components/qc-ui";
+import { QCFormError } from "@/features/qc/components/qc-ui";
 import { countStartOf } from "../incoming-count-form.schema";
 import { countLots } from "../incoming-count-forms";
 import type { CountRecovery } from "../use.incoming-count";

@@ -10,7 +10,7 @@ export type LotLabel = { status: "RELEASE"; date: string; item_name: string; lot
 export function lotLabel({ item, lot }: Pick<LotPrint, "item" | "lot">): LotLabel {
   const released = activeDecisions(lot).filter((decision) => decision.good_qty > 0).at(-1);
   const date = released ? released.occurred_on.split("-").reverse().join("/") : "";
-  return { status: "RELEASE", date, item_name: item.rm.name, lot_code: lot.lot_code };
+  return { status: "RELEASE", date, item_name: item.item.name, lot_code: lot.lot_code };
 }
 
 /** One label is one page of 2,5 × 2,5 cm for the label printer (D6). Black only: a thermal printer has no gray. */

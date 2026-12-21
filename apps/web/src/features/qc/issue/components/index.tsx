@@ -18,10 +18,10 @@ import {
 import type { QueryQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { useQCSession } from "@/features/qc/use.qc-session";
 import { useIssueCreate, useIssueList } from "../use.issue";
-import { todayInJakarta } from "../../qc-form";
-import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE } from "../../components/qc-labels";
-import { QCEmpty, QCError, QCPageHeader } from "../../components/qc-ui";
-import { QCFilterBar } from "../../components/qc-filter-bar";
+import { todayInJakarta } from "@/features/qc/qc-form";
+import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE } from "@/features/qc/components/qc-labels";
+import { QCEmpty, QCError, QCPageHeader } from "@/features/qc/components/qc-ui";
+import { QCFilterBar } from "@/features/qc/components/qc-filter-bar";
 import { IssueListTable } from "./issue-list-table";
 import { IssueCreateNotice, IssueDialog } from "./issue-dialog";
 

@@ -29,7 +29,7 @@ describe("QC_DOCUMENT_TYPE labels", () => {
 
     it("offers the types of an Incoming, without the Berita Acara of a HOLD (lot-inspection BR52)", () => {
         expect(QC_INCOMING_DOCUMENT_TYPE_OPTIONS).toEqual([
-            { value: "SURAT_JALAN", label: "Surat Jalan" },
+            { value: "DELIVERY_NOTE", label: "Surat Jalan" },
             { value: "PACKING_LIST", label: "Packing List" },
             { value: "OTHER", label: "Lainnya" },
         ]);

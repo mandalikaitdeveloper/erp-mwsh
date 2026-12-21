@@ -5,7 +5,7 @@ import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { useIncomingDetail } from "@/features/qc/incoming/use.incoming";
 import { useIncomingCountPart, type CountTarget } from "@/features/qc/incoming/use.incoming-count";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { plainLot, wireIncoming } from "../qc.fixtures";
+import { plainLot, wireIncoming, wireItemFields } from "../qc.fixtures";
 import { WithBaUpload } from "./ba-upload.render";
 import { signedIn } from "./render-incoming-hook";
 
@@ -18,12 +18,12 @@ export const countLot = (slug: string, received_qty: number, extra: Record<strin
   permanent_issue_qty: 0, outstanding_loan_qty: 0, counts: [], decisions: [], corrections: [], ...extra,
 });
 
-/** One item per lot, so each lot has its own name. `sj_qty` is a number that the dialog must not show (BR11). */
+/** One item per lot, so each lot has its own name. `delivery_note_qty` is a number that the dialog must not show (BR11). */
 export const countIncoming = (lots: ReturnType<typeof countLot>[], uom = "PCS", version = 3): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
   ...wireIncoming, version,
   items: lots.map((lot) => ({
-    slug: `item-${lot.slug}`, po_item_slug: `po-${lot.slug}`, rm: { slug: `rm-${lot.slug}`, code: lot.slug, name: `Bahan ${lot.slug}`, uom },
-    sj_qty: 777, allocated_qty: lot.received_qty, received_qty: lot.received_qty, accepted_qty: lot.received_qty, difference_qty: 0, lots: [lot],
+    slug: `item-${lot.slug}`, po_item_slug: `po-${lot.slug}`, ...wireItemFields({ sku: lot.slug, name: `Bahan ${lot.slug}`, unit: uom }), item_unit_qty: lot.received_qty,
+    delivery_note_qty: 777, allocated_qty: lot.received_qty, received_qty: lot.received_qty, accepted_qty: lot.received_qty, difference_qty: 0, lots: [lot],
   })),
   timeline: [], attachments: [],
 });

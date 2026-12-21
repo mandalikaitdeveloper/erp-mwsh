@@ -1,6 +1,6 @@
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryQCIssueDTO, ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
-import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { qcIncomingKeys } from "../incoming/incoming.queries";
 import { useQCMutation } from "../incoming/qc-mutation";
@@ -44,7 +44,7 @@ export function useIssueCreate() {
     savedTitle: ({ issue_number }) => `Goods Issue ${issue_number} tersimpan`,
     onCommit: () => {
       for (const queryKey of [qcIssueKeys.lists(), qcIncomingKeys.all, purchasePoKeys.all]) void client.invalidateQueries({ queryKey });
-      void invalidateAllRMStockCaches(client);
+      void invalidateItemStockCaches(client);
     },
   });
   // The list tells whether the document exists, and the lot versions come from the Incoming detail.
@@ -63,7 +63,7 @@ export function useIssueReturn(slug: string) {
     savedTitle: ({ issue_number }) => `Pengembalian ${issue_number} tersimpan`,
     onCommit: (client) => {
       for (const queryKey of [qcIssueKeys.lists(), qcIncomingKeys.all, purchasePoKeys.all]) void client.invalidateQueries({ queryKey });
-      void invalidateAllRMStockCaches(client);
+      void invalidateItemStockCaches(client);
     },
   });
 }
@@ -82,7 +82,7 @@ export function useIssueReverse(slug: string) {
   return useQCMutation<ResponseQCIssueDTO, ReverseVars>({
     mutationFn: (body, idempotency_key) => issueService.reverse(slug, { ...body, idempotency_key }),
     invalidates: () => moved(slug),
-    alsoInvalidate: invalidateAllRMStockCaches,
+    alsoInvalidate: invalidateItemStockCaches,
     reloads: () => reloadOwn(slug),
   });
 }
@@ -91,7 +91,7 @@ export function useIssueReverseReturn(slug: string) {
   return useQCMutation<ResponseQCIssueDTO, ReverseVars & { event_slug: string }>({
     mutationFn: ({ event_slug, ...body }, idempotency_key) => issueService.reverseReturn(slug, event_slug, { ...body, idempotency_key }),
     invalidates: () => moved(slug),
-    alsoInvalidate: invalidateAllRMStockCaches,
+    alsoInvalidate: invalidateItemStockCaches,
     reloads: () => reloadOwn(slug),
   });
 }

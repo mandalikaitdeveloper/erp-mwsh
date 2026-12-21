@@ -1,5 +1,5 @@
 import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/print-report";
-import { qty } from "../../qc-format";
+import { qty } from "@/features/qc/qc-format";
 import { holdSample, type IncomingLot } from "../incoming-decision-forms";
 import { BA_FINDINGS_TITLE, BA_PHOTOS_TITLE, baForm, defectTotal, lotSourceFieldsWithoutItem, planFields, type LotPrint } from "./lot-document";
 
@@ -35,7 +35,7 @@ export const baHoldPhotoSlugs = (data: Pick<BaHoldPrint, "hold" | "lot">): strin
  */
 export function buildBaHoldDocument({ hold, photoLinks = new Map(), ...source }: BaHoldPrint): PrintDocumentOptions {
   const { plan, defectQty, defects } = shownSample({ hold, lot: source.lot });
-  const { uom } = source.item.rm;
+  const uom = source.item.unit.name;
   let photoNumber = 0;
   return {
     ...baForm({ item: source.item, occurredOn: hold.occurred_on, heldQty: qty(hold.held_qty ?? 0, uom), note: hold.notes }),

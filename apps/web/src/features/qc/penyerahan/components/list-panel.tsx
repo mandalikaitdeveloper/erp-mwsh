@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { cn, formatNumber } from "@/lib/utils";
-import { QCEmpty, QCError } from "../../components/qc-ui";
+import { QCEmpty, QCError } from "@/features/qc/components/qc-ui";
 
 type ListPanelProps = {
   /** "lot" or "penyerahan": what the count counts. */

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { RequestQCIncomingCountCorrectionDTO, RequestQCIncomingCountDTO } from "@erp/shared/qc/incoming/incoming-count.schema";
-import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { CountFormValues } from "./incoming-count-form.schema";
 import { countLots } from "./incoming-count-forms";
@@ -48,7 +48,7 @@ export function useIncomingCountCommand(slug: string): CountRecovery {
     // A count changes the supplier coverage of the PO and the RM stock.
     onCommit: (client) => {
       for (const queryKey of INCOMING_PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
-      void invalidateAllRMStockCaches(client);
+      void invalidateItemStockCaches(client);
     },
   });
 }

@@ -1,9 +1,9 @@
 import { renderDocumentPrintHtml, type PrintDocumentOptions, type PrintDocumentSection } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
 import { rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
-import { SAMPLE_PURPOSE } from "../../components/qc-labels";
-import { formatBusinessDate, qty } from "../../qc-format";
-import { round2 } from "../../qc-form";
+import { SAMPLE_PURPOSE } from "@/features/qc/components/qc-labels";
+import { formatBusinessDate, qty } from "@/features/qc/qc-format";
+import { round2 } from "@/features/qc/qc-form";
 import type { IncomingLot } from "../incoming-decision-forms";
 import { activeDecisions, defectTotal, lotSourceFields, planFields, signatureBox, type LotPrint } from "./lot-document";
 
@@ -33,7 +33,8 @@ const defectSection = (decision: Decision, uom: string | null): PrintDocumentSec
 
 /** The Laporan Kualitas of a RELEASE lot, or the result so far of a lot on HOLD (BR9). Corrected decisions and reversed samples are not a result, so they stay out. */
 export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptions {
-  const { item: { rm: { uom } }, lot } = source;
+  const { item, lot } = source;
+  const uom = item.unit.name;
   const decisions = activeDecisions(lot);
   const sampled = decisions.find((decision) => decision.sample_defect_qty !== null);
   const plan = sampled?.sampling_plan ?? null;

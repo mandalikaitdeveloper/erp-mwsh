@@ -9,7 +9,7 @@ import { ApiClientError } from "@/lib/api";
 import { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
 import type { QCSamplingPlanLiveDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
-import { KEY_1, KEY_2, plainLot, wireIncoming } from "@/test/qc/qc.fixtures";
+import { KEY_1, KEY_2, plainLot, wireIncoming, wireItemFields } from "@/test/qc/qc.fixtures";
 import { setupQueryClient } from "@/test/qc/qc.render";
 import { signInWith } from "@/test/purchase/tracking/render-with-store";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
@@ -72,8 +72,8 @@ function planned(plans: QCSamplingPlanLiveDTO[], holds = plans.map(() => 150), u
   return ResponseQCIncomingSchema.parse({
     ...wireIncoming,
     items: [{
-      slug: "item-1", po_item_slug: "po-item-1", rm: { slug: "rm-1", code: "RM1", name: "Bahan A", uom: "Pcs" },
-      sj_qty: 150, allocated_qty: 150, received_qty: 150, accepted_qty: 150, difference_qty: 0,
+      slug: "item-1", po_item_slug: "po-item-1", ...wireItemFields({ sku: "RM1", name: "Bahan A", unit: "Pcs" }), item_unit_qty: 150,
+      delivery_note_qty: 150, allocated_qty: 150, received_qty: 150, accepted_qty: 150, difference_qty: 0,
       lots: holds.map((hold_qty, index) => ({
         slug: `lot-${index + 1}`, lot_code: `LOT-00${index + 1}`, version: 2, supplier_batch: null, receipt_item_slug: `receipt-${index + 1}`,
         received_qty: Math.max(150, hold_qty), accepted_qty: Math.max(150, hold_qty), sampling_plan: plans[index],

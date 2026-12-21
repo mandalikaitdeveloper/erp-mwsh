@@ -5,9 +5,10 @@ import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { QC_COUNT_MAX_BOX_LINES, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QCItemIdentity, QCItemQty } from "@/features/qc/components/qc-item-display";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { formatQuantity } from "@/lib/utils";
-import { qty } from "../../qc-format";
+import { qty } from "@/features/qc/qc-format";
 import { blankReceiveBox, isOverReceived, receivedQuantity, receivedTotal, sjDifferenceText, suggestBoxes, type ReceiveRow } from "../incoming-forms";
 import type { useReceiveDestinationOptions } from "../use.incoming";
 
@@ -17,8 +18,8 @@ export type ReceiveFormValues = {
   rows: ReceiveRow[];
   /** The items that did not arrive, by PO item slug. */
   absent: Record<string, boolean>;
-  sj_number: string;
-  sj_date: string;
+  delivery_note_number: string;
+  delivery_note_date: string;
   sj_files: QCFileSelection[];
   packing_list_files: QCFileSelection[];
   // Part B (BR14): the destination warehouse of each item, keyed by PO item slug.
@@ -104,22 +105,23 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
   onAddBatch: () => void;
   onRemoveBatch: (index: number) => void;
 }) {
-  const { name, uom } = item.rm;
+  const { name } = item.item;
+  const uom = item.unit.name;
   const all = form.watch("rows");
   const absent = form.watch(`absent.${item.po_item_slug}`) === true;
   const over = isOverReceived(all, item.po_item_slug, references);
   const total = receivedTotal(all, item.po_item_slug);
   const boxCount = all.filter((row) => row.po_item_slug === item.po_item_slug).flatMap((row) => row.boxes).reduce((sum, box) => sum + (box.box_count ?? 0), 0);
-  const difference = total > 0 ? sjDifferenceText(total, item.sj_qty, uom) : null;
+  const difference = total > 0 ? sjDifferenceText(total, item.delivery_note_qty, uom) : null;
   const stored = item.destination_warehouse?.slug;
   const chosen = form.watch(`destinations.${item.po_item_slug}`);
   const destinationError = form.formState.errors.destinations?.[item.po_item_slug];
   const choosesDestination = direct && (!stored || destinationError !== undefined || Boolean(chosen && chosen !== stored));
   return (
     <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
-      <legend className="px-1 text-sm font-bold text-foreground">{name}</legend>
+      <legend className="px-1 text-sm font-bold text-foreground"><QCItemIdentity row={item} /></legend>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-foreground">{shipped ? "Jumlah dikirim supplier" : "Jumlah surat jalan"}: <strong className="tabular-nums">{qty(item.sj_qty, uom)}</strong></p>
+        <p className="text-sm text-foreground">{shipped ? "Jumlah dikirim supplier" : "Jumlah surat jalan"}: <strong><QCItemQty row={item} value={item.delivery_note_qty} /></strong></p>
         <CheckboxForm name={`absent.${item.po_item_slug}`} control={form.control} label="Item ini tidak datang" className="text-xs font-medium normal-case text-foreground" />
       </div>
       {!absent && (
@@ -130,8 +132,8 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
               name={`destinations.${item.po_item_slug}`}
               control={form.control}
               label={`Gudang sesudah QC ${name}`}
-              // BR14: a Kertas Tester item with a paired FG may also go to an FG warehouse (BR13).
-              options={item.paired_fg ? [...destinations.options, ...destinations.finishGoodsOptions] : destinations.options}
+              // BR13: an FG item may also go to an FG warehouse; the item type decides, there is no FG pair.
+              options={item.item.type === "FG" ? [...destinations.options, ...destinations.finishGoodsOptions] : destinations.options}
               placeholder="Pilih gudang tujuan"
               isLoading={destinations.isLoading}
               error={destinations.isError ? { message: "Pilihan gudang tujuan gagal dimuat." } : destinationError}
@@ -139,7 +141,7 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
           )}
           {rows.map(({ id, index }, batch) => (
             <div key={id} className="flex flex-col gap-2">
-              <ReceiveBoxLines form={form} row={index} name={batch > 0 ? `${name} batch ${batch + 1}` : name} unit={uom} sentQty={item.sj_qty} />
+              <ReceiveBoxLines form={form} row={index} name={batch > 0 ? `${name} batch ${batch + 1}` : name} unit={uom} sentQty={item.delivery_note_qty} />
               <div className="flex items-start gap-2">
                 <InputForm name={`rows.${index}.supplier_batch`} control={form.control} label="Batch supplier" maxLength={100} />
                 {rows.length > 1 && (
@@ -156,7 +158,7 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
               <Plus className="mr-1 size-3.5" aria-hidden /> Tambah batch
             </Button>
             <p className="text-sm tabular-nums text-foreground" role="status">
-              {formatQuantity(boxCount)} box · Jumlah diterima <strong>{qty(total, uom)}</strong> dari {qty(item.sj_qty, uom)}
+              {formatQuantity(boxCount)} box · Jumlah diterima <strong>{qty(total, uom)}</strong> dari {qty(item.delivery_note_qty, uom)}
               {difference && <span className="block text-xs text-warning">{difference}</span>}
             </p>
           </div>

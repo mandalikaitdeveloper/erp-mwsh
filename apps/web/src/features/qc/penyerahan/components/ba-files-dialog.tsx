@@ -4,11 +4,11 @@ import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachme
 import type { ResponseQCPenyerahanLotDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { AttachmentPreviewDialog } from "../../attachment/components/attachment-preview-dialog";
-import { formatFileSize } from "../../attachment/qc-attachment-files";
-import { QCDialogHeader, QCError, QCLoading } from "../../components/qc-ui";
-import { activeBaFiles } from "../../incoming/incoming-decision-forms";
-import { useIncomingDetail } from "../../incoming/use.incoming";
+import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
+import { formatFileSize } from "@/features/qc/attachment/qc-attachment-files";
+import { QCDialogHeader, QCError, QCLoading } from "@/features/qc/components/qc-ui";
+import { activeBaFiles } from "@/features/qc/incoming/incoming-decision-forms";
+import { useIncomingDetail } from "@/features/qc/incoming/use.incoming";
 import { findLot, type RowHold } from "../penyerahan-hold";
 
 type BaFilesDialogProps = { row: ResponseQCPenyerahanLotDTO; hold: RowHold; onClose: () => void };
@@ -23,7 +23,7 @@ export function BaFilesDialog({ row, hold, onClose }: BaFilesDialogProps) {
     <>
       <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
-          <QCDialogHeader icon={FileText} title={`BA ${hold.ba_number}`} description={`${row.rm.name} · ${row.lot_code}`} />
+          <QCDialogHeader icon={FileText} title={`BA ${hold.ba_number}`} description={`${row.item.name} · ${row.lot_code}`} />
           {isLoading ? <QCLoading /> : isError ? <QCError message="Gagal memuat file BA." onRetry={() => void refetch()} /> : files.length === 0 ? (
             <p className="text-sm text-muted-foreground">File BA sudah dihapus. Muat ulang daftar.</p>
           ) : (

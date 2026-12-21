@@ -117,7 +117,6 @@ describe("tracking.service S3 lists (BR23, BR25)", () => {
     test("productionItems keeps the item fields of an item row and searches by SKU (BR18, BR26, AC32)", async () => {
         const itemRow = {
             ...productionItemList().items[0]!,
-            rm: undefined,
             item: { id: "3f2b8a10-6c1d-4e55-9a7b-0d4c2e1f8a90", sku: "SKU-A", name: "Item A", type: "RM" },
             item_unit: { id: 4, name: "PCS" },
             item_unit_ratio: { n: "500", d: "1" },
@@ -206,7 +205,7 @@ describe("tracking.service writes", () => {
 
     test("createShipment POSTs one multipart body: payload JSON text, then sj_files and packing_list_files", async () => {
         apiFetchMock.mockResolvedValueOnce(shipment());
-        const payload = { idempotency_key: KEY, transport_method: "SEA" as const, items: [{ po_item_slug: "item-a", quantity: 40 }], sj_number: "SJ-1" };
+        const payload = { idempotency_key: KEY, transport_method: "SEA" as const, items: [{ po_item_slug: "item-a", quantity: 40 }], delivery_note_number: "SJ-1" };
         const sj = selection("s1", "sj.pdf");
         const pl = selection("p1", "pl.pdf");
         await trackingService.createShipment("po-a", { payload, sj_files: [sj], packing_list_files: [pl] });

@@ -18,15 +18,15 @@ import { getDefaultStore } from "jotai";
 import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { testUser } from "../../purchase/tracking/render-with-store";
-import { plainLot, wireIncoming } from "../qc.fixtures";
+import { plainLot, wireIncoming, wireItemFields } from "../qc.fixtures";
 import { leaveUnknown, setupQueryClient, stayUnknown } from "../qc.render";
 
 const counted = ResponseQCIncomingSchema.parse({
     ...wireIncoming,
     status: "QUALITY_CHECK",
     items: [{
-        slug: "item-1", po_item_slug: "poi-1", rm: { slug: "rm-1", code: "RM01", name: "Alkohol", uom: "KG" },
-        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 100, difference_qty: 0,
+        slug: "item-1", po_item_slug: "poi-1", ...wireItemFields({ sku: "RM01", name: "Alkohol", unit: "KG" }), item_unit_qty: 100,
+        delivery_note_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 100, difference_qty: 0,
         lots: [{
             slug: "lot-1", lot_code: "LOT-0001", version: 3, supplier_batch: null, receipt_item_slug: "rci-1",
             received_qty: 100, accepted_qty: 100, counted_at: "2026-10-17T10:00:00.000Z", good_qty: 100, hold_qty: 0, reject_qty: 0,

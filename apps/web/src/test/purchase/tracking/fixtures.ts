@@ -148,13 +148,18 @@ export const shipment = (overrides: Record<string, unknown> = {}) => ({
     overdue_days: null,
     missing_eta: false,
     revision: 1,
-    items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "Bahan A"), unit: "KG", quantity: 40 }],
     created_by: "buyer@test.local",
     updated_by: "buyer@test.local",
     created_at: TS,
     updated_at: TS,
     ...overrides,
+    // Every shipment item carries `count_result` (null until Terima Fisik, lot-inspection BR32); a row that sets none gets null.
+    items: normalizedItems(overrides.items),
 });
+
+const DEFAULT_SHIPMENT_ITEMS = [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "Bahan A"), unit: "KG", quantity: 40 }];
+const normalizedItems = (items: unknown): Record<string, unknown>[] =>
+    (Array.isArray(items) ? (items as Record<string, unknown>[]) : DEFAULT_SHIPMENT_ITEMS).map((item) => ({ count_result: null, ...item }));
 
 export const change = (overrides: Record<string, unknown> = {}) => ({
     id: "0d9e4c1a-6f3b-4d2e-8a7c-5b1f9e3d2c4a",
@@ -242,8 +247,7 @@ export const deliveryList = (items: Record<string, unknown>[] = [delivery()], ov
 /** One item of a shipment with the result of `Terima Fisik` and the count (lot-inspection BR32). `result` null = not received. */
 export const countedItem = (quantity: number, result: { received: number; counted: number | null; lots?: Array<Record<string, unknown>> } | null, overrides: Record<string, unknown> = {}) => ({
     po_item_slug: "item-a",
-    rm_code: "RM-A",
-    rm_name: "KARTU GARANSI",
+    ...lineItem("rm-a", "RM-A", "KARTU GARANSI", { itemUnit: "Pcs" }),
     unit: "Pcs",
     quantity,
     count_result: result && {

@@ -14,7 +14,7 @@ import * as service from "@/features/qc/incoming/incoming.service";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
-import { wireIncoming } from "../qc.fixtures";
+import { wireIncoming, wireItemFields } from "../qc.fixtures";
 
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
@@ -45,15 +45,16 @@ const storedPackingList: ResponseQCAttachmentDTO = {
 const awaitingReceipt = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
   ...wireIncoming,
   status: "AWAITING_RECEIPT",
-  sj_number: "SJ-001",
-  sj_date: "2026-10-16",
+  delivery_note_number: "SJ-001",
+  delivery_note_date: "2026-10-16",
   received_on: null,
   receipt: null,
   items: [{
     slug: "item-1",
     po_item_slug: "po-item-1",
-    rm: { slug: "rm", code: "RM", name: "Bahan", uom: "KG" },
-    sj_qty: 100,
+    ...wireItemFields({ sku: "RM", name: "Bahan", unit: "KG" }),
+    item_unit_qty: 100,
+    delivery_note_qty: 100,
     allocated_qty: 100,
     received_qty: 0,
     accepted_qty: 0,
