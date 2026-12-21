@@ -7,7 +7,7 @@ import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../fixtures/qc-warehouse.j
 // final-decision BR24: a receive needs one active Packing List file and one active Surat Jalan file. A legacy fixture incoming
 // has none, so each suite that receives it calls this helper after the create. It inserts the rows only; no S3 call happens.
 // The attachment rows are not stored files: the fake file_key is never read back by these suites.
-export const attachReceiveDocuments = async (incomingSlug: string, kinds: readonly ("PACKING_LIST" | "SURAT_JALAN")[] = ["PACKING_LIST", "SURAT_JALAN"]): Promise<void> => {
+export const attachReceiveDocuments = async (incomingSlug: string, kinds: readonly ("PACKING_LIST" | "DELIVERY_NOTE")[] = ["PACKING_LIST", "DELIVERY_NOTE"]): Promise<void> => {
     const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incomingSlug }, select: { id: true } });
     await prisma.qCAttachment.createMany({
         data: kinds.map((document_type) => {
@@ -122,8 +122,8 @@ export const seedCountCorrection = async (
             destination_warehouse_id: target.destination_warehouse_id,
             // The receipt of this fixture is coverage (a receipt posted at the physical receipt): the LEGACY rule (BR12).
             coverage_rule: "LEGACY",
-            sj_number: `SJ-${tag}`,
-            sj_date: receipt.receipt_date,
+            delivery_note_number: `SJ-${tag}`,
+            delivery_note_date: receipt.receipt_date,
             status: "QUALITY_CHECK",
             received_on: receipt.receipt_date,
             receipt_id: target.receipt_id,
@@ -138,7 +138,7 @@ export const seedCountCorrection = async (
             po_id: target.po_id,
             po_item_id: target.po_item_id,
             rm_id: target.rm_id,
-            sj_qty: target.received_qty,
+            delivery_note_qty: target.received_qty,
             received_qty: target.received_qty,
         },
     });
@@ -165,7 +165,7 @@ export const seedCountCorrection = async (
             slug: `qc-cov-count-${tag}`,
             incoming_id: incoming.id,
             lot_id: lot.id,
-            matches_sj: false,
+            matches_delivery_note: false,
             expected_qty: target.received_qty,
             previous_qty: target.received_qty,
             actual_qty: actualQty,

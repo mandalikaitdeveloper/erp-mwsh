@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { loadSupplierCoverageForItems, toItemQuantities, type SupplierCoverageRow } from "../../../purchase/internal/purchase.coverage.shared.js";
+import { loadSupplierCoverageForItems, toItemQuantities, type SupplierCoverageRow } from "../../../../../lib/purchase-coverage/coverage.js";
 import { dateOnly, purchaseCategoryOf, qcNotFound, sumDecimal, toQcAttachment, toQty, type QCClient } from "../../internal/qc.shared.js";
 import { lastHandoverDestination, lastHandoverSelect } from "../../internal/handover.shared.js";
 import { effectiveLotUnit } from "../../internal/lot-unit.shared.js";
