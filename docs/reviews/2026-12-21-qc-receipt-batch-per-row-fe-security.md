@@ -11,12 +11,24 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan, a
 Skill: frontend-security-review
 Findings: 1. FE-S1 (low, FS12) apps/web/src/features/qc/incoming/components/incoming-batch-dialog.tsx:124 — the suggestion read of "Ubah Terima Fisik" is not stopped while the save is uncertain. No high or medium finding.
 Remediation: FE-S1: add `&& !uncertain` to `enabled` of `useInternalBatchSuggestion` at incoming-batch-dialog.tsx:124, as in incoming-receive-dialog.tsx:177. Accepted by the orchestrator and fixed in 11ce203aa (see Dispositions).
-Re-review: 2026-12-21, fixD of CODE review fe r3 on 8951066db (F1 and F2 8951066db). fixD: each activation of "Nomor tanpa
+Re-review: 2026-12-21, fixE of CODE review fe r4 on 0a2e8e99b (F1 and F2 0a2e8e99b). fixE replaces the read logic of fixD.
+The suggestion query has no observer, so no read starts on its own (mount, reactivation, focus, reconnect). Each GET is one
+`client.query({ ...options, staleTime: 0 })` that `useInternalBatchSuggestion` starts (`use.incoming.ts:139`): at an activation
+(first mark, mark after unmark, reopen, new date or scope, release of a held attempt without an answer), at "Coba Lagi", and at
+the replacement after `QC_INTERNAL_BATCH_TAKEN`. One read of an activation runs at a time: a replacement or a release reuses the
+read that runs. A deactivation, a hold (send), a new activation, and an unmount cancel the read in flight; only the end of a read
+of the current activation changes the field (`internal-batch-suggestion.ts:94`). The reviewer's sequence (a success, a failed
+refresh, a reactivation with a delayed answer) sends exactly three GETs (test "a success, a failed refresh, then a reactivation
+with a delayed answer: exactly three reads"). A pending refusal stays across an uncheck and a recheck with the same key; an edit,
+a reset, a new key, or a replacement answer ends it, so the refused number is not sent again unless the warehouse types it. The
+held attempt still reads nothing and keeps its number (FS12); the sent body and key do not change. No new entry point, key, or
+storage. `check:security` passed on 0a2e8e99b. Before it: fixD of CODE review fe r3 on 8951066db (F1 and F2 8951066db),
+superseded by fixE where they differ. fixD: each activation of "Nomor tanpa
 batch" (first mark, mark after unmark, reopen, new date or scope, refusal) records its time and update count and sends one GET
 with `cancelRefetch`; only a successful read written after it fills the field, never the cache. A deactivation (no marked line,
 a close) cancels the read in flight and empties an untouched field. The change handler of the field calls `markEdited`; an edit
 ends a pending replacement and blocks automatic fills until a refusal, a reopen, or a new session scope. No read starts on its
-own (staleTime Infinity on this query), so the GET count does not grow. The held attempt still reads nothing and keeps its
+own (staleTime Infinity on this query); review fe r4 F2 found a second GET at a reactivation after a failed refresh, fixed in fixE. The held attempt still reads nothing and keeps its
 number (FS12); the sent body and key do not change. No new entry point, key, or storage. `check:security` passed on 8951066db.
 Before it: fixC of CODE review fe r2 on bf4b76b1f (F1 ddb07d4e7, F2–F4 771d47d66, F5 bf4b76b1f). fixC: a
 checked lot shows the sent number only when the held attempt marked it; an untouched internal lot shows its stored batch
@@ -129,7 +141,7 @@ Verify after merge (T21, T22): the merged routes keep these keys.
   sure refusal or a success), so no committed command is sent again under a new key.
 - FS12, Terima Fisik: a lost answer keeps the grouped request (key, versions, files, rows) in the page slot. The dialog reopens
   read-only with the visible lines (`attemptValues`), and "Kirim Ulang" sends the same key and body. The suggestion read stops while
-  the save is uncertain (`incoming-receive-dialog.tsx:177`). `QC_INTERNAL_BATCH_TAKEN` unlocks the form (`use.incoming.ts:155`).
+  an attempt is held (`held`, `incoming-receive-dialog.tsx:181`). `QC_INTERNAL_BATCH_TAKEN` unlocks the form (`use.incoming.ts:218`).
   This is safe: the server gives it after the locked replay check (`api.md:138-140`), and a committed first attempt stores the
   number on this Incoming, so another Incoming cannot hold it. `QC_INTERNAL_BATCH_FIXED` is not in the receive list, so a lost
   receive followed by it stays uncertain (api.md defines it only for the PATCH).
@@ -137,8 +149,9 @@ Verify after merge (T21, T22): the merged routes keep these keys.
   after the locked replay check (`api.md:190`). A resend reuses the key and body of the slot; the form values and the suggestion
   never feed a resend. The identity is read at each send (`useCommandOutcome.resend`).
 - Late answers: the suggestion key holds the date (`received_on` or null), so an answer of an old date stays in its own key and never
-  fills the field. `renew` drops a result whose key changed during the await (`use.incoming.ts:117-123`). A manual edit is not
-  overwritten (`use.incoming.ts:111-115`).
+  fills the field. A read carries its `activationId`; the end of a read of another activation, or of a read that a deactivation or a
+  hold cancelled, changes nothing (`internal-batch-suggestion.ts:94`). A manual edit is not overwritten (`fieldTarget`,
+  `internal-batch-suggestion.ts:118`), except by the answer that replaces a refused number.
 - FS11: the only new search param is `received_on` (a date). The query key holds the slug, the session scope, and the date. The
   scope string holds the user id and the grants, not a name, email, phone, or address (`auth-scope.ts:9-13`, an existing pattern).
 
@@ -209,8 +222,8 @@ Notes for the CODE review (not security findings):
   (FS10). The display state never reaches the request. A disabled button is not the guard.
 - Race conditions: not found. A lost answer keeps the key and the grouped body (FS12). Two sessions with one suggestion: the server
   refuses the second with `QC_INTERNAL_BATCH_TAKEN` (BR59, the unique index). FE-S1 is a low extra read, not a race on a write.
-- N+1: not found. One POST per receive with all rows, one PATCH per batch change, one suggestion GET per date and scope; no request
-  per line (FD06). The service tests assert the exact call list (FQ07).
+- N+1: not found. One POST per receive with all rows, one PATCH per batch change, one suggestion GET per activation, "Coba Lagi", or
+  replacement, never two at once for one activation; no request per line (FD06). The service tests assert the exact call list (FQ07).
 - A01 Access control / API1 / API5: not found. The buttons and the resend check the receive keys; the routes on the be head check
   the same keys (verify after merge).
 - A02 Misconfiguration / API8: n/a, no change of env or headers.
