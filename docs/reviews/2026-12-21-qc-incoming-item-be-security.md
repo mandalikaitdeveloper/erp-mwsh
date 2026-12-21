@@ -8,12 +8,12 @@ Diff: `865e139a7..5110027e9` (T7 `5110027e9`) on the contract `865e139a7` (T5)
 
 Scope: apps/api (qc/incoming: the list read `GET /api/app/qc/incoming` in `incoming.service.ts` and `internal/incoming-read.shared.ts`; tests in `src/test/qc/incoming/`)
 Skill: backend-security-review
-Findings: 1 found, 1 open. Severity count: High 0, Medium 0, Low 1. BE-SEC-01 (low, S22, API4): the worst-case list response grows with the item count of each Incoming. Proposal below; not fixed in this launch.
-Remediation: none applied in this launch (worker spec: report and propose only). Proposed disposition for BE-SEC-01: accept the bound and record it in `api.md` (T14), see the finding.
-Re-review: checks of the security launch on `5110027e9`: `bun run --cwd apps/api test:serial src/test/qc/incoming/incoming.service.test.ts src/test/qc/incoming/incoming.routes.test.ts` exit 0 (41 pass, 0 fail); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` exit 0; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (conventions 0 error 0 warn, arch 74 pass, tsc); `bun run --cwd apps/api test src/test/qc/` exit 0 (1359 pass, 0 fail, 68 files); `bun run check:parity` exit 0. `bun run check:security` is the orchestrator's step (O7).
+Findings: 1 found, 1 low accepted, 0 open. Severity count: High 0, Medium 0, Low 1. BE-SEC-01 (low, S22, API4): the worst-case list response grows with the item count of each Incoming. Accepted as a low residual risk, see the finding.
+Remediation: no code change. The coordinator accepted BE-SEC-01 as a low residual risk at the O6 security checkpoint. The list keeps every item preview per row (BR4). T14 records the bound and the measured payload cost in `docs/modules/qc/incoming-item/api.md`.
+Re-review: checks of the security launch on `5110027e9`: `bun run --cwd apps/api test:serial src/test/qc/incoming/incoming.service.test.ts src/test/qc/incoming/incoming.routes.test.ts` exit 0 (41 pass, 0 fail); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` exit 0; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (conventions 0 error 0 warn, arch 74 pass, tsc). Continuation on `ca5152c88` (same code as `5110027e9`): `bun run --cwd apps/api test src/test/qc/` exit 0 (1359 pass, 0 fail, 68 files); `bun run check:parity` exit 0. `bun run check:security` is the orchestrator's step (O7).
 Status: PASS
 
-`Status: PASS` follows the worker spec of a security launch (L240): no 🔴 finding is open. BE-SEC-01 is low and waits for the orchestrator's disposition.
+`Status: PASS` follows the worker spec of a security launch (L240): no 🔴 finding is open. BE-SEC-01 is low and accepted by the coordinator; no finding is open.
 
 ## Routes reviewed
 
@@ -35,6 +35,9 @@ Unchanged and re-checked for their first middleware: `POST /`, `GET /destination
    Probe (isolated BE test database, 500 Incoming records, 4 items each): payload 560,642 → 755,642 bytes at take 500 (+35 %), 28,165 → 37,915 bytes at take 25. Worst case estimate: about 4.5 MB of names at 500 rows × 100 items with 90-byte entries [Guessing: the entry size depends on the slug and name lengths].
    Risk: a reader with `qc:incoming:read` and a category key can request large pages repeatedly. The read is authorized, bounded, read-only, and returns names that the detail already shows. The existing 60 s request timeout and the take cap stay.
    Proposed fix: accept the bound. Record the bound (take 500 × 100 items) in `docs/modules/qc/incoming-item/api.md` with T14. Alternative: cap `item_previews` per row and add a count field. That changes the approved contract (T5) and BR4, so it needs ARC and SA.
+   Disposition: accepted as a low residual risk by the coordinator at the O6 security checkpoint (2026-12-21). No code change.
+   Payload tradeoff: the list keeps every item preview per row, because the popover shows the full item list (BR4). The cost is the measured payload growth above (+35 % at take 500 with 4 items per row) and the estimated worst case. The statement count stays fixed. A per-row cap would save bytes but would change the T5 contract and BR4.
+   Documentation: T14 records the bound (`take` ≤ 500, at most 100 items per Incoming) and the measured payload cost in `docs/modules/qc/incoming-item/api.md`.
 
 ## Pre-existing observation (outside T7)
 
@@ -56,7 +59,7 @@ Unchanged and re-checked for their first middleware: `POST /`, `GET /destination
 - A09 Logging and alerting: not found. No new log line. The missing-name invariant throws a plain `Error`; `errorHandler` logs it and answers a generic 500 without the message.
 - A10 Exceptional conditions: not found. A missing name mapping fails the request (500) instead of skipping an item (N1 test with a partial and an empty map). The restricted keys `qc_incoming_items → purchase_order_items → raw_materials` make that state a defect, not user input.
 - API3 Object properties: not found. Each preview holds exactly `slug` (the Incoming item slug, already in the detail) and `name`. Rows still omit `items`, `timeline`, `attachments`, PO item ids, RM ids, and lot fields. The route test parses a real 200 through `ResponseQCIncomingListSchema` and checks the preview keys.
-- API4 Resource consumption: BE-SEC-01 (low), see above. `take` stays capped at 500 with `withListWindow`; statement count stays fixed.
+- API4 Resource consumption: BE-SEC-01 (low, accepted), see above. `take` stays capped at 500 with `withListWindow`; statement count stays fixed.
 - API9 Inventory: not found. No new route; the additive field is documented in `docs/modules/qc/incoming-item/api.md` (T14 updates the status).
 - API10 Third-party APIs: n/a.
 
