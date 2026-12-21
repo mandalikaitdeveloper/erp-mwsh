@@ -1,5 +1,6 @@
 import { skipToken, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
+import type { QCSamplingPlanPurposeDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { invalidateAllFGStockCaches } from "@/features/inventory/fg/stock/reject/use.reject";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
@@ -19,6 +20,8 @@ const POST_REPLAY_CODES = [
   "QC_SUPPLIER_BATCH_REQUIRED",
   // The photo rules run after the replay lookup, so a resend of an older saved request replays (final-decision BR50, BR53, AB26).
   "QC_HOLD_PHOTO_REQUIRED", "QC_DEFECT_PHOTO_LIMIT",
+  // The special test rules run under the lot lock, after the replay lookup (special-test api.md, ui.md → Lost answer).
+  "QC_SPECIAL_SAMPLE_ABOVE_LOT", "QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED", "QC_SPECIAL_DEFAULT_MISSING", "QC_SPECIAL_TEST_NOT_ALLOWED",
 ];
 
 /**
@@ -50,11 +53,12 @@ export function useIncomingDecide(slug: string) {
 // version or a session. read() takes a fresh read for a choice change; the reads stay mounted, so a reload of the detail
 // compares each chosen version with a new read (ui.md → comparison). A mounted read does not repeat read().
 // enabled false (a closed dialog, or no choose key) keeps every read idle, also when the detail is invalidated (FD06).
-export function useIncomingSamplingPlans(slug: string, standards: readonly string[], enabled: boolean) {
+// The SPECIAL purpose reads the special plans of a special test card (special-test BR5).
+export function useIncomingSamplingPlans(slug: string, standards: readonly string[], enabled: boolean, purpose: QCSamplingPlanPurposeDTO = "VISUAL") {
   const store = useStore();
   const scope = useAuthScope();
   const client = useQueryClient();
-  const options = (standard: string) => incomingQueries.samplingPlans(slug, standard, scope, () => authScopeFromStore(store));
+  const options = (standard: string) => incomingQueries.samplingPlans(slug, standard, scope, () => authScopeFromStore(store), purpose);
   const reads = useQueries({
     queries: standards.map(standard => {
       const query = options(standard);

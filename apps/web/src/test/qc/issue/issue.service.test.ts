@@ -74,6 +74,8 @@ describe("issueService mutations", () => {
         { name: "recordReturn", call: () => issueService.recordReturn("iss-1", returnBody, isCurrent), path: "/qc/issue/iss-1/returns", body: returnBody, options: OUTCOME },
         { name: "settle", call: () => issueService.settle("iss-1", settleBody), path: "/qc/issue/iss-1/settlements", body: settleBody },
         { name: "reverse", call: () => issueService.reverse("iss-1", reverseBody), path: "/qc/issue/iss-1/reverse", body: reverseBody },
+        // special-test N9: "Balik" of the page-owned command keeps its attempt, so a lost answer is an unknown outcome.
+        { name: "reverse with a guard", call: () => issueService.reverse("iss-1", reverseBody, isCurrent), path: "/qc/issue/iss-1/reverse", body: reverseBody, options: OUTCOME },
         {
             name: "reverseReturn",
             call: () => issueService.reverseReturn("iss-1", "ret-1", reverseBody),

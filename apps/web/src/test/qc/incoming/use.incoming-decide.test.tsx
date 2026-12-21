@@ -87,6 +87,24 @@ describe("incoming sampling plan hook", () => {
         await waitFor(() => expect(result.current.reads[0]!.data).toEqual(fresh));
     });
 
+    it("special-test BR5 the SPECIAL purpose reads the special plans of a version, apart from its visual plans", async () => {
+        const { wrapper } = signedIn();
+        vi.mocked(incomingDecisionService.samplingPlans).mockImplementation(async (_slug, standard) => plansOf(standard));
+
+        const { result } = renderHook(() => ({
+            visual: useIncomingSamplingPlans("inc-1", ["kritis"], true),
+            special: useIncomingSamplingPlans("inc-1", ["kritis"], true, "SPECIAL"),
+        }), { wrapper });
+        await waitFor(() => expect([result.current.visual, result.current.special].every(({ reads }) => reads[0]!.isSuccess)).toBe(true));
+        await act(async () => { await result.current.special.read("kritis"); });
+
+        expect(vi.mocked(incomingDecisionService.samplingPlans).mock.calls).toEqual([
+            ["inc-1", "kritis", expect.any(Function)],
+            ["inc-1", "kritis", expect.any(Function), "SPECIAL"],
+            ["inc-1", "kritis", expect.any(Function), "SPECIAL"],
+        ]);
+    });
+
     it("FE-fix-r1 F6 a closed dialog keeps the chosen versions idle, also when the detail is invalidated", async () => {
         const { wrapper, client } = signedIn();
         vi.mocked(incomingDecisionService.samplingPlans).mockImplementation(async (_slug, standard) => plansOf(standard));
@@ -375,6 +393,24 @@ it.each([
     expect(service()).toHaveBeenCalledTimes(2);
     // The resend sends the same body as the first send.
     expect(service().mock.calls[1]?.[1]).toEqual(service().mock.calls[0]?.[1]);
+});
+// special-test ui.md → Lost answer of "Simpan": the server raises these four after the replay lookup, under the lot lock (api.md, N4).
+it.each([
+    [422, "QC_SPECIAL_SAMPLE_ABOVE_LOT"], [422, "QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED"],
+    [422, "QC_SPECIAL_DEFAULT_MISSING"], [422, "QC_SPECIAL_TEST_NOT_ALLOWED"],
+] as const)("special-test a resend refused with %i %s is a sure refusal that unlocks the page", async (status, code) => {
+    const { result } = mountDecide();
+    const refusal = new ApiClientError(status, code, { code });
+    vi.mocked(incomingDecisionService.decide).mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(refusal);
+
+    await act(() => expect(result.current.submit(decision)).rejects.toThrow("Lost"));
+    const key = vi.mocked(incomingDecisionService.decide).mock.calls[0]![1].idempotency_key;
+    await act(() => expect(result.current.resend()).rejects.toBe(refusal));
+
+    expect(result.current.postReplayRejection).toMatchObject({ key, error: refusal });
+    act(() => expect(result.current.acknowledge(key)).toBe(true));
+    expect(result.current.attempt).toBeNull();
+    expect(vi.mocked(incomingDecisionService.decide).mock.calls).toEqual(Array(2).fill(sentFor(decision, key)));
 });
 it("N11 a REJECT_LOT follow-up sends the same item twice: no plan key, no total, no defect lines", async () => {
     const { result } = mountDecide();
