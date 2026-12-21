@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { ParamQCDefectPhotoSchema, RequestQCIncomingFinalDecisionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { validate } from "../../../../lib/validator.js";
+import { forbidActAs } from "../../../../middleware/act-as.js";
 import { requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
@@ -51,6 +52,8 @@ incomingDecisionRoute.post(
 incomingDecisionRoute.post(
     "/:slug/final-decisions",
     requirePerm(PERMISSIONS.qc.incomingRelease),
+    // The final decision creates a SENT Penyerahan whose sender name is printed (act-as BR7, BR8): an act-as session is refused.
+    forbidActAs,
     validate("param", ParamQCIncomingSchema),
     incomingBodyLimit,
     validate("json", RequestQCIncomingFinalDecisionSchema),

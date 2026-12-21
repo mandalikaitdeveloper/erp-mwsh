@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -236,6 +237,30 @@ describe("QC_COUNT_DIFFERENCE rows (lot-inspection BR34, AC39, AB7)", () => {
         expect(row.count_difference).toEqual(first!.count_difference);
         const unread = ResponseNotificationUnreadCountSchema.parse(await dataOf(await getJson(`${BASE}/unread-count`, token)));
         expect(unread.unread_count).toBe(1);
+    });
+
+    test("BE-SEC-03: a count row of a lot without its item is skipped; the list answers 200 with the other rows", async () => {
+        const token = await tokenFor(buyer, [LOCAL_READ]);
+        const real = await prisma.notification.findMany({
+            where: { account_id: buyer.id }, orderBy: [{ created_at: "desc" }, { id: "desc" }],
+            select: { slug: true, type: true, created_at: true, read_at: true, po: { select: { slug: true, po_number: true, currency: true } } },
+        });
+        // The composite keys forbid a stored lot without its item, so the page read answers the broken row (an old RM lot) by a spy.
+        const broken = { ...real[0]!, slug: "ntf-rt-broken", payment: null, count: { delta_qty: new Prisma.Decimal(1), lot: { incoming: { tracking_shipment: null }, incoming_item: null } } };
+        // spyOn does not intercept the PrismaClient 7 proxy; replace the property in this test only.
+        const original = prisma.notification.findMany;
+        prisma.notification.findMany = mock(() => Promise.resolve([broken])) as never;
+        let res: Response;
+        try {
+            res = await getJson(BASE, token);
+        } finally {
+            prisma.notification.findMany = original;
+        }
+
+        expect(res.status).toBe(200);
+        const body = ResponseNotificationListSchema.parse(await dataOf(res));
+        expect(body.items).toEqual([]);
+        expect(body.total).toBe(1);
     });
 
     test("AB7: a token without the read key of the PO category does not list the rows", async () => {

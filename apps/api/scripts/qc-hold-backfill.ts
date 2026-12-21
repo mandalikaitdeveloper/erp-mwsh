@@ -35,8 +35,12 @@ const REASON = "Pindah stok lot QC belum diputuskan dari GOOD ke HOLD (penggabun
 const DOWNSTREAM_REASON = "Ada jumlah di luar GOOD (pengeluaran, pinjaman, penyerahan, alokasi, atau reject). Putuskan manual";
 const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
 
-/** BR14: no quality status, an accepted quantity, GOOD left, and an item lot. A lot without an item is an old RM row and is not read. */
+/**
+ * BR14: no quality status, an accepted quantity, GOOD left, and an item lot. A lot without an item is an old RM row and is not read.
+ * The stock must sit in Gudang QC: a DESTINATION (DIRECT) lot keeps its GOOD at the destination and goes through `release:qc-lots`.
+ */
 const UNDECIDED = {
+    stock_place: "QC_WAREHOUSE",
     quality_status: null,
     accepted_qty: { gt: 0 },
     good_qty: { gt: 0 },
@@ -82,7 +86,7 @@ async function moveLot(db: PrismaClient, lotId: string): Promise<HoldBackfillRow
         return await db.$transaction(async (tx) => {
             // Lock order (N2): the Incoming, then the lot. The ledger then locks the Warehouse and the item.
             const [locked] = await lockItemLotsWithIncomings(tx, [lotId]);
-            if (!locked || locked.quality_status !== null || !locked.accepted_qty.gt(0) || !locked.good_qty.gt(0)) return null;
+            if (!locked || locked.stock_place !== "QC_WAREHOUSE" || locked.quality_status !== null || !locked.accepted_qty.gt(0) || !locked.good_qty.gt(0)) return null;
             const report = await tx.qCLot.findUniqueOrThrow({ where: { id: lotId }, select: REPORT_SELECT });
             if (hasDownstream(locked)) return rowOf(report, "LISTED", DOWNSTREAM_REASON);
 

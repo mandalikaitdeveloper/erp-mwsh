@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { NotFoundError } from "../../../../lib/errors.js";
+import { logger } from "../../../../lib/logger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
@@ -56,11 +57,13 @@ const notificationSelect = {
 
 type NotificationRow = Prisma.NotificationGetPayload<{ select: typeof notificationSelect }>;
 
-/** Lot-inspection BR34. Item name and unit follow the QC Incoming detail (`qc/internal/lot-unit.shared.ts`), which `me` cannot import (A02). */
-const toCountDifference = ({ delta_qty, lot: { incoming, incoming_item } }: NonNullable<NotificationRow["count"]>): NotificationCountDifferenceDTO => {
-    // BR29, BR18: a count of an item lot names its item through the PO line; a lot without it is a broken row (generic 500).
+/**
+ * Lot-inspection BR34. Item name and unit follow the QC Incoming detail (`qc/internal/lot-unit.shared.ts`), which `me` cannot import (A02).
+ * BR29, BR18: a count of an item lot names its item through the PO line. A lot without it is an old row: null, so the caller skips it (BE-SEC-03).
+ */
+const toCountDifference = ({ delta_qty, lot: { incoming, incoming_item } }: NonNullable<NotificationRow["count"]>): NotificationCountDifferenceDTO | null => {
     const item = incoming_item?.po_item?.item;
-    if (!incoming_item || !item) throw new Error("QC_ITEM_LINE_EXPECTED: count notification of a lot without its item");
+    if (!incoming_item || !item) return null;
     return {
         transport_method: incoming.tracking_shipment?.transport_method ?? null,
         shipment_reference: incoming.tracking_shipment?.reference ?? null,
@@ -70,16 +73,24 @@ const toCountDifference = ({ delta_qty, lot: { incoming, incoming_item } }: NonN
     };
 };
 
-const toNotification = (row: NotificationRow): ResponseNotificationDTO => ({
-    slug: row.slug,
-    type: row.type,
-    message: NOTIFICATION_MESSAGE[row.type],
-    po: { slug: row.po.slug, po_number: row.po.po_number },
-    payment: row.payment && { amount: row.payment.amount.toNumber(), currency: row.po.currency },
-    count_difference: row.count && toCountDifference(row.count),
-    created_at: row.created_at,
-    read_at: row.read_at,
-});
+/** Null for a count row of a lot without its item: the row is skipped and logged (E04), and one broken row never fails the list. */
+const toNotification = (row: NotificationRow): ResponseNotificationDTO | null => {
+    const countDifference = row.count ? toCountDifference(row.count) : null;
+    if (row.count && !countDifference) {
+        logger.warn("Notification skipped: count of a lot without its item", { notification: row.slug });
+        return null;
+    }
+    return {
+        slug: row.slug,
+        type: row.type,
+        message: NOTIFICATION_MESSAGE[row.type],
+        po: { slug: row.po.slug, po_number: row.po.po_number },
+        payment: row.payment && { amount: row.payment.amount.toNumber(), currency: row.po.currency },
+        count_difference: countDifference,
+        created_at: row.created_at,
+        read_at: row.read_at,
+    };
+};
 
 export async function listNotifications(reader: Reader, query: QueryNotificationDTO): Promise<ResponseNotificationListDTO> {
     const categories = readableCategories(reader);
@@ -90,7 +101,9 @@ export async function listNotifications(reader: Reader, query: QueryNotification
         prisma.notification.findMany({ where, select: notificationSelect, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take }),
         prisma.notification.count({ where }),
     ]);
-    return { items: rows.map(toNotification), total, page: query.page, take };
+    const items = rows.map(toNotification).filter((item): item is ResponseNotificationDTO => item !== null);
+    // The skipped rows leave the total too, so the total stays in step with the rows the reader can see.
+    return { items, total: total - (rows.length - items.length), page: query.page, take };
 }
 
 export async function countUnreadNotifications(reader: Reader): Promise<ResponseNotificationUnreadCountDTO> {
@@ -111,7 +124,9 @@ export async function markNotificationRead(reader: Reader, slug: string): Promis
     const updated = await prisma.notification.updateMany({ where: { ...where, read_at: null }, data: { read_at: new Date() } });
     const row = await prisma.notification.findFirst({ where, select: notificationSelect });
     if (!row) throw notificationNotFound();
-    return { data: toNotification(row), changed: updated.count === 1 };
+    const data = toNotification(row);
+    if (!data) throw notificationNotFound();
+    return { data, changed: updated.count === 1 };
 }
 
 const notificationNotFound = (): NotFoundError => new NotFoundError("Notifikasi tidak ditemukan");

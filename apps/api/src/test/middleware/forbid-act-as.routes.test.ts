@@ -87,7 +87,11 @@ const OPNAME_ROUTES = [`POST ${OPNAME}/:slug/approve`, `POST ${OPNAME}/:slug/ret
 // QC Penyerahan of main (back-merge BR7, BR8): the sender, the receiver, and the reverser are stored on the document and printed, so
 // every write route (send, receive, reverse) refuses an act-as session. The S4-2c release routes are gone (BR5).
 const PENYERAHAN = "/api/app/qc/penyerahan";
-const PENYERAHAN_ROUTES = [`POST ${PENYERAHAN}`, `POST ${PENYERAHAN}/:slug/receive`, `POST ${PENYERAHAN}/:slug/reverse`];
+// The final decision creates a SENT Penyerahan through sendHandover, so its sender name is printed too (BE-SEC-01).
+const PENYERAHAN_ROUTES = [
+    `POST ${PENYERAHAN}`, `POST ${PENYERAHAN}/:slug/receive`, `POST ${PENYERAHAN}/:slug/reverse`,
+    "POST /api/app/qc/incoming/:slug/final-decisions",
+];
 
 // Main mark (S4-2a T10, S14): the move changes the old holder and the new one, so an act-as session sets no mark.
 const MAIN_MARK_ROUTES = ["POST /api/app/warehouse/:slug/main"];

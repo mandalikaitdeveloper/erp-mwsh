@@ -134,6 +134,22 @@ describe("AC10 / BR14: an undecided lot with no downstream moves its GOOD to HOL
     });
 });
 
+describe("BR14 / BE-SEC-02: only a lot whose stock sits in Gudang QC is a candidate", () => {
+    test("a DESTINATION (DIRECT) undecided lot is not moved, posts no movement, and is not on the report", async () => {
+        const lot = await seedUndecided({ qty: 10 });
+        await prisma.qCLot.update({ where: { id: lot.lot_id }, data: { stock_place: "DESTINATION" } });
+        const before = await lotOf(lot);
+        const setupMovements = (await movementsOf(lot)).length;
+
+        const run = await runHoldBackfill(prisma);
+
+        expect(run.rows).toEqual([]);
+        expect(run.listed).toBe(0);
+        expect(await lotOf(lot)).toEqual(before);
+        expect((await movementsOf(lot)).length).toBe(setupMovements);
+    });
+});
+
 describe("BR14: a lot with a downstream value is listed and not moved", () => {
     // [field, value, GOOD left]: allocation reserves a part of GOOD, the other four take their share out of it.
     const CASES: Array<[string, Downstream, number]> = [
