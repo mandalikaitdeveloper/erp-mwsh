@@ -1,0 +1,208 @@
+# Security review: fe track of the QC receipt batch per row (T15–T18)
+
+Date: 2026-12-21
+Branch: feature/qc-receipt-batch-per-row-fe
+Plan: docs/plans/2026-12-21-qc-receipt-batch-per-row.md (task T19, worker part)
+Position: FE (self-review; the builder reviews its own work, so the CODE review of another model family still runs)
+Diff reviewed: 66ba6706f..b8cb1cafe (T15 16809ac46, T16 518632bb9, T17 0464a61b7, T18 b8cb1cafe). Context: the contract commit
+66ba6706f (migration `qc_internal_batch`, `@erp/shared` incoming and penyerahan schemas).
+
+Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan, apps/web/src/test/qc
+Skill: frontend-security-review
+Findings: 1. FE-S1 (low, FS12) apps/web/src/features/qc/incoming/components/incoming-batch-dialog.tsx:124 — the suggestion read of "Ubah Terima Fisik" is not stopped while the save is uncertain. No high or medium finding.
+Remediation: FE-S1: add `&& !uncertain` to `enabled` of `useInternalBatchSuggestion` at incoming-batch-dialog.tsx:124, as in incoming-receive-dialog.tsx:177. Proposed only; this security launch fixes nothing (orchestrator O6). The continuation launch accepts or rejects it.
+Re-review: `bun run check:security` on the merge base with `origin/main` runs at the orchestrator O7 (result in the plan ledger).
+Status: PASS
+
+## Entry points reviewed
+
+Entry points reviewed: 6
+
+| Screen | Component → hook → service | Backend route | Keys |
+|---|---|---|---|
+| Terima Fisik | `IncomingReceiveDialog`, `ReceiveItem`, `ReceiveInternalBatch` → `useIncomingReceive` (`useCommandOutcome`, page slot) → `incomingService.receive` | `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `read` and `receive` |
+| Nomor tanpa batch, suggestion (both dialogs) | `useInternalBatchSuggestion` → `incomingQueries.internalBatchSuggestion` (`scopedRead`) → `incomingService.internalBatchSuggestion` | `GET /qc/incoming/:slug/internal-batch-suggestion` | `qc:incoming:receive` + PO category `read` and `receive` (service) |
+| Ubah Terima Fisik | `IncomingBatchDialog`, `IncomingBatchNotice` → `useIncomingSupplierBatch` (`useLotCommandRecovery`) → `updateSupplierBatches` | `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` |
+| Incoming detail, Riwayat | `IncomingLotQuantities`, `IncomingCountHistory`, `IncomingLotWork` (read only) | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` (unchanged) |
+| Penyerahan detail | `PenyerahanDetail` (read only) | `GET /qc/penyerahan/:slug` | unchanged |
+| Prints | `buildArrivalDocument`, `lotSourceFields` (Laporan Kualitas, Laporan Kuantitas, both BA forms), `buildPenyerahanDocument` | – (client HTML) | unchanged |
+
+The be track is not merged into this branch. The routes were read on the be track head `031635a24` (`git show`, read only):
+`incoming.route.ts:78-84` (suggestion), `:103-109` (receive), and `:113-120` (supplier batches) call
+`requirePerm(PERMISSIONS.qc.incomingReceive)`. The services call `assertPurchaseCategory(actor, …, "receive")`, which checks the
+category `read` and `receive` keys (`qc.shared.ts:75-80`): the suggestion at `incoming.service.ts:230`. The keys match the UI.
+Verify after merge (T21, T22): the merged routes keep these keys.
+
+## Checklist
+
+### 1. Authorization (FS01)
+
+- Terima Fisik opens only with `canReceive` (`incoming-detail.tsx:87`): `PERMISSIONS.qc.incomingReceive`, the PO category `read`
+  key, and the PO category `receive` key. "Ubah Terima Fisik" and its "Kirim Ulang" need the same keys (`useReceiveAllowed`,
+  `incoming-batch-part.tsx:30-35`). No raw key string; keys come from `PERMISSIONS` and `poPermission`.
+- The suggestion read runs only inside these two dialogs (`enabled` needs an open dialog with a marked line). A user without the
+  receive keys never reads it. The server checks the same keys (above), so a direct GET without them answers 403 (AB30).
+- `IncomingBatchNotice` moved from `incoming-batch-dialog.tsx` to `incoming-batch-part.tsx` without change: it still offers no
+  resend without `allowed`.
+- No new route, sidebar entry, or super-admin bypass. The page guard of `/qc/incoming/$slug` and `/qc/penyerahan/$slug` is
+  unchanged. The new badge and the history text are read-only and need the page read keys only (`ui.md:333`).
+
+### 2. Tokens and session (FS02, FA07)
+
+- No token, key, or form value goes to Web Storage, a URL, a log, or a query key. The receive attempt keeps its display state in
+  the page slot (memory) only. No server-side store write.
+- AB30 scope: the suggestion key nests under `qcIncomingKeys.scopedDetail(slug, scope)` (`incoming.queries.ts:24-25`), and the read
+  goes through `scopedRead` (`incoming.queries.ts:64-69`). A scope change reads again; an answer of an old scope throws before it
+  reaches the cache of the new scope. `useInternalBatchSuggestion` does not read while the scope is "" (`use.incoming.ts:99`).
+
+### 3. Transport and auth errors (FS07, FS08, FD03)
+
+- The only new call is `apiFetch` in `incoming.service.ts:90-101` with `isCurrent`. No own `fetch`, no own refresh, no new retry.
+  A 403 of the suggestion read shows "Saran nomor gagal dimuat." and never logs the user out (the query client skips 401/403/429).
+
+### 4. Env and bundle (FS05)
+
+- No `import.meta.env` or `VITE_*` value changed.
+
+### 5. Rendering untrusted content (FS03)
+
+- The batch, the internal number, the mark, and the history render as React text (`receive-item.tsx:40-55`,
+  `incoming-batch-dialog.tsx` `AbsentBatchText`, `incoming-lot-quantities.tsx`, `incoming-count-history.tsx:72`,
+  `penyerahan-detail.tsx`). No `dangerouslySetInnerHTML`.
+- Prints: `batchText` (`lot-document.ts:12`) builds plain text. Every print passes it through `renderDocumentPrintHtml`, which
+  escapes each field value (`print-report.ts:414`) and each table cell (`print-report.ts:419`). The arrival print puts it in the
+  `note` cell (`arrival-print.ts:43`), the lot documents in the "Batch supplier" field (`lot-document.ts:24`), and the
+  `Penyerahan` print in the `note` cell (`penyerahan-print.ts:51`). Tests print a batch of `<b>x</b>` as `&lt;b&gt;x&lt;/b&gt;`:
+  `arrival-print.test.ts:36`, `count-report-print.test.ts:69`, `ba-hold-print.test.ts:96`, and the quality report and `Penyerahan`
+  print tests of T18.
+- No `eval`, `new Function`, string `setTimeout`, new `href`, or `target="_blank"` (grep of the added lines: no hit).
+
+### 6. Redirects (FS04)
+
+- No new `navigate`, `next`, or `window.location`. The dialogs are page state, not search params.
+
+### 7. Errors (FS06)
+
+- `QC_INTERNAL_BATCH_TAKEN` shows "Nomor <number> sudah dipakai" built from the sent number (`incoming-receive-dialog.tsx:245-250`,
+  `incoming-batch-dialog.tsx:207-211`). `QC_INTERNAL_BATCH_FIXED` shows the backend message `ApiClientError.message`
+  (`incoming-batch-dialog.tsx:212-216`). Other refusals keep `showQCApiError` and `applyQCIssues`. No stack, no object dump, no
+  `console` call.
+
+### 8. Client trust and integrity (FF05, FS09, FS10, FS11, FS12)
+
+- The internal number is not an authority. The client sends the typed value only with a marked row (`buildReceiveRequest`,
+  `incoming-forms.ts:204-233`) or while the Incoming stores none (`toSupplierBatchCommand`, `incoming-supplier-batch-form.schema.ts:132`).
+  The server checks the number against every Incoming (`QC_INTERNAL_BATCH_TAKEN`, BR59) and against the stored one
+  (`QC_INTERNAL_BATCH_FIXED`, BR57). The suggestion reserves nothing (W17).
+- The mark is not an authority. `supplier_batch_internal` is form-only: `toSupplierBatchCommand` builds each line from
+  `lot_slug`, `expected_supplier_batch`, and `supplier_batch` or `supplier_batch_absent`, and never copies it. The shared request
+  schemas are strict (AB16, AC87), and the server sets `supplier_batch_internal` from `supplier_batch_absent` in its transaction.
+- The client checks (`ReceiveCheckSchema`, `supplierBatchFormSchema`, the 100-lot `Alert`) are UX only. The server validates the
+  same shared schemas (FF05). A disabled "Terima ke Gudang QC" during the 409 read is UX; the server checks the versions (AB28).
+- Display state: the receive payload carries `display` (lines, absent items, number, row map) for a reopen only. `execute`
+  removes it before the request (`use.incoming.ts:168`), on the first send and on a resend. The T15 service test asserts the exact
+  multipart body without it.
+- FS10: the key comes from the payload (`useCommandOutcome` → `commandKey.keyFor(payload)`, `use-command-key.ts:13-19`). One grouped
+  payload keeps one key; a changed payload gets a new key; a confirmed success resets it. The display state is part of the
+  fingerprint. Two payloads with the same request but another display state can get two keys only when no attempt is held (after a
+  sure refusal or a success), so no committed command is sent again under a new key.
+- FS12, Terima Fisik: a lost answer keeps the grouped request (key, versions, files, rows) in the page slot. The dialog reopens
+  read-only with the visible lines (`attemptValues`), and "Kirim Ulang" sends the same key and body. The suggestion read stops while
+  the save is uncertain (`incoming-receive-dialog.tsx:177`). `QC_INTERNAL_BATCH_TAKEN` unlocks the form (`use.incoming.ts:155`).
+  This is safe: the server gives it after the locked replay check (`api.md:138-140`), and a committed first attempt stores the
+  number on this Incoming, so another Incoming cannot hold it. `QC_INTERNAL_BATCH_FIXED` is not in the receive list, so a lost
+  receive followed by it stays uncertain (api.md defines it only for the PATCH).
+- FS12, Ubah Terima Fisik: both codes are in the post-replay list (`use.incoming-supplier-batch.ts:22-23`); the server gives them
+  after the locked replay check (`api.md:190`). A resend reuses the key and body of the slot; the form values and the suggestion
+  never feed a resend. The identity is read at each send (`useCommandOutcome.resend`).
+- Late answers: the suggestion key holds the date (`received_on` or null), so an answer of an old date stays in its own key and never
+  fills the field. `renew` drops a result whose key changed during the await (`use.incoming.ts:117-123`). A manual edit is not
+  overwritten (`use.incoming.ts:111-115`).
+- FS11: the only new search param is `received_on` (a date). The query key holds the slug, the session scope, and the date. The
+  scope string holds the user id and the grants, not a name, email, phone, or address (`auth-scope.ts:9-13`, an existing pattern).
+
+### 9. Uploads and downloads
+
+- No upload changed. The receive files keep `ReceiveDocuments` and the multipart service. `receiveDocumentProblems` moved into
+  `receive-documents.tsx` without change of the rule.
+
+### 10. Dependencies
+
+- No package changed. `bun run check:audit` is not needed.
+
+## Findings
+
+### 🟢 Low
+
+1. **FE-S1. apps/web/src/features/qc/incoming/components/incoming-batch-dialog.tsx:124 — the suggestion read runs while the save
+   is uncertain (FS12)**
+   Risk: low. While "Ubah Terima Fisik" holds an uncertain attempt with a newly checked lot, the dialog still reads the suggestion.
+   A `stored: true` answer then starts `readClosedLots` (`:231`), a reload that the user did not ask for. The resend still uses the
+   key and body of the slot, so no payload or key changes and nothing is sent twice. Terima Fisik stops the read in the same state
+   (`incoming-receive-dialog.tsx:177`).
+   Fix: `enabled: newMark && storedOfIncoming === null && !uncertain`. Test: a lost PATCH with a newly checked lot makes no
+   suggestion request until the attempt settles (exact call list, FQ07).
+
+## ui.md check (L230)
+
+Every Elements row and permission line of the change 2026-12-21 against the components.
+
+| ui.md row | Component | Result |
+|---|---|---|
+| `ui.md:55` "Lot / Batch" badge | `incoming-lot-quantities.tsx` (`Badge`, `INTERNAL_BATCH_MARK`) | match |
+| `ui.md:58` "Riwayat" text | `incoming-count-history.tsx:72` (`batchText`) | match |
+| `ui.md:59` step box | `incoming-lot-work.tsx` `finalBadge` (a marked lot has `supplier_batch`) | match |
+| `ui.md:60` `Penyerahan` detail badge | `penyerahan-detail.tsx` batch cell | match |
+| `ui.md:127` Baris box | `ReceiveBoxLines`, `receiveRestLine` copies the batch and the mark | match |
+| `ui.md:128` Batch supplier per line | `LineBatch` `InputForm`; shared schema messages | match |
+| `ui.md:129` Tidak ada batch per line | `LineAbsentBatch`, `LineBatch` text with badge or "Nomor tanpa batch belum diisi" | match |
+| `ui.md:130` Nomor tanpa batch | `ReceiveInternalBatch`, `useInternalBatchSuggestion` | match |
+| `ui.md:131` Lot summary | `receive-item.tsx:160,190` (`receiveItemLotCount`); `receiveLotLimitMessage` `Alert` | match |
+| `ui.md:133` Terima ke Gudang QC | `buildReceiveRequest`, `pathMapper`, `display`, TAKEN, the 409 read | match |
+| `ui.md:183` Tidak ada batch (open lot) | `AbsentBatchBox`, `canMarkAbsentBatch`, `rowOf` | match |
+| `ui.md:184` Nomor tanpa batch (Ubah) | `stored === null && newMark` field; `AbsentBatchText` | match |
+| `ui.md:186` Simpan | `toSupplierBatchCommand`, TAKEN, FIXED, `stored: true`, `supplierBatchFieldOf` | match |
+| `ui.md:311` prints | `batchText` in the arrival print, the lot documents, and the `Penyerahan` print | match |
+| `ui.md:332` matrix: Terima Fisik, Ubah, suggestion | `canReceive`, `useReceiveAllowed` | match |
+| `ui.md:333` matrix: see the mark | the page read guards, unchanged | match |
+
+Notes for the CODE review (not security findings):
+
+1. `penyerahan-detail.tsx` and `penyerahan-print.ts` import `INTERNAL_BATCH_MARK` and `batchText` from
+   `features/qc/incoming/prints/lot-document.ts`, a helper of another feature folder (not a service import).
+2. `incoming-detail.tsx` is 424 lines (F003 advisory).
+
+## Coverage (owasp.md)
+
+- Idempotency: not found. One `idempotency_key` per grouped payload, owned by the page slot, reset after a confirmed success
+  (FS10). The display state never reaches the request. A disabled button is not the guard.
+- Race conditions: not found. A lost answer keeps the key and the grouped body (FS12). Two sessions with one suggestion: the server
+  refuses the second with `QC_INTERNAL_BATCH_TAKEN` (BR59, the unique index). FE-S1 is a low extra read, not a race on a write.
+- N+1: not found. One POST per receive with all rows, one PATCH per batch change, one suggestion GET per date and scope; no request
+  per line (FD06). The service tests assert the exact call list (FQ07).
+- A01 Access control / API1 / API5: not found. The buttons and the resend check the receive keys; the routes on the be head check
+  the same keys (verify after merge).
+- A02 Misconfiguration / API8: n/a, no change of env or headers.
+- A03 Supply chain: n/a, no dependency changed.
+- A04 Cryptography: n/a.
+- A05 Injection: not found. React text only; every print value is escaped by the print builder (FS03 tests).
+- A06 Insecure design / API6: not found. The number rules and the 100-lot limit are in the shared schema and the server too.
+- A07 Authentication / API2: not found. No token handling changed.
+- A08 Data integrity: not found. No mark, internal flag, or display state is sent as an authority; the strict schemas refuse other
+  fields.
+- A09 Logging and alerting: n/a. No `console` call.
+- A10 Exceptional conditions: not found. A failed suggestion read leaves the field to type in with "Coba Lagi"; a failed 409 read
+  keeps the send off with "Muat Ulang" (AB28).
+- API3 Object properties: not found. The suggestion answer is parsed with `ResponseQCInternalBatchSuggestionSchema`; the detail with
+  `parseIncoming`.
+- API4 Resource consumption: not found. The shared schema limits the number to 100 characters and refuses NUL; at most 100 rows.
+- API7 SSRF, API9 Inventory, API10 Third-party APIs: n/a.
+
+## Checks run on b8cb1cafe
+
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck`: exit 0.
+- Affected tests, `vitest.logic.config.ts` (T15, T17, T18 logic files): 10 files, 164 tests passed, exit 0.
+- Affected tests, `vitest.ui.config.ts` (T16, T17, T18 UI files): 5 files, 195 tests passed, exit 0.
+- `bun run check:parity`: 0 error, 0 warn, exit 0.
+- Grep of the added lines of `apps/web/src` for `dangerouslySetInnerHTML`, Web Storage, `console.`, `window.location`, `navigate(`,
+  `import.meta.env`, `target="_blank"`, `eval(`, `new Function`: no hit.
