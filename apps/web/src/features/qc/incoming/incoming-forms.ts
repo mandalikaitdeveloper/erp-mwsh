@@ -3,41 +3,32 @@ import { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE, QCPackingLineSchem
 import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/qc/attachment/attachment.schema";
 import { QC_ARRIVAL_MAX_FILES, QC_ARRIVAL_MAX_PACKING_LIST_FILES, QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
-import { keepRows, optionalText, round2 } from "../qc-form";
+import { optionalText, round2, syncRows } from "../qc-form";
 import { qty } from "../qc-format";
 
-// Form rows of Terima Fisik (an arrival is created from Tracking, not here). Number inputs give null when blank.
+// Form lines of Terima Fisik (an arrival is created from Tracking, not here). Number inputs give null when blank.
 // The forms after the receipt: incoming-count-forms.ts and incoming-decision-forms.ts.
 /** `suggested`: the form filled the count ("COUNT") or the whole line ("REST"), so it may fill it again (final-decision BR29). */
 export type ReceiveBox = { box_count: number | null; box_content_qty: number | null; suggested?: "COUNT" | "REST" | undefined };
-/** One batch of an item with its boxes on the Packing List. The received quantity is their total (final-decision BR22). */
-export type ReceiveRow = { po_item_slug: string; boxes: ReceiveBox[]; supplier_batch: string; over_receipt_reason: string };
 /** The items that QC marked as not arrived, by PO item slug. */
 export type AbsentItems = Readonly<Record<string, boolean>>;
 
-export const blankReceiveBox = (): ReceiveBox => ({ box_count: null, box_content_qty: null });
-export const blankReceiveRow = (po_item_slug: string): ReceiveRow => ({ po_item_slug, boxes: [blankReceiveBox()], supplier_batch: "", over_receipt_reason: "" });
-
-/** The rows of the current items. Another user can add or remove an item while the dialog is open; a new item gets an empty row. */
-export function syncReceiveRows(rows: readonly ReceiveRow[], poItemSlugs: readonly string[]): ReceiveRow[] {
-  const kept = rows.filter((row) => poItemSlugs.includes(row.po_item_slug));
-  return [...kept, ...poItemSlugs.filter((slug) => !kept.some((row) => row.po_item_slug === slug)).map(blankReceiveRow)];
-}
-
 /** The lines that can be read. A line that is not complete counts as nothing until receiveProblems names its field. */
-const readBoxes = (row: ReceiveRow): QCPackingLineDTO[] => row.boxes.flatMap(({ box_count, box_content_qty }) => QCPackingLineSchema.safeParse({ box_count, box_content_qty }).data ?? []);
-export const receivedQuantity = (row: ReceiveRow): number => boxLinesQuantity(readBoxes(row));
+const readBoxes = (boxes: readonly ReceiveBox[]): QCPackingLineDTO[] =>
+  boxes.flatMap(({ box_count, box_content_qty }) => QCPackingLineSchema.safeParse({ box_count, box_content_qty }).data ?? []);
+/** The quantity of box lines as the Packing List states them: "10 box @ 200" (final-decision BR22). */
+export const receivedQuantity = (boxes: readonly ReceiveBox[]): number => boxLinesQuantity(readBoxes(boxes));
 
 /**
  * The boxes that fit the sent quantity after an edit of one line (final-decision BR29): the full boxes of that line, and
- * the contents of one more box for the rest. A count that QC typed stays. `openQty`: the sent quantity without the other batches.
+ * the contents of one more box for the rest. A count that QC typed stays. `openQty`: the sent quantity of the item.
  */
 export function suggestBoxes(
   boxes: readonly ReceiveBox[], line: number, edited: BoxFieldName, openQty: number,
 ): Pick<ReceiveBox, "box_count" | "suggested"> & { rest: number | null } {
   const box = boxes[line]!;
   const others = boxes.filter((other, index) => index !== line && other.suggested !== "REST");
-  const open = Math.round(openQty * 100) - Math.round(receivedQuantity({ ...blankReceiveRow(""), boxes: others }) * 100);
+  const open = Math.round(openQty * 100) - Math.round(receivedQuantity(others) * 100);
   const content = Math.round((box.box_content_qty ?? 0) * 100);
   const fills = edited === "box_content_qty" && (box.box_count === null || box.suggested !== undefined);
   const full = content > 0 ? Math.floor(open / content) : 0;
@@ -84,25 +75,18 @@ export function validateArrivalFile(
 export const receiveReferences = (incoming: Pick<ResponseQCIncomingDTO, "items" | "shipment">): ReadonlyMap<string, number> =>
   new Map((incoming.items ?? []).map((item) => [item.po_item_slug, incoming.shipment ? item.sj_qty : item.allocated_qty]));
 
-/** The received quantity of an item over its batches. */
-export const receivedTotal = (rows: readonly ReceiveRow[], poItemSlug: string): number =>
-  round2(rows.filter((row) => row.po_item_slug === poItemSlug).reduce((sum, row) => sum + receivedQuantity(row), 0));
-
-/** True when the item needs "Alasan kelebihan terima". */
-export const isOverReceived = (rows: readonly ReceiveRow[], poItemSlug: string, references: ReadonlyMap<string, number>): boolean =>
-  receivedTotal(rows, poItemSlug) > (references.get(poItemSlug) ?? 0);
-
 type BoxFieldName = "box_count" | "box_content_qty";
-type BoxField = `boxes.${number}.${BoxFieldName}`;
-export type ReceiveProblem = { row: number; field: BoxField | "over_receipt_reason"; message: string };
+type LineField = `lines.${number}.${BoxFieldName}`;
+/** `item`: the index of the item in the form. */
+export type ReceiveProblem = { item: number; field: LineField | "over_receipt_reason"; message: string };
 
 const BOX_REQUIRED: Record<BoxFieldName, string> = { box_count: "Jumlah box wajib diisi", box_content_qty: "Isi per box wajib diisi" };
 
 /** The fields of the box lines that cannot be read. */
-const boxProblems = (row: ReceiveRow, index: number): ReceiveProblem[] => row.boxes.flatMap((box, line) =>
+const boxProblems = (item: ReceiveItemLines, index: number): ReceiveProblem[] => item.lines.flatMap((box, line) =>
   (["box_count", "box_content_qty"] as const).flatMap((name): ReceiveProblem[] => {
     const message = box[name] === null ? BOX_REQUIRED[name] : QCPackingLineSchema.shape[name].safeParse(box[name]).error?.issues[0]?.message;
-    return message ? [{ row: index, field: `boxes.${line}.${name}`, message }] : [];
+    return message ? [{ item: index, field: `lines.${line}.${name}`, message }] : [];
   }));
 
 /**
@@ -110,22 +94,19 @@ const boxProblems = (row: ReceiveRow, index: number): ReceiveProblem[] => row.bo
  * its total stays in the limit of its shipment (BR26). The server checks the limit again.
  */
 export function receiveProblems(
-  rows: readonly ReceiveRow[], references: ReadonlyMap<string, number>, units: ReadonlyMap<string, string | null>, absent: AbsentItems,
+  items: readonly ReceiveItemLines[], references: ReadonlyMap<string, number>, units: ReadonlyMap<string, string | null>, absent: AbsentItems,
 ): ReceiveProblem[] {
-  const present = rows.flatMap((row, index) => (absent[row.po_item_slug] ? [] : [{ row, index }]));
-  const overs = [...references].flatMap(([poItemSlug, reference]): ReceiveProblem[] => {
-    if (absent[poItemSlug] || !isOverReceived(rows, poItemSlug, references)) return [];
-    const batches = present.filter(({ row }) => row.po_item_slug === poItemSlug);
-    // The limit counts every batch of the item. The last box line shows it.
-    if (isAboveTolerance(receivedTotal(rows, poItemSlug), reference)) {
-      return batches.slice(-1).map(({ row, index }) => ({
-        row: index, field: `boxes.${row.boxes.length - 1}.box_count`, message: `Paling banyak ${qty(toleranceLimit(reference), units.get(poItemSlug))} (110% dari jumlah kiriman)`,
-      }));
+  const present = items.flatMap((item, index) => (absent[item.po_item_slug] ? [] : [{ item, index }]));
+  const overs = present.flatMap(({ item, index }): ReceiveProblem[] => {
+    const reference = references.get(item.po_item_slug);
+    if (reference === undefined || !isOverReceived(item, references)) return [];
+    // The limit counts every line of the item. The last box line shows it.
+    if (isAboveTolerance(receivedTotal(item), reference)) {
+      return [{ item: index, field: `lines.${item.lines.length - 1}.box_count`, message: `Paling banyak ${qty(toleranceLimit(reference), units.get(item.po_item_slug))} (110% dari jumlah kiriman)` }];
     }
-    return batches.filter(({ row }) => !optionalText(row.over_receipt_reason))
-      .map(({ index }) => ({ row: index, field: "over_receipt_reason", message: "Alasan kelebihan terima wajib diisi" }));
+    return optionalText(item.over_receipt_reason) ? [] : [{ item: index, field: "over_receipt_reason", message: "Alasan kelebihan terima wajib diisi" }];
   });
-  return [...present.flatMap(({ row, index }) => boxProblems(row, index)), ...overs];
+  return [...present.flatMap(({ item, index }) => boxProblems(item, index)), ...overs];
 }
 
 /** "Kurang 100 Pcs dari jumlah dikirim". Null when the boxes add up to the quantity of the shipment. */
@@ -135,12 +116,44 @@ export function sjDifferenceText(receivedQty: number, sjQty: number, unit: strin
 }
 
 // ─── Batch per box line (final-decision BR54–BR57, change 2026-12-21) ───────
-// The ReceiveRow helpers above stay until the Terima Fisik dialog moves to these lines (plan N7).
 
 /** One box line with its own batch (BR54) or the mark "Tidak ada batch" (BR56). Field names of the request (FF03). */
 export type ReceiveLine = ReceiveBox & { supplier_batch: string; supplier_batch_absent: boolean };
 /** The box lines of one item. Its over-receipt reason goes on each lot row of the item (ui.md → Alasan kelebihan terima). */
 export type ReceiveItemLines = { po_item_slug: string; lines: ReceiveLine[]; over_receipt_reason: string };
+
+export const blankReceiveLine = (): ReceiveLine => ({ box_count: null, box_content_qty: null, supplier_batch: "", supplier_batch_absent: false });
+export const blankReceiveItem = (po_item_slug: string): ReceiveItemLines => ({ po_item_slug, lines: [blankReceiveLine()], over_receipt_reason: "" });
+
+/** The lines of the current items, in their order. Another user can add or remove an item while the dialog is open; a new item gets an empty line. */
+export const syncReceiveItems = (items: readonly ReceiveItemLines[], poItemSlugs: readonly string[]): readonly ReceiveItemLines[] =>
+  syncRows(items, poItemSlugs, (item) => item.po_item_slug, blankReceiveItem);
+
+/** The received quantity of an item over its lines. */
+export const receivedTotal = (item: ReceiveItemLines): number => round2(receivedQuantity(item.lines));
+
+/** True when the item needs "Alasan kelebihan terima". */
+export const isOverReceived = (item: ReceiveItemLines, references: ReadonlyMap<string, number>): boolean =>
+  receivedTotal(item) > (references.get(item.po_item_slug) ?? 0);
+
+/** True while a line of an item that arrived has "Tidak ada batch": the field "Nomor tanpa batch" shows (BR57). */
+export const hasAbsentBatch = (items: readonly ReceiveItemLines[], absent: AbsentItems): boolean =>
+  items.some((item) => !absent[item.po_item_slug] && item.lines.some((line) => line.supplier_batch_absent));
+
+/**
+ * The lines of a request from before the display state (an attempt that kept only its rows): each row gives its box lines with
+ * its batch or mark. An item that the request did not name gets an empty line.
+ */
+export function receiveItemsOfRequest(rows: readonly Pick<QCIncomingItemInputDTO, "po_item_slug" | "supplier_batch" | "supplier_batch_absent" | "over_receipt_reason" | "packing_lines">[], poItemSlugs: readonly string[]): ReceiveItemLines[] {
+  return poItemSlugs.map((slug) => {
+    const own = rows.filter((row) => row.po_item_slug === slug);
+    if (own.length === 0) return blankReceiveItem(slug);
+    const lines = own.flatMap((row) => (row.packing_lines ?? []).map((box) =>
+      ({ ...box, supplier_batch: row.supplier_batch ?? "", supplier_batch_absent: row.supplier_batch_absent === true })));
+    return { po_item_slug: slug, lines, over_receipt_reason: own.find((row) => row.over_receipt_reason)?.over_receipt_reason ?? "" };
+  });
+}
+
 /** The visible lines of one request row: `item` is the index of the item in the form, `lines[p]` the line of packing index p. */
 export type ReceiveRowLines = { item: number; lines: number[] };
 /**
@@ -180,8 +193,6 @@ export const receiveItemLotCount = (item: ReceiveItemLines): number => lotsOf(it
 export const receiveLotLimitMessage = (items: readonly ReceiveItemLines[], absent: AbsentItems): string | null =>
   items.filter((item) => !absent[item.po_item_slug]).reduce((sum, item) => sum + receiveItemLotCount(item), 0) > RECEIVE_MAX_LOTS ? RECEIVE_MAX_LOTS_MESSAGE : null;
 
-const itemReceivedQuantity = (item: ReceiveItemLines): number => receivedQuantity({ ...blankReceiveRow(item.po_item_slug), boxes: item.lines });
-
 /** The line of the rest (BR29). It copies the batch and the mark of the line that made it. */
 export const receiveRestLine = (source: ReceiveLine, rest: number): ReceiveLine =>
   ({ box_count: 1, box_content_qty: rest, suggested: "REST", supplier_batch: source.supplier_batch, supplier_batch_absent: source.supplier_batch_absent });
@@ -197,7 +208,7 @@ export function buildReceiveRequest(
   const requestItems = items.flatMap((item, itemIndex): ReceiveRequestRow[] => {
     if (absent[item.po_item_slug]) return [];
     const reason = optionalText(item.over_receipt_reason);
-    const over = reason !== undefined && itemReceivedQuantity(item) > (references.get(item.po_item_slug) ?? 0);
+    const over = reason !== undefined && isOverReceived(item, references);
     return lotsOf(item).map((lineIndexes) => {
       const packed = lineIndexes.flatMap((index) => {
         const { box_count, box_content_qty } = item.lines[index]!;
@@ -220,16 +231,3 @@ export function buildReceiveRequest(
   const marked = requestItems.some((row) => row.supplier_batch_absent);
   return { items: requestItems, ...(marked && number ? { internal_batch_number: number } : {}), rows };
 }
-
-// Receive: an item that did not arrive is not posted as an empty receipt (contract §7). The over-receipt
-// reason field shows only when the item total is above its reference; a hidden value is not sent.
-export const buildReceiveItems = (rows: readonly ReceiveRow[], references: ReadonlyMap<string, number>, absent: AbsentItems) =>
-  keepRows(rows, (row) => !absent[row.po_item_slug], (row) => {
-    const item: Pick<QCIncomingItemInputDTO, "po_item_slug" | "over_receipt_reason" | "supplier_batch">
-      & Required<Pick<QCIncomingItemInputDTO, "received_qty" | "packing_lines">> = { po_item_slug: row.po_item_slug, received_qty: receivedQuantity(row), packing_lines: readBoxes(row) };
-    const batch = optionalText(row.supplier_batch);
-    const reason = optionalText(row.over_receipt_reason);
-    if (batch) item.supplier_batch = batch;
-    if (reason && isOverReceived(rows, row.po_item_slug, references)) item.over_receipt_reason = reason;
-    return item;
-  });

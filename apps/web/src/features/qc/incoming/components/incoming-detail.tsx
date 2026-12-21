@@ -51,13 +51,15 @@ type IncomingDetailViewProps = {
   receive: ReturnType<typeof useIncomingReceive>;
   // True once Periksa Data found the uncertain receive landed: its dialog closes as a success (FS12-1).
   receiveLanded: boolean;
+  // The receive dialog waits for its read after a 409 STALE_VERSION (AB28): the page keeps the detail through a failed read.
+  onReceiveRecovery: (pending: boolean) => void;
   reload: () => Promise<boolean>;
   issue: IssueCreate;
   /** The step to open at once. The page keeps it, so a hidden detail does not open it again. */
   work: RefObject<IncomingWorkSearch>;
 };
 
-function IncomingDetailView({ incoming, listSearch, decision, count, receive, receiveLanded, reload, issue, batch, work }: IncomingDetailViewProps) {
+function IncomingDetailView({ incoming, listSearch, decision, count, receive, receiveLanded, onReceiveRecovery, reload, issue, batch, work }: IncomingDetailViewProps) {
   usePageTitle(incoming.incoming_number);
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -301,7 +303,8 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
         </TabsContent>
       </Tabs>
       {dialog === "sj" && sjFiles[0] && categoryRead && <AttachmentPreviewDialog open onOpenChange={close} attachment={sjFiles[0]} ownerType="INCOMING" ownerSlug={incoming.slug} />}
-      <IncomingReceiveDialog open={dialog === "receive" && !receiveLanded} onOpenChange={close} incoming={incoming} receive={receive} reload={reload} canPreview={categoryRead} />
+      <IncomingReceiveDialog open={dialog === "receive" && !receiveLanded} onOpenChange={close} incoming={incoming} receive={receive} reload={reload} canPreview={categoryRead}
+        onRecoveryChange={onReceiveRecovery} />
       <IncomingCountDialogs incoming={incoming} count={count} reload={reload} />
       <IssueDialog open={dialog === "issue"} onOpenChange={close} incomingSlug={incoming.slug} create={issue} />
       <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} />
@@ -355,6 +358,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
   const receiveSlot = useIncomingReceiveSlot();
   const [receiveStale, setReceiveStale] = useState(false);
   const [receiveLanded, setReceiveLanded] = useState(false);
+  const [receiveRecovery, setReceiveRecovery] = useState(false);
   const receive = useIncomingReceive(slug, receiveSlot, fresh => setReceiveStale(!fresh));
   // The count attempt lives on this page for the same reason (L472).
   const count = useIncomingCountPart(slug);
@@ -362,7 +366,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
   const issue = useIssueCreate();
   const batch = useIncomingBatchPart(slug);
   const { detail, command, decision: recovery, decisionOpen, decisionLot, showDecision, hideDetail, showDetail, saved, reload } = useIncomingDecisionRecovery(slug, {
-    pending: Boolean(receive.attempt || receiveStale || count.recovery.pending || upload.pending || issue.pending || batch.pending),
+    pending: Boolean(receive.attempt || receiveStale || receiveRecovery || count.recovery.pending || upload.pending || issue.pending || batch.pending),
     // The Periksa Data reload learns whether an uncertain receive landed. A received Incoming ends the attempt as a
     // confirmed success, so no resend can commit it again (FS12-1).
     onReloaded: (incoming) => {
@@ -382,6 +386,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
   useEffect(() => {
     if (!hideDetail) return;
     setReceiveStale(false);
+    setReceiveRecovery(false);
     count.recovery.clearSaved();
     count.close();
     upload.clearSaved();
@@ -404,7 +409,7 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
       {receiveStale && <MutationOutcomeNotice title="Terima fisik tersimpan. Data terbaru gagal dimuat."
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
-      <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} receiveLanded={receiveLanded} reload={reload} issue={issue} batch={batch} work={work} />
+      <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} receiveLanded={receiveLanded} onReceiveRecovery={setReceiveRecovery} reload={reload} issue={issue} batch={batch} work={work} />
     </>;
   } else if (hideDetail && count.uncertain) {
     content = <CountStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;

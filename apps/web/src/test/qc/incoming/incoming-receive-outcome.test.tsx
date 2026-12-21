@@ -253,3 +253,71 @@ describe("FS12-1: receive outcome on the incoming detail page", () => {
     expect(p.write).toHaveBeenCalledTimes(1);
   });
 });
+
+// AB28 (final-decision ui.md → Terima ke Gudang QC): another receive of the same PO changed its version. The refusal is sure; the
+// dialog reads the Incoming again, keeps the entries and files, and sends the fresh PO version next.
+describe("AB28: a sure 409 STALE_VERSION keeps the receive dialog through its detail read", () => {
+  const READ_FAILED = "Data terbaru gagal dimuat. Coba lagi.";
+  const stale = () => new ApiClientError(409, "Data sudah berubah. Muat ulang halaman.", { code: "STALE_VERSION" });
+  const unavailable = () => new ApiClientError(503, "Layanan tidak tersedia", { code: "SERVICE_UNAVAILABLE" });
+  const fresh = () => ResponseQCIncomingSchema.parse({ ...awaitingReceipt(), version: 4, po: { ...awaitingReceipt().po, version: 6 } });
+  const sendButton = () => dialog().getByRole("button", { name: "Terima ke Gudang QC" }) as HTMLButtonElement;
+
+  it("AB28: a 503 read shows the notice with the send off; 'Muat Ulang' succeeds; the entries and files stay; the next send carries the fresh PO version", async () => {
+    const p = page();
+    await openReceive();
+    p.write.mockRejectedValueOnce(stale());
+    p.read.mockRejectedValueOnce(unavailable());
+
+    submit();
+
+    expect(await dialog().findByText(READ_FAILED)).toBeDefined();
+    expect(sendButton().disabled).toBe(true);
+    expect(p.write).toHaveBeenCalledTimes(1);
+    p.read.mockResolvedValue(fresh());
+
+    fireEvent.click(dialog().getByRole("button", { name: "Muat Ulang" }));
+
+    await waitFor(() => expect(dialog().queryByText(READ_FAILED)).toBeNull());
+    await waitFor(() => expect(sendButton().disabled).toBe(false));
+    expect(sjNumberInput().value).toBe("SJ-01");
+    expect((dialog().getByRole("spinbutton", { name: "Jumlah Box Bahan" }) as HTMLInputElement).value).toBe("10");
+    submit();
+
+    await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
+    const [first, second] = p.write.mock.calls;
+    expect(first?.[1].expected_po_version).toBe(5);
+    expect(second?.[1]).toMatchObject({ expected_version: 4, expected_po_version: 6, sj_number: "SJ-01" });
+    expect(second?.[1].sj_files?.[0]?.file).toBe(first?.[1].sj_files?.[0]?.file);
+    expect(second?.[1].items).toEqual(first?.[1].items);
+  });
+
+  it("AB28: the send stays off while the read runs, and a successful read keeps the dialog open", async () => {
+    const p = page();
+    await openReceive();
+    let answer!: (incoming: ResponseQCIncomingDTO) => void;
+    p.write.mockRejectedValueOnce(stale());
+    p.read.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+
+    submit();
+
+    await waitFor(() => expect(p.read.mock.calls.length).toBeGreaterThan(1));
+    expect(sendButton().disabled).toBe(true);
+    answer(fresh());
+    await waitFor(() => expect(sendButton().disabled).toBe(false));
+    expect(screen.getByRole("dialog")).toBeDefined();
+    expect(dialog().queryByText(READ_FAILED)).toBeNull();
+  });
+
+  it.each([403, 404])("AB28: a %s read after STALE_VERSION closes the dialog", async (status) => {
+    const p = page();
+    await openReceive();
+    p.write.mockRejectedValueOnce(stale());
+    p.read.mockRejectedValue(new ApiClientError(status, "Incoming tidak dapat diakses"));
+
+    submit();
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(p.write).toHaveBeenCalledTimes(1);
+  });
+});
