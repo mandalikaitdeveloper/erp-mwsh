@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import type { ControlTotal } from "./control-totals.js";
-import { FROZEN_LEGACY_TABLES, KEY_TABLE_SPECS, type KeyColumn, type KeyKind, type KeyTableSpec } from "./item-key-specs.js";
+import { KEY_TABLE_SPECS, type KeyColumn, type KeyKind, type KeyTableSpec } from "./item-key-specs.js";
 import { asTotal, type ItemMapEntry, type Stage, type StageContext } from "./stage.js";
 
 /** The old ids of one key kind with their item ids and types, as three parallel arrays for `unnest`. */
@@ -12,7 +12,7 @@ const quote = (name: string): Prisma.Sql => Prisma.raw(`"${name}"`);
  * Stage 3 (data.md §2, BR11, Q22): on each table of ADR 0029 set `item_id` and `item_type` from the old key by the map
  * of BR1 and BR2, and clear the old key in the same row (CHECK `*_owner_check`: one owner per row). One set-based
  * UPDATE per table (D09). Tables whose foreign keys name each other move in one statement (a cluster), because the
- * foreign keys are not deferrable. The LEGACY lines of transfer and opname documents stay frozen (Q21).
+ * foreign keys are not deferrable. The LEGACY lines of transfer and opname documents are not touched here; the history stage converts them (S12f, Q62).
  */
 export const itemKeysStage: Stage = {
     name: "item-keys",
@@ -24,7 +24,6 @@ export const itemKeysStage: Stage = {
         for (const spec of KEY_TABLE_SPECS) {
             keyRowsBefore.set(spec.table, await countRows(tx, spec, "old"));
         }
-        keyRowsBefore.set("legacy_lines", await countLegacyLines(tx));
 
         for (const spec of KEY_TABLE_SPECS) {
             if (!spec.cluster) await tx.$executeRaw(updateOf(spec, maps));
@@ -45,7 +44,6 @@ export const itemKeysStage: Stage = {
             oldKeysLeft += await countRows(tx, spec, "old");
         }
         totals.push({ name: "item_key_old_keys_left", source: "0", target: asTotal(oldKeysLeft) });
-        totals.push({ name: "legacy_document_lines_frozen", source: asTotal(keyRowsBefore.get("legacy_lines") ?? 0), target: asTotal(await countLegacyLines(tx)) });
         return totals;
     },
 };
@@ -111,15 +109,4 @@ async function countRows(tx: StageContext["tx"], spec: KeyTableSpec, side: "old"
     const column = quote(side === "old" ? spec.keys[0]!.old : spec.keys[0]!.item);
     const [row] = await tx.$queryRaw<Array<{ rows: number }>>(Prisma.sql`SELECT count(*)::int AS rows FROM ${quote(spec.table)} WHERE ${column} IS NOT NULL`);
     return row!.rows;
-}
-
-/** Lines of LEGACY transfer and opname documents (Q21): the script leaves them as they are. */
-async function countLegacyLines(tx: StageContext["tx"]): Promise<number> {
-    let lines = 0;
-    // One statement at a time on the shared connection (D03).
-    for (const { table, legacy } of FROZEN_LEGACY_TABLES) {
-        const [row] = await tx.$queryRaw<Array<{ rows: number }>>(Prisma.sql`SELECT count(*)::int AS rows FROM ${quote(table)} WHERE ${Prisma.raw(legacy)} AND "item_id" IS NULL`);
-        lines += row!.rows;
-    }
-    return lines;
 }

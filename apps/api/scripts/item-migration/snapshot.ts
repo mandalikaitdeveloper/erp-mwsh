@@ -2,6 +2,9 @@ import type { Prisma } from "@prisma/client";
 import { carriedFgStock, carriedRmStock, loadSkippedTrashStock, rmItemIsLive, type SkippedStock } from "./carried-stock.js";
 import { rmLabelSql } from "./item-label.js";
 import type { IssuanceCollision, LegacySnapshot, SupplierRow, UnknownLocation } from "./blockers.js";
+import {
+    loadDeletedAttachments, loadHistoryFractional, loadHistoryLineCollisions, loadHistoryTransferConditions, loadHistoryUnknownLocations, type DeletedAttachment,
+} from "./snapshot-history.js";
 import { loadIncompleteItems, loadKeyCollisions, loadLongCategoryNames } from "./snapshot-items.js";
 import { loadFractionalIssuances, loadFractionalStock, loadInvalidRecipeQuantities, loadRefusedStock } from "./snapshot-quantities.js";
 import { emptyOverlay, type PairOverlay } from "./pair-overlay.js";
@@ -26,7 +29,9 @@ export type SourceCounts = {
  * Reads the legacy rows that the identity map and the blockers need, in the read-only transaction of the dry run.
  * Masters and supplier rows are small; the two collision checks and the counts are set-based SQL (D09).
  */
-export async function loadSnapshot(db: Db, month: string, overlay: PairOverlay = emptyOverlay()): Promise<{ snapshot: LegacySnapshot; counts: SourceCounts; stock_skipped_trash: SkippedStock[] }> {
+export async function loadSnapshot(
+    db: Db, month: string, overlay: PairOverlay = emptyOverlay(),
+): Promise<{ snapshot: LegacySnapshot; counts: SourceCounts; stock_skipped_trash: SkippedStock[]; history_deleted_attachments: DeletedAttachment[] }> {
     const fgs = await db.finishGood.findMany({
         select: { id: true, code: true, name: true, status: true, deleted_at: true }, orderBy: { code: "asc" },
     });
@@ -99,8 +104,13 @@ export async function loadSnapshot(db: Db, month: string, overlay: PairOverlay =
             recipe_quantity_invalid: await loadInvalidRecipeQuantities(db),
             stock_fractional: await loadFractionalStock(db, month),
             stock_refused: await loadRefusedStock(db, month),
+            history_line_collisions: await loadHistoryLineCollisions(db),
+            history_qty_fractional: await loadHistoryFractional(db),
+            history_location_unknown: await loadHistoryUnknownLocations(db),
+            history_transfer_condition: await loadHistoryTransferConditions(db),
         },
         counts: counts!,
         stock_skipped_trash: await loadSkippedTrashStock(db, month),
+        history_deleted_attachments: await loadDeletedAttachments(db),
     };
 }
