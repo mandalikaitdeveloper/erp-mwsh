@@ -170,6 +170,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   // The read of the Incoming after a sure 409 STALE_VERSION (AB28): the send waits for a read that succeeds.
   const [detailRead, setDetailRead] = useState<"idle" | "loading" | "failed">("idle");
   const [focusNumber, setFocusNumber] = useState(false);
+  // True from the 110% question until it gave the focus back. Radix does that after the exit animation, so a refused field waits.
+  const [questionHeld, setQuestionHeld] = useState(false);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
   // Part B: a DIRECT arrival receives into a destination warehouse; the RM choices come from the lookup (BR12).
   const direct = incoming.coverage_rule === "DIRECT";
@@ -184,8 +186,10 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const references = receiveReferences(incoming);
   const basis = incoming.shipment ? "dikirim" : "dialokasikan";
   const referencesKey = JSON.stringify([...references]);
-  const ask = (asked: ReceiveAboveTolerance[]) =>
+  const ask = (asked: ReceiveAboveTolerance[]) => {
+    setQuestionHeld(true);
     setAboveTolerance({ items: asked, version: incoming.version, poVersion: incoming.po.version, referencesKey });
+  };
   const isStale = (question: AboveToleranceQuestion) =>
     question.version !== incoming.version || question.poVersion !== incoming.po.version || question.referencesKey !== referencesKey;
   // A reload under an open question: the user did not see the new version or reference, so the question is not shown
@@ -216,6 +220,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   useEffect(() => {
     if (!open) return;
     setAboveTolerance(null);
+    setQuestionHeld(false);
     if (!receive.attempt) receive.discard();
     form.reset(receive.attempt ? attemptValues(receive.attempt.payload, incoming) : initialValues(incoming));
     suggestion.restart(form.getValues("internal_batch_number"));
@@ -260,12 +265,18 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     if (fresh) onRecoveryChange?.(false);
   };
 
-  // QC_INTERNAL_BATCH_TAKEN: the refused number takes the focus once the form is open again (BR59). Its next suggestion starts at the refusal.
+  // QC_INTERNAL_BATCH_TAKEN: the refused number takes the focus once the form is open again and the 110% question gave the
+  // focus back (BR59). Its next suggestion starts at the refusal.
   useEffect(() => {
-    if (!focusNumber || locked || receive.attempt) return;
+    if (!focusNumber || locked || receive.attempt || questionHeld) return;
     setFocusNumber(false);
     form.setFocus("internal_batch_number");
-  }, [focusNumber, locked, receive.attempt, form]);
+  }, [focusNumber, locked, receive.attempt, questionHeld, form]);
+  // The closed question gives the focus to the opener, unless the refused number waits for it.
+  const questionFocusReturn = () => {
+    setQuestionHeld(false);
+    return focusNumber;
+  };
 
   // A confirmed rejection (a first send rejected for sure, or a resend answered with a listed code) unlocks the form.
   // The error shows on its field, then the slot releases the attempt. The values are the ones the attempt was sent with.
@@ -447,7 +458,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
           )}
         </DialogContent>
       </Dialog>
-      <ReceiveConfirmDialog items={open ? confirmationItems : null} basis={basis} onCancel={() => setAboveTolerance(null)} onConfirm={confirmAboveTolerance} />
+      <ReceiveConfirmDialog items={open ? confirmationItems : null} basis={basis} onCancel={() => setAboveTolerance(null)} onConfirm={confirmAboveTolerance}
+        onFocusReturn={questionFocusReturn} />
       <ConfirmDialog
         open={open && confirmClose}
         onOpenChange={setConfirmClose}

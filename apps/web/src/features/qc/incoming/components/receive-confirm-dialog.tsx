@@ -13,6 +13,11 @@ export type ReceiveConfirmDialogProps = {
   onCancel: () => void;
   /** Sends the request; the dialog shows its busy state until the promise settles. */
   onConfirm: () => Promise<void>;
+  /**
+   * Runs when the closed question gives the focus back: after its exit animation (Radix), so later than the work of the form.
+   * Returns true when the form gives the focus itself, for example to a field that the answer refused; else the opener gets it.
+   */
+  onFocusReturn?: () => boolean;
 };
 
 /**
@@ -20,7 +25,7 @@ export type ReceiveConfirmDialogProps = {
  * One question for every listed item. The focus starts on "Batal"; "Batal" keeps the form entries. While the request
  * runs, Escape, the close button, and a click outside do not close it (ui.md → States).
  */
-export function ReceiveConfirmDialog({ items, basis, onCancel, onConfirm }: ReceiveConfirmDialogProps) {
+export function ReceiveConfirmDialog({ items, basis, onCancel, onConfirm, onFocusReturn }: ReceiveConfirmDialogProps) {
   const open = items !== null;
   const returnFocus = useReturnFocus(open);
   const sending = useRef(false);
@@ -34,7 +39,10 @@ export function ReceiveConfirmDialog({ items, basis, onCancel, onConfirm }: Rece
   };
   return (
     <ConfirmDialog
-      open={open} onOpenChange={(next) => { if (!next && !sending.current) onCancel(); }} onCloseAutoFocus={returnFocus}
+      open={open} onOpenChange={(next) => { if (!next && !sending.current) onCancel(); }} onCloseAutoFocus={(event) => {
+        if (onFocusReturn?.()) event.preventDefault();
+        else returnFocus(event);
+      }}
       title="Simpan jumlah di atas 110%?"
       description={`Jumlah diterima lebih dari 110% jumlah ${basis}. Periksa lagi isi per box dan jumlah box.`}
       confirmLabel="Simpan" variant="success" onConfirm={confirm}

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type MockInstance } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider } from "jotai";
@@ -1318,6 +1318,80 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     expect(receiveMock).toHaveBeenCalledTimes(1);
     expect(suggestMock).toHaveBeenCalledTimes(2);
     expect((dialog().getByRole("button", { name: "Terima ke Gudang QC" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  // A browser removes the 110% question only after its exit animation, and Radix gives the focus back after that removal
+  // (react-presence, react-focus-scope). jsdom runs no animation: the stub names one, and `endExitAnimation` ends it.
+  const withExitAnimation = () => {
+    // Radix matches the ended animation through CSS.escape, which jsdom does not have.
+    if (typeof globalThis.CSS?.escape !== "function") {
+      const before = Object.getOwnPropertyDescriptor(globalThis, "CSS");
+      Object.defineProperty(globalThis, "CSS", { configurable: true, writable: true, value: { escape: (value: string) => value } });
+      onTestFinished(() => { if (before) Object.defineProperty(globalThis, "CSS", before); else Reflect.deleteProperty(globalThis, "CSS"); });
+    }
+    const computed = globalThis.getComputedStyle;
+    vi.spyOn(globalThis, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo);
+      if (element.getAttribute("role") !== "dialog") return style;
+      const animation = () => (element.getAttribute("data-state") === "closed" ? "exit" : "enter");
+      return new Proxy(style, { get: (target, key) => (key === "animationName" ? animation() : Reflect.get(target, key, target)) });
+    });
+  };
+  const endExitAnimation = () => {
+    // jsdom has no AnimationEvent: the event carries the name that Radix compares.
+    for (const node of document.querySelectorAll('[role="dialog"][data-state="closed"]')) {
+      fireEvent(node, Object.assign(new Event("animationend", { bubbles: true }), { animationName: "exit" }));
+    }
+  };
+  // 1.250 Pcs is above 110% of 1.000 Pcs. The focus is on "Terima ke Gudang QC" when the question opens.
+  const askAboveTolerance = async () => {
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "50", "25");
+    fireEvent.change(item("BOX PARFUM").getByRole("textbox", { name: /^Alasan kelebihan terima/ }), { target: { value: "Kirim lebih" } });
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    const save = dialog().getByRole("button", { name: "Terima ke Gudang QC" });
+    save.focus();
+    fireEvent.click(save);
+    return { save, asked: await question() };
+  };
+  // The form does its work during the exit animation; then the question leaves and Radix gives the focus back.
+  const closeQuestion = async () => {
+    await waitFor(() => expect(document.querySelector('[role="dialog"][data-state="closed"]')).not.toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    act(endExitAnimation);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: CONFIRM })).toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  };
+
+  it("AC80 and AC81 after the 110% question: a confirmed excess refused with QC_INTERNAL_BATCH_TAKEN focuses the new number", async () => {
+    withExitAnimation();
+    suggestMock.mockReset();
+    suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-001")).mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-002"));
+    receiveMock.mockRejectedValueOnce(taken("SJ-2612-IMP-001"));
+    mount();
+    const { asked } = await askAboveTolerance();
+
+    fireEvent.click(asked.getByRole("button", { name: "Simpan" }));
+    await closeQuestion();
+
+    expect(receiveMock).toHaveBeenCalledTimes(1);
+    expect(sentBody().items).toEqual([expect.objectContaining({ supplier_batch_absent: true, confirm_over_tolerance: true })]);
+    expect(dialog().getByText("Nomor SJ-2612-IMP-001 sudah dipakai")).toBeDefined();
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-002"));
+    expect(document.activeElement).toBe(numberField());
+  });
+
+  it("\"Batal\" of the 110% question gives the focus back to \"Terima ke Gudang QC\"", async () => {
+    withExitAnimation();
+    mount();
+    const { save, asked } = await askAboveTolerance();
+
+    fireEvent.click(asked.getByRole("button", { name: "Batal" }));
+    await closeQuestion();
+
+    expect(document.activeElement).toBe(save);
+    expect(receiveMock).not.toHaveBeenCalled();
   });
 
   it("AC82: a number of 101 characters is refused at the field; SJ-2612-IMP-GDG1 is sent with the marked row", async () => {
