@@ -1,12 +1,13 @@
 import { z } from "zod";
-import { findQualityCheckIssues } from "@erp/shared/qc/incoming/decision-calculation";
+import { findQualityCheckIssues, QC_SPECIAL_SAMPLE_ABOVE_LOT_MESSAGE, samplesAboveUndecided } from "@erp/shared/qc/incoming/decision-calculation";
 import {
-  QC_DECISION_MAX_DEFECTS, QC_DECISION_MAX_PHOTOS_PER_DEFECT, QCDecisionItemInputSchema, qcDecisionPhotoRuleIssues,
+  QC_DECISION_MAX_DEFECTS, QC_DECISION_MAX_PHOTOS_PER_DEFECT, QC_DECISION_PHOTO_LIMIT, QCDecisionItemInputSchema, qcDecisionPhotoRuleIssues,
+  QCSpecialTestFieldsSchema,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
-import { QCQualityCheckResult } from "@erp/shared/enums";
+import { QCQualityCheckResult, type QCQualityCheckResultDTO } from "@erp/shared/enums";
 import {
-  decisionEntry, decisionPathMapper, entryResult, rejectsLot, showsDefects, toDecisionCommand,
-  type DecisionContext, type DecisionFormValues, type DefectPhoto,
+  decisionEntry, decisionPathMapper, destructiveRefusal, entryResult, hasDecisionIssue, readQuantity, rejectsLot, sendsSpecialTests, sentSpecialLines,
+  sentSpecialTests, showsDefects, specialTestChecks, toDecisionCommand, type DecisionContext, type DecisionFormValues, type DefectPhoto,
 } from "./incoming-decision-forms";
 import { isExactQuantity, parseQCNumber, QC_NUMBER_MESSAGE, QC_NUMBER_TOO_LARGE } from "./qc-number";
 
@@ -19,23 +20,45 @@ const DefectPhotoSchema: z.ZodType<DefectPhoto, DefectPhoto> = z.union([
   z.object({ slug: z.string(), original_name: z.string() }),
 ]);
 
+const DefectLineSchema = z.object({
+  defect_qty: z.string(),
+  reason: z.string(),
+  photos: z.array(DefectPhotoSchema).max(QC_DECISION_MAX_PHOTOS_PER_DEFECT, `Paling banyak ${QC_DECISION_MAX_PHOTOS_PER_DEFECT} foto per baris.`),
+});
+
+/**
+ * One special test card (special-test BR2–BR4): the shared item with the text of the form (FF02). It stays strict, so no quantity
+ * of the destroyed units can enter (AB1). The plan key is no entry: it comes from the plan that the card shows.
+ */
+export const SpecialTestFormSchema = QCSpecialTestFieldsSchema.omit({ sampling_plan_key: true }).extend({
+  name: z.string(),
+  sampling_standard_slug: z.string(),
+  sampling_reason: z.string(),
+  total_issue_qty: z.string(),
+  defects: z.array(DefectLineSchema),
+});
+
 const DecisionFormFieldsSchema = z.object({
   total_reject_qty: z.string(),
-  defects: z.array(z.object({
-    defect_qty: z.string(),
-    reason: z.string(),
-    photos: z.array(DefectPhotoSchema).max(QC_DECISION_MAX_PHOTOS_PER_DEFECT, `Paling banyak ${QC_DECISION_MAX_PHOTOS_PER_DEFECT} foto per baris.`),
-  })),
+  defects: z.array(DefectLineSchema),
   result: z.enum(["", ...QCQualityCheckResult]),
   deviation_reason: z.string(),
   notes: z.string(),
   standard: z.string(),
   standard_reason: z.string(),
   recheck: z.boolean(),
+  has_special_tests: z.boolean(),
+  special_tests: z.array(SpecialTestFormSchema),
+});
+
+// The entries of a visit before the special test have no card (final-decision BR21).
+const DecisionDraftSchema = DecisionFormFieldsSchema.extend({
+  has_special_tests: z.boolean().default(false),
+  special_tests: z.array(SpecialTestFormSchema).default([]),
 });
 
 /** The stored entries of an earlier visit, or null when this form does not know them (FT03). */
-export const parseDecisionDraft = (value: unknown): DecisionFormValues | null => DecisionFormFieldsSchema.safeParse(value).data ?? null;
+export const parseDecisionDraft = (value: unknown): DecisionFormValues | null => DecisionDraftSchema.safeParse(value).data ?? null;
 
 type FormIssue = { path: string; message: string };
 
@@ -46,21 +69,62 @@ export function numberProblem(text: string): string | null {
   return isExactQuantity(value) ? null : QC_NUMBER_TOO_LARGE;
 }
 
-/** Texts that are no number. An empty number of a line has no value either; an empty Total Reject has its own message. */
+/**
+ * Texts that are no number. An empty number of a line has no value either; an empty visual Total Reject has its own message.
+ * An empty Total Issue of a special test reads as 0 in the request, so the form refuses it here (special-test AC8).
+ */
 function numberIssues(values: DecisionFormValues, context: DecisionContext): FormIssue[] {
   if (rejectsLot(values, context)) return [];
   return [
     ...(values.total_reject_qty.trim() === "" ? [] : [{ path: "total_reject_qty", message: numberProblem(values.total_reject_qty) }]),
     ...(showsDefects(values, context) ? values.defects.map((line, index) => ({ path: `defects.${index}.defect_qty`, message: numberProblem(line.defect_qty) })) : []),
+    ...sentSpecialTests(values, context).flatMap((test, card) => [
+      { path: `special_tests.${card}.total_issue_qty`, message: test.total_issue_qty.trim() === "" ? "Total issue wajib diisi" : numberProblem(test.total_issue_qty) },
+      ...sentSpecialLines(test).map((line, index) => ({ path: `special_tests.${card}.defects.${index}.defect_qty`, message: numberProblem(line.defect_qty) })),
+    ]),
   ].flatMap(({ path, message }) => (message === null ? [] : [{ path, message }]));
 }
+
+/**
+ * The rules of the special tests that need the plan of each card or the lot (special-test BR4, BR7, BR10, BR12, BR21). The rules of
+ * the item alone (BR2, BR3, the sums) come from the shared contract below.
+ */
+function specialTestIssues(values: DecisionFormValues, context: DecisionContext, result: QCQualityCheckResultDTO): FormIssue[] {
+  if (!sendsSpecialTests(values, context)) return [];
+  if (values.special_tests.length === 0) return [{ path: "has_special_tests", message: "Tambahkan minimal satu uji khusus" }];
+  const issues: FormIssue[] = [];
+  values.special_tests.forEach((test, index) => {
+    const card = `special_tests.${index}`;
+    const plan = context.special.plans[index]?.plan;
+    if (!plan) issues.push({ path: `${card}.sampling_standard_slug`, message: "Pilih standar sampling" });
+    const refusal = test.destructive ? destructiveRefusal(context, index) : null;
+    if (refusal) issues.push({ path: `${card}.destructive`, message: refusal });
+    if (plan && readQuantity(test.total_issue_qty) > plan.sample_size) {
+      issues.push({ path: `${card}.total_issue_qty`, message: `Total issue melebihi ${plan.sample_size} unit yang diperiksa` });
+    }
+    // BR10: each test has its own 5 photos, and a Hold needs a photo on each line of every test.
+    const lines = sentSpecialLines(test).map((line) => ({ photos: line.photos }));
+    for (const { code, path, message } of qcDecisionPhotoRuleIssues({ result, defects: lines })) {
+      issues.push(code === "QC_DEFECT_PHOTO_LIMIT"
+        ? { path: `${card}.defects`, message: `Paling banyak ${QC_DECISION_PHOTO_LIMIT} foto per uji` }
+        : { path: `${card}.${path.join(".")}`, message });
+    }
+  });
+  // BR21: the notice above "Simpan". "Simpan" stays on, so the save shows it (DS-O04).
+  if (samplesAboveUndecided(context.lot, specialTestChecks(values, context))) issues.push({ path: "special_tests", message: QC_SPECIAL_SAMPLE_ABOVE_LOT_MESSAGE });
+  return issues;
+}
+
+/** A sum with an unreadable number is not the sum of the lines: the totals wait for the numbers. */
+const isTotalField = (field: string): boolean => field === "total_reject_qty" || field.endsWith(".total_issue_qty");
 
 /** QC has to choose as soon as the numbers leave a choice (final-decision BR12, BR13). */
 function resultIssues(values: DecisionFormValues, context: DecisionContext): FormIssue[] {
   const result = entryResult(values, context);
   if (context.stage === "HOLD") return result ? [] : [{ path: "result", message: "Pilih tindakan untuk lot ini" }];
   if (result === "RECHECK" && context.rechecks_left === 0) return [{ path: "result", message: "Cek ulang sudah 3 kali" }];
-  return result || !showsDefects(values, context) ? [] : [{ path: "result", message: "Pilih cek ulang, release, atau hold" }];
+  // special-test BR24: an issue in any test opens the choice.
+  return result || !hasDecisionIssue(values, context) ? [] : [{ path: "result", message: "Pilih cek ulang, release, atau hold" }];
 }
 
 /** Every problem of the entries, in the order of the form. The first message of a field counts. */
@@ -79,14 +143,17 @@ export function decisionFormIssues(values: DecisionFormValues, context: Decision
     if (field) issues.push({ path: field, message });
   }
   if (defects.length > QC_DECISION_MAX_DEFECTS) issues.push({ path: "total_reject_qty", message: `Maksimal ${QC_DECISION_MAX_DEFECTS} baris` });
+  issues.push(...specialTestIssues(values, context, item.result));
 
   const contract = QCDecisionItemInputSchema.safeParse(item);
   // A number that the form cannot read makes every sum wrong, so the rules that add wait for it.
   const rules = numbers.length === 0 ? findQualityCheckIssues(decisionEntry(values, context), context.lot) : [];
   for (const { path, message } of [...(contract.error?.issues ?? []), ...rules]) {
-    const field = mapPath(path.map(String).join(".")) ?? "total_reject_qty";
+    const wirePath = path.map(String).join(".");
+    // The count of the cards (BR2) belongs to the tick "Ada uji khusus".
+    const field = wirePath === "special_tests" ? "has_special_tests" : mapPath(wirePath) ?? "total_reject_qty";
     // The choice has its own messages below, and a sum with an unreadable number is not the sum of the lines.
-    if (field !== "result" && (numbers.length === 0 || field !== "total_reject_qty")) issues.push({ path: field, message });
+    if (field !== "result" && (numbers.length === 0 || !isTotalField(field))) issues.push({ path: field, message });
   }
   issues.push(...resultIssues(values, context));
   return issues.filter(({ path }, index) => issues.findIndex((other) => other.path === path) === index);

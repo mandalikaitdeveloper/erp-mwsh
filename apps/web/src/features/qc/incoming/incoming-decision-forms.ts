@@ -1,18 +1,20 @@
 import type { FieldPath } from "react-hook-form";
 import {
-  activeDecisions, canRejectLot, decisionsBeforeRecheck, entryRecommendation, findSampleDecision, hasOpenHold, needsDeviationReason, startDecisionQuantities,
-  type DecisionLot, type LotDecision,
+  activeDecisions, canRejectLot, decisionsBeforeRecheck, entryRecommendation, findSampleDecision, hasOpenHold, needsDeviationReason, specialTestsAtRe,
+  startDecisionQuantities, type DecisionLot, type LotDecision, type SpecialTestCheck,
 } from "@erp/shared/qc/incoming/decision-calculation";
 import { lotSteps, rechecksLeft, type LotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import {
-  defectSumMessage, type QCDecisionDefectInputDTO, type QCDecisionItemInputDTO, type RequestQCIncomingFinalDecisionDTO,
+  defectSumMessage, qcDecisionHasIssue, type QCDecisionDefectInputDTO, type QCDecisionItemInputDTO, type QCSpecialTestFieldsDTO,
+  type RequestQCIncomingFinalDecisionDTO,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
-import type { QCSamplingPlanDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCSamplingPlanDTO, QCSpecialTestBlockerDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { QCDecisionRecommendationDTO, QCQualityCheckResultDTO } from "@erp/shared/enums";
 import { formatQuantity } from "@/lib/utils";
 import { optionalText, round2 } from "../qc-form";
 import type { QCFileSelection } from "../qc-file-selection";
+import type { SpecialTestPlan } from "./incoming-decision-plans";
 import { isExactQuantity, parseQCNumber } from "./qc-number";
 
 // Form model of "Cek Kualitas": one lot per save (docs/modules/qc/final-decision/ui.md). The check of its entries is in
@@ -55,6 +57,20 @@ export type BaHold = {
 export type DefectPhoto = QCFileSelection | { slug: string; original_name: string };
 /** A baris reject as the user types it. The numbers stay text: an Indonesian number is read at the save. */
 export type DefectLine = { defect_qty: string; reason: string; photos: DefectPhoto[] };
+/**
+ * A special test card as the user types it (special-test BR2–BR4). The names are those of the shared item (FF03); the numbers
+ * stay text. The plan key is no entry: it comes from the plan that the card shows.
+ */
+export type SpecialTestLine = {
+  name: string;
+  /** "Uji merusak sampel" (BR11). */
+  destructive: boolean;
+  /** The chosen version; "" is the Default Uji Khusus (BR7). */
+  sampling_standard_slug: string;
+  sampling_reason: string;
+  total_issue_qty: string;
+  defects: DefectLine[];
+};
 export type DecisionFormValues = {
   total_reject_qty: string;
   defects: DefectLine[];
@@ -67,9 +83,15 @@ export type DecisionFormValues = {
   standard_reason: string;
   /** QC started "Cek lagi" of a held lot, so the form is a new first check (final-decision BR34). */
   recheck: boolean;
+  /** "Ada uji khusus" (special-test BR1). */
+  has_special_tests: boolean;
+  special_tests: SpecialTestLine[];
 };
 
 export const blankDefectLine = (): DefectLine => ({ defect_qty: "", reason: "", photos: [] });
+export const blankSpecialTest = (): SpecialTestLine => ({
+  name: "", destructive: false, sampling_standard_slug: "", sampling_reason: "", total_issue_qty: "", defects: [],
+});
 
 /** FIRST checks the sample. LATER sorts the rest of a lot that has a first decision (BR44). HOLD is the follow-up of an open HOLD (BR53). */
 export type DecisionStage = "FIRST" | "LATER" | "HOLD";
@@ -88,6 +110,11 @@ export type DecisionContext = {
   counted: boolean;
   /** The sample comes from the opened boxes (final-decision BR8): those of the count, or of the Packing List before it. */
   opened_boxes: number | null;
+  /**
+   * special-test: `offered` is a first check of a lot with a plan (BR8, BR16). `plans` is the plan that each card shows, by card.
+   * `blockers` say why the lot refuses "Uji merusak sampel" now (BR12).
+   */
+  special: { offered: boolean; plans: readonly SpecialTestPlan[]; blockers: readonly QCSpecialTestBlockerDTO[] };
 };
 
 const toLotDecision = (decision: LotDecisionResponse): LotDecision & { response: LotDecisionResponse } => ({
@@ -99,6 +126,8 @@ const toLotDecision = (decision: LotDecisionResponse): LotDecision & { response:
   uses_earlier_sample: Boolean(decision.sample_decision_slug),
   recommendation: decision.recommendation,
   defects: decision.defects,
+  // special-test BR13: the destructive tests of the sample decision do not count to REJECT.
+  special_tests: decision.special_tests?.map(({ position, destructive }) => ({ position, destructive })),
 });
 
 /** The signed BA files of a HOLD that were not deleted (BR52). */
@@ -132,8 +161,13 @@ export const isHeldLot = ({ lot }: DecisionLotRow): boolean => lotSteps(lot).qua
 /** "Cek lagi" replaces the open HOLD. A HOLD of the rest of an older lot has no sample of its own, so it only ends with a Release. */
 export const canRecheck = ({ lot }: DecisionLotRow): boolean => decisionsBeforeRecheck(activeDecisions(lot.decisions)) !== null;
 
-/** `recheck`: the new check of a held lot, which starts without its HOLD (final-decision BR34). */
-export function decisionContext(lot: IncomingLot, uom: string | null, live: QCSamplingPlanDTO | undefined, recheck = false): DecisionContext {
+/**
+ * `recheck`: the new check of a held lot, which starts without its HOLD (final-decision BR34). `specialPlans`: the plan of each
+ * special test card, by card (special-test BR5).
+ */
+export function decisionContext(
+  lot: IncomingLot, uom: string | null, live: QCSamplingPlanDTO | undefined, recheck = false, specialPlans: readonly SpecialTestPlan[] = [],
+): DecisionContext {
   const active = activeDecisions(lot.decisions);
   const decisions = (recheck ? decisionsBeforeRecheck(active) ?? active : active).map(toLotDecision);
   const first = findSampleDecision(decisions)?.response;
@@ -142,13 +176,17 @@ export function decisionContext(lot: IncomingLot, uom: string | null, live: QCSa
   const plan = hold ? hold.sampling_plan ?? first?.sampling_plan ?? undefined : live;
   const packed = (lot.packing_lines ?? []).reduce((sum, line) => sum + line.box_count, 0);
   const count = lot.counts.filter((entry) => !entry.reversed && entry.outcome === "RELEASED").at(-1);
+  const stage: DecisionStage = hold ? "HOLD" : first ? "LATER" : "FIRST";
+  const samplePlan = plan && "sample_size" in plan ? { sample_size: plan.sample_size, ac: plan.ac } : null;
   return {
-    stage: hold ? "HOLD" : first ? "LATER" : "FIRST",
+    stage,
     lot: {
       lot_qty: lot.accepted_qty,
       undecided_qty: lot.hold_qty,
+      // special-test BR22: the reject and status rules leave the destroyed units out.
+      special_sample_qty: lot.special_sample_qty,
       decisions,
-      plan: plan && "sample_size" in plan ? { sample_size: plan.sample_size, ac: plan.ac } : null,
+      plan: samplePlan,
     },
     first,
     hold,
@@ -157,6 +195,7 @@ export function decisionContext(lot: IncomingLot, uom: string | null, live: QCSa
     rechecks_left: rechecksLeft(lot.decisions),
     counted: lot.counted_at !== null,
     opened_boxes: lot.counted_at === null && packed > 0 ? openedBoxes(packed, 0) : count?.opened_box_count ?? null,
+    special: { offered: stage === "FIRST" && samplePlan !== null, plans: specialPlans, blockers: lot.special_test_blockers ?? [] },
   };
 }
 
@@ -175,7 +214,8 @@ export function startingCheck(lot: IncomingLot, recheck = false): LotDecisionRes
 export function startDecisionValues(lot: IncomingLot, recheck = false): DecisionFormValues {
   const before = startingCheck(lot, recheck);
   const held = !recheck && hasOpenHold(activeDecisions(lot.decisions).map(toLotDecision));
-  const defects = (before?.defects ?? []).filter((defect) => defect.source === "SAMPLE");
+  // special-test BR16: a new sample has its own special tests, so only the visual lines are copied.
+  const defects = (before?.defects ?? []).filter((defect) => defect.source === "SAMPLE" && (defect.special_test_position ?? null) === null);
   return {
     total_reject_qty: defects.length > 0 ? formatQuantity(round2(defects.reduce((sum, defect) => sum + defect.defect_qty, 0))) : held ? "0" : "",
     defects: defects.map((defect) => ({
@@ -185,6 +225,7 @@ export function startDecisionValues(lot: IncomingLot, recheck = false): Decision
       photos: before?.reversed ? defect.photos.map(({ slug, original_name }) => ({ slug, original_name })) : [],
     })),
     result: "", deviation_reason: "", notes: "", standard: "", standard_reason: "", recheck,
+    has_special_tests: false, special_tests: [],
   };
 }
 
@@ -209,7 +250,7 @@ export const rejectsLot = (values: DecisionFormValues, { stage, lot, counted }: 
 export function entryResult(values: DecisionFormValues, context: DecisionContext): QCQualityCheckResultDTO | undefined {
   if (context.stage === "HOLD") return values.result === "RELEASED" || rejectsLot(values, context) ? values.result || undefined : undefined;
   if (values.total_reject_qty.trim() === "" || !isReadable(values.total_reject_qty)) return undefined;
-  if (readQuantity(values.total_reject_qty) === 0) return "RELEASED";
+  if (!hasDecisionIssue(values, context)) return "RELEASED";
   return values.result === "" || values.result === "REJECT_LOT" ? undefined : values.result;
 }
 
@@ -217,6 +258,55 @@ export function entryResult(values: DecisionFormValues, context: DecisionContext
 export const showsDefects = (values: DecisionFormValues, context: DecisionContext): boolean =>
   !rejectsLot(values, context) && readQuantity(values.total_reject_qty) > 0;
 const sentLines = (values: DecisionFormValues, context: DecisionContext): readonly DefectLine[] => (showsDefects(values, context) ? values.defects : []);
+
+/** special-test BR1, BR8, BR16: the cards count only with the tick, on a first check of a lot with a plan. */
+export const sendsSpecialTests = (values: DecisionFormValues, context: DecisionContext): boolean => context.special.offered && values.has_special_tests;
+export const sentSpecialTests = (values: DecisionFormValues, context: DecisionContext): readonly SpecialTestLine[] =>
+  (sendsSpecialTests(values, context) ? values.special_tests : []);
+/** The lines of a card show and count only with a Total Issue above 0, as the visual lines (BR4). */
+export const sentSpecialLines = (test: SpecialTestLine): readonly DefectLine[] => (readQuantity(test.total_issue_qty) > 0 ? test.defects : []);
+
+/** special-test BR24: the visual test or any special test has an issue, so the outcome choice opens. */
+export const hasDecisionIssue = (values: DecisionFormValues, context: DecisionContext): boolean => !rejectsLot(values, context) && qcDecisionHasIssue({
+  total_reject_qty: readQuantity(values.total_reject_qty),
+  special_tests: sentSpecialTests(values, context).map((test) => ({ total_issue_qty: readQuantity(test.total_issue_qty) })),
+});
+
+type SpecialCard = { position: number; test: SpecialTestLine; check: SpecialTestCheck };
+/** The cards with a plan as the shared rules read them (BR9, BR21). `position` is the card number 1–3. */
+function specialCards(values: DecisionFormValues, context: DecisionContext): SpecialCard[] {
+  return sentSpecialTests(values, context).flatMap((test, index) => {
+    const plan = context.special.plans[index]?.plan;
+    return plan ? [{ position: index + 1, test, check: { total_issue_qty: readQuantity(test.total_issue_qty), plan: { sample_size: plan.sample_size, ac: plan.ac } } }] : [];
+  });
+}
+export const specialTestChecks = (values: DecisionFormValues, context: DecisionContext): SpecialTestCheck[] =>
+  specialCards(values, context).map(({ check }) => check);
+
+export type SpecialTestOnHold = { position: number; name: string; defect_qty: number; ac: number };
+/** AC19: the cards at or above their Re, which the recommendation HOLD names ("<nama uji>: <Jumlah cacat> cacat, batas <Ac>"). */
+export function specialTestsOnHold(values: DecisionFormValues, context: DecisionContext): SpecialTestOnHold[] {
+  const cards = specialCards(values, context);
+  const atRe = new Set(specialTestsAtRe(cards.map(({ check }) => check)));
+  return cards.filter((_, index) => atRe.has(index + 1))
+    .map(({ position, test, check }) => ({ position, name: test.name.trim(), defect_qty: check.total_issue_qty, ac: check.plan.ac }));
+}
+
+const DESTRUCTIVE_REFUSALS: Record<QCSpecialTestBlockerDTO, string> = {
+  NOT_COUNTED: "Selesaikan Cek Kuantitas dulu",
+  DESTINATION: "Uji merusak tidak bisa dipakai: stok lot sudah di gudang tujuan",
+};
+const FULL_INSPECTION_REFUSAL = "Uji merusak tidak bisa dipakai pada pemeriksaan penuh";
+
+/**
+ * BR12: why the card `index` cannot tick "Uji merusak sampel", or null. The lot gives its blockers in the order of the server; the
+ * plan of the card gives the full inspection. The server checks them again under the lot lock.
+ */
+export function destructiveRefusal(context: DecisionContext, index: number): string | null {
+  const blocker = context.special.blockers[0];
+  if (blocker) return DESTRUCTIVE_REFUSALS[blocker];
+  return context.special.plans[index]?.plan?.full_inspection ? FULL_INSPECTION_REFUSAL : null;
+}
 
 /** BR11: both numbers, and whether they match. Null while the lines do not count, or while a number is unreadable. */
 export function defectSum(values: DecisionFormValues, context: DecisionContext): { matches: boolean; text: string } | null {
@@ -243,11 +333,14 @@ export const decisionEntry = (values: DecisionFormValues, context: DecisionConte
   total_reject_qty: rejectsLot(values, context) ? 0 : readQuantity(values.total_reject_qty),
   defects: sentLines(values, context).map((line) => ({ defect_qty: readQuantity(line.defect_qty) })),
   deviation_reason: values.deviation_reason,
+  special_tests: specialTestChecks(values, context),
 });
 
 /** What the numbers of the sample recommend. Null before QC typed a Total Reject, and without a plan. */
 export const shownRecommendation = (values: DecisionFormValues, context: DecisionContext): QCDecisionRecommendationDTO | null =>
-  context.stage === "FIRST" && checkedGood(values, context) === null ? null : entryRecommendation(context.lot, readQuantity(values.total_reject_qty));
+  context.stage === "FIRST" && checkedGood(values, context) === null
+    ? null
+    : entryRecommendation(context.lot, readQuantity(values.total_reject_qty), specialTestChecks(values, context));
 
 /** The reason of a choice against the sampling plan shows only when a rule asks for it (final-decision BR12). */
 export const asksDeviationReason = (values: DecisionFormValues, context: DecisionContext): boolean =>
@@ -269,18 +362,42 @@ export type DecisionVersions = { lot_slug: string; lot_code: string; expected_lo
 
 const isNewPhoto = (photo: DefectPhoto): photo is QCFileSelection => "file" in photo;
 
+type PhotoInput = QCDecisionDefectInputDTO["photos"] extends (infer Photo)[] | undefined ? Photo : never;
+
+/** One card of the request. It never names a quantity of the destroyed units: the server posts n unit of the plan (AB1). */
+function toSpecialTest(test: SpecialTestLine, shown: SpecialTestPlan | undefined, photoOf: (photo: DefectPhoto) => PhotoInput): QCSpecialTestFieldsDTO {
+  const body: QCSpecialTestFieldsDTO = {
+    name: test.name.trim(), destructive: test.destructive, sampling_plan_key: shown?.plan?.plan_key ?? "", total_issue_qty: readQuantity(test.total_issue_qty),
+  };
+  if (test.sampling_standard_slug) {
+    body.sampling_standard_slug = test.sampling_standard_slug;
+    const reason = optionalText(test.sampling_reason);
+    if (reason) body.sampling_reason = reason;
+  }
+  const lines = sentSpecialLines(test);
+  if (lines.length > 0) {
+    body.defects = lines.map((line) => ({ defect_qty: readQuantity(line.defect_qty), reason: line.reason.trim(), photos: line.photos.map(photoOf) }));
+  }
+  return body;
+}
+
 export function toDecisionCommand(values: DecisionFormValues, context: DecisionContext, versions: DecisionVersions, plan: DecisionPlanChoice): CheckCommand {
   const photos: QCFileSelection[] = [];
+  // The files of the request in their order: the visual lines, then the lines of each card (special-test BR10).
+  const photoOf = (photo: DefectPhoto): PhotoInput => (isNewPhoto(photo) ? { file_position: photos.push(photo) } : { photo_slug: photo.slug });
   const defects = sentLines(values, context).map((line): QCDecisionDefectInputDTO => ({
     defect_qty: readQuantity(line.defect_qty),
     reason: line.reason.trim(),
-    photos: line.photos.map((photo) => isNewPhoto(photo) ? { file_position: photos.push(photo) } : { photo_slug: photo.slug }),
+    photos: line.photos.map(photoOf),
   }));
   const item: QCDecisionItemInputDTO = {
     lot_slug: versions.lot_slug, expected_lot_version: versions.expected_lot_version, result: decisionEntry(values, context).result,
   };
   if (!rejectsLot(values, context) && values.total_reject_qty.trim()) item.total_reject_qty = readQuantity(values.total_reject_qty);
   if (defects.length > 0) item.defects = defects;
+  if (sendsSpecialTests(values, context)) {
+    item.special_tests = values.special_tests.map((test, index) => toSpecialTest(test, context.special.plans[index], photoOf));
+  }
   if (context.stage === "FIRST") {
     // BR44: a later check keeps the plan of the first one, so it names no plan and no version.
     item.sampling_plan_key = plan.sampling_plan_key;
@@ -298,20 +415,53 @@ export function toDecisionCommand(values: DecisionFormValues, context: DecisionC
 }
 
 /** Maps a path of the request, or of the decision item, to the field that the user sees. */
-export function decisionPathMapper(values: DecisionFormValues, context: DecisionContext) {
+/** A path under `special_tests` of the request: the field of its card (ui.md → Forms). */
+function specialTestField(path: string, tests: readonly SpecialTestLine[], code: string | undefined): FieldPath<DecisionFormValues> | null {
+  const [, card, field, line, lineField] = /^special_tests(?:\.(\d+)(?:\.(\w+)(?:\.(\d+)(?:\.(\w+))?)?)?)?/.exec(path) ?? [];
+  // BR21 and BR8 refuse the whole set of cards: the notice above "Simpan".
+  if (card === undefined) return "special_tests";
+  const index = Number(card);
+  const test = tests[index];
+  if (!test) return null;
+  switch (field) {
+    // QC_SPECIAL_DEFAULT_MISSING names the card, and a plan key is the plan of the chosen version (BR5, BR7).
+    case undefined: case "sampling_standard_slug": case "sampling_plan_key": return `special_tests.${index}.sampling_standard_slug`;
+    case "name": case "destructive": case "sampling_reason": case "total_issue_qty": return `special_tests.${index}.${field}`;
+    case "defects": {
+      // The photo limit of the test shows in its photo part (ui.md → Forms). The message of all lines together shows at the number
+      // that they must add up to, as for the visual test.
+      if (line === undefined) return code === "QC_DEFECT_PHOTO_LIMIT" ? `special_tests.${index}.defects` : `special_tests.${index}.total_issue_qty`;
+      const position = Number(line);
+      if (position >= sentSpecialLines(test).length) return null;
+      return lineField === "reason" || lineField === "photos"
+        ? `special_tests.${index}.defects.${position}.${lineField}`
+        : `special_tests.${index}.defects.${position}.defect_qty`;
+    }
+    default: return null;
+  }
+}
+
+/** `code`: the domain code of the refusal, which tells a photo error from a sum error at the same path. */
+export function decisionPathMapper(values: DecisionFormValues, context: DecisionContext, code?: string) {
+  const tests = sentSpecialTests(values, context);
+  const fileLines: (readonly [FieldPath<DecisionFormValues>, DefectLine])[] = [
+    ...sentLines(values, context).map((line, index) => [`defects.${index}.photos`, line] as const),
+    ...tests.flatMap((test, card) => sentSpecialLines(test).map((line, index) => [`special_tests.${card}.defects.${index}.photos`, line] as const)),
+  ];
   const lines = sentLines(values, context);
   return (wirePath: string): FieldPath<DecisionFormValues> | null => {
     const file = /^photos\.(\d+)$/.exec(wirePath);
     if (file) {
       let position = Number(file[1]);
-      for (const [index, line] of lines.entries()) {
+      for (const [field, line] of fileLines) {
         const own = line.photos.filter(isNewPhoto).length;
-        if (position < own) return `defects.${index}.photos`;
+        if (position < own) return field;
         position -= own;
       }
       return null;
     }
     const path = wirePath.replace(/^decision_items\.0\.?/, "");
+    if (path.startsWith("special_tests")) return specialTestField(path, tests, code);
     const defect = /^defects\.(\d+)(?:\.(\w+))?/.exec(path);
     if (defect) {
       const index = Number(defect[1]);

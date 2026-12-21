@@ -78,14 +78,25 @@ export function useIssueSettle(slug: string) {
   });
 }
 
-export function useIssueReverse(slug: string) {
-  return useQCMutation<ResponseQCIssueDTO, ReverseVars>({
-    mutationFn: (body, idempotency_key) => issueService.reverse(slug, { ...body, idempotency_key }),
-    invalidates: () => moved(slug),
-    alsoInvalidate: invalidateAllRMStockCaches,
-    reloads: () => reloadOwn(slug),
+// The refusals that the reversal raises after its second replay lookup (special-test N9): already reversed, a stale version,
+// a downstream document, and the lot of a special test sample that is decided. The refusals before it stay uncertain.
+const REVERSE_POST_REPLAY_CODES = ["QC_STATE_INVALID", "STALE_VERSION", "QC_DOWNSTREAM_EXISTS", "QC_SPECIAL_SAMPLE_LOT_DECIDED"] as const;
+
+/** "Balik" (FS10, FS12, special-test N9). The detail page owns the attempt, so it outlives the reason dialog (L472). */
+export function useIssueReverseCommand(slug: string) {
+  return useQCCommand<ReverseVars, ResponseQCIssueDTO>({
+    target: slug,
+    send: (body, idempotency_key, isCurrent, target) => issueService.reverse(target, { ...body, idempotency_key }, isCurrent),
+    postReplayCodes: REVERSE_POST_REPLAY_CODES,
+    refreshQueryKeys: [qcIssueKeys.detail(slug)],
+    savedTitle: ({ issue_number }) => `Goods Issue ${issue_number} dibalik`,
+    onCommit: (client) => {
+      for (const queryKey of [qcIssueKeys.lists(), qcIncomingKeys.all, purchasePoKeys.all]) void client.invalidateQueries({ queryKey });
+      void invalidateAllRMStockCaches(client);
+    },
   });
 }
+export type IssueReverseCommand = ReturnType<typeof useIssueReverseCommand>;
 
 export function useIssueReverseReturn(slug: string) {
   return useQCMutation<ResponseQCIssueDTO, ReverseVars & { event_slug: string }>({

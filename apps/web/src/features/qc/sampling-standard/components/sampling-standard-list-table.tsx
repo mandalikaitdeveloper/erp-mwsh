@@ -6,7 +6,7 @@ import { DataTable } from "@/components/ui/table/data";
 import { DataTablePagination } from "@/components/ui/table/data-table-pagination";
 import { QCStatusBadge } from "../../components/qc-ui";
 import { formatAuditTime } from "../../qc-format";
-import { formatAql, standardStatus } from "../sampling-standard.labels";
+import { formatAql, specialDefaultText, standardStatus } from "../sampling-standard.labels";
 
 /** The version link carries the list search, so "Standar Sampling" on the version page returns to this page (QA Q11). */
 const columnsFor = (search: QueryQCSamplingStandardDTO): ColumnDef<ResponseQCSamplingStandardListItemDTO>[] => [
@@ -29,6 +29,8 @@ const columnsFor = (search: QueryQCSamplingStandardDTO): ColumnDef<ResponseQCSam
         cell: ({ row }) => <div className="flex flex-wrap gap-1">
             <QCStatusBadge {...standardStatus[row.original.status]} />
             {row.original.is_default && <QCStatusBadge label="Default" tone="success" />}
+            {/* special-test AC11: the pill of the mark "Default Uji Khusus", also next to "Default" (A6). */}
+            {row.original.is_special_default && <QCStatusBadge label={specialDefaultText.pill} tone="success" />}
         </div>,
     },
     { accessorKey: "published_by", header: "Diterbitkan oleh", cell: ({ row }) => row.original.published_by || "—" },

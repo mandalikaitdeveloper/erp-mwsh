@@ -6,13 +6,14 @@ import { cn, formatNumber, formatQuantity } from "@/lib/utils";
 import { samplingPlanReason } from "../../components/qc-labels";
 import { qty } from "../../qc-format";
 import {
-  asksDeviationReason, blankDefectLine, checkedGood, checkedQuantity, defectSum, entryResult, readQuantity, rejectsLot, shownRecommendation, showsDefects, startingCheck,
-  type DecisionContext, type DecisionFormValues, type IncomingLot,
+  asksDeviationReason, blankDefectLine, checkedGood, checkedQuantity, defectSum, entryResult, hasDecisionIssue, readQuantity, rejectsLot, sentSpecialTests,
+  shownRecommendation, showsDefects, specialTestsOnHold, startingCheck, type DecisionContext, type DecisionFormValues, type IncomingLot,
 } from "../incoming-decision-forms";
 import { samplingVersionName } from "../incoming-decision-plans";
 import type { IncomingDecisionForm } from "../use.incoming-decision-form";
 import { DecisionDefectLines, StoredDefectLines } from "./decision-defect-lines";
 import { DecisionRecommendation } from "./decision-recommendation";
+import { isVisualDefect, StoredSpecialTests } from "./incoming-decision-history";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
 import { touchField } from "./lot-fields";
 import { checkOutcomes, LotOutcomeField } from "./lot-outcome-field";
@@ -22,7 +23,7 @@ const NOTES_MAX = 2000;
 
 type DecisionPlanCardProps = { plan: IncomingDecisionForm["plan"]; context: DecisionContext; isDefault: boolean; changed: boolean; loading: boolean; children?: ReactNode };
 
-const CARD = "flex flex-col gap-3 rounded-md border border-border bg-muted/40 px-3 py-2.5";
+export const CARD = "flex flex-col gap-3 rounded-md border border-border bg-muted/40 px-3 py-2.5";
 
 /** "± 17 Pcs per box": the units to check, spread over the opened boxes. */
 function perBoxText(units: number, boxes: number, uom: string | null): string {
@@ -30,7 +31,9 @@ function perBoxText(units: number, boxes: number, uom: string | null): string {
   return `${Number.isInteger(each) ? "" : "± "}${qty(Math.max(1, Math.round(each)), uom)} per box`;
 }
 
-function PlanRow({ label, children }: { label: string; children: ReactNode }) {
+type PlanRowProps = { label: string; children: ReactNode };
+
+export function PlanRow({ label, children }: PlanRowProps) {
   return (
     <div className="grid grid-cols-[6.5rem_1fr] gap-3 py-1.5">
       <dt className="text-muted-foreground">{label}</dt>
@@ -88,8 +91,10 @@ const HOLD_HINT: Record<DecisionFormValues["result"], string> = {
 };
 const REASON_LABEL = { RECHECK: "Alasan", RELEASED: "Alasan release di atas batas", HOLD: "Alasan menahan lot", REJECT_LOT: "Alasan menolak lot" } as const;
 
+type AmountProps = { id: string; label: string; htmlFor?: string; children: ReactNode };
+
 /** One number of "Diperiksa − Total Issue = Good" that QC does not type. */
-function Amount({ id, label, htmlFor, children }: { id: string; label: string; htmlFor?: string; children: ReactNode }) {
+export function Amount({ id, label, htmlFor, children }: AmountProps) {
   return (
     <div className="space-y-1.5">
       <p id={id} className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</p>
@@ -97,7 +102,7 @@ function Amount({ id, label, htmlFor, children }: { id: string; label: string; h
     </div>
   );
 }
-const Sign = ({ children }: { children: string }) => <span aria-hidden className="mt-5 flex h-9 items-center text-sm text-muted-foreground max-sm:h-11">{children}</span>;
+export const Sign = ({ children }: { children: string }) => <span aria-hidden className="mt-5 flex h-9 items-center text-sm text-muted-foreground max-sm:h-11">{children}</span>;
 
 type DecisionLotFormProps = {
   form: UseFormReturn<DecisionFormValues>;
@@ -108,10 +113,12 @@ type DecisionLotFormProps = {
   onOpenPhoto: (photo: ShownDefectPhoto) => void;
   /** "Tolak seluruh lot" waits for the supplier batch of the lot (final-decision BR43). */
   rejectOff?: boolean;
+  /** "Ada uji khusus" and its cards, between the visual lines and Rekomendasi (special-test ui.md → Region order). */
+  special?: ReactNode;
 };
 
 /** The entries of one quality check: Total Reject, its lines, and what QC does with the lot (final-decision ui.md → Cek Kualitas). */
-export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpenPhoto, rejectOff = false }: DecisionLotFormProps) {
+export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpenPhoto, rejectOff = false, special }: DecisionLotFormProps) {
   const { stage, first } = context;
   const whole = context.lot.plan !== null;
   const held = stage === "HOLD";
@@ -135,8 +142,13 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
   return (
     <>
       {stage === "LATER" && (
-        <StoredDefectLines title={whole ? "Issue sampel" : "Issue"} defects={(first?.defects ?? []).filter((defect) => defect.source === "SAMPLE")}
-          uom={whole ? null : context.uom} onOpenPhoto={onOpenPhoto} />
+        <>
+          {/* special-test BR13: a special test line is not a visual issue of the sample. */}
+          <StoredDefectLines title={whole ? "Issue sampel" : "Issue"} defects={(first?.defects ?? []).filter((defect) => defect.source === "SAMPLE" && isVisualDefect(defect))}
+            uom={whole ? null : context.uom} onOpenPhoto={onOpenPhoto} />
+          {/* special-test BR16: this check reuses the first sample, so its special tests show read-only and nothing is sent. */}
+          {first && <StoredSpecialTests decision={first} uom={context.uom} onOpenPhoto={onOpenPhoto} />}
+        </>
       )}
       {held && outcome}
       {asksTotal && (
@@ -172,9 +184,12 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
           </p>
         </DecisionDefectLines>
       )}
+      {special}
       {!held && <DecisionRecommendation recommendation={shownRecommendation(values, context)} plan={context.lot.plan}
-        defectQty={stage === "FIRST" ? rejected : first?.sample_defect_qty ?? 0} />}
-      {!held && rejected > 0 && outcome}
+        defectQty={stage === "FIRST" ? rejected : first?.sample_defect_qty ?? 0}
+        hasSpecialTests={sentSpecialTests(values, context).length > 0} specialTests={specialTestsOnHold(values, context)} />}
+      {/* special-test BR24: an issue in the visual test or in any special test opens the choice. */}
+      {!held && hasDecisionIssue(values, context) && outcome}
       {asksDeviationReason(values, context) && result && (
         <InputForm name="deviation_reason" control={form.control} label={held && result === "RELEASED" ? "Alasan release" : REASON_LABEL[result]} required maxLength={REASON_MAX} autoComplete="off" className={touchField} />
       )}

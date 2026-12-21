@@ -59,6 +59,19 @@ describe("incomingDecisionService reads", () => {
         expect(res).toEqual(samplingPlans);
     });
 
+    it("special-test BR5 sampling-plans with the purpose SPECIAL sends the purpose with the guard", async () => {
+        const special = { ...samplingPlans, standard: { ...samplingPlans.standard, is_special_default: true } };
+        apiFetchMock.mockResolvedValueOnce(special);
+
+        const isCurrent = () => true;
+        const res = await incomingDecisionService.samplingPlans("inc/1", "kritis-aql-1", isCurrent, "SPECIAL");
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/qc/incoming/inc%2F1/sampling-plans", { searchParams: { standard: "kritis-aql-1", purpose: "SPECIAL" }, isCurrent }],
+        ]);
+        expect(res).toEqual(special);
+    });
+
     it("AB12 the link of a photo is read with the guard, and an unsafe address is refused", async () => {
         vi.stubGlobal("window", { location: { protocol: "https:" } });
         const isCurrent = () => true;

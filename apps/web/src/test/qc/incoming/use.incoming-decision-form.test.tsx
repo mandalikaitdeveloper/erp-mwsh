@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 
-const { decideMock } = vi.hoisted(() => ({ decideMock: vi.fn() }));
+const { decideMock, samplingPlansMock } = vi.hoisted(() => ({ decideMock: vi.fn(), samplingPlansMock: vi.fn() }));
 // jsdom has no IndexedDB. These cases keep no entries on the device; incoming-lot-drafts.test.tsx covers a restored draft.
 vi.mock("@/lib/draft-store", () => ({
   readDraft: async () => ({ available: true, value: null }),
@@ -11,7 +11,7 @@ vi.mock("@/lib/draft-store", () => ({
 }));
 vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn() }));
 vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
-  ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), decide: decideMock,
+  ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), decide: decideMock, samplingPlans: samplingPlansMock,
 }));
 
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
@@ -19,7 +19,8 @@ import { ApiClientError } from "@/lib/api";
 import { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
 import { useIncomingDecisionForm } from "@/features/qc/incoming/use.incoming-decision-form";
 import type { DecisionRecovery } from "@/features/qc/incoming/use.incoming-decision-recovery";
-import { incomingWith, planFields, wireBaFile, wireHold, wireLot } from "./decision.fixtures";
+import { blankSpecialTest, type SpecialTestLine } from "@/features/qc/incoming/incoming-decision-forms";
+import { incomingWith, livePlan, planFields, wireBaFile, wireHold, wireLot } from "./decision.fixtures";
 import { RELEASE_GRANTS } from "./decision.render";
 import { signedIn } from "./render-incoming-hook";
 
@@ -138,5 +139,125 @@ describe("the batch gate of Tolak seluruh lot (final-decision BR43, ui.md → Ba
     await save(result);
     await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(2));
     expect(item(1)).toMatchObject({ lot_slug: "lot-0012", expected_lot_version: 3, result: "REJECT_LOT" });
+  });
+});
+
+// ─── Special test (Uji Khusus): the plans of the cards, the draft, and the save (docs/modules/qc/special-test) ────────
+const SPECIAL_KEY = "b".repeat(64);
+const specialPlan = {
+  ...livePlan, standard: { slug: "uji-khusus", version_number: 3, document_code: "STD", revision: "01", name: "Uji Khusus AQL 1,0", is_special_default: true },
+  level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1, plan_key: SPECIAL_KEY,
+};
+/** The plan of the version `slug` for lot-0012, as one purpose reads it: the SPECIAL key differs from the VISUAL key. */
+const planOf = (slug: string, purpose: "VISUAL" | "SPECIAL") => ({
+  ...specialPlan, standard: { ...specialPlan.standard, slug, name: slug, is_special_default: false },
+  sample_size: purpose === "SPECIAL" ? 20 : 125, plan_key: (purpose === "SPECIAL" ? "5" : "6").repeat(64),
+});
+const readOf = (slug: string, purpose: "VISUAL" | "SPECIAL" = "VISUAL") =>
+  ({ standard: { slug, version_number: 4, name: slug }, lots: [{ lot_slug: "lot-0012", sampling_plan: planOf(slug, purpose) }] });
+const card = (fields: Partial<SpecialTestLine> = {}): SpecialTestLine => ({ ...blankSpecialTest(), name: "Uji Bocor", total_issue_qty: "0", ...fields });
+/** A counted lot in Gudang QC that waits for its first check. */
+const waiting = (lot: Record<string, unknown> = {}) =>
+  incomingWith([wireLot("lot-0012", { special_plan: specialPlan, special_test_blockers: [], special_sample_qty: 0, ...lot })]);
+
+const onDraft = vi.fn();
+function useFirstCheck(incoming: ResponseQCIncomingDTO) {
+  const { command, saved } = useIncomingDecide(incoming.slug);
+  const recovery: DecisionRecovery = {
+    command, saved, planChanged: false, detailRead: "ready", readAt: 1, onPlanChanged: reload, onRefused: reload, onAccept: () => {}, reload,
+  };
+  return useIncomingDecisionForm({ incoming, recovery, canChoose: true, draft: null, onDraft, initialLot: undefined, onClose: () => {}, onFinal: () => {} });
+}
+function mountFirst(incoming: ResponseQCIncomingDTO) {
+  const { wrapper } = signedIn([...RELEASE_GRANTS, "qc:incoming:sampling-choose"]);
+  return renderHook(() => useFirstCheck(incoming), { wrapper });
+}
+type First = ReturnType<typeof mountFirst>["result"];
+const enter = (result: First, values: { has_special_tests?: boolean; special_tests?: SpecialTestLine[]; total_reject_qty?: string }) => act(() => {
+  for (const [field, value] of Object.entries(values)) result.current.form.setValue(field as "special_tests", value as SpecialTestLine[]);
+});
+const pick = (result: First, index: number, slug: string) => act(async () => { await result.current.special.choose(index, slug); });
+
+describe("special-test: the plan of each card", () => {
+  it("BR5 caches the plans per purpose and version: a card reads SPECIAL, the visual choice of the same version reads VISUAL", async () => {
+    samplingPlansMock.mockImplementation(async (_slug: string, standard: string, _isCurrent: unknown, purpose?: "SPECIAL") => readOf(standard, purpose ?? "VISUAL"));
+    const { result } = mountFirst(waiting());
+    enter(result, { has_special_tests: true, special_tests: [card()] });
+    expect(result.current.special.plans).toEqual([{ plan: specialPlan, chosen: false }]);
+
+    await pick(result, 0, "kritis");
+    await waitFor(() => expect(result.current.special.plans[0]).toEqual({ plan: planOf("kritis", "SPECIAL"), chosen: true }));
+    expect(result.current.form.getValues("special_tests.0.sampling_standard_slug")).toBe("kritis");
+
+    act(() => result.current.standard.choose("kritis"));
+    await waitFor(() => expect(result.current.plan).toEqual(planOf("kritis", "VISUAL")));
+    // The card keeps the plan of its SPECIAL read.
+    expect(result.current.special.plans[0]).toEqual({ plan: planOf("kritis", "SPECIAL"), chosen: true });
+    // One version, two purposes: two reads of the Incoming.
+    expect(new Set(samplingPlansMock.mock.calls.map(([slug, standard, , purpose]) => `${slug} ${purpose ?? "VISUAL"}:${standard}`)))
+      .toEqual(new Set(["inc-1 SPECIAL:kritis", "inc-1 VISUAL:kritis"]));
+  });
+
+  it("ui.md → States: a gone version clears the choice and the reason of its card only; a passing failure keeps the card", async () => {
+    samplingPlansMock.mockImplementation(async (_slug: string, standard: string, _isCurrent: unknown, purpose?: "SPECIAL") => {
+      if (standard === "ketat") throw new ApiClientError(409, "Versi tidak terbit", { code: "SAMPLING_STANDARD_NOT_PUBLISHED" });
+      if (standard === "padat") throw new ApiClientError(503, "Unavailable");
+      return readOf(standard, purpose ?? "VISUAL");
+    });
+    const { result } = mountFirst(waiting());
+    enter(result, { has_special_tests: true, special_tests: [card(), card({ name: "Uji Tekan" })] });
+    await pick(result, 0, "kritis");
+    await pick(result, 1, "kritis");
+    act(() => {
+      result.current.form.setValue("special_tests.0.sampling_reason", "Botol kaca baru");
+      result.current.form.setValue("special_tests.1.sampling_reason", "Supplier baru");
+    });
+
+    await pick(result, 1, "padat");
+    expect(result.current.special.readFailed(1)).toBe(true);
+    expect(result.current.form.getValues("special_tests.1")).toMatchObject({ sampling_standard_slug: "kritis", sampling_reason: "Supplier baru" });
+
+    await pick(result, 1, "ketat");
+    expect(result.current.special.readFailed(1)).toBe(false);
+    expect(result.current.form.getValues("special_tests")).toEqual([
+      card({ sampling_standard_slug: "kritis", sampling_reason: "Botol kaca baru" }),
+      card({ name: "Uji Tekan", sampling_standard_slug: "", sampling_reason: "" }),
+    ]);
+    // The card returns to the Default Uji Khusus.
+    expect(result.current.special.plans[1]).toEqual({ plan: specialPlan, chosen: false });
+  });
+});
+
+describe("special-test: the save", () => {
+  it("sends the cards, and the draft of the sent save keeps the special tests and their reads", async () => {
+    samplingPlansMock.mockImplementation(async (_slug: string, standard: string, _isCurrent: unknown, purpose?: "SPECIAL") => readOf(standard, purpose ?? "VISUAL"));
+    decideMock.mockResolvedValue({ ...waiting({ hold_qty: 987, special_sample_qty: 13 }), version: 4 });
+    const { result } = mountFirst(waiting());
+    enter(result, { total_reject_qty: "0", has_special_tests: true, special_tests: [card({ destructive: true }), card({ name: "Uji Tekan" })] });
+    await pick(result, 1, "kritis");
+    act(() => result.current.form.setValue("special_tests.1.sampling_reason", "Botol kaca baru"));
+    await waitFor(() => expect(result.current.waiting).toBe(false));
+
+    await act(async () => { await result.current.save(); });
+    await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
+    expect(item().special_tests).toEqual([
+      { name: "Uji Bocor", destructive: true, sampling_plan_key: SPECIAL_KEY, total_issue_qty: 0 },
+      { name: "Uji Tekan", destructive: false, sampling_plan_key: planOf("kritis", "SPECIAL").plan_key, sampling_standard_slug: "kritis", sampling_reason: "Botol kaca baru", total_issue_qty: 0 },
+    ]);
+    const [{ values, specialReads }] = onDraft.mock.calls[0]!;
+    expect(values).toMatchObject({ has_special_tests: true, special_tests: result.current.form.getValues("special_tests") });
+    expect(specialReads).toEqual({ kritis: readOf("kritis", "SPECIAL") });
+  });
+
+  it("AC29 the samples 13 + 13 + 13 of a lot of 30 send nothing and show the message; Simpan stays on (DS-O04)", async () => {
+    const thirty = waiting({ accepted_qty: 30, received_qty: 30, hold_qty: 30, sampling_plan: { ...livePlan, lot_qty: 30, lot_min: 26, lot_max: 50, cell_sample_size: 13, sample_size: 13, ac: 1, re: 2 } });
+    const { result } = mountFirst(thirty);
+    enter(result, { total_reject_qty: "0", has_special_tests: true, special_tests: [card(), card({ name: "Uji Tekan" })] });
+
+    await act(async () => { await result.current.save(); });
+    expect(decideMock).not.toHaveBeenCalled();
+    expect(result.current.form.formState.errors.special_tests).toMatchObject({ message: "Jumlah sampel semua uji melebihi sisa lot" });
+    expect(result.current.refusals).toBe(1);
+    expect({ waiting: result.current.waiting, busy: result.current.busy, uncertain: result.current.uncertain }).toEqual({ waiting: false, busy: false, uncertain: false });
   });
 });

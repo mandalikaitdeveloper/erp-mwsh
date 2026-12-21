@@ -96,3 +96,79 @@ describe("BA HOLD print (BR51, form FRM-QC-11)", () => {
     expect(html).toContain("&lt;img src=x&gt;");
   });
 });
+
+// special-test BR18 (ui.md → BA print): the HOLD of AC32 on lot L1 of 1.000 Pcs. Visual baris issue 3 and the destructive "Uji Bocor"
+// (Uji Khusus AQL 1,0: 13 pcs, Ac 0 / Re 1) with baris issue 1, each with a photo. The test destroyed 13, so 1.000 − 13 = 987 is held.
+describe("BA HOLD print with special tests (special-test BR18)", () => {
+  const ujiKhusus = { ...planFields, standard: { slug: "uji-khusus", version_number: 3, document_code: "STD", revision: "01", name: "Uji Khusus AQL 1,0" },
+    level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1, was_default: true, chosen_reason: null };
+  const bocor = (fields = {}) => ({
+    position: 1, name: "Uji Bocor", destructive: true, sampling_plan: ujiKhusus, defect_qty: 1, recommendation: "HOLD",
+    issue: { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" }, ...fields,
+  });
+  const hold = (fields = {}) => ({
+    ...wireHold(), sample_defect_qty: 3, held_qty: 987,
+    defects: [wireDefect(1, 3, "Tutup retak"), { ...wireDefect(2, 1, "Bocor di segel"), special_test_position: 1 }], special_tests: [bocor()], ...fields,
+  });
+  const l1 = (decisions: Record<string, unknown>[], fields = {}) => printOf({ hold_qty: 987, special_sample_qty: 13, quality_status: "HOLD", decisions, ...fields });
+
+  test("AC34 holds 987, names Unit rusak karena uji 13 Pcs, and has one table and the photos per test", () => {
+    const data = l1([hold()]);
+    const document = buildBaHoldDocument({ ...data, photoLinks: links });
+    expect(document.rows).toEqual([{ no: 1, name: "Box Parfum 50 ml", code: "RM01", qty: "987 Pcs" }, { no: "", name: "Unit rusak karena uji", code: "", qty: "13 Pcs" }]);
+    expect(values(data)).toMatchObject({ "Unit diperiksa (n)": "80", "Ac / Re": "7 / 8", "Jumlah cacat": "3 dari 80 unit" });
+    expect(document.sections).toEqual([
+      expect.objectContaining({ title: "II. Hasil Temuan — Uji Visual", rows: [{ no: 1, reason: "Tutup retak", defect_qty: "3", photos: 1 }] }),
+      expect.objectContaining({
+        title: "Uji Khusus — Uji Bocor · Uji Khusus AQL 1,0 · Unit diperiksa 13 · Ac 0 / Re 1 · Jumlah cacat 1",
+        rows: [{ no: 1, reason: "Bocor di segel", defect_qty: "1", photos: 1 }],
+      }),
+    ]);
+    expect(document.photos?.items).toEqual([
+      { src: "https://files.example.com/photo-1.jpg", caption: "Foto 1. Uji Visual: Tutup retak" },
+      { src: "https://files.example.com/photo-2.jpg", caption: "Foto 2. Uji Bocor: Bocor di segel" },
+    ]);
+    expect(baHoldPhotoSlugs(data)).toEqual(["photo-1", "photo-2"]);
+    const html = renderBaHoldPrint(data);
+    expect(html).toContain("Unit rusak karena uji");
+    expect(html).toContain("Uji Khusus — Uji Bocor");
+  });
+
+  test("AC41 after Tolak seluruh lot the BA of the HOLD still names Unit rusak karena uji 13 Pcs", () => {
+    const rejected = wireDecision("qcd-2", { result: "DECIDED", reject_qty: 987, sample_decision_slug: "qcd-hold", sampling_plan: planFields });
+    const data = l1([hold(), rejected], { hold_qty: 0, reject_qty: 987, quality_status: "REJECT" });
+    expect(buildBaHoldDocument(data).rows).toContainEqual({ no: "", name: "Unit rusak karena uji", code: "", qty: "13 Pcs" });
+  });
+
+  test("a reversed Goods Issue and a test that is not destructive destroy nothing: no Unit rusak row, the tables stay", () => {
+    const reversed = bocor({ issue: { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "REVERSED" } });
+    const aroma = bocor({ position: 2, name: "Uji Aroma", destructive: false, defect_qty: 0, recommendation: "ACCEPT", issue: null });
+    const document = buildBaHoldDocument(l1([hold({ special_tests: [reversed, aroma] })], { special_sample_qty: 0 }));
+    expect(document.rows).toHaveLength(1);
+    expect(document.sections?.map(({ title }) => title)).toEqual([
+      "II. Hasil Temuan — Uji Visual",
+      "Uji Khusus — Uji Bocor · Uji Khusus AQL 1,0 · Unit diperiksa 13 · Ac 0 / Re 1 · Jumlah cacat 1",
+      "Uji Khusus — Uji Aroma · Uji Khusus AQL 1,0 · Unit diperiksa 13 · Ac 0 / Re 1 · Jumlah cacat 0",
+    ]);
+    expect(document.sections?.[2]?.rows).toEqual([{ reason: "Tidak ada cacat" }]);
+  });
+
+  test("the held rest shows the special tests of the first decision", () => {
+    const first = wireDecision("qcd-1", {
+      result: "RELEASED", sample_defect_qty: 3, recommendation: "HOLD", sampling_plan: planFields,
+      defects: [wireDefect(1, 3, "Tutup retak"), { ...wireDefect(2, 1, "Bocor di segel"), special_test_position: 1 }], special_tests: [bocor()],
+    });
+    const rest = hold({ sample_defect_qty: null, sample_decision_slug: "qcd-1", defects: [], held_qty: 400 });
+    const data = l1([first, rest]);
+    expect(buildBaHoldDocument(data).sections?.map(({ rows }) => rows)).toEqual([
+      [{ no: 1, reason: "Tutup retak", defect_qty: "3", photos: 1 }], [{ no: 1, reason: "Bocor di segel", defect_qty: "1", photos: 1 }],
+    ]);
+    expect(baHoldPhotoSlugs(data)).toEqual(["photo-1", "photo-2"]);
+  });
+
+  test("FS03 escapes the name of a special test", () => {
+    const html = renderBaHoldPrint(l1([hold({ special_tests: [bocor({ name: "<img src=x onerror=alert(1)>" })] })]));
+    expect(html).not.toContain("<img src=x");
+    expect(html).toContain("Uji Khusus — &lt;img src=x onerror=alert(1)&gt;");
+  });
+});

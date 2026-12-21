@@ -87,6 +87,24 @@ describe("incoming sampling plan hook", () => {
         await waitFor(() => expect(result.current.reads[0]!.data).toEqual(fresh));
     });
 
+    it("special-test BR5 the SPECIAL purpose reads the special plans of a version, apart from its visual plans", async () => {
+        const { wrapper } = signedIn();
+        vi.mocked(incomingDecisionService.samplingPlans).mockImplementation(async (_slug, standard) => plansOf(standard));
+
+        const { result } = renderHook(() => ({
+            visual: useIncomingSamplingPlans("inc-1", ["kritis"], true),
+            special: useIncomingSamplingPlans("inc-1", ["kritis"], true, "SPECIAL"),
+        }), { wrapper });
+        await waitFor(() => expect([result.current.visual, result.current.special].every(({ reads }) => reads[0]!.isSuccess)).toBe(true));
+        await act(async () => { await result.current.special.read("kritis"); });
+
+        expect(vi.mocked(incomingDecisionService.samplingPlans).mock.calls).toEqual([
+            ["inc-1", "kritis", expect.any(Function)],
+            ["inc-1", "kritis", expect.any(Function), "SPECIAL"],
+            ["inc-1", "kritis", expect.any(Function), "SPECIAL"],
+        ]);
+    });
+
     it("FE-fix-r1 F6 a closed dialog keeps the chosen versions idle, also when the detail is invalidated", async () => {
         const { wrapper, client } = signedIn();
         vi.mocked(incomingDecisionService.samplingPlans).mockImplementation(async (_slug, standard) => plansOf(standard));
@@ -220,7 +238,7 @@ it("T24.2 successful replay refreshes the detail, lists and stock and reports a 
     expect(result.current.attempt).toBeNull();
     await waitFor(() => expect(result.current.saved).toBe("failed"));
     expect(store.get(notificationAtom)).toEqual({ title: "Cek kualitas LOT-0012 tersimpan", message: "" });
-    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue", "list"], ["qc.penyerahan"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS]));
+    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue"], ["qc.penyerahan"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS]));
 });
 
 const final: FinalCommand = {
@@ -240,7 +258,20 @@ it("a final decision shares the attempt of the page: a lost answer resends the s
     expect(incomingDecisionService.decide).not.toHaveBeenCalled();
     expect(store.get(notificationAtom)).toEqual({ title: "Keputusan akhir LOT-0012 tersimpan", message: "" });
     // The goods left for an RM or FG warehouse with a new Penyerahan, and the PO has a new "Tindak Lanjut REJECT".
-    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue", "list"], ["qc.penyerahan"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS]));
+    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue"], ["qc.penyerahan"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS]));
+});
+const rejectWhole: CheckCommand = { ...decision, decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, result: "REJECT_LOT" }], photos: [] };
+it.each<[string, CheckCommand | FinalCommand]>([
+    ["Tolak seluruh lot", rejectWhole],
+    ["a final decision", final],
+])("F7 %s marks a fresh cached Goods Issue detail stale, so its Balik reads reversal_blocked again (special-test BR23)", async (_, command) => {
+    const { result, client } = mountDecide();
+    const issueDetail = ["qc.issue", "detail", "iss-1"];
+    client.setQueryData(issueDetail, { slug: "iss-1", reversal_blocked: null });
+    expect(client.getQueryState(issueDetail)?.isInvalidated).toBe(false);
+
+    await act(async () => { expect(await result.current.submit(command)).toMatchObject({ sent: true }); });
+    expect(client.getQueryState(issueDetail)?.isInvalidated).toBe(true);
 });
 it.each(["WAREHOUSE_ARCHIVED", "QC_STATE_INVALID"])("a final decision that %s refuses after the replay check unlocks the page", async (code) => {
     const { result } = mountDecide();
@@ -375,6 +406,24 @@ it.each([
     expect(service()).toHaveBeenCalledTimes(2);
     // The resend sends the same body as the first send.
     expect(service().mock.calls[1]?.[1]).toEqual(service().mock.calls[0]?.[1]);
+});
+// special-test ui.md → Lost answer of "Simpan": the server raises these four after the replay lookup, under the lot lock (api.md, N4).
+it.each([
+    [422, "QC_SPECIAL_SAMPLE_ABOVE_LOT"], [422, "QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED"],
+    [422, "QC_SPECIAL_DEFAULT_MISSING"], [422, "QC_SPECIAL_TEST_NOT_ALLOWED"],
+] as const)("special-test a resend refused with %i %s is a sure refusal that unlocks the page", async (status, code) => {
+    const { result } = mountDecide();
+    const refusal = new ApiClientError(status, code, { code });
+    vi.mocked(incomingDecisionService.decide).mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(refusal);
+
+    await act(() => expect(result.current.submit(decision)).rejects.toThrow("Lost"));
+    const key = vi.mocked(incomingDecisionService.decide).mock.calls[0]![1].idempotency_key;
+    await act(() => expect(result.current.resend()).rejects.toBe(refusal));
+
+    expect(result.current.postReplayRejection).toMatchObject({ key, error: refusal });
+    act(() => expect(result.current.acknowledge(key)).toBe(true));
+    expect(result.current.attempt).toBeNull();
+    expect(vi.mocked(incomingDecisionService.decide).mock.calls).toEqual(Array(2).fill(sentFor(decision, key)));
 });
 it("N11 a REJECT_LOT follow-up sends the same item twice: no plan key, no total, no defect lines", async () => {
     const { result } = mountDecide();

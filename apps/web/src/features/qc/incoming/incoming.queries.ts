@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { QueryQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCSamplingPlanPurposeDTO, QueryQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ApiClientError } from "@/lib/api";
 import * as incomingDecisionService from "./incoming-decision.service";
 import * as incomingService from "./incoming.service";
@@ -12,9 +12,10 @@ export const qcIncomingKeys = {
   details: () => [...qcIncomingKeys.all, "detail"] as const,
   detail: (slug: string) => [...qcIncomingKeys.details(), slug] as const,
   scopedDetail: (slug: string, scope: string) => [...qcIncomingKeys.detail(slug), scope] as const,
-  // Under the scoped detail: a scope change, a decision, and a default move retire it with the detail.
-  samplingPlans: (slug: string, scope: string, standard: string) =>
-    [...qcIncomingKeys.scopedDetail(slug, scope), "sampling-plans", standard] as const,
+  // Under the scoped detail: a scope change, a decision, and a default move retire it with the detail. The purpose splits
+  // the visual and the special plans of one version (special-test BR5).
+  samplingPlans: (slug: string, scope: string, standard: string, purpose: QCSamplingPlanPurposeDTO = "VISUAL") =>
+    [...qcIncomingKeys.scopedDetail(slug, scope), "sampling-plans", purpose, standard] as const,
   // Under the scoped detail: the link ends with the session of its reader.
   defectPhoto: (slug: string, scope: string, photoSlug: string) =>
     [...qcIncomingKeys.scopedDetail(slug, scope), "defect-photos", photoSlug] as const,
@@ -51,11 +52,13 @@ export const incomingQueries = {
       queryKey: qcIncomingKeys.scopedDetail(slug, scope),
       queryFn: ({ signal }) => scopedRead(scope, currentScope, signal, (isCurrent) => incomingService.detail(slug, isCurrent)),
     }),
-  samplingPlans: (slug: string, standard: string, scope: string, currentScope: () => string) =>
+  samplingPlans: (slug: string, standard: string, scope: string, currentScope: () => string, purpose: QCSamplingPlanPurposeDTO = "VISUAL") =>
     queryOptions({
-      queryKey: qcIncomingKeys.samplingPlans(slug, scope, standard),
-      queryFn: ({ signal }) =>
-        scopedRead(scope, currentScope, signal, (isCurrent) => incomingDecisionService.samplingPlans(slug, standard, isCurrent)),
+      queryKey: qcIncomingKeys.samplingPlans(slug, scope, standard, purpose),
+      // The visual read sends no purpose: the server default, as before the special test.
+      queryFn: ({ signal }) => scopedRead(scope, currentScope, signal, (isCurrent) => purpose === "VISUAL"
+        ? incomingDecisionService.samplingPlans(slug, standard, isCurrent)
+        : incomingDecisionService.samplingPlans(slug, standard, isCurrent, purpose)),
     }),
   // The link ends after a few minutes, so each open reads a new one.
   defectPhoto: (slug: string, photoSlug: string, scope: string, currentScope: () => string) =>

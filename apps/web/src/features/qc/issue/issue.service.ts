@@ -55,7 +55,9 @@ export const settle = (
 
 type ReverseBody = Pick<RequestQCIssueDTO, "idempotency_key"> & Required<Pick<RequestQCIssueDTO, "expected_version" | "reason">>;
 
-export const reverse = (slug: string, body: ReverseBody): Promise<ResponseQCIssueDTO> => post(path(slug, "reverse"), body);
+// With `isCurrent` the page-owned command of "Balik" keeps the attempt of a lost answer (special-test N9).
+export const reverse = (slug: string, body: ReverseBody, isCurrent?: () => boolean): Promise<ResponseQCIssueDTO> =>
+  post(path(slug, "reverse"), body, isCurrent);
 
 export const reverseReturn = (slug: string, eventSlug: string, body: ReverseBody): Promise<ResponseQCIssueDTO> =>
   post(path(slug, "returns", eventSlug, "reverse"), body);

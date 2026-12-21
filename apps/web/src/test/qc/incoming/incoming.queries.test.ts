@@ -98,7 +98,7 @@ describe("T16 sampling plans of a chosen version (AC14, BR14)", () => {
     it("keys the plans per scope and version under the scoped detail, so a decision or a default move marks them stale", async () => {
         const client = new QueryClient();
         const options = incomingQueries.samplingPlans("inc-1", "kritis", "A", () => "A");
-        expect(options.queryKey).toEqual([...qcIncomingKeys.detail("inc-1"), "A", "sampling-plans", "kritis"]);
+        expect(options.queryKey).toEqual([...qcIncomingKeys.detail("inc-1"), "A", "sampling-plans", "VISUAL", "kritis"]);
         expect(options.queryKey).not.toEqual(incomingQueries.samplingPlans("inc-1", "umum", "A", () => "A").queryKey);
 
         await client.query(options);
@@ -121,6 +121,31 @@ describe("T16 sampling plans of a chosen version (AC14, BR14)", () => {
         scope = "B";
         finish(plans);
         await expect(read).rejects.toMatchObject({ status: 401 });
-        expect(client.getQueryData([...qcIncomingKeys.detail("inc-1"), "A", "sampling-plans", "kritis"])).toBeUndefined();
+        expect(client.getQueryData([...qcIncomingKeys.detail("inc-1"), "A", "sampling-plans", "VISUAL", "kritis"])).toBeUndefined();
+    });
+
+    it("special-test BR5 keys the purpose, so VISUAL and SPECIAL of one version are two entries, and SPECIAL sends its purpose", async () => {
+        const client = new QueryClient();
+        const read = (standard: { is_default: boolean; is_special_default: boolean }) => ResponseQCIncomingSamplingPlansSchema.parse({
+            standard: { slug: "kritis", version_number: 2, name: "Kritis", ...standard }, lots: [],
+        });
+        const visual = read({ is_default: true, is_special_default: false });
+        const special = read({ is_default: false, is_special_default: true });
+        vi.mocked(incomingDecisionService.samplingPlans).mockResolvedValueOnce(visual).mockResolvedValueOnce(special);
+        const visualOptions = incomingQueries.samplingPlans("inc-1", "kritis", "A", () => "A");
+        const specialOptions = incomingQueries.samplingPlans("inc-1", "kritis", "A", () => "A", "SPECIAL");
+
+        expect(specialOptions.queryKey).toEqual([...qcIncomingKeys.detail("inc-1"), "A", "sampling-plans", "SPECIAL", "kritis"]);
+        await client.query(visualOptions);
+        await client.query(specialOptions);
+
+        expect(vi.mocked(incomingDecisionService.samplingPlans).mock.calls).toEqual([
+            ["inc-1", "kritis", expect.any(Function)],
+            ["inc-1", "kritis", expect.any(Function), "SPECIAL"],
+        ]);
+        expect(client.getQueryData(visualOptions.queryKey)).toEqual(visual);
+        expect(client.getQueryData(specialOptions.queryKey)).toEqual(special);
+        await client.invalidateQueries({ queryKey: qcIncomingKeys.details(), refetchType: "none" });
+        expect(client.getQueryState(specialOptions.queryKey)?.isInvalidated).toBe(true);
     });
 });
