@@ -409,6 +409,99 @@ describe("AB7 the default is never archived, by direct SQL (BR9, BR10, D13)", ()
     });
 });
 
+// T10 of docs/plans/2026-12-21-qc-special-test.md (special-test BR6, AC13, D13, L599): the mark "Default Uji Khusus" sits on one
+// PUBLISHED version at most, may sit on the visual default too, and moves; the published guard lets the mark change and refuses
+// an archive of the marked version, also when the same statement clears the mark.
+describe("AC13 the Default Uji Khusus mark by direct SQL (special-test BR6, D13)", () => {
+    const SPECIAL_DEFAULT_ARCHIVE = "qc_sampling_standards_special_default_archive";
+    const setMark = (standardId: string, marked = true) =>
+        sql`UPDATE "qc_sampling_standards" SET "is_special_default" = ${marked} WHERE "id" = ${standardId}`;
+    const archive = (standardId: string) => sql`UPDATE "qc_sampling_standards" SET "status" = 'ARCHIVED' WHERE "id" = ${standardId}`;
+    const marked = async (): Promise<Array<{ id: string; status: string; is_default: boolean }>> => {
+        const { rows } = await db.query<{ id: string; status: string; is_default: boolean }>(sql`
+            SELECT "id", "status"::text AS "status", "is_default" FROM "qc_sampling_standards" WHERE "is_special_default"`);
+        return rows;
+    };
+
+    test("BR6 a PUBLISHED version takes the mark, and the mark moves to the visual default; the published guard allows both updates", async () => {
+        const visualDefault = await insertPublishedStandard(db, 1);
+        const special = await insertPublishedStandard(db, 2, { slug: "qcs-uji-khusus-aql-1-0" });
+
+        expect(await outcome(db, setMark(special.id))).toBeNull();
+        expect(await marked()).toEqual([{ id: special.id, status: "PUBLISHED", is_default: false }]);
+        expect(await outcome(db, setMark(special.id, false))).toBeNull();
+        expect(await outcome(db, setMark(visualDefault.id))).toBeNull();
+
+        expect(await marked()).toEqual([{ id: visualDefault.id, status: "PUBLISHED", is_default: true }]);
+    });
+
+    test("BR6 a second mark is refused at once on qc_sampling_standards_one_special_default_key", async () => {
+        const first = await insertPublishedStandard(db, 1);
+        const second = await insertPublishedStandard(db, 2);
+        await db.query(setMark(first.id));
+
+        expect(await probe(db, setMark(second.id))).toMatchObject(uniqueViolation("qc_sampling_standards_one_special_default_key"));
+        expect(await marked()).toEqual([{ id: first.id, status: "PUBLISHED", is_default: true }]);
+    });
+
+    test("BR6 a draft never holds the mark: 23514 qc_sampling_standards_special_default_published_check", async () => {
+        const draft = await insertStandard(db);
+
+        expect(await probe(db, setMark(draft.id))).toMatchObject(checkViolation("qc_sampling_standards_special_default_published_check"));
+        expect(await marked()).toEqual([]);
+    });
+
+    test("AC13 an archive of the marked version is refused by the state guard; the version stays PUBLISHED with the mark", async () => {
+        await insertPublishedStandard(db, 1);
+        const special = await insertPublishedStandard(db, 2, { slug: "qcs-uji-khusus-aql-1-0" });
+        await db.query(setMark(special.id));
+
+        expect(await probe(db, archive(special.id))).toMatchObject(checkViolation(SPECIAL_DEFAULT_ARCHIVE));
+        expect(await marked()).toEqual([{ id: special.id, status: "PUBLISHED", is_default: false }]);
+    });
+
+    test("AC13 one statement that clears the mark and archives the version is refused by the state guard", async () => {
+        await insertPublishedStandard(db, 1);
+        const special = await insertPublishedStandard(db, 2);
+        await db.query(setMark(special.id));
+
+        const result = await probe(db, sql`
+            UPDATE "qc_sampling_standards" SET "is_special_default" = false, "status" = 'ARCHIVED' WHERE "id" = ${special.id}`);
+
+        expect(result).toMatchObject(checkViolation(SPECIAL_DEFAULT_ARCHIVE));
+        expect(await marked()).toEqual([{ id: special.id, status: "PUBLISHED", is_default: false }]);
+    });
+
+    test("AC13 control: move the mark to version 1, then archive version 2, passes", async () => {
+        const first = await insertPublishedStandard(db, 1);
+        const second = await insertPublishedStandard(db, 2);
+        await db.query(setMark(second.id));
+
+        await db.query(setMark(second.id, false));
+        await db.query(setMark(first.id));
+
+        expect(await probe(db, archive(second.id))).toBeNull();
+        expect(await marked()).toEqual([{ id: first.id, status: "PUBLISHED", is_default: true }]);
+    });
+
+    test("AC13 guard probe (L036): with the state guard disabled, the one-statement clear and archive passes; so the cases above see the guard", async () => {
+        await insertPublishedStandard(db, 1);
+        const special = await insertPublishedStandard(db, 2);
+        await db.query(setMark(special.id));
+        // An ALTER TABLE needs a table without pending trigger events: the publish of each version queued one.
+        await db.query(sql`SET CONSTRAINTS ALL IMMEDIATE`);
+        await db.query(sql`SAVEPOINT guard_probe`);
+        // Inside this test transaction only: the ALTER TABLE rolls back with it (L214).
+        await db.query(sql`ALTER TABLE "qc_sampling_standards" DISABLE TRIGGER "qc_sampling_standards_state_guard"`);
+
+        const withoutGuard = await outcome(db, sql`
+            UPDATE "qc_sampling_standards" SET "is_special_default" = false, "status" = 'ARCHIVED' WHERE "id" = ${special.id}`);
+        await db.query(sql`ROLLBACK TO SAVEPOINT guard_probe`);
+
+        expect(withoutGuard).toBeNull();
+    });
+});
+
 describe("T9.7 standard CHECK rules", () => {
     const refusedInserts: Array<{ name: string; input: StandardInput; constraint: string }> = [
         { name: "a draft with a version_number", input: { version_number: 1 }, constraint: "qc_sampling_standards_draft_fields_check" },
