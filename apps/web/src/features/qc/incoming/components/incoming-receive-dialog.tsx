@@ -192,7 +192,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     if (!open) return;
     if (!receive.attempt) receive.discard();
     form.reset(receive.attempt ? attemptValues(receive.attempt.payload, incoming) : initialValues(incoming));
-    suggestion.restart();
+    suggestion.restart(form.getValues("internal_batch_number"));
     followed.current = storedDestinations(items);
     setDetailRead("idle");
     // A closed dialog no longer waits for its read.
@@ -337,7 +337,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
               <DatePickerForm name="received_on" control={form.control} label="Tanggal terima fisik" required error={errors.received_on} />
               <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? setPreviewing : undefined} />
               {marked && <InternalBatchNumber suggestion={suggestion}
-                field={<InputForm name="internal_batch_number" control={form.control} label="Nomor tanpa batch" required autoComplete="off" />} />}
+                field={<InputForm name="internal_batch_number" control={form.control} label="Nomor tanpa batch" required autoComplete="off"
+                  onChange={suggestion.markEdited} />} />}
               <div className="flex flex-col gap-3">
                 {items.map((item) => {
                   const index = itemFields.fields.findIndex((field) => field.po_item_slug === item.po_item_slug);

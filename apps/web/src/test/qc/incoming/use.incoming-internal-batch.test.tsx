@@ -83,7 +83,12 @@ const mountSuggestion = (initialProps: Props) => {
             setValue(number);
         };
         const suggestion = useInternalBatchSuggestion("inc-1", { held: false, ...props, value, fill });
-        return { value, setValue, suggestion };
+        // The warehouse types or pastes into "Nomor tanpa batch": the change handler of the field marks the edit.
+        const type = (number: string) => {
+            setValue(number);
+            suggestion.markEdited();
+        };
+        return { value, setValue, type, suggestion };
     }, { wrapper, initialProps });
     return { ...view, store, client, fills };
 };
@@ -151,7 +156,7 @@ describe("useInternalBatchSuggestion (BR57, BR58)", () => {
         suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockResolvedValueOnce(answer("SJ-2701-IMP-001"));
         const { result, rerender, fills } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
         await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
-        act(() => result.current.setValue("SJ-2612-IMP-GDG1"));
+        act(() => result.current.type("SJ-2612-IMP-GDG1"));
 
         rerender({ receivedOn: "2027-01-02", enabled: true });
 
@@ -202,7 +207,7 @@ describe("useInternalBatchSuggestion (BR57, BR58)", () => {
         suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockResolvedValueOnce(answer("SJ-2612-IMP-002"));
         const { result, fills } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
         await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
-        act(() => result.current.setValue("SJ-2612-IMP-001 "));
+        act(() => result.current.type("SJ-2612-IMP-001 "));
 
         await act(async () => { await result.current.suggestion.replace(); });
 
@@ -242,7 +247,7 @@ describe("useInternalBatchSuggestion (BR57, BR58)", () => {
         suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockRejectedValueOnce(refusal(429, "RATE_LIMITED"));
         const { result, rerender } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
         await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
-        act(() => result.current.setValue("SJ-2612-IMP-GDG1"));
+        act(() => result.current.type("SJ-2612-IMP-GDG1"));
 
         rerender({ receivedOn: "2027-01-02", enabled: true });
 
@@ -289,7 +294,7 @@ describe("useInternalBatchSuggestion (BR57, BR58)", () => {
 
         act(() => result.current.suggestion.retry());
         await waitFor(() => expect(suggest).toHaveBeenCalledTimes(2));
-        act(() => result.current.setValue("SJ-2612-IMP-GDG1"));
+        act(() => result.current.type("SJ-2612-IMP-GDG1"));
         await act(async () => { retried.resolve(answer("SJ-2612-IMP-001")); });
 
         await waitFor(() => expect(result.current.suggestion.number).toBe("SJ-2612-IMP-001"));
@@ -316,7 +321,7 @@ describe("useInternalBatchSuggestion (BR57, BR58)", () => {
         let replaced: Promise<void> = Promise.resolve();
         act(() => { replaced = result.current.suggestion.replace(); });
         await waitFor(() => expect(suggest).toHaveBeenCalledTimes(2));
-        act(() => result.current.setValue("SJ-2612-IMP-GDG1"));
+        act(() => result.current.type("SJ-2612-IMP-GDG1"));
         await act(async () => {
             next.resolve(answer("SJ-2612-IMP-002"));
             await replaced;
@@ -429,7 +434,7 @@ describe("useInternalBatchSuggestion (BR57, BR58)", () => {
         suggest.mockReturnValueOnce(beforeSend.promise).mockReturnValueOnce(afterRefusal.promise);
         const { result, rerender, fills } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
         await waitFor(() => expect(suggest).toHaveBeenCalledTimes(1));
-        act(() => result.current.setValue("SJ-2612-IMP-001"));
+        act(() => result.current.type("SJ-2612-IMP-001"));
         // The send holds the number; QC_INTERNAL_BATCH_TAKEN releases it, and the dialog asks for the replacement.
         rerender({ receivedOn: "2026-12-21", enabled: true, held: true });
         rerender({ receivedOn: "2026-12-21", enabled: true, held: false });
@@ -454,7 +459,7 @@ describe("useInternalBatchSuggestion (BR57, BR58)", () => {
         suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockRejectedValueOnce(refusal(429, "RATE_LIMITED")).mockResolvedValueOnce(answer("SJ-2612-IMP-002"));
         const view = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
         await waitFor(() => expect(view.result.current.value).toBe("SJ-2612-IMP-001"));
-        act(() => view.result.current.setValue("SJ-2612-IMP-GDG1"));
+        act(() => view.result.current.type("SJ-2612-IMP-GDG1"));
         await act(async () => { await view.result.current.suggestion.replace(); });
         await waitFor(() => expect(view.result.current.suggestion.isError).toBe(true));
         expect(view.result.current.value).toBe("SJ-2612-IMP-GDG1");
@@ -472,7 +477,7 @@ describe("useInternalBatchSuggestion (BR57, BR58)", () => {
 
     it("an edit after a failed replacement ends it: Coba Lagi keeps the typed value", async () => {
         const { result } = await failReplacement();
-        act(() => result.current.setValue("SJ-2612-IMP-GDG2"));
+        act(() => result.current.type("SJ-2612-IMP-GDG2"));
 
         act(() => result.current.suggestion.retry());
 
@@ -489,6 +494,86 @@ describe("useInternalBatchSuggestion (BR57, BR58)", () => {
 
         await waitFor(() => expect(result.current.suggestion.number).toBe("SJ-2701-IMP-001"));
         expect(result.current.value).toBe("SJ-2612-IMP-GDG1");
+    });
+
+    // Review fe r3 F1 (BR57, BR58, FU04, T15): each activation reads again; a cached or retired read never fills the field.
+    it("an uncheck and a recheck on the same date read again: the cached number never shows while the delayed read runs", async () => {
+        const recheck = deferred<ResponseQCInternalBatchSuggestionDTO>();
+        suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockReturnValueOnce(recheck.promise);
+        const { result, rerender } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+
+        rerender({ receivedOn: "2026-12-21", enabled: false });
+        expect(result.current.value).toBe("");
+        rerender({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(suggest).toHaveBeenCalledTimes(2));
+
+        expect(result.current.value).toBe("");
+        expect(result.current.suggestion).toMatchObject({ number: null, isLoading: true, isSuccess: false });
+        await act(async () => { recheck.resolve(answer("SJ-2612-IMP-002")); });
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-002"));
+        expect(suggest).toHaveBeenCalledTimes(2);
+    });
+
+    it("a close and a reopen before the first read ends: the read sent before the close counts for nothing", async () => {
+        const beforeClose = deferred<ResponseQCInternalBatchSuggestionDTO>();
+        const afterReopen = deferred<ResponseQCInternalBatchSuggestionDTO>();
+        suggest.mockReturnValueOnce(beforeClose.promise).mockReturnValueOnce(afterReopen.promise);
+        const { result, rerender, fills } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(suggest).toHaveBeenCalledTimes(1));
+        const closedGuard = suggest.mock.calls[0]?.[2];
+
+        // Terima Fisik closes; the next open shows the dialog first, then resets the form and starts the field again.
+        rerender({ receivedOn: "2026-12-21", enabled: false });
+        rerender({ receivedOn: "2026-12-21", enabled: true });
+        act(() => {
+            result.current.setValue("");
+            result.current.suggestion.restart();
+        });
+        await waitFor(() => expect(suggest).toHaveBeenCalledTimes(2));
+        await act(async () => { beforeClose.resolve(answer("SJ-2612-IMP-001")); });
+
+        expect(closedGuard?.()).toBe(false);
+        expect(result.current.value).toBe("");
+        expect(result.current.suggestion).toMatchObject({ number: null, isLoading: true, isSuccess: false });
+        await act(async () => { afterReopen.resolve(answer("SJ-2612-IMP-002")); });
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-002"));
+        expect(fills).toEqual(["SJ-2612-IMP-002"]);
+    });
+
+    it("an edit stays through a new date, and a new session scope ends it: the read of the new session fills the field", async () => {
+        suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockResolvedValueOnce(answer("SJ-2701-IMP-001")).mockResolvedValueOnce(answer("SJ-2701-IMP-004"));
+        const { result, rerender, store } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+        act(() => result.current.type("SJ-2612-IMP-GDG1"));
+        rerender({ receivedOn: "2027-01-02", enabled: true });
+        await waitFor(() => expect(result.current.suggestion.number).toBe("SJ-2701-IMP-001"));
+        expect(result.current.value).toBe("SJ-2612-IMP-GDG1");
+
+        act(() => store.set(currentUserAtom, { ...store.get(currentUserAtom)!, id: "other" }));
+
+        await waitFor(() => expect(result.current.value).toBe("SJ-2701-IMP-004"));
+        expect(suggest).toHaveBeenCalledTimes(3);
+    });
+
+    // Review fe r3 F2 (BR57, BR59, AC82, T15): the change handler marks an edit, also an edit back to the earlier suggestion.
+    it.each([
+        ["a paste of", ["SJ-2612-IMP-001"]],
+        ["keystrokes that end at", ["SJ-2612-IMP-00", "SJ-2612-IMP-001"]],
+    ] as const)("%s the first suggestion after a failed replacement ends it: Coba Lagi keeps that number", async (_case, edits) => {
+        suggest.mockResolvedValueOnce(answer("SJ-2612-IMP-001")).mockRejectedValueOnce(refusal(429, "RATE_LIMITED")).mockResolvedValueOnce(answer("SJ-2612-IMP-003"));
+        const { result, fills } = mountSuggestion({ receivedOn: "2026-12-21", enabled: true });
+        await waitFor(() => expect(result.current.value).toBe("SJ-2612-IMP-001"));
+        act(() => result.current.type("SJ-2612-IMP-GDG1"));
+        await act(async () => { await result.current.suggestion.replace(); });
+        await waitFor(() => expect(result.current.suggestion.isError).toBe(true));
+        for (const edit of edits) act(() => result.current.type(edit));
+
+        act(() => result.current.suggestion.retry());
+
+        await waitFor(() => expect(result.current.suggestion.number).toBe("SJ-2612-IMP-003"));
+        expect(result.current.value).toBe("SJ-2612-IMP-001");
+        expect(fills).toEqual(["SJ-2612-IMP-001"]);
     });
 });
 

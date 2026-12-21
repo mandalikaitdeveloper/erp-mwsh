@@ -295,7 +295,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
           {stored === null && newMark && (
             <InternalBatchNumber suggestion={suggestion} field={(
               <InputForm name="internal_batch_number" control={form.control} label="Nomor tanpa batch" required autoComplete="off" className={touchField}
-                error={errors.internal_batch_number} />
+                error={errors.internal_batch_number} onChange={suggestion.markEdited} />
             )} />
           )}
           {(incoming.items ?? []).map((item) => (

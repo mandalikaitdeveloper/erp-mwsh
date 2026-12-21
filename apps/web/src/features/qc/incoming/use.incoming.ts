@@ -90,96 +90,137 @@ type InternalBatchSuggestionInput = {
 };
 
 /**
- * One read generation of the suggestion. A new key (date or session scope), a dialog open, and a refusal each start one.
- * `since` is the data update count of the key at the start: only a later successful read answers the generation, never the
- * cache. `replacing` is the edit count at a QC_INTERNAL_BATCH_TAKEN refusal while its replacement is pending, else null.
+ * One activation of the field: the first marked line, a mark after an unmark, a reopen, a new key (date or session scope), the
+ * release of an attempt whose read had not answered, and a refusal. `at` and `count` are the time and the data update count of
+ * the key at the start: only a successful read written after them answers, never the cache. `replacing` is true from a
+ * QC_INTERNAL_BATCH_TAKEN refusal until its replacement fills the field or the warehouse edits it.
  */
-type ReadGeneration = { key: string; since: number; replacing: number | null };
+type ReadGeneration = { id: number; key: string; queryKey: readonly unknown[]; at: number; count: number; replacing: boolean };
+
+let lastGenerationId = 0;
+const startGeneration = (key: string, queryKey: readonly unknown[], count: number, replacing = false): ReadGeneration =>
+  ({ id: ++lastGenerationId, key, queryKey, at: Date.now(), count, replacing });
 
 /**
- * The suggestion of "Nomor tanpa batch" (final-decision BR57, BR58). An untouched field (empty, or the value that this hook put)
- * shows the answer of the current read generation. While that read is pending or failed, or answers null, the untouched field
- * is empty, so a cached number never shows. A value that the warehouse typed stays.
- * `restart` starts the field again after a reset of the form (a dialog open). `retry` reads again after a failed read.
- * A send drops the read that runs before it. After QC_INTERNAL_BATCH_TAKEN, `replace` reads again: the next successful read puts
- * its suggestion over the refused value, also after a failed read and "Coba Lagi". An edit, a new key, or a new open ends it (BR59).
+ * The suggestion of "Nomor tanpa batch" (final-decision BR57, BR58). Each activation reads again. An untouched field shows only
+ * the answer of the current activation: while that read is pending or failed, or answers null, it is empty. A deactivation (no
+ * marked line, a close) retires the read and empties an untouched field. The change handler of the field calls `markEdited`:
+ * from then on no suggestion goes into the field until a refusal, a reopen, or a new session scope. `restart` starts the field again after a reset of
+ * the form (a dialog open). `retry` reads again after a failed read. A send retires the read that runs before it. After
+ * QC_INTERNAL_BATCH_TAKEN, `replace` reads again: its successful answer goes over the refused value, also after a failed read and
+ * "Coba Lagi". An edit or a new key ends it (BR59).
  */
 export function useInternalBatchSuggestion(slug: string, { receivedOn, enabled, held, value, fill }: InternalBatchSuggestionInput) {
   const store = useStore();
   const client = useQueryClient();
   const scope = useAuthScope();
   const options = incomingQueries.internalBatchSuggestion(slug, receivedOn, scope, () => authScopeFromStore(store));
-  const active = enabled && !held && slug !== "" && scope !== "" && receivedOn !== "";
-  const query = useQuery({ ...options, queryFn: active ? options.queryFn : skipToken });
+  const live = enabled && slug !== "" && scope !== "" && receivedOn !== "";
+  const active = live && !held;
+  // Only an activation, `retry`, and `replace` read: no read starts on its own when the field shows again (staleTime Infinity).
+  const query = useQuery({ ...options, staleTime: Infinity, queryFn: active ? options.queryFn : skipToken });
   const key = JSON.stringify(options.queryKey);
-  const updates = client.getQueryState(options.queryKey)?.dataUpdateCount ?? 0;
-  const [kept, setGeneration] = useState<ReadGeneration>({ key, since: updates, replacing: null });
-  // A new key starts a new generation in this render: the cached answer of that key counts for nothing.
+  const state = client.getQueryState(options.queryKey);
+  const updates = state?.dataUpdateCount ?? 0;
+  const [kept, setGeneration] = useState<ReadGeneration | null>(() => (active ? startGeneration(key, options.queryKey, updates) : null));
+  // Date.now() counts whole milliseconds, so a read that ends in the millisecond of its activation counts by the update count.
+  const answersIn = (current: ReadGeneration | null): current is ReadGeneration =>
+    current !== null && query.isSuccess && updates > current.count && (state?.dataUpdatedAt ?? 0) >= current.at;
+  // The generation follows the field in this render: the cached answer of a new activation counts for nothing.
   let generation = kept;
-  if (generation.key !== key) {
-    generation = { key, since: updates, replacing: null };
-    setGeneration(generation);
+  if (active) {
+    if (generation === null || generation.key !== key) generation = startGeneration(key, options.queryKey, updates);
+  } else if (generation !== null && !(held && live && generation.key === key && answersIn(generation))) {
+    // A held attempt keeps the answer it showed (FS12); one that had no answer reads again at its release.
+    generation = null;
   }
-  // A held attempt shows what it sent: an answer that arrives meanwhile counts for nothing (FS12).
-  const answered = active && query.isSuccess && updates > generation.since;
+  if (generation !== kept) setGeneration(generation);
+  const answered = active && answersIn(generation);
   const answer = answered ? query.data : undefined;
   const suggested = answer?.number ?? "";
-  // `filled` is the value that this hook put last in the current dialog session.
-  const filled = useRef<string | null>(null);
-  // Changes of the field that this hook did not make: an edit of the warehouse or a reset.
-  const edits = useRef(0);
+  // Set only by the change handler of the field (the warehouse types or pastes), never from a comparison of values. A new
+  // session scope ends it; a new date keeps it (AC79).
+  const userEdited = useRef(value.trim() !== "");
+  const editedIn = useRef(scope);
+  // The activation whose read this hook started.
+  const reading = useRef<number | null>(null);
+  const previous = useRef<ReadGeneration | null>(null);
   // The latest render, so that a callback reads the current state.
   const latest = useRef({ value, fill, key, queryKey: options.queryKey, active, refetch: query.refetch });
   latest.current = { value, fill, key, queryKey: options.queryKey, active, refetch: query.refetch };
   const put = useCallback((next: string) => {
-    filled.current = next;
     if (latest.current.value !== next) latest.current.fill(next);
   }, []);
 
   useEffect(() => {
-    if (value !== filled.current) edits.current += 1;
-  }, [value]);
+    if (editedIn.current === scope) return;
+    editedIn.current = scope;
+    userEdited.current = false;
+  }, [scope]);
 
-  // The field is a form value outside React state: an untouched field follows the current answer. A pending replacement
-  // puts its answer once over the refused value, unless the field changed since the refusal.
+  // Each activation retires the read of the activation before it when the key changed or the field went, and reads again.
   useEffect(() => {
-    if (!active) return;
-    if (answered && generation.replacing !== null && generation.replacing === edits.current) {
+    const before = previous.current;
+    previous.current = generation;
+    if (before && (generation === null || before.key !== generation.key)) void client.cancelQueries({ queryKey: before.queryKey, exact: true });
+    if (generation === null || reading.current === generation.id || !latest.current.active) return;
+    reading.current = generation.id;
+    void latest.current.refetch({ cancelRefetch: true });
+  }, [generation?.id, client]);
+
+  // A deactivation (no marked line, a close) empties an untouched field. A held attempt keeps what it sent (FS12).
+  useEffect(() => {
+    if (generation === null && !held && !userEdited.current) put("");
+  }, [generation, held, put]);
+
+  // The field is a form value outside React state. A pending replacement puts its answer over the refused value; until then a
+  // refused number that the warehouse typed stays, and one that this hook put empties. An untouched field follows the answer.
+  useEffect(() => {
+    if (!active || generation === null) return;
+    if (generation.replacing) {
+      if (!answered) {
+        if (!userEdited.current) put("");
+        return;
+      }
+      userEdited.current = false;
       put(suggested);
-      setGeneration((current) => (current === generation ? { ...current, replacing: null } : current));
+      setGeneration((current) => (current?.id === generation.id ? { ...current, replacing: false } : current));
       return;
     }
-    const current = latest.current.value;
-    if (current.trim() !== "" && current !== filled.current) return;
-    put(suggested);
-  }, [active, answered, suggested, generation, put]);
+    if (!userEdited.current) put(suggested);
+  }, [active, answered, suggested, generation, value, put]);
 
   // A send retires the read that runs before it (FS12): after a refusal, only a read sent after the release can answer.
   useEffect(() => {
     if (held) void client.cancelQueries({ queryKey: latest.current.queryKey, exact: true });
   }, [held, client]);
 
-  // A new generation counts only reads that end after its start. While the field reads, it joins the read that the open or
-  // the release started, or starts one; otherwise a read still running from before is dropped.
-  const startGeneration = useCallback((replacing: number | null): Promise<void> => {
-    const { key: current, queryKey, active: reading, refetch } = latest.current;
-    setGeneration({ key: current, since: client.getQueryState(queryKey)?.dataUpdateCount ?? 0, replacing });
-    if (reading) return refetch({ cancelRefetch: false }).then(() => undefined);
-    void client.cancelQueries({ queryKey, exact: true });
-    return Promise.resolve();
-  }, [client]);
+  // The change handler of the field: an edit of the warehouse ends a pending replacement and keeps the typed value.
+  const markEdited = useCallback(() => {
+    userEdited.current = true;
+    setGeneration((current) => (current?.replacing ? { ...current, replacing: false } : current));
+  }, []);
 
-  const restart = useCallback(() => {
-    filled.current = null;
-    void startGeneration(null);
-  }, [startGeneration]);
+  // A reset of the form starts the field again. A number that the reset puts (the values of a kept attempt) stays.
+  const restart = useCallback((reset = "") => {
+    userEdited.current = reset.trim() !== "";
+    setGeneration((current) => (current?.replacing ? { ...current, replacing: false } : current));
+  }, []);
 
   // The answer fills the field through the rules above, so a value typed while the read runs stays.
   const retry = useCallback(() => {
     if (latest.current.active) void latest.current.refetch();
   }, []);
 
-  const replace = useCallback((): Promise<void> => startGeneration(edits.current), [startGeneration]);
+  // QC_INTERNAL_BATCH_TAKEN: a new activation whose read goes over the refused value.
+  const replace = useCallback((): Promise<void> => {
+    const { key: current, queryKey, active: open, refetch } = latest.current;
+    if (!open) return Promise.resolve();
+    const next = startGeneration(current, queryKey, client.getQueryState(queryKey)?.dataUpdateCount ?? 0, true);
+    reading.current = next.id;
+    setGeneration(next);
+    return refetch({ cancelRefetch: true }).then(() => undefined);
+  }, [client]);
 
   return {
     number: answer?.number ?? null,
@@ -187,6 +228,7 @@ export function useInternalBatchSuggestion(slug: string, { receivedOn, enabled, 
     isLoading: active && !answered && query.isFetching,
     isSuccess: answered,
     isError: active && query.isError,
+    markEdited,
     restart,
     retry,
     replace,

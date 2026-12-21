@@ -1204,6 +1204,33 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     expect(receiveMock).toHaveBeenCalledTimes(1);
   });
 
+  // Review fe r3 F2 (BR57, BR59, AC82): a paste of the first suggestion is an edit; a later suggestion never replaces it.
+  it("a paste of the first suggestion after a failed replacement read: Coba Lagi keeps it, and the receive sends it", async () => {
+    suggestMock.mockReset();
+    suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-001"))
+      .mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "RATE_LIMITED" }))
+      .mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-003"));
+    receiveMock.mockRejectedValueOnce(taken("SJ-2612-IMP-GDG1")).mockResolvedValueOnce(receiveIncoming());
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "40", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    fireEvent.change(numberField(), { target: { value: "SJ-2612-IMP-GDG1" } });
+    submit();
+    expect(await dialog().findByText("Saran nomor gagal dimuat.")).toBeDefined();
+    fireEvent.change(numberField(), { target: { value: "SJ-2612-IMP-001" } });
+
+    fireEvent.click(dialog().getByRole("button", { name: "Coba Lagi" }));
+    await waitFor(() => expect(suggestMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(dialog().queryByText("Saran nomor gagal dimuat.")).toBeNull());
+    expect(numberField().value).toBe("SJ-2612-IMP-001");
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(2));
+    expect(sentBody(1).internal_batch_number).toBe("SJ-2612-IMP-001");
+  });
+
   // BR29, BR54, BR56 (review fe r1 F1): the automatic rest line follows the line whose edit made it, with its batch and its mark.
   describe("the rest line of a second source line", () => {
     const typeContent = (line: number, content: string) =>
