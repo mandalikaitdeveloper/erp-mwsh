@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { QCSignedQuantitySchema } from "./incoming.schema.js";
+import { QCReceiveConfirmationDetailsSchema, QCSignedQuantitySchema } from "./incoming.schema.js";
 import {
   QCApprovalDecision,
   QCApprovalDecisionEnumSchema,
@@ -833,5 +833,23 @@ describe("lots[].batch_changes (api.md → GET /qc/incoming/:slug, BR45)", () =>
     expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, to: null }] }).success).toBe(false);
     expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, changed_by: undefined }] }).success).toBe(false);
     expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, changed_at: "kemarin" }] }).success).toBe(false);
+  });
+});
+
+describe("QCReceiveConfirmationDetailsSchema (receive-quantity-difference BR3, api.md → Errors)", () => {
+  test("reads the details of QC_RECEIVE_CONFIRMATION_REQUIRED", () => {
+    const details = { items: [{ po_item_slug: "poi-a", reference_qty: 100, received_qty: 125 }] };
+
+    expect(QCReceiveConfirmationDetailsSchema.parse(details)).toEqual(details);
+  });
+
+  test("refuses another shape, so the client treats it as an ordinary refusal", () => {
+    for (const details of [
+      undefined,
+      [{ path: ["items", 0], message: "x" }],
+      { items: [] },
+      { items: [{ po_item_slug: "poi-a", reference_qty: "100", received_qty: 125 }] },
+      { items: [{ po_item_slug: "", reference_qty: 100, received_qty: 125 }] },
+    ]) expect(QCReceiveConfirmationDetailsSchema.safeParse(details).success).toBe(false);
   });
 });
