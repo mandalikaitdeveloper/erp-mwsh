@@ -118,7 +118,10 @@ document too; the history row keeps the old value.
 
 ## Internal batch number (BR54–BR62, planned 2026-12-21)
 
-Receive (`POST /qc/incoming/:slug/receive`), in the existing transaction after `lockIncoming` and the replay look-up:
+Receive (`POST /qc/incoming/:slug/receive`), in the existing transaction (lock order PO, shipment, Incoming,
+`incoming.receive.service.ts:154-158`), after the replay look-up, the status check, both version checks, and `assertReceivablePo`
+(`:159-164`), and before the shipment arrival write (`:166`) and the number sequences. A stale PO or Incoming version therefore answers
+409 `STALE_VERSION` before any number check (AB28):
 
 1. The shared schema has already refused the forms of AC87. The service refuses a number equal to a `supplier_batch` row of the same
    request (the shared schema does it first).
