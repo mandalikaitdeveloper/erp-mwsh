@@ -38,13 +38,16 @@ import { SUPPLIER_BATCH_SOURCE } from "./internal/incoming-read.shared.js";
 // D14). No stock and no PO coverage change, so the PO is not locked, and no version changes.
 
 export type SupplierBatchInput = z.output<typeof RequestQCIncomingSupplierBatchSchema>;
-type SupplierBatchLine = SupplierBatchInput["lots"][number];
+/** A line with a supplier batch. A marked line (`supplier_batch_absent`) waits for plan T12, which implements the mark (BR61). */
+type SupplierBatchLine = SupplierBatchInput["lots"][number] & { supplier_batch: string };
+type SupplierBatchChange = Omit<SupplierBatchInput, "lots"> & { lots: SupplierBatchLine[] };
 
 const ITEM_BATCH_KEY = "qc_lots_item_supplier_batch_key";
 const AUDIT_KEY = "qc_audit_events_idempotency_scope_idempotency_key_key";
 
 const DUPLICATE_MESSAGE = "Item PO dan batch supplier tidak boleh duplikat";
 const UNCHANGED_MESSAGE = "Tidak ada batch yang berubah";
+const ABSENT_PENDING_MESSAGE = "Tidak ada batch belum dapat disimpan di Ubah Terima Fisik";
 
 /** I12, AC57: the field of each line whose batch another lot of its item has after the change. */
 const duplicateBatch = (indexes: readonly number[]) => new ValidationError(
@@ -56,6 +59,14 @@ const isAuditKeyRace = (err: unknown): boolean => !(err instanceof AppError) && 
 
 type ChangedLine = { index: number; lot: LockedLot; line: SupplierBatchLine };
 
+/** Interim of plan T29 (L115): a marked line answers 422 at `lots.<i>.supplier_batch_absent` until T12 replaces this check. */
+function withSupplierBatches(data: SupplierBatchInput): SupplierBatchChange {
+    const lots = data.lots.flatMap((line) => (line.supplier_batch === undefined ? [] : [{ ...line, supplier_batch: line.supplier_batch }]));
+    if (lots.length === data.lots.length) return { ...data, lots };
+    const marked = data.lots.flatMap((line, index) => (line.supplier_batch === undefined ? [index] : []));
+    throw new ValidationError(ABSENT_PENDING_MESSAGE, marked.map((index) => ({ path: ["lots", index, "supplier_batch_absent"], message: ABSENT_PENDING_MESSAGE })));
+}
+
 /** The answer of a change; `changed_lots` counts the lots whose batch changed, 0 on a replay (BE1-08, S02). */
 export type SupplierBatchResult = IncomingResult & { changed_lots: number };
 
@@ -65,9 +76,11 @@ export type SupplierBatchResult = IncomingResult & { changed_lots: number };
  * `read` and `receive` keys (BR46); 400 `QC_STATE_INVALID` for an Incoming before its receipt or cancelled, and for a lot
  * after its final decision or "Tolak seluruh lot" (BR44); 409 `STALE_VERSION` when a stored batch is not the expected one
  * (D12); 400 `QC_SUPPLIER_BATCH_UNCHANGED` when no line changes; 400 `QC_SUPPLIER_BATCH_DUPLICATE` at each line whose batch
- * another lot of its item has (I12, BR47); 409 `IDEMPOTENCY_CONFLICT` for the same key with another request.
+ * another lot of its item has (I12, BR47); 409 `IDEMPOTENCY_CONFLICT` for the same key with another request; 422 `VALIDATION_ERROR`
+ * at each marked line, before any read (interim until plan T12).
  */
-export const changeSupplierBatches = async (slug: string, data: SupplierBatchInput, actor: QCActor): Promise<SupplierBatchResult> => {
+export const changeSupplierBatches = async (slug: string, input: SupplierBatchInput, actor: QCActor): Promise<SupplierBatchResult> => {
+    const data = withSupplierBatches(input);
     const idempotency: QCIdempotency = {
         scope: qcScope("QC_INCOMING_SUPPLIER_BATCH", actor.id),
         key: data.idempotency_key,
@@ -93,7 +106,7 @@ export const changeSupplierBatches = async (slug: string, data: SupplierBatchInp
 // set, the history, and the keyed event are the writes of one transaction. A split would pass the locked rows and the
 // changed lines between steps that are only valid in this order.
 async function changeBatches(
-    tx: QCClient, { incomingId, data, actor, idempotency }: { incomingId: string; data: SupplierBatchInput; actor: QCActor; idempotency: QCIdempotency },
+    tx: QCClient, { incomingId, data, actor, idempotency }: { incomingId: string; data: SupplierBatchChange; actor: QCActor; idempotency: QCIdempotency },
 ): Promise<{ incoming: Outcome; changed_lots: number }> {
     const incoming = await lockIncoming(tx, incomingId);
     // A concurrent identical request that committed first makes a replay, not a refusal (L232).

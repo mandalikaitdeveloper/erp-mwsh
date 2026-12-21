@@ -239,6 +239,22 @@ describe("refusals", () => {
             details: [{ path: ["lots", 0, "supplier_batch"], message: DUPLICATE }, { path: ["lots", 1, "supplier_batch"], message: DUPLICATE }],
         }));
     });
+
+    // Interim of plan T29 (L115): the shared line has supplier_batch_absent since the contract lock; T12 implements the mark (BR61).
+    test("a line with supplier_batch_absent answers 422 at lots.<i>.supplier_batch_absent and changes nothing, until T12", async () => {
+        const seeded = await seedOpen([["B-2411", null]]);
+        const body = RequestQCIncomingSupplierBatchSchema.parse({
+            idempotency_key: crypto.randomUUID(),
+            lots: [
+                { lot_slug: seeded.lot_slugs[0]!, expected_supplier_batch: "B-2411", supplier_batch: "B-2412" },
+                { lot_slug: seeded.lot_slugs[1]!, expected_supplier_batch: null, supplier_batch_absent: true },
+            ],
+        });
+
+        await expectNothingChanged(seeded, () => expect(change(seeded, body, RECEIVER)).rejects.toMatchObject({
+            statusCode: 422, code: "VALIDATION_ERROR", details: [{ path: ["lots", 1, "supplier_batch_absent"] }],
+        }));
+    });
 });
 
 describe("closed lots (BR44)", () => {
