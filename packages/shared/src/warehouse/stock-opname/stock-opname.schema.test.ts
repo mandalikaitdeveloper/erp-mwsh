@@ -8,7 +8,7 @@ import {
 import {
     ParamStockOpnameSchema,
     QueryStockOpnameItemSchema,
-    QueryStockOpnamePjOptionSchema,
+    QueryStockOpnamePicOptionSchema,
     QueryStockOpnameSchema,
     RequestAddStockOpnameItemSchema,
     RequestApproveStockOpnameSchema,
@@ -50,7 +50,7 @@ const ITEM_B = "7d2b8b77-5b40-4cae-9c60-2f8f9e8bafa3";
 const create = {
     warehouse_slug: "gfg-sby",
     scheduled_on: "2026-12-05",
-    pj_account_id: "8e3c9c88-6c51-4dbf-8d71-3a9a0f9cb0b4",
+    pic_account_id: "8e3c9c88-6c51-4dbf-8d71-3a9a0f9cb0b4",
     idempotency_key: KEY,
 };
 
@@ -69,6 +69,13 @@ describe("RequestCreateStockOpnameSchema (BR2, AB1, S11, S7c2 rules 1 and 2)", (
     test("accepts a plan with a Warehouse, a date, a PJ, and a key", () => {
         expect(ok(RequestCreateStockOpnameSchema, create)).toBe(true);
         expect(ok(RequestCreateStockOpnameSchema, { ...create, scheduled_on: "2026-12-31" })).toBe(true);
+    });
+
+    test("refuses the old pj_account_id name: no alias stays (BR36)", () => {
+        const { pic_account_id, ...rest } = create;
+        expect(ok(RequestCreateStockOpnameSchema, { ...rest, pj_account_id: pic_account_id })).toBe(false);
+        expect(ok(RequestCreateStockOpnameSchema, { ...create, pj_account_id: pic_account_id })).toBe(false);
+        expect(ok(RequestUpdateStockOpnameSchema, { pj_account_id: pic_account_id })).toBe(false);
     });
 
     test("refuses stock_period and stock_domain: every new opname is an ITEM opname", () => {
@@ -98,7 +105,7 @@ describe("RequestUpdateStockOpnameSchema (BR5)", () => {
     test("needs at least one field and refuses unknown fields", () => {
         expect(ok(RequestUpdateStockOpnameSchema, {})).toBe(false);
         expect(ok(RequestUpdateStockOpnameSchema, { scheduled_on: "2026-12-06" })).toBe(true);
-        expect(ok(RequestUpdateStockOpnameSchema, { pj_account_id: create.pj_account_id })).toBe(true);
+        expect(ok(RequestUpdateStockOpnameSchema, { pic_account_id: create.pic_account_id })).toBe(true);
         expect(ok(RequestUpdateStockOpnameSchema, { warehouse_slug: "gfg-sby" })).toBe(false);
         expect(ok(RequestUpdateStockOpnameSchema, { tolerance_pct: 5 })).toBe(false);
     });
@@ -154,10 +161,10 @@ describe("QueryStockOpnameSchema (D05, D10)", () => {
     });
 });
 
-describe("QueryStockOpnamePjOptionSchema", () => {
+describe("QueryStockOpnamePicOptionSchema", () => {
     test("needs the Warehouse slug", () => {
-        expect(ok(QueryStockOpnamePjOptionSchema, {})).toBe(false);
-        expect(QueryStockOpnamePjOptionSchema.parse({ warehouse: "gfg-sby", search: " budi " })).toEqual({ warehouse: "gfg-sby", search: "budi" });
+        expect(ok(QueryStockOpnamePicOptionSchema, {})).toBe(false);
+        expect(QueryStockOpnamePicOptionSchema.parse({ warehouse: "gfg-sby", search: " budi " })).toEqual({ warehouse: "gfg-sby", search: "budi" });
     });
 });
 
@@ -292,7 +299,7 @@ const header = {
     count_month: "2026-12",
     count_round: 1,
     tolerance_pct: 2,
-    pj: { id: "8e3c9c88-6c51-4dbf-8d71-3a9a0f9cb0b4", name: "Budi" },
+    pic: { id: "8e3c9c88-6c51-4dbf-8d71-3a9a0f9cb0b4", name: "Budi" },
     created_by: "Sari",
     started_at: "2026-12-05T01:00:00.000Z",
     finished_at: null,
