@@ -176,8 +176,8 @@ Notes (only decisions a skill template cannot show):
 - QA report: `docs/qa/2026-12-21-qc-receive-quantity-difference.md` (black box AC1–AC28, white box BR1–BR9)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING` (the T6 SHA, = the contract SHA)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (N8)
+- Base commit: `daf82e39c` (approval commit; branch fork from `main` at `ed062d6ff`)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): contract and docs (this worktree): `flamboyan_qcrd`, `flamboyan_qcrd_test`, `REDIS_DB` 5 (dev) and 6 (test), API 3040, Vite 3001; be and fe: `PENDING` until their worktrees exist (N8)
 
 ## Ledger
 
@@ -194,3 +194,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review PLAN r4 (fix-only) | – | codex:gpt-6.3-astra | `8468c6ef6` | `codex exec -s read-only` | 0 | `APPROVED`, 0 findings; record `docs/reviews/2026-12-21-qc-receive-quantity-difference-plan-r4.md` |
 | self-review ARC | – | claude:claude-opus-5-5 | `7b588aba7` → plan commit | `bun run check:workflow`; plan-checks greps (L115, L148, L167, L174, L120) | 0 | Every task has Owner, skill, rules, Verification; groups end with self-review and hand-off; BR1–BR9, AC1–AC28, AB1–AB5 map to T9–T13, T29, and T16–T18, then T25–T26 (AC13 and the AC12 and AB1 route tests in T11 since PLAN r2); L148: `notifications_source_check` keeps its name, `notifications-index-plans.test.ts` uses `toContain`; L174: old 110% assertions in T10 (`incoming.receive.test.ts:155-165`, `incoming.direct-receive.test.ts:350-358`), T16 (`incoming-forms.test.ts:120`), T17 (`incoming-receive-dialog.test.tsx:513`); L115: web narrowings in T18; L167: the QC receive is the only caller of `classifyOverReceipt`; count callers `incoming.count.service.ts:84`, `incoming-count-posting.shared.ts:372` |
 | approval | T5 | claude:claude-opus-5-5 | `634b84eaf` → approval commit | – | 0 | User approved design and plan in the start bundle 2026-12-21: mode 1, every executor this session, Track PR mode `local merges`, the BR1, BR3, BR4, BR7, BR9, AC16–AC28 refinements and the ASSUMPTION |
+| baseline | contract | claude:claude-opus-5-5 | `daf82e39c` | `packages/shared gate`; `apps/api build`; `NODE_OPTIONS=--max-old-space-size=8192 apps/api gate`; `apps/web typecheck`; `check:parity` | 0 | All green. The first web typecheck aborted on the default heap (SIGABRT); rerun with `NODE_OPTIONS=--max-old-space-size=8192` passed (L067, no new lesson) |

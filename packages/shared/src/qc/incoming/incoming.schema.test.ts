@@ -437,6 +437,17 @@ describe("part B direct receipt", () => {
   });
 });
 
+describe("receive above 110% (receive-quantity-difference BR3)", () => {
+  test("a receive row takes an optional boolean confirm_over_tolerance", () => {
+    const row = { po_item_slug: "poi-a", received_qty: 125, over_receipt_reason: "Supplier kirim lebih" };
+    const request = (item: object) => ({ expected_version: 1, expected_po_version: 1, idempotency_key: KEY, received_on: "2026-10-05", items: [item] });
+    expect(receiveRequest.safeParse(request({ ...row, confirm_over_tolerance: true })).success).toBe(true);
+    expect(receiveRequest.safeParse(request({ ...row, confirm_over_tolerance: false })).success).toBe(true);
+    expect(receiveRequest.safeParse(request(row)).success).toBe(true);
+    expect(QCIncomingItemInputSchema.safeParse({ ...row, confirm_over_tolerance: "true" }).success).toBe(false);
+  });
+});
+
 describe("receipt flow additive and nullable fields", () => {
   test("coverage rule enum matches the Prisma enum", () => {
     expect([...QCIncomingCoverageRule]).toEqual(["LEGACY", "COUNT", "DIRECT"]);

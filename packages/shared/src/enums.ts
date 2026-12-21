@@ -96,7 +96,7 @@ export const PurchaseOrderPaymentStatus = ["UNPAID", "PARTIALLY_PAID", "PAID"] a
 export const PurchaseOrderPaymentTermStatus = ["UNPAID", "PAID"] as const;
 export const PURCHASE_ORDER_PAYMENT_RECORD_STATUS = ["ACTIVE", "CANCELLED"] as const;
 export const PURCHASE_ORDER_PAYMENT_SOURCE = ["MANUAL", "LEGACY"] as const;
-export const NotificationType = ["PO_PAYMENT_RECORDED", "QC_COUNT_DIFFERENCE"] as const;
+export const NotificationType = ["PO_PAYMENT_RECORDED", "QC_COUNT_DIFFERENCE", "QC_RECEIVE_DIFFERENCE"] as const;
 export const PurchaseReceiptType = ["RECEIPT", "REVERSAL"] as const;
 export const PurchaseTrackingProductionStage = ["WAITING", "IN_PRODUCTION", "READY_TO_SHIP"] as const;
 // Receipt flow. Each array matches the Prisma enum with the same name (enum parity).

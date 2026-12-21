@@ -232,6 +232,9 @@ export const QCIncomingItemInputSchema = z.strictObject({
   sj_qty: RMStockQuantitySchema.optional(),
   received_qty: RMStockQuantitySchema.optional(),
   over_receipt_reason: StockReasonSchema.optional(),
+  // receive-quantity-difference BR3: the user accepted a total above 110% of the reference of this row's PO item. Every
+  // batch row of that PO item carries it. Ignored at or below 110%. Optional, so an old request keeps its hash (S11).
+  confirm_over_tolerance: z.boolean().optional(),
   supplier_batch: QCSupplierBatchSchema.optional(),
   // Part B (BR14): QC may change the destination of a receive row; without it the arrival destination stays.
   destination_warehouse_slug: StockSlugSchema.optional(),
