@@ -10,7 +10,7 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/me/notification
 Skill: frontend-security-review
 Findings: none. Severity count: High 0, Medium 0, Low 0.
 Remediation: none needed.
-Re-review: `bun run check:security -- --base ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` → `security-quality: PASS (49 changed files, 1 security scope(s))`.
+Re-review: `bun run check:security -- --base ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` → `security-quality: PASS (49 changed files, 1 security scope(s))`. After the CODE fe r1 fixes (`0ee21156e`): `security-quality: PASS (57 changed files, 1 security scope(s))`; the fixes add no token, storage, redirect, HTML, or request field.
 Status: PASS
 
 ## Entry points reviewed: 3
