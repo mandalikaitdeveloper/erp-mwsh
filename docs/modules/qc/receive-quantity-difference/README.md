@@ -25,7 +25,7 @@ module. Their rules stay, except the rows of "Rules that this change replaces".
   (lot-inspection BR34), and only accounts with `purchase:tracking:write`.
 - Who: RM warehouse staff at `Terima Fisik` (lot-inspection → Actors); Purchasing and the Manager Supply Chain, who follow up with the supplier.
 - Outcome: every physical receipt is recorded with its actual quantity. The recipients see each difference in the bell.
-- Success signal: AC1–AC24 pass.
+- Success signal: AC1–AC28 pass.
 - Non-goals: a configurable tolerance per item or supplier; a hard upper limit; email or push; a new permission key;
   a notification for a payment change; a notification for a receive correction (Koreksi Terima Fisik).
 - Affected data: `qc_incoming_items` gets the reference snapshot of the receive; the `notifications` table gets a third source type.
@@ -124,10 +124,10 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | `Terima Fisik` saves a received quantity of any size relative to its reference. The reference is the shipment quantity, or the allocation when the Incoming has no shipment. The quantity, precision, and unit rules of the schema stay | user 2026-12-21 ("boleh tetap input terima … dengan jumlah aktual"); `incoming.receive.service.ts:218-228` | service, form | planned |
+| BR1 | `Terima Fisik` saves a received quantity of any size relative to its reference. The reference is the shipment quantity, or the allocation when the Incoming has no shipment. The form shows the difference, the warning, and the confirmation against this one reference, labeled "dikirim" or "dialokasikan". The quantity, precision, and unit rules of the schema stay | user 2026-12-21 ("boleh tetap input terima … dengan jumlah aktual"); `incoming.receive.service.ts:218-228`; `apps/web/src/features/qc/incoming/incoming-forms.ts:84-85` | service, form | planned |
 | BR2 | At or below the reference, an item needs no reason. Above it, an item needs a typed reason | lot-inspection BR26 (unchanged); user 2026-12-21 (shortage: no reason) | service, form | planned |
 | BR3 | When the total of a PO item (all its batches) is above 110% of the reference, the save also needs a confirmation that shows the reference and the received total. Every batch row of that item carries the confirmation | user 2026-12-21 (Q: above 110% → "Alasan + konfirmasi"); lot-inspection BR25; the reason rule of BR26 (`incoming.receive.service.ts:231`) | service, form | planned |
-| BR4 | A saved `Terima Fisik` with an item whose received total differs from its reference creates one unread notification per recipient. The notification holds the PO, the shipment, and each differing item with its reference, its received total, and the difference. The bell row shows the first 3 items and the number of the rest; the PO Delivery detail shows Dikirim and Diterima of every item | user 2026-12-21 ("berikan notifikasi … lebih atau kurang"; Q: both notifications); lot-inspection BR32 | service, page | planned |
+| BR4 | A saved `Terima Fisik` with an item whose received total differs from its reference creates one unread notification per recipient. The notification holds the PO, the shipment (when the Incoming has one), and every differing item with its reference, its received total, and the difference. The bell row shows every differing item | user 2026-12-21 ("berikan notifikasi … lebih atau kurang"; Q: both notifications) | service, page | planned |
 | BR5 | The recipients of the receive and count notifications are active accounts whose role holds `purchase:tracking:read` and the read key of the PO category. The actor and the act-as person never receive | user 2026-12-21 (Q: recipients → "tracking:read, kedua notif") | lib helper call, service | planned |
 | BR6 | A replayed `Terima Fisik` request creates no new notification | S11; `incoming.receive.service.ts:147-148` | service | planned |
 | BR7 | The count notification (lot-inspection BR34) keeps its trigger: a saved Release count with a Selisih of Hasil hitung − Jumlah diterima. Cek ulang, Hold, and a correction with the same Selisih send none. The receive notification reports Jumlah diterima − Dikirim | user 2026-12-21 (Q: both notifications); `incoming-count-posting.shared.ts:184`, `:199-201` | service | planned |
@@ -140,7 +140,7 @@ Fixture: PO `PO-L-01` of category LOCAL, shipment SH-01 (transport Darat) with i
 (Dikirim 50 kg). Each AC starts with a stored SJ number, SJ date, SJ file, and Packing List file. Item B is received
 50 kg in boxes unless the AC says otherwise. Account R1 holds `purchase:tracking:read` and the LOCAL PO read key, not
 `purchase:tracking:write`. Account R2 holds `purchase:tracking:read` only. RM warehouse staff W1 holds
-`qc:incoming:receive`, the LOCAL `read` and `receive` keys, `purchase:tracking:read`, and the LOCAL PO read key.
+`qc:incoming:read`, `qc:incoming:receive`, and the LOCAL `read` and `receive` keys.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
@@ -149,7 +149,7 @@ Fixture: PO `PO-L-01` of category LOCAL, shipment SH-01 (transport Darat) with i
 | AC3 | BR2 | Given SH-01, when W1 receives item A 80 kg without a reason, then the receipt is saved with 80 kg | same | route test + QA black box |
 | AC4 | BR3 | Given SH-01, when W1 sends item A 125 kg with a reason and no confirmation to the API, then it answers 422 `QC_RECEIVE_CONFIRMATION_REQUIRED` with reference 100 and received 125, and no receipt exists | - | route test |
 | AC5 | BR3 | Given SH-01, when W1 receives item A 110 kg with a reason and no confirmation, then the receipt is saved (110 kg is exactly 110%) | same | route test |
-| AC6 | BR4 | Given SH-01, when W1 receives item A 125 kg with the reason "Supplier kirim lebih" (confirmed) and item B 50 kg, then R1 gets one unread notification that holds `PO-L-01`, SH-01, and item A with reference 100, received 125, difference +25 kg; item B is not in it | bell | service test + QA black box |
+| AC6 | BR4 | Given SH-01, when W1 receives item A 125 kg with the reason "Supplier kirim lebih" (confirmed) and item B 50 kg, then R1 gets one unread notification that holds `PO-L-01`, the slug, transport, and reference of SH-01, and item A with reference 100, received 125, difference +25 kg; item B is not in it | bell | service test + QA black box |
 | AC7 | BR4 | Given SH-01, when W1 receives item A 80 kg and item B 50 kg, then R1 gets one notification with item A Kurang 20 kg | bell | service test |
 | AC8 | BR4 | Given SH-01, when W1 receives item A 100 kg and item B 50 kg, then no notification exists | - | service test |
 | AC9 | BR5 | Given AC6, then R2 (no PO category read key) and W1 (the actor) get no notification, and a suspended account with both keys gets none | - | service test |
@@ -164,12 +164,16 @@ Fixture: PO `PO-L-01` of category LOCAL, shipment SH-01 (transport Darat) with i
 | AC18 | BR6 | Given AC6 saved with key K, when a request with key K sends item A without the confirmation, then it answers 409 `IDEMPOTENCY_CONFLICT` and nothing changes | - | route test |
 | AC19 | BR3 | Given a receive whose first answer was lost, when the resend is answered 422 `QC_RECEIVE_CONFIRMATION_REQUIRED`, then the form unlocks and shows the confirmation dialog | `/qc/incoming/$slug` → `Terima Fisik` | logic test |
 | AC20 | BR1, BR4 | Given an Incoming without a shipment with item A allocated 100 kg, when W1 receives item A 80 kg, then R1 gets one notification with reference 100, received 80, difference −20 kg, also after the receive set the allocation to 0 | bell | service test |
-| AC21 | BR9 | Given R1 (no `purchase:tracking:write`), when R1 opens any page of the application shell, then the bell and its unread count show; an account without `purchase:tracking:read` sees no bell | topbar | UI test |
+| AC21 | BR9 | Given AC6 saved, when R1 (no `purchase:tracking:write`) opens any page of the application shell, then the bell shows the unread count 1; with no unread notification the bell shows without a count; an account without `purchase:tracking:read` sees no bell | topbar | UI test |
 | AC22 | BR7 | Given a lot of item A received 100 kg, when QC saves a count of 92 kg with the outcome Cek ulang or Hold, then no count notification exists | - | service test |
 | AC23 | BR4 | Given AC6, when R1 marks the notification read twice, then each answer holds the same `receive_difference` with item A | - | route test |
 | AC24 | BR1 | Given SH-01 for an FG item, when W1 receives 12,5 Pcs, then the API refuses the fraction as today; and a quantity above 1.000.000.000 is refused by the schema | - | route test |
+| AC25 | BR1, BR8 | Given an Incoming without a shipment with item A allocated 100 kg and item B allocated 50 kg, when W1 marks item A "Item ini tidak datang" and receives item B 50 kg, then R1 gets one notification with item A absent and reference 100, also after the receive set both allocations to 0 | bell | service test |
+| AC26 | BR4 | Given an Incoming without a shipment with four items that each differ from their allocation, when W1 saves `Terima Fisik`, then the bell row shows all four items | bell | UI test + QA black box |
+| AC27 | BR3 | Given SH-01, when W1 enters item A 125 kg and item B 60 kg with reasons, then the dialog lists both items before the request, and an API request without confirmations answers one 422 that lists both | `/qc/incoming/$slug` → `Terima Fisik` | UI test + route test |
+| AC28 | BR1 | Given an Incoming without a shipment with item A of SJ quantity 150 kg and allocation 100 kg, when W1 enters 125 kg, then the form shows "Jumlah diterima 125 kg dari 100 kg", "Lebih 25 kg dari jumlah dialokasikan", and the warning above 110% | `/qc/incoming/$slug` → `Terima Fisik` | UI test |
 
-QA scope: report needed: black box AC1–AC24, white box BR1–BR9.
+QA scope: report needed: black box AC1–AC28, white box BR1–BR9.
 
 ## Abuse cases
 
@@ -199,7 +203,7 @@ QA scope: report needed: black box AC1–AC24, white box BR1–BR9.
 | C1 | Problem and outcome | Clear | user 2026-12-21 request |
 | C2 | Actors, permissions, scope | Clear | user 2026-12-21 (Q: recipients); `notification.ts:28-38` |
 | C3 | Scope and non-goals | Clear | user 2026-12-21; this README → Scope |
-| C4 | Rules and examples | Clear | BR1–BR9 with AC1–AC24; user 2026-12-21 |
+| C4 | Rules and examples | Clear | BR1–BR9 with AC1–AC28; user 2026-12-21 |
 | C5 | Data, lifecycle, delete strategy | Clear | notifications are never deleted (notification README → Non-goals); the new source follows the table check |
 | C6 | States and transitions | N/A | no new status; the receive keeps its states |
 | C7 | UX flow and list mode | Clear | existing receive form and bell; no new list screen |
@@ -208,7 +212,7 @@ QA scope: report needed: black box AC1–AC24, white box BR1–BR9.
 | C10 | Non-functional, privacy, compliance | Clear | audit through the receive audit events (unchanged); chunked insert `notification.ts:48-53` |
 | C11 | Impact on modules and the contract | Clear | Codebase findings → Affected |
 | C12 | Terminology | Clear | `docs/product-context.md` (Terima Fisik, Jumlah diterima, Dikirim, Selisih) |
-| C13 | Completion signal | Clear | AC1–AC24 |
+| C13 | Completion signal | Clear | AC1–AC28 |
 
 ## Clarifications
 
@@ -227,6 +231,8 @@ QA scope: report needed: black box AC1–AC24, white box BR1–BR9.
 - Positions: SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga (team mode; confirmed at the Ready stop)
 - ASSUMPTION: Koreksi Terima Fisik sends no notification. It never reopens the Incoming; when every lot is corrected the
   Incoming is `CANCELLED`. A later shipment is a new Incoming, and its receive notifies by BR4.
+- Design review round 2 (2026-12-21, codex): BR1 and BR4 sharpened (one reference in the form; every item in the bell
+  row), AC25–AC28 added.
 - Design review round 1 (2026-12-21, codex): BR1, BR3, BR4, BR7 sharpened, BR9 and AC16–AC24 added. These refine the
   user answers; the start bundle shows them for approval.
 

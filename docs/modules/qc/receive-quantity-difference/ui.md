@@ -28,8 +28,12 @@ flowchart LR
   The focus starts on "Batal", as the count confirmation
   (`apps/web/src/features/qc/incoming/components/count-confirm-dialog.tsx`).
 - A server 422 `QC_RECEIVE_CONFIRMATION_REQUIRED` opens the same dialog, also after a resend of an uncertain save (AC19).
-- The bell row shows the first 3 differing items and "+n item lain". The PO Delivery detail shows Dikirim and Diterima
-  of every item (lot-inspection BR32), so the row click is the way to the full list (BR4).
+- The bell row shows every differing item, one line per item (BR4). The PO Delivery detail lists only shipments
+  (`apps/api/src/modules/application/purchase/tracking/tracking.service.ts:591-597`), so it cannot show an Incoming
+  without a shipment. The popover scrolls when a row is long.
+- The form compares with one reference (BR1): the shipment quantity ("dikirim"), or the allocation ("dialokasikan")
+  when the Incoming has no shipment. Today the text compares with `sj_qty` while the limit uses the allocation
+  (`receive-item.tsx:113`, `incoming-forms.ts:84-85`); the change uses the reference for both.
 - The bell shows for `purchase:tracking:read` holders (BR9).
 
 ## Elements
@@ -47,9 +51,9 @@ Alasan kelebihan terima * | Supplier kirim lebih
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Jumlah diterima | unchanged: boxes, total of all batches of the item, and "Kurang/Lebih … dari jumlah dikirim" | – | `qc:incoming:receive` + PO category `read` and `receive` | AC3 |
+| Jumlah diterima | boxes, total of all batches of the item, "dari <reference>", and "Kurang/Lebih … dari jumlah dikirim" or "… dari jumlah dialokasikan" without a shipment (`receiveReferences`) | – | `qc:incoming:receive` + PO category `read` and `receive` | AC3, AC28 |
 | Field error above 110% | removed: "Paling banyak … (110% dari jumlah kiriman)" no longer shows | – | same | AC1 |
-| Warning above 110% | "Di atas 110% jumlah dikirim. Konfirmasi saat simpan." under the item total, `warning` text color (DS-C08), not an error | – | same | AC16 |
+| Warning above 110% | "Di atas 110% jumlah dikirim. Konfirmasi saat simpan." ("jumlah dialokasikan" without a shipment) under the item total, `warning` text color (DS-C08), not an error | – | same | AC16 |
 | Alasan kelebihan terima | unchanged: required on each batch of an item above the reference; "Alasan kelebihan terima wajib diisi" | – | same | AC2 |
 | Terima ke Gudang QC | – | `POST /api/app/qc/incoming/:slug/receive`; with an item above 110%, opens the confirmation first | same | AC1, AC16 |
 
@@ -65,7 +69,7 @@ Batal | Simpan @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Item list | per PO item above 110%: item name, Dikirim (the reference: `sj_qty`, or the allocation without a shipment), Diterima (total of its batches) | – | same | AC16 |
+| Item list | per PO item above 110%: item name, Dikirim or Dialokasikan (the reference), Diterima (total of its batches) | – | same | AC16, AC27 |
 | Simpan | – | sends the request with `confirm_over_tolerance: true` on every batch row of each listed item | same | AC1, AC17 |
 | Batal | – | closes the dialog; the form keeps its entries | – | AC16 |
 | Server refusal `QC_RECEIVE_CONFIRMATION_REQUIRED` | `details.items[]` (`po_item_slug`, `reference_qty`, `received_qty`) fills the item list | opens the same dialog; after an uncertain resend the form unlocks first (FS12) | – | AC4, AC19 |
@@ -81,19 +85,23 @@ Batal | Simpan @primary
 ```wireframe
 Notifikasi @title
 • Selisih terima fisik QC @row
-  PO-LOC-202612-000045 · Darat · BOTOL KACA 30 ML 100 → 125 kg · TUTUP 24 MM tidak datang (dikirim 100 Pcs) · LABEL 2 1.000 → 900 Pcs · +1 item lain · 21 Des 2026 10.12 @muted
+  PO-LOC-202612-000045 · Darat · SJ-01 · 21 Des 2026 10.12 @muted
+  BOTOL KACA 30 ML 100 → 125 kg @muted
+  TUTUP 24 MM tidak datang (dikirim 100 Pcs) @muted
+  LABEL 2 1.000 → 900 Pcs @muted
+  STIKER 500 → 450 Pcs @muted
 • Selisih hitung QC @row
   PO-LOC-202612-000045 · Darat · BOTOL KACA 30 ML −8 kg · 21 Des 2026 11.40 @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Row of a receive difference | `message` "Selisih terima fisik QC", `po.po_number`, `receive_difference.transport_method` (left out when null), the first 3 `receive_difference.items`: "<item_name> <reference_qty> → <received_qty> <unit>", or "<item_name> tidak datang (dikirim <reference_qty> <unit>)" when `is_absent`; "+n item lain" for the rest; `created_at` | `GET /api/app/me/notifications`; click → `POST /api/app/me/notifications/:slug/read`, then `/purchase/delivery/$poSlug` tab `all` | own rows; created only for `purchase:tracking:read` + PO category `read` (BR5) | AC6, AC7, AC14, AC15 |
+| Row of a receive difference | `message` "Selisih terima fisik QC", `po.po_number`, `receive_difference.transport_method` and `shipment_reference` (left out when null), `created_at`; then one line per item of `receive_difference.items`: "<item_name> <reference_qty> → <received_qty> <unit>", or "<item_name> tidak datang (dikirim <reference_qty> <unit>)" when `is_absent` ("dialokasikan" when `shipment_slug` is null) | `GET /api/app/me/notifications`; click → `POST /api/app/me/notifications/:slug/read`, then `/purchase/delivery/$poSlug` tab `all` | own rows; created only for `purchase:tracking:read` + PO category `read` (BR5) | AC6, AC7, AC14, AC15, AC25, AC26 |
 | Row of a count difference | unchanged text; recipients change to BR5 | unchanged | same as above | AC10 |
 
 ## Permission matrix
 
-| Action (permission) | RM warehouse staff (`qc:incoming:receive` + PO category `read` and `receive`) | Purchasing, Manager Supply Chain (`purchase:tracking:read` + PO category `read`) | Account with `purchase:tracking:read` only |
+| Action (permission) | RM warehouse staff (`qc:incoming:read` to open the detail; `qc:incoming:receive` + PO category `read` and `receive` to save) | Purchasing, Manager Supply Chain (`purchase:tracking:read` + PO category `read`) | Account with `purchase:tracking:read` only |
 |---|---|---|---|
 | `Terima Fisik` above 110% with confirmation | allow | deny | deny |
 | See the bell (UX only) | allow only with `purchase:tracking:read` | allow | allow (the list shows no row of an unreadable category) |
@@ -106,4 +114,4 @@ Notifikasi @title
 | Confirmation dialog | busy after "Simpan" | the button shows the busy state; the dialog stays open until the answer |
 | Confirmation dialog | refusal other than confirmation | the dialog closes; the form shows the error as today |
 | Bell row | item without a unit | the quantity shows without a unit |
-| Bell row | Incoming without a shipment | no transport part |
+| Bell row | Incoming without a shipment | no transport and reference part; "dialokasikan" in place of "dikirim" |

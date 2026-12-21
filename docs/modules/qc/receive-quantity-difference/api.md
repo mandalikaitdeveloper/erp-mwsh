@@ -53,7 +53,7 @@ check, so a resend answered with it did not commit (FS12, AC19).
 |---|---|
 | `type` | adds `QC_RECEIVE_DIFFERENCE` |
 | `message` | `NOTIFICATION_MESSAGE.QC_RECEIVE_DIFFERENCE` = "Selisih terima fisik QC" (`@erp/shared`, not stored) |
-| `receive_difference` | null for the other types. Object: `transport_method`, `shipment_reference` (both null without a shipment), `items[]` |
+| `receive_difference` | null for the other types. Object: `shipment_slug`, `transport_method`, `shipment_reference` (all null without a shipment), `items[]`. `shipment_slug` is the stable identity; transport and reference are the current values of the shipment (they can change after the receive, `tracking.service.ts:1612-1615`) |
 | `receive_difference.items[]` | every differing item, in the order of the Incoming items: `item_name`, `unit`, `reference_qty`, `received_qty` (0 when absent), `difference_qty` (`received_qty − reference_qty`), `is_absent` |
 
 The read derives the items from the stored reference and the receipt (data.md → Read). `ResponseNotificationSchema`

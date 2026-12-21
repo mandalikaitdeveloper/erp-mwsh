@@ -18,7 +18,7 @@ erDiagram
 | `QCIncomingItem` (`qc_incoming_items`) | new column `receive_reference_qty Decimal? @db.Decimal(18, 2)`: the reference of BR1 at the receive | CHECK `receive_reference_qty IS NULL OR receive_reference_qty >= 0` | – | planned |
 | `Notification` (`notifications`) | new column `receipt_id String?` (the type of `purchase_receipts.id`) | composite FK `(receipt_id, po_id)` → `purchase_receipts(id, po_id)` `Restrict`, map `notifications_receipt_po_id_fkey` (precedent `qc_incomings_receipt_po_id_fkey`, `schema.prisma:3331`); `@@unique([account_id, receipt_id])` | `@@index([receipt_id, po_id])` | planned |
 
-`receive_reference_qty` is null on old rows and on rows that are not received. The receive writes it in the statement that
+`receive_reference_qty` is null on rows from before this change and on rows of an Incoming that is not received yet. The receive writes it in the statement that
 sets `allocated_qty` to 0 (`incoming.receive.service.ts:309-318`), for every Incoming item, received or absent. The value
 is the reference the receive checked: `sj_qty` with a shipment, else `allocated_qty` before the reset.
 
@@ -57,6 +57,7 @@ written once, so the derived rows never change.
 - Reference per Incoming item: `receive_reference_qty`.
 - Received per Incoming item: the sum of `purchase_receipt_items.qty` of the receipt for its `po_item_id`.
 - A differing item: received ≠ reference. An item with reference > 0 and no receipt item is absent (BR8).
+- Shipment: `shipment_slug`, transport, and reference from `qc_incomings.tracking_shipment` (current values).
 - Item name and unit: as the count difference (`apps/api/src/modules/application/me/notification/notification.service.ts:57-63`).
 
 One `findMany` with a nested select reads the page (no N+1, D09). Mark read reads one row with the same select.

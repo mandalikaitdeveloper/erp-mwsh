@@ -537,3 +537,4 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L597 | 2026-12-19 | process | In a read-only reviewer spec, forbid bun run team:whoami; it runs git fetch and writes Git metadata. | reviewer, spec, read-only, team:whoami, git fetch, orca, worker | active |
 | L598 | 2026-12-21 | database | Before a read derives from a column, check later writes; snapshot the value when a write resets it. | snapshot, derive, read, reset, allocated_qty, notification, reference | active |
 | L599 | 2026-12-21 | frontend | When a design changes notification recipients, change the bell visibility gate and its test too. | notification, bell, recipient, permission, usePermissions, gate, tracking | active |
+| L600 | 2026-12-21 | frontend | Before a truncated list points to another screen, check that screen shows every source row. | truncate, overflow, bell, notification, more, PO-Delivery, shipment | active |
