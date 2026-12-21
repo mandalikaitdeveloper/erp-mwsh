@@ -11,7 +11,10 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/issue, apps/w
 Skill: frontend-security-review
 Findings: none (no high, medium, or low finding in apps/web). Route-side items are marked "verify after merge" below.
 Remediation: none needed
-Re-review: no fix to re-check. `bun run check:security -- --base ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` on 0fbf332af → `security-quality: PASS (96 changed files, 1 security scope(s))`.
+Re-review: 2026-12-22, after the fixes of CODE review fe r1 (F1–F10, F12–F17; F11 rejected): `git diff 61d0f151d..ba7641923 -- apps/web`
+(11 source files, 8 test files). No new finding. Added lines have no `dangerouslySetInnerHTML`, Web Storage, `console.*`, `eval`,
+`window.location`, or `href`. The re-checked items are in sections 1, 5, 7, and 8 (marked "r1"). `bun run check:security -- --base
+ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` on ba7641923 → `security-quality: PASS (96 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed
@@ -37,7 +40,8 @@ Entry points reviewed: 7
   (`sampling-standard-page.tsx:309`), the key of api.md. UI test: action hidden without `qc:sampling-standard:publish` (T20).
 - "Ubah Standar" of a card shows only with `canChoose` (`special-test-card.tsx:157`). Without `canChoose` the card reads no SPECIAL
   plan (`useIncomingSamplingPlans(..., canChoose, "SPECIAL")`), and a restored draft drops its chosen slugs before the reads
-  (`use.incoming-decision-form.ts:191-195`), so a user without the key never sends `sampling_standard_slug` (AC16, AB3 is the 403).
+  (`use.incoming-decision-form.ts:205-208`), so a user without the key never sends `sampling_standard_slug` (AC16, AB3 is the 403).
+  r1: the restore keeps a chosen slug and reason only with `canChoose` (F3); the reads per card do not change this.
 - "Balik Pengeluaran" keeps `has(PERMISSIONS.qc.issueReverse)`. `reversal_blocked === "LOT_DECIDED"` only disables the button; the
   server refuses with `QC_SPECIAL_SAMPLE_LOT_DECIDED` under the lot lock (BR23).
 - Verify after merge: `requirePerm` and the extra `qc:incoming:sampling-choose` check on the be routes (api.md rows 11, 15, 16, 19).
@@ -66,7 +70,10 @@ Entry points reviewed: 7
   rows, and captions. `renderDocumentPrintHtml` escapes each of them (`print-report.ts:413-421`, `:373-377`). Test:
   `ba-hold-print.test.ts` → "FS03 escapes the name of a special test" (`&lt;img src=x onerror=alert(1)&gt;`).
 - Laporan Kualitas (`quality-report-print.ts`): the rows of "Uji khusus" and the source "Uji khusus <nama>" are table cells, escaped by the
-  same `table()` helper. Test: `quality-report-print.test.ts` → "AB9 the second table escapes its title and text".
+  same `table()` helper. Test: `quality-report-print.test.ts` → "AB9 the second table escapes its title and text". r1 (F12): a replaced
+  check now adds rows; they use the same cells and helper.
+- r1 (F4, F13): a Balik refusal with the dialog closed and a photo-limit message on a special test line render
+  `ApiClientError.message` as React text (`QCFormError`, `decision-defect-lines.tsx`), not as HTML.
 - Photo `src` in the BA stays behind `isPrintableImage` (http or https only) and `isSafeFileUrl` in the service.
 
 ### 6. Redirects (FS04)
@@ -97,7 +104,12 @@ Entry points reviewed: 7
   the form after a replay. An identity change sends nothing more. Tests: `use.issue.test.tsx` → the N9 codes, 429, generic 422, and
   `IDEMPOTENCY_CONFLICT` stay uncertain, "an identity change sends nothing more" (`:254`); `issue-detail.test.tsx` and
   `qc-reason-dialog.test.tsx` → read-only kept reason, no reset on reopen, close during a pending send keeps the attempt.
-- While the reversal is uncertain, the other writes of the document wait (`locked = recordReturn.uncertain || reverse.uncertain`).
+- While the reversal is uncertain or in flight, the other writes of the document wait (`issue-detail.tsx:44-45`: `locked` covers
+  `isSaving` too, and Catat Pengembalian waits for a pending reversal; r1 F5).
+- r1 (F8): the reason dialog renews its `idempotency_key` on a fresh open only when no attempt is kept and none is saving
+  (`qc-reason-dialog.tsx:84`). A kept attempt keeps its key and body (FS10, FS12).
+- r1 (F5, F6): a late answer of an older dialog session cannot close the new one (`startRequest()` → `isCurrent()`). A fresh send waits
+  while the lot is decided or a reversal is saved; the button shows the reason (DS-O04). The server guard stays the authority (BR23).
   The old `useIssueReverse` (key per payload) is gone; no caller is left.
 - "Jadikan Default Uji Khusus" uses the existing `useStandardTransition` outcome layer with the page slot: one key per attempt, the
   post-replay codes of `set-default` (`use.sampling-standard.ts:45`), and `SAMPLING_STANDARD_IS_SPECIAL_DEFAULT` added to archive.
@@ -135,3 +147,11 @@ Entry points reviewed: 7
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0, `verify-greps: no hit (6a-6i, 3339 added line(s))`.
 - `bun run check:parity` → exit 0, `0 error, 0 warn`.
 - `test:ui` not run: no component test changed in T25.
+
+## Track checks after the fe r1 fixes (on ba7641923)
+
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` → exit 0 (logic: 520 files, 5257 tests passed; 3 advisory warns in untouched files).
+- `bun run --cwd apps/web test:ui src/test/qc` → exit 1: only the known AC35 load flake of `incoming-final-dialog.test.tsx`
+  failed (1104 of 1105 passed). Rerun of that file alone → exit 0, 28 passed.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0, `verify-greps: no hit (6a-6i, 3845 added line(s))`.
+- `bun run check:parity` → exit 0, `0 error, 0 warn`.
