@@ -50,7 +50,7 @@ describe("useAttachmentUpload", () => {
     it("passes document_type to the service and keeps the first key when only the type stays the same", async () => {
         const { wrapper } = setupQueryClient();
         const { result } = renderHook(() => useAttachmentUpload("INCOMING", "inc-1"), { wrapper });
-        const vars = { file, title: "SJ susulan", document_type: "SURAT_JALAN" as const, expected_version: 4 };
+        const vars = { file, title: "SJ susulan", document_type: "DELIVERY_NOTE" as const, expected_version: 4 };
 
         await act(async () => {
             await result.current.mutateAsync({ ...vars, selection_id: SELECTION });
@@ -65,7 +65,7 @@ describe("useAttachmentUpload", () => {
         vi.mocked(attachmentService.upload).mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
         await act(async () => {
-            await result.current.mutateAsync({ file, title: "SJ", document_type: "SURAT_JALAN", expected_version: 4, selection_id: SELECTION }).catch(() => undefined);
+            await result.current.mutateAsync({ file, title: "SJ", document_type: "DELIVERY_NOTE", expected_version: 4, selection_id: SELECTION }).catch(() => undefined);
         });
         await act(async () => {
             await result.current.mutateAsync({ file, title: "SJ", document_type: "PACKING_LIST", expected_version: 4, selection_id: SELECTION });
@@ -73,7 +73,7 @@ describe("useAttachmentUpload", () => {
 
         const sent = vi.mocked(attachmentService.upload).mock.calls.map(([, , data]) => [data.document_type, data.idempotency_key]);
         expect(sent).toEqual([
-            ["SURAT_JALAN", KEY_1],
+            ["DELIVERY_NOTE", KEY_1],
             ["PACKING_LIST", KEY_2],
         ]);
     });
@@ -114,6 +114,16 @@ describe("useAttachmentUpload", () => {
 
         const sent = vi.mocked(attachmentService.upload).mock.calls.map(([, , data]) => data.idempotency_key);
         expect(sent).toEqual([KEY_1, KEY_1]);
+    });
+
+    it("refreshes the Incoming lists and details, and the lots of Penyerahan, after a Berita Acara of a HOLD", async () => {
+        const { invalidate, wrapper } = setupQueryClient();
+        const { result } = renderHook(() => useAttachmentUpload("DECISION", "qcd-1"), { wrapper });
+        await act(async () => {
+            await result.current.mutateAsync({ file, title: "BA", expected_version: 4, selection_id: SELECTION });
+        });
+        expect(vi.mocked(attachmentService.upload).mock.calls.map(([type, slug]) => [type, slug])).toEqual([["DECISION", "qcd-1"]]);
+        expect(invalidatedKeys(invalidate)).toEqual(keySet([["qc.incoming", "list"], ["qc.incoming", "detail"], ["qc.penyerahan", "lots"]]));
     });
 
     it("reloads the owner on 409; the retry with the reloaded version sends a new key", async () => {

@@ -2,15 +2,19 @@ import type { QCSamplingPlanDTO, ResponseQCIncomingSamplingPlansDTO } from "@erp
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { formatNumber } from "@/lib/utils";
 
-// "Keputusan Kualitas" version choice (docs/modules/qc/sampling-standard-simplify/ui.md). A choice "" is the default.
+// "Cek Kualitas" version choice (docs/modules/qc/sampling-standard-simplify/ui.md). A choice "" is the default.
 export type DecisionStandard = { slug: string; name: string };
 // The confirmed plans of each chosen version: the read that the dialog showed (L461).
 export type VersionReads = Readonly<Record<string, ResponseQCIncomingSamplingPlansDTO>>;
 
-/** True when two reads of one version give each lot the same plan key. The key holds the name and the default mark. */
-export const sameVersionPlans = (a: ResponseQCIncomingSamplingPlansDTO, b: ResponseQCIncomingSamplingPlansDTO): boolean =>
-  a.lots.length === b.lots.length
-  && a.lots.every(lot => b.lots.some(other => other.lot_slug === lot.lot_slug && other.sampling_plan.plan_key === lot.sampling_plan.plan_key));
+/**
+ * True when two reads of one version give the shown lot the same plan key. The key holds the name and the default mark. Each save
+ * decides one lot, so another lot that leaves the read does not change the plan of this one.
+ */
+export const sameLotPlan = (a: ResponseQCIncomingSamplingPlansDTO, b: ResponseQCIncomingSamplingPlansDTO, lotSlug: string): boolean => {
+  const keyOf = (read: ResponseQCIncomingSamplingPlansDTO) => read.lots.find(lot => lot.lot_slug === lotSlug)?.sampling_plan.plan_key;
+  return keyOf(a) === keyOf(b);
+};
 
 /** The version name; a plan stored before sampling-standard-simplify has no name, so it shows its number. */
 export const samplingVersionName = (standard: { version_number: number; name?: string }): string =>

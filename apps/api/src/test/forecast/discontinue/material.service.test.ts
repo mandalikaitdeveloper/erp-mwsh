@@ -67,7 +67,19 @@ describe("BR8 material view on items", () => {
     expect(row).toMatchObject({ total_need: 2320.008, stock: 1000, open_po: 0, recommendation: 1320.01 });
   });
 
-  test("stock is the live GOOD total with QC and Open PO is the item Open PO; both reduce the recommendation, never below 0; HOLD does not count", async () => {
+  test("BR16, AC14: stock is GOOD plus HOLD in the QC Warehouse; REJECT and HOLD outside the QC Warehouse do not count", async () => {
+    const { s } = await seedShared();
+    await setItemStock(s, 40);
+    await setItemStock(s, 60, { warehouse: "QC_INCOMING", condition: "HOLD" });
+    await setItemStock(s, 5, { warehouse: "QC_INCOMING", condition: "REJECT" });
+    await setItemStock(s, 7, { condition: "HOLD" });
+
+    const rows = byId((await listMaterials(query())).items);
+
+    expect(rows.get(s.id)).toMatchObject({ stock: 100 });
+  });
+
+  test("stock is the live GOOD total with QC and Open PO is the item Open PO; both reduce the recommendation, never below 0; HOLD outside the QC Warehouse does not count", async () => {
     const { s, b } = await seedShared();
     const supplier = await createSupplier("m");
     await setItemStock(s, 1);

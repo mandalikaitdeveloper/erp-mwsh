@@ -22,7 +22,7 @@ import * as attachmentService from "@/features/qc/attachment/attachment.service"
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
 
 const attachment = (mime_type: ResponseQCAttachmentDTO["mime_type"]): ResponseQCAttachmentDTO => ({
-  slug: "att-1", owner_type: "INCOMING", document_type: "SURAT_JALAN", title: "Surat Jalan SJ-001",
+  slug: "att-1", owner_type: "INCOMING", document_type: "DELIVERY_NOTE", title: "Surat Jalan SJ-001",
   original_name: "sj-001.pdf", mime_type, size_bytes: 2048, uploaded_by: "qc@example.com",
   created_at: new Date("2026-11-20T03:00:00.000Z"), deleted_at: null,
 });

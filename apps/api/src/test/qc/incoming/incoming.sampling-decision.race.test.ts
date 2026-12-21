@@ -67,16 +67,15 @@ const holdRowLock = async (lock: Statement) => {
 type SourceChange = [label: string, change: (seeded: SeededPlanIncoming) => Promise<unknown>];
 const SOURCE_CHANGES: SourceChange[] = [
     ["case one: another session makes version 2 active", () => publishPlanVersion(observer, 2, { ranges: versionTwoRanges(), as_default: true })],
-    ["case two: the unit name of the item changes from PCS to ROLL (units by id, BR16), with an empty uom_snapshot", (seeded) => renameItemUnit(seeded.item_ids[0]!, "ROLL")],
+    ["case two: the unit name of the item changes from PCS to ROLL", (seeded) => renameItemUnit(seeded.item_ids[0]!, "ROLL")],
 ];
 
 describe("T15.11 plan check after the lot locks (N3)", () => {
     test.each(SOURCE_CHANGES)("T15.11 %s while the decision waits for the lot row: 409 SAMPLING_PLAN_CHANGED; no decision, posting, follow-up, or plan; the versions stay", async (_label, change) => {
         await publishPlanVersion(observer, 1);
-        // A COUNT Incoming and a REJECT: a decision that passed would also open a follow-up of the PO (BR6).
         const seeded = await seedPlanIncoming([pcsItem(countedLot("10000"))], { coverage_rule: "COUNT", hold_balance: true });
         const [key] = await planKeysOf(seeded);
-        const request = await decisionRequestOf(seeded, [{ lot: 0, good: 9_000, reject: 1_000, sampling_plan_key: key! }]);
+        const request = await decisionRequestOf(seeded, [{ lot: 0, reject: 1_000, sampling_plan_key: key! }]);
         const before = await decisionStateOf(seeded);
         const holder = await holdRowLock(sql`SELECT "id" FROM "qc_lots" WHERE "id" = ${seeded.lot_ids[0]}::uuid FOR UPDATE`);
         try {
@@ -99,15 +98,12 @@ describe("T15.11 plan check after the lot locks (N3)", () => {
 });
 
 describe("T15.12 two equal sends (N3)", () => {
-    test("T15.12 behind a held Incoming lock send one waits for the Incoming row and send two for the PO row of send one; send one answers the first result and send two the same stored result as a replay; one posting group, decision, posting set, and plan row", async () => {
+    test("T15.12 behind a held Incoming lock send one waits for the Incoming row and send two for the PO row of send one; send one answers the first result and send two the same stored result as a replay; one decision and one plan row", async () => {
         await publishPlanVersion(observer, 1);
         const seeded = await seedPlanIncoming([pcsItem(countedLot("10000"))], { hold_balance: true });
         const [key] = await planKeysOf(seeded);
-        // A REJECT part, so the decision posts stock: GOOD out and REJECT in at Q, in the one group of the decision (BR14, BR32).
-        const request = await decisionRequestOf(seeded, [{ lot: 0, good: 9_000, reject: 1_000, sampling_plan_key: key! }]);
-        // The GOOD balance of the fixture has its own movement; only the movements after this point belong to the sends.
-        const movementsWhere = { item_id: { in: seeded.item_ids } };
-        const earlier = (await prisma.itemStockMovement.findMany({ where: movementsWhere, select: { id: true } })).map(({ id }) => id);
+        const request = await decisionRequestOf(seeded, [{ lot: 0, sampling_plan_key: key! }]);
+        const movements = await prisma.itemStockMovement.count();
         const holder = await holdRowLock(sql`SELECT "id" FROM "qc_incomings" WHERE "id" = ${seeded.id}::uuid FOR UPDATE`);
         try {
             const first = settle(incomingService.recordDecisions(seeded.slug, request, SYSTEM_ACTOR));
@@ -123,12 +119,9 @@ describe("T15.12 two equal sends (N3)", () => {
             if (!two.ok) throw two.error;
             expect([one.value.replayed, two.value.replayed]).toEqual([false, true]);
             expect(wireOf(two.value.incoming)).toEqual(wireOf(one.value.incoming));
-            const movements = await prisma.itemStockMovement.findMany({ where: { ...movementsWhere, id: { notIn: earlier } }, select: { posting_group_id: true } });
-            const decisions = await prisma.qCDecision.findMany({ where: { incoming_id: seeded.id }, select: { posting_group_id: true } });
-            // One posting set: GOOD out and REJECT in at Q, in the one posting group of the one decision.
-            expect(movements).toHaveLength(2);
-            expect(decisions).toHaveLength(1);
-            expect([...new Set(movements.map((movement) => movement.posting_group_id))]).toEqual([decisions[0]!.posting_group_id]);
+            // A check moves no stock.
+            expect(await prisma.itemStockMovement.count()).toBe(movements);
+            expect(await prisma.qCDecision.count({ where: { incoming_id: seeded.id } })).toBe(1);
             expect(await prisma.qCDecisionSamplingPlan.count()).toBe(1);
         } finally {
             await holder.end();
@@ -169,7 +162,7 @@ describe("T13 standard table lock of the decision (flow.md → Locks steps 4 and
         await publishNamedVersion(observer, 1, UMUM);
         const kritis = await publishNamedVersion(observer, 2, KRITIS);
         const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))], { hold_balance: true });
-        const request = await decisionRequestOf(seeded, [{ lot: 0, good: 1_000 }]);
+        const request = await decisionRequestOf(seeded, [{ lot: 0 }]);
         const holder = await holdStandardWrite((client) => applyDefaultMove(client, kritis));
         const decision = settle(incomingService.recordDecisions(seeded.slug, request, SYSTEM_ACTOR));
         try {
@@ -195,11 +188,10 @@ describe("T13 standard table lock of the decision (flow.md → Locks steps 4 and
     test("T13 AC18: an archive of the chosen version holds the table lock; the decision waits for it, then answers 409 SAMPLING_PLAN_CHANGED; no decision, posting, follow-up, or plan", async () => {
         await publishNamedVersion(observer, 1, UMUM);
         const kritis = await publishNamedVersion(observer, 2, KRITIS);
-        // A COUNT Incoming and a REJECT: a decision that passed would also open a follow-up of the PO (BR6).
         const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))], { coverage_rule: "COUNT", hold_balance: true });
         const plans = await incomingService.samplingPlans(seeded.slug, { standard: kritis.slug }, SYSTEM_ACTOR);
         const request = await decisionRequestOf(seeded, [{
-            lot: 0, good: 900, reject: 100, sampling_standard_slug: kritis.slug, sampling_reason: "Botol kaca, supplier baru",
+            lot: 0, reject: 100, sampling_standard_slug: kritis.slug, sampling_reason: "Botol kaca, supplier baru",
             sampling_plan_key: plans.lots[0]!.sampling_plan.plan_key,
         }]);
         const before = await decisionStateOf(seeded);

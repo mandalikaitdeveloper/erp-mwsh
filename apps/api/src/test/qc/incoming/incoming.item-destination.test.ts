@@ -37,7 +37,8 @@ describe("beb-s2: a receive re-checks the QC Warehouse after its lock (D14, BR35
 
         await incomingService.receive(s.incoming.slug, receiveRequest(s, [{ index: 0, qty: 60 }]), SYSTEM_ACTOR);
 
-        expect(await qtyAt(s.itemIds[0]!, s.qc.id)).toBe(60);
+        expect(await qtyAt(s.itemIds[0]!, s.qc.id, "HOLD")).toBe(60);
+        expect(await qtyAt(s.itemIds[0]!, s.qc.id)).toBe(0);
         const item = await prisma.qCIncomingItem.findFirstOrThrow({ where: { incoming: { slug: s.incoming.slug }, po_item_id: s.poItemIds[0] } });
         expect(item.destination_warehouse_id).toBe(s.w1.id);
     });

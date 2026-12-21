@@ -254,7 +254,7 @@ describe("amendPurchaseOrder — blocked and no-op (BR11, BR15)", () => {
         const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
         await prisma.qCIncoming.create({ data: {
             slug: `${PREFIX}incoming`, incoming_number: `${PREFIX}INC-1`, po_id: po.id, qc_warehouse_id: warehouseId,
-            sj_number: `${PREFIX}SJ-1`, sj_date: isoDate("2026-12-05"), created_by: ACTOR, created_by_id: ACTOR,
+            delivery_note_number: `${PREFIX}SJ-1`, delivery_note_date: isoDate("2026-12-05"), created_by: ACTOR, created_by_id: ACTOR,
         } });
 
         const error = await amendError(po.slug, { expected_version: po.version, reason: "Geser", po_date: "2026-12-01" });

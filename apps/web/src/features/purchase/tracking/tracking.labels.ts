@@ -2,12 +2,10 @@ import type { PurchaseTrackingProductionStageDTO } from "@erp/shared/enums";
 import type {
     PURCHASE_TRACKING_ARRIVAL_STATUS,
     PURCHASE_TRACKING_DELIVERY_STATUS,
-    PURCHASE_TRACKING_FOLLOW_UP,
+    PURCHASE_TRACKING_QUANTITY_FLAG,
     PURCHASE_TRACKING_TIMELINE_STATUS,
     QueryPurchaseTrackingDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
-
-export type TrackingFollowUp = (typeof PURCHASE_TRACKING_FOLLOW_UP)[number];
 
 export const TRACKING_TAB_LABELS: Record<QueryPurchaseTrackingDTO["tab"], string> = {
     active: "Aktif",
@@ -34,18 +32,6 @@ export const TRACKING_TIMELINE_STATUS: Record<(typeof PURCHASE_TRACKING_TIMELINE
 
 /** Badge on the stage of an auto-started production that nobody has checked yet (BR30). */
 export const TRACKING_CHECK_PRODUCTION_LABEL = "Cek Produksi";
-
-/** Follow-up flags come from the server. The overdue label adds the server-computed day count. */
-export function trackingFollowUpLabel(flag: TrackingFollowUp, overdueDays: number | null): string {
-    switch (flag) {
-        case "OVERDUE_ARRIVAL":
-            return overdueDays === null ? "Terlambat" : `Terlambat ${overdueDays} hari`;
-        case "PRODUCTION_BLOCKER":
-            return "Kendala produksi";
-        case "EXCESS_SHIPPED":
-            return "Pengiriman melebihi pesanan";
-    }
-}
 
 export const TRACKING_STAGE_LABELS: Record<PurchaseTrackingProductionStageDTO, string> = {
     WAITING: "Menunggu",
@@ -108,3 +94,15 @@ export function trackingArrivalLabel(status: TrackingArrivalStatus, days: number
     if (status === "ON_TIME") return "Tepat waktu";
     return `${status === "LATE" ? "Terlambat" : "Lebih cepat"} ${Math.abs(days)} hari`;
 }
+
+export type TrackingQuantityFlag = (typeof PURCHASE_TRACKING_QUANTITY_FLAG)[number];
+
+/** Quantity flag of a PO item from the QC count (lot-inspection BR28 to BR30). The numbers show in the shipment card. */
+export const TRACKING_QUANTITY_FLAG_LABELS: Record<TrackingQuantityFlag, string> = {
+    SURPLUS: "Ada kelebihan",
+    SURPLUS_OVER_TOLERANCE: "Kelebihan lebih dari 10%",
+    SHORTAGE: "Ada kekurangan",
+};
+
+/** A shipped item without a complete count (lot-inspection BR33). */
+export const TRACKING_NOT_COUNTED_LABEL = "Belum dihitung";

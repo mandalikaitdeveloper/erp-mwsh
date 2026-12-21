@@ -25,7 +25,7 @@ export const SJ_OPTIONAL_HINT = "Surat Jalan opsional. Gudang dapat mengunggah S
 const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang tujuan gagal dimuat.";
 // The Packing List is the main document of a shipment; the menu lists it first and keeps every kind of `ARRIVAL_DOCUMENT_KINDS`. Any kind still counts as the one required document.
 const KIND_ORDER = [...ARRIVAL_DOCUMENT_KINDS].sort((a, b) => Number(b === "PACKING_LIST") - Number(a === "PACKING_LIST"));
-const KIND_LABEL = { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya" } as const;
+const KIND_LABEL = { DELIVERY_NOTE: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya", BERITA_ACARA: "Berita Acara" } as const;
 const INCOMING_STATUS_LABEL: Record<string, string> = { AWAITING_RECEIPT: "Dalam Perjalanan" };
 
 type DestinationOptions = ReturnType<typeof useDestinationWarehouseOptions>;
@@ -179,8 +179,8 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
                     )}
                     <p className="text-xs text-muted-foreground">{SJ_OPTIONAL_HINT}</p>
                     <div className="grid gap-3 sm:grid-cols-2">
-                        <InputForm control={form.control} name="sj_number" label="Nomor SJ" maxLength={100} disabled={frozen} error={form.formState.errors.sj_number} />
-                        <DatePickerForm control={form.control} name="sj_date" label="Tanggal SJ" clearable disabled={frozen} error={form.formState.errors.sj_date} onClear={() => form.setValue("sj_date", "", { shouldDirty: true })} />
+                        <InputForm control={form.control} name="delivery_note_number" label="Nomor SJ" maxLength={100} disabled={frozen} error={form.formState.errors.delivery_note_number} />
+                        <DatePickerForm control={form.control} name="delivery_note_date" label="Tanggal SJ" clearable disabled={frozen} error={form.formState.errors.delivery_note_date} onClear={() => form.setValue("delivery_note_date", "", { shouldDirty: true })} />
                     </div>
                     <div className="space-y-1.5">
                         <span className="block uppercase text-[10px] font-extrabold text-muted-foreground">Gudang tujuan</span>

@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import { decideRejectFollowup } from "../../../modules/application/purchase/po/reject-followup/reject-followup.service.js";
 import { arriveShipmentOf, cleanupCoverage, countLot, coverageOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
+import { MATCHES_SJ } from "./incoming.count-body.fixture.js";
 import {
     BUYER_A,
     DECIDER,
@@ -49,7 +50,7 @@ describe("AC7: a REJECT decision creates a PENDING follow-up", () => {
         const warehouse = await seedCoverageWarehouse();
         const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
         await receivePhysical(po, incomingSlug, 600);
-        await countLot(incomingSlug, { matches_sj: true });
+        await countLot(incomingSlug, MATCHES_SJ);
 
         await decideLot(incomingSlug, { good: 600, reject: 0 });
 

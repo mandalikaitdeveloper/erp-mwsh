@@ -8,14 +8,13 @@ import {
     QC_ARRIVAL_MAX_FILES,
     QC_ARRIVAL_MAX_PACKING_LIST_FILES,
     QC_ARRIVAL_MAX_TOTAL_BYTES,
-    QC_INCOMING_RECEIVE_MAX_SJ_FILES,
 } from "../incoming.schema.js";
 
 // Internal primitives of the QC Incoming aggregate for the files of the Tracking arrival (README BR1, BR2, BR9; plan N9).
 // The arrival command (purchase) checks the counts and sizes, reads and hashes the files, stores the objects, and then
 // runs its transaction through `createArrivalIncoming`. Every failure after the store deletes the stored objects.
 
-export type ArrivalFileKind = "SURAT_JALAN" | "PACKING_LIST";
+export type ArrivalFileKind = "DELIVERY_NOTE" | "PACKING_LIST";
 /** The files of one arrival request: 0 to 5 Surat Jalan files, 0 to 5 Packing List files, 1 to 5 files in all (BR1). */
 export type ArrivalFilesInput = { sj_files: File[]; packing_list_files?: File[] | undefined };
 
@@ -28,11 +27,11 @@ export type CheckedArrivalFiles = readonly ArrivalFileEntry[];
 const arrivalFilesTooLarge = (message: string) => new PayloadTooLargeError(message, "DOCUMENT_FILE_TOO_LARGE");
 
 // A per-file error names its part and its index inside that part; count and total errors have no path.
-const atFile = (error: AppError, field: string, index: number) =>
+export const atFile = (error: AppError, field: string, index: number) =>
     new ValidationError(error.message, [{ path: [field, index], message: error.message }], error.statusCode, error.code);
 
 /**
- * Checks the count and the sizes before any byte is read: one file of either type at least (BR1; `allowEmpty` for an edit), at most 5 files in all,
+ * Checks the count and the sizes before any byte is read: one file of either type at least (BR1; `allowEmpty` for an edit and for the receive), at most 5 files in all,
  * at most 5 Packing List files, and 100 MB in total (BR9). The sizes come from the File objects, so an oversize request
  * never reaches the buffer copy.
  */
@@ -48,33 +47,20 @@ export function checkArrivalFiles(data: ArrivalFilesInput, options: { allowEmpty
         throw new BadRequestError(`Maksimal ${QC_ARRIVAL_MAX_FILES} file per kedatangan`, "DOCUMENT_LIMIT_REACHED");
     }
     const entries: CheckedArrivalFiles = [
-        ...data.sj_files.map((file, index) => ({ kind: "SURAT_JALAN" as const, field: "sj_files", index, file })),
+        ...data.sj_files.map((file, index) => ({ kind: "DELIVERY_NOTE" as const, field: "sj_files", index, file })),
         ...packing.map((file, index) => ({ kind: "PACKING_LIST" as const, field: "packing_list_files", index, file })),
     ];
-    checkFileSizes(entries, "Total ukuran file per kedatangan maksimal 100 MB");
-    return entries;
-}
-
-/**
- * Checks the Surat Jalan files of one receive (api.md → Receive request): at most QC_INCOMING_RECEIVE_MAX_SJ_FILES files
- * (zero is valid when the incoming already holds one), 50 MB each, 100 MB in total. Runs before any byte is read.
- */
-export function checkReceiveSjFiles(files: readonly File[]): CheckedArrivalFiles {
-    if (files.length > QC_INCOMING_RECEIVE_MAX_SJ_FILES) {
-        throw new BadRequestError(`Maksimal ${QC_INCOMING_RECEIVE_MAX_SJ_FILES} file Surat Jalan per penerimaan`, "DOCUMENT_LIMIT_REACHED");
-    }
-    const entries: CheckedArrivalFiles = files.map((file, index) => ({ kind: "SURAT_JALAN" as const, field: "sj_files", index, file }));
-    checkFileSizes(entries, "Total ukuran file per penerimaan maksimal 100 MB");
+    checkFileSizes(entries);
     return entries;
 }
 
 /** Each file at most 50 MB (a per-file error names its part and index); all files together at most 100 MB (BR9). */
-function checkFileSizes(entries: CheckedArrivalFiles, totalMessage: string): void {
+function checkFileSizes(entries: CheckedArrivalFiles): void {
     for (const { field, index, file } of entries) {
         if (file.size > DOCUMENT_FILE_MAX_BYTES) throw atFile(arrivalFilesTooLarge("Ukuran file maksimal 50 MB"), field, index);
     }
     if (entries.reduce((total, { file }) => total + file.size, 0) > QC_ARRIVAL_MAX_TOTAL_BYTES) {
-        throw arrivalFilesTooLarge(totalMessage);
+        throw arrivalFilesTooLarge("Total ukuran file per kedatangan maksimal 100 MB");
     }
 }
 
@@ -100,9 +86,9 @@ export const arrivalFilesHash = (files: readonly ArrivalFile[]) =>
 export const discardArrivalObjects = (keys: readonly string[]) =>
     Promise.all(keys.map((key) => deleteObject(key).catch(() => logger.warn("orphan QC attachment object", { key }))));
 
-/** Stores every file under the new arrival id. When one put fails, the objects already stored go away and the error rises. */
-export async function storeArrivalFiles(incomingId: string, files: readonly ArrivalFile[]): Promise<StoredArrivalFile[]> {
-    const stored = files.map((item): StoredArrivalFile => ({ ...item, key: `qc-attachments/incoming/${incomingId}/${crypto.randomUUID()}.${item.extension}` }));
+/** Stores every file under `prefix`. When one put fails, the objects already stored go away and the error rises. */
+export async function storeFiles<T extends { buffer: Buffer; mime: string; extension: string }>(prefix: string, files: readonly T[]): Promise<Array<T & { key: string }>> {
+    const stored = files.map((item) => ({ ...item, key: `${prefix}/${crypto.randomUUID()}.${item.extension}` }));
     const settled = await Promise.allSettled(stored.map((item) => putObject(item.key, item.buffer, item.mime)));
     const failed = settled.find((result): result is PromiseRejectedResult => result.status === "rejected");
     if (failed) {
@@ -111,3 +97,7 @@ export async function storeArrivalFiles(incomingId: string, files: readonly Arri
     }
     return stored;
 }
+
+/** Stores the files of one arrival under its new id. */
+export const storeArrivalFiles = (incomingId: string, files: readonly ArrivalFile[]): Promise<StoredArrivalFile[]> =>
+    storeFiles(`qc-attachments/incoming/${incomingId}`, files);

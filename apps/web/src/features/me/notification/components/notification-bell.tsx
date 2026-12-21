@@ -34,6 +34,12 @@ function NotificationBellButton() {
     const select = (row: ResponseNotificationDTO) => {
         if (row.read_at === null && !isActAs) markRead.mutate(row.slug);
         setOpen(false);
+        // A count difference opens the shipments of the PO (lot-inspection D11); a payment opens its production.
+        // A counted shipment has arrived, so the way back is the tab "Semua".
+        if (row.type === "QC_COUNT_DIFFERENCE") {
+            void navigate({ to: "/purchase/delivery/$poSlug", params: { poSlug: row.po.slug }, search: { tab: "all" } });
+            return;
+        }
         void navigate({
             to: "/purchase/tracking/$poSlug",
             params: { poSlug: row.po.slug },

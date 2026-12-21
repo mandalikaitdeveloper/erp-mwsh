@@ -123,7 +123,7 @@ export function ArrivalFileAreaField({ area, title, hint, files, otherFiles = []
   );
 }
 
-const KIND_LABEL = { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List" } as const;
+const KIND_LABEL = { DELIVERY_NOTE: "Surat Jalan", PACKING_LIST: "Packing List" } as const;
 
 // The one document area of the arrival. A file is a Surat Jalan or a Packing List; a new file is a Packing List.
 // Every file counts toward the limits of one area, so the area checks its files as Packing List files.

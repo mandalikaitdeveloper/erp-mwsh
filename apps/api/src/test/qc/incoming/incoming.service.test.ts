@@ -4,8 +4,9 @@ import { loadSupplierCoverage, loadSupplierCoverageForItems } from "../../../lib
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { QueryQCIncomingSchema } from "../../../modules/application/qc/incoming/incoming.schema.js";
 import { seedItemTrackingPo } from "../../purchase/tracking/tracking.fixture.js";
-import { countAllLots, receiveAtQc, seedItemQcContext, shipToQc } from "../qc-item.fixture.js";
-import { cleanupDirectScenario } from "./incoming.direct.fixture.js";
+import { receiveAtQc, seedItemQcContext, shipToQc } from "../qc-item.fixture.js";
+import { countBody, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
+import { cleanupItemIncoming } from "./incoming.item-cleanup.fixture.js";
 import {
     jakartaDate,
     LOCAL_PURCHASE_KEYS,
@@ -20,8 +21,13 @@ import {
 // wrong warehouse, foreign PO item and destination mismatch refusals, the PO state refusal, the fully cancelled line, the create
 // idempotency and the retry after a cancel, the edit that recalculates the allocation, and the category retry (SEC-QC-02). The
 // shipment save owns those rules now: its allocation, state, and idempotency cases are in `purchase/tracking` (T8, T9).
-beforeEach(cleanupDirectScenario);
-afterEach(cleanupDirectScenario);
+beforeEach(cleanupItemIncoming);
+afterEach(cleanupItemIncoming);
+
+/** The Surat Jalan number of the incoming, set as the shipment save would (the BR15 name `delivery_note_number`). */
+const withDeliveryNote = async (slug: string, delivery_note_number: string): Promise<void> => {
+    await prisma.qCIncoming.update({ where: { slug }, data: { delivery_note_number } });
+};
 
 const activeAllocation = async (poId: string): Promise<number> => {
     const rows = await loadSupplierCoverage(prisma, [poId]);
@@ -40,10 +46,19 @@ describe("QC Incoming from the shipment save (QC-01)", () => {
         // BR13: the main Warehouse is the target of the later `Penyerahan` (T16); the incoming itself holds no destination.
         expect(incoming.destination_warehouse).toBeFalsy();
         expect(incoming.receipt).toBeNull();
-        expect(incoming.items?.[0]).toMatchObject({ sj_qty: 60, allocated_qty: 60, received_qty: 0, lots: [] });
-        expect(incoming.summary).toMatchObject({ sj_qty: 60, received_qty: 0, hold_qty: 0, supplier_open_qty: 100, lot_count: 0 });
-        // The shipment save adds the Surat Jalan file of the arrival (shipment-arrival BR2) to the creation event.
-        expect(incoming.timeline?.map((event) => event.event_type).sort()).toEqual(["ATTACHMENT_ADDED", "INCOMING_CREATED"]);
+        expect(incoming.items?.[0]).toMatchObject({ delivery_note_qty: 60, allocated_qty: 60, received_qty: 0, lots: [] });
+        expect(incoming.summary).toMatchObject({ delivery_note_qty: 60, received_qty: 0, hold_qty: 0, supplier_open_qty: 100, lot_count: 0 });
+        // R1: the item fields of the PO line replace `rm` and `paired_fg` (BR13).
+        const [line] = await prisma.purchaseOrderItem.findMany({ where: { po_id: ctx.po.po_id }, select: { unit: { select: { name: true } }, item: { select: { sku: true, name: true, type: true, unit: { select: { name: true } } } } } });
+        expect(incoming.items?.[0]).toMatchObject({
+            item: { sku: line!.item!.sku, name: line!.item!.name, type: line!.item!.type }, unit: { name: line!.unit!.name }, item_unit: { name: line!.item!.unit.name },
+            // `item_unit_qty` is the accepted quantity in the item unit (R1): nothing is accepted before the receive.
+            item_unit_ratio: { n: "1", d: "1" }, item_unit_qty: 0,
+        });
+        expect(incoming.items?.[0]).not.toHaveProperty("rm");
+        expect(incoming.items?.[0]).not.toHaveProperty("paired_fg");
+        // The shipment save adds the Surat Jalan and Packing List files of the arrival (shipment-arrival BR2) to the creation event.
+        expect(incoming.timeline?.map((event) => event.event_type).sort()).toEqual(["ATTACHMENT_ADDED", "ATTACHMENT_ADDED", "INCOMING_CREATED"]);
 
         // No stock, movement, receipt, or PO change (QC-01).
         expect(await prisma.itemStockBalance.count({ where: { item_id: ctx.po.item_ids[0]! } })).toBe(0);
@@ -60,11 +75,13 @@ describe("QC Incoming from the shipment save (QC-01)", () => {
         // Each context makes its own Warehouse the main RM Warehouse (BR13), so each shipment is saved before the next context.
         const sj = `SJ-SHARED-${crypto.randomUUID().slice(0, 4)}`;
         const first = await seedItemQcContext({ ordered: [10] });
-        const a = await shipToQc(first, 10, { sj_number: sj });
+        const a = await shipToQc(first, 10);
+        await withDeliveryNote(a.slug, sj);
         const second = await seedItemQcContext({ ordered: [20] });
-        const b = await shipToQc(second, 20, { sj_number: sj });
-        expect(a.sj_number).toBe(sj);
-        expect(b.sj_number).toBe(sj);
+        const b = await shipToQc(second, 20);
+        await withDeliveryNote(b.slug, sj);
+        expect((await incomingService.detail(a.slug, SYSTEM_ACTOR)).delivery_note_number).toBe(sj);
+        expect((await incomingService.detail(b.slug, SYSTEM_ACTOR)).delivery_note_number).toBe(sj);
         expect(a.po.slug).not.toBe(b.po.slug);
     });
 
@@ -94,7 +111,8 @@ describe("QC Incoming Purchase category access (QC-24)", () => {
 
     test("list filters by status and prefix search on the Incoming, SJ, or PO number", async () => {
         const ctx = await seedItemQcContext({ ordered: [100] });
-        const incoming = await shipToQc(ctx, 10, { sj_number: "SJ-FIND-1" });
+        const incoming = await shipToQc(ctx, 10);
+        await withDeliveryNote(incoming.slug, "SJ-FIND-1");
         const bySj = await incomingService.list({ page: 1, take: 25, sortBy: "created_at", sortOrder: "desc", search: "SJ-FIND" }, SYSTEM_ACTOR);
         expect(bySj.items.map((item) => item.slug)).toEqual([incoming.slug]);
         const byNumber = await incomingService.list({ page: 1, take: 25, sortBy: "created_at", sortOrder: "desc", search: incoming.incoming_number }, SYSTEM_ACTOR);
@@ -125,16 +143,12 @@ describe("QC Incoming list rows (ADR 0026 §3: the list read stays equal to the 
         // A: AWAITING_RECEIPT on a two-item PO (allocation only, no lot).
         const ctxA = await seedItemQcContext({ ordered: [100, 50] });
         const awaiting = await shipToQc(ctxA, [60, 30]);
-        // B: received, counted, and decided (GOOD 25, REJECT 5, HOLD 10 stays in QUALITY_CHECK).
+        // B: received and counted (HOLD 40 stays in QUALITY_CHECK until a decision; the decision flow is in incoming.decision.test.ts).
         const ctxB = await seedItemQcContext({ ordered: [40] });
         const shippedB = await shipToQc(ctxB, 40);
-        await receiveAtQc(ctxB, shippedB.slug, [{ qty: 40 }]);
-        const countedB = await countAllLots(shippedB.slug);
-        const lotB = countedB.items![0]!.lots[0]!;
-        const counted = (await incomingService.recordDecisions(shippedB.slug, {
-            expected_version: countedB.version, idempotency_key: crypto.randomUUID(),
-            decision_items: [{ lot_slug: lotB.slug, expected_lot_version: lotB.version, good_qty: 25, reject_qty: 5, reason: "Reject fixture" }],
-        }, SYSTEM_ACTOR)).incoming;
+        const receivedB = await receiveAtQc(ctxB, shippedB.slug, [{ qty: 40 }]);
+        const itemB = receivedB.items![0]!;
+        const counted = (await incomingService.recordCounts(shippedB.slug, countBody(receivedB, [countItem(itemB.lots[0]!, { unit: itemB.unit.name, ...MATCHES_SJ })]), SYSTEM_ACTOR)).incoming;
         // C: received, then the RECEIVE correction cancels the document and drops its lot from the summary.
         const ctxC = await seedItemQcContext({ ordered: [100] });
         const created = await shipToQc(ctxC, 20);
@@ -149,17 +163,15 @@ describe("QC Incoming list rows (ADR 0026 §3: the list read stays equal to the 
         expect(list.total).toBe(3);
         expect(list.take).toBe(500);
         const row = (slug: string) => list.items.find((item) => item.slug === slug)!;
-        expect(row(awaiting.slug).summary).toMatchObject({ sj_qty: 90, received_qty: 0, lot_count: 0, counted_lot_count: 0, supplier_open_qty: 150 });
+        expect(row(awaiting.slug).summary).toMatchObject({ delivery_note_qty: 90, received_qty: 0, lot_count: 0, counted_lot_count: 0, supplier_open_qty: 150 });
         expect(row(counted.slug).summary).toMatchObject({
-            sj_qty: 40, received_qty: 40, accepted_qty: 40, good_qty: 25, hold_qty: 10, reject_qty: 5, lot_count: 1, counted_lot_count: 1, supplier_open_qty: 0,
+            delivery_note_qty: 40, received_qty: 40, accepted_qty: 40, good_qty: 0, hold_qty: 40, reject_qty: 0, lot_count: 1, counted_lot_count: 1, supplier_open_qty: 0,
         });
-        expect(row(cancelled.slug).summary).toMatchObject({ sj_qty: 20, received_qty: 0, hold_qty: 0, lot_count: 0, supplier_open_qty: 100 });
+        expect(row(cancelled.slug).summary).toMatchObject({ delivery_note_qty: 20, received_qty: 0, hold_qty: 0, lot_count: 0, supplier_open_qty: 100 });
         for (const item of list.items) {
             // The list row is the detail without the detail-only fields.
-            const { items, timeline, attachments, penyerahan, ...rest } = await incomingService.detail(item.slug, SYSTEM_ACTOR);
+            const { items, timeline, attachments, ...rest } = await incomingService.detail(item.slug, SYSTEM_ACTOR);
             expect(items).toBeDefined();
-            // S4-2b T17: `penyerahan[]` is detail-only too (the list row stays light).
-            expect(Array.isArray(penyerahan)).toBe(true);
             expect(item).toEqual(rest);
             expect(item).not.toHaveProperty("items");
         }

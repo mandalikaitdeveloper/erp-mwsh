@@ -181,7 +181,7 @@ export const recordPurchaseOrderPayment = async (
         // BR31: one bell notification per eligible account, only for a new payment (a replay returned above). A16: not the actor, nor the act-as target.
         const category = derivePurchaseOrderCategory(supplierFromLockedPo(po));
         await notifyAccounts(tx, {
-            type: "PO_PAYMENT_RECORDED", po_id: po.id, payment_id: payment.id, category,
+            type: "PO_PAYMENT_RECORDED", po_id: po.id, source: { payment_id: payment.id }, category,
             required_keys: [PERMISSIONS.purchase.trackingWrite, PERMISSIONS.purchase.trackingRead,PURCHASE_ORDER_PERMISSIONS[category].read],
             excluded_account_ids: actor.act === undefined ? [actor.id] : [actor.id, actor.act.id],
         });

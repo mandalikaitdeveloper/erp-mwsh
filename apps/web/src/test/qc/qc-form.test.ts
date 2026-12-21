@@ -3,11 +3,11 @@ import type { FieldPath } from "react-hook-form";
 import { ApiClientError } from "@/lib/api";
 import { applyQCIssues, keepRows, showQCApiError, syncRows, todayInJakarta } from "@/features/qc/qc-form";
 
-type Values = { sj_number: string; rows: Array<{ qty: number | null; reason: string }> };
+type Values = { delivery_note_number: string; rows: Array<{ qty: number | null; reason: string }> };
 
 // count_items.<wire>.<field> → rows.<form row>.<field>, through the wire-to-row index list.
 const mapper = (wireRows: readonly number[]) => (path: string): FieldPath<Values> | null => {
-  if (path === "sj_number") return "sj_number";
+  if (path === "delivery_note_number") return "delivery_note_number";
   const match = /^items\.(\d+)\.(qty|reason)$/.exec(path);
   const row = match ? wireRows[Number(match[1])] : undefined;
   if (!match || row === undefined) return null;
@@ -46,13 +46,13 @@ describe("showQCApiError", () => {
     const setError = vi.fn();
     const error = new ApiClientError(400, "Validasi gagal", {
       details: [
-        { path: "sj_number", message: "Nomor SJ wajib diisi" },
+        { path: "delivery_note_number", message: "Nomor SJ wajib diisi" },
         { path: ["items", 0, "qty"], message: "Jumlah melebihi sisa" },
         { path: "expected_po_version", message: "Versi PO wajib" },
       ],
     });
     showQCApiError(error, setError, mapper([2]));
-    expect(setError).toHaveBeenCalledWith("sj_number", { type: "server", message: "Nomor SJ wajib diisi" }, undefined);
+    expect(setError).toHaveBeenCalledWith("delivery_note_number", { type: "server", message: "Nomor SJ wajib diisi" }, undefined);
     expect(setError).toHaveBeenCalledWith("rows.2.qty", { type: "server", message: "Jumlah melebihi sisa" }, undefined);
     expect(setError).toHaveBeenCalledWith("root", { type: "server", message: "Versi PO wajib" });
     expect(setError).toHaveBeenCalledTimes(3);

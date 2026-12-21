@@ -14,6 +14,7 @@ import {
     type ResponseQCSamplingStandardDTO,
 } from "../../../modules/application/qc/sampling-standard/sampling-standard.schema.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { countBody, countedAs, countItem, NO_WEIGHT } from "../incoming/incoming.count-body.fixture.js";
 import { SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { receiveAtQc, seedItemQcContext, shipToQc } from "../qc-item.fixture.js";
 
@@ -348,10 +349,12 @@ export const seedDecisionFixture = async (): Promise<DecisionFixture> => {
     const lotSlug = received.items![0]!.lots[0]!.slug;
     const counted = await incomingService.detail(created.slug, SYSTEM_ACTOR);
     const countLot = counted.items![0]!.lots[0]!;
-    await incomingService.recordCounts(created.slug, {
-        expected_version: counted.version, expected_po_version: counted.po.version, idempotency_key: crypto.randomUUID(),
-        count_items: [{ lot_slug: countLot.slug, expected_lot_version: countLot.version, matches_sj: false, actual_qty: 90, reason: "Selisih hitung fixture" }],
-    }, SYSTEM_ACTOR);
+    // The count counts boxes (final-decision BR2): 90 of the 100 received, released. The lot of this PO line is not weighed.
+    await incomingService.recordCounts(created.slug, countBody(counted, [countItem(countLot, { ...countedAs(90), ...NO_WEIGHT })]), SYSTEM_ACTOR);
+    // The count service wrote baris isi, and a box row refuses a delete (count and lot guards), so `cleanupTracking()` alone could not remove
+    // this graph. The cases of the reset suite need a graph without box rows (they add their own with `seedCountBoxes`): the guarded tables are
+    // truncated, as `cleanupQcRows` does.
+    await prisma.$executeRaw`TRUNCATE TABLE "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines"`;
     const lot = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lotSlug }, select: { id: true, incoming_id: true, qc_warehouse_id: true } });
     const order = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { supplier_id: true } });
     const receipt = await prisma.purchaseReceipt.findFirstOrThrow({ where: { po_id: ctx.po.po_id }, select: { id: true } });

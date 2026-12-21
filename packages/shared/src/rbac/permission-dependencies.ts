@@ -166,6 +166,8 @@ export const PERMISSION_PREREQUISITES = {
   "qc:incoming:receive": ["qc:incoming:read"],
   "qc:incoming:count": ["qc:incoming:read"],
   "qc:incoming:decide": ["qc:incoming:read"],
+  // The release decision opens the follow-up of a Hold of either check.
+  "qc:incoming:release": ["qc:incoming:read", "qc:incoming:count", "qc:incoming:decide"],
   "qc:incoming:correct": ["qc:incoming:read"],
   "qc:incoming:cancel": ["qc:incoming:read"],
   // README A3 of qc/sampling-standard-simplify: the choice is part of a decision, and it lists the versions.
@@ -175,9 +177,9 @@ export const PERMISSION_PREREQUISITES = {
   "qc:issue:return": ["qc:issue:read"],
   "qc:issue:settle": ["qc:issue:read"],
   "qc:issue:reverse": ["qc:issue:read"],
-  "qc:issue:release": ["qc:issue:read"],
   "qc:penyerahan:read": [],
   "qc:penyerahan:submit": ["qc:penyerahan:read"],
+  "qc:penyerahan:receive": ["qc:penyerahan:read"],
   "qc:penyerahan:reverse": ["qc:penyerahan:read"],
   "qc:sampling-standard:read": [],
   "qc:sampling-standard:write": ["qc:sampling-standard:read"],

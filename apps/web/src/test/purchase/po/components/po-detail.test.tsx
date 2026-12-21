@@ -919,7 +919,7 @@ describe("PurchaseOrderDetail hand-offs", () => {
     test("AC14: the arrivals recorded against this PO are listed for a reader of QC Incoming", async () => {
         incomingListMock.mockResolvedValue({
             items: [{
-                slug: "inc-1", incoming_number: "INC-0001", status: "AWAITING_RECEIPT", sj_number: "SJ-77", sj_date: "2026-11-18",
+                slug: "inc-1", incoming_number: "INC-0001", status: "AWAITING_RECEIPT", delivery_note_number: "SJ-77", delivery_note_date: "2026-11-18",
                 po: { slug: "po-a" }, summary: { accepted_qty: 0, count_adjustment_qty: 0 },
             }],
             total: 1, page: 1, take: 50, query: {},

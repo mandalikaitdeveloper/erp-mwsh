@@ -48,7 +48,7 @@ describe("sampling standard service", () => {
         expect(result.items[0]?.created_at).toBeInstanceOf(Date);
     });
 
-    it("T16 list sends the name search with the published status (combobox of Keputusan Kualitas)", async () => {
+    it("T16 list sends the name search with the published status (combobox of Cek Kualitas)", async () => {
         const query = { page: 1, take: 25, status: "PUBLISHED" as const, search: "kritis" };
         request.mockResolvedValueOnce({ items: [{ ...row, status: "PUBLISHED", version_number: 2 }], total: 1, page: 1, take: 25, query });
         const result = await service.list(query);

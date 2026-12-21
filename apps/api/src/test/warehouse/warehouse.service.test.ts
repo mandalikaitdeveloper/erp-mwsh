@@ -319,10 +319,11 @@ describe("warehouse guard for active QC documents (Q04)", () => {
     });
 
     test("an open LOAN blocks the archive of its QC warehouse", async () => {
-        const lot = await seedCountedItemLot({ qty: 10 });
+        // The shipment save makes a DIRECT lot, which issues GOOD only (A4), so the lot is decided first (version 3) and the loan takes GOOD.
+        const lot = await seedCountedItemLot({ qty: 10, good: 10 });
         const { issue } = await issueService.create({
             type: "LOAN", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", custodian_location: "Lab R&D", due_date: jakartaDate(7),
-            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 2, source_condition: "HOLD", qty: 4 }],
+            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, source_condition: "GOOD", qty: 4 }],
         }, SYSTEM_ACTOR);
         expect(issue.status).toBe("POSTED");
         await isolateDocument(lot);

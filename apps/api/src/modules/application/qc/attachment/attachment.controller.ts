@@ -11,7 +11,7 @@ type QCContext = Context<{ Variables: { user: RequestUser } }>;
 type AttachmentParam = Required<ParamQCAttachmentDTO>;
 
 // Multipart fields of an upload; the strict shared base rejects extra fields such as an owner id.
-// document_type stays optional here: the service requires it for INCOMING and accepts only OTHER for the other owners.
+// document_type stays optional here: the service requires it for INCOMING and accepts only the one type of the other owners.
 const UploadFieldsSchema = RequestQCAttachmentSchema
     .pick({ document_type: true, title: true, expected_version: true, idempotency_key: true })
     .required({ title: true });

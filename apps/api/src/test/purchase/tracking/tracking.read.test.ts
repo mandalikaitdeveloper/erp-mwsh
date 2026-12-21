@@ -232,14 +232,15 @@ describe("list: quantities, receipt coverage and payment", () => {
         expect(full?.totals[0]).toMatchObject({ shipped_qty: 1000, remaining_to_ship_qty: 0 });
     });
 
-    test("AC25: shipped above the net ordered quantity shows the excess and flags EXCESS_SHIPPED", async () => {
+    test("AC25: shipped above the net ordered quantity shows the excess, without a follow-up of its own (lot-inspection BR28)", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         await seedShipment(po, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-05"), items: [{ index: 0, qty: 1025 }] });
 
         const found = await row(po.po_slug);
 
         expect(found?.totals[0]).toMatchObject({ shipped_qty: 1025, remaining_to_ship_qty: 0, excess_shipped_qty: 25 });
-        expect(found?.follow_up).toEqual(["EXCESS_SHIPPED"]);
+        expect(found?.follow_up).toEqual([]);
+        expect(found?.quantity_flags).toEqual([]);
     });
 
     test("AC43: a cancelled PO shows no excess shipped quantity", async () => {

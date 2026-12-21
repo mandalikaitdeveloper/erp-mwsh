@@ -1,25 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-  buildCountItems,
-  buildCountCorrection,
-  countFinalQuantity,
-  buildDecisionItems,
-  buildReceiveItems,
-  canMatchSJ,
-  countReference,
-  isCountAboveAccepted,
-  countResultLabel,
-  isCountableLot,
-  itemQtyIssue,
-  decisionGoodAfterReject,
-  holdAfterDecision,
-  SJ_FILE_REQUIRED_MESSAGE,
-  validateCountRows,
-  validateCountCorrectionReason,
-  countPathMapper,
-  updateDecisionReject,
-  validateArrivalFile,
-} from "@/features/qc/incoming/incoming-forms";
+import { PACKING_LIST_REQUIRED_MESSAGE, buildReceiveItems, receiveProblems, receiveReferences, receivedQuantity, suggestBoxes, validateArrivalFile, type ReceiveRow } from "@/features/qc/incoming/incoming-forms";
 
 const fileOf = (name: string, size: number, type: string): File => {
   const file = new File(["x"], name, { type });
@@ -28,50 +8,6 @@ const fileOf = (name: string, size: number, type: string): File => {
 };
 const MB = 1024 * 1024;
 const pdf = (name: string, size = 10) => fileOf(name, size, "application/pdf");
-
-describe("countResultLabel", () => {
-  test("labels matches_sj counts as sesuai SJ", () => {
-    expect(countResultLabel({ matches_sj: true, actual_qty: 98, expected_qty: 100 })).toBe("sesuai SJ");
-  });
-
-  test("labels no-difference received counts as sesuai diterima", () => {
-    expect(countResultLabel({ matches_sj: false, actual_qty: 30, expected_qty: 30 })).toBe("sesuai diterima");
-  });
-
-  test("labels other non-matches as selisih", () => {
-    expect(countResultLabel({ matches_sj: false, actual_qty: 29, expected_qty: 30 })).toBe("selisih");
-  });
-});
-
-describe("isCountableLot", () => {
-  const lot = {
-    slug: "lot-1",
-    counted_at: null,
-    corrections: [],
-  };
-
-  test("accepts an uncounted lot without a RECEIVE correction", () => {
-    expect(isCountableLot(lot)).toBe(true);
-  });
-
-  test("rejects a lot with a matching RECEIVE correction", () => {
-    expect(isCountableLot({
-      ...lot,
-      corrections: [{
-        kind: "RECEIVE",
-        source_event_slug: "lot-1",
-      }],
-    })).toBe(false);
-  });
-
-  test("rejects a lot counted or corrected for another event", () => {
-    expect(isCountableLot({ ...lot, counted_at: new Date("2026-10-17T11:00:00.000Z") })).toBe(false);
-    expect(isCountableLot({
-      ...lot,
-      corrections: [{ kind: "RECEIVE", source_event_slug: "other-lot" }],
-    })).toBe(true);
-  });
-});
 
 describe("validateArrivalFile", () => {
   const none = { sj: [] as File[], packing_list: [] as File[] };
@@ -126,303 +62,123 @@ describe("validateArrivalFile", () => {
 
 describe("arrival file messages", () => {
   test("states the Surat Jalan required message of ui.md", () => {
-    expect(SJ_FILE_REQUIRED_MESSAGE).toBe("File Surat Jalan wajib diunggah");
+    expect(PACKING_LIST_REQUIRED_MESSAGE).toBe("File Packing List wajib diunggah");
+  });
+});
+
+const box = (box_count: number | null, box_content_qty: number | null) => ({ box_count, box_content_qty });
+const receiveRow = (po_item_slug: string, boxes: ReturnType<typeof box>[], extra: Partial<ReceiveRow> = {}): ReceiveRow => ({ po_item_slug, boxes, supplier_batch: "", over_receipt_reason: "", ...extra });
+
+describe("receivedQuantity (final-decision BR22)", () => {
+  test("10 box @ 200 and 11 box @ 100 are 3.100; a line that is not complete counts as nothing", () => {
+    expect(receivedQuantity(receiveRow("poi-1", [box(10, 200), box(11, 100)]))).toBe(3_100);
+    expect(receivedQuantity(receiveRow("poi-1", [box(10, 200), box(11, null), box(1.5, 10)]))).toBe(2_000);
   });
 });
 
 describe("buildReceiveItems", () => {
-  test("drops rows without a received quantity and omits empty batch and reason", () => {
+  test("sends the boxes with their total, and omits an empty batch and reason and an item that did not arrive", () => {
     const result = buildReceiveItems([
-      { po_item_slug: "poi-1", received_qty: 100, supplier_batch: "  ", over_receipt_reason: "" },
-      { po_item_slug: "poi-2", received_qty: null, supplier_batch: "B-1", over_receipt_reason: "" },
-      { po_item_slug: "poi-1", received_qty: 5, supplier_batch: " B-2 ", over_receipt_reason: " Kirim lebih " },
-    ], new Map([["poi-1", 100], ["poi-2", 50]]));
+      receiveRow("poi-1", [box(10, 8), box(2, 10)], { supplier_batch: "  " }),
+      receiveRow("poi-2", [box(null, null)], { supplier_batch: "B-1" }),
+      receiveRow("poi-1", [box(1, 5)], { supplier_batch: " B-2 ", over_receipt_reason: " Kirim lebih " }),
+    ], new Map([["poi-1", 100], ["poi-2", 50]]), { "poi-2": true });
     expect(result.items).toEqual([
-      { po_item_slug: "poi-1", received_qty: 100 },
-      { po_item_slug: "poi-1", received_qty: 5, supplier_batch: "B-2", over_receipt_reason: "Kirim lebih" },
+      { po_item_slug: "poi-1", received_qty: 100, packing_lines: [box(10, 8), box(2, 10)] },
+      { po_item_slug: "poi-1", received_qty: 5, packing_lines: [box(1, 5)], supplier_batch: "B-2", over_receipt_reason: "Kirim lebih" },
     ]);
     expect(result.wireRows).toEqual([0, 2]);
   });
 
-  test("leaves out an over-receipt reason when the item total is not above its allocation", () => {
-    // The reason field shows only above the allocation; a value typed before the quantity went down stays hidden.
+  test("leaves out an over-receipt reason when the item total is not above its shipment", () => {
+    // The reason field shows only above the shipment; a value typed before the quantity went down stays hidden.
     const result = buildReceiveItems([
-      { po_item_slug: "poi-1", received_qty: 60, supplier_batch: "", over_receipt_reason: "Kirim lebih" },
-      { po_item_slug: "poi-1", received_qty: 40, supplier_batch: "", over_receipt_reason: "" },
-    ], new Map([["poi-1", 100]]));
-    expect(result.items).toEqual([{ po_item_slug: "poi-1", received_qty: 60 }, { po_item_slug: "poi-1", received_qty: 40 }]);
+      receiveRow("poi-1", [box(6, 10)], { over_receipt_reason: "Kirim lebih" }), receiveRow("poi-1", [box(4, 10)]),
+    ], new Map([["poi-1", 100]]), {});
+    expect(result.items.map((item) => [item.received_qty, item.over_receipt_reason])).toEqual([[60, undefined], [40, undefined]]);
   });
 });
 
-describe("buildCountItems", () => {
-  const base = { expected_lot_version: 2, choice: null as "sj" | "received" | "difference" | null, short_qty: 0, over_qty: 0, reason: "", over_receipt_reason: "" };
-  const accepted = new Map([["lot-1", 100], ["lot-2", 100], ["lot-3", 100]]);
+describe("receiveReferences", () => {
+  const items = [{ po_item_slug: "poi-1", delivery_note_qty: 7200, allocated_qty: 6000 }];
 
-  test("sends an over-receipt reason only when the final quantity is above accepted quantity", () => {
-    const result = buildCountItems([
-      { ...base, lot_slug: "lot-1", choice: "difference", short_qty: 0, over_qty: 1, reason: "Lebih", over_receipt_reason: "Bonus" },
-      { ...base, lot_slug: "lot-2", choice: "difference", short_qty: 1, over_qty: 0, reason: "Kurang", over_receipt_reason: "Bonus" },
-    ], new Map([["lot-1", 100], ["lot-2", 100]]), accepted);
-    expect(result.items).toEqual([
-      { lot_slug: "lot-1", expected_lot_version: 2, matches_sj: false, actual_qty: 101, reason: "Lebih", over_receipt_reason: "Bonus" },
-      { lot_slug: "lot-2", expected_lot_version: 2, matches_sj: false, actual_qty: 99, reason: "Kurang" },
-    ]);
+  test("an Incoming with a shipment compares with the quantity of that shipment, also when the PO remainder is lower (BR26)", () => {
+    // reason: the helper reads only these fields of the Incoming.
+    expect([...receiveReferences({ items, shipment: { slug: "ship-1" } } as unknown as Parameters<typeof receiveReferences>[0])]).toEqual([["poi-1", 7200]]);
   });
 
-  test("drops an unchosen lot", () => {
-    const result = buildCountItems([{ ...base, lot_slug: "lot-1" }], new Map(), accepted);
-    expect(result.items).toEqual([]);
-  });
-
-  test("a difference sends the computed quantity and trimmed reason", () => {
-    const result = buildCountItems([
-      { ...base, lot_slug: "lot-1" },
-      { ...base, lot_slug: "lot-2", choice: "difference", short_qty: 2, reason: " Kurang 2 " },
-      { ...base, lot_slug: "lot-3", choice: "difference", short_qty: 100, reason: "Rusak", over_receipt_reason: " " },
-    ], new Map([["lot-2", 100], ["lot-3", 100]]), accepted);
-    expect(result.items).toEqual([
-      { lot_slug: "lot-2", expected_lot_version: 2, matches_sj: false, actual_qty: 98, reason: "Kurang 2" },
-      { lot_slug: "lot-3", expected_lot_version: 2, matches_sj: false, actual_qty: 0, reason: "Rusak" },
-    ]);
-    expect(result.wireRows).toEqual([1, 2]);
+  test("an Incoming without a shipment compares with its allocation", () => {
+    // reason: the helper reads only these fields of the Incoming.
+    expect([...receiveReferences({ items, shipment: null } as unknown as Parameters<typeof receiveReferences>[0])]).toEqual([["poi-1", 6000]]);
   });
 });
 
-describe("count decision form mapping", () => {
-  const refs = new Map([["sj-lot", 100], ["received-lot", 98], ["diff-lot", 98]]);
-  const accepted = new Map([["sj-lot", 98], ["received-lot", 98], ["diff-lot", 98]]);
-  const blank = { expected_lot_version: 3, choice: null as "sj" | "received" | "difference" | null, short_qty: 0, over_qty: 0, reason: "", over_receipt_reason: "" };
+describe("receiveProblems (AC28, AC29)", () => {
+  const references = new Map([["poi-1", 7200]]);
+  const units = new Map([["poi-1", "Pcs"]]);
+  const row = (quantity: number, over_receipt_reason = "") => receiveRow("poi-1", [box(1, quantity)], { over_receipt_reason });
+  const LIMIT = "Paling banyak 7.920 Pcs (110% dari jumlah kiriman)";
 
-  test("maps the three choices and rounds the final quantity to two decimals", () => {
-    const result = buildCountItems([
-      { ...blank, lot_slug: "sj-lot", choice: "sj", over_receipt_reason: "Alokasi" },
-      { ...blank, lot_slug: "received-lot", choice: "received" },
-      { ...blank, lot_slug: "diff-lot", choice: "difference", short_qty: 1.11, over_qty: 0.22, reason: "Selisih", over_receipt_reason: "Alokasi" },
-    ], refs, accepted);
-    expect(result.items).toEqual([
-      { lot_slug: "sj-lot", expected_lot_version: 3, matches_sj: true, over_receipt_reason: "Alokasi" },
-      { lot_slug: "received-lot", expected_lot_version: 3, matches_sj: false, actual_qty: 98 },
-      { lot_slug: "diff-lot", expected_lot_version: 3, matches_sj: false, actual_qty: 97.11, reason: "Selisih" },
-    ]);
+  test.each([[7200, ""], [7100, ""], [7300, "Kirim lebih"], [7920, "Kirim lebih"]] as const)("%s with the reason '%s' is accepted", (quantity, reason) => {
+    expect(receiveProblems([row(quantity, reason)], references, units, {})).toEqual([]);
   });
 
-  test("does not send an unchosen lot", () => {
-    expect(buildCountItems([{ ...blank, lot_slug: "sj-lot" }], refs, accepted).items).toEqual([]);
+  test("7.300 without a reason names the reason field", () => {
+    expect(receiveProblems([row(7300, "  ")], references, units, {})).toEqual([{ row: 0, field: "over_receipt_reason", message: "Alasan kelebihan terima wajib diisi" }]);
   });
 
-  test("validates required choice, exclusive nonzero differences, negative values, upper bounds, and reason", () => {
-    const errors = validateCountRows([
-      { ...blank, lot_slug: "sj-lot" },
-      { ...blank, lot_slug: "diff-lot", choice: "difference", short_qty: 1, over_qty: 1, reason: "x" },
-      { ...blank, lot_slug: "diff-lot", choice: "difference", short_qty: 0, over_qty: 0 },
-      { ...blank, lot_slug: "diff-lot", choice: "difference", short_qty: -1, reason: "x" },
-      { ...blank, lot_slug: "diff-lot", choice: "difference", short_qty: 99, reason: "x" },
-      { ...blank, lot_slug: "diff-lot", choice: "difference", short_qty: 1 },
-      { ...blank, lot_slug: "diff-lot", choice: "difference", over_qty: -1, reason: "x" },
-    ], refs);
-    expect(errors).toEqual([
-      { row: 1, field: "short_qty", message: "Isi Kurang atau Lebih, tidak keduanya" },
-      { row: 2, field: "short_qty", message: "Isi Kurang atau Lebih" },
-      { row: 2, field: "reason", message: "Alasan selisih wajib diisi" },
-      { row: 3, field: "short_qty", message: "Jumlah tidak boleh negatif" },
-      { row: 4, field: "short_qty", message: "Kurang maksimal 98" },
-      { row: 5, field: "reason", message: "Alasan selisih wajib diisi" },
-      { row: 6, field: "over_qty", message: "Jumlah tidak boleh negatif" },
-    ]);
-    expect(validateCountRows([{ ...blank, lot_slug: "sj-lot" }], refs)).toEqual([
-      { row: null, field: "root", message: "Pilih Sesuai atau Ada Selisih pada minimal satu lot" },
-    ]);
+  test("7.921 is above the limit, with or without a reason", () => {
+    expect(receiveProblems([row(7921, "Kirim lebih")], references, units, {})).toEqual([{ row: 0, field: "boxes.0.box_count", message: LIMIT }]);
+    expect(receiveProblems([row(7921)], references, units, {})).toEqual([{ row: 0, field: "boxes.0.box_count", message: LIMIT }]);
   });
 
-  test("reports both negative quantities and the missing difference reason", () => {
-    expect(validateCountRows([
-      { ...blank, lot_slug: "diff-lot", choice: "difference", short_qty: -1, over_qty: -2 },
-    ], refs)).toEqual([
-      { row: 0, field: "short_qty", message: "Jumlah tidak boleh negatif" },
-      { row: 0, field: "over_qty", message: "Jumlah tidak boleh negatif" },
-      { row: 0, field: "reason", message: "Alasan selisih wajib diisi" },
-    ]);
+  test("the batches of one item count together, and each batch needs its reason", () => {
+    expect(receiveProblems([row(4000), row(3300, "Kirim lebih")], references, units, {})).toEqual([{ row: 0, field: "over_receipt_reason", message: "Alasan kelebihan terima wajib diisi" }]);
+    expect(receiveProblems([row(4000, "a"), row(3921, "b")], references, units, {})).toEqual([{ row: 1, field: "boxes.0.box_count", message: LIMIT }]);
   });
 
-  test("shares final quantity calculation with the dialog and request mapping", () => {
-    expect(countFinalQuantity({ ...blank, lot_slug: "lot-1", choice: "difference", short_qty: 1.11, over_qty: 0.22 }, 100)).toBe(99.11);
-    expect(countFinalQuantity({ ...blank, lot_slug: "lot-1", choice: "received" }, 98)).toBe(98);
+  test("a sum of decimals keeps two decimals", () => {
+    expect(receiveProblems([row(0.1), row(0.2)], new Map([["poi-1", 0.3]]), units, {})).toEqual([]);
+  });
+
+  test("an item without boxes is refused until it is marked as not arrived (final-decision BR22)", () => {
+    const rows = [receiveRow("poi-1", [box(10, 720), box(null, null)])];
+    expect(receiveProblems(rows, references, units, {})).toEqual([
+      { row: 0, field: "boxes.1.box_count", message: "Jumlah box wajib diisi" },
+      { row: 0, field: "boxes.1.box_content_qty", message: "Isi per box wajib diisi" },
+    ]);
+    expect(receiveProblems(rows, references, units, { "poi-1": true })).toEqual([]);
+  });
+
+  test("half a box and an empty box are refused at their fields", () => {
+    expect(receiveProblems([receiveRow("poi-1", [box(1.5, 0)])], references, units, {}).map((problem) => problem.field)).toEqual(["boxes.0.box_count", "boxes.0.box_content_qty"]);
   });
 });
 
-describe("count correction form mapping", () => {
-  const row = {
-    lot_slug: "lot-1",
-    expected_lot_version: 4,
-    choice: "difference" as const,
-    short_qty: 2,
-    over_qty: 0,
-    reason: "",
-    correction_reason: "  Hitung ulang setelah pemeriksaan  ",
-    over_receipt_reason: "Sisa PO disetujui",
-  };
+describe("suggestBoxes (final-decision BR29)", () => {
+  const blank = { box_count: null, box_content_qty: null };
 
-  test("builds one replacement count and reuses the correction reason when quantity differs", () => {
-    expect(buildCountCorrection(row, 30, 27)).toEqual({
-      items: [{
-        lot_slug: "lot-1",
-        expected_lot_version: 4,
-        matches_sj: false,
-        actual_qty: 28,
-        reason: "Hitung ulang setelah pemeriksaan",
-        over_receipt_reason: "Sisa PO disetujui",
-      }],
-      wireRows: [0],
-    });
+  test("AC39: 5.952 sent with 200 per box gives 29 boxes and a rest of 152", () => {
+    expect(suggestBoxes([{ ...blank, box_content_qty: 200 }], 0, "box_content_qty", 5952)).toEqual({ box_count: 29, suggested: "COUNT", rest: 152 });
   });
 
-  test("does not send a replacement reason when the result matches the reference", () => {
-    expect(buildCountCorrection({ ...row, short_qty: 0 }, 30, 27).items[0]).toEqual({
-      lot_slug: "lot-1", expected_lot_version: 4, matches_sj: false, actual_qty: 30, over_receipt_reason: "Sisa PO disetujui",
-    });
+  test("an even division has no rest, and decimals stay exact", () => {
+    expect(suggestBoxes([{ ...blank, box_content_qty: 100 }], 0, "box_content_qty", 300)).toEqual({ box_count: 3, suggested: "COUNT", rest: null });
+    expect(suggestBoxes([{ ...blank, box_content_qty: 0.1 }], 0, "box_content_qty", 0.35)).toEqual({ box_count: 3, suggested: "COUNT", rest: 0.05 });
   });
 
-  test("uses the quantity before the source count as the over-receipt bound", () => {
-    expect(isCountAboveAccepted({ ...row, short_qty: 2 }, 30, 30)).toBe(false);
-    expect(isCountAboveAccepted({ ...row, short_qty: 0, over_qty: 1 }, 30, 30)).toBe(true);
-    expect(buildCountCorrection({ ...row, short_qty: 0, over_qty: 1 }, 30, 30).items[0]).toEqual({
-      lot_slug: "lot-1", expected_lot_version: 4, matches_sj: false, actual_qty: 31,
-      reason: "Hitung ulang setelah pemeriksaan", over_receipt_reason: "Sisa PO disetujui",
-    });
+  test("a typed count stays, and a suggested one follows the contents", () => {
+    expect(suggestBoxes([{ box_count: 10, box_content_qty: 200 }], 0, "box_content_qty", 5952)).toEqual({ box_count: 10, suggested: undefined, rest: null });
+    expect(suggestBoxes([{ box_count: 29, box_content_qty: 100, suggested: "COUNT" }], 0, "box_content_qty", 5952)).toEqual({ box_count: 59, suggested: "COUNT", rest: 52 });
   });
 
-  test("sends an over-receipt reason when the field was revealed by a server error", () => {
-    const countRow = { ...row, choice: "received" as const, over_receipt_reason: "PO remainder accepted" };
-    expect(buildCountItems([countRow], new Map([[row.lot_slug, 30]]), new Map([[row.lot_slug, 30]]), new Set([row.lot_slug])).items[0]).toEqual({
-      lot_slug: row.lot_slug,
-      expected_lot_version: row.expected_lot_version,
-      matches_sj: false,
-      actual_qty: 30,
-      over_receipt_reason: "PO remainder accepted",
-    });
+  test("the next line takes what the other lines leave, without the old line of the rest", () => {
+    const boxes = [{ box_count: 10, box_content_qty: 200 }, { box_count: 1, box_content_qty: 152, suggested: "REST" as const }, { ...blank, box_content_qty: 100 }];
+    expect(suggestBoxes(boxes, 2, "box_content_qty", 5952)).toEqual({ box_count: 39, suggested: "COUNT", rest: 52 });
   });
 
-  test("uses the shared reference mapping from the item and lot", () => {
-    expect(countReference({ lots: [{}], sj_qty: 30 }, { received_qty: 28 })).toBe(30);
-    expect(countReference({ lots: [{}, {}], sj_qty: 30 }, { received_qty: 28 })).toBe(28);
-  });
-
-  test("requires one correction reason", () => {
-    expect(validateCountCorrectionReason("  ")).toEqual({
-      field: "correction_reason", message: "Alasan koreksi wajib diisi",
-    });
-    expect(validateCountCorrectionReason("Pemeriksaan ulang")).toBeNull();
-  });
-
-  test.each(["count_items.0.over_receipt_reason", ["count_items", 0, "over_receipt_reason"]])(
-    "maps a 422 over-receipt path to the visible field in both count dialogs",
-    (path) => {
-      const countMapper = countPathMapper([0], [row]);
-      const correctionMapper = countPathMapper([0], [row], true);
-      expect(countMapper(path as string)).toBe("rows.0.over_receipt_reason");
-      expect(correctionMapper(path as string)).toBe("rows.0.over_receipt_reason");
-    },
-  );
-
-  test.each(["reason", ["reason"]])("maps the top-level correction reason 422 path to the correction reason field only when correcting", (path) => {
-    expect(countPathMapper([0], [row], true)(path as string)).toBe("rows.0.correction_reason");
-    expect(countPathMapper([0], [row])(path as string)).toBeNull();
-  });
-});
-
-describe("buildDecisionItems", () => {
-  const base = { expected_lot_version: 1, reason: "", notes: "" };
-
-  test("T24.1 sends each confirmed key for lots with a GOOD or REJECT quantity; an empty field counts as zero", () => {
-    const result = buildDecisionItems([
-      { ...base, sampling_plan_key: "a".repeat(64), lot_slug: "lot-1", include: true, good_touched: false, good_qty: 80, reject_qty: null },
-      { ...base, lot_slug: "lot-2", include: false, good_touched: false, good_qty: null, reject_qty: null },
-      { ...base, sampling_plan_key: "c".repeat(64), lot_slug: "lot-3", include: true, good_touched: false, good_qty: null, reject_qty: 10, reason: " Kemasan bocor ", notes: " foto " },
-    ]);
-    expect(result.items).toEqual([
-      { sampling_plan_key: "a".repeat(64), lot_slug: "lot-1", expected_lot_version: 1, good_qty: 80, reject_qty: 0 },
-      { sampling_plan_key: "c".repeat(64), lot_slug: "lot-3", expected_lot_version: 1, good_qty: 0, reject_qty: 10, reason: "Kemasan bocor", notes: "foto" },
-    ]);
-    expect(result.wireRows).toEqual([0, 2]);
-  });
-});
-
-describe("buildDecisionItems version choice", () => {
-  const row = (lot_slug: string) => ({ lot_slug, expected_lot_version: 1, include: true, good_touched: false, good_qty: 80, reject_qty: 0, reason: "", notes: "" });
-  test("T18 BR12 BR13 sends each row's chosen version, trimmed reason, and plan key; a blank reason stays out", () => {
-    const kritis = "d".repeat(64);
-    const result = buildDecisionItems([row("lot-1"), row("lot-2"), row("lot-3")], ({ lot_slug }) => {
-      if (lot_slug === "lot-1") return { sampling_plan_key: kritis, sampling_standard_slug: "kritis", sampling_reason: "  Botol kaca  " };
-      if (lot_slug === "lot-2") return { sampling_plan_key: "e".repeat(64) };
-      return { sampling_plan_key: kritis, sampling_standard_slug: "kritis", sampling_reason: "   " };
-    });
-    expect(result.items).toEqual([
-      { lot_slug: "lot-1", expected_lot_version: 1, good_qty: 80, reject_qty: 0, sampling_plan_key: kritis, sampling_standard_slug: "kritis", sampling_reason: "Botol kaca" },
-      { lot_slug: "lot-2", expected_lot_version: 1, good_qty: 80, reject_qty: 0, sampling_plan_key: "e".repeat(64) },
-      { lot_slug: "lot-3", expected_lot_version: 1, good_qty: 80, reject_qty: 0, sampling_plan_key: kritis, sampling_standard_slug: "kritis" },
-    ]);
-  });
-});
-
-describe("decision form rows", () => {
-  test("sends only included lots and follows max(HOLD − REJECT, 0) until GOOD is typed", () => {
-    expect(decisionGoodAfterReject(10, 3)).toBe(7);
-    expect(decisionGoodAfterReject(2, 5)).toBe(0);
-    expect(decisionGoodAfterReject(98, -5)).toBe(98);
-    const untouched = { lot_slug: "on", expected_lot_version: 1, include: true, good_touched: false, good_qty: 10, reject_qty: 0, reason: "", notes: "" };
-    expect(updateDecisionReject(untouched, 10, 3).good_qty).toBe(7);
-    expect(updateDecisionReject({ ...untouched, good_touched: true, good_qty: 4 }, 10, 3).good_qty).toBe(4);
-    const result = buildDecisionItems([
-      { lot_slug: "on", expected_lot_version: 1, include: true, good_touched: false, good_qty: 7, reject_qty: 3, reason: "", notes: "" },
-      { lot_slug: "off", expected_lot_version: 1, include: false, good_touched: false, good_qty: 5, reject_qty: 0, reason: "", notes: "" },
-    ]);
-    expect(result.items).toEqual([{ lot_slug: "on", expected_lot_version: 1, good_qty: 7, reject_qty: 3 }]);
-  });
-});
-
-describe("buildDecisionItems reason", () => {
-  test("sends the reject reason only with a REJECT quantity", () => {
-    const result = buildDecisionItems([
-      { lot_slug: "lot-1", expected_lot_version: 1, include: true, good_touched: true, good_qty: 50, reject_qty: 0, reason: "Kemasan bocor", notes: "" },
-    ]);
-    expect(result.items).toEqual([{ lot_slug: "lot-1", expected_lot_version: 1, good_qty: 50, reject_qty: 0 }]);
-  });
-});
-
-describe("holdAfterDecision", () => {
-  test("returns the HOLD balance left after the decision, rounded to two decimals", () => {
-    expect(holdAfterDecision(100, 80, 10)).toBe(10);
-    expect(holdAfterDecision(0.3, 0.1, 0.1)).toBe(0.1);
-    expect(holdAfterDecision(5, null, null)).toBe(5);
-    expect(holdAfterDecision(5, 6, 0)).toBe(-1);
-  });
-});
-
-describe("itemQtyIssue (AC16, BR15)", () => {
-  const fg = (unit: string, ratio = { n: "1", d: "1" }) => ({
-    item: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", sku: "KTP-GOR", name: "Kertas Tester", type: "FG" as const },
-    unit: { id: unit === "PCS" ? 1 : 2, name: unit }, item_unit: { id: 1, name: "PCS" }, item_unit_ratio: ratio,
-  });
-  test("refuses a fraction of an FG item in the item unit", () => {
-    expect(itemQtyIssue(fg("PCS"), 10.5)).toBe("Jumlah harus bilangan bulat dalam PCS");
-    expect(itemQtyIssue(fg("PCS"), 10)).toBeNull();
-  });
-  test("checks the item-unit quantity, not the line quantity", () => {
-    expect(itemQtyIssue(fg("BOX", { n: "10", d: "1" }), 0.5)).toBeNull();
-    expect(itemQtyIssue(fg("BOX", { n: "10", d: "1" }), 0.55)).toBe("Jumlah harus bilangan bulat dalam PCS");
-  });
-  test("never refuses an RM item, a blank value, or a row without item fields", () => {
-    expect(itemQtyIssue({ ...fg("PCS"), item: { ...fg("PCS").item, type: "RM" as const } }, 10.5)).toBeNull();
-    expect(itemQtyIssue(fg("PCS"), null)).toBeNull();
-    expect(itemQtyIssue({}, 10.5)).toBeNull();
-  });
-});
-
-describe("canMatchSJ", () => {
-  // The SJ quantity belongs to the Incoming item; the API refuses matches_sj for an item with several lots.
-  test("allows sesuai SJ only for an item with one lot", () => {
-    expect(canMatchSJ({ lots: [{ slug: "lot-1" }] })).toBe(true);
-    expect(canMatchSJ({ lots: [{ slug: "lot-1" }, { slug: "lot-2" }] })).toBe(false);
-    expect(canMatchSJ({ lots: [] })).toBe(false);
+  test("contents above the sent quantity, or empty contents, give no count", () => {
+    expect(suggestBoxes([{ ...blank, box_content_qty: 6000 }], 0, "box_content_qty", 5952)).toEqual({ box_count: null, suggested: "COUNT", rest: null });
+    expect(suggestBoxes([{ box_count: 29, box_content_qty: null, suggested: "COUNT" }], 0, "box_content_qty", 5952)).toEqual({ box_count: null, suggested: "COUNT", rest: null });
   });
 });

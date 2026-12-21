@@ -10,9 +10,10 @@ import { cleanupQcIncoming, jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture
 
 // S4-2b T11: the part B scenario on ITEM rows (BR13, BR14). Item PO: an RM item (100 ordered, 60 shipped) and an FG item (`KTP-GOR`
 // style, 50 ordered and shipped). The shipment save sends the RM item to the main RM Warehouse W1 and the FG item to the main FG
-// Warehouse F1 (the FG option). `Terima Fisik` posts GOOD at the QC Warehouse Q, never at the destination (BR14); the destination
-// is the target of the later `Penyerahan` (S4-2b T16). The Kertas Tester pair scenario served old rows only and retired (BR28).
-// Shared by the receive and QC suites. Clean up with `cleanupDirectScenario`.
+// Warehouse F1 (the FG option). `Terima Fisik` posts HOLD at the QC Warehouse Q, never at the destination (back-merge BR5, AC6); the
+// destination is the target of the later `Penyerahan`. The Kertas Tester pair scenario of main (RM, FG pair) is gone with BR13.
+// Back-merge T6d: this is the item fixture of staging again, with the BR15 names. Shared by the receive and QC suites.
+// Clean up with `cleanupDirectScenario`.
 
 export const tag = () => crypto.randomUUID().slice(0, 8);
 
@@ -36,7 +37,7 @@ export const seedDirectScenario = async () => {
             { po_item_slug: fgLine.po_item_slug, quantity: 50, destination_warehouse_slug: warehouses.f1.slug },
         ],
     });
-    await prisma.qCIncoming.update({ where: { id: row.id }, data: { sj_number: `SJ-${tag()}`, sj_date: new Date(`${jakartaDate()}T00:00:00.000Z`) } });
+    await prisma.qCIncoming.update({ where: { id: row.id }, data: { delivery_note_number: `SJ-${tag()}`, delivery_note_date: new Date(`${jakartaDate()}T00:00:00.000Z`) } });
     const incoming = await incomingService.detail(row.slug, SYSTEM_ACTOR);
     // Index 0 is the RM item (SHR), index 1 the FG item.
     const itemIds = [po.item_ids[0]!, fgLine.item_id];
@@ -60,7 +61,7 @@ export const receiveRequest = (s: Scenario, rows: Array<{ index: number; qty: nu
     })),
 });
 
-/** Count of GOOD movements of one item at one Warehouse in the item ledger. */
+/** Count of movements of one item at one Warehouse and condition in the item ledger. */
 export const movementsOf = (itemId: string, warehouseId: string, condition: "GOOD" | "HOLD" | "REJECT" = "GOOD") =>
     prisma.itemStockMovement.count({ where: { item_id: itemId, warehouse_id: warehouseId, stock_condition: condition } });
 
@@ -79,7 +80,7 @@ export const openQtyOf = async (s: Scenario, index: number): Promise<number> => 
  * real shipment save with a Surat Jalan file (BR2, S4-2b T8). The ship date, ETA, and SJ date are set on the rows after the save,
  * because the item save sets the ship date from today (BR39 input is T43). `arrived_on` stays empty until Terima Fisik (BR16).
  */
-export const seedLinkedIncoming = async (over: { shipped_on?: Date | null; eta_date?: Date | null; sj_date?: string } = {}) => {
+export const seedLinkedIncoming = async (over: { shipped_on?: Date | null; eta_date?: Date | null; delivery_note_date?: string } = {}) => {
     const warehouses = await seedMainWarehouses();
     const po = await seedItemTrackingPo({ quantities: [100] });
     const { incoming: row, outcome } = await shipItemPo(po, { destination: warehouses.w1.slug, items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 60 }] });
@@ -91,7 +92,7 @@ export const seedLinkedIncoming = async (over: { shipped_on?: Date | null; eta_d
             ...(over.eta_date !== undefined && { eta_date: over.eta_date }),
         },
     });
-    await prisma.qCIncoming.update({ where: { id: row.id }, data: { sj_number: `SJ-${tag()}`, sj_date: new Date(`${over.sj_date ?? jakartaDate()}T00:00:00.000Z`) } });
+    await prisma.qCIncoming.update({ where: { id: row.id }, data: { delivery_note_number: `SJ-${tag()}`, delivery_note_date: new Date(`${over.delivery_note_date ?? jakartaDate()}T00:00:00.000Z`) } });
     const incoming = await incomingService.detail(row.slug, SYSTEM_ACTOR);
     return { po, shipment, destination: warehouses.w1, warehouses, incoming };
 };

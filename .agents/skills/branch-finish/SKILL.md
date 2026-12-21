@@ -176,6 +176,7 @@ Push and PR only when the user says so in this session, or the plan's `Finish` (
 orchestrator roster) says `push + draft PR`. Ask before the push otherwise.
 Run git push as its own command, after this branch's go-ahead; an earlier approval does not carry over (L173).
 After `pr create`, read the PR base; a branch on an old base runs the old repo scripts (L330).
+Push the verified commit by SHA (`git push origin <sha>:<branch>`), never HEAD; another session can move HEAD (L602).
 
 ```bash
 git push -u origin <branch>
@@ -187,7 +188,7 @@ bun .agents/skills/github-tracking/scripts/gh.ts pr checks --sha <head sha>   # 
 ```
 
 Right after a push `pr checks` often prints `no check runs` or `in_progress`. Report that as
-"CI pending", never as green. The `Ready to merge` level needs a completed `success` for the
+"CI pending", never as green. Every job `skipping` on a draft PR is by design: say so (L602). The `Ready to merge` level needs a completed `success` for the
 `ci-ok` job of `.github/workflows/sop-gate.yml`. A draft PR runs no CI: mark it ready for
 review once the readiness is `Ready for PR`, then read `ci-ok` (`docs/testing/ci.md`).
 When `no check runs` lasts, check the PR for a merge conflict first. GitHub runs no

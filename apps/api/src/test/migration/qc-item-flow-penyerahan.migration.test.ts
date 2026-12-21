@@ -15,8 +15,6 @@ import { cleanupItemQcPos, seedItemOrderedPo, seedItemReceipt } from "../purchas
 const MIGRATION_PATH = new URL("../../../prisma/migrations/20261215100000_qc_item_flow_penyerahan/migration.sql", import.meta.url);
 const client = new Client({ connectionString: env.DATABASE_URL });
 
-type PgFailure = Error & { code?: string; constraint?: string };
-
 interface Seed {
   incomingId: string;
   lotId: string;
@@ -37,14 +35,14 @@ beforeAll(async () => {
   const incoming = await prisma.qCIncoming.create({
     data: {
       slug: `pyr-mig-in-${tag}`, incoming_number: `QCI-PM-${tag}`, po_id: po.po_id, qc_warehouse_id: po.qc_warehouse_id,
-      coverage_rule: "COUNT", sj_number: `SJ-${tag}`, sj_date: new Date(), status: "INSPECTION_COMPLETED",
+      coverage_rule: "COUNT", delivery_note_number: `SJ-${tag}`, delivery_note_date: new Date(), status: "INSPECTION_COMPLETED",
       received_on: new Date(), receipt_id: receipt.receipt_id, created_by: "mig@test.local", created_by_id: "mig",
     },
   });
   const incomingItem = await prisma.qCIncomingItem.create({
     data: {
       slug: `pyr-mig-ii-${tag}`, incoming_id: incoming.id, po_id: po.po_id, po_item_id: po.po_item_ids[0]!,
-      item_id: line.item_id, item_type: line.item_type, sj_qty: 10, received_qty: 10, destination_kind: "RM",
+      item_id: line.item_id, item_type: line.item_type, delivery_note_qty: 10, received_qty: 10, destination_kind: "RM",
       destination_warehouse_id: po.warehouse_id,
     },
   });
@@ -52,7 +50,7 @@ beforeAll(async () => {
     data: {
       slug: `pyr-mig-lot-${tag}`, lot_code: `LOT-PM-${tag}`, incoming_id: incoming.id, incoming_item_id: incomingItem.id,
       po_item_id: po.po_item_ids[0]!, item_id: line.item_id, item_type: line.item_type, qc_warehouse_id: po.qc_warehouse_id,
-      receipt_item_id: receipt.receipt_item_id, received_qty: 10, accepted_qty: 10, good_qty: 10,
+      receipt_item_id: receipt.receipt_item_id, received_qty: 10, accepted_qty: 10, good_qty: 10, stock_place: "QC_WAREHOUSE",
     },
   });
   seed = {
@@ -74,73 +72,6 @@ afterEach(async () => {
   await client.query("ROLLBACK");
 });
 
-// A failed statement aborts the transaction; a savepoint keeps later statements of the test valid.
-async function refused(run: () => Promise<unknown>): Promise<PgFailure | null> {
-  await client.query("SAVEPOINT attempt");
-  try {
-    await run();
-  } catch (error) {
-    await client.query("ROLLBACK TO SAVEPOINT attempt");
-    return error as PgFailure;
-  }
-  await client.query("RELEASE SAVEPOINT attempt");
-  return null;
-}
-
-async function commitRefused(): Promise<PgFailure | null> {
-  try {
-    await client.query("COMMIT");
-  } catch (error) {
-    return error as PgFailure;
-  }
-  return null;
-}
-
-type Header = "DRAFT" | "POSTED" | "REVERSED";
-
-async function insertHeader(status: Header, over: { kind?: "RM" | "FG" } = {}): Promise<string> {
-  const id = randomUUID();
-  const posted = status !== "DRAFT";
-  const reversed = status === "REVERSED";
-  await client.query(
-    `INSERT INTO "qc_penyerahan"
-       ("id","slug","penyerahan_number","status","incoming_id","qc_warehouse_id","destination_kind","destination_warehouse_id",
-        "submitted_by","submitted_by_id","submitted_at","reversed_by","reversed_by_id","reversed_at","reverse_reason","updated_at")
-     VALUES ($1::uuid,$1::text,$2,$3::"QCPenyerahanStatus",$4,$5,$6::"QCDestinationKind",$7,$8,$9,$10,$11,$12,$13,$14,now())`,
-    [
-      id,
-      posted ? `QCP-${id.slice(0, 8)}` : null,
-      status,
-      seed.incomingId,
-      seed.qcWarehouseId,
-      over.kind ?? "RM",
-      posted ? seed.destinationId : null,
-      posted ? "Tester" : null,
-      posted ? "mig" : null,
-      posted ? new Date() : null,
-      reversed ? "Tester" : null,
-      reversed ? "mig" : null,
-      reversed ? new Date() : null,
-      reversed ? "salah hitung" : null,
-    ],
-  );
-  return id;
-}
-
-async function insertLine(headerId: string, v: { qty?: string | null; posting?: boolean; reverse?: boolean }): Promise<unknown> {
-  const id = randomUUID();
-  return client.query(
-    `INSERT INTO "qc_penyerahan_lines" ("id","slug","penyerahan_id","lot_id","qc_warehouse_id","qty","posting_group_id","reverse_posting_group_id","updated_at")
-     VALUES ($1::uuid,$1::text,$2,$3,$4,$5,$6,$7,now())`,
-    [id, headerId, seed.lotId, seed.qcWarehouseId, v.qty ?? null, v.posting ? randomUUID() : null, v.reverse ? randomUUID() : null],
-  );
-}
-
-function expectGuard(failure: PgFailure | null, constraint: string) {
-  expect(failure).not.toBeNull();
-  expect(failure?.code).toBe("23514");
-  expect(failure?.constraint).toBe(constraint);
-}
 
 describe("M2 migration: old rows are kept", () => {
   test("the new columns read NULL on a receipt, incoming, and lot row of the old insert shape; every row is still there", async () => {
@@ -180,103 +111,17 @@ describe("M2 migration: old rows are kept", () => {
   });
 });
 
-describe("M2 migration: State guard (deferred, at COMMIT)", () => {
-  test("a valid DRAFT, POSTED, and REVERSED header each commit", async () => {
-    await insertHeader("DRAFT");
-    const posted = await insertHeader("POSTED", { kind: "FG" });
-    await insertLine(posted, { qty: "3.00", posting: true });
-    expect(await commitRefused()).toBeNull();
-    await client.query("BEGIN");
-    const reversed = await insertHeader("REVERSED");
-    await insertLine(reversed, { qty: "3.00", posting: true, reverse: true });
-    const failure = await commitRefused();
-    expect(failure).toBeNull();
-    // The two committed headers are removed through TRUNCATE (no row trigger), as resetDatabase does.
-    await client.query(`TRUNCATE TABLE "qc_penyerahan_lines", "qc_penyerahan"`);
-    await client.query("COMMIT");
-  });
-
-  test("a POSTED header with a line without qty fails at COMMIT with 23514 qc_penyerahan_state_guard", async () => {
-    const header = await insertHeader("POSTED");
-    await insertLine(header, { qty: null, posting: false });
-    expectGuard(await commitRefused(), "qc_penyerahan_state_guard");
-  });
-
-  test("a POSTED header without lines fails at COMMIT with 23514 qc_penyerahan_state_guard", async () => {
-    await insertHeader("POSTED");
-    expectGuard(await commitRefused(), "qc_penyerahan_state_guard");
-  });
-
-  test("a DRAFT header with a posted line fails at COMMIT with 23514 qc_penyerahan_state_guard", async () => {
-    const header = await insertHeader("DRAFT");
-    await insertLine(header, { qty: "3.00", posting: true });
-    expectGuard(await commitRefused(), "qc_penyerahan_state_guard");
-  });
-
-  test("a REVERSED header with a line without reverse_posting_group_id fails at COMMIT with 23514 qc_penyerahan_state_guard", async () => {
-    const header = await insertHeader("REVERSED");
-    await insertLine(header, { qty: "3.00", posting: true, reverse: false });
-    expectGuard(await commitRefused(), "qc_penyerahan_state_guard");
-  });
-
-  test("a refused COMMIT leaves no row behind", async () => {
-    const header = await insertHeader("POSTED");
-    expectGuard(await commitRefused(), "qc_penyerahan_state_guard");
-    const { rows } = await client.query(`SELECT 1 FROM "qc_penyerahan" WHERE "id" = $1`, [header]);
-    expect(rows).toHaveLength(0);
-  });
-});
-
-describe("M2 migration: delete guards, one DRAFT key, and line CHECKs", () => {
-  test("a delete of a POSTED header fails with 23514 qc_penyerahan_delete_guard", async () => {
-    const header = await insertHeader("POSTED");
-    await insertLine(header, { qty: "3.00", posting: true });
-    const failure = await refused(() => client.query(`DELETE FROM "qc_penyerahan" WHERE "id" = $1`, [header]));
-    expectGuard(failure, "qc_penyerahan_delete_guard");
-  });
-
-  test("a delete of a posted line fails with 23514 qc_penyerahan_lines_delete_guard", async () => {
-    const header = await insertHeader("POSTED");
-    await insertLine(header, { qty: "3.00", posting: true });
-    const failure = await refused(() => client.query(`DELETE FROM "qc_penyerahan_lines" WHERE "penyerahan_id" = $1`, [header]));
-    expectGuard(failure, "qc_penyerahan_lines_delete_guard");
-  });
-
-  test("a DRAFT header and its DRAFT line delete and commit", async () => {
-    const header = await insertHeader("DRAFT");
-    await insertLine(header, {});
-    await client.query(`DELETE FROM "qc_penyerahan" WHERE "id" = $1`, [header]);
-    expect(await commitRefused()).toBeNull();
-  });
-
-  test("a second DRAFT of one incoming and destination kind fails with 23505 qc_penyerahan_one_draft_key", async () => {
-    await insertHeader("DRAFT");
-    const failure = await refused(() => insertHeader("DRAFT"));
-    expect(failure?.code).toBe("23505");
-    expect(failure?.constraint).toBe("qc_penyerahan_one_draft_key");
-  });
-
-  test("a DRAFT of the other destination kind, and a POSTED header beside a DRAFT, pass the one DRAFT key", async () => {
-    await insertHeader("DRAFT");
-    expect(await refused(() => insertHeader("DRAFT", { kind: "FG" }))).toBeNull();
-    const posted = await insertHeader("POSTED");
-    await insertLine(posted, { qty: "1.00", posting: true });
-    expect(await commitRefused()).toBeNull();
-    await client.query("BEGIN");
-    await client.query(`TRUNCATE TABLE "qc_penyerahan_lines", "qc_penyerahan"`);
-    await client.query("COMMIT");
-  });
-
-  test("the line CHECK refuses qty 0 with 23514 qc_penyerahan_lines_qty_check", async () => {
-    const header = await insertHeader("DRAFT");
-    const failure = await refused(() => insertLine(header, { qty: "0", posting: true }));
-    expectGuard(failure, "qc_penyerahan_lines_qty_check");
-  });
-
-  test("the line CHECK refuses a qty without a posting group with 23514 qc_penyerahan_lines_posting_check", async () => {
-    const header = await insertHeader("DRAFT");
-    const failure = await refused(() => insertLine(header, { qty: "3.00", posting: false }));
-    expectGuard(failure, "qc_penyerahan_lines_posting_check");
+// The State guard, delete guards, one DRAFT key, and line CHECKs of M2 lived on qc_penyerahan and qc_penyerahan_lines.
+// Migration 20261221100000_qc_penyerahan_to_handovers drops both tables (BR6), so those cases cannot run on the migrated
+// schema any more. The data move, its prechecks, and the drop are tested in qc-penyerahan-to-handovers.migration.test.ts.
+describe("M2 migration: the Penyerahan model is dropped by 20261221100000 (BR6)", () => {
+  test("no table, function, or enum of the staging Penyerahan model is left", async () => {
+    const tables = await client.query(`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name LIKE 'qc\\_penyerahan%'`);
+    expect(tables.rows).toEqual([]);
+    const functions = await client.query(`SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname LIKE 'qc\\_penyerahan%'`);
+    expect(functions.rows).toEqual([]);
+    const types = await client.query(`SELECT typname FROM pg_type WHERE typnamespace = 'public'::regnamespace AND typname = 'QCPenyerahanStatus'`);
+    expect(types.rows).toEqual([]);
   });
 });
 

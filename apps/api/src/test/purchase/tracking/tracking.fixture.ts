@@ -75,6 +75,13 @@ export const cleanupTracking = async (): Promise<void> => {
     const incomings = await prisma.qCIncoming.findMany({ where: { po_id: inPos }, select: { id: true, qc_warehouse_id: true } });
     const incomingIds = incomings.map((row) => row.id);
     // An arrival holds its Surat Jalan files. The deferred trigger of the migration checks at commit, when the incomings are gone.
+    // T8: a handover of a lot of these incomings goes with its audit events and approvals, then its items (the order of `cleanupPenyerahan`).
+    const handoverIds = (await prisma.qCHandover.findMany({ where: { items: { some: { lot: { incoming_id: { in: incomingIds } } } } }, select: { id: true } })).map(({ id }) => id);
+    await prisma.qCAuditEvent.deleteMany({ where: { handover_id: { in: handoverIds } } });
+    await prisma.qCApproval.deleteMany({ where: { handover_id: { in: handoverIds } } });
+    await prisma.qCAttachment.deleteMany({ where: { handover_id: { in: handoverIds } } });
+    await prisma.qCHandoverItem.deleteMany({ where: { handover_id: { in: handoverIds } } });
+    await prisma.qCHandover.deleteMany({ where: { id: { in: handoverIds } } });
     await prisma.qCAttachment.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCAuditEvent.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { po_id: inPos, reversal_of_id: { not: null } } });
@@ -82,9 +89,9 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.purchaseRejectFollowup.deleteMany({ where: { po_id: inPos } });
     await prisma.qCIncomingCorrection.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCDecision.deleteMany({ where: { incoming_id: { in: incomingIds } } });
+    // A count difference restricts its count (L290). A count with baris isi needs `cleanupQcRows` first: its rows refuse a delete.
+    await prisma.notification.deleteMany({ where: { count: { incoming_id: { in: incomingIds } } } });
     await prisma.qCCount.deleteMany({ where: { incoming_id: { in: incomingIds } } });
-    // S4-2b T16: a `Penyerahan` line restricts its lot, and the delete guards refuse a row delete of a posted document (the order of `resetDatabase()`).
-    await prisma.$executeRaw`TRUNCATE TABLE "qc_penyerahan_lines", "qc_penyerahan"`;
     await prisma.qCLot.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCIncomingItem.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCIncoming.deleteMany({ where: { id: { in: incomingIds } } });

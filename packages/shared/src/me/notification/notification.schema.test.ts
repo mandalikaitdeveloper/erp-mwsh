@@ -14,6 +14,7 @@ const row = {
   message: "Pembayaran tercatat, cek PO Tracking produksi",
   po: { slug: "po-1", po_number: "PO-000001" },
   payment: { amount: 1500, currency: "IDR" },
+  count_difference: null,
   created_at: "2026-12-11T08:00:00.000Z",
   read_at: null,
 };
@@ -60,6 +61,34 @@ describe("response schemas", () => {
     expect(parsed.read_at).toBeInstanceOf(Date);
   });
 
+  test("a count row has no payment and names the difference (lot-inspection BR34)", () => {
+    const difference = { transport_method: "Udara", shipment_reference: "AWB-1", item_name: "KARTU GARANSI", unit: "PCS", difference_qty: 60 };
+    const parsed = ResponseNotificationSchema.parse({ ...row, type: "QC_COUNT_DIFFERENCE", payment: null, count_difference: difference });
+    expect(parsed.payment).toBeNull();
+    expect(parsed.count_difference).toEqual(difference);
+    expect(ResponseNotificationSchema.parse(row).count_difference).toBeNull();
+    // An Incoming from before the shipments has no transport.
+    expect(ResponseNotificationSchema.safeParse({
+      ...row, type: "QC_COUNT_DIFFERENCE", payment: null,
+      count_difference: { ...difference, transport_method: null, shipment_reference: null, difference_qty: -2.5 },
+    }).success).toBe(true);
+  });
+
+  test("each type has its own source and not the other one", () => {
+    const { payment } = row;
+    const count_difference = { transport_method: null, shipment_reference: null, item_name: "KARTU GARANSI", unit: "PCS", difference_qty: 60 };
+    const accepts = (value: object) => ResponseNotificationSchema.safeParse({ ...row, ...value }).success;
+
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment, count_difference: null })).toBe(true);
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment: null, count_difference })).toBe(false);
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment, count_difference })).toBe(false);
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment: null, count_difference: null })).toBe(false);
+    expect(accepts({ type: "QC_COUNT_DIFFERENCE", payment: null, count_difference })).toBe(true);
+    expect(accepts({ type: "QC_COUNT_DIFFERENCE", payment, count_difference: null })).toBe(false);
+    expect(accepts({ type: "QC_COUNT_DIFFERENCE", payment, count_difference })).toBe(false);
+    expect(accepts({ type: "QC_COUNT_DIFFERENCE", payment: null, count_difference: null })).toBe(false);
+  });
+
   test("row rejects an unknown type", () => {
     expect(ResponseNotificationSchema.safeParse({ ...row, type: "X" }).success).toBe(false);
   });
@@ -78,5 +107,9 @@ describe("response schemas", () => {
 describe("NOTIFICATION_MESSAGE", () => {
   test("has the text of PO_PAYMENT_RECORDED", () => {
     expect(NOTIFICATION_MESSAGE.PO_PAYMENT_RECORDED).toBe("Pembayaran tercatat, cek PO Tracking produksi");
+  });
+
+  test("has the text of QC_COUNT_DIFFERENCE", () => {
+    expect(NOTIFICATION_MESSAGE.QC_COUNT_DIFFERENCE).toBe("Selisih hitung QC");
   });
 });

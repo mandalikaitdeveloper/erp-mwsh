@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import type { ParamQCDefectPhotoDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { sendSuccess } from "../../../../../lib/api.response.js";
 import { getValidated } from "../../../../../lib/validator.js";
 import { logActivity } from "../../../../../lib/activity-logger.js";
@@ -7,6 +8,12 @@ import type { ParamPurchaseRejectFollowupDTO, RequestPurchaseRejectFollowupDTO }
 import * as rejectFollowupService from "./reject-followup.service.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
+
+/** lot-inspection api.md: the link of one photo of a baris cacat. */
+export const rejectFollowupPhotoHandler = async (c: PurchaseContext) => {
+    const { slug, photoSlug } = getValidated<ParamQCDefectPhotoDTO>(c, "param");
+    return sendSuccess(c, await rejectFollowupService.rejectFollowupPhotoLink(slug, photoSlug, c.get("user")), 200);
+};
 
 export const decideRejectFollowupHandler = async (c: PurchaseContext) => {
     const { slug, followupSlug } = getValidated<ParamPurchaseRejectFollowupDTO>(c, "param");

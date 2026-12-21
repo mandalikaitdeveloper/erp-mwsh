@@ -7,8 +7,8 @@ import { TEST_SUPERADMIN_ID } from "../../setup.js";
 
 // bun run --cwd apps/api test src/test/qc/incoming/incoming.body-limit.test.ts
 // Case T50.3 of docs/plans/2026-12-04-qc-sampling-standard.md (QA finding Q6, S06): every JSON write of Incoming refuses a
-// body above 2 MiB with 413 before it is parsed. The largest valid body is about 1.8 MB (100 decision lots with a reason
-// of 500 and a note of 2,000 characters, each an escaped control character). The slug is unknown: no route reaches a row.
+// body above 2 MiB with 413 before it is parsed. The slug is unknown: no route reaches a row. The cases of the counts and
+// the decisions are in incoming.count.routes.test.ts and incoming.decision.routes.test.ts.
 
 const BASE = "/api/app/qc/incoming";
 const SLUG = `qci-unknown-${crypto.randomUUID()}`;
@@ -27,8 +27,6 @@ const WRITES: Array<{ name: string; method: string; path: string }> = [
     { name: "POST create", method: "POST", path: BASE },
     { name: "PATCH update", method: "PATCH", path: `${BASE}/${SLUG}` },
     { name: "POST cancel", method: "POST", path: `${BASE}/${SLUG}/cancel` },
-    { name: "POST counts", method: "POST", path: `${BASE}/${SLUG}/counts` },
-    { name: "POST decisions", method: "POST", path: `${BASE}/${SLUG}/decisions` },
     { name: "POST corrections", method: "POST", path: `${BASE}/${SLUG}/corrections` },
 ];
 
@@ -62,11 +60,5 @@ describe("T50.3 Incoming JSON writes refuse a body above 2 MiB (QA Q6, S06)", ()
 
         expect(res.status).toBe(400);
         expect(((await res.json()) as { code?: string }).code).toBe("VALIDATION_ERROR");
-    });
-
-    test("T50.3 a body of 1.9 MB is not refused by the limit; the validation answers", async () => {
-        const res = await send("POST", `${BASE}/${SLUG}/decisions`, JSON.stringify({ notes: "\u0001".repeat(320_000) }));
-
-        expect(res.status).not.toBe(413);
     });
 });

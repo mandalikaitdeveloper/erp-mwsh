@@ -35,7 +35,7 @@ const WAREHOUSES = { options: [], finishGoodsOptions: [], isLoading: false, empt
 const doc = (slug: string, type: string) => ({ slug, file_name: `${slug}.pdf`, document_type: type, size: 10, url: "https://files.test/x.pdf" });
 const item = ResponsePurchaseTrackingItemSchema.parse(trackingItem());
 const parse = (incoming: Record<string, unknown>) =>
-    ResponsePurchaseTrackingShipmentSchema.parse(shipment({ qc_incoming: incoming, documents: [doc("att-1", "SURAT_JALAN"), doc("att-2", "PACKING_LIST")] }));
+    ResponsePurchaseTrackingShipmentSchema.parse(shipment({ qc_incoming: incoming, documents: [doc("att-1", "DELIVERY_NOTE"), doc("att-2", "PACKING_LIST")] }));
 
 function Harness({ saved }: { saved: ReturnType<typeof parse> }) {
     const form = useForm<ShipmentFormValues>({ defaultValues: shipmentFormDefaults(saved, [item]) });

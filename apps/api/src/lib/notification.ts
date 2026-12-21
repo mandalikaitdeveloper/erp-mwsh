@@ -2,12 +2,15 @@ import { randomUUID } from "node:crypto";
 import type { NotificationType, Prisma } from "@prisma/client";
 
 // Bell inbox fan-out (BR31). The caller owns the transaction and the business rule: it names the recipients by the permission
-// keys they must all hold. This helper knows no purchase rule (A08).
+// keys they must all hold. This helper knows no purchase or QC rule (A08).
+
+/** The event row of a notification. A type has exactly one source (CHECK notifications_source_check). */
+export type NotificationSource = { payment_id: string } | { count_id: string };
 
 export type NotifyAccountsInput = {
     type: NotificationType;
     po_id: string;
-    payment_id: string;
+    source: NotificationSource;
     /** PO category snapshot at fan-out time (FRAGRANCE, IMPORT, or LOCAL). */
     category: string;
     /** An account is a recipient only when its role holds every key. A system position gets no shortcut. */
@@ -20,7 +23,7 @@ const INSERT_CHUNK_SIZE = 500;
 
 /**
  * One recipient query and one `createMany` per 500 recipients (D09, D03). `skipDuplicates` backs the unique key
- * `(account_id, payment_id, type)`, so a repeated fan-out writes nothing new. Returns the number of rows written.
+ * `(account_id, payment_id, type)` or `(account_id, count_id)`, so a repeated fan-out writes nothing new. Returns the number of rows written.
  */
 export const notifyAccounts = async (tx: Prisma.TransactionClient, input: NotifyAccountsInput): Promise<number> => {
     const recipients = await tx.account.findMany({
@@ -39,7 +42,7 @@ export const notifyAccounts = async (tx: Prisma.TransactionClient, input: Notify
         account_id: account.id,
         type: input.type,
         po_id: input.po_id,
-        payment_id: input.payment_id,
+        ...input.source,
         category: input.category,
     }));
     // D03 bulk rule: chunks of 500 rows, all inside the caller's transaction (BE-SEC-02).

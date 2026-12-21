@@ -154,6 +154,8 @@ Correction 2026-12-18 (S12b plan; ASSUMPTION A3 was wrong for two tables): `fore
 `item/item-forecast.service.ts`, `purchase/po/approval/approval.service.ts`). Only the column
 `purchase_approval_corrections.anchor_rm_id` is legacy; new rows leave it empty, and the arch test refuses its relation.
 
+Correction 2026-12-21 (QC back-merge, [plan](../../../plans/2026-12-21-back-merge-qc-final-decision.md), BR1, BR9): `qc_handover_items` is live again and is no longer frozen. The #995 Penyerahan (`qc_handovers`, `qc_handover_items`, status `SENT` → `RECEIVED`) replaced the staging `qc_penyerahan`, so item code reads and writes it. The table left `FROZEN_TABLES` in `frozen-legacy-tables.arch.test.ts`. The list above is the S12b list as written; read it without `qc_handover_items`.
+
 The models stay in `schema.prisma`, so `prisma migrate dev` never generates a DROP for them. A later job drops them
 (user Q3).
 
@@ -342,24 +344,25 @@ S12f renames (BR36):
 | Prisma relation | `StockOpname.pj`, `Account.stock_opnames_as_pj`, relation name `StockOpnamePj` | `StockOpname.pic`, `Account.stock_opnames_as_pic`, `StockOpnamePic` |
 | route | `GET /warehouse/stock-opname/pj-options` | `GET /warehouse/stock-opname/pic-options` |
 
-Moved to the #995 port (`feature/qc-back-merge-items`, README Q66). Same rules (RENAME, data kept, no alias); S12f
-checks the result at N0 (AC58):
+Done in the #995 port (PR #1030, merge `3460ef1bc`, migration `20261221100200_qc_delivery_note_names`, README Q66).
+S12f checks the result at N0 (AC58):
 
-| Object | Old | New |
-|---|---|---|
-| `qc_incomings` column | `sj_number` | `delivery_note_number` |
-| `qc_incomings` column | `sj_date` | `delivery_note_date` |
-| `qc_incomings` column | `sj_document_required` | `delivery_note_document_required` |
-| `qc_incoming_items` column | `sj_qty` | `delivery_note_qty` |
-| `qc_counts` column | `matches_sj` | `matches_delivery_note` |
-| `QCAttachmentDocumentType` value | `SURAT_JALAN` | `DELIVERY_NOTE` |
-| function | `qc_arrival_sj_document_check` | `qc_arrival_delivery_note_document_check` |
-| constraint triggers | `qc_arrival_sj_document_attachment`, `qc_arrival_sj_document_incoming_insert`, `qc_arrival_sj_document_incoming_update` | `qc_arrival_delivery_note_document_attachment`, `qc_arrival_delivery_note_document_incoming_insert`, `qc_arrival_delivery_note_document_incoming_update` |
-| `qc_incomings` index | `qc_incomings_sj_date_idx`, `qc_incomings_sj_number_trgm_idx` (Prisma `map`) | `qc_incomings_delivery_note_date_idx`, `qc_incomings_delivery_note_number_trgm_idx` |
-| `qc_incomings` CHECK | `qc_incomings_sj_after_receipt_check` (body names `sj_number`, `sj_date`) | `qc_incomings_delivery_note_after_receipt_check` |
-| named NOT NULL constraints (PostgreSQL 18) | `qc_incomings_sj_document_required_not_null`, `qc_incoming_items_sj_qty_not_null`, `qc_counts_matches_sj_not_null` | the same names with `delivery_note` |
+| Object | Old | New | Status |
+|---|---|---|---|
+| `qc_incomings` column | `sj_number` | `delivery_note_number` | done in the port |
+| `qc_incomings` column | `sj_date` | `delivery_note_date` | done in the port |
+| `qc_incomings` column | `sj_document_required` | `delivery_note_document_required` | done in the port |
+| `qc_incoming_items` column | `sj_qty` | `delivery_note_qty` | done in the port |
+| `qc_counts` column | `matches_sj` | `matches_delivery_note` | done in the port |
+| `QCAttachmentDocumentType` value | `SURAT_JALAN` | `DELIVERY_NOTE` | done in the port |
+| function | `qc_arrival_sj_document_check` | `qc_arrival_delivery_note_document_check` | done in the port |
+| constraint triggers | `qc_arrival_sj_document_attachment`, `qc_arrival_sj_document_incoming_insert`, `qc_arrival_sj_document_incoming_update` | the same names with `delivery_note` | done in the port (dropped and created again: `ALTER TRIGGER ... RENAME` keeps the old `pg_constraint` name) |
+| `qc_incomings` indexes | `qc_incomings_sj_date_idx`, `qc_incomings_sj_number_trgm_idx` | `qc_incomings_delivery_note_date_idx`, `qc_incomings_delivery_note_number_trgm_idx` | done in the port |
+| `qc_incomings` CHECK | `qc_incomings_sj_after_receipt_check` | `qc_incomings_delivery_note_after_receipt_check` | renamed in the port when it exists (migration `20261221090800` drops it on a database that ran it) |
+| named NOT NULL constraints (PostgreSQL 18) of the QC columns | `qc_incomings_sj_document_required_not_null`, `qc_incoming_items_sj_qty_not_null`, `qc_counts_matches_sj_not_null` | the same names with `delivery_note` | renamed in the port when they exist |
 
 Wire: every `@erp/shared` field with an old name takes the new name (`pj_account_id` → `pic_account_id`, `pj` → `pic`). No old name stays as an alias: the web app is the only client of
 these fields (no integration path or field uses them, README Codebase findings S12f). The UI text stays Indonesian.
-The company terms of BR37 keep their names. The list is final only after the #995 port merges: the plan checks the
-port's new columns for `pj` again and the port's `sj` result (README Q65, Q66).
+The company terms of BR37 keep their names. N0 (2026-12-21) checked the port's new columns for `pj` and the port's `sj` result (README Q65, Q66).
+
+Exception (stored results, S11): an answer stored with an idempotency key before the rename keeps `sj_*` keys in its JSON. `incoming-stored-result.shared.ts` reads them under the new names. The names `sj_number` and `SURAT_JALAN` therefore stay in that file and in its test, and in `src/test/migration/`. The scan of AC13 allows these places.

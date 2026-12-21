@@ -17,7 +17,7 @@ export const seedOldRowIncoming = async (po: Pick<OrderedPoFixture, "po_id" | "p
     const incoming = await prisma.qCIncoming.create({
         data: {
             slug: `qcold-in-${tag}`, incoming_number: `QCI-OLD-${tag}`.slice(0, 30), po_id: po.po_id, qc_warehouse_id: qc.id,
-            coverage_rule: "COUNT", sj_number: `SJ-OLD-${tag}`, sj_date: new Date(), status: "AWAITING_RECEIPT",
+            coverage_rule: "COUNT", delivery_note_number: `SJ-OLD-${tag}`, delivery_note_date: new Date(), status: "AWAITING_RECEIPT",
             created_by: ACTOR, created_by_id: "qc-old-row-fixture",
         },
         select: { id: true, slug: true },
@@ -25,7 +25,7 @@ export const seedOldRowIncoming = async (po: Pick<OrderedPoFixture, "po_id" | "p
     await prisma.qCIncomingItem.create({
         data: {
             slug: `qcold-in-item-${tag}`, incoming_id: incoming.id, po_id: po.po_id, po_item_id: po.po_item_ids[0]!, rm_id: po.rm_ids[0]!,
-            sj_qty: qty, allocated_qty: qty,
+            delivery_note_qty: qty, allocated_qty: qty,
         },
     });
     return { incoming_id: incoming.id, incoming_slug: incoming.slug, po_slug: po.po_slug };
@@ -47,6 +47,7 @@ export const seedOldRowIssue = async (): Promise<{ issue_slug: string; issue_num
             slug: `qcold-lot-${tag}`, lot_code: `QCL-OLD-${tag}`, incoming_id: old.incoming_id, incoming_item_id: incomingItem.id,
             po_item_id: po.po_item_ids[0]!, rm_id: po.rm_ids[0]!, qc_warehouse_id: qc.id, receipt_item_id: receipt.items[0]!.id,
             received_qty: 10, accepted_qty: 10, hold_qty: 8, issued_permanent_qty: 2, counted_at: new Date(),
+            stock_place: "QC_WAREHOUSE",
         },
         select: { id: true, slug: true },
     });

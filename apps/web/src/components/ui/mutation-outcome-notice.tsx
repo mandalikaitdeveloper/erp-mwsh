@@ -21,7 +21,7 @@ export function MutationOutcomeNotice({ title, description, actionLabel, onActio
             <AlertDescription className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
                 {description && <span>{description}</span>}
                 {action && (
-                    <Button type="button" variant="outline" size="sm" onClick={onAction} disabled={disabled} className="shrink-0">
+                    <Button type="button" variant="outline" size="sm" onClick={onAction} disabled={disabled} className="shrink-0 max-sm:h-11">
                         {actionLabel}
                     </Button>
                 )}

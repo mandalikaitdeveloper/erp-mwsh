@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useSetAtom } from "jotai";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ClipboardCheck, PackageCheck, PackageMinus, Paperclip, FileText, ShieldCheck, Undo2, XCircle } from "lucide-react";
+import { ArrowLeft, PackageCheck, PackageMinus, Paperclip, FileText, Undo2, XCircle } from "lucide-react";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -11,111 +11,165 @@ import { ApiClientError } from "@/lib/api";
 import { usePageTitle } from "@/components/providers/page-title";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
-import { PERMISSIONS } from "@/shared/permissions";
+import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { notificationAtom } from "@/shared/store";
-import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
-import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDetailDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { canCancelIncoming, useIncomingCancel, useIncomingCorrect, useIncomingReceive, useIncomingReceiveSlot } from "../use.incoming";
+import { useAfterLastCount, useIncomingCountPart, type IncomingCountPart } from "../use.incoming-count";
+import { lotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
+import type { IncomingWorkSearch } from "../incoming-work-search";
 import { incomingStatusView } from "../incoming-status";
-import { IncomingShipmentHint } from "./incoming-shipment-hint";
-import { useIncomingDecisionRecovery, type DecisionRecovery } from "../use.incoming-decision-recovery";
+import { useIncomingDecisionRecovery } from "../use.incoming-decision-recovery";
 import { useQCSession } from "@/features/qc/use.qc-session";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
-import {
-  QCError,
-  QCLoading,
-  QCField,
-  QCStatusBadge,
-  QCTimeline,
-  formatAuditTime,
-  formatBusinessDate, formatSjDate, formatSjNumber,
-} from "@/features/qc/components/qc-ui";
-import { IncomingLotHistory, IncomingLots, type IncomingCorrectionTarget } from "./incoming-lots";
-import { IncomingPenyerahanSection } from "./incoming-penyerahan-section";
+import { QCError, QCLoading, QCField, QCStatusBadge, QCTimeline } from "@/features/qc/components/qc-ui";
+import { formatAuditTime, formatBusinessDate, formatSjDate, formatSjNumber } from "@/features/qc/qc-format";
+import { IncomingLotHistory, IncomingLots } from "./incoming-lots";
+import type { LotActions } from "./incoming-lot-work";
+import type { IncomingCorrectionTarget, IncomingReasonCorrectionTarget } from "./incoming-history-row";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
-import { IncomingCountDialog } from "./incoming-count-dialog";
-import { IncomingCountCorrectionDialog } from "./incoming-count-correction-dialog";
-import { isCountableLot } from "../incoming-forms";
-import { DecisionStatusNotice, IncomingDecisionDialog } from "./incoming-decision-dialog";
+import { ArrivalPrintButton } from "./arrival-print-button";
+import { IncomingCountDialogs, IncomingCountNotice } from "./incoming-count-actions";
+import { CountStatusNotice } from "./count-lot-dialog";
+import { isCountableLot, openCountHold } from "../incoming-count-forms";
+import { decidableLots, finalLots, isHeldLot } from "../incoming-decision-forms";
+import { IncomingDecisionDialogs, IncomingDecisionNotice, type IncomingDecisionPart } from "./incoming-decision-actions";
+import { DecisionStatusNotice } from "./incoming-decision-status";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
-import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
+import { IssueCreateNotice, IssueDialog } from "@/features/qc/issue/components/issue-dialog";
+import { useIssueCreate, type IssueCreate } from "@/features/qc/issue/use.issue";
+import { useIncomingBaUpload } from "../use.ba-upload";
+import { BaUploadNotice, BaUploadProvider, useBaUpload } from "./ba-upload-provider";
+import { IncomingBatchOpener, IncomingBatchPart, useIncomingBatchPart, type IncomingBatchPartState } from "./incoming-batch-part";
 
-type Dialog = "receive" | "count" | "cancel" | "attach" | "issue" | "sj" | null;
+type Dialog = "receive" | "cancel" | "attach" | "issue" | "sj" | null;
 
-function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLanded, decisionOpen, allowDecision, openDecision, resend }: {
-  incoming: ResponseQCIncomingDetailDTO; listSearch: QueryQCIncomingDTO; recovery: DecisionRecovery;
+type IncomingDetailViewProps = {
+  incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; decision: IncomingDecisionPart; count: IncomingCountPart; batch: IncomingBatchPartState;
   receive: ReturnType<typeof useIncomingReceive>;
   // True once Periksa Data found the uncertain receive landed: its dialog closes as a success (FS12-1).
   receiveLanded: boolean;
-  decisionOpen: boolean; allowDecision: boolean; openDecision: () => void; resend: () => void;
-}) {
+  reload: () => Promise<boolean>;
+  issue: IssueCreate;
+  /** The step to open at once. The page keeps it, so a hidden detail does not open it again. */
+  work: RefObject<IncomingWorkSearch>;
+};
+
+function IncomingDetailView({ incoming, listSearch, decision, count, receive, receiveLanded, reload, issue, batch, work }: IncomingDetailViewProps) {
   usePageTitle(incoming.incoming_number);
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [correction, setCorrection] = useState<IncomingCorrectionTarget | null>(null);
+  const [correction, setCorrection] = useState<IncomingReasonCorrectionTarget | null>(null);
   const cancel = useIncomingCancel(incoming.slug);
   const correct = useIncomingCorrect(incoming.slug);
   const status = incomingStatusView(incoming);
   const items = incoming.items ?? [];
   const lots = items.flatMap((item) => item.lots);
   const uncounted = lots.filter(isCountableLot).length;
-  const ready = lots.filter((lot) => lot.hold_qty > 0 && lot.counted_at !== null).length;
+  const ready = decidableLots(incoming).length;
+  // BR34: a held lot waits for a decision, not for a check.
+  const countHolds = new Set(lots.filter(openCountHold).map((lot) => lot.slug));
+  const qualityHolds = decidableLots(incoming).filter(isHeldLot).map(({ lot }) => lot.slug);
+  const toCount = uncounted - countHolds.size;
+  const toCheck = ready - qualityHolds.length;
+  const heldLots = new Set([...countHolds, ...qualityHolds]).size;
+  const released = finalLots(incoming).length;
   const [tab, setTab] = useState("inspection");
   // QC keys never grant Purchase category access: actions that touch the PO also need the category key (contract §5).
   const category = incoming.po.category;
-  const categoryReadKey = poPermission(category, "read");
-  const categoryRead = has(categoryReadKey);
+  const categoryRead = has(poPermission(category, "read"));
   const categoryReceive = has(poPermission(category, "receive"));
   const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
-  const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryReceive;
+  const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryRead && categoryReceive;
   const canCancel = canCancelIncoming(incoming) && has(PERMISSIONS.qc.incomingCancel);
-  const canCount = received && uncounted > 0 && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
-  const canDecide = allowDecision && ((received && ready > 0) || Boolean(recovery.command.attempt));
+  // The count and its correction show the PO, so the server also asks for the category read key (ui.md → Permission matrix).
+  const countKeys = [PERMISSIONS.qc.incomingCount, poPermission(category, "read"), poPermission(category, "receive")];
+  const countAllowed = countKeys.every(has);
+  // One unknown save at a time: the other writes of this Incoming wait for its result (ui.md → Uncertain save).
+  const decisionUncertain = decision.recovery.command.attempt?.replay ?? false;
+  const upload = useBaUpload();
+  // An open command keeps its own button, because that button opens its attempt again.
+  const locked = count.uncertain || decisionUncertain || upload.uncertain || issue.uncertain || batch.uncertain;
+  const otherThan = (own: boolean) => locked && !own;
+  const canCount = received && uncounted > 0 && countAllowed;
+  const decisionAttempt = decision.recovery.command.attempt?.payload;
+  const attempted = decisionAttempt?.kind;
+  const canDecide = decision.allowed && ((received && ready > 0) || attempted === "CHECK");
+  const canFinish = decision.finalAllowed && ((received && released > 0) || attempted === "FINAL");
   // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).
   const attachmentWriteKeys = [PERMISSIONS.qc.incomingCreate, poPermission(category, "read")];
   const attachmentWritable = incoming.status !== "CANCELLED";
   // Goods Issue starts after the count (spec A3); the API rechecks the rule per lot.
   const canIssue = received && lots.some((lot) => lot.counted_at !== null) && has(PERMISSIONS.qc.issueWrite);
   const correctable = (kind: QCIncomingCorrectionKindDTO): boolean => {
-    if (kind === "COUNT") return received && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
-    return received && has(PERMISSIONS.qc.incomingCorrect) && (kind === "DECISION" || has(poPermission(category, "reverse")));
+    if (kind === "COUNT") return received && !otherThan(count.uncertain) && countAllowed;
+    return received && !locked && has(PERMISSIONS.qc.incomingCorrect) && (kind === "DECISION" || has(poPermission(category, "reverse")));
   };
   const correctionPermissions = (kind: QCIncomingCorrectionKindDTO): PermissionKey[] =>
     kind === "COUNT"
-      ? [PERMISSIONS.qc.incomingCount, poPermission(category, "receive")]
+      ? countKeys
       : kind === "DECISION"
         ? [PERMISSIONS.qc.incomingCorrect]
         : [PERMISSIONS.qc.incomingCorrect, poPermission(category, "reverse")];
 
   const attachments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
-  const sjFiles = attachments.filter((attachment) => attachment.document_type === "SURAT_JALAN");
-  // Part B: a DIRECT incoming puts its goods in the destination warehouse at receipt.
-  const direct = incoming.coverage_rule === "DIRECT";
+  const sjFiles = attachments.filter((attachment) => attachment.document_type === "DELIVERY_NOTE");
   let inspectionTitle = status.label;
-  if (canCount) inspectionTitle = "Cocokkan jumlah fisik per lot";
-  else if (canDecide) inspectionTitle = "Tentukan jumlah GOOD dan REJECT";
+  if (canCount && toCount > 0 && canDecide && toCheck > 0) inspectionTitle = "Cek kuantitas dan kualitas tiap lot";
+  else if (canCount && toCount > 0) inspectionTitle = "Cek kuantitas tiap lot";
+  else if (canDecide && toCheck > 0) inspectionTitle = "Cek kualitas tiap lot";
+  else if (canFinish) inspectionTitle = "Simpan keputusan akhir dan kirim barang";
   else if (canReceive) inspectionTitle = "Terima barang sesuai surat jalan";
-  else if (received && uncounted > 0) inspectionTitle = "Menunggu penghitungan fisik";
-  else if (received && ready > 0) inspectionTitle = "Menunggu keputusan kualitas";
+  else if (received && toCount > 0) inspectionTitle = toCheck > 0 ? "Menunggu cek kuantitas dan kualitas" : "Menunggu cek kuantitas";
+  else if (received && toCheck > 0) inspectionTitle = "Menunggu cek kualitas";
+  else if (received && released > 0) inspectionTitle = "Menunggu keputusan rilis Kepala QC";
+  else if (received && heldLots > 0) inspectionTitle = "Lot di-hold, menunggu keputusan rilis";
 
-  const close = (open: boolean) => {
-    if (!open) setDialog(null);
+  // The automatic open checks what the manual buttons check: no other dialog, and no other write with an unknown result.
+  useAfterLastCount(count, incoming, (lotSlug) => {
+    const isReady = finalLots(incoming).some(({ lot }) => lot.slug === lotSlug);
+    const free = dialog === null && correction === null && !batch.dialogOpen && !locked;
+    if (canFinish && isReady && free) decision.show("FINAL", lotSlug);
+  });
+
+  // BR28: each lot has its own buttons, so the two checks do not wait for each other.
+  const decisionDisabled = otherThan(decisionUncertain);
+  const lotActions: LotActions = {
+    count: canCount ? { start: (lotSlug) => count.open({ kind: "COUNT", lotSlug }), disabled: otherThan(count.uncertain) } : undefined,
+    quality: canDecide ? { start: (lotSlug) => decision.show("QUALITY", lotSlug), disabled: decisionDisabled,
+      keptLot: decisionAttempt?.kind === "CHECK" ? decisionAttempt.decision_items[0].lot_slug : undefined } : undefined,
+    final: canFinish ? { start: (lotSlug) => decision.show("FINAL", lotSlug), disabled: decisionDisabled,
+      keptLot: decisionAttempt?.kind === "FINAL" ? decisionAttempt.body.lot_slug : undefined } : undefined,
   };
+
+  // "Putuskan" of Penyerahan opens its step one time, when the user can still do it.
+  useEffect(() => {
+    const { lot: lotSlug, step } = work.current;
+    work.current = {};
+    const lot = lots.find(({ slug }) => slug === lotSlug);
+    if (!lot || !step) return;
+    const steps = lotSteps(lot);
+    if (step === "final" ? steps.final === "READY" : steps[step] !== "DONE") lotActions[step]?.start(lot.slug);
+  }, []);
+
+  const openCorrection = (target: IncomingCorrectionTarget) => {
+    if (target.kind === "COUNT") count.open({ kind: "CORRECTION", sourceSlug: target.sourceSlug, lotSlug: target.lotSlug });
+    else setCorrection(target);
+  };
+  const close = (open: boolean) => { if (!open) setDialog(null); };
 
   return (
     <div className="flex w-full flex-col gap-5">
       {dialog !== "receive" && receive.attempt?.phase === "uncertain" && (
         <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Buka Terima Fisik untuk memastikan status."
-          actionLabel={receive.canResend ? "Periksa Data" : "Periksa Akses"} onAction={() => void recovery.reload()} />
+          actionLabel={receive.canResend ? "Periksa Data" : "Periksa Akses"} onAction={() => void reload()} />
       )}
-      {recovery.command.attempt?.replay && !decisionOpen && canDecide && <div className="flex flex-wrap items-center gap-2">
-        <DecisionStatusNotice canResend={recovery.command.canResend} busy={recovery.command.isSaving} reload={recovery.reload} />
-        {recovery.command.canResend && <Can allOf={[PERMISSIONS.qc.incomingDecide, categoryReadKey]}>
-          <Button size="sm" variant="outline" disabled={recovery.command.isSaving} onClick={resend}>Kirim Ulang</Button>
-        </Can>}
-      </div>}
+      <IncomingCountNotice count={count} allowed={countAllowed} reload={reload} />
+      {(canDecide || canFinish) && <IncomingDecisionNotice decision={decision} />}
+      <BaUploadNotice />
+      {issue.uncertain && dialog !== "issue" && <IssueCreateNotice create={issue} onOpen={() => setDialog("issue")} />}
       <Link to="/qc/incoming" search={listSearch} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" aria-hidden /> Kembali ke daftar Incoming
       </Link>
@@ -132,7 +186,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <QCField label="Surat Jalan">
-              {formatSjNumber(incoming.sj_number)} · {formatSjDate(incoming.sj_date)}{(!incoming.sj_number || !incoming.sj_date) && <span className="block text-[11px] text-muted-foreground">Diisi gudang saat Terima Fisik</span>}
+              {formatSjNumber(incoming.delivery_note_number)} · {formatSjDate(incoming.delivery_note_date)}
             </QCField>
             <QCField label="PO">
               {categoryRead ? (
@@ -158,10 +212,9 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
               Dibatalkan oleh {incoming.cancelled_by ?? "—"} ({formatAuditTime(incoming.cancelled_at)}): {incoming.cancel_reason}
             </p>
           )}
-          {incoming.shipment && <IncomingShipmentHint shipment={incoming.shipment} canOpenTracking={has(PERMISSIONS.purchase.trackingRead)} />}
           {canCancel && (
             <div>
-              <Button type="button" size="sm" variant="outline" onClick={() => setDialog("cancel")}>
+              <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setDialog("cancel")}>
                 <XCircle className="mr-1.5 size-3.5" aria-hidden /> Batalkan
               </Button>
             </div>
@@ -180,8 +233,10 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
             <div aria-live="polite">
               <h2 className="font-semibold">{inspectionTitle}</h2>
               {received && <p className="text-sm text-muted-foreground">
-                {uncounted > 0 && `${uncounted} lot belum dihitung. `}
-                {ready > 0 && `${ready} lot siap dinilai. `}
+                {toCount > 0 && `${toCount} lot menunggu cek kuantitas. `}
+                {toCheck > 0 && `${toCheck} lot menunggu cek kualitas. `}
+                {heldLots > 0 && `${heldLots} lot di-hold. `}
+                {released > 0 && `${released} lot menunggu keputusan rilis. `}
                 {incoming.summary.outstanding_loan_qty > 0 && "Masih ada pinjaman yang perlu diselesaikan."}
               </p>}
               {incoming.status === "AWAITING_RECEIPT" && !canReceive && (
@@ -194,16 +249,8 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
                   <PackageCheck className="mr-1.5 size-3.5" aria-hidden /> Terima Fisik
                 </Button>
               )}
-              {canCount && (
-                <Button type="button" size="sm" onClick={() => setDialog("count")}>
-                  <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden /> Hitung Kuantitas
-                </Button>
-              )}
-              {canDecide && (
-                <Button type="button" size="sm" variant={canCount ? "outline" : "default"} onClick={openDecision}>
-                  <ShieldCheck className="mr-1.5 size-3.5" aria-hidden /> Keputusan Kualitas
-                </Button>
-              )}
+              <IncomingBatchOpener batch={batch} incoming={incoming} locked={locked} />
+              <ArrivalPrintButton incoming={incoming} />
             </div>
           </section>
           <Card>
@@ -213,13 +260,10 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
                 <FileText aria-hidden /> Lihat SJ
               </Button>}
             </CardHeader>
-            <CardContent className="space-y-5">
-              <IncomingLots items={items} direct={direct} />
-              <IncomingPenyerahanSection rows={incoming.penyerahan} />
-            </CardContent>
+            <CardContent><IncomingLots incoming={incoming} locked={locked} actions={lotActions} /></CardContent>
           </Card>
           {canIssue && (
-            <Button type="button" size="sm" variant="outline" onClick={() => setDialog("issue")}>
+            <Button type="button" size="sm" variant="outline" disabled={otherThan(issue.uncertain)} onClick={() => setDialog("issue")}>
               <PackageMinus className="mr-1.5 size-3.5" aria-hidden /> Keluarkan Barang
             </Button>
           )}
@@ -230,7 +274,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
               <CardTitle className="text-sm font-bold">Dokumen kiriman</CardTitle>
               {attachmentWritable && (
                 <Can allOf={attachmentWriteKeys}>
-                  <Button type="button" size="sm" variant="outline" onClick={() => setDialog("attach")}>
+                  <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setDialog("attach")}>
                     <Paperclip className="mr-1.5 size-3.5" aria-hidden /> Tambah Lampiran
                   </Button>
                 </Can>
@@ -240,7 +284,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
               {attachments.some((file) => file.document_type === "PACKING_LIST") && (
                 <p className="text-sm text-muted-foreground">Gunakan packing list untuk mencocokkan rincian kemasan. Jumlah dokumen per item berasal dari surat jalan.</p>
               )}
-              <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={attachmentWritable && has(PERMISSIONS.qc.incomingCreate) && categoryRead} deleteAllOf={attachmentWriteKeys} canDownload={categoryRead} />
+              <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={attachmentWritable && !locked && has(PERMISSIONS.qc.incomingCreate) && categoryRead} deleteAllOf={attachmentWriteKeys} canDownload={categoryRead} />
             </CardContent>
           </Card>
         </TabsContent>
@@ -250,19 +294,16 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
               <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
             </CardHeader>
             <CardContent className="space-y-5">
-              <IncomingLotHistory items={items} correctable={correctable} correctionPermissions={correctionPermissions} onCorrect={setCorrection} />
+              <IncomingLotHistory incoming={incoming} correctable={correctable} correctionPermissions={correctionPermissions} onCorrect={openCorrection} />
               <QCTimeline events={incoming.timeline ?? []} />
             </CardContent>
           </Card>
         </TabsContent>
       </Tabs>
       {dialog === "sj" && sjFiles[0] && categoryRead && <AttachmentPreviewDialog open onOpenChange={close} attachment={sjFiles[0]} ownerType="INCOMING" ownerSlug={incoming.slug} />}
-      <IncomingReceiveDialog open={dialog === "receive" && !receiveLanded} onOpenChange={close} incoming={incoming} receive={receive} reload={recovery.reload} canPreview={categoryRead} />
-      <IncomingCountDialog open={dialog === "count"} onOpenChange={close} incoming={incoming} />
-      {correction?.kind === "COUNT" && (
-        <IncomingCountCorrectionDialog open onOpenChange={(open) => { if (!open) setCorrection(null); }} incoming={incoming} target={correction} />
-      )}
-      <IssueDialog open={dialog === "issue"} onOpenChange={close} incomingSlug={incoming.slug} />
+      <IncomingReceiveDialog open={dialog === "receive" && !receiveLanded} onOpenChange={close} incoming={incoming} receive={receive} reload={reload} canPreview={categoryRead} />
+      <IncomingCountDialogs incoming={incoming} count={count} reload={reload} />
+      <IssueDialog open={dialog === "issue"} onOpenChange={close} incomingSlug={incoming.slug} create={issue} />
       <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} />
       <QCReasonDialog
         open={dialog === "cancel"}
@@ -274,7 +315,7 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
         destructive
         onSubmit={(reason) => cancel.mutateAsync({ expected_version: incoming.version, reason })}
       />
-      {correction !== null && correction.kind !== "COUNT" && (
+      {correction !== null && (
         <QCReasonDialog
           open
           onOpenChange={(open) => {
@@ -299,14 +340,15 @@ function IncomingDetailView({ incoming, listSearch, recovery, receive, receiveLa
 }
 
 const defaultListSearch = QueryQCIncomingSchema.parse({});
-type PageProps = { slug: string; listSearch?: QueryQCIncomingDTO };
+type PageProps = { slug: string; listSearch?: QueryQCIncomingDTO; work?: IncomingWorkSearch };
 
 export function IncomingDetailPage(props: PageProps) {
   const session = useQCSession();
   return <ScopedIncomingDetail key={JSON.stringify([props.slug, session.revision])} {...props} />;
 }
 
-function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProps) {
+function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: start = {} }: PageProps) {
+  const work = useRef(start);
   const notify = useSetAtom(notificationAtom);
   const { has } = usePermissions();
   // The receive attempt lives on this page, so it outlives the dialog (FS12-1).
@@ -314,12 +356,19 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
   const [receiveStale, setReceiveStale] = useState(false);
   const [receiveLanded, setReceiveLanded] = useState(false);
   const receive = useIncomingReceive(slug, receiveSlot, fresh => setReceiveStale(!fresh));
-  const { detail, command, decision, decisionOpen, showDecision, hideDetail, showDetail, saved, reload } = useIncomingDecisionRecovery(slug, {
-    pending: Boolean(receive.attempt || receiveStale),
+  // The count attempt lives on this page for the same reason (L472).
+  const count = useIncomingCountPart(slug);
+  const upload = useIncomingBaUpload(slug);
+  const issue = useIssueCreate();
+  const batch = useIncomingBatchPart(slug);
+  const { detail, command, decision: recovery, decisionOpen, decisionLot, showDecision, hideDetail, showDetail, saved, reload } = useIncomingDecisionRecovery(slug, {
+    pending: Boolean(receive.attempt || receiveStale || count.recovery.pending || upload.pending || issue.pending || batch.pending),
     // The Periksa Data reload learns whether an uncertain receive landed. A received Incoming ends the attempt as a
     // confirmed success, so no resend can commit it again (FS12-1).
     onReloaded: (incoming) => {
       setReceiveStale(false);
+      count.recovery.clearSaved();
+      upload.clearSaved();
       const attempt = receiveSlot.get();
       if (attempt?.phase === "uncertain" && incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED") {
         receiveSlot.release(attempt.key, true);
@@ -331,13 +380,22 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
     },
   });
   useEffect(() => {
-    if (hideDetail) setReceiveStale(false);
+    if (!hideDetail) return;
+    setReceiveStale(false);
+    count.recovery.clearSaved();
+    count.close();
+    upload.clearSaved();
+    upload.close();
   }, [hideDetail]);
   const error = <QCError message={detail.error instanceof ApiClientError && detail.error.status === 404
     ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
     onRetry={detail.error instanceof ApiClientError && detail.error.status === 404 ? undefined : () => void reload()} />;
-  const decisionKeys = detail.data ? [PERMISSIONS.qc.incomingDecide, poPermission(detail.data.po.category, "read")] : [];
-  const allowDecision = !!detail.data && decisionKeys.every(has);
+  const permissions = detail.data ? [PERMISSIONS.qc.incomingDecide, poPermission(detail.data.po.category, "read")] : [];
+  const finalPermissions = detail.data ? [PERMISSIONS.qc.incomingRelease, poPermission(detail.data.po.category, "read")] : [];
+  const decision: IncomingDecisionPart = {
+    recovery, open: decisionOpen, lot: decisionLot, show: showDecision, permissions, allowed: !!detail.data && permissions.every(has),
+    finalPermissions, finalAllowed: !!detail.data && finalPermissions.every(has),
+  };
   let content;
   if (detail.data && showDetail) {
     content = <>
@@ -346,19 +404,16 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch }: PageProp
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
       {receiveStale && <MutationOutcomeNotice title="Terima fisik tersimpan. Data terbaru gagal dimuat."
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
-      <IncomingDetailView incoming={detail.data} listSearch={listSearch} recovery={decision} receive={receive} receiveLanded={receiveLanded} decisionOpen={decisionOpen}
-        allowDecision={allowDecision} openDecision={() => showDecision(true)} resend={() => {
-          showDecision(true);
-          void command.resend().then(result => { if (result.sent) showDecision(false); }).catch(() => undefined);
-        }} />
+      <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} receiveLanded={receiveLanded} reload={reload} issue={issue} batch={batch} work={work} />
     </>;
+  } else if (hideDetail && count.uncertain) {
+    content = <CountStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
   } else if (hideDetail && command.attempt?.replay) {
     content = <DecisionStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
   } else {
     content = detail.isLoading ? <QCLoading /> : error;
   }
-  return <>{content}
-    {detail.data && <Can allOf={decisionKeys}><IncomingDecisionDialog {...decision} incoming={detail.data}
-      onOpenChange={showDecision} open={decisionOpen && showDetail && allowDecision} /></Can>}
-  </>;
+  return <BaUploadProvider upload={upload}><IncomingBatchPart batch={batch} incoming={showDetail ? detail.data : undefined} readAt={detail.dataUpdatedAt} onReload={reload} />{content}
+    {detail.data && <IncomingDecisionDialogs decision={decision} incoming={detail.data} visible={showDetail} />}
+  </BaUploadProvider>;
 }

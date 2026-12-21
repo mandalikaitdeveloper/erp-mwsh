@@ -39,12 +39,12 @@ const QC_TABLES = [
 const QC_ENUMS: Record<string, string[]> = {
   QCApprovalDecision: ["APPROVED", "REJECTED"],
   QCApprovalStage: ["QC", "RM"],
-  QCAttachmentOwnerType: ["INCOMING", "ISSUE", "HANDOVER"],
-  QCHandoverStatus: ["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"],
+  QCAttachmentOwnerType: ["INCOMING", "ISSUE", "HANDOVER", "DECISION", "COUNT"],
+  QCHandoverStatus: ["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "SENT", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"],
   QCIncomingCorrectionKind: ["RECEIVE", "COUNT", "DECISION"],
   QCIncomingStatus: ["AWAITING_RECEIPT", "QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED", "CANCELLED"],
   QCIssueCorrectionKind: ["ISSUE", "RETURN", "SETTLEMENT"],
-  QCIssuePurpose: ["SAMPLING", "CUSTOMS", "OTHER"],
+  QCIssuePurpose: ["SAMPLING", "CUSTOMS", "OTHER", "PRODEV"],
   QCIssueStatus: ["POSTED", "PARTIALLY_RETURNED", "RETURNED", "SETTLED", "REVERSED"],
   QCIssueType: ["CONSUMPTION", "LOAN"],
 };
@@ -96,16 +96,16 @@ const FIXTURE = `
     ('qcmig-ri-b1', 'qcmig-ri-b1', 'qcmig-rc-b', 'qcmig-po-b', 'qcmig-poi-b1', 'RECEIPT', 50, 'a@test.local');
 
   INSERT INTO "qc_incomings" ("id", "slug", "incoming_number", "po_id", "qc_warehouse_id", "destination_warehouse_id",
-    "sj_number", "sj_date", "status", "received_on", "receipt_id", "created_by", "created_by_id", "updated_at") VALUES
+    "delivery_note_number", "delivery_note_date", "status", "received_on", "receipt_id", "created_by", "created_by_id", "updated_at") VALUES
     ('${INC_A}', 'qcmig-inc-a', 'QCMIG-INC-A', 'qcmig-po-a', 'qcmig-wh-qc', 'qcmig-wh-rm', 'SJ-1', '2026-10-04',
      'QUANTITY_CHECK', '2026-10-05', 'qcmig-rc-a', 'a@test.local', 'actor-1', now());
-  INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "sj_qty", "received_qty", "updated_at") VALUES
+  INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "delivery_note_qty", "received_qty", "updated_at") VALUES
     ('${ITEM_A1}', 'qcmig-item-a1', '${INC_A}', 'qcmig-po-a', 'qcmig-poi-a1', 'qcmig-rm-1', 70, 70, now()),
     ('${ITEM_A2}', 'qcmig-item-a2', '${INC_A}', 'qcmig-po-a', 'qcmig-poi-a2', 'qcmig-rm-2', 40, 40, now());
-  INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id",
+  INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id", "stock_place",
     "destination_warehouse_id", "receipt_item_id", "received_qty", "accepted_qty", "hold_qty", "updated_at") VALUES
-    ('${LOT_A1}', 'qcmig-lot-a1', 'QCMIG-LOT-A1', '${INC_A}', '${ITEM_A1}', 'qcmig-poi-a1', 'qcmig-rm-1', 'qcmig-wh-qc', 'qcmig-wh-rm', 'qcmig-ri-a1', 60, 60, 60, now()),
-    ('${LOT_A2}', 'qcmig-lot-a2', 'QCMIG-LOT-A2', '${INC_A}', '${ITEM_A2}', 'qcmig-poi-a2', 'qcmig-rm-2', 'qcmig-wh-qc', 'qcmig-wh-rm', 'qcmig-ri-a2', 40, 40, 40, now());
+    ('${LOT_A1}', 'qcmig-lot-a1', 'QCMIG-LOT-A1', '${INC_A}', '${ITEM_A1}', 'qcmig-poi-a1', 'qcmig-rm-1', 'qcmig-wh-qc', 'QC_WAREHOUSE', 'qcmig-wh-rm', 'qcmig-ri-a1', 60, 60, 60, now()),
+    ('${LOT_A2}', 'qcmig-lot-a2', 'QCMIG-LOT-A2', '${INC_A}', '${ITEM_A2}', 'qcmig-poi-a2', 'qcmig-rm-2', 'qcmig-wh-qc', 'QC_WAREHOUSE', 'qcmig-wh-rm', 'qcmig-ri-a2', 40, 40, 40, now());
 `;
 
 let savepoint = 0;
@@ -194,20 +194,20 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
 
   test("Incoming items and lots reject a PO, item, RM, or warehouse from another document (QC-02)", async () => {
     // Incoming item from PO B on an Incoming of PO A.
-    expect(await sqlState(`INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "sj_qty", "updated_at")
+    expect(await sqlState(`INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "delivery_note_qty", "updated_at")
       VALUES (gen_random_uuid(), 'x-1', '${INC_A}', 'qcmig-po-a', 'qcmig-poi-b1', 'qcmig-rm-1', 5, now())`)).toBe(FK_VIOLATION);
     // Incoming item with an RM that is not the RM of the PO item.
-    expect(await sqlState(`INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "sj_qty", "updated_at")
+    expect(await sqlState(`INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "delivery_note_qty", "updated_at")
       VALUES (gen_random_uuid(), 'x-2', '${INC_A}', 'qcmig-po-a', 'qcmig-poi-a3', 'qcmig-rm-1', 5, now())`)).toBe(FK_VIOLATION);
     // A second Incoming item for the same PO item.
-    expect(await sqlState(`INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "sj_qty", "updated_at")
+    expect(await sqlState(`INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "delivery_note_qty", "updated_at")
       VALUES (gen_random_uuid(), 'x-3', '${INC_A}', 'qcmig-po-a', 'qcmig-poi-a1', 'qcmig-rm-1', 5, now())`)).toBe(UNIQUE_VIOLATION);
     // Lot whose PO item is not the PO item of its Incoming item.
     const lot = (slug: string, values: { item?: string; poItem?: string; rm?: string; qc?: string; dest?: string; receiptItem?: string }) => `
-      INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id",
+      INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id", "stock_place",
         "destination_warehouse_id", "receipt_item_id", "received_qty", "accepted_qty", "hold_qty", "updated_at")
       VALUES (gen_random_uuid(), '${slug}', '${slug}', '${INC_A}', '${values.item ?? ITEM_A1}', '${values.poItem ?? "qcmig-poi-a1"}',
-        '${values.rm ?? "qcmig-rm-1"}', '${values.qc ?? "qcmig-wh-qc"}', '${values.dest ?? "qcmig-wh-rm"}',
+        '${values.rm ?? "qcmig-rm-1"}', '${values.qc ?? "qcmig-wh-qc"}', 'QC_WAREHOUSE', '${values.dest ?? "qcmig-wh-rm"}',
         '${values.receiptItem ?? "qcmig-ri-a1b"}', 10, 10, 10, now())`;
     expect(await sqlState(lot("lot-x1", { poItem: "qcmig-poi-a2", rm: "qcmig-rm-2" }))).toBe(FK_VIOLATION);
     // Lot in a QC warehouse that is not the QC warehouse of its Incoming.
@@ -226,7 +226,7 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
   test("an Incoming links one receipt of its own PO and follows the receipt order", async () => {
     const incoming = (id: string, slug: string, status: string, receipt: string | null, receivedOn: string | null) => `
       INSERT INTO "qc_incomings" ("id", "slug", "incoming_number", "po_id", "qc_warehouse_id", "destination_warehouse_id",
-        "sj_number", "sj_date", "status", "received_on", "receipt_id", "created_by", "created_by_id", "updated_at")
+        "delivery_note_number", "delivery_note_date", "status", "received_on", "receipt_id", "created_by", "created_by_id", "updated_at")
       VALUES ('${id}', '${slug}', '${slug}', 'qcmig-po-a', 'qcmig-wh-qc', 'qcmig-wh-rm', 'SJ-2', '2026-10-04', '${status}',
         ${receivedOn ? `'${receivedOn}'` : "NULL"}, ${receipt ? `'${receipt}'` : "NULL"}, 'a@test.local', 'actor-1', now())`;
     // Receipt of another PO.
@@ -241,13 +241,13 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
     // CANCELLED needs a reason; the QC warehouse cannot be the destination.
     expect(await sqlState(incoming(INC_A2, "inc-x6", "CANCELLED", null, null))).toBe(CHECK_VIOLATION);
     expect(await sqlState(`INSERT INTO "qc_incomings" ("id", "slug", "incoming_number", "po_id", "qc_warehouse_id", "destination_warehouse_id",
-      "sj_number", "sj_date", "created_by", "created_by_id", "updated_at")
+      "delivery_note_number", "delivery_note_date", "created_by", "created_by_id", "updated_at")
       VALUES ('${INC_A2}', 'inc-x7', 'inc-x7', 'qcmig-po-a', 'qcmig-wh-rm', 'qcmig-wh-rm', 'SJ-2', '2026-10-04', 'a@test.local', 'actor-1', now())`)).toBe(CHECK_VIOLATION);
     expect(await sqlState(incoming(INC_A2, "inc-ok", "AWAITING_RECEIPT", null, null))).toBeNull();
     // Item quantities and the allocation stay positive or zero.
-    expect(await sqlState(`INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "sj_qty", "allocated_qty", "updated_at")
+    expect(await sqlState(`INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "delivery_note_qty", "allocated_qty", "updated_at")
       VALUES (gen_random_uuid(), 'x-alloc', '${INC_A2}', 'qcmig-po-a', 'qcmig-poi-a1', 'qcmig-rm-1', 5, -1, now())`)).toBe(CHECK_VIOLATION);
-    expect(await sqlState(`INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "sj_qty", "updated_at")
+    expect(await sqlState(`INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "delivery_note_qty", "updated_at")
       VALUES (gen_random_uuid(), 'x-sj', '${INC_A2}', 'qcmig-po-a', 'qcmig-poi-a1', 'qcmig-rm-1', 0, now())`)).toBe(CHECK_VIOLATION);
   });
 
@@ -270,7 +270,7 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
 
   test("counts and receipt quantity corrections record one immutable delta per source (QC-05)", async () => {
     const count = (id: string, slug: string, values: { lot?: string; incoming?: string; matches: boolean; actual: number; delta: number; reason?: string; group?: boolean }) => `
-      INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_sj", "expected_qty", "previous_qty", "actual_qty",
+      INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_delivery_note", "expected_qty", "previous_qty", "actual_qty",
         "delta_qty", "reason", "posting_group_id", "occurred_on", "created_by", "created_by_id")
       VALUES ('${id}', '${slug}', '${values.incoming ?? INC_A}', '${values.lot ?? LOT_A1}', ${values.matches}, 60, 60, ${values.actual},
         ${values.delta}, ${values.reason ? `'${values.reason}'` : "NULL"}, ${values.group ? "gen_random_uuid()" : "NULL"},
@@ -286,7 +286,7 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
     expect(await sqlState(count(COUNT_A1, "cnt-x6", { matches: true, actual: 60, delta: 0, group: true }))).toBe(CHECK_VIOLATION);
     expect(await sqlState(count(COUNT_A1, "cnt-1", { matches: false, actual: 58, delta: -2, reason: "Kurang", group: true }))).toBeNull();
     // Actual zero is a valid count result.
-    expect(await sqlState(`INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_sj", "expected_qty", "previous_qty",
+    expect(await sqlState(`INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_delivery_note", "expected_qty", "previous_qty",
       "actual_qty", "delta_qty", "reason", "posting_group_id", "occurred_on", "created_by", "created_by_id")
       VALUES (gen_random_uuid(), 'cnt-zero', '${INC_A}', '${LOT_A2}', false, 40, 40, 0, -40, 'Habis', gen_random_uuid(),
       '2026-10-05', 'a@test.local', 'actor-1')`)).toBeNull();

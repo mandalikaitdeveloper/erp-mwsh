@@ -20,6 +20,8 @@
     "db:reset-purchase-v15": "NODE_ENV=test ALLOW_PURCHASE_V15_RESET=1 bun scripts/reset-purchase-v15.ts",
         "item:migrate": "bun scripts/item-migration/index.ts",
         "item:gate": "bun scripts/item-gate/index.ts",
+        "release:qc-lots": "bun scripts/release-qc-lots.ts",
+        "qc:hold-backfill": "bun scripts/qc-hold-backfill.ts",
         "worker": "bun src/worker.ts",
         "worker:dev": "bun --hot src/worker.ts",
         "typecheck": "tsc --noEmit",

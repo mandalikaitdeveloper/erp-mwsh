@@ -116,7 +116,7 @@ async function addQcIncoming(poId: string, status: "AWAITING_RECEIPT" | "CANCELL
     await prisma.qCIncoming.create({ data: {
         slug: `${PREFIX}incoming-${status.toLowerCase()}`, incoming_number: `${PREFIX}INC-${status}`.slice(0, 30),
         po_id: poId, qc_warehouse_id: warehouseId, status,
-        sj_number: `${PREFIX}SJ`, sj_date: isoDate("2026-11-10"), created_by: ACTOR, created_by_id: ACTOR,
+        delivery_note_number: `${PREFIX}SJ`, delivery_note_date: isoDate("2026-11-10"), created_by: ACTOR, created_by_id: ACTOR,
         // The cancel check requires the three fields together.
         ...(status === "CANCELLED" ? { cancel_reason: "Batal", cancelled_by: ACTOR, cancelled_at: new Date() } : {}),
     } });

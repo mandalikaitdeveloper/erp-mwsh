@@ -112,6 +112,7 @@ type CoverageSqlRow = {
     in_qc_qty: Prisma.Decimal;
     hold_qty: Prisma.Decimal;
     uncounted_received_qty: Prisma.Decimal;
+    count_surplus_qty: Prisma.Decimal;
     shipped_qty: Prisma.Decimal;
 };
 
@@ -136,6 +137,8 @@ export type SupplierCoverageRow = {
     hold_qty: Prisma.Decimal;
     // Received but not yet counted quantity of COUNT lots (BR5); LEGACY lots are already in the coverage.
     uncounted_received_qty: Prisma.Decimal;
+    // Counted above Jumlah diterima, summed over the counted lots without a RECEIVE correction (lot-inspection BR27).
+    count_surplus_qty: Prisma.Decimal;
     // Dikirim: shipment item quantity where the shipment has a ship date.
     shipped_qty: Prisma.Decimal;
 };
@@ -156,7 +159,9 @@ async function loadCoverage(db: SupplierCoverageDb, scope: Prisma.Sql): Promise<
                 lot.po_item_id,
                 SUM(lot.good_qty + lot.hold_qty + lot.reject_qty) AS in_qc_qty,
                 SUM(lot.hold_qty) AS hold_qty,
-                SUM(CASE WHEN receive_correction.id IS NULL THEN lot.received_qty ELSE 0 END) AS received_qc_qty
+                SUM(CASE WHEN receive_correction.id IS NULL THEN lot.received_qty ELSE 0 END) AS received_qc_qty,
+                SUM(CASE WHEN receive_correction.id IS NULL AND lot.counted_at IS NOT NULL
+                    THEN GREATEST(lot.accepted_qty - lot.received_qty, 0) ELSE 0 END) AS count_surplus_qty
             FROM qc_lots lot
             JOIN qc_incomings lot_incoming ON lot_incoming.id = lot.incoming_id
             LEFT JOIN qc_incoming_corrections receive_correction
@@ -193,6 +198,7 @@ async function loadCoverage(db: SupplierCoverageDb, scope: Prisma.Sql): Promise<
             COALESCE(lt.in_qc_qty, 0)::numeric AS in_qc_qty,
             COALESCE(lt.hold_qty, 0)::numeric AS hold_qty,
             COALESCE(ur.uncounted_received_qty, 0)::numeric AS uncounted_received_qty,
+            COALESCE(lt.count_surplus_qty, 0)::numeric AS count_surplus_qty,
             COALESCE(st.shipped_qty, 0)::numeric AS shipped_qty
         FROM coverage_scope scope
         JOIN supplier_coverage sc ON sc.po_item_id = scope.id
@@ -226,6 +232,7 @@ async function loadCoverage(db: SupplierCoverageDb, scope: Prisma.Sql): Promise<
             in_qc_qty: new Prisma.Decimal(row.in_qc_qty),
             hold_qty: new Prisma.Decimal(row.hold_qty),
             uncounted_received_qty: new Prisma.Decimal(row.uncounted_received_qty),
+            count_surplus_qty: new Prisma.Decimal(row.count_surplus_qty),
             shipped_qty: new Prisma.Decimal(row.shipped_qty),
         };
     });
@@ -235,10 +242,21 @@ const ZERO = new Prisma.Decimal(0);
 
 /**
  * Arrival room of one PO item (BR5): Open minus the active arrivals minus the received but not counted quantity of
- * COUNT lots, never below zero. Arrival, receive, count, remainder cancel, and amend all read this one value.
+ * COUNT lots, never below zero. The remainder cancel reads it.
  */
 export const arrivalRoomQty = (row: Pick<SupplierCoverageRow, "open_qty" | "active_incoming_qty" | "uncounted_received_qty"> | undefined): Prisma.Decimal =>
     row ? Prisma.Decimal.max(row.open_qty.minus(row.active_incoming_qty).minus(row.uncounted_received_qty), ZERO) : ZERO;
+
+/**
+ * Shipment room of one PO item (lot-inspection BR27): the arrival room with the count surplus added back, because the
+ * goods of a surplus do not replace a planned shipment. An item without an Open quantity takes no new shipment (A4).
+ */
+export const shipmentRoomQty = (
+    row: Pick<SupplierCoverageRow, "open_qty" | "active_incoming_qty" | "uncounted_received_qty" | "count_surplus_qty"> | undefined,
+): Prisma.Decimal =>
+    row && row.open_qty.greaterThan(0)
+        ? Prisma.Decimal.max(row.open_qty.plus(row.count_surplus_qty).minus(row.active_incoming_qty).minus(row.uncounted_received_qty), ZERO)
+        : ZERO;
 
 const wireQty = (value: Prisma.Decimal): number => Number(Prisma.Decimal.max(value, ZERO).toFixed(2)) + 0;
 

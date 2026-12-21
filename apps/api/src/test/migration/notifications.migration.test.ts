@@ -20,6 +20,9 @@ afterAll(async () => {
 
 type DbError = Error & { code?: string; constraint?: string };
 
+// ON DELETE RESTRICT answers 23001 or 23503, by PostgreSQL version (L358).
+const RESTRICTED = /^(23001|23503)$/;
+
 type Fixture = { accountId: string; poId: string; paymentId: string };
 
 /** Inserts division, position, role, account, supplier, PO (no terms), and one payment in the open transaction. */
