@@ -1,6 +1,6 @@
 # QC special test (Uji Khusus)
 
-Status: ready (discovery done; no plan yet)
+Status: designed (plan not written yet)
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, `qc/sampling-standard/`, `qc/internal/`; contract `packages/shared/src/qc/incoming/`, `packages/shared/src/qc/sampling-standard/`; frontend `apps/web/src/features/qc/incoming/`, `apps/web/src/features/qc/sampling-standard/`
 Base path: `/api/app/qc`
 Plans: none yet
@@ -106,7 +106,7 @@ the lot when the check is saved.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Publisher of the standard | Mark and clear "Default Uji Khusus" | `qc:sampling-standard:publish` (existing) | all | planned |
+| Publisher of the standard | Move the mark "Default Uji Khusus" to a version (no clear action, as the visual default) | `qc:sampling-standard:publish` (existing) | all | planned |
 | QC staff | Add special tests with the Default Uji Khusus, save the check, and so post the destroyed units | `qc:incoming:decide` (existing) | PO category grant, as the decision | planned |
 | QC staff, Kepala QC | Pick another version for a special test, with a reason | `qc:incoming:sampling-choose` (existing) | PO category grant | planned |
 | Kepala QC | Final decision and Hold follow-up, as today | `qc:incoming:release` (existing) | PO category grant | planned |
@@ -218,6 +218,18 @@ QA scope: report needed: black box AC1–AC36, white box BR1–BR20.
 | AB8 | Correction to recover stock | QC corrects a destructive check to get the destroyed units back | The correction keeps the Goods Issue; undecided stays lower | BR19, S13 | API test | planned |
 | AB9 | Concurrent Goods Issue | A manual Goods Issue and a destructive check on the same lot at once | The lot lock serializes them; `hold_qty` never goes below 0 | BR11, D12–D14 | API test | planned |
 
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| H06 | Every contract change is additive; new response fields are optional | stored results replay with the old shape |
+| D11 | Special tests and their Goods Issues are never deleted; a Goods Issue is reversed by the existing reversal | S13; BR19 |
+| D12–D14 | The destructive Goods Issue posts under the lot lock of the decision, in the same transaction | AB9; `hold_qty` never below 0 |
+| S10 | The destroyed quantity comes from the stored plan; the request cannot carry it | AB1 |
+| S11 | The request hash adds `special_tests` only when present | an old retry keeps its hash |
+| S13 | Special test rows are frozen; a correction writes a correction row | BR20 |
+| DS-F04 | Cek Kualitas stays a dialog with stacked sections (known deviation) | user 2026-12-21; lot-inspection DEC21 |
+
 ## Coverage
 
 | # | Category | Status | Source |
@@ -255,6 +267,14 @@ QA scope: report needed: black box AC1–AC36, white box BR1–BR20.
 - Q: Photo cap? → A: 5 per test (user)
 - Q: "Tolak seluruh lot" and destroyed units? → A: the BA records them for the claim (user)
 - Q: Who decides that an item needs a special test? → A: QC per lot now (option B); a flag per RM item later, issue #1028 (user)
+### Session 2026-12-21 (design)
+
+- Q: Layout of the special tests in Cek Kualitas? → A: the dialog with stacked sections, a recorded DS-F04 deviation (user)
+- Decision (design, no question): the mark "Default Uji Khusus" moves between versions and has no clear action, as the visual default
+- Decision (design, no question): approach A of `data.md` (additive table), because no stored row changes
+
+### Assumptions accepted at Ready
+
 - ASSUMPTION A1: without a Default Uji Khusus, only a user with `qc:incoming:sampling-choose` can add a special test → BR7
 - ASSUMPTION A2: a special test needs a Rencana Sampling (`PCS` lot) → BR8
 - ASSUMPTION A3: the recommendation is HOLD when any test reaches its Re → BR9
@@ -267,6 +287,10 @@ QA scope: report needed: black box AC1–AC36, white box BR1–BR20.
 Ready: 2026-12-21, Kujangga (SA), with 20 rules, 36 examples, and the assumptions A1–A6, which the user accepted at the Ready stop.
 
 Next: SA writes the `ui.md` requirements (`feature-design` step 6 part A), then the SA hand-off to ARC.
+
+SA hand-off (2026-12-21, Kujangga as SA): part A passed. Every user answer is in the README or `ui.md`; A1–A6 stay as accepted; each
+AC is testable; every screen has its Screen flow entry, `Elements` table, and a full permission matrix. Open for ARC: none. The same
+holder writes the ARC files in this session (all positions: Kujangga).
 
 ## Open questions
 
