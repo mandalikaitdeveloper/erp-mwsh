@@ -1199,8 +1199,10 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     fireEvent.click(dialog().getByRole("button", { name: "Coba Lagi" }));
 
     await waitFor(() => expect(suggestMock).toHaveBeenCalledTimes(3));
-    await waitFor(() => expect(dialog().queryByText("Saran nomor gagal dimuat.")).toBeNull());
-    expect(numberField().value).toBe(shown);
+    // The retry shows "Memuat saran nomor..." in place of the error until its read ends.
+    await waitFor(() => expect(dialog().queryByText("Memuat saran nomor...")).toBeNull());
+    expect(dialog().queryByText("Saran nomor gagal dimuat.")).toBeNull();
+    await waitFor(() => expect(numberField().value).toBe(shown));
     expect(receiveMock).toHaveBeenCalledTimes(1);
   });
 
@@ -1229,6 +1231,38 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
 
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(2));
     expect(sentBody(1).internal_batch_number).toBe("SJ-2612-IMP-001");
+  });
+
+  // Review fe r4 F1 (BR59, AC80, AC81): the refusal stays pending across an uncheck and a recheck on the same date.
+  it.each([
+    ["without an edit, the recheck read replaces the refused number", null, "SJ-2612-IMP-003"],
+    ["after an edit, the recheck keeps the typed number", "SJ-2612-IMP-GDG2", "SJ-2612-IMP-GDG2"],
+  ] as const)("QC_INTERNAL_BATCH_TAKEN, a failed replacement read, an uncheck and a recheck: %s, and the receive sends it", async (_case, edit, sent) => {
+    suggestMock.mockReset();
+    suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-001"))
+      .mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "RATE_LIMITED" }))
+      .mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-003"));
+    receiveMock.mockRejectedValueOnce(taken("SJ-2612-IMP-GDG1")).mockResolvedValueOnce(receiveIncoming());
+    mount();
+    itemNotArrived("BOTOL KACA");
+    fillLine("BOX PARFUM", 1, "40", "25");
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-001"));
+    fireEvent.change(numberField(), { target: { value: "SJ-2612-IMP-GDG1" } });
+    submit();
+    expect(await dialog().findByText("Saran nomor gagal dimuat.")).toBeDefined();
+    if (edit) fireEvent.change(numberField(), { target: { value: edit } });
+
+    markAbsentBatch("BOX PARFUM", 1);
+    markAbsentBatch("BOX PARFUM", 1);
+    await waitFor(() => expect(suggestMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(dialog().queryByText("Memuat saran nomor...")).toBeNull());
+    await waitFor(() => expect(numberField().value).toBe(sent));
+    submit();
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(2));
+    expect(sentBody(1).internal_batch_number).toBe(sent);
+    expect(suggestMock).toHaveBeenCalledTimes(3);
   });
 
   // BR29, BR54, BR56 (review fe r1 F1): the automatic rest line follows the line whose edit made it, with its batch and its mark.

@@ -11,7 +11,7 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({
     internalBatchSuggestion: vi.fn(),
 }));
 
-import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { ApiOutcomeUnknownError } from "@/lib/api";
 import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { ResponseQCIncomingSchema, type ResponseQCInternalBatchSuggestionDTO } from "@erp/shared/qc/incoming/incoming.schema";
@@ -27,22 +27,14 @@ import { SUPPLIER_BATCH_POST_REPLAY_CODES, useIncomingSupplierBatch, type Suppli
 import type { ReceiveAttemptDisplay } from "@/features/qc/incoming/incoming-forms";
 import { wireIncoming } from "../qc.fixtures";
 import { DETAIL, signedIn } from "./render-incoming-hook";
+import { answer, deferred, mountSuggestion, refusal } from "./internal-batch.render";
 
 // final-decision BR57–BR59 (change 2026-12-21): the suggestion of "Nomor tanpa batch" and the sure refusals of its number.
 const suggest = vi.mocked(incomingService.internalBatchSuggestion);
 const receive = vi.mocked(incomingService.receive);
 const updateBatches = vi.mocked(incomingService.updateSupplierBatches);
 const incoming = ResponseQCIncomingSchema.parse(wireIncoming);
-const answer = (number: string | null, stored = false): ResponseQCInternalBatchSuggestionDTO => ({ number, stored });
 const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
-const refusal = (status: number, code: string) => new ApiClientError(status, code, { code });
-
-function deferred<T>() {
-    let resolve!: (value: T) => void;
-    let reject!: (error: unknown) => void;
-    const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
-    return { promise, resolve, reject };
-}
 
 beforeEach(() => {
     suggest.mockReset();
@@ -69,29 +61,6 @@ describe("qcIncomingKeys.internalBatchSuggestion (FD05, AB30)", () => {
             .toEqual(qcIncomingKeys.internalBatchSuggestion("inc-1", "scope-a", "2026-12-21"));
     });
 });
-
-type Props = { receivedOn: string | undefined; enabled: boolean; held?: boolean };
-
-/** The field of the dialog holds the value; the hook fills it from the suggestion. */
-const mountSuggestion = (initialProps: Props) => {
-    const { wrapper, store, client } = signedIn(["qc:incoming:receive"]);
-    const fills: string[] = [];
-    const view = renderHook((props: Props) => {
-        const [value, setValue] = useState("");
-        const fill = (number: string) => {
-            fills.push(number);
-            setValue(number);
-        };
-        const suggestion = useInternalBatchSuggestion("inc-1", { held: false, ...props, value, fill });
-        // The warehouse types or pastes into "Nomor tanpa batch": the change handler of the field marks the edit.
-        const type = (number: string) => {
-            setValue(number);
-            suggestion.markEdited();
-        };
-        return { value, setValue, type, suggestion };
-    }, { wrapper, initialProps });
-    return { ...view, store, client, fills };
-};
 
 describe("useInternalBatchSuggestion (BR57, BR58)", () => {
     it("before the receipt reads with the date of the form under the scoped detail, and fills the field", async () => {
