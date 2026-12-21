@@ -891,4 +891,25 @@ describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61
     expect(absentBox(LOT_A).getAttribute("aria-checked")).toBe("true");
     expect(save.mock.calls[1]?.[2]).toBe(save.mock.calls[0]?.[2]);
   });
+
+  // FE-S1 (FS12): an uncertain save shows what it sent, so the suggestion stays unread until the outcome is known.
+  it("a reopen of an uncertain save with Tidak ada batch reads no suggestion and shows the sent number", async () => {
+    openDialog(incomingOf([wireBatchLot("lot-a", LOT_A)]));
+    save.mockRejectedValueOnce(lost());
+    await markWithSuggestion(LOT_A);
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+    fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await screen.findByText("Dialog tertutup");
+    suggest.mockClear();
+    suggest.mockResolvedValue(wireInternalBatchSuggestion("SJ-2612-IMP-005"));
+
+    await reopen();
+    await act(async () => { await Promise.resolve(); });
+
+    expect(suggest).not.toHaveBeenCalled();
+    expect(numberField().value).toBe("SJ-2612-IMP-002");
+    expect(numberField().matches(":disabled")).toBe(true);
+  });
 });

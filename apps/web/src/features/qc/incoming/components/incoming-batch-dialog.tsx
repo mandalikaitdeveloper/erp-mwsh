@@ -119,9 +119,11 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   const [rows, typedNumber] = useWatch({ control: form.control, name: ["lots", "internal_batch_number"] });
   const newMark = hasNewAbsentBatch(rows);
   const storedOfIncoming = storedInternalBatch(incoming);
+  const uncertain = recovery.uncertain;
   // After the receipt the suggestion takes the stored receipt date (api.md → Suggestion read), so it sends no date.
+  // An uncertain save shows what it sent, so no suggestion is read until its outcome is known (FS12).
   const suggestion = useInternalBatchSuggestion(incoming.slug, {
-    receivedOn: undefined, enabled: newMark && storedOfIncoming === null, value: typedNumber ?? "",
+    receivedOn: undefined, enabled: newMark && storedOfIncoming === null && !uncertain, value: typedNumber ?? "",
     fill: (number) => form.setValue("internal_batch_number", number),
   });
   // A suggestion with `stored: true` means another session gave the Incoming its number; it counts before the next read.
@@ -138,7 +140,6 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const startRequest = useQCDialogSession(true);
-  const uncertain = recovery.uncertain;
   const busy = form.formState.isSubmitting || command.isSaving;
   const locked = busy || uncertain || reading;
   const close = () => {
