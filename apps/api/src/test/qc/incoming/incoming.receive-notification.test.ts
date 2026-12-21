@@ -57,7 +57,7 @@ const allocatedOnly = async (sjA = 100): Promise<Target> => {
     const ctx = await seedQcContext({ ordered: [100, 50] });
     const { incoming } = await incomingService.create(createInput(ctx, {
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: sjA }, { po_item_slug: ctx.po.po_item_slugs[1]!, sj_qty: 50 }],
-    }), { id: accounts.w1.id, role: "superadmin", perms: [], email: accounts.w1.email, is_system: true });
+    }), { id: accounts.w1.id, perms: [], email: accounts.w1.email, is_system: true });
     await attachReceiveDocuments(incoming.slug);
     return { slug: incoming.slug, po_id: ctx.po.po_id, po_item_slugs: ctx.po.po_item_slugs };
 };
