@@ -604,8 +604,16 @@ describe("special-test: the lot and the Hold follow-up after a destructive test"
     expect(dialog.queryByRole("group", { name: "Issue 2" })).toBeNull();
   });
 
-  it("AC40 a Release from the follow-up sends no special test, so no Goods Issue is added and 987 stays", async () => {
+  it("AC40 F15 a Release from the follow-up sends no special test, so no Goods Issue is added and 987 stays", async () => {
     const p = page(releaser(), undefined, heldL1());
+    // The answer and the next read: L1 released with 987 undecided, and the Release reuses the sample of the HOLD with its one Goods Issue.
+    const hold = check("qcd-hold", { result: "HOLD", ba_number: "BA-QC-KUA-26-12-21-001", held_qty: 987 });
+    const release = check("qcd-release", { result: "RELEASED", sample_decision_slug: "qcd-hold", deviation_reason: "Disetujui pembeli" });
+    const released = incomingWith([wireLot("lot-0012", {
+      version: 3, quality_status: "RELEASE", hold_qty: 987, special_sample_qty: 13, special_test_blockers: [], decisions: [hold, release],
+    })], { version: 9 });
+    p.write.mockResolvedValue(released);
+    p.read.mockResolvedValue(released);
     const dialog = await followUp();
     pick("Release");
     fireEvent.change(dialog.getByRole("textbox", { name: /^Alasan release/ }), { target: { value: "Disetujui pembeli" } });
@@ -614,6 +622,12 @@ describe("special-test: the lot and the Hold follow-up after a destructive test"
     expect(p.write.mock.calls[0]![1].decision_items).toEqual([
       { lot_slug: "lot-0012", expected_lot_version: 2, result: "RELEASED", total_reject_qty: 0, deviation_reason: "Disetujui pembeli" },
     ]);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Tindak Lanjut Hold" })).toBeNull());
+    // The page goes on with Keputusan Akhir (BR14), which hides the lot table behind its dialog.
+    const table = () => screen.getByRole("table", { name: "Perbandingan hitung Box Parfum 50 ml", hidden: true }).textContent;
+    await waitFor(() => expect(table()).toContain("RELEASEBelum diputuskan 987 Pcs"));
+    // One Goods Issue of 13 left for the test: a second one would show 26.
+    expect(table()).toContain("Keluar untuk uji khusus 13 Pcs");
   });
 
   it("AC41 Tolak seluruh lot stays after the 13 destroyed units and rejects the 987 undecided", async () => {

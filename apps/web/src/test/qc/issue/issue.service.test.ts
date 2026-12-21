@@ -43,23 +43,26 @@ const reverseBody: Parameters<typeof issueService.reverse>[1] = {
 };
 
 describe("issueService reads", () => {
-    it("GETs /qc/issue with the contract query keys and parses the page", async () => {
+    it("F14 GETs /qc/issue once for a page of three rows with the contract query keys, and parses the page", async () => {
         const query = { type: "LOAN" as const, status: "POSTED" as const, incoming_slug: "inc-1", due_before: "2026-11-01", page: 1, take: 25 };
-        apiFetchMock.mockResolvedValueOnce(wirePage(wireIssue, query));
+        const rows = ["iss-1", "iss-2", "iss-3"].map((slug, index) => ({ ...wireIssue, slug, issue_number: `QCO-202610-0000${index + 1}` }));
+        apiFetchMock.mockResolvedValueOnce({ ...wirePage(wireIssue, query), items: rows, total: rows.length });
 
         const res = await issueService.list(query);
 
-        expect(apiFetchMock).toHaveBeenCalledWith("/qc/issue", { searchParams: query });
+        // One request for the page; no detail request per row (FQ07, FD06).
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/issue", { searchParams: query }]]);
+        expect(res.items.map(({ slug }) => slug)).toEqual(["iss-1", "iss-2", "iss-3"]);
         expect(res.items[0]?.created_at).toBeInstanceOf(Date);
         expect(res.query.due_before).toBe("2026-11-01");
     });
 
-    it("GETs /qc/issue/:slug with an encoded slug and parses dates", async () => {
+    it("F14 GETs /qc/issue/:slug once with an encoded slug and parses dates", async () => {
         apiFetchMock.mockResolvedValueOnce(wireIssue);
 
         const res = await issueService.detail("iss 1");
 
-        expect(apiFetchMock).toHaveBeenCalledWith("/qc/issue/iss%201");
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/issue/iss%201"]]);
         expect(res.updated_at).toBeInstanceOf(Date);
     });
 });
@@ -95,8 +98,8 @@ describe("issueService mutations", () => {
 
         const res = await call();
 
-        expect(apiFetchMock).toHaveBeenCalledTimes(1);
-        expect(apiFetchMock).toHaveBeenCalledWith(path, { method: "POST", json: body, ...options });
+        // F14: the exact call list, also for the guarded reversal.
+        expect(apiFetchMock.mock.calls).toEqual([[path, { method: "POST", json: body, ...options }]]);
         expect(res.created_at).toBeInstanceOf(Date);
     });
 
