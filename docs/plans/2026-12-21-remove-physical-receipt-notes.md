@@ -42,7 +42,8 @@ Coverage: Check field absence and request omission. Retain AC28 and AC29 for nor
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-| self-review ARC | Plan | codex:gpt-6 | ed062d6ff → pending | Source and test review | 0 | The receive schema accepts omission. The receipt and item reason use separate fields. |
+| self-review ARC | Plan | codex:gpt-6 | ed062d6ff → aa8dd20f0 | Source and test review | 0 | The receive schema accepts omission. The receipt and item reason use separate fields. |
+| RED | T1 | codex:gpt-6 | aa8dd20f0 → 4762bf6e6 | bun run --cwd apps/web test:ui incoming-receive-dialog.test.tsx | 1 | Expected failures in DIRECT, COUNT and request omission. |
 
 ## Record
 
@@ -50,6 +51,6 @@ Baseline at `ed062d6ff`: 48 tests passed across the receipt dialog and outcome s
 CodeGraph was unavailable. Text search located the dialog caller, request, storage, and validation.
 Development data: not read.
 
-QA report: docs/qa/2026-12-21-remove-physical-receipt-notes.md (pending)
+QA report: n/a — Fast tier (docs/qa/README.md).
 
-Lessons: pending execution.
+Lessons: none — no new incident.

@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
-import { TextareaForm } from "@/components/ui/form/text.area";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
@@ -28,9 +27,9 @@ type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type ReceiveCommand = ReturnType<typeof useIncomingReceive>;
 type ReceivePayload = Parameters<ReceiveCommand["submit"]>[0];
 
-// Client check with the same picks as the receive route; the API stays the authority.
+// Check the receipt date and items against the shared request schema.
 const ReceiveCheckSchema = RequestQCIncomingSchema
-  .pick({ received_on: true, notes: true, items: true })
+  .pick({ received_on: true, items: true })
   .required({ received_on: true, items: true })
   .superRefine(validateQCIncomingRequest);
 
@@ -40,7 +39,7 @@ const isRowField = (value: string | undefined): value is (typeof ROW_FIELDS)[num
 // `wireItemSlugs` are the PO item slugs of the request items in their order: a refused destination of item N belongs to
 // the Tujuan select of that PO item (BR14).
 const pathMapper = (wireRows: readonly number[], wireItemSlugs: readonly string[]) => (path: string): FieldPath<Values> | null => {
-  if (path === "received_on" || path === "notes" || path === "sj_number" || path === "sj_date") return path;
+  if (path === "received_on" || path === "sj_number" || path === "sj_date") return path;
   // A refused file (size, type, or the file rule of the server) shows on its file area.
   if (path === "sj_files" || path.startsWith("sj_files.")) return "sj_files";
   if (path === "packing_list_files" || path.startsWith("packing_list_files.")) return "packing_list_files";
@@ -69,7 +68,6 @@ const storedDestinations = (items: Item[]): Record<string, string> =>
 // The SJ data prefills from the arrival. Files are always new selections; the stored ones stay on the arrival.
 const initialValues = (incoming: ResponseQCIncomingDTO): Values => ({
   received_on: todayInJakarta(),
-  notes: "",
   rows: (incoming.items ?? []).map((item) => blankReceiveRow(item.po_item_slug)),
   absent: {},
   sj_number: incoming.sj_number ?? "",
@@ -86,7 +84,6 @@ const attemptValues = (payload: ReceivePayload, incoming: ResponseQCIncomingDTO)
   const missing = (incoming.items ?? []).map((item) => item.po_item_slug).filter((slug) => !payload.items.some((row) => row.po_item_slug === slug));
   return {
     received_on: payload.received_on,
-    notes: payload.notes ?? "",
     rows: [...payload.items.map((item) => ({
       po_item_slug: item.po_item_slug,
       boxes: item.packing_lines ?? [],
@@ -216,7 +213,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const submit = form.handleSubmit(async (values) => {
     const { items: wireItems, wireRows } = buildReceiveItems(values.rows, references, values.absent);
     const sentItems = direct ? withChangedDestinations(wireItems, values.destinations, items) : wireItems;
-    const body = { received_on: values.received_on, notes: optionalText(values.notes), items: sentItems };
+    const body = { received_on: values.received_on, items: sentItems };
     const mapPath = pathMapper(wireRows, sentItems.map((row) => row.po_item_slug));
     const checked = ReceiveCheckSchema.safeParse(body);
     const problems = documentProblems(values, incoming, storedKinds);
@@ -289,7 +286,6 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                     onAddBatch={() => rows.append(blankReceiveRow(item.po_item_slug))} onRemoveBatch={rows.remove} />
                 ))}
               </div>
-              <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
             </fieldset>
             <QCFormError message={errors.root?.message} />
             <div className="flex justify-end gap-2">
