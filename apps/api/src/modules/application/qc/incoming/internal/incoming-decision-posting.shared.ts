@@ -1,14 +1,13 @@
 import { Prisma, type QCDecisionResult, type QCIssuePurpose, type QCLotQualityStatus } from "@prisma/client";
 import { lotQualityStatus, type LotDecision } from "@erp/shared/qc/incoming/decision-calculation";
-import { lockStockWarehouse, postStockEntries } from "../../../../../lib/stock-ledger.js";
-import { postDirectStock, storedFgs } from "../../internal/direct-stock.shared.js";
-import type { StoredFgs } from "../../internal/fg-pair.shared.js";
-import { destinationTargets, ledgerEntry, postGoodsIssueBatch } from "../../internal/goods-issue.shared.js";
+import { postGoodsIssueBatch } from "../../internal/goods-issue.shared.js";
+import { postQcLotStock } from "../../internal/qc-item-stock.shared.js";
 import { createRejectFollowups } from "../../../purchase/internal/reject-followup.shared.js";
-import { toQty, writeAuditEvents, type BusinessDate, type LockedLot, type QCActor, type QCClient, type QCIdempotency } from "../../internal/qc.shared.js";
-import { invalidQcWarehouse, type LockedPo } from "./incoming-arrival.shared.js";
+import { toQty, writeAuditEvents, type BusinessDate, type LockedItemLot, type QCActor, type QCClient, type QCIdempotency } from "../../internal/qc.shared.js";
+import type { LockedPo } from "./incoming-arrival.shared.js";
 import { loadDecisionHistory, type DecisionPlanRow } from "./incoming-decision-rules.shared.js";
 import type { LockedIncoming } from "./incoming-lock.shared.js";
+import { undecidedStockPlace, type LotPostingLedger } from "./incoming-undecided-stock.shared.js";
 
 // The effect of a quality decision on the stock and on its lot. A correction is the same effect with negated quantities.
 
@@ -19,25 +18,21 @@ export const reversed = ({ good, reject }: DecidedQuantity): DecidedQuantity => 
 
 /**
  * Moves the decided quantity at the place of the lot (lot-release BR3, BR5). `good` and `reject` leave the undecided quantity.
- * A correction gives the posting group of its source. The result belongs on the audit event of the posting.
+ * The quantities are in the PO line unit; the adapter posts them in the item unit as one posting group (BR2, D3).
  */
-export async function postDecidedStock(
-    tx: QCClient, lot: LockedLot, { good, reject }: DecidedQuantity, { period, source_group_id, ...ledger }: { period: Date; posting_group_id: string; source_group_id?: string | null; actor: string; reason: string },
-): Promise<StoredFgs> {
-    const targets = await destinationTargets(tx, [lot], source_group_id);
-    const entry = (condition: "GOOD" | "HOLD" | "REJECT", delta: Prisma.Decimal) => ledgerEntry(lot, condition, period, delta, targets);
-    if (targets.size > 0) {
+export async function postDecidedStock(tx: QCClient, lot: LockedItemLot, { good, reject }: DecidedQuantity, ledger: LotPostingLedger): Promise<void> {
+    const place = await undecidedStockPlace(tx, lot);
+    const entry = (stock_condition: "GOOD" | "HOLD" | "REJECT", delta: Prisma.Decimal) => ({ lot_id: lot.id, warehouse_id: place.warehouse_id, stock_condition, delta });
+    if (place.direct) {
         // Part B (BR18): the goods are GOOD at the destination since the receive, so only the rejected part moves.
-        if (!reject.isZero()) await postDirectStock(tx, [entry("GOOD", reject.negated()), entry("REJECT", reject)], ledger);
-        return storedFgs(targets);
+        if (!reject.isZero()) await postQcLotStock(tx, [entry("GOOD", reject.negated()), entry("REJECT", reject)], ledger);
+        return;
     }
-    if ((await lockStockWarehouse(tx, lot.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
-    await postStockEntries(tx, [
+    await postQcLotStock(tx, [
         entry("HOLD", good.plus(reject).negated()),
         ...(good.isZero() ? [] : [entry("GOOD", good)]),
         ...(reject.isZero() ? [] : [entry("REJECT", reject)]),
     ], ledger);
-    return {};
 }
 
 type LotQuantities = { accepted_qty: Prisma.Decimal; hold_qty: Prisma.Decimal; reject_qty: Prisma.Decimal };
@@ -54,7 +49,7 @@ function statusOf(lot: LotQuantities, decisions: readonly LotDecision[]): QCLotQ
 }
 
 /** Writes the quantities and the quality status of a lot after a decision or a correction row is stored (BR50). Returns the new lot. */
-export async function applyDecidedQuantity(tx: QCClient, lot: LockedLot, { good, reject }: DecidedQuantity): Promise<LockedLot> {
+export async function applyDecidedQuantity(tx: QCClient, lot: LockedItemLot, { good, reject }: DecidedQuantity): Promise<LockedItemLot> {
     const { decisions } = await loadDecisionHistory(tx, lot.id);
     const hold_qty = lot.hold_qty.minus(good).minus(reject);
     const reject_qty = lot.reject_qty.plus(reject);
@@ -79,20 +74,18 @@ export type NewDecision = {
     plan: DecisionPlanRow | null;
 };
 export type DecisionContext = {
-    po: LockedPo; incoming: LockedIncoming; lot: LockedLot; occurredOn: BusinessDate; actor: QCActor; idempotency: QCIdempotency;
+    po: LockedPo; incoming: LockedIncoming; lot: LockedItemLot; occurredOn: BusinessDate; actor: QCActor; idempotency: QCIdempotency;
 };
 
 /**
  * Writes one decision of a locked lot: its stock, the row with its plan, the follow-up of a REJECT, the balances of the lot, and
  * the audit event with the key of the request. Returns the lot as it is after the write. The caller refreshes the Incoming.
  */
-export async function storeDecision(tx: QCClient, context: DecisionContext, decision: NewDecision): Promise<{ id: string; lot: LockedLot }> {
+export async function storeDecision(tx: QCClient, context: DecisionContext, decision: NewDecision): Promise<{ id: string; lot: LockedItemLot }> {
     const { po, incoming, lot, occurredOn, actor, idempotency } = context;
     const { good, reject } = decision.quantity;
     const postingGroupId = decision.result === "DECIDED" ? crypto.randomUUID() : null;
-    const fgs = postingGroupId && await postDecidedStock(tx, lot, decision.quantity, {
-        period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC quality decision",
-    });
+    if (postingGroupId) await postDecidedStock(tx, lot, decision.quantity, { posting_group_id: postingGroupId, actor: actor.email, reason: "QC quality decision" });
     const { id } = await tx.qCDecision.create({
         data: {
             slug: `qcd-${crypto.randomUUID()}`, incoming_id: incoming.id, lot_id: lot.id, result: decision.result, good_qty: good, reject_qty: reject,
@@ -114,7 +107,6 @@ export async function storeDecision(tx: QCClient, context: DecisionContext, deci
             result: decision.result, good_qty: good.toFixed(2), reject_qty: reject.toFixed(2),
             ...(decision.hold && { held_qty: decision.hold.held_qty.toFixed(2), ba_number: decision.hold.ba_number }),
             ...("defect_qty" in decision.sample && { defect_qty: new Prisma.Decimal(decision.sample.defect_qty).toFixed(2) }),
-            ...(fgs && fgs),
         },
     }]);
     return { id, lot: after };
@@ -128,7 +120,7 @@ export type DecisionSample = { purpose: QCIssuePurpose; recipient_name: string; 
  * its own document with its own posting group.
  */
 export async function postDecisionSamples(
-    tx: QCClient, lot: LockedLot, samples: readonly DecisionSample[],
+    tx: QCClient, lot: LockedItemLot, samples: readonly DecisionSample[],
     { numbers, decision_id, occurredOn, actor }: { numbers: readonly string[]; decision_id: string; occurredOn: BusinessDate; actor: QCActor },
 ): Promise<void> {
     if (samples.length === 0) return;

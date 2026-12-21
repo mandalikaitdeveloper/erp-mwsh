@@ -12,8 +12,8 @@ import * as qcShared from "../../../modules/application/qc/internal/qc.shared.js
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { statementsOf } from "../../fixtures/statements.js";
-import { seedCountedLot } from "../qc-flow.fixture.js";
 import { connectTestClient, sql } from "../sampling-standard/sampling-standard.fixture.js";
+import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 import { decisionBody, defectItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, requestOf, seedSampledLot, THREE, type Entry } from "./incoming.decision-lot.fixture.js";
 import { seedBaFiles } from "./incoming.decision-place.fixture.js";
@@ -277,9 +277,11 @@ describe("closed lots (BR44)", () => {
     });
 
     test("AC56, BR13: an older lot with a part decision stays open for its rest", async () => {
-        const lot = await seedCountedLot({ qty: 100, good: 60 });
-        const { id } = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming.slug }, select: { id: true } });
-        const seeded = { id, slug: lot.incoming.slug, lot_slugs: [lot.lotSlug], lot_ids: [lot.lotId] };
+        // A counted lot of 100 without a batch, 60 of it decided GOOD by a free split (the lots from before final-decision have these rows).
+        const seeded = await seedPlanIncoming([pcsItem({ ...countedLot("100"), supplier_batch: null })], { coverage_rule: "COUNT", hold_balance: true });
+        const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { id: seeded.id }, select: { version: true } });
+        const lot = await prisma.qCLot.findUniqueOrThrow({ where: { id: seeded.lot_ids[0]! }, select: { slug: true, version: true } });
+        await recordSplit(seeded.slug, splitBody(incoming, lot, { good: 60, reject: 0 }), SYSTEM_ACTOR);
 
         await change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }]));
 

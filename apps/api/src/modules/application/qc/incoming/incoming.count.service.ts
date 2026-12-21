@@ -52,7 +52,7 @@ export const countItemHash = (item: CountItemInput) => ({
  * Records the count of one lot on the server date, from the boxes that QC entered; the server computes the quantity (S10).
  * A non-zero delta against the accepted quantity writes an immutable PurchaseReceiptQuantityCorrection, moves the stock
  * through the ledger, and changes the supplier coverage and the PO status in the same transaction. A zero delta records
- * only the count. The SJ and receipt stay unchanged. Cek ulang and Hold record the count and move nothing (final-decision BR5, BR7).
+ * only the count. The delivery note and receipt stay unchanged. Cek ulang and Hold record the count and move nothing (final-decision BR5, BR7).
  */
 export const recordCounts = async (slug: string, data: CountIncomingInput, actor: QCActor): Promise<IncomingResult> => {
     const [item] = data.count_items;

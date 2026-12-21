@@ -5,13 +5,11 @@ import { QC_DECISION_MAX_PHOTOS, type RequestQCIncomingDecisionSchema, type Resp
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import { presignedFileLink } from "../../../../lib/file-link.js";
-import { destinationKind } from "../internal/goods-issue.shared.js";
-import { effectiveLotUnit } from "../internal/lot-unit.shared.js";
 import {
-    assertFgWholeQuantities,
     assertPermission,
     assertPurchaseCategory,
     nextBaNumber,
+    qcItemLineSelect,
     qcNotFound,
     qcRequestHash,
     qcScope,
@@ -36,8 +34,8 @@ import {
     type StoredDecisionPhoto,
 } from "./internal/incoming-decision-photos.shared.js";
 import { storeDecision } from "./internal/incoming-decision-posting.shared.js";
-import { assertCheckAllowed, assertCheckRules, assertLotBatch, historyBeforeRecheck, loadDecisionHistory, planDecision, toDecisionLot } from "./internal/incoming-decision-rules.shared.js";
-import { planQuantity } from "./internal/incoming-decision-view.shared.js";
+import { assertCheckAllowed, assertCheckRules, assertItemUnitQuantities, assertLotBatch, historyBeforeRecheck, loadDecisionHistory, planDecision, toDecisionLot } from "./internal/incoming-decision-rules.shared.js";
+import { planInput } from "./internal/incoming-decision-view.shared.js";
 import {
     TX_OPTIONS,
     findIncomingIdentity,
@@ -69,8 +67,8 @@ const samplingPlanLotsSelect = {
     items: {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         select: {
-            uom_snapshot: true,
-            po_item: { select: { rm: { select: { unit: { select: { name: true } } } } } },
+            // BR16: the units come from the PO line by id (line unit, item unit, frozen factor), not from a text snapshot.
+            po_item: { select: qcItemLineSelect },
             lots: {
                 where: { receive_corrections: { none: {} }, hold_qty: { gt: 0 } },
                 orderBy: { lot_code: "asc" },
@@ -103,13 +101,14 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
     return {
         standard: { slug: version.slug, version_number: standard.version_number, name: version.name, is_default: version.is_default },
         lots: incoming.items.flatMap((item) => {
-            const unit = effectiveLotUnit(item);
+            const line = item.po_item;
+            if (line === null) throw new Error("QC_ITEM_LINE_EXPECTED: incoming item without its PO line");
             return item.lots.flatMap((lot) => {
                 const active = activeDecisions(lot.decisions);
                 // A held lot can start a new check (final-decision BR34). BR44: a later decision keeps the plan of the first one, so its lot has no version choice.
                 const before = decisionsBeforeRecheck(active) ?? active;
                 if (before.some((decision) => decision.defect_qty !== null)) return [];
-                return [{ lot_slug: lot.slug, sampling_plan: computeSamplingPlan({ unit, ...planQuantity(lot, before) }, standard) }];
+                return [{ lot_slug: lot.slug, sampling_plan: computeSamplingPlan(planInput(line, lot, before), standard) }];
             });
         }),
     };
@@ -220,7 +219,8 @@ async function checkLot(tx: QCClient, { identity, data, item, stored, actor, ide
     const { lot } = locked;
     const defects = item.defects ?? [];
     const entry: QualityCheckEntry = { result: item.result, total_reject_qty: item.total_reject_qty ?? 0, defects, deviation_reason: item.deviation_reason };
-    assertFgWholeQuantities(destinationKind(lot), [entry.total_reject_qty, ...defects.map((defect) => defect.defect_qty)], ["decision_items", 0, "total_reject_qty"]);
+    // BR9, BR15: a rejected quantity in the item unit is whole for an FG item. One read of the PO line, one check per quantity.
+    await assertItemUnitQuantities(tx, lot, [entry.total_reject_qty, ...defects.map((defect) => defect.defect_qty)].map((quantity) => ({ quantity, path: ["decision_items", 0, "total_reject_qty"] })));
 
     const loaded = await loadDecisionHistory(tx, lot.id);
     // BR34: a check of a held lot that names its plan takes a new sample, so it replaces the HOLD. Without a plan it follows the HOLD.
