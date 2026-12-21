@@ -91,7 +91,8 @@ export const incomingOf = (slug: string): Promise<IncomingView> => incomingServi
 
 /** Receives `qty` of the first PO item. The new lot gets the batch `B-<position>` of its place in the Incoming (final-decision BR43). */
 export const receivePhysical = async (
-    po: TrackingPoFixture, incomingSlug: string, qty: number, over_receipt_reason?: string, confirm_over_tolerance?: boolean,
+    po: TrackingPoFixture, incomingSlug: string, qty: number,
+    extra: { over_receipt_reason?: string; confirm_over_tolerance?: boolean } = {},
 ): Promise<IncomingView> => {
     const current = await incomingOf(incomingSlug);
     const position = (current.items ?? []).flatMap((item) => item.lots).length + 1;
@@ -102,7 +103,7 @@ export const receivePhysical = async (
         received_on: jakartaDate(),
         items: [{
             po_item_slug: po.po_item_slugs[0]!, received_qty: qty, supplier_batch: `B-${position}`,
-            ...(over_receipt_reason !== undefined && { over_receipt_reason }), ...(confirm_over_tolerance !== undefined && { confirm_over_tolerance }),
+            ...extra,
         }],
     }, SYSTEM_ACTOR)).incoming;
 };

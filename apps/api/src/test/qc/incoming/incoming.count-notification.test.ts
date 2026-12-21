@@ -54,7 +54,7 @@ const receivedUdara = async (receivedQty = 1800, reason?: string) => {
     const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: await seedCoverageWarehouse(), sj_number: "SJ-UDARA", sj_date: jakartaDate() });
     const slug = arrival.qc_incoming.slug;
     await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug } }, data: { uom_snapshot: "PCS" } });
-    await receivePhysical(po, slug, receivedQty, reason, reason === undefined ? undefined : true);
+    await receivePhysical(po, slug, receivedQty, reason === undefined ? {} : { over_receipt_reason: reason, confirm_over_tolerance: true });
     return { po, slug };
 };
 
@@ -136,6 +136,20 @@ describe("one notification per recipient for a count with a Selisih", () => {
         await count(slug, { ...SURPLUS, outcome });
 
         expect(await recipientsOf(po.po_id)).toEqual([]);
+    });
+});
+
+describe("receive-quantity-difference AC10 (BR5, BR7): a short Release count tells a reader without tracking write", () => {
+    test("a lot received 1.800 PCS and counted 1.792 PCS gives the reader exactly one count row with -8", async () => {
+        const { po, slug } = await receivedUdara();
+
+        await count(slug, { box_lines: [{ box_count: 56, box_content_qty: 32, has_remainder_box: false }], opened_box_count: 9 });
+
+        const rows = await prisma.notification.findMany({ where: { po_id: po.po_id, account_id: accounts.reader.id }, select: { type: true } });
+        expect(rows).toEqual([{ type: "QC_COUNT_DIFFERENCE" }]);
+        const { items } = await listNotifications({ id: accounts.reader.id, perms: ["purchase:tracking:read", "purchase:po:local:read"], is_system: false }, { page: 1, take: 10 });
+        expect(items).toHaveLength(1);
+        expect(items[0]).toMatchObject({ type: "QC_COUNT_DIFFERENCE", count_difference: { difference_qty: -8, unit: "PCS" } });
     });
 });
 

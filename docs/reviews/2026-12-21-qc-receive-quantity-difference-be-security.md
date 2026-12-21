@@ -45,8 +45,8 @@ No route is new and no permission key is new.
 - Race conditions: not found. The notifications are written in the receive transaction, after the PO and Incoming locks.
   The unique key `(account_id, receipt_id)` and `skipDuplicates` keep one row per recipient. Two parallel identical requests
   give one receipt, one stock posting, and one row per recipient (route test AC12/AB1).
-- N+1: not found. The recipients are one query and the rows one `createMany`. The list reads the receipt items and the
-  Incoming items through nested selects: one query per relation level, not per row. `take` keeps its maximum.
+- N+1: not found. The recipients are one query, and the rows are one `createMany` per up to 500 recipients
+  (`apps/api/src/lib/notification.ts:51`). The list reads the receipt items and the Incoming items through nested selects: one query per relation level, not per row. `take` keeps its maximum.
 - A01 Access control / API1 / API5 / API7: not found. No new route. The list hides a row of an unreadable category, and mark
   read answers 404 for it (AB4). No outbound request.
 - A02 Misconfiguration / API8: not found. No env, CORS, or header change.
@@ -62,7 +62,7 @@ No route is new and no permission key is new.
 - A09 Logging: not found. The activity log of the receive is unchanged; no user text added to a log message.
 - A10 Exceptions: not found. The new 422 `QC_RECEIVE_CONFIRMATION_REQUIRED` carries the PO item slug and two quantities only.
 - API3 Object property level: not found. `receive_difference` holds item names and quantities of a PO the reader may read.
-- API4 Resource consumption: not found. The receive item count keeps its schema maximum; the fan-out is one insert.
+- API4 Resource consumption: not found. The receive item count keeps its schema maximum; the fan-out is one `createMany` per up to 500 recipients, in the receive transaction.
 - API9 Inventory: n/a. No integration route.
 - API10 Unsafe consumption: n/a. No third-party call.
 

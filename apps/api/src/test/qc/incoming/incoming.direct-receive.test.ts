@@ -353,20 +353,20 @@ describe("Terima Fisik compares each item with its own shipment (lot-inspection 
         await expect(receivePhysical(po, laut, 7300)).rejects.toMatchObject(refused);
         expect((await incomingOf(laut)).status).toBe("AWAITING_RECEIPT");
 
-        const received = await receivePhysical(po, laut, 7920, "Supplier mengirim lebih");
+        const received = await receivePhysical(po, laut, 7920, { over_receipt_reason: "Supplier mengirim lebih" });
         expect(received.items![0]!.lots[0]).toMatchObject({ received_qty: 7920, accepted_qty: 7920 });
     });
 
     test("receive-quantity-difference AC1, AC4: 7.921 with a reason needs the confirmation, then saves against the shipment", async () => {
         const { po, laut } = await seedUdaraSurplus({ ordered: 9000, laut: 7200, counted: 1800 });
 
-        await expect(receivePhysical(po, laut, 7921, "Supplier mengirim lebih")).rejects.toMatchObject({
+        await expect(receivePhysical(po, laut, 7921, { over_receipt_reason: "Supplier mengirim lebih" })).rejects.toMatchObject({
             statusCode: 422, code: "QC_RECEIVE_CONFIRMATION_REQUIRED",
             details: { items: [{ po_item_slug: po.po_item_slugs[0], reference_qty: 7200, received_qty: 7921 }] },
         });
         expect((await incomingOf(laut)).status).toBe("AWAITING_RECEIPT");
 
-        const received = await receivePhysical(po, laut, 7921, "Supplier mengirim lebih", true);
+        const received = await receivePhysical(po, laut, 7921, { over_receipt_reason: "Supplier mengirim lebih", confirm_over_tolerance: true });
         expect(received.items![0]!.lots[0]).toMatchObject({ received_qty: 7921, accepted_qty: 7921 });
         // BR1: the reference of an Incoming with a shipment is the shipment quantity.
         const stored = await prisma.qCIncomingItem.findFirstOrThrow({ where: { incoming: { slug: laut } }, select: { receive_reference_qty: true, allocated_qty: true } });
@@ -376,7 +376,7 @@ describe("Terima Fisik compares each item with its own shipment (lot-inspection 
     test("AC29: 7.300 with a reason is saved, and the receipt keeps the reason", async () => {
         const { po, laut } = await seedUdaraSurplus({ ordered: 9000, laut: 7200, counted: 1800 });
 
-        await receivePhysical(po, laut, 7300, "Supplier mengirim lebih");
+        await receivePhysical(po, laut, 7300, { over_receipt_reason: "Supplier mengirim lebih" });
 
         const receipt = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { po_id: po.po_id, qty: 7300 } });
         expect(receipt.over_receipt_reason).toBe("Supplier mengirim lebih");

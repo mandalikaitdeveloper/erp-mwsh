@@ -179,6 +179,7 @@ describe("20261211190100_notifications", () => {
 // row, as qc-lot-count.migration.test.ts does. The enum value of 20261221120000 is a public type and exists already.
 describe("20261221120100_qc_receive_notification", () => {
   const SCHEMA = "test_qc_receive_notification";
+  const TYPE_MIGRATION = new URL("../../../prisma/migrations/20261221120000_qc_receive_notification_type/migration.sql", import.meta.url);
   const MIGRATION = new URL("../../../prisma/migrations/20261221120100_qc_receive_notification/migration.sql", import.meta.url);
   const RECEIPT = "7a1d2c3b-0000-4000-8000-0000000000a1";
   const OTHER_PO_RECEIPT = "7a1d2c3b-0000-4000-8000-0000000000a2";
@@ -219,6 +220,9 @@ describe("20261221120100_qc_receive_notification", () => {
     await scratch.query(`CREATE TABLE "notifications" (LIKE public."notifications" INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING INDEXES)`);
     await scratch.query(`ALTER TABLE "notifications" DROP COLUMN "receipt_id"`);
     await scratch.query(`ALTER TABLE "notifications" DROP CONSTRAINT IF EXISTS "notifications_source_check"`);
+    // The pre-T6 enum lives in the scratch schema, so the type migration upgrades this copy and not public (search_path).
+    await scratch.query(`CREATE TYPE "NotificationType" AS ENUM ('PO_PAYMENT_RECORDED', 'QC_COUNT_DIFFERENCE')`);
+    await scratch.query(`ALTER TABLE "notifications" ALTER COLUMN "type" TYPE "${SCHEMA}"."NotificationType" USING "type"::text::"${SCHEMA}"."NotificationType"`);
     await scratch.query(`ALTER TABLE "notifications" ADD CONSTRAINT "notifications_source_check" CHECK (
       ("type" = 'PO_PAYMENT_RECORDED' AND "payment_id" IS NOT NULL AND "count_id" IS NULL)
       OR ("type" = 'QC_COUNT_DIFFERENCE' AND "count_id" IS NOT NULL AND "payment_id" IS NULL))`);
@@ -231,6 +235,8 @@ describe("20261221120100_qc_receive_notification", () => {
         ('${RECEIPT}', 'rcv-1', 'RCV-1', 'po', 'wh', 'RECEIPT', '2026-12-21', gen_random_uuid(), 'hash', 1, 'qc@test.local'),
         ('${OTHER_PO_RECEIPT}', 'rcv-2', 'RCV-2', 'po-2', 'wh', 'RECEIPT', '2026-12-21', gen_random_uuid(), 'hash', 1, 'qc@test.local')`);
     oldRowsBefore = await oldRows();
+    // Two queries, as Prisma runs two migrations: a new enum value cannot be used in the transaction that adds it.
+    await scratch.query(await Bun.file(TYPE_MIGRATION).text());
     await scratch.query(await Bun.file(MIGRATION).text());
   });
 
@@ -251,18 +257,26 @@ describe("20261221120100_qc_receive_notification", () => {
     expect(rows).toEqual([{ receipt_id: null }, { receipt_id: null }]);
   });
 
-  it("I11: each type takes exactly its own source; zero or two sources are refused", async () => {
-    expect(await refusalOf(notification("QC_RECEIVE_DIFFERENCE", { receipt: RECEIPT }))).toBeNull();
-    expect(await refusalOf(notification("PO_PAYMENT_RECORDED", { payment: "pay-2" }))).toBeNull();
-    expect(await refusalOf(notification("QC_COUNT_DIFFERENCE", { count: COUNT }))).toBeNull();
-    for (const statement of [
-      notification("QC_RECEIVE_DIFFERENCE", {}),
-      notification("QC_RECEIVE_DIFFERENCE", { receipt: RECEIPT, payment: "pay-2" }),
-      notification("QC_RECEIVE_DIFFERENCE", { receipt: RECEIPT, count: COUNT }),
-      notification("QC_RECEIVE_DIFFERENCE", { payment: "pay-2" }),
-      notification("PO_PAYMENT_RECORDED", { payment: "pay-2", receipt: RECEIPT }),
-      notification("QC_COUNT_DIFFERENCE", { count: COUNT, receipt: RECEIPT }),
-    ]) expect(await refusalOf(statement)).toEqual(check("notifications_source_check"));
+  it("upgrade: the scratch enum gets QC_RECEIVE_DIFFERENCE from the type migration", async () => {
+    const { rows } = await scratch.query<{ value: string }>(
+      `SELECT e.enumlabel AS value FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+         WHERE t.typname = 'NotificationType' AND t.typnamespace = '"${SCHEMA}"'::regnamespace ORDER BY e.enumsortorder`,
+    );
+    expect(rows.map((row) => row.value)).toEqual(["PO_PAYMENT_RECORDED", "QC_COUNT_DIFFERENCE", "QC_RECEIVE_DIFFERENCE"]);
+  });
+
+  it("I11: each type takes exactly its own source; every other set of 0, 1, 2, or 3 sources is refused", async () => {
+    const SOURCES = { payment: "pay-2", count: COUNT, receipt: RECEIPT } as const;
+    const OWN = { PO_PAYMENT_RECORDED: "payment", QC_COUNT_DIFFERENCE: "count", QC_RECEIVE_DIFFERENCE: "receipt" } as const;
+    const names = Object.keys(SOURCES) as Array<keyof typeof SOURCES>;
+    const sets = [0, 1, 2, 3, 4, 5, 6, 7].map((mask) => names.filter((_, index) => (mask >> index) & 1));
+    for (const [type, own] of Object.entries(OWN)) {
+      for (const set of sets) {
+        const statement = notification(type, Object.fromEntries(set.map((name) => [name, SOURCES[name]])));
+        const expected = set.length === 1 && set[0] === own ? null : check("notifications_source_check");
+        expect({ type, set, refusal: await refusalOf(statement) }).toEqual({ type, set, refusal: expected });
+      }
+    }
   });
 
   it("AB5: a receipt of another PO is refused by the composite foreign key", async () => {
