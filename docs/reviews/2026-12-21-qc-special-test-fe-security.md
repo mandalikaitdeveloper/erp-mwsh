@@ -29,6 +29,13 @@ handlers of the tick and "Tampilkan Rencana Terbaru", not in an effect (FT05). H
 (FS10/FD09, F18). FS12: the restore waits while an outcome is uncertain, and the tick is off on the read-only form.
 `bun run check:security -- --base ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` on 498f715cb → `security-quality: PASS
 (97 changed files, 1 security scope(s))`.
+Re-review: 2026-12-22, after the fix of CODE review fe r5 (F26): `git diff 259389e58..0501f72c5 -- apps/web` (1 source file,
+1 test file). No new finding. Added lines have no `dangerouslySetInnerHTML`, Web Storage, `console.*`, `eval`, `window.location`,
+`href`, `import.meta.env`, or `apiFetch`. A kept card settles its version against the Default Uji Khusus of the lot that the handler
+shows (the restore, the tick, "Tampilkan Rencana Terbaru"), still in handlers only, not in an effect (FT05). The request body is
+unchanged: a kept choice still sends its slug, its reason, and the plan key of its own read (FS10/FD09). FS12 is not touched.
+`bun run check:security -- --base ed062d6ffcab31fd7ddd37e3079fb702c8ebce69 --head HEAD` on 0501f72c5 → `security-quality: PASS
+(97 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed
