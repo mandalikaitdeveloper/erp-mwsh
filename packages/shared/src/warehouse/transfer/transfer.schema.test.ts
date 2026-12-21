@@ -455,7 +455,7 @@ describe("responses", () => {
 
   test("next_steps is optional on a transfer row and the detail (C4, C5)", () => {
     const nextStep: WarehouseNextStepDTO = {
-      code: "APPROVE_RECEIPT", label: "Setujui penerimaan", peran: "Kepala Gudang",
+      code: "APPROVE_RECEIPT", label: "Setujui penerimaan", role: "head",
       warehouse: { slug: "gudang-b", name: "Gudang B" }, can_act: false, reason: "ACTOR_RULE",
     };
     expect(ResponseStockTransferSchema.parse(transferResponse).next_steps).toBeUndefined();

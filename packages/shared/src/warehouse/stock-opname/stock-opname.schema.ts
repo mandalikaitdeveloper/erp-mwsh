@@ -40,7 +40,7 @@ const searchText = (max: number) =>
 export const RequestCreateStockOpnameSchema = z.strictObject({
   warehouse_slug: StockSlugSchema,
   scheduled_on: StockBusinessDateSchema,
-  pj_account_id: accountId,
+  pic_account_id: accountId,
   idempotency_key: StockOpnameIdempotencyKeySchema,
 });
 export type RequestCreateStockOpnameDTO = z.infer<typeof RequestCreateStockOpnameSchema>;
@@ -49,7 +49,7 @@ export type RequestCreateStockOpnameDTO = z.infer<typeof RequestCreateStockOpnam
 export const RequestUpdateStockOpnameSchema = z
   .strictObject({
     scheduled_on: StockBusinessDateSchema.optional(),
-    pj_account_id: accountId.optional(),
+    pic_account_id: accountId.optional(),
   })
   .refine((value) => Object.values(value).some((field) => field !== undefined), "Minimal satu field harus diubah");
 export type RequestUpdateStockOpnameDTO = z.infer<typeof RequestUpdateStockOpnameSchema>;
@@ -179,11 +179,11 @@ export const QueryStockOpnameSchema = withListWindow(z.object({
 }));
 export type QueryStockOpnameDTO = z.infer<typeof QueryStockOpnameSchema>;
 
-export const QueryStockOpnamePjOptionSchema = z.object({
+export const QueryStockOpnamePicOptionSchema = z.object({
   warehouse: StockSlugSchema,
   search: searchText(100),
 });
-export type QueryStockOpnamePjOptionDTO = z.infer<typeof QueryStockOpnamePjOptionSchema>;
+export type QueryStockOpnamePicOptionDTO = z.infer<typeof QueryStockOpnamePicOptionSchema>;
 
 // `code` is the LEGACY order; `group` and `sku` serve ITEM lines (S7c2, api.md → Request fields).
 export const STOCK_OPNAME_ITEM_SORT_KEYS = ["code", "name", "difference_pct", "group", "sku"] as const;
@@ -235,7 +235,7 @@ const stockOpnameFields = {
   count_month: StockOpnamePeriodSchema.nullable(),
   count_round: z.number().int().min(1),
   tolerance_pct: z.number().min(0).max(100),
-  pj: accountRef,
+  pic: accountRef,
   created_by: z.string(),
   started_at: zDate.nullable(),
   finished_at: zDate.nullable(),
@@ -378,9 +378,9 @@ export type ResponseStockOpnameCorrectionsDTO = z.infer<typeof ResponseStockOpna
 export const ResponseStockOpnameCorrectionListSchema = zPaginated(ResponseStockOpnameCorrectionSchema, QueryStockOpnameCorrectionSchema);
 export type ResponseStockOpnameCorrectionListDTO = z.infer<typeof ResponseStockOpnameCorrectionListSchema>;
 
-export const ResponseStockOpnamePjOptionSchema = z.object({
+export const ResponseStockOpnamePicOptionSchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string(),
 });
-export type ResponseStockOpnamePjOptionDTO = z.infer<typeof ResponseStockOpnamePjOptionSchema>;
+export type ResponseStockOpnamePicOptionDTO = z.infer<typeof ResponseStockOpnamePicOptionSchema>;

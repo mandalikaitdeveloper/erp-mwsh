@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
   WAREHOUSE_NEXT_STEP_CODES,
-  WAREHOUSE_NEXT_STEP_PERAN,
   WAREHOUSE_NEXT_STEP_REASONS,
+  WAREHOUSE_NEXT_STEP_ROLES,
   WAREHOUSE_OPNAME_NEXT_STEP_CODES,
   WAREHOUSE_TRANSFER_NEXT_STEP_CODES,
   WarehouseNextStepSchema,
@@ -15,7 +15,7 @@ const ok = (schema: { safeParse: (value: unknown) => { success: boolean } }, val
 const step = {
   code: "APPROVE_SEND",
   label: "Setujui kirim",
-  peran: "Kepala Gudang",
+  role: "head",
   warehouse: { slug: "gfg-sby", name: "Pusat SBY" },
   can_act: true,
   reason: null,
@@ -39,8 +39,8 @@ describe("step codes (flow.md)", () => {
     ]);
   });
 
-  test("peran and reason values follow api.md", () => {
-    expect([...WAREHOUSE_NEXT_STEP_PERAN]).toEqual(["Staf Gudang", "Kepala Gudang", "PJ"]);
+  test("role and reason values follow api.md", () => {
+    expect([...WAREHOUSE_NEXT_STEP_ROLES]).toEqual(["staff", "head", "pic"]);
     // S7c2 adds WAREHOUSE_FROZEN and BOOKING_SHORTAGE before ACTOR_RULE (transfer api.md → Contract changes).
     expect([...WAREHOUSE_NEXT_STEP_REASONS]).toEqual([
       "NO_PERMISSION", "OUT_OF_SCOPE", "WAREHOUSE_FROZEN", "BOOKING_SHORTAGE", "ACTOR_RULE", "NOT_YET",
@@ -71,10 +71,32 @@ describe("WarehouseNextStepSchema", () => {
     }
   });
 
-  test("an opname PJ step carries the PJ name; pj_name stays optional", () => {
-    const pjStep = { ...step, code: "START", label: "Mulai hitung", peran: "PJ", pj_name: "Ani", can_act: false, reason: "NOT_YET" };
-    expect(WarehouseNextStepSchema.parse(pjStep).pj_name).toBe("Ani");
-    expect(WarehouseNextStepSchema.parse(step).pj_name).toBeUndefined();
+  test("an opname PIC step carries the PIC name; pic_name stays optional (AC67)", () => {
+    const picStep = { ...step, code: "START", label: "Mulai hitung", role: "pic", pic_name: "Ani", can_act: false, reason: "NOT_YET" };
+    expect(WarehouseNextStepSchema.parse(picStep).pic_name).toBe("Ani");
+    expect(WarehouseNextStepSchema.parse(step).pic_name).toBeUndefined();
+  });
+
+  test("accepts each role: staff, head, pic", () => {
+    for (const role of ["staff", "head", "pic"]) expect(ok(WarehouseNextStepSchema, { ...step, role })).toBe(true);
+  });
+
+  test("refuses the old Indonesian role values (AC67)", () => {
+    for (const role of ["PJ", "Staf Gudang", "Kepala Gudang"]) {
+      expect(ok(WarehouseNextStepSchema, { ...step, role })).toBe(false);
+    }
+  });
+
+  test("refuses a step that still uses the old key peran: role is required (AC67)", () => {
+    const { role: _role, ...rest } = step;
+    expect(ok(WarehouseNextStepSchema, { ...rest, peran: "staff" })).toBe(false);
+    expect(ok(WarehouseNextStepSchema, { ...rest, peran: "PJ" })).toBe(false);
+  });
+
+  test("drops the old key pj_name: the parsed step has no pj_name or peran key (AC67)", () => {
+    const parsed = WarehouseNextStepSchema.parse({ ...step, pj_name: "Ani", peran: "PJ" });
+    expect("pj_name" in parsed).toBe(false);
+    expect("peran" in parsed).toBe(false);
   });
 
   test("can_act true needs a null reason; can_act false needs a reason", () => {
@@ -82,14 +104,14 @@ describe("WarehouseNextStepSchema", () => {
     expect(ok(WarehouseNextStepSchema, { ...step, can_act: false, reason: null })).toBe(false);
   });
 
-  test("refuses an unknown code, peran, or reason", () => {
+  test("refuses an unknown code, role, or reason", () => {
     expect(ok(WarehouseNextStepSchema, { ...step, code: "SHIP" })).toBe(false);
-    expect(ok(WarehouseNextStepSchema, { ...step, peran: "Admin" })).toBe(false);
+    expect(ok(WarehouseNextStepSchema, { ...step, role: "admin" })).toBe(false);
     expect(ok(WarehouseNextStepSchema, { ...step, can_act: false, reason: "BLOCKED" })).toBe(false);
   });
 
   test("refuses a missing field and an empty label", () => {
-    for (const key of ["code", "label", "peran", "warehouse", "can_act", "reason"] as const) {
+    for (const key of ["code", "label", "role", "warehouse", "can_act", "reason"] as const) {
       const { [key]: _removed, ...rest } = step;
       expect(ok(WarehouseNextStepSchema, rest)).toBe(false);
     }
