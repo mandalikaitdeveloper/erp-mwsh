@@ -874,6 +874,25 @@ describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61
     expect(numberField().getAttribute("aria-invalid")).toBe("true");
   });
 
+  // CODE review fe r1 F6 (DS-M06, FF06): the refusal resets the form, so the number is checked again at each edit of the user.
+  it("a lost reply, then QC_SUPPLIER_BATCH_DUPLICATE at internal_batch_number on Kirim Ulang: a corrected number clears its message without a new save", async () => {
+    const duplicate = `Nomor sama dengan batch supplier ${LOT_B}`;
+    openDialog(incomingOf([wireBatchLot("lot-a", LOT_A), wireDecidedLot("lot-b", LOT_B, { supplier_batch: "SJ-2612-IMP-002" })]));
+    save.mockRejectedValueOnce(lost()).mockRejectedValueOnce(refusal("QC_SUPPLIER_BATCH_DUPLICATE", "internal_batch_number", duplicate));
+    await markWithSuggestion(LOT_A);
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(errorOf(numberField())).toBe(duplicate));
+    expect(numberField().matches(":disabled")).toBe(false);
+    fireEvent.change(numberField(), { target: { value: "SJ-2612-IMP-GDG1" } });
+
+    await waitFor(() => expect(numberField().getAttribute("aria-invalid")).not.toBe("true"));
+    expect(errorOf(numberField()) ?? "").not.toContain(duplicate);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["QC_INTERNAL_BATCH_TAKEN", "QC_INTERNAL_BATCH_FIXED"])("a lost reply, then %s on Kirim Ulang, unlocks the form with the entries", async (code) => {
     openDialog(incomingOf([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]));
     save.mockRejectedValueOnce(lost()).mockRejectedValueOnce(code === "QC_INTERNAL_BATCH_TAKEN" ? taken("SJ-2612-IMP-002") : fixed("SJ-2612-IMP-003"));

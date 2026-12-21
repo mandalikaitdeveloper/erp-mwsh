@@ -188,9 +188,11 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
 
   // DS-M06: react-hook-form checks a change again only after handleSubmit. A refusal resets the form, and "Kirim Ulang"
   // after a reopen never passes handleSubmit, so a field that shows a message is checked again at each change (BR1-S2-06).
+  // The number is checked again only at an edit of the user: the next suggestion keeps "Nomor ... sudah dipakai" (BR59).
   useEffect(() => {
-    const subscription = form.watch((_values, { name }) => {
-      if (name && /^lots\.\d+\.supplier_batch$/.test(name) && form.getFieldState(name).error) void form.trigger(name);
+    const subscription = form.watch((_values, { name, type }) => {
+      if (!name || !(/^lots\.\d+\.supplier_batch$/.test(name) || (name === "internal_batch_number" && type === "change"))) return;
+      if (form.getFieldState(name).error) void form.trigger(name);
     });
     return () => subscription.unsubscribe();
   }, [form]);
