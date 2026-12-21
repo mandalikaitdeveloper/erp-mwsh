@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { ResponseQCInternalBatchSuggestionSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
@@ -167,35 +167,40 @@ describe("the suggested number (BR58, AC78, AC79)", () => {
         expect(suggestion).toEqual({ number: `SJ-${yymm}-LCL-008`, stored: false });
     });
 
-    test("AC84, BR58: an IMPORT Incoming received on 18/11/2026, read in another month without received_on, gets SJ-2611-IMP-002; Ubah Terima Fisik saves it with the mark and the history - → SJ-2611-IMP-002", async () => {
-        const today = jakartaDate();
-        const currentHead = `SJ-${today.slice(2, 4)}${today.slice(5, 7)}-IMP-`;
-        // The receipt month differs from the current month, so a suggestion from today's month cannot pass.
-        expect(currentHead).not.toBe("SJ-2611-IMP-");
-        const ctx = await seedPo("IMPORT");
-        // The receive refuses a receipt date before the SJ date.
-        const incoming = await awaitingIncoming(ctx, "2026-11-17");
-        await receive(incoming, ctx, undefined, "2026-11-18");
-        const { id: incomingId } = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { id: true } });
-        await storeNumbers(ctx, ["SJ-2611-IMP-001", `${currentHead}004`]);
-        const receiver = await receiverOf("IMPORT");
-        const [lot] = await prisma.qCLot.findMany({ where: { incoming_id: incomingId }, select: { id: true, slug: true, supplier_batch: true, supplier_batch_internal: true } });
+    test("AC84, BR58: an IMPORT Incoming with SJ date 17/11/2026, received on 18/12/2026, read in January 2027 without received_on, gets SJ-2612-IMP-002 after SJ-2612-IMP-001; Ubah Terima Fisik saves it with the mark and the history - → SJ-2612-IMP-002", async () => {
+        // Today is 15/01/2027 (WIB): the receipt stays inside the correction window of the receive (STOCK_DATE_INVALID).
+        setSystemTime(new Date("2027-01-15T03:00:00Z"));
+        try {
+            const today = jakartaDate();
+            const currentHead = `SJ-${today.slice(2, 4)}${today.slice(5, 7)}-IMP-`;
+            // The SJ month, the receipt month, and the current month differ, so only the receipt month can pass.
+            expect(currentHead).toBe("SJ-2701-IMP-");
+            const ctx = await seedPo("IMPORT");
+            const incoming = await awaitingIncoming(ctx, "2026-11-17");
+            await receive(incoming, ctx, undefined, "2026-12-18");
+            const { id: incomingId } = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { id: true } });
+            await storeNumbers(ctx, ["SJ-2612-IMP-001", `${currentHead}004`]);
+            const receiver = await receiverOf("IMPORT");
+            const [lot] = await prisma.qCLot.findMany({ where: { incoming_id: incomingId }, select: { id: true, slug: true, supplier_batch: true, supplier_batch_internal: true } });
 
-        const suggestion = await suggestionOf(receiver, incoming.slug);
-        const res = await send(receiver, "PATCH", `${BASE}/${incoming.slug}/supplier-batches`, {
-            idempotency_key: crypto.randomUUID(), internal_batch_number: suggestion.number,
-            lots: [{ lot_slug: lot!.slug, expected_supplier_batch: null, supplier_batch_absent: true }],
-        });
+            const suggestion = await suggestionOf(receiver, incoming.slug);
+            const res = await send(receiver, "PATCH", `${BASE}/${incoming.slug}/supplier-batches`, {
+                idempotency_key: crypto.randomUUID(), internal_batch_number: suggestion.number,
+                lots: [{ lot_slug: lot!.slug, expected_supplier_batch: null, supplier_batch_absent: true }],
+            });
 
-        expect(lot).toMatchObject({ supplier_batch: null, supplier_batch_internal: false });
-        expect(suggestion).toEqual({ number: "SJ-2611-IMP-002", stored: false });
-        expect(res.status).toBe(200);
-        expect((await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { internal_batch_number: true } })).internal_batch_number).toBe("SJ-2611-IMP-002");
-        expect(await prisma.qCLot.findUniqueOrThrow({ where: { id: lot!.id }, select: { supplier_batch: true, supplier_batch_internal: true } }))
-            .toEqual({ supplier_batch: "SJ-2611-IMP-002", supplier_batch_internal: true });
-        expect((await prisma.qCLotBatchChange.findMany({ where: { lot_id: lot!.id } })).map((row) => [row.old_value, row.old_internal, row.new_value, row.new_internal]))
-            .toEqual([[null, false, "SJ-2611-IMP-002", true]]);
-        expect(await suggestionOf(receiver, incoming.slug)).toEqual({ number: "SJ-2611-IMP-002", stored: true });
+            expect(lot).toMatchObject({ supplier_batch: null, supplier_batch_internal: false });
+            expect(suggestion).toEqual({ number: "SJ-2612-IMP-002", stored: false });
+            expect(res.status).toBe(200);
+            expect((await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { internal_batch_number: true } })).internal_batch_number).toBe("SJ-2612-IMP-002");
+            expect(await prisma.qCLot.findUniqueOrThrow({ where: { id: lot!.id }, select: { supplier_batch: true, supplier_batch_internal: true } }))
+                .toEqual({ supplier_batch: "SJ-2612-IMP-002", supplier_batch_internal: true });
+            expect((await prisma.qCLotBatchChange.findMany({ where: { lot_id: lot!.id } })).map((row) => [row.old_value, row.old_internal, row.new_value, row.new_internal]))
+                .toEqual([[null, false, "SJ-2612-IMP-002", true]]);
+            expect(await suggestionOf(receiver, incoming.slug)).toEqual({ number: "SJ-2612-IMP-002", stored: true });
+        } finally {
+            setSystemTime();
+        }
     });
 
     test("an Incoming with a stored number answers that number with stored true; received_on is ignored", async () => {
