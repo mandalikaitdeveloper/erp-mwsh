@@ -1,6 +1,6 @@
 # QC receive with a quantity difference — Data
 
-Status: planned. Delta on `qc_incoming_items` and `notifications` ([notification data](../../notification/data.md)). No
+Status: implemented. Delta on `qc_incoming_items` and `notifications` ([notification data](../../notification/data.md)). No
 change to purchase receipts or QC lots.
 
 ## Model — delta
@@ -15,8 +15,8 @@ erDiagram
 
 | Prisma model (table) | Change | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `QCIncomingItem` (`qc_incoming_items`) | new column `receive_reference_qty Decimal? @db.Decimal(18, 2)`: the reference of BR1 at the receive | CHECK `receive_reference_qty IS NULL OR receive_reference_qty >= 0` | – | planned |
-| `Notification` (`notifications`) | new column `receipt_id String?` (the type of `purchase_receipts.id`) | composite FK `(receipt_id, po_id)` → `purchase_receipts(id, po_id)` `Restrict`, map `notifications_receipt_po_id_fkey` (precedent `qc_incomings_receipt_po_id_fkey`, `schema.prisma:3331`); `@@unique([account_id, receipt_id])` | `@@index([receipt_id, po_id])` | planned |
+| `QCIncomingItem` (`qc_incoming_items`) | new column `receive_reference_qty Decimal? @db.Decimal(18, 2)`: the reference of BR1 at the receive | CHECK `receive_reference_qty IS NULL OR receive_reference_qty >= 0` | – | implemented |
+| `Notification` (`notifications`) | new column `receipt_id String?` (the type of `purchase_receipts.id`) | composite FK `(receipt_id, po_id)` → `purchase_receipts(id, po_id)` `Restrict`, map `notifications_receipt_po_id_fkey` (precedent `qc_incomings_receipt_po_id_fkey`, `schema.prisma:3331`); `@@unique([account_id, receipt_id])` | `@@index([receipt_id, po_id])` | implemented |
 
 `receive_reference_qty` is null on rows from before this change and on rows of an Incoming that is not received yet. The receive writes it in the statement that
 sets `allocated_qty` to 0 (`incoming.receive.service.ts:309-318`), for every Incoming item, received or absent. The value
@@ -29,7 +29,7 @@ has the unique `(id, po_id)` (`schema.prisma:2456`).
 
 | Prisma enum | `@erp/shared` export | New value | Status |
 |---|---|---|---|
-| `NotificationType` | `NotificationType` in `packages/shared/src/enums.ts` | `QC_RECEIVE_DIFFERENCE` | planned |
+| `NotificationType` | `NotificationType` in `packages/shared/src/enums.ts` | `QC_RECEIVE_DIFFERENCE` | implemented |
 
 The value goes in its own migration. PostgreSQL refuses a new enum value in the transaction that uses it (precedent
 `20261216074707_qc_count_notification_type`).

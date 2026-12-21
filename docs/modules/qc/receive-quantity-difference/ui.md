@@ -1,6 +1,6 @@
 # QC receive with a quantity difference — UI
 
-Status: planned. Delta on the `Terima Fisik` dialog ([final-decision ui](../final-decision/ui.md#terima-fisik-dialog)) and
+Status: implemented. Delta on the `Terima Fisik` dialog ([final-decision ui](../final-decision/ui.md#terima-fisik-dialog)) and
 the bell ([notification ui](../../notification/ui.md)). Frame, accessibility, and uncertain saves: as
 [lot-inspection ui](../lot-inspection/ui.md).
 

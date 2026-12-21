@@ -1,6 +1,6 @@
 # QC receive with a quantity difference — Flow
 
-Status: planned. Delta on the receive transaction ([lot-inspection flow](../lot-inspection/flow.md)) and the fan-out
+Status: implemented. Delta on the receive transaction ([lot-inspection flow](../lot-inspection/flow.md)) and the fan-out
 ([notification flow](../../notification/flow.md#fan-out)). No new state, job, or lock.
 
 ## Receive

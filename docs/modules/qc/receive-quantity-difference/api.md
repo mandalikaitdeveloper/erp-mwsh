@@ -1,6 +1,6 @@
 # QC receive with a quantity difference — API
 
-Status: planned. Delta on `POST /api/app/qc/incoming/:slug/receive` ([lot-inspection api](../lot-inspection/api.md)) and the
+Status: implemented. Delta on `POST /api/app/qc/incoming/:slug/receive` ([lot-inspection api](../lot-inspection/api.md)) and the
 notification endpoints ([notification api](../../notification/api.md)). No new endpoint and no new permission key.
 
 ## Endpoints
@@ -69,4 +69,5 @@ the same write. Mark read keeps its log rule.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-21 | `QCIncomingItemInputSchema.confirm_over_tolerance` (optional); error `QC_RECEIVE_CONFIRMATION_REQUIRED`; `NotificationType` + `QC_RECEIVE_DIFFERENCE`; `NotificationReceiveDifferenceSchema`; `ResponseNotificationSchema.receive_difference` | yes: a receive above 110% answers 422 instead of 400, and saves with the confirmation. The web client is the only consumer and ships in the same change; no integration client calls the receive. The other changes are additive | planned |
+| 2026-12-21 | `QCIncomingItemInputSchema.confirm_over_tolerance` (optional); error `QC_RECEIVE_CONFIRMATION_REQUIRED`; `NotificationType` + `QC_RECEIVE_DIFFERENCE`; `NotificationReceiveDifferenceSchema`; `ResponseNotificationSchema.receive_difference` | yes: a receive above 110% answers 422 instead of 400, and saves with the confirmation. The web client is the only consumer and ships in the same change; no integration client calls the receive. The other changes are additive | [2026-12-21-qc-receive-quantity-difference](../../../plans/2026-12-21-qc-receive-quantity-difference.md) |
+| 2026-12-21 | `QCReceiveConfirmationDetailsSchema` (`packages/shared/src/qc/incoming/incoming.schema.ts`): the shape of the 422 `details` (`items[]` of `po_item_slug`, `reference_qty`, `received_qty`; 1–100 items). The web client parses `details` with it (FT02, ARC contract revision `644fd45f5`) | no (new export) | [2026-12-21-qc-receive-quantity-difference](../../../plans/2026-12-21-qc-receive-quantity-difference.md) |
