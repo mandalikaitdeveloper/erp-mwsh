@@ -539,3 +539,5 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L599 | 2026-12-21 | frontend | When a design changes notification recipients, change the bell visibility gate and its test too. | notification, bell, recipient, permission, usePermissions, gate, tracking | active |
 | L600 | 2026-12-21 | frontend | Before a truncated list points to another screen, check that screen shows every source row. | truncate, overflow, bell, notification, more, PO-Delivery, shipment | active |
 | L601 | 2026-12-21 | process | Fork both track worktrees at the contract SHA; a later ARC commit reaches a track by a named merge. | hand-off, contract-sha, fork, worktree, team-mode, setup.ts, plan | active |
+| L602 | 2026-12-21 | frontend | Store the versions a confirmation question showed; close it when a reload changes them. | confirmation, question, stale, reload, version, reference, ConfirmDialog, BR3 | active |
+| L603 | 2026-12-21 | frontend | Ignore onOpenChange(false) of a ConfirmDialog while its onConfirm runs; the footer lock misses Escape and X. | ConfirmDialog, onOpenChange, Escape, close, pending, Memproses, busy, onConfirm | active |

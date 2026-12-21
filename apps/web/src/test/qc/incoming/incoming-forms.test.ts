@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { PACKING_LIST_REQUIRED_MESSAGE, buildReceiveItems, receiveProblems, receiveReferences, receivedQuantity, suggestBoxes, validateArrivalFile, type ReceiveRow } from "@/features/qc/incoming/incoming-forms";
+import { PACKING_LIST_REQUIRED_MESSAGE, buildReceiveItems, itemsAboveTolerance, receiveProblems, sjDifferenceText, receiveReferences, receivedQuantity, suggestBoxes, validateArrivalFile, type ReceiveRow } from "@/features/qc/incoming/incoming-forms";
 
 const fileOf = (name: string, size: number, type: string): File => {
   const file = new File(["x"], name, { type });
@@ -90,6 +90,20 @@ describe("buildReceiveItems", () => {
     expect(result.wireRows).toEqual([0, 2]);
   });
 
+  test("receive-quantity-difference AC16: after \"Simpan\" every batch row of a confirmed item carries the confirmation, other items none", () => {
+    const result = buildReceiveItems([
+      receiveRow("poi-1", [box(70, 1)], { over_receipt_reason: "Kirim lebih" }),
+      receiveRow("poi-2", [box(5, 10)]),
+      receiveRow("poi-1", [box(60, 1)], { over_receipt_reason: "Kirim lebih" }),
+    ], new Map([["poi-1", 100], ["poi-2", 50]]), {}, new Set(["poi-1"]));
+    expect(result.items.map((item) => [item.po_item_slug, item.confirm_over_tolerance])).toEqual([["poi-1", true], ["poi-2", undefined], ["poi-1", true]]);
+  });
+
+  test("without a confirmation no row carries the flag", () => {
+    const result = buildReceiveItems([receiveRow("poi-1", [box(130, 1)], { over_receipt_reason: "Kirim lebih" })], new Map([["poi-1", 100]]), {});
+    expect(result.items[0]).not.toHaveProperty("confirm_over_tolerance");
+  });
+
   test("leaves out an over-receipt reason when the item total is not above its shipment", () => {
     // The reason field shows only above the shipment; a value typed before the quantity went down stays hidden.
     const result = buildReceiveItems([
@@ -115,43 +129,69 @@ describe("receiveReferences", () => {
 
 describe("receiveProblems (AC28, AC29)", () => {
   const references = new Map([["poi-1", 7200]]);
-  const units = new Map([["poi-1", "Pcs"]]);
   const row = (quantity: number, over_receipt_reason = "") => receiveRow("poi-1", [box(1, quantity)], { over_receipt_reason });
-  const LIMIT = "Paling banyak 7.920 Pcs (110% dari jumlah kiriman)";
 
   test.each([[7200, ""], [7100, ""], [7300, "Kirim lebih"], [7920, "Kirim lebih"]] as const)("%s with the reason '%s' is accepted", (quantity, reason) => {
-    expect(receiveProblems([row(quantity, reason)], references, units, {})).toEqual([]);
+    expect(receiveProblems([row(quantity, reason)], references, {})).toEqual([]);
   });
 
   test("7.300 without a reason names the reason field", () => {
-    expect(receiveProblems([row(7300, "  ")], references, units, {})).toEqual([{ row: 0, field: "over_receipt_reason", message: "Alasan kelebihan terima wajib diisi" }]);
+    expect(receiveProblems([row(7300, "  ")], references, {})).toEqual([{ row: 0, field: "over_receipt_reason", message: "Alasan kelebihan terima wajib diisi" }]);
   });
 
-  test("7.921 is above the limit, with or without a reason", () => {
-    expect(receiveProblems([row(7921, "Kirim lebih")], references, units, {})).toEqual([{ row: 0, field: "boxes.0.box_count", message: LIMIT }]);
-    expect(receiveProblems([row(7921)], references, units, {})).toEqual([{ row: 0, field: "boxes.0.box_count", message: LIMIT }]);
+  test("receive-quantity-difference BR3: 7.921 has no limit error; it needs only the reason", () => {
+    expect(receiveProblems([row(7921, "Kirim lebih")], references, {})).toEqual([]);
+    expect(receiveProblems([row(7921)], references, {})).toEqual([{ row: 0, field: "over_receipt_reason", message: "Alasan kelebihan terima wajib diisi" }]);
   });
 
   test("the batches of one item count together, and each batch needs its reason", () => {
-    expect(receiveProblems([row(4000), row(3300, "Kirim lebih")], references, units, {})).toEqual([{ row: 0, field: "over_receipt_reason", message: "Alasan kelebihan terima wajib diisi" }]);
-    expect(receiveProblems([row(4000, "a"), row(3921, "b")], references, units, {})).toEqual([{ row: 1, field: "boxes.0.box_count", message: LIMIT }]);
+    expect(receiveProblems([row(4000), row(3300, "Kirim lebih")], references, {})).toEqual([{ row: 0, field: "over_receipt_reason", message: "Alasan kelebihan terima wajib diisi" }]);
+    expect(receiveProblems([row(4000, "a"), row(3921, "b")], references, {})).toEqual([]);
   });
 
   test("a sum of decimals keeps two decimals", () => {
-    expect(receiveProblems([row(0.1), row(0.2)], new Map([["poi-1", 0.3]]), units, {})).toEqual([]);
+    expect(receiveProblems([row(0.1), row(0.2)], new Map([["poi-1", 0.3]]), {})).toEqual([]);
   });
 
   test("an item without boxes is refused until it is marked as not arrived (final-decision BR22)", () => {
     const rows = [receiveRow("poi-1", [box(10, 720), box(null, null)])];
-    expect(receiveProblems(rows, references, units, {})).toEqual([
+    expect(receiveProblems(rows, references, {})).toEqual([
       { row: 0, field: "boxes.1.box_count", message: "Jumlah box wajib diisi" },
       { row: 0, field: "boxes.1.box_content_qty", message: "Isi per box wajib diisi" },
     ]);
-    expect(receiveProblems(rows, references, units, { "poi-1": true })).toEqual([]);
+    expect(receiveProblems(rows, references, { "poi-1": true })).toEqual([]);
   });
 
   test("half a box and an empty box are refused at their fields", () => {
-    expect(receiveProblems([receiveRow("poi-1", [box(1.5, 0)])], references, units, {}).map((problem) => problem.field)).toEqual(["boxes.0.box_count", "boxes.0.box_content_qty"]);
+    expect(receiveProblems([receiveRow("poi-1", [box(1.5, 0)])], references, {}).map((problem) => problem.field)).toEqual(["boxes.0.box_count", "boxes.0.box_content_qty"]);
+  });
+});
+
+describe("itemsAboveTolerance (receive-quantity-difference BR3, AC16, AC27)", () => {
+  test("lists the items above 110% of their reference over all batches, in reference order", () => {
+    const references = new Map([["poi-1", 100], ["poi-2", 50], ["poi-3", 10]]);
+    const rows = [receiveRow("poi-2", [box(56, 1)]), receiveRow("poi-1", [box(60, 1)]), receiveRow("poi-1", [box(51, 1)]), receiveRow("poi-3", [box(11, 1)])];
+
+    expect(itemsAboveTolerance(rows, references, {})).toEqual([
+      { po_item_slug: "poi-1", reference_qty: 100, received_qty: 111 },
+      { po_item_slug: "poi-2", reference_qty: 50, received_qty: 56 },
+    ]);
+  });
+
+  test("AB3: 1.000 against 100 is listed; exactly 110% and an absent item are not", () => {
+    const references = new Map([["poi-1", 100], ["poi-2", 100]]);
+
+    expect(itemsAboveTolerance([receiveRow("poi-1", [box(1000, 1)]), receiveRow("poi-2", [box(110, 1)])], references, {}))
+      .toEqual([{ po_item_slug: "poi-1", reference_qty: 100, received_qty: 1000 }]);
+    expect(itemsAboveTolerance([receiveRow("poi-1", [box(1000, 1)])], references, { "poi-1": true })).toEqual([]);
+  });
+});
+
+describe("sjDifferenceText (receive-quantity-difference AC28)", () => {
+  test("names the shipment by default and the allocation without a shipment; no text at the reference", () => {
+    expect(sjDifferenceText(80, 100, "kg")).toBe("Kurang 20 kg dari jumlah dikirim");
+    expect(sjDifferenceText(125, 100, "kg", "dialokasikan")).toBe("Lebih 25 kg dari jumlah dialokasikan");
+    expect(sjDifferenceText(100, 100, "kg")).toBeNull();
   });
 });
 

@@ -8,7 +8,8 @@ import { QC_COUNT_MAX_BOX_LINES, type ResponseQCIncomingDTO } from "@erp/shared/
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { formatQuantity } from "@/lib/utils";
 import { qty } from "../../qc-format";
-import { blankReceiveBox, isOverReceived, receivedQuantity, receivedTotal, sjDifferenceText, suggestBoxes, type ReceiveRow } from "../incoming-forms";
+import { isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
+import { blankReceiveBox, isOverReceived, receivedQuantity, receivedTotal, sjDifferenceText, suggestBoxes, type ReceiveRow, type ReferenceBasis } from "../incoming-forms";
 import type { useReceiveDestinationOptions } from "../use.incoming";
 
 export type ReceiveFormValues = {
@@ -28,10 +29,11 @@ type Form = UseFormReturn<ReceiveFormValues>;
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 
 /**
- * "10 box @ 200" per line, as the Packing List states it (final-decision BR22). Isi per Box fills Jumlah Box from the sent
- * quantity, and a new line takes the rest (BR29). `name`: the item, and its batch when it has several.
+ * "10 box @ 200" per line, as the Packing List states it (final-decision BR22). Isi per Box fills Jumlah Box from the
+ * reference, and a new line takes the rest (BR29): the shipment quantity, or the allocation without a shipment
+ * (receive-quantity-difference BR1). `name`: the item, and its batch when it has several.
  */
-function ReceiveBoxLines({ form, row, name, unit, sentQty }: { form: Form; row: number; name: string; unit: string | null; sentQty: number }) {
+function ReceiveBoxLines({ form, row, name, unit, sentQty, basis }: { form: Form; row: number; name: string; unit: string | null; sentQty: number; basis: ReferenceBasis }) {
   const { fields, append, remove } = useFieldArray({ control: form.control, name: `rows.${row}.boxes` });
   const boxes = form.watch(`rows.${row}.boxes`) ?? [];
   const suggest = (line: number, edited: "box_count" | "box_content_qty") => {
@@ -56,7 +58,7 @@ function ReceiveBoxLines({ form, row, name, unit, sentQty }: { form: Form; row: 
   };
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">Isi per Box dari Packing List. Jumlah Box dihitung dari jumlah kiriman; ubah bila Packing List berbeda.</p>
+      <p className="text-xs text-muted-foreground">Isi per Box dari Packing List. Jumlah Box dihitung dari jumlah {basis}; ubah bila Packing List berbeda.</p>
       {fields.map((field, index) => {
         const place = fields.length > 1 ? ` baris ${index + 1}` : "";
         const box = boxes[index];
@@ -110,7 +112,11 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
   const over = isOverReceived(all, item.po_item_slug, references);
   const total = receivedTotal(all, item.po_item_slug);
   const boxCount = all.filter((row) => row.po_item_slug === item.po_item_slug).flatMap((row) => row.boxes).reduce((sum, box) => sum + (box.box_count ?? 0), 0);
-  const difference = total > 0 ? sjDifferenceText(total, item.sj_qty, uom) : null;
+  // receive-quantity-difference BR1: one reference for the text and the checks: the shipment, or the allocation without one.
+  const reference = references.get(item.po_item_slug) ?? item.sj_qty;
+  const basis = shipped ? "dikirim" : "dialokasikan";
+  const difference = total > 0 ? sjDifferenceText(total, reference, uom, basis) : null;
+  const aboveTolerance = isAboveTolerance(total, reference);
   const stored = item.destination_warehouse?.slug;
   const chosen = form.watch(`destinations.${item.po_item_slug}`);
   const destinationError = form.formState.errors.destinations?.[item.po_item_slug];
@@ -139,7 +145,7 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
           )}
           {rows.map(({ id, index }, batch) => (
             <div key={id} className="flex flex-col gap-2">
-              <ReceiveBoxLines form={form} row={index} name={batch > 0 ? `${name} batch ${batch + 1}` : name} unit={uom} sentQty={item.sj_qty} />
+              <ReceiveBoxLines form={form} row={index} name={batch > 0 ? `${name} batch ${batch + 1}` : name} unit={uom} sentQty={reference} basis={basis} />
               <div className="flex items-start gap-2">
                 <InputForm name={`rows.${index}.supplier_batch`} control={form.control} label="Batch supplier" maxLength={100} />
                 {rows.length > 1 && (
@@ -156,8 +162,9 @@ export function ReceiveItem({ form, item, rows, references, qcWarehouse, shipped
               <Plus className="mr-1 size-3.5" aria-hidden /> Tambah batch
             </Button>
             <p className="text-sm tabular-nums text-foreground" role="status">
-              {formatQuantity(boxCount)} box · Jumlah diterima <strong>{qty(total, uom)}</strong> dari {qty(item.sj_qty, uom)}
+              {formatQuantity(boxCount)} box · Jumlah diterima <strong>{qty(total, uom)}</strong> dari {qty(reference, uom)}
               {difference && <span className="block text-xs text-warning">{difference}</span>}
+              {aboveTolerance && <span className="block text-xs font-medium text-warning">Di atas 110% jumlah {basis}. Konfirmasi saat simpan.</span>}
             </p>
           </div>
         </>
