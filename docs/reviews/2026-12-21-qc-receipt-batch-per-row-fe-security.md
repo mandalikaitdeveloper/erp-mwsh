@@ -11,8 +11,13 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan, a
 Skill: frontend-security-review
 Findings: 1. FE-S1 (low, FS12) apps/web/src/features/qc/incoming/components/incoming-batch-dialog.tsx:124 — the suggestion read of "Ubah Terima Fisik" is not stopped while the save is uncertain. No high or medium finding.
 Remediation: FE-S1: add `&& !uncertain` to `enabled` of `useInternalBatchSuggestion` at incoming-batch-dialog.tsx:124, as in incoming-receive-dialog.tsx:177. Accepted by the orchestrator and fixed in 11ce203aa (see Dispositions).
-Re-review: 2026-12-21, fixB of CODE review fe r1 on b7c43bcce (F13 ea7a4453f, F7 a42f2b6f7, F6 54081b9e8, F11 b9c50f918, F10
-7c4c99d4b, F12 b7c43bcce), after fixA on 8e22771c3 (F1 173ebaa8b; F2–F5 and F8 8e22771c3). fixA: the suggestion stops for the
+Re-review: 2026-12-21, fixC of CODE review fe r2 on bf4b76b1f (F1 ddb07d4e7, F2–F4 771d47d66, F5 bf4b76b1f). fixC: a
+checked lot shows the sent number only when the held attempt marked it; an untouched internal lot shows its stored batch
+(display only, DS-M07). The suggestion counts only a read that ends after its generation starts (a new date or scope, an open,
+a refusal). A send cancels the read that runs before it (FS12), so the replacement after QC_INTERNAL_BATCH_TAKEN comes from a
+read sent after the release. The replacement and "Coba Lagi" use the same GET; the sent body and key do not change. The box
+line and the lot are one column. `check:security` passed on bf4b76b1f. Before it: fixB of CODE review fe r1 on b7c43bcce
+(F13 ea7a4453f, F7 a42f2b6f7, F6 54081b9e8, F11 b9c50f918, F10 7c4c99d4b, F12 b7c43bcce), after fixA on 8e22771c3 (F1 173ebaa8b; F2–F5 and F8 8e22771c3). fixA: the suggestion stops for the
 whole held attempt (`held`, from the send to the release, also through Kirim Ulang), which replaces the `!uncertain` of FE-S1.
 fixB: a new open of Terima Fisik without a held attempt discards the unheld receive key (FS10, as Ubah Terima Fisik does); a held
 or uncertain attempt keeps its key. A user edit checks the internal number again after a refusal. The arrival print keeps
