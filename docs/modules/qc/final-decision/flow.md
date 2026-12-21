@@ -134,7 +134,7 @@ Receive (`POST /qc/incoming/:slug/receive`), in the existing transaction after `
 
 Suggestion (`GET /qc/incoming/:slug/internal-batch-suggestion`): no lock and no write. It reads the Incoming, the PO supplier
 `source`, and one aggregate over `qc_incomings.internal_batch_number`: the highest numeric suffix of the values that match
-`^<head>[0-9]{1,15}$`, read as `bigint` (api.md). It does not reuse `nextInSequence`, whose order by length and text and `Number()` parse
+`^<head>[0-9]+$`, read as `numeric` (api.md); a next value longer than 100 characters gives `number: null`. It does not reuse `nextInSequence`, whose order by length and text and `Number()` parse
 break on a typed suffix (`internal/qc.shared.ts:168-178`). An Incoming with a number returns it with `stored: true`.
 
 Batch change (`PATCH /qc/incoming/:slug/supplier-batches`): the steps of "Change the supplier batch" stay. Inside step 4:
@@ -146,8 +146,9 @@ Batch change (`PATCH /qc/incoming/:slug/supplier-batches`): the steps of "Change
 - Step 6 keeps two writes. The first sets `supplier_batch` NULL and `supplier_batch_internal` false on every changed lot. The second sets
   both final values together. A supplier batch on a marked lot therefore clears the mark (BR62), and I20 holds after each write.
 - Each history row stores `old_internal` and `new_internal` from the values before the first write.
-- Step 5 compares the batches after the change with the Incoming number included, so an older lot of an item that already has the
-  number answers `QC_SUPPLIER_BATCH_DUPLICATE` at its line (ASSUMPTION 4). A typed batch equal to the number answers the same code at its
-  line.
+- Before the step 4 shortcut for a line with the stored value, a typed batch equal to the Incoming number (stored or new) answers
+  `QC_SUPPLIER_BATCH_DUPLICATE` at `lots[i].supplier_batch`.
+- Step 5 compares the batches after the change with the Incoming number included, so a marked line on a lot of an item that already has
+  the number answers `QC_SUPPLIER_BATCH_DUPLICATE` at `lots[i].supplier_batch_absent` (ASSUMPTION 4).
 - The request hash adds the number and each line mark only when present (api.md → Replay).
 

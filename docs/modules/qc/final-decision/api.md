@@ -154,9 +154,11 @@ Suggestion read: `GET /qc/incoming/:slug/internal-batch-suggestion?received_on=2
 - Before the receipt, `received_on` (a business date, `StockBusinessDateSchema`) is required: without it 422 at `received_on`. After the
   receipt, the head uses the stored `received_on` of the Incoming.
 - `number` is `SJ-<YYMM>-<IMP|LCL>-<NNN>`: IMP for the PO supplier source `IMPORT`, LCL for `LOCAL`. The candidates are the stored
-  internal numbers that match the head followed by 1 to 15 digits and nothing else; NNN is one more than the highest of those suffixes
-  read as a number, from 001, padded to 3 digits or more (BR58). `SJ-2612-IMP-GDG1` is not a candidate; `SJ-2612-IMP-0009` counts as 9.
-  The longest number is 30 characters, far below the 100 of the field. The read reserves nothing (W17).
+  internal numbers that match the head followed by one or more digits and nothing else; NNN is one more than the highest of those
+  suffixes, computed as PostgreSQL `numeric` (exact, any length), from 001, padded to 3 digits or more (BR58). `SJ-2612-IMP-GDG1` is not a
+  candidate; `SJ-2612-IMP-0009` counts as 9. When the next number would pass 100 characters, `number` is `null`: the field starts
+  empty and the warehouse types a number. The read reserves nothing (W17).
+- The response is `{ "number": string | null, "stored": boolean }`.
 - The service checks the Incoming and the PO category `read` and `receive` keys as `Terima Fisik` does; a missing key answers 403 (AB30).
 
 Supplier batch request, additive:
@@ -180,11 +182,12 @@ Supplier batch request, additive:
 - A first number equal to the supplier batch of any lot of the Incoming, of any item and closed lots too, answers 400
   `QC_SUPPLIER_BATCH_DUPLICATE` at `["internal_batch_number"]`: "Nomor sama dengan batch supplier <lot_code>" (ASSUMPTION 3).
 - A typed `supplier_batch` equal to the stored number, or to the new number of the same request, answers 400
-  `QC_SUPPLIER_BATCH_DUPLICATE` at `lots[i].supplier_batch`: "Batch sama dengan nomor tanpa batch" (ASSUMPTION 3).
+  `QC_SUPPLIER_BATCH_DUPLICATE` at `lots[i].supplier_batch`: "Batch sama dengan nomor tanpa batch" (ASSUMPTION 3). This check runs
+  before the "stored value" shortcut, so a marked lot that the warehouse unchecks and gives the same text is refused, not skipped.
+- A marked line on a lot of an item that already has another lot with the number answers 400 `QC_SUPPLIER_BATCH_DUPLICATE` at
+  `lots[i].supplier_batch_absent`: "Item PO ini sudah punya lot dengan nomor tanpa batch" (ASSUMPTION 4, I12).
 - Replay (S11): the hash adds `internal_batch_number` and each line mark only when present; the same rules as the receive apply.
   `QC_INTERNAL_BATCH_TAKEN` and `QC_INTERNAL_BATCH_FIXED` come after the locked replay check.
-- An older lot of an item that already has a lot with the internal number answers 400 `QC_SUPPLIER_BATCH_DUPLICATE` at its line
-  (ASSUMPTION 4, I12).
 
 ## BA number and defect photos (change 2026-12-19, implemented)
 

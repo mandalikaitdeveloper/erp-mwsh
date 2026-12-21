@@ -100,6 +100,7 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
    trigger (I18, I19); `qc_lots.supplier_batch_internal` with its CHECK and trigger (I20); the two columns of `qc_lot_batch_changes`
    with their CHECK and trigger (I21). Defaults give every old row false or NULL, so it changes no meaning of a row. It adds no enum
    value. It is forward-only: an older API ignores the columns. An older API that changes the batch of a marked lot fails closed: its
-   first write sets the batch to NULL and keeps the mark, so I20 refuses it, and nothing changes. A rollback of the API therefore blocks
-   "Ubah Terima Fisik" only for marked lots. The audit event of an internal number
+   first write sets the batch to NULL and keeps the mark, so I20 refuses it, and nothing changes. An older API that sets an unmarked lot
+   to the text of the Incoming number is refused by I20 too. A rollback of the API therefore blocks these two batch changes only; every
+   other change and every other command works. The audit event of an internal number
    stays `INCOMING_UPDATED` (batch change) or the receive event.
