@@ -11,17 +11,28 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan, a
 Skill: frontend-security-review
 Findings: 1. FE-S1 (low, FS12) apps/web/src/features/qc/incoming/components/incoming-batch-dialog.tsx:124 — the suggestion read of "Ubah Terima Fisik" is not stopped while the save is uncertain. No high or medium finding.
 Remediation: FE-S1: add `&& !uncertain` to `enabled` of `useInternalBatchSuggestion` at incoming-batch-dialog.tsx:124, as in incoming-receive-dialog.tsx:177. Accepted by the orchestrator and fixed in 11ce203aa (see Dispositions).
-Re-review: 2026-12-21, fixE of CODE review fe r4 on 0a2e8e99b (F1 and F2 0a2e8e99b). fixE replaces the read logic of fixD.
-The suggestion query has no observer, so no read starts on its own (mount, reactivation, focus, reconnect). Each GET is one
-`client.query({ ...options, staleTime: 0 })` that `useInternalBatchSuggestion` starts (`use.incoming.ts:139`): at an activation
-(first mark, mark after unmark, reopen, new date or scope, release of a held attempt without an answer), at "Coba Lagi", and at
-the replacement after `QC_INTERNAL_BATCH_TAKEN`. One read of an activation runs at a time: a replacement or a release reuses the
-read that runs. A deactivation, a hold (send), a new activation, and an unmount cancel the read in flight; only the end of a read
-of the current activation changes the field (`internal-batch-suggestion.ts:94`). The reviewer's sequence (a success, a failed
-refresh, a reactivation with a delayed answer) sends exactly three GETs (test "a success, a failed refresh, then a reactivation
-with a delayed answer: exactly three reads"). A pending refusal stays across an uncheck and a recheck with the same key; an edit,
-a reset, a new key, or a replacement answer ends it, so the refused number is not sent again unless the warehouse types it. The
-held attempt still reads nothing and keeps its number (FS12); the sent body and key do not change. No new entry point, key, or
+Re-review: 2026-12-21, fixF of CODE review fe r5 on b4a4a6341 (F1 and F2 b4a4a6341, F3 this record). fixF replaces the
+activation of fixE. Only an event starts a suggestion read, never a render or a change of the props (FT05). The query has no
+observer. Each activation, "Coba Lagi", and replacement makes one explicit query start: `client.invalidateQueries` on the exact
+key with `refetchType: "none"`, then one `client.query({ ...options, staleTime: 0 })` (`use.incoming.ts:143-144`). A cached
+answer with a future `dataUpdatedAt` (a device clock set back) is stale after that call, so the start always fetches (F2). One
+query start is not always one GET: the query inherits the retry policy of `MakeQueryClient` (`lib/query.ts:8-13`). A 503 or a
+network failure retries up to two times; a 401, 403, or 429 does not retry. `useSuggestionActivation` (`use.incoming.ts:210`)
+sends `activate` or `deactivate` from the change events of the form: a mark, an unmark, a new date, and the reset of the open
+(`incoming-receive-dialog.tsx:186`, `incoming-batch-dialog.tsx:118`). A reopen of Terima Fisik reads nothing until a new mark
+(F1 test "a close with a marked line and a reopen read nothing until a new mark, then once"). A close, an unmark, a new
+activation, and an unmount cancel the read in flight. A session scope change, a hold, and a release start no read: the props only
+gate what shows. The held attempt reads nothing, fills nothing, and keeps its number (FS12); the sent body and key do not change.
+A replacement after `QC_INTERNAL_BATCH_TAKEN` is a new activation: a read sent before the refusal never gives it. The replacement
+guarantee is limited: only a successful fresh answer without an edit before it goes over the refused value. After a failed
+replacement read, or after an edit, the typed value stays in the field. The submit button checks `busy` and `detailRead` only
+(`incoming-receive-dialog.tsx:375`), so the warehouse can send that value again. The server then refuses it again with
+`QC_INTERNAL_BATCH_TAKEN` (BR59, the unique index); the client is not the guard. No new entry point, key, or storage.
+`check:security` passed on b4a4a6341. Before it: fixE of CODE review fe r4 on 0a2e8e99b (F1 and F2 0a2e8e99b), superseded by
+fixF where they differ. fixE: one query start per activation from an effect on the live key, `staleTime: 0` without an
+invalidation, and a replacement that reused a read in flight; review fe r5 found the effect-driven read (F1), the freshness
+test against a future `dataUpdatedAt` (F2), and an overstated record (F3). fixE also kept a pending refusal across an uncheck
+and a recheck with the same key; an edit, a reset, a new key, or a replacement answer ends it. No new entry point, key, or
 storage. `check:security` passed on 0a2e8e99b. Before it: fixD of CODE review fe r3 on 8951066db (F1 and F2 8951066db),
 superseded by fixE where they differ. fixD: each activation of "Nomor tanpa
 batch" (first mark, mark after unmark, reopen, new date or scope, refusal) records its time and update count and sends one GET
@@ -222,8 +233,9 @@ Notes for the CODE review (not security findings):
   (FS10). The display state never reaches the request. A disabled button is not the guard.
 - Race conditions: not found. A lost answer keeps the key and the grouped body (FS12). Two sessions with one suggestion: the server
   refuses the second with `QC_INTERNAL_BATCH_TAKEN` (BR59, the unique index). FE-S1 is a low extra read, not a race on a write.
-- N+1: not found. One POST per receive with all rows, one PATCH per batch change, one suggestion GET per activation, "Coba Lagi", or
-  replacement, never two at once for one activation; no request per line (FD06). The service tests assert the exact call list (FQ07).
+- N+1: not found. One POST per receive with all rows, one PATCH per batch change, one explicit suggestion query start per
+  activation, "Coba Lagi", or replacement, never two at once for one activation; no request per line (FD06). A start can send up to
+  two retries of a 503 or a network failure (the `MakeQueryClient` retry policy). The service tests assert the exact call list (FQ07).
 - A01 Access control / API1 / API5: not found. The buttons and the resend check the receive keys; the routes on the be head check
   the same keys (verify after merge).
 - A02 Misconfiguration / API8: n/a, no change of env or headers.
