@@ -29,6 +29,7 @@ import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
 import { ReceiveDocuments, receiveDocumentProblems } from "./receive-documents";
 import { InternalBatchNumber } from "./internal-batch-number";
 import { ReceiveItem, type ReceiveFormValues as Values } from "./receive-item";
+import { useStoredSjFollow } from "./receive-stored-sj";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type ReceiveCommand = ReturnType<typeof useIncomingReceive>;
@@ -133,9 +134,6 @@ const showReceiveError = (error: unknown, setError: UseFormSetError<Values>, map
   else showQCApiError(error, setError, mapPath);
 };
 
-/** The read of the Incoming after a sure 409 STALE_VERSION (AB28): the send waits for a read that succeeds. */
-type DetailRead = "idle" | "loading" | "failed";
-
 export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, reload, canPreview = false, onRecoveryChange }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -155,7 +153,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const storedKinds = { packingList: storedDocuments.some((attachment) => attachment.document_type === "PACKING_LIST"), sj: storedDocuments.some((attachment) => attachment.document_type === "SURAT_JALAN") };
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [detailRead, setDetailRead] = useState<DetailRead>("idle");
+  // The read of the Incoming after a sure 409 STALE_VERSION (AB28): the send waits for a read that succeeds.
+  const [detailRead, setDetailRead] = useState<"idle" | "loading" | "failed">("idle");
   const [focusNumber, setFocusNumber] = useState(false);
   const form = useForm<Values>({ defaultValues: initialValues(incoming) });
   // Part B: a DIRECT arrival receives into a destination warehouse; the RM choices come from the lookup (BR12).
@@ -186,6 +185,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
 
   // The stored destinations that the form last followed. A value that differs from them is a choice of QC.
   const followed = useRef<Record<string, string>>({});
+  // The stored Surat Jalan data, followed in the same way (D12, AB28).
+  const storedSj = useStoredSjFollow(form, incoming, { open, held: receive.attempt !== null });
 
   // Reset only when the dialog opens: a 409 reload keeps the entries and the message. A pending attempt shows the values it
   // was sent with, so a reopen never edits its payload; without one, the open takes a new key, also after a sure refusal (FS10).
@@ -336,7 +337,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
             )}
             <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
               <DatePickerForm name="received_on" control={form.control} label="Tanggal terima fisik" required error={errors.received_on} />
-              <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? setPreviewing : undefined} />
+              <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? setPreviewing : undefined} onSjTouch={storedSj.touch} />
               {marked && <InternalBatchNumber suggestion={suggestion}
                 field={<InputForm name="internal_batch_number" control={form.control} label="Nomor tanpa batch" required autoComplete="off"
                   onChange={suggestion.markEdited} />} />}
@@ -371,7 +372,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                   </Button>
                 )
                 : (
-                  <Button type="submit" size="sm" variant="success" disabled={busy || detailRead !== "idle"}>
+                  <Button type="submit" size="sm" variant="success" disabled={busy || detailRead !== "idle" || storedSj.waiting}>
                     {busy ? "Menyimpan..." : "Terima ke Gudang QC"}
                   </Button>
                 )}

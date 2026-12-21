@@ -11,6 +11,7 @@ import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
 import { PACKING_LIST_REQUIRED_MESSAGE } from "../incoming-forms";
 import { ArrivalFileAreaField } from "./arrival-files";
 import type { ReceiveFormValues } from "./receive-item";
+import type { StoredSjField } from "./receive-stored-sj";
 
 type FileField = "sj_files" | "packing_list_files";
 type DocumentProblem = { field: "sj_number" | "sj_date" | FileField; message: string };
@@ -30,8 +31,10 @@ export const receiveDocumentProblems = (
 };
 
 /** The documents of Terima Fisik: a Packing List file and the SJ number, date, and file are required (final-decision BR24). */
-export function ReceiveDocuments({ form, stored, locked, onPreview }: {
+export function ReceiveDocuments({ form, stored, locked, onPreview, onSjTouch }: {
   form: UseFormReturn<ReceiveFormValues>;
+  /** A focus on the SJ number or date: the warehouse checks a value that the server changed (D12, AB28). */
+  onSjTouch?: (field: StoredSjField) => void;
   /** Every active stored document of the arrival (arrival-document BR14). */
   stored: readonly ResponseQCAttachmentDTO[];
   locked: boolean;
@@ -60,8 +63,12 @@ export function ReceiveDocuments({ form, stored, locked, onPreview }: {
       <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
         <legend className="px-1 text-sm font-bold text-foreground">Surat Jalan</legend>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <InputForm name="sj_number" control={form.control} label="Nomor SJ" required maxLength={100} error={errors.sj_number} />
-          <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" required error={errors.sj_date} />
+          <div className="min-w-0" onFocus={() => onSjTouch?.("sj_number")}>
+            <InputForm name="sj_number" control={form.control} label="Nomor SJ" required maxLength={100} error={errors.sj_number} />
+          </div>
+          <div className="min-w-0" onFocus={() => onSjTouch?.("sj_date")}>
+            <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" required error={errors.sj_date} />
+          </div>
         </div>
         <StoredDocuments title="Dokumen tersimpan" documents={others} onPreview={onPreview} />
         <UploadArea stored={hasSjFile} area="sj" title="Tambah file Surat Jalan" hint={hasSjFile ? "Halaman atau file lain" : "Wajib: PDF atau foto Surat Jalan"} files={sjFiles} otherFiles={packingListFiles}
