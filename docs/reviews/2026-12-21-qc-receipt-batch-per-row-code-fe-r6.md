@@ -55,4 +55,6 @@ Limitations: Static read-only FE delta review at aab8edbf6. No tests, gates or b
 ## Dispositions (orchestrator, 2026-12-21)
 
 - F1 (medium, FT05) stays open after the extra round: the pipeline stops for the user decision.
-- F2, F3 (low): accepted.
+- F2 (low): accepted; the hold behavior stays as built and the security record is corrected.
+- F3 (low): accepted; the revised scope behavior stands (a session revision remounts the dialog), the plan T15 text is updated, and a remount test is added.
+- User decision (2026-12-21): fix F1–F3 and run round 7 on that delta only. Fix dispatch G.
