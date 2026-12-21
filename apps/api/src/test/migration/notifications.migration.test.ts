@@ -173,3 +173,139 @@ describe("20261211190100_notifications", () => {
     expect(result.rows[0]?.indexdef).toContain("created_at DESC, id DESC");
   });
 });
+
+// receive-quantity-difference T13 (N5): the real 20261221120100 migration.sql runs on a scratch schema that holds
+// notifications, qc_incoming_items, and purchase_receipts as they were before it, with one old payment and one old count
+// row, as qc-lot-count.migration.test.ts does. The enum value of 20261221120000 is a public type and exists already.
+describe("20261221120100_qc_receive_notification", () => {
+  const SCHEMA = "test_qc_receive_notification";
+  const MIGRATION = new URL("../../../prisma/migrations/20261221120100_qc_receive_notification/migration.sql", import.meta.url);
+  const RECEIPT = "7a1d2c3b-0000-4000-8000-0000000000a1";
+  const OTHER_PO_RECEIPT = "7a1d2c3b-0000-4000-8000-0000000000a2";
+  const scratch = new Client({ connectionString: env.DATABASE_URL });
+  let oldRowsBefore: unknown;
+
+  type Refusal = { code: string; constraint?: string | undefined } | null;
+  const check = (constraint: string): Refusal => ({ code: "23514", constraint });
+  const restricted = (constraint: string) => ({ code: expect.stringMatching(RESTRICTED), constraint });
+
+  /** Runs the statements in one transaction that always rolls back. Returns the first refusal, or null. */
+  async function refusalOf(...statements: string[]): Promise<Refusal> {
+    await scratch.query("BEGIN");
+    try {
+      for (const statement of statements) await scratch.query(statement);
+      return null;
+    } catch (error) {
+      const { code, constraint } = error as DbError;
+      return { code: code ?? "unknown", constraint };
+    } finally {
+      await scratch.query("ROLLBACK");
+    }
+  }
+
+  const oldRows = async (): Promise<unknown> =>
+    (await scratch.query(`SELECT jsonb_agg(to_jsonb(n) - 'receipt_id' ORDER BY n."id") AS "rows" FROM "${SCHEMA}"."notifications" n`)).rows[0];
+
+  beforeAll(async () => {
+    if (!new URL(env.DATABASE_URL).pathname.includes("_test")) throw new Error("the qc receive notification migration test needs a _test database");
+    await scratch.connect();
+    await scratch.query(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    await scratch.query(`CREATE SCHEMA "${SCHEMA}"`);
+    await scratch.query(`SET search_path TO "${SCHEMA}", public`);
+    // LIKE copies no foreign key. A dropped column drops the CHECK rules and indexes that use it; the old source rule comes back.
+    await scratch.query(`CREATE TABLE "purchase_receipts" (LIKE public."purchase_receipts" INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING INDEXES)`);
+    await scratch.query(`CREATE TABLE "qc_incoming_items" (LIKE public."qc_incoming_items" INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING INDEXES)`);
+    await scratch.query(`ALTER TABLE "qc_incoming_items" DROP COLUMN "receive_reference_qty"`);
+    await scratch.query(`CREATE TABLE "notifications" (LIKE public."notifications" INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING INDEXES)`);
+    await scratch.query(`ALTER TABLE "notifications" DROP COLUMN "receipt_id"`);
+    await scratch.query(`ALTER TABLE "notifications" DROP CONSTRAINT IF EXISTS "notifications_source_check"`);
+    await scratch.query(`ALTER TABLE "notifications" ADD CONSTRAINT "notifications_source_check" CHECK (
+      ("type" = 'PO_PAYMENT_RECORDED' AND "payment_id" IS NOT NULL AND "count_id" IS NULL)
+      OR ("type" = 'QC_COUNT_DIFFERENCE' AND "count_id" IS NOT NULL AND "payment_id" IS NULL))`);
+    await scratch.query(`
+      INSERT INTO "notifications" ("id", "slug", "account_id", "type", "po_id", "payment_id", "count_id", "category", "created_at") VALUES
+        ('old-pay', 'ntf-old-pay', 'acc', 'PO_PAYMENT_RECORDED', 'po', 'pay', NULL, 'IMPORT', '2026-12-12 03:00:00'),
+        ('old-count', 'ntf-old-count', 'acc', 'QC_COUNT_DIFFERENCE', 'po', NULL, '7a1d2c3b-0000-4000-8000-000000000001', 'LOCAL', '2026-12-17 03:00:00')`);
+    await scratch.query(`
+      INSERT INTO "purchase_receipts" ("id", "slug", "receipt_number", "po_id", "warehouse_id", "type", "receipt_date", "idempotency_key", "request_hash", "po_version", "created_by") VALUES
+        ('${RECEIPT}', 'rcv-1', 'RCV-1', 'po', 'wh', 'RECEIPT', '2026-12-21', gen_random_uuid(), 'hash', 1, 'qc@test.local'),
+        ('${OTHER_PO_RECEIPT}', 'rcv-2', 'RCV-2', 'po-2', 'wh', 'RECEIPT', '2026-12-21', gen_random_uuid(), 'hash', 1, 'qc@test.local')`);
+    oldRowsBefore = await oldRows();
+    await scratch.query(await Bun.file(MIGRATION).text());
+  });
+
+  afterAll(async () => {
+    await scratch.query(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
+    await scratch.end();
+  });
+
+  const notification = (type: string, sources: { payment?: string; count?: string; receipt?: string; po?: string; id?: string; account?: string }): string => `
+    INSERT INTO "notifications" ("id", "slug", "account_id", "type", "po_id", "payment_id", "count_id", "receipt_id", "category")
+    VALUES ('${sources.id ?? "new"}', 'ntf-${sources.id ?? "new"}', '${sources.account ?? "acc-new"}', '${type}', '${sources.po ?? "po"}',
+      ${sources.payment ? `'${sources.payment}'` : "NULL"}, ${sources.count ? `'${sources.count}'` : "NULL"}, ${sources.receipt ? `'${sources.receipt}'` : "NULL"}, 'LOCAL')`;
+  const COUNT = "7a1d2c3b-0000-4000-8000-000000000001";
+
+  it("upgrade: the old payment and count rows keep every value and get no receipt", async () => {
+    expect(await oldRows()).toEqual(oldRowsBefore);
+    const { rows } = await scratch.query<{ receipt_id: string | null }>(`SELECT "receipt_id" FROM "notifications" ORDER BY "id"`);
+    expect(rows).toEqual([{ receipt_id: null }, { receipt_id: null }]);
+  });
+
+  it("I11: each type takes exactly its own source; zero or two sources are refused", async () => {
+    expect(await refusalOf(notification("QC_RECEIVE_DIFFERENCE", { receipt: RECEIPT }))).toBeNull();
+    expect(await refusalOf(notification("PO_PAYMENT_RECORDED", { payment: "pay-2" }))).toBeNull();
+    expect(await refusalOf(notification("QC_COUNT_DIFFERENCE", { count: COUNT }))).toBeNull();
+    for (const statement of [
+      notification("QC_RECEIVE_DIFFERENCE", {}),
+      notification("QC_RECEIVE_DIFFERENCE", { receipt: RECEIPT, payment: "pay-2" }),
+      notification("QC_RECEIVE_DIFFERENCE", { receipt: RECEIPT, count: COUNT }),
+      notification("QC_RECEIVE_DIFFERENCE", { payment: "pay-2" }),
+      notification("PO_PAYMENT_RECORDED", { payment: "pay-2", receipt: RECEIPT }),
+      notification("QC_COUNT_DIFFERENCE", { count: COUNT, receipt: RECEIPT }),
+    ]) expect(await refusalOf(statement)).toEqual(check("notifications_source_check"));
+  });
+
+  it("AB5: a receipt of another PO is refused by the composite foreign key", async () => {
+    expect(await refusalOf(notification("QC_RECEIVE_DIFFERENCE", { receipt: OTHER_PO_RECEIPT }))).toEqual({ code: "23503", constraint: "notifications_receipt_po_id_fkey" });
+  });
+
+  it("D11: a receipt with a notification cannot be deleted (Restrict)", async () => {
+    expect(await refusalOf(notification("QC_RECEIVE_DIFFERENCE", { receipt: RECEIPT }), `DELETE FROM "purchase_receipts" WHERE "id" = '${RECEIPT}'`))
+      .toEqual(restricted("notifications_receipt_po_id_fkey"));
+  });
+
+  it("BR6: one notification per account and receipt; another account gets its own", async () => {
+    expect(await refusalOf(notification("QC_RECEIVE_DIFFERENCE", { receipt: RECEIPT, id: "a" }), notification("QC_RECEIVE_DIFFERENCE", { receipt: RECEIPT, id: "b" })))
+      .toEqual({ code: "23505", constraint: "notifications_account_id_receipt_id_key" });
+    expect(await refusalOf(notification("QC_RECEIVE_DIFFERENCE", { receipt: RECEIPT, id: "a" }), notification("QC_RECEIVE_DIFFERENCE", { receipt: RECEIPT, id: "b", account: "acc-2" })))
+      .toBeNull();
+  });
+
+  it("BR1: receive_reference_qty takes null and 0 and refuses -1", async () => {
+    const item = (value: string): string => `
+      INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "sj_qty", "updated_at", "receive_reference_qty")
+      VALUES (gen_random_uuid(), 'qii-${value}', gen_random_uuid(), 'po', 'poi', 'rm', 10, now(), ${value})`;
+    expect(await refusalOf(item("NULL"))).toBeNull();
+    expect(await refusalOf(item("0"))).toBeNull();
+    expect(await refusalOf(item("-1"))).toEqual(check("qc_incoming_items_receive_reference_qty_check"));
+  });
+
+  it("the public tables carry the same rules: FK Restrict, unique key, lookup index, and CHECK", async () => {
+    const { rows: fks } = await client.query<{ confdeltype: string }>(
+      `SELECT confdeltype FROM pg_constraint WHERE conrelid = 'public.notifications'::regclass AND conname = 'notifications_receipt_po_id_fkey'`,
+    );
+    expect(fks).toEqual([{ confdeltype: "r" }]);
+    const { rows: indexes } = await client.query<{ indexname: string; indexdef: string }>(
+      `SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'notifications'
+         AND indexname IN ('notifications_account_id_receipt_id_key', 'notifications_receipt_id_po_id_idx') ORDER BY indexname`,
+    );
+    expect(indexes.map((row) => row.indexname)).toEqual(["notifications_account_id_receipt_id_key", "notifications_receipt_id_po_id_idx"]);
+    expect(indexes[0]!.indexdef).toContain("UNIQUE INDEX");
+    expect(indexes[1]!.indexdef).toContain("(receipt_id, po_id)");
+    const { rows: checks } = await client.query<{ conname: string }>(
+      `SELECT conname::text AS conname FROM pg_constraint WHERE contype = 'c' AND conname IN ('qc_incoming_items_receive_reference_qty_check', 'notifications_source_check')
+         AND connamespace = 'public'::regnamespace ORDER BY 1`,
+    );
+    expect(checks.map((row) => row.conname)).toEqual(["notifications_source_check", "qc_incoming_items_receive_reference_qty_check"]);
+  });
+});
