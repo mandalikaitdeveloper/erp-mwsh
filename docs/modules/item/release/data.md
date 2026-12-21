@@ -331,7 +331,7 @@ content, as the S12a `stock_key_hash` does (DESIGN review r2 B22).
 Planned ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)). One migration renames with `ALTER TABLE … RENAME COLUMN`, `ALTER TYPE … RENAME VALUE`, `ALTER FUNCTION …
 RENAME`, and `ALTER TRIGGER … RENAME`. The generated Prisma SQL (DROP and ADD) is replaced by these statements (AB9).
 `ALTER TABLE … RENAME CONSTRAINT` and `ALTER INDEX … RENAME` rename the constraint and index names, which a column
-rename keeps. The function body that names the old columns is recreated with the new names. Source of the list: the
+rename keeps. `ALTER TABLE <index> RENAME COLUMN` renames an index attribute, which a column rename also keeps (N0). The function body that names the old columns is recreated with the new names. Source of the list: the
 catalog of the `mandalika` clone and `rg` of `apps/api/prisma/migrations/` (DESIGN review r1 B1).
 
 S12f renames (BR36):
@@ -341,6 +341,8 @@ S12f renames (BR36):
 | `stock_opnames` column | `pj_account_id` | `pic_account_id` |
 | `stock_opnames` index and FK | `stock_opnames_pj_account_id_idx`, `stock_opnames_pj_account_id_fkey` | `stock_opnames_pic_account_id_idx`, `stock_opnames_pic_account_id_fkey` |
 | named NOT NULL constraint (PostgreSQL 18) | `stock_opnames_pj_account_id_not_null` | `stock_opnames_pic_account_id_not_null` |
+| index attribute (a column rename keeps it) | `stock_opnames_pic_account_id_idx.pj_account_id` | `pic_account_id` |
+| QC index attributes left by the #995 port (N0, AC58) | `qc_incomings_delivery_note_date_idx.sj_date`, `qc_incomings_delivery_note_number_trgm_idx.sj_number` | `delivery_note_date`, `delivery_note_number` |
 | Prisma relation | `StockOpname.pj`, `Account.stock_opnames_as_pj`, relation name `StockOpnamePj` | `StockOpname.pic`, `Account.stock_opnames_as_pic`, `StockOpnamePic` |
 | route | `GET /warehouse/stock-opname/pj-options` | `GET /warehouse/stock-opname/pic-options` |
 
