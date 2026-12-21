@@ -1,12 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { Prisma } from "@prisma/client";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { ResponseNotificationListSchema, ResponseNotificationSchema, ResponseNotificationUnreadCountSchema } from "@erp/shared/me/notification/notification.schema";
 import { actAsTokenFor, cleanupActAsPair, createActAsPair, endActAs, dataOf, codeOf, getJson, postJson } from "../../forecast/sign-off/sign-off.route-helpers.js";
-import { cleanupQcCoverageWarehouses, cleanupQcRows, seedCountNotification } from "../../qc/qc.fixture.js";
+import { cleanupQcCoverageWarehouses, cleanupQcRows, seedCountCorrection, seedCountNotification } from "../../qc/qc.fixture.js";
+import { cleanupReceiptFixtures, seedLegacyReceipt, seedOrderedPo } from "../../purchase/receipt/receipt.fixtures.js";
 import { seedItemCountCorrection, seedItemReceipt } from "../../purchase/po/po-item-qc.fixture.js";
 import { cleanupTracking, seedItemTrackingPo, seedShipment } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupPaymentFixtures, cleanupRecipientAccounts, seedPaymentPo, seedRecipientAccount, type PaymentPoFixture } from "../../purchase/po/payment/payment.fixture.js";
@@ -203,6 +203,7 @@ describe("QC_COUNT_DIFFERENCE rows (lot-inspection BR34, AC39, AB7)", () => {
     });
     afterAll(async () => {
         await cleanupQcRows();
+        await cleanupReceiptFixtures();
         await cleanupTracking();
         await cleanupQcCoverageWarehouses();
     });
@@ -239,28 +240,33 @@ describe("QC_COUNT_DIFFERENCE rows (lot-inspection BR34, AC39, AB7)", () => {
         expect(unread.unread_count).toBe(1);
     });
 
-    test("BE-SEC-03: a count row of a lot without its item is skipped; the list answers 200 with the other rows", async () => {
+    test("BE-SEC-03: a count row of a lot without its item is skipped; the total is the same on every page", async () => {
         const token = await tokenFor(buyer, [LOCAL_READ]);
-        const real = await prisma.notification.findMany({
-            where: { account_id: buyer.id }, orderBy: [{ created_at: "desc" }, { id: "desc" }],
-            select: { slug: true, type: true, created_at: true, read_at: true, po: { select: { slug: true, po_number: true, currency: true } } },
-        });
-        // The composite keys forbid a stored lot without its item, so the page read answers the broken row (an old RM lot) by a spy.
-        const broken = { ...real[0]!, slug: "ntf-rt-broken", payment: null, count: { delta_qty: new Prisma.Decimal(1), lot: { incoming: { tracking_shipment: null }, incoming_item: null } } };
-        // spyOn does not intercept the PrismaClient 7 proxy; replace the property in this test only.
-        const original = prisma.notification.findMany;
-        prisma.notification.findMany = mock(() => Promise.resolve([broken])) as never;
-        let res: Response;
-        try {
-            res = await getJson(BASE, token);
-        } finally {
-            prisma.notification.findMany = original;
-        }
+        // A real old RM lot (rm_id, no item_id) is the lot without its item. Its notification is the newest row, so it sits on page 1.
+        const oldPo = await seedOrderedPo({ version: 1, ordered_quantities: [100] });
+        const seededReceipt = await seedLegacyReceipt(oldPo, [{ item_index: 0, qty: 100 }]);
+        const receiptItem = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { receipt: { slug: seededReceipt.receipt_slug } } });
+        const oldCount = await seedCountCorrection({
+            po_id: oldPo.po_id, po_item_id: oldPo.po_item_ids[0]!, rm_id: oldPo.rm_ids[0]!, destination_warehouse_id: oldPo.warehouse_id,
+            receipt_id: receiptItem.receipt_id, receipt_item_id: receiptItem.id, received_qty: 100,
+        }, 98);
+        await seedCountNotification({ count_id: oldCount.count_id, po_id: oldPo.po_id, account_id: buyer.id, created_at: new Date("2026-06-02T10:09:00.000Z") });
 
-        expect(res.status).toBe(200);
-        const body = ResponseNotificationListSchema.parse(await dataOf(res));
-        expect(body.items).toEqual([]);
-        expect(body.total).toBe(1);
+        const page1 = await getJson(`${BASE}?page=1&take=1`, token);
+        const page2 = await getJson(`${BASE}?page=2&take=1`, token);
+        const all = await getJson(BASE, token);
+
+        expect([page1.status, page2.status, all.status]).toEqual([200, 200, 200]);
+        const first = ResponseNotificationListSchema.parse(await dataOf(page1));
+        const second = ResponseNotificationListSchema.parse(await dataOf(page2));
+        const whole = ResponseNotificationListSchema.parse(await dataOf(all));
+        expect(whole.items).toHaveLength(2);
+        expect(first.total).toBe(2);
+        expect(second.total).toBe(2);
+        expect(first.items).toHaveLength(1);
+        expect(second.items).toHaveLength(1);
+        expect(first.items[0]!.slug).toBe(whole.items[0]!.slug);
+        expect(second.items[0]!.slug).toBe(whole.items[1]!.slug);
     });
 
     test("AB7: a token without the read key of the PO category does not list the rows", async () => {

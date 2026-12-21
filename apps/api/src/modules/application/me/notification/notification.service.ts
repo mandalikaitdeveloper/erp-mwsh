@@ -29,9 +29,15 @@ const readableCategories = (reader: Reader): PurchaseOrderCategoryDTO[] =>
     (Object.keys(CATEGORY_READ_KEY) as PurchaseOrderCategoryDTO[])
         .filter((category) => reader.is_system || reader.perms.includes(CATEGORY_READ_KEY[category]));
 
-/** BR32 scope filter: own rows, readable categories. */
-const scopeWhere = (reader: Reader, categories: PurchaseOrderCategoryDTO[]): Prisma.NotificationWhereInput =>
-    ({ account_id: reader.id, category: { in: categories } });
+/**
+ * BR32 scope filter: own rows, readable categories.
+ * BE-SEC-03: a count row of a lot without its item (an old RM lot) is outside the scope, so the rows, the total, and the unread count agree on every page.
+ */
+const scopeWhere = (reader: Reader, categories: PurchaseOrderCategoryDTO[]): Prisma.NotificationWhereInput => ({
+    account_id: reader.id,
+    category: { in: categories },
+    OR: [{ count_id: null }, { count: { lot: { incoming_item: { po_item: { item: { isNot: null } } } } } }],
+});
 
 const notificationSelect = {
     slug: true, type: true, created_at: true, read_at: true,
@@ -102,8 +108,8 @@ export async function listNotifications(reader: Reader, query: QueryNotification
         prisma.notification.count({ where }),
     ]);
     const items = rows.map(toNotification).filter((item): item is ResponseNotificationDTO => item !== null);
-    // The skipped rows leave the total too, so the total stays in step with the rows the reader can see.
-    return { items, total: total - (rows.length - items.length), page: query.page, take };
+    // The scope already drops a count row without its item; the mapper skip is a guard for a row that changes between the two reads.
+    return { items, total, page: query.page, take };
 }
 
 export async function countUnreadNotifications(reader: Reader): Promise<ResponseNotificationUnreadCountDTO> {
