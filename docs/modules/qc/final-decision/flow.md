@@ -159,7 +159,7 @@ Batch change (`PATCH /qc/incoming/:slug/supplier-batches`): the steps of "Change
 
 ## SJ number of goods without a Surat Jalan (BR63–BR71)
 
-planned (docs/plans/2026-12-22-qc-auto-sj.md).
+implemented (docs/plans/2026-12-22-qc-auto-sj.md).
 
 ```mermaid
 stateDiagram-v2

@@ -59,7 +59,7 @@ Change 2026-12-21 (BR54–BR62), implemented:
 - The step box "Keputusan Akhir" treats an internal number as a batch: it never says "Batch supplier belum diisi" for that lot (BR60).
 - The `Penyerahan` detail shows the same badge beside an internal number (`supplier_batch_internal` of its lot lines, BR60).
 
-Change 2026-12-22 (BR63–BR71), planned (docs/plans/2026-12-22-qc-auto-sj.md):
+Change 2026-12-22 (BR63–BR71), implemented (docs/plans/2026-12-22-qc-auto-sj.md):
 
 - The floorplans stay: no new screen, dialog, or list (DS-F03).
 - "Ubah Terima Fisik" shows with the keys of `Terima Fisik` while the status is `QUANTITY_CHECK`, `QUALITY_CHECK`, or `INSPECTION_COMPLETED`,
@@ -198,7 +198,7 @@ Simpan @success | Batal @muted
 
 ### Terima Fisik dialog (change 2026-12-22)
 
-planned (docs/plans/2026-12-22-qc-auto-sj.md). "Tidak ada nomor SJ" stands in the Surat Jalan part. The other parts stay.
+implemented (docs/plans/2026-12-22-qc-auto-sj.md). "Tidak ada nomor SJ" stands in the Surat Jalan part. The other parts stay.
 
 ```wireframe
 Surat Jalan @primary
@@ -221,7 +221,7 @@ Terima ke Gudang QC @success | Batal @muted
 
 ### Ubah Terima Fisik dialog (change 2026-12-22)
 
-planned (docs/plans/2026-12-22-qc-auto-sj.md). The two inputs show only while `sj_number_internal` is true. Else the Surat Jalan stays text.
+implemented (docs/plans/2026-12-22-qc-auto-sj.md). The two inputs show only while `sj_number_internal` is true. Else the Surat Jalan stays text.
 
 ```wireframe
 Ubah Terima Fisik @primary
@@ -247,7 +247,7 @@ Simpan @success | Batal @muted
 
 ### Mark of an internal SJ number (change 2026-12-22)
 
-planned (docs/plans/2026-12-22-qc-auto-sj.md). A confirmed replacement refreshes the Incoming, Goods Issue, and PO Tracking queries (FD05). The badge is "Nomor internal". A print has the text "SJ-2612-IMP-005 (Nomor internal)".
+implemented (docs/plans/2026-12-22-qc-auto-sj.md). A confirmed replacement refreshes the Incoming, Goods Issue, and PO Tracking queries (FD05). The badge is "Nomor internal". A print has the text "SJ-2612-IMP-005 (Nomor internal)".
 
 | Place | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
@@ -403,8 +403,8 @@ block. No company name, logo, or form number prints (AGENTS.md → Project). The
 | Print the BA of a quality Hold with its photos (`qc:incoming:read` + PO category `read`), implemented | allow | allow | allow | allow |
 | Terima Fisik and Ubah Terima Fisik: batch per box line, "Tidak ada batch", "Nomor tanpa batch", and its suggestion (`qc:incoming:receive` + PO category `read` and `receive`), implemented 2026-12-21 | allow | deny | deny | deny |
 | See "Tanpa batch supplier" on the detail, in "Riwayat", in `Penyerahan`, and on the prints (`qc:incoming:read` + PO category `read`, or the `Penyerahan` keys), implemented 2026-12-21 | allow | allow | allow | allow |
-| Terima Fisik "Tidak ada nomor SJ", and Ubah Terima Fisik "Nomor SJ asli" (`qc:incoming:receive` + PO category `read` and `receive`), planned (docs/plans/2026-12-22-qc-auto-sj.md) | allow | deny | deny | deny |
-| See "Nomor internal" and the replacement in "Riwayat" (`qc:incoming:read` + PO category `read`), planned (docs/plans/2026-12-22-qc-auto-sj.md) | allow | allow | allow | allow |
+| Terima Fisik "Tidak ada nomor SJ", and Ubah Terima Fisik "Nomor SJ asli" (`qc:incoming:receive` + PO category `read` and `receive`), implemented (docs/plans/2026-12-22-qc-auto-sj.md) | allow | deny | deny | deny |
+| See "Nomor internal" and the replacement in "Riwayat" (`qc:incoming:read` + PO category `read`), implemented (docs/plans/2026-12-22-qc-auto-sj.md) | allow | allow | allow | allow |
 
 Roles are table-driven. The columns name the usual grants; an account with both keys can do both actions.
 

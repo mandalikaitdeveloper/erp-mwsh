@@ -27,11 +27,11 @@ without a batch): implemented (docs/plans/2026-12-21-qc-receipt-batch-per-row.md
 | `PATCH /qc/incoming/:slug/supplier-batches` | as above | implemented 2026-12-21, additive: `internal_batch_number` and `lots[].supplier_batch_absent` (BR61, BR62) | Ubah Terima Fisik |
 | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | implemented 2026-12-21, additive and optional: `internal_batch_number`; `items[].lots[].supplier_batch_internal`; `items[].lots[].batch_changes[].from_internal` and `to_internal` (BR60, H06). The list `GET /qc/incoming` returns `internal_batch_number` on each row too, because it shares `ResponseQCIncomingSchema` | Incoming detail, Riwayat, Ubah Terima Fisik, the arrival and lot prints |
 | `GET /qc/penyerahan/:slug` | `qc:penyerahan:read` + PO category `read`, or the keys of a receiver (as before) | implemented 2026-12-21, additive and optional: `items[].lot.supplier_batch_internal` (BR60). `GET /qc/penyerahan/lots` does not change: "Siap Diserahkan" shows no batch | Penyerahan detail, Penyerahan print |
-| `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `read` and `receive` | planned (docs/plans/2026-12-22-qc-auto-sj.md), additive: `sj_number_absent` (BR63–BR66) | Terima Fisik |
-| `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` (BR46) | planned (docs/plans/2026-12-22-qc-auto-sj.md), additive: `sj`; `lots` becomes optional (BR68–BR71) | Ubah Terima Fisik |
-| `GET /qc/incoming`, `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | planned (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `sj_number_internal`; the detail also has `timeline[].sj_change` (BR67, BR71) | Incoming list and detail, PO coverage, Goods Issue dialog, prints |
-| `GET /qc/issue/:slug` | `qc:issue:read` + PO category `read` | planned (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `items[].lot.sj_number_internal` (BR67) | Goods Issue detail |
-| The reads and writes of PO Tracking that return a shipment ([shipment-arrival api](../../purchase/shipment-arrival/api.md)) | the keys of each endpoint, no change | planned (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `sj_number_internal` (BR67) | Shipment form of PO Tracking |
+| `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `read` and `receive` | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive: `sj_number_absent` (BR63–BR66) | Terima Fisik |
+| `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` (BR46) | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive: `sj`; `lots` becomes optional (BR68–BR71) | Ubah Terima Fisik |
+| `GET /qc/incoming`, `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `sj_number_internal`; the detail also has `timeline[].sj_change` (BR67, BR71) | Incoming list and detail, PO coverage, Goods Issue dialog, prints |
+| `GET /qc/issue/:slug` | `qc:issue:read` + PO category `read` | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `items[].lot.sj_number_internal` (BR67) | Goods Issue detail |
+| The reads and writes of PO Tracking that return a shipment ([shipment-arrival api](../../purchase/shipment-arrival/api.md)) | the keys of each endpoint, no change | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `sj_number_internal` (BR67) | Shipment form of PO Tracking |
 
 ## Boxes of the Packing List
 
@@ -196,7 +196,7 @@ Supplier batch request, additive:
 
 ## Goods without an SJ number (change 2026-12-22)
 
-planned (docs/plans/2026-12-22-qc-auto-sj.md).
+implemented (docs/plans/2026-12-22-qc-auto-sj.md).
 
 Receive request, additive: `"sj_number_absent": true` with `"internal_batch_number": "SJ-2612-IMP-005"`.
 
@@ -265,7 +265,7 @@ Responses: `sj_number_internal` is the stored mark (I22).
 | `QC_SUPPLIER_BATCH_UNCHANGED` | 400 | implemented (a rule on stored data, as `QC_STATE_INVALID`): a batch change where no line changes; field `lots` |
 | `QC_INTERNAL_BATCH_TAKEN` | 400 | implemented 2026-12-21 (a duplicate is 400): another Incoming stores the internal number; field `internal_batch_number`. The service check and the unique index give it (BR59, AB27, AB28) |
 | `QC_INTERNAL_BATCH_FIXED` | 400 | implemented 2026-12-21: a batch change sends another internal number than the stored one; field `internal_batch_number` (BR57) |
-| `QC_SJ_NUMBER_INTERNAL` | 400 | planned (docs/plans/2026-12-22-qc-auto-sj.md): the real number of a replacement equals the internal number of the Incoming (BR69) |
+| `QC_SJ_NUMBER_INTERNAL` | 400 | implemented (docs/plans/2026-12-22-qc-auto-sj.md): the real number of a replacement equals the internal number of the Incoming (BR69) |
 | `QC_STATE_INVALID` | 400 | a receipt or a reversal of a document that no longer waits; a final decision or a `REJECT_LOT` before the count, a final decision without a quality Release (AB3), or a Goods Issue of undecided goods of a lot that waits for the final decision (AB8) |
 
 `QC_HOLD_REQUIRED` goes away with S2 BR39, and `QC_HOLD_BA_REQUIRED` with S2 BR53.
