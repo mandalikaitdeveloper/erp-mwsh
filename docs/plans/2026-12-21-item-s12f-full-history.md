@@ -124,6 +124,77 @@ Notes:
   - fe: no database and no Redis (Vitest only)
   - O7 baseline reuses the be slot after be settles. The `claude:sonnet` Orca worker row reuses the probe of 2026-12-21 (`docs/testing/agent-transport-probes.md`, QC-New-probe)
 
+## Hand-off 2026-12-22 (to another PC)
+
+The user moves the work to another PC. This section holds every fact the next session needs; the scratchpad of this
+session is not kept. Read it, the Ledger, and `docs/reviews/2026-12-21-item-s12f-*` first.
+
+### State
+
+| Branch (pushed) | Head | State |
+|---|---|---|
+| `feature/item-s12f-full-history` | this commit | Plan branch. Holds docs, the contract (merge `f628cdbe0`), and the settled fe track (merge `99d23526a`) |
+| `feature/item-s12f-full-history-be` | `0994cb609` | be track T7–T11 done; CODE review be r1 = REVISE; **not merged** |
+| `feature/item-s12f-full-history-fe` | `8979659aa` | Settled, already merged into the plan branch (pushed for traceability) |
+| `feature/item-s12f-full-history-contract` | `d1084e7db` | Settled, already merged (pushed for traceability) |
+
+- Contract SHA `f628cdbe0`; Fork SHA `54860dd38`. Base `staging` `3460ef1bc` (the #995 port, PR #1030).
+- Positions: Mikael holds SA, ARC, BE, FE, QA. Mode 1 (Full execution). Roster unchanged (Execution Context).
+- Orca run `run_9e6e3de340a7` belongs to the old PC; start a new run on the new PC.
+- Nothing is in a PR. GitHub Actions billing may still block CI (memory, 2026-12-21 port note).
+
+### Next steps, in order
+
+- H1. Set up the be worktree on the new PC (`orchestrator/references/worktree-env.md`):
+  `git worktree add ../ERP-FLAMBOYAN-s12f-be feature/item-s12f-full-history-be`, `bun install`, local `apps/api/.env` and
+  `.env.test` with a local `DATABASE_URL` (never the remote `db.prisma.io` URL of the old main checkout), two databases
+  (dev and `_test`), `env DATABASE_URL=... bunx prisma migrate deploy` on both (229 migrations), `bunx prisma generate`,
+  `bun run --cwd apps/api build`. The old PC used `flamboyan_s12f_be` and `flamboyan_s12f_be_test`, REDIS_DB 14 and 15.
+- H2. Fix dispatch to the be track (CODE review be r1, `docs/reviews/2026-12-21-item-s12f-be-code-r1.md`):
+  - Bta3: add a legacy transfer fixture whose paired RM line has qty 2.5; the dry run lists `HISTORY_QTY_FRACTIONAL`
+    (`apps/api/src/test/scripts/item-migration/history-blockers.test.ts`); fix the loader in `snapshot-history.ts` if it misses
+    transfer lines.
+  - L107: AC54 (`stock-opname.converted.routes.test.ts`), AC65 (`transfer.converted.routes.test.ts`), and the fractional
+    condition-document test passed on their first run. Break each behavior, record the failing run, restore with
+    `git apply -R`, run green.
+  - Checks: the touched tests, `bun run --cwd apps/api test src/test/scripts/item-migration/`, one API typecheck with
+    `NODE_OPTIONS=--max-old-space-size=8192`, a `Re-review:` line in `docs/reviews/2026-12-21-item-s12f-be-security.md`,
+    `bun run check:security -- --base 54860dd38 --head HEAD`.
+  - Rejected findings, no action: Bma1, Bs1, Bta1, Bta2, Btb1, Btc1.
+- H3. CODE review be r2 on the fix delta (`codex:gpt-6-luna` medium, `cli` read-only, `CODEX_HOME=$HOME/.codex`, small
+  slices with explicit `sed -n` ranges of 100 lines: luna medium stops unread on big slices, L557).
+- H4. T12: merge `feature/item-s12f-full-history-be` into the plan branch with `git merge --no-ff` (no `-m`, L409). Then
+  `bun scripts/check-parity.ts --strict` (the fe track waited for this).
+- H5. ARC plan fixes before T17: the T10 Verification `rg -l -e "stock_domain: \"LEGACY\"" -e "=== \"LEGACY\""` also matches the
+  purchase payment source `LEGACY` (other meaning, `purchase-order.mapper.shared.ts`, `payment-term.service.ts`): scope it to
+  `apps/api/src/modules/application/warehouse` and `apps/api/src/modules/integration`; the control on `2997cb497` prints 5
+  files, not 8. T10 Files omit `apps/api/src/modules/application/warehouse/warehouse.service.ts` (the LEGACY-only type-change
+  transfer guard, removed; ITEM transfers never blocked a type change, BR12).
+- H6. T17 records (ARC), T18 hand-off, then the O7 baseline (`backend-verify`, `frontend-verify` in full) and the whole-branch
+  CODE review, then QA T19–T22. AC61 needs a fresh `mandalika` clone (dump 2026-12-20 or newer, runbook §6): the
+  `mandalika-20261220-034501.dump` file and the two clones `flamboyan_s12_gate_a`/`_b` and role `s12_items_only` live on
+  the old PC only. AC62 (backup tables 374 and 59 rows) also needs that clone.
+- H7. `branch-finish`: push, draft PR into `staging`, one CI check; the user merges.
+
+### Decisions made after the start bundle (all recorded in the README)
+
+- Q67: next-step `peran` → `role` (`staff`, `head`, `pic`) and `pj_name` → `pic_name` (user).
+- Q68: AC35 superseded by BR32/AC51; new blocker `HISTORY_CONDITION_DOCUMENT_CHECK` (ARC).
+- The API error code `STOCK_OPNAME_PJ_INVALID` → `STOCK_OPNAME_PIC_INVALID` (ARC, BR36); be and fe both changed.
+- N0: two QC index attributes kept `sj_` names after the port; the S12f rename migration renames them
+  (`ALTER TABLE <index> RENAME COLUMN`; `ALTER INDEX ... RENAME COLUMN` is a syntax error on PostgreSQL 18.4).
+
+### Lessons to write at close-out (`lessons-learned`)
+
+- `CODEX_HOME` of an Orca account can expire; use `CODEX_HOME=$HOME/.codex`.
+- `gpt-6-luna` at effort medium stops unread on slices above about 600 diff lines; give explicit 100-line `sed -n` ranges.
+- An `rg` for `\bpj\b` misses `pj_name`; a rename inventory needs `pj_` and `Pj[A-Z]` too (Q67).
+- A column rename keeps the attribute name of its index (N0).
+- Sonnet workers used `sed -i` and a piped test command despite the Edit-only and L110 constraints (fe continuation, T10).
+- An 8.6 GB host cannot run two Sonnet workers with the API typecheck (8 GB heap) and a full suite of another session at
+  once; run one track at a time.
+
+
 ## Ledger
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
@@ -175,3 +246,6 @@ Notes:
 | launch be T10 + T11 | T10, T11 | claude:sonnet (orca) | `0fb76c83e` | – | – | Dispatch `ctx_7334dc54c145`; LEGACY readers removed, arch allowlist, then the security row |
 | report be T10 + T11 | T10, T11 | claude:sonnet (orca) | `dfbeb7b85`, `bf6647f2e`, `0994cb609` | stock-opname 242 pass; transfer 497 pass; warehouse and arch 377 pass; arch alone 128 pass; combined Verification run 866 pass, 1 arch timeout (AC28, 67.8 s, passes alone); typecheck 0; check:conventions 0; check:security PASS | 0 | RED: arch test (allowlist narrowed). AC54 and AC65 route tests passed first (ITEM path existed; no break-restore run). `warehouse.service.ts` lost the LEGACY-only type-change transfer guard: orchestrator read the old code, it filtered `stock_domain: "LEGACY"` only, ITEM transfers never blocked a type change (BR12), so no rule is lost. Plan gaps for ARC: T10 `rg` also matches the purchase payment source `LEGACY` (other meaning); T10 Files omit `warehouse.service.ts`. Process deviations: one `sed -i`, one piped test command (L110). Host: another session runs a full serial API suite |
 | pause | – | orchestrator | `0994cb609` (branch `-be`) | – | – | Stopped at a safe point: the orchestrator default after the user said the run is too slow and heavy; the user did not answer the stop-or-continue question: be settled to its security checkpoint, not merged, nothing pushed. Next: CODE review be, merge be, `check:parity --strict`, T17 records, QA T19–T22, finish |
+| review CODE be r1 | T7–T11 | codex:gpt-6-luna medium | `0994cb609` | 6 slices | 0 | REVISE: Bta3 accepted plus the L107 break-restore proofs; Bma1, Bs1, Bta1, Bta2, Btb1, Btc1 rejected with evidence. `docs/reviews/2026-12-21-item-s12f-be-code-r1.md` |
+| launch be fix (stopped) | – | claude:sonnet (orca) | `0994cb609` | – | – | Dispatch `ctx_90402d56ef56` stopped before any edit (hand-off to another PC); the be worktree stays clean. The fix is hand-off H2 |
+| hand-off | – | orchestrator | this commit | `git push` | – | User moves the work to another PC; all four S12f branches pushed; next steps H1–H7 |
