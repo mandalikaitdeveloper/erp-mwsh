@@ -389,8 +389,10 @@ and `apps/api/src/test/setup.ts` are contract and backend data files
 **Draft PR at the SA hand-off.** `team:queue` reads `docs/prd/README.md` of the checkout, so a row that exists only on
 `<branch>` is not in the queue of the next holder. At the SA → `ARC` hand-off, `SA` pushes `<branch>`. Then `SA` opens a draft PR
 into the PR base: `staging`, or `main` for a hotfix. Use `gh.ts pr create --draft`; skip it when the PR exists. The body
-names the modules, their status, and `Next: ARC`. Later work lands on `<branch>` (track PRs merge into it), and the PR stays a draft.
-`QA` marks it ready after the QA report (`branch-finish`). A draft PR runs no CI job.
+names the modules and `Next: ARC` at the hand-off; the PRD row stays the source of the current status. Later work lands on
+`<branch>` (track PRs merge into it), and the PR stays a draft. A draft PR runs no CI job. At the end, `QA` runs
+`branch-finish` §5. The CI `positions` job needs a final PR author who holds `QA` (§Position guard). So when the draft PR
+author holds `QA`, `QA` marks it ready. Otherwise `QA` opens the final PR and closes the draft PR with a link to it.
 
 Every hand-off sets the next status and the `Next` position of the module row in
 `docs/prd/README.md` in the same commit (§Work queue). One position writes a row at a time.
