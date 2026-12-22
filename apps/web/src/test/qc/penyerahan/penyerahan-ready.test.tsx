@@ -280,6 +280,47 @@ it("R2-3 AB7 a list that still has the refused version keeps Muat Ulang, and a l
   await waitFor(() => expect(notice().queryByRole("button", { name: "Muat Ulang" })).toBeNull());
 });
 
+// CODE review R4-2: each filter has its own list, and an older list can still hold the refused version.
+it("R4-2 AB7 a filtered list with the refused version stays blocked after the notice ended, until its read has the next version", async () => {
+  const other = (version: number) => wireHoldLot(0, { slug: "lot-0014", lot_code: "LOT-0014", version });
+  const late = Promise.withResolvers<ReturnType<typeof lotPage>>();
+  const filter = async (name: string) => {
+    fireEvent.click(screen.getByRole("combobox", { name: "Filter status" }));
+    fireEvent.click(await screen.findByRole("option", { name }));
+  };
+  listLots.mockResolvedValue(lotPage([wireHoldLot(0, { version: 7 }), other(4)]));
+  uploadMock.mockRejectedValueOnce(stale());
+  openPage(QC_STAFF);
+  await tableRow(/LOT-0013/);
+  await filter("Menunggu keputusan rilis");
+  await waitFor(() => expect(listLots).toHaveBeenCalledTimes(2));
+  await tableRow(/LOT-0013/);
+  fireEvent.click(screen.getByRole("button", { name: /Reset filter/ }));
+  await waitFor(() => expect(listLots).toHaveBeenCalledTimes(3));
+
+  listLots.mockResolvedValue(lotPage([wireHoldLot(0, { version: 8 }), other(4)]));
+  sendFiles(await openUpload(), "ba.pdf");
+  await waitFor(async () => expect((await uploadButton()).disabled).toBe(false));
+  fireEvent.click(within((await tableRow(/LOT-0014/)).row).getByRole("button", { name: "Unggah BA LOT-0014" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Batal" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByText(NONE_STORED)).toBeNull();
+
+  listLots.mockReturnValue(late.promise);
+  await filter("Menunggu keputusan rilis");
+  expect((await uploadButton()).disabled).toBe(true);
+  fireEvent.click(await uploadButton());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const reads = listLots.mock.calls.length;
+  fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Muat Ulang" }));
+  await waitFor(() => expect(listLots).toHaveBeenCalledTimes(reads + 1));
+
+  late.resolve(lotPage([wireHoldLot(0, { version: 8 }), other(4)]));
+  await waitFor(async () => expect((await uploadButton()).disabled).toBe(false));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(uploadMock.mock.calls.map((call) => call[2].expected_version)).toEqual([7]);
+});
+
 it("Lihat BA opens the signed files of the HOLD", async () => {
   listLots.mockResolvedValue(lotPage([wireHoldLot(1)]));
   incomingDetail.mockResolvedValue(heldIncoming([wireBaFile()]));

@@ -808,6 +808,31 @@ describe("F4 Unggah BA after a refused version (AB7)", () => {
     expect(versions(send)).toEqual([7, 4]);
   });
 
+  it("R4-2 a read that goes back to the refused version blocks the lot again and keeps Muat Ulang, also without its notice", async () => {
+    const p = await refuse((read) => read.mockResolvedValue(qualityHeld(8)));
+    const waits = async () => {
+      await openMenu();
+      const off = disabled(uploadItem());
+      await closeMenu();
+      return off;
+    };
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Muat Ulang" })).toBeNull());
+    await openMenu();
+    fireEvent.click(uploadItem());
+    fireEvent.click(within(screen.getByRole("dialog", { name: `Unggah BA ${DECISION_BA}` })).getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText(NONE_STORED)).toBeNull();
+
+    p.read.mockResolvedValue(qualityHeld(7));
+    await p.readAgain();
+    expect(await waits()).toBe(true);
+    p.read.mockResolvedValue(qualityHeld(8));
+    click("Muat Ulang");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Muat Ulang" })).toBeNull());
+    expect(await waits()).toBe(false);
+    expect(p.send).toHaveBeenCalledTimes(1);
+  });
+
   it("R2-4 the order around: a stored file stays named when a later choice of another lot is refused", async () => {
     vi.spyOn(attachmentService, "upload").mockResolvedValueOnce(ResponseQCAttachmentSchema.parse({ ...wireBaFile(), owner_version: 5 })).mockRejectedValueOnce(stale());
     const p = page(twoLots(7, 4));

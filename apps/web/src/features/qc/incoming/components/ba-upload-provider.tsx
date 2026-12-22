@@ -45,12 +45,15 @@ export function BaUploadNotice() {
   const upload = useBaUpload();
   if (upload.shown) return null;
   const reload = () => void upload.check();
+  // A lot can show its refused version again after its notice ended, for example in another list. Its "Unggah BA" then waits for a read.
+  const outdated = upload.needsRead && upload.refused.length === 0 && !upload.uncertain && !upload.unreadBa;
   return (
     <>
       {upload.uncertain && <QCCommandNotice command={upload.command} subject="unggahan BA" onCheck={reload} open={{ label: "Lihat Unggahan BA", onClick: upload.reopen }} />}
       {upload.refused.map((entry) => (
         <MutationOutcomeNotice key={entry.choice} description={refusedText(entry)} {...(upload.needsRead && { actionLabel: "Muat Ulang", onAction: reload })} />
       ))}
+      {outdated && <MutationOutcomeNotice description="Data lot belum terbaru. Muat ulang sebelum mengunggah BA." actionLabel="Muat Ulang" onAction={reload} />}
       {upload.unreadBa && <QCSavedNotice what={`BA ${upload.unreadBa}`} onReload={reload} />}
     </>
   );
