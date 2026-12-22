@@ -10,10 +10,14 @@ import {
 } from "@erp/shared/qc/incoming/incoming.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { auditIdentityOf, logActivityFor } from "../../../lib/activity-logger.js";
+import { receiveActivity } from "../../../modules/application/qc/incoming/incoming.controller.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { changeSupplierBatches } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
 import { internalBatchHead } from "../../../modules/application/qc/incoming/internal/incoming-internal-batch.shared.js";
 import { waitForLockWaiters, waitUntil } from "../../fixtures/race.js";
+import type { RequestUser } from "../../../types/index.js";
+import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { attachReceiveDocuments } from "../qc.fixture.js";
 import {
     balanceOf,
@@ -372,8 +376,40 @@ describe("POST /qc/incoming/:slug/receive with Tidak ada nomor SJ (multipart)", 
 
         const logOf = async (slug: string) => (await prisma.loggingActivity.findMany({ where: { description: { contains: slug } }, select: { description: true } }))
             .map((row) => row.description);
-        expect(await logOf(marked.slug)).toEqual([expect.stringMatching(new RegExp(`, SJ ${NUMBER} \\(nomor internal\\)$`))]);
+        expect(await logOf(marked.slug)).toEqual([expect.stringMatching(new RegExp(`, SJ \\(nomor internal\\) ${NUMBER}$`))]);
         expect(await logOf(plain.slug)).toEqual([expect.stringMatching(new RegExp(`, SJ ${NUMBER}$`))]);
+    });
+
+    test("BR67, S02: in act-as with an SJ number of 100 characters, both logs keep the full number; only the marked one has the label", async () => {
+        fakeS3Storage();
+        const long = NUMBER.padEnd(100, "9");
+        const target = "warehouse.team@test.local";
+        const actor: RequestUser = { ...SYSTEM_ACTOR, email: target, act: { id: TEST_SUPERADMIN_ID, email: "qc-admin@test.local", sid: crypto.randomUUID() } };
+        const markedCtx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const marked = await arrivalWithoutSj(markedCtx, [100]);
+        const plainCtx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const plain = await arrivalWithoutSj(plainCtx, [100], { kinds: [] });
+        const files = { sj_files: [pdfFile("sj.pdf", "long-sj")], packing_list_files: [pdfFile("pl.pdf", "long-pl")] };
+        const received = [
+            (await incomingService.receive(marked.slug, markedBody(markedCtx, marked, { internal_batch_number: long }), SYSTEM_ACTOR)).incoming,
+            (await incomingService.receive(plain.slug, receiveBody(plainCtx, plain, [{ qty: 100 }], { sj_number: long, sj_date: jakartaDate(), ...files }), SYSTEM_ACTOR)).incoming,
+        ];
+
+        for (const incoming of received) await logActivityFor(auditIdentityOf(actor), "CREATE", receiveActivity(incoming, actor));
+
+        const logOf = async (incomingNumber: string) => (await prisma.loggingActivity.findMany({
+            where: { email: "qc-admin@test.local", description: { contains: incomingNumber } }, select: { description: true },
+        })).map((row) => row.description);
+        const [markedLogs, plainLogs] = [await logOf(marked.incoming_number), await logOf(plain.incoming_number)];
+        expect(markedLogs).toHaveLength(1);
+        expect(plainLogs).toHaveLength(1);
+        for (const description of [...markedLogs, ...plainLogs]) {
+            expect(description.startsWith(`[act-as ${target}] Received QC Incoming `)).toBe(true);
+            expect(description.length).toBeLessThanOrEqual(255);
+        }
+        expect(markedLogs[0]!.endsWith(`, SJ (nomor internal) ${long}`)).toBe(true);
+        expect(plainLogs[0]!.endsWith(`, SJ ${long}`)).toBe(true);
+        expect(plainLogs[0]).not.toContain("nomor internal");
     });
 
     test("400 QC_STATE_INVALID for an Incoming that stores an SJ number; nothing is written", async () => {

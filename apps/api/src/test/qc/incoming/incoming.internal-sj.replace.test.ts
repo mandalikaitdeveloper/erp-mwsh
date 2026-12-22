@@ -28,17 +28,19 @@ const REAL = "SJ/XII/778";
 const TODAY = jakartaDate();
 const YESTERDAY = jakartaDate(-1);
 const SJ_SOURCE = "QC_SJ_NUMBER";
-// The longest SJ numbers (VARCHAR(100)): the internal number and the real number of a replacement.
+// The longest SJ numbers (VARCHAR(100)): the internal number and the real number of a replacement. Each log test has its own real
+// number, so its log lookup cannot find the row of another test (T06).
 const LONG_NUMBER = NUMBER.padEnd(100, "9");
 const LONG_REAL = REAL.padEnd(100, "7");
+const LONG_REAL_ACT_AS = REAL.padEnd(100, "8");
+const LONG_REAL_COMBINED = REAL.padEnd(100, "6");
+/** The real actor of the act-as cases, and the act-as target of the code review r2 (25 characters). */
+const ACT_AS_ACTOR_EMAIL = "qc-admin@test.local";
+const ACT_AS_TARGET_EMAIL = "warehouse.team@test.local";
 
-/** The replacement log keeps both full numbers, the mark of the old number, and the lot count, within the 255 characters (S02, C3). */
-const expectFullReplacementLog = (description: string): void => {
-    expect(description.length).toBeLessThanOrEqual(255);
-    expect(description).toContain(`SJ ${LONG_NUMBER} (internal)`);
-    expect(description).toContain(LONG_REAL);
-    expect(description.endsWith("; 0 lot")).toBe(true);
-};
+/** The activity log rows of one actor that name one value: a log test expects exactly one. */
+const logsOf = async (email: string, value: string) =>
+    (await prisma.loggingActivity.findMany({ where: { email, description: { contains: value } }, select: { description: true } })).map((row) => row.description);
 
 /** The keys of Terima Fisik for an IMPORT PO (BR46, BR71). */
 const RECEIVER_KEYS = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importReceive];
@@ -443,30 +445,45 @@ describe("PATCH /qc/incoming/:slug/supplier-batches with sj (BR71, AB36)", () =>
         expect(((await replay.json()) as { data: { replayed: boolean } }).data.replayed).toBe(true);
         const logs = await prisma.loggingActivity.findMany({ where: { description: { contains: seeded.slug } }, select: { description: true } });
         const incomingNumber = (await prisma.qCIncoming.findUniqueOrThrow({ where: { id: seeded.id }, select: { incoming_number: true } })).incoming_number;
-        expect(logs.map((log) => log.description)).toEqual([`Replaced SJ ${NUMBER} (internal) with ${REAL} on QC Incoming ${incomingNumber} (${seeded.slug}); 0 lot`]);
+        expect(logs.map((log) => log.description)).toEqual([`Replaced SJ (nomor internal) ${NUMBER} with ${REAL} on QC Incoming ${incomingNumber} (${seeded.slug}); 0 lot`]);
     });
 
-    test("BR71, S02: with two SJ numbers of 100 characters the log keeps both full numbers, the mark, and the lot count", async () => {
+    test("BR71, S02: with two SJ numbers of 100 characters the log keeps the label, both full numbers, and the lot count", async () => {
         const seeded = await seedMarked(false, LONG_NUMBER);
+        const incomingNumber = (await prisma.qCIncoming.findUniqueOrThrow({ where: { id: seeded.id }, select: { incoming_number: true } })).incoming_number;
 
         const res = await send(await token(RECEIVER_KEYS), "PATCH", pathOf(seeded), wire({ sj: { expected_sj_number: LONG_NUMBER, sj_number: LONG_REAL, sj_date: YESTERDAY } }));
 
         expect(res.status).toBe(200);
-        const log = await prisma.loggingActivity.findFirstOrThrow({ where: { description: { contains: LONG_REAL } }, select: { description: true } });
-        expectFullReplacementLog(log.description);
+        expect(await logsOf("staff@test.local", LONG_REAL)).toEqual([`SJ (nomor internal) ${LONG_NUMBER} -> ${LONG_REAL} on ${incomingNumber}; 0 lot`]);
     });
 
-    test("BR71, S02: in act-as, the prefix comes first and the log still keeps both full numbers, the mark, and the lot count", async () => {
+    test("BR71, S02: in act-as, the prefix comes first and the log still keeps the label, both full numbers, and the lot count", async () => {
         const seeded = await seedMarked(false, LONG_NUMBER);
-        const actor = { ...RECEIVER, act: { id: TEST_SUPERADMIN_ID, email: "qc-admin@test.local", sid: crypto.randomUUID() } };
-        const result = await replace(seeded, bodyOf({ sj: { expected_sj_number: LONG_NUMBER, sj_number: LONG_REAL } }), actor);
+        const actor = { ...RECEIVER, act: { id: TEST_SUPERADMIN_ID, email: ACT_AS_ACTOR_EMAIL, sid: crypto.randomUUID() } };
+        const result = await replace(seeded, bodyOf({ sj: { expected_sj_number: LONG_NUMBER, sj_number: LONG_REAL_ACT_AS } }), actor);
 
         await logActivityFor(auditIdentityOf(actor), "UPDATE", supplierBatchActivity(result, actor));
 
-        const log = await prisma.loggingActivity.findFirstOrThrow({ where: { description: { contains: LONG_REAL } }, select: { email: true, description: true } });
-        expect(log.email).toBe("qc-admin@test.local");
-        expect(log.description.startsWith(`[act-as ${RECEIVER.email}] `)).toBe(true);
-        expectFullReplacementLog(log.description);
+        expect(await logsOf(ACT_AS_ACTOR_EMAIL, LONG_REAL_ACT_AS)).toEqual([`[act-as ${RECEIVER.email}] nomor internal ${LONG_NUMBER}->${LONG_REAL_ACT_AS};0`]);
+    });
+
+    test("BR71, BE1-08: a combined save in act-as as a target of 25 characters keeps the label, both full numbers, and its lot count", async () => {
+        const seeded = await seedMarked(false, LONG_NUMBER);
+        const actor = { ...RECEIVER, email: ACT_AS_TARGET_EMAIL, act: { id: TEST_SUPERADMIN_ID, email: ACT_AS_ACTOR_EMAIL, sid: crypto.randomUUID() } };
+        const result = await replace(seeded, bodyOf({
+            sj: { expected_sj_number: LONG_NUMBER, sj_number: LONG_REAL_COMBINED },
+            lots: [{ lot_slug: seeded.lot_slugs[0]!, expected_supplier_batch: "B-2411", supplier_batch: "B-2412" }],
+        }), actor);
+
+        await logActivityFor(auditIdentityOf(actor), "UPDATE", supplierBatchActivity(result, actor));
+
+        expect(result.changed_lots).toBe(1);
+        const logs = await logsOf(ACT_AS_ACTOR_EMAIL, LONG_REAL_COMBINED);
+        expect(logs).toEqual([`[act-as ${ACT_AS_TARGET_EMAIL}] nomor internal ${LONG_NUMBER}->${LONG_REAL_COMBINED};1`]);
+        expect(logs[0]!.length).toBeLessThanOrEqual(255);
+        // An SJ-only change of the same numbers logs another text (S02).
+        expect(supplierBatchActivity({ ...result, changed_lots: 0 }, actor)).not.toBe(supplierBatchActivity(result, actor));
     });
 
     const MALFORMED: ReadonlyArray<[string, Record<string, unknown>, Array<string | number>]> = [
