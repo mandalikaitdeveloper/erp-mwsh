@@ -1,6 +1,6 @@
 # QC form templates (Berita Acara texts and the inspection form)
 
-Status: planned ([docs/plans/2026-12-22-qc-hold-texts-and-inspection-form.md](../../../plans/2026-12-22-qc-hold-texts-and-inspection-form.md))
+Status: implemented ([docs/plans/2026-12-22-qc-hold-texts-and-inspection-form.md](../../../plans/2026-12-22-qc-hold-texts-and-inspection-form.md))
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, contract `packages/shared/src/qc/incoming/`, frontend `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/qc/incoming`
 Plans: none yet
@@ -35,7 +35,7 @@ Read on `origin/main` `63743280d`. Development data: not read. CodeGraph: no ind
 
 - Exists: `baForm` builds the parts that both BA share (`apps/web/src/features/qc/incoming/prints/lot-document.ts:52`). Part IV has two
   empty lines. Part V "Akar Masalah dan Kesimpulan" prints the note of the check.
-- Exists: a quality Hold is a `QCDecision` with a typed `notes` (`apps/api/prisma/schema.prisma:3590`). A quantity Hold is a `QCCount`
+- Exists: a quality Hold is a `QCDecision` with a typed `notes` (`apps/api/prisma/schema.prisma:3592`). A quantity Hold is a `QCCount`
   (`schema.prisma:3509`). Its note is computed from the boxes (`packages/shared/src/qc/incoming/count-calculation.ts`).
 - Exists: `LotBaSection` shows the BA of a Hold in both follow-ups (`components/lot-ba-section.tsx:26`, used by `decision-hold-panel.tsx:46`
   and `count-hold-panel.tsx:36`).
@@ -78,38 +78,38 @@ No new permission key. Every row also needs the PO category `read` key.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| QC staff, Kepala QC | Type and change the texts of a quality Hold | `qc:incoming:decide` | PO categories of the role | planned |
-| QC staff, Kepala QC | Type and change the texts of a quantity Hold | `qc:incoming:count` + PO category `receive` | PO categories of the role | planned |
-| QC reader | Read the texts and their history; print the BA and the inspection form | `qc:incoming:read` | PO categories of the role | planned |
+| QC staff, Kepala QC | Type and change the texts of a quality Hold | `qc:incoming:decide` | PO categories of the role | implemented |
+| QC staff, Kepala QC | Type and change the texts of a quantity Hold | `qc:incoming:count` + PO category `receive` | PO categories of the role | implemented |
+| QC reader | Read the texts and their history; print the BA and the inspection form | `qc:incoming:read` | PO categories of the role | implemented |
 
 ## Business rules
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A Hold has four texts: Akar Permasalahan, Tindakan Perbaikan, Tindakan Pencegahan, and Kesimpulan. They exist for a quality Hold and for a quantity Hold | user 2026-12-22; FRM-QC-11 | contract, service, form | planned |
-| BR2 | All four texts are optional. A Hold is saved and its BA prints without them | user 2026-12-22 ("ya tapi opsional kan?") | contract, service, form | planned |
-| BR3 | Part IV of the BA prints Akar Permasalahan, Tindakan Perbaikan, and Tindakan Pencegahan, each on its own line. An empty text prints as an empty ruled line | FRM-QC-11 | print | planned |
-| BR4 | Part V of the BA is "Kesimpulan". It prints the text Kesimpulan. When that is empty, it prints the note of the check, and without a note two empty ruled lines | user 2026-12-22 (round 1) | print | planned |
-| BR5 | QC types and changes the texts in the Berita Acara section after the Hold is saved | user 2026-12-22 ("ya", staff and Kepala QC) | service, form | planned |
-| BR6 | The texts are locked while the Hold has an active signed BA file. The upload form says so before the upload. An upload is refused when the lot changed after the upload form opened | user 2026-12-22 ("oke") | service, form | planned |
-| BR7 | The end of the Hold does not lock the texts. Without an active signed BA file they can change after the lot was decided | user 2026-12-22 (round 1) | service, form | planned |
-| BR8 | The texts of a corrected Hold, or of a Hold whose receipt was corrected, never change. Its BA has the watermark "DIBATALKAN" | the signed BA upload (`isClosedUnderLock`) | service, form | planned |
-| BR9 | A change of the texts needs the keys of the signed BA upload | `attachment.service.ts` `authorizeOwner`; user 2026-12-22 (staff and Kepala QC) | route, service | planned |
-| BR10 | Each change is stored with the account, the time, and the old and new texts. The lot history shows the 20 newest changes | S02; final-decision BR45 | service, page | planned |
-| BR11 | Each text has at most 2.000 characters | `qc_decisions.notes`; ASSUMPTION A1 | contract, DB constraint | planned |
-| BR12 | The inspection form "Pemeriksaan Barang Datang" is a print of one lot in the layout of FRM-QC-02 | user 2026-12-22 (round 1) | print, page | planned |
-| BR13 | The form can print once the lot has one active Cek Kuantitas or Cek Kualitas, also on Hold and before the final decision | user 2026-12-22 ("aman") | page | planned |
-| BR14 | The form prints words and numbers, not "√" and "x". It has no legend line | user 2026-12-22 ("perlu diiterasi lagi"; "aman") | print | planned |
-| BR15 | Jumlah prints "Sesuai", "Kurang <n>", or "Lebih <n>" of the last count against the received quantity. A count on Hold adds "HOLD" | user 2026-12-22 ("aman") | print | planned |
-| BR16 | A test prints "Lolos" when its Jumlah cacat is below its Re, else "Melebihi batas", with the Jumlah cacat, n, Ac, and Re. Uji Khusus prints one line per test with its name | user 2026-12-22 ("aman"); special-test BR9 | print | planned |
-| BR17 | A visual check without a sampling plan prints "Diperiksa" with its Jumlah cacat, without Ac and Re | final-decision; lots in KG have no plan | print | planned |
-| BR18 | A check without an active result prints "Belum diperiksa". A lot whose quality check has no special test prints "-" in Uji Khusus | user 2026-12-22 ("aman"); the filled FRM-QC-02 | print | planned |
-| BR19 | Status prints one value, the first that applies: a decided lot "ISSUE", "RELEASE SEBAGIAN", or "RELEASE"; a released count of 0 "ISSUE" (A6); a check on Hold "HOLD"; both checks done "MENUNGGU KEPUTUSAN RILIS"; else "BELUM SELESAI" | user 2026-12-22 ("aman") | print | planned |
-| BR20 | "RELEASE SEBAGIAN" is a decided lot with Good and with a quality issue, and it prints both quantities. A shortage of the count and the samples do not make it partial | user 2026-12-22 ("aman"); the shortage: ASSUMPTION A2 | print | planned |
-| BR21 | The prints say "ISSUE", never "REJECT" | final-decision BR30 (user 2026-12-17) | print | planned |
-| BR22 | Catatan of the form prints the BA numbers of the active Holds, the typed reason of a Release, and the notes of the checks | user 2026-12-22 ("aman") | print | planned |
-| BR23 | The signature boxes of the form are "Dibuat oleh", "Disetujui oleh", and "Diverifikasi oleh", without a role or a name | FRM-QC-02 | print | planned |
-| BR24 | A correction changes the form: it prints the active checks only. Laporan Kualitas and Laporan Kuantitas do not change | final-decision BR12; ASSUMPTION A3 | print | planned |
+| BR1 | A Hold has four texts: Akar Permasalahan, Tindakan Perbaikan, Tindakan Pencegahan, and Kesimpulan. They exist for a quality Hold and for a quantity Hold | user 2026-12-22; FRM-QC-11 | contract, service, form | implemented |
+| BR2 | All four texts are optional. A Hold is saved and its BA prints without them | user 2026-12-22 ("ya tapi opsional kan?") | contract, service, form | implemented |
+| BR3 | Part IV of the BA prints Akar Permasalahan, Tindakan Perbaikan, and Tindakan Pencegahan, each on its own line. An empty text prints as an empty ruled line | FRM-QC-11 | print | implemented |
+| BR4 | Part V of the BA is "Kesimpulan". It prints the text Kesimpulan. When that is empty, it prints the note of the check, and without a note two empty ruled lines | user 2026-12-22 (round 1) | print | implemented |
+| BR5 | QC types and changes the texts in the Berita Acara section after the Hold is saved | user 2026-12-22 ("ya", staff and Kepala QC) | service, form | implemented |
+| BR6 | The texts are locked while the Hold has an active signed BA file. The upload form says so before the upload. An upload is refused when the lot changed after the upload form opened | user 2026-12-22 ("oke") | service, form | implemented |
+| BR7 | The end of the Hold does not lock the texts. Without an active signed BA file they can change after the lot was decided | user 2026-12-22 (round 1) | service, form | implemented |
+| BR8 | The texts of a corrected Hold, or of a Hold whose receipt was corrected, never change. Its BA has the watermark "DIBATALKAN" | the signed BA upload (`isClosedUnderLock`) | service, form | implemented |
+| BR9 | A change of the texts needs the keys of the signed BA upload | `attachment.service.ts` `authorizeOwner`; user 2026-12-22 (staff and Kepala QC) | route, service | implemented |
+| BR10 | Each change is stored with the account, the time, and the old and new texts. The lot history shows the 20 newest changes | S02; final-decision BR45 | service, page | implemented |
+| BR11 | Each text has at most 2.000 characters | `qc_decisions.notes`; ASSUMPTION A1 | contract, DB constraint | implemented |
+| BR12 | The inspection form "Pemeriksaan Barang Datang" is a print of one lot in the layout of FRM-QC-02 | user 2026-12-22 (round 1) | print, page | implemented |
+| BR13 | The form can print once the lot has one active Cek Kuantitas or Cek Kualitas, also on Hold and before the final decision | user 2026-12-22 ("aman") | page | implemented |
+| BR14 | The form prints words and numbers, not "√" and "x". It has no legend line | user 2026-12-22 ("perlu diiterasi lagi"; "aman") | print | implemented |
+| BR15 | Jumlah prints "Sesuai", "Kurang <n>", or "Lebih <n>" of the last count against the received quantity. A count on Hold adds "HOLD" | user 2026-12-22 ("aman") | print | implemented |
+| BR16 | A test prints "Lolos" when its Jumlah cacat is below its Re, else "Melebihi batas", with the Jumlah cacat, n, Ac, and Re. Uji Khusus prints one line per test with its name | user 2026-12-22 ("aman"); special-test BR9 | print | implemented |
+| BR17 | A visual check without a sampling plan prints "Diperiksa" with its Jumlah cacat, without Ac and Re | final-decision; lots in KG have no plan | print | implemented |
+| BR18 | A check without an active result prints "Belum diperiksa". A lot whose quality check has no special test prints "-" in Uji Khusus | user 2026-12-22 ("aman"); the filled FRM-QC-02 | print | implemented |
+| BR19 | Status prints one value, the first that applies: a decided lot "ISSUE", "RELEASE SEBAGIAN", or "RELEASE"; a released count of 0 "ISSUE" (A6); a check on Hold "HOLD"; both checks done "MENUNGGU KEPUTUSAN RILIS"; else "BELUM SELESAI" | user 2026-12-22 ("aman") | print | implemented |
+| BR20 | "RELEASE SEBAGIAN" is a decided lot with Good and with a quality issue, and it prints both quantities. A shortage of the count and the samples do not make it partial | user 2026-12-22 ("aman"); the shortage: ASSUMPTION A2 | print | implemented |
+| BR21 | The prints say "ISSUE", never "REJECT" | final-decision BR30 (user 2026-12-17) | print | implemented |
+| BR22 | Catatan of the form prints the BA numbers of the active Holds, the typed reason of a Release, and the notes of the checks | user 2026-12-22 ("aman") | print | implemented |
+| BR23 | The signature boxes of the form are "Dibuat oleh", "Disetujui oleh", and "Diverifikasi oleh", without a role or a name | FRM-QC-02 | print | implemented |
+| BR24 | A correction changes the form: it prints the active checks only. Laporan Kualitas and Laporan Kuantitas do not change | final-decision BR12; ASSUMPTION A3 | print | implemented |
 
 ### Rules that this change replaces
 
@@ -159,14 +159,14 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR24.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Locked text | A direct request changes the texts of a Hold with a signed BA file, or of a corrected Hold | Refused, nothing changes | BR6, BR8 | API test | planned |
-| AB2 | Race with the signature | A change of the texts runs in parallel with a signed BA upload | One order wins; no text changes after the file is active | BR6, D14 | API test, held lock | planned |
-| AB3 | Stale screen | Two accounts change the texts from the same version | The second is refused and must load again; no text is lost silently | D14 | API test | planned |
-| AB4 | Cross-scope write | An account without the PO category key, or the slug of a Hold of another Incoming | 403 or 404; nothing changes | BR9, S05 | API test | planned |
-| AB5 | Markup in a text | `<script>` in (a) a BA text, (b) a check note or a test name | (a) Both BA prints and the history show it as plain text, and the inspection form does not hold it. (b) The inspection form shows it as plain text | FS03 | FE logic test + FE UI test | planned |
-| AB6 | Double submit | The same change is sent twice, also after a lost answer, a later lock, or a later correction | One change; the second answer is the first result. An account that lost its PO category key gets 403 | S11, S05 | API test | planned |
-| AB7 | Stale signature | The texts change while another account has "Unggah BA" open, and the page refreshes | The upload is refused, no file is stored, and the dialog closes with its files. Files stored before the refusal stay, and the page says how many. A new upload starts from a new opening and a new choice of files. A second change after that opening is refused again | BR6, D14 | API test + FE logic test | planned |
-| AB8 | Text in the logs | A change is sent, accepted, refused, or without a session | No request log and no activity log holds a text | S03, S26 | API test | planned |
+| AB1 | Locked text | A direct request changes the texts of a Hold with a signed BA file, or of a corrected Hold | Refused, nothing changes | BR6, BR8 | API test | implemented |
+| AB2 | Race with the signature | A change of the texts runs in parallel with a signed BA upload | One order wins; no text changes after the file is active | BR6, D14 | API test, held lock | implemented |
+| AB3 | Stale screen | Two accounts change the texts from the same version | The second is refused and must load again; no text is lost silently | D14 | API test | implemented |
+| AB4 | Cross-scope write | An account without the PO category key, or the slug of a Hold of another Incoming | 403 or 404; nothing changes | BR9, S05 | API test | implemented |
+| AB5 | Markup in a text | `<script>` in (a) a BA text, (b) a check note or a test name | (a) Both BA prints and the history show it as plain text, and the inspection form does not hold it. (b) The inspection form shows it as plain text | FS03 | FE logic test + FE UI test | implemented |
+| AB6 | Double submit | The same change is sent twice, also after a lost answer, a later lock, or a later correction | One change; the second answer is the first result. An account that lost its PO category key gets 403 | S11, S05 | API test | implemented |
+| AB7 | Stale signature | The texts change while another account has "Unggah BA" open, and the page refreshes | The upload is refused, no file is stored, and the dialog closes with its files. Files stored before the refusal stay, and the page says how many. A new upload starts from a new opening and a new choice of files. A second change after that opening is refused again | BR6, D14 | API test + FE logic test | implemented |
+| AB8 | Text in the logs | A change is sent, accepted, refused, or without a session | No request log and no activity log holds a text | S03, S26 | API test | implemented |
 
 ## Coverage
 

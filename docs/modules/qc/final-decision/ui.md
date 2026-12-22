@@ -313,13 +313,12 @@ Status labels: "Menunggu diterima gudang", "Diterima gudang", "Ditolak gudang", 
 
 Berita Acara layout (form FRM-QC-11, user decision 2026-12-19; implemented by [2026-12-19-qc-print-form-templates](../../../plans/2026-12-19-qc-print-form-templates.md)): A4 portrait, title "Berita Acara
 Pemeriksaan Barang", the BA number of the server, the sentence "Pada hari …, tanggal …", I Data Barang (name, code, held quantity),
-II Hasil Temuan, III Dokumentasi, IV Tindakan Perbaikan and Tindakan Pencegahan as empty lines, V Akar Masalah dan Kesimpulan from the
-Catatan of the check (empty lines without one), the form statement, and the boxes "Dibuat Oleh" Quality Control, "Diperiksa Oleh"
+II Hasil Temuan, III Dokumentasi, IV Tindakan Koreksi dan Pencegahan and V Kesimpulan with the typed texts of the Hold
+([form-templates](../form-templates/ui.md), implemented), the form statement, and the boxes "Dibuat Oleh" Quality Control, "Diperiksa Oleh"
 Kepala Unit QC, and "Diketahui Oleh" without a role. The ERP fields (PO, Supplier, SJ, Lot, Batch, n and Ac/Re) stay in the identity
 block. No company name, logo, or form number prints (AGENTS.md → Project). The BA number is the stored `ba_number`: a new BA has
 `BA-QC-KUA-YY-MM-DD-NNN` (quality) or `BA-QC-KTS-YY-MM-DD-NNN` (quantity), an older BA keeps `BAH-` or `BAK-YYYYMM-NNNNN`
-(implemented, BR48, BR49). The print does not build or change the number. Planned change: parts IV and V print the typed texts of the Hold
-([form-templates](../form-templates/ui.md)).
+(implemented, BR48, BR49). The print does not build or change the number.
 
 ## Permission matrix (change 2026-12-19)
 

@@ -5,9 +5,9 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| PATCH | `/api/app/qc/incoming/:slug/decisions/:decisionSlug/hold-action` | Replace the four texts of a quality Hold | `qc:incoming:decide`; the service checks the PO category `read` key | 200, also for a replay | 400, 401, 403, 404, 409, 413, 422 | planned |
-| PATCH | `/api/app/qc/incoming/:slug/counts/:countSlug/hold-action` | Replace the four texts of a quantity Hold | `qc:incoming:count`; the service checks the PO category `read` and `receive` keys | 200, also for a replay | 400, 401, 403, 404, 409, 413, 422 | planned |
-| GET | `/api/app/qc/incoming/:slug` (existing) | Adds `hold_action` to each count and decision, and `hold_action_changes` and `inspection_form` to each lot | as today | 200 | as today | planned |
+| PATCH | `/api/app/qc/incoming/:slug/decisions/:decisionSlug/hold-action` | Replace the four texts of a quality Hold | `qc:incoming:decide`; the service checks the PO category `read` key | 200, also for a replay | 400, 401, 403, 404, 409, 413, 422 | implemented |
+| PATCH | `/api/app/qc/incoming/:slug/counts/:countSlug/hold-action` | Replace the four texts of a quantity Hold | `qc:incoming:count`; the service checks the PO category `read` and `receive` keys | 200, also for a replay | 400, 401, 403, 404, 409, 413, 422 | implemented |
+| GET | `/api/app/qc/incoming/:slug` (existing) | Adds `hold_action` to each count and decision, and `hold_action_changes` and `inspection_form` to each lot | as today | 200 | as today | implemented |
 
 The signed BA upload, the check endpoints, and the correction endpoint keep their contract. The inspection form needs no endpoint: it
 prints from the detail. Existing detail fields that the screens use: `items[].rm`, `lots[]` (`lot_code`, `version`, `received_qty`,
@@ -44,15 +44,15 @@ Hold is the `received_qty` of its lot.
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `QC_STATE_INVALID` | the Hold, or the receipt of its lot, was corrected (BR8) | planned |
-| 400 | `QC_HOLD_ACTION_UNCHANGED` | the four texts equal the current ones | planned |
-| 403 | `FORBIDDEN` | a missing permission or PO category key (BR9) | planned |
-| 404 | `QC_DOCUMENT_NOT_FOUND` | this Incoming has no Hold with this slug | planned |
-| 409 | `QC_HOLD_ACTION_LOCKED` | the Hold has an active signed BA file (BR6) | planned |
-| 409 | `STALE_VERSION` | the lot has another version | planned |
-| 409 | `IDEMPOTENCY_CONFLICT` | the same key with another request | planned |
-| 413 | as the other Incoming writes | the body is above 2 MB | planned |
-| 422 | `VALIDATION_ERROR` | a long text, a NUL character, a missing key, or an unknown key | planned |
+| 400 | `QC_STATE_INVALID` | the Hold, or the receipt of its lot, was corrected (BR8) | implemented |
+| 400 | `QC_HOLD_ACTION_UNCHANGED` | the four texts equal the current ones | implemented |
+| 403 | `FORBIDDEN` | a missing permission or PO category key (BR9) | implemented |
+| 404 | `QC_DOCUMENT_NOT_FOUND` | this Incoming has no Hold with this slug | implemented |
+| 409 | `QC_HOLD_ACTION_LOCKED` | the Hold has an active signed BA file (BR6) | implemented |
+| 409 | `STALE_VERSION` | the lot has another version | implemented |
+| 409 | `IDEMPOTENCY_CONFLICT` | the same key with another request | implemented |
+| 413 | as the other Incoming writes | the body is above 2 MB | implemented |
+| 422 | `VALIDATION_ERROR` | a long text, a NUL character, a missing key, or an unknown key | implemented |
 
 ## Contract changes
 

@@ -36,7 +36,7 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `QCHoldAction` (`qc_hold_actions`) — new | One revision of the four texts of one Hold. Each text is nullable, `VARCHAR(2000)` | `slug` unique; `@@unique([decision_id, revision])`; `@@unique([count_id, revision])`; both FKs Restrict | the two unique indexes also serve the newest revision per Hold | planned |
+| `QCHoldAction` (`qc_hold_actions`) — new | One revision of the four texts of one Hold. Each text is nullable, `VARCHAR(2000)` | `slug` unique; `@@unique([decision_id, revision])`; `@@unique([count_id, revision])`; both FKs Restrict | the two unique indexes also serve the newest revision per Hold | implemented |
 
 No enum changes. The audit event uses `INCOMING_UPDATED` with its own `source_type`, as the supplier batch does.
 

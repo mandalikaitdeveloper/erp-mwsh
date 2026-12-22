@@ -17,9 +17,9 @@ stateDiagram-v2
 
 | State | Condition | Change of the texts | Status |
 |---|---|---|---|
-| open | no active signed BA file. The Hold itself can be open or ended (BR7) | allowed | planned |
-| locked | an active signed BA file (BR6). While the Hold is ended, its files cannot be deleted, so the lock stays. A correction of the later check opens the Hold again, and then a file can be deleted | 409 `QC_HOLD_ACTION_LOCKED` | planned |
-| closed | the Hold or the receipt of its lot was corrected (BR8) | 400 `QC_STATE_INVALID` | planned |
+| open | no active signed BA file. The Hold itself can be open or ended (BR7) | allowed | implemented |
+| locked | an active signed BA file (BR6). While the Hold is ended, its files cannot be deleted, so the lock stays. A correction of the later check opens the Hold again, and then a file can be deleted | 409 `QC_HOLD_ACTION_LOCKED` | implemented |
+| closed | the Hold or the receipt of its lot was corrected (BR8) | 400 `QC_STATE_INVALID` | implemented |
 
 ## Change the texts
 
@@ -45,12 +45,12 @@ sequenceDiagram
 
 | Step | Lock or guard before the side effect | Status |
 |---|---|---|
-| Lock order | Incoming, then the lot, as the signed BA upload does. Both writes wait for each other, so a text never changes after the file is active (AB2) | planned |
-| Lot version | the change raises `qc_lots.version`, as the upload does. "Unggah BA" sends the version from the moment it opened, on both pages that have it, so an upload over changed texts gets `STALE_VERSION` (AB7) | planned |
-| Correction | a correction takes the same locks. When it commits first, the change is refused. A saved revision stays after a later correction, and the BA prints "DIBATALKAN" | planned |
-| Shared rule | "corrected Hold or receipt" and "active signed file" move from `attachment.service.ts` to `qc/internal/`, because a second service needs them (A08) | planned |
-| Audit and history | the audit event keeps the key and the result. The page timeline leaves it out, as the supplier batch event, because the lot history shows the change | planned |
-| Failure | a refusal rolls back the revision, the version, and the event | planned |
+| Lock order | Incoming, then the lot, as the signed BA upload does. Both writes wait for each other, so a text never changes after the file is active (AB2) | implemented |
+| Lot version | the change raises `qc_lots.version`, as the upload does. "Unggah BA" sends the version from the moment it opened, on both pages that have it, so an upload over changed texts gets `STALE_VERSION` (AB7) | implemented |
+| Correction | a correction takes the same locks. When it commits first, the change is refused. A saved revision stays after a later correction, and the BA prints "DIBATALKAN" | implemented |
+| Shared rule | "corrected Hold or receipt" and "active signed file" move from `attachment.service.ts` to `qc/internal/`, because a second service needs them (A08) | implemented |
+| Audit and history | the audit event keeps the key and the result. The page timeline leaves it out, as the supplier batch event, because the lot history shows the change | implemented |
+| Failure | a refusal rolls back the revision, the version, and the event | implemented |
 
 A request of a check that carries the older lot version gets `STALE_VERSION` after a change of the texts. This is the behavior of the
 signed BA upload today.
