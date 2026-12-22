@@ -706,3 +706,4 @@ Lesson ids on staging differ from main for these lessons:
 | L642 | 2026-12-22 | review | Split a review diff per file and wrap it at 180 columns before a codex luna review. | codex, luna, blocked, diff, fold, table | active |
 | L643 | 2026-12-22 | tooling | Read each worker transcript for sed -i before you accept its report; repeat the Edit-only rule in its spec. | sed, worker, sonnet, edit, transcript | active |
 | L644 | 2026-12-22 | frontend | Place a dependent field on the wizard step of its controlling field; read the step components first. | wizard, builder, step, dependent, field, ui.md | active |
+| L645 | 2026-12-22 | process | Give each sub-plan its own Execution mode line at approval; keep a deferred plan off the branch until approved. | check:plan-gate, sub-plan, master-plan, deferred, execution-mode, branch-finish | active |
