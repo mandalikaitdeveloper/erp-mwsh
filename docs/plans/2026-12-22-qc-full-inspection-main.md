@@ -198,8 +198,8 @@ unit of the item. The older defect (a destructive test of 13 PCS posts 13 BOX on
 - Team mode: team
 - Positions: SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga
 - QA report: `docs/qa/2026-12-22-qc-full-inspection.md`; black box AC1–AC48 and AB1–AB12, white box BR1–BR20
-- Contract and fork SHA (T5): PENDING
-- Reset SHA (T6): PENDING; only BE brings it in, before T8
+- Contract and fork SHA (T5): 87439ca0d
+- Reset SHA (T6): b027cd734; only BE brings it in, before T8
 - Base commit: 63743280d
 - Environment per track: contract = Postgres 127.0.0.1:5432 `flamboyan_qcfi_contract` and `flamboyan_qcfi_contract_test`; be = `flamboyan_qcfi_be` and `flamboyan_qcfi_be_test`; the test Redis is port 6380; the `REDIS_DB` indexes are in the ledger of T5 and T8; fe runs Vitest only. `main` has no migration that needs Postgres 18
 
@@ -218,3 +218,7 @@ unit of the item. The older defect (a destructive test of 13 PCS posts 13 BOX on
 | contract | review-PLAN r2 | codex:gpt-6.3-astra (high) | 25e3712b6 | Orca worker, new session | REVISE | 7 medium, 1 low, all accepted; `docs/reviews/2026-12-22-qc-full-inspection-main-plan-r2.md` |
 | contract | review-PLAN r3 | codex:gpt-6.3-astra (high) | 77cca05d4 | Orca worker, new session, delta | APPROVED | 1 low, fixed after the round (one commit reference of M1); `docs/reviews/2026-12-22-qc-full-inspection-main-plan-r3.md` |
 | docs | T4 | claude:claude-opus-5-6 | – | `git merge-base --is-ancestor origin/main HEAD` | 0 | approval commit; `origin/main` 63743280d |
+| contract | baseline | claude:claude-opus-5-6 | e1c88c735 | shared gate; API and web typecheck; API `src/test/qc` 1,620 pass in database shards; migration 729 pass; web logic 1,048 and UI 1,230 pass; parity | 0 | A first run shared one database between two shards and failed: `test-parallel.ts:306` always takes `.env.test`. A typecheck needs an 8 GB heap (L067) |
+| contract | T5 | claude:claude-opus-5-6 | 87439ca0d | shared gate 2,767 pass (RED: missing exports, then the BR19 cases); SQL probe of M6: 5 updates refused, 2 allowed; `migrate status` clean; API 1,620, migration 729, web logic 1,048, UI 1,230 pass; both typechecks; parity | 0 | test Redis `erp-qcfi-test-redis` on port 6381; no lesson |
+| contract | T6 | claude:claude-opus-5-6 | b027cd734 | reset probe: RED on `qc_full_inspections_decision_id_fkey`, then GREEN; API `src/test/qc` 1,620 pass; API typecheck | 0 | – |
+| contract | T7 hand-off ARC | claude:claude-opus-5-6 | 87439ca0d | contract and fork 87439ca0d, reset b027cd734 | – | next BE and FE (Kujangga) |
