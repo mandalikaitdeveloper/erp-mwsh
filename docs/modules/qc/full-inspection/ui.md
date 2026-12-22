@@ -25,6 +25,8 @@ flowchart LR
 |---|---|---|---|---|
 | `/qc/incoming/$slug` | Incoming detail with the dialogs, the prints, and Riwayat | `qc:incoming:read` + PO category grant | see Permission matrix | planned |
 | Goods Issue detail (existing) | Reverse a Goods Issue | as today | Balik Pengeluaran (`qc:issue:reverse`) | planned |
+| Goods Issue form (existing) | Issue from HOLD; shows the refusal of A10 | as today | as today | planned |
+| PO detail (existing) | Shows the reject follow-up | as today | as today | planned |
 
 ## Screen design decisions
 
@@ -130,6 +132,12 @@ The count form of today with "Jumlah box dibuka" at all boxes and the text "Semu
 | Laporan Kualitas | the issue of each "Cek ulang" that counts, of the sample, and of the sort, and the checked quantity. It prints after the release or on an open Hold, as today | – | as today | AC15 |
 | Laporan Kuantitas | "Hitung 100%: semua box dibuka" | – | as today | AC10 |
 
+### PO detail (delta)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Lines of the reject follow-up | also the issues of a "Cek ulang" that counts, with reason and photo | the PO detail and the photo link of today | as today | AC42 |
+
 ### Goods Issue detail (delta)
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -170,7 +178,11 @@ No new list.
 
 - A lost refusal: a resend that gets a code of api.md → Lost answers shows it and unlocks the form. Every other answer stays uncertain.
 - Loading and a lost answer work as in the check dialogs of today (DS-M07).
-- Draft: the form shows its loading state until the draft of the lot is read (BR20). A read that fails opens an empty form with a message.
+- Draft (BR20): Cek Kuantitas, Cek Kualitas, and Keputusan Akhir show their loading state until the draft of the lot is read. They write no draft
+  before that. A read that fails opens an empty form with a message. "Buang" keeps its meaning of today: it drops entries that no storage keeps.
+- A quality draft stores the slug of the newest check of the lot that is not corrected, and its action: check, "Cek lagi", or sort result. When one of
+  them differs, the form starts empty with "Draf dari cek sebelumnya tidak dipakai.", and the old draft is removed at the first new entry. A draft
+  from before this change has no slug. It is restored only on a lot without an issue of BR19.
 - A draft of the earlier form without the new fields still opens. The new fields get their empty values.
 - A tab from before the release cannot read the new `reversal_blocked` value and has no "Alasan cek lagi" field. It shows the error of today, and only a full page reload helps.
   The old code cannot show a new message, so the release notice of the maintenance window tells users to reload. Drafts stay after it.

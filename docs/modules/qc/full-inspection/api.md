@@ -52,6 +52,13 @@ computes the rest to sort, the opened boxes, the BA number, and the account (S10
 Request hash: a new field joins the hash only when the request has it. No schema gives it a default. `full_inspection` and `full_count` join the
 count hash, also in a correction. The hash of a move holds the Incoming, lot, both versions, `check`, and `reason`, in the scope of its account.
 
+## Changed readers of other modules
+
+| Method | Path | Change | Permission |
+|---|---|---|---|
+| GET | the PO detail | the reject follow-up also lists the issues of a "Cek ulang" (BR19) | as today |
+| GET | the follow-up photo link | opens a photo of those lines | as today |
+
 ## Response fields
 
 All are optional, so a stored first result from before this change still parses (H06).
@@ -73,7 +80,7 @@ All are optional, so a stored first result from before this change still parses 
 | 409 | `QC_LOT_SORTED` | a Goods Issue reversal, or a loan return with the present lot version, that puts units back into the undecided quantity while a sort result is active. `QC_SPECIAL_SAMPLE_LOT_DECIDED` goes first | planned |
 | 409 | `STALE_VERSION`, `IDEMPOTENCY_CONFLICT` | as today | planned |
 | 422 | `QC_FULL_INSPECTION_NOT_OFFERED` | BR4 or A3 refuses the choice or the move | planned |
-| 400 | `QC_STATE_INVALID` | a count at or below the issues of the earlier "Cek ulang" (BR19) | planned |
+| 400 | `QC_STATE_INVALID` | a write that leaves no more undecided units than the issues of an earlier "Cek ulang": a count, a correction, a Goods Issue from HOLD, or the reversal of a loan return ([data.md](data.md#units-that-stay-in-the-lot-a10)). The message names the recovery: "Koreksi Cek ulang dulu" | planned |
 | 422 | validation details | a "Cek ulang" whose issues take the whole rest (BR19); `checked_qty` is not the rest; opened boxes are not all boxes; a missing reason; "Cek ulang" at or above Re; the replacement of a full count is not a full count | planned |
 
 Order: keys, first replay lookup, locks, category, second replay lookup, versions, then the rules above on the locked rows. A resend of a request

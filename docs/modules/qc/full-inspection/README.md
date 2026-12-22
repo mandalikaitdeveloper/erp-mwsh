@@ -18,50 +18,57 @@ QC then checks every unit or opens every box, and ERP keeps a Berita Acara and t
 - Outcome: the instruction, its BA, the result, and the person of each step are on the lot.
 - Problem: "Cek ulang" takes a new sample of a lot that failed. Run: 20 of 80, then 0 of 80, gives GOOD 1.000 without a reason.
 - Problem: the issues of a "Cek ulang" below Re leave the result. Run: 5 of 80, then 0 of 80, gives GOOD 1.000.
-- Success signal: AC1–AC45 pass.
+- Success signal: AC1–AC48 pass.
 - Affected: module `qc/incoming` (both checks, their history and prints), `@erp/shared` `qc/incoming` and `qc/issue`,
-  module `qc/issue` (returns and reversals), one migration.
+  module `qc/issue` (issues from HOLD, returns, and reversals), the Purchasing reject follow-up of the PO detail, one migration.
 - Non-goals: supplier charge-back, a new sample after the sort, a change of the BA template, a rule that the checker and the
   releaser differ, a Hold notification to Purchasing, defect classes, and switching rules (tightened, reduced, skip-lot).
 
 ## Codebase findings
 
-Read on `origin/main` 63743280d; line numbers moved to `staging` 92821e287 on 2026-12-22. The change now goes to `main` first, so search by
-symbol, not by line. "Run" marks a result of the real calculation functions.
+Read on `origin/main` 63743280d, and anchored to it again on 2026-12-22. "Run" marks a result of the real calculation functions.
 
 - Exists: both checks end in Cek ulang, Hold, or Release (`apps/web/src/features/qc/incoming/components/lot-outcome-field.tsx:13`).
 - Exists: lines of a check that reuses the sample of a HOLD have the source `SORTING`
-  (`apps/api/src/modules/application/qc/incoming/incoming.decision.service.ts:312`). Run: a HOLD with 9 and a sort with 91 on a
+  (`apps/api/src/modules/application/qc/incoming/incoming.decision.service.ts:311`). Run: a HOLD with 9 and a sort with 91 on a
   lot of 1.000 give GOOD 900 and REJECT 100. The calculation needs no change.
 - Exists: Purchasing shows the sample lines and the sorted lines of a REJECT
   (`apps/api/src/modules/application/purchase/internal/reject-followup.shared.ts:99`).
-- Gap: a Release that reuses the sample of a HOLD needs `qc:incoming:release` (`apps/api/src/modules/application/qc/incoming/incoming.decision.service.ts:265-271`) and a reason
-  (`packages/shared/src/qc/incoming/decision-calculation.ts:185-194`), also with a sorting result. QC staff cannot save it.
+- Gap: a Release that reuses the sample of a HOLD needs `qc:incoming:release` (`apps/api/src/modules/application/qc/incoming/incoming.decision.service.ts:270`) and a reason
+  (`packages/shared/src/qc/incoming/decision-calculation.ts:168-172`), also with a sorting result. QC staff cannot save it.
 - Gap: "Cek lagi" says "Pakai bila barang sudah disortir"
   (`apps/web/src/features/qc/incoming/components/incoming-decision-dialog.tsx:141`), but it takes a new sample and replaces
   the HOLD. Run: 9 found and 2 in the new sample give REJECT 2. The 9 are lost.
-- Gap: the count refuses all boxes. Run: 40 boxes, 40 opened → "Jumlah box dibuka harus 8" (`packages/shared/src/qc/incoming/count-calculation.ts:244-254`, `findCountBoxIssues`).
+- Gap: the count refuses all boxes. Run: 40 boxes, 40 opened → "Jumlah box dibuka harus 8" (`packages/shared/src/qc/incoming/count-calculation.ts:233`, `findCountBoxIssues`).
 - Gap: a count after a HOLD with the same quantity needs the release key
-  (`apps/api/src/modules/application/qc/incoming/internal/incoming-count-posting.shared.ts:116`). A full
+  (`apps/api/src/modules/application/qc/incoming/internal/incoming-count-posting.shared.ts:127`). A full
   count that confirms the shortage would be refused for QC staff.
 - Constraint: only a HOLD count has a BA number (CHECK `qc_counts_outcome_check`,
-  `apps/api/prisma/migrations/20261221090600_qc_check_outcome/migration.sql:30`), so the new choice stays a HOLD.
-- Constraint: a count of a `KG` lot takes at most 500 weights (`packages/shared/src/qc/incoming/count-calculation.ts:96`).
+  `apps/api/prisma/migrations/20261217090100_qc_check_outcome/migration.sql:30`), so the new choice stays a HOLD.
+- Constraint: a count of a `KG` lot takes at most 500 weights (`packages/shared/src/qc/incoming/incoming-count.schema.ts:12`).
 - Reuse: the BA has an empty line "Tindakan Perbaikan" in section IV (`apps/web/src/features/qc/incoming/prints/lot-document.ts:64`).
-- Run: a lot of 1 to 3 boxes already opens every box (`packages/shared/src/qc/incoming/count-calculation.ts:81-92`).
+- Run: a lot of 1 to 3 boxes already opens every box (`packages/shared/src/qc/incoming/count-calculation.ts:89`).
 - Exists: a correction of a quality check needs `qc:incoming:correct` and a reason, and the newest check goes first
   (`apps/api/src/modules/application/qc/incoming/internal/incoming-decision-correction.shared.ts:35`). A count correction needs `qc:incoming:count` and `receive`
-  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:234`). Both are the way out of a wrong entry.
+  (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:449-454`). Both are the way out of a wrong entry.
 - Gap: a count of 0 while a quality HOLD is open breaks the CHECK `qc_lots_quality_status_check`
-  (`apps/api/prisma/migrations/20261222090400_qc_special_test/migration.sql:147`), because the lot keeps the status HOLD without a quantity. Found by reading, not run.
-- Exists: a Cek ulang needs no reason (`packages/shared/src/qc/incoming/decision-calculation.ts:185-194`).
-- Exists on `main` 63743280d: `activeDecisions` leaves out every Cek ulang (`packages/shared/src/qc/incoming/decision-calculation.ts:95`), so its
+  (`apps/api/prisma/migrations/20261221152205_qc_special_test/migration.sql:147`), because the lot keeps the status HOLD without a quantity. Found by reading, not run.
+- Exists: a Cek ulang needs no reason (`packages/shared/src/qc/incoming/decision-calculation.ts:168-172`), and the service then stores none
+  (`incoming.decision.service.ts:299-300`).
+- Exists: `activeDecisions` leaves out every Cek ulang (`packages/shared/src/qc/incoming/decision-calculation.ts:95`), so its
   issues never reach REJECT.
-- Exists on `main`: the next quality check copies the issue lines of the last Cek ulang into its form
+- Exists: the next quality check copies the issue lines of the last Cek ulang into its form
   (`apps/web/src/features/qc/incoming/incoming-decision-forms.ts:206`, `startingCheck`; final-decision BR32). With BR19 this copy would count
-  one unit twice.
-- Exists on `main`: the Purchasing follow-up leaves out the lines of a Cek ulang (`reject-followup.shared.ts:72`).
-- Exists on `main`: a PO line has no unit of its own (`apps/api/prisma/schema.prisma`, `PurchaseOrderItem`), so a lot has one unit. On `staging`
+  one unit twice. A corrected Cek ulang starts no form (the same function).
+- Exists: the Purchasing follow-up leaves out the lines of a Cek ulang. It reads the lines as they were at each decision, also for a VOIDED row, and
+  the photo link uses the same lines (`reject-followup.shared.ts:69-72`, `:99-117`).
+- Gap: a Goods Issue from HOLD and the reversal of a loan return check only the free HOLD
+  (`apps/api/src/modules/application/qc/internal/goods-issue.shared.ts:43`, `:175-198`; `apps/api/src/modules/application/qc/issue/issue.service.ts:633-639`).
+  They can take the units that BR19 sets apart.
+- Gap: a count reversal without a replacement does not pass `postCount` (`incoming-count-posting.shared.ts:348-370`), so it needs its own check.
+- Exists: three forms share the draft store: count, quality, and final (`apps/web/src/features/qc/use.qc-draft.ts:8`). The key has the account, the
+  form, and the lot, but not the check. So a draft of Cek 1 opens in Cek 2.
+- Exists: a PO line has no unit of its own (`apps/api/prisma/schema.prisma:1976`, `PurchaseOrderItem`), so a lot has one unit. On `staging`
   a PO line has `unit_id`.
 - Affected: branch `feature/qc-ba-template` changes the same BA.
 - Practice: a lot that is not accepted may be scrapped, sorted, reworked, re-evaluated, or held. The responsible authority decides.
@@ -94,7 +101,7 @@ also need the category `receive` key, as today (`incoming.count.service.ts`, `in
 | BR1 | A check with an issue offers one more choice: "Sortir 100%" in Cek Kualitas, "Hitung 100%" in Cek Kuantitas | user | service, form | planned |
 | BR2 | The choice holds the lot as a Hold does: a BA number, no stock movement by the choice, and the photo rule of a quality Hold. Destructive tests of the check still post their Goods Issue (special-test BR11) | user; final-decision BR7, BR13, BR50 | service, DB constraint, form | planned |
 | BR3 | "Sortir 100%" needs a typed reason when the recommendation is "Terima", as a Hold does | final-decision BR12 | service, form | planned |
-| BR4 | The choice does not show, and is refused, when the check already covered every unit or every box. The same test applies to a move. Quality: the HOLD took its own visual sample with a plan, and that sample is smaller than the undecided quantity. Special tests do not count, because they check another characteristic. Quantity: a box is still closed, and A3 | run: 1–3 boxes; a lot without a plan | service, form | planned |
+| BR4 | The choice does not show, and is refused, when the check already covered every unit or every box. The same test applies to a move. Quality: the HOLD took its own visual sample with a plan, and that sample is smaller than the undecided quantity minus the issues of an earlier "Cek ulang" (BR19). Special tests do not count, because they check another characteristic. Quantity: a box is still closed, and A3 | run: 1–3 boxes; a lot without a plan | service, form | planned |
 | BR5 | The step shows "Menunggu sortir" or "Menunggu hitung 100%", with "Unduh BA" and "Isi Hasil" | user | page | planned |
 | BR6 | The sort result covers the whole rest: the undecided quantity minus the issue already found. QC types the checked quantity, and it must equal that rest | user; ISO 2859-1 §7.6 | service, form | planned |
 | BR7 | The issue of the sort adds to the issue of the sample. 0 is valid. Each issue line has a quantity and a reason | user; final-decision BR10, BR11 | service, form | planned |
@@ -110,7 +117,7 @@ also need the category `receive` key, as today (`incoming.count.service.ts`, `in
 | BR17 | A check that exists keeps its result, reason, and BA | S13 | service, DB constraint | planned |
 | BR18 | While "Hitung 100%" waits for its result, a correction of its held count also needs the release key, with or without a replacement. It applies to a choice of staff and to a move by Kepala QC. The correction of a finished full count and of a plain Hold stays as today | user 2026-12-22; S14 | service, page | planned |
 | BR19 | The issues of a "Cek ulang" of Cek Kualitas stay in REJECT. QC sets those units apart, and the next check samples the rest. The issues of all checks add up. The issues of a destructive test stay out, as today (special-test BR13). The next form starts without issue lines. A "Cek ulang" that a corrector reversed does not count. "Cek lagi" replaces the Hold and every "Cek ulang" before it, because the supplier replaced or repaired the goods. "Cek ulang" of Cek Kuantitas stays as it is (A2) | user 2026-12-22 ("ya"); replaces final-decision BR32 for Cek Kualitas | shared calculation, service, form, print | planned |
-| BR20 | The form of a lot opens after its draft is read. Until then it takes no entry, so "Buang" never writes new entries over an older draft | user 2026-12-22 ("ya"); web review r4 F2 | form | planned |
+| BR20 | The forms Cek Kuantitas, Cek Kualitas, and Keputusan Akhir open after the draft of the lot is read. Until then a form takes no entry and writes no draft. A quality draft belongs to one check: when the lot has a newer check, the draft is not restored, and the form says so | user 2026-12-22 ("ya"); web review r4 F2 | form | planned |
 
 ## Acceptance criteria
 
@@ -150,7 +157,7 @@ count is 1.000 unless a row says another number. No Goods Issue or final sample 
 | AC29 | BR4 | Given an open Hold whose HOLD has no own sample, or a `KG` lot of 501 boxes on Hold, then the move does not show, and a request is refused | Tindak Lanjut Hold | API test, FE UI test |
 | AC30 | BR6 (A6) | Given 9 issues, "Sortir 100%", and then a count of 9, then "Isi Hasil" shows that nothing is left to sort, and Kepala QC decides without a result | Cek Kualitas | API test, FE UI test |
 | AC31 | BR15, BR16 | Given a quality Hold, when staff save a new check that ends in "Cek ulang", then both reasons are required, and Riwayat shows each with its own label | Cek Kualitas, Riwayat | API test, FE UI test |
-| AC32 | A6 | Given a lot on Hold in Cek Kualitas without a count, when staff count 0, then it is refused with a clear message and nothing is stored. Without that Hold, a count of 0 is saved as today | Cek Kuantitas | API test |
+| AC32 | A6 | Given a lot on Hold in Cek Kualitas without a count, when staff count 0, then it is refused with a clear message and nothing is stored. Without that Hold and without an issue of BR19, a count of 0 is saved as today | Cek Kuantitas | API test |
 | AC33 | BR17 | Given a plain Hold, then "Cek lagi" that ended in "Sortir 100%", when a corrector reverses the newer HOLD, then the lot is on the plain Hold again without "Menunggu sortir" | Incoming detail | shared test, API test |
 | AC34 | A6 | Given "Sortir 100%", a Release by Kepala QC without a result, and then a count of 0, when a corrector reverses that Release, then it is refused and the history stays. After the count is corrected to 998, the same correction is saved | Incoming detail | API test |
 | AC35 | BR18 | Given AC2, or a plain count Hold that Kepala QC moved to "Hitung 100%", when staff correct the held count, with or without a new count, then the page does not offer it, a request gets 403, and nothing changes. Kepala QC with the category `receive` key can correct it | Incoming detail | API test, FE UI test |
@@ -158,14 +165,17 @@ count is 1.000 unless a row says another number. No Goods Issue or final sample 
 | AC37 | BR19 | Given AC36 before Cek 2, then the form of Cek 2 has no issue line, shows "5 issue dari cek sebelumnya tetap dihitung", and its plan uses the lot quantity 995 | Cek Kualitas | API test, FE UI test |
 | AC38 | BR19, BR6 | Given 5 issues and "Cek ulang", when Cek 2 finds 9 and QC saves "Sortir 100%", then the rest to sort is 986 | Cek Kualitas | shared test, API test, FE UI test |
 | AC39 | BR19, BR16 | Given 5 issues and "Cek ulang", then a Hold with 9, when "Cek lagi" with "Diganti supplier" finds 2 and ends in Release, then Keputusan Akhir proposes GOOD 998 and REJECT 2 | Cek Kualitas | shared test, API test |
-| AC40 | BR19 | Given 5 issues and "Cek ulang", when a corrector reverses that check, then its 5 issues do not count, and the next form starts with the entries of the corrected check, as today | Cek Kualitas | shared test, API test, FE UI test |
+| AC40 | BR19 | Given 5 issues and "Cek ulang", when a corrector reverses that check, then its 5 issues do not count, and the next form starts empty, as today. Given "Cek ulang" with 5 and then with 3, when the second is reversed, then only the 5 count, and the form is empty | Cek Kualitas | shared test, API test, FE UI test |
 | AC41 | BR19, BR17 | Given a "Cek ulang" of 20 issues from before this change, when the lot opens, then REJECT stays without the 20 | Incoming detail | shared test, API test |
-| AC42 | BR19 | Given AC36 after the final decision, then the Purchasing follow-up and the Laporan Kualitas list the 5 issues with their reasons, and Purchasing can open their photos | PO detail, print | API test, FE print test |
+| AC42 | BR19 | Given AC36 on a COUNT incoming, with a photo at the 5 issues, after the final decision, then the Purchasing follow-up and the Laporan Kualitas list the 5 issues with their reasons, and Purchasing can open their photos | PO detail, print | API test, FE print test |
 | AC43 | BR19 | Given a lot without a plan and a rest of 10, when QC saves "Cek ulang" with 10 issues, then it is refused, because nothing is left to check | Cek Kualitas | shared test, API test |
-| AC44 | BR19 | Given a "Cek ulang" of 5 issues on a lot without a finished count, when staff count 5 or less, then it is refused with "Koreksi Cek ulang dulu", and nothing is stored | Cek Kuantitas | API test |
-| AC45 | BR20 | Given a stored draft whose read is not finished, then the form shows its loading state and takes no entry. After the read, "Buang" removes the draft, and the older draft never comes back over new entries | Cek Kualitas, Cek Kuantitas | FE logic test, FE UI test |
+| AC44 | BR19 | Given a "Cek ulang" of 5 issues on a lot without a finished count, when staff count 5 or less, then it is refused with "Koreksi Cek ulang dulu", and nothing is stored. The same refusal applies when a count reversal without a valid replacement, or the correction of a quality check, would leave 5 or less | Cek Kuantitas, Incoming detail | API test |
+| AC45 | BR20 | Given a stored draft whose read is not finished, then each of the three forms shows its loading state and takes no entry. A close or a change of lot at that moment leaves the draft as it was. After the read, the draft shows, and "Mulai dari awal" removes it. When the read fails, the form opens empty with a message | Cek Kualitas, Cek Kuantitas, Keputusan Akhir | FE logic test, FE UI test |
+| AC46 | BR19 (A10) | Given a counted lot of 1.000 and a "Cek ulang" of 5, when a user issues 995 from HOLD, then it is refused. 994 is saved. The reversal of a loan return follows the same limit | Goods Issue | API test |
+| AC47 | BR20, BR19 | Given a draft with 5 issues on device A, when device B saves them as "Cek ulang" and device A opens Cek 2, then the form is empty and shows "Draf dari cek sebelumnya tidak dipakai." | Cek Kualitas | FE logic test, FE UI test |
+| AC48 | BR4, BR19 | Given 5 issues and "Cek ulang", when Cek 2 examines all 995 units, then "Sortir 100%" does not show, and the choice and the move are refused | Cek Kualitas, Tindak Lanjut Hold | shared test, API test, FE UI test |
 
-QA scope: report needed: black box AC1–AC45 and AB1–AB12, white box BR1–BR20.
+QA scope: report needed: black box AC1–AC48 and AB1–AB12, white box BR1–BR20.
 
 ## Abuse cases
 
@@ -191,16 +201,16 @@ QA scope: report needed: black box AC1–AC45 and AB1–AB12, white box BR1–BR
 | C1 | Problem and outcome | Clear | user 2026-12-22; run |
 | C2 | Actors, permissions, scope | Clear | user; `permissions.ts`; no organization isolation is claimed |
 | C3 | Scope and non-goals | Clear | user |
-| C4 | Rules and examples | Clear | BR1–BR20, AC1–AC45 |
+| C4 | Rules and examples | Clear | BR1–BR20, AC1–AC48 |
 | C5 | Data, lifecycle, delete strategy | Clear | S13: checks are never edited or deleted |
 | C6 | States and transitions | Clear | BR5, BR10, BR11; A1 |
 | C7 | UX flow and list mode | Clear | the existing dialogs; no new list |
-| C8 | Edge, failure, and abuse cases | Clear | AB1–AB12; A1–A9 |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB12; A1–A10 |
 | C9 | Integrations and background work | Clear | photos in S3 as today; no job |
 | C10 | Non-functional, privacy, compliance | Clear | 5 photos per test; 500 weights; ISO sources above |
 | C11 | Impact on modules and the contract | Clear | Codebase findings |
 | C12 | Terminology | Clear | user approved both names |
-| C13 | Completion signal | Clear | AC1–AC45 |
+| C13 | Completion signal | Clear | AC1–AC48 |
 
 ## Clarifications
 
@@ -249,13 +259,15 @@ QA scope: report needed: black box AC1–AC45 and AB1–AB12, white box BR1–BR
 - Q: Does the form open after its draft is read? → A: yes (user, BR20)
 - A8, confirmed by the user on 2026-12-22: the marker of BR19 is the stored reason. Before this change the application dropped the reason of a "Cek ulang", so an older one
   has none and does not count (BR17). No column and no data migration is needed
-- A9, confirmed by the user on 2026-12-22: the plan of the check after a "Cek ulang" uses the lot quantity minus the issues set apart. Without this, a full inspection of a
-  small lot would ask for more units than are left
+- A9, confirmed by the user on 2026-12-22: the plan of the check after a "Cek ulang" uses the units that are left without
+  the issues set apart ([data.md](data.md#issues-of-a-cek-ulang-br19)). Without this, a full inspection of a small lot would ask for more units than are left
+- ASSUMPTION A10 (DESIGN review r1 F1 and F2, for the start bundle): the units of BR19 stay in the lot. While they wait, a Goods Issue from HOLD, the
+  reversal of a loan return, a count, and a correction must leave more undecided units than these issues
 
 ## Ready
 
 Ready: 2026-12-22, user (asked for the design and the plan after BR1–BR18 and A1–A4 were shown). The user answered A5–A7 on the same day.
-Ready again: 2026-12-22, user ("ya" to the three decisions). The user confirmed A8 and A9 on the same day.
+Ready again: 2026-12-22, user ("ya" to the three decisions). The user confirmed A8 and A9 on the same day. A10 goes to the user in the start bundle.
 
 SA hand-off note: every BR has an AC, every rule that refuses has a negative AC or AB, and every Elements row names its data. No open
 question for ARC. Next: ARC (Kujangga).

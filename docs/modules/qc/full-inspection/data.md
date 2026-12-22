@@ -82,7 +82,7 @@ batch does. The order row holds the account, time, and reason that the history s
 | I4 | `checked_qty` is above 0 and only on a `RELEASED` check with a `sample_decision_id` | BR6 | CHECK, without NaN |
 | I5 | Before the insert of a sort result or a full count, the newest check of the same kind and lot that is not corrected is a HOLD with an order. For a sort, `sample_decision_id` is that HOLD | BR9, BR10 | insert trigger; it locks the lot first, so two results at once give one |
 | I6 | `recheck_reason` is not blank when present | BR16 | CHECK |
-| I7 | A check that has an order or is a result never changes in any column. No update sets `full_count`, `checked_qty`, or `recheck_reason` on another check | BR12, BR17 | update trigger on the old and the new row |
+| I7 | The `result` and the `deviation_reason` of a `RECHECK` never change, because they decide if its issues count (A8). The guard reads the old and the new row. An insert without a reason stays valid. A check that has an order or is a result never changes in any column. No update sets `full_count`, `checked_qty`, or `recheck_reason` on another check | BR12, BR17, BR19 | update trigger on the old and the new row |
 
 The service and I5 use one definition of "newest": the highest `created_at`, then the highest `id`. The lot lock alone does not order two rows
 of the same millisecond. So the service sets the `created_at` of a new check to the later of the present time and 1 ms after the newest check
@@ -114,9 +114,49 @@ The carried issue is derived and never stored. It is the sum of the REJECT lines
 | Value | Change |
 |---|---|
 | `startDecisionQuantities` | the open issue adds the carried issue, so REJECT and the rest to sort both read it |
-| Lot quantity of a live plan | minus the carried issue (A9). The detail, the plans of a chosen version, and the save call the same function, so their keys match |
+| Lot quantity of a live plan | with a carried issue above 0: the undecided quantity after the count, or the received quantity before it, minus the carried issue (A9). The units of a destructive test already left the undecided quantity, so they count once. Without a carried issue: as today |
 | Bound of Total Issue and of the samples | the undecided quantity minus the carried issue |
+| BR4 for quality, a choice or a move | the visual sample of the check against the undecided quantity minus the carried issue |
 | Undecided quantity | no change. A "Cek ulang" still moves no stock |
+
+The carried issue depends on the action:
+
+| Action | Carried issue |
+|---|---|
+| Next check after a "Cek ulang"; a new HOLD; the sort, the move, and the Release of an open HOLD; Keputusan Akhir | every "Cek ulang" that the three conditions keep |
+| "Cek lagi" of an open HOLD: its live plan, bounds, and rules | 0, because this check replaces the HOLD and every "Cek ulang" before it |
+
+A held lot shows only the live plan of "Cek lagi", so one lot never needs two plans at once. The visual and the special plan read the same quantity.
+The detail, the plans of a chosen version, and the save call the same function, so their keys match. When "Cek lagi" is corrected, the HOLD and the
+earlier "Cek ulang" count again, because the value is derived.
+
+### Units that stay in the lot (A10)
+
+While the carried issue is above 0, every write that lowers the undecided quantity must leave more than it. The check runs under the lot lock.
+
+| Write | Quantity to compare |
+|---|---|
+| Goods Issue from HOLD | the balance after all lines of the request for that lot |
+| Reversal of a loan return into HOLD | the balance after the reversal |
+| Count, full count, or replacement | the balance after the count |
+| Count reversal without a replacement | the balance after the reversal |
+| Count reversal with a replacement | only the final balance, so a valid replacement passes |
+| Correction of a quality check | the present balance against the carried issue of the checks that are left |
+
+The destructive test of the next check is not in this table: the bound of the samples already keeps the carried issue. The final decision and "Tolak
+seluruh lot" end the lot, so they are free too. All these writes lock the lot row, and each reads the checks after that lock. So a "Cek ulang" and a
+Goods Issue at once give one valid order, and the second one reads the first.
+
+### Lines for Purchasing
+
+A follow-up shows the lines as they were at its decision, also when it is VOIDED. For a decision D of a lot, the added lines are the REJECT lines of
+each `RECHECK` of that lot that:
+
+1. is older than D, and newer than the last `DECIDED` before D that was not corrected at the time of D;
+2. was not corrected at the time of D;
+3. has a reason, and is not older than a HOLD that "Cek lagi" replaced before D.
+
+One query reads the checks of all lots of the PO. The PO detail and the photo link use the same function, so a photo opens only when its line shows.
 
 A `RECHECK` stays out of `activeDecisions`: it gives no sample, no recommendation, and no state. The stored plan has its own `lot_qty`, so the
 database takes the smaller quantity without a change.
