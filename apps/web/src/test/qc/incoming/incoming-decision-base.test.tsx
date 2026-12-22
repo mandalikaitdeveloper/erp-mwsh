@@ -87,6 +87,67 @@ describe("the next check of a Cek ulang starts without issue lines (BR19)", () =
   });
 });
 
+describe("a form that starts again after another check takes no copy of a corrected check (BR20, AB11)", () => {
+  /** Device B saved a Release with 3 issues, a reason, and a photo. A corrector reversed it. */
+  const corrected = () => lotWith([wireDecision("qcd-1", {
+    result: "RELEASED", reversed: true, sample_defect_qty: 3, recommendation: "ACCEPT", deviation_reason: "Disetujui", sampling_plan: planFields, defects: [wireDefect(1, 3, "Lecet")],
+  })], 4);
+  const COPIED = "Diisi dari pemeriksaan yang dikoreksi. Periksa lagi.";
+  const hasNoCopy = () => {
+    startsEmpty();
+    expect(screen.queryByRole("button", { name: /^Lihat Foto/ })).toBeNull();
+    // The lines that QC types now are no copy.
+    typeTotal("1");
+    expect(field(/^Keterangan/).value).toBe("");
+    expect(screen.queryByText(COPIED)).toBeNull();
+    typeTotal("");
+  };
+
+  it("the first open after the change, and a new open after that, start empty", async () => {
+    await leaveFive();
+    await open(corrected());
+    startsEmpty();
+    await pause();
+    expect(stored()).toMatchObject({ total_reject_qty: "5" });
+    cleanup();
+    await open(corrected());
+    hasNoCopy();
+  });
+
+  it("the entries after that empty start stay as QC typed them, without the note of a copy", async () => {
+    await leaveFive();
+    await open(corrected());
+    typeTotal("1");
+    await fillDefect(1, "1", "Penyok");
+    expect(screen.queryByText(COPIED)).toBeNull();
+    cleanup();
+    await open(corrected());
+    expect(screen.getByText(RESTORED)).toBeTruthy();
+    expect(total().value).toBe("1");
+    expect(field(/^Keterangan/).value).toBe("Penyok");
+    expect(screen.queryByText(COPIED)).toBeNull();
+  });
+
+  it("the new version arrives in the open dialog", async () => {
+    const { update } = await open(lotWith([]));
+    await enterFive();
+    update(corrected());
+    expect(total().value).toBe("5");
+    click("Tampilkan Rencana Terbaru");
+    await settled();
+    hasNoCopy();
+  });
+
+  it("AB11 a plain correction without a refused draft starts with the lines and the photos of the corrected check", async () => {
+    await open(corrected());
+    expect(total().value).toBe("3");
+    expect(field(/^Keterangan/).value).toBe("Lecet");
+    expect(screen.getAllByRole("button", { name: /^Lihat Foto 1/ }).length).toBeGreaterThan(0);
+    expect(screen.getByText(COPIED)).toBeTruthy();
+    expect(screen.queryByText(NOT_USED)).toBeNull();
+  });
+});
+
 describe("the entries belong to one check (BR20)", () => {
   it("AC47 device B saved them as a Cek ulang: Cek 2 opens empty, and the old draft goes away at the first new entry", async () => {
     await leaveFive();

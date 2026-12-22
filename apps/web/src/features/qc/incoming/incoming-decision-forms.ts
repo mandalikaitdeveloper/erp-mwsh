@@ -281,6 +281,10 @@ export function startDecisionValues(lot: IncomingLot, recheck = false, withoutRe
   };
 }
 
+/** The start of a form whose entries belonged to another check: it has no line, quantity, or photo of a corrected check (full-inspection BR20). */
+export const withoutCopiedLines = (start: DecisionFormValues): DecisionFormValues =>
+  (start.defects.length > 0 ? { ...start, total_reject_qty: "", defects: [] } : start);
+
 /** A quantity of the form: 0 for a text that is empty, unreadable, or too large for the rules. The check of the form reports those. */
 export function readQuantity(text: string): number {
   const value = parseQCNumber(text, 2) ?? 0;

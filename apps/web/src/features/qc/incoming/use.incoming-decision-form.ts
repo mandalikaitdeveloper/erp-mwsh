@@ -10,7 +10,7 @@ import { useQCDraft } from "../use.qc-draft";
 import { decisionFormSchema, parseDecisionDraft } from "./incoming-decision-form.schema";
 import {
   canRecheck, DECISION_PAYLOAD_TOO_LARGE, decidableLots, decisionBaseOf, decisionContext, decisionEntriesFor, decisionOriginOf, decisionPathMapper, decisionPayloadTooLarge, defectSum, entryResult, finalLots, isHeldLot,
-  openDecisionHold, rejectsLot, savesSortResult, sendsSpecialTests, startDecisionValues, toDecisionCommand,
+  openDecisionHold, rejectsLot, savesSortResult, sendsSpecialTests, startDecisionValues, toDecisionCommand, withoutCopiedLines,
   type DecisionFormValues, type DecisionLotRow, type IncomingLot, type SpecialTestLine,
 } from "./incoming-decision-forms";
 import {
@@ -41,6 +41,12 @@ type Options = {
   /** The last lot was released: the page goes on with "Keputusan Akhir" when a lot is ready for it (final-decision BR14, BR28). */
   onFinal: (lotSlug?: string) => void;
 };
+
+/**
+ * How a form starts apart from its normal start. A held lot goes on with "Cek lagi" (final-decision BR34) or "Putuskan tanpa hasil"
+ * (full-inspection BR10). "empty": the entries belonged to another check (BR20).
+ */
+type StartWay = "recheck" | "without-result" | "empty";
 
 const defaultSlugOf = (row: DecisionLotRow | null) => decisionDefaultStandard([row?.lot.sampling_plan])?.slug;
 /** A record by card key: the key that a special test card keeps for its life (see `cardKeys`). */
@@ -166,6 +172,11 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
       return target && decisionEntriesFor(stored, target.lot);
     },
     onRestore: restore,
+    onUnused: () => {
+      const empty = withoutCopiedLines(form.getValues());
+      setStart(empty);
+      form.reset(empty);
+    },
   });
   // full-inspection BR20: the form opens after the draft of the lot is read. A sent save shows its own entries.
   const opening = entries.opening && !locked;
@@ -174,8 +185,9 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const waiting = opening || refresh !== "ready" || preparing > 0 || moving !== null || anyCard(specialFailed);
 
   /** Entries that start on this lot now: they name their lot, their stage, their HOLD (lot-entry-origin.ts), and the checks before them (BR20). */
-  function startedOn(lot: IncomingLot, way?: "recheck" | "without-result"): DecisionFormValues {
-    const started = startDecisionValues(lot, way === "recheck", way === "without-result");
+  function startedOn(lot: IncomingLot, way?: StartWay): DecisionFormValues {
+    const values = startDecisionValues(lot, way === "recheck", way === "without-result");
+    const started = way === "empty" ? withoutCopiedLines(values) : values;
     return { ...started, origin: decisionOriginOf(started, lot), base: decisionBaseOf(lot) };
   }
 
@@ -234,7 +246,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     if (decisionEntriesFor(form.getValues(), row.lot)) return;
     const { root } = form.formState.errors;
     const kept = entries.changeStage();
-    openLot(row);
+    openLot(row, undefined, "empty");
     if (kept) restore(kept);
     if (root?.message) form.setError("root", { type: "server", message: root.message });
   }, [shownStage, locked, moving]);
@@ -261,9 +273,8 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
 
   /**
    * Shows a lot from its start values. A lot chosen in the select starts with the version and the reason of the lot before it (D6).
-   * `way`: how a held lot goes on, "Cek lagi" (final-decision BR34) or "Putuskan tanpa hasil" (full-inspection BR10).
    */
-  function openLot(next: DecisionLotRow | null, carried?: Pick<DecisionFormValues, "standard" | "standard_reason">, way?: "recheck" | "without-result") {
+  function openLot(next: DecisionLotRow | null, carried?: Pick<DecisionFormValues, "standard" | "standard_reason">, way?: StartWay) {
     choiceRun.current += 1;
     setPending(null);
     setFailedChoice(null);

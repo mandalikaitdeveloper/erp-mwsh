@@ -71,6 +71,8 @@ type QCDraftOptions<T extends object> = {
   /** The draft on the lot as it is now, or null when it belongs to another stage: then it stays stored. Default: the draft as it is. */
   fit?: (stored: T) => T | null;
   onRestore: (values: T) => void;
+  /** The form opens without the stored draft, because `fit` refused it. */
+  onUnused?: () => void;
 };
 
 /**
@@ -79,12 +81,12 @@ type QCDraftOptions<T extends object> = {
  * entry, so nothing is written before the read ends (full-inspection BR20). Call `clear` after a save and `resume` after a sure refusal.
  * Without storage `kept` stays false, so the form asks before it drops entries.
  */
-export function useQCDraft<T extends object>({ form, lot, values, dirty, paused, sending, parse, fit = (stored) => stored, onRestore }: QCDraftOptions<T>) {
+export function useQCDraft<T extends object>({ form, lot, values, dirty, paused, sending, parse, fit = (stored) => stored, onRestore, onUnused }: QCDraftOptions<T>) {
   const account = useAtomValue(currentUserAtom)?.id;
   const key = lot && account ? qcDraftKey(account, form, lot) : null;
   const [read, setRead] = useState<DraftView | null>(null);
-  const latest = useRef({ dirty, fit, onRestore });
-  latest.current = { dirty, fit, onRestore };
+  const latest = useRef({ dirty, fit, onRestore, onUnused });
+  latest.current = { dirty, fit, onRestore, onUnused };
   const active = useRef<Visit<T> | null>(null);
   const text = JSON.stringify(values);
   /** Opens the form, or changes what an open form shows. */
@@ -128,7 +130,10 @@ export function useQCDraft<T extends object>({ form, lot, values, dirty, paused,
       if (fitting) {
         visit.held = true;
         latest.current.onRestore(fitting);
-      } else if (waits) visit.resting = value;
+      } else if (waits) {
+        visit.resting = value;
+        latest.current.onUnused?.();
+      }
       show(opens ? { kept: visit.available, restored: fitting !== null, unused: visit.resting !== null, failed: !available } : { kept: visit.available });
     });
     return () => {
