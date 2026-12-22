@@ -91,7 +91,6 @@ import {
     emptyFacts,
     isActiveStatus,
     lineIdentitySelect,
-    lineItemFields,
     productionSnapshot,
     toBatch,
     type TrackingBatchRow,

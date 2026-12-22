@@ -768,7 +768,7 @@ const warehouseOf = (warehouses: Awaited<ReturnType<typeof lockWarehouses>>, id:
 /**
  * BR2, BR3, BR12 on the Warehouses a step books. A document needs a live STANDARD Warehouse and no type match.
  */
-function assertRouteUsable(locked: LockedTransfer, route: Route, warehouses: Awaited<ReturnType<typeof lockWarehouses>>, sides: readonly TransferSide[]): void {
+function assertRouteUsable(route: Route, warehouses: Awaited<ReturnType<typeof lockWarehouses>>, sides: readonly TransferSide[]): void {
     // A Retur has no source Warehouse, and an outlet end is checked by `lockAndCheckSuppliedOutlet` or `assertOutletUsable`: only a Warehouse end is read here.
     const source = route.source_id === null ? null : warehouseOf(warehouses, route.source_id);
     const destination = route.destination_id === null ? null : warehouseOf(warehouses, route.destination_id);
@@ -794,7 +794,7 @@ async function statusAfterCounters(tx: TransferClient, transferId: string): Prom
  */
 async function sendRetur(tx: TransferClient, locked: LockedTransfer, actor: TransferActor): Promise<string> {
     const { route, warehouses } = await lockRoute(tx, locked);
-    assertRouteUsable(locked, route, warehouses, ["destination"]);
+    assertRouteUsable(route, warehouses, ["destination"]);
     await lockAndCheckSuppliedOutlet(tx, requireSourceOutlet(locked), destinationOf(route));
     return postItemReturSend(tx, { id: locked.id, outlet_id: requireSourceOutlet(locked), transit_id: route.transit_id }, { actor: actor.email, reason: `Transfer ${route.document_number}: kirim retur` });
 }
@@ -813,7 +813,7 @@ export const send = async (slug: string, input: RequestStockTransferActionDTO, a
             return;
         }
         const { route, warehouses } = await lockRoute(tx, locked);
-        assertRouteUsable(locked, route, warehouses, ["source", "destination"]);
+        assertRouteUsable(route, warehouses, ["source", "destination"]);
         const sourceId = sourceOf(route);
         // BR77: a Kiriman to an outlet reads the outlet and its supply route again, after the Warehouse locks (D14).
         if (route.destination_outlet_id !== null) await lockAndCheckSuppliedOutlet(tx, route.destination_outlet_id, sourceId);
@@ -855,7 +855,7 @@ export const saveReceipt = async (slug: string, input: RequestStockTransferRecei
             await insertReceipt(tx, { transfer_id: locked.id, sequence, approval_required: true, actor: who, posting_group_id: null, lines: lineQty });
             await bumpCounters(tx, lineQty.map((row) => ({ line_id: row.line_id, pending: row.qty })));
         } else {
-            assertRouteUsable(locked, route, warehouses, ["destination"]);
+            assertRouteUsable(route, warehouses, ["destination"]);
             const group = await postStep(tx, locked, route, received.map(({ line, qty }) => ({ line, qty, from: route.transit_id, to: destinationOf(route) })), actor, "terima");
             await insertReceipt(tx, { transfer_id: locked.id, sequence, approval_required: false, actor: who, posting_group_id: group, lines: lineQty });
             await bumpCounters(tx, lineQty.map((row) => ({ line_id: row.line_id, received: row.qty })));
@@ -937,7 +937,7 @@ async function decideReceiptStep(slug: string, receiptId: string, input: Request
         const decided = { decided_by_id: actor.id, decided_by: actor.email, decided_at: new Date() };
         if (decision === "APPROVE") {
             const { route, warehouses } = await lockRoute(tx, locked);
-            assertRouteUsable(locked, route, warehouses, ["destination"]);
+            assertRouteUsable(route, warehouses, ["destination"]);
             // BR57, ARC decision 4: the approval posts destination stock, so a frozen destination refuses it. The reject passes.
             await assertNotFrozen(tx, [destinationOf(route)]);
             const group = await postStep(tx, locked, route, quantities.map(({ line, qty }) => ({ line, qty, from: route.transit_id, to: destinationOf(route) })), actor, "terima");
@@ -1011,7 +1011,7 @@ async function decideResolutionStep(slug: string, resolutionId: string, input: R
             const { route, warehouses } = await lockRoute(tx, locked);
             const toOutlet = step === "RETURN_CONFIRM" && route.source_outlet_id !== null;
             if (step === "RETURN_CONFIRM" && !toOutlet) {
-                assertRouteUsable(locked, route, warehouses, ["source"]);
+                assertRouteUsable(route, warehouses, ["source"]);
                 // BR57: the return posts source stock. The loss approval posts from transit only and has no Warehouse check.
                 await assertNotFrozen(tx, [sourceOf(route)]);
             }
