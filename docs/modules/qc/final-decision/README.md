@@ -109,8 +109,8 @@ Change 2026-12-19 (supplier batch and "Ubah Terima Fisik"):
   (`incoming.final-decision.service.ts:119-125`) and `REJECT_LOT` (`incoming.decision.service.ts:210-214`) lower it through
   `applyDecidedQuantity` (`internal/incoming-decision-posting.shared.ts:57-66`); the receipt correction sets it to 0
   (`internal/incoming-receive-correction.shared.ts:91`).
-- Reuse: `lockIncoming` (`apps/api/src/modules/application/qc/incoming/internal/incoming-lock.shared.ts:36-43`), `lockLots`
-  (`apps/api/src/modules/application/qc/internal/qc.shared.ts:307-320`), `findQcReplay` under the Incoming lock (`incoming-lock.shared.ts:78`), `storeResult`, and
+- Reuse: `lockIncoming` (`apps/api/src/modules/application/qc/incoming/internal/incoming-lock.shared.ts:36-43`), `lockItemLots`
+  (`apps/api/src/modules/application/qc/internal/qc.shared.ts:331-345`), `findQcReplay` under the Incoming lock (`incoming-lock.shared.ts:78`), `storeResult`, and
   `settleMutation` (`incoming-lock.shared.ts:96-137`). `lockIncomingLots` stays for the versioned decision paths: it needs a lot
   version per line; `refuseNulCharacter`
   (`incoming.schema.ts:42`); `incomingBodyLimit` (`internal/incoming-multipart.shared.ts:89`). The receive field
