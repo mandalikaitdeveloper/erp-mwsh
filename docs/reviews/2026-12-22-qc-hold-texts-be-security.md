@@ -19,8 +19,8 @@ Re-review:
 - The next two lines are from before the fix round, which changed no migration and no file of packages/shared.
 - `bun test --serial src/test/migration/qc-hold-actions.migration.test.ts`: 14 pass, 0 fail, exit 0.
 - `bun run --cwd packages/shared gate`: 2784 pass, 0 fail, exit 0.
-- Scan on `0f1f4bccb`: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (base `63743280d`; `git fetch`
-  failed with no SSH key, so the present `origin/main` was used) → `security-quality: PASS (47 changed files, 1 security scope(s))`, exit 0.
+- Scan on `cbe6f545f`: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (base `63743280d`; no
+  `git fetch`, because this shell has no SSH key, so the present `origin/main` was used) → `security-quality: PASS (48 changed files, 1 security scope(s))`, exit 0.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open, and every low finding has a disposition.
