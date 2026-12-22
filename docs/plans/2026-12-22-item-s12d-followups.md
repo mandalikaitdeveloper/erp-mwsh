@@ -81,7 +81,7 @@ Notes:
 
 Shared by plans a–d (plans b, c, d point here).
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-12-22: docs and plans a, S12d, b, c, d)
 - Transport: `orca` (Orca chat session, parent `orca-provider-exec`; Orca 1.4.314)
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5` (this session; SA and ARC)
@@ -105,6 +105,7 @@ Shared by plans a–d (plans b, c, d point here).
 
 - Milestone: #91 (`item-s12d-followups`)
 - Issues: SA #1053 (closed), ARC #1054, BE #1055, FE #1056, QA #1057; source issues #736, #1026, #1028 (progress comments)
+- Track issues: plan b contract #1059, be #1060, fe #1061; plan c contract #1062, be #1063, fe #1064; plan d contract #1065, be #1066, fe #1067
 - Branch cleanup: `PENDING`
 
 ## Ledger
@@ -116,3 +117,4 @@ Shared by plans a–d (plans b, c, d point here).
 | review-PLAN | r1 | codex:gpt-6-luna medium (orca, 5 slices + 3 reruns) | `504e0ec51` | DESIGN+PLAN slices S1a, S1b, S2, S3, S4, S5 | REVISE; 2 high + 5 medium: 3 accepted, 4 rejected with evidence | `docs/reviews/2026-12-22-item-s12d-followups-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna medium (orca) | `144aaeb0b` | delta review of r1 fixes | APPROVED; 0 high/medium | `docs/reviews/2026-12-22-item-s12d-followups-plan-r2.md` |
 | self-review ARC | master T5 | claude:claude-opus-5-5 | `1f18b43fa`..`144aaeb0b` | feature-plan checklist and plan-checks.md greps on plans a, S12d, b, c, d | pass | Owner, REQUIRED SKILL, Rules, Verification on every row; 10 cells per task row; contract rows hold no `apps/api/src/` path (S12d fixed in r1); callers listed: plan d N1 (27 API test files), N4 (23 web test files), S12d N1 (32 migration tests); no path shared between the six be/fe tracks (plan c T9/T13 files excluded from plan d); permission-dependencies/levels in plan d T4; every AC and BR mapped to a Verification |
+| start bundle | – | user | `fe6e95a4e` | AskUserQuestion: approve docs + plans; execution mode | approved; mode 1 | user answer 2026-12-22: "Ya, setujui semua", "1 = Full execution" |
