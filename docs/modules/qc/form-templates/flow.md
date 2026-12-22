@@ -10,6 +10,8 @@ stateDiagram-v2
     Signed --> Open: last signed BA deleted
     Open --> Ended: Release, Tolak seluruh lot, Cek lagi, or correction
     Signed --> Ended: Release, Tolak seluruh lot, Cek lagi, or correction
+    Ended --> Open: correction of the follow-up, no signed BA
+    Ended --> Signed: correction of the follow-up, signed BA kept
     Ended --> [*]
 ```
 
@@ -17,10 +19,11 @@ stateDiagram-v2
 |---|---|---|---|---|
 | Hold saved | QC staff | the rules of the check | revision 1 in the transaction of the check, only with at least one text | planned |
 | Change the texts | holder of the keys in `api.md` | the Hold is open, no active signed BA file, the lot version matches | new revision, lot version + 1, audit event, activity log | planned |
+| Hold opened again | as today | the correction of the check that followed the Hold | none on the texts | planned |
 | Signed BA uploaded or deleted | as today | as today | as today. It takes the same lot lock and bumps the same version | implemented |
 
-A Hold is open while it is the newest active check of its kind. This is the rule of the signed BA files (`isOpenHold`). It moves to
-`qc/internal/`, so both services use one rule.
+A Hold is open while it is the newest active check of its kind, and neither the Hold nor the receive of its lot was corrected. The
+signed BA files use the same two checks (`isOpenHold` and `isClosedUnderLock`). Both move to `qc/internal/`, so both services use one rule.
 
 ## Change the texts
 
@@ -41,24 +44,45 @@ sequenceDiagram
 
 - Lock order: Incoming, then lot, through `lockItemLotsWithIncomings`, as the signed BA upload. One order wins in a race (AB2).
 - The keyed audit event stores the key, the hash, and the result (S11). A resend after a lost answer returns the first result (L455).
+- Key: a UUID. Its scope is the operation and the account. The hash covers the Incoming slug, the kind of Hold, the slug of the Hold,
+  the expected lot version, and the three texts after the trim.
+- A replay is returned only after the permission key and the PO category keys pass, as the other Incoming commands do.
 - The audit event has its own source type, so the timeline does not show it twice. "Riwayat" reads `hold_action_changes`.
 - The lot version changes, so an open follow-up form with the old version answers `STALE_VERSION` and reloads, as after a BA upload.
+- "Unggah BA" keeps the revision of the texts from its start. The upload takes a newer lot version from the page only while that
+  revision is the same. After a text change it sends its old version, and the server answers `STALE_VERSION` (AC26). ERP cannot read
+  the signed paper, so a BA that was printed before the change and uploaded in a new session stays the check of QC.
 
 ## Marks of the inspection form
 
-The print reads the last active checks of the lot. It computes no quantity.
+The form is offered when the lot has no undecided quantity (`lotSteps(lot).final` is DONE) and its status is RELEASE or REJECT. The print
+reads the active checks of the lot. It computes no quantity.
 
 ```mermaid
 flowchart TD
-  start["Lot status"] -->|"HOLD or none"| none["No form"]
-  start -->|"RELEASE"| pass["Every done test and Status: ✓"]
-  start -->|"REJECT"| fail["Status: x, Jumlah: ✓"]
-  fail --> reached{"A test at or above its Re?"}
+  start["Final step and lot status"] -->|"open, HOLD, or none"| none["No form"]
+  start -->|"RELEASE"| good["Status: ✓"]
+  start -->|"REJECT"| bad["Status: x"]
+  good --> how{"How did the quality check end?"}
+  bad --> how
+  how -->|"Release"| pass["Every done test: ✓"]
+  how -->|"Tolak seluruh lot"| reached{"A test at or above its Re?"}
   reached -->|"yes"| some["That test: x, other done tests: ✓"]
   reached -->|"no"| visual["Uji Fisik/Visual: x, special tests: ✓"]
 ```
 
-Jumlah is "✓" in both cases: "Tolak seluruh lot" and Keputusan Akhir wait for a Release of the count (final-decision BR28).
+| Case | Mark | Level, Qty, Ac, Re |
+|---|---|---|
+| Jumlah | "✓": "Tolak seluruh lot" and Keputusan Akhir wait for a Release of the count (final-decision BR28) | not in the form |
+| Test with a stored plan | as the chart | from the plan of the check that took the sample |
+| Visual check without a plan (a KG lot, an older lot) | as the chart; without a Re, a rejected lot takes the branch "no" | "-" |
+| Special test that was not done | "-" | "-" |
+| Released lot with a part ISSUE (GOOD 80, ISSUE 20) | all "✓" | as above |
+| Whole lot ISSUE through a Release and Keputusan Akhir | tests "✓", Status "x" (AC28) | as above |
+
+The check ended with a Release when the newest active check before the final decision is RELEASED. Otherwise the decision itself ended
+it. An older lot can have only that decision. It then counts as the visual check, also for the date and the Catatan: a lot with GOOD
+counts as released, and a lot without GOOD counts as rejected as a whole.
 
 ## Jobs and cross-module calls
 

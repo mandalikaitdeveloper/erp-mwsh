@@ -3,7 +3,10 @@
 After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/qc/incoming/`) and the route files in
 `apps/api/src/modules/application/qc/incoming/`. Error envelope: `apps/api/docs/ERROR_HANDLING.md`.
 
-An empty text is `null` in a response. In a request it is `null` or an absent key. A blank string becomes `null` after the trim.
+An empty text is `null` in a response. In a request, a blank string becomes `null` after the trim.
+
+- `hold_action` of a check: each text is nullable and optional. An object with three empty texts equals no `hold_action`.
+- Change request: all three keys are required, and each value is nullable. A missing key gets 422, so it never clears a text.
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
@@ -16,7 +19,7 @@ An empty text is `null` in a response. In a request it is `null` or an absent ke
 
 ## Change request
 
-`idempotency_key`, `expected_lot_version`, and the three texts. The request always holds all three, so it replaces the current texts.
+`idempotency_key`, `expected_lot_version`, and the three texts. It replaces the current texts.
 The object is strict. The server sets the revision, the account, and the time (S10). The answer is the Incoming with `replayed`.
 
 ## Response fields
@@ -30,7 +33,7 @@ The object is strict. The server sets the revision, the account, and the time (S
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `QC_STATE_INVALID` | the Hold ended, was corrected, or its receive was corrected | planned |
+| 400 | `QC_STATE_INVALID` | the Hold is not the newest active check, it was corrected, or its receive was corrected | planned |
 | 400 | `QC_HOLD_ACTION_UNCHANGED` | the three texts equal the current ones | planned |
 | 403 | `FORBIDDEN` | a missing permission or PO category key | planned |
 | 404 | `QC_DOCUMENT_NOT_FOUND` | no Hold with this slug in this Incoming | planned |
@@ -43,6 +46,6 @@ The object is strict. The server sets the revision, the account, and the time (S
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-22 | optional `hold_action` in two requests, two response fields, two endpoints | no. A request without `hold_action` keeps its idempotency hash (L464) | plan follows |
+| 2026-12-22 | optional `hold_action` in two requests, two response fields, two endpoints | no. The hash of a decision, a count, and a count correction has `hold_action` only when the request has it, so an old key still replays (L464), and other texts give 409 | plan follows |
 
 The inspection form needs no endpoint and no new field.
