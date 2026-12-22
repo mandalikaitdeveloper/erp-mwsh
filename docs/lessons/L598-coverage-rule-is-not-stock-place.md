@@ -7,7 +7,7 @@ Keywords: DIRECT, coverage_rule, stock_place, Gudang QC, lot, design, question, 
 
 `docs/reviews/2026-12-21-qc-special-test-design-r2.md` F10: the design question told the user that a `DIRECT` lot has its goods in the
 destination warehouse as GOOD. The user refused destructive tests on every `DIRECT` lot. Every new Incoming is `DIRECT`
-(`incoming-arrival.shared.ts:374`), and its lots wait in Gudang QC as HOLD (`incoming.receive.service.ts:294`), so the rule would have
+(`incoming-arrival.shared.ts:374`), and its lots wait in Gudang QC as HOLD (`incoming.receive.service.ts:294`). So the rule would have
 disabled the feature for every new lot.
 
 ## Cause

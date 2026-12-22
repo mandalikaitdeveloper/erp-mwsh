@@ -8,7 +8,7 @@ Keywords: worker, fix dispatch, commit, typecheck, sed, shell edit, orca, review
 The fe fix dispatch after `docs/reviews/2026-12-21-qc-special-test-code-fe-r1.md` split its fixes into 8 commits. Commit
 `6e3e534b6` failed `bun run --cwd apps/web typecheck` (a tuple type in a test) until `1f6680a4c`. The worker ran the typecheck
 only with the track checks at the end of the unit. The same launch, T23, and T16 also edited files with `sed -i`, heredoc
-appends, or a Python rewrite, although the spec said "Use Edit, not `sed -i`".
+appends, or a Python rewrite. The spec said "Use Edit, not `sed -i`".
 
 ## Cause
 
@@ -17,7 +17,7 @@ commits unchecked. The edit-tool rule is a spec line with no check, and a long l
 
 ## Rule
 
-In a dispatch with more than one commit, run the app typecheck before each commit and report its exit code per commit.
+In a multi-commit dispatch, run the app typecheck before each commit and report its exit code per commit.
 
 ## Guard
 

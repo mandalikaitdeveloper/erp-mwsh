@@ -6,8 +6,8 @@ Keywords: migration, trigger, frozen, CHECK, event type, sampling standard, desi
 ## Symptom
 
 `docs/reviews/2026-12-21-qc-special-test-design-r1.md` F1 and F2: the design added `is_special_default` to `qc_sampling_standards` and the
-event `SPECIAL_DEFAULT_SET`. The published-frozen trigger compares every column except five, and the event states CHECK lists each
-event type, so the first mark would have failed the transaction.
+event `SPECIAL_DEFAULT_SET`. The published-frozen trigger compares every column except five. The event states CHECK lists each
+event type. So the first mark would have failed the transaction.
 
 ## Cause
 
@@ -15,7 +15,7 @@ event type, so the first mark would have failed the transaction.
 
 ## Rule
 
-When a design adds a column or an enum value to a table, grep its migrations for triggers and CHECKs and name each change in data.md.
+A design that adds a column or enum value names each trigger and CHECK of its table in data.md.
 
 ## Guard
 
