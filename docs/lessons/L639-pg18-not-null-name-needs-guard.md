@@ -5,7 +5,7 @@ Keywords: PostgreSQL 18, postgres 16, NOT NULL, not_null, RENAME CONSTRAINT, P30
 
 ## Symptom
 
-`staging` CI `backend-integration` and `backend-migration` failed after #1048: `P3018`, `42704`, `constraint "stock_opnames_pj_account_id_not_null" for table "stock_opnames" does not exist` in migration `20261221150100_item_s12f_english_names`. The local verify of #1048 had passed. The first fix PR (#1058) then failed `backend-migration` once: its pre-18 test expected the row `pre18_pj_required`, but PostgreSQL 16 stores no `pg_constraint` row for a NOT NULL, named or not.
+`staging` CI `backend-integration` and `backend-migration` failed after #1048: `P3018`, `42704`, `constraint "stock_opnames_pj_account_id_not_null" for table "stock_opnames" does not exist` in migration `20261221150100_item_s12f_english_names`. The local verify of #1048 had passed. The first fix PR (#1058) then failed `backend-migration` once. Its pre-18 test expected the row `pre18_pj_required`. PostgreSQL 16 stores no `pg_constraint` row for a NOT NULL, named or not.
 
 ## Cause
 
@@ -13,7 +13,7 @@ The migration renamed the named NOT NULL constraint without a guard. Only Postgr
 
 ## Rule
 
-Guard every SQL statement on a named NOT NULL constraint with IF EXISTS, and expect such a row in a test only on PostgreSQL 18; CI runs postgres:16.
+Guard SQL on a named NOT NULL constraint with IF EXISTS; expect its row in tests only on PostgreSQL 18.
 
 ## Guard
 
