@@ -1,6 +1,6 @@
 # QC form templates: corrective action in the Berita Acara, and the inspection form
 
-Status: ready (no plan yet)
+Status: planned (plan follows)
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, contract `packages/shared/src/qc/incoming/`, frontend `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/qc`
 Plans: none yet
@@ -70,30 +70,53 @@ Weak points (told to the user):
 - W3: the inspection form and Laporan Kualitas hold almost the same data, so two documents can confuse the reader.
 - W4: work on `staging` before the back-merge of #1027 and #1037 causes conflicts for the colleague who does it. The build waits.
 
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) | Status |
+|---|---|---|---|---|
+| QC staff, Kepala QC | Type the three texts in a quality Hold, and change them later | `qc:incoming:decide` + PO category `read` key | PO categories of the role | planned |
+| QC staff, Kepala QC | Type the three texts in a quantity Hold, and change them later | `qc:incoming:count` + PO category `read` and `receive` keys | as above | planned |
+| QC reader | Read the texts and their history; print the BA and the inspection form | `qc:incoming:read` + PO category `read` key | as above | planned |
+
+No new key. The role matrix is in `ui.md`.
+
+## Scope
+
+In scope:
+- The three texts of a Hold: request fields, two change endpoints, history, screen, and BA print.
+- The print "Pemeriksaan Barang Datang" of one lot, built from the Incoming detail.
+- The label "Catatan" of Cek Kualitas.
+
+Out of scope:
+- The non-goals of Problem and impact.
+- The inspection form in the "Laporan" menu of `Penyerahan`. No request asks for it.
+- The label "Catatan (opsional)" of Keputusan Akhir. The user's answer covers Cek Kualitas only.
+
 ## Business rules
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | Part IV of a BA prints Akar Permasalahan, Tindakan Perbaikan, and Tindakan Pencegahan, each on its own line. An empty text prints as an empty ruled line | FRM-QC-11; user 2026-12-22 | print | draft |
-| BR2 | QC types the three texts in ERP. All three are optional | user 2026-12-22 ("diketik di erp") | contract, service, form | draft |
-| BR3 | The labels of the three fields have no "opsional" text | user 2026-12-22 ("hilangkan tulisan opsional di labelnya") | form | draft |
-| BR4 | Part V is "Kesimpulan" and prints the Catatan of the quality check. Without one it prints two empty ruled lines | user 2026-12-22 | print | draft |
-| BR5 | The inspection form shows the final result of a lot. A lot on Hold has a BA, not an inspection form | user 2026-12-22; the status legend of FRM-QC-02 has only Release and Reject | print, page | draft |
-| BR6 | The three texts exist for a quality Hold and for a quantity Hold | user 2026-12-22 (round 1) | contract, service, form | draft |
-| BR7 | QC can type the three texts in the Hold form, and can add or change them later in "Tindak Lanjut Hold" | user 2026-12-22 (round 1); SAP quality notification | service, form | draft |
-| BR8 | The three texts are locked while the Hold has an active signed BA file. QC deletes that file first to change them, while the Hold is open | user 2026-12-22 (round 1) | service, form | draft |
-| BR9 | The three texts are locked after the Hold ended, also when they are empty | user 2026-12-22 (round 1) | service, form | draft |
-| BR10 | Part V "Kesimpulan" of a quantity BA prints the note that the server computes from the boxes | user 2026-12-22 (round 1) | print | draft |
-| BR11 | The inspection form is a new print. Laporan Kualitas and Laporan Kuantitas stay as they are | user 2026-12-22 (round 1) | print, page | draft |
-| BR12 | The inspection form of a lot prints after its final result: a saved Keputusan Akhir (status RELEASE), or "Tolak seluruh lot" (status REJECT). Before that, and while the lot is on Hold, the menu does not offer it | user 2026-12-22 (round 2) | page, print | draft |
-| BR13 | One inspection form covers one lot | user 2026-12-22 (round 2); the filled FRM-QC-02 | print | draft |
-| BR14 | "✓" means passed (Release) and "x" means not OK (Reject), as the legend of the form says. Status follows the final result of the lot | user 2026-12-22 (round 2); FRM-QC-02 | print | draft |
-| BR15 | Jumlah, Uji Khusus, and Uji Fisik/Visual follow the outcome of their check. A Release prints "✓", also a Release with a typed reason at or above Re | user 2026-12-22 (round 2: "centang itu dinyatakan lolos uji(release)"); the case at or above Re: A1, user 2026-12-22 | print | draft |
-| BR16 | A test that QC did not do prints "-" in its result, Level, Qty, Ac, and Re | the filled FRM-QC-02 (Uji Khusus) | print | draft |
-| BR17 | After a correction of the final result, the form is not offered until the lot has a new final result | follows BR12 | page | draft |
-| BR18 | A change of the three texts needs the keys of the signed BA upload: `qc:incoming:decide` for a quality Hold, `qc:incoming:count` with the PO category `receive` key for a quantity Hold | `attachment.service.ts` `authorizeOwner`; A3, user 2026-12-22 | route, service | draft |
-| BR19 | Each change of the three texts is in the lot history with the account, the time, and the old and new text | S02; final-decision BR45 | service, page | draft |
-| BR20 | Each text has at most 2.000 characters, as the Catatan of the check | `StockNotesSchema`; A4, user 2026-12-22 | contract | draft |
+| BR1 | Part IV of a BA prints Akar Permasalahan, Tindakan Perbaikan, and Tindakan Pencegahan, each on its own line. An empty text prints as an empty ruled line | FRM-QC-11; user 2026-12-22 | print | planned |
+| BR2 | QC types the three texts in ERP. All three are optional | user 2026-12-22 ("diketik di erp") | contract, service, form | planned |
+| BR3 | The labels of the three fields have no "opsional" text | user 2026-12-22 ("hilangkan tulisan opsional di labelnya") | form | planned |
+| BR4 | Part V is "Kesimpulan" and prints the Catatan of the quality check. Without one it prints two empty ruled lines | user 2026-12-22 | print | planned |
+| BR5 | The inspection form shows the final result of a lot. A lot on Hold has a BA, not an inspection form | user 2026-12-22; the status legend of FRM-QC-02 has only Release and Reject | print, page | planned |
+| BR6 | The three texts exist for a quality Hold and for a quantity Hold | user 2026-12-22 (round 1) | contract, service, form | planned |
+| BR7 | QC can type the three texts in the Hold form, and can add or change them later in "Tindak Lanjut Hold" | user 2026-12-22 (round 1); SAP quality notification | service, form | planned |
+| BR8 | The three texts are locked while the Hold has an active signed BA file. QC deletes that file first to change them, while the Hold is open | user 2026-12-22 (round 1) | service, form | planned |
+| BR9 | The three texts are locked after the Hold ended, also when they are empty | user 2026-12-22 (round 1) | service, form | planned |
+| BR10 | Part V "Kesimpulan" of a quantity BA prints the note that the server computes from the boxes | user 2026-12-22 (round 1) | print | planned |
+| BR11 | The inspection form is a new print. Laporan Kualitas and Laporan Kuantitas stay as they are | user 2026-12-22 (round 1) | print, page | planned |
+| BR12 | The inspection form of a lot prints after its final result: a saved Keputusan Akhir (status RELEASE), or "Tolak seluruh lot" (status REJECT). Before that, and while the lot is on Hold, the menu does not offer it | user 2026-12-22 (round 2) | page, print | planned |
+| BR13 | One inspection form covers one lot | user 2026-12-22 (round 2); the filled FRM-QC-02 | print | planned |
+| BR14 | "✓" means passed (Release) and "x" means not OK (Reject), as the legend of the form says. Status follows the final result of the lot | user 2026-12-22 (round 2); FRM-QC-02 | print | planned |
+| BR15 | Jumlah, Uji Khusus, and Uji Fisik/Visual follow the outcome of their check. A Release prints "✓", also a Release with a typed reason at or above Re | user 2026-12-22 (round 2: "centang itu dinyatakan lolos uji(release)"); the case at or above Re: A1, user 2026-12-22 | print | planned |
+| BR16 | A test that QC did not do prints "-" in its result, Level, Qty, Ac, and Re | the filled FRM-QC-02 (Uji Khusus) | print | planned |
+| BR17 | After a correction of the final result, the form is not offered until the lot has a new final result | follows BR12 | page | planned |
+| BR18 | A change of the three texts needs the keys of the signed BA upload: `qc:incoming:decide` for a quality Hold, `qc:incoming:count` with the PO category `receive` key for a quantity Hold. The answer is the Incoming, so the PO category `read` key is needed too | `attachment.service.ts` `authorizeOwner`; A3, user 2026-12-22 | route, service | planned |
+| BR19 | Each change of the three texts is in the lot history with the account, the time, and the old and new text | S02; final-decision BR45 | service, page | planned |
+| BR20 | Each text has at most 2.000 characters, as the Catatan of the check | `StockNotesSchema`; A4, user 2026-12-22 | contract | planned |
+| BR21 | The note field of Cek Kualitas has the label "Catatan", without "opsional". It stays optional | user 2026-12-22 (design) | form | planned |
 
 ## Acceptance criteria
 
@@ -119,8 +142,9 @@ Weak points (told to the user):
 | AC18 | BR18 | Given an account without `qc:incoming:decide`, when it sends a change of the texts of a quality Hold, then the answer is 403 and nothing changes | - | API test |
 | AC19 | BR19 | Given a text changed from "A" to "B", then the lot history shows both, the account, and the time | Incoming | API test + FE UI test |
 | AC20 | BR20 | Given a text of 2.001 characters, when QC saves, then it is refused with a message at that field | Incoming | API test + FE UI test |
+| AC21 | BR21 | Given Cek Kualitas, then the note field has the label "Catatan", and a check without a note is saved | Incoming | FE UI test |
 
-QA scope: report needed: black box AC1–AC20, white box BR1–BR20.
+QA scope: report needed: black box AC1–AC21, white box BR1–BR21.
 
 ## Abuse cases
 
@@ -131,6 +155,21 @@ QA scope: report needed: black box AC1–AC20, white box BR1–BR20.
 | AB3 | Stale screen | Two accounts change the texts from the same version | The second is refused and must reload | D14 | API test | planned |
 | AB4 | Cross-scope write | An account without the PO category key, or a Hold slug of another Incoming | 403 or 404 as the BA upload answers; nothing changes | BR18, S05 | API test | planned |
 | AB5 | Markup in a text | A text holds `<script>` | The print shows it as plain text | FS03 | FE logic test | planned |
+| AB6 | Double submit | The same change is sent twice, also in parallel or after a lost answer | One revision; the second answer is the first result. The same key with other texts gets 409 | S11 | API test | planned |
+
+## SOP decisions
+
+| Topic | Decision | Rule |
+|---|---|---|
+| Place of the texts | An append-only table of revisions. The saved check never changes | S13, D11, D13 |
+| Change endpoint | One endpoint per kind of Hold, because the permission keys differ and each route names its own key | S01, A08 |
+| Check under the lock | Open Hold, no active signed BA file, and lot version are read under the Incoming and lot locks, which the BA upload also takes | D14, D12 |
+| Wrong state | 400 `QC_STATE_INVALID` for an ended Hold, as the other QC commands. The signed file lock is a 409 | D12; deviation kept from final-decision |
+| Key and first answer | On the audit event of the change, in the same transaction | S11, S02 |
+| Contract | Optional fields only. A request without `hold_action` keeps its hash | H06, H01 |
+| History size | The 20 newest changes per lot, in one query | S22, D09 |
+| Inspection form | A web print from the detail response. No endpoint, so no new read right | S05 |
+| Print text | Every value is escaped, also the three texts | FS03 |
 
 ## Coverage
 
@@ -139,16 +178,16 @@ QA scope: report needed: black box AC1–AC20, white box BR1–BR20.
 | C1 | Problem and outcome | Clear | user 2026-12-22; the forms |
 | C2 | Actors, permissions, scope | Clear | BR18 (A3) |
 | C3 | Scope and non-goals | Clear | Problem and impact; round 1 |
-| C4 | Rules and examples | Clear | BR1–BR20, AC1–AC20 |
+| C4 | Rules and examples | Clear | BR1–BR21, AC1–AC21 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR7–BR9, BR19; no delete |
 | C6 | States and transitions | Clear | BR8, BR9, BR12, BR17 |
 | C7 | UX flow and list mode | Clear | BR7, BR12; no new list |
-| C8 | Edge, failure, and abuse cases | Clear | AB1–AB5 |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB6 |
 | C9 | Integrations and background work | N/A | no job, sheet, or integration endpoint changes |
 | C10 | Non-functional, privacy, compliance | Clear | BR19, BR20; no stock or money |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; `incoming.schema.ts` and the Hold requests change |
 | C12 | Terminology | Clear | the labels of FRM-QC-11 and FRM-QC-02 |
-| C13 | Completion signal | Clear | AC1–AC20, AB1–AB5 |
+| C13 | Completion signal | Clear | AC1–AC21, AB1–AB6 |
 
 ## Clarifications
 
@@ -171,7 +210,15 @@ QA scope: report needed: black box AC1–AC20, white box BR1–BR20.
 - A4: each text has at most 2.000 characters → BR20 (confirmed by the user, 2026-12-22)
 - A5: the three signature boxes of the form print without a role or a name, as on the paper (confirmed by the user, 2026-12-22)
 - Q: Which base branch? → A: `staging`; the build starts after the back-merge of #1027 and #1037 (user)
+- Q: Where does QC change the texts of a saved Hold? → A: "Ubah" in the Berita Acara section opens a side panel with its own Simpan (user, design)
+- Q: Does "Catatan (opsional)" of Cek Kualitas also lose "opsional"? → A: yes → BR21 (user, design)
+- Q: Doc reviewer? → A: codex `gpt-6.3-astra`, effort high (user)
+- Q: GitHub issues and milestone? → A: no (user)
+- ASSUMPTION: the legend of the form prints "x = Tidak OK / Tidak Lolos" in place of "(Reject)", because final-decision BR30 forbids that word in QC prints; the start bundle shows it
+- ASSUMPTION: after "Cek lagi", a new Hold starts with empty texts, as its Catatan does; the start bundle shows it
 
 ## Ready
 
 Ready: 2026-12-22, user (SA: Kujangga) — the Definition of Ready holds (`feature-discovery` step 7).
+
+SA hand-off, 2026-12-22 (SA executor: this session, Claude Opus 5.6): self-review part A done. Open questions for `ARC`: none.
