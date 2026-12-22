@@ -317,8 +317,7 @@ Change 2026-12-19 (BA number and defect photos), implemented (docs/plans/2026-12
 ```wireframe
 Keputusan Akhir @primary
 Good 995 | Issue Kuantitas 2 | Issue Kualitas 3 @card
-Sampel QC: Jumlah | Penerima | Keterangan @card
-Sampel Prodev: Jumlah | Penerima | Keterangan | Tambah Pengambilan @card
+Sampel QC: Jumlah | Penerima | Keterangan | Tambah Pengambilan @card
 Total Good 978 · Total Issue 22 @primary
 Gudang tujuan: Gudang RM
 978 Pcs dikirim ke Gudang RM
@@ -328,7 +327,7 @@ Simpan @success | Tutup @muted
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Card 1 | Good, Issue kuantitas, Issue kualitas; read-only | – | `qc:incoming:release` + PO category `read` | AC15 |
-| Card 2 | lines "Sampel QC" and "Sampel Prodev" stand ready with their Penerima filled in; an empty quantity is no sample | Tambah Pengambilan, remove | also `qc:issue:write`; hidden without it | AC16, AC17 |
+| Card 2 | the line "Sampel QC" stands ready with its Penerima filled in; an added line is for Lainnya or QC; an empty quantity is no sample | Tambah Pengambilan, remove | also `qc:issue:write`; hidden without it | AC16, AC17 |
 | Gudang tujuan | the destination of Tandai Tiba, filled in; RM warehouses, and FG warehouses for an item with a paired FG. Hidden when the goods are not in Gudang QC; off when nothing is left | select; `GET /qc/incoming/destination-warehouses` | same | AC35 |
 | Totals | Total Good, Total Issue, the quantity and its warehouse | – | same | AC16 |
 | Simpan | – | `POST /qc/incoming/:slug/final-decisions` | same | AC18–AC20 |

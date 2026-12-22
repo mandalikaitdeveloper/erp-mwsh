@@ -34,8 +34,9 @@ export function QCDialogHeader({ icon: Icon, title, description }: { icon: Lucid
 // Root form error: API errors without a field (403, 404, 409, 5xx) stay visible in the dialog.
 export function QCFormError({ message }: { message?: string }) {
   if (!message) return null;
+  // A refused save without a field error focuses this message (DS-O04, use.focus-first-error.ts).
   return (
-    <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+    <p role="alert" data-form-error tabIndex={-1} className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
       {message}
     </p>
   );
