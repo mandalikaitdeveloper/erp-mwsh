@@ -536,5 +536,5 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L596 | 2026-12-19 | frontend | When a new check refuses the cases of an older check, add a case that only the older check refuses. | check, mask, coverage, test, mutation, slug, size, both | active |
 | L597 | 2026-12-19 | process | In a read-only reviewer spec, forbid bun run team:whoami; it runs git fetch and writes Git metadata. | reviewer, spec, read-only, team:whoami, git fetch, orca, worker | active |
 | L598 | 2026-12-21 | backend | Before a design question names where a lot's goods are, read its `stock_place`; `coverage_rule` says how the Incoming was created. | DIRECT, coverage_rule, stock_place, Gudang QC, lot, design, question | active |
-| L599 | 2026-12-21 | backend | A design that adds a column or enum value names each trigger and CHECK of its table in data.md. | migration, trigger, frozen, CHECK, event type, data.md | active |
-| L600 | 2026-12-22 | process | In a multi-commit dispatch, run the app typecheck before each commit and report its exit code per commit. | worker, fix dispatch, commit, typecheck, sed, shell edit | active |
+| L599 | 2026-12-21 | backend | For new columns or enum values, search table migrations for triggers and CHECKs. Document each required change in data.md. | migration, trigger, frozen, CHECK, event type, data.md | active |
+| L600 | 2026-12-22 | process | In multi-commit dispatches, run the app typecheck before each commit. Report its exit code for each commit. | worker, fix dispatch, commit, typecheck, sed, shell edit | active |

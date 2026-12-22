@@ -15,7 +15,7 @@ event type. So the first mark would have failed the transaction.
 
 ## Rule
 
-A design that adds a column or enum value names each trigger and CHECK of its table in data.md.
+For new columns or enum values, search table migrations for triggers and CHECKs. Document each required change in data.md.
 
 ## Guard
 

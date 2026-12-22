@@ -17,7 +17,7 @@ commits unchecked. The edit-tool rule is a spec line with no check, and a long l
 
 ## Rule
 
-In a multi-commit dispatch, run the app typecheck before each commit and report its exit code per commit.
+In multi-commit dispatches, run the app typecheck before each commit. Report its exit code for each commit.
 
 ## Guard
 
