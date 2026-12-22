@@ -173,7 +173,7 @@ Change 2026-12-19 (BA number and defect photos), implemented (docs/plans/2026-12
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Photo of a baris issue | the photos of the line, as today. No "opsional" text anywhere in the photo part (BR51). With Hold chosen, "Simpan" checks each line: a line without a photo shows "Foto wajib untuk Hold" below its photo buttons, and nothing is sent. Cek ulang and Release send lines without a photo (BR50) | Simpan → `POST /qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | AC65, AC66, AC67, AC68 |
-| Tambah Foto | at 5 photos in the whole check, "Tambah Foto" of every line is off and the hint "Paling banyak 5 foto per keputusan" shows below the lines. A file picked past the cap is not added; the count is checked again when a copied file is ready, so two lines that copy at once stay at 5. An older draft with more than 5 photos shows the hint and cannot be saved until photos are removed (BR53) | – | same | AC71, AC72 |
+| Tambah Foto | at 5 photos in the whole check, "Tambah Foto" of every line is off and the hint "Paling banyak 5 foto per uji" (special-test BR10) shows below the lines. A file picked past the cap is not added; the count is checked again when a copied file is ready, so two lines that copy at once stay at 5. An older draft with more than 5 photos shows the hint and cannot be saved until photos are removed (BR53) | – | same | AC71, AC72 |
 
 ### Keputusan Akhir dialog
 
