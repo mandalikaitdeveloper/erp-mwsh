@@ -69,6 +69,16 @@ describe("Terima Fisik: a refusal of the form focuses its first field (DS-O04)",
     expect(receiveMock).not.toHaveBeenCalled();
   });
 
+  it("a second save without the Packing List focuses its button again, and the button names the error", async () => {
+    show({ attachments: [SURAT_JALAN] });
+    const button = () => dialog().getByRole("button", { name: /^Pilih file\s*Tambah file Packing List$/ });
+    save();
+    await focused(button);
+    save();
+    await focused(button);
+    expect(document.getElementById(button().getAttribute("aria-describedby") ?? "")?.textContent).toBe("File Packing List wajib diunggah");
+  });
+
   it("then Nomor SJ", async () => {
     show({ sj_number: null, sj_date: null, attachments: [PACKING_LIST] });
     save();
@@ -119,6 +129,21 @@ describe("Terima Fisik: a refusal of the server focuses its first field (DS-O04)
     save();
     expect(await dialog().findByText("Gudang tidak boleh dipilih")).toBeDefined();
     await focused(() => dialog().getByRole("combobox", { name: /Gudang sesudah QC Bahan A/ }));
+  });
+
+  it("the select waits for the warehouse list, then takes the focus", async () => {
+    let load: (list: Awaited<ReturnType<typeof service.destinationWarehouses>>) => void = () => undefined;
+    vi.mocked(service.destinationWarehouses).mockReturnValue(new Promise((resolve) => { load = resolve; }));
+    refuse(422, "Gudang tidak boleh dipilih", { code: "QC_DESTINATION_NOT_ALLOWED", details: [{ path: ["items", 0, "destination_warehouse_slug"], message: "Gudang tidak boleh dipilih" }] });
+    show({ coverage_rule: "DIRECT" });
+    enterBoxes();
+    save();
+    expect(await dialog().findByText("Gudang tidak boleh dipilih")).toBeDefined();
+    const select = () => dialog().getByRole("combobox", { name: /Gudang sesudah QC Bahan A/ });
+    expect(select().matches(":disabled")).toBe(true);
+    load([{ slug: "gudang-rm-a", name: "Gudang RM A", kind: "RM" }]);
+    await waitFor(() => expect(select().matches(":disabled")).toBe(false));
+    await focused(select);
   });
 
   it("a refusal after the 110% question focuses its field, not the button that opened the question", async () => {

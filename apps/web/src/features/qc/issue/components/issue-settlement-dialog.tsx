@@ -8,7 +8,6 @@ import { RequestQCIssueSchema, validateQCIssueRequest, type ResponseQCIssueDTO }
 import { useIssueSettle } from "../use.issue";
 import { buildEventItems, type EventRow } from "../issue-forms";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
-import { useFocusFirstError } from "../../use.focus-first-error";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
 import { IssueEventRows, eventRowPath, eventRows, outstandingItems, syncEventRows } from "./issue-return-dialog";
@@ -32,7 +31,6 @@ export function IssueSettlementDialog({ open, onOpenChange, issue }: {
   const form = useForm<Values>({ defaultValues: { reason: "", rows: eventRows(items) } });
   const startRequest = useQCDialogSession(open);
   const { errors, isSubmitting } = form.formState;
-  const [actions, focusFirstError] = useFocusFirstError<HTMLDivElement>();
 
   useEffect(() => {
     if (open) form.reset({ reason: "", rows: eventRows(outstandingItems(issue)) });
@@ -55,7 +53,6 @@ export function IssueSettlementDialog({ open, onOpenChange, issue }: {
     const checked = SettleCheckSchema.safeParse(body);
     if (!checked.success) {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
-      focusFirstError();
       return;
     }
     const isCurrent = startRequest();
@@ -64,9 +61,7 @@ export function IssueSettlementDialog({ open, onOpenChange, issue }: {
       if (!isCurrent()) return;
       onOpenChange(false);
     } catch (error) {
-      if (!isCurrent()) return;
-      showQCApiError(error, form.setError, mapPath);
-      focusFirstError();
+      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
     }
   });
 
@@ -77,8 +72,8 @@ export function IssueSettlementDialog({ open, onOpenChange, issue }: {
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
           <IssueEventRows items={items} control={form.control} errors={errors} />
           <TextareaForm name="reason" control={form.control} label="Alasan penyelesaian" maxLength={500} error={errors.reason} />
-          {errors.root?.message && <div data-form-error tabIndex={-1}><QCFormError message={errors.root.message} /></div>}
-          <div ref={actions} className="flex justify-end gap-2">
+          <QCFormError message={errors.root?.message} />
+          <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               Batal
             </Button>

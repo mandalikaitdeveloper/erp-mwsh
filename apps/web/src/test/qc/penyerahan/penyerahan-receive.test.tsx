@@ -170,6 +170,7 @@ it("DS-O04: a refusal of the form, then one of the server, focuses its line afte
   await show({ items: LINES });
   const { dialog, quantity, type, press } = open();
   type("LOT-0014", "51");
+  dialog.getByRole("button", { name: "Terima" }).focus();
   press("Terima");
   await waitFor(() => expect(document.activeElement).toBe(quantity("LOT-0014")));
   expect(receive).not.toHaveBeenCalled();

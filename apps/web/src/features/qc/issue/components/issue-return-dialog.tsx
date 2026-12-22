@@ -93,7 +93,7 @@ export function IssueReturnDialog({ open, onOpenChange, issue, recordReturn }: I
   // The quantities of a sent return belong to the items that it was sent with, also after a reload (DS-M07).
   const [sentItems, setSentItems] = useState<Item[]>([]);
   const items = kept ? sentItems : outstandingItems(issue);
-  const form = useForm<Values>({ defaultValues: { notes: "", rows: eventRows(items) } });
+  const form = useForm<Values>({ defaultValues: { notes: "", rows: eventRows(items) }, shouldFocusError: false });
   const returnFocus = useReturnFocusToPage(open);
   const leave = useLeaveUnknownSave(uncertain, () => onOpenChange(false));
   const { errors } = form.formState;
@@ -137,7 +137,7 @@ export function IssueReturnDialog({ open, onOpenChange, issue, recordReturn }: I
     }
     setSentItems(items);
     await finish(command.submit({ ...body, expected_version: issue.version }));
-  });
+  }, focusFirstError);
 
   return (
     <>
@@ -149,7 +149,7 @@ export function IssueReturnDialog({ open, onOpenChange, issue, recordReturn }: I
               <IssueEventRows items={items} control={form.control} errors={errors} />
               <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
             </fieldset>
-            {errors.root?.message && <div data-form-error tabIndex={-1}><QCFormError message={errors.root.message} /></div>}
+            <QCFormError message={errors.root?.message} />
             {/* Beside the buttons: the form can be longer than the screen. */}
             {uncertain && <QCCommandNotice command={command} subject="pengembalian" onCheck={() => void check()} />}
             <div className="flex justify-end gap-2">

@@ -68,7 +68,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const [focusNumber, setFocusNumber] = useState(false);
   // True from the 110% question until it gave the focus back. Radix does that after the exit animation, so a refused field waits.
   const [questionHeld, setQuestionHeld] = useState(false);
-  const form = useForm<Values>({ defaultValues: initialValues(incoming) });
+  const form = useForm<Values>({ defaultValues: initialValues(incoming), shouldFocusError: false });
   // Part B: a DIRECT arrival receives into a destination warehouse; the RM choices come from the lookup (BR12).
   const direct = incoming.coverage_rule === "DIRECT";
   const destinationWarehouses = useReceiveDestinationOptions({ enabled: open && direct });
@@ -260,7 +260,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
       return;
     }
     await send(values, new Set());
-  });
+    // A file error is not on a registered field, so it stays until the files change, and the next save ends here.
+  }, focusFirstError);
 
   // The question stays open and busy until the answer (ui.md → States); then ConfirmDialog closes it, also after a refusal.
   // A stale question sends nothing: the check runs again at "Simpan", as the reload effect may not have run yet.
@@ -331,7 +332,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                 })}
               </div>
             </fieldset>
-            {errors.root?.message && <div data-form-error tabIndex={-1}><QCFormError message={errors.root.message} /></div>}
+            <QCFormError message={errors.root?.message} />
             {lotLimit && (
               <Alert variant="destructive" className="rounded-md" data-form-error tabIndex={-1}>
                 <AlertDescription>{lotLimit}</AlertDescription>

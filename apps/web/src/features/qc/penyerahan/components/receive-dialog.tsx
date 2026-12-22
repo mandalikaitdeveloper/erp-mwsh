@@ -31,6 +31,7 @@ export function ReceiveDialog({ document, receive, onClose }: ReceiveDialogProps
   const form = useForm<ReceiveValues>({
     resolver: zodResolver(receiveFormSchema(document)),
     defaultValues: command.attempt ? sentReceive(command.attempt.payload) : startReceive(lines),
+    shouldFocusError: false,
   });
   const returnFocus = useReturnFocusToPage(true);
   const busy = command.isSaving;
@@ -70,7 +71,7 @@ export function ReceiveDialog({ document, receive, onClose }: ReceiveDialogProps
                 ))}
                 {short && <TextareaForm name="reason" control={form.control} label="Alasan selisih" maxLength={500} error={errors.reason} />}
               </fieldset>
-              {errors.root?.message && <div data-form-error tabIndex={-1}><QCFormError message={errors.root.message} /></div>}
+              <QCFormError message={errors.root?.message} />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
               <p aria-live="polite" className="text-sm font-semibold tabular-nums text-foreground">{short ? `Selisih ${short} kembali ke Gudang QC` : "Jumlah sesuai"}</p>

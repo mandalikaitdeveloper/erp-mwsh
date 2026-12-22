@@ -155,13 +155,16 @@ it("another session starts a clean page without the attempt", async () => {
 it("DS-O04: a refusal of the form focuses the reason, and one of the server without a field focuses its message", async () => {
   await show(HEAD);
   const { dialog, confirm } = ask("");
-  confirm();
+  // Radix focuses the reason at the open, so each save starts from its button.
+  const save = () => { dialog.getByRole("button", { name: "Batalkan Penyerahan" }).focus(); confirm(); };
+  save();
+  await waitFor(() => expect(dialog.getByRole("textbox").getAttribute("aria-invalid")).toBe("true"));
   await waitFor(() => expect(document.activeElement).toBe(dialog.getByRole("textbox")));
   expect(reverse).not.toHaveBeenCalled();
 
   reverse.mockRejectedValueOnce(new ApiClientError(409, "Stok gudang tidak cukup", { code: "STOCK_INSUFFICIENT" }));
   fireEvent.change(dialog.getByRole("textbox"), { target: { value: "Salah gudang" } });
-  confirm();
+  save();
   const message = await dialog.findByText("Stok gudang tidak cukup");
   await waitFor(() => expect(document.activeElement).toBe(message.closest("[data-form-error]")));
 });

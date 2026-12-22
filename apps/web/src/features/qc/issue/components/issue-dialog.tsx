@@ -113,7 +113,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
   const candidates = useIncomingList({ search: search || undefined, take: 25 }, open && !incomingSlug);
   const incoming = useIncomingDetail(open ? selected : undefined);
   const lots = useMemo(() => countedLots(incoming.data), [incoming.data]);
-  const form = useForm<Values>({ defaultValues: blank() });
+  const form = useForm<Values>({ defaultValues: blank(), shouldFocusError: false });
   const returnFocus = useReturnFocusToPage(open);
   const leave = useLeaveUnknownSave(uncertain, () => onOpenChange(false));
   const rows = useFieldArray({ control: form.control, name: "rows" });
@@ -177,7 +177,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
     }
     wireRows.current = built.wireRows;
     await finish(command.submit(body));
-  });
+  }, focusFirstError);
 
   return (
     <>
@@ -263,7 +263,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
             </div>
             <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
             </fieldset>
-            {errors.root?.message && <div data-form-error tabIndex={-1}><QCFormError message={errors.root.message} /></div>}
+            <QCFormError message={errors.root?.message} />
             {/* Beside the buttons: the form can be longer than the screen. */}
             {uncertain && <QCCommandNotice command={command} subject="pengeluaran" onCheck={() => void check()} />}
             <div className="flex justify-end gap-2">

@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <a>{children}</a> }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
-vi.mock("@/features/qc/issue/issue.service", () => ({ detail: vi.fn(), recordReturn: vi.fn(), settle: vi.fn() }));
+vi.mock("@/features/qc/issue/issue.service", () => ({ detail: vi.fn(), recordReturn: vi.fn() }));
 vi.mock("@/features/qc/attachment/components", () => ({ AttachmentList: () => null, AttachmentUploadDialog: () => null }));
 
 import { ResponseQCIssueSchema } from "@erp/shared/qc/issue/issue.schema";
@@ -38,6 +38,8 @@ type Dialog = Awaited<ReturnType<typeof openReturn>>;
 const quantities = (dialog: Dialog) => dialog.getAllByLabelText<HTMLInputElement>("Jumlah");
 const type = (input: HTMLInputElement, value: string) => fireEvent.change(input, { target: { value } });
 const save = (dialog: Dialog) => fireEvent.click(dialog.getByRole("button", { name: "Simpan Pengembalian" }));
+// Radix focuses the first quantity at the open, so a focus check starts from the button.
+const focusSave = (dialog: Dialog) => dialog.getByRole("button", { name: "Simpan Pengembalian" }).focus();
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -110,32 +112,17 @@ it("a stored return whose page read fails stays stored, and Muat Ulang reads the
 it("DS-O04: a refusal of the form, then one of the server, focuses its quantity after the form opens again", async () => {
   const dialog = await openReturn();
   type(quantities(dialog)[0]!, "-1");
+  focusSave(dialog);
   save(dialog);
+  await waitFor(() => expect(quantities(dialog)[0]!.getAttribute("aria-invalid")).toBe("true"));
   await waitFor(() => expect(document.activeElement).toBe(quantities(dialog)[0]));
   expect(recordReturn).not.toHaveBeenCalled();
 
   recordReturn.mockRejectedValueOnce(new ApiClientError(422, "Periksa isian", { code: "VALIDATION_ERROR", details: [{ path: "event_items.0.qty", message: "Melebihi sisa pinjaman" }] }));
   type(quantities(dialog)[0]!, "");
   type(quantities(dialog)[1]!, "4");
+  focusSave(dialog);
   save(dialog);
   await dialog.findByText("Melebihi sisa pinjaman");
   await waitFor(() => expect(document.activeElement).toBe(quantities(dialog)[1]));
-});
-
-it("DS-O04: Selesaikan Pinjaman focuses the refused quantity of the form, then the refused reason of the server", async () => {
-  render(<Provider store={signInWith(["qc:issue:read", "qc:issue:settle"])}><IssueDetailPage slug="iss-1" /></Provider>, { wrapper: setupQueryClient().wrapper });
-  fireEvent.click(await screen.findByRole("button", { name: "Selesaikan Pinjaman" }));
-  const dialog = within(screen.getByRole("dialog"));
-  const settle = () => { const button = dialog.getByRole("button", { name: "Selesaikan" }); button.focus(); fireEvent.click(button); };
-  const reason = dialog.getByRole("textbox", { name: "Alasan penyelesaian" });
-  type(quantities(dialog)[0]!, "-1");
-  settle();
-  await waitFor(() => expect(document.activeElement).toBe(quantities(dialog)[0]));
-
-  vi.mocked(issueService.settle).mockRejectedValueOnce(new ApiClientError(422, "Periksa isian", { code: "VALIDATION_ERROR", details: [{ path: "reason", message: "Alasan ditolak" }] }));
-  type(quantities(dialog)[0]!, "1");
-  fireEvent.change(reason, { target: { value: "Habis dipakai" } });
-  settle();
-  await dialog.findByText("Alasan ditolak");
-  await waitFor(() => expect(document.activeElement).toBe(reason));
 });

@@ -22,7 +22,7 @@ type ReverseDialogProps = { document: ResponseQCPenyerahanDTO; reverse: Penyerah
 /** "Batalkan Penyerahan" (BR19). Mount it while it is open: after a lost answer it shows the sent reason again, read-only. */
 export function ReverseDialog({ document, reverse, onClose }: ReverseDialogProps) {
   const { command, uncertain, check } = reverse;
-  const form = useForm({ resolver: zodResolver(ReasonSchema), defaultValues: { reason: command.attempt?.payload.reason ?? "" } });
+  const form = useForm({ resolver: zodResolver(ReasonSchema), defaultValues: { reason: command.attempt?.payload.reason ?? "" }, shouldFocusError: false });
   const returnFocus = useReturnFocusToPage(true);
   const busy = command.isSaving;
   const { errors } = form.formState;
@@ -45,7 +45,7 @@ export function ReverseDialog({ document, reverse, onClose }: ReverseDialogProps
             <fieldset ref={fields} disabled={uncertain || busy} className="min-w-0">
               <TextareaForm name="reason" control={form.control} label="Alasan" maxLength={500} error={errors.reason} />
             </fieldset>
-            {errors.root?.message && <div data-form-error tabIndex={-1}><QCFormError message={errors.root.message} /></div>}
+            <QCFormError message={errors.root?.message} />
             <div className="flex justify-end gap-2 max-sm:[&>button]:h-11">
               {uncertain ? (
                 <>

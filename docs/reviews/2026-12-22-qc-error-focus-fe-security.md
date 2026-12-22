@@ -4,23 +4,21 @@ Scope: apps/web/src/features/qc
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD → security-quality: PASS (23 changed files, 1 security scope(s))
+Re-review: bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD → security-quality: PASS (20 changed files, 1 security scope(s))
 Status: PASS
 
 ## Frontend Security Review — QC error focus (Fast security check, flow §2.1)
 
-Entry points reviewed: 9. No service, route, permission key, or request body changed.
+Entry points reviewed: 5, checked again after the CODE r1 fixes. No service, route, permission key, or request body changed.
 - `IncomingReceiveDialog` → `ArrivalFileAreaField`
-- `IssueDialog`, `IssueReturnDialog`, `IssueSettlementDialog`
-- `QCReasonDialog`
+- `IssueDialog`, `IssueReturnDialog`
 - `ReceiveDialog`, `ReverseDialog` (Penyerahan)
-- `AttachmentUploadDialog` → `AttachmentDropzone`, `AttachmentDeleteDialog`
 
 No findings. The change moves the focus after a refused save, through the new hook `use.focus-first-error.ts`.
 
 ### Coverage (owasp.md)
-- Idempotency: not found — checked the submit handlers of the 9 dialogs; `focusFirstError()` runs only after an error is set, and no key, payload, or resend path changed (FS10, FS12).
-- Race conditions: not found — an uncertain save keeps the fieldset locked; the hook waits on `locked` and sends nothing. The settlement and reason dialogs still drop the answer of an old request (`isCurrent`).
+- Idempotency: not found — checked the submit handlers of the 5 dialogs; `focusFirstError()` runs only after an error is set, and no key, payload, or resend path changed (FS10, FS12).
+- Race conditions: not found — an uncertain save keeps the fieldset locked; the hook waits on `locked` and sends nothing.
 - N+1: not found — no API call added (FD06).
 - A01 Access control / API1 / API5: not found — no guard, `<Can>`, or permission key changed; the backend `requirePerm` stays the authority (FS01).
 - A02 Misconfiguration / API8: n/a — no config, header, CORS, or env change.
