@@ -341,3 +341,30 @@ test("the photo link holds only the link and its end time", () => {
   expect(ResponseQCDefectPhotoLinkSchema.safeParse(link).success).toBe(true);
   expect(ResponseQCDefectPhotoLinkSchema.safeParse({ ...link, file_key: "qc/a" }).success).toBe(false);
 });
+
+describe("hold_action of a check (form-templates BR2, BR6, AC3, AC20)", () => {
+  const texts = { root_cause: " Segel box rusak ", corrective_action: null, preventive_action: " " };
+  const hold = { ...item, result: "HOLD" };
+
+  test("a Hold takes it, and it is optional; a blank text becomes null", () => {
+    expect(QCDecisionItemInputSchema.parse({ ...hold, hold_action: texts }).hold_action)
+      .toEqual({ root_cause: "Segel box rusak", corrective_action: null, preventive_action: null });
+    expect(itemPaths(hold)).toEqual([]);
+    expect(itemPaths({ ...hold, hold_action: {} })).toEqual([]);
+  });
+
+  test.each(["RELEASED", "RECHECK"])("the result %s refuses it", (result) => {
+    expect(itemPaths({ ...item, result, hold_action: texts })).toEqual(["hold_action"]);
+  });
+
+  test("the rejection of the lot refuses it", () => {
+    const { total_reject_qty: _total, defects: _defects, ...rest } = item;
+    expect(itemPaths({ ...rest, result: "REJECT_LOT", hold_action: texts })).toEqual(["hold_action"]);
+  });
+
+  test("a text above 2.000 characters, a NUL character, and an unknown key are refused at their field", () => {
+    expect(itemPaths({ ...hold, hold_action: { root_cause: "a".repeat(2_001) } })).toEqual(["hold_action.root_cause"]);
+    expect(itemPaths({ ...hold, hold_action: { corrective_action: `a${String.fromCharCode(0)}` } })).toEqual(["hold_action.corrective_action"]);
+    expect(itemPaths({ ...hold, hold_action: { changed_by: "x" } })).toEqual(["hold_action"]);
+  });
+});

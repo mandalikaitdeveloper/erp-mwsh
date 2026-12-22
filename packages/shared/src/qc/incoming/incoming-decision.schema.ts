@@ -9,6 +9,7 @@ import {
   StockSlugSchema,
 } from "../../warehouse/stock/stock-condition.schema.js";
 import { QCIdempotencyKeySchema, QCSamplingPlanKeySchema, QCVersionSchema, refuseNulCharacter } from "./incoming.schema.js";
+import { QC_HOLD_ACTION_ONLY_HOLD_MESSAGE, QCHoldActionInputSchema } from "./incoming-hold-action.schema.js";
 
 // Quality check of one lot, and its final decision (docs/modules/qc/final-decision/api.md). The check is multipart: the part
 // `payload` holds this JSON as text, and the part `photos` holds the new files. The server computes the source of each baris
@@ -121,6 +122,8 @@ export const QCDecisionItemFieldsSchema = z.strictObject({
     .min(1, "Tambahkan minimal satu uji khusus")
     .max(QC_DECISION_MAX_SPECIAL_TESTS, "Paling banyak 3 uji khusus")
     .optional(),
+  // Additive (form-templates BR6): the three texts of the Berita Acara, only with the result HOLD.
+  hold_action: QCHoldActionInputSchema.optional(),
 });
 export type QCDecisionItemFieldsDTO = z.input<typeof QCDecisionItemFieldsSchema>;
 
@@ -152,6 +155,7 @@ export function validateQCDecisionItem(value: z.output<typeof QCDecisionItemFiel
   const { total_reject_qty: total, defects = [], special_tests: specialTests = [] } = value;
   const addIssue = (path: (string | number)[], message: string): void => { ctx.addIssue({ code: "custom", path, message }); };
 
+  if (value.hold_action !== undefined && value.result !== "HOLD") addIssue(["hold_action"], QC_HOLD_ACTION_ONLY_HOLD_MESSAGE);
   if (value.result === "REJECT_LOT") {
     if (total !== undefined) addIssue(["total_reject_qty"], "Penolakan seluruh lot tidak punya total issue");
     if (defects.length > 0) addIssue(["defects"], "Penolakan seluruh lot tidak punya baris issue");

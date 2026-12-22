@@ -127,3 +127,32 @@ describe("RequestQCIncomingCountCorrectionSchema", () => {
     expect(RequestQCIncomingCountCorrectionSchema.safeParse({ ...correction, count_items: [{ ...item, actual_qty: 9_000 }] }).success).toBe(false);
   });
 });
+
+describe("hold_action of a count (form-templates BR2, BR6, AC3, AC20)", () => {
+  const texts = { root_cause: " Segel box rusak ", corrective_action: null, preventive_action: "" };
+
+  test("a Hold takes it, and it is optional; a blank text becomes null", () => {
+    const parsed = RequestQCIncomingCountSchema.safeParse(body({ ...item, outcome: "HOLD", hold_action: texts }));
+    expect(parsed.data?.count_items[0]?.hold_action).toEqual({ root_cause: "Segel box rusak", corrective_action: null, preventive_action: null });
+    expect(pathsOf(body({ ...item, outcome: "HOLD" }))).toEqual([]);
+    expect(pathsOf(body({ ...item, outcome: "HOLD", hold_action: {} }))).toEqual([]);
+  });
+
+  test.each([{ outcome: "RELEASED" }, { outcome: "RECHECK" }, {}])("another outcome refuses it: %p", (outcome) => {
+    expect(pathsOf(body({ ...item, ...outcome, hold_action: texts }))).toEqual(["count_items.0.hold_action"]);
+  });
+
+  test("a text above 2.000 characters, a NUL character, and an unknown key are refused at their field", () => {
+    const hold = (hold_action: unknown) => pathsOf(body({ ...item, outcome: "HOLD", hold_action }));
+    expect(hold({ root_cause: "a".repeat(2_001) })).toEqual(["count_items.0.hold_action.root_cause"]);
+    expect(hold({ preventive_action: `a${String.fromCharCode(0)}` })).toEqual(["count_items.0.hold_action.preventive_action"]);
+    expect(hold({ revision: 2 })).toEqual(["count_items.0.hold_action"]);
+  });
+
+  test("a count correction takes it with its new count (AC6)", () => {
+    const correction = {
+      ...body({ ...item, outcome: "HOLD", hold_action: texts }), correction_kind: "COUNT", source_event_slug: "count-a", reason: "Salah hitung",
+    };
+    expect(RequestQCIncomingCountCorrectionSchema.safeParse(correction).success).toBe(true);
+  });
+});

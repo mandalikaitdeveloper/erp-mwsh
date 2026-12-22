@@ -1262,3 +1262,31 @@ describe("internal batch response fields are optional in the lock (L212, BR60)",
     expect(ResponseQCIncomingSchema.safeParse(detail({ batch_changes: [{ ...change, to_internal: "ya" }] })).success).toBe(false);
   });
 });
+
+describe("texts of a Hold in the response (form-templates api.md → Response fields)", () => {
+  const lotSchema = ResponseQCIncomingSchema.shape.items.unwrap().element.shape.lots.element;
+  const texts = { revision: 2, root_cause: "Segel box rusak", corrective_action: null, preventive_action: null };
+  const change = {
+    slug: "hold-action-a", ba_number: "BA-QC-KUA-26-12-22-001", changed_by: "qc@test.local", changed_at: "2026-12-22T02:00:00.000Z",
+    changes: [{ field: "root_cause", from: null, to: "Segel box rusak" }],
+  };
+
+  test("a count and a decision show the newest revision, or null", () => {
+    const parsed = lotSchema.parse({ ...lot, counts: [{ ...lot.counts[0], hold_action: texts }], decisions: [{ ...lot.decisions[0], hold_action: null }] });
+    expect(parsed.counts[0]?.hold_action).toEqual(texts);
+    expect(parsed.decisions[0]?.hold_action).toBeNull();
+  });
+
+  test("the lot shows its changes with the old and the new text", () => {
+    expect(lotSchema.parse({ ...lot, hold_action_changes: [change] }).hold_action_changes?.[0]?.changes).toEqual(change.changes as never);
+    expect(lotSchema.safeParse({ ...lot, hold_action_changes: [{ ...change, changes: [] }] }).success).toBe(false);
+    expect(lotSchema.safeParse({ ...lot, hold_action_changes: [{ ...change, changes: [{ field: "notes", from: null, to: "x" }] }] }).success).toBe(false);
+  });
+
+  test("a stored answer from before the change still parses (L376)", () => {
+    const parsed = lotSchema.parse(lot);
+    expect(parsed.counts[0]?.hold_action).toBeUndefined();
+    expect(parsed.decisions[0]?.hold_action).toBeUndefined();
+    expect(parsed.hold_action_changes).toBeUndefined();
+  });
+});

@@ -125,6 +125,28 @@ Coverage of the criteria: API tests T12 (AC1, AC3, AC6), T13 (AC19, AC27), T14 (
 Print tests T18 (AB5), T19 (AC1, AC2, AC5, AC6), T20 (AC13–AC16, AC23, AC24, AC28, AC30). Screen tests T20 (AC10–AC12, AC17, AC22), T21
 (AC3, AC4, AC20, AC21), T23 (AC7, AC8, AC25), T24 (AC26), T25 (AC19, AC27).
 
+## Resume here
+
+State on 2026-12-22, for the next session on another device. Branch `feature/qc-ba-corrective-action`, draft PR #1068.
+
+1. **Checkout.** `git fetch origin`, then switch to the branch. Run `bun run team:whoami`, `bun install`, and `bun run check:bun`.
+2. **PostgreSQL 18.** The migration `20261221150100_item_s12f_english_names`, already on `staging`, renames a named NOT NULL constraint
+   that only PostgreSQL 18 has. It fails on 14 (seen), and CI uses the image `postgres:16`. On `staging` `92821e287` the CI jobs
+   `backend-migration` and `backend-integration` are red. The likely cause is this migration; the CI log was not read. The file belongs to
+   item S12f: do not change it in this branch. The user decides with its owner. The CI jobs of this PR stay red until that is solved.
+3. **Port.** `test:migration` and the parallel runner accept only `localhost:5432` (`apps/api/src/test/test-environment.ts`). A scoped
+   run, `bun run --cwd apps/api test <path>`, has no port rule. Put PostgreSQL 18 on 5432 when the device allows it.
+4. **Databases and env files.** Create them with `orchestrator/references/worktree-env.md`; they are gitignored. Never run `test:setup` in
+   a worktree. Then run `bunx prisma generate` in `apps/api`.
+5. **Finish T7.** Run `bun run --cwd apps/api typecheck:heap`, `bun run --cwd apps/api build`, then `bun run --cwd apps/web typecheck:heap`.
+   With 8 GB of memory, run them one after the other. When they pass, set the PRD row to `contract-locked`, `Next: BE, FE`, and write the
+   Contract SHA and the Fork SHA. A type error in a caller goes into the hand-off list, or T7 gets a fix.
+6. **T8.** Add `"qc_hold_actions"` to the `TRUNCATE` list of `apps/api/src/test/setup.ts`, with the probe of its row. Then T9 and the two
+   tracks. The roster in Execution Context is approved: do not ask it again. `QA final reviewer` is still open, for the QA phase.
+
+Reviews so far: `docs/reviews/2026-12-22-qc-form-templates-*.md`. The scratch files of the first device are not needed.
+Lesson candidates for the close-out: the PostgreSQL version of a migration, and two heavy type checks at once on 8 GB.
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
@@ -144,7 +166,7 @@ Print tests T18 (AB5), T19 (AC1, AC2, AC5, AC6), T20 (AC13–AC16, AC23, AC24, A
 - Orchestrator: claude:opus-5.6 (this session)
 - Doc author: claude:opus-5.6 (this session)
 - Doc reviewer: codex:gpt-6.3-astra effort high (user 2026-12-22)
-- Main executor (contract): claude:opus-5.6 (this session)
+- Main executor (contract): claude:opus-5.6 (one session; from 2026-12-22 on another device of the user)
 - Parallel executors: `be = claude:opus-5.6 (new worker); fe = claude:opus-5.6 (new worker)`
 - Per-position fields: `SA executor = claude:opus-5.6 (this session); Contract executor = claude:opus-5.6 (this session); be run shape = worker; fe run shape = worker; Code reviewer (branch) = codex:gpt-6.3-astra effort high; QA final reviewer = PENDING`
 - Code reviewer: codex:gpt-6.3-astra effort high; fallback, only when its quota ends: agy:gemini-4-neon-high (smoke test before its first use)
@@ -161,7 +183,7 @@ Print tests T18 (AB5), T19 (AC1, AC2, AC5, AC6), T20 (AC13–AC16, AC23, AC24, A
 - Fork SHA (the contract SHA; both track worktrees start here): `PENDING`
 - Sync commit (T8; the orchestrator fast-forwards the `be` worktree to it in T9): `PENDING`
 - Base commit: `92821e287` (`origin/staging`, 2026-12-22); T5 checks it again
-- Environment per track (all on localhost:5432 and Redis 6379):
+- Environment per track (first device; the databases and env files are local, so another device creates its own; PostgreSQL 18, see Resume here):
   - contract: `flamboyan_qcft_contract`, `flamboyan_qcft_contract_test`, `REDIS_DB` 8 (development) and 5 (test), API port 3110
   - be: `flamboyan_qcft_be`, `flamboyan_qcft_be_test`, `REDIS_DB` 9 (development) and 6 (test), API port 3120
   - fe: Vitest only, no database and no Redis; Vite port 3131 for the visual checks
@@ -181,6 +203,8 @@ Print tests T18 (AB5), T19 (AC1, AC2, AC5, AC6), T20 (AC13–AC16, AC23, AC24, A
 | review-PLAN + DESIGN delta | r4 | codex:gpt-6.3-astra high | `7484e081b` | `codex exec resume`, read-only sandbox | APPROVED, 2 low (fixed) | `docs/reviews/2026-12-22-qc-form-templates-plan-r4.md` |
 | self-review ARC | T4 | claude:opus-5.6 | `7484e081b` → this commit | `feature-plan` checklist | pass | Every AC, AB, and BR has a task; each endpoint has a consumer in `ui.md`; one owner per file; roster fields without an answer are `PENDING` |
 | base check | T5 | claude:opus-5.6 | `58154a384` | `bun scripts/base-branch.ts --fetch --require` | 0 | `origin/staging` is still `92821e287`: no merge, no changed claim |
+| approval | T6 | claude:opus-5.6 | `58154a384` → `36a084356` | `git push`, `gh.ts pr create --draft` | 0 | Draft PR #1068 into `staging` |
+| contract | T7 | claude:opus-5.6 | `36a084356` → the commit with this row | RED: `bun test src/qc/incoming` 14 fail. GREEN: 315 pass. `packages/shared gate`; `check:parity`; `migrate deploy` and `status` on two databases | 0 | 3,259 shared tests pass, parity 0 errors, PostgreSQL 18.7 up to date. OPEN: the API and web type checks. They were stopped without a result, because the computer (8 GB) ran out of memory |
 
 ### Ledger: be
 

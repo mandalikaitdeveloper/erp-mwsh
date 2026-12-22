@@ -2,6 +2,7 @@ import { z } from "zod";
 import { RMStockNonnegativeQuantitySchema, RMStockQuantitySchema, StockReasonSchema, StockSlugSchema } from "../../warehouse/stock/stock-condition.schema.js";
 import { QCCountOutcomeEnumSchema } from "../../enums.js";
 import { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE, QCIdempotencyKeySchema, QCVersionSchema, refuseNulCharacter } from "./incoming.schema.js";
+import { QC_HOLD_ACTION_ONLY_HOLD_MESSAGE, QCHoldActionInputSchema } from "./incoming-hold-action.schema.js";
 
 // Count of one lot from its boxes (docs/modules/qc/lot-inspection/api.md → Count request). The client sends what QC sees.
 // The server computes the contents of the box sisa, the minimum, T, the quantity, the Selisih, and the note. Every object
@@ -62,6 +63,8 @@ export const QCCountItemFieldsSchema = z.strictObject({
   outcome: QCCountOutcomeEnumSchema.optional(),
   // Why a held lot is released with the quantity of its HOLD (final-decision BR35).
   release_reason: CountReasonSchema.optional(),
+  // Additive (form-templates BR6): the three texts of the Berita Acara, only with the outcome HOLD.
+  hold_action: QCHoldActionInputSchema.optional(),
 });
 export type QCCountItemFieldsDTO = z.input<typeof QCCountItemFieldsSchema>;
 
@@ -71,6 +74,7 @@ export function validateQCCountBoxes(value: z.output<typeof QCCountItemFieldsSch
   const addIssue = (path: (string | number)[], message: string): void => { ctx.addIssue({ code: "custom", path, message }); };
   const total = lines.reduce((sum, line) => sum + line.box_count, 0);
   if (opened > total) addIssue(["opened_box_count"], `Paling banyak ${total} box`);
+  if (value.hold_action !== undefined && value.outcome !== "HOLD") addIssue(["hold_action"], QC_HOLD_ACTION_ONLY_HOLD_MESSAGE);
 
   lines.forEach((line, index) => {
     if (!line.has_remainder_box) return;

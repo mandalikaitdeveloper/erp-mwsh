@@ -475,6 +475,29 @@ export const ResponseQCCountBoxLineSchema = z.object({
 });
 export type ResponseQCCountBoxLineDTO = z.infer<typeof ResponseQCCountBoxLineSchema>;
 
+// The three texts of a Hold for part IV of its Berita Acara (form-templates api.md → Response fields): the newest revision.
+export const ResponseQCHoldActionSchema = z.object({
+  revision: z.number().int().positive(),
+  root_cause: z.string().nullable(),
+  corrective_action: z.string().nullable(),
+  preventive_action: z.string().nullable(),
+});
+export type ResponseQCHoldActionDTO = z.infer<typeof ResponseQCHoldActionSchema>;
+
+export const QCHoldActionField = ["root_cause", "corrective_action", "preventive_action"] as const;
+export const QCHoldActionFieldSchema = z.enum(QCHoldActionField);
+export type QCHoldActionFieldDTO = z.infer<typeof QCHoldActionFieldSchema>;
+
+// One revision of the texts of a Hold as a change (form-templates BR19): each changed text with its old and new value.
+export const ResponseQCHoldActionChangeSchema = z.object({
+  slug: z.string(),
+  ba_number: z.string().nullable(),
+  changes: z.array(z.object({ field: QCHoldActionFieldSchema, from: z.string().nullable(), to: z.string().nullable() })).min(1),
+  changed_by: z.string(),
+  changed_at: zDate,
+});
+export type ResponseQCHoldActionChangeDTO = z.infer<typeof ResponseQCHoldActionChangeSchema>;
+
 const QCIncomingCountResponseSchema = z.object({
   slug: z.string(),
   matches_delivery_note: z.boolean(),
@@ -498,6 +521,8 @@ const QCIncomingCountResponseSchema = z.object({
   outcome: QCCountOutcomeEnumSchema,
   ba_number: z.string().nullable(),
   ba_files: z.array(ResponseQCAttachmentSchema),
+  // Additive (form-templates BR6): null without a text. Absent in an answer stored before the change.
+  hold_action: ResponseQCHoldActionSchema.nullable().optional(),
 });
 
 const QCIncomingDecisionResponseSchema = z.object({
@@ -537,6 +562,8 @@ const QCIncomingDecisionResponseSchema = z.object({
   })),
   // Additive (special-test BR2): the special tests of this decision, by position. Absent in a result stored before the change.
   special_tests: z.array(ResponseQCDecisionSpecialTestSchema).optional(),
+  // Additive (form-templates BR6): null without a text. Absent in an answer stored before the change.
+  hold_action: ResponseQCHoldActionSchema.nullable().optional(),
 });
 
 const QCIncomingCorrectionResponseSchema = z.object({
@@ -604,6 +631,8 @@ const QCIncomingLotResponseSchema = z.object({
   packing_lines: z.array(QCPackingLineSchema).optional(),
   // Additive (final-decision BR45): the 20 newest batch changes of the lot, oldest first. Absent in an answer stored before them.
   batch_changes: z.array(ResponseQCLotBatchChangeSchema).optional(),
+  // Additive (form-templates BR19): the 20 newest text changes of the Holds of the lot, oldest first. Only the detail has it.
+  hold_action_changes: z.array(ResponseQCHoldActionChangeSchema).optional(),
   // Additive (special-test BR5, BR6): the plan of the Default Uji Khusus for a decidable lot with a plan, or null when no version
   // holds the mark. Absent on a lot without a plan and in an answer stored before the change.
   special_plan: QCSamplingPlanApplicableSchema.nullable().optional(),

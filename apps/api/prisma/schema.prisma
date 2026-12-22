@@ -3815,6 +3815,32 @@ model QCLotBatchChange {
   @@map("qc_lot_batch_changes")
 }
 
+// One revision of the three texts of a Hold for part IV of its Berita Acara (form-templates data.md). The newest revision is the
+// current text; a Hold without texts has no row. Append-only.
+// SQL only (migration): the CHECKs qc_hold_actions_owner_check, _revision_check, _root_cause_check, _corrective_action_check,
+// _preventive_action_check, and _first_revision_check, and the triggers qc_hold_actions_insert_guard and qc_hold_actions_frozen_guard.
+model QCHoldAction {
+  id                String   @id @default(uuid()) @db.Uuid
+  slug              String   @unique @db.VarChar(255)
+  // Exactly one owner: a quality Hold (KUA) or a quantity Hold (KTS).
+  decision_id       String?  @db.Uuid
+  count_id          String?  @db.Uuid
+  revision          Int
+  root_cause        String?  @db.VarChar(2000)
+  corrective_action String?  @db.VarChar(2000)
+  preventive_action String?  @db.VarChar(2000)
+  changed_by        String   @db.VarChar(100)
+  changed_by_id     String   @db.VarChar(36)
+  changed_at        DateTime @default(now())
+
+  decision QCDecision? @relation(fields: [decision_id], references: [id], onDelete: Restrict)
+  count    QCCount?    @relation(fields: [count_id], references: [id], onDelete: Restrict)
+
+  @@unique([decision_id, revision])
+  @@unique([count_id, revision])
+  @@map("qc_hold_actions")
+}
+
 // Immutable quantity count of one lot. delta_qty = actual_qty - previous_qty.
 model QCCount {
   id               String   @id @default(uuid()) @db.Uuid
@@ -3851,6 +3877,8 @@ model QCCount {
   notifications      Notification[]
   // Signed BA files of a HOLD.
   attachments        QCAttachment[]
+  // The three texts of its Berita Acara, HOLD only (form-templates BR6).
+  hold_actions       QCHoldAction[]
 
   @@unique([id, incoming_id])
   @@index([lot_id, created_at])
@@ -3939,6 +3967,8 @@ model QCDecision {
   // Signed BA files of a HOLD (BR52), and the Goods Issues of "Permintaan Sampel" (BR55).
   attachments     QCAttachment[]
   issues          QCIssue[]
+  // The three texts of its Berita Acara, HOLD only (form-templates BR6).
+  hold_actions    QCHoldAction[]
 
   sample_decision QCDecision?  @relation("QCDecisionSample", fields: [sample_decision_id, lot_id], references: [id, lot_id], onDelete: Restrict, map: "qc_decisions_sample_decision_lot_fkey")
   later_decisions QCDecision[] @relation("QCDecisionSample")
