@@ -29,6 +29,7 @@
         "build": "prisma generate && NODE_OPTIONS=--max-old-space-size=4096 tsc -p tsconfig.build.json",
         "test": "bun ../../scripts/check-bun-version.ts && bun scripts/test-parallel.ts",
         "test:serial": "bun ../../scripts/check-bun-version.ts && NODE_ENV=test bun test --serial --isolate --timeout 60000 --path-ignore-patterns '**/migration/**'",
+        "test:timings": "bun ../../scripts/check-bun-version.ts && NODE_ENV=test bun test --serial --isolate --timeout 60000 --path-ignore-patterns '**/migration/**' --timings=test-timings.json --update-timings",
         "test:migration": "NODE_ENV=test bun test --serial src/test/migration/",
         "test:setup": "bunx prisma generate && if [ -f .env.test ]; then scripts/prisma-test-target.sh migrate deploy; else DATABASE_URL=\"postgresql://Flamboyan@localhost:5432/flamboyan_test?schema=public\" bunx prisma migrate deploy; fi",
         "postman:validate": "bun scripts/sync-postman.ts validate",
