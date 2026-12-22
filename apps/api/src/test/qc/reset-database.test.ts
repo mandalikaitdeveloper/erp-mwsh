@@ -5,7 +5,14 @@ import { cleanupTracking } from "../purchase/tracking/tracking.fixture.js";
 import { resetDatabase } from "../setup.js";
 import { cleanupQcIncoming, createArrivalWithFile, seedQcContext } from "./incoming/incoming.fixture.js";
 import { cleanupPlanIncoming, seedPlanIncoming } from "./incoming/incoming.sampling-plan.fixture.js";
-import { cleanupQcCoverageWarehouses, cleanupQcRows, seedDestructiveSpecialTests, specialTestRows } from "./qc.fixture.js";
+import {
+    cleanupQcCoverageWarehouses,
+    cleanupQcRows,
+    fullInspectionRows,
+    seedDestructiveSpecialTests,
+    seedFullInspectionOrders,
+    specialTestRows,
+} from "./qc.fixture.js";
 import { commitSamplingGraph, connectTestClient, seedDecisionFixture, validPlan } from "./sampling-standard/sampling-standard.fixture.js";
 
 // SF4: the deferred trigger qc_arrival_sj_document refuses a commit that leaves an arrival with
@@ -85,6 +92,29 @@ describe("test resets with a supplier batch change", () => {
         expect(await prisma.qCLotBatchChange.count()).toBe(0);
         expect(await prisma.qCLot.count()).toBe(0);
     });
+});
+
+// T10 of docs/plans/2026-12-22-qc-full-inspection.md (N8, L290): an order of a full inspection is frozen and restricts its count
+// or its decision (full-inspection I2), so each test reset truncates it before it deletes the checks.
+describe("test resets with a full inspection order of each check", () => {
+    const EMPTY = { count_orders: 0, decision_orders: 0, held_counts: 0, held_decisions: 0, lots: 0 };
+
+    afterEach(async () => {
+        await cleanupQcRows();
+        await cleanupTracking();
+        await cleanupQcCoverageWarehouses();
+    });
+
+    for (const { name, reset } of [{ name: "cleanupQcRows", reset: cleanupQcRows }, { name: "resetDatabase", reset: resetDatabase }]) {
+        test(`${name} removes the order of a count, the order of a decision, both checks, and the lot`, async () => {
+            await seedFullInspectionOrders(await seedDecisionFixture());
+            expect(await fullInspectionRows()).toEqual({ count_orders: 1, decision_orders: 1, held_counts: 1, held_decisions: 1, lots: 1 });
+
+            await reset();
+
+            expect(await fullInspectionRows()).toEqual(EMPTY);
+        });
+    }
 });
 
 // T10 of docs/plans/2026-12-21-qc-special-test.md (N6, L290): a special test is frozen (S13), restricts its decision and its
