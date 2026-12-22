@@ -63,6 +63,10 @@ describe("Pemeriksaan Barang Datang: the identity and the layout (BR12, BR14, BR
     expect(printed.signatures).toEqual([["Dibuat oleh", "", "", ""], ["Disetujui oleh", "", "", ""], ["Diverifikasi oleh", "", "", ""]]);
   });
 
+  test("the signatures name the form and its lot", () => {
+    expect(renderInspectionFormPrint(sourceOf())).toContain('<div class="signature-area"><p class="sig-document">Tanda tangan untuk Pemeriksaan Barang Datang LOT-0012</p>');
+  });
+
   test("each empty field has its fallback", () => {
     const printed = print({ supplier_batch: null, counts: [], counted_at: null, decisions: [checkOf("RELEASED", 0)] }, { sj_number: null, sj_date: null, received_on: null });
 

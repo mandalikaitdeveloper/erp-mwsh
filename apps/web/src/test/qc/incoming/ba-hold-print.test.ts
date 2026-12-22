@@ -241,6 +241,13 @@ describe.each([
     expect(printed.match(/&lt;script&gt;alert\(1\)&lt;\/script&gt;/g)).toHaveLength(4);
   });
 
+  test("the signatures name the BA, also without texts, so a signed page cannot go with another BA", () => {
+    const line = `<div class="signature-area"><p class="sig-document">Tanda tangan untuk Berita Acara Pemeriksaan Barang ${number}</p>`;
+    expect(html()).toContain(line);
+    expect(html({ hold_action: { ...texts, root_cause: "Segel rusak. ".repeat(150) } })).toContain(line);
+    expect(html({ ba_number: "<b>1</b>" })).toContain("Tanda tangan untuk Berita Acara Pemeriksaan Barang &lt;b&gt;1&lt;/b&gt;</p>");
+  });
+
   test("N11 a text keeps its line breaks and prints beside a label at the top; an empty line stays as before", () => {
     const printed = html({ hold_action: { ...texts, root_cause: "Baris 1\nBaris 2", corrective_action: null } });
     expect(printed).toContain('<p class="block-line long-text"><span class="block-label">Akar Permasalahan</span><span class="block-text">Baris 1\nBaris 2</span></p>');

@@ -222,8 +222,21 @@ describe("renderDocumentPrintHtml (document print: metadata, items, watermark, s
         expect(long).toMatch(/\.long-text \{ align-items: flex-start; \}/);
         expect(long).toMatch(/\.long-text \.block-text \{ overflow-wrap: anywhere; \}/);
         // The rest of the page is the same document.
-        const rest = (html: string) => html.replace(/\n *\.long-text[^\n]*/g, "").replaceAll(" long-text", "");
+        const rest = (html: string) => html.replace(/\n *\.(long-text|sig-document)[^\n]*/g, "").replaceAll(" long-text", "").replace(/<p class="sig-document">[^<]*<\/p>/, "");
         expect(rest(long)).toBe(plain);
+    });
+
+    // Long texts can push the signatures to a page of their own. That page then names its document.
+    test("only a document with a longText block names itself at its signatures, escaped, inside the part that does not break", () => {
+        const block = { title: "IV", lines: [{ label: "Tindakan", text: null }] };
+        const document = { ...base, title: "Berita <Acara>", documentNumber: "BA-<1>" };
+        const long = renderDocumentPrintHtml({ ...document, blocks: [{ ...block, longText: true }] });
+        expect(long).toContain('<div class="signature-area"><p class="sig-document">Tanda tangan untuk Berita &lt;Acara&gt; BA-&lt;1&gt;</p><div class="sig-box">');
+        expect(long).toMatch(/\.signature-area \{[^}]*break-inside: avoid/);
+        expect(long).toMatch(/\.sig-document \{ grid-column: 1 \/ -1;/);
+        for (const html of [renderDocumentPrintHtml(document), renderDocumentPrintHtml({ ...document, blocks: [block] })]) {
+            expect(html).not.toMatch(/sig-document|Tanda tangan untuk/);
+        }
     });
 
     // CODE review branch r2 F3 (I17): an opt-in field or column keeps every whitespace run of its value; the others collapse as before.

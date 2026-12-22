@@ -56,6 +56,7 @@ describe("the documents of Cek Kuantitas (final-decision BR6, BR7)", () => {
     expect(buildCountDocument(printOf({}, { corrections }))).toMatchObject({ title: "Laporan Kuantitas", watermark: null });
     expect(buildCountDocument(printOf({ reversed: true }))).toMatchObject({ title: "Laporan Kuantitas", watermark: "DIBATALKAN" });
     expect(buildCountDocument(printOf()).blocks).toBeUndefined();
+    expect(renderCountPrint(printOf())).not.toContain("Tanda tangan untuk");
   });
 
   test("a count from before the count by boxes prints without boxes", () => {
