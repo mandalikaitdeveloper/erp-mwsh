@@ -187,8 +187,8 @@ No new list.
 - Loading and a lost answer work as in the check dialogs of today (DS-M07).
 - Draft (BR20): Cek Kuantitas, Cek Kualitas, and Keputusan Akhir show their loading state until the draft of the lot is read. They write no draft
   before that. A read that fails opens an empty form with a message. "Buang" keeps its meaning of today: it drops entries that no storage keeps.
-- The entries of a quality form name their base: the slug of the newest check of the lot that is not corrected (an explicit null for the first check),
-  and the action: check, "Cek lagi", or sort result. The draft stores the base. The form compares it at each restore, and each time it takes a new
+- The entries of a quality form name their base: the slug of the newest quality check of the lot, corrected ones included, the slug of the newest
+  one that is not corrected (each an explicit null when there is none), and the action: check, "Cek lagi", or sort result. The draft stores the base. The form compares it at each restore, and each time it takes a new
   version of the lot, "Tampilkan Rencana Terbaru" included. When it differs, the form starts empty with "Isian dari cek sebelumnya tidak dipakai.",
   and the old draft is removed at the first new entry. A save with an uncertain result keeps its own payload and is not compared.
 - A quality draft from before this change has no base. It is restored only on a lot without any quality check, corrected ones included.
