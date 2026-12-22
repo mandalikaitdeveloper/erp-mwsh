@@ -50,9 +50,13 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| T1 | T1 | claude:opus-5-5 (inline) | `2d66a5ee4` → `c794e3edf` | `bun run check:workflow`; `rg -n "draft PR" docs/team.md .agents/skills/feature-design/SKILL.md .agents/skills/feature-discovery/SKILL.md` | 0; 0 | workflow-check 0 error; the new lines match, positive control `docs/team.md:320` |
+| T2 review r1 | T2 | codex:gpt-6-luna medium | `c794e3edf` | DESIGN review, `codex exec -s read-only` | 0 | REVISE: F1 medium accepted and widened (CI positions author rule), F2 and F3 low fixed in `c1f020537`; lesson L638 |
+| T2 review r2 | T2 | codex:gpt-6-luna medium | `c1f020537` | DESIGN review round 2 | 0 | APPROVED, no findings ([record](../reviews/2026-12-22-team-sa-handoff-draft-pr-design.md)) |
+| self-review ARC | – | claude:opus-5-5 (inline) | `c1f020537` | plan mini checks; `bun run check:workflow`; `lessons.ts check` | 0 | Every task has a ledger row; the rule agrees with `branch-finish` §5 and `check-positions.ts`; no stale citation |
 
 ## Record
 
 QA report: n/a — docs and skill text only; no endpoint, screen, or form change.
 
-Lessons: none — a process rule asked by the user, not a mistake.
+Lessons: L638 (the DESIGN review r1 F1: check the positions author rule before a PR rule).
