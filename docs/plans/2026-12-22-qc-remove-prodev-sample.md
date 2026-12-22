@@ -42,9 +42,18 @@ Format: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:claude-opus-5-6 | 63743280d → this commit | `bunx vitest run src/test/qc/incoming/` | 0 | RED: 6 failed; GREEN: 70 files, 1439 passed |
+| build | T2 | claude:claude-opus-5-6 | 63743280d → this commit | `git diff --check` | 0 | BR16, AC16, `ui.md` updated |
+| self-review FE | T1 | claude:claude-opus-5-6 | this commit | `frontend-security-review` checklist | – | no finding |
+| self-review ARC | T2 | claude:claude-opus-5-6 | this commit | docs read against the diff | – | no contract change |
+| finish | – | claude:claude-opus-5-6 | this commit | `bun run check:plan-gate` | 1 → 0 | plan and code shared one unpushed commit; split into two; existing lesson L347 |
 
 ## Record
 
+Verify: conventions 0 errors, 2 warnings in untouched files; arch 11 passed; typecheck passed; logic 5424 passed;
+greps 6a–6i no hit. The full `test:ui` did not run locally: the affected QC incoming tests passed, and CI runs the rest.
+Build skipped: no route, config, or dependency change.
+
 QA report: n/a — Fast tier
 
-Lessons: PENDING
+Lessons: none — no mistake or incident
