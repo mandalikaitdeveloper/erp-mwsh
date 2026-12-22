@@ -1208,3 +1208,42 @@ describe("internal batch response fields are optional in the lock (L212, BR60)",
     expect(ResponseQCIncomingSchema.safeParse(detail({ batch_changes: [{ ...change, to_internal: "ya" }] })).success).toBe(false);
   });
 });
+
+describe("full inspection in a read (full-inspection api.md → Response fields, H06, AC21)", () => {
+  const lotSchema = ResponseQCIncomingSchema.shape.items.unwrap().element.shape.lots.element;
+  const order = { at_check: false, reason: "Diminta produksi", created_by: "kepala@test.local", created_at: "2026-12-22T02:00:00.000Z" };
+  const withRows = (count: Record<string, unknown>, decision: Record<string, unknown>) =>
+    ({ ...lot, counts: [{ ...lot.counts[0], ...count }], decisions: [{ ...lot.decisions[0], ...decision }] });
+
+  test("an answer from before the change still parses, and no field appears", () => {
+    const parsed = lotSchema.parse(lot);
+    for (const key of ["full_inspection", "full_count"]) expect(parsed.counts[0]).not.toHaveProperty(key);
+    for (const key of ["full_inspection", "checked_qty", "recheck_reason"]) expect(parsed.decisions[0]).not.toHaveProperty(key);
+  });
+
+  test("AC21: an old Cek ulang of 20 issues without a reason, then a HOLD with its BA, and a released count of 1.000, still parse", () => {
+    const old = { ...lot.decisions[0], good_qty: 0, reject_qty: 0, reason: null, sample_defect_qty: 20, recommendation: "HOLD" };
+    const parsed = lotSchema.parse({
+      ...lot, received_qty: 1_000, accepted_qty: 1_000,
+      counts: [{ ...lot.counts[0], matches_delivery_note: true, expected_qty: 1_000, previous_qty: 1_000, actual_qty: 1_000, delta_qty: 0, reason: null, note: null }],
+      decisions: [{ ...old, slug: "decision-r", result: "RECHECK" }, { ...old, slug: "decision-h", result: "HOLD", ba_number: "KUA-202612-00001", held_qty: 1_000 }],
+    });
+    expect(parsed.decisions.map((row) => [row.result, row.deviation_reason, row.ba_number])).toEqual([["RECHECK", null, null], ["HOLD", null, "KUA-202612-00001"]]);
+    expect(parsed.counts[0]?.actual_qty).toBe(1_000);
+  });
+
+  test("a count and a decision carry the order, the result, and the reason", () => {
+    const parsed = lotSchema.parse(withRows({ full_inspection: { ...order, at_check: true, reason: null }, full_count: false }, { full_inspection: order, checked_qty: 991, recheck_reason: "Diganti" }));
+    expect(parsed.counts[0]).toMatchObject({ full_inspection: { at_check: true, reason: null }, full_count: false });
+    expect(parsed.decisions[0]?.full_inspection?.created_at).toEqual(new Date(order.created_at));
+    expect(parsed.decisions[0]).toMatchObject({ full_inspection: { at_check: false, reason: "Diminta produksi", created_by: "kepala@test.local" }, checked_qty: 991, recheck_reason: "Diganti" });
+  });
+
+  test("null when they do not apply; a part of an order is refused", () => {
+    expect(lotSchema.safeParse(withRows({ full_inspection: null }, { full_inspection: null, checked_qty: null, recheck_reason: null })).success).toBe(true);
+    for (const key of ["at_check", "reason", "created_by", "created_at"] as const) {
+      const { [key]: _removed, ...part } = order;
+      expect(lotSchema.safeParse(withRows({ full_inspection: part }, {})).success).toBe(false);
+    }
+  });
+});

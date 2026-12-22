@@ -14,7 +14,7 @@ export type DecisionPlan = { sample_size: number; ac: number };
 /** A stored special test of a decision: what the REJECT rule reads (special-test BR13). */
 export type DecisionSpecialTest = { position: number; destructive: boolean };
 /** A special test of a new check with its own plan (special-test BR5, BR9, BR21). */
-export type SpecialTestCheck = { total_issue_qty: number; plan: DecisionPlan };
+export type SpecialTestCheck = { total_issue_qty: number; plan: DecisionPlan; destructive?: boolean | undefined };
 
 /** One active decision of a lot. A corrected decision and a RECHECK have no effect on the lot, so the caller leaves them out (`activeDecisions`). */
 export type LotDecision = {
@@ -30,12 +30,18 @@ export type LotDecision = {
   /** The special tests of the decision, by position. Absent: none. */
   special_tests?: readonly DecisionSpecialTest[] | undefined;
 };
+/** One stored check of a lot, also a corrected one and a "Cek ulang": what the carried issue reads (full-inspection BR19). */
+export type LotCheck = LotDecision & { reversed?: boolean | undefined; deviation_reason: string | null };
 export type DecisionLot = {
   /** Counted quantity of the lot. */
   lot_qty: number;
   undecided_qty: number;
   /** The units of the posted special-test Goods Issues of the lot (special-test BR22). Absent: 0. */
   special_sample_qty?: number | undefined;
+  /** The issues of every "Cek ulang" that count for REJECT (`recheckIssues`, full-inspection BR19). Absent: 0. */
+  carried_issue_qty?: number | undefined;
+  /** The part of the carried issues that no final decision has posted yet. Those units stay in the lot. Absent: 0. */
+  waiting_issue_qty?: number | undefined;
   /** From the oldest to the newest. */
   decisions: readonly LotDecision[];
   /** Null for a lot without a sampling plan (BR42). */
@@ -50,6 +56,10 @@ export type QualityCheckEntry = {
   deviation_reason?: string | undefined;
   /** The special tests of a check that takes a new sample, in their order (special-test BR9). */
   special_tests?: readonly SpecialTestCheck[] | undefined;
+  /** "Sortir 100%": a HOLD that orders the sort of the rest (full-inspection BR2). */
+  full_inspection?: boolean | undefined;
+  /** "Jumlah diperiksa" of a sort result (full-inspection BR6). Present only on the Release that ends an ordered HOLD. */
+  checked_qty?: number | undefined;
 };
 export type DecisionIssue = { path: (string | number)[]; message: string };
 
@@ -74,18 +84,34 @@ export function specialTestsAtRe(specialTests: readonly SpecialTestCheck[]): num
   return specialTests.flatMap((test, index) => (test.total_issue_qty > test.plan.ac ? [index + 1] : []));
 }
 
+/** full-inspection BR14: a sort cannot check a characteristic that only a destructive test shows. */
+export function destructiveTestAtRe(specialTests: readonly SpecialTestCheck[]): boolean {
+  return specialTestsAtRe(specialTests.filter((test) => test.destructive)).length > 0;
+}
+
+/** full-inspection BR4: a sort needs a sample of its own plan, and units that the sample did not cover. Null: no plan or no own sample. */
+export const offersFullSort = (sampleSize: number | null, undecidedQty: number): boolean =>
+  sampleSize !== null && toHundredths(sampleSize) < toHundredths(undecidedQty);
+
 export const QC_SPECIAL_SAMPLE_ABOVE_LOT_MESSAGE = "Jumlah sampel semua uji melebihi sisa lot";
 
-/** special-test BR21: the n unit of the visual test and of every special test add up to more than the undecided quantity. */
-export function samplesAboveUndecided(lot: Pick<DecisionLot, "undecided_qty" | "plan">, specialTests: readonly SpecialTestCheck[]): boolean {
+/** full-inspection BR19: the undecided units that the next check can take. The waiting issues of a "Cek ulang" are set apart. */
+export const quantityToCheck = (lot: Pick<DecisionLot, "undecided_qty" | "waiting_issue_qty">): number =>
+  fromHundredths(toHundredths(lot.undecided_qty) - toHundredths(lot.waiting_issue_qty ?? 0));
+
+/** special-test BR21: the n unit of the visual test and of every special test add up to more than the units that the check can take. */
+export function samplesAboveUndecided(lot: Pick<DecisionLot, "undecided_qty" | "waiting_issue_qty" | "plan">, specialTests: readonly SpecialTestCheck[]): boolean {
   if (!lot.plan) return false;
   const samples = sumHundredths([lot.plan.sample_size, ...specialTests.map((test) => test.plan.sample_size)]);
-  return samples > toHundredths(lot.undecided_qty);
+  return samples > toHundredths(quantityToCheck(lot));
 }
 
 /** Own Jumlah cacat: `sample_defect_qty` in an answer, `defect_qty` in a row of the database. */
 type SampleRow = { result: QCDecisionResultDTO; reversed?: boolean } & ({ sample_defect_qty: number | null } | { defect_qty: unknown });
 const hasOwnSample = (row: SampleRow): boolean => ("sample_defect_qty" in row ? row.sample_defect_qty : row.defect_qty) !== null;
+/** A later check with its own sample replaced this HOLD (final-decision BR34). `kept`: the checks that are not corrected. */
+const isReplacedHold = (row: SampleRow, index: number, kept: readonly SampleRow[]): boolean => row.result === "HOLD" && hasOwnSample(row)
+  && kept.slice(index + 1).some((later) => later.result !== "DECIDED" && hasOwnSample(later));
 
 /**
  * The decisions that count for the lot, from the oldest to the newest: no corrected one, and no check that a later check replaced. The
@@ -94,9 +120,17 @@ const hasOwnSample = (row: SampleRow): boolean => ("sample_defect_qty" in row ? 
  */
 export const activeDecisions = <T extends SampleRow>(decisions: readonly T[]): T[] => {
   const kept = decisions.filter((decision) => !decision.reversed);
-  return kept.filter((decision, index) => decision.result !== "RECHECK"
-    && !(decision.result === "HOLD" && hasOwnSample(decision) && kept.slice(index + 1).some((later) => later.result !== "DECIDED" && hasOwnSample(later))));
+  return kept.filter((decision, index) => decision.result !== "RECHECK" && !isReplacedHold(decision, index, kept));
 };
+
+/**
+ * full-inspection BR19: the "Cek ulang" whose issues stay in REJECT, from the oldest to the newest. A corrected one does not count. One
+ * without a reason is from before the rule. "Cek lagi" replaces its HOLD and every "Cek ulang" before that HOLD.
+ */
+export function carriedRechecks<T extends SampleRow & { deviation_reason: string | null }>(checks: readonly T[]): T[] {
+  const kept = checks.filter((check) => !check.reversed);
+  return kept.slice(kept.map(isReplacedHold).lastIndexOf(true) + 1).filter((check) => check.result === "RECHECK" && Boolean(check.deviation_reason?.trim()));
+}
 
 /**
  * The active decisions that a new check of a held lot starts from: without the open HOLD, which that check replaces (BR34). Null when
@@ -121,6 +155,18 @@ export function rejectDefects(decision: Pick<LotDecision, "sample_defect_qty" | 
     const position = defect.special_test_position ?? null;
     return position === null || counted.has(position);
   });
+}
+
+/**
+ * full-inspection BR19: the two values of `DecisionLot` from the checks of a lot, from the oldest to the newest. A new check that replaces
+ * an open HOLD ("Cek lagi") uses 0 for both instead.
+ */
+export function recheckIssues(checks: readonly LotCheck[]): { carried_issue_qty: number; waiting_issue_qty: number } {
+  const carried = carriedRechecks(checks);
+  const newestDecided = checks.map((check) => check.result === "DECIDED" && !check.reversed).lastIndexOf(true);
+  const waiting = carried.filter((check) => checks.indexOf(check) > newestDecided);
+  const issueQty = (rows: readonly LotCheck[]): number => fromHundredths(sumHundredths(rows.map((row) => sumDefects(rejectDefects(row)))));
+  return { carried_issue_qty: issueQty(carried), waiting_issue_qty: issueQty(waiting) };
 }
 
 export type LotDecisionTotals = {
@@ -155,17 +201,28 @@ export function entryRecommendation(lot: DecisionLot, totalRejectQty: number, sp
   return visual === "ACCEPT" && specialTestsAtRe(specialTests).length > 0 ? "HOLD" : visual;
 }
 
-/** What the final decision decides (final-decision BR15): REJECT is what no active decision has rejected yet, and GOOD is the rest. */
+/**
+ * What the final decision decides (final-decision BR15): REJECT is what no active decision has rejected yet, with the issues of each
+ * "Cek ulang" (full-inspection BR19), and GOOD is the rest.
+ */
 export function startDecisionQuantities(lot: DecisionLot): { good_qty: number; reject_qty: number } {
   const undecided = toHundredths(lot.undecided_qty);
   const totals = summarizeLotDecisions(lot.decisions);
-  const open = toHundredths(totals.covered_defect_qty) - toHundredths(totals.reject_qty);
+  const open = toHundredths(totals.covered_defect_qty) + toHundredths(lot.carried_issue_qty ?? 0) - toHundredths(totals.reject_qty);
   const reject = open < 0n ? 0n : open > undecided ? undecided : open;
   return { good_qty: fromHundredths(undecided - reject), reject_qty: fromHundredths(reject) };
 }
 
-/** A choice against the sampling plan (final-decision BR12): a Release at or above Re or after a HOLD (BR35), a HOLD below Re, or the rejection of a lot that the plan accepts. */
-export function needsDeviationReason(entry: Pick<QualityCheckEntry, "result" | "total_reject_qty" | "special_tests">, lot: DecisionLot): boolean {
+/**
+ * A choice against the sampling plan (final-decision BR12): a Release at or above Re or after a HOLD (BR35), a HOLD below Re, or the
+ * rejection of a lot that the plan accepts. A sort result needs none (full-inspection BR7). "Sortir 100%" with a destructive test at
+ * its Re needs one (full-inspection BR14).
+ */
+export function needsDeviationReason(
+  entry: Pick<QualityCheckEntry, "result" | "total_reject_qty" | "special_tests" | "full_inspection" | "checked_qty">, lot: DecisionLot,
+): boolean {
+  if (entry.checked_qty !== undefined) return false;
+  if (entry.full_inspection && destructiveTestAtRe(entry.special_tests ?? [])) return true;
   const recommendation = entryRecommendation(lot, entry.total_reject_qty, entry.special_tests);
   if (entry.result === "HOLD") return findSampleDecision(lot.decisions) !== undefined || recommendation !== "HOLD";
   if (entry.result === "RELEASED") return recommendation === "HOLD" || hasOpenHold(lot.decisions);
@@ -184,6 +241,30 @@ const withoutSpecialSamples = (lotQty: number, specialSampleQty = 0): bigint => 
  */
 export const canRejectLot = (lot: DecisionLot): boolean =>
   toHundredths(summarizeLotDecisions(lot.decisions).reject_qty) + toHundredths(lot.undecided_qty) === withoutSpecialSamples(lot.lot_qty, lot.special_sample_qty);
+
+const REASON_REQUIRED: DecisionIssue = { path: ["deviation_reason"], message: "Alasan wajib diisi" };
+
+/** The units that a "Cek ulang" takes out of the next check: its issues, and the sample of each destructive test (full-inspection BR19). */
+const takenByRecheck = (entry: QualityCheckEntry): bigint =>
+  sumHundredths([entry.total_reject_qty, ...(entry.special_tests ?? []).map((test) => (test.destructive ? test.plan.sample_size : test.total_issue_qty))]);
+
+/**
+ * full-inspection BR15: a new sample must not replace a result at or above Re, and a "Cek ulang" below Re needs a reason.
+ * BR19: a "Cek ulang" must leave units to check. The rules are apart from `findQualityCheckIssues`, because a request saved before
+ * them must still replay.
+ */
+export function findRecheckIssues(entry: QualityCheckEntry, lot: DecisionLot): DecisionIssue[] {
+  if (entry.result !== "RECHECK") return [];
+  if (recommendDecision(entry.total_reject_qty, lot.plan) === "HOLD" || specialTestsAtRe(entry.special_tests ?? []).length > 0) {
+    return [{ path: ["result"], message: "Issue sudah mencapai batas tolak. Sampel baru tidak boleh menggantikannya." }];
+  }
+  if (takenByRecheck(entry) >= toHundredths(quantityToCheck(lot))) {
+    return [{ path: ["result"], message: "Semua sisa lot sudah menjadi issue, jadi tidak ada yang bisa dicek ulang." }];
+  }
+  return entry.deviation_reason?.trim() ? [] : [REASON_REQUIRED];
+}
+
+const quantityText = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 
 /** Rules of a quality check that need the lot or its plan. The paths are relative to the decision item. */
 export function findQualityCheckIssues(entry: QualityCheckEntry, lot: DecisionLot): DecisionIssue[] {
@@ -204,7 +285,13 @@ export function findQualityCheckIssues(entry: QualityCheckEntry, lot: DecisionLo
       if (!Number.isInteger(defect.defect_qty)) issues.push({ path: ["defects", index, "defect_qty"], message: "Jumlah harus bilangan bulat" });
     });
   }
-  if (!entry.deviation_reason?.trim() && needsDeviationReason(entry, lot)) issues.push({ path: ["deviation_reason"], message: "Alasan wajib diisi" });
+  if (entry.checked_qty !== undefined) {
+    const rest = startDecisionQuantities(lot).good_qty;
+    if (toHundredths(entry.checked_qty) !== toHundredths(rest)) {
+      issues.push({ path: ["checked_qty"], message: `Jumlah diperiksa harus ${quantityText.format(rest)}` });
+    }
+  }
+  if (!entry.deviation_reason?.trim() && needsDeviationReason(entry, lot)) issues.push(REASON_REQUIRED);
   return issues;
 }
 

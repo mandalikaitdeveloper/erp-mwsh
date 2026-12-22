@@ -3533,6 +3533,9 @@ model QCCount {
   outcome                  QCCountOutcome @default(RELEASED)
   // HOLD only: the number of its Berita Acara (final-decision BR7).
   ba_number                String? @unique @db.VarChar(30)
+  // The result of "Hitung 100%", or its correction (full-inspection BR8). SQL only (migration): the CHECK qc_counts_full_count_check
+  // and the triggers of docs/modules/qc/full-inspection/data.md I3, I5, I7.
+  full_count               Boolean @default(false)
 
   lot                QCLot                              @relation(fields: [lot_id, incoming_id], references: [id, incoming_id], onDelete: Restrict, map: "qc_counts_lot_incoming_id_fkey")
   receipt_correction PurchaseReceiptQuantityCorrection?
@@ -3541,6 +3544,8 @@ model QCCount {
   notifications      Notification[]
   // Signed BA files of a HOLD.
   attachments        QCAttachment[]
+  // The order of "Hitung 100%" on a HOLD.
+  full_inspection    QCFullInspection?
 
   @@unique([id, incoming_id])
   @@index([lot_id, created_at])
@@ -3615,6 +3620,11 @@ model QCDecision {
   // HOLD only: the undecided quantity that the signed BA names, and the BA number (BR39, BR51).
   held_qty           Decimal?                  @db.Decimal(18, 2)
   ba_number          String?                   @unique @db.VarChar(30)
+  // "Jumlah diperiksa" of a sort result (full-inspection BR6). SQL only (migration): the CHECKs qc_decisions_checked_qty_check and
+  // qc_decisions_recheck_reason_check, and the triggers of docs/modules/qc/full-inspection/data.md I5, I7.
+  checked_qty        Decimal?                  @db.Decimal(18, 2)
+  // Why a new sample replaced a HOLD (full-inspection BR16).
+  recheck_reason     String?                   @db.VarChar(500)
 
   lot         QCLot                  @relation(fields: [lot_id, incoming_id], references: [id, incoming_id], onDelete: Restrict, map: "qc_decisions_lot_incoming_id_fkey")
   corrections QCIncomingCorrection[]
@@ -3629,6 +3639,8 @@ model QCDecision {
   // Signed BA files of a HOLD (BR52), and the Goods Issues of "Permintaan Sampel" (BR55).
   attachments     QCAttachment[]
   issues          QCIssue[]
+  // The order of "Sortir 100%" on a HOLD.
+  full_inspection QCFullInspection?
 
   sample_decision QCDecision?  @relation("QCDecisionSample", fields: [sample_decision_id, lot_id], references: [id, lot_id], onDelete: Restrict, map: "qc_decisions_sample_decision_lot_fkey")
   later_decisions QCDecision[] @relation("QCDecisionSample")
@@ -3640,6 +3652,28 @@ model QCDecision {
   @@index([incoming_id, created_at])
   @@index([sample_decision_id])
   @@map("qc_decisions")
+}
+
+// The order of a full inspection on a HOLD: "Hitung 100%" of a count, "Sortir 100%" of a decision
+// (docs/modules/qc/full-inspection/data.md). It has exactly one owner and never changes. SQL only (migration): the CHECKs
+// qc_full_inspections_owner_check and _reason_check, and the triggers of I2.
+model QCFullInspection {
+  id            String   @id @default(uuid()) @db.Uuid
+  slug          String   @unique @db.VarChar(255)
+  count_id      String?  @unique @db.Uuid
+  decision_id   String?  @unique @db.Uuid
+  // True when QC chose it in the check; false for a move by Kepala QC.
+  at_check      Boolean
+  // The reason of a move. The reason of a check is its deviation_reason.
+  reason        String?  @db.VarChar(500)
+  created_by    String   @db.VarChar(100)
+  created_by_id String   @db.VarChar(36)
+  created_at    DateTime @default(now())
+
+  count    QCCount?    @relation(fields: [count_id], references: [id], onDelete: Restrict)
+  decision QCDecision? @relation(fields: [decision_id], references: [id], onDelete: Restrict)
+
+  @@map("qc_full_inspections")
 }
 
 // Reverses exactly one source event once: RECEIVE (lot), COUNT (count), or DECISION (decision).
