@@ -130,3 +130,5 @@ Notes:
 | review-DESIGN | r3 | antigravity:gemini-4-neon-high | `6f1763a55` | `agy --mode plan --sandbox` | APPROVED, no findings | `docs/reviews/2026-12-23-qc-no-destructive-test-design-r3.md` |
 | self-review ARC | – | claude:claude-opus-5-6 | – | `feature-plan` checklist, `references/plan-checks.md` greps | 0 | every AC and BR has a task; each reader of the removed names has an owner |
 | review-PLAN | r1, attempt 1 | antigravity:gemini-4-neon-high | `8b5bc8354` | `agy --mode plan --sandbox` | no verdict | 429, AGY quota used up; retry after the reset, about 4 h 39 min later |
+| review-PLAN | r1, reviewer change | user | – | – | – | "agy gemini abis, kamu bisa gunakan agy sonnet untuk review ini": Sonnet for the PLAN review only, although it shares the author's model family (2026-12-23) |
+| review-PLAN | r1, attempts 2 and 3 | antigravity:claude-sonnet-5-5-high | `8b5bc8354` | `agy --mode plan --sandbox` | no verdict | attempt 2: an MCP call was denied and ended the run; attempt 3: 429, third-party quota used up after 6 minutes |
