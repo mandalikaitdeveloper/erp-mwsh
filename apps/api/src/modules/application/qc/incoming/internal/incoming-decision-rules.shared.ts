@@ -162,6 +162,17 @@ const specialTestNotAllowed = (): ValidationError => {
 };
 
 /**
+ * special-test-required BR6, BR8, api.md → Refusal: an item with the flag "Wajib uji khusus" needs at least one special test in a
+ * check that takes a new sample under a live plan. The message tells the user without a Default Uji Khusus to ask the Kepala QC.
+ */
+const specialTestRequired = (hasDefault: boolean): ValidationError => {
+    const message = hasDefault
+        ? "Item ini wajib uji khusus. Tambahkan minimal satu uji khusus."
+        : "Item ini wajib uji khusus. Minta Kepala QC menetapkan Default Uji Khusus.";
+    return new ValidationError(message, [{ path: [...SPECIAL_TESTS_PATH], message }], 422, "QC_SPECIAL_TEST_REQUIRED");
+};
+
+/**
  * special-test BR8, BR16, AC18: the rejection of the whole lot, and a follow-up of a HOLD that reuses the first sample, take no
  * special test. The caller holds the lot lock; a lot without a plan is refused by `planDecision`.
  */
@@ -202,7 +213,9 @@ function planSpecialTests(tests: readonly SpecialTestChoice[], versions: readonl
  * decision keeps the plan of the first one.
  */
 export async function planDecision(
-    tx: QCClient, lot: LockedItemLot, history: DecisionHistory, choice: PlanChoice & { special_tests?: readonly SpecialTestChoice[] | undefined },
+    tx: QCClient, lot: LockedItemLot, history: DecisionHistory,
+    // `result` is set by a check save only: the rule "Wajib uji khusus" applies to a check, not to the final decision.
+    choice: PlanChoice & { special_tests?: readonly SpecialTestChoice[] | undefined; result?: QualityCheckEntry["result"] | undefined },
 ): Promise<PlannedDecision> {
     await tx.$executeRaw`LOCK TABLE qc_sampling_standards IN SHARE MODE`;
     const chosenSlug = choice.sampling_standard_slug;
@@ -240,6 +253,12 @@ export async function planDecision(
     }
     // S10, AB5: the stored plan is the server plan, never a value of the request. BR13: the reason stays only for a named
     // version other than the default (data.md -> chosen_reason). The request hash still holds it (L464).
+    // special-test-required BR6, BR9: the flag is read here, under the lot lock and at save time, so a change after the detail read applies.
+    // BR7: a REJECT_LOT, a follow-up that reuses the sample (returned above), and a lot without a plan (returned above) are free.
+    if (choice.result !== undefined && choice.result !== "REJECT_LOT" && tests.length === 0) {
+        const flagged = await tx.item.findUnique({ where: { id: lot.item_id }, select: { special_test_required: true } });
+        if (flagged?.special_test_required) throw specialTestRequired(special !== null);
+    }
     const isDefault = version.id === active?.id;
     const row = planRow(version, plan, { was_default: isDefault, chosen_reason: chosenSlug === undefined || isDefault ? null : choice.sampling_reason ?? null });
     return { active, special, row, specialTests: planSpecialTests(tests, versions, special, live) };

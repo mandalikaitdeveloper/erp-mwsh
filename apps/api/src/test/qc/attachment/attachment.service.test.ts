@@ -135,9 +135,9 @@ describe("QC attachment download and delete (QC-24)", () => {
 
         const noCategory = staffActor([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCreate, ...LOCAL_PURCHASE_KEYS]);
         await expect(attachmentService.download("INCOMING", lot.incoming_slug, attachment.slug, noCategory)).rejects.toMatchObject({ statusCode: 403 });
-        const issueOnly = staffActor([PERMISSIONS.qc.issueRead, "purchase:po:import:read"]);
+        const issueOnly = staffActor([PERMISSIONS.qc.issueRead, "qc:category:import:read"]);
         await expect(attachmentService.download("INCOMING", lot.incoming_slug, attachment.slug, issueOnly)).rejects.toMatchObject({ statusCode: 403 });
-        const reader = staffActor([PERMISSIONS.qc.incomingRead, "purchase:po:import:read"]);
+        const reader = staffActor([PERMISSIONS.qc.incomingRead, "qc:category:import:read"]);
         expect((await attachmentService.download("INCOMING", lot.incoming_slug, attachment.slug, reader)).url).toStartWith("https://s3.test/");
         await expect(attachmentService.remove("INCOMING", lot.incoming_slug, attachment.slug, { expected_version: version + 1, idempotency_key: crypto.randomUUID(), reason: "Salah" }, reader))
             .rejects.toMatchObject({ statusCode: 403 });

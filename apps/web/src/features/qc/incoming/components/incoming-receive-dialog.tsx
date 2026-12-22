@@ -45,7 +45,7 @@ export type IncomingReceiveDialogProps = {
   receive: ReceiveCommand;
   // Reloads the incoming detail and its attachments ("Periksa Data", DS-M07).
   reload: () => Promise<boolean>;
-  // The caller decides from the Purchase category read key: a preview needs the download right.
+  // The caller decides from the QC category read key: a preview needs the download right.
   canPreview?: boolean;
   // True while the dialog waits for the read after a 409 STALE_VERSION: the page keeps the detail through a failed read (AB28).
   onRecoveryChange?: (pending: boolean) => void;

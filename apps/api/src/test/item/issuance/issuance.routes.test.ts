@@ -156,6 +156,25 @@ describe("item issuance routes: reads", () => {
         expect(z.array(ResponseItemIssuanceLookupSchema).parse(((await items.json()) as { data: unknown }).data)).toHaveLength(1);
     });
 
+    test("AC4, BR2: the list and the rekap of FG and RM answer 200 at take 500 and 422 at take 501", async () => {
+        const tokenOf = { fg: tokens.fgRead, rm: tokens.rmRead };
+        const queries = {
+            list: "start_year=2026&start_month=10&end_year=2026&end_month=10",
+            rekap: "year=2026&month=10",
+        };
+
+        for (const type of ["fg", "rm"] as const) {
+            for (const [kind, query] of Object.entries(queries)) {
+                const path = kind === "list" ? `${BASE}/${type}` : `${BASE}/${type}/rekap`;
+                const ok = await app.request(`${path}?${query}&take=500`, { headers: auth(tokenOf[type]) });
+                const over = await app.request(`${path}?${query}&take=501`, { headers: auth(tokenOf[type]) });
+
+                expect([type, kind, ok.status, over.status]).toEqual([type, kind, 200, 422]);
+                expect(((await ok.json()) as { data: { take: number } }).data.take).toBe(500);
+            }
+        }
+    });
+
     test("answers 422 for an invalid query", async () => {
         const response = await app.request(`${BASE}/fg/rekap?year=1999&month=10`, { headers: auth(tokens.fgRead) });
 

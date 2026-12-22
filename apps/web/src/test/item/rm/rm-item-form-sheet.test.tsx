@@ -161,7 +161,21 @@ describe("RM create side panel", () => {
       "Deskripsi",
       "Min Stock",
       "Others",
+      "Wajib uji khusus",
     ]);
+  });
+
+  it("shows the Wajib uji khusus help text and sends the ticked flag (AC1, DS-O01)", async () => {
+    const onClose = renderCreate();
+
+    expect(screen.getByText("QC wajib mencatat uji khusus saat Cek Kualitas item ini.")).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Wajib uji khusus" }).getAttribute("aria-checked")).toBe("false");
+    fillCreateForm("A10M-GOR");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Wajib uji khusus" }));
+    submitCreate();
+
+    await waitFor(() => expect(onClose.mock.calls).toEqual([[]]));
+    expect(state.createAsync.mock.calls[0]?.[0]).toMatchObject({ special_test_required: true });
   });
 
   it("marks SKU, Nama, Kategori, and Satuan as required (DS-O01)", () => {
@@ -199,6 +213,7 @@ describe("RM create side panel", () => {
       description: "",
       min_stock: null,
       is_others: false,
+      special_test_required: false,
       suppliers: [],
     }]]);
   });
@@ -226,6 +241,7 @@ describe("RM create side panel", () => {
       description: "",
       min_stock: null,
       is_others: false,
+      special_test_required: false,
       suppliers: [],
     }]]);
   });
@@ -375,6 +391,7 @@ describe("RM edit side panel", () => {
         description: "",
         min_stock: 12.5,
         is_others: true,
+        special_test_required: false,
         suppliers: [],
         version: 3,
       },

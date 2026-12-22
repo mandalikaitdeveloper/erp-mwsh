@@ -119,6 +119,7 @@ export const mapItem = (row: ItemRow): ResponseItemDTO => ({
     is_others: row.is_others,
     unit_conversion: row.unit_conversion,
     plan_purchase: row.plan_purchase,
+    special_test_required: row.special_test_required,
     version: row.version,
     updated_by: row.updated_by,
     created_at: row.created_at,
@@ -169,6 +170,31 @@ const preferredRequiredError = () =>
     new ValidationError("Validasi gagal", [
         { code: "custom", path: ["suppliers"], message: ITEM_PREFERRED_REQUIRED_MESSAGE },
     ]);
+
+// qc special-test-required BR1, BR2, AB2: only a purchasable item holds the flag (an RM item, or an FG item with plan_purchase).
+// An FG edit that turns plan_purchase off clears it. The CHECK `items_special_test_required_purchasable_check` is the last guard.
+const SPECIAL_TEST_NOT_PURCHASABLE_MESSAGE = "Wajib uji khusus hanya untuk item yang direncanakan pembelian";
+const specialTestNotPurchasable = () =>
+    new ValidationError(
+        SPECIAL_TEST_NOT_PURCHASABLE_MESSAGE,
+        [{ code: "custom", path: ["special_test_required"], message: SPECIAL_TEST_NOT_PURCHASABLE_MESSAGE }],
+        422,
+        "ITEM_SPECIAL_TEST_NOT_PURCHASABLE",
+    );
+
+const SPECIAL_TEST_CHECK = "items_special_test_required_purchasable_check";
+
+const resolveSpecialTestRequired = (
+    type: ItemTypeValue,
+    planPurchase: boolean,
+    requested: boolean | undefined,
+    stored: { special_test_required: boolean; plan_purchase: boolean },
+): boolean => {
+    if (type === "RM" || planPurchase) return requested ?? stored.special_test_required;
+    // An FG item without plan_purchase: the form turning it off clears the flag whatever the body holds (AC3).
+    if (requested === true && !stored.plan_purchase) throw specialTestNotPurchasable();
+    return false;
+};
 
 // Unit conversion (BR7, BR14): the item unit equals the base unit of its conversion. The checks run
 // on the final state before the write; the composite FK on `items` is the guard for a race (D14).
@@ -567,6 +593,10 @@ export const createItemWithOutcome = async (
             const planPurchase = input.type === "FG" ? (input.data.plan_purchase ?? false) : false;
             // BR6 is an FG rule: an RM item holds rows with no setting at all (BR2).
             if (input.type === "FG") assertPlanPurchaseAllowsRows(planPurchase, resolved?.rows.size ?? 0);
+            const specialTestRequired = resolveSpecialTestRequired(input.type, planPurchase, data.special_test_required, {
+                special_test_required: false,
+                plan_purchase: false,
+            });
 
             const category = await findOrCreateItemCategory(tx, data.category);
             const unit = await getOrCreateUnit(tx, data.unit.trim());
@@ -585,6 +615,7 @@ export const createItemWithOutcome = async (
                         status: data.status,
                         description: data.description,
                         plan_purchase: planPurchase,
+                        special_test_required: specialTestRequired,
                         ...columns,
                     },
                     actorEmail,
@@ -605,6 +636,7 @@ export const createItemWithOutcome = async (
         return { item: mapItemDetail(row, access), ...(saved ? { recipe: saved } : {}), ...(input.type === "FG" && input.data.forecast ? { forecastSaved: true } : {}) };
     } catch (error) {
         if (isPrismaCheckViolationOn(error, PREFERRED_CONSTRAINT)) throw preferredRequiredError();
+        if (isPrismaCheckViolationOn(error, SPECIAL_TEST_CHECK)) throw specialTestNotPurchasable();
         if (isConversionForeignKeyViolation(error)) throw conversionNotFound();
         if (recipe && isPrismaUniqueErrorOn(error, "sku")) throw await skuTakenOf(sentSkus(recipe, data.sku));
         return rethrowSkuTaken(error);
@@ -681,6 +713,15 @@ export const updateItemWithOutcome = async (
                 const rowCount = resolved ? resolved.rows.size : await countItemSuppliers(tx, id);
                 assertPlanPurchaseAllowsRows(planPurchase, rowCount);
             }
+            // qc special-test-required BR1, BR2: read under the item row lock. The recipe lock query holds no flag column.
+            const { special_test_required: storedSpecialTest } = await tx.item.findUniqueOrThrow({
+                where: { id },
+                select: { special_test_required: true },
+            });
+            const specialTestRequired = resolveSpecialTestRequired(input.type, planPurchase, data.special_test_required, {
+                special_test_required: storedSpecialTest,
+                plan_purchase: locked.plan_purchase,
+            });
             // Step 5 (BR30): the setting turns off on a live component only when no live recipe uses it.
             if (input.type === "FG" && locked.plan_purchase && planPurchase === false) {
                 await assertNotUsedInRecipe(tx, [{ id, sku: locked.sku }]);
@@ -706,6 +747,7 @@ export const updateItemWithOutcome = async (
                     status: data.status,
                     description: data.description ?? null,
                     plan_purchase: planPurchase,
+                    special_test_required: specialTestRequired,
                     ...columns,
                     version: { increment: 1 },
                     updated_by: actorEmail,
@@ -728,6 +770,7 @@ export const updateItemWithOutcome = async (
         return { item: mapItemDetail(row, access), ...(saved ? { recipe: saved } : {}), ...(input.type === "FG" && updateSetsForecast(input.data) ? { forecastSaved: true } : {}) };
     } catch (error) {
         if (isPrismaCheckViolationOn(error, PREFERRED_CONSTRAINT)) throw preferredRequiredError();
+        if (isPrismaCheckViolationOn(error, SPECIAL_TEST_CHECK)) throw specialTestNotPurchasable();
         if (isConversionForeignKeyViolation(error)) throw conversionNotFound();
         // The edit sends no FG SKU (BR20): only the new RM SKUs can collide.
         if (recipe && isPrismaUniqueErrorOn(error, "sku")) throw await skuTakenOf(sentSkus(recipe));

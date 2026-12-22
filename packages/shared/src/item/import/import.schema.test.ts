@@ -8,11 +8,11 @@ describe("item CSV columns (BR11, S2B BR1)", () => {
   test("one column set per type; the purchase columns come after the slice 1 columns", () => {
     expect(ITEM_CSV_COLUMNS.FG).toEqual([
       "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS",
-      "PLAN PURCHASE", "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
+      "PLAN PURCHASE", "SPECIAL TEST REQUIRED", "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
       "FORECAST GROUP", "Z VALUE", "FORECAST LEAD TIME", "SAFETY",
     ]);
     expect(ITEM_CSV_COLUMNS.RM).toEqual([
-      "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS",
+      "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS", "SPECIAL TEST REQUIRED",
       "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
     ]);
   });
@@ -304,5 +304,31 @@ describe("FG item import forecast columns (S8 BR12)", () => {
     for (const column of ["FORECAST GROUP", "Z VALUE", "FORECAST LEAD TIME", "SAFETY"]) {
       expect(ItemImportRmRowSchema.safeParse({ ...rm, [column]: "1" }).success).toBe(false);
     }
+  });
+});
+
+describe("SPECIAL TEST REQUIRED column (qc special-test-required BR4)", () => {
+  const fg = { SKU: "A1", NAME: "N", CATEGORY: "C", UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "men", OTHERS: "" };
+  const rm = { SKU: "R1", NAME: "N", CATEGORY: "C", UNIT: "Gram", STATUS: "", "MIN STOCK": "", OTHERS: "" };
+  const column = "SPECIAL TEST REQUIRED";
+  test("both templates list the column, FG after PLAN PURCHASE and RM after OTHERS", () => {
+    expect(ITEM_CSV_COLUMNS.FG.indexOf(column as never)).toBe(ITEM_CSV_COLUMNS.FG.indexOf("PLAN PURCHASE") + 1);
+    expect(ITEM_CSV_COLUMNS.RM.indexOf(column as never)).toBe(ITEM_CSV_COLUMNS.RM.indexOf("OTHERS") + 1);
+    expect(ITEM_CSV_REQUIRED_COLUMNS.FG as readonly string[]).not.toContain(column);
+    expect(ITEM_CSV_REQUIRED_COLUMNS.RM as readonly string[]).not.toContain(column);
+  });
+  test("Ya and Tidak parse without case; blank gives no value (keep the stored flag)", () => {
+    for (const row of [fg, rm]) {
+      const schema = row === fg ? ItemImportFgRowSchema : ItemImportRmRowSchema;
+      expect(schema.parse({ ...row, [column]: "Ya" })[column]).toBe(true);
+      expect(schema.parse({ ...row, [column]: " tidak " })[column]).toBe(false);
+      expect(schema.parse({ ...row, [column]: "" })[column]).toBeUndefined();
+      expect(schema.parse(row)[column]).toBeUndefined();
+    }
+  });
+  test("another value is a row error with the column name", () => {
+    const refused = ItemImportRmRowSchema.safeParse({ ...rm, [column]: "TRUE" });
+    expect(refused.success).toBe(false);
+    expect(refused.error?.issues.map((issue) => issue.message)).toContain("SPECIAL TEST REQUIRED harus Ya atau Tidak");
   });
 });

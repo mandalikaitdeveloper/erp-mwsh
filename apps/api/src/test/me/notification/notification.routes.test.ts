@@ -283,7 +283,7 @@ describe("QC_COUNT_DIFFERENCE rows (lot-inspection BR34, AC39, AB7)", () => {
 });
 
 describe("QC_RECEIVE_DIFFERENCE rows (receive-quantity-difference BR4, BR8, AB4)", () => {
-    const W1_KEYS = ["qc:incoming:read", "qc:incoming:receive", LOCAL_READ, "purchase:po:local:receive", "purchase:tracking:read"];
+    const W1_KEYS = ["qc:incoming:read", "qc:incoming:receive", "qc:category:local:read", LOCAL_READ, "purchase:po:local:receive", "purchase:tracking:read"];
     const REASON = "Supplier kirim lebih";
     let recipient: Account;
     let w1: RequestUser;

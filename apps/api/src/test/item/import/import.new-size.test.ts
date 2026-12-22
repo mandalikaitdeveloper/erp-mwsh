@@ -15,8 +15,8 @@ const NEW_SIZE = 9951;
 const ACTOR = "item-import-size@test.local";
 
 const fgRow = (sku: string): string =>
-    // The header has 19 FG columns; the 11 cells after OTHERS (PLAN PURCHASE, the supplier cells, and the S8 forecast cells) are blank.
-    [sku, `${PREFIX}Item`, `${PREFIX}Cat`, UNIT, "ACTIVE", String(NEW_SIZE), "WOMEN", "FALSE", "", "", "", "", "", "", "", "", "", "", ""].join(",");
+    // The header has 20 FG columns; the 12 cells after OTHERS (PLAN PURCHASE, SPECIAL TEST REQUIRED, the supplier cells, and the S8 forecast cells) are blank.
+    [sku, `${PREFIX}Item`, `${PREFIX}Cat`, UNIT, "ACTIVE", String(NEW_SIZE), "WOMEN", "FALSE", "", "", "", "", "", "", "", "", "", "", "", ""].join(",");
 
 async function cleanup(): Promise<void> {
     // S8 BR6: the forecast parameter row of an FG item holds a Restrict key, so it goes before its item.

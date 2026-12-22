@@ -81,7 +81,7 @@ describe("Batalkan Penyerahan", () => {
         const lot = await seedWaitingLot({ qty: 10, good: 10 });
         const document = await handOver([{ lot, qty: 4 }]);
         const body = reversal(document);
-        const actor = staffActor([PERMISSIONS.qc.penyerahanReverse, PERMISSIONS.purchase.localRead]);
+        const actor = staffActor([PERMISSIONS.qc.penyerahanReverse, PERMISSIONS.qc.categoryLocalRead]);
         const blind = staffActor([PERMISSIONS.qc.penyerahanReverse]);
         expect(await refusal(penyerahanService.reverse(document.slug, body, blind))).toMatchObject({ statusCode: 403 });
         expect((await penyerahanService.reverse(document.slug, body, actor)).replayed).toBe(false);
@@ -108,7 +108,7 @@ describe("Batalkan Penyerahan", () => {
 
     test("one key of two officers is two requests, for the Penyerahan and for its reversal (T08)", async () => {
         const lots = [await seedWaitingLot({ qty: 10, good: 10 }), await seedWaitingLot({ qty: 10, good: 10 })];
-        const officers = [SYSTEM_ACTOR, staffActor([PERMISSIONS.qc.penyerahanSubmit, PERMISSIONS.qc.penyerahanReverse, PERMISSIONS.purchase.localRead])];
+        const officers = [SYSTEM_ACTOR, staffActor([PERMISSIONS.qc.penyerahanSubmit, PERMISSIONS.qc.penyerahanReverse, PERMISSIONS.qc.categoryLocalRead])];
         const key = { idempotency_key: crypto.randomUUID() };
         const bodies = await Promise.all(lots.map(async (lot) => ({ ...await handOverBody([{ lot, qty: 4 }]), ...key })));
         const create = () => Promise.all(bodies.map((body, index) => penyerahanService.create(body, officers[index]!)));
@@ -178,7 +178,7 @@ describe("POST /qc/penyerahan/:slug/reverse", () => {
     const tokens = { submitter: "", head: "" };
     beforeAll(async () => {
         const token = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: "staff@test.local" });
-        const keys = [PERMISSIONS.qc.penyerahanRead, PERMISSIONS.purchase.localRead];
+        const keys = [PERMISSIONS.qc.penyerahanRead, PERMISSIONS.qc.categoryLocalRead];
         tokens.submitter = await token([...keys, PERMISSIONS.qc.penyerahanSubmit]);
         tokens.head = await token([...keys, PERMISSIONS.qc.penyerahanReverse]);
     });

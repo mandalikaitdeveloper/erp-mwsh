@@ -160,6 +160,8 @@ under it scrolls behind it; its own sticky head stays inside the table box.
 The matrix shows the usual role setup. A role that holds a key gets its action; the backend
 `requirePerm` and the PO category grant stay the authority.
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 ## List loading mode
 
 No new list. The QC Incoming list, the PO Tracking list, and the Discontinue tables keep their

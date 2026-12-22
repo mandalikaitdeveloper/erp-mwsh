@@ -74,6 +74,8 @@ const cellOf = ({ item, preferred, groupName }: ReportRow, key: string): ReportC
         case "min_stock": return item.min_stock;
         case "is_others": return item.is_others;
         case "plan_purchase": return item.plan_purchase ?? null;
+        // BR4: the import reads `Ya` or `Tidak` (`import.schema.ts`), so the export writes the same words, not TRUE or FALSE.
+        case "special_test_required": return item.special_test_required === undefined ? null : item.special_test_required ? "Ya" : "Tidak";
         case "sku": return item.sku;
         case "name": return encodeItemCsvText(item.name);
         case "unit": return item.unit;

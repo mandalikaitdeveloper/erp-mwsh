@@ -27,7 +27,8 @@ the lot when the check is saved.
 - Success signal: AC1–AC45 pass.
 - Non-goals:
   - A "Wajib uji khusus" flag per RM item that ticks and locks the checkbox: issue
-    [#1028](https://github.com/mandalikaitdeveloper/erp-mwsh/issues/1028) (user 2026-12-21, option B).
+    [#1028](https://github.com/mandalikaitdeveloper/erp-mwsh/issues/1028) (user 2026-12-21, option B). Designed and built in
+    [qc/special-test-required](../special-test-required/README.md).
   - A master list of test names: the name is typed, as the defect reason is (lot-inspection DEC18).
   - Measured results (mm, gram) and variables sampling (ISO 3951): a special test counts defects only (user 2026-12-21).
   - A shared physical sample between tests (the SAP QM pattern): each test takes its own units (user 2026-12-21).
@@ -111,7 +112,7 @@ the lot when the check is saved.
   separate sample per test (user 2026-12-21).
 - Practice: SAP QM activates the goods-receipt inspection in the material master; the inspection plan per material holds the
   characteristics ([SAP Learning](https://learning.sap.com/learning-journeys/configuring-sap-s-4hana-quality-management/describing-quality-management-at-goods-receipt)) `[Likely]`.
-  Deferred to issue #1028.
+  Deferred to issue #1028; now in [qc/special-test-required](../special-test-required/README.md).
 - Practice: the disposition of a non-conforming lot is return to supplier, use as is with a concession, or a split into scrap and use
   ([GE Proficy](https://www.ge.com/digital/documentation/proficy-plant-applications/version2022/c_ncm_about_dispositions.html))
   `[Likely]`. ERP has them: "Tolak seluruh lot", "Release" with a reason, and sorting.
@@ -131,8 +132,12 @@ the lot when the check is saved.
 | Corrector | Correct a check (the destructive Goods Issue stays) | `qc:incoming:correct` (existing, `incoming.service.ts:418`) | PO category grant | implemented |
 | Goods Issue reverser | Reverse a destructive Goods Issue while the lot is undecided (BR23) | `qc:issue:reverse` (existing, `issue.route.ts:47`) | as the Goods Issue reversal today | implemented |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 No new permission key. A missing PO category grant answers 403 `FORBIDDEN`, as the decision today (`qc.shared.ts:75-79`). A system
 position passes every permission check. Do not use it to show a 403 or a hidden control.
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 ## Scope
 
@@ -260,6 +265,8 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 | AB10 | Late reversal | A user reverses a destructive Goods Issue after Keputusan Akhir or `Penyerahan` to add units back | Refused; the lot, its batch, and downstream documents stay | BR23, S13 | API test | implemented |
 | AB11 | Claim inflation | The destructive lines reach the Purchasing REJECT follow-up | Only the lines that make up REJECT show | BR13 | API test | implemented |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 ## SOP decisions
 
 | Rule | Decision | Reason |
@@ -274,6 +281,8 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 | S19 | Photo counts are checked before any upload | AB5 |
 | DS-F04 | Cek Kualitas stays a dialog with stacked sections (known deviation) | user 2026-12-21; lot-inspection DEC21 |
 | DS-M03 | The first "Jadikan Default Uji Khusus" asks a confirmation; a move of the mark does not | BR6 |
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 ## Coverage
 
@@ -311,7 +320,7 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 - Q: Sorting with a destructive test? → A: sorting stays; the base is the available pcs (user)
 - Q: Photo cap? → A: 5 per test (user)
 - Q: "Tolak seluruh lot" and destroyed units? → A: the BA records them for the claim (user)
-- Q: Who decides that an item needs a special test? → A: QC per lot now (option B); a flag per RM item later, issue #1028 (user)
+- Q: Who decides that an item needs a special test? → A: QC per lot now (option B); a flag per RM item later, issue #1028 (user; now in [qc/special-test-required](../special-test-required/README.md))
 ### Session 2026-12-21 (design)
 
 - Q: Layout of the special tests in Cek Kualitas? → A: the dialog with stacked sections, a recorded DS-F04 deviation (user)

@@ -34,7 +34,6 @@ export function DetailTable({
             page={page}
             pageSize={pageSize}
             total={total}
-            pageLength={[10, 25, 50, 100]}
             onPageChange={onPageChange}
             onPageSizeChange={onPageSizeChange}
             getRowId={(row) => `${row.outlet_code}|${row.product_code}`}
@@ -69,7 +68,6 @@ export function SummaryTable({
             page={page}
             pageSize={pageSize}
             total={total}
-            pageLength={[10, 25, 50, 100]}
             onPageChange={onPageChange}
             onPageSizeChange={onPageSizeChange}
             getRowId={(row) => row.product_code}

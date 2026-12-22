@@ -13,9 +13,9 @@ const token = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "st
 beforeAll(async () => {
     tokens.none = await token([]);
     // The other QC read keys give no access to a Penyerahan (S01).
-    tokens.otherKeys = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.issueRead, PERMISSIONS.purchase.localRead]);
+    tokens.otherKeys = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.issueRead, PERMISSIONS.qc.categoryLocalRead]);
     tokens.noCategory = await token([PERMISSIONS.qc.penyerahanRead]);
-    tokens.reader = await token([PERMISSIONS.qc.penyerahanRead, PERMISSIONS.purchase.localRead]);
+    tokens.reader = await token([PERMISSIONS.qc.penyerahanRead, PERMISSIONS.qc.categoryLocalRead]);
 });
 
 let lot: WaitingLot;

@@ -4,12 +4,32 @@ import {
     describeBulkOthers,
     describeBulkStatus,
     describeCleanTrash,
+    describeItemUpdate,
 } from "../../modules/application/item/item-log.service.js";
 import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS } from "../../lib/table-report.js";
 
 // T13 F4 (S02): a bulk description stays within the 255-character column and keeps its count.
 
 const skus = (count: number) => Array.from({ length: count }, (_, index) => `ITEM-SKU-${String(index).padStart(4, "0")}`);
+
+describe("item update description (qc special-test-required BR3, AC4)", () => {
+    const base = {
+        id: "i1", sku: "RM-01", type: "RM", name: "Botol", category: { id: 1, slug: "c", name: "Botol" }, unit: "PCS",
+        status: "ACTIVE", description: null, size: null, gender: null, min_stock: null, is_others: false,
+        unit_conversion: null, plan_purchase: false, special_test_required: false, version: 1, updated_by: null,
+        created_at: new Date(0), updated_at: new Date(0), deleted_at: null,
+    } as const;
+
+    test("names the flag with its old and new value", () => {
+        const text = describeItemUpdate(base, { ...base, special_test_required: true, version: 2 });
+
+        expect(text).toBe('Updated RM item "RM-01": special_test_required false -> true');
+    });
+
+    test("an unchanged flag adds no entry", () => {
+        expect(describeItemUpdate(base, { ...base, version: 2 })).toBe('Updated RM item "RM-01": no field changed');
+    });
+});
 
 describe("report transaction bounds (T13 F6, S22)", () => {
     test("wait plus run stays below the 60 s request timeout", () => {

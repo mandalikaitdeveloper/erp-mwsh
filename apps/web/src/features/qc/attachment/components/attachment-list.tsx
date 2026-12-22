@@ -54,7 +54,7 @@ export function AttachmentList({
   canDelete: boolean;
   // Permission keys that all must be held to see Hapus, checked by <Can> (FS01). Owner INCOMING sets them.
   deleteAllOf?: PermissionKey[];
-  // The caller decides from the read permission; owner INCOMING also needs the Purchase category read key.
+  // The caller decides from the read permission; owner INCOMING also needs the QC category read key.
   canDownload?: boolean;
 }) {
   const download = useAttachmentDownload(ownerType, ownerSlug);

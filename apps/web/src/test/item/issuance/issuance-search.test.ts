@@ -70,3 +70,10 @@ describe("Catat panel search: target of the panel", () => {
       .toEqual({ item_id: ITEM_ID, year: 2026, month: 10 });
   });
 });
+
+describe("Issuance search: take (AC4, BR2)", () => {
+  it("keeps take 500 on the list and the rekap", () => {
+    expect(validateIssuanceListSearch({ take: "500" }).take).toBe(500);
+    expect(validateIssuanceRekapSearch({ take: 500 }).take).toBe(500);
+  });
+});

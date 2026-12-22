@@ -11,7 +11,7 @@ import { presignedFileLink } from "../../../../lib/file-link.js";
 import { deleteObject, putObject } from "../../../../lib/s3.js";
 import {
     assertPermission,
-    assertPurchaseCategory,
+    assertQcCategory,
     attachmentLocked,
     idempotencyConflict,
     lockItemLotsWithIncomings,
@@ -112,13 +112,13 @@ async function resolveOwner(type: QCAttachmentOwnerType, slug: string): Promise<
 }
 
 /**
- * Owner permission (read or write) plus the Purchase category key of every PO behind the owner. A write on a count needs the
- * category receive key too, as the count itself does (final-decision api.md).
+ * Owner permission (read or write) plus the QC category key of every PO behind the owner. A write on a count needs the
+ * Purchase receive key too, as the count itself does (final-decision api.md).
  */
 async function authorizeOwner(type: QCAttachmentOwnerType, slug: string, actor: QCActor, access: "read" | "write"): Promise<Owner> {
     const owner = await resolveOwner(type, slug);
     assertPermission(actor, OWNER_PERMISSIONS[type][access]);
-    for (const supplier of owner.suppliers) assertPurchaseCategory(actor, supplier, type === "COUNT" && access === "write" ? "receive" : "read");
+    for (const supplier of owner.suppliers) assertQcCategory(actor, supplier, type === "COUNT" && access === "write" ? "receive" : "read");
     return owner;
 }
 

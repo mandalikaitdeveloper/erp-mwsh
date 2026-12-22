@@ -43,6 +43,11 @@ A value above 500 stays a `VALIDATION_ERROR` with status 422. The anchor group l
 | Prodev projection list and recommendation tab | a new list field next to `prodevPageFields` in `prodev/prodev.fields.ts` | 1–100, 20 → 1–500, 25 |
 | Integration client list | `integration/client/client.schema.ts` (list only) | 1–100, 25 → 1–500, 25 |
 | Act-as targets | `me/act-as/act-as.schema.ts` | 1–100, 20 → 1–500, 25 |
+| Item master: `GET /item/fg`, `GET /item/rm` (issue #736) | `item/item.schema.ts` | 1–100, 25 → 1–500, 25 |
+| Item issuance list and rekap, FG and RM: four routes (issue #736) | `item/issuance/issuance.schema.ts` | 1–100, 25 → 1–500, 25 |
+| Outlet view (query and response) (issue #736) | `outlet/view/view.schema.ts` | 1–100, 25 → 1–500, 25 |
+| Outlet safety stock detail and summary (query and response) (issue #736) | `outlet/safety-stock/safety-stock.schema.ts` | 1–100, 50 → 1–500, 50 |
+| Purchase tracking list, shipments, and changes (issue #736) | `purchase/tracking/tracking.schema.ts` | 1–100 → 1–500; default 25 (list), 50 (shipments, changes) |
 
 Out of scope: the Prodev option lookups (comboboxes, fixed takes 20–100), the Stock Opname item
 query, the integration outlet-option search, and the integration API v1 cursor lists. The

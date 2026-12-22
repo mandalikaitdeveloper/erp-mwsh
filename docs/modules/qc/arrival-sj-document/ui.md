@@ -33,6 +33,8 @@ After the save the user stays on the Tracking detail; the row shows the QC link 
 | `/purchase/tracking/$poSlug` → `Tandai Tiba` dialog | Mark a shipment arrived with its files | `purchase:tracking:read` + PO category read | arrival (`purchase:tracking:write`, `qc:incoming:create`, and the PO category receive key) | implemented (changed) |
 | `/qc/incoming/$slug` → section `Lampiran` | Files of the arrival, with type | `qc:incoming:read` | add, delete (`qc:incoming:create`) | implemented (changed) |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 ## Elements
 
 ### `Tandai Tiba` dialog
@@ -122,6 +124,8 @@ Every attachment action also needs the Purchase category read key of the PO behi
 (`attachment.service.ts:72-76`). The arrival needs `purchase:tracking:write`, `qc:incoming:create`, and the category **receive**
 key (receipt flow D2). An actor without the key of a row gets
 403 on that row. The columns below assume the role holds the category key of the row.
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 | Action (permission) | Purchase staff | QC staff | QC staff with the create key |
 |---|---|---|---|

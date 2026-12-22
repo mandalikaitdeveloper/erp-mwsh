@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
+import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import { isCountableLot, openCountHold } from "../incoming-count-forms";
 import { activeBaFiles, baCountHoldOf, baHoldOf, decisionContext } from "../incoming-decision-forms";
 import { renderCountPrint } from "../prints/count-report-print";
@@ -38,7 +39,7 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
   const { hold } = decisionContext(lot, item.unit.name, lot.sampling_plan);
   const countHold = openCountHold(lot);
   const canUpload = !locked && has(PERMISSIONS.qc.incomingDecide) && activeBaFiles(hold).length < QC_BA_MAX_ACTIVE;
-  const canUploadCount = !locked && [PERMISSIONS.qc.incomingCount, poPermission(incoming.po.category, "receive")].every(has) && activeBaFiles(countHold).length < QC_BA_MAX_ACTIVE;
+  const canUploadCount = !locked && [PERMISSIONS.qc.incomingCount, qcCategoryRead(incoming.po.category), poPermission(incoming.po.category, "receive")].every(has) && activeBaFiles(countHold).length < QC_BA_MAX_ACTIVE;
   const released = lot.quality_status === "RELEASE";
   const counted = lot.counts.filter((count) => count.outcome === "RELEASED" && !count.reversed).at(-1);
   const countHolds = lot.counts.filter((count) => count.outcome === "HOLD");

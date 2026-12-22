@@ -2,7 +2,7 @@
 
 # Item S12 — flows
 
-Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c-1 implemented, QA PASS 2026-12-18 ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)): gate rules for the earlier slices, [gap analysis](gap-analysis.md), and the [runbook](runbook.md). S12c-2 planned, S12d designed. Rules: [README](README.md). Data: [data.md](data.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c-1 implemented, QA PASS 2026-12-18 ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)): gate rules for the earlier slices, [gap analysis](gap-analysis.md), and the [runbook](runbook.md). S12c-2 (PR #1016), S12e (PR #1025), and S12f (PR #1048) are implemented, QA PASS, and merged into `staging`; S12a (PR #1004), S12b (PR #1013), and S12c-1 (PR #1012) are merged too. Release 1 is not on `main` (the user's step). S12d is designed, its [plan](../../../plans/2026-12-22-item-s12d-contract-migration.md) is written, and its build waits for the written sign-off of release 1 (BR17). The drop job of Q70 comes later. Rules: [README](README.md). Data: [data.md](data.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
 
 ## 1. Release timeline
 
@@ -10,16 +10,20 @@ Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-it
 flowchart LR
   S12a[S12a script + gate tool] --> S12b[S12b remove FG/RM code]
   S12b --> S12c[S12c runbook + rehearsal + gate]
-  S12c -->|no GAP| R1[Release 1: staging to main]
+  S12c --> S12e[S12e parity fixes]
+  S12e --> S12f[S12f full history]
+  S12f -->|no GAP| R1[Release 1: staging to main]
   R1 --> CUT[Cutover: maintenance window, script --apply]
   CUT --> SO[User sign-off after a stable run]
   SO --> S12d[S12d contract migration]
   S12d --> R2[Release 2]
 ```
 
-- S12a, S12b, S12c, and S12d each merge into `staging` by their own PR (user Q7).
-- Release 1 carries every `staging` migration except S12d. S12d merges into `staging` only after the user sign-off
-  (BR17), so release 2 is the next `staging` → `main` release after it.
+- S12a, S12b, S12c, S12e, and S12f are merged into `staging`, each by its own PR (#1004, #1013, #1012 and #1016,
+  #1025, #1048; user Q7). Release 1 is not on `main` yet: that step is the user's.
+- Release 1 carries every `staging` migration except S12d. S12d is designed and its plan is written. Its build and its
+  merge into `staging` wait for the written sign-off of release 1 (BR17), so release 2 is the next
+  `staging` → `main` release after it.
 - A GAP in S12c blocks release 1 (BR21).
 
 ## 2. Migration script (S12a)

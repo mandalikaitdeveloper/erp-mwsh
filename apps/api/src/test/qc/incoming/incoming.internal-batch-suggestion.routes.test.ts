@@ -17,8 +17,8 @@ beforeEach(cleanupItemIncoming);
 afterEach(cleanupItemIncoming);
 
 /** The keys of Terima Fisik for a PO of each supplier source (BR46, AB30). */
-const IMPORT_RECEIVER = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importReceive];
-const LOCAL_RECEIVER = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive];
+const IMPORT_RECEIVER = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.categoryImportRead, PERMISSIONS.purchase.importReceive];
+const LOCAL_RECEIVER = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localReceive];
 
 type Category = "IMPORT" | "LOCAL";
 type Suggestion = { number: string | null; stored: boolean };
@@ -89,9 +89,9 @@ describe("GET /qc/incoming/:slug/internal-batch-suggestion: access (S01, S05, AB
         const ctx = await seedPo("IMPORT");
         const incoming = await awaitingIncoming(ctx);
         const tokens = [
-            await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCreate, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importReceive]),
+            await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCreate, PERMISSIONS.qc.categoryImportRead, PERMISSIONS.purchase.importReceive]),
             await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.importReceive]),
-            await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importReverse]),
+            await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.categoryImportRead, PERMISSIONS.purchase.importReverse]),
             await token(LOCAL_RECEIVER),
         ];
 

@@ -14,6 +14,7 @@ export const ITEM_REPORT_COLUMN_LABEL: Record<ItemReportColumnKey, string> = {
   is_others: "Others",
   min_stock: "Stok Minimum",
   plan_purchase: "Rencanakan Pembelian",
+  special_test_required: "Wajib uji khusus",
   supplier_code: "Kode Supplier",
   supplier_name: "Nama Supplier",
   unit_price: "Harga",

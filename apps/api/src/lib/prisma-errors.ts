@@ -96,14 +96,17 @@ const isCommitCheckViolationOn = (err: unknown, constraint: string): boolean => 
     return cause.originalCode === "23514" && startsWithConstraint(err.message, constraint);
 };
 
-// A trigger that raises check_violation (23514) reaches Prisma as P2039 (ORM write) or P2010 (raw query).
-// adapter-pg drops the CONSTRAINT field, so the trigger message starts with "<constraint>:" instead.
+// A check_violation (23514) reaches Prisma as P2039 (ORM write) or P2010 (raw query). adapter-pg drops the CONSTRAINT field, so
+// two message forms name the constraint: a trigger message starts with "<constraint>:", and a table CHECK says
+// `new row for relation "t" violates check constraint "<constraint>"`. lc_messages translates the words and, in some languages,
+// the quotes, so the table CHECK form matches the identifier as a whole word only: a longer name does not match.
 export function isPrismaCheckViolationOn(err: unknown, constraint: string): boolean {
     if (isCommitCheckViolationOn(err, constraint)) return true;
     if (!isPrismaError(err) || rawQuerySqlState(err) !== "23514") return false;
     const cause = driverAdapterCause(err);
     const message: unknown = cause !== null && "originalMessage" in cause ? cause.originalMessage : null;
-    return startsWithConstraint(message, constraint);
+    if (startsWithConstraint(message, constraint)) return true;
+    return typeof message === "string" && containsIdentifier(message, constraint);
 }
 
 // A unique violation (23505) of the named index. adapter-pg answers P2002 for an ORM write and P2010 for a raw query. Its meta

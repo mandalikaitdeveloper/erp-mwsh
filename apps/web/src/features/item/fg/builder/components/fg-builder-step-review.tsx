@@ -60,6 +60,7 @@ export function FgBuilderStepReview({ values, forecast, recipe, loadedSuppliers,
     ["Kategori", values.category],
     ["Satuan", values.unit],
   ];
+  const planned = values.plan_purchase === true;
   const detail: Array<[string, string]> = [
     ["Ukuran", formatProductSize(values.size)],
     ["Gender", values.gender ? ITEM_GENDER_LABEL[values.gender] : "—"],
@@ -67,7 +68,6 @@ export function FgBuilderStepReview({ values, forecast, recipe, loadedSuppliers,
     ["Status", values.status ? ITEM_STATUS_LABEL[values.status] : "—"],
     ["Deskripsi", values.description || "—"],
   ];
-  const planned = values.plan_purchase === true;
   const rows = values.suppliers ?? [];
 
   return (
@@ -89,7 +89,10 @@ export function FgBuilderStepReview({ values, forecast, recipe, loadedSuppliers,
       )}
       <ReviewSection
         title="Pembelian"
-        rows={[["Rencanakan Pembelian", planned ? "Ya" : "Tidak"]]}
+        rows={[
+          ["Rencanakan Pembelian", planned ? "Ya" : "Tidak"],
+          ["Wajib uji khusus", planned && values.special_test_required === true ? "Ya" : "Tidak"],
+        ]}
         onEdit={() => onEdit("pembelian")}
       >
         {planned && <SupplierLines rows={rows} keys={supplierKeys} options={supplierOptions} />}

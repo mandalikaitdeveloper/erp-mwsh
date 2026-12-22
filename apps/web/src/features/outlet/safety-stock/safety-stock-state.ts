@@ -1,5 +1,5 @@
 import { QueryOutletSafetyStockSchema, type QueryOutletSafetyStockDTO } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
-import { currentPeriod } from "../view/view-state";
+import { currentPeriod, dropInvalidTake } from "../view/view-state";
 import { DEFAULT_SAFETY_STOCK_PREFS, type SafetyStockPrefs } from "./safety-stock-preferences";
 
 // One serializer for both the URL and the wire request, so the two can never disagree about list formatting.
@@ -32,7 +32,7 @@ export const normalizeSafetyStockSearch = (search: Record<string, unknown>, pref
         ...(prefs.category_slug ? { category_slug: prefs.category_slug.join(",") } : {}),
     };
     const fromUrl: Record<string, string> = {};
-    for (const [key, value] of Object.entries(search)) {
+    for (const [key, value] of Object.entries(dropInvalidTake(search))) {
         if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") fromUrl[key] = String(value);
     }
     return QueryOutletSafetyStockSchema.parse({

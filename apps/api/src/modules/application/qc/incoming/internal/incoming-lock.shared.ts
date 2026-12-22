@@ -1,7 +1,7 @@
 import { Prisma, type QCDestinationKind, type QCIncomingCoverageRule, type QCIncomingStatus } from "@prisma/client";
 import { loadPurchaseOrderCoverageStatus } from "../../../../../lib/purchase-coverage/coverage.js";
 import {
-    assertPurchaseCategory,
+    assertQcCategory,
     findQcReplay,
     isConcurrentUniqueViolation,
     lockItemLots,
@@ -12,7 +12,7 @@ import {
     stateInvalid,
     storeQcResult,
     type LockedItemLot,
-    type PurchaseCategoryAction,
+    type QcCategoryAction,
     type QCActor,
     type QCClient,
     type QCIdempotency,
@@ -73,7 +73,7 @@ export async function lockDecidableLot(
     },
 ): Promise<{ po: LockedPo; incoming: LockedIncoming; lot: LockedItemLot } | null> {
     const po = await lockPurchaseOrder(tx, identity.po_id);
-    assertPurchaseCategory(actor, po, "read");
+    assertQcCategory(actor, po, "read");
     const incoming = await lockIncoming(tx, identity.id);
     const concurrent = await findQcReplay(tx, idempotency);
     if (concurrent?.incoming_id) return null;
@@ -106,8 +106,8 @@ export async function storeResult(tx: QCClient, idempotency: QCIdempotency, id: 
     return result;
 }
 
-/** The actor and the Purchase category action that the operation needs; a replay checks them again. */
-export type ReplayAccess = { actor: QCActor; action: PurchaseCategoryAction };
+/** The actor and the QC category action that the operation needs; a replay checks them again. */
+export type ReplayAccess = { actor: QCActor; action: QcCategoryAction };
 
 /** The stored first result returns only while the actor still holds the category key of the operation. */
 async function loadReplay(client: QCClient, replay: QCReplay & { incoming_id: string }, access: ReplayAccess): Promise<IncomingResult> {
@@ -116,7 +116,7 @@ async function loadReplay(client: QCClient, replay: QCReplay & { incoming_id: st
         select: { po: { select: { supplier: { select: { is_fragrance: true, source: true } } } } },
     });
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
-    assertPurchaseCategory(access.actor, row.po.supplier, access.action);
+    assertQcCategory(access.actor, row.po.supplier, access.action);
     return { incoming: parseStoredIncoming(replay.result), replayed: true };
 }
 

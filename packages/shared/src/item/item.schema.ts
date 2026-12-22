@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { GENDER, ITEM_STATUS, ITEM_TYPE } from "../enums.js";
-import { withListWindow, zDate, zQueryBool, zQueryNumber } from "../lib/boundary.js";
+import { withListWindow, zDate, zListTake, zQueryBool, zQueryNumber } from "../lib/boundary.js";
 import { startsWithSpreadsheetFormula } from "../lib/spreadsheet-formula.js";
 import {
   PRODUCTION_RECIPE_MAX_LINES, ProductionRecipeDescriptionSchema, ProductionRecipeLineInputSchema, ProductionRecipeQuantitySchema,
@@ -17,11 +17,11 @@ export const ITEM_SORT_KEYS = ["sku", "name", "category", "status", "updated_at"
 // S2B BR1, BR10: the purchase keys come after the slice 1 keys; the supplier keys show the preferred row.
 export const ITEM_FG_REPORT_COLUMN_KEYS = [
   "sku", "name", "category", "unit", "status", "size", "gender", "is_others",
-  "plan_purchase", "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
+  "plan_purchase", "special_test_required", "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
   "forecast_group",
 ] as const;
 export const ITEM_RM_REPORT_COLUMN_KEYS = [
-  "sku", "name", "category", "unit", "status", "min_stock", "is_others",
+  "sku", "name", "category", "unit", "status", "min_stock", "is_others", "special_test_required",
   "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
 ] as const;
 // BR5: the report keys of `ITEM_CSV_REQUIRED_COLUMNS` (`import/import.schema.ts`). A report always holds them.
@@ -73,6 +73,10 @@ const rmFields = {
   min_stock: z.number().min(0, "Stok minimum tidak boleh negatif").nullable().optional(),
 };
 
+// qc special-test-required BR1: the flag "Wajib uji khusus". No default: the create service writes false, the edit
+// keeps the stored value. The service refuses `true` on an FG item without plan_purchase (AB2).
+const specialTestRequired = { special_test_required: z.boolean().optional() };
+
 // BR1, BR2: an FG item holds the setting "Rencanakan Pembelian" (plan_purchase). An RM item never does:
 // `.strict()` on the RM bodies refuses it (AC2). Both types hold optional supplier rows (BR2, BR3).
 const PLAN_PURCHASE_OFF_MESSAGE = "Aktifkan Rencanakan Pembelian sebelum mengisi supplier";
@@ -122,7 +126,7 @@ export const RequestItemForecastChangeSchema = z.object({
 });
 export type RequestItemForecastChangeDTO = z.input<typeof RequestItemForecastChangeSchema>;
 
-export const RequestCreateRmItemSchema = z.object({ sku: ItemSkuSchema, ...commonFields, ...rmFields, ...supplierFields }).strict();
+export const RequestCreateRmItemSchema = z.object({ sku: ItemSkuSchema, ...commonFields, ...rmFields, ...specialTestRequired, ...supplierFields }).strict();
 export type RequestCreateRmItemDTO = z.input<typeof RequestCreateRmItemSchema>;
 
 // F2 BR51: an inline new RM item holds the four fields of the RM create form only. `.strict()` refuses suppliers,
@@ -149,7 +153,7 @@ export const RequestFgRecipeSchema = z.object({
 export type RequestFgRecipeDTO = z.input<typeof RequestFgRecipeSchema>;
 
 export const RequestCreateFgItemSchema = z.object({
-  sku: ItemSkuSchema, ...commonFields, ...fgFields, plan_purchase: z.boolean().default(false), ...supplierFields, recipe: RequestFgRecipeSchema.optional(),
+  sku: ItemSkuSchema, ...commonFields, ...fgFields, plan_purchase: z.boolean().default(false), ...specialTestRequired, ...supplierFields, recipe: RequestFgRecipeSchema.optional(),
   // S8 BR12: without `forecast` the service writes the parameter row with the defaults (AC19b).
   forecast: RequestItemForecastSchema.optional(),
 }).strict();
@@ -158,7 +162,7 @@ export type RequestCreateFgItemDTO = z.input<typeof RequestCreateFgItemSchema>;
 // D12: the edit carries the version it read. BR20: the body has no `sku`; `.strict()` refuses it.
 // plan_purchase has no default on the edit: an omitted field keeps the stored value.
 export const RequestUpdateFgItemSchema = z.object({
-  ...commonFields, ...fgFields, plan_purchase: z.boolean().optional(), ...supplierFields, recipe: RequestFgRecipeSchema.optional(), version: itemVersion,
+  ...commonFields, ...fgFields, plan_purchase: z.boolean().optional(), ...specialTestRequired, ...supplierFields, recipe: RequestFgRecipeSchema.optional(), version: itemVersion,
   // S8 BR12: no default on the edit; an absent field keeps the stored value.
   forecast_change: RequestItemForecastChangeSchema.optional(),
   z_value: forecastZValue.optional(),
@@ -198,7 +202,7 @@ export const RequestUpdateFgItemBodySchema = RequestUpdateFgItemSchema.refine(
 ).superRefine(refineFgRecipe);
 export type RequestUpdateFgItemBodyDTO = z.input<typeof RequestUpdateFgItemBodySchema>;
 
-export const RequestUpdateRmItemSchema = z.object({ ...commonFields, ...rmFields, ...supplierFields, version: itemVersion }).strict();
+export const RequestUpdateRmItemSchema = z.object({ ...commonFields, ...rmFields, ...specialTestRequired, ...supplierFields, version: itemVersion }).strict();
 export type RequestUpdateRmItemDTO = z.input<typeof RequestUpdateRmItemSchema>;
 
 export const ResponseItemSchema = z.object({
@@ -219,6 +223,8 @@ export const ResponseItemSchema = z.object({
   // Purchase data (S2). Optional so the API compiles before the service fills them (N3, L212).
   // A reader treats an absent plan_purchase as false, suppliers as [], can_edit_suppliers as true.
   plan_purchase: z.boolean().optional(),
+  // qc special-test-required BR1: optional so the lock stays additive (L212, H06); the service always sends it.
+  special_test_required: z.boolean().optional(),
   suppliers: z.array(ResponseItemSupplierSchema).optional(),
   can_edit_suppliers: z.boolean().optional(),
   // Production recipe (BR36): the number of lines of the FG recipe, 0 without a recipe, null for an actor
@@ -249,7 +255,7 @@ export type ResponseItemDTO = z.infer<typeof ResponseItemSchema>;
 // BR27: filters category, status, unit, Others; FG adds size and gender (the RM query refuses them).
 const queryItemFields = {
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
-  take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
+  take: zListTake,
   view: z.enum(ITEM_VIEW).default("main"),
   // S22: the longest searched column is the SKU, 100 characters.
   search: z.string().trim().max(100).optional(),

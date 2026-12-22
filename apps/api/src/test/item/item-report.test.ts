@@ -134,10 +134,26 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
         // S2B: the purchase cells are blank for an item without supplier rows; FG adds PLAN PURCHASE (FALSE here).
         expect(data[0]).toEqual(
             type === "FG"
-                ? [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Parfum`, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", "FALSE", "", "", "", "", "", ""]
-                : [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Botol`, UNIT, "ACTIVE", "2.5", "TRUE", "", "", "", "", "", ""],
+                ? [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Parfum`, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", "FALSE", "Tidak", "", "", "", "", "", ""]
+                : [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Botol`, UNIT, "ACTIVE", "2.5", "TRUE", "Tidak", "", "", "", "", "", ""],
         );
         expect(rows.some((row) => row[0] === `${PREFIX}OTHER`)).toBe(false);
+    });
+
+    test("AC5 (qc special-test-required): a flagged item exports SPECIAL TEST REQUIRED Ya", async () => {
+        const flagged = await seed(type, `${PREFIX}STR`);
+        // The DB CHECK items_special_test_required_purchasable_check needs plan_purchase true on an FG item.
+        await prisma.item.update({
+            where: { id: flagged.id },
+            data: { special_test_required: true, ...(type === "FG" ? { plan_purchase: true } : {}) },
+        });
+
+        const { rows } = await readCsv(await post(type, { scope: "ALL", query: { search: `${PREFIX}STR` } }));
+
+        const headers = reportHeaders(type);
+        const row = rows.find((candidate) => candidate[0] === `${PREFIX}STR`)!;
+        expect(row[headers.indexOf("SPECIAL TEST REQUIRED")]).toBe("Ya");
+        if (type === "FG") expect(row[headers.indexOf("PLAN PURCHASE")]).toBe("TRUE");
     });
 
     test("AB4: a text cell that starts with a formula character carries the marker, so a spreadsheet shows text", async () => {

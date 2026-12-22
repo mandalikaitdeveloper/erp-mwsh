@@ -2,10 +2,10 @@
 
 # Item S12 — data
 
-Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c-1 implemented, QA PASS 2026-12-18 ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)): §2 gained the anchor conversion stage (Q27, Q30) and §8 the rules of the gate. S12c-2 planned, S12d designed. Rules: [README](README.md) BR1–BR21. Decision record: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c-1 implemented, QA PASS 2026-12-18 ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)): §2 gained the anchor conversion stage (Q27, Q30) and §8 the rules of the gate. S12c-2 (PR #1016), S12e (PR #1025), and S12f (PR #1048) are implemented, QA PASS, and merged into `staging`; §9 and §10 hold the S12f data. Release 1 is not on `main` (the user's step). S12d is designed, its [plan](../../../plans/2026-12-22-item-s12d-contract-migration.md) is written, and its build waits for the written sign-off of release 1 (BR17). The drop job of Q70 comes later. S12a (PR #1004), S12b (PR #1013), and S12c-1 (PR #1012) are merged into `staging` too. Rules: [README](README.md) BR1–BR39. Decision record: [ADR 0031](../../../architecture/0031-item-release-migration.md).
 
-S12 adds no table and no endpoint. It moves rows from the legacy tables to the item tables (S12a), freezes the legacy
-tables (S12b), and drops the old keys (S12d).
+S12 adds no endpoint. It moves rows from the legacy tables to the item tables (S12a), freezes the legacy
+tables (S12b), and moves the history to item keys (S12f). S12d later drops the old keys. S12f adds the history tables of §9.
 
 ## 1. Identity map (S12a, BR1–BR4)
 
@@ -61,7 +61,7 @@ the item module. Category rows that no FG or RM uses are copied too, so a later 
 | 24 ADR 0029 tables | same table | `item_id`, `item_type` | One `UPDATE … SET item_id, item_type, <old key> = NULL` per table from the temporary map (BR11, Q22; CHECK `*_owner_check` allows one owner per row). The report JSON keeps the map of each old FG or RM id to its item id. A collision on a mirror unique key is a blocker (BR3) |
 | `purchase_order_items` (extra columns) | same table | `unit_id`, `item_unit_ratio_n`, `item_unit_ratio_d` | CHECK `purchase_order_items_item_unit_check` needs them on an item line. Old lines hold quantities in the RM unit, so `unit_id` = the item unit and the ratio is 1/1 (S12a T8; a paired RM has the unit of its FG) |
 | `rm_anchor_groups`, `rm_anchor_group_items` (frozen anchor groups of Kertas Absorb, "KA") | `unit_conversions` of the KA item, and the unit of each KT recipe line | one conversion per anchor group | Stage `anchor-conversion` (S12c-1 T8b, T8d; Q27, Q30). Base unit = the KA item unit. Level 1 = the sheet (`stock_per_anchor_unit`). One piece unit per distinct member unit and `yield_per_anchor_unit` (1 sheet = yield pieces). The KT recipe line of each member (`production_recipe_lines`) gets the piece unit and quantity 1, so the KA need of a KT item equals the need of `main` (KA-0.4MM 2027-01: 161.23 on both sides in dev). A KA without an anchor group gets no conversion. A member without a unit is a dry-run blocker. The dry run lists the planned conversions |
-| `stock_opname_items`, `stock_transfer_items` (LEGACY domain) | – | – | Not touched (Q21): CHECK `*_identity_check` allows `item_id` only on `stock_domain` ITEM. The lines stay frozen history with their old keys |
+| `stock_opname_items`, `stock_transfer_items` (LEGACY domain) | – | – | Converted in S12f (BR32, Q68): every LEGACY document and its lines become ITEM documents with `item_id`, same number and status, and nothing is posted. The old LEGACY rows stay in the database (BR38). The Q21 rule "not touched" is history. See §9 |
 
 The 24 tables of ADR 0029 are listed in [README → Codebase findings](README.md#schema-apps-apiprismaschemaprisma-migrations).
 
@@ -161,7 +161,7 @@ The models stay in `schema.prisma`, so `prisma migrate dev` never generates a DR
 
 Kept and shared, not frozen: `finish_good_sizes` (`items.size_id`), `issuance_channels` (item issuance), `units`.
 
-S12f (planned, BR34): the allowlist shrinks to `apps/api/prisma/`, the item-migration and item-gate scripts and their
+S12f (implemented, BR34, PR #1048): the allowlist shrank to `apps/api/prisma/`, the item-migration and item-gate scripts and their
 tests, the test setup, the migration tests, and the old-rows fixture. The three Q23 history readers, the integration
 stock document check, and the Warehouse role-change guard read the item-keyed history of §9 instead.
 
@@ -178,23 +178,34 @@ issuance channel code. Legacy keys leave `packages/shared/src/rbac/permissions.t
 
 ## 7. Contract migration (S12d, BR17)
 
+Rewritten 2026-12-22 (S12d update, README Q69, Q70) for the schema after S12f. S12f BR32 converted every LEGACY stock
+opname and transfer in place and set their old keys to NULL (§9 → Legacy documents), so the Q21 exception is gone.
+
 One migration, in this order:
-1. A `DO` block counts the rows with `item_id` NULL in each ADR 0029 table (LEGACY lines of `stock_opname_items` and
-   `stock_transfer_items` excluded, Q21) and raises an exception when any count is above zero. Nothing else runs.
-2. Drop the CHECKs that name an old key (`*_owner_check`, `*_identity_check`, the pair and anchor CHECKs listed in
-   README → Codebase findings).
-3. Drop the old FK constraints and the unique keys and indexes on the old keys.
-4. Drop the old key columns, which the script left empty (Q22): `fg_id`, `rm_id`, `raw_material_id` (dual-key tables only), `anchor_rm_id`,
-   `reference_fg_id`. `stock_transfer_items` and `stock_opname_items` keep `fg_id`, `rm_id`, `entity_type`, `entity_id`,
-   and their identity CHECKs: their LEGACY lines still use them (Q21).
-5. Set `item_id` and `item_type` NOT NULL and drop the `*_item_pair_check` CHECKs, except on `stock_transfer_items` and
-   `stock_opname_items` (Q21).
+1. A `DO` block refuses the run and changes nothing when any of these counts is above zero: rows with `item_id` NULL in
+   each ADR 0029 table; rows of `stock_opnames`, `stock_opname_items`, `stock_transfers`, and `stock_transfer_items` with
+   `stock_domain` LEGACY; rows of a dual-key table where an old key column is not NULL (Q22: the script left them empty,
+   BR32 cleared the converted lines). The exception names the table and the count (AC28, AC70).
+2. Drop the CHECKs that name an old key: `*_owner_check`, `*_identity_check`, `*_item_pair_check`, and the pair and
+   anchor CHECKs of README → Codebase findings. On `stock_opname_items` and `stock_transfer_items` this includes the
+   identity CHECKs that allowed LEGACY lines.
+3. Drop the old FK constraints, and the unique keys and indexes on the old keys.
+4. Drop the old key columns of every dual-key table: `fg_id`, `rm_id`, `raw_material_id`, `anchor_rm_id`,
+   `reference_fg_id`; on `stock_opname_items` also `entity_type` and `entity_id` (AC68).
+5. Set `item_id` and `item_type` NOT NULL on every ADR 0029 table, `stock_opname_items` and `stock_transfer_items` included.
 6. Drop the triggers `fg_rm_pair_invariant_rm` and `fg_rm_pair_invariant_fg`, the function
    `fg_rm_pair_invariant_check()`, the column `raw_materials.paired_fg_id` with its unique index, and the column
    `finish_goods.count_fg_stock_in_rm_planning`.
 
-The legacy tables themselves stay (section 5). `@erp/shared` and the readers drop the old-row filter
-(`item_id IS NOT NULL`) in the same sub-slice.
+Stays (Q70, BR38; AC69): the legacy tables of §5, the two backup tables outside Prisma
+(`fg_recipe_items_bak_20261123_shr`, `finish_good_forecast_params_bak_20261208`), the `stock_domain` columns with the
+enum value LEGACY, and `purchase_receipt_items.stock_movement_id` with its FK to the frozen `stock_movements`. A separate
+job with its own written sign-off drops them.
+
+In the same sub-slice, the readers and `@erp/shared` drop the old-row filter (`item_id: { not: null }`, `item_id IS NOT NULL`;
+35 API files on `staging` `92821e287`), and the Prisma models lose the dropped fields. The exact column, constraint, and
+index inventory is the first task of the S12d plan: it reads `information_schema` and `pg_constraint` of a database at the
+S12d base, because S12b–S12f changed constraints after this design.
 
 ## 8. Intended differences of S12
 
@@ -234,7 +245,7 @@ The corrected KT lines of Q30 are intended under `forecast/rm-items` ID6 (rule `
 
 ## 9. Pre-cutover history on item keys (S12f, BR30–BR35, ADR 0032)
 
-Planned ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)). The S12f stages run inside the `item:migrate` transaction, after stage 5 (stock openings). The identity map
+Implemented, merged into `staging` (S12f, PR #1048; [plan](../../../plans/2026-12-21-item-s12f-full-history.md)). The S12f stages run inside the `item:migrate` transaction, after stage 5 (stock openings). The identity map
 of §1 (paired RM → FG item, BR2) and the location rule of §2 apply to every stage.
 
 ### `item_stock_history_movements` (new, BR30)
@@ -329,7 +340,7 @@ content, as the S12a `stock_key_hash` does (DESIGN review r2 B22).
 
 ## 10. English names (S12f, BR36, BR37)
 
-Planned ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)). One migration renames with `ALTER TABLE … RENAME COLUMN`, `ALTER TYPE … RENAME VALUE`, `ALTER FUNCTION …
+Implemented, merged into `staging` (S12f, PR #1048; [plan](../../../plans/2026-12-21-item-s12f-full-history.md)). One migration renames with `ALTER TABLE … RENAME COLUMN`, `ALTER TYPE … RENAME VALUE`, `ALTER FUNCTION …
 RENAME`, and `ALTER TRIGGER … RENAME`. The generated Prisma SQL (DROP and ADD) is replaced by these statements (AB9).
 `ALTER TABLE … RENAME CONSTRAINT` and `ALTER INDEX … RENAME` rename the constraint and index names, which a column
 rename keeps. `ALTER TABLE <index> RENAME COLUMN` renames an index attribute, which a column rename also keeps (N0). The function body that names the old columns is recreated with the new names. Source of the list: the

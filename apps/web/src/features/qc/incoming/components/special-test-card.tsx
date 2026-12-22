@@ -11,7 +11,7 @@ import { formatNumber } from "@/lib/utils";
 import { QCIconButton } from "@/features/qc/components/qc-icon-button";
 import { qty } from "@/features/qc/qc-format";
 import {
-  blankDefectLine, blankSpecialTest, destructiveRefusal, readQuantity, type DecisionContext, type DecisionFormValues, type SpecialTestLine,
+  blankDefectLine, blankSpecialTest, destructiveRefusal, readQuantity, specialTestsLocked, type DecisionContext, type DecisionFormValues, type SpecialTestLine,
 } from "../incoming-decision-forms";
 import { samplingVersionName } from "../incoming-decision-plans";
 import type { IncomingDecisionForm } from "../use.incoming-decision-form";
@@ -32,20 +32,22 @@ type TickFieldProps = {
   name: TickName;
   label: string;
   disabled?: boolean;
-  /** Why the tick is off (DS-O03), under the tick. */
+  /** The tick shows on whatever the form holds (a locked tick of a flagged item). */
+  forcedOn?: boolean;
+  /** Why the tick is off or locked (DS-O03), under the tick. */
   hint?: string | null;
   onChecked?: (checked: boolean) => void;
 };
 
 /** A checkbox that saves with the form, with its hint and its message under it (DS-O01, DS-O02, DS-M01). */
-function TickField({ form, name, label, disabled, hint, onChecked }: TickFieldProps) {
+function TickField({ form, name, label, disabled, forcedOn, hint, onChecked }: TickFieldProps) {
   const message = form.getFieldState(name, form.formState).error?.message;
   const described = [hint ? `${name}-hint` : null, message ? `${name}-error` : null].filter(Boolean).join(" ") || undefined;
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2 max-sm:min-h-11">
         <Controller control={form.control} name={name} render={({ field }) => (
-          <Checkbox id={name} className="peer" checked={field.value === true} disabled={disabled} aria-invalid={message ? true : undefined} aria-describedby={described}
+          <Checkbox id={name} className="peer" checked={forcedOn === true || field.value === true} disabled={disabled} aria-invalid={message ? true : undefined} aria-describedby={described}
             onCheckedChange={(checked) => { field.onChange(checked === true); onChecked?.(checked === true); }} />
         )} />
         <Label htmlFor={name} className="text-sm font-medium">{label}</Label>
@@ -84,7 +86,9 @@ export function SpecialTestSection({ form, values, context, special, canChoose, 
   if (!context.special.offered) return null;
   // BR7: without a Default Uji Khusus only a user who picks a version can add a special test (AC17).
   const off = special.defaultPlan === null && !canChoose;
-  const ticked = values.has_special_tests;
+  // special-test-required BR5: a flagged item keeps the tick on and locked, and its last card cannot leave.
+  const locked = specialTestsLocked(context);
+  const ticked = values.has_special_tests || locked;
   const full = fields.length >= QC_DECISION_MAX_SPECIAL_TESTS;
   const removeCard = (index: number) => {
     // The reads of the other cards stay with them (ui.md → States).
@@ -96,7 +100,8 @@ export function SpecialTestSection({ form, values, context, special, canChoose, 
   const askRemove = (index: number) => (isBlank(form.getValues(`special_tests.${index}`)) ? removeCard(index) : setLeaving(index));
   return (
     <section aria-label="Uji khusus" className="flex flex-col gap-3">
-      <TickField form={form} name="has_special_tests" label="Ada uji khusus" disabled={off && !ticked} hint={off ? "Belum ada standar default uji khusus" : null}
+      <TickField form={form} name="has_special_tests" label="Ada uji khusus" disabled={locked || (off && !ticked)} forcedOn={locked}
+        hint={locked ? "Item ini wajib uji khusus" : off ? "Belum ada standar default uji khusus" : null}
         onChecked={(checked) => {
           if (checked && form.getValues("special_tests").length === 0) append(blankSpecialTest(), { focusName: "special_tests.0.name" });
           special.onTick(checked);
@@ -105,7 +110,7 @@ export function SpecialTestSection({ form, values, context, special, canChoose, 
         <>
           {fields.map((field, index) => (
             <SpecialTestCard key={field.id} form={form} index={index} context={context} special={special} canChoose={canChoose} search={search} disabled={disabled}
-              onRemove={() => askRemove(index)} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto} />
+              onRemove={locked && fields.length <= 1 ? undefined : () => askRemove(index)} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto} />
           ))}
           <div className="flex flex-col gap-1">
             <Button ref={add} type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" disabled={full} aria-describedby={full ? "special-tests-full" : undefined}
@@ -124,7 +129,8 @@ export function SpecialTestSection({ form, values, context, special, canChoose, 
   );
 }
 
-type SpecialTestCardProps = Omit<SpecialTestSectionProps, "values"> & { index: number; onRemove: () => void };
+/** `onRemove` is undefined for the last card of a flagged item (special-test-required BR5). */
+type SpecialTestCardProps = Omit<SpecialTestSectionProps, "values"> & { index: number; onRemove: (() => void) | undefined };
 
 /** One special test (BR3–BR5, BR7, BR10, BR12): its name, its own plan and version, the destructive tick, Total Issue, and its lines. */
 function SpecialTestCard({ form, index, context, special, canChoose, search, disabled, onRemove, onPreparing, onOpenPhoto }: SpecialTestCardProps) {
@@ -151,9 +157,11 @@ function SpecialTestCard({ form, index, context, special, canChoose, search, dis
     <section role="group" aria-labelledby={`${id}-title`} className="flex flex-col gap-3 rounded-md border border-border p-3">
       <div className="flex items-center justify-between gap-2">
         <h3 id={`${id}-title`} className="text-sm font-semibold text-foreground">{owner}</h3>
-        <QCIconButton label={`Keluarkan uji khusus ${n}`} onClick={onRemove}>
-          <X className="size-4" aria-hidden />
-        </QCIconButton>
+        {onRemove && (
+          <QCIconButton label={`Keluarkan uji khusus ${n}`} onClick={onRemove}>
+            <X className="size-4" aria-hidden />
+          </QCIconButton>
+        )}
       </div>
       <InputForm name={`${path}.name`} control={form.control} label="Nama uji" required maxLength={QC_SPECIAL_TEST_NAME_MAX} autoComplete="off" className={touchField} />
       <div className="flex flex-col gap-1.5">

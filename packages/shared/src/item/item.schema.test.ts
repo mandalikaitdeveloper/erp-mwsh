@@ -113,8 +113,15 @@ describe("item list query", () => {
       expect(schema.safeParse({ search: "a".repeat(101) }).success).toBe(false);
     }
   });
-  test("refuses a take over 100, an unknown sort key, and an unknown view", () => {
-    expect(QueryItemSchema.safeParse({ take: "101" }).success).toBe(false);
+  test("BR1: the FG and RM list queries take 1 to 500 and default to 25; 501 and 0 are refused", () => {
+    for (const schema of [QueryItemSchema, QueryFgItemSchema, QueryRmItemSchema]) {
+      expect(schema.parse({ take: "500" })).toMatchObject({ take: 500 });
+      expect(schema.parse({})).toMatchObject({ take: 25 });
+      expect(schema.safeParse({ take: "501" }).success).toBe(false);
+      expect(schema.safeParse({ take: "0" }).success).toBe(false);
+    }
+  });
+  test("refuses an unknown sort key and an unknown view", () => {
     expect(QueryItemSchema.safeParse({ sortBy: "code" }).success).toBe(false);
     expect(QueryItemSchema.safeParse({ view: "all" }).success).toBe(false);
   });
@@ -213,11 +220,11 @@ describe("bulk status and report", () => {
   test("S2B BR1, BR10: the report keys add the purchase keys after the slice 1 keys, in CSV order", () => {
     expect([...ITEM_FG_REPORT_COLUMN_KEYS]).toEqual([
       "sku", "name", "category", "unit", "status", "size", "gender", "is_others",
-      "plan_purchase", "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
+      "plan_purchase", "special_test_required", "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
       "forecast_group",
     ]);
     expect([...ITEM_RM_REPORT_COLUMN_KEYS]).toEqual([
-      "sku", "name", "category", "unit", "status", "min_stock", "is_others",
+      "sku", "name", "category", "unit", "status", "min_stock", "is_others", "special_test_required",
       "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
     ]);
   });
@@ -753,5 +760,44 @@ describe("S9a FG item detail: Prodev membership (BR14, N2)", () => {
     expect(shape.safeParse(undefined).success).toBe(true);
     expect(shape.safeParse(null).success).toBe(true);
     expect(shape.safeParse({ id: "00000000-0000-4000-8000-000000000001", name: "MAGNETISM" }).success).toBe(true);
+  });
+});
+
+describe("special test required flag (qc special-test-required BR1, BR4; H06)", () => {
+  const update = { name: "N", category: "C", unit: "Pcs", version: 1 };
+  test("BR1: the four create and update schemas take an optional boolean; omitted stays undefined (service keeps or defaults)", () => {
+    expect(RequestCreateRmItemSchema.parse({ ...rm, special_test_required: true }).special_test_required).toBe(true);
+    expect(RequestCreateRmItemSchema.parse(rm).special_test_required).toBeUndefined();
+    expect(RequestCreateFgItemSchema.parse({ ...fg, special_test_required: false }).special_test_required).toBe(false);
+    expect(RequestCreateFgItemSchema.parse(fg).special_test_required).toBeUndefined();
+    expect(RequestUpdateRmItemSchema.parse({ ...update, special_test_required: true }).special_test_required).toBe(true);
+    expect(RequestUpdateRmItemSchema.parse(update).special_test_required).toBeUndefined();
+    expect(RequestUpdateFgItemSchema.parse({ ...update, size: 30, gender: "UNISEX", special_test_required: true }).special_test_required).toBe(true);
+    expect(RequestUpdateFgItemSchema.parse({ ...update, size: 30, gender: "UNISEX" }).special_test_required).toBeUndefined();
+  });
+  test("BR1: a non-boolean value is refused", () => {
+    expect(RequestCreateRmItemSchema.safeParse({ ...rm, special_test_required: "yes" }).success).toBe(false);
+    expect(RequestCreateFgItemSchema.safeParse({ ...fg, special_test_required: 1 }).success).toBe(false);
+  });
+  test("H06: the response field is optional and boolean", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const base = {
+      id, sku: "RM-001", type: "RM", name: "N", category: { id: 1, slug: "aroma", name: "Aroma" }, unit: "Gram",
+      status: "ACTIVE", description: null, size: null, gender: null, min_stock: null, is_others: false, version: 1,
+      updated_by: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), deleted_at: null,
+    };
+    expect(ResponseItemSchema.parse(base).special_test_required).toBeUndefined();
+    expect(ResponseItemSchema.parse({ ...base, special_test_required: true }).special_test_required).toBe(true);
+    expect(ResponseItemSchema.safeParse({ ...base, special_test_required: "yes" }).success).toBe(false);
+  });
+  test("BR4: the report keys list special_test_required after the Others and plan purchase keys", () => {
+    expect(ITEM_FG_REPORT_COLUMN_KEYS.indexOf("special_test_required" as never)).toBe(ITEM_FG_REPORT_COLUMN_KEYS.indexOf("plan_purchase") + 1);
+    expect(ITEM_RM_REPORT_COLUMN_KEYS.indexOf("special_test_required" as never)).toBe(ITEM_RM_REPORT_COLUMN_KEYS.indexOf("is_others") + 1);
+    for (const schema of [RequestReportFgItemSchema, RequestReportRmItemSchema]) {
+      expect(schema.safeParse({ scope: "ALL", columns: ["sku", "special_test_required"] }).success).toBe(true);
+    }
+    const report = (key: string) => ({ title: "t", columns: [{ key, label: key }], rows: [{ [key]: "Ya" }], total: 1 });
+    expect(ResponseReportFgItemSchema.safeParse(report("special_test_required")).success).toBe(true);
+    expect(ResponseReportRmItemSchema.safeParse(report("special_test_required")).success).toBe(true);
   });
 });

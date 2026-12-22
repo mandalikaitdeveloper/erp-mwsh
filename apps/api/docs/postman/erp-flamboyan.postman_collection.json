@@ -24144,7 +24144,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"sku\": \"GOR-30\",\n  \"name\": \"GORGEOUS TUBEROSE 30ML\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"status\": \"ACTIVE\",\n  \"description\": null,\n  \"is_others\": false,\n  \"size\": 30,\n  \"gender\": \"WOMEN\",\n  \"plan_purchase\": true,\n  \"suppliers\": [\n    {\n      \"supplier_slug\": \"{{supplier_slug}}\",\n      \"unit_price\": 85000,\n      \"currency\": \"IDR\",\n      \"min_buy\": 1000,\n      \"lead_time\": 14,\n      \"is_preferred\": true\n    }\n  ]\n}",
+                  "raw": "{\n  \"sku\": \"GOR-30\",\n  \"name\": \"GORGEOUS TUBEROSE 30ML\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"status\": \"ACTIVE\",\n  \"description\": null,\n  \"is_others\": false,\n  \"size\": 30,\n  \"gender\": \"WOMEN\",\n  \"plan_purchase\": true,\n  \"special_test_required\": false,\n  \"suppliers\": [\n    {\n      \"supplier_slug\": \"{{supplier_slug}}\",\n      \"unit_price\": 85000,\n      \"currency\": \"IDR\",\n      \"min_buy\": 1000,\n      \"lead_time\": 14,\n      \"is_preferred\": true\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -24224,7 +24224,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"GORGEOUS TUBEROSE 30ML\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"status\": \"ACTIVE\",\n  \"description\": null,\n  \"is_others\": false,\n  \"size\": 30,\n  \"gender\": \"WOMEN\",\n  \"version\": 1,\n  \"plan_purchase\": true,\n  \"suppliers\": [\n    {\n      \"supplier_slug\": \"{{supplier_slug}}\",\n      \"unit_price\": 85000,\n      \"currency\": \"IDR\",\n      \"min_buy\": 1000,\n      \"lead_time\": 14,\n      \"is_preferred\": true\n    }\n  ]\n}",
+                  "raw": "{\n  \"name\": \"GORGEOUS TUBEROSE 30ML\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"status\": \"ACTIVE\",\n  \"description\": null,\n  \"is_others\": false,\n  \"size\": 30,\n  \"gender\": \"WOMEN\",\n  \"version\": 1,\n  \"plan_purchase\": true,\n  \"special_test_required\": false,\n  \"suppliers\": [\n    {\n      \"supplier_slug\": \"{{supplier_slug}}\",\n      \"unit_price\": 85000,\n      \"currency\": \"IDR\",\n      \"min_buy\": 1000,\n      \"lead_time\": 14,\n      \"is_preferred\": true\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -24866,7 +24866,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"sku\": \"GOR-30\",\n  \"name\": \"GORGEOUS TUBEROSE 30ML\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"status\": \"ACTIVE\",\n  \"description\": null,\n  \"is_others\": false,\n  \"min_stock\": 10,\n  \"suppliers\": [\n    {\n      \"supplier_slug\": \"{{supplier_slug}}\",\n      \"unit_price\": 85000,\n      \"currency\": \"IDR\",\n      \"min_buy\": 1000,\n      \"lead_time\": 14,\n      \"is_preferred\": true\n    }\n  ]\n}",
+                  "raw": "{\n  \"sku\": \"GOR-30\",\n  \"name\": \"GORGEOUS TUBEROSE 30ML\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"status\": \"ACTIVE\",\n  \"description\": null,\n  \"is_others\": false,\n  \"min_stock\": 10,\n  \"special_test_required\": false,\n  \"suppliers\": [\n    {\n      \"supplier_slug\": \"{{supplier_slug}}\",\n      \"unit_price\": 85000,\n      \"currency\": \"IDR\",\n      \"min_buy\": 1000,\n      \"lead_time\": 14,\n      \"is_preferred\": true\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -24906,7 +24906,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"GORGEOUS TUBEROSE 30ML\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"status\": \"ACTIVE\",\n  \"description\": null,\n  \"is_others\": false,\n  \"min_stock\": 10,\n  \"version\": 1,\n  \"suppliers\": [\n    {\n      \"supplier_slug\": \"{{supplier_slug}}\",\n      \"unit_price\": 85000,\n      \"currency\": \"IDR\",\n      \"min_buy\": 1000,\n      \"lead_time\": 14,\n      \"is_preferred\": true\n    }\n  ]\n}",
+                  "raw": "{\n  \"name\": \"GORGEOUS TUBEROSE 30ML\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"status\": \"ACTIVE\",\n  \"description\": null,\n  \"is_others\": false,\n  \"min_stock\": 10,\n  \"version\": 1,\n  \"special_test_required\": false,\n  \"suppliers\": [\n    {\n      \"supplier_slug\": \"{{supplier_slug}}\",\n      \"unit_price\": 85000,\n      \"currency\": \"IDR\",\n      \"min_buy\": 1000,\n      \"lead_time\": 14,\n      \"is_preferred\": true\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"

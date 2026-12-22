@@ -26,6 +26,8 @@ Every endpoint answers 401 without a token and 403 without its key. `read`, `wri
 | GET | `/api/app/qc/incoming/:slug/sampling-plans?standard` | The plan and `plan_key` of each decidable lot for one `PUBLISHED` version. Consumer: the version choice of "Keputusan Kualitas" | `qc:incoming:sampling-choose` + `qc:incoming:read` + PO category grant | 200 | 401, 403, 404, 409, 422 | implemented |
 | POST | `/api/app/qc/incoming/:slug/decisions` (existing) | Additive: optional `sampling_standard_slug` and `sampling_reason` per item (BR12, BR13) | `qc:incoming:decide` + PO category grant; an item with `sampling_standard_slug` also needs `qc:incoming:sampling-choose` | 201; replay 200 (unchanged) | unchanged, plus 403 and 409 below | implemented |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 Consumers (`module-documentation` rule 2): every endpoint has an `Elements` row in `ui.md`.
 
 ## Version response

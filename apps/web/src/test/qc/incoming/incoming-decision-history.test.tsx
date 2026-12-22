@@ -14,7 +14,7 @@ import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
 import { incomingWith, planFields, wireBaFile, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
 
-const READ = ["qc:incoming:read", "purchase:po:local:read", "qc:incoming:correct"];
+const READ = ["qc:incoming:read", "qc:category:local:read", "qc:incoming:correct"];
 function show(decisions: Record<string, unknown>[], { grants = READ, uom = "Pcs" } = {}) {
   const incoming = incomingWith([wireLot("lot-0012", { decisions })], { uom });
   const onCorrect = vi.fn();

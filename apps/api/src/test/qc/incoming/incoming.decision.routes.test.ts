@@ -119,7 +119,7 @@ describe("T14.12 GET /qc/incoming/:slug with a sampling plan (S01, S05, AB4)", (
 
     /** Positive control: a token that is not a system account, with qc:incoming:read and the LOCAL category grant. */
     const expectPlanRead = async (path: string): Promise<void> => {
-        const res = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead])) });
+        const res = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.categoryLocalRead])) });
         expect(res.status).toBe(200);
         const body = (await res.json()) as PlanBody;
         expect(ResponseQCIncomingSchema.safeParse(body.data).success).toBe(true);
@@ -132,7 +132,7 @@ describe("T14.12 GET /qc/incoming/:slug with a sampling plan (S01, S05, AB4)", (
         const path = await incomingWithPlan();
 
         const anonymous = await app.request(path);
-        const withoutKey = await app.request(path, { headers: auth(await token([PERMISSIONS.purchase.localRead])) });
+        const withoutKey = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.categoryLocalRead])) });
 
         expect(anonymous.status).toBe(401);
         expect(withoutKey.status).toBe(403);
@@ -171,7 +171,7 @@ describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling pl
 
     /** Positive control: a token that is not a system account, with qc:incoming:decide and the LOCAL grant, sends the body: 201 and one plan row. */
     const expectDecisionStored = async (seeded: SeededPlanIncoming, path: string, body: Parameters<typeof decisionForm>[0]): Promise<void> => {
-        const res = await sendDecision(await token([PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead]), path, body);
+        const res = await sendDecision(await token([PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.categoryLocalRead]), path, body);
         expect(res.status).toBe(201);
         expect(await prisma.qCDecision.count({ where: { incoming_id: seeded.id } })).toBe(1);
         expect(await prisma.qCDecisionSamplingPlan.count({ where: { decision: { incoming_id: seeded.id } } })).toBe(1);
@@ -205,7 +205,7 @@ describe("T15.15 and T15.16 POST /qc/incoming/:slug/decisions with a sampling pl
         const before = await decisionStateOf(seeded);
 
         const anonymous = await app.request(path, { method: "POST", body: decisionForm(body) });
-        const withoutKey = await sendDecision(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead]), path, body);
+        const withoutKey = await sendDecision(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.categoryLocalRead]), path, body);
 
         expect(anonymous.status).toBe(401);
         expect(withoutKey.status).toBe(403);
@@ -258,7 +258,7 @@ describe("T47.6 to T47.8 GET /qc/incoming/:slug gives the plan of the default ve
     /** The version number of the plan that GET returns at `instant`: the clock and the token both start at that instant. */
     const versionAt = async (path: string, instant: string): Promise<number | undefined> => {
         setSystemTime(new Date(instant));
-        const res = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead])) });
+        const res = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.categoryLocalRead])) });
         setSystemTime();
         expect(res.status).toBe(200);
         const body = (await res.json()) as PlanBody;
@@ -325,7 +325,7 @@ describe("T12 GET /qc/incoming/:slug/sampling-plans?standard (AC14, BR12, S01, S
     };
 
     /** A staff token (not a system account) with the choose key, the Incoming read key, and the LOCAL category grant. */
-    const chooserToken = () => token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingSamplingChoose, PERMISSIONS.purchase.localRead]);
+    const chooserToken = () => token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingSamplingChoose, PERMISSIONS.qc.categoryLocalRead]);
 
     test("T12 AC14: a staff token with the choose key, the read key, and the grant gets 200 with 'Kritis AQL 1,0': 80 pcs, Ac 2 / Re 3 for the lot of 1.000", async () => {
         const { kritis, seeded, plansPath } = await seedChoice();
@@ -350,9 +350,9 @@ describe("T12 GET /qc/incoming/:slug/sampling-plans?standard (AC14, BR12, S01, S
 
         const anonymous = await app.request(path);
         const withoutChoose = await app.request(path, {
-            headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead])),
+            headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.categoryLocalRead])),
         });
-        const withoutRead = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.incomingSamplingChoose, PERMISSIONS.purchase.localRead])) });
+        const withoutRead = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.incomingSamplingChoose, PERMISSIONS.qc.categoryLocalRead])) });
 
         expect(anonymous.status).toBe(401);
         expect(withoutChoose.status).toBe(403);

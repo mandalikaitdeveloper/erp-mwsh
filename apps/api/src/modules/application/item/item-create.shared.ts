@@ -12,7 +12,7 @@ import {
 /** The columns of one item row that the create writes. The master rows (category, unit, size) are resolved by the caller. */
 export type ItemCreateRow = Pick<
     Prisma.ItemUncheckedCreateInput,
-    "sku" | "type" | "name" | "category_id" | "unit_id" | "unit_conversion_id" | "description" | "plan_purchase" | "size_id" | "gender" | "min_stock" | "is_others"
+    "sku" | "type" | "name" | "category_id" | "unit_id" | "unit_conversion_id" | "description" | "plan_purchase" | "special_test_required" | "size_id" | "gender" | "min_stock" | "is_others"
 > & { status?: Prisma.ItemUncheckedCreateInput["status"] };
 
 /** The column mapping of one item create: the status default is ACTIVE, the actor is `updated_by`. */

@@ -88,6 +88,36 @@ describe("isPrismaCheckViolationOn", () => {
         expect(isPrismaCheckViolationOn(null, "fg_rm_pair_invariant")).toBe(false);
     });
 
+    // Shape read from a real table CHECK refusal (probe 2026-12-22, adapter-pg): SQLSTATE 23514 and the PostgreSQL message; no
+    // constraint field. lc_messages translates the words and, in some languages, the quotes (BE-SEC-02).
+    const TABLE_CHECK = "items_special_test_required_purchasable_check";
+    const tableCheck = (code: string, originalMessage: string) =>
+        knownError(code, "Invalid invocation", { driverAdapterError: { cause: { originalCode: "23514", originalMessage, kind: "postgres" } } });
+    const TABLE_CHECK_MESSAGES: ReadonlyArray<[string, string]> = [
+        ["English", `new row for relation "items" violates check constraint "${TABLE_CHECK}"`],
+        ["German", `neue Zeile für Relation »items« verletzt Check-Constraint »${TABLE_CHECK}«`],
+        ["French", `la nouvelle ligne de la relation « items » viole la contrainte de vérification « ${TABLE_CHECK} »`],
+    ];
+
+    for (const [language, message] of TABLE_CHECK_MESSAGES) {
+        test(`is true for a table CHECK violation of the named constraint in ${language}, from an ORM write or a raw query`, () => {
+            for (const code of ["P2039", "P2010"]) {
+                expect(isPrismaCheckViolationOn(tableCheck(code, message), TABLE_CHECK)).toBe(true);
+            }
+        });
+    }
+
+    test("is false for a table CHECK violation of a longer or other constraint name, or another SQLSTATE", () => {
+        for (const [, message] of TABLE_CHECK_MESSAGES) {
+            expect(isPrismaCheckViolationOn(tableCheck("P2010", message), "items_special_test_required_purchasable")).toBe(false);
+            expect(isPrismaCheckViolationOn(tableCheck("P2010", message), "items_plan_purchase_fg_check")).toBe(false);
+        }
+        const longer = tableCheck("P2010", `new row for relation "items" violates check constraint "${TABLE_CHECK}_v2"`);
+        expect(isPrismaCheckViolationOn(longer, TABLE_CHECK)).toBe(false);
+        const notCheck = knownError("P2010", "Raw query failed", { driverAdapterError: { cause: { originalCode: "23505", originalMessage: TABLE_CHECK_MESSAGES[0]![1] } } });
+        expect(isPrismaCheckViolationOn(notCheck, TABLE_CHECK)).toBe(false);
+    });
+
     // A deferred trigger refuses at COMMIT: adapter-pg throws the raw DriverAdapterError, not a Prisma error.
     const commitViolation = (originalCode: string, message: string) =>
         new Error(message, { cause: { originalCode } });

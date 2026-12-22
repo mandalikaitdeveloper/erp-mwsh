@@ -33,6 +33,8 @@ opens the Lampiran table from that detail.
 | `/qc/issue/$slug` | Issue detail, Lampiran table | `qc:issue:read` | Lihat and Unduh (`qc:issue:read` + PO category read of every PO behind the issue) | implemented; changed by this plan |
 | `/qc/handover/$slug` | Handover detail, Lampiran table | `qc:handover:read` | Lihat and Unduh (`qc:handover:read` + PO category read of every PO behind the handover) | implemented; changed by this plan |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 ## Elements
 
 ### Detail `/qc/incoming/$slug` — action bar
@@ -155,6 +157,8 @@ Batal | Simpan Keputusan @success
 | Sisa HOLD sesudah keputusan | HOLD − GOOD − REJECT; `text-destructive` below 0 (existing helper `holdAfterDecision`) | – | – | AC17–AC19 |
 | Simpan Keputusan (`Button variant="success"`) | – | `POST /api/app/qc/incoming/:slug/decisions` (existing) | `qc:incoming:decide` + PO category read | AC16–AC19 |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 Number pairs (Kurang and Lebih, GOOD and REJECT) stack in one column in both dialogs (DS-O01).
 Inputs of a lot that is off are hidden. A lot that is off is never sent, even with old values.
 
@@ -167,6 +171,8 @@ Floorplan: table section of the object page (existing `AttachmentList`).
 | Lihat (icon button `Eye`, `aria-label="Lihat <title>"`, Tooltip "Lihat lampiran"), always a direct button | – | `GET /api/app/qc/attachment/:owner_type/:owner_slug/:attachment_slug/download?disposition=inline` → Pratinjau dialog | owner read key + PO category read of every PO behind the owner | AC20, AC23 |
 | Unduh (icon button `Download`, `aria-label="Unduh <title>"`, Tooltip "Unduh lampiran") | – | same path with `?disposition=attachment` → the browser saves the file in the same tab | same | AC21, AC23 |
 | Aksi lainnya (`DropdownMenu`, icon `MoreHorizontal`, `aria-label="Aksi lainnya <title>"`) | holds "Unduh", a separator, and "Hapus" (destructive, last) | Hapus → existing delete dialog | existing delete keys | – |
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 Row actions follow DS-G04 (at most two buttons per row). When the table can delete
 (`deletable`: `canDelete`, `incomingStatus === "AWAITING_RECEIPT"` for owner INCOMING, and the delete keys), each row shows **Lihat** and **Aksi lainnya** (Unduh, separator,
@@ -209,6 +215,8 @@ opens and for each Unduh; it never caches one.
 | Koreksi a receipt (`qc:incoming:correct` + PO category reverse) or a decision (`qc:incoming:correct`) | allow | deny | deny |
 | Lihat and Unduh an INCOMING attachment (`qc:incoming:read` + PO category read) | allow | allow | deny |
 | Lihat and Unduh an ISSUE or HANDOVER attachment (`qc:issue:read` or `qc:handover:read` + PO category read of every PO behind it) | allow | allow | deny |
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 ## List loading mode
 

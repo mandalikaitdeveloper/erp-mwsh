@@ -12,7 +12,7 @@ import { cleanupQcIncoming, jakartaDate, saveShipmentDocuments } from "./incomin
 // transaction. This file proves the rows; me/notification/notification.routes.test.ts proves their content (T12).
 const PREFIX = "qc-rcv-ntf";
 const READ_KEYS = ["purchase:tracking:read", "purchase:po:local:read"] as const;
-const W1_KEYS = ["qc:incoming:read", "qc:incoming:receive", "purchase:po:local:read", "purchase:po:local:receive", "purchase:tracking:read"] as const;
+const W1_KEYS = ["qc:incoming:read", "qc:incoming:receive", "qc:category:local:read", "purchase:po:local:read", "purchase:po:local:receive", "purchase:tracking:read"] as const;
 const REASON = "Supplier kirim lebih";
 
 type Seeded = { id: string; email: string };

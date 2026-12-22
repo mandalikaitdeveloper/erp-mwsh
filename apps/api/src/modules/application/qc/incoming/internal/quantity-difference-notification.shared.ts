@@ -3,8 +3,8 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { QCActor } from "../../internal/qc.shared.js";
 
 /**
- * The read key of each PO category (the same keys as `CATEGORY_PERMISSIONS` of `qc.shared.ts`). A QC module never imports the
- * Purchase feature (S1, ADR 0030), so the QC quantity notifications name the keys here.
+ * The Purchase read key of each PO category. The recipients keep these keys (qc/category-scope BR9); `qc.shared.ts` checks the QC
+ * category keys. A QC module never imports the Purchase feature (S1, ADR 0030), so the QC quantity notifications name the keys here.
  */
 const PO_CATEGORY_READ_KEY = {
     FRAGRANCE: PERMISSIONS.purchase.fragranceRead, IMPORT: PERMISSIONS.purchase.importRead, LOCAL: PERMISSIONS.purchase.localRead,

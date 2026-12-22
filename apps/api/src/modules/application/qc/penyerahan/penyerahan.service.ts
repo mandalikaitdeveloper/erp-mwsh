@@ -35,8 +35,8 @@ import {
     qcNotFound,
     qcRequestHash,
     qcScope,
-    readablePurchaseCategories,
-    readsEveryPurchaseCategory,
+    readableQcCategories,
+    readsEveryQcCategory,
     serverBusinessDate,
     settleQcMutation,
     staleVersion,
@@ -140,8 +140,8 @@ function toLotRow(lot: LotRow, status: ResponseQCPenyerahanLotDTO["status"]): Re
 
 /** The categories that the actor can read, as a condition on the supplier; null when they can read every one. */
 function categoryCondition(actor: QCActor): Prisma.Sql | null {
-    const categories = readablePurchaseCategories(actor);
-    if (readsEveryPurchaseCategory(categories)) return null;
+    const categories = readableQcCategories(actor);
+    if (readsEveryQcCategory(categories)) return null;
     const conditions = categories.map((category) => category === "FRAGRANCE"
         ? Prisma.sql`supplier.is_fragrance`
         : Prisma.sql`(NOT supplier.is_fragrance AND supplier.source = ${category}::"SupplierSource")`);
@@ -306,10 +306,10 @@ const isSender = (actor: QCActor, row: DocumentDetailRow): boolean =>
 
 export const list = async (query: QueryQCPenyerahanDTO, actor: QCActor): Promise<PaginatedResponse<ResponseQCPenyerahanDTO, QueryQCPenyerahanDTO>> => {
     const { skip, take } = GetPagination(query.page, query.take);
-    const categories = readablePurchaseCategories(actor);
+    const categories = readableQcCategories(actor);
     // A document with one lot of another category stays out, because its detail answers 403 (S05).
     const readable: Prisma.QCHandoverWhereInput[] = [
-        ...(readsEveryPurchaseCategory(categories) ? [{}] : categories.length > 0
+        ...(readsEveryQcCategory(categories) ? [{}] : categories.length > 0
             ? [{ items: { every: { lot: { incoming: { po: { supplier: supplierCategoryWhere(categories) } } } } } }] : []),
         ...[receiverWhere(actor)].filter((where) => where !== null),
     ];

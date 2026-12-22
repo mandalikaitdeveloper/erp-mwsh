@@ -15,6 +15,8 @@ database CHECK `qc_counts_reason_check` so it matches BR5 (README → SOP decisi
 | POST | `/api/app/qc/incoming/:slug/corrections` | Route gate `requireAnyPerm(qc:incoming:correct, qc:incoming:count)`; the service checks per kind (BR15): COUNT → `qc:incoming:count` + category receive; RECEIVE → `qc:incoming:correct` + category reverse; DECISION → `qc:incoming:correct`. A COUNT correction may carry `count_items` with exactly one replacement count for the lot of the source count (BR12). Reversal and replacement run in one transaction | `qc:incoming:correct` + PO category reverse (unchanged) | 201 | 422 `VALIDATION_ERROR` (replacement for another lot, more than one item, or with RECEIVE or DECISION; a replacement row breaks BR5 or BR14), existing 400/401/403/404/409 | implemented |
 | GET | `/api/app/qc/attachment/:owner_type/:owner_slug/:attachment_slug/download` | New query `disposition` (BR11) | owner read key (`qc:incoming:read`, `qc:issue:read`, `qc:handover:read`) + Purchase category read of every PO behind the owner (unchanged) | 200 | 422 `VALIDATION_ERROR` (bad `disposition`, new), existing 401/403/404/422 | implemented |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 ## Count request rules
 
 | Rule | Where | Change |

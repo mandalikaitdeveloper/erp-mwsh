@@ -119,9 +119,7 @@ const SearchSchema = z
   .max(100, "Pencarian maksimal 100 karakter")
   .transform((value) => value || undefined);
 const PageSchema = zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1")).default(1);
-const TakeSchema = zQueryNumber
-  .pipe(z.number().int("Jumlah per halaman harus bilangan bulat").min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100"))
-  .default(25);
+const TakeSchema = zListTake;
 
 // ─── Params ──────────────────────────────────────────────────────────────────
 export const ParamPurchaseTrackingPoSchema = z.strictObject({ poSlug: StockSlugSchema });

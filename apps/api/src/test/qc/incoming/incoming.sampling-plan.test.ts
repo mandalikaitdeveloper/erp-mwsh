@@ -686,7 +686,7 @@ describe("T11 AC14 the plans of a chosen version", () => {
     test("QA AC23 a reader with qc:incoming:read and without qc:sampling-standard:read sees the lot plan with the version name", async () => {
         await publishUmumAndKritis();
         const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
-        const incomingReader = staffActor([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead]);
+        const incomingReader = staffActor([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.categoryLocalRead]);
 
         const detail = await incomingService.detail(seeded.slug, incomingReader);
         const plan = detail.items?.[0]?.lots[0]?.sampling_plan;
@@ -697,7 +697,7 @@ describe("T11 AC14 the plans of a chosen version", () => {
     test("T11 a reader without the PO category grant answers 403 before the version is read", async () => {
         const { kritis } = await publishUmumAndKritis();
         const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))], { category: "IMPORT" });
-        const localOnly = staffActor([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingSamplingChoose, PERMISSIONS.purchase.localRead]);
+        const localOnly = staffActor([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingSamplingChoose, PERMISSIONS.qc.categoryLocalRead]);
 
         await expect(samplingPlansOf(seeded, kritis, localOnly)).rejects.toMatchObject({ statusCode: 403 });
         await expect(incomingService.samplingPlans(seeded.slug, { standard: "qcs-unknown" }, localOnly)).rejects.toMatchObject({ statusCode: 403 });
@@ -977,7 +977,7 @@ describe("T12 the plans of a special test: sampling-plans?purpose=SPECIAL (BR5, 
     describe("GET /qc/incoming/:slug/sampling-plans?purpose=SPECIAL (S01, S05)", () => {
         const plansPath = (seeded: SeededPlanIncoming, standard: StandardRow, purpose = "SPECIAL") =>
             `${BASE}/${seeded.slug}/sampling-plans?standard=${standard.slug}&purpose=${purpose}`;
-        const chooserToken = () => token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingSamplingChoose, PERMISSIONS.purchase.localRead]);
+        const chooserToken = () => token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingSamplingChoose, PERMISSIONS.qc.categoryLocalRead]);
 
         test("T12 a staff token with the choose key, the read key, and the grant gets 200 with the special plan", async () => {
             const { ujiKhusus } = await publishSpecialSet();
@@ -1001,7 +1001,7 @@ describe("T12 the plans of a special test: sampling-plans?purpose=SPECIAL (BR5, 
 
             const anonymous = await app.request(path);
             const withoutChoose = await app.request(path, {
-                headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead])),
+                headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.categoryLocalRead])),
             });
             const withoutGrant = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingSamplingChoose])) });
             const unknownPurpose = await app.request(plansPath(seeded, ujiKhusus, "DESTRUCTIVE"), { headers: auth(await chooserToken()) });

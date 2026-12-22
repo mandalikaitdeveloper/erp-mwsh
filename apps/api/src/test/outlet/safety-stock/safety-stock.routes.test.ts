@@ -90,8 +90,18 @@ test("both endpoints require outlet:sales:read: anonymous 401, upload-only and b
 });
 
 test("invalid query is rejected with 422 for unsupported levels, empty status and bad months", async () => {
-    for (const query of ["month=11&year=2026&service_level=82", "month=13&year=2026", "month=11&year=2026&status=", "month=11&year=2026&take=101"]) {
+    for (const query of ["month=11&year=2026&service_level=82", "month=13&year=2026", "month=11&year=2026&status=", "month=11&year=2026&take=501", "month=11&year=2026&take=100000"]) {
         expect((await get(`?${query}`, sales)).status).toBe(422);
+    }
+});
+
+test("AC7, BR4: the detail and the summary answer 200 at take 500 and 422 at take 501", async () => {
+    for (const path of ["", "/summary"]) {
+        const ok = await get(`${path}?month=11&year=2026&take=500`, sales);
+        const over = await get(`${path}?month=11&year=2026&take=501`, sales);
+
+        expect([path, ok.status, over.status]).toEqual([path, 200, 422]);
+        expect(((await ok.json()) as { data: { take: number } }).data.take).toBe(500);
     }
 });
 

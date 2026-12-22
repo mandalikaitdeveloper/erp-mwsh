@@ -32,6 +32,8 @@ flowchart LR
 | Purchasing REJECT follow-up (existing) | Lines and photos of a REJECT | as today | as today | implemented |
 | `/qc/sampling-standard/$slug` | Version page | `qc:sampling-standard:read` | Jadikan Default Uji Khusus (`qc:sampling-standard:publish`) | implemented |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 ## Screen design decisions (frontend-design, 2026-12-21)
 
 | Decision | Choice | Rule |
@@ -106,6 +108,8 @@ Floorplan: dialog (as today). No new element: the destroyed units are Goods Issu
 |---|---|---|---|---|
 | Decision line | adds per special test: name, version name with "Default Uji Khusus" when `was_default`, `chosen_reason`, n unit, Ac / Re, Jumlah cacat, "Uji merusak sampel" with the Goods Issue number and status, its baris issue and photos. A corrected check with a `POSTED` destructive Goods Issue shows "Goods Issue uji khusus tetap keluar: <qty> Pcs" | `GET /api/app/qc/incoming/:slug` | `qc:incoming:read` + PO category grant | AC35, AC36 |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 ### BA print and Laporan Kualitas (delta of `prints/ba-hold-print.ts` and `prints/quality-report-print.ts`)
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -158,6 +162,8 @@ Kritis AQL 0,65 | Terbit | Jadikan Default @primary | Jadikan Default Uji Khusus
 
 Each column is an example role of the seed; the key decides, and a role can hold several columns. Every action on a lot also needs
 the PO category grant; without it the API answers 403.
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 ## List loading mode (FD04)
 

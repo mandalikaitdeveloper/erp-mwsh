@@ -118,6 +118,7 @@ Out of scope (slice 1):
 | BR25 | Print (PDF) of all items (with the list filters) or of the selected items, with a column picker; the CSV export has the same column picker. Print writes the activity log, as export does. | user, 2026-11-27 (N9); FG and RM `POST /report/print` | report + UI | implemented (plan 1) |
 | BR26 | Row actions: "Ubah Status" for one item (the bulk status of one id), and "Hapus Permanen" for one item in Sampah (permanent delete; the SKU is free again, BR2). | user, 2026-11-27 (N9); FG row status, RM force delete | route + UI | implemented (plan 1) |
 | BR27 | The list search matches SKU, name, unit name, and category name. Filters: category, status, unit, Others, and for FG also size and gender. Sort keys include category. An invalid URL search value falls back to its default. | FG and RM list behavior (N9) | API + UI | implemented (plan 1) |
+| BR28 | A purchasable item (an RM item, or an FG item with Rencanakan Pembelian) has the flag "Wajib uji khusus" (`special_test_required`, default off). Turning Rencanakan Pembelian off clears it. The item CSV has the column `SPECIAL TEST REQUIRED`. A flag change writes the activity log. The rules and tests are in [qc/special-test-required](../qc/special-test-required/README.md) (BR1–BR4). | Issue #1028; user 2026-12-22 | DB + service + contract | implemented (qc/special-test-required) |
 
 ## Acceptance criteria
 

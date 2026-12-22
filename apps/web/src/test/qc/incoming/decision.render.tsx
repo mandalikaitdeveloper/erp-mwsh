@@ -15,7 +15,7 @@ import { setupQueryClient } from "../qc.render";
 import { WithBaUpload } from "./ba-upload.render";
 
 // "Cek Kualitas" and "Keputusan Akhir" with the page state around them. Each test file mocks the decision service, the photo copy, and the router.
-export const DECIDE_GRANTS = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];
+export const DECIDE_GRANTS = ["qc:incoming:read", "qc:incoming:decide", "qc:category:local:read"];
 /** Kepala QC: releases a lot and decides a held one (final-decision BR36). */
 export const RELEASE_GRANTS = [...DECIDE_GRANTS, "qc:incoming:release"];
 /** The reload of the page detail: `onRefused` and `reload` of the recovery. */

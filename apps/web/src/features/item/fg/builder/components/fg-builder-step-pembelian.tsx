@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Label } from "@/components/ui/label";
 import type { ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
@@ -30,12 +31,15 @@ export function FgBuilderStepPembelian({ canEditSuppliers, loadedSuppliers }: Fg
       return;
     }
     form.setValue("plan_purchase", on, { shouldDirty: true });
+    // BR2: turning the setting off clears "Wajib uji khusus", so turning it on again starts unticked.
+    if (!on) form.setValue("special_test_required", false, { shouldDirty: true });
   };
 
   // "Matikan" clears the rows. "Simpan" then sends the setting off and an empty list in one edit (BR6, AC11).
   const turnOff = () => {
     form.setValue("suppliers", [], { shouldDirty: true });
     form.setValue("plan_purchase", false, { shouldDirty: true });
+    form.setValue("special_test_required", false, { shouldDirty: true });
   };
 
   return (
@@ -57,6 +61,13 @@ export function FgBuilderStepPembelian({ canEditSuppliers, loadedSuppliers }: Fg
           </p>
         </div>
       </div>
+      {planned && (
+        // BR2: only a purchasable FG holds the flag. The converter sends false while the setting is off.
+        <div className="flex flex-col gap-1">
+          <CheckboxForm name="special_test_required" control={form.control} label="Wajib uji khusus" />
+          <p className="text-xs text-muted-foreground">QC wajib mencatat uji khusus saat Cek Kualitas item ini.</p>
+        </div>
+      )}
       {planned && <ItemSupplierSection canEditSuppliers={canEditSuppliers} loadedSuppliers={loadedSuppliers} />}
       <ConfirmDialog
         open={askOff}

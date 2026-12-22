@@ -44,7 +44,7 @@ const SURPLUS = boxes(62, "Supplier mengirim lebih");
 const SHORT: Entry = { box_lines: [{ box_count: 56, box_content_qty: 32, has_remainder_box: false }], opened_box_count: 9 };
 
 const actorOf = (seeded: Seeded, act?: Seeded): RequestUser => ({
-    id: seeded.id, role: "staff", perms: [...KEYS, "purchase:po:local:receive", "qc:incoming:count"], is_system: false, email: seeded.email,
+    id: seeded.id, role: "staff", perms: [...KEYS, "qc:category:local:read", "purchase:po:local:receive", "qc:incoming:count"], is_system: false, email: seeded.email,
     ...(act && { act: { id: act.id, email: act.email, sid: "test-session" } }),
 });
 

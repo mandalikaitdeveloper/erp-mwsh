@@ -1,10 +1,10 @@
 # Item S12 — runbook for release 1
 
-Status: written in S12c-1 ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)). Rehearsal on the production clones: S12c-2 done 2026-12-19, 0 GAP on all three deployments ([rehearsal.md](rehearsal.md)). Rules: [README](README.md). Data: [data.md](data.md). Flow: [flow.md](flow.md). Gate result on development data: [gap-analysis.md](gap-analysis.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
+Status: written in S12c-1 ([plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md)). Rehearsal on the production clones: S12c-2 done 2026-12-19, 0 GAP on all three deployments ([rehearsal.md](rehearsal.md); PR #1016, QA PASS). S12e (PR #1025) and S12f (PR #1048) are merged into `staging` with QA PASS, and release 1 carries them. Release 1 is not on `main`: that step is the user's. S12d (release 2) is designed and its [plan](../../../plans/2026-12-22-item-s12d-contract-migration.md) is written. Its build waits for the written sign-off of release 1 (BR17). Rules: [README](README.md). Data: [data.md](data.md). Flow: [flow.md](flow.md). Gate result on development data: [gap-analysis.md](gap-analysis.md). Decision: [ADR 0031](../../../architecture/0031-item-release-migration.md).
 
 The user owns the deploy (ASSUMPTION A4). This runbook lists constraints, checks, and order. It does not choose a deploy tool, a window, or a person. It holds no token, password, key, or env value.
 
-Release 1 carries every `staging` migration except S12d. It also carries the code of S8–S12c. Release 2 (S12d) follows only after the user signs off in writing (BR17).
+Release 1 carries every `staging` migration except S12d. It also carries the code of S8–S12c, S12e, and S12f. Release 2 (S12d) follows only after the user signs off in writing (BR17).
 
 ## 1. Rules that never change
 
@@ -186,4 +186,4 @@ Production is never reset, and no step of this runbook deletes a table.
 
 1. Watch the first days of forecast runs and stock postings.
 2. Keep the report JSON of the script and the final GAP report.
-3. Release 2 (S12d: drop old keys, CHECKs, pair triggers, and `count_fg_stock_in_rm_planning`) runs only after the user signs off release 1 in writing (BR17). Its migration aborts when any ADR 0029 row has `item_id` NULL.
+3. Release 2 (S12d: drop old keys, CHECKs, pair triggers, and `count_fg_stock_in_rm_planning`) runs only after the user signs off release 1 in writing (BR17). The S12d build starts only after that sign-off. The drop of the legacy tables, the two backup tables, and the `stock_domain` column is a later job (Q70). The S12d migration aborts when any ADR 0029 row has `item_id` NULL.

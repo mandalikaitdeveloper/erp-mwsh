@@ -124,8 +124,15 @@ test("missing period and no filter result differ; malformed query rejected", asy
     const empty = await data("month=4&year=2026&search=absent");
     expect(empty.has_data).toBe(true);
     expect(empty.rows).toHaveLength(0);
-    for (const query of ["month=4&year=2026&date=2026-02-30", "month=4&year=2026&date=2026-05-01", "month=4&year=2026&take=101", "month=../&year=2026", ""]) {
+    for (const query of ["month=4&year=2026&date=2026-02-30", "month=4&year=2026&date=2026-05-01", "month=4&year=2026&take=501", "month=4&year=2026&take=100000", "month=../&year=2026", ""]) {
         expect((await get("sales", sales, query)).status).toBe(422);
+    }
+});
+test("AC5, BR3: take 250 and 500 answer 200 and the response echoes the take", async () => {
+    for (const take of [250, 500]) {
+        const result = await data(`month=4&year=2026&take=${take}`);
+        expect(result.take).toBe(take);
+        expect(result.query.take).toBe(take);
     }
 });
 test("corrupt/duplicate/wrong-period files fail without path leaks; valid replacement refreshes", async () => {

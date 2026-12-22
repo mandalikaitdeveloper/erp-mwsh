@@ -4,7 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { AppError, ValidationError } from "../../../../lib/errors.js";
 import { isPrismaUniqueViolationOn } from "../../../../lib/prisma-errors.js";
 import {
-    assertPurchaseCategory,
+    assertQcCategory,
     findQcReplay,
     lockItemLots,
     qcNotFound,
@@ -132,8 +132,8 @@ async function changeBatches(
         where: { id: incoming.id },
         select: { internal_batch_number: true, po: { select: { supplier: { select: { is_fragrance: true, source: true } } } } },
     });
-    assertPurchaseCategory(actor, stored.po.supplier, "read");
-    assertPurchaseCategory(actor, stored.po.supplier, "receive");
+    assertQcCategory(actor, stored.po.supplier, "read");
+    assertQcCategory(actor, stored.po.supplier, "receive");
     if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
     const number = internalNumberOf(stored.internal_batch_number, data);
 

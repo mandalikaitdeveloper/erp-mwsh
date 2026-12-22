@@ -327,7 +327,7 @@ describe("the signed BA of a quantity HOLD", () => {
         expect((await post(await token([P.incomingRead, P.incomingDecide, ...LOCAL_PURCHASE_KEYS]))).status).toBe(403);
         expect((await post(await token([P.incomingRead, P.incomingCount]))).status).toBe(403);
         // A write needs the keys of a count: the category read key alone is not enough.
-        expect((await post(await token([P.incomingRead, P.incomingCount, PERMISSIONS.purchase.localRead]))).status).toBe(403);
+        expect((await post(await token([P.incomingRead, P.incomingCount, PERMISSIONS.qc.categoryLocalRead]))).status).toBe(403);
         const saved = await post(await token([P.incomingRead, P.incomingCount, ...LOCAL_PURCHASE_KEYS]));
         expect(saved.status).toBe(201);
         const file = ((await saved.json()) as { data: { slug: string } }).data;

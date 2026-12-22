@@ -341,6 +341,21 @@ test("system role management key is registered", () => {
   expect(isValidPermissionKey("system:role:manage")).toBe(true);
 });
 
+test("registers the three QC category scope keys in the group QC — Kategori PO (BR1, AC1)", () => {
+  const expected = [
+    ["categoryFragranceRead", "qc:category:fragrance:read"],
+    ["categoryImportRead", "qc:category:import:read"],
+    ["categoryLocalRead", "qc:category:local:read"],
+  ] as const;
+  for (const [name, key] of expected) {
+    expect(PERMISSIONS.qc[name]).toBe(key);
+    expect(isValidPermissionKey(key)).toBe(true);
+    expect(getAllPermissions()).toContainEqual(expect.objectContaining({ key, module: "qc", group: "QC — Kategori PO" }));
+    expect(permissionPrerequisites(key)).toEqual([]);
+    expect(permissionLevel(key)).toBe("view");
+  }
+});
+
 test("registers QC Incoming and Goods Issue permissions, and no handover permission", () => {
   expect(PERMISSIONS.qc.incomingRead).toBe("qc:incoming:read");
   expect(PERMISSIONS.qc.incomingCreate).toBe("qc:incoming:create");
@@ -355,8 +370,9 @@ test("registers QC Incoming and Goods Issue permissions, and no handover permiss
   expect(PERMISSIONS.qc.issueSettle).toBe("qc:issue:settle");
   expect(PERMISSIONS.qc.issueReverse).toBe("qc:issue:reverse");
   const qcKeys = getAllPermissions().filter((permission) => permission.module === "qc");
-  // Main's 21 keys (#995, with qc:penyerahan:receive). T22 of the back-merge removed the S4-2c Goods Issue release key (BE-SEC-05).
-  expect(qcKeys).toHaveLength(21);
+  // Main's 21 keys (#995, with qc:penyerahan:receive) plus the 3 QC category scope keys (plan d, BR1).
+  // T22 of the back-merge removed the S4-2c Goods Issue release key (BE-SEC-05).
+  expect(qcKeys).toHaveLength(24);
   expect(qcKeys.map((permission) => permission.key)).not.toContain(REMOVED_ISSUE_KEY);
   // AC5 (remove-qc-handover): no key of the removed handover remains.
   expect(qcKeys.some((permission) => permission.key.startsWith("qc:handover:"))).toBe(false);
@@ -473,9 +489,11 @@ test("registers the Penyerahan keys: submit, receive, and reverse need read", ()
 });
 
 test("QC permissions do not replace the Purchase category boundary", () => {
-  // Access to PO references still needs purchase:po:<category>:read/receive/reverse.
+  // Receive and reverse still need purchase:po:<category>:receive/reverse. Only the three QC category scope keys (plan d) name a category.
   expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(39);
-  expect(getAllPermissionKeys().filter((key) => key.startsWith("qc:")).some((key) => /fragrance|import|local/.test(key))).toBe(false);
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("qc:") && /fragrance|import|local/.test(key)).sort()).toEqual([
+    "qc:category:fragrance:read", "qc:category:import:read", "qc:category:local:read",
+  ]);
   expect(isValidPermissionKey("qc:incoming:approve")).toBe(false);
   expect(isValidPermissionKey("qc:read")).toBe(false);
 });

@@ -111,7 +111,8 @@ const parseRow = (type: ItemTypeValue, cells: Record<string, string>): ParsedRow
             record: {
                 sku: data.SKU, name: data.NAME, category: data.CATEGORY, unit: data.UNIT, status: data.STATUS,
                 size: data.SIZE, gender: data.GENDER, min_stock: null, is_others: othersOf(cells, data.OTHERS),
-                plan_purchase: data["PLAN PURCHASE"] ?? null, purchase: purchaseOf(data), forecast: forecastOf(data),
+                plan_purchase: data["PLAN PURCHASE"] ?? null, special_test_required: data["SPECIAL TEST REQUIRED"] ?? null,
+                purchase: purchaseOf(data), forecast: forecastOf(data),
             },
         };
     }
@@ -122,7 +123,7 @@ const parseRow = (type: ItemTypeValue, cells: Record<string, string>): ParsedRow
         record: {
             sku: data.SKU, name: data.NAME, category: data.CATEGORY, unit: data.UNIT, status: data.STATUS,
             size: null, gender: null, min_stock: data["MIN STOCK"], is_others: othersOf(cells, data.OTHERS),
-            purchase: purchaseOf(data),
+            special_test_required: data["SPECIAL TEST REQUIRED"] ?? null, purchase: purchaseOf(data),
         },
     };
 };

@@ -191,7 +191,7 @@ const CATALOG = {
     trackingRead: { key: "purchase:tracking:read", description: "Lihat PO Tracking Purchase Order", group: "Purchase Order — PO Tracking" },
     trackingWrite: { key: "purchase:tracking:write", description: "Catat produksi dan pengiriman PO Tracking Purchase Order", group: "Purchase Order — PO Tracking" },
   },
-  // QC access that shows PO references also needs the Purchase category key (read, receive, or reverse).
+  // QC access to a PO category needs the QC category key; receive and reverse also need the Purchase receive or reverse key of the category.
   // Non-system users get these keys through Role (Jabatan) permissions; no Divisi/Posisi name is hard-coded.
   qc: {
     incomingRead: { key: "qc:incoming:read", description: "Lihat Incoming QC dan lot", group: "QC — Incoming" },
@@ -216,6 +216,9 @@ const CATALOG = {
     samplingStandardRead: { key: "qc:sampling-standard:read", description: "Lihat versi standar sampling", group: "QC — Standar Sampling" },
     samplingStandardWrite: { key: "qc:sampling-standard:write", description: "Buat, ubah, dan hapus draft standar sampling", group: "QC — Standar Sampling" },
     samplingStandardPublish: { key: "qc:sampling-standard:publish", description: "Terbitkan, jadikan default, arsipkan, dan pulihkan versi standar sampling", group: "QC — Standar Sampling" },
+    categoryFragranceRead: { key: "qc:category:fragrance:read", description: "Lihat dan kerjakan QC kategori Fragrance", group: "QC — Kategori PO" },
+    categoryImportRead: { key: "qc:category:import:read", description: "Lihat dan kerjakan QC kategori Import", group: "QC — Kategori PO" },
+    categoryLocalRead: { key: "qc:category:local:read", description: "Lihat dan kerjakan QC kategori Local", group: "QC — Kategori PO" },
   },
   user: {
     read: { key: "user:read", description: "Lihat daftar & detail user" },

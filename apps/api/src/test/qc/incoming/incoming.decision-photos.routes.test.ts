@@ -29,7 +29,7 @@ beforeEach(cleanupPlanIncoming);
 afterEach(cleanupPlanIncoming);
 
 // Exactly the two keys that the route and the service ask: the read key and the PO category read key.
-const READ = [PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead];
+const READ = [PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.categoryLocalRead];
 const pathOf = (incomingSlug: string, decisionSlug: string) => `${BASE}/${incomingSlug}/decisions/${decisionSlug}/defect-photos`;
 const read = async (path: string, keys: string[] = READ) => app.request(path, { headers: auth(await token(keys)) });
 const linksOf = async (res: Response) => {
@@ -154,7 +154,7 @@ describe("GET /qc/incoming/:slug/decisions/:decisionSlug/defect-photos", () => {
         expect((await app.request(pathOf(lot.slug, decision!.slug))).status).toBe(401);
         expect(await refusal(await read(pathOf(lot.slug, decision!.slug), LOCAL_PURCHASE_KEYS))).toEqual(forbidden);
         expect(await refusal(await read(pathOf(lot.slug, decision!.slug), [PERMISSIONS.qc.incomingRead]))).toEqual(forbidden);
-        expect(await refusal(await read(pathOf(lot.slug, decision!.slug), [PERMISSIONS.purchase.localRead]))).toEqual(forbidden);
+        expect(await refusal(await read(pathOf(lot.slug, decision!.slug), [PERMISSIONS.qc.categoryLocalRead]))).toEqual(forbidden);
         expect(await refusal(await read(pathOf(other.incoming.slug, decision!.slug)))).toEqual(notFound);
         expect(await refusal(await read(pathOf(lot.slug, "qcd-unknown")))).toEqual(notFound);
         expect(await refusal(await read(pathOf("qci-unknown", decision!.slug)))).toEqual(notFound);

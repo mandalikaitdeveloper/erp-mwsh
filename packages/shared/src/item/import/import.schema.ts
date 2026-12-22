@@ -9,12 +9,12 @@ import { ItemSupplierLeadTimeSchema, ItemSupplierMinBuySchema } from "../item-su
 export const ITEM_CSV_COLUMNS = {
   FG: [
     "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS",
-    "PLAN PURCHASE", "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
+    "PLAN PURCHASE", "SPECIAL TEST REQUIRED", "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
     // S8 BR12: optional forecast columns. `FORECAST LEAD TIME` is not `LEAD TIME` (the supplier lead time).
     "FORECAST GROUP", "Z VALUE", "FORECAST LEAD TIME", "SAFETY",
   ],
   RM: [
-    "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS",
+    "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS", "SPECIAL TEST REQUIRED",
     "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
   ],
 } as const;
@@ -148,6 +148,17 @@ const planPurchaseColumn = z.preprocess((value) => {
   return value;
 }, z.boolean({ error: "PLAN PURCHASE harus TRUE atau FALSE" }).optional()).optional();
 
+// qc special-test-required BR4: `Ya` or `Tidak` without case, as the export writes it. Blank gives no value: the worker
+// keeps the stored flag on update. The FG rule (`Ya` needs plan_purchase after the row) needs the stored row: the worker checks it.
+const specialTestRequiredColumn = z.preprocess((value) => {
+  if (typeof value !== "string") return value;
+  const normalized = value.trim().toUpperCase();
+  if (normalized === "") return undefined;
+  if (normalized === "YA") return true;
+  if (normalized === "TIDAK") return false;
+  return value;
+}, z.boolean({ error: "SPECIAL TEST REQUIRED harus Ya atau Tidak" }).optional()).optional();
+
 // S8 BR12: FG only. Every column is optional; a blank cell gives no value. The ranges are the old FG ranges
 // (z value above 0, lead time whole from 0, safety 0 to 200). `FORECAST GROUP` holds the group name; the worker finds the group.
 const forecastColumns = {
@@ -163,6 +174,7 @@ export const ItemImportFgRowSchema = z.object({
   SIZE: z.preprocess(sanitizeNumber, z.number({ error: "SIZE wajib diisi" }).int().positive()),
   GENDER: upperEnum(GENDER),
   "PLAN PURCHASE": planPurchaseColumn,
+  "SPECIAL TEST REQUIRED": specialTestRequiredColumn,
   ...purchaseColumns,
   ...forecastColumns,
 }).strict().superRefine(purchaseCellsRule);
@@ -171,6 +183,7 @@ export type ItemImportFgRowDTO = z.input<typeof ItemImportFgRowSchema>;
 export const ItemImportRmRowSchema = z.object({
   ...commonColumns,
   "MIN STOCK": z.preprocess((value, ctx) => sanitizeNumber(value, ctx) ?? null, z.number().min(0).nullable()),
+  "SPECIAL TEST REQUIRED": specialTestRequiredColumn,
   ...purchaseColumns,
 }).strict().superRefine(purchaseCellsRule);
 export type ItemImportRmRowDTO = z.input<typeof ItemImportRmRowSchema>;
