@@ -96,8 +96,8 @@ Shared by plans a–d (plans b, c, d point here).
 - Team mode: team
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-22-item-s12d-followups.md` (black box: plan b AC1–AC10, plan c AC1–AC13, plan d AC1–AC12; white box: their BRs; release AC68–AC70 and BR17 `n/a`)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `b2f0c4e43` (commits `eb40f8825` plan b, `ff8cf05bb` plan c, `b2f0c4e43` plan d)
+- Fork SHA (track worktrees start here): the ARC hand-off commit after `b2f0c4e43` (PRD rows `contract-locked`)
 - Base commit: `2f100779a` (approval commit; `origin/staging` had no new commit at `bun scripts/base-branch.ts --fetch --require`)
 - Environment per track (Postgres localhost:5432; own Redis on port 6384, `--save '' --appendonly no`; the full parallel suite of O7 uses the test Redis 6380):
   - contract (feature worktree): `flamboyan_s12d_contract`, `flamboyan_s12d_contract_test`, Redis dev 15, test 14, API port 3410
@@ -124,3 +124,8 @@ Shared by plans a–d (plans b, c, d point here).
 | self-review ARC | master T5 | claude:claude-opus-5-5 | `1f18b43fa`..`144aaeb0b` | feature-plan checklist and plan-checks.md greps on plans a, S12d, b, c, d | pass | Owner, REQUIRED SKILL, Rules, Verification on every row; 10 cells per task row; contract rows hold no `apps/api/src/` path (S12d fixed in r1); callers listed: plan d N1 (27 API test files), N4 (23 web test files), S12d N1 (32 migration tests); no path shared between the six be/fe tracks (plan c T9/T13 files excluded from plan d); permission-dependencies/levels in plan d T4; every AC and BR mapped to a Verification |
 | start bundle | – | user | `fe6e95a4e` | AskUserQuestion: approve docs + plans; execution mode | approved; mode 1 | user answer 2026-12-22: "Ya, setujui semua", "1 = Full execution" |
 | O3 readiness | – | claude:claude-opus-5-5 | `2f100779a` | probes: sonnet orca worker (ctx_552cbac6480e), codex luna orca reviewer (review runs); createdb x6; Redis 6384 indexes 8–13 dbsize 0 | pass | `docs/testing/agent-transport-probes.md` rows 2026-12-22 |
+| contract | b T4 | claude:sonnet (orca ctx_229ae70ee2bf) | `1e5a27d35` → `eb40f8825` | shared tests src/item src/outlet src/purchase/tracking (rerun by orchestrator: 414 pass); shared gate; api+web typecheck 0 errors | succeeded | RED 6 failing before the edit; one RED run piped through grep (L110 breach, evidence still valid) |
+| contract | c T4 phase A | claude:sonnet (orca ctx_a27b4cc3d84c) | `eb40f8825` → uncommitted | shared tests src/item src/qc/incoming: RED 7 fail, GREEN 543 pass; prisma validate | checkpoint | no SKILL.md read (named in phase B); output piped for reading (L110) |
+| orchestrator | c T4 migrate diff | claude:claude-opus-5-5 | – | `migrate diff --from-config-datasource --to-schema` into 20261222130000_item_special_test_required | done | 5 unintended DROP INDEX (hand-written partial indexes) sent to phase B for removal |
+| contract | c T4 phase B | claude:sonnet (orca ctx_39a5e5acaa6e) | → `ff8cf05bb` | migrate deploy dev+test, status, generate, test:migration 1248 pass, shared gate 3241 pass, typecheck: 1 web caller error (item-report-columns.ts:6 TS2741, fe-1028 first fix) | succeeded | checksum c38b7cc1… equal on file, dev, test (orchestrator); 5 DROP INDEX removed |
+| contract | d T4 | claude:sonnet (orca ctx_54b4044586c4) | `ff8cf05bb` → `b2f0c4e43` | shared rbac tests (rerun: 194 pass), shared gate, migrate deploy dev+test, test:migration 1248 pass; typecheck: same web caller error | succeeded | checksum f26dbbc9… equal on file, dev, test (orchestrator); first typecheck OOM 137, passed at 8 GB |
