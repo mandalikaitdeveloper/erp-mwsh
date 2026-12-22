@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 
 vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn(async () => ({ slug: "inc-1" })) }));
@@ -367,6 +367,20 @@ it("T16 FS10 another version choice after a confirmed refusal sends a new key; a
     expect(result.current.attempt).toMatchObject({ key: second, payload: other, phase: "uncertain" });
 });
 
+it.each(["SAMPLING_PLAN_CHANGED", "IDEMPOTENCY_CONFLICT"])("FE-r1 F9 a first send refused with %s ends the key: the same input gets another", async (code) => {
+    const { result } = mountDecide();
+    const send = vi.mocked(incomingDecisionService.decide);
+    const refusal = new ApiClientError(409, "Changed", { code });
+    send.mockRejectedValueOnce(refusal);
+    await act(() => expect(result.current.submit(chosen)).rejects.toBe(refusal));
+    act(() => expect(result.current.acknowledge(result.current.firstSendFailure!.key)).toBe(true));
+    await act(async () => { expect(await result.current.submit(chosen)).toMatchObject({ sent: true }); });
+    const [first, second] = send.mock.calls.map(([, body]) => body.idempotency_key);
+    expect(send.mock.calls).toEqual([sentFor(chosen, first), sentFor(chosen, second)]);
+    expect(second).toMatch(UUID);
+    expect(second).not.toBe(first);
+});
+
 it("FS10 another photo starts a new key; the same photo keeps it", async () => {
     const { result } = mountDecide();
     const send = vi.mocked(incomingDecisionService.decide);
@@ -425,6 +439,70 @@ it.each([
     expect(result.current.attempt).toBeNull();
     expect(vi.mocked(incomingDecisionService.decide).mock.calls).toEqual(Array(2).fill(sentFor(decision, key)));
 });
+// ─── Full inspection: the outcome of the new requests (docs/modules/qc/full-inspection, N12) ─────────────────────────
+const sortOrder: CheckCommand = {
+    ...decision, decision_items: [{ ...holdItems([{ defect_qty: 9, reason: "Tutup bocor", photos: positions(1) }])[0]!, full_inspection: true }],
+};
+const plainHold: CheckCommand = { ...sortOrder, decision_items: holdItems([{ defect_qty: 9, reason: "Tutup bocor", photos: positions(1) }]) };
+const sortResult: CheckCommand = {
+    ...decision, photos: [], decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, result: "RELEASED", checked_qty: 991, total_reject_qty: 0 }],
+};
+const keysOf = () => vi.mocked(incomingDecisionService.decide).mock.calls.map(([, body]) => body.idempotency_key);
+describe("full-inspection: the choice and the result of the sort (FS10, FS12, N12)", () => {
+    // An earlier case leaves a rejected default on the shared mock (L538).
+    beforeEach(() => { vi.mocked(incomingDecisionService.decide).mockReset().mockResolvedValue(ResponseQCIncomingSchema.parse(wireIncoming)); });
+
+    it.each([
+        ["the choice", 422, "QC_FULL_INSPECTION_NOT_OFFERED", sortOrder], ["the result", 400, "QC_STATE_INVALID", sortResult],
+        ["the result", 400, "QC_DOWNSTREAM_EXISTS", sortResult],
+    ] as const)("a resend of %s refused with %i %s shows the refusal, unlocks the form, and ends the key", async (_name, status, code, command) => {
+        const { result } = mountDecide();
+        const refusal = new ApiClientError(status, "Ditolak", { code });
+        vi.mocked(incomingDecisionService.decide).mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(refusal);
+        await act(() => expect(result.current.submit(command)).rejects.toThrow("Lost"));
+        await act(() => expect(result.current.resend()).rejects.toBe(refusal));
+
+        expect(result.current.postReplayRejection?.error).toBe(refusal);
+        act(() => expect(result.current.acknowledge(result.current.postReplayRejection!.key)).toBe(true));
+        expect(result.current.attempt).toBeNull();
+        await act(async () => { await result.current.submit(command); });
+        const [first, second, third] = keysOf();
+        expect(vi.mocked(incomingDecisionService.decide).mock.calls.slice(0, 2)).toEqual(Array(2).fill(sentFor(command, first)));
+        expect(second).toBe(first);
+        expect(third).not.toBe(first);
+    });
+
+    it("AB9 a refused first send unlocks the form: the same choice keeps its key, and a plain Hold gets another", async () => {
+        const { result } = mountDecide();
+        const refusal = new ApiClientError(422, "Lot ini tidak bisa disortir 100%", { code: "QC_FULL_INSPECTION_NOT_OFFERED" });
+        vi.mocked(incomingDecisionService.decide).mockRejectedValueOnce(refusal).mockRejectedValueOnce(refusal);
+        for (const command of [sortOrder, sortOrder]) {
+            await act(() => expect(result.current.submit(command)).rejects.toBe(refusal));
+            act(() => expect(result.current.acknowledge(result.current.firstSendFailure!.key)).toBe(true));
+            expect(result.current.attempt).toBeNull();
+        }
+        await act(async () => { await result.current.submit(plainHold); });
+        const [first, same, other] = keysOf();
+        expect(same).toBe(first);
+        expect(other).not.toBe(first);
+    });
+
+    it.each(["reconnect", "account change"] as const)("a sort result sent offline waits, then %s decides whether it goes out", async (next) => {
+        const { result, store, client } = mountDecide();
+        let queued: Promise<unknown> | undefined;
+        try {
+            onlineManager.setOnline(false);
+            act(() => { queued = result.current.submit(sortResult).catch(() => undefined); });
+            await waitFor(() => expect(client.getMutationCache().getAll().some((entry) => entry.state.isPaused)).toBe(true));
+            expect(incomingDecisionService.decide).not.toHaveBeenCalled();
+            if (next === "account change") act(() => store.set(currentUserAtom, testUser([], { id: "other" })));
+            onlineManager.setOnline(true);
+            await act(async () => { await queued; });
+            expect(vi.mocked(incomingDecisionService.decide).mock.calls).toEqual(next === "reconnect" ? [sentFor(sortResult, expect.stringMatching(UUID))] : []);
+        } finally { onlineManager.setOnline(true); }
+    });
+});
+
 it("N11 a REJECT_LOT follow-up sends the same item twice: no plan key, no total, no defect lines", async () => {
     const { result } = mountDecide();
     vi.mocked(incomingDecisionService.decide).mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(batchRequired());

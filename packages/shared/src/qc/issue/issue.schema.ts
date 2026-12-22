@@ -157,7 +157,8 @@ const QCIssueCorrectionResponseSchema = z.object({
 });
 
 // special-test BR23: a Goods Issue of a special test is not reversed once its lot has a final decision or "Tolak seluruh lot".
-export const QCIssueReversalBlocked = ["LOT_DECIDED"] as const;
+// full-inspection A5: a Goods Issue that gives units back to the undecided quantity is not reversed while a sort result is active.
+export const QCIssueReversalBlocked = ["LOT_DECIDED", "LOT_SORTED"] as const;
 export const QCIssueReversalBlockedSchema = z.enum(QCIssueReversalBlocked);
 export type QCIssueReversalBlockedDTO = z.infer<typeof QCIssueReversalBlockedSchema>;
 

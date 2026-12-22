@@ -64,7 +64,7 @@ import { poPermission } from "@/features/purchase/po/po-permissions";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
-import { formatAuditTime } from "@/features/qc/qc-format";
+import { formatAuditTime, formatBusinessDate } from "@/features/qc/qc-format";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { plainDecision, wireBatchIncoming, wireBatchLot, wireDecidedLot, wireIncoming } from "../qc.fixtures";
 import { leaveUnknown, setupQueryClient } from "../qc.render";
@@ -407,6 +407,13 @@ describe("IncomingDetailPage SJ before the receive (AC5)", () => {
 
         expect(screen.getByText("- · -")).toBeTruthy();
         expect(screen.queryByText("Diisi gudang saat Terima Fisik")).toBeNull();
+    });
+
+    it("shows the SJ number and the SJ date of the Incoming", () => {
+        incoming = { ...arrival(), sj_number: "SJ-0912", sj_date: "2026-12-18" };
+        renderDetail();
+
+        expect(screen.getByText(`SJ-0912 · ${formatBusinessDate("2026-12-18")}`)).toBeTruthy();
     });
 });
 

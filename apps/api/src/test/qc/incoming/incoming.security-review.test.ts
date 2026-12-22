@@ -90,6 +90,22 @@ describe("BE-SEC-01: user text in the activity log keeps no control character", 
         expect(rows).toHaveLength(1);
         expect(rows[0]!.description.includes("\n")).toBe(false);
     });
+
+    // qc-full-inspection T11: the same rule for the reason of a cancel (S26, L139).
+    test("a cancel with a line break in the reason logs one line without the break, and the stored reason keeps it", async () => {
+        const { incoming } = await incomingService.create(createInput(ctx), SYSTEM_ACTOR);
+
+        const res = await app.request(`${BASE}/${incoming.slug}/cancel`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${localToken}`, "content-type": "application/json" },
+            body: JSON.stringify({ expected_version: incoming.version, idempotency_key: crypto.randomUUID(), reason: "Batal\nFORGED" }),
+        });
+
+        expect(res.status).toBe(200);
+        const rows = await activityRowsContaining(`(${incoming.slug}): Batal`);
+        expect(rows.map((row) => row.description.endsWith(": BatalFORGED"))).toEqual([true]);
+        expect(await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { cancel_reason: true } })).toEqual({ cancel_reason: "Batal\nFORGED" });
+    });
 });
 
 describe("BE-SEC-03: the receive payload cap counts bytes (128 KiB)", () => {

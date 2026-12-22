@@ -19,6 +19,7 @@ import {
   type ResponseQCIncomingListDTO,
   type ResponseQCInternalBatchSuggestionDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
+import type { RequestQCIncomingFullInspectionDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { INCOMING_BASE, INCOMING_INVALID, incomingPath, parseIncoming } from "./incoming-request";
 import { parseQCResponse } from "./qc-response";
 
@@ -87,6 +88,18 @@ export const updateSupplierBatches = async (
 ): Promise<ResponseQCIncomingDTO> =>
   parseIncoming(await apiFetch<unknown>(incomingPath(slug, "supplier-batches"), {
     method: "PATCH", json: { idempotency_key, ...body }, isCurrent, throwOnUnknownOutcome: true,
+  }));
+
+// Kepala QC moves an open HOLD to "Sortir 100%" or "Hitung 100%" (full-inspection BR13). A lost answer is reported as
+// ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
+export const orderFullInspection = async (
+  slug: string,
+  body: Omit<RequestQCIncomingFullInspectionDTO, "idempotency_key">,
+  idempotency_key: string,
+  isCurrent: () => boolean,
+): Promise<ResponseQCIncomingDTO> =>
+  parseIncoming(await apiFetch<unknown>(incomingPath(slug, "full-inspections"), {
+    method: "POST", json: { idempotency_key, ...body }, isCurrent, throwOnUnknownOutcome: true,
   }));
 
 // The suggestion of "Nomor tanpa batch" (final-decision api.md → Suggestion read, BR58). Before the receipt the date of the form
