@@ -97,7 +97,7 @@ Shared by plans a–d (plans b, c, d point here).
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-22-item-s12d-followups.md` (black box: plan b AC1–AC10, plan c AC1–AC13, plan d AC1–AC12; white box: their BRs; release AC68–AC70 and BR17 `n/a`)
 - Contract SHA: `b2f0c4e43` (commits `eb40f8825` plan b, `ff8cf05bb` plan c, `b2f0c4e43` plan d)
-- Fork SHA (track worktrees start here): the ARC hand-off commit after `b2f0c4e43` (PRD rows `contract-locked`)
+- Fork SHA (track worktrees start here): `ed3861075f` (ARC hand-off commit; PRD rows `contract-locked`)
 - Base commit: `2f100779a` (approval commit; `origin/staging` had no new commit at `bun scripts/base-branch.ts --fetch --require`)
 - Environment per track (Postgres localhost:5432; own Redis on port 6384, `--save '' --appendonly no`; the full parallel suite of O7 uses the test Redis 6380):
   - contract (feature worktree): `flamboyan_s12d_contract`, `flamboyan_s12d_contract_test`, Redis dev 15, test 14, API port 3410
