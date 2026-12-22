@@ -112,9 +112,10 @@ export type DecisionContext = {
   opened_boxes: number | null;
   /**
    * special-test: `offered` is a first check of a lot with a plan (BR8, BR16). `plans` is the plan that each card shows, by card.
-   * `blockers` say why the lot refuses "Uji merusak sampel" now (BR12).
+   * `blockers` say why the lot refuses "Uji merusak sampel" now (BR12). `required`: the item of the lot is "Wajib uji khusus"; it
+   * locks the tick only where `offered` (special-test-required BR5, BR7).
    */
-  special: { offered: boolean; plans: readonly SpecialTestPlan[]; blockers: readonly QCSpecialTestBlockerDTO[] };
+  special: { offered: boolean; plans: readonly SpecialTestPlan[]; blockers: readonly QCSpecialTestBlockerDTO[]; required: boolean };
 };
 
 const toLotDecision = (decision: LotDecisionResponse): LotDecision & { response: LotDecisionResponse } => ({
@@ -195,7 +196,10 @@ export function decisionContext(
     rechecks_left: rechecksLeft(lot.decisions),
     counted: lot.counted_at !== null,
     opened_boxes: lot.counted_at === null && packed > 0 ? openedBoxes(packed, 0) : count?.opened_box_count ?? null,
-    special: { offered: stage === "FIRST" && samplePlan !== null, plans: specialPlans, blockers: lot.special_test_blockers ?? [] },
+    special: {
+      offered: stage === "FIRST" && samplePlan !== null, plans: specialPlans, blockers: lot.special_test_blockers ?? [],
+      required: lot.special_test_required === true,
+    },
   };
 }
 
@@ -216,6 +220,9 @@ export function startDecisionValues(lot: IncomingLot, recheck = false): Decision
   const held = !recheck && hasOpenHold(activeDecisions(lot.decisions).map(toLotDecision));
   // special-test BR16: a new sample has its own special tests, so only the visual lines are copied.
   const defects = (before?.defects ?? []).filter((defect) => defect.source === "SAMPLE" && (defect.special_test_position ?? null) === null);
+  // special-test-required BR5: a check that offers the special test for a flagged item starts with the tick on and its first card.
+  const { special } = decisionContext(lot, null, lot.sampling_plan, recheck);
+  const locked = special.offered && special.required;
   return {
     total_reject_qty: defects.length > 0 ? formatQuantity(round2(defects.reduce((sum, defect) => sum + defect.defect_qty, 0))) : held ? "0" : "",
     defects: defects.map((defect) => ({
@@ -225,7 +232,7 @@ export function startDecisionValues(lot: IncomingLot, recheck = false): Decision
       photos: before?.reversed ? defect.photos.map(({ slug, original_name }) => ({ slug, original_name })) : [],
     })),
     result: "", deviation_reason: "", notes: "", standard: "", standard_reason: "", recheck,
-    has_special_tests: false, special_tests: [],
+    has_special_tests: locked, special_tests: locked ? [blankSpecialTest()] : [],
   };
 }
 
@@ -259,8 +266,12 @@ export const showsDefects = (values: DecisionFormValues, context: DecisionContex
   !rejectsLot(values, context) && readQuantity(values.total_reject_qty) > 0;
 const sentLines = (values: DecisionFormValues, context: DecisionContext): readonly DefectLine[] => (showsDefects(values, context) ? values.defects : []);
 
+/** special-test-required BR5: the tick of a flagged item is on and locked, whatever a stored draft holds. */
+export const specialTestsLocked = (context: DecisionContext): boolean => context.special.offered && context.special.required;
+
 /** special-test BR1, BR8, BR16: the cards count only with the tick, on a first check of a lot with a plan. */
-export const sendsSpecialTests = (values: DecisionFormValues, context: DecisionContext): boolean => context.special.offered && values.has_special_tests;
+export const sendsSpecialTests = (values: DecisionFormValues, context: DecisionContext): boolean =>
+  context.special.offered && (values.has_special_tests || context.special.required);
 export const sentSpecialTests = (values: DecisionFormValues, context: DecisionContext): readonly SpecialTestLine[] =>
   (sendsSpecialTests(values, context) ? values.special_tests : []);
 /** The lines of a card show and count only with a Total Issue above 0, as the visual lines (BR4). */

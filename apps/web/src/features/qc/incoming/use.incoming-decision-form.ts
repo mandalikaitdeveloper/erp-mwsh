@@ -449,7 +449,8 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     else showQCApiError(error, form.setError, decisionPathMapper(form.getValues(), context, apiErrorCode(error)));
     setRefusals((count) => count + 1);
     // The page keeps the dialog through that read, also when it fails for a moment (L472).
-    if (error.status === 409) void refreshPlans(onRefused());
+    // special-test-required BR9: the flag changed after the dialog opened, so the reload shows the lot with its tick locked.
+    if (error.status === 409 || apiErrorCode(error) === "QC_SPECIAL_TEST_REQUIRED") void refreshPlans(onRefused());
   }, [refusal, command.acknowledge, onPlanChanged, onRefused, form]);
 
   function settle(result: Awaited<ReturnType<typeof command.submit>> | null, sentDraft: DecisionDraft, isCurrent: () => boolean) {
