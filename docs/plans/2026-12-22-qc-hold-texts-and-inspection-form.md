@@ -166,3 +166,37 @@ Notes:
 | task | T7 | claude:claude-opus-5-6 | `52709ebf8` → `1376fdc60` | reset probe; typecheck | 0 | RED: `qc_hold_actions_decision_id_fkey` refused the reset; GREEN after |
 | task | T8 | claude:claude-opus-5-6 | `1376fdc60` → `aea05935d` | shared gate; test:migration; parity; type checks | 0 | RED 38 of 38; GREEN 38; 18 single broken conditions each failed a test |
 | hand-off ARC | T9 | claude:claude-opus-5-6 | `aea05935d` | git merge-base --is-ancestor | 0 | Contract and fork SHA recorded; next BE and FE (Kujangga). The first contract launch stopped at a `git config` prompt and was relaunched; nothing was lost |
+| task | T10 | claude:claude-opus-5-6 | `b5b63d726` → `003111d32` | scoped `src/test/qc/`; api gate | 0 | Tests of the rules of the text revisions |
+| task | T11 | claude:claude-opus-5-6 | `003111d32` → `d059d7948` | scoped `src/test/qc/`; api gate | 0 | Texts and history in the detail read |
+| task | T12 | claude:claude-opus-5-6 | `d059d7948` → `d095b52c1` | scoped `src/test/qc/`; api gate | 0 | Inspection form in the detail read |
+| task | T13 | claude:claude-opus-5-6 | `d095b52c1` → `58b354fe8` | scoped `src/test/qc/`; api gate | 0 | Refactor; the tests of the correction and the upload stay green |
+| task | T14 | claude:claude-opus-5-6 | `58b354fe8` → `b50e31136` | scoped `src/test/qc/`; api gate | 0 | Service, replay, races |
+| task | T15 | claude:claude-opus-5-6 | `b50e31136` → `397e83761` | scoped `src/test/qc/`; api gate | 0 | Two endpoints; 401, 403, 404, 409, 422 |
+| self-review BE | T16 | claude:claude-opus-5-6 | `397e83761` → `a9f5e020b` | bun run check:security | 0 | PASS (47 changed files); 0 high, 0 medium, 2 low with disposition; `docs/reviews/2026-12-22-qc-hold-texts-be-security.md` |
+| review-CODE be | round 1 | codex:gpt-6.3-astra high | `a9f5e020b` → `4a38a123b` | orca worker-start | REVISE at `a9f5e020b`: 1 high, 3 medium | `docs/reviews/2026-12-22-qc-hold-texts-code-be-r1.md` |
+| review-CODE be | round 2 | codex:gpt-6.3-astra high | `4a38a123b` | orca worker-start | APPROVED at `4a38a123b`: 0 high, 0 medium | `docs/reviews/2026-12-22-qc-hold-texts-code-be-r2.md` |
+| hand-off BE | T17 | claude:claude-opus-5-6 | `4a38a123b` → `4bd7f32c1` | git merge --no-ff | 0 | Track merged; next ARC records (Kujangga) |
+| task | T18 | claude:claude-opus-5-6 | `b5b63d726` → `a05bcbec8` | scoped `src/test/qc`; web check | 0 | BA upload keeps the lot version of its opening |
+| task | T19 | claude:claude-opus-5-6 | `a05bcbec8` → `c68e1a085` | scoped `src/test/qc`; web check | 0 | Service and command hook |
+| task | T20 | claude:claude-opus-5-6 | `c68e1a085` → `10b3a749c` | scoped `src/test/qc`; web check | 0 | Dialog Isi Berita Acara |
+| task | T21 | claude:claude-opus-5-6 | `10b3a749c` → `af06f8bda` | scoped `src/test/qc`; web check | 0 | Both openers |
+| task | T22 | claude:claude-opus-5-6 | `af06f8bda` → `608196d28` | scoped `src/test/qc`; web check | 0 | Lot history |
+| task | T23 | claude:claude-opus-5-6 | `608196d28` → `fe09de54a` | scoped `src/test/qc`; web check | 0 | BA print, parts IV and V |
+| task | T24 | claude:claude-opus-5-6 | `fe09de54a` → `7619454ec` + `74347c0b7` | scoped `src/test/qc`; web check | 0 | FRM-QC-02 print |
+| self-review FE | T25 | claude:claude-opus-5-6 | `74347c0b7` → `b3c233d8c` | bun run check:security | 0 | PASS; 0 high, 0 medium; `docs/reviews/2026-12-22-qc-hold-texts-fe-security.md` |
+| review-CODE fe | round 1 | codex:gpt-6.3-astra high | `b3c233d8c` → `2d7369b7e` | orca worker-start | REVISE at `b3c233d8c`: 3 high, 2 medium | `docs/reviews/2026-12-22-qc-hold-texts-code-fe-r1.md` |
+| review-CODE fe | round 2 | codex:gpt-6.3-astra high | `2d7369b7e` → `11ad21a45` | orca worker-start | REVISE at `2d7369b7e`: 1 high, 5 medium | `docs/reviews/2026-12-22-qc-hold-texts-code-fe-r2.md` |
+| review-CODE fe | round 3 | codex:gpt-6.3-astra high | `11ad21a45` → `9d1c0d233` | orca worker-start | REVISE at `11ad21a45`: 0 high, 2 medium | `docs/reviews/2026-12-22-qc-hold-texts-code-fe-r3.md` |
+| review-CODE fe | round 4 | codex:gpt-6.3-astra high | `9d1c0d233` → `178b78203` | orca worker-start | REVISE at `9d1c0d233`: 0 high, 1 medium | `docs/reviews/2026-12-22-qc-hold-texts-code-fe-r4.md` |
+| review-CODE fe | round 5 | codex:gpt-6.3-astra high | `178b78203` → `724d9ca6f` | orca worker-start | REVISE at `178b78203`: 0 high, 1 medium | `docs/reviews/2026-12-22-qc-hold-texts-code-fe-r5.md` |
+| review-CODE fe | round 6 (closing, scope: fix-only) | codex:gpt-6.3-astra high | `724d9ca6f` | orca worker-start | APPROVED at `724d9ca6f`: 0 high, 0 medium | `docs/reviews/2026-12-22-qc-hold-texts-code-fe-r6.md` |
+| hand-off FE | T26 | claude:claude-opus-5-6 | `724d9ca6f` → `a5a4498d4` | git merge --no-ff | 0 | Track merged; next ARC records (Kujangga) |
+| task | T27 | claude:claude-opus-5-6 | `a5a4498d4` → `8afe0b0f3` | postman:validate; lessons check | 0 | Module docs, PRD, product context, Postman, lessons L610 to L613 |
+| merge main | – | claude:claude-opus-5-6 | `8afe0b0f3` → `35bb84997` | git merge origin/main | 0 | `0369fc96a` (PR #1069, PR #1075); one conflict, in `docs/lessons/README.md` |
+| hand-off ARC (records) | T28 | claude:claude-opus-5-6 | `35bb84997` | – | – | Next QA (Kujangga) |
+| baseline verify | – | claude:claude-opus-5-6 | `35bb84997` | backend-verify; frontend-verify; test:migration | 1 | API 11,054 pass, 1 fail; UI 5,060 pass, 1 fail. Both fails were timing failures on an overloaded machine, outside this change; each file alone passes. The full rerun is the row "final verify" |
+| review-CODE branch | round 1 | codex:gpt-6.3-astra high | `35bb84997` → `e2e462d44` | orca worker-start | REVISE at `35bb84997`: 1 high, 1 medium, 5 low | `docs/reviews/2026-12-22-qc-hold-texts-code-branch-r1.md`; fixes `ef59a70a2`, `d3fa29a88`, `b7a75f240`, `bb34675ad`, `2c7eb1f7f` |
+| launch | branch r2 | codex:gpt-6.3-astra high | `e2e462d44` | orca worker-start | no verdict | Codex usage limit until 2026-12-27; the roster fallback replaces it |
+| launch | probe | agy:gemini-4-neon-high (AGY 1.6.2) | `e2e462d44` | orca worker-start | 0 | Pass. A review launch before this probe was stopped without a verdict, because the last pass was of AGY 1.6.1 |
+| review-CODE branch | round 2 | agy:gemini-4-neon-high | `e2e462d44` | orca worker-start | APPROVED at `e2e462d44`: 0 high, 0 medium, 1 low | `docs/reviews/2026-12-22-qc-hold-texts-code-branch-r2.md`; the low finding is a Postman field |
+| final verify | – | claude:claude-opus-5-6 | `e2e462d44` | backend-verify; frontend checks; test:migration; check:security | 0 | API 11,068 pass; shared 2,785 pass; logic 5,522 pass; UI 5,081 pass; build 0; security PASS (126 files). The migration tests ran twice: beside the UI tests two set-up steps timed out (exit 1); alone 743 pass, 3 skip, 0 fail |

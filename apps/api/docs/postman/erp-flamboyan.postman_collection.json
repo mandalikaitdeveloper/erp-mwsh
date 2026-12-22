@@ -21840,7 +21840,7 @@
                     "{{qc_decision_slug}}"
                   ]
                 },
-                "description": "Upload one PDF/JPEG/PNG/WebP file (at most 10 MB, at most 5 active) to the HOLD {{qc_decision_slug}} (lot-inspection BR52). expected_version and owner_version are the version of the lot. Requires qc:incoming:decide and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 when the decision is no HOLD; 409 QC_ATTACHMENT_LOCKED (a corrected HOLD), STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
+                "description": "keeps_opening_version = true is needed on a HOLD with saved Berita Acara texts; without it: 409 STALE_VERSION. Upload one PDF/JPEG/PNG/WebP file (at most 10 MB, at most 5 active) to the HOLD {{qc_decision_slug}} (lot-inspection BR52). expected_version and owner_version are the version of the lot. Requires qc:incoming:decide and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 when the decision is no HOLD; 409 QC_ATTACHMENT_LOCKED (a corrected HOLD), STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
@@ -21867,6 +21867,11 @@
                     {
                       "key": "idempotency_key",
                       "value": "{{$guid}}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "keeps_opening_version",
+                      "value": "true",
                       "type": "text"
                     }
                   ]
@@ -21913,7 +21918,7 @@
                     "{{qc_count_slug}}"
                   ]
                 },
-                "description": "Upload one PDF/JPEG/PNG/WebP file (at most 10 MB, at most 5 active) to the HOLD {{qc_count_slug}} (final-decision BR7). expected_version and owner_version are the version of the lot. Requires qc:incoming:count and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 when the count is no HOLD; 409 QC_ATTACHMENT_LOCKED (a corrected HOLD), STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
+                "description": "keeps_opening_version = true is needed on a HOLD with saved Berita Acara texts; without it: 409 STALE_VERSION. Upload one PDF/JPEG/PNG/WebP file (at most 10 MB, at most 5 active) to the HOLD {{qc_count_slug}} (final-decision BR7). expected_version and owner_version are the version of the lot. Requires qc:incoming:count and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 when the count is no HOLD; 409 QC_ATTACHMENT_LOCKED (a corrected HOLD), STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
@@ -21940,6 +21945,11 @@
                     {
                       "key": "idempotency_key",
                       "value": "{{$guid}}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "keeps_opening_version",
+                      "value": "true",
                       "type": "text"
                     }
                   ]
