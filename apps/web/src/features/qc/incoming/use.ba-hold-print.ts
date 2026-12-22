@@ -8,6 +8,7 @@ import { terminalIncomingError } from "./incoming-errors";
 import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
 import { baHoldPhotoDecisionSlug, baHoldPhotoSlugs, renderBaHoldPrint, type BaHoldPrint } from "./prints/ba-hold-print";
 import { renderCountPrint } from "./prints/count-report-print";
+import { renderInspectionFormPrint } from "./prints/inspection-form-print";
 import { useActionLotPrint } from "./use.lot-print";
 
 /**
@@ -50,20 +51,18 @@ async function refuseDetail(client: QueryClient, slug: string, scope: string, er
 }
 
 /**
- * "Unduh BA" of one HOLD, on the pages Incoming and Penyerahan (final-decision BR14). QC signs this paper, so each print reads the
- * Incoming in its click: the loaded detail can be older than a save or a correction (form-templates BR5, BR8). A refused read (403, 404)
- * ends the access of the page too, so the page hides the detail at once and reads it again (FS01).
+ * The Incoming for a paper that QC signs. Each print reads it in its click: the loaded detail can be older than a save or a correction
+ * (form-templates BR5, BR8, BR19). A refused read (403, 404) ends the access of the page too, so the page hides the detail at once and
+ * reads it again (FS01).
  */
-export function useActionBaPrint() {
+function useSignedPrintRead() {
   const client = useQueryClient();
   const store = useStore();
   const scope = useAuthScope();
-  const { print, isPending } = useActionLotPrint();
-  const renderBaHold = useBaHoldRender();
-  const readIncoming = async (slug: string) => {
+  return async (slug: string) => {
     try {
       // No retry: the print tab hides this page, and a hidden page pauses each retry until the print tab gives up.
-      return await client.query({ ...incomingQueries.baPrint(slug, scope, () => authScopeFromStore(store)), retry: false });
+      return await client.query({ ...incomingQueries.signedPrint(slug, scope, () => authScopeFromStore(store)), retry: false });
     } catch (error) {
       if (error instanceof ApiClientError && terminalIncomingError(error)) {
         await refuseDetail(client, slug, scope, error);
@@ -72,6 +71,13 @@ export function useActionBaPrint() {
       throw error;
     }
   };
+}
+
+/** "Unduh BA" of one HOLD, on the pages Incoming and Penyerahan (final-decision BR14). */
+export function useActionBaPrint() {
+  const { print, isPending } = useActionLotPrint();
+  const readIncoming = useSignedPrintRead();
+  const renderBaHold = useBaHoldRender();
   const printBa = (incomingSlug: string, lotSlug: string, holdSlug: string) =>
     print(async () => {
       const incoming = await readIncoming(incomingSlug);
@@ -83,4 +89,19 @@ export function useActionBaPrint() {
       return renderBaHold({ incoming, ...found, hold });
     });
   return { printBa, isPending };
+}
+
+/** "Unduh Pemeriksaan Barang Datang" of one lot (form-templates BR12, BR13). */
+export function useActionInspectionFormPrint() {
+  const { print, isPending } = useActionLotPrint();
+  const readIncoming = useSignedPrintRead();
+  const printInspectionForm = (incomingSlug: string, lotSlug: string) =>
+    print(async () => {
+      const incoming = await readIncoming(incomingSlug);
+      const found = findLot(incoming, lotSlug);
+      const form = found?.lot.inspection_form;
+      if (!found || !form) throw new ApiClientError(404, "Form pemeriksaan lot ini tidak tersedia. Muat ulang halaman.");
+      return renderInspectionFormPrint({ incoming, ...found, form });
+    });
+  return { printInspectionForm, isPending };
 }

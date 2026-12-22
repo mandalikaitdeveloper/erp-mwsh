@@ -50,6 +50,14 @@ describe("QC attachment contract", () => {
     expect(QCAttachmentDocumentTypeEnumSchema.safeParse("sj").success).toBe(false);
   });
 
+  test("keeps_opening_version is an optional multipart boolean of the upload (form-templates AB7)", () => {
+    const upload = { expected_version: "1", idempotency_key: KEY };
+    expect(RequestQCAttachmentSchema.parse(upload).keeps_opening_version).toBeUndefined();
+    expect(RequestQCAttachmentSchema.parse({ ...upload, keeps_opening_version: "true" }).keeps_opening_version).toBe(true);
+    expect(RequestQCAttachmentSchema.parse({ ...upload, keeps_opening_version: "false" }).keeps_opening_version).toBe(false);
+    for (const value of ["", "1", null]) expect(RequestQCAttachmentSchema.safeParse({ ...upload, keeps_opening_version: value }).success).toBe(false);
+  });
+
   test("rejects a free owner id and an uploader field in the request", () => {
     expect(RequestQCAttachmentSchema.safeParse({ expected_version: 1, idempotency_key: KEY, owner_id: "x" }).success).toBe(false);
     expect(RequestQCAttachmentSchema.safeParse({ expected_version: 1, idempotency_key: KEY, uploaded_by: "x" }).success).toBe(false);

@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ResponseQCAttachmentSchema } from "@erp/shared/qc/attachment/attachment.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { buildInspectionForm } from "@erp/shared/qc/incoming/inspection-form-calculation";
 
 const { printMock } = vi.hoisted(() => ({ printMock: vi.fn() }));
 vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
@@ -28,7 +29,8 @@ import { signInWith } from "../../purchase/tracking/render-with-store";
 import { leaveUnknown, setupQueryClient } from "../qc.render";
 import { incomingWith, planFields, wireBaFile, wireCount, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 
-// The Berita Acara of a HOLD on the whole Incoming page: the detail read of the page, its texts, its prints, and its upload.
+// The Berita Acara of a HOLD on the whole Incoming page: the detail read of the page, its texts, its prints, and its upload. The inspection
+// form is here too, because its print reads the detail as the BA print does.
 const GRANTS = ["qc:incoming:read", "qc:incoming:decide", "qc:incoming:count", "qc:incoming:release","purchase:po:local:read", "purchase:po:local:receive"];
 const DECISION_BA = "BAH-202612-00001";
 const COUNT_BA = "BAK-202612-00001";
@@ -382,6 +384,98 @@ describe("R3-1 a print that fails on the Incoming page", () => {
     expect(screen.queryByText("LOT-HOLD")).toBeNull();
     await act(async () => late.resolve(qualityHeld(7)));
     expect(await screen.findByText("LOT-HOLD")).toBeTruthy();
+  });
+});
+
+describe("B2 the inspection form reads the detail in its click (form-templates BR19, AC18, AC24)", () => {
+  const FORM = "Unduh Pemeriksaan Barang Datang";
+  const COUNTED = {
+    received_qty: 52_000, accepted_qty: 52_000, hold_qty: 52_000, counts: [wireCount("c-1", { expected_qty: 52_000, previous_qty: 52_000, actual_qty: 52_000, delta_qty: 0 })],
+    sampling_plan: planFields,
+  };
+  const checked = wireDecision("qcd-1", { result: "RELEASED", sample_defect_qty: 12, deviation_reason: "Disetujui", sampling_plan: planFields });
+  /** One lot as the detail read sends it: the server computes its form. */
+  const inspected = (version: number, fields: Fields) => {
+    const lot = { version, ...COUNTED, ...fields };
+    return incomingWith([wireLot("lot-hold", { ...lot, inspection_form: buildInspectionForm(incomingWith([wireLot("lot-hold", lot)]).items![0]!.lots[0]!) })]);
+  };
+  const waiting = inspected(7, { quality_status: null, decisions: [checked] });
+  const decided = inspected(8, { quality_status: "RELEASE", hold_qty: 0, good_qty: 51_988, reject_qty: 12, decisions: [checked, wireDecision("qcd-2", { good_qty: 51_988, reject_qty: 12 })] });
+  const printForm = async () => {
+    await openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: FORM }));
+  };
+
+  /** Confirms Keputusan Akhir. `prepareRead` answers the read of the page after the save. */
+  async function decide(prepareRead: (read: ReturnType<typeof page>["read"]) => void) {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(service, "destinationWarehouses").mockResolvedValue([{ slug: "wh-rm", name: "Gudang RM", kind: "RM" }]);
+    const save = vi.spyOn(decisionService, "decideFinal").mockResolvedValue(decided);
+    const p = page(waiting);
+    await screen.findByText("LOT-HOLD");
+    click("Keputusan Akhir");
+    const dialog = within(await screen.findByRole("dialog", { name: "Keputusan Akhir" }));
+    prepareRead(p.read);
+    fireEvent.click(dialog.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(2));
+    return p;
+  }
+  const expectDecided = (html: string) => {
+    for (const text of ["RELEASE SEBAGIAN", "Good 51.988 Pcs", "Issue 12 Pcs"]) expect(html).toContain(text);
+    expect(html).not.toContain("MENUNGGU KEPUTUSAN RILIS");
+  };
+
+  it("while the refresh after a confirmed final decision runs, the print has the decision", async () => {
+    const late = Promise.withResolvers<ResponseQCIncomingDTO>();
+    const p = await decide((read) => read.mockReturnValueOnce(late.promise));
+    p.read.mockResolvedValue(decided);
+    await printForm();
+    expectDecided(await lastPrint());
+    expect(p.read).toHaveBeenCalledTimes(3);
+    await act(async () => late.resolve(decided));
+  });
+
+  it("after a refresh that failed with 503, the print has the decision", async () => {
+    const p = await decide((read) => read.mockRejectedValueOnce(temporary()));
+    p.read.mockResolvedValue(decided);
+    await printForm();
+    expectDecided(await lastPrint());
+  });
+
+  it.each([
+    ["whose receipt was corrected", inspected(8, { decisions: [], ...RECEIPT_CORRECTION })],
+    ["that left the Incoming", incomingWith([])],
+  ])("a lot %s in the fresh detail has no form: the message, no print, and the page stays", async (_case, fresh) => {
+    const p = page(waiting);
+    await screen.findByText("LOT-HOLD");
+    p.read.mockResolvedValueOnce(fresh);
+    await printForm();
+    await expect(lastPrint()).rejects.toMatchObject({ status: 404 });
+    await waitFor(() => expect(p.store.get(errorAtom).message).toBe("Form pemeriksaan lot ini tidak tersedia. Muat ulang halaman."));
+    expect(p.read).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("LOT-HOLD")).toBeTruthy();
+  });
+
+  it("a 503 of its read prints nothing from the loaded detail", async () => {
+    const p = page(waiting);
+    await screen.findByText("LOT-HOLD");
+    p.read.mockRejectedValueOnce(new ApiClientError(503, "Server sibuk"));
+    await printForm();
+    await expect(lastPrint()).rejects.toThrow("Server sibuk");
+    expect(p.read).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("LOT-HOLD")).toBeTruthy();
+  });
+
+  it.each([[403, "Gagal memuat Incoming."], [404, "Incoming tidak ditemukan atau tidak dapat diakses."]])("FS01 a %i of its read hides the detail", async (status, message) => {
+    const p = page(waiting);
+    await screen.findByText("LOT-HOLD");
+    p.read.mockRejectedValue(new ApiClientError(status, "Ditolak"));
+    await printForm();
+    await expect(lastPrint()).rejects.toThrow("Ditolak");
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.queryByText("LOT-HOLD")).toBeNull();
   });
 });
 

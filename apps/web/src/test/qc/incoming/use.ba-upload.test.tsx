@@ -128,6 +128,8 @@ describe.each(PAGES)("Unggah BA on $name (AB7)", ({ hook, load }) => {
     await page.run("resend", 3);
     expect(bodies()[1]).toEqual(bodies()[0]);
     expect(versions()).toEqual([7, 7, 8]);
+    // The server refuses an upload on changed texts without this marker (CODE branch review B1).
+    expect(bodies().map((body) => body.keeps_opening_version)).toEqual([true, true, true]);
     expect(page.upload()).toMatchObject({ shown: false, session: null, refused: [] });
   });
 

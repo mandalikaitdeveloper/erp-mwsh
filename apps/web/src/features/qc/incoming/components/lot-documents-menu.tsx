@@ -9,10 +9,9 @@ import { poPermission } from "@/features/purchase/po/po-permissions";
 import { isReceiptCorrected, openCountHold } from "../incoming-count-forms";
 import { activeBaFiles, baCountHoldOf, baHoldOf, decisionContext, type BaHold } from "../incoming-decision-forms";
 import { renderCountPrint } from "../prints/count-report-print";
-import { renderInspectionFormPrint } from "../prints/inspection-form-print";
 import type { LotPrint } from "../prints/lot-document";
 import { renderQualityReportPrint } from "../prints/quality-report-print";
-import { useActionBaPrint } from "../use.ba-hold-print";
+import { useActionBaPrint, useActionInspectionFormPrint } from "../use.ba-hold-print";
 import { useCanChangeHoldAction } from "../use.incoming-hold-action";
 import { useActionLotPrint, useCanPrintLot } from "../use.lot-print";
 import { useBaUpload } from "./ba-upload-provider";
@@ -32,7 +31,8 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
   const canPrint = useCanPrintLot(incoming);
   const { print, isPending: reportPending } = useActionLotPrint();
   const { printBa, isPending: baPending } = useActionBaPrint();
-  const isPending = reportPending || baPending;
+  const { printInspectionForm, isPending: formPending } = useActionInspectionFormPrint();
+  const isPending = reportPending || baPending || formPending;
   const upload = useBaUpload();
   const holdAction = useHoldAction();
   const canChange = useCanChangeHoldAction(incoming.po.category);
@@ -55,8 +55,8 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
   const countHolds = lot.counts.filter((count) => count.outcome === "HOLD");
   const holds = lot.decisions.filter((decision) => decision.result === "HOLD");
   // form-templates BR13: the server gives the form once a check has a result, and none for a corrected receipt.
-  const form = lot.inspection_form;
-  if (!counted && !released && !form && countHolds.length + holds.length === 0) return null;
+  const hasForm = !!lot.inspection_form;
+  if (!counted && !released && !hasForm && countHolds.length + holds.length === 0) return null;
   return (
     <>
       <DropdownMenu>
@@ -86,7 +86,7 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
           ))}
           {hold && canUpload && <DropdownMenuItem disabled={uploadWaits} onSelect={() => upload.open(baHoldOf({ item, lot }, hold))}><Upload aria-hidden /> Unggah BA</DropdownMenuItem>}
           {(released || hold) && <DropdownMenuItem disabled={isPending} onSelect={() => void print(() => renderQualityReportPrint(source))}><FileCheck aria-hidden /> Unduh Laporan Kualitas</DropdownMenuItem>}
-          {form && <DropdownMenuItem disabled={isPending} onSelect={() => void print(() => renderInspectionFormPrint({ ...source, form }))}><ClipboardCheck aria-hidden /> Unduh Pemeriksaan Barang Datang</DropdownMenuItem>}
+          {hasForm && <DropdownMenuItem disabled={isPending} onSelect={() => void printInspectionForm(incoming.slug, lot.slug)}><ClipboardCheck aria-hidden /> Unduh Pemeriksaan Barang Datang</DropdownMenuItem>}
           {released && <DropdownMenuItem onSelect={() => setLabels(true)}><Tag aria-hidden /> Cetak Label QC</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>

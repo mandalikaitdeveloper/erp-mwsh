@@ -107,7 +107,7 @@ export const change = async (lot: HeldLot, over: Partial<HoldActionInput> = {}) 
 
 /** Prepares a signed BA upload with the lot version of now, as the open dialog "Unggah BA" keeps it. */
 export const uploadOf = async (lot: HeldLot): Promise<() => ReturnType<typeof attachmentService.upload>> => {
-    const input = { document_type: "BERITA_ACARA" as const, title: "BA", expected_version: await lotVersion(lot), idempotency_key: crypto.randomUUID() };
+    const input = { document_type: "BERITA_ACARA" as const, title: "BA", expected_version: await lotVersion(lot), idempotency_key: crypto.randomUUID(), keeps_opening_version: true };
     return () => attachmentService.upload(OWNER_TYPES[lot.kind], lot.hold.slug, input, pdfFile("ba.pdf"), SYSTEM_ACTOR);
 };
 export const upload = async (lot: HeldLot): Promise<string> => (await (await uploadOf(lot))()).attachment.slug;

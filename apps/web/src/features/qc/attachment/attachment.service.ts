@@ -19,7 +19,7 @@ const path = (ownerType: QCAttachmentOwnerTypeDTO, ownerSlug: string, ...rest: s
   [BASE, ownerType, ownerSlug, ...rest].map((part, index) => (index === 0 ? part : encodeURIComponent(part))).join("/");
 
 // The owner goes in the path; the strict multipart fields are file, title, document_type (owner INCOMING
-// requires it; ISSUE sends none), expected_version, idempotency_key.
+// requires it; ISSUE sends none), expected_version, idempotency_key, and keeps_opening_version ("Unggah BA" only).
 export const upload = async (
   ownerType: QCAttachmentOwnerTypeDTO,
   ownerSlug: string,
@@ -29,6 +29,7 @@ export const upload = async (
     document_type?: QCAttachmentDocumentTypeDTO;
     expected_version: number;
     idempotency_key: RequestQCAttachmentDTO["idempotency_key"];
+    keeps_opening_version?: boolean;
   },
   // A command hook passes it: a lost answer then is an ApiOutcomeUnknownError, so the hook keeps the attempt (FS12).
   isCurrent?: () => boolean,
@@ -39,6 +40,7 @@ export const upload = async (
   if (data.document_type) formData.append("document_type", data.document_type);
   formData.append("expected_version", String(data.expected_version));
   formData.append("idempotency_key", data.idempotency_key);
+  if (data.keeps_opening_version) formData.append("keeps_opening_version", "true");
   const res = await apiFetch<unknown>(path(ownerType, ownerSlug), { method: "POST", formData, ...(isCurrent && { isCurrent, throwOnUnknownOutcome: true }) });
   return parseQCResponse(ResponseQCAttachmentSchema, res, INVALID);
 };

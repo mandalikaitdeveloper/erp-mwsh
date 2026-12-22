@@ -45,7 +45,9 @@ export type AttachmentResult = { attachment: ResponseQCAttachmentDTO; replayed: 
 export type AttachmentDocumentType = ResponseQCAttachmentDTO["document_type"];
 // document_type: required for owner INCOMING; ISSUE accepts only OTHER, DECISION and COUNT only BERITA_ACARA (api.md → Upload request).
 type QCAttachmentOwnerType = QCAttachmentOwnerTypeDTO;
-export type UploadAttachmentInput = { document_type?: AttachmentDocumentType | undefined; title: string; expected_version: number; idempotency_key: string };
+export type UploadAttachmentInput = {
+    document_type?: AttachmentDocumentType | undefined; title: string; expected_version: number; idempotency_key: string; keeps_opening_version?: boolean | undefined;
+};
 export type RemoveAttachmentInput = { expected_version: number; idempotency_key: string; reason: string };
 
 // An attachment inherits the read and write permission of its owner document.
@@ -196,6 +198,9 @@ async function isClosedUnderLock(tx: QCClient, type: QCAttachmentOwnerType, owne
     return isHold(type) && isCorrectedHold(tx, holdOf(type, owner));
 }
 
+/** A HOLD whose texts were saved at least once, also when they are cleared now. */
+const hasSavedTexts = async (tx: QCClient, hold: HoldRef): Promise<boolean> => await tx.qCHoldAction.count({ where: holdOwnerFk(hold) }) > 0;
+
 /** The first response of an upload or a delete, stored on its audit event (contract §4: a retry returns the first result). */
 async function storedResult(client: QCClient, eventType: "ATTACHMENT_ADDED" | "ATTACHMENT_DELETED", attachmentId: string): Promise<ResponseQCAttachmentDTO> {
     const event = await client.qCAuditEvent.findFirst({
@@ -253,6 +258,10 @@ export const upload = async (
             const concurrent = await findUploadReplay(tx, type, input.idempotency_key, hash);
             if (concurrent) return { replay: concurrent };
             if (await isClosedUnderLock(tx, type, owner)) throw uploadLocked(type);
+            // The version of an old tab proves nothing about the texts that the user saw (AB7). The request hash leaves the marker out.
+            if (isHold(type) && !input.keeps_opening_version && await hasSavedTexts(tx, holdOf(type, owner))) {
+                throw staleVersion("Halaman ini versi lama. Muat ulang halaman, lalu cocokkan BA terbaru sebelum mengunggah.");
+            }
             if (version !== input.expected_version) throw staleVersion();
             await assertBelowLimit(tx, type, owner.id);
             const created = await tx.qCAttachment.create({

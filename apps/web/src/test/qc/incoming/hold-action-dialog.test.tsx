@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "jotai";
 import { useQuery } from "@tanstack/react-query";
@@ -59,6 +59,8 @@ const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull
 const readOnly = () => LABELS.map((label) => field(label).readOnly);
 const describedBy = (label: (typeof LABELS)[number]) => (field(label).getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent);
 const UNKNOWN = "Status penyimpanan belum pasti";
+/** The message of the server for a corrected HOLD and for a corrected receipt (incoming.hold-action.service.ts). */
+const SERVER_CORRECTED = "HOLD atau penerimaan lot sudah dikoreksi. Isi Berita Acara tidak dapat diubah.";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -373,4 +375,147 @@ it("BR8 a failed read, then Muat Ulang on a corrected Hold: the dialog goes read
   await waitFor(() => expect(readOnly()).toEqual([true, true, true, true]));
   expect(field("Akar Permasalahan").value).toBe("Segel box rusak");
   expect(dialog().queryByRole("button", { name: "Simpan" })).toBeNull();
+});
+
+// CODE review of the branch B4: the button that had the focus goes away or turns off, so the focus needs a new place (DS-O04).
+describe("B4 the focus after a refused save", () => {
+  /** A keyboard user: the pressed button has the focus. */
+  const pressFocused = (name: string) => {
+    const button = dialog().getByRole("button", { name });
+    button.focus();
+    fireEvent.click(button);
+  };
+  const focusOn = (text: string) => waitFor(() => {
+    expect(document.activeElement?.textContent).toBe(text);
+    expect(document.activeElement?.hasAttribute("data-form-error")).toBe(true);
+  });
+  const STALE = "Data lot berubah. Periksa isi terbaru, lalu simpan lagi.";
+  const CORRECTED = "Hold ini sudah dikoreksi, jadi isi Berita Acara tidak bisa diubah.";
+
+  it("an unchanged save puts it on the message", async () => {
+    await open(qualityHold(7, { ...none, root_cause: "Segel rusak" }));
+    pressFocused("Simpan");
+    await focusOn("Belum ada perubahan");
+  });
+
+  it("a refusal without a field puts it on the message", async () => {
+    await open();
+    decisionSend.mockRejectedValueOnce(refusal(403, "FORBIDDEN", "Anda tidak memiliki akses"));
+    type("Kesimpulan", "Selesai");
+    pressFocused("Simpan");
+    await focusOn("Anda tidak memiliki akses");
+  });
+
+  it("two invalid fields: the first one in reading order gets it", async () => {
+    await open();
+    type("Kesimpulan", "x".repeat(2001));
+    type("Tindakan Perbaikan", "x".repeat(2001));
+    pressFocused("Simpan");
+    await waitFor(() => expect(document.activeElement).toBe(field("Tindakan Perbaikan")));
+  });
+
+  it("a corrected Hold: it is on the message while only Tutup stays", async () => {
+    await open();
+    decisionSend.mockRejectedValueOnce(refusal(400, "QC_STATE_INVALID", SERVER_CORRECTED));
+    readPage.mockResolvedValue(qualityWith({ reversed: true }));
+    type("Akar Permasalahan", "Segel rusak");
+    pressFocused("Simpan");
+    await waitFor(() => expect(readPage).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(document.activeElement).toBe(dialog().getByRole("alert")));
+    expect(dialog().queryByRole("button", { name: "Simpan" })).toBeNull();
+  });
+
+  it("a corrected Hold on Kirim Ulang puts it on the message", async () => {
+    await lose();
+    decisionSend.mockRejectedValueOnce(refusal(400, "QC_STATE_INVALID", SERVER_CORRECTED));
+    pressFocused("Kirim Ulang");
+    await focusOn(SERVER_CORRECTED);
+  });
+
+  it("a stale version whose read fails, then Muat Ulang on a corrected Hold: it follows each message", async () => {
+    await open();
+    type("Akar Permasalahan", "Segel box rusak");
+    decisionSend.mockRejectedValueOnce(refusal(409, "STALE_VERSION"));
+    const read = Promise.withResolvers<ResponseQCIncomingDTO>();
+    readPage.mockReturnValueOnce(read.promise);
+    pressFocused("Simpan");
+    await focusOn(STALE);
+    await act(async () => read.reject(new ApiClientError(503, "x")));
+    const reload = await dialog().findByRole("button", { name: "Muat Ulang" });
+    await waitFor(() => expect(document.activeElement?.contains(reload) && document.activeElement.hasAttribute("data-form-error")).toBe(true));
+    readPage.mockResolvedValue(qualityWith({ reversed: true }));
+    pressFocused("Muat Ulang");
+    await focusOn(CORRECTED);
+  });
+
+  it("the read after a stale version ends the Hold while Batal has it: it goes to the message", async () => {
+    await open();
+    type("Akar Permasalahan", "Segel box rusak");
+    decisionSend.mockRejectedValueOnce(refusal(409, "STALE_VERSION"));
+    const read = Promise.withResolvers<ResponseQCIncomingDTO>();
+    readPage.mockReturnValueOnce(read.promise);
+    pressFocused("Simpan");
+    await focusOn(STALE);
+    act(() => dialog().getByRole("button", { name: "Batal" }).focus());
+    await act(async () => read.resolve(qualityWith({ reversed: true })));
+    await focusOn(CORRECTED);
+  });
+
+  it("the read after a stale version leaves it in the field where the user went on", async () => {
+    await open();
+    type("Akar Permasalahan", "Segel box rusak");
+    decisionSend.mockRejectedValueOnce(refusal(409, "STALE_VERSION"));
+    const read = Promise.withResolvers<ResponseQCIncomingDTO>();
+    readPage.mockReturnValueOnce(read.promise);
+    pressFocused("Simpan");
+    await focusOn(STALE);
+    act(() => field("Kesimpulan").focus());
+    await act(async () => read.reject(new ApiClientError(503, "x")));
+    await dialog().findByRole("button", { name: "Muat Ulang" });
+    expect(document.activeElement).toBe(field("Kesimpulan"));
+  });
+});
+
+// CODE review of the branch B5: the server has one message for both corrections, and the fresh detail knows which one it is.
+describe("B5 the message of a corrected Hold or receipt", () => {
+  const HOLD_CORRECTED = "Hold ini sudah dikoreksi, jadi isi Berita Acara tidak bisa diubah.";
+  const RECEIPT_CORRECTED = "Terima fisik lot ini sudah dikoreksi, jadi isi Berita Acara tidak bisa diubah.";
+  /** A save that the server refuses. The read after it waits for the test. */
+  const refuse = async (before: ResponseQCIncomingDTO) => {
+    const send = before.items![0]!.lots[0]!.counts.length > 0 ? countSend : decisionSend;
+    await open(before);
+    type("Akar Permasalahan", "Segel rusak");
+    send.mockRejectedValueOnce(refusal(400, "QC_STATE_INVALID", SERVER_CORRECTED));
+    const read = Promise.withResolvers<ResponseQCIncomingDTO>();
+    readPage.mockReturnValueOnce(read.promise);
+    press("Simpan");
+    expect((await dialog().findByRole("alert")).textContent).toBe(SERVER_CORRECTED);
+    await waitFor(() => expect(readPage).toHaveBeenCalledTimes(2));
+    return read;
+  };
+  const expectEnded = () => {
+    expect(readOnly()).toEqual([true, true, true, true]);
+    expect(field("Akar Permasalahan").value).toBe("Segel rusak");
+    expect(dialog().queryByRole("button", { name: "Simpan" })).toBeNull();
+    expect(document.activeElement).toBe(dialog().getByRole("alert"));
+  };
+
+  it.each([
+    ["quality Hold", qualityHold(7), qualityWith({ reversed: true }), HOLD_CORRECTED],
+    ["quantity Hold", countHold(7), countWith({ reversed: true }), HOLD_CORRECTED],
+    ["receipt of a quality Hold", qualityHold(7), qualityWith({}, CORRECTED_RECEIPT), RECEIPT_CORRECTED],
+    ["receipt of a quantity Hold", countHold(7), countWith({}, CORRECTED_RECEIPT), RECEIPT_CORRECTED],
+  ])("a corrected %s: the message of the server, then the specific one of the fresh read", async (_case, before, after, message) => {
+    const read = await refuse(before);
+    await act(async () => read.resolve(after));
+    await waitFor(() => expect(dialog().getByRole("alert").textContent).toBe(message));
+    expectEnded();
+  });
+
+  it("a failed read keeps the message of the server", async () => {
+    const read = await refuse(qualityHold(7));
+    await act(async () => read.reject(new ApiClientError(503, "x")));
+    expect(dialog().getByRole("alert").textContent).toBe(SERVER_CORRECTED);
+    expectEnded();
+  });
 });
