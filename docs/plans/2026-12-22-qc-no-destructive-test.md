@@ -111,7 +111,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, 2026-12-23)
 - Transport: `orca` for workers; `cli` for the reviewer (`agy --mode plan --sandbox`, read-only)
 - Orchestrator and doc author: `claude:claude-opus-5-6`
 - Doc reviewer: `antigravity:gemini-4-neon-high` (user, 2026-12-23: the Codex quota is almost used)
@@ -148,3 +148,4 @@ Notes:
 | review-PLAN | r1, reviewer change | user | – | – | – | "sonnet lewat clade code": the Claude Code CLI for the PLAN review (2026-12-23) |
 | review-PLAN | r1 | claude:claude-sonnet-5-6 | `8b5bc8354` | `claude -p --tools "Read,Grep,Glob"`, effort high | REVISE, 1 high, 3 medium | `docs/reviews/2026-12-23-qc-no-destructive-test-plan-r1.md`; all 9 accepted, F1 with another fix |
 | review-PLAN | r2 | claude:claude-sonnet-5-6 | `18291698d` | `claude -p --tools "Read,Grep,Glob"`, effort high | APPROVED, 3 low | `docs/reviews/2026-12-23-qc-no-destructive-test-plan-r2.md`; all 3 fixed |
+| start bundle | – | user | `dbe70eca1` | – | – | "1": design and plan approved, mode 1 = Full execution (2026-12-23). T4 waits for `feature/qc-full-inspection` on `main` |
