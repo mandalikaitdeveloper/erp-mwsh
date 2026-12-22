@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { buildInspectionForm } from "@erp/shared/qc/incoming/inspection-form-calculation";
 import { loadSupplierCoverageForItems, toItemQuantities, type SupplierCoverageRow } from "../../../purchase/internal/purchase.coverage.shared.js";
 import { dateOnly, purchaseCategoryOf, qcNotFound, sumDecimal, toQcAttachment, toQty, type QCClient } from "../../internal/qc.shared.js";
 import { lastHandoverDestination, lastHandoverSelect } from "../../internal/handover.shared.js";
@@ -217,7 +218,10 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
     };
 }
 
-/** What the projection of one Incoming reads next to its rows. `holdChanges` comes with the detail read only. */
+/**
+ * What the projection of one Incoming reads next to its rows. `holdChanges` comes with the detail read only, and with it each lot gets
+ * its history of the texts and its inspection form.
+ */
 type IncomingSources = {
     coverageByItem: Map<string, SupplierCoverageRow>;
     plans: SamplingPlanSource;
@@ -234,7 +238,7 @@ function mapIncoming(row: IncomingRow, { coverageByItem, plans, history, holdAct
             : correction.kind === "COUNT" ? correction.count?.slug ?? "" : correction.decision?.slug ?? "";
     const correctionLotId = (correction: IncomingRow["corrections"][number]) =>
         correction.lot?.id ?? correction.count?.lot_id ?? correction.decision?.lot_id ?? null;
-    const mapLot = (lot: LotRow, unit: string | null) => ({
+    const mapLotState = (lot: LotRow, unit: string | null) => ({
         slug: lot.slug,
         lot_code: lot.lot_code,
         version: lot.version,
@@ -274,9 +278,13 @@ function mapIncoming(row: IncomingRow, { coverageByItem, plans, history, holdAct
         })),
         ...mapCountPart({ lot, coverage: coverageByItem.get(lot.po_item_id), holdActions }),
         ...mapDecisionPart(lot, unit, plans, holdActions),
-        // form-templates BR10: absent in the answer of a write, so a stored result does not grow with the history (S22).
-        ...(holdChanges && { hold_action_changes: holdChanges.get(lot.id) ?? [] }),
     });
+    const mapLot = (lot: LotRow, unit: string | null) => {
+        const state = mapLotState(lot, unit);
+        // form-templates BR10, BR13: both fields are absent in the answer of a write, so a stored result does not grow with them (S22).
+        // The form reads the mapped lot: its counts and decisions are from the oldest to the newest.
+        return holdChanges ? { ...state, hold_action_changes: holdChanges.get(lot.id) ?? [], inspection_form: buildInspectionForm(state) } : state;
+    };
 
     return {
         ...mapIncomingSummary(row, coverageByItem),
@@ -394,7 +402,7 @@ async function sourcesOf(client: QCClient, row: IncomingRow, known?: KnownActive
     return { coverageByItem, plans, history, holdActions: await loadCurrentHoldActions(client, holdsOf(lots)) };
 }
 
-/** The detail answer of one loaded Incoming. Only it has the history of the texts (form-templates api.md → Response fields). */
+/** The detail answer of one loaded Incoming. Only it has the history of the texts and the inspection form (form-templates api.md → Response fields). */
 export async function projectIncoming(client: QCClient, row: IncomingRow): Promise<ResponseQCIncomingDTO> {
     const sources = await sourcesOf(client, row);
     return mapIncoming(row, { ...sources, holdChanges: await loadHoldActionHistory(client, holdsOf(lotsOf(row))) });
