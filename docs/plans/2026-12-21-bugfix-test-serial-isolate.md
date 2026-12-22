@@ -97,6 +97,7 @@ Modules: -
 | self-review FE | T5 | claude:opus-5-5 | 5af2bdca4 | frontend-testing checklist: assertion unchanged, no timeout raised, no skip; missing or duplicate row still fails (r3) | 0 | pass |
 | self-review BE | T5 | claude:opus-5-5 | ce237fa48 | backend checklist: one unused import removed, no behavior change | 0 | pass |
 | review r5 | T5 | codex:gpt-6-luna high | e7c129c9e | delta `ce237fa48..e7c129c9e` (docs only), `codex exec -s read-only` | 0 | APPROVED, no findings ([record](../reviews/2026-12-22-bugfix-test-serial-isolate-code-branch-r5.md)); Manual merge rule item 3 failed on the `## Record` edit after r4; no lesson (the rule already states it) |
+| review r6 | T5 | codex:gpt-6-luna high | daee05294 | merge of `origin/staging` (#1048) with the lessons index conflict resolved, `codex exec -s read-only` | 0 | APPROVED, no findings ([record](../reviews/2026-12-22-bugfix-test-serial-isolate-code-branch-r6.md)); integration API 12672 pass, `test:ui` 5678 pass |
 
 ## Record
 
