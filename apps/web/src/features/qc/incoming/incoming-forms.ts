@@ -1,5 +1,5 @@
 import { boxLinesQuantity, isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
-import { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE, QCPackingLineSchema, type QCIncomingItemInputDTO, type QCPackingLineDTO, type QCReceiveConfirmationDetailsDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE, QCPackingLineSchema, type QCIncomingItemInputDTO, type QCPackingLineDTO, type QCReceiveConfirmationDetailsDTO, type RequestQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/qc/attachment/attachment.schema";
 import { QC_ARRIVAL_MAX_FILES, QC_ARRIVAL_MAX_PACKING_LIST_FILES, QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
@@ -41,12 +41,16 @@ export function suggestBoxes(
 export const PACKING_LIST_REQUIRED_MESSAGE = "File Packing List wajib diunggah";
 
 type ReceiveDocumentProblem = { field: "sj_number" | "sj_date" | "sj_files" | "packing_list_files"; message: string };
-type ReceiveDocumentValues = { packing_list_files: readonly unknown[]; sj_number: string; sj_date: string; sj_files: readonly unknown[] };
+type ReceiveDocumentValues = { packing_list_files: readonly unknown[]; sj_number: string; sj_date: string; sj_files: readonly unknown[]; sj_number_absent?: boolean };
 
-// final-decision BR24: a Packing List file and the SJ number, date, and file are required. A stored file counts.
+/**
+ * final-decision BR24: a Packing List file and the SJ number, date, and file are required. A stored file counts. With "Tidak ada
+ * nomor SJ" only the Packing List stays required: the number is the internal one, and the server sets the date (BR64–BR66).
+ */
 export const receiveDocumentProblems = (values: ReceiveDocumentValues, incoming: Pick<ResponseQCIncomingDTO, "sj_number">, stored: { packingList: boolean; sj: boolean }): ReceiveDocumentProblem[] => {
   const problems: ReceiveDocumentProblem[] = [];
   if (!stored.packingList && values.packing_list_files.length === 0) problems.push({ field: "packing_list_files", message: PACKING_LIST_REQUIRED_MESSAGE });
+  if (values.sj_number_absent === true) return problems;
   if (values.sj_number.trim() === "") {
     problems.push({ field: "sj_number", message: incoming.sj_number ? `Nomor SJ sudah tersimpan (${incoming.sj_number}) dan tidak bisa dikosongkan` : "Nomor SJ wajib diisi" });
   }
@@ -165,16 +169,36 @@ export const receivedTotal = (item: ReceiveItemLines): number => round2(received
 export const isOverReceived = (item: ReceiveItemLines, references: ReadonlyMap<string, number>): boolean =>
   receivedTotal(item) > (references.get(item.po_item_slug) ?? 0);
 
-/** True while a line of an item that arrived has "Tidak ada batch": the field "Nomor tanpa batch" shows (BR57). */
+/** True while a line of an item that arrived has "Tidak ada batch" (BR57). */
 export const hasAbsentBatch = (items: readonly ReceiveItemLines[], absent: AbsentItems): boolean =>
   items.some((item) => !absent[item.po_item_slug] && item.lines.some((line) => line.supplier_batch_absent));
 
-// The changes of Terima Fisik that can start or end "Nomor tanpa batch": the date, an item that did not come, and the lines with their mark.
-export const RECEIVE_SUGGESTION_FIELDS = /^(received_on|absent\..+|items(\.\d+\.lines(\.\d+(\.supplier_batch_absent)?)?)?)$/;
+/** True while "Tidak ada nomor SJ" or a "Tidak ada batch" line is checked: the one field "Nomor internal" shows (BR64). */
+export const needsInternalNumber = (items: readonly ReceiveItemLines[], absent: AbsentItems, sjNumberAbsent: boolean): boolean =>
+  sjNumberAbsent || hasAbsentBatch(items, absent);
 
-/** The Tanggal terima of the suggestion while a line has "Tidak ada batch", or null: nothing to read. */
-export const receiveSuggestionDate = ({ items, absent, received_on }: { items: readonly ReceiveItemLines[]; absent: AbsentItems; received_on: string }) =>
-  (hasAbsentBatch(items, absent) ? { receivedOn: received_on } : null);
+// The changes of Terima Fisik that can start or end "Nomor internal": the date, "Tidak ada nomor SJ", an item that did not come,
+// and the lines with their mark.
+export const RECEIVE_SUGGESTION_FIELDS = /^(received_on|sj_number_absent|absent\..+|items(\.\d+\.lines(\.\d+(\.supplier_batch_absent)?)?)?)$/;
+
+/** The Tanggal terima of the suggestion while "Nomor internal" shows, or null: nothing to read. */
+export const receiveSuggestionDate = ({ items, absent, received_on, sj_number_absent = false }: {
+  items: readonly ReceiveItemLines[]; absent: AbsentItems; received_on: string; sj_number_absent?: boolean;
+}) => (needsInternalNumber(items, absent, sj_number_absent) ? { receivedOn: received_on } : null);
+
+/**
+ * The SJ fields of the receive request. "Tidak ada nomor SJ" sends only its mark: the server takes the internal number and
+ * the date (BR64, BR65, AB32). Without it, the trimmed number and the date go; an empty field is not sent (BR24).
+ */
+export const receiveSjFields = ({ sj_number, sj_date, sj_number_absent = false }: { sj_number: string; sj_date: string; sj_number_absent?: boolean }):
+  Pick<RequestQCIncomingDTO, "sj_number" | "sj_date" | "sj_number_absent"> => {
+  if (sj_number_absent) return { sj_number_absent: true };
+  const number = optionalText(sj_number);
+  return { ...(number !== undefined && { sj_number: number }), ...(sj_date !== "" && { sj_date }) };
+};
+
+/** The SJ date that a receipt with "Tidak ada nomor SJ" gets: a stored SJ date stays, else Tanggal terima (BR65, AC94). */
+export const receiveAbsentSjDate = (storedSjDate: string | null, receivedOn: string): string => storedSjDate ?? receivedOn;
 
 /**
  * The lines of a request from before the display state (an attempt that kept only its rows): each row gives its box lines with
@@ -238,14 +262,15 @@ export const receiveRestLine = (source: ReceiveLine, rest: number): ReceiveLine 
 
 /**
  * The receive request: one row per item and lot, in the order of the first line of each lot (BR54). A line that cannot be
- * read sends no packing line until receiveProblems names its field. `internal_batch_number` goes only with a marked row (BR57).
+ * read sends no packing line until receiveProblems names its field. `internal_batch_number` goes only with a marked row or with
+ * "Tidak ada nomor SJ" (`sjNumberAbsent`, BR57, BR64).
  * An item that did not arrive is not posted as an empty receipt (contract §7); a hidden over-receipt reason is not sent.
  * `confirmed` holds the items that the user confirmed above 110%; every lot row of such an item carries the flag
  * (receive-quantity-difference BR3).
  */
 export function buildReceiveRequest(
   items: readonly ReceiveItemLines[], references: ReadonlyMap<string, number>, absent: AbsentItems, internalBatchNumber: string,
-  confirmed: ReadonlySet<string> = new Set(),
+  confirmed: ReadonlySet<string> = new Set(), sjNumberAbsent = false,
 ): { items: ReceiveRequestRow[]; internal_batch_number?: string; rows: ReceiveRowLines[] } {
   const rows: ReceiveRowLines[] = [];
   const requestItems = items.flatMap((item, itemIndex): ReceiveRequestRow[] => {
@@ -272,6 +297,6 @@ export function buildReceiveRequest(
     });
   });
   const number = optionalText(internalBatchNumber);
-  const marked = requestItems.some((row) => row.supplier_batch_absent);
+  const marked = sjNumberAbsent || requestItems.some((row) => row.supplier_batch_absent);
   return { items: requestItems, ...(marked && number ? { internal_batch_number: number } : {}), rows };
 }

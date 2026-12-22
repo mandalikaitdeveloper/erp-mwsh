@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { FieldPath } from "react-hook-form";
 import { ApiClientError } from "@/lib/api";
 import { applyQCIssues, keepRows, showQCApiError, syncRows, todayInJakarta } from "@/features/qc/qc-form";
+import { INTERNAL_SJ_MARK, formatSjNumberWithMark, sjLabel } from "@/features/qc/qc-format";
 
 type Values = { sj_number: string; rows: Array<{ qty: number | null; reason: string }> };
 
@@ -98,5 +99,22 @@ describe("syncRows", () => {
   test("returns the same array when nothing changed, so the form is not written again", () => {
     const rows: Row[] = [{ slug: "a", qty: 1 }];
     expect(syncRows(rows, ["a"], (row) => row.slug, blank)).toBe(rows);
+  });
+});
+
+// The mark of an internal SJ number (final-decision BR67, AC95): the label of a text and of a print.
+describe("internal SJ number mark (qc-format)", () => {
+  test("AC95 an internal number has the mark in its text; a real number and an empty one have none", () => {
+    expect(formatSjNumberWithMark("SJ-2612-IMP-005", true)).toBe("SJ-2612-IMP-005 (Nomor internal)");
+    expect(formatSjNumberWithMark("SJ-01", false)).toBe("SJ-01");
+    expect(formatSjNumberWithMark("SJ-01", undefined)).toBe("SJ-01");
+    expect(formatSjNumberWithMark(null, true)).toBe("-");
+    expect(INTERNAL_SJ_MARK).toBe("Nomor internal");
+  });
+
+  test("AC95 the SJ label of a choice or a lot names the mark only for an internal number", () => {
+    expect(sjLabel("SJ-2612-IMP-005", true)).toBe("SJ SJ-2612-IMP-005 (Nomor internal)");
+    expect(sjLabel("SJ-01")).toBe("SJ SJ-01");
+    expect(sjLabel(null, true)).toBe("Tanpa nomor SJ");
   });
 });

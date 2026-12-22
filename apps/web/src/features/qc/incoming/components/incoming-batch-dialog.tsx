@@ -122,7 +122,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   const stored = attempt?.internal_batch_number !== undefined ? null
     : attempt?.display?.internal_batch_number ?? storedOfIncoming ?? (suggestion.stored ? suggestion.number : null);
   storedNumber.current = stored;
-  const changed = toSupplierBatchCommand({ lots: rows }, stored).lots.length > 0;
+  const changed = (toSupplierBatchCommand({ lots: rows }, stored).lots ?? []).length > 0;
   // CR branch r1 F2: a typed number that the stored one replaces waits for a read that shows the stored number (FS12, BR61).
   const storedUnread = !held && storedOfIncoming === null && suggestion.stored && (typedNumber ?? "").trim() !== suggestion.number;
   // "Muat Ulang" runs: the fields wait for the new read, so nothing typed meanwhile is lost at the reset.
@@ -246,7 +246,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
     if (reading || storedUnread) return;
     const request = toSupplierBatchCommand(values, stored);
     // The stored number goes with the attempt for display only (DS-M07).
-    const display = stored !== null && request.lots.some((line) => line.supplier_batch_absent === true) ? { display: { internal_batch_number: stored } } : {};
+    const display = stored !== null && (request.lots ?? []).some((line) => line.supplier_batch_absent === true) ? { display: { internal_batch_number: stored } } : {};
     const result = await command.submit({ ...request, ...display }).catch(() => null);
     if (result?.sent && isCurrent()) close();
   }, focusFirstError);
