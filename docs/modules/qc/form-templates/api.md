@@ -11,8 +11,9 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 
 The signed BA upload, the check endpoints, and the correction endpoint keep their contract. The inspection form needs no endpoint: it
 prints from the detail. Existing detail fields that the screens use: `items[].rm`, `lots[]` (`lot_code`, `version`, `received_qty`,
-`supplier_batch`, `supplier_batch_internal`, `corrections`), `counts[]` and `decisions[]` (`ba_number`, `ba_files`, `reversed`,
-`held_qty`), `po`, `supplier`, `sj_number`, `sj_date`, and `received_on`.
+`supplier_batch`, `supplier_batch_internal`, `corrections`), `counts[]` and `decisions[]` (`ba_number`, `ba_files`, `reversed`),
+`counts[].actual_qty`, `decisions[].held_qty`, `po`, `supplier`, `sj_number`, `sj_date`, and `received_on`. The held quantity of a quantity
+Hold is the `received_qty` of its lot.
 
 ## Change request
 

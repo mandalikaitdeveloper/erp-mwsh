@@ -77,7 +77,8 @@ statement for the history (D09, D10, S22). It reads at most 20 rows per Hold thr
 the 20 newest per lot. The order is `changed_at`, then `revision`, then `id`. The row before each shown row comes from
 (owner, `revision - 1`), also when that row is outside the 20. A lot has few Holds, so the candidates stay bounded.
 
-`changed_at` is the time after the lock, not the start of the transaction, so the order of one lot follows the lock.
+`changed_at` is the time after the lock, not the start of the transaction. For equal times of two Holds the order is fixed, but it is not
+the order of the locks.
 
 Effect on tests: the Restrict FKs and the frozen trigger stop a row delete of `qc_decisions` and `qc_counts`. Every test reset that
 deletes these rows truncates `qc_hold_actions` first (L290).

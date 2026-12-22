@@ -84,7 +84,7 @@ undecided.
 | 1 | decided, and Good is 0 | ISSUE |
 | 2 | decided, and Good and Issue are above 0 | RELEASE SEBAGIAN |
 | 3 | decided, and Issue is 0 | RELEASE |
-| 4 | the count is a Release of 0, so no goods are left to decide (A6) | ISSUE |
+| 4 | the count is a Release of 0, so no goods are left to decide (A6) | ISSUE, without quantities |
 | 5 | `lotSteps` count or quality is `HOLD` | HOLD |
 | 6 | `lotSteps` final is `READY` | MENUNGGU KEPUTUSAN RILIS |
 | 7 | every other lot, also an old lot with an undecided rest | BELUM SELESAI |

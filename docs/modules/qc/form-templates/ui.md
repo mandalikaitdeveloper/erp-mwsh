@@ -68,7 +68,7 @@ Batal @muted | Simpan @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Header | `ba_number`, item name, `lot_code`, held quantity (as "Unggah BA") | – | `qc:incoming:read` | AC2 |
+| Header | `ba_number`, item name, `lot_code`, held quantity (as "Unggah BA": `held_qty` of a quality Hold, `received_qty` of the lot for a quantity Hold) | – | `qc:incoming:read` | AC2 |
 | Four multi-line fields, all optional | `root_cause`, `corrective_action`, `preventive_action`, `conclusion`, with a counter to 2.000 | – | – | AC1, AC14 |
 | Hint at Kesimpulan | "Bila kosong, BA mencetak catatan pemeriksaan." | – | – | AC4 |
 | Simpan (quality Hold) | – | `PATCH /api/app/qc/incoming/:slug/decisions/:decisionSlug/hold-action` | `qc:incoming:decide` + PO category `read` | AC1, AC8 |
@@ -81,9 +81,10 @@ Batal @muted | Simpan @primary
 | Lock warning | "Sesudah BA diunggah, isi Berita Acara (akar permasalahan, tindakan, kesimpulan) terkunci." above the files | – | as today | AC7 |
 | Unggah | sends the `version` of the lot from the moment the dialog opened; only its own stored files raise it | `POST` upload (existing) | as today | AB7 |
 
-After `STALE_VERSION` the page loads again, the files stay, and the message is "Data lot berubah. Unduh BA terbaru dan cocokkan isinya
-dengan BA yang ditandatangani, lalu unggah lagi." The next "Unggah" takes the version that loaded after the refusal. A refresh without a
-refusal never changes the version. ERP cannot check the paper itself.
+After `STALE_VERSION` the dialog closes, its unsent files are dropped, and the page loads again. The notice of the page (an Alert, beside
+"Unduh BA") says "Data lot berubah, BA belum terunggah. Unduh BA terbaru dan cocokkan isinya dengan BA yang ditandatangani, lalu unggah
+lagi." It stays until the next opening. That opening takes the loaded version, and QC chooses the files again. A refresh behind an open
+dialog never changes the version. A resend after a lost answer stays the same request. ERP cannot check the paper itself.
 
 ### Menu "Dokumen" of a lot (existing, delta)
 
@@ -143,7 +144,7 @@ Dibuat oleh | Disetujui oleh | Diverifikasi oleh @muted
 | Table, one row | Kode Barang, Nama Barang, Jumlah, Uji Khusus, Uji Fisik/Visual, Status. One header row: the print has no grouped header | AC18–AC25 |
 | Jumlah | "Sesuai", "Kurang 200 Pcs", or "Lebih 20 Pcs"; a count on Hold adds "HOLD" on its own line | AC18, AC19, AC23 |
 | A test | "Lolos" or "Melebihi batas", then "Cacat 12, n 315, Ac 21 / Re 22". A special test starts with its name. Each test has its own lines. The numbers come from `inspection_form` (`flow.md`) | AC18, AC21, AC22, AC25 |
-| Status | one value. "RELEASE SEBAGIAN" and "ISSUE" add "Good <n>" and "Issue <n>" on their own lines | AC20, AC24 |
+| Status | one value. "RELEASE SEBAGIAN" and "ISSUE" of a decided lot add "Good <n>" and "Issue <n>" on their own lines. Every other status shows no quantity | AC20, AC24 |
 | Catatan | one line per entry, in this order: "BA: <number>", "Alasan release: <text>", "Catatan: <text>", from the lists of `inspection_form`. The four BA texts are not on this form. Without an entry, two ruled lines | AC21, AC23 |
 | Signatures | Dibuat oleh, Disetujui oleh, Diverifikasi oleh. No role and no name | AC26 |
 
