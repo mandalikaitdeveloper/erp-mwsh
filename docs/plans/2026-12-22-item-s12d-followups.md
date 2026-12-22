@@ -98,8 +98,13 @@ Shared by plans a–d (plans b, c, d point here).
 - QA report: `docs/qa/2026-12-22-item-s12d-followups.md` (black box: plan b AC1–AC10, plan c AC1–AC13, plan d AC1–AC12; white box: their BRs; release AC68–AC70 and BR17 `n/a`)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING` (feature worktree: `flamboyan_s12d_contract`, `flamboyan_s12d_contract_test`, Redis 6384 db 15/14, API port 3410)
+- Base commit: `2f100779a` (approval commit; `origin/staging` had no new commit at `bun scripts/base-branch.ts --fetch --require`)
+- Environment per track (Postgres localhost:5432; own Redis on port 6384, `--save '' --appendonly no`; the full parallel suite of O7 uses the test Redis 6380):
+  - contract (feature worktree): `flamboyan_s12d_contract`, `flamboyan_s12d_contract_test`, Redis dev 15, test 14, API port 3410
+  - be-736: `flamboyan_s12d_be736`, `flamboyan_s12d_be736_test`, Redis dev 13, test 12, API port 3411
+  - be-1028: `flamboyan_s12d_be1028`, `flamboyan_s12d_be1028_test`, Redis dev 11, test 10, API port 3412
+  - be-1026: `flamboyan_s12d_be1026`, `flamboyan_s12d_be1026_test`, Redis dev 9, test 8, API port 3413
+  - fe-736, fe-1028, fe-1026: Vitest only, no database and no Redis
 
 ## GitHub
 
@@ -118,3 +123,4 @@ Shared by plans a–d (plans b, c, d point here).
 | review-PLAN | r2 | codex:gpt-6-luna medium (orca) | `144aaeb0b` | delta review of r1 fixes | APPROVED; 0 high/medium | `docs/reviews/2026-12-22-item-s12d-followups-plan-r2.md` |
 | self-review ARC | master T5 | claude:claude-opus-5-5 | `1f18b43fa`..`144aaeb0b` | feature-plan checklist and plan-checks.md greps on plans a, S12d, b, c, d | pass | Owner, REQUIRED SKILL, Rules, Verification on every row; 10 cells per task row; contract rows hold no `apps/api/src/` path (S12d fixed in r1); callers listed: plan d N1 (27 API test files), N4 (23 web test files), S12d N1 (32 migration tests); no path shared between the six be/fe tracks (plan c T9/T13 files excluded from plan d); permission-dependencies/levels in plan d T4; every AC and BR mapped to a Verification |
 | start bundle | – | user | `fe6e95a4e` | AskUserQuestion: approve docs + plans; execution mode | approved; mode 1 | user answer 2026-12-22: "Ya, setujui semua", "1 = Full execution" |
+| O3 readiness | – | claude:claude-opus-5-5 | `2f100779a` | probes: sonnet orca worker (ctx_552cbac6480e), codex luna orca reviewer (review runs); createdb x6; Redis 6384 indexes 8–13 dbsize 0 | pass | `docs/testing/agent-transport-probes.md` rows 2026-12-22 |
