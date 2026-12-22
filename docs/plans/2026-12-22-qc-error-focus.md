@@ -1,0 +1,64 @@
+# Plan: QC Error Focus
+
+Date: 2026-12-22 · Branch: `hotfix/qc-error-focus` (from `main` `63743280d`, flow §2.0) · Tier: Fast · Job: feature, urgent
+Modules: [qc/final-decision](../modules/qc/final-decision/ui.md)
+
+Urgent: the user chose `main` as the base of this change and accepted the port to `staging` (user, 2026-12-22).
+
+## Brief
+
+- Goal: After a refused save, some QC dialogs show the error but leave the focus on the save button. The user must search for the field.
+- Expected result: A refused save moves the focus to the first field with an error, in reading order. The browser then scrolls to it.
+  Without a field error, the focus goes to the form message. This holds for a check in the form and for a refusal of the server.
+- Non-goals:
+  - "Hasil sortir" at a Release after a Hold. It waits for the 100% sorting feature (user, 2026-12-22).
+  - The automatic SJ number and the removal of the destructive special test. They are a separate Full change, also from `main`.
+  - The dialogs that focus already: Hitung, Cek Kualitas, Keputusan Akhir, Ubah Terima Fisik, Serahkan. Their local copies stay.
+  - The Standar Sampling pages. No API, contract, validation, or text change.
+
+## Design
+
+- Rule: `docs/DESIGN.md` DS-O04. `Terima Fisik` focuses only a box-line error (`incoming-receive-dialog.tsx`, `lineProblems`).
+- N1: Add the hook `use.focus-first-error.ts` in `features/qc/`. It takes the form body and `locked`, and returns `focusFirstError`.
+- N2: The hook focuses in an effect, after the render that shows the error and enables the fields (L590). `locked` delays it.
+- N3: The target is the first `[aria-invalid=true]:not(:disabled)` or `[data-field-error]`, else `[data-form-error]`, as in Cek Kualitas.
+- N4: "Pilih file" of `ArrivalFileAreaField` gets `data-field-error` while its area has a message. The hidden file input takes no focus.
+- N5: In `Terima Fisik`, the hook replaces `shouldFocus` of the box lines, so a document error above them comes first.
+- N6: The focus of a taken "Nomor tanpa batch" and of the 110% question stays as it is (final-decision BR59).
+- Port: `staging` changed at most 7 lines in `incoming-receive-dialog.tsx`; open the back-merge PR after the merge into `main`.
+- Coverage: Clear — one feature folder, presentation behavior only, no Fast-path trigger.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | fe | FE | form | `apps/web/src/features/qc/use.focus-first-error.ts`, `apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx`, `apps/web/src/features/qc/incoming/components/arrival-files.tsx`, `apps/web/src/test/qc/incoming/incoming-receive-dialog.test.tsx` | `frontend-forms`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-receive-dialog.test.tsx && bun run --cwd apps/web typecheck` (fails first): empty Packing List, SJ number, SJ date, SJ file, box line, and a server refusal, each with `toBe` on the exact element (L583) | – |
+| T2 | fe | FE | form | `apps/web/src/features/qc/issue/components/`, `apps/web/src/features/qc/components/qc-reason-dialog.tsx`, `apps/web/src/features/qc/penyerahan/components/receive-dialog.tsx`, `apps/web/src/features/qc/penyerahan/components/reverse-dialog.tsx`, `apps/web/src/features/qc/attachment/components/`, `apps/web/src/test/qc/` | `frontend-forms`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/qc/issue src/test/qc/components src/test/qc/penyerahan src/test/qc/attachment && bun run --cwd apps/web typecheck` (fails first): one form refusal and one server refusal per dialog | T1 |
+| T3 | fe | FE | self-review | `docs/reviews/2026-12-22-qc-error-focus-fe-security.md`, `docs/plans/2026-12-22-qc-error-focus.md` | `frontend-security-review`, `frontend-verify` | `bun run --cwd apps/web gate && bun run check:security`; CI runs the full `test:ui`; self-review FE and hand-off to the user | T2 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: PENDING
+- Review cap: 2
+- Finish: stop before push
+- Team mode: team
+- Positions: SA=n/a; ARC=Kujangga; BE=n/a; FE=Kujangga; QA=n/a
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+QA report: n/a — Fast tier, focus behavior covered by component tests
+
+Lessons: PENDING
