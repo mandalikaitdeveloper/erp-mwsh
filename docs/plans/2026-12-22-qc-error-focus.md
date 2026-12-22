@@ -46,7 +46,7 @@ Urgent: the user chose `main` as the base of this change and accepted the port t
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
 - Main executor: claude:claude-opus-5-6 (this session; user, 2026-12-22)
 - Code reviewer: codex:gpt-6.3-astra, effort high (user, 2026-12-22)
-- Review cap: 2
+- Review cap: 2; round 3 on the delta of the r2 fixes added (user, 2026-12-22)
 - Finish: stop before push
 - Team mode: team
 - Positions: SA=n/a; ARC=Kujangga; BE=n/a; FE=Kujangga; QA=n/a

@@ -12,7 +12,7 @@
 | F1 `../../` import of the hook in `incoming-receive-dialog.tsx` | high | Accepted, fixed: `@/features/qc/use.focus-first-error` (FA05) |
 | F2 an open file preview swallows the focus request | medium | Accepted, fixed: the request waits until the preview gave the focus back, and it ends when Terima Fisik closes. RED, then GREEN. Mutation: 3 of 4 changes failed a test. The fourth (release at the close instead of after the focus return) gives the same result |
 
-The fixes have no review yet: the cap is used. The user decides about one more round on the delta.
+The cap was used. The user added round 3 on the delta of these fixes (2026-12-22).
 
 ## Reply
 
