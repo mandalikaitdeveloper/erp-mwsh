@@ -34,3 +34,11 @@ it("reset keeps the selected period and page size while clearing filters", () =>
     expect(reset).not.toHaveProperty("search");
     expect(reset).not.toHaveProperty("outlet_code");
 });
+
+it("a URL take outside 1-500 falls back to 50 without a throw; take 500 stays (AC8, BR4)", () => {
+    const now = new Date("2026-10-08T18:00:00Z");
+    for (const take of ["9999", 9999, "0", 0, "-5", "abc", "501", "2.5"]) {
+        expect(normalizeSafetyStockSearch({ take }, DEFAULT_SAFETY_STOCK_PREFS, now).take, String(take)).toBe(50);
+    }
+    expect(normalizeSafetyStockSearch({ take: "500" }, DEFAULT_SAFETY_STOCK_PREFS, now).take).toBe(500);
+});

@@ -318,6 +318,16 @@ describe("Kartu Stok: the pager (AC21, BR17)", () => {
         expect(screen.getAllByTestId("card-balance").map((node) => node.textContent)).toEqual(["26", "27", "28", "29", "30"]);
     });
 
+    it("offers the page sizes 10, 25, 50, and 100 only; the API caps take at 100 (AC10, BR6)", () => {
+        render(<Harness initial={{ location_slug: PRD.slug }} />);
+
+        const trigger = screen.getByText("Baris").parentElement?.querySelector("button[role='combobox']");
+        if (!trigger) throw new Error("the page size select is missing");
+        fireEvent.keyDown(trigger, { key: "ArrowDown" });
+
+        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["10", "25", "50", "100"]);
+    });
+
     it("writes page 2 to the URL when the next page is chosen, and keeps the other keys", () => {
         const onSearch = vi.fn();
         render(<Harness initial={{ location_slug: PRD.slug }} onSearch={onSearch} />);

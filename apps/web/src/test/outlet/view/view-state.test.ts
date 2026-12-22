@@ -18,3 +18,11 @@ it("filters reset pagination and period change clears incompatible date", () => 
     expect(validPage(8, 26, 25)).toBe(2);
     expect(validPage(8, 0, 25)).toBe(1);
 });
+it("a URL take outside 1-500 falls back to 25 without a throw; take 500 stays (AC6, BR3)", () => {
+    const now = new Date("2026-06-01Z");
+    for (const take of ["9999", 9999, "0", 0, "-5", "abc", "501", "2.5"]) {
+        expect(normalizeViewSearch({ month: "4", year: "2026", take }, now).take, String(take)).toBe(25);
+    }
+    expect(normalizeViewSearch({ month: "4", year: "2026", take: "500" }, now).take).toBe(500);
+    expect(normalizeViewSearch({ month: "4", year: "2026", take: "250" }, now).take).toBe(250);
+});

@@ -261,7 +261,6 @@ export function OutletDataView({
                                         page={query.page}
                                         pageSize={query.take}
                                         total={result.data.total}
-                                        pageLength={[10, 25, 50, 100]}
                                         onPageChange={(page) => state.patch({ page })}
                                         onPageSizeChange={(take) => state.patch({ take })}
                                         getRowId={(row) => row.product_code}

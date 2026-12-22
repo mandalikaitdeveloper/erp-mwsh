@@ -70,3 +70,10 @@ describe("validateItemListSearch", () => {
         expect(validateItemListSearch({ drop_table: "x", view: "trash" })).not.toHaveProperty("drop_table");
     });
 });
+
+describe("validateItemListSearch: take (AC3, BR1)", () => {
+    it("keeps take 500 from the URL, and falls back to 25 for take 501", () => {
+        expect(validateItemListSearch({ take: "500" }).take).toBe(500);
+        expect(validateItemListSearch({ take: "501" }).take).toBe(25);
+    });
+});
