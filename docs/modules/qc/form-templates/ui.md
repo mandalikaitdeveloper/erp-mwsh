@@ -84,10 +84,12 @@ Batal @muted | Simpan @primary
 After `STALE_VERSION` the dialog closes, its unsent files are dropped, and the page loads again. An Alert in the places of today's upload
 notice (the page, and the Berita Acara part) names the BA number and stays until the next opening:
 
-- No file stored: "Data lot berubah, BA <number> belum terunggah. Unduh BA terbaru dan cocokkan isinya dengan BA yang ditandatangani,
-  lalu unggah lagi."
-- Some files stored: "Data lot berubah. <n> dari <m> file BA <number> terunggah. Periksa file yang tersimpan, lalu unggah sisanya dari
-  halaman Incoming." The page Penyerahan offers no upload once a file is stored, as today.
+- No file of this choice stored: "Data lot berubah. Tidak ada file dari pilihan ini yang terunggah untuk BA <number>. Periksa file yang
+  sudah tersimpan dan cocokkan BA terbaru dengan BA yang ditandatangani, lalu unggah file yang belum ada."
+- Some files of this choice stored: "Data lot berubah. <n> dari <m> file pilihan ini terunggah untuk BA <number>. Periksa file yang
+  tersimpan, lalu unggah sisanya dari halaman Incoming."
+
+Another account can have stored a file in the meantime, so both messages count only this choice. The page Penyerahan offers no upload once a file is stored, as today.
 
 The next opening takes the loaded version, and QC chooses the files again. A refresh behind an open dialog never changes the version. A
 resend after a lost answer stays the same request. ERP cannot check the paper itself.
