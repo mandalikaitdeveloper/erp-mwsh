@@ -15,6 +15,8 @@ ALTER TABLE "qc_incomings" ADD CONSTRAINT "qc_incomings_internal_sj_check" CHECK
 -- I23 (BR68, BR69): the guard reads the OLD status. Before the receipt the SJ data is free, and I22 bounds the mark: the receive
 -- writes the number and the date, then the mark with the receipt and the status, all with the old status AWAITING_RECEIPT. After
 -- the receipt only one change passes: the mark goes from true to false, with a number that is not the internal number and a date.
+-- The new number follows I17: the pattern and the whitespace set of qc_incomings_internal_batch_number_check (JavaScript trim), so
+-- an empty or padded number is refused; VARCHAR(100) bounds the length. No CHECK on "sj_number": old rows stay valid.
 -- A cancelled Incoming refuses every change. The service checks first, under the Incoming lock, for the message.
 CREATE FUNCTION "qc_incomings_sj_guard"() RETURNS trigger
 LANGUAGE plpgsql VOLATILE AS $$
@@ -27,7 +29,9 @@ BEGIN
       USING ERRCODE = 'check_violation', CONSTRAINT = 'qc_incomings_sj_guard';
   END IF;
   IF OLD."sj_number_internal" AND NOT NEW."sj_number_internal"
-    AND NEW."sj_number" IS NOT NULL AND NEW."sj_number" IS DISTINCT FROM OLD."internal_batch_number"
+    AND NEW."sj_number" IS NOT NULL
+    AND NEW."sj_number" ~ '^[^\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF](.*[^\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF])?$'
+    AND NEW."sj_number" IS DISTINCT FROM OLD."internal_batch_number"
     AND NEW."sj_date" IS NOT NULL THEN
     RETURN NEW;
   END IF;
