@@ -56,7 +56,9 @@ its hand-off.
 | self-review ARC | T2 | claude:claude-sonnet-5-5 | `25fc638f7` | `git diff origin/staging..HEAD -- docs .agents` | 0 | lesson map and skill sentence only; no rule changed |
 | self-review FE | T1 | claude:claude-sonnet-5-5 | `689b5b824` | `git diff origin/staging..HEAD -- apps/web` | 0 | main's behavior kept; only the import paths and the test port differ from main |
 | review | CODE r1 | codex:gpt-6-luna medium (5 Orca slices) | `d7af2d520` | `.agents/prompt-review.md` stage CODE | 0 | APPROVED; S3-F1 rejected with evidence, S3 r2 APPROVED; `docs/reviews/2026-12-23-back-merge-qc-error-focus-prodev-sample-code-branch-r1.md` |
-| fix | T3 | claude:claude-opus-5-5 | `d7af2d520` → next | evidence Scope path, ledger rows moved out of the task table | 0 | review records and ledger only (prompt-review rule 4) |
+| fix | T3 | claude:claude-opus-5-5 | `d7af2d520` → `466aa4972` | evidence Scope path, ledger rows moved out of the task table | 0 | review records and ledger only (prompt-review rule 4) |
+| finish | – | claude:claude-opus-5-5 | `466aa4972` | `check:security` (merge base `3fd981070`); `lessons.ts check`; `check-protected-branch --base staging`; `check:positions`; `check-commit-msg`; `check:plan-gate`; `check:golden`; `check:bun` | 0 | security PASS (34 files); lessons ok (647); positions 0 errors; 23 subjects ok; plan-gate ok; golden ok; Bun 1.4.5. Gate reuse: T3 verify rows hold, later commits change only review records and ledger rows (`POLICY.md` → Manual merge rule, item 3) |
+| self-review QA | T3 | claude:claude-opus-5-5 | `466aa4972` | `git diff 3fd981070a...0369fc96a9 -- apps` vs `git diff 3fd981070a 689b5b824c -- apps` | 0 | merged `apps/` changes equal main's except the test port to `delivery_note_*` and the L646 citation |
 
 ## Record
 
