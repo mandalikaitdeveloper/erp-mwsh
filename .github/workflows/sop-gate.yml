@@ -9,18 +9,20 @@ name: SOP Gate
 #                         repo installs no Git hooks (docs/ai-development-flow.md §8.2).
 #   positions:           every PR: check-positions.ts and the PR-base check (only staging and
 #                         hotfix/* into main) from the BASE checkout (docs/team.md, flow §2.0.1).
-#   sop-gate:            `turbo run gate`, parity, and the canonical greps (code changes only).
-#                         turbo fans `gate` out per package:
+#   sop-gate:            `turbo run gate` (code changes only), one matrix leg per package, each on its own runner:
 #                           BE (apps/api):    conventions + arch + typecheck
 #                           FE (apps/web):    conventions + arch + typecheck + logic tests
 #                           shared (packages/shared): typecheck + test
-#                         Then BE-FE parity and the frontend canonical greps on added lines.
+#                         The @erp/shared leg also runs BE-FE parity and the frontend canonical greps on added lines.
 #   security-quality:     check:security on the changed files, plus the evidence file check.
 #   backend-integration:  apps/api's real test suite against a live Postgres + Redis,
 #                         since `gate` above does not run it and no local machine is
 #                         assumed to always have both services up for every push.
-#   frontend-ui:          existing component integration tests, separate from logic.
+#                         3 shards (`--shard=n/3`), each with its own Postgres and Redis services.
+#   frontend-ui:          existing component integration tests, separate from logic; 2 shards.
 #   backend-migration:    migration contracts and query plans on a disposable DB.
+# Every job runs on a GitHub-hosted runner (ubuntu-24.04). The independent jobs and shard legs run at the same time.
+# `ci-ok` reads one result per job; a matrix job is `success` only when every leg passed.
 
 on:
   push:
@@ -40,10 +42,9 @@ permissions:
   contents: read
 
 jobs:
-  # The jobs run on the self-hosted runner erp-ci-1; set the repository variable CI_RUNS_ON to "ubuntu-24.04" (a JSON string) to move them back to GitHub-hosted runners.
   changes:
     if: github.event_name == 'push' || github.event.pull_request.draft == false
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       gate: ${{ steps.filter.outputs.gate }}
@@ -68,7 +69,7 @@ jobs:
 
   workflow:
     needs: changes
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -96,7 +97,7 @@ jobs:
   positions:
     needs: changes
     if: github.event_name == 'pull_request'
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -164,10 +165,12 @@ jobs:
   sop-gate:
     needs: changes
     if: needs.changes.outputs.gate == 'true'
-    # The API typecheck needs more memory than the self-hosted runner can give (T6): this job stays on a
-    # GitHub-hosted runner unless the repository variable CI_RUNS_ON_SOP_GATE names another one.
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON_SOP_GATE || '"ubuntu-24.04"') }}
-    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ["@erp/api", "@erp/web", "@erp/shared"]
     env:
       DATABASE_URL: postgresql://user:pass@localhost:5432/db
     steps:
@@ -190,28 +193,32 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # The shared package and the parity check need no Prisma client; parity reads schema.prisma as text.
       - name: Generate Prisma client
+        if: matrix.package != '@erp/shared'
         run: bunx prisma generate
         working-directory: apps/api
 
       - name: Monorepo SOP gate (BE/FE conventions, architecture, types, logic and shared tests)
-        # The API typecheck alone uses about 5.6 GB of heap (1.9 M types); a 7 GB runner fits it only when the
-        # packages run one at a time with a 6 GB heap (T7).
-        run: bunx turbo run gate --concurrency=1
+        # The API typecheck alone uses about 5.6 GB of heap (1.9 M types). Each package has its own
+        # 7 GB runner, so the API typecheck no longer shares memory with another package (L386, L425).
+        run: bunx turbo run gate --filter=${{ matrix.package }}
         env:
           NODE_OPTIONS: --max-old-space-size=6144
 
       - name: BE-FE parity gate
+        if: matrix.package == '@erp/shared'
         run: bun scripts/check-parity.ts --strict
 
       # Legacy deviations stay (docs/DESIGN.md -> Known Deviations); added lines must be clean.
       - name: Frontend canonical greps on added lines (frontend-verify 6a-6i)
+        if: matrix.package == '@erp/shared'
         run: bun .agents/skills/frontend-verify/scripts/verify-greps.ts --base "${{ github.event.pull_request.base.sha || github.event.before }}"
 
   security-quality:
     name: SECURITY QUALITY
     needs: changes
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -234,9 +241,13 @@ jobs:
   backend-integration:
     needs: changes
     if: needs.changes.outputs.api == 'true'
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
-    # test:serial runs each file in its own module registry (--isolate); it takes longer than 45 minutes.
-    timeout-minutes: 75
+    runs-on: ubuntu-24.04
+    # test:serial runs each file in its own module registry (--isolate); 3 shards split the files.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://Flamboyan@localhost:5432/flamboyan_test?schema=public
@@ -291,14 +302,18 @@ jobs:
         working-directory: apps/api
 
       - name: Backend integration tests
-        run: bun run test:serial
+        run: bun run test:serial --shard=${{ matrix.shard }}/3
         working-directory: apps/api
 
   frontend-ui:
     needs: changes
     if: needs.changes.outputs.web == 'true'
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
-    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -310,14 +325,14 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Frontend component integration tests
-        run: bun run test:ui
+        run: bun run test:ui --shard=${{ matrix.shard }}/2
         working-directory: apps/web
 
   backend-migration:
     needs: changes
     if: needs.changes.outputs.migration == 'true'
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
-    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://purchase_test@127.0.0.1:55439/purchase_hardening_test
@@ -363,7 +378,7 @@ jobs:
   ci-ok:
     needs: [changes, workflow, positions, sop-gate, security-quality, backend-integration, frontend-ui, backend-migration]
     if: always() && (github.event_name == 'push' || github.event.pull_request.draft == false)
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every needed job passed
