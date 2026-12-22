@@ -2,8 +2,10 @@
 // of one lot (BR7–BR13) and its plan key (api.md → Plan key). The calculation reads no database and no
 // clock; these tests build the active version by hand. The golden cases G1–G18 are in src/test/golden.
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { QCInspectionLevel, type QCInspectionLevelDTO } from "@erp/shared/enums";
 import {
+    QCSamplingPlanApplicableSchema,
     QCSamplingPlanKeySchema,
     QCSamplingPlanLiveSchema,
     type QCSamplingPlanApplicableDTO,
@@ -18,6 +20,7 @@ import {
     type SamplingPlanRange,
     type SamplingPlanStandard,
 } from "../../../modules/application/qc/internal/sampling-plan.calc.utils.js";
+import { samplingIsoMatrix } from "../../../modules/application/qc/internal/sampling-iso.shared.js";
 
 type CellValues = readonly [sampleSize: number, ac: number];
 
@@ -173,6 +176,117 @@ describe("T11 plan key of a named version", () => {
         const renamed = computeSamplingPlan(lot(), standard({ name: "Umum AQL 4,0 (baru)" }));
 
         expect(renamed.plan_key).not.toBe(computeSamplingPlan(lot(), standard()).plan_key);
+    });
+});
+
+// Plan 2026-12-21-qc-special-test T12, N5 (special-test api.md → Plan key): a special plan key hashes the whole tuple of the
+// visual key with the literal "SPECIAL" first and is_special_default in place of is_default. The visual key does not change (H06).
+describe("T12 N5 plan key of a special test", () => {
+    const sha256 = (tuple: unknown): string => createHash("sha256").update(JSON.stringify(tuple)).digest("hex");
+    const marked = (overrides: Partial<SamplingPlanStandard> = {}) => standard({ is_special_default: true, ...overrides });
+    const special = (input: SamplingPlanLot, version: SamplingPlanStandard) => applicable(computeSamplingPlan(input, version, "SPECIAL"));
+    /** The shown values of the special plan of `lot()` under `marked()`. */
+    const SPECIAL_CONTENT: SamplingPlanContent = {
+        ...BASE_CONTENT,
+        standard: { slug: "qcs-calc-version-1", version_number: 1, document_code: "DOC-CALC", revision: "R1", name: "Umum AQL 4,0", is_special_default: true },
+    };
+
+    test("T12 H06 the visual key stays the key of today, also when the version holds the mark, and the visual plan shows no mark", () => {
+        // The keys of lot() under standard() before plan 2026-12-21 (computed at 2aef3fb48).
+        const today = { applicable: "ca97c5c1ebf9f19328b0f77935f372399c51303606c1f51fda4b572a892c2d2e", roll: "c596a6b7b4df1979aeaa1c7777df0353fbf784797b475a36e50a46b4b696789d" };
+
+        const visual = applicable(computeSamplingPlan(lot(), marked()));
+
+        expect(computeSamplingPlan(lot(), standard()).plan_key).toBe(today.applicable);
+        expect(visual.plan_key).toBe(today.applicable);
+        expect(computeSamplingPlan(lot(), standard(), "VISUAL").plan_key).toBe(today.applicable);
+        expect(computeSamplingPlan(lot({ unit: "ROLL" }), marked()).plan_key).toBe(today.roll);
+        expect(visual.standard).not.toHaveProperty("is_special_default");
+    });
+
+    test("T12 N5 the special key is the SHA-256 of \"SPECIAL\" and the visual tuple with is_special_default in place of is_default", () => {
+        const plan = special(lot(), marked());
+        const { plan_key: key, ...content } = plan;
+
+        expect(content).toEqual(SPECIAL_CONTENT);
+        expect(key).toBe(samplingPlanKey(SPECIAL_CONTENT, "SPECIAL"));
+        expect(key).toBe(sha256(["SPECIAL", "APPLICABLE", ["qcs-calc-version-1", 1, "Umum AQL 4,0", true], "II", [16, 150], 100, false, [20, 1], [20, 1, 2], null]));
+    });
+
+    test("T12 N5 the special key differs from the visual key of the same version and lot", () => {
+        const visual = computeSamplingPlan(lot(), marked());
+        const plan = special(lot(), marked());
+
+        expect(plan.plan_key).toMatch(KEY_FORM);
+        expect(plan.plan_key).not.toBe(visual.plan_key);
+        expect(samplingPlanKey(BASE_CONTENT, "SPECIAL")).not.toBe(samplingPlanKey(BASE_CONTENT));
+    });
+
+    test("T12 AC10 the special key changes when the mark moves away from the version; the visual key stays", () => {
+        const before = special(lot(), marked());
+        const after = special(lot(), marked({ is_special_default: false }));
+
+        expect(after.standard.is_special_default).toBe(false);
+        expect(after.plan_key).not.toBe(before.plan_key);
+        expect(computeSamplingPlan(lot(), marked({ is_special_default: false })).plan_key).toBe(computeSamplingPlan(lot(), marked()).plan_key);
+    });
+
+    test("T12 N5 the special key does not read the visual default mark", () => {
+        expect(special(lot(), marked({ is_default: false })).plan_key).toBe(special(lot(), marked()).plan_key);
+    });
+
+    test("T12 N5 the special key changes with the lot quantity in one range of a fixed version", () => {
+        const of100 = special(lot(), marked());
+        const of101 = special(lot({ quantity: "101" }), marked());
+
+        expect([of100.lot_min, of100.sample_size]).toEqual([of101.lot_min, of101.sample_size]);
+        expect(of101.plan_key).not.toBe(of100.plan_key);
+    });
+
+    test("T12 N5 the special key changes with n unit on a fixed version: the next range of the same version", () => {
+        const of150 = special(lot({ quantity: "150" }), marked());
+        const of151 = special(lot({ quantity: "151" }), marked());
+
+        expect([of150.sample_size, of151.sample_size]).toEqual([20, 50]);
+        expect(of151.plan_key).not.toBe(of150.plan_key);
+    });
+
+    const changedSpecial: Array<[string, SamplingPlanContent]> = [
+        ["version (slug)", { ...SPECIAL_CONTENT, standard: { ...SPECIAL_CONTENT.standard, slug: "qcs-calc-version-2" } }],
+        ["version (number)", { ...SPECIAL_CONTENT, standard: { ...SPECIAL_CONTENT.standard, version_number: 2 } }],
+        ["version (name)", { ...SPECIAL_CONTENT, standard: { ...SPECIAL_CONTENT.standard, name: "Kritis AQL 0,65" } }],
+        ["level", { ...SPECIAL_CONTENT, level: "S2" }],
+        ["lot quantity", { ...SPECIAL_CONTENT, lot_qty: 101 }],
+        ["provisional mark", { ...SPECIAL_CONTENT, is_provisional: true }],
+        ["result value (n unit)", { ...SPECIAL_CONTENT, sample_size: 21 }],
+        ["result value (Ac)", { ...SPECIAL_CONTENT, ac: 2 }],
+        ["full_inspection (LIMIT)", { ...SPECIAL_CONTENT, full_inspection: "LIMIT" }],
+    ];
+
+    test.each(changedSpecial)("T12 N5 the special key differs when one shown value differs: %s", (_name, content) => {
+        expect(samplingPlanKey(content, "SPECIAL")).not.toBe(samplingPlanKey(SPECIAL_CONTENT, "SPECIAL"));
+    });
+
+    test("T12 N5 a special plan of the other state has its own key, apart from the visual one", () => {
+        const visual = computeSamplingPlan(lot({ unit: "KG" }), marked());
+        const plan = computeSamplingPlan(lot({ unit: "KG" }), marked(), "SPECIAL");
+
+        expect(plan).toMatchObject({ state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "KG" });
+        expect(plan.plan_key).toMatch(KEY_FORM);
+        expect(plan.plan_key).not.toBe(visual.plan_key);
+        expect(computeSamplingPlan(lot(), null, "SPECIAL").plan_key).not.toBe(computeSamplingPlan(lot(), null).plan_key);
+    });
+
+    test("T12 AC2 'Uji Khusus AQL 1,0' at Level S2 gives the counted PCS lot of 1.000 13 pcs, Ac 0 / Re 1, and parses as a live plan", () => {
+        const iso: SamplingPlanStandard = {
+            ...marked({ name: "Uji Khusus AQL 1,0", is_default: false, default_level: "S2", full_inspection_limit: 0 }),
+            ranges: samplingIsoMatrix(1),
+        };
+
+        const plan = special(lot({ quantity: "1000" }), iso);
+
+        expect(plan).toMatchObject({ level: "S2", lot_min: 501, lot_max: 1200, lot_qty: 1000, sample_size: 13, ac: 0, re: 1, full_inspection: null });
+        expect(QCSamplingPlanApplicableSchema.parse(plan)).toEqual(plan);
     });
 });
 

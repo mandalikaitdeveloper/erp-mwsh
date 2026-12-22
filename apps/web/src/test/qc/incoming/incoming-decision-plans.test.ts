@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { QCSamplingPlanLiveDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCSamplingPlanApplicableDTO, QCSamplingPlanLiveDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ApiClientError } from "@/lib/api";
 import {
   decisionDefaultStandard,
@@ -7,7 +7,9 @@ import {
   isSamplingVersionGone,
   samplingVersionName,
   sameLotPlan,
+  clearSpecialChoice,
   settleChoice,
+  specialTestPlan,
 } from "@/features/qc/incoming/incoming-decision-plans";
 
 const applicable = (slug: string, version_number: number, plan_key: string, name?: string): QCSamplingPlanLiveDTO => ({
@@ -95,5 +97,43 @@ describe("settleChoice", () => {
   test("BR13 settles against the default alone when no version left PUBLISHED", () => {
     expect(settleChoice("kritis", "kritis")).toBe("");
     expect(settleChoice("ketat", "kritis")).toBe("ketat");
+  });
+});
+
+// special-test BR5, BR7, ui.md → States: each card keeps its own plan, cached per purpose and version.
+describe("specialTestPlan", () => {
+  // The special plan of a card is always an applicable plan (`special_plan`, a lot with a plan).
+  const applicableOnly = (plan: QCSamplingPlanLiveDTO): QCSamplingPlanApplicableDTO => {
+    if (plan.state !== "APPLICABLE") throw new Error("not applicable");
+    return plan;
+  };
+  const uji = applicableOnly(applicable("uji-khusus", 3, "1".repeat(64), "Uji Khusus AQL 1,0"));
+  const specialKritis = applicableOnly(applicable("kritis", 2, "2".repeat(64), "Kritis AQL 1,0"));
+  // The SPECIAL read of a version: its own plan key, never the VISUAL key of the same version.
+  const specialReads = { kritis: { ...reads.kritis, lots: [{ lot_slug: "lot-a", sampling_plan: specialKritis }, reads.kritis.lots[1]!] } };
+
+  test("BR7 a card without a choice takes the Default Uji Khusus of the lot", () => {
+    expect(specialTestPlan(uji, "", specialReads, "lot-a")).toEqual({ plan: uji, chosen: false });
+  });
+  test("BR7 without a Default Uji Khusus a card without a choice has no plan", () => {
+    expect(specialTestPlan(null, "", specialReads, "lot-a")).toEqual({ plan: undefined, chosen: false });
+    expect(specialTestPlan(undefined, "", specialReads, "lot-a")).toEqual({ plan: undefined, chosen: false });
+  });
+  test("BR5 a chosen version takes the plan of its SPECIAL read, not the VISUAL read of the same version", () => {
+    expect(specialTestPlan(uji, "kritis", specialReads, "lot-a")).toEqual({ plan: specialKritis, chosen: true });
+    expect(specialTestPlan(uji, "kritis", specialReads, "lot-a").plan?.plan_key).not.toBe(kritis.plan_key);
+  });
+  test("BR8 a chosen version without a confirmed applicable plan for the lot leaves the card without a plan", () => {
+    expect(specialTestPlan(uji, "kritis", specialReads, "lot-b")).toEqual({ plan: undefined, chosen: true });
+    expect(specialTestPlan(uji, "ketat", specialReads, "lot-a")).toEqual({ plan: undefined, chosen: true });
+  });
+});
+
+describe("clearSpecialChoice", () => {
+  const card = (sampling_standard_slug: string, sampling_reason: string) => ({ name: "Uji", sampling_standard_slug, sampling_reason });
+  test("ui.md → States: a gone version clears the choice and the reason of its card only", () => {
+    const cards = [card("kritis", "Botol kaca baru"), card("ketat", "Supplier baru"), card("", "")];
+    expect(clearSpecialChoice(cards, 1)).toEqual([card("kritis", "Botol kaca baru"), card("", ""), card("", "")]);
+    expect(cards[1]).toEqual(card("ketat", "Supplier baru"));
   });
 });

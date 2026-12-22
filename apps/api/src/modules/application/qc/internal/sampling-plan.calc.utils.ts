@@ -8,6 +8,7 @@ import {
     QC_SAMPLING_PLAN_MAX_LOT_QTY,
     type QCSamplingPlanApplicableDTO,
     type QCSamplingPlanLiveDTO,
+    type QCSamplingPlanPurposeDTO,
     type QCSamplingPlanReasonDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 
@@ -28,6 +29,8 @@ export type SamplingPlanStandard = {
      */
     name?: string;
     is_default?: boolean;
+    /** The mark "Default Uji Khusus" (special-test BR6). Only a special plan shows it and its key reads it (N5). */
+    is_special_default?: boolean;
     default_level: QCInspectionLevelDTO;
     full_inspection_limit: number;
     ranges: readonly SamplingPlanRange[];
@@ -57,12 +60,15 @@ const sha256 = (tuple: readonly KeyPart[]): string => createHash("sha256").updat
  * [slug, version_number, name, is_default] (sampling-standard-simplify api.md → Plan key): a rename or a move of
  * the default changes the key of each lot on that version (BR14, AC19). The document code and the revision no
  * longer name a version, so they are not in the key.
+ *
+ * A special plan (special-test api.md → Plan key, plan N5) hashes the same tuple with "SPECIAL" first and
+ * `is_special_default` in place of `is_default`: a move of the mark changes its key (AC10), and the visual key stays (H06).
  */
-export const samplingPlanKey = (plan: SamplingPlanContent): string => {
-    if (plan.state === "APPLICABLE") {
-        return sha256([
+export const samplingPlanKey = (plan: SamplingPlanContent, purpose: QCSamplingPlanPurposeDTO = "VISUAL"): string => {
+    const tuple: KeyPart[] = plan.state === "APPLICABLE"
+        ? [
             plan.state,
-            [plan.standard.slug, plan.standard.version_number, plan.standard.name ?? null, plan.standard.is_default ?? null],
+            [plan.standard.slug, plan.standard.version_number, plan.standard.name ?? null, (purpose === "SPECIAL" ? plan.standard.is_special_default : plan.standard.is_default) ?? null],
             plan.level,
             [plan.lot_min, plan.lot_max],
             plan.lot_qty,
@@ -70,9 +76,9 @@ export const samplingPlanKey = (plan: SamplingPlanContent): string => {
             [plan.cell_sample_size, plan.cell_ac],
             [plan.sample_size, plan.ac, plan.re],
             plan.full_inspection,
-        ]);
-    }
-    return sha256([plan.state, plan.reason, plan.reason === "UNIT_NOT_PCS" ? plan.unit : null]);
+        ]
+        : [plan.state, plan.reason, plan.reason === "UNIT_NOT_PCS" ? plan.unit : null];
+    return sha256(purpose === "SPECIAL" ? ["SPECIAL", ...tuple] : tuple);
 };
 
 const DECIMAL_TEXT = /^(\d+)(?:\.(\d+))?$/;
@@ -88,9 +94,9 @@ const parseQuantity = (text: string): { whole: boolean; integer: bigint } => {
 };
 
 /** A plan of rows 3 to 5 of the state table; it carries the reason and its key. */
-const notApplicable = (reason: Exclude<QCSamplingPlanReasonDTO, "UNIT_NOT_PCS">): QCSamplingPlanLiveDTO => {
+const notApplicable = (reason: Exclude<QCSamplingPlanReasonDTO, "UNIT_NOT_PCS">, purpose: QCSamplingPlanPurposeDTO): QCSamplingPlanLiveDTO => {
     const content = { state: "NOT_APPLICABLE", reason } as const;
-    return { ...content, plan_key: samplingPlanKey(content) };
+    return { ...content, plan_key: samplingPlanKey(content, purpose) };
 };
 
 /** BR9: the range that holds the lot quantity; a lot below the first range uses the first range. */
@@ -109,17 +115,23 @@ const rangeOf = (standard: SamplingPlanStandard, lotQty: number): SamplingPlanRa
  * a unit that is empty or not `PCS` (case and outer spaces ignored, BR7), a quantity that is not whole,
  * a quantity above 999.999.999.999, no version (no default exists, so no version is PUBLISHED: NO_ACTIVE_STANDARD).
  * Otherwise the plan of the default level of the version (BR9, BR10; sampling-standard-simplify BR12).
+ * `purpose` SPECIAL gives the plan of a special test: the same values, the mark "Default Uji Khusus" in place of the
+ * default mark, and the special key (special-test BR5, plan N5).
  */
-export const computeSamplingPlan = (lot: SamplingPlanLot, standard: SamplingPlanStandard | null): QCSamplingPlanLiveDTO => {
+export const computeSamplingPlan = (
+    lot: SamplingPlanLot,
+    standard: SamplingPlanStandard | null,
+    purpose: QCSamplingPlanPurposeDTO = "VISUAL",
+): QCSamplingPlanLiveDTO => {
     const quantity = parseQuantity(lot.quantity);
     const unit = (lot.unit ?? "").trim();
     if (unit.toUpperCase() !== "PCS") {
         const content = { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit } as const;
-        return { ...content, plan_key: samplingPlanKey(content) };
+        return { ...content, plan_key: samplingPlanKey(content, purpose) };
     }
-    if (!quantity.whole) return notApplicable("QTY_NOT_WHOLE");
-    if (quantity.integer > MAX_LOT_QTY) return notApplicable("QTY_ABOVE_LIMIT");
-    if (standard === null) return notApplicable("NO_ACTIVE_STANDARD");
+    if (!quantity.whole) return notApplicable("QTY_NOT_WHOLE", purpose);
+    if (quantity.integer > MAX_LOT_QTY) return notApplicable("QTY_ABOVE_LIMIT", purpose);
+    if (standard === null) return notApplicable("NO_ACTIVE_STANDARD", purpose);
 
     const lotQty = Number(quantity.integer);
     if (lotQty < 1) throw new RangeError("a lot without quantity has no live plan: the service shows its stored plan (state table row 1)");
@@ -141,7 +153,8 @@ export const computeSamplingPlan = (lot: SamplingPlanLot, standard: SamplingPlan
             document_code: standard.document_code,
             revision: standard.revision,
             ...(standard.name !== undefined && { name: standard.name }),
-            ...(standard.is_default !== undefined && { is_default: standard.is_default }),
+            ...(purpose === "VISUAL" && standard.is_default !== undefined && { is_default: standard.is_default }),
+            ...(purpose === "SPECIAL" && standard.is_special_default !== undefined && { is_special_default: standard.is_special_default }),
         },
         level: standard.default_level,
         lot_min: range.lot_min,
@@ -155,5 +168,5 @@ export const computeSamplingPlan = (lot: SamplingPlanLot, standard: SamplingPlan
         re: ac + 1,
         full_inspection: fullInspection,
     };
-    return { ...content, plan_key: samplingPlanKey(content) };
+    return { ...content, plan_key: samplingPlanKey(content, purpose) };
 };

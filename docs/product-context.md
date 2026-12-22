@@ -60,7 +60,7 @@ middleware, dan test yang relevan tersedia.
 | Hasil hitung | Jumlah dari semua box menurut hitungan QC. Di Incoming, Selisih = Hasil hitung − Jumlah diterima. Di PO Delivery, Selisih = Hasil hitung − Dikirim. |
 | Ada kelebihan / Ada kekurangan | Penanda untuk Purchasing per item PO, dari jumlah diterima dan hasil hitung. Di atas 110% dari jumlah pesanan bersih: "Kelebihan lebih dari 10%". |
 | Baris cacat | Satu baris temuan mutu: jumlah unit cacat, alasan, dan foto. "Cacat sampel" ditemukan di sampel, "cacat sortir" saat lot disortir (`docs/modules/qc/lot-inspection/`). |
-| Jumlah cacat | Jumlah semua cacat sampel satu lot. Sampai Ac, ERP menyarankan "Terima". Mulai Re, ERP menyarankan "HOLD". |
+| Jumlah cacat | Jumlah cacat sampel satu uji: Uji Visual dan tiap Uji Khusus punya Jumlah cacat sendiri terhadap Ac / Re rencananya. Bila semua uji sampai Ac, ERP menyarankan "Terima". Bila satu uji saja mencapai Re, ERP menyarankan "HOLD" (`docs/modules/qc/special-test/`). |
 | HOLD (lot) | Hasil keputusan yang menahan lot. QC mencetak Berita Acara (BA) HOLD dan mengunggah BA bertanda tangan. Sesudah itu lot disortir atau ditolak. Jumlah tanpa keputusan disebut "Belum diputuskan", bukan HOLD. |
 | RELEASE (lot) | Lot dengan GOOD dari keputusan dan tanpa HOLD yang terbuka. Hanya lot ini yang bisa diserahkan dan punya Laporan Kualitas serta Label QC. |
 | Gudang QC | Warehouse dengan peran `QC_INCOMING`. Semua barang datang menunggu di sini sejak `Terima Fisik` (`docs/modules/qc/lot-release/`). |
@@ -80,6 +80,10 @@ middleware, dan test yang relevan tersedia.
 | Level inspeksi | Kolom matriks AQL: S1, S2, S3, S4, I, II, III. Satu versi punya satu level default. Rencana sampling memakai level default versi default, atau level default versi yang dipilih untuk lot itu. |
 | Batas inspeksi penuh | Angka satu versi standar sampling: lot `PCS` pada atau di bawah batas ini diperiksa penuh (n unit = qty lot). |
 | Rencana Sampling | Rencana pemeriksaan satu lot `PCS` di Incoming: n unit, Ac / Re, dan "Langkah Hitung". Rencana memakai versi default, atau versi lain yang pengguna dengan key `qc:incoming:sampling-choose` pilih per lot di "Keputusan Kualitas" dengan alasan. Tiap keputusan kualitas menyimpan rencana yang berlaku, dengan versi, alasan, dan tanda apakah versi itu default saat keputusan; rencana tersimpan tidak berubah. Bila rencana berubah sejak dialog "Keputusan Kualitas" dibuka, simpan ditolak sampai operator memakai "Tampilkan Rencana Terbaru"; baris yang berubah bertanda "Rencana berubah". |
+| Uji Visual | Uji pertama di "Cek Kualitas" Incoming: QC memeriksa n unit rencana sampling lot dan mencatat baris cacat dengan alasan dan foto (`docs/modules/qc/special-test/`). |
+| Uji Khusus | Uji tambahan di "Cek Kualitas" bila "Ada uji khusus" dicentang: 1–3 uji per cek, tiap uji punya nama yang QC ketik, versi standar sampling sendiri (n unit, Ac / Re), unit sendiri, dan hanya menghitung cacat. Cacat uji yang tidak merusak ikut REJECT seperti Uji Visual (`docs/modules/qc/special-test/`). |
+| Uji merusak sampel | Tanda pada satu Uji Khusus: n unit-nya rusak saat diuji. Simpan cek memposting unit itu sebagai Goods Issue `CONSUMPTION` dengan tujuan `SAMPLING` dari Gudang QC; unit itu bukan REJECT dan bukan sampel Keputusan Akhir. |
+| Default Uji Khusus | Tanda pada satu versi standar sampling terbit: versi awal tiap Uji Khusus baru. Diatur dengan key `qc:sampling-standard:publish`; terpisah dari tanda "Default" Uji Visual, dan satu versi boleh punya keduanya. |
 | n unit | Jumlah unit yang diperiksa dari satu lot (sampel) menurut rencana sampling. |
 | Ac / Re | Batas cacat satu rencana sampling: terima bila cacat paling banyak Ac, tolak bila cacat Re atau lebih (Re = Ac + 1). Saat ini hanya panduan; QC tetap mengisi keputusan. |
 | Sementara | Tanda rencana sampling lot yang belum dihitung: qty lot memakai qty terima fisik (`received_qty`), bukan hasil hitung. |

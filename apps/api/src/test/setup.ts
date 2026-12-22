@@ -25,32 +25,32 @@ export async function resetDatabase(): Promise<void> {
   // QC rows reference PO, receipt, lot, and warehouse rows (RESTRICT FKs): delete children first,
   // reversals before their originals, and corrections before their source events.
   // One transaction: the deferred trigger qc_arrival_sj_document checks at commit, when the arrivals are gone.
-  // Separate statements would refuse the delete of the last Surat Jalan file of an arrival left by a crashed run.
   await prisma.$transaction(async (tx) => {
-    await tx.qCAttachment.deleteMany();
-    await tx.qCAuditEvent.deleteMany();
+    // The sampling guards and the guard of the count lines and the baris cacat refuse a row delete, a plan row or a baris cacat
+    // restricts its decision, and a line restricts its count (L144, L290). A batch change restricts its lot, and its guard refuses
+    // a row delete (final-decision I14). A special test is frozen and restricts its decision and its version (special-test S13).
+    // PostgreSQL truncates a referenced table only with every table that references it in the same command, so the Goods Issue
+    // chain joins: qc_issues and qc_decision_defects reference the special tests, and the items, corrections, attachments, and
+    // audit events reference qc_issues; returns and settlements reference the items (pg_constraint, special-test plan N6).
+    // A row delete of a special-test item would also queue the deferred balance check of its lot.
+    // TRUNCATE fires no row trigger and rolls back with this transaction. It runs first: attachments and audit events
+    // restrict their handovers, and every truncated row goes before the decision and lot deletes.
+    await tx.$executeRaw`
+      TRUNCATE TABLE "qc_attachments", "qc_audit_events",
+        "qc_issue_corrections", "qc_returns", "qc_loan_settlements", "qc_issue_items", "qc_issues",
+        "qc_decision_special_tests",
+        "qc_sampling_cells", "qc_sampling_ranges", "qc_decision_sampling_plans",
+        "qc_sampling_standard_events", "qc_sampling_standards",
+        "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines",
+        "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_batch_changes"`;
     await tx.qCApproval.deleteMany();
     await tx.qCHandoverItem.deleteMany();
     await tx.qCHandover.deleteMany();
-    await tx.qCIssueCorrection.deleteMany();
-    await tx.qCReturn.deleteMany();
-    await tx.qCLoanSettlement.deleteMany();
-    await tx.qCIssueItem.deleteMany();
-    await tx.qCIssue.deleteMany();
     await tx.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
     await tx.purchaseReceiptQuantityCorrection.deleteMany();
     // Reject follow-ups restrict their decision, lot, and voiding correction (L144).
     await tx.purchaseRejectFollowup.deleteMany();
     await tx.qCIncomingCorrection.deleteMany();
-    // The sampling guards and the guard of the count lines and the baris cacat refuse a row delete, a plan row or a baris cacat
-    // restricts its decision, and a line restricts its count (L144, L290). A batch change restricts its lot, and its guard refuses
-    // a row delete (final-decision I14).
-    // TRUNCATE fires no row trigger and rolls back with this transaction, so it runs before the decision delete.
-    await tx.$executeRaw`
-      TRUNCATE TABLE "qc_sampling_cells", "qc_sampling_ranges", "qc_decision_sampling_plans",
-        "qc_sampling_standard_events", "qc_sampling_standards",
-        "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines",
-        "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_batch_changes"`;
     // A later decision restricts the decision with its cacat sampel.
     await tx.qCDecision.deleteMany({ where: { sample_decision_id: { not: null } } });
     await tx.qCDecision.deleteMany();

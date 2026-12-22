@@ -4,6 +4,7 @@ import {
     QueryQCIncomingSchema,
     ResponseQCIncomingSamplingPlansSchema,
     ResponseQCIncomingSchema,
+    type QCSamplingPlanApplicableDTO,
     type QCSamplingPlanDTO,
     type QCSamplingPlanNotApplicableDTO,
     type QCSamplingPlanReasonDTO,
@@ -11,7 +12,10 @@ import {
     type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
 import {
     commitTemplateDraft,
     commitTemplateVersion,
@@ -22,6 +26,7 @@ import {
     type StandardRow,
 } from "../sampling-standard/sampling-standard.fixture.js";
 import { staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { auth, BASE, token } from "./incoming.routes.fixture.js";
 import {
     cleanupPlanIncoming,
     commitArchive,
@@ -768,5 +773,247 @@ describe("T11 no N+1 in the plans of a chosen version (D09)", () => {
             expect(["qc_sampling_standards", "qc_sampling_ranges", "qc_sampling_cells"].map((table) => readsOf(trace.statements, table))).toEqual([1, 1, 1]);
             expect(readsOf(trace.statements, "qc_decision_sampling_plans")).toBe(0);
         }
+    });
+});
+
+// ─── T12 (plan 2026-12-21-qc-special-test): the special plan of a lot and the plans of a special test ─────────
+// docs/modules/qc/special-test/api.md → GET /qc/incoming/:slug, sampling-plans?purpose, Plan key (N5); README BR5–BR8, BR12, BR22.
+// Data of the examples (README → Acceptance criteria): the visual default "Umum AQL 4,0" (Level II) gives the counted PCS lot
+// of 1.000 n 80, Ac 7 / Re 8; "Uji Khusus AQL 1,0" (Level S2) gives n 13, Ac 0 / Re 1; "Kritis AQL 0,65" (Level S2) gives n 20,
+// Ac 0 / Re 1 (ISO 2859-1: S2 on 501–1.200 is code letter C, and both AQL columns point down to the first plan).
+
+const UJI_KHUSUS = { name: "Uji Khusus AQL 1,0", aql: 1, default_level: "S2" } as const;
+const KRITIS_065 = { name: "Kritis AQL 0,65", aql: 0.65, default_level: "S2" } as const;
+
+/** The visual default "Umum AQL 4,0" (version 1), "Uji Khusus AQL 1,0" (version 2), and "Kritis AQL 0,65" (version 3), none marked. */
+const publishSpecialSet = async (): Promise<{ umum: StandardRow; ujiKhusus: StandardRow; kritis: StandardRow }> => ({
+    umum: await publishNamedVersion(observer, 1, UMUM),
+    ujiKhusus: await publishNamedVersion(observer, 2, UJI_KHUSUS),
+    kritis: await publishNamedVersion(observer, 3, KRITIS_065),
+});
+
+/** A publisher moves the mark "Default Uji Khusus" to `standard` through the service of T11 (BR6). */
+const markSpecialDefault = async (standard: StandardRow): Promise<void> => {
+    const { version } = await samplingStandardService.detail(standard.slug);
+    await samplingStandardService.setSpecialDefault(standard.slug, { expected_version: version, idempotency_key: crypto.randomUUID() }, SYSTEM_ACTOR);
+};
+
+/** The special plan of the counted PCS lot of 1.000 on a version at Level S2 with n 13 or 20 and Ac 0. */
+const specialPlanOf1000 = (standard: StandardRow, versionNumber: number, name: string, sampleSize: number, isSpecialDefault: boolean): QCSamplingPlanApplicableDTO => ({
+    state: "APPLICABLE",
+    standard: { slug: standard.slug, version_number: versionNumber, document_code: "IK.QC.01.01", revision: "Rev 00", name, is_special_default: isSpecialDefault },
+    level: "S2",
+    lot_min: 501,
+    lot_max: 1200,
+    lot_qty: 1000,
+    is_provisional: false,
+    cell_sample_size: sampleSize,
+    cell_ac: 0,
+    sample_size: sampleSize,
+    ac: 0,
+    re: 1,
+    full_inspection: null,
+    plan_key: expect.stringMatching(PLAN_KEY),
+});
+
+const specialPlansOf = (seeded: SeededPlanIncoming, standard: StandardRow, actor = SYSTEM_ACTOR) =>
+    incomingService.samplingPlans(seeded.slug, { standard: standard.slug, purpose: "SPECIAL" }, actor);
+
+describe("T12 the special plan of a lot in the detail (BR5, BR7, BR8, BR12, BR22)", () => {
+    test("T12 AC2: with the mark on 'Uji Khusus AQL 1,0', the counted PCS lot of 1.000 shows the special plan 13 pcs, Ac 0 / Re 1 next to the visual 80 pcs, with its own key", async () => {
+        const { ujiKhusus } = await publishSpecialSet();
+        await markSpecialDefault(ujiKhusus);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
+
+        const view = await detailOf(seeded.slug);
+        const lot = lotOf(view, seeded.lot_slugs[0]!);
+
+        expect(ResponseQCIncomingSchema.safeParse(JSON.parse(JSON.stringify(view))).error).toBeUndefined();
+        expect(lot.special_plan).toEqual(specialPlanOf1000(ujiKhusus, 2, UJI_KHUSUS.name, 13, true));
+        expect(lot.sampling_plan).toMatchObject({ state: "APPLICABLE", standard: { name: "Umum AQL 4,0", is_default: true }, sample_size: 80, ac: 7, re: 8 });
+        expect(lot.sampling_plan).not.toHaveProperty("standard.is_special_default");
+        expect(lot.special_plan?.plan_key).not.toBe((lot.sampling_plan as { plan_key?: string }).plan_key);
+        expect(lot).toMatchObject({ stock_place: "QC_WAREHOUSE", special_test_blockers: [], special_sample_qty: 0 });
+    });
+
+    test("T12 BR7: without a Default Uji Khusus the decidable lot shows special_plan null; the visual plan stays", async () => {
+        await publishSpecialSet();
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
+
+        const lot = lotOf(await detailOf(seeded.slug), seeded.lot_slugs[0]!);
+
+        expect(lot).toMatchObject({ special_plan: null, special_test_blockers: [], special_sample_qty: 0 });
+        expect(lot.sampling_plan).toMatchObject({ state: "APPLICABLE", sample_size: 80 });
+    });
+
+    test("T12 AC18 read part: a KG lot without a plan, and a decided lot, show no special_plan and no blockers; the KG lot still shows special_sample_qty", async () => {
+        const { ujiKhusus } = await publishSpecialSet();
+        await markSpecialDefault(ujiKhusus);
+        const seeded = await seedPlanIncoming([{ lots: [countedLot("1000")] }, pcsItem({ ...countedLot("1000"), decisions: [{}] })]);
+
+        const view = await detailOf(seeded.slug);
+        const kg = lotOf(view, seeded.lot_slugs[0]!);
+        const decided = lotOf(view, seeded.lot_slugs[1]!);
+
+        expect(kg.sampling_plan).toEqual(notApplicable("UNIT_NOT_PCS", "KG"));
+        expect(kg).not.toHaveProperty("special_plan");
+        expect(kg).not.toHaveProperty("special_test_blockers");
+        expect(kg.special_sample_qty).toBe(0);
+        expect(decided.sampling_plan).toBeUndefined();
+        expect(decided).not.toHaveProperty("special_plan");
+        expect(decided).not.toHaveProperty("special_test_blockers");
+    });
+
+    test("T12 BR12 blockers: NOT_COUNTED for a lot before its count (provisional special plan), DESTINATION for a lot in the destination warehouse; a DIRECT lot in Gudang QC has none", async () => {
+        const { ujiKhusus } = await publishSpecialSet();
+        await markSpecialDefault(ujiKhusus);
+        const seeded = await seedPlanIncoming([pcsItem({ received: "1000" }, countedLot("1000"), countedLot("1000"))]);
+        await prisma.qCIncoming.update({ where: { id: seeded.id }, data: { coverage_rule: "DIRECT" } });
+        await prisma.qCLot.updateMany({ where: { incoming_id: seeded.id }, data: { stock_place: "QC_WAREHOUSE" } });
+        await prisma.qCLot.update({ where: { id: seeded.lot_ids[1]! }, data: { stock_place: "DESTINATION" } });
+
+        const view = await detailOf(seeded.slug);
+        const [notCounted, destination, direct] = seeded.lot_slugs.map((slug) => lotOf(view, slug));
+
+        expect(notCounted).toMatchObject({ special_test_blockers: ["NOT_COUNTED"], special_plan: { is_provisional: true, lot_qty: 1000, sample_size: 13 } });
+        expect(destination).toMatchObject({ stock_place: "DESTINATION", special_test_blockers: ["DESTINATION"], special_plan: { sample_size: 13 } });
+        expect(direct).toMatchObject({ stock_place: "QC_WAREHOUSE", special_test_blockers: [], special_plan: { sample_size: 13 } });
+    });
+
+    test("T12 AC10 key part: a move of the mark to 'Kritis AQL 0,65' gives the lot another special plan and key; the visual key stays", async () => {
+        const { ujiKhusus, kritis } = await publishSpecialSet();
+        await markSpecialDefault(ujiKhusus);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
+        const before = lotOf(await detailOf(seeded.slug), seeded.lot_slugs[0]!);
+
+        await markSpecialDefault(kritis);
+        const after = lotOf(await detailOf(seeded.slug), seeded.lot_slugs[0]!);
+
+        expect(after.special_plan).toEqual(specialPlanOf1000(kritis, 3, KRITIS_065.name, 20, true));
+        expect(after.special_plan?.plan_key).not.toBe(before.special_plan?.plan_key);
+        expect((after.sampling_plan as { plan_key?: string }).plan_key).toBe((before.sampling_plan as { plan_key?: string }).plan_key!);
+    });
+
+    test("T12 the special key changes with the lot quantity: two counted lots of 1.000 and 1.100 share n 13 and have their own keys", async () => {
+        const { ujiKhusus } = await publishSpecialSet();
+        await markSpecialDefault(ujiKhusus);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"), countedLot("1100"))]);
+
+        const view = await detailOf(seeded.slug);
+        const [of1000, of1100] = seeded.lot_slugs.map((slug) => lotOf(view, slug).special_plan);
+
+        expect([of1000?.sample_size, of1100?.sample_size]).toEqual([13, 13]);
+        expect(of1100?.plan_key).not.toBe(of1000?.plan_key);
+    });
+
+    test("T12 D09: with the mark on another version, the detail reads both versions in one statement per table", async () => {
+        const { ujiKhusus } = await publishSpecialSet();
+        await markSpecialDefault(ujiKhusus);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"), countedLot("150")), pcsItem(countedLot("500"))]);
+
+        const trace = await traceStatements(() => detailOf(seeded.slug));
+
+        // S2 gives code letter B (91–150) or C (281–500, 501–1.200); the AQL 1,0 column points each down to n 13.
+        expect(lotsOf(trace.result).map((lot) => lot.special_plan?.sample_size)).toEqual([13, 13, 13]);
+        expect(["qc_sampling_standards", "qc_sampling_ranges", "qc_sampling_cells"].map((table) => readsOf(trace.statements, table))).toEqual([1, 1, 1]);
+    });
+});
+
+describe("T12 the plans of a special test: sampling-plans?purpose=SPECIAL (BR5, BR7, N5)", () => {
+    test("T12 the Default Uji Khusus gives each decidable lot the special_plan and its key of the detail; the header carries the mark", async () => {
+        const { ujiKhusus } = await publishSpecialSet();
+        await markSpecialDefault(ujiKhusus);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"), { received: "500" })]);
+
+        const answer = await specialPlansOf(seeded, ujiKhusus);
+        const view = await detailOf(seeded.slug);
+
+        expect(ResponseQCIncomingSamplingPlansSchema.safeParse(JSON.parse(JSON.stringify(answer))).error).toBeUndefined();
+        expect(answer.standard).toEqual({ slug: ujiKhusus.slug, version_number: 2, name: UJI_KHUSUS.name, is_default: false, is_special_default: true });
+        expect(answer.lots).toHaveLength(2);
+        for (const lot of answer.lots) expect(lot.sampling_plan).toEqual(lotOf(view, lot.lot_slug).special_plan!);
+    });
+
+    test("T12 BR7: a chosen version 'Kritis AQL 0,65' gives 20 pcs, Ac 0 / Re 1 without the mark, and a key apart from its visual key", async () => {
+        const { ujiKhusus, kritis } = await publishSpecialSet();
+        await markSpecialDefault(ujiKhusus);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
+
+        const special = await specialPlansOf(seeded, kritis);
+        const visual = await samplingPlansOf(seeded, kritis);
+
+        expect(special.lots).toEqual([{ lot_slug: seeded.lot_slugs[0]!, sampling_plan: specialPlanOf1000(kritis, 3, KRITIS_065.name, 20, false) }]);
+        expect(special.lots[0]!.sampling_plan.plan_key).not.toBe(visual.lots[0]!.sampling_plan.plan_key);
+        expect(visual.standard).toEqual({ slug: kritis.slug, version_number: 3, name: KRITIS_065.name, is_default: false });
+        expect(visual.lots[0]!.sampling_plan).not.toHaveProperty("standard.is_special_default");
+    });
+
+    test("T12 AC10 key part: the plan of 'Uji Khusus AQL 1,0' gets another key when the mark moves away from it", async () => {
+        const { ujiKhusus, kritis } = await publishSpecialSet();
+        await markSpecialDefault(ujiKhusus);
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
+        const before = await specialPlansOf(seeded, ujiKhusus);
+
+        await markSpecialDefault(kritis);
+        const after = await specialPlansOf(seeded, ujiKhusus);
+
+        expect(after.standard.is_special_default).toBe(false);
+        expect(after.lots[0]!.sampling_plan).toMatchObject({ sample_size: 13, standard: { is_special_default: false } });
+        expect(after.lots[0]!.sampling_plan.plan_key).not.toBe(before.lots[0]!.sampling_plan.plan_key);
+    });
+
+    test("T12 AC18 read part: a decidable KG lot gets UNIT_NOT_PCS with a special key apart from its visual key", async () => {
+        const { ujiKhusus } = await publishSpecialSet();
+        await markSpecialDefault(ujiKhusus);
+        const seeded = await seedPlanIncoming([{ lots: [countedLot("1000")] }]);
+
+        const special = await specialPlansOf(seeded, ujiKhusus);
+        const visual = await samplingPlansOf(seeded, ujiKhusus);
+
+        expect(special.lots[0]!.sampling_plan).toEqual(notApplicable("UNIT_NOT_PCS", "KG"));
+        expect(special.lots[0]!.sampling_plan.plan_key).not.toBe(visual.lots[0]!.sampling_plan.plan_key);
+    });
+
+    describe("GET /qc/incoming/:slug/sampling-plans?purpose=SPECIAL (S01, S05)", () => {
+        const plansPath = (seeded: SeededPlanIncoming, standard: StandardRow, purpose = "SPECIAL") =>
+            `${BASE}/${seeded.slug}/sampling-plans?standard=${standard.slug}&purpose=${purpose}`;
+        const chooserToken = () => token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingSamplingChoose, PERMISSIONS.purchase.localRead]);
+
+        test("T12 a staff token with the choose key, the read key, and the grant gets 200 with the special plan", async () => {
+            const { ujiKhusus } = await publishSpecialSet();
+            await markSpecialDefault(ujiKhusus);
+            const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
+
+            const res = await app.request(plansPath(seeded, ujiKhusus), { headers: auth(await chooserToken()) });
+
+            expect(res.status).toBe(200);
+            const body = (await res.json()) as { data: unknown };
+            const answer = ResponseQCIncomingSamplingPlansSchema.parse(body.data);
+            expect(answer.lots).toEqual([{ lot_slug: seeded.lot_slugs[0]!, sampling_plan: specialPlanOf1000(ujiKhusus, 2, UJI_KHUSUS.name, 13, true) }]);
+            expect(answer.lots[0]!.sampling_plan.plan_key).toBe(lotOf(await detailOf(seeded.slug), seeded.lot_slugs[0]!).special_plan!.plan_key);
+        });
+
+        test("T12 401 without a token, 403 without qc:incoming:sampling-choose, 403 without the PO category grant, 422 for an unknown purpose", async () => {
+            const { ujiKhusus } = await publishSpecialSet();
+            await markSpecialDefault(ujiKhusus);
+            const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))]);
+            const path = plansPath(seeded, ujiKhusus);
+
+            const anonymous = await app.request(path);
+            const withoutChoose = await app.request(path, {
+                headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead])),
+            });
+            const withoutGrant = await app.request(path, { headers: auth(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingSamplingChoose])) });
+            const unknownPurpose = await app.request(plansPath(seeded, ujiKhusus, "DESTRUCTIVE"), { headers: auth(await chooserToken()) });
+
+            expect(anonymous.status).toBe(401);
+            expect(withoutChoose.status).toBe(403);
+            expect(await withoutChoose.text()).not.toContain("plan_key");
+            expect(withoutGrant.status).toBe(403);
+            expect(await withoutGrant.text()).not.toContain("plan_key");
+            expect(unknownPurpose.status).toBe(422);
+            expect(((await unknownPurpose.json()) as { code?: string }).code).toBe("VALIDATION_ERROR");
+            expect((await app.request(path, { headers: auth(await chooserToken()) })).status).toBe(200);
+        });
     });
 });

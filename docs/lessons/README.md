@@ -24,6 +24,17 @@ Historical menu search review replies and ledger rows retain their original iden
 | L074 | L079 | Package script runtimes |
 | L075 | L080 | Command accessible labels |
 
+## QC special test identifier migration
+
+The merge of PR #1027 into `feature/qc-special-test` preserved the PR #1027 identifiers L598–L604 and renumbered three special test lessons.
+Historical special test review records, plan rows, ledger rows, and the comment in migration `20261221152205_qc_special_test` retain their original identifiers.
+
+| Historical special test ID | Current ID | Topic |
+|---|---|---|
+| L598 | L605 | Coverage rule is not the stock place |
+| L599 | L606 | New column names its trigger and CHECK |
+| L600 | L607 | Typecheck each fix commit |
+
 ## Index
 
 | ID | Date | Area | Rule | Keywords | Status |
@@ -542,3 +553,6 @@ Ids L403–L453 are unused on main; the ported files cite lessons by their stagi
 | L602 | 2026-12-21 | frontend | Store the versions a confirmation question showed; close it when a reload changes them. | confirmation, question, stale, reload, version, reference, ConfirmDialog, BR3 | active |
 | L603 | 2026-12-21 | frontend | Ignore onOpenChange(false) of a ConfirmDialog while its onConfirm runs; the footer lock misses Escape and X. | ConfirmDialog, onOpenChange, Escape, close, pending, Memproses, busy, onConfirm | active |
 | L604 | 2026-12-21 | tooling | In a worktree .env.test, set each deployment value of .env empty; bun test loads .env under .env.test. | env.test, worktree, PURCHASE_FRAGRANCE_PO_PREFIX, deployment, baseline | active |
+| L605 | 2026-12-21 | backend | Before a design question names where a lot's goods are, read its `stock_place`; `coverage_rule` says how the Incoming was created. | DIRECT, coverage_rule, stock_place, Gudang QC, lot, design, question | active |
+| L606 | 2026-12-21 | backend | For new columns or enum values, search table migrations for triggers and CHECKs. Document each required change in data.md. | migration, trigger, frozen, CHECK, event type, data.md | active |
+| L607 | 2026-12-22 | process | In multi-commit dispatches, run the app typecheck before each commit. Report its exit code for each commit. | worker, fix dispatch, commit, typecheck, sed, shell edit | active |

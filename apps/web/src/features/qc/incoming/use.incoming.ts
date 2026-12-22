@@ -18,6 +18,7 @@ import { purchaseTrackingKeys, trackingQueries } from "@/features/purchase/track
 import * as incomingService from "./incoming.service";
 import type { ReceiveAttemptDisplay } from "./incoming-forms";
 import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
+import { qcIssueKeys } from "../issue/issue.queries";
 import { useQCMutation } from "./qc-mutation";
 import { fieldTarget, initialSuggestionState, suggestionTransition, type SuggestionEvent, type SuggestionState } from "./internal-batch-suggestion";
 
@@ -314,7 +315,8 @@ export function useIncomingReceive(slug: string, slot: IncomingReceiveSlot, onRe
 export function useIncomingCorrect(slug: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.correct>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
-    invalidates: () => [...incomingOwnKeys(slug), ...INCOMING_PURCHASE_KEYS],
+    // Every Goods Issue detail too: a corrected decision or receipt changes whether the lot of a special test sample is decided (BR23).
+    invalidates: () => [...incomingOwnKeys(slug), ...INCOMING_PURCHASE_KEYS, qcIssueKeys.all],
     alsoInvalidate: (client) => Promise.all([invalidateAllRMStockCaches(client), invalidateAllFGStockCaches(client)]),
     reloads: () => incomingOwnKeys(slug),
   });

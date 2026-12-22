@@ -1,4 +1,4 @@
-import type { QCSamplingPlanDTO, ResponseQCIncomingSamplingPlansDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCSamplingPlanApplicableDTO, QCSamplingPlanDTO, ResponseQCIncomingSamplingPlansDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { formatNumber } from "@/lib/utils";
 
@@ -51,3 +51,29 @@ export const settleChoice = (choice: string, defaultSlug: string | undefined, go
 /** AC18: the read of a chosen version that left PUBLISHED (archived, or deleted) answers 409 or 404. */
 export const isSamplingVersionGone = (error: unknown): boolean =>
   error instanceof ApiClientError && (apiErrorCode(error) === "SAMPLING_STANDARD_NOT_PUBLISHED" || error.status === 404);
+
+// ─── Special test cards (docs/modules/qc/special-test/ui.md → Standar, States) ───────────────────────────────────────
+// The reads of the special plans are a cache of their own: the SPECIAL purpose of a version has another plan key than its
+// VISUAL purpose (special-test BR5), so a card never reads the visual reads.
+
+/** The plan that a special test card shows and sends. `chosen`: the card names a version other than the Default Uji Khusus. */
+export type SpecialTestPlan = { plan: QCSamplingPlanApplicableDTO | undefined; chosen: boolean };
+
+/**
+ * BR5, BR7: a card without a choice takes the Default Uji Khusus of the lot (`special_plan`), or has no plan when no version holds
+ * the mark. A chosen version takes the confirmed SPECIAL read of that version; without an applicable plan for the lot the card has
+ * no plan, so the form stops before the request.
+ */
+export function specialTestPlan(
+  defaultPlan: QCSamplingPlanApplicableDTO | null | undefined, choice: string, specialReads: VersionReads, lotSlug: string,
+): SpecialTestPlan {
+  if (choice === "") return { plan: defaultPlan ?? undefined, chosen: false };
+  const plan = specialReads[choice]?.lots.find(lot => lot.lot_slug === lotSlug)?.sampling_plan;
+  return { plan: plan?.state === "APPLICABLE" ? plan : undefined, chosen: true };
+}
+
+type SpecialChoice = { sampling_standard_slug: string; sampling_reason: string };
+
+/** ui.md → States: a gone version clears the choice and the reason of its own card only; the card returns to the default. */
+export const clearSpecialChoice = <T extends SpecialChoice>(cards: readonly T[], index: number): T[] =>
+  cards.map((card, position) => (position === index ? { ...card, sampling_standard_slug: "", sampling_reason: "" } : card));

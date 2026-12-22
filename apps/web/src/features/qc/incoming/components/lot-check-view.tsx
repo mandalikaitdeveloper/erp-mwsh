@@ -10,7 +10,7 @@ import { activeBaFiles, type IncomingLot } from "../incoming-decision-forms";
 import { CountColumn, GoodRows } from "./count-columns";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
 import { CountBoxes } from "./incoming-count-history";
-import { DecisionDefects } from "./incoming-decision-history";
+import { DecisionDefects, DecisionSpecialTests, isVisualDefect, ownSpecialTests } from "./incoming-decision-history";
 import { samplingLimits } from "./incoming-sampling-plan";
 
 type Count = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number]["counts"][number];
@@ -80,9 +80,15 @@ function QualityCheck({ decision, uom, onOpenPhoto }: { decision: Decision; uom:
         ["Alasan", decision.deviation_reason ?? decision.reason], ["Catatan", decision.notes],
         ["Berita Acara", decision.ba_number], ["BA bertanda tangan", fileNames(decision)],
       ]} />
-      {decision.defects.length > 0 && (
+      {decision.defects.some(isVisualDefect) && (
         <section aria-label="Keterangan issue" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
           <DecisionDefects decision={decision} uom={uom} onOpen={onOpenPhoto} />
+        </section>
+      )}
+      {/* special-test ui.md → Tab of an earlier check: each special test of that check, read-only, with its Goods Issue. */}
+      {ownSpecialTests(decision).length > 0 && (
+        <section aria-label="Uji khusus" className="rounded-md border border-border p-3 text-sm">
+          <DecisionSpecialTests decision={decision} uom={uom} onOpen={onOpenPhoto} />
         </section>
       )}
     </div>

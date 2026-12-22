@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn
 import pg, { type Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { jakartaToday, type QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
-import { readDefaultSamplingStandard } from "../../../modules/application/qc/internal/sampling-standard.shared.js";
+import { samplingStandardInclude } from "../../../modules/application/qc/internal/sampling-standard.shared.js";
 import { samplingIsoMatrix } from "../../../modules/application/qc/internal/sampling-iso.shared.js";
 import { SAMPLING_TEMPLATE } from "../../../modules/application/qc/internal/sampling-template.shared.js";
 import type { QCSamplingAqlDTO, ResponseQCSamplingStandardDTO } from "../../../modules/application/qc/sampling-standard/sampling-standard.schema.js";
@@ -502,10 +502,14 @@ describe("T11.12 unknown slug", () => {
 // ─── T11.13: default version reader ──────────────────────────────────────────
 // Plan 2026-12-09 T11: these cases proved the old BR6 (the latest effective date on or before a day selects the
 // version, the higher number on equal dates, none before every date). sampling-standard-simplify BR11 removes that
-// rule: the default selects the version and no date does (L234). The plan read of the Incoming detail uses this reader.
+// rule: the default selects the version and no date does (L234). The reads below select the row with is_default, as the
+// plan reads of the Incoming do.
+
+/** The default version with its matrix: the version with is_default (BR9, BR11), or null. */
+const readDefaultVersion = () => prisma.qCSamplingStandard.findFirst({ where: { is_default: true }, include: samplingStandardInclude });
 
 describe("T11.13 default version reader (BR9, BR11)", () => {
-    const defaultNumber = async (): Promise<number | null> => (await readDefaultSamplingStandard(prisma))?.version_number ?? null;
+    const defaultNumber = async (): Promise<number | null> => (await readDefaultVersion())?.version_number ?? null;
 
     test("T11.13 the first published version is the default, also when a later version has a later effective date", async () => {
         await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13" });
@@ -545,7 +549,7 @@ describe("T11.13 default version reader (BR9, BR11)", () => {
         const ranges = withCell(templateRanges(), 3201, "III", { sample_size: 300, ac: 20 });
         await commitTemplateVersion(observer, 1, { effective_from: "2026-07-13", ranges });
 
-        const found = await readDefaultSamplingStandard(prisma);
+        const found = await readDefaultVersion();
 
         expect(found?.ranges.map((range) => ({ lot_min: range.lot_min, lot_max: range.lot_max, cells: range.cells.map(({ level, sample_size, ac }) => ({ level, sample_size, ac })) })))
             .toEqual(ranges);
@@ -1072,5 +1076,149 @@ describe("T9 parallel default moves and archives (AB6, AB7, D13, D14)", () => {
         const defaults = await defaultsNow();
         expect(defaults).toHaveLength(1);
         expect(defaults[0]!.status).toBe("PUBLISHED");
+    });
+});
+
+// ─── Plan 2026-12-21 T11: the mark "Default Uji Khusus" (special-test BR6) ───
+
+const IS_SPECIAL_DEFAULT = { statusCode: 409, code: "SAMPLING_STANDARD_IS_SPECIAL_DEFAULT" };
+
+const specialDefaultsNow = async (): Promise<Array<{ slug: string; status: string }>> => {
+    const { rows } = await observer.query<{ slug: string; status: string }>(sql`
+        SELECT "slug", "status"::text AS "status" FROM "qc_sampling_standards" WHERE "is_special_default" ORDER BY "slug"`);
+    return rows;
+};
+/** Puts the mark on `slug` directly: a published row may change `is_special_default` (data.md → Data rules). */
+const markSpecialDirect = (slug: string) => observer.query(sql`UPDATE "qc_sampling_standards" SET "is_special_default" = true WHERE "slug" = ${slug}`);
+
+/** README AC11: "Umum AQL 4,0" is the visual default; "Uji Khusus AQL 1,0" holds the mark; "Kritis AQL 0,65" is PUBLISHED. */
+const seedSpecialDefaultCase = async () => {
+    const umum = await commitTemplateVersion(observer, 1, { name: "Umum AQL 4,0" });
+    const ujiKhusus = await commitTemplateVersion(observer, 2, { name: "Uji Khusus AQL 1,0" });
+    const kritis = await commitTemplateVersion(observer, 3, { name: "Kritis AQL 0,65" });
+    await markSpecialDirect(ujiKhusus.slug);
+    return { umum: await service.detail(umum.slug), ujiKhusus: await service.detail(ujiKhusus.slug), kritis: await service.detail(kritis.slug) };
+};
+
+describe("T11 set special default (special-test AC11, AC13, AC14, BR6)", () => {
+    test("T11 AC11 the mark moves from Uji Khusus AQL 1,0 to Kritis AQL 0,65; both row versions rise by 1; one SPECIAL_DEFAULT_SET event names the old mark; the visual default stays", async () => {
+        const { umum, ujiKhusus, kritis } = await seedSpecialDefaultCase();
+        const key = newKey();
+
+        const moved = await service.setSpecialDefault(kritis.slug, transitionInput(kritis, key), MANAGER);
+
+        // A write answer is the detail plus `replayed` (shared schema), so it names the marked version too.
+        expect(moved).toMatchObject({
+            slug: kritis.slug, status: "PUBLISHED", is_special_default: true, is_default: false, version: kritis.version + 1,
+            special_default_slug: kritis.slug, replayed: false,
+        });
+        expect(await specialDefaultsNow()).toEqual([{ slug: kritis.slug, status: "PUBLISHED" }]);
+        expect(await service.detail(ujiKhusus.slug)).toMatchObject({ is_special_default: false, version: ujiKhusus.version + 1 });
+        expect(await service.detail(umum.slug)).toMatchObject({ is_default: true, is_special_default: false, version: umum.version });
+        expect(await defaultsNow()).toEqual([{ slug: umum.slug, status: "PUBLISHED" }]);
+        const { rows } = await observer.query<{ event_type: string; standard_slug: string; actor_email: string; before_state: object; after_state: object }>(sql`
+            SELECT "event_type"::text AS "event_type", "standard_slug", "actor_email", "before_state", "after_state"
+              FROM "qc_sampling_standard_events" WHERE "idempotency_key" = ${key}::uuid`);
+        expect(rows).toEqual([{
+            event_type: "SPECIAL_DEFAULT_SET",
+            standard_slug: kritis.slug,
+            actor_email: MANAGER.email,
+            before_state: expect.objectContaining({ slug: kritis.slug, is_special_default: false, previous_special_default_slug: ujiKhusus.slug }),
+            after_state: expect.objectContaining({ slug: kritis.slug, is_special_default: true }),
+        }]);
+    });
+
+    test("T11 the first mark: no version holds it, then the version holds it; the event names no old mark", async () => {
+        await commitTemplateVersion(observer, 1);
+        const kritis = await service.detail((await commitTemplateVersion(observer, 2, { name: "Kritis AQL 0,65" })).slug);
+        const key = newKey();
+
+        const marked = await service.setSpecialDefault(kritis.slug, transitionInput(kritis, key), MANAGER);
+
+        expect(marked).toMatchObject({ is_special_default: true, version: kritis.version + 1 });
+        expect(await specialDefaultsNow()).toEqual([{ slug: kritis.slug, status: "PUBLISHED" }]);
+        const { rows } = await observer.query<{ before_state: { previous_special_default_slug: string | null } }>(sql`
+            SELECT "before_state" FROM "qc_sampling_standard_events" WHERE "idempotency_key" = ${key}::uuid`);
+        expect(rows.map((row) => row.before_state.previous_special_default_slug)).toEqual([null]);
+    });
+
+    test("T11 the mark may sit on the visual default too (ASSUMPTION A6)", async () => {
+        const umum = await service.detail((await commitTemplateVersion(observer, 1, { name: "Umum AQL 4,0" })).slug);
+
+        const marked = await service.setSpecialDefault(umum.slug, transitionInput(umum), MANAGER);
+
+        expect(marked).toMatchObject({ is_default: true, is_special_default: true });
+    });
+
+    test("T11 a mark of the marked version keeps the mark and its row version and stores its event; nothing else changes", async () => {
+        const { ujiKhusus } = await seedSpecialDefaultCase();
+        const key = newKey();
+
+        const result = await service.setSpecialDefault(ujiKhusus.slug, transitionInput(ujiKhusus, key), MANAGER);
+
+        expect(result).toMatchObject({ is_special_default: true, version: ujiKhusus.version });
+        expect(await specialDefaultsNow()).toEqual([{ slug: ujiKhusus.slug, status: "PUBLISHED" }]);
+        expect(await countOf(sql`SELECT count(*)::int AS "total" FROM "qc_sampling_standard_events" WHERE "idempotency_key" = ${key}::uuid`)).toBe(1);
+    });
+
+    test("T11 AC14 a mark of a draft or an archived version answers 409 SAMPLING_STANDARD_NOT_PUBLISHED; of an unknown slug 404; with an old row version 409 STALE_VERSION; nothing stored", async () => {
+        const { ujiKhusus, kritis } = await seedSpecialDefaultCase();
+        const archived = await commitTemplateVersion(observer, 4);
+        await archiveDirect(archived.slug);
+        const draft = await commitTemplateDraft(observer);
+        const before = await samplingState(observer);
+
+        await expect(service.setSpecialDefault(draft.slug, transitionInput({ version: 1 }), MANAGER)).rejects.toMatchObject(NOT_PUBLISHED);
+        await expect(service.setSpecialDefault(archived.slug, transitionInput({ version: 2 }), MANAGER)).rejects.toMatchObject(NOT_PUBLISHED);
+        await expect(service.setSpecialDefault("qcs-unknown", transitionInput({ version: 1 }), MANAGER)).rejects.toMatchObject(UNKNOWN);
+        await expect(service.setSpecialDefault(kritis.slug, transitionInput({ version: kritis.version - 1 }), MANAGER)).rejects.toMatchObject(STALE_REFUSAL);
+
+        expect(await samplingState(observer)).toBe(before);
+        expect(await specialDefaultsNow()).toEqual([{ slug: ujiKhusus.slug, status: "PUBLISHED" }]);
+    });
+
+    test("T11 AC13 an archive of Uji Khusus AQL 1,0 while it holds the mark answers 409 SAMPLING_STANDARD_IS_SPECIAL_DEFAULT; nothing changes", async () => {
+        const { ujiKhusus } = await seedSpecialDefaultCase();
+        const before = await samplingState(observer);
+
+        await expect(service.archive(ujiKhusus.slug, transitionInput(ujiKhusus), MANAGER)).rejects.toMatchObject(IS_SPECIAL_DEFAULT);
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("T11 AC13 control: after the mark moves to Kritis AQL 0,65, Uji Khusus AQL 1,0 is archived", async () => {
+        const { ujiKhusus, kritis } = await seedSpecialDefaultCase();
+        await service.setSpecialDefault(kritis.slug, transitionInput(kritis), MANAGER);
+        const unmarked = await service.detail(ujiKhusus.slug);
+
+        const archived = await service.archive(ujiKhusus.slug, transitionInput(unmarked), MANAGER);
+
+        expect(archived).toMatchObject({ status: "ARCHIVED", is_special_default: false });
+    });
+});
+
+describe("T11 special_default_slug on the detail and is_special_default on the list (special-test BR6, api.md)", () => {
+    test("T11 without a mark the detail has special_default_slug null and each list row is_special_default false", async () => {
+        const umum = await commitTemplateVersion(observer, 1);
+
+        const detail = await service.detail(umum.slug);
+        const list = await service.list({ page: 1, take: 50 });
+
+        expect(detail.special_default_slug).toBeNull();
+        expect(detail.is_special_default).toBe(false);
+        expect(list.items.map((item) => item.is_special_default)).toEqual([false]);
+    });
+
+    test("T11 every detail, the draft too, names the marked version; only its list row is_special_default true", async () => {
+        const { umum, ujiKhusus, kritis } = await seedSpecialDefaultCase();
+        const draft = await commitTemplateDraft(observer);
+
+        const details = await Promise.all([umum.slug, ujiKhusus.slug, kritis.slug, draft.slug].map((slug) => service.detail(slug)));
+        const list = await service.list({ page: 1, take: 50 });
+
+        expect(details.map((detail) => detail.special_default_slug)).toEqual([ujiKhusus.slug, ujiKhusus.slug, ujiKhusus.slug, ujiKhusus.slug]);
+        expect(details.map((detail) => detail.is_special_default)).toEqual([false, true, false, false]);
+        expect(list.items.filter((item) => item.is_special_default).map((item) => item.slug)).toEqual([ujiKhusus.slug]);
+        expect(list.items.every((item) => typeof item.is_special_default === "boolean")).toBe(true);
     });
 });

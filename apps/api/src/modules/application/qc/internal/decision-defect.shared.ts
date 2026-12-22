@@ -8,9 +8,12 @@ import { toQty } from "./qc.shared.js";
 export const decisionDefectSelect = {
     position: true, source: true, defect_qty: true, reason: true,
     photos: { orderBy: { position: "asc" }, select: { slug: true, position: true, original_name: true } },
+    // special-test N10: the test of the line; a line of the visual test has none.
+    special_test: { select: { position: true } },
 } satisfies Prisma.QCDecisionDefectSelect;
 
 type DecisionDefectRow = Prisma.QCDecisionDefectGetPayload<{ select: typeof decisionDefectSelect }>;
 
+/** Each line with `special_test_position`: the position of its special test, or null for a line of the visual test (N10). */
 export const toDecisionDefects = (rows: readonly DecisionDefectRow[]): ResponseQCDecisionDefectDTO[] =>
-    rows.map((row) => ({ ...row, defect_qty: toQty(row.defect_qty) }));
+    rows.map(({ special_test, ...row }) => ({ ...row, defect_qty: toQty(row.defect_qty), special_test_position: special_test?.position ?? null }));

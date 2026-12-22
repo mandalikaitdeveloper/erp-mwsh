@@ -1,7 +1,10 @@
+import type { Client } from "pg";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestPurchaseRejectFollowupDTO } from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.service.js";
+import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import {
@@ -14,6 +17,10 @@ import {
     seedCoverageWarehouse,
 } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { countedAs } from "../../qc/incoming/incoming.count-body.fixture.js";
+import { checkItem, decisionBody, defectItem, specialTestItem, type CheckRow, type SpecialTestItem } from "../../qc/incoming/incoming.decision-body.fixture.js";
+import { decide, finalRequestOf, finish, seedSampledLot } from "../../qc/incoming/incoming.decision-lot.fixture.js";
+import { SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
+import { publishNamedVersion, type SeededPlanIncoming } from "../../qc/incoming/incoming.sampling-plan.fixture.js";
 import { recordSplit, splitBody, type SplitRow } from "../../qc/incoming/incoming.split-decision.fixture.js";
 import type { TrackingPoFixture } from "../tracking/tracking.fixture.js";
 
@@ -71,6 +78,47 @@ export const correctDecision = async (incomingSlug: string, actor: RequestUser =
         source_event_slug: await decisionSlugOf(incomingSlug),
         reason,
     }, actor);
+};
+
+// ─── special-test BR13 (T16 of docs/plans/2026-12-21-qc-special-test.md) ──────────────────────────────────────────────
+// L1 of docs/modules/qc/special-test/README.md: the counted PCS lot of 1.000, a DIRECT lot in Gudang QC of a LOCAL PO. The visual
+// default "Umum AQL 4,0" (Level II) gives n 80, Ac 7 / Re 8; the Default Uji Khusus "Uji Khusus AQL 1,0" (Level S2) gives n 13,
+// Ac 0 / Re 1.
+
+const UJI_KHUSUS = { name: "Uji Khusus AQL 1,0", aql: 1, default_level: "S2" } as const;
+
+/** L1, with "Uji Khusus AQL 1,0" (version 2) marked "Default Uji Khusus" by a publisher. */
+export const seedSpecialTestLot = async (observer: Client): Promise<SeededPlanIncoming> => {
+    const seeded = await seedSampledLot(observer, { place: "QC_WAREHOUSE" });
+    const special = await publishNamedVersion(observer, 2, UJI_KHUSUS);
+    const { version } = await samplingStandardService.detail(special.slug);
+    await samplingStandardService.setSpecialDefault(special.slug, { expected_version: version, idempotency_key: crypto.randomUUID() }, SYSTEM_ACTOR);
+    return seeded;
+};
+
+/** A check of lot 0 on a fresh detail read. `tests` gets the key of the special plan that the detail shows for the lot. */
+export const specialCheckOf = async (seeded: SeededPlanIncoming, entry: CheckRow, tests: (key: string) => SpecialTestItem[] = () => []): Promise<DecideIncomingInput> => {
+    const view = await incomingService.detail(seeded.slug, SYSTEM_ACTOR);
+    const row = view.items!.flatMap((item) => item.lots).find((lot) => lot.slug === seeded.lot_slugs[0])!;
+    const special_tests = tests(row.special_plan!.plan_key);
+    return decisionBody(view, [checkItem(row, { ...entry, ...(special_tests.length > 0 && { special_tests }) })]);
+};
+
+/** Three visual lines of 1 (Jumlah cacat 3) with the photos at positions 1, 2, and 3. */
+export const VISUAL_THREE = [defectItem(1, "Tutup bocor", [1]), defectItem(1, "Cetakan miring", [2]), defectItem(1, "Label sobek", [3])];
+/** "Uji Bocor" with "Uji merusak sampel" (13 pcs) and one baris issue of 1 with the photo at `photo`. */
+export const destructiveTest = (key: string, photo: number): SpecialTestItem =>
+    specialTestItem(key, { name: "Uji Bocor", destructive: true, defects: [defectItem(1, "Bocor", [photo])] });
+
+/**
+ * AC31 on L1: the visual lines of VISUAL_THREE and the destructive test of 13 with its line of 1 (photo 4), saved as Release with a
+ * reason, then Keputusan Akhir without samples. REJECT counts the visual lines only: 3. GOOD is 1.000 − 13 − 3 = 984.
+ */
+export const seedAc31Lot = async (observer: Client): Promise<SeededPlanIncoming> => {
+    const seeded = await seedSpecialTestLot(observer);
+    await decide(seeded, await specialCheckOf(seeded, { deviation_reason: "Disetujui kepala QC", defects: VISUAL_THREE }, (key) => [destructiveTest(key, 4)]));
+    await finish(seeded, await finalRequestOf(seeded));
+    return seeded;
 };
 
 export const poVersionOf = async (po: TrackingPoFixture): Promise<number> =>

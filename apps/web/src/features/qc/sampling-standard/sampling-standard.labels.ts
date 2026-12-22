@@ -31,12 +31,24 @@ export const standardText = {
     isoLegend: (aql: number) => `Matriks dari ISO 2859-1, AQL ${formatAql(aql)}, inspeksi normal, sampling tunggal.`,
 };
 
+// special-test ui.md → Version: the mark "Default Uji Khusus" (BR6). It moves and has no clear action.
+export const specialDefaultText = {
+    pill: "Default Uji Khusus",
+    action: "Jadikan Default Uji Khusus",
+    // AC45: the first mark asks, because ERP cannot go back to "no Default Uji Khusus" (DS-M03, DS-W04).
+    question: (name: string) => `Jadikan ${name} default uji khusus?`,
+    description: "Tanda ini bisa dipindah, tetapi tidak bisa dihapus.",
+    toast: (name: string) => `${name} ditetapkan sebagai default uji khusus`,
+};
+
 export const standardNotice = {
     stale: "Draft sudah diubah di sesi lain. Muat ulang untuk melihat data terbaru.",
     staleVersion: "Versi ini sudah diubah di sesi lain. Muat ulang untuk melihat data terbaru.",
     published: "Draft ini sudah diterbitkan di sesi lain.",
     changed: "Status versi ini sudah berubah di sesi lain.",
     isDefault: "Versi default tidak dapat diarsipkan.",
+    // special-test AC13: the archive of the version with the mark "Default Uji Khusus" is refused.
+    isSpecialDefault: "Versi default uji khusus tidak dapat diarsipkan.",
     saved: "Standar sampling tersimpan. Data terbaru gagal dimuat.",
     uncertain: "Status penyimpanan belum pasti",
     // AC32 (BR20): the server cannot replay a send from before the change.

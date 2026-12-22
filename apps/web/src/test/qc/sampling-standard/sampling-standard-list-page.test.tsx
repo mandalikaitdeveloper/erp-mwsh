@@ -188,6 +188,30 @@ it("T20.3 marks only the is_default row", async () => {
     expect((await screen.findByText("Default")).closest("tr")?.textContent).toContain("Versi 2");
     expect(screen.getAllByText("Default")).toHaveLength(1);
 });
+// special-test T20 AC11 (BR6): the pill "Default Uji Khusus" sits on the one marked row, also next to "Default" (A6),
+// and moves with the mark when the list is read again.
+it("T20 AC11 the Default Uji Khusus pill moves from Uji Khusus AQL 1,0 to Kritis AQL 0,65 after a new read", async () => {
+    const special = { ...version(3), slug: "uji-khusus", name: "Uji Khusus AQL 1,0", aql: 1, default_level: "S2" as const, is_special_default: true };
+    const kritis = { ...version(4), slug: "kritis", name: "Kritis AQL 0,65", aql: 0.65, default_level: "S2" as const, is_special_default: false };
+    rows = [kritis, special, { ...version(2), is_special_default: false }];
+    mount();
+    const statusOf = async (name: string) => within((await screen.findByRole("link", { name })).closest("tr")!).getAllByRole("cell")[3]?.textContent;
+    expect([await statusOf("Kritis AQL 0,65"), await statusOf("Uji Khusus AQL 1,0"), await statusOf("Versi 2")])
+        .toEqual(["Terbit", "TerbitDefault Uji Khusus", "TerbitDefault"]);
+
+    rows = [{ ...kritis, is_special_default: true }, { ...special, is_special_default: false }, rows[2]!];
+    await act(() => client.invalidateQueries({ queryKey: samplingStandardKeys.all }));
+
+    await waitFor(async () => expect(await statusOf("Kritis AQL 0,65")).toBe("TerbitDefault Uji Khusus"));
+    expect(await statusOf("Uji Khusus AQL 1,0")).toBe("Terbit");
+    expect(screen.getAllByText("Default Uji Khusus")).toHaveLength(1);
+});
+it("T20 AC11 a version that is the default and the Default Uji Khusus shows both pills", async () => {
+    rows = [{ ...version(2), is_special_default: true }];
+    mount();
+    const row = (await screen.findByRole("link", { name: "Versi 2" })).closest("tr")!;
+    expect(within(row).getAllByRole("cell")[3]?.textContent).toBe("TerbitDefaultDefault Uji Khusus");
+});
 it("T20.3 keeps the exact response order", async () => {
     rows = [version(2), draft, version(3)];
     mount();

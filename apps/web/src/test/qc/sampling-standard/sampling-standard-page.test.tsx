@@ -16,7 +16,7 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 import { correctedVersion, isoVersion, legacyVersion } from "./sampling-standard-iso.fixture";
 
 const service = vi.hoisted(() => ({
-    detail: vi.fn(), publish: vi.fn(), remove: vi.fn(), setDefault: vi.fn(), archive: vi.fn(), restore: vi.fn(),
+    detail: vi.fn(), publish: vi.fn(), remove: vi.fn(), setDefault: vi.fn(), setSpecialDefault: vi.fn(), archive: vi.fn(), restore: vi.fn(),
 }));
 vi.mock("@/features/qc/sampling-standard/sampling-standard.service", () => service);
 const page = vi.hoisted(() => ({ reloadPage: vi.fn() }));
@@ -139,7 +139,8 @@ function expectWrites(op: Pick<Operation, "send">, count: number, version = draf
     expect(key).toMatch(uuid);
     const args = [slug, { expected_version: version, idempotency_key: key }, expect.any(Function)];
     expect(op.send.mock.calls).toEqual(Array.from({ length: count }, () => args));
-    const others = [service.publish, service.remove, service.setDefault, service.archive, service.restore].filter(send => send !== op.send);
+    const others = [service.publish, service.remove, service.setDefault, service.setSpecialDefault, service.archive, service.restore]
+        .filter(send => send !== op.send);
     for (const send of others) expect(send).not.toHaveBeenCalled();
 }
 async function closeUncertain() {
@@ -249,8 +250,13 @@ it.each([
     ["editor (AC22)", editor, draft, ["Ubah", "Hapus Draft"]],
     ["publisher", publisher, draft, ["Terbitkan"]],
     ["reader (AC21)", reader, draft, []],
-    ["Kepala QC on the default (AC10)", manager, published, []],
-    ["Kepala QC on a published version", manager, other, ["Jadikan Default", "Arsipkan"]],
+    // special-test BR6 (A6): the default version can take the mark "Default Uji Khusus" too.
+    ["Kepala QC on the default (AC10)", manager, published, ["Jadikan Default Uji Khusus"]],
+    ["Kepala QC on a published version", manager, other, ["Jadikan Default", "Jadikan Default Uji Khusus", "Arsipkan"]],
+    ["publisher on a published version", publisher, other, ["Jadikan Default", "Jadikan Default Uji Khusus", "Arsipkan"]],
+    // special-test ui.md: the marked version has no "Jadikan Default Uji Khusus" and no "Arsipkan" (AC13).
+    ["Kepala QC on the Default Uji Khusus", manager, { ...other, is_special_default: true, special_default_slug: slug }, ["Jadikan Default"]],
+    ["Kepala QC on the default with the mark", manager, { ...published, is_special_default: true, special_default_slug: slug }, []],
     ["editor on a published version", editor, other, []],
     ["reader on a published version (AC21)", reader, other, []],
     ["Kepala QC on an archived version", manager, archived, ["Pulihkan"]],
@@ -503,7 +509,8 @@ it("T17 AC10 an archive refused because the version became the default reloads i
     click("Arsipkan");
     await screen.findByText("Default");
     expectAlert("Versi default tidak dapat diarsipkan.");
-    expect(headerActions()).toEqual([]);
+    // special-test BR6: the default without the mark keeps only "Jadikan Default Uji Khusus".
+    expect(headerActions()).toEqual(["Jadikan Default Uji Khusus"]);
     expect(service.detail.mock.calls).toEqual([[slug], [slug]]);
 });
 it.each([["SAMPLING_STANDARD_NOT_PUBLISHED", "Jadikan Default", other], ["SAMPLING_STANDARD_NOT_ARCHIVED", "Pulihkan", archived]] as const)(
@@ -518,6 +525,153 @@ it.each([["SAMPLING_STANDARD_NOT_PUBLISHED", "Jadikan Default", other], ["SAMPLI
     },
 );
 
+// special-test T20 (BR6). README → Acceptance criteria: "Uji Khusus AQL 1,0" holds the mark; "Kritis AQL 0,65" is PUBLISHED.
+// These tests read only the header, the pills, and the notices; the matrix cells come from the AQL 1,0 fixture.
+const specialSlug = "uji-khusus-aql-1";
+const kritis = isoVersion(1, {
+    ...other, name: "Kritis AQL 0,65", aql: 0.65, default_level: "S2", is_special_default: false, special_default_slug: specialSlug,
+});
+const kritisMarked: ResponseQCSamplingStandardDTO = { ...kritis, is_special_default: true, special_default_slug: slug, version: 7 };
+const unmarked: ResponseQCSamplingStandardDTO = { ...kritis, special_default_slug: null };
+const markSpecial = { send: service.setSpecialDefault };
+const markLabel = "Jadikan Default Uji Khusus";
+const markToast = "Kritis AQL 0,65 ditetapkan sebagai default uji khusus";
+const markTitle = "Jadikan Kritis AQL 0,65 default uji khusus?";
+const markQuestion = () => screen.queryByRole("dialog", { name: markTitle });
+const specialPill = () => within(screen.getByRole("banner")).queryByText("Default Uji Khusus");
+
+it("T20 AC45 the first mark asks the confirmation with Jadikan Default Uji Khusus and Batal, and sends nothing yet", async () => {
+    await load(unmarked);
+    click(markLabel);
+    const question = within(markQuestion()!);
+    expect(question.getByText("Tanda ini bisa dipindah, tetapi tidak bisa dihapus.")).toBeTruthy();
+    expect(question.getAllByRole("button").map(el => el.textContent).filter(text => text !== "Close")).toEqual(["Batal", markLabel]);
+    expect(service.setSpecialDefault).not.toHaveBeenCalled();
+});
+it("T20 AC45 Batal closes the first-mark confirmation without a write", async () => {
+    await load(unmarked);
+    click(markLabel);
+    fireEvent.click(within(markQuestion()!).getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(markQuestion()).toBeNull());
+    expect(specialPill()).toBeNull();
+    expect(service.setSpecialDefault).not.toHaveBeenCalled();
+});
+it("T20 AC45 AC11 the confirmed first mark sends one request with the shown version and shows the pill", async () => {
+    await load(unmarked);
+    service.setSpecialDefault.mockResolvedValueOnce(kritisMarked);
+    service.detail.mockResolvedValue(kritisMarked);
+    click(markLabel);
+    fireEvent.click(within(markQuestion()!).getByRole("button", { name: markLabel }));
+    await waitFor(() => expect(store.get(notificationAtom).title).toBe(markToast));
+    await waitFor(() => expect(specialPill()).toBeTruthy());
+    expect(markQuestion()).toBeNull();
+    expect(headerActions()).toEqual(["Jadikan Default"]);
+    expectWrites(markSpecial, 1, kritis.version);
+    expect(service.detail.mock.calls).toEqual([[slug], [slug]]);
+});
+it("T20 AC45 AC11 a move of the mark from Uji Khusus AQL 1,0 asks nothing and shows the pill on Kritis AQL 0,65", async () => {
+    await load(kritis);
+    expect(specialPill()).toBeNull();
+    service.setSpecialDefault.mockResolvedValueOnce(kritisMarked);
+    service.detail.mockResolvedValue(kritisMarked);
+    click(markLabel);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(store.get(notificationAtom).title).toBe(markToast));
+    await waitFor(() => expect(specialPill()).toBeTruthy());
+    expect(headerActions()).toEqual(["Jadikan Default"]);
+    expectWrites(markSpecial, 1, kritis.version);
+});
+it("T20 DS-B01 Jadikan Default stays the one primary; Jadikan Default Uji Khusus is outline", async () => {
+    await load(kritis);
+    expect(button("Jadikan Default").className).toContain("bg-primary");
+    expect(button(markLabel).className).toContain("border");
+    expect(button(markLabel).className).not.toContain("bg-primary");
+});
+it.each([["reader", reader], ["editor", editor]] as const)("T20 hides Jadikan Default Uji Khusus from the %s without qc:sampling-standard:publish", async (_name, who) => {
+    store.set(currentUserAtom, who);
+    await load(kritis);
+    expect(screen.queryByRole("button", { name: markLabel })).toBeNull();
+});
+it.each([["draft", draft], ["archived", archived]] as const)("T20 offers no Jadikan Default Uji Khusus on the %s version", async (_name, version) => {
+    await load(version);
+    expect(screen.queryByRole("button", { name: markLabel })).toBeNull();
+});
+it("T20 a replay success after the mark moved on shows the current mark from special_default_slug", async () => {
+    await load(kritis);
+    service.setSpecialDefault.mockRejectedValueOnce(lost).mockResolvedValueOnce({ ...kritisMarked, replayed: true });
+    // Another publisher moved the mark to "Uji Khusus AQL 1,0" after the first send.
+    service.detail.mockResolvedValue({ ...kritis, version: 8, special_default_slug: specialSlug });
+    click(markLabel);
+    await waitFor(() => expectAlert(uncertain));
+    click("Kirim Ulang");
+    await waitFor(() => expect(store.get(notificationAtom).title).toBe(markToast));
+    await waitFor(() => expect(service.detail.mock.calls).toEqual([[slug], [slug]]));
+    expect(specialPill()).toBeNull();
+    expect(button(markLabel)).toBeTruthy();
+    expectWrites(markSpecial, 2, kritis.version);
+});
+it("T20 DS-M07 a lost answer of the first mark keeps the outcome uncertain and resends the exact request", async () => {
+    await load(unmarked);
+    service.setSpecialDefault.mockRejectedValueOnce(lost);
+    click(markLabel);
+    fireEvent.click(within(markQuestion()!).getByRole("button", { name: markLabel }));
+    await waitFor(() => expectAlert(uncertain));
+    expect(markQuestion()).toBeNull();
+    expect(headerActions()).toEqual([]);
+    expect(specialPill()).toBeNull();
+    service.setSpecialDefault.mockResolvedValueOnce({ ...kritisMarked, replayed: true });
+    service.detail.mockResolvedValue(kritisMarked);
+    click("Kirim Ulang");
+    await waitFor(() => expect(store.get(notificationAtom).title).toBe(markToast));
+    expect(markQuestion()).toBeNull();
+    await waitFor(() => expect(specialPill()).toBeTruthy());
+    expect(screen.queryByText(uncertain)).toBeNull();
+    expectWrites(markSpecial, 2, kritis.version);
+});
+it("T20 DS-M07 a resend answered 429 keeps the outcome uncertain", async () => {
+    await load(kritis);
+    service.setSpecialDefault.mockRejectedValueOnce(lost).mockRejectedValueOnce(refusal(429, "TOO_MANY_REQUESTS"));
+    click(markLabel);
+    await waitFor(() => expectAlert(uncertain));
+    click("Kirim Ulang");
+    await waitFor(() => expect(service.setSpecialDefault).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(button("Kirim Ulang").hasAttribute("disabled")).toBe(false));
+    expectAlert(uncertain);
+    expect(headerActions()).toEqual([]);
+    expectWrites(markSpecial, 2, kritis.version);
+});
+it("T20 a confirmed mark whose reload fails shows the success and a reload action", async () => {
+    await load(kritis);
+    service.setSpecialDefault.mockResolvedValueOnce(kritisMarked);
+    service.detail.mockRejectedValueOnce(new Error("unavailable")).mockResolvedValue(kritisMarked);
+    click(markLabel);
+    await screen.findByText(saved);
+    expect(store.get(notificationAtom).title).toBe(markToast);
+    expect(headerActions()).toEqual([]);
+    click("Muat Ulang");
+    await waitFor(() => expect(specialPill()).toBeTruthy());
+    expect(screen.queryByText(saved)).toBeNull();
+    expectWrites(markSpecial, 1, kritis.version);
+});
+it("T20 a definite refusal of the mark reads the version again", async () => {
+    await load(kritis);
+    service.setSpecialDefault.mockRejectedValueOnce(refusal(409, "SAMPLING_STANDARD_NOT_PUBLISHED"));
+    service.detail.mockResolvedValue({ ...kritis, status: "ARCHIVED", version: 9 });
+    click(markLabel);
+    await waitFor(() => expect(service.detail.mock.calls).toEqual([[slug], [slug]]));
+    expectAlert("Status versi ini sudah berubah di sesi lain.");
+    expect(await screen.findByText("Arsip")).toBeTruthy();
+});
+it("T20 AC13 an archive refused because the version holds the mark reloads it with the reason", async () => {
+    await load(kritis);
+    service.archive.mockRejectedValueOnce(refusal(409, "SAMPLING_STANDARD_IS_SPECIAL_DEFAULT"));
+    service.detail.mockResolvedValue(kritisMarked);
+    click("Arsipkan");
+    await waitFor(() => expect(specialPill()).toBeTruthy());
+    expectAlert("Versi default uji khusus tidak dapat diarsipkan.");
+    expect(screen.queryByRole("button", { name: "Arsipkan" })).toBeNull();
+    expect(service.detail.mock.calls).toEqual([[slug], [slug]]);
+});
 it("T21.11 shows a published create result with its notice and no actions", async () => {
     markCreated();
     await load(published);

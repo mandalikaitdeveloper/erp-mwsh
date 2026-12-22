@@ -14,7 +14,7 @@ import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 
 const service = vi.hoisted(() => ({
     list: vi.fn(), detail: vi.fn(), isoMatrix: vi.fn(), create: vi.fn(), save: vi.fn(), publish: vi.fn(), remove: vi.fn(),
-    setDefault: vi.fn(), archive: vi.fn(), restore: vi.fn(),
+    setDefault: vi.fn(), setSpecialDefault: vi.fn(), archive: vi.fn(), restore: vi.fn(),
 }));
 vi.mock("@/features/qc/sampling-standard/sampling-standard.service", () => service);
 
@@ -39,7 +39,9 @@ const postReplay: Record<Operation, readonly Code[]> = {
     publish: [...found, [409, "SAMPLING_STANDARD_PUBLISHED"], [422, "SAMPLING_STANDARD_INCOMPLETE"]],
     delete: [...found, [409, "SAMPLING_STANDARD_PUBLISHED"]],
     "set-default": [...found, [409, "SAMPLING_STANDARD_NOT_PUBLISHED"]],
-    archive: [...found, [409, "SAMPLING_STANDARD_NOT_PUBLISHED"], [409, "SAMPLING_STANDARD_IS_DEFAULT"]],
+    // special-test ui.md: the mark "Default Uji Khusus" moves with the post-replay codes of set-default.
+    "set-special-default": [...found, [409, "SAMPLING_STANDARD_NOT_PUBLISHED"]],
+    archive: [...found, [409, "SAMPLING_STANDARD_NOT_PUBLISHED"], [409, "SAMPLING_STANDARD_IS_DEFAULT"], [409, "SAMPLING_STANDARD_IS_SPECIAL_DEFAULT"]],
     restore: [...found, [409, "SAMPLING_STANDARD_NOT_ARCHIVED"]],
 };
 const lost = new ApiOutcomeUnknownError("network", new TypeError("Lost answer"));
@@ -74,6 +76,7 @@ const cases = [
     { operation: "publish", send: service.publish, body: version, needsSlug: true },
     { operation: "delete", send: service.remove, body: version, needsSlug: true },
     { operation: "set-default", send: service.setDefault, body: version, needsSlug: true },
+    { operation: "set-special-default", send: service.setSpecialDefault, body: version, needsSlug: true },
     { operation: "archive", send: service.archive, body: version, needsSlug: true },
     { operation: "restore", send: service.restore, body: version, needsSlug: true },
 ] as const;
@@ -86,6 +89,7 @@ function useCommands(operation: Operation) {
     const publish = hooks.useActionSamplingStandardPublish({ slot, slug });
     const remove = hooks.useActionSamplingStandardDelete({ slot, slug });
     const setDefault = hooks.useActionSamplingStandardSetDefault({ slot, slug });
+    const setSpecialDefault = hooks.useActionSamplingStandardSetSpecialDefault({ slot, slug });
     const archive = hooks.useActionSamplingStandardArchive({ slot, slug });
     const restore = hooks.useActionSamplingStandardRestore({ slot, slug });
     const commands = {
@@ -94,6 +98,7 @@ function useCommands(operation: Operation) {
         publish: { ...publish, submit: () => publish.submit(version) },
         delete: { ...remove, submit: () => remove.submit(version) },
         "set-default": { ...setDefault, submit: () => setDefault.submit(version) },
+        "set-special-default": { ...setSpecialDefault, submit: () => setSpecialDefault.submit(version) },
         archive: { ...archive, submit: () => archive.submit(version) },
         restore: { ...restore, submit: () => restore.submit(version) },
     };
@@ -192,13 +197,16 @@ describe.each(cases)("$operation", ({ operation, send, body, needsSlug }) => {
         expect(client.getQueryState(oldPage)?.isInvalidated).toBe(true);
     });
 
-    it("T42.1 only a confirmed publish or default move invalidates the cached Incoming reads (BR11)", async () => {
+    it("T42.1 only a confirmed publish or default move invalidates the cached Incoming details and plans (BR11, special-test BR5)", async () => {
         const incomingDetail = qcIncomingKeys.detail("incoming-1");
-        client.setQueryData(incomingDetail, { slug: "incoming-1" });
+        const visualPlans = qcIncomingKeys.samplingPlans("incoming-1", "A", "kritis", "VISUAL");
+        const specialPlans = qcIncomingKeys.samplingPlans("incoming-1", "A", "kritis", "SPECIAL");
+        for (const key of [incomingDetail, visualPlans, specialPlans]) client.setQueryData(key, { slug: "incoming-1" });
         send.mockResolvedValueOnce(replay);
         const result = mount();
         await act(async () => { await result.current.submit(); });
-        expect(client.getQueryState(incomingDetail)?.isInvalidated).toBe(operation === "publish" || operation === "set-default");
+        const moves = operation === "publish" || operation === "set-default" || operation === "set-special-default";
+        expect([incomingDetail, visualPlans, specialPlans].map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([moves, moves, moves]);
     });
 
     it("T16 attempt stores exactly the post-replay codes of its write (flow.md)", async () => {
@@ -319,6 +327,26 @@ it("T16 FS10 one key per open of the create dialog: a refused name and a reopen 
         [{ ...create, idempotency_key: first }, expect.any(Function)],
         [{ ...create, idempotency_key: expect.not.stringMatching(first) }, expect.any(Function)],
     ]);
+});
+
+describe("special-test set-special-default", () => {
+    const special = (marked: string) => ({ slug, status: "PUBLISHED", is_special_default: marked === slug, special_default_slug: marked });
+
+    it("a replay success reads the detail again, so a replay of A after the mark moved to B shows B (ui.md → Lost answer)", async () => {
+        const result = renderHook(() => useCommands("set-special-default"), { wrapper }).result;
+        service.setSpecialDefault.mockRejectedValueOnce(lost);
+        await act(async () => { await expect(result.current.submit()).rejects.toBe(lost); });
+        // The replay answers the stored result of the first send: A held the mark then. Another publisher moved it to B since.
+        service.setSpecialDefault.mockResolvedValueOnce({ ...special(slug), replayed: true });
+        service.detail.mockResolvedValue(special("standard-b"));
+        const readsBefore = service.detail.mock.calls.length;
+
+        await act(async () => { expect((await result.current.resend()).sent).toBe(true); });
+
+        await waitFor(() => expect(client.getQueryData(queries.detail(slug).queryKey)).toEqual(special("standard-b")));
+        expect(service.detail.mock.calls.slice(readsBefore)).toEqual([[slug]]);
+        expect(result.current.status).toBe("success");
+    });
 });
 
 describe("T16 reads for the edit form and the version choice", () => {

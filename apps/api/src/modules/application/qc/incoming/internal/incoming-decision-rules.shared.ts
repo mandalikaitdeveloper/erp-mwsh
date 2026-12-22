@@ -1,17 +1,36 @@
 import type { Prisma } from "@prisma/client";
-import { activeDecisions, decisionsBeforeRecheck, findQualityCheckIssues, findSampleDecision, type DecisionLot, type LotDecision, type QualityCheckEntry } from "@erp/shared/qc/incoming/decision-calculation";
+import {
+    activeDecisions,
+    decisionsBeforeRecheck,
+    findQualityCheckIssues,
+    findSampleDecision,
+    QC_SPECIAL_SAMPLE_ABOVE_LOT_MESSAGE,
+    samplesAboveUndecided,
+    type DecisionIssue,
+    type DecisionLot,
+    type DecisionPlan,
+    type DecisionSpecialTest,
+    type LotDecision,
+    type QualityCheckEntry,
+    type SpecialTestCheck,
+} from "@erp/shared/qc/incoming/decision-calculation";
 import { rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { ValidationError } from "../../../../../lib/errors.js";
 import { recheckLimit, samplingPlanChanged, stateInvalid, toQty, type LockedLot, type QCClient } from "../../internal/qc.shared.js";
 import { readLotUnits } from "../../internal/lot-unit.shared.js";
-import { computeSamplingPlan } from "../../internal/sampling-plan.calc.utils.js";
+import { computeSamplingPlan, type SamplingPlanLot } from "../../internal/sampling-plan.calc.utils.js";
 import { samplingStandardInclude, toSamplingPlanStandard } from "../../internal/sampling-standard.shared.js";
 import { planQuantity, type ActiveStandard } from "./incoming-decision-view.shared.js";
 
 // The rules of a quality decision that need the locked lot (lot-inspection data.md -> Calculation rules). The formulas are in
 // @erp/shared decision-calculation; this file reads their input and turns their result into an answer.
 
-const decisionInclude = { defects: { select: { source: true, defect_qty: true } }, sampling_plan: true } satisfies Prisma.QCDecisionInclude;
+// special-test N10: a line names its test by `special_test_id`; the tests of the lines come in one read (loadDecisionHistory).
+// The lines keep their stored order, so the history shows the visual lines before the special ones (review be r1 B6, T06).
+const decisionInclude = {
+    defects: { select: { source: true, defect_qty: true, special_test_id: true }, orderBy: { position: "asc" } },
+    sampling_plan: true,
+} satisfies Prisma.QCDecisionInclude;
 type DecisionRow = Prisma.QCDecisionGetPayload<{ include: typeof decisionInclude }>;
 
 /**
@@ -20,12 +39,27 @@ type DecisionRow = Prisma.QCDecisionGetPayload<{ include: typeof decisionInclude
  */
 export type DecisionHistory = { rows: DecisionRow[]; decisions: Array<LotDecision & { row: DecisionRow }>; sample: DecisionRow | undefined };
 
+type LineTest = DecisionSpecialTest & { decision_id: string };
+
+/**
+ * The special tests that the lines of the decisions name (special-test N10, BR13): their position and destructive flag. One
+ * statement, and none when no line belongs to a special test (D09): a nested relation read would send it for every history read.
+ * A test without a line changes no rule, so it needs no row here.
+ */
+async function readLineTests(tx: QCClient, rows: readonly DecisionRow[]): Promise<Map<string, LineTest>> {
+    const ids = [...new Set(rows.flatMap((row) => row.defects.flatMap((defect) => (defect.special_test_id === null ? [] : [defect.special_test_id]))))];
+    if (ids.length === 0) return new Map();
+    const tests = await tx.qCDecisionSpecialTest.findMany({ where: { id: { in: ids } }, select: { id: true, decision_id: true, position: true, destructive: true } });
+    return new Map(tests.map(({ id, ...test }) => [id, test]));
+}
+
 export async function loadDecisionHistory(tx: QCClient, lotId: string): Promise<DecisionHistory> {
     const rows = await tx.qCDecision.findMany({
         where: { lot_id: lotId, corrections: { none: {} } },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         include: decisionInclude,
     });
+    const tests = await readLineTests(tx, rows);
     const decisions = activeDecisions(rows).map((row) => ({
         row,
         result: row.result,
@@ -34,7 +68,15 @@ export async function loadDecisionHistory(tx: QCClient, lotId: string): Promise<
         sample_defect_qty: row.defect_qty === null ? null : toQty(row.defect_qty),
         uses_earlier_sample: row.sample_decision_id !== null,
         recommendation: row.recommendation,
-        defects: row.defects.map((defect) => ({ source: defect.source, defect_qty: toQty(defect.defect_qty) })),
+        defects: row.defects.map((defect) => ({
+            source: defect.source,
+            defect_qty: toQty(defect.defect_qty),
+            special_test_position: defect.special_test_id === null ? null : tests.get(defect.special_test_id)!.position,
+        })),
+        special_tests: [...tests.values()]
+            .filter((test) => test.decision_id === row.id)
+            .sort((left, right) => left.position - right.position)
+            .map(({ position, destructive }) => ({ position, destructive })),
     }));
     return { rows, decisions, sample: findSampleDecision(decisions)?.row };
 }
@@ -72,71 +114,154 @@ export function assertLotBatch(lot: Pick<LockedLot, "lot_code" | "supplier_batch
     );
 }
 
-/** What the calculation rules read from the locked lot. */
+/** What the calculation rules read from the locked lot. The posted special-test Goods Issues are out of the whole (special-test BR22). */
 export const toDecisionLot = (lot: LockedLot, history: DecisionHistory, plan: DecisionPlanRow | null): DecisionLot =>
-    ({ lot_qty: toQty(lot.accepted_qty), undecided_qty: toQty(lot.hold_qty), decisions: history.decisions, plan });
+    ({ lot_qty: toQty(lot.accepted_qty), undecided_qty: toQty(lot.hold_qty), special_sample_qty: toQty(lot.special_sample_qty), decisions: history.decisions, plan });
 
 /** The plan of a decision: what the rules read, and the row that it stores. Null for a lot without a plan (BR42). */
 export type DecisionPlanRow = Omit<Prisma.QCDecisionSamplingPlanCreateManyInput, "decision_id">;
-export type PlannedDecision = { active: ActiveStandard; row: DecisionPlanRow | null };
+/** The plan of one special test (special-test BR5, BR7): the snapshot that its row stores, and what the rules read. */
+export type PlannedSpecialTest = { row: DecisionPlanRow; plan: DecisionPlan };
+/**
+ * `special` is the version with the mark "Default Uji Khusus" of the same read, or null without a mark (special-test BR6); the
+ * answer build shows the special plans from it (T12 note (a)). `specialTests` follow the order of the request.
+ */
+export type PlannedDecision = { active: ActiveStandard; special: ActiveStandard; row: DecisionPlanRow | null; specialTests: PlannedSpecialTest[] };
 export type PlanChoice = { sampling_plan_key?: string | undefined; sampling_standard_slug?: string | undefined; sampling_reason?: string | undefined };
+/** What a special test of the request names for its plan (special-test api.md → Special test item). */
+export type SpecialTestChoice = { sampling_plan_key: string; sampling_standard_slug?: string | undefined; sampling_reason?: string | undefined };
+
+type VersionRow = Prisma.QCSamplingStandardGetPayload<{ include: typeof samplingStandardInclude }>;
+
+/** A version with its matrix and both marks, so the visual plan reads `is_default` and a special plan `is_special_default` (N5). */
+const withStandard = (row: VersionRow | undefined): ActiveStandard =>
+    (row ? { id: row.id, standard: { ...toSamplingPlanStandard(row), is_special_default: row.is_special_default } } : null);
+
+/** The stored plan columns of an APPLICABLE plan of `version`. */
+const planRow = (version: NonNullable<ActiveStandard>, plan: Extract<ReturnType<typeof computeSamplingPlan>, { state: "APPLICABLE" }>, mark: { was_default: boolean; chosen_reason: string | null }): DecisionPlanRow => ({
+    standard_id: version.id,
+    ...mark,
+    level: plan.level,
+    lot_min: plan.lot_min,
+    lot_max: plan.lot_max,
+    lot_qty: plan.lot_qty,
+    cell_sample_size: plan.cell_sample_size,
+    cell_ac: plan.cell_ac,
+    sample_size: plan.sample_size,
+    ac: plan.ac,
+    full_inspection_reason: plan.full_inspection,
+});
+
+const SPECIAL_TESTS_PATH = ["decision_items", 0, "special_tests"] as const;
+
+/** special-test BR8, BR16: only a check that takes a new sample of a lot with a plan has special tests. */
+const specialTestNotAllowed = (): ValidationError => {
+    const message = "Uji khusus hanya untuk cek yang mengambil sampel baru pada lot dengan rencana sampling";
+    return new ValidationError(message, [{ path: [...SPECIAL_TESTS_PATH], message }], 422, "QC_SPECIAL_TEST_NOT_ALLOWED");
+};
 
 /**
- * The plan of a decision of a locked lot (sampling-standard-simplify BR12, flow.md -> Locks). The table lock in SHARE mode waits
- * for a standard write in progress and keeps the next one out until the commit. The reads run after it, so a default move, an
- * archive, or a unit change that committed while the request waited counts. A later decision keeps the plan of the first one.
+ * special-test BR8, BR16, AC18: the rejection of the whole lot, and a follow-up of a HOLD that reuses the first sample, take no
+ * special test. The caller holds the lot lock; a lot without a plan is refused by `planDecision`.
  */
-export async function planDecision(tx: QCClient, lot: LockedLot, history: DecisionHistory, choice: PlanChoice): Promise<PlannedDecision> {
+export function assertSpecialTestsAllowed(item: { result: QualityCheckEntry["result"]; special_tests?: readonly unknown[] | undefined }, history: DecisionHistory): void {
+    if (item.special_tests !== undefined && (item.result === "REJECT_LOT" || history.sample !== undefined)) throw specialTestNotAllowed();
+}
+
+/**
+ * The plans of the special tests (special-test BR5, BR7; api.md → Plan key): the Default Uji Khusus, or a chosen PUBLISHED version,
+ * on the lot quantity of the visual plan. Throws 422 QC_SPECIAL_DEFAULT_MISSING for a test without a version while no version holds
+ * the mark, and 409 SAMPLING_PLAN_CHANGED for a chosen version that is no longer PUBLISHED or a key that is not the current one.
+ */
+function planSpecialTests(tests: readonly SpecialTestChoice[], versions: readonly VersionRow[], special: ActiveStandard, live: SamplingPlanLot): PlannedSpecialTest[] {
+    return tests.map((test, index) => {
+        const chosenSlug = test.sampling_standard_slug;
+        const version = chosenSlug === undefined ? special : withStandard(versions.find((row) => row.slug === chosenSlug));
+        if (!version && chosenSlug === undefined) {
+            const message = "Belum ada standar default uji khusus. Pilih standar sampling untuk uji ini";
+            throw new ValidationError(message, [{ path: [...SPECIAL_TESTS_PATH, index], message }], 422, "QC_SPECIAL_DEFAULT_MISSING");
+        }
+        if (!version) throw samplingPlanChanged();
+        const plan = computeSamplingPlan(live, version.standard, "SPECIAL");
+        if (plan.state !== "APPLICABLE" || plan.plan_key !== test.sampling_plan_key) throw samplingPlanChanged();
+        // BR7: the reason stays only for a chosen version other than the Default Uji Khusus (data.md → chosen_reason).
+        const isDefault = version.id === special?.id;
+        return {
+            row: planRow(version, plan, { was_default: isDefault, chosen_reason: chosenSlug === undefined || isDefault ? null : test.sampling_reason ?? null }),
+            plan: { sample_size: plan.sample_size, ac: plan.ac },
+        };
+    });
+}
+
+/**
+ * The plan of a decision of a locked lot (sampling-standard-simplify BR12, flow.md -> Locks), and the plans of its special tests
+ * (special-test BR5, BR7, BR8). The table lock in SHARE mode waits for a standard write in progress and keeps the next one out until
+ * the commit. The reads run after it, so a move of either mark, an archive, or a unit change that committed while the request waited
+ * counts. One read gives the default version, the version with the mark "Default Uji Khusus", and every chosen version (D09). A later
+ * decision keeps the plan of the first one.
+ */
+export async function planDecision(
+    tx: QCClient, lot: LockedLot, history: DecisionHistory, choice: PlanChoice & { special_tests?: readonly SpecialTestChoice[] | undefined },
+): Promise<PlannedDecision> {
     await tx.$executeRaw`LOCK TABLE qc_sampling_standards IN SHARE MODE`;
     const chosenSlug = choice.sampling_standard_slug;
+    const tests = choice.special_tests ?? [];
+    const chosenSlugs = [...new Set([chosenSlug, ...tests.map((test) => test.sampling_standard_slug)].filter((slug) => slug !== undefined))];
     const versions = await tx.qCSamplingStandard.findMany({
-        where: chosenSlug === undefined ? { is_default: true } : { OR: [{ is_default: true }, { slug: chosenSlug, status: "PUBLISHED" }] },
+        where: { OR: [{ is_default: true }, { is_special_default: true }, ...(chosenSlugs.length > 0 ? [{ slug: { in: chosenSlugs }, status: "PUBLISHED" as const }] : [])] },
         include: samplingStandardInclude,
     });
-    const withStandard = (row: (typeof versions)[number] | undefined): ActiveStandard => (row ? { id: row.id, standard: toSamplingPlanStandard(row) } : null);
     const active = withStandard(versions.find((row) => row.is_default));
+    const special = withStandard(versions.find((row) => row.is_special_default));
 
     if (history.sample) {
         // BR44: the cacat sampel and the plan come from the first decision, so a request that names a plan read an older lot.
         if (choice.sampling_plan_key !== undefined || chosenSlug !== undefined) throw samplingPlanChanged();
         const { decision_id: _first, ...row } = history.sample.sampling_plan ?? { decision_id: null };
-        return { active, row: history.sample.sampling_plan ? (row as DecisionPlanRow) : null };
+        return { active, special, row: history.sample.sampling_plan ? (row as DecisionPlanRow) : null, specialTests: [] };
     }
 
     const version = chosenSlug === undefined ? active : withStandard(versions.find((row) => row.slug === chosenSlug));
     // BR14, AC18, AC20: the chosen version is the draft, an archived version, or no version.
     if (chosenSlug !== undefined && !version) throw samplingPlanChanged();
     const unit = (await readLotUnits(tx, [lot.id])).get(lot.id) ?? null;
-    const plan = computeSamplingPlan({ unit, ...planQuantity(lot, history.decisions.map(({ row }) => row)) }, version?.standard ?? null);
+    const live: SamplingPlanLot = { unit, ...planQuantity(lot, history.decisions.map(({ row }) => row)) };
+    const plan = computeSamplingPlan(live, version?.standard ?? null);
     // BR12, AC29: a lot without a plan carries no version.
     if (chosenSlug !== undefined && plan.state !== "APPLICABLE") throw samplingPlanChanged();
     if (choice.sampling_plan_key !== undefined && choice.sampling_plan_key !== plan.plan_key) throw samplingPlanChanged();
-    if (plan.state !== "APPLICABLE" || !version) return { active, row: null };
+    if (plan.state !== "APPLICABLE" || !version) {
+        // special-test BR8, AC18: only a lot with a Rencana Sampling has special tests.
+        if (choice.special_tests !== undefined) throw specialTestNotAllowed();
+        return { active, special, row: null, specialTests: [] };
+    }
     // S10, AB5: the stored plan is the server plan, never a value of the request. BR13: the reason stays only for a named
     // version other than the default (data.md -> chosen_reason). The request hash still holds it (L464).
     const isDefault = version.id === active?.id;
-    return {
-        active,
-        row: {
-            standard_id: version.id,
-            was_default: isDefault,
-            chosen_reason: chosenSlug === undefined || isDefault ? null : choice.sampling_reason ?? null,
-            level: plan.level,
-            lot_min: plan.lot_min,
-            lot_max: plan.lot_max,
-            lot_qty: plan.lot_qty,
-            cell_sample_size: plan.cell_sample_size,
-            cell_ac: plan.cell_ac,
-            sample_size: plan.sample_size,
-            ac: plan.ac,
-            full_inspection_reason: plan.full_inspection,
-        },
-    };
+    const row = planRow(version, plan, { was_default: isDefault, chosen_reason: chosenSlug === undefined || isDefault ? null : choice.sampling_reason ?? null });
+    return { active, special, row, specialTests: planSpecialTests(tests, versions, special, live) };
 }
 
-/** Refuses a check that breaks a rule of the lot (final-decision BR9-BR12). The paths name the fields of the decision item. */
+/**
+ * special-test BR21, AC29: the n unit of the visual test and of every special test fit the undecided quantity. The caller holds the
+ * lot lock; the check runs at creation only (data.md → Data rules), and only for a check that takes a new sample.
+ */
+export function assertSpecialSamplesFit(lot: DecisionLot, specialTests: readonly SpecialTestCheck[]): void {
+    if (!samplesAboveUndecided(lot, specialTests)) return;
+    throw new ValidationError(QC_SPECIAL_SAMPLE_ABOVE_LOT_MESSAGE, [{ path: [...SPECIAL_TESTS_PATH], message: QC_SPECIAL_SAMPLE_ABOVE_LOT_MESSAGE }], 422, "QC_SPECIAL_SAMPLE_ABOVE_LOT");
+}
+
+/** special-test BR4, AC9: the Total Issue of a special test is at most the n unit of its plan. Paths are relative to the item. */
+const specialTestIssues = (tests: readonly SpecialTestCheck[]): DecisionIssue[] => tests.flatMap((test, index) => (test.total_issue_qty > test.plan.sample_size
+    ? [{ path: ["special_tests", index, "total_issue_qty"], message: `Total issue melebihi ${test.plan.sample_size} unit yang diperiksa` }]
+    : []));
+
+/**
+ * Refuses a check that breaks a rule of the lot (final-decision BR9-BR12; special-test BR4, BR9). The paths name the fields of the
+ * decision item.
+ */
 export function assertCheckRules(entry: QualityCheckEntry, lot: DecisionLot): void {
-    const issues = findQualityCheckIssues(entry, lot);
+    const issues = [...findQualityCheckIssues(entry, lot), ...specialTestIssues(entry.special_tests ?? [])];
     if (issues.length > 0) {
         throw new ValidationError("Data cek kualitas tidak valid", issues.map(({ path, message }) => ({ path: ["decision_items", 0, ...path], message })), 422);
     }

@@ -98,3 +98,31 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
         expect(parseFinalDraft(null)).toBeNull();
     });
 });
+
+// special-test BR13, BR17: lot L1 of 1.000 Pcs. The special test "Uji Bocor" of 13 pcs has its own baris issue.
+describe("Keputusan Akhir after special tests (special-test BR13, BR17)", () => {
+    const ujiKhusus = { ...planFields, standard: { slug: "uji-khusus", version_number: 3, document_code: "STD", revision: "01", name: "Uji Khusus AQL 1,0" },
+        level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1, was_default: true, chosen_reason: null };
+    const special = (destructive: boolean, defect_qty: number) => ({
+        position: 1, name: "Uji Bocor", destructive, sampling_plan: ujiKhusus, defect_qty, recommendation: "HOLD",
+        issue: destructive ? { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" } : null,
+    });
+    const releasedWith = (destructive: boolean, specialIssue: number) => wireDecision("qcd-1", {
+        result: "RELEASED", sample_defect_qty: 3, recommendation: "HOLD", deviation_reason: "Disetujui", sampling_plan: planFields,
+        defects: [wireDefect(1, 3, "Tutup retak"), { ...wireDefect(2, specialIssue, "Bocor di segel"), special_test_position: 1 }], special_tests: [special(destructive, specialIssue)],
+    });
+
+    test("AC30 visual 3 and a special test that is not destructive with 2: Issue Kualitas 5", () => {
+        const row = rowOf({ accepted_qty: 1000, hold_qty: 1000, decisions: [releasedWith(false, 2)] });
+        expect(finalSummary(blankFinalValues(), row, true)).toEqual({
+            good_qty: 995, reject_quantity_qty: 0, reject_quality_qty: 5, sample_qty: 0, total_good_qty: 995, total_reject_qty: 5,
+        });
+    });
+
+    test("AC31 a destructive test of 13 with 1: Issue Kualitas 3, Issue Kuantitas 0, Good 984; a sample of 10 lowers Total Good once", () => {
+        const row = rowOf({ accepted_qty: 1000, hold_qty: 987, special_sample_qty: 13, decisions: [releasedWith(true, 1)] });
+        expect(finalSummary(blankFinalValues(), row, true)).toMatchObject({ good_qty: 984, reject_quantity_qty: 0, reject_quality_qty: 3, total_good_qty: 984, total_reject_qty: 3 });
+        expect(finalSummary(withSamples("10", ""), row, true)).toMatchObject({ total_good_qty: 974, total_reject_qty: 13 });
+        expect(errorsOf(withSamples("985", ""), true, row)).toEqual({ "samples.0.qty": "Paling banyak 984 Pcs" });
+    });
+});
