@@ -121,12 +121,12 @@ Re-audit of issue #736 (written 2026-12-04) on `origin/staging` `c8eb94c63`:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | The item master FG and RM lists accept `take` 1–500, default 25. | ADR 0026; issue #736 | `@erp/shared` | planned |
-| BR2 | The item issuance list and rekap (FG and RM) accept `take` 1–500, default 25. | ADR 0026; issue #736 | `@erp/shared` | planned |
-| BR3 | The outlet view accepts `take` 1–500, default 25, and its response echoes it. The page-size select offers 10–500. A URL `take` outside 1–500 falls back to the default and the screen loads. | ADR 0026; issue #736 (user choice) | `@erp/shared`, web route | planned |
-| BR4 | The outlet safety stock detail and summary accept `take` 1–500 with the default 50, and their responses echo it. The page-size select offers 10–500. A URL `take` outside 1–500 falls back to the default and the screen loads. | ADR 0026; issue #736 (user choice); ASSUMPTION A1 | `@erp/shared`, web route | planned |
-| BR5 | The Purchase tracking list, shipments, and changes accept `take` 1–500, default 25. The screens keep their fixed takes. | Issue #736 (user choice); user 2026-12-22 | `@erp/shared` | planned |
-| BR6 | Kartu Stok keeps `take` 1–100. Its page-size select offers 10, 25, 50, and 100 only. | ADR 0026 §2 decision n (`stock.schema.ts:38`); user 2026-12-22 | web | planned |
+| BR1 | The item master FG and RM lists accept `take` 1–500, default 25. | ADR 0026; issue #736 | `@erp/shared` | implemented |
+| BR2 | The item issuance list and rekap (FG and RM) accept `take` 1–500, default 25. | ADR 0026; issue #736 | `@erp/shared` | implemented |
+| BR3 | The outlet view accepts `take` 1–500, default 25, and its response echoes it. The page-size select offers 10–500. A URL `take` outside 1–500 falls back to the default and the screen loads. | ADR 0026; issue #736 (user choice) | `@erp/shared`, web route | implemented |
+| BR4 | The outlet safety stock detail and summary accept `take` 1–500 with the default 50, and their responses echo it. The page-size select offers 10–500. A URL `take` outside 1–500 falls back to the default and the screen loads. | ADR 0026; issue #736 (user choice); ASSUMPTION A1 | `@erp/shared`, web route | implemented |
+| BR5 | The Purchase tracking list, shipments, and changes accept `take` 1–500, default 25. The screens keep their fixed takes. | Issue #736 (user choice); user 2026-12-22 | `@erp/shared` | implemented |
+| BR6 | Kartu Stok keeps `take` 1–100. Its page-size select offers 10, 25, 50, and 100 only. | ADR 0026 §2 decision n (`stock.schema.ts:38`); user 2026-12-22 | web | implemented |
 
 ### Acceptance criteria
 
