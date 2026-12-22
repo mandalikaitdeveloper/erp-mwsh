@@ -1,6 +1,6 @@
 # QC final decision (S4) — data
 
-Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (internal batch number): implemented (docs/plans/2026-12-21-qc-receipt-batch-per-row.md). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
+Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (internal batch number): implemented (docs/plans/2026-12-21-qc-receipt-batch-per-row.md); change 2026-12-22 (automatic SJ number): implemented (docs/plans/2026-12-22-qc-auto-sj.md). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
 
 ## Changes
 
@@ -113,7 +113,7 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
    to the text of the Incoming number is refused by I20 too. A rollback of the API therefore blocks these two batch changes only; every
    other change and every other command works. The audit event of an internal number
    stays `INCOMING_UPDATED` (batch change) or the receive event.
-9. `<ts>_qc_internal_sj` (implemented (docs/plans/2026-12-22-qc-auto-sj.md)): the column `qc_incomings.sj_number_internal` with the CHECK of I22 and the
+9. `20261222230000_qc_internal_sj` (implemented (docs/plans/2026-12-22-qc-auto-sj.md)): the column `qc_incomings.sj_number_internal` with the CHECK of I22 and the
    trigger of I23. The default gives every old row false, so it changes no meaning of a row. It is forward-only. After a rollback of the API,
    the older API ignores the column: it receives goods with a real number as before, and it has no writer of the SJ data after the receipt.
    Its screens show an internal number without the mark. The CHECK `qc_incomings_sj_after_receipt_check` is gone since migration 4.
