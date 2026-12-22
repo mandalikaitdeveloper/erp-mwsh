@@ -62,6 +62,13 @@ plus one re-run row per replaced rule of plan N8: final-decision BR12, BR13, BR1
   - `test:migration`: 711 pass, 3 skip, 1 fail: the known `shipment-arrival.migration.test.ts:264` (L358).
   - Web gate: exit 0 (0 error, 3 warn in files this branch did not change; arch 11 pass; tsc; logic 5268 pass). `test:ui`: exit 0, 4754 pass.
   - `verify-greps --include-ui`: no hit (4445 added lines). `routeTree.gen.ts` clean. `check:security`: PASS (167 changed files, 2 scopes).
+- Browser check (user yes, 2026-12-22, after the sign-off): Playwright on a local API and Vite of the PR code with a browser database
+  (the L1 fixture: 3 lots of 1.000 pcs in Gudang QC, "Uji Khusus AQL 1,0" marked Default Uji Khusus) and a local fake S3, superadmin
+  session, 1440x900 and 390x844. PASS: destructive save (13 PCS out, 987 undecided; AC2, AC27), HOLD named by the special test with
+  the photo rule (AC19, AC43, BR10), Riwayat (AC36), Tindak Lanjut Hold read-only (BR16), BA Hold with and without destroyed units
+  (BR18, AC34: 987 PCS and "Unit rusak karena uji 13 PCS"), Laporan Kualitas, Goods Issue list (AC31), mobile without horizontal overflow.
+  No API error and no page error. Not covered: limited-permission accounts (only a superadmin session ran, L054), AC35, and the
+  Release and Keputusan Akhir path after HOLD. Evidence (not committed): `.design-board/qa/qc-special-test/EVIDENCE.md` and screenshots.
 
 Legend of the evidence paths: `api/` = `apps/api/src/test/qc/`, `po/` = `apps/api/src/test/purchase/po/`, `mig/` =
 `apps/api/src/test/migration/`, `web/` = `apps/web/src/test/qc/`, `webpo/` = `apps/web/src/test/purchase/po/`, `shared/` =
