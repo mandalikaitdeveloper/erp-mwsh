@@ -122,6 +122,15 @@ describe("the form of the next check (BR19)", () => {
     await waitFor(() => expect(item()).toMatchObject({ result: "RELEASED", checked_qty: 986, total_reject_qty: 0 }));
   });
 
+  it("AC38 a sort of the rest of 986 with 6 issues: the footer adds the 14 issues of the checks before it", async () => {
+    await openDecision(lot([recheck(5), { ...wireHold(), full_inspection: order }], { quality_status: "HOLD" }), DECIDE_GRANTS);
+    expect(screen.getByText("Sampel: 9 issue dari 80 unit. Sisa yang disortir: 986 Pcs")).toBeTruthy();
+    type(/^Jumlah diperiksa/, "986");
+    typeTotal("6");
+    await fillDefect(1, "6", "Penyok");
+    expect(screen.getByText("Good 980 · Issue 20 Pcs (14 sebelum sortir + 6 sortir)")).toBeTruthy();
+  });
+
   it("AC39 Cek lagi drops the text, because the goods are new", async () => {
     await openDecision(lot([recheck(5), wireHold()], { quality_status: "HOLD", sampling_plan: livePlan }));
     expect(screen.getByText(EARLIER)).toBeTruthy();

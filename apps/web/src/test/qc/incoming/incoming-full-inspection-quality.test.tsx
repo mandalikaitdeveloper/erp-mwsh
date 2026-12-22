@@ -236,7 +236,7 @@ describe("the dialog Hasil Sortir 100%", () => {
     expect(total().value).toBe("");
     await result("991", "91");
     expect(good()).toBe("900 Pcs");
-    summary("Good 900 · Issue 100 Pcs (9 sampel + 91 sortir)");
+    summary("Good 900 · Issue 100 Pcs (9 sebelum sortir + 91 sortir)");
     expect(screen.queryByRole("textbox", { name: /^Alasan/ })).toBeNull();
     click(SAVE);
     await waitFor(() => expect(item()).toEqual({
@@ -247,7 +247,7 @@ describe("the dialog Hasil Sortir 100%", () => {
   it("AC9 0 issues give Good 991 and Issue 9", async () => {
     await openResult();
     await result("991", "0");
-    summary("Good 991 · Issue 9 Pcs (9 sampel + 0 sortir)");
+    summary("Good 991 · Issue 9 Pcs (9 sebelum sortir + 0 sortir)");
     click(SAVE);
     await waitFor(() => expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "RELEASED", checked_qty: 991, total_reject_qty: 0 }));
   });
@@ -274,7 +274,7 @@ describe("the dialog Hasil Sortir 100%", () => {
     await openResult(ordered({ sample_defect_qty: 20, defects: [wireDefect(1, 20, "Tutup bocor")] }));
     summary("Sampel: 20 issue dari 80 unit. Sisa yang disortir: 980 Pcs");
     await result("980", "150");
-    summary("Good 830 · Issue 170 Pcs (20 sampel + 150 sortir)");
+    summary("Good 830 · Issue 170 Pcs (20 sebelum sortir + 150 sortir)");
   });
 
   it("AC24 after a destructive test of 13 the rest to sort is 984, with the warning", async () => {

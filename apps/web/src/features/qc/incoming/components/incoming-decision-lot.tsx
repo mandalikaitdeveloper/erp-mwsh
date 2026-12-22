@@ -254,8 +254,8 @@ export function decisionSummary(values: DecisionFormValues, context: DecisionCon
   // The fields of a sort result show what is missing.
   if (good === null) return sorted ? "" : "Total issue belum diisi";
   const typed = readQuantity(values.total_reject_qty);
-  // After a HOLD the rejects of its sample count too, so Good and Reject add up to the lot (final-decision BR13).
+  // After a HOLD the rejects before the sort count too: its sample and each earlier "Cek ulang" (final-decision BR13, full-inspection BR19).
   const sampled = context.stage === "FIRST" ? 0 : startDecisionQuantities(context.lot).reject_qty;
-  const parts = sampled > 0 ? ` (${formatQuantity(sampled)} sampel + ${formatQuantity(typed)} sortir)` : "";
+  const parts = sampled > 0 ? ` (${formatQuantity(sampled)} sebelum sortir + ${formatQuantity(typed)} sortir)` : "";
   return `Good ${formatQuantity(good)} · Issue ${qty(sampled + typed, context.uom)}${parts}`;
 }
