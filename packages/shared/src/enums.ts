@@ -156,6 +156,8 @@ export const QCDecisionResult = ["DECIDED", "HOLD", "RECHECK", "RELEASED"] as co
 export const QCCountOutcome = ["RECHECK", "HOLD", "RELEASED"] as const;
 // Request values of a quality check (no Prisma enum): REJECT_LOT stores a DECIDED decision that rejects the whole lot (BR13).
 export const QCQualityCheckResult = ["RECHECK", "HOLD", "RELEASED", "REJECT_LOT"] as const;
+// Request value only (full-inspection BR13): which check of a HOLD moves to "Hitung 100%" or "Sortir 100%". No Prisma enum.
+export const QCFullInspectionCheck = ["COUNT", "QUALITY"] as const;
 export const QCDecisionRecommendation = ["ACCEPT", "HOLD"] as const;
 export const QCDefectSource = ["SAMPLE", "SORTING"] as const;
 export const QCLotQualityStatus = ["HOLD", "RELEASE", "REJECT"] as const;
@@ -259,6 +261,7 @@ export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentTyp
 export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
 export const QCDecisionResultEnumSchema = z.enum(QCDecisionResult, { error: "Hasil pemeriksaan tidak valid" });
 export const QCQualityCheckResultEnumSchema = z.enum(QCQualityCheckResult, { error: "Pilih cek ulang, hold, atau release" });
+export const QCFullInspectionCheckEnumSchema = z.enum(QCFullInspectionCheck, { error: "Pilih cek kuantitas atau cek kualitas" });
 export const QCCountOutcomeEnumSchema = z.enum(QCCountOutcome, { error: "Pilih cek ulang, hold, atau release" });
 export const QCDecisionRecommendationEnumSchema = z.enum(QCDecisionRecommendation);
 export const QCDefectSourceEnumSchema = z.enum(QCDefectSource, { error: "Sumber cacat harus SAMPLE atau SORTING" });
@@ -344,6 +347,7 @@ export type QCAttachmentDocumentTypeDTO = z.infer<typeof QCAttachmentDocumentTyp
 export type QCAuditEventTypeDTO = z.infer<typeof QCAuditEventTypeEnumSchema>;
 export type QCDecisionResultDTO = z.infer<typeof QCDecisionResultEnumSchema>;
 export type QCQualityCheckResultDTO = z.infer<typeof QCQualityCheckResultEnumSchema>;
+export type QCFullInspectionCheckDTO = z.infer<typeof QCFullInspectionCheckEnumSchema>;
 export type QCCountOutcomeDTO = z.infer<typeof QCCountOutcomeEnumSchema>;
 export type QCDecisionRecommendationDTO = z.infer<typeof QCDecisionRecommendationEnumSchema>;
 export type QCDefectSourceDTO = z.infer<typeof QCDefectSourceEnumSchema>;

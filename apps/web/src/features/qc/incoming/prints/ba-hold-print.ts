@@ -3,6 +3,7 @@ import { formatQuantity } from "@/lib/utils";
 import { qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
 import { holdSample, type IncomingLot } from "../incoming-decision-forms";
+import { checkAction } from "../full-inspection-text";
 import { samplingVersionName } from "../incoming-decision-plans";
 import { BA_FINDINGS_TITLE, BA_PHOTOS_TITLE, baForm, defectTotal, lotSourceFieldsWithoutItem, planFields, type LotPrint } from "./lot-document";
 
@@ -70,7 +71,7 @@ function specialTitle({ name, sampling_plan: plan, defect_qty }: SpecialTest): s
 export function buildBaHoldDocument({ hold, photoLinks = new Map(), ...source }: BaHoldPrint): PrintDocumentOptions {
   const { plan, defectQty, tests, parts } = testParts({ hold, lot: source.lot });
   const { uom } = source.item.rm;
-  const form = baForm({ item: source.item, occurredOn: hold.occurred_on, heldQty: qty(hold.held_qty ?? 0, uom), note: hold.notes });
+  const form = baForm({ item: source.item, occurredOn: hold.occurred_on, heldQty: qty(hold.held_qty ?? 0, uom), note: hold.notes, action: checkAction(hold.full_inspection, "QUALITY") });
   const destroyed = destroyedQty(tests);
   const tableOf = ({ lines, test }: TestPart): PrintDocumentSection["rows"] => (lines.length > 0
     ? lines.map((defect, index) => ({ no: index + 1, reason: defect.reason, defect_qty: qty(defect.defect_qty, plan || test ? null : uom), photos: defect.photos.length }))

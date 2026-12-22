@@ -5,7 +5,7 @@ import { postDirectStock, storedFgs } from "../../internal/direct-stock.shared.j
 import type { StoredFgs } from "../../internal/fg-pair.shared.js";
 import { destinationTargets, ledgerEntry, postGoodsIssueBatch } from "../../internal/goods-issue.shared.js";
 import { createRejectFollowups } from "../../../purchase/internal/reject-followup.shared.js";
-import { nextQcNumbers, toQty, writeAuditEvents, type BusinessDate, type LockedLot, type QCActor, type QCClient, type QCIdempotency } from "../../internal/qc.shared.js";
+import { nextCheckTime, nextQcNumbers, toQty, writeAuditEvents, type BusinessDate, type LockedLot, type QCActor, type QCClient, type QCIdempotency } from "../../internal/qc.shared.js";
 import { invalidQcWarehouse, type LockedPo } from "./incoming-arrival.shared.js";
 import { loadDecisionHistory, type DecisionPlanRow } from "./incoming-decision-rules.shared.js";
 import type { LockedIncoming } from "./incoming-lock.shared.js";
@@ -77,6 +77,12 @@ export type NewDecision = {
     /** Own Jumlah cacat and its recommendation, or the decision that has them (lot-inspection BR44). */
     sample: { defect_qty: number; recommendation: "ACCEPT" | "HOLD" | null } | { sample_decision_id: string };
     deviation_reason?: string | null | undefined;
+    /** Why this new sample replaces an open HOLD (full-inspection BR16). */
+    recheck_reason?: string | null | undefined;
+    /** "Sortir 100%": the HOLD orders the sort of the rest (full-inspection BR2). */
+    full_inspection?: boolean | undefined;
+    /** "Jumlah diperiksa": this Release is the result of "Sortir 100%" (full-inspection BR6). */
+    checked_qty?: number | undefined;
     notes?: string | undefined;
     plan: DecisionPlanRow | null;
 };
@@ -95,11 +101,15 @@ export async function storeDecision(tx: QCClient, context: DecisionContext, deci
     const fgs = postingGroupId && await postDecidedStock(tx, lot, decision.quantity, {
         period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC quality decision",
     });
+    const { _max: newest } = await tx.qCDecision.aggregate({ where: { lot_id: lot.id }, _max: { created_at: true } });
+    const author = { created_by: actor.email, created_by_id: actor.id, created_at: nextCheckTime(newest.created_at) };
     const { id } = await tx.qCDecision.create({
         data: {
             slug: `qcd-${crypto.randomUUID()}`, incoming_id: incoming.id, lot_id: lot.id, result: decision.result, good_qty: good, reject_qty: reject,
-            ...decision.hold, ...decision.sample, deviation_reason: decision.deviation_reason ?? null, notes: decision.notes || null,
-            posting_group_id: postingGroupId, occurred_on: occurredOn.date, created_by: actor.email, created_by_id: actor.id,
+            ...decision.hold, ...decision.sample, deviation_reason: decision.deviation_reason ?? null, recheck_reason: decision.recheck_reason ?? null,
+            checked_qty: decision.checked_qty ?? null, notes: decision.notes || null, posting_group_id: postingGroupId, occurred_on: occurredOn.date, ...author,
+            // The reason of a choice in the check is its deviation_reason, so the order has none (full-inspection I1).
+            ...(decision.full_inspection && { full_inspection: { create: { slug: `qcfi-${crypto.randomUUID()}`, at_check: true, ...author } } }),
         },
         select: { id: true },
     });
@@ -115,6 +125,8 @@ export async function storeDecision(tx: QCClient, context: DecisionContext, deci
         payload: {
             result: decision.result, good_qty: good.toFixed(2), reject_qty: reject.toFixed(2),
             ...(decision.hold && { held_qty: decision.hold.held_qty.toFixed(2), ba_number: decision.hold.ba_number }),
+            ...(decision.full_inspection && { full_inspection: true }),
+            ...(decision.checked_qty !== undefined && { checked_qty: new Prisma.Decimal(decision.checked_qty).toFixed(2) }),
             ...("defect_qty" in decision.sample && { defect_qty: new Prisma.Decimal(decision.sample.defect_qty).toFixed(2) }),
             ...(fgs && fgs),
         },

@@ -1,15 +1,15 @@
 import { z } from "zod";
 import { RMStockNonnegativeQuantitySchema, RMStockQuantitySchema, StockReasonSchema, StockSlugSchema } from "../../inventory/stock-condition/stock-condition.schema.js";
 import { QCCountOutcomeEnumSchema } from "../../enums.js";
+import { QC_COUNT_MAX_WEIGHTS } from "./count-calculation.js";
 import { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE, QCIdempotencyKeySchema, QCVersionSchema, refuseNulCharacter } from "./incoming.schema.js";
 
 // Count of one lot from its boxes (docs/modules/qc/lot-inspection/api.md → Count request). The client sends what QC sees.
 // The server computes the contents of the box sisa, the minimum, T, the quantity, the Selisih, and the note. Every object
 // is strict, so a body with one of those values answers 422 (BR11, AB1).
 
-export { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE };
+export { QC_COUNT_MAX_BOX_LINES, QC_COUNT_MAX_BOXES_PER_LINE, QC_COUNT_MAX_WEIGHTS };
 export const QC_COUNT_MAX_FINDINGS = 500;
-export const QC_COUNT_MAX_WEIGHTS = 500;
 
 const BoxCountSchema = z
   .number({ error: "Jumlah box wajib diisi" })
@@ -62,6 +62,10 @@ export const QCCountItemFieldsSchema = z.strictObject({
   outcome: QCCountOutcomeEnumSchema.optional(),
   // Why a held lot is released with the quantity of its HOLD (final-decision BR35).
   release_reason: CountReasonSchema.optional(),
+  // "Hitung 100%" (full-inspection BR2): a HOLD that orders a full count.
+  full_inspection: z.literal(true, { error: "Pilihan hitung 100% tidak valid" }).optional(),
+  // The full count, or its correction (full-inspection BR8, BR12).
+  full_count: z.literal(true, { error: "Hitung 100% tidak valid" }).optional(),
 });
 export type QCCountItemFieldsDTO = z.input<typeof QCCountItemFieldsSchema>;
 
@@ -70,6 +74,8 @@ export function validateQCCountBoxes(value: z.output<typeof QCCountItemFieldsSch
   const { box_lines: lines, findings = [], weights = [], opened_box_count: opened } = value;
   const addIssue = (path: (string | number)[], message: string): void => { ctx.addIssue({ code: "custom", path, message }); };
   const total = lines.reduce((sum, line) => sum + line.box_count, 0);
+  if (value.full_inspection && value.outcome !== "HOLD") addIssue(["full_inspection"], "Hitung 100% hanya untuk Hold");
+  if (value.full_count && value.outcome !== undefined && value.outcome !== "RELEASED") addIssue(["full_count"], "Hasil hitung 100% hanya untuk Release");
   if (opened > total) addIssue(["opened_box_count"], `Paling banyak ${total} box`);
 
   lines.forEach((line, index) => {

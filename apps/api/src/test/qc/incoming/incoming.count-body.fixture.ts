@@ -36,6 +36,23 @@ const oneBox = (quantity: number, unit: string): BoxEntry => quantity === 0
 /** A difference needs an outcome (final-decision BR4). A test that only needs a counted lot releases it. */
 export const boxEntry = (lot: CountLot, entry: BoxEntry): CountItem => ({ lot_slug: lot.slug, expected_lot_version: lot.version, outcome: "RELEASED", ...entry });
 
+/**
+ * The boxes of the full-inspection lot: 1.000 in 40 boxes of 25. One box holds the whole difference, so `counted` is above 975. QC opens
+ * 8 boxes in a check and all 40 in a full count. A count of 0 has no box.
+ */
+export const fortyBoxes = (counted: number, opened = 8): BoxEntry => counted === 0
+    ? { box_lines: [{ box_content_qty: 25, box_count: 0, has_remainder_box: false }], opened_box_count: 0 }
+    : {
+        box_lines: [{ box_content_qty: 25, box_count: 40, has_remainder_box: false }], opened_box_count: opened,
+        ...(counted !== 1000 && { findings: [{ line_position: 1, box_count: 1, content_qty: counted - 975 }] }),
+    };
+
+/** The first `opened` of `boxes` weighed boxes of 1 KG. The first box is 0,1 KG short, which is above its tolerance. */
+export const weighedBoxes = (boxes: number, opened: number): BoxEntry => ({
+    box_lines: [{ box_content_qty: 1, box_count: boxes, has_remainder_box: false }], opened_box_count: opened,
+    weights: Array.from({ length: opened }, (_box, index) => ({ line_position: 1, weight_qty: index === 0 ? 0.9 : 1, is_remainder_box: false })),
+});
+
 /** `received_qty` is the number of a response or the decimal of a Prisma row. Only MATCHES_SJ needs it. */
 export const countItem = (lot: CountLot & { received_qty?: number | { toNumber: () => number } }, { actual_qty, unit = "KG", ...rest }: CountRow): CountItem => {
     const quantity = actual_qty ?? (lot.received_qty === undefined ? undefined : Number(lot.received_qty));

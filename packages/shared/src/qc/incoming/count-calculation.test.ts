@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   boxLinesQuantity, findCountBoxIssues,
-  findCountOutcomeIssue, isAboveTolerance, isWeighedCountUnit, minimumOpenedBoxes, openedBoxes, needsSurplusReason, remainderBoxContent,
+  findCountOutcomeIssue, isAboveTolerance, isWeighedCountUnit, minimumOpenedBoxes, offersFullCount, openedBoxes, needsSurplusReason, remainderBoxContent,
   resolveCountBoxLines, summarizeCountBoxes, surplusRemainder, tolerableDeficiency, toleranceLimit, type CountBoxEntry,
 } from "./count-calculation.js";
 
@@ -255,5 +255,41 @@ describe("boxLinesQuantity (final-decision BR22)", () => {
   test("decimals add up without a float error, and no line is 0", () => {
     expect(boxLinesQuantity([{ box_content_qty: 0.1, box_count: 3 }, { box_content_qty: 24.75, box_count: 2 }])).toBe(49.8);
     expect(boxLinesQuantity([])).toBe(0);
+  });
+});
+
+describe("full count (full-inspection BR4, BR8, A3)", () => {
+  const lot = { unit: "PCS", received_qty: 1_000 };
+  const boxes = { box_lines: [line(25, 40)] };
+
+  test("AC10: 40 opened boxes that hold 995 give a shortage of 5; AC26: 996 give 4", () => {
+    const full = { ...boxes, opened_box_count: 40, full_count: true, findings: [finding(1, 20)] };
+    expect(findCountBoxIssues(full, lot)).toEqual([]);
+    expect(summarize(1_000, full)).toMatchObject({ counted_qty: 995, difference_qty: -5 });
+    expect(summarize(1_000, { ...boxes, findings: [finding(1, 21)] })).toMatchObject({ counted_qty: 996, difference_qty: -4 });
+  });
+
+  test("AC11: a full count opens every box; without the flag the formula stays", () => {
+    expect(findCountBoxIssues({ ...boxes, opened_box_count: 8, full_count: true }, lot)).toEqual([{ path: ["opened_box_count"], message: "Semua 40 box harus dibuka" }]);
+    expect(findCountBoxIssues({ ...boxes, opened_box_count: 8 }, lot)).toEqual([]);
+    expect(findCountBoxIssues({ ...boxes, opened_box_count: 40 }, lot).map((issue) => issue.path.join("."))).toEqual(["opened_box_count"]);
+    expect(findCountBoxIssues({ box_lines: [line(25, 0)], opened_box_count: 0, full_count: true }, lot)).toEqual([]);
+  });
+
+  test("a full count of a KG lot weighs every box", () => {
+    const full = { box_lines: [line(25, 4)], opened_box_count: 4, full_count: true };
+    expect(findCountBoxIssues({ ...full, weights: weighed(25, 25, 25, 25) }, { unit: "KG", received_qty: 100 })).toEqual([]);
+    expect(findCountBoxIssues({ ...full, weights: weighed(25, 25, 25) }, { unit: "KG", received_qty: 100 }).map((issue) => issue.path[0])).toEqual(["weights"]);
+  });
+
+  test("AC5, AC29 (BR4, A3): the offer needs a closed box, and at most 500 boxes of a KG lot", () => {
+    expect(offersFullCount({ total_box_count: 3, opened_box_count: 3, unit: "PCS" })).toBe(false);
+    expect(offersFullCount({ total_box_count: 40, opened_box_count: 8, unit: "PCS" })).toBe(true);
+    expect(offersFullCount({ total_box_count: 40, opened_box_count: 40, unit: "PCS" })).toBe(false);
+    expect(offersFullCount({ total_box_count: 500, opened_box_count: 24, unit: "kg" })).toBe(true);
+    expect(offersFullCount({ total_box_count: 501, opened_box_count: 24, unit: "KG" })).toBe(false);
+    expect(offersFullCount({ total_box_count: 501, opened_box_count: 24, unit: null })).toBe(true);
+    // A count from before lot-inspection has no opened boxes, so nothing proves a closed one.
+    expect(offersFullCount({ total_box_count: 40, opened_box_count: null, unit: "PCS" })).toBe(false);
   });
 });

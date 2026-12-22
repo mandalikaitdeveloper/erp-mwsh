@@ -1,6 +1,7 @@
-import { renderDocumentPrintHtml, type PrintDocumentOptions, type PrintDocumentSection } from "@/lib/utils/print-report";
+import { renderDocumentPrintHtml, type PrintDocumentField, type PrintDocumentOptions, type PrintDocumentSection } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
 import { rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
+import { carriedRechecks, rejectDefects } from "@erp/shared/qc/incoming/decision-calculation";
 import { ISSUE_STATUS, SAMPLE_PURPOSE } from "../../components/qc-labels";
 import { formatBusinessDate, qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
@@ -12,7 +13,16 @@ type Decision = IncomingLot["decisions"][number];
 type SpecialTest = NonNullable<Decision["special_tests"]>[number];
 
 const DECISION_NAME: Record<Decision["result"], string> = { DECIDED: "Keputusan", HOLD: "HOLD", RELEASED: "Release", RECHECK: "Cek ulang" };
-const decisionName = (decision: Decision) => `${DECISION_NAME[decision.result]} ${formatBusinessDate(decision.occurred_on)}`;
+/** The result of "Sortir 100%": it stores the quantity that QC checked (full-inspection BR6). */
+const isSortResult = (decision: Decision): boolean => (decision.checked_qty ?? null) !== null;
+const decisionName = (decision: Decision) => `${isSortResult(decision) ? "Hasil sortir" : DECISION_NAME[decision.result]} ${formatBusinessDate(decision.occurred_on)}`;
+
+/** The checked quantity and the issues of the sort, apart from the ones of the sample (full-inspection BR12, AC15). */
+function sortFields(sort: Decision | undefined, uom: string | null): PrintDocumentField[] {
+  if (!sort) return [];
+  const found = round2(sort.defects.reduce((sum, defect) => sum + (defect.source === "SORTING" ? defect.defect_qty : 0), 0));
+  return [{ label: "Jumlah diperiksa (sortir)", value: qty(sort.checked_qty ?? 0, uom) }, { label: "Issue sortir", value: qty(found, uom) }];
+}
 
 const decisionRow = (decision: Decision, uom: string | null) => ({
   decision: decisionName(decision),
@@ -30,15 +40,28 @@ function lineSource(decision: Decision, defect: Decision["defects"][number]): st
   return test ? `Uji khusus ${test.name}` : "Sampel";
 }
 
-/** One block per decision with baris cacat. */
-const defectSection = (decision: Decision, uom: string | null): PrintDocumentSection => ({
+const defectSection = (decision: Decision, defects: Decision["defects"], uom: string | null): PrintDocumentSection => ({
   title: `Issue · ${decisionName(decision)}`,
   columns: [{ key: "no", label: "No" }, { key: "source", label: "Ditemukan di" }, { key: "reason", label: "Keterangan" }, { key: "defect_qty", label: "Jumlah", align: "right" }, { key: "photos", label: "Foto", align: "right" }],
-  rows: decision.defects.map((defect, index) => ({
+  rows: defects.map((defect, index) => ({
     no: index + 1, source: lineSource(decision, defect), reason: defect.reason,
     defect_qty: qty(defect.defect_qty, decision.sampling_plan ? null : uom), photos: defect.photos.length,
   })),
 });
+
+/**
+ * One block per check with baris cacat, from the oldest to the newest: each active decision, and each "Cek ulang" whose issues count
+ * (full-inspection BR19). That "Cek ulang" shows only the lines that make up ISSUE; "Uji khusus" shows its destructive tests.
+ */
+function defectSections(lot: IncomingLot, uom: string | null): PrintDocumentSection[] {
+  const active = new Set(activeDecisions(lot));
+  const carried = new Set(carriedRechecks(lot.decisions));
+  return lot.decisions.flatMap((decision) => {
+    const counted = new Set<unknown>(carried.has(decision) ? rejectDefects(decision) : active.has(decision) ? decision.defects : []);
+    const defects = decision.defects.filter((defect) => counted.has(defect));
+    return defects.length > 0 ? [defectSection(decision, defects, uom)] : [];
+  });
+}
 
 /**
  * special-test BR17, BR20, ui.md → Laporan Kualitas: one row per stored special test of the check that took its sample, also of a
@@ -101,6 +124,7 @@ export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptio
       { label: "Box dibuka", value: formatOptional(count?.opened_box_count) },
       ...planFields(plan),
       { label: "Issue sampel", value: defectTotal(sampled?.sample_defect_qty ?? null, plan, uom) },
+      ...sortFields(decisions.filter(isSortResult).at(-1), uom),
       { label: "Rekomendasi", value: sampled?.recommendation ? (sampled.recommendation === "HOLD" ? "HOLD" : "Terima") : null },
       ...(decided ? [{ label: "GOOD", value: qty(total("good_qty"), uom) }, { label: "ISSUE", value: qty(total("reject_qty"), uom) }] : []),
       { label: "Issue kuantitas", value: qty(missing, uom) },
@@ -119,7 +143,7 @@ export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptio
     ],
     rows: decisions.map((decision) => decisionRow(decision, uom)),
     sections: [
-      ...decisions.filter((decision) => decision.defects.length > 0).map((decision) => defectSection(decision, uom)),
+      ...defectSections(lot, uom),
       ...specialTestSection(lot, uom),
       ...(samples.length > 0 ? [{
         title: "Pengambilan sampel",

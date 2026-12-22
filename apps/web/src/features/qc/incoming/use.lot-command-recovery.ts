@@ -2,8 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { currentUserAtom } from "@/features/auth/auth.store";
-import { removeDraft } from "@/lib/draft-store";
-import { qcDraftKey, type QCDraftForm } from "../use.qc-draft";
+import { qcDraftKey, removeQCDraft, type QCDraftForm } from "../use.qc-draft";
 import { useQCCommand, type QCCommand } from "../use.qc-command";
 import { useQCSession } from "../use.qc-session";
 import { qcIncomingKeys } from "./incoming.queries";
@@ -36,7 +35,7 @@ export function useLotCommandRecovery<TPayload>({ slug, send, postReplayCodes, r
       const account = store.get(currentUserAtom)?.id;
       const response = await send(target, payload, key, isCurrent);
       const draft = draftOf(payload);
-      if (draft && account) void removeDraft(qcDraftKey(account, draft.form, draft.lot));
+      if (draft && account) void removeQCDraft(qcDraftKey(account, draft.form, draft.lot));
       return response;
     },
     postReplayCodes,
