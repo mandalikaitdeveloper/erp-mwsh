@@ -4,7 +4,7 @@ Scope: apps/web/src/features/qc/qc-category-permissions.ts, apps/web/src/feature
 Skill: frontend-security-review
 Findings: 2 low (F1, F2), no fix in this launch
 Remediation: F1 and F2 are proposed fixes; the orchestrator decides the owner (outside the May-write paths of T12)
-Re-review: bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD → security-quality: PASS (63 changed files, 1 security scope(s))
+Re-review: bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD → security-quality: PASS (63 changed files, 1 security scope(s)); after the F1 comment fix: --base ed3861075f --head HEAD → security-quality: PASS (23 changed files, 1 security scope(s))
 Status: PASS
 
 ## Frontend Security Review — QC Category Scope
