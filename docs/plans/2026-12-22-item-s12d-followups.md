@@ -174,3 +174,11 @@ Shared by plans a–d (plans b, c, d point here).
 | doc fix S3b3-1 | – | claude:claude-opus-5-5 (ARC) | `be75cf60e` | README host column per list | done | – |
 | review-CODE branch | r2 | codex:gpt-6-luna medium (orca ctx_08420b74e1cc) | `5826829fa` | BR-S1-F1 delta, migrations, S1 audit | REVISE: S3b3-1 kept (ambiguous text) | `docs/reviews/2026-12-22-item-s12d-followups-code-branch.md` |
 | review-CODE branch | r3 | codex:gpt-6-luna medium (orca ctx_4a6969df7950) | `be75cf60e` | README text, loop and any audit | APPROVED | `docs/reviews/2026-12-22-item-s12d-followups-code-branch.md` |
+| QA live check | 1 | claude:haiku (Agent subagent, Orca browser split pane) | `22f029d0c` | Kartu Stok page size, RM panel, Cek Kualitas locked tick, role editor group, FG Builder | 4 PASS; FG Builder FAIL → Q5 (medium) | `.design-board/qa/item-s12d-followups/` (local) |
+| QA draft report | – | claude:sonnet (Agent subagent) | `22f029d0c` | BB per AC of plans b, c, d; WB per BR | draft; NO TEST FOUND for AC5 export `Ya` → Q6 (low) | `docs/qa/2026-12-22-item-s12d-followups.md` |
+| design fix Q5 | – | claude:claude-opus-5-5 (SA) | `250151be8` | ui.md: checkbox on the Pembelian step | done | lesson L643 |
+| fix fe-1028 Q5 | – | claude:sonnet (orca ctx_00ddefcc2b30) | `aaf3cc23b` → merge `9cde9f0b8` | RED 4 fail → 7 pass; test:ui src/test/item 474 pass; test:logic 586 pass; typecheck 0; orchestrator rerun 7 pass | succeeded | – |
+| fix be-1028 Q6 | – | claude:sonnet (orca ctx_9fbf799e7451) | `21cf105a6` → merge | RED Yes≠Ya 2 fail → 59 pass; typecheck 0; orchestrator rerun 59 pass | succeeded | – |
+| fix fe-1028 Q7 | – | claude:sonnet (orca ctx_cc0355ba02e8) | `2c56846a4` → merge `b5722a7d0`; design `68dc12f92` | RED 2 fail → test:ui src/test/item 474 pass; typecheck 0; orchestrator rerun builder 65 pass | succeeded | – |
+| review-CODE QA fixes | r1 | codex:gpt-6-luna medium (orca ctx_dbf78693bf2f) | `68dc12f92` | delta `22f029d0c..68dc12f92` (Q5, Q6, Q7) | APPROVED | `docs/reviews/2026-12-22-item-s12d-followups-code-qa-fix-r1.md` |
+| QA live recheck | 2–3 | claude:haiku (Agent subagent) | `9cde9f0b8`, `b5722a7d0` | FG Builder Pembelian step and Tinjau block | PASS | `.design-board/qa/item-s12d-followups/02b-*.png` (local) |

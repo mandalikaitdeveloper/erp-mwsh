@@ -700,3 +700,8 @@ Lesson ids on staging differ from main for these lessons:
 | L636 | 2026-12-22 | process | Before live QA on a resetDatabase seed, add a users profile row for the login account; GET /api/app/me needs it. | live-qa, seed, resetDatabase, profile, users, api-app-me, 401 | active |
 | L637 | 2026-12-22 | backend | Give an afterAll hook that drops a database the same timeout as the beforeAll hook that creates it. | afterAll, timeout, drop-database, replay, test-migration, hook | active |
 | L638 | 2026-12-22 | process | Before a rule says who opens or marks a PR, check the PR author rule of check-positions.ts. | pr, draft, author, positions, qa, team, hand-off | active |
+| L639 | 2026-12-22 | shell | In zsh, brace each variable before a colon: write "${SHA}:refs/heads/<branch>" in a push refspec. | zsh, push, refspec, modifier, colon | active |
+| L640 | 2026-12-22 | database | Match a CHECK violation by its constraint name as a whole word, never by a localized message text. | prisma, check, 23514, adapter-pg, constraint, locale | active |
+| L641 | 2026-12-22 | review | Split a review diff per file and wrap it at 180 columns before a codex luna review. | codex, luna, blocked, diff, fold, table | active |
+| L642 | 2026-12-22 | tooling | Read each worker transcript for sed -i before you accept its report; repeat the Edit-only rule in its spec. | sed, worker, sonnet, edit, transcript | active |
+| L643 | 2026-12-22 | frontend | Place a dependent field on the wizard step of its controlling field; read the step components first. | wizard, builder, step, dependent, field, ui.md | active |

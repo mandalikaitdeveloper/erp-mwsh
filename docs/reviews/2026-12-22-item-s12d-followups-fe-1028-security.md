@@ -46,3 +46,5 @@ None. The two notes of Findings are low and need no change in this launch.
 - Integrity: the flag follows the setting that makes an FG purchasable; the check save still sends only `special_tests`, never a flag (FS09).
 - Rendering: zero `dangerouslySetInnerHTML`; `verify-greps --include-ui`: no hit (6a–6i, 390 added lines).
 - Tests that hold the points above: `builder.utils.test.ts`, `use.incoming-decision-form.test.tsx`, `incoming-special-test-required.test.tsx`.
+
+Re-review (QA fixes Q5 `aaf3cc23b` and Q7 `2c56846a4`, merged `b5722a7d0`): the checkbox "Wajib uji khusus" moves from the Detail step to the Pembelian step, and its Review row moves to the Pembelian block. No new input, request, permission gate, or data path. `bun run check:security -- --base ed3861075f --head HEAD` on `68dc12f927` gave "security-quality: PASS (175 changed files, 2 security scope(s))".

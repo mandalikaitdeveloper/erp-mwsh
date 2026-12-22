@@ -102,3 +102,5 @@ edit path (item, then supplier and recipe rows) does not use. No change proposed
   "400 for ... bad paging". They go green when track be-736 merges; neither touches the flag.
 
 Re-review (BR-S1-F1 fix, commit 2656beb4d4): `bun run check:security -- --base ed3861075f --head HEAD` gave "security-quality: PASS (23 changed files, 1 security scope(s))"; gate exit 0; `src/test/lib src/test/item` 1434 pass, 1 fail (the same be-736 take case, "answers 422 for a take above 100").
+
+Re-review (QA fix Q6 `21cf105a6`): one test case only, no production code. `bun run check:security -- --base ed3861075f --head HEAD` on `68dc12f927` gave "security-quality: PASS (175 changed files, 2 security scope(s))".
