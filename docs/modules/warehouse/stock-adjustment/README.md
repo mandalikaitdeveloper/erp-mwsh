@@ -408,3 +408,4 @@ For `ARC`:
 - The count of BR36: a new field of `GET /api/app/warehouse/my-tasks/count`, and a view of the list (ux-flow `api.md`, C6 and C8).
 - The bell row of today is one button with one PO (`notification-list.tsx`). The new row has several links and its own mark-read action.
 - After BR25, `warehouse:item-stock:{fg,rm}:write` covers the import "Saldo Awal" only. Its description must change.
+- The module index `docs/modules/README.md` belongs to `ARC` (`docs/team.md`). Add the link to this file in the `warehouse` row.
