@@ -50,9 +50,14 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| review | DESIGN r1 | codex:gpt-6-luna high (2 Orca slices) | `16d6600cfd` | `.agents/prompt-review.md` stage DESIGN | 0 | REVISE; T1-F1/T2-F1 medium (refresh needs a clean run) and T1-F2/T2-F2 low (sentence length) accepted; no lesson, the rule lives in `docs/testing/ci.md`; `docs/reviews/2026-12-23-ci-shard-timings-design-r1.md` |
+| fix | DESIGN r1 | claude:claude-opus-5-5 | `16d6600cfd` → `6f1e7ee155` | `bun run check:workflow`; `git diff --check` | 0 | 0 error; clean |
+| review | DESIGN r2 | codex:gpt-6-luna high (2 Orca slices) | `6f1e7ee155` | delta review | 0 | APPROVED; `docs/reviews/2026-12-23-ci-shard-timings-design-r2.md` |
+| finish | T3 | claude:claude-opus-5-5 | `6f1e7ee155` | `check:bun`; `check-protected-branch --base staging`; `check:positions`; `check-commit-msg`; `check:plan-gate`; `check:golden`; `check:security`; `lessons.ts check`; `test:scripts`; `typecheck:scripts` | 0 | all exit 0; security PASS (5 files, 0 scope); 0 fail |
+| self-review QA | T3 | claude:claude-opus-5-5 | `6f1e7ee155` | workflow and package diff; key count of the timings file | 0 | `--timings` reaches `bun test` from `apps/api`; 829 keys = 829 test files (reviewer T1 compared them) |
 
 ## Record
 
 QA report: n/a — CI-only change; the PR run is the black box evidence (T3).
 
-Lessons: PENDING
+Lessons: none new — the accepted finding became the refresh rule in `docs/testing/ci.md`
