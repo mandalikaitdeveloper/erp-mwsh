@@ -243,3 +243,4 @@ unit of the item. The older defect (a destructive test of 13 PCS posts 13 BOX on
 | fe | CODE review r2 | codex:gpt-6.3-astra | 453795d5e | – | – | not run: the usage limit of Codex, until 2026-12-27 21:35 WIB. The choice of another reviewer waits for the user |
 | review | probe | antigravity:gemini-4-neon-high | 453795d5e | readiness smoke on `orca` in the detached review worktree (AGY 1.6.2): three read-only commands exit 0, tree clean | 0 | replaces Codex (user 2026-12-23) |
 | be | T13 closed | claude:claude-opus-5-6 | cea681fc0, 2f2dcabb2 | `check:security -- --base 63743280d --head HEAD`: PASS (98 files, 1 scope) | 0 | BE-SEC-01 accepted by the user; BE-SEC-02 to 05 are follow-ups |
+| fe | CODE review r2 | antigravity:gemini-4-neon-high | 453795d5e | `docs/reviews/2026-12-23-qc-full-inspection-main-code-fe-r2.md` | 0 | APPROVED, 2 low: the hint of a copied check, and a file count in the evidence file |
