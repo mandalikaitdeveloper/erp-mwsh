@@ -5,9 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tanstack/react-router", () => ({ useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }) }));
 vi.mock("@/features/qc/incoming/incoming-count.service", () => ({ count: vi.fn(), correctCount: vi.fn() }));
 vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn() }));
+vi.mock("@/features/qc/incoming/incoming-hold-action.service", () => ({ updateCountTexts: vi.fn(), updateDecisionTexts: vi.fn() }));
 
 import { ApiClientError } from "@/lib/api";
 import * as incomingCountService from "@/features/qc/incoming/incoming-count.service";
+import * as holdActionService from "@/features/qc/incoming/incoming-hold-action.service";
+import { leaveUnknown } from "../qc.render";
 import { wireCount } from "./decision.fixtures";
 import { choose, click, column, countIncoming, countLot, dialog, dialogText, field, goodRows, openCount, openedBoxCount, pick, text, type } from "./render-count-dialog";
 
@@ -347,6 +350,62 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
     choose("Hold");
     click("Simpan");
     await waitFor(() => expect(sentItem()).toMatchObject({ outcome: "HOLD", findings: [{ box_count: 1, content_qty: 24 }] }));
+  });
+
+  const CHANGE = ["qc:incoming:read", "qc:incoming:count", "purchase:po:local:read", "purchase:po:local:receive"];
+  const LOCK = "Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah. Hapus semua file itu dulu untuk mengubahnya.";
+  const heldWith = (hold_action: object | null, files: object[] = []) =>
+    countIncoming([countLot("a", 1_000, { version: 3, counts: [wireCount("c-1", { outcome: "HOLD", ba_number: "BAK-202612-00001", ba_files: files, hold_action })] })]);
+
+  it.each([["a reader with PO category receive", CHANGE.filter((key) => key !== "qc:incoming:count"), false], ["QC staff", CHANGE, true], ["Kepala QC", [...CHANGE, "qc:incoming:release"], true],
+    ["a QC reader", ["qc:incoming:read", "purchase:po:local:read"], false], ["qc:incoming:count without PO category receive", CHANGE.slice(0, 3), false]],
+  )("form-templates FS01 %s reads the texts of a quantity Hold, and only the keys of Simpan change them", (_who, grants, allowed) => {
+    const { show } = openCount(heldWith({ root_cause: "Segel rusak", corrective_action: null, preventive_action: null, conclusion: null }), { kind: "COUNT" }, grants);
+    expect(dialogText()).toContain("Akar PermasalahanSegel rusakTindakan PerbaikanBelum diisi");
+    expect(dialog().getByRole("button", { name: "Unduh BA" })).toBeDefined();
+    expect(Boolean(dialog().queryByRole("button", { name: "Isi Berita Acara" }))).toBe(allowed);
+    show(heldWith(null, [file]));
+    expect(dialog().queryByRole("button", { name: "Isi Berita Acara" })).toBeNull();
+    expect(Boolean(dialog().queryByText(LOCK))).toBe(allowed);
+  });
+
+  it("form-templates DS-M07 while a text save is unknown Release, Cek lagi, Unggah BA, and the delete wait, also with Enter", async () => {
+    const send = vi.mocked(holdActionService.updateCountTexts).mockRejectedValueOnce(new TypeError("Lost"));
+    const { show } = openCount(heldWith(null), { kind: "COUNT" }, [...CHANGE, "qc:incoming:release"]);
+    fireEvent.change(field("Alasan release"), { target: { value: "Kurang 2 diterima" } });
+    click("Isi Berita Acara");
+    const texts = () => within(screen.getByRole("dialog", { name: "Isi Berita Acara BAK-202612-00001" }));
+    fireEvent.change(texts().getByLabelText("Kesimpulan"), { target: { value: "Diterima" } });
+    fireEvent.click(texts().getByRole("button", { name: "Simpan" }));
+    await texts().findByText("Status penyimpanan belum pasti");
+    fireEvent.click(texts().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+
+    expect(dialog().getByRole("button", { name: "Release" })).toHaveProperty("disabled", true);
+    expect(dialog().getByRole("button", { name: "Mulai Cek 2" })).toHaveProperty("disabled", true);
+    expect(dialog().queryByRole("button", { name: "Unggah BA" })).toBeNull();
+    fireEvent.submit(screen.getByRole("dialog").querySelector("form")!);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(count).not.toHaveBeenCalled();
+    show(heldWith(null, [file]));
+    expect(dialog().getByRole("button", { name: "Hapus ba-1.pdf" })).toHaveProperty("disabled", true);
+
+    click("Lihat Isi Berita Acara");
+    expect(texts().getByLabelText("Kesimpulan")).toHaveProperty("value", "Diterima");
+    send.mockResolvedValueOnce(heldWith(null));
+    fireEvent.click(texts().getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(dialog().getByRole("button", { name: "Release" })).toHaveProperty("disabled", false));
+    expect(send.mock.calls[1]!.slice(0, 3)).toEqual(send.mock.calls[0]!.slice(0, 3));
+  });
+
+  it("form-templates DS-M07 while the Release is unknown the texts offer no change", async () => {
+    count.mockRejectedValueOnce(new TypeError("Lost"));
+    openCount(heldWith(null), { kind: "COUNT" }, [...CHANGE, "qc:incoming:release"]);
+    fireEvent.change(field("Alasan release"), { target: { value: "Kurang 2 diterima" } });
+    click("Release");
+    await dialog().findByText("Status penyimpanan belum pasti");
+    expect(dialogText()).toContain("KesimpulanBelum diisi");
+    expect(dialog().queryByRole("button", { name: "Isi Berita Acara" })).toBeNull();
   });
 
   it("AC37 each check is a tab: the earlier one is read-only, and the entries of this one stay (BR27)", () => {

@@ -16,6 +16,11 @@ export type IncomingHistoryActions = {
   onCorrect: (target: IncomingCorrectionTarget) => void;
 };
 
+/** One change of stored text: it moved no stock, so it has no "Koreksi". It keeps the spaces and the line breaks of the text. */
+export function IncomingChangeRow({ children }: { children: ReactNode }) {
+  return <li className="rounded-md bg-muted/40 px-3 py-2.5 text-xs whitespace-pre-wrap break-words">{children}</li>;
+}
+
 /** One transaction of a lot. `corrected`: a correction reversed it, so it offers no second one. */
 export function IncomingHistoryRow({ target, corrected, correctable, correctionPermissions, onCorrect, children }: IncomingHistoryActions & {
   target: IncomingCorrectionTarget;

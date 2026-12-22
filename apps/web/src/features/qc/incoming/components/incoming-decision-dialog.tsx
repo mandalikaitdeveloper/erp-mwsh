@@ -7,15 +7,15 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QCFormError } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
+import { presentQualityHold } from "../incoming-ba-state";
 import { baHoldOf, canRecheck, defectSum, type DecisionLotRow } from "../incoming-decision-forms";
 import { decisionReloadMessage } from "../incoming-errors";
 import { useIncomingDecisionForm, type DecisionDraft } from "../use.incoming-decision-form";
 import type { DecisionRecovery } from "../use.incoming-decision-recovery";
 import { useLotDialogGuard } from "../use.lot-dialog-guard";
-import { useBaHoldRender } from "../use.ba-hold-print";
-import { useActionLotPrint } from "../use.lot-print";
 import { useBaUpload } from "./ba-upload-provider";
 import { DecisionHoldPanel } from "./decision-hold-panel";
+import { useHoldAction } from "./hold-action-provider";
 import { HoldRecheckCard, ReleaseKeyNotice } from "./hold-recheck-card";
 import { IncomingDefectPhotoDialog, type ShownDefectPhoto } from "./defect-photo-dialog";
 import { DecisionLotForm, DecisionPlanCard, decisionSummary } from "./incoming-decision-lot";
@@ -71,8 +71,6 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
   const guard = useLotDialogGuard({ dirty: decision.dirty && !decision.kept, uncertain, busy, onClose });
   const [photo, setPhoto] = useState<ShownDefectPhoto | null>(null);
   const [holdDialog, setHoldDialog] = useState<HoldDialog | null>(null);
-  const { print, isPending: printing } = useActionLotPrint();
-  const renderBaHold = useBaHoldRender();
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const entries = useRef<HTMLDivElement>(null);
 
@@ -81,9 +79,11 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
   // The cards of the special tests pick from the same list; one picker is open at a time (special-test ui.md → Standar).
   const specialPicks = canChoose && Boolean(context?.special.offered) && values.has_special_tests && (values.special_tests?.length ?? 0) > 0;
   const search = useStandardSearch(pickerOpen || specialPicks);
-  // "Simpan" waits for the version list of the active search too (sampling-standard-simplify ui.md → States). An upload with
-  // an unknown result can change the version of the lot, so the decision waits for it (DS-M07).
-  const { uncertain: baUncertain } = useBaUpload();
+  // "Simpan" waits for the version list of the active search too (sampling-standard-simplify ui.md → States). An upload or a save
+  // of the BA texts with an unknown result can change the version of the lot, so the decision waits for it (DS-M07).
+  const upload = useBaUpload();
+  const holdAction = useHoldAction();
+  const baUncertain = upload.uncertain || holdAction.uncertain;
   const waiting = baUncertain || decision.waiting || (pickerOpen && search.list.isError);
   // BR11: the lines must add up to Total Reject. The text under the lines says so.
   const unbalanced = context !== null && defectSum(values, context)?.matches === false;
@@ -105,6 +105,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
   const fact = context && row && (context.stage === "HOLD" ? `Ditahan ${qty(row.lot.hold_qty, context.uom)}` : `Cek ke-${context.check_number} · ${context.counted ? "Hasil hitung" : "Jumlah diterima"} ${qty(row.lot.hold_qty, context.uom)}`);
   const onHold = context?.stage === "HOLD";
   const closedHold = onHold && !canRelease;
+  const ba = row && context?.hold ? presentQualityHold(incoming, row.lot.slug, context.hold.slug) : undefined;
   const changeLot = (next: DecisionLotRow | undefined) => guard.requestLot(() => decision.openLot(next ?? null, values));
   return (
     <>
@@ -131,8 +132,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
           {!row && <p className="text-sm text-muted-foreground">Tidak ada lot yang menunggu cek kualitas.</p>}
           {row && context && (
             <>
-              {onHold && <DecisionHoldPanel context={context} row={row} onOpen={setHoldDialog} onOpenPhoto={setPhoto} printing={printing}
-                onPrint={(hold) => void print(() => renderBaHold({ incoming, item: row.item, lot: row.lot, hold }))}
+              {onHold && <DecisionHoldPanel incoming={incoming} context={context} ba={ba} uncertain={uncertain} onOpen={setHoldDialog} onOpenPhoto={setPhoto}
                 notice={decision.batchMissing && !closedHold && !uncertain && (
                   // The read of a refusal in the refresh cycle: the entries stay through a failed read (L472), and the
                   // plan status above shows that failure with "Coba Lagi" (BR2-F2).
@@ -165,7 +165,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
           )}
         </div>
       </LotDialogFrame>
-      {row && context && holdDialog && <LotBaDialogs dialog={holdDialog} hold={context.hold && baHoldOf(row, context.hold)} onClose={() => setHoldDialog(null)} />}
+      {row && context && holdDialog && <LotBaDialogs dialog={holdDialog} hold={ba && baHoldOf(ba, ba.hold)} onClose={() => setHoldDialog(null)} />}
       {photo && <IncomingDefectPhotoDialog {...photo} incomingSlug={incoming.slug} onClose={() => setPhoto(null)} />}
       <LotDiscardDialog {...guard.discard} />
       <LotDiscardDialog {...guard.leave} />

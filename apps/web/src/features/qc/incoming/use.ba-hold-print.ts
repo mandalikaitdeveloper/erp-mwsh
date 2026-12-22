@@ -1,9 +1,14 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { notifyManager, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { ApiClientError } from "@/lib/api";
-import { incomingQueries } from "./incoming.queries";
+import { qcPenyerahanKeys } from "../penyerahan/penyerahan.queries";
+import { findLot } from "./incoming-ba-state";
+import { terminalIncomingError } from "./incoming-errors";
+import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
 import { baHoldPhotoDecisionSlug, baHoldPhotoSlugs, renderBaHoldPrint, type BaHoldPrint } from "./prints/ba-hold-print";
+import { renderCountPrint } from "./prints/count-report-print";
+import { useActionLotPrint } from "./use.lot-print";
 
 /**
  * The HTML of one BA HOLD with its photos (form FRM-QC-11, III Dokumentasi; user decision 2026-12-19). One read gives a new
@@ -28,4 +33,54 @@ export function useBaHoldRender() {
     }
     return renderBaHoldPrint({ ...data, photoLinks: new Map(slugs.map((slug) => [slug, links.get(slug)!])) });
   };
+}
+
+/**
+ * Ends the access to the cached detail after a refused read of it (FS01). A query with data keeps its error through each later fetch, so
+ * only a successful read shows the detail again. An earlier read stops, because its answer can be older than the refusal. It stops with an
+ * error (`revert: false`): the default gives the cached detail to each caller that waits, such as "Laporan" of Penyerahan.
+ */
+async function refuseDetail(client: QueryClient, slug: string, scope: string, error: ApiClientError) {
+  const target = { queryKey: qcIncomingKeys.scopedDetail(slug, scope), exact: true };
+  // The refusal comes after the error of the stopped read, which would replace it.
+  await client.cancelQueries(target, { revert: false });
+  client.getQueryCache().find(target)?.setState({ status: "error", error });
+  // After the notification of the refusal: a fast 429 or 503 would replace the refusal before the page has seen it.
+  notifyManager.schedule(() => void client.invalidateQueries(target));
+}
+
+/**
+ * "Unduh BA" of one HOLD, on the pages Incoming and Penyerahan (final-decision BR14). QC signs this paper, so each print reads the
+ * Incoming in its click: the loaded detail can be older than a save or a correction (form-templates BR5, BR8). A refused read (403, 404)
+ * ends the access of the page too, so the page hides the detail at once and reads it again (FS01).
+ */
+export function useActionBaPrint() {
+  const client = useQueryClient();
+  const store = useStore();
+  const scope = useAuthScope();
+  const { print, isPending } = useActionLotPrint();
+  const renderBaHold = useBaHoldRender();
+  const readIncoming = async (slug: string) => {
+    try {
+      // No retry: the print tab hides this page, and a hidden page pauses each retry until the print tab gives up.
+      return await client.query({ ...incomingQueries.baPrint(slug, scope, () => authScopeFromStore(store)), retry: false });
+    } catch (error) {
+      if (error instanceof ApiClientError && terminalIncomingError(error)) {
+        await refuseDetail(client, slug, scope, error);
+        void client.invalidateQueries({ queryKey: qcPenyerahanKeys.lots() });
+      }
+      throw error;
+    }
+  };
+  const printBa = (incomingSlug: string, lotSlug: string, holdSlug: string) =>
+    print(async () => {
+      const incoming = await readIncoming(incomingSlug);
+      const found = findLot(incoming, lotSlug);
+      const count = found?.lot.counts.find(({ slug }) => slug === holdSlug);
+      if (found && count) return renderCountPrint({ incoming, ...found, count });
+      const hold = found?.lot.decisions.find(({ slug }) => slug === holdSlug);
+      if (!found || !hold) throw new ApiClientError(404, "BA tidak ditemukan. Muat ulang halaman.");
+      return renderBaHold({ incoming, ...found, hold });
+    });
+  return { printBa, isPending };
 }

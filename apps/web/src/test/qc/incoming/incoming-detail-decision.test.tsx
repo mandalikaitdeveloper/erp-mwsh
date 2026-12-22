@@ -13,6 +13,7 @@ import { registerAuthBridge } from "@/features/auth/auth.bridge";
 import { watchIncomingScope } from "@/features/qc/incoming/incoming-scope";
 import * as service from "@/features/qc/incoming/incoming.service";
 import * as decisionService from "@/features/qc/incoming/incoming-decision.service";
+import * as holdActionService from "@/features/qc/incoming/incoming-hold-action.service";
 import * as attachmentService from "@/features/qc/attachment/attachment.service";
 import * as standardService from "@/features/qc/sampling-standard/sampling-standard.service";
 import type { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
@@ -293,6 +294,71 @@ it("DS-M07 an uncertain Unggah BA from Cek Kualitas stays on the page and stops 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(upload.mock.calls[1]!.slice(0, 3)).toEqual(upload.mock.calls[0]!.slice(0, 3));
   await waitFor(() => expect(disabled("Tindak Lanjut Hold")).toBe(false));
+});
+
+describe("Isi Berita Acara on the page (form-templates)", () => {
+  const texts = { root_cause: "Segel rusak", corrective_action: null, preventive_action: null, conclusion: null };
+  const held = (version = 2) => incomingWith([wireLot("lot-hold", { version, quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields })]);
+  const dialog = () => within(screen.getByRole("dialog", { name: "Isi Berita Acara BAH-202612-00001" }));
+  const menu = async () => fireEvent.keyDown(await screen.findByRole("button", { name: "Dokumen LOT-HOLD" }), { key: "Enter" });
+  /** Opens the texts from "Dokumen" and types one. */
+  async function typed(p = page(signInWith(WRITER), undefined, held())) {
+    await menu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Isi BAH-202612-00001" }));
+    fireEvent.change(dialog().getByLabelText("Akar Permasalahan"), { target: { value: "Segel rusak" } });
+    return p;
+  }
+  const save = () => fireEvent.click(dialog().getByRole("button", { name: "Simpan" }));
+  const readAgain = (p: ReturnType<typeof page>) => act(() => p.client.refetchQueries({ queryKey: ["qc.incoming", "detail"] }));
+
+  it("DS-M07 an unknown save stays on the page, stops the other writes, and opens again from the notice", async () => {
+    const send = vi.spyOn(holdActionService, "updateDecisionTexts").mockRejectedValueOnce(new TypeError("Lost"));
+    await typed();
+    save();
+    await dialog().findByText(uncertain);
+    fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(disabled("Tindak Lanjut Hold")).toBe(true);
+    expect(disabled("Keluarkan Barang")).toBe(true);
+    await menu();
+    expect(screen.getAllByRole("menuitem").map((entry) => entry.textContent?.trim())).toEqual(["Unduh BA BAH-202612-00001", "Unduh Laporan Kualitas"]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+
+    click("Lihat Isi Berita Acara");
+    expect(dialog().getByLabelText("Akar Permasalahan")).toHaveProperty("value", "Segel rusak");
+    send.mockResolvedValueOnce(held(3));
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(send.mock.calls[1]!.slice(0, 3)).toEqual(send.mock.calls[0]!.slice(0, 3));
+    await waitFor(() => expect(disabled("Tindak Lanjut Hold")).toBe(false));
+  });
+
+  it("L472 a temporary read failure keeps the typed text, and a refused read closes the dialog", async () => {
+    const p = await typed();
+    p.read.mockRejectedValueOnce(temporary);
+    await readAgain(p);
+    expect(dialog().getByLabelText("Akar Permasalahan")).toHaveProperty("value", "Segel rusak");
+    // The page keeps its lots behind the dialog too.
+    expect(screen.getByText("LOT-HOLD")).toBeTruthy();
+    p.read.mockRejectedValueOnce(refused(403));
+    await readAgain(p);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByDisplayValue("Segel rusak")).toBeNull();
+  });
+
+  it("a saved text whose refresh failed shows Muat Ulang, and the next read of the page ends it", async () => {
+    vi.spyOn(holdActionService, "updateDecisionTexts").mockResolvedValueOnce(incomingWith([wireLot("lot-hold", { version: 3, decisions: [{ ...wireHold(), hold_action: texts }] })]));
+    const p = await typed();
+    p.read.mockRejectedValueOnce(temporary);
+    save();
+    const notice = "Isi BA tersimpan. Data terbaru gagal dimuat.";
+    expect(await screen.findByText(notice)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    click("Coba lagi");
+    await waitFor(() => expect(screen.queryByText(notice)).toBeNull());
+  });
 });
 
 it("T24.18 no recovery shows only QCError after a temporary failure", async () => {

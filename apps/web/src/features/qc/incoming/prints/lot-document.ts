@@ -3,7 +3,9 @@ import { formatQuantity } from "@/lib/utils";
 import { activeDecisions as countingDecisions } from "@erp/shared/qc/incoming/decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { formatBusinessDayAndDate, formatSjDate, formatSjNumber } from "../../qc-format";
+import { isReceiptCorrected } from "../incoming-count-forms";
 import type { DecisionLotRow, IncomingLot } from "../incoming-decision-forms";
+import { HOLD_ACTION_LABEL, NO_HOLD_ACTION } from "../incoming-hold-action-form.schema";
 
 /** The mark of an internal batch number (final-decision BR60): the goods came without a supplier batch. */
 export const INTERNAL_BATCH_MARK = "Tanpa batch supplier";
@@ -44,25 +46,36 @@ export const signatureBox = (title: string, role: string): PrintDocumentSignatur
 /** The decisions that are a result of the lot: no corrected one, and no "Cek ulang" (final-decision BR12). */
 export const activeDecisions = (lot: IncomingLot) => countingDecisions(lot.decisions);
 
+/** What the BA reads from its Hold: a count or a decision. */
+type HeldCheck = Pick<IncomingLot["counts"][number] | IncomingLot["decisions"][number], "occurred_on" | "reversed" | "hold_action">;
+
+/** The texts of part IV, in print order (form-templates BR3). */
+const ACTION_FIELDS = ["root_cause", "corrective_action", "preventive_action"] as const;
+
 /**
  * The parts of form FRM-QC-11 that both Berita Acara share: the sentence with the day, I Data Barang, IV and V, the
- * statement, and the signatures. The third box has no printed role, as on the paper form. The Catatan of the check is
- * "Akar Masalah dan Kesimpulan" (user decision 2026-12-19); without one, two empty lines are left to fill in by hand.
+ * statement, the signatures, and the mark of a corrected Hold or receipt (form-templates AC29). The third box has no printed role,
+ * as on the paper form. An empty text of IV is a ruled line (form-templates BR3). V prints the Kesimpulan, else the Catatan of the
+ * check, else two ruled lines to fill in by hand (form-templates BR4).
  */
-export function baForm({ item, occurredOn, heldQty, note }: {
-  item: LotPrint["item"]; occurredOn: string; heldQty: string; note: string | null;
-}): Pick<PrintDocumentOptions, "title" | "orientation" | "intro" | "tableTitle" | "columns" | "rows" | "blocks" | "statement" | "signatures"> {
-  const { day, date } = formatBusinessDayAndDate(occurredOn);
+export function baForm({ item, lot, check, heldQty, note }: {
+  item: LotPrint["item"]; lot: IncomingLot; check: HeldCheck; heldQty: string; note: string | null;
+}): Pick<PrintDocumentOptions, "title" | "status" | "watermark" | "orientation" | "intro" | "tableTitle" | "columns" | "rows" | "blocks" | "statement" | "signatures"> {
+  const { day, date } = formatBusinessDayAndDate(check.occurred_on);
+  const texts = check.hold_action ?? NO_HOLD_ACTION;
+  const conclusion = texts.conclusion ?? (note?.trim() ? note : null);
   return {
     title: "Berita Acara Pemeriksaan Barang",
+    status: "HOLD",
+    watermark: check.reversed || isReceiptCorrected(lot) ? "DIBATALKAN" : null,
     orientation: "portrait",
     intro: `Pada hari ${day}, tanggal ${date}, telah dilakukan pemeriksaan oleh Quality Control terhadap barang berikut dan ditemukan ketidaksesuaian dengan rincian sebagai berikut:`,
     tableTitle: "I. Data Barang",
     columns: [{ key: "no", label: "No" }, { key: "name", label: "Nama Barang" }, { key: "code", label: "Kode Barang" }, { key: "qty", label: "Jumlah", align: "right" }],
     rows: [{ no: 1, name: item.rm.name, code: item.rm.code, qty: heldQty }],
     blocks: [
-      { title: "IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan)", lines: [{ label: "Tindakan Perbaikan", text: null }, { label: "Tindakan Pencegahan", text: null }] },
-      { title: "V. Akar Masalah dan Kesimpulan", lines: note?.trim() ? [{ text: note }] : [{ text: null }, { text: null }] },
+      { title: "IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan)", lines: ACTION_FIELDS.map((field) => ({ label: HOLD_ACTION_LABEL[field], text: texts[field] })), longText: true },
+      { title: `V. ${HOLD_ACTION_LABEL.conclusion}`, lines: conclusion === null ? [{ text: null }, { text: null }] : [{ text: conclusion }], longText: true },
     ],
     statement: "Demikian Berita Acara ini dibuat dengan sebenar-benarnya untuk dapat dipergunakan sebagaimana mestinya.",
     signatures: [signatureBox("Dibuat Oleh", "Quality Control"), signatureBox("Diperiksa Oleh", "Kepala Unit QC"), signatureBox("Diketahui Oleh", "")],

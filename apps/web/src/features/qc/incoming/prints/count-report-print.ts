@@ -46,14 +46,11 @@ export function buildCountDocument({ count, ...source }: CountPrint): PrintDocum
       reject: effect < 0 ? qty(-effect, uom) : null, more: effect > 0 ? qty(effect, uom) : null,
     }))
     : [{ kind: "Tidak ada" }];
-  const watermark = count.reversed ? "DIBATALKAN" : null;
   if (held) {
     // The whole received quantity waits (baCountHoldOf). The count has no photos, so the form keeps its paste boxes.
     return {
-      ...baForm({ item: source.item, occurredOn: count.occurred_on, heldQty: qty(lot.received_qty, uom), note: count.note }),
+      ...baForm({ item: source.item, lot, check: count, heldQty: qty(lot.received_qty, uom), note: count.note }),
       documentNumber: count.ba_number ?? "—",
-      status: "HOLD",
-      watermark,
       fields: [...lotSourceFieldsWithoutItem(source), ...countFields, ...reasonFields],
       sections: [{ title: BA_FINDINGS_TITLE, columns: boxColumns, rows: boxRows }],
       photos: { title: BA_PHOTOS_TITLE, items: [] },
@@ -63,7 +60,7 @@ export function buildCountDocument({ count, ...source }: CountPrint): PrintDocum
     title: "Laporan Kuantitas",
     documentNumber: lot.lot_code,
     status: "RELEASE",
-    watermark,
+    watermark: count.reversed ? "DIBATALKAN" : null,
     fields: [
       { label: "Tanggal", value: formatBusinessDate(count.occurred_on) },
       ...lotSourceFields(source),

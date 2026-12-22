@@ -319,6 +319,11 @@ export interface PrintDocumentPhoto {
 export interface PrintDocumentBlock {
     title: string;
     lines: Array<{ label?: string; text: string | null }>;
+    /**
+     * The texts can be long: the label stays at the top beside its text, and a long word wraps. They can push the signatures to a page
+     * of their own, so the signatures then name the document.
+     */
+    longText?: boolean;
 }
 
 export interface PrintDocumentOptions {
@@ -381,8 +386,14 @@ function renderPhotos({ title, items }: NonNullable<PrintDocumentOptions["photos
     return `<h2 class="table-title">${escapeHtml(title)}</h2><div class="photo-grid" data-photos="${escapeHtml(items.length)}">${boxes}</div>`;
 }
 
-const renderBlock = ({ title, lines }: PrintDocumentBlock): string => `<section class="text-block"><h2 class="table-title">${escapeHtml(title)}</h2>${lines
-    .map(({ label, text }) => `<p class="block-line">${label ? `<span class="block-label">${escapeHtml(label)}</span>` : ""}${text
+/** Only a document with a long text gets this CSS, so every other document prints as before (form-templates N11). */
+const LONG_TEXT_CSS = `
+        .long-text { align-items: flex-start; }
+        .long-text .block-text { overflow-wrap: anywhere; }
+        .sig-document { grid-column: 1 / -1; margin: 0; font-size: 9px; color: #334155; }`;
+
+const renderBlock = ({ title, lines, longText }: PrintDocumentBlock): string => `<section class="text-block"><h2 class="table-title">${escapeHtml(title)}</h2>${lines
+    .map(({ label, text }) => `<p class="block-line${longText && text ? " long-text" : ""}">${label ? `<span class="block-label">${escapeHtml(label)}</span>` : ""}${text
         ? `<span class="block-text">${escapeHtml(text)}</span>`
         : '<span class="block-blank"></span>'}</p>`)
     .join("")}</section>`;
@@ -440,6 +451,7 @@ export function renderDocumentPrintHtml({
             <p class="sig-detail">${escapeHtml(signature.detail ?? "")}</p>
         </div>`)
         .join("");
+    const hasLongText = blocks.some(({ longText }) => longText);
     const revisionText = revision === undefined ? "" : ` · Revisi ${escapeHtml(revision)}`;
 
     return `<!doctype html>
@@ -490,7 +502,7 @@ export function renderDocumentPrintHtml({
         .watermark { position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%) rotate(-24deg); font-size: 72px; font-weight: 900; color: #0f172a; opacity: 0.08; white-space: nowrap; pointer-events: none; z-index: 0; }
         .toolbar { display: flex; gap: 8px; margin-bottom: 16px; }
         .toolbar button { font-family: inherit; font-size: 12px; font-weight: 600; padding: 6px 14px; border: 1px solid #cbd5e1; background: #fff; border-radius: 4px; cursor: pointer; }
-        .toolbar button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }${photos ? PHOTO_CHECK_CSS : ""}
+        .toolbar button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }${photos ? PHOTO_CHECK_CSS : ""}${hasLongText ? LONG_TEXT_CSS : ""}
         @media print {
             @page { size: A4 ${orientation}; margin: 10mm 8mm; }
             body { padding: 0; font-size: 10px; }
@@ -522,7 +534,7 @@ export function renderDocumentPrintHtml({
     ${photos ? renderPhotos(photos) : ""}
     ${blocks.map(renderBlock).join("")}
     ${statement ? `<p class="statement">${escapeHtml(statement)}</p>` : ""}
-    <div class="signature-area">${signatureBoxes}</div>
+    <div class="signature-area">${hasLongText ? `<p class="sig-document">Tanda tangan untuk ${escapeHtml(title)} ${escapeHtml(documentNumber)}</p>` : ""}${signatureBoxes}</div>
     ${footnote ? `<p class="footnote">${escapeHtml(footnote)}</p>` : ""}
     <script>
         window.addEventListener("load", () => {
