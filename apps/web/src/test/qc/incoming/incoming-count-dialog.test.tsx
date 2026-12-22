@@ -251,7 +251,8 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
     short();
     expect(dialogText()).toContain("Good 998 PCS · Issue 2 PCS");
     const outcome = within(dialog().getByRole("radiogroup", { name: "Kelanjutan lot" }));
-    expect(outcome.getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual(["RECHECK", "HOLD", "RELEASED"]);
+    // full-inspection BR1: 32 of the 40 boxes stay closed, so "Hitung 100%" is a choice too.
+    expect(outcome.getAllByRole("radio").map((radio) => text(radio.parentElement))).toEqual(["Cek ulang", "Hitung 100%", "Hold", "Release"]);
     expect(outcome.getByRole("radio", { name: "Cek ulang" })).toBeDefined();
     expect(dialog().queryByRole("button", { name: "Hold" })).toBeNull();
     expect(dialogText()).toContain("Ada selisih. Pilih kelanjutan lot ini.");

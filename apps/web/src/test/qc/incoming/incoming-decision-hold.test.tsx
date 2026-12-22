@@ -119,13 +119,14 @@ describe("a lot on HOLD without a signed BA", () => {
     expect(screen.getByRole("heading", { name: "Cek Kualitas" })).toBeTruthy();
     expect(screen.getByText("Rumus pengecekan")).toBeTruthy();
     expect(total().value).toBe("9");
+    type(/^Alasan cek lagi/, "Diganti supplier");
     typeTotal("2");
     await fillDefect(1, "2", "Tutup bocor");
     pick("Release");
     expect(screen.queryByRole("textbox", { name: /^Alasan release/ })).toBeNull();
     click(SAVE);
     await waitFor(() => expect(item()).toEqual({
-      lot_slug: "lot-0012", expected_lot_version: 3, result: "RELEASED", total_reject_qty: 2, sampling_plan_key: PLAN_KEY, defects: [{ defect_qty: 2, reason: "Tutup bocor", photos: [] }],
+      lot_slug: "lot-0012", expected_lot_version: 3, result: "RELEASED", total_reject_qty: 2, sampling_plan_key: PLAN_KEY, recheck_reason: "Diganti supplier", defects: [{ defect_qty: 2, reason: "Tutup bocor", photos: [] }],
     }));
   });
 

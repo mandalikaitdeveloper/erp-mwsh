@@ -336,13 +336,14 @@ describe("the recommendation and the outcome read every test", () => {
     }));
   });
 
-  it("AC43 visual 0 and a special test with 1 show Cek ulang, Hold, and Release; Release asks a reason", () => {
+  it("AC43 visual 0 and a special test with 1 show Cek ulang (off at Re, full-inspection BR15), Sortir 100%, Hold, and Release; Release asks a reason", () => {
     openDecision(l1());
     typeTotal("0");
     expect(screen.queryByRole("radio")).toBeNull();
     tick();
     fillCard(1, "Uji Bocor", "1");
-    expect(screen.getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual(["RECHECK", "HOLD", "RELEASED"]);
+    expect(screen.getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual(["RECHECK", "FULL_INSPECTION", "HOLD", "RELEASED"]);
+    expect(screen.getByRole("radio", { name: "Cek ulang" })).toHaveProperty("disabled", true);
     pick("Release");
     expect(screen.getByRole("textbox", { name: named("Alasan release di atas batas") })).toBeTruthy();
   });
@@ -712,6 +713,7 @@ describe("the plan reads of the cards", () => {
       const held = () => l1({ version: 3, quality_status: "HOLD", decisions: [wireHold()] });
       await visit(held());
       click("Mulai Cek 2");
+      fireEvent.change(screen.getByRole("textbox", { name: named("Alasan cek lagi") }), { target: { value: "Diganti supplier" } });
       typeTotal("0");
       tick();
       await chooseKritis();
@@ -721,6 +723,7 @@ describe("the plan reads of the cards", () => {
       await visit(held());
       expect(await screen.findByText("Isian terakhir dipulihkan.")).toBeTruthy();
       await savesKritis();
+      expect(item()).toMatchObject({ recheck_reason: "Diganti supplier" });
     });
 
     it("an unticked draft with a card on Kritis, then the tick", async () => {

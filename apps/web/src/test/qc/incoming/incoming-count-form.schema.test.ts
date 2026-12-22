@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { goodBoxCount, withGoodBoxes,
-  blankCountValues, CountFormFieldsSchema, countFormPath, countFormSchema, countStartOf, countStartValues, growWeights, isPackingEntry, nextCheckValues, packingStartValues, readCountForm, removeBoxLine,
+  blankCountValues, CountFormFieldsSchema, countFormPath, countFormSchema, countStartOf, countStartValues, entriesOfFullCount, growWeights, isPackingEntry, nextCheckValues, packingStartValues, readCountForm, removeBoxLine,
   type CountFormLot, type CountFormValues,
 } from "@/features/qc/incoming/incoming-count-form.schema";
 import { QCCountItemInputSchema } from "@erp/shared/qc/incoming/incoming-count.schema";
@@ -319,6 +319,38 @@ describe("full-inspection: Hitung 100%", () => {
     expect(countStartOf({ ...held, full_count: true }, true)).toEqual(entry({ ...boxes, outcome: "RELEASED", without_result: true }));
     // A HOLD without the order keeps its follow-up of today.
     expect(countStartOf(held)).toEqual(entry({ ...boxes, outcome: "RELEASED" }));
+  });
+
+  describe("entriesOfFullCount: entries that meet the order of a move (final-decision BR32)", () => {
+    const weighed = { position: 1, box_count: 1, tolerance_qty: 0.25, is_remainder_box: false, counted_content_qty: 24, effect_qty: 0, is_strong_shortage: false };
+    const hold = {
+      over_receipt_reason: null,
+      box_lines: [{ position: 1, box_content_qty: 25, box_count: 20, remainder_qty: null, normal_box_count: 20, average_weight_qty: 24.5, is_average_below: true, findings: [
+        { ...weighed, content_qty: 24 }, { ...weighed, position: 2, content_qty: 25 },
+      ] }],
+    };
+    const held = { hold, checks: [hold], packing_lines: [], unit: "KG" };
+    const ordered = { ...held, full_count: true };
+    const followUp = countStartOf(held);
+
+    test("empties the weights of the HOLD, also with the empty rows of the other boxes", () => {
+      expect(followUp.weights).toEqual([weight("24"), weight("25")]);
+      expect(entriesOfFullCount(followUp, ordered)).toEqual(countStartOf(ordered));
+      expect(entriesOfFullCount({ ...followUp, weights: growWeights(followUp.weights, 20) }, ordered)).toEqual(countStartOf(ordered));
+    });
+
+    test("keeps the weights that QC typed", () => {
+      const nextCheck = { ...nextCheckValues(held), recheck: true, outcome: "RELEASED" as const, weights: [weight("24"), weight("25")] };
+      const result = { ...countStartOf(ordered), weights: [weight("24"), weight("25")] };
+      const otherWeights = { ...followUp, weights: [weight("24"), weight("24,5")] };
+      for (const typed of [nextCheck, result, otherWeights]) expect(entriesOfFullCount(typed, ordered)).toBe(typed);
+    });
+
+    test("changes nothing without an order, or when Kepala QC decides without a result", () => {
+      expect(entriesOfFullCount(followUp, held)).toBe(followUp);
+      const withoutResult = countStartOf(ordered, true);
+      expect(entriesOfFullCount(withoutResult, ordered)).toBe(withoutResult);
+    });
   });
 
   test("a draft from before this change opens, and a new draft keeps the choice", () => {

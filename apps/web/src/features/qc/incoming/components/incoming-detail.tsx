@@ -41,20 +41,21 @@ import { IssueCreateNotice, IssueDialog } from "@/features/qc/issue/components/i
 import { useIssueCreate, type IssueCreate } from "@/features/qc/issue/use.issue";
 import { useIncomingBaUpload } from "../use.ba-upload";
 import { BaUploadNotice, BaUploadProvider, useBaUpload } from "./ba-upload-provider";
+import { FullInspectionMoveDialog, FullInspectionMoveNotice, moveActionOf, useFullInspectionMovePart, type FullInspectionMovePart } from "./full-inspection-move-card";
 import { IncomingBatchOpener, IncomingBatchPart, useIncomingBatchPart, type IncomingBatchPartState } from "./incoming-batch-part";
 
 type Dialog = "receive" | "cancel" | "attach" | "issue" | "sj" | null;
 
 type IncomingDetailViewProps = {
   incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; decision: IncomingDecisionPart; count: IncomingCountPart; batch: IncomingBatchPartState;
-  receive: IncomingReceivePart;
+  receive: IncomingReceivePart; move: FullInspectionMovePart;
   reload: () => Promise<boolean>;
   issue: IssueCreate;
   /** The step to open at once. The page keeps it, so a hidden detail does not open it again. */
   work: RefObject<IncomingWorkSearch>;
 };
 
-function IncomingDetailView({ incoming, listSearch, decision, count, receive, reload, issue, batch, work }: IncomingDetailViewProps) {
+function IncomingDetailView({ incoming, listSearch, decision, count, receive, move, reload, issue, batch, work }: IncomingDetailViewProps) {
   usePageTitle(incoming.incoming_number);
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -88,7 +89,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const decisionUncertain = decision.recovery.command.attempt?.replay ?? false;
   const upload = useBaUpload();
   // An open command keeps its own button, because that button opens its attempt again.
-  const locked = count.uncertain || decisionUncertain || upload.uncertain || issue.uncertain || batch.uncertain;
+  const locked = count.uncertain || decisionUncertain || upload.uncertain || issue.uncertain || batch.uncertain || move.move.uncertain;
   const otherThan = (own: boolean) => locked && !own;
   const canCount = received && uncounted > 0 && countAllowed;
   const decisionAttempt = decision.recovery.command.attempt?.payload;
@@ -127,7 +128,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   // The automatic open checks what the manual buttons check: no other dialog, and no other write with an unknown result.
   useAfterLastCount(count, incoming, (lotSlug) => {
     const isReady = finalLots(incoming).some(({ lot }) => lot.slug === lotSlug);
-    const free = dialog === null && correction === null && !batch.dialogOpen && !locked;
+    const free = dialog === null && correction === null && move.target === null && !batch.dialogOpen && !locked;
     if (canFinish && isReady && free) decision.show("FINAL", lotSlug);
   });
 
@@ -139,6 +140,8 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
       keptLot: decisionAttempt?.kind === "CHECK" ? decisionAttempt.decision_items[0].lot_slug : undefined } : undefined,
     final: canFinish ? { start: (lotSlug) => decision.show("FINAL", lotSlug), disabled: decisionDisabled,
       keptLot: decisionAttempt?.kind === "FINAL" ? decisionAttempt.body.lot_slug : undefined } : undefined,
+    // full-inspection BR13: the keys of the move are the release key and the category read key, never `receive`.
+    move: received && decision.finalAllowed ? moveActionOf(move, incoming, locked) : undefined,
   };
 
   // "Putuskan" of Penyerahan opens its step one time, when the user can still do it.
@@ -163,6 +166,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
       <IncomingCountNotice count={count} allowed={countAllowed} reload={reload} />
       {(canDecide || canFinish) && <IncomingDecisionNotice decision={decision} />}
       <BaUploadNotice />
+      <FullInspectionMoveNotice part={move} onOpen={() => move.open()} onCheck={() => void move.move.check()} />
       {issue.uncertain && dialog !== "issue" && <IssueCreateNotice create={issue} onOpen={() => setDialog("issue")} />}
       <Link to="/qc/incoming" search={listSearch} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" aria-hidden /> Kembali ke daftar Incoming
@@ -298,6 +302,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
       <IncomingReceiveDialog open={dialog === "receive" && !receive.landed} onOpenChange={close} incoming={incoming} receive={receive.command} reload={reload} canPreview={categoryRead}
         onRecoveryChange={receive.setRecovering} />
       <IncomingCountDialogs incoming={incoming} count={count} reload={reload} />
+      <FullInspectionMoveDialog incoming={incoming} part={move} locked={locked} />
       <IssueDialog open={dialog === "issue"} onOpenChange={close} incomingSlug={incoming.slug} create={issue} />
       <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} />
       <QCReasonDialog
@@ -351,10 +356,12 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
   const upload = useIncomingBaUpload(slug);
   const issue = useIssueCreate();
   const batch = useIncomingBatchPart(slug);
+  const move = useFullInspectionMovePart(slug);
   const { detail, command, decision: recovery, decisionOpen, decisionLot, showDecision, hideDetail, showDetail, saved, reload } = useIncomingDecisionRecovery(slug, {
-    pending: Boolean(receive.pending || count.recovery.pending || upload.pending || issue.pending || batch.pending),
+    pending: Boolean(receive.pending || count.recovery.pending || upload.pending || issue.pending || batch.pending || move.pending),
     onReloaded: (incoming) => {
       count.recovery.clearSaved();
+      move.move.clearSaved();
       upload.clearSaved();
       receive.onReloaded(incoming);
     },
@@ -366,6 +373,8 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
     count.close();
     upload.clearSaved();
     upload.close();
+    move.move.clearSaved();
+    move.close();
   }, [hideDetail]);
   const error = <QCError message={detail.error instanceof ApiClientError && detail.error.status === 404
     ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
@@ -384,12 +393,14 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
       {receive.stale && <MutationOutcomeNotice title="Terima fisik tersimpan. Data terbaru gagal dimuat."
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
-      <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} reload={reload} issue={issue} batch={batch} work={work} />
+      <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} move={move} reload={reload} issue={issue} batch={batch} work={work} />
     </>;
   } else if (hideDetail && count.uncertain) {
     content = <CountStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
   } else if (hideDetail && command.attempt?.replay) {
     content = <DecisionStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
+  } else if (hideDetail && move.move.uncertain) {
+    content = <FullInspectionMoveNotice part={move} onCheck={() => void reload()} />;
   } else {
     content = detail.isLoading ? <QCLoading /> : error;
   }

@@ -133,10 +133,11 @@ describe("the first check of a lot with a plan", () => {
     typeTotal("1");
     await fillDefect(1, "1", "Salah lihat");
     pick("Cek ulang");
+    type(/^Alasan cek ulang/, "Salah ambil sampel");
     const fresh = pcs({ version: 3, decisions: [recheck("qcd-1")] }, { version: 9 });
     decideMock.mockResolvedValue(fresh);
     click(SAVE);
-    await waitFor(() => expect(item()).toMatchObject({ result: "RECHECK" }));
+    await waitFor(() => expect(item()).toMatchObject({ result: "RECHECK", deviation_reason: "Salah ambil sampel" }));
     update(fresh);
     expect(await screen.findByText("Cek ke-2 · Hasil hitung 1.000 Pcs")).toBeTruthy();
     expect(total().value).toBe("1");
@@ -265,8 +266,9 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
     await fillDefect(1, "3", "Tutup bocor", "tutup.jpg");
     await fillDefect(2, "2", "Cetakan miring");
     pick("Cek ulang");
+    type(/^Alasan cek ulang/, "Salah ambil sampel");
     click(SAVE);
-    await waitFor(() => expect(item()).toMatchObject({ result: "RECHECK", defects: [{ photos: [{ file_position: 1 }] }, { reason: "Cetakan miring", photos: [] }] }));
+    await waitFor(() => expect(item()).toMatchObject({ result: "RECHECK", deviation_reason: "Salah ambil sampel", defects: [{ photos: [{ file_position: 1 }] }, { reason: "Cetakan miring", photos: [] }] }));
   });
 
   it("AC68: the photo part of a line shows no opsional text", async () => {

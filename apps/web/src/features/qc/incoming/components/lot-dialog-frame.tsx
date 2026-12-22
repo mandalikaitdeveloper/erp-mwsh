@@ -147,10 +147,12 @@ type LotSaveActionsProps = {
   onClose: () => void;
   /** The entries stay on this device, so a close cancels nothing: the button says "Tutup". */
   kept?: boolean;
+  /** Another way on, between the save and the close, for example "Putuskan tanpa hasil". An uncertain save hides it. */
+  alternative?: ReactNode;
 };
 
 /** The footer buttons of a save (D3). The primary is the submit of the form; an uncertain save offers its resend (DS-M07). */
-export function LotSaveActions({ saveLabel, busy, waiting = false, uncertain, canResend, onResend, onClose, kept = false }: LotSaveActionsProps) {
+export function LotSaveActions({ saveLabel, busy, waiting = false, uncertain, canResend, onResend, onClose, kept = false, alternative }: LotSaveActionsProps) {
   if (uncertain) {
     return (
       <>
@@ -164,6 +166,7 @@ export function LotSaveActions({ saveLabel, busy, waiting = false, uncertain, ca
       <Button type="submit" variant="success" size="sm" disabled={busy || waiting}>
         {busy ? "Menyimpan…" : saveLabel}
       </Button>
+      {alternative}
       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>{kept ? "Tutup" : "Batal"}</Button>
     </>
   );

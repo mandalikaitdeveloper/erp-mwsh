@@ -138,6 +138,18 @@ export function countStartOf(
   return { ...countStartValues(lot.hold, lot.unit), outcome: "RELEASED", ...(withoutResult && { without_result: true }) };
 }
 
+/**
+ * Entries of the follow-up of a HOLD that meet the order of a move, in an open dialog or from an earlier visit. That follow-up starts as
+ * a Release with the weights of the HOLD. A full count weighs its boxes again (final-decision BR32), so those weights go away. Weights
+ * that QC typed stay: they differ from the HOLD, or their form is no such Release.
+ */
+export function entriesOfFullCount(values: CountFormValues, lot: Parameters<typeof countStartOf>[0]): CountFormValues {
+  if (!lot.full_count || !lot.hold || values.without_result || values.recheck || values.outcome !== "RELEASED") return values;
+  const held = countStartValues(lot.hold, lot.unit).weights;
+  const untouched = values.weights.every((row, index) => row.weight_qty === (held[index]?.weight_qty ?? ""));
+  return untouched ? { ...values, weights: [], outcome: "" } : values;
+}
+
 type Finding = CountFormValues["findings"][number];
 const issueBoxes = (row: Finding): number => (row.is_surplus ? 0 : parseQCNumber(row.box_count) ?? 0);
 
