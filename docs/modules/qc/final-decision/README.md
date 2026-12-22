@@ -261,7 +261,8 @@ Change 2026-12-22 (goods without a Surat Jalan number):
 
 - Exists: the receive refuses a missing SJ number, date, or file, and a missing Packing List
   (`apps/api/src/modules/application/qc/incoming/incoming.receive.service.ts:229-258`). A stored value fills a missing request value.
-- Exists: no database rule needs or protects `sj_number` and `sj_date` after a receipt. The CHECK `qc_incomings_sj_after_receipt_check` is gone
+- Exists: no database rule asks for `sj_number` and `sj_date` after a receipt, or keeps them fixed. Only the date bound stays
+  (`qc_incomings_received_on_check`: not after Tanggal terima). The CHECK `qc_incomings_sj_after_receipt_check` is gone
   since migration `20261217120000_qc_receive_packing_list`, which needs one active Packing List file. Only the service asks for the SJ data.
 - Reuse: the internal number of an Incoming, with its suggestion, its lock, and its unique key
   (`internal/incoming-internal-batch.shared.ts`). The number of an Incoming never changes after the first store
@@ -375,9 +376,9 @@ second to the warehouse staff before the release, else only a system account can
 | BR64 | With the check, the SJ number is the internal number of the Incoming (BR57–BR59). One field and one number serve "Tidak ada nomor SJ" and "Tidak ada batch". The field shows while at least one of them is checked | user 2026-12-22 (one number for both, one sequence) | contract, service, form | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
 | BR65 | With the check, the SJ date is Tanggal terima. The server sets it, and the form shows it as text. A date that the Incoming stores already stays | user 2026-12-22 (date follows Tanggal terima); ASSUMPTION (stored date) | service, form | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
 | BR66 | With the check, the Surat Jalan file is optional. The Packing List stays required. Without the check, BR24 stays as it is | user 2026-12-22 | service, form | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
-| BR67 | An SJ number that is the internal number of its Incoming has the mark "Nomor internal". Each screen and print that shows the SJ number shows the mark | user 2026-12-22 | contract, page, print | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR67 | An SJ number that a receipt got through "Tidak ada nomor SJ" has the mark "Nomor internal" (data.md I22). Each screen and print that shows the SJ number shows the mark | user 2026-12-22 | contract, page, print | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
 | BR68 | "Ubah Terima Fisik" can replace the internal SJ number with the real number and its date. Both are required. The file is optional and goes through "Tambah Lampiran". It is possible at any time after the receipt, also when every lot is decided. The batch of a decided lot stays fixed (BR44) | user 2026-12-22 (number and date, file optional; second round: no time limit) | contract, service, form | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
-| BR69 | Only an internal SJ number can be replaced, so a real number stays fixed. The real number differs from the internal number, and its date is not after Tanggal terima | user 2026-12-22 (automatic number only); `STOCK_DATE_INVALID` of the receive | contract, service, form | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR69 | Only an internal SJ number can be replaced, so a real number stays fixed. The real number of a replacement differs from the internal number, and its date is not after Tanggal terima | user 2026-12-22 (automatic number only); `STOCK_DATE_INVALID` of the receive | contract, service, form | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
 | BR70 | The replacement changes no batch. A lot with "Tanpa batch supplier" keeps the internal number, and the Incoming keeps it for a later "Tidak ada batch" (BR61) | ASSUMPTION; follows BR57, I19 | service | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
 | BR71 | The replacement needs no reason. Riwayat shows the old and the new number and date, the account, and the time. The permission is that of BR46 | user 2026-12-22 (with history); BR45, BR46 | service, page | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
 
