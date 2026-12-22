@@ -1,0 +1,176 @@
+# QC form templates — UI
+
+Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/qc/incoming/`. Route: `/qc/incoming/$slug` (existing). No new route
+and no new list. Status of every item in this file: planned.
+
+## Screen flow
+
+```mermaid
+flowchart LR
+  detail["/qc/incoming/$slug (entry: QC staff, Kepala QC)"] -->|"Tindak Lanjut Hold"| follow{{"Follow-up dialog, part Berita Acara"}}
+  follow -->|"Isi Berita Acara"| form{{"Dialog Isi Berita Acara"}}
+  detail -->|"Dokumen: Isi BA number"| form
+  form -->|"Simpan or Batal"| back["The place that opened it"]
+  follow -->|"Unduh BA"| ba(["Print tab: Berita Acara"])
+  detail -->|"Dokumen: Unduh BA number"| ba
+  detail -->|"Dokumen: Unduh Pemeriksaan Barang Datang"| insp(["Print tab: Pemeriksaan Barang Datang"])
+  follow -->|"Unggah BA"| upload{{"Dialog Unggah BA"}}
+```
+
+## Screen design decisions
+
+| # | Decision | Rule | Reason |
+|---|---|---|---|
+| U1 | The four texts are edited in one dialog, "Isi Berita Acara". The Hold form gets no field | DS-F04 (4 fields, one group); A4 | the cause is often unknown at the Hold |
+| U2 | The dialog opens from the Berita Acara part of the follow-up, and from the menu "Dokumen" per Hold | BR5, BR7 | the follow-up is gone after the Hold ended, and the menu stays |
+| U3 | The page owns the dialog and its attempt, as it owns "Unggah BA" | DS-M07, FS12 | a lost answer outlives the dialog and both openers |
+| U4 | A click outside does not close the dialog. "Batal", Esc, and the close button close it without a question | DS-O05 (a dialog form has no guard) | up to 8.000 typed characters |
+| U5 | A field does not cut a long text. The save shows the message at the field | AC14, DS-O04 | a silent cut loses text of a QC document |
+| U6 | The inspection form is one item of the menu "Dokumen". The page Penyerahan does not change | DS-G04 | one place per lot document |
+
+## Elements
+
+### Follow-up dialogs "Tindak Lanjut Hold" (existing, delta)
+
+Floorplan: decision dialog (as today). Both follow-ups share `LotBaSection`.
+
+```wireframe
+Tindak Lanjut Hold @primary
+Berita Acara BA-QC-KUA-26-12-22-001 | Isi Berita Acara @muted | Unduh BA @muted
+Akar Permasalahan: Segel box rusak @card
+Tindakan Perbaikan: Belum diisi @card
+Tindakan Pencegahan: Belum diisi @card
+Kesimpulan: Belum diisi @card
+BA bertanda tangan | Unggah BA @muted
+Tutup @muted | Release @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Four texts, read-only | `hold_action` of the Hold. An empty text shows "Belum diisi". Line breaks stay | – | `qc:incoming:read` | AC2 |
+| Isi Berita Acara | shown while the Hold is not corrected, has no active signed BA file, and no save of the page has an unknown result | → dialog Isi Berita Acara | the keys of its "Simpan" | AC2, AC6 |
+| Lock note | "Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah. Hapus file itu dulu untuk mengubahnya." in place of the button | – | the keys of "Simpan" | AC6 |
+| Unduh BA | the BA with the texts | print from the loaded detail | `qc:incoming:read` + PO category `read` | AC1–AC5 |
+
+### Dialog Isi Berita Acara (new)
+
+Floorplan: edit dialog.
+
+```wireframe
+Isi Berita Acara BA-QC-KUA-26-12-22-001 @primary
+Botol 50 ml · LOT-001 · HOLD 1.000 Pcs @muted
+Akar Permasalahan
+Tindakan Perbaikan
+Tindakan Pencegahan
+Kesimpulan
+Batal @muted | Simpan @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Header | `ba_number`, item name, `lot_code`, held quantity (as "Unggah BA") | – | `qc:incoming:read` | AC2 |
+| Four multi-line fields, all optional | `root_cause`, `corrective_action`, `preventive_action`, `conclusion`, with a counter to 2.000 | – | – | AC1, AC14 |
+| Hint at Kesimpulan | "Bila kosong, BA mencetak catatan pemeriksaan." | – | – | AC4 |
+| Simpan (quality Hold) | – | `PATCH /api/app/qc/incoming/:slug/decisions/:decisionSlug/hold-action` | `qc:incoming:decide` + PO category `read` | AC1, AC8 |
+| Simpan (quantity Hold) | – | `PATCH /api/app/qc/incoming/:slug/counts/:countSlug/hold-action` | `qc:incoming:count` + PO category `read` and `receive` | AC2 |
+
+### Dialog Unggah BA (existing, delta; also on the page Penyerahan)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Lock warning | "Sesudah BA diunggah, isi Berita Acara (akar permasalahan, tindakan, kesimpulan) terkunci." above the files | – | as today | AC7 |
+
+### Menu "Dokumen" of a lot (existing, delta)
+
+```wireframe
+LOT-001 | RELEASE | Dokumen @muted
+Unduh Laporan Kuantitas
+Unduh BA BA-QC-KUA-26-12-22-001
+Isi BA-QC-KUA-26-12-22-001
+Unduh Laporan Kualitas
+Unduh Pemeriksaan Barang Datang
+Cetak Label QC
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Isi `<ba_number>`, one per Hold, open or ended | shown under the conditions of "Isi Berita Acara"; hidden for a corrected Hold and for a Hold with an active signed file | → dialog Isi Berita Acara | the keys of its "Simpan" | AC8–AC10 |
+| Unduh Pemeriksaan Barang Datang | shown when the lot has an active count or quality check (`flow.md` → Results of the inspection form) | print from the loaded detail | `qc:incoming:read` + PO category `read` | AC15–AC17 |
+
+The menu shows when at least one item shows. A lot with only an active check now has the menu.
+
+### Tab "Riwayat" (existing, delta)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| One row per change, the 20 newest of the lot, oldest first | `hold_action_changes`: `ba_number`, each changed text as "<label>: <old> → <new>" with "-" for an empty text, `changed_by`, `changed_at` | `GET /api/app/qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | AC13 |
+
+## Prints
+
+Both prints stay neutral grayscale (DS-P01). They hold no company name, logo, form number, revision, or effective date.
+
+### Berita Acara (FRM-QC-11, delta of [final-decision ui.md](../final-decision/ui.md) → Prints)
+
+| Part | Content | AC |
+|---|---|---|
+| I to III | as today | – |
+| IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan) | Akar Permasalahan, Tindakan Perbaikan, Tindakan Pencegahan, in this order. A long text wraps beside its label, the label stays at the top, and line breaks stay. An empty text is one ruled line | AC1, AC3 |
+| V. Kesimpulan | `conclusion`; without it the note of the check; without both, two ruled lines | AC4, AC5 |
+| Statement and signatures | as today | – |
+
+### Pemeriksaan Barang Datang (FRM-QC-02, new)
+
+A4 portrait. Title "Pemeriksaan Barang Datang", number = `lot_code`, header status = Status of the table.
+
+```wireframe
+PEMERIKSAAN BARANG DATANG | LOT-001 | Status: RELEASE SEBAGIAN @primary
+Tanggal Kedatangan | Tanggal Pemeriksaan | Nomor PO | Supplier @card
+Surat Jalan | Batch supplier | Jumlah Barang | Box dibuka @card
+Kode Barang | Nama Barang | Jumlah | Uji Khusus | Uji Fisik/Visual | Status @table
+Catatan @card
+Dibuat oleh | Disetujui oleh | Diverifikasi oleh @muted
+```
+
+| Part | Content | AC |
+|---|---|---|
+| Identity | Tanggal Kedatangan (`received_on`), Tanggal Pemeriksaan (the day of the newest active check), and the lot source fields of the BA without the item. Jumlah Barang is the received quantity with the number of boxes. Box dibuka is the number of the last count | AC15 |
+| Table, one row | Kode Barang, Nama Barang, Jumlah, Uji Khusus, Uji Fisik/Visual, Status. One header row: the print has no grouped header | AC18–AC25 |
+| Jumlah | "Sesuai", "Kurang 200 Pcs", or "Lebih 20 Pcs"; a count on Hold adds "HOLD" on its own line | AC18, AC19, AC23 |
+| A test | "Lolos" or "Melebihi batas", then "Cacat 12, n 315, Ac 21 / Re 22". A special test starts with its name. Each test has its own lines | AC18, AC21, AC22, AC25 |
+| Status | one value. "RELEASE SEBAGIAN" and "ISSUE" add "Good <n>" and "Issue <n>" on their own lines | AC20, AC24 |
+| Catatan | one line per entry, in this order: "BA: <number>" of each active Hold, "Alasan release: <text>", "Catatan: <text>". Without an entry, two ruled lines | AC21, AC23 |
+| Signatures | Dibuat oleh, Disetujui oleh, Diverifikasi oleh. No role and no name | AC26 |
+
+## Permission matrix
+
+Each column is an example role of the seed. The key decides. A role without the PO category grant is denied every row.
+
+| Action (permission) | RM warehouse staff | QC staff | Kepala QC | QC reader |
+|---|---|---|---|---|
+| Read the texts and their history (`qc:incoming:read` + PO category `read`) | allow | allow | allow | allow |
+| Change the texts of a quality Hold (`qc:incoming:decide` + PO category `read`) | deny | allow | allow | deny |
+| Change the texts of a quantity Hold (`qc:incoming:count` + PO category `read` and `receive`) | deny | allow | allow | deny |
+| Print the BA and the inspection form (`qc:incoming:read` + PO category `read`) | allow | allow | allow | allow |
+
+## List loading mode
+
+No list screen changes.
+
+## Forms
+
+| Form | Fields | Server errors mapped | Status |
+|---|---|---|---|
+| Isi Berita Acara | `root_cause`, `corrective_action`, `preventive_action`, `conclusion` | 422 → the field; 409 `STALE_VERSION`, 409 `QC_HOLD_ACTION_LOCKED`, and 400 `QC_STATE_INVALID` → the message above the actions and a reload | planned |
+
+## States
+
+- Saving: only the dialog is busy (DS-M04). Success: the toast "Isi BA <number> tersimpan", and the dialog closes (DS-M01).
+- Nothing changed: "Simpan" stays on (DS-O04). It sends nothing and shows "Belum ada perubahan".
+- Stale version: the typed texts stay, and the page loads again. The message is "Data lot berubah. Periksa isi terbaru, lalu simpan
+  lagi." Below each field whose stored text changed since the dialog opened, "Tersimpan: <text>" shows the stored text. The user decides
+  and presses "Simpan" again. Nothing is sent again by itself (AB3).
+- Locked or corrected in the meantime: the message says so, the fields become read-only for copying, and only "Tutup" stays.
+- Lost answer (DS-M07): the fields are read-only, "Kirim Ulang" sends the same key and texts, and the other saves of the page wait. A
+  close asks "Tutup tanpa memastikan status?". The page then shows the notice with "Periksa Data" and "Lihat Isi Berita Acara".
+- Saved, but the refresh failed: the toast, the dialog closes, and the page shows "Isi BA tersimpan. Data terbaru gagal dimuat." with
+  "Muat Ulang".

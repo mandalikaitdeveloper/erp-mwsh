@@ -194,12 +194,28 @@ QA scope: report needed: black box AC1–AC26, white box BR1–BR24.
 - ASSUMPTION A4: the Hold form itself gets no new field; QC fills the texts in the Berita Acara section after the save → BR5
 - ASSUMPTION A5: Status says "ISSUE" where the proposal said "REJECT", because of final-decision BR30 → BR21
 
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| H06 | Two new endpoints and two optional response fields | stored results replay with the old shape |
+| D11, S13 | The texts are append-only revisions, never updated or deleted | history of a posted QC document |
+| D12, D14 | The change takes the Incoming and lot locks and raises the lot version, as the signed BA upload | AB2, AB3 |
+| S05 | A missing PO category key answers 403, as the signed BA upload | BR9 |
+| S11 | Keyed command; a replay returns the first result | AB6 |
+| S02 | The activity log names the BA number, not the texts | the history holds the texts |
+| S22 | Only the detail read returns the history, 20 rows per lot | a stored result stays small |
+| A08 | The two lock rules of a Hold move to `qc/internal/` | two services use them |
+| J02 | No job | one short transaction |
+| DS-O05 | No unsaved-change question; a click outside does not close | ui.md U4 |
+
 ## Ready
 
 Ready: 2026-12-22, user (SA: Kujangga) — the Definition of Ready holds, with 24 rules, 26 examples, and the assumptions A1–A5, which the
 user saw at the Ready stop.
 
-Next: SA writes the `ui.md` requirements (`feature-design` step 6 part A), then the SA hand-off to ARC.
+SA hand-off 2026-12-22: `ui.md` written (Screen flow, Elements, Permission matrix). Self-review part A: passed. Open questions for ARC:
+none.
 
 ## Open questions
 

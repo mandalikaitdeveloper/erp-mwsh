@@ -1,0 +1,81 @@
+# QC form templates — Data
+
+Source of truth after migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`. This file shows the model and the
+decisions, not every column type.
+
+## Approach
+
+| Approach | Cost | Risk | Reversible | Choice |
+|---|---|---|---|---|
+| A. One append-only table with one row per change of a Hold. The newest row is the current state | one table | low: `qc_counts` and `qc_decisions` stay write-once, and the history needs no second table | until the first row exists | chosen |
+| B. Four columns on both check tables, and a change table | eight columns, one table | a saved check gets an update path, which it does not have today (S13) | yes | not chosen |
+
+## Model
+
+```mermaid
+erDiagram
+    QC_DECISIONS |o--o{ QC_HOLD_ACTIONS : "quality Hold"
+    QC_COUNTS |o--o{ QC_HOLD_ACTIONS : "quantity Hold"
+    QC_HOLD_ACTIONS {
+        uuid id PK
+        string slug
+        uuid decision_id FK "one owner"
+        uuid count_id FK "one owner"
+        int revision
+        string root_cause
+        string corrective_action
+        string preventive_action
+        string conclusion
+        string changed_by
+        string changed_by_id
+        datetime changed_at
+    }
+```
+
+## Models
+
+| Prisma model (table) | Purpose | Key constraints | Indexes | Status |
+|---|---|---|---|---|
+| `QCHoldAction` (`qc_hold_actions`) — new | One revision of the four texts of one Hold. Each text is nullable, `VARCHAR(2000)` | `slug` unique; `@@unique([decision_id, revision])`; `@@unique([count_id, revision])`; both FKs Restrict | the two unique indexes also serve the newest revision per Hold | planned |
+
+No enum changes. The audit event uses `INCOMING_UPDATED` with its own `source_type`, as the supplier batch does.
+
+## Normalization
+
+| Model (table) | Determinants | Check | Form |
+|---|---|---|---|
+| `QCHoldAction` (`qc_hold_actions`) | `id`; `slug`; (`decision_id`, `revision`); (`count_id`, `revision`) | each text depends on the whole revision. The lot and the BA number stay on the check | BCNF |
+
+## Reference check
+
+| Reference element | Decision | Reason |
+|---|---|---|
+| `qc_lot_batch_changes` (migration of 2026-12-19) | the frozen guard and the account columns are copied; the old and new value pair is not | the revision before a row holds its old texts |
+| `qc_hold_actions` of draft PR #1068 (`staging`) | same table and column names, written new, with `conclusion` added | a later back-merge then has one model to choose, not two |
+
+## Delete strategy (D11)
+
+| Model | Strategy | Archive / retention | Reason |
+|---|---|---|---|
+| `QCHoldAction` | never deleted, never updated | none | it is the history of a posted QC document (S13) |
+
+## Data rules
+
+| # | Invariant | Enforced by |
+|---|---|---|
+| I1 | A row has exactly one owner, a decision or a count | CHECK `num_nonnulls(decision_id, count_id) = 1` |
+| I2 | The owner is a Hold | insert trigger. The result of a saved check never changes, so it needs no lock |
+| I3 | A text is null, or has a character that is not white space, and has at most 2.000 characters | CHECK per text and `VARCHAR(2000)` (BR11) |
+| I4 | The revisions of a Hold are 1, 2, 3 without a gap | the insert trigger refuses a number that is not the newest plus 1; the unique indexes refuse a parallel duplicate |
+| I5 | Revision 1 has at least one text | CHECK. A Hold without texts has no row |
+| I6 | A row never changes and is never deleted | frozen trigger, as `qc_lot_batch_changes_frozen_guard` |
+
+The locks of BR6 and BR8 are service rules under the lot lock (`flow.md`). The signed file rules use the same lock today.
+
+Reads: one statement gives the newest revision of every Hold of the Incoming. The detail read adds one statement with the 20 newest rows
+per lot, each with the row before it of the same Hold. No read runs per lot or per Hold (D09, D10, S22).
+
+Effect on tests: the Restrict FKs and the frozen trigger stop a row delete of `qc_decisions` and `qc_counts`. Every test reset that
+deletes these rows truncates `qc_hold_actions` first (L290).
+
+No backfill: a Hold from before this change has no row, and its BA prints ruled lines.
