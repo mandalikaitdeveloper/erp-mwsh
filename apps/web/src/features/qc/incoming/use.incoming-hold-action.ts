@@ -7,7 +7,8 @@ import type { CommandOutcomeResult } from "@/hooks/use-command-outcome";
 import { apiErrorCode, type ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useQCSession } from "../use.qc-session";
-import type { BaHold } from "./incoming-decision-forms";
+import { isReceiptCorrected } from "./incoming-count-forms";
+import { activeBaFiles, type BaHold } from "./incoming-decision-forms";
 import { NO_HOLD_ACTION, type HoldActionTexts } from "./incoming-hold-action-form.schema";
 import * as holdActionService from "./incoming-hold-action.service";
 import { qcIncomingKeys } from "./incoming.queries";
@@ -38,10 +39,16 @@ export type HoldActionSession = {
   readFailed: boolean;
 };
 
-function storedOf(incoming: ResponseQCIncomingDTO | undefined, holdSlug: string): HoldActionSession["stored"] | undefined {
+/** The HOLD as a response shows it. `ended` says why it takes no texts any more, as the server would refuse them (BR6, BR8). */
+function presentHold(incoming: ResponseQCIncomingDTO | undefined, holdSlug: string): { stored: HoldActionSession["stored"]; ended: string | null } | undefined {
   for (const lot of incoming?.items?.flatMap((item) => item.lots) ?? []) {
     const hold = [...lot.decisions, ...lot.counts].find(({ slug }) => slug === holdSlug);
-    if (hold) return { version: lot.version, texts: hold.hold_action ?? NO_HOLD_ACTION };
+    if (!hold) continue;
+    const ended = isReceiptCorrected(lot) ? "Terima fisik lot ini sudah dikoreksi, jadi isi Berita Acara tidak bisa diubah."
+      : hold.reversed ? "Hold ini sudah dikoreksi, jadi isi Berita Acara tidak bisa diubah."
+      : activeBaFiles(hold).length > 0 ? "Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah."
+      : null;
+    return { stored: { version: lot.version, texts: hold.hold_action ?? NO_HOLD_ACTION }, ended };
   }
   return undefined;
 }
@@ -77,8 +84,14 @@ export function useIncomingHoldAction(slug: string) {
     change(opened, { reading: true, readFailed: false });
     const fresh = await command.checkData();
     if (fresh) recovery.clearSaved();
-    const stored = fresh ? storedOf(client.getQueryData<ResponseQCIncomingDTO>(qcIncomingKeys.scopedDetail(slug, scope)), hold.slug) : undefined;
-    change(opened, { reading: false, readFailed: !stored, ...(stored && { stored }) });
+    const present = fresh ? presentHold(client.getQueryData<ResponseQCIncomingDTO>(qcIncomingKeys.scopedDetail(slug, scope)), hold.slug) : undefined;
+    setSession((now) => {
+      if (now?.opened !== opened) return now;
+      if (!present) return { ...now, reading: false, readFailed: true };
+      // The HOLD can end between the refusal and this read. A refusal that already ended the opening keeps the message of the server.
+      const problem = present.ended !== null && now.problem?.kind !== "ended" ? { kind: "ended" as const, message: present.ended } : now.problem;
+      return { ...now, reading: false, readFailed: false, stored: present.stored, problem };
+    });
   }
 
   // The command holds a refusal or an unknown result, and the dialog shows it.
@@ -87,7 +100,7 @@ export function useIncomingHoldAction(slug: string) {
     if (!result?.sent) return;
     if (session) {
       const { hold, stored } = session;
-      const version = storedOf(result.response, hold.slug)?.version ?? stored.version + 1;
+      const version = presentHold(result.response, hold.slug)?.stored.version ?? stored.version + 1;
       setSavedVersions((now) => ({ ...now, [hold.slug]: version }));
     }
     setShown(false);

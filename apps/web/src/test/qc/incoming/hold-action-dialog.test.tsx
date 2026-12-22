@@ -16,7 +16,7 @@ import { notificationAtom } from "@/shared/store";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { leaveUnknown, setupQueryClient, stayUnknown } from "../qc.render";
 import { HoldActionOpener, WithBaUpload } from "./ba-upload.render";
-import { incomingWith, wireCount, wireHold, wireLot } from "./decision.fixtures";
+import { incomingWith, wireBaFile, wireCount, wireHold, wireLot } from "./decision.fixtures";
 import { DECIDE_GRANTS } from "./decision.render";
 
 const LABELS = ["Akar Permasalahan", "Tindakan Perbaikan", "Tindakan Pencegahan", "Kesimpulan"] as const;
@@ -316,4 +316,61 @@ it("U4 a click outside keeps the dialog and its texts", async () => {
   fireEvent.click(document.body);
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   expect(field("Kesimpulan").value).toBe("Selesai");
+});
+
+// CODE review F5: the lot changes again between the refusal of the version and the read after it.
+const CORRECTED_RECEIPT = { corrections: [{ slug: "k-1", kind: "RECEIVE", source_event_slug: "lot-0012", reason: "Salah", occurred_on: "2026-12-16", created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" }] };
+const LOCKED = "Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah.";
+const qualityWith = (hold: object, lot: object = {}) => incomingWith([wireLot("lot-0012", { version: 9, decisions: [{ ...wireHold(), ...hold }], ...lot })]);
+const countWith = (hold: object, lot: object = {}) => incomingWith([wireLot("lot-0012", {
+  version: 9, received_qty: 1200, counts: [wireCount("qcc-hold", { outcome: "HOLD", ba_number: "BAK-202612-00001", ...hold })], ...lot,
+})]);
+
+it.each([
+  ["a signed file of a quality Hold", qualityHold(7), qualityWith({ ba_files: [wireBaFile()] }), LOCKED],
+  ["a signed file of a quantity Hold", countHold(7), countWith({ ba_files: [wireBaFile()] }), LOCKED],
+  ["a corrected quality Hold", qualityHold(7), qualityWith({ reversed: true }), "Hold ini sudah dikoreksi, jadi isi Berita Acara tidak bisa diubah."],
+  ["a corrected quantity Hold", countHold(7), countWith({ reversed: true }), "Hold ini sudah dikoreksi, jadi isi Berita Acara tidak bisa diubah."],
+  ["a corrected receipt", qualityHold(7), qualityWith({}, CORRECTED_RECEIPT), "Terima fisik lot ini sudah dikoreksi, jadi isi Berita Acara tidak bisa diubah."],
+])("BR6 BR8 the read after a stale version sees %s: the texts stay to copy, and only Tutup stays", async (_case, before, after, message) => {
+  const send = before.items![0]!.lots[0]!.counts.length > 0 ? countSend : decisionSend;
+  await open(before);
+  type("Akar Permasalahan", "Segel box rusak");
+  send.mockRejectedValueOnce(refusal(409, "STALE_VERSION"));
+  readPage.mockResolvedValue(after);
+  press("Simpan");
+  await waitFor(() => expect(readOnly()).toEqual([true, true, true, true]));
+  expect(field("Akar Permasalahan").value).toBe("Segel box rusak");
+  expect(dialog().getByText(message)).toBeTruthy();
+  expect(dialog().queryByRole("button", { name: "Simpan" })).toBeNull();
+  press("Tutup");
+  await closed();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("BR6 a deleted signed file does not lock the texts after a stale version", async () => {
+  await open();
+  type("Akar Permasalahan", "Segel box rusak");
+  decisionSend.mockRejectedValueOnce(refusal(409, "STALE_VERSION"));
+  readPage.mockResolvedValue(qualityWith({ ba_files: [{ ...wireBaFile(), deleted_at: "2026-12-16T04:00:00.000Z" }] }));
+  press("Simpan");
+  expect(await dialog().findByText(/^Data lot berubah\. Periksa isi terbaru/)).toBeTruthy();
+  await waitFor(() => expect(dialog().getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", false));
+  press("Simpan");
+  await closed();
+  expect(decisionSend.mock.calls[1]![2]).toMatchObject({ expected_lot_version: 9, root_cause: "Segel box rusak" });
+});
+
+it("BR8 a failed read, then Muat Ulang on a corrected Hold: the dialog goes read-only", async () => {
+  await open();
+  type("Akar Permasalahan", "Segel box rusak");
+  decisionSend.mockRejectedValueOnce(refusal(409, "STALE_VERSION"));
+  readPage.mockRejectedValueOnce(new ApiClientError(503, "x"));
+  press("Simpan");
+  await dialog().findByRole("button", { name: "Muat Ulang" });
+  readPage.mockResolvedValue(qualityWith({ reversed: true }));
+  press("Muat Ulang");
+  await waitFor(() => expect(readOnly()).toEqual([true, true, true, true]));
+  expect(field("Akar Permasalahan").value).toBe("Segel box rusak");
+  expect(dialog().queryByRole("button", { name: "Simpan" })).toBeNull();
 });
