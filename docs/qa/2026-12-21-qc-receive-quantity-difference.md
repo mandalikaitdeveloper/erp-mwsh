@@ -4,7 +4,7 @@
 
 Date: 2026-12-22 · Team mode: team · QA holder: Kujangga
 Branch: `feature/qc-incoming-item` · Head commit: `868c00600` · Merge base: `ed062d6ff`
-Result: PASS · Sign-off: pending the QA final review
+Result: PASS · Sign-off: Kujangga, 2026-12-22
 
 Revision 2. Revision 1 tested `7c1c566fa` (iterations 1–3) and ended FAIL at the migration gate (Q1). It stayed on a local branch
 and never reached the PR. This revision covers the integrated head: iterations 1–4, the `Terima Fisik` layout change, and the fix of Q1.
@@ -150,13 +150,14 @@ CODE reviews (`codex:gpt-6.3-astra`):
 | Merge of iterations 1–4 | `1f6cf46fd` | [merge1027 r2](../reviews/2026-12-22-qc-receipt-batch-per-row-code-merge1027-r2.md) |
 | Layout change, Q1 fix, and docs | `27fbc64bb` | [layout r3](../reviews/2026-12-22-qc-receive-form-layout-code-branch-r3.md) |
 | Test fixes of the QA final review r1 | `868c00600` | [QA fixes r1](../reviews/2026-12-22-qc-receive-quantity-difference-code-qa-fixes-r1.md) |
-| Records after `868c00600` (docs only) | named in the record | [QA fixes r2](../reviews/2026-12-22-qc-receive-quantity-difference-code-qa-fixes-r2.md) |
+| Records after `868c00600` (docs only) | `68033ab99` | [QA fixes r2](../reviews/2026-12-22-qc-receive-quantity-difference-code-qa-fixes-r2.md) |
 
 ## Sign-off
 
 - [x] Every BB and WB row is PASS.
 - [x] No high or medium finding is open, and the CODE review of the last delta is APPROVED.
-- [ ] The QA final review is APPROVED.
+- [x] The QA final review is APPROVED: [r4](../reviews/2026-12-21-qc-receive-quantity-difference-qa-final-r4.md) at `68033ab99`.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending.
+QA sign-off: Kujangga, 2026-12-22. Claude Code recorded it on the instruction of the user of 2026-12-22: merge when the local gates,
+the codex reviews, and QA pass. The user accepted that `ci-ok` is not green (GitHub billing) and that no browser check ran (Q3, #1043).
