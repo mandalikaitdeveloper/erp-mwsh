@@ -1,7 +1,71 @@
-# Paged list take 1–500 on staging lists (#736)
+# Plan: paged list take 1–500 on staging lists (#736)
 
-Branch: `feature/item-s12d-followups` (plan b of 4; one joint QA with plans a, c, d). Tier: Full (branch tier).
+Date: 2026-12-22 · Branch: `feature/item-s12d-followups` (flow §2.0) · Tier: Full (branch tier) · Plan b of 4
 Issue: [#736](https://github.com/mandalikaitdeveloper/erp-mwsh/issues/736). Decision record: [ADR 0026](../architecture/0026-paged-list-take-500.md).
+Master plan, shared `Execution Context`, and joint QA: [2026-12-22-item-s12d-followups](2026-12-22-item-s12d-followups.md).
+
+## Change brief
+
+A platform change without a module folder: the input is ADR 0026 and the `## Discovery` section below (BR1–BR6,
+AC1–AC10). The contract task raises the `take` caps of the item master, item issuance list and rekap, outlet view, outlet
+safety stock (query and response), and Purchase tracking to 1–500 with `zListTake` or `LIST_TAKE_MAX`
+(`packages/shared/src/lib/boundary.ts:73-82`), and removes the dead `QueryStockConditionSchema`
+(`packages/shared/src/warehouse/stock/stock-condition.schema.ts:133-148`; only legacy docs under `apps/api/docs/` name it).
+The `be` track moves the API tests that assert the old caps and records the ADR 0026 §3 EXPLAIN evidence. The `fe`
+track makes the two outlet routes fall back on a bad URL `take` and lifts their selects to 500, limits the Kartu Stok
+select to 100, and adds search tests for the item and issuance lists. No migration, no endpoint, no permission. Non-goals:
+the Discovery non-goals; the Kartu Stok cap (ADR 0026 decision n).
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Ready 2026-12-22 (Discovery below) | ARC (Mikael) |
+| ARC | Mikael | T4–T6, T14–T15 | Contract commit with the shared gate green; records | BE, FE; after T14: QA (master T10) |
+| BE | Mikael | T7–T9 | API tests moved; EXPLAIN evidence; typecheck green | ARC |
+| FE | Mikael | T10–T13 | Outlet fallbacks, Kartu Stok select, search tests | ARC |
+| QA | Mikael | master T10–T13 | Joint QA report | User |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | this file → Discovery | `feature-discovery` | – | Ready 2026-12-22 | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | `self-review SA` row in the master ledger | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | SA hand-off SHA `82eef69be`, draft PR #1052 | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/item/item.schema.ts`, `item.schema.test.ts`; `packages/shared/src/item/issuance/issuance.schema.ts`, `issuance.schema.test.ts`; `packages/shared/src/outlet/view/view.schema.ts`, `view.schema.test.ts`; `packages/shared/src/outlet/safety-stock/safety-stock.schema.ts`, `safety-stock.schema.test.ts`; `packages/shared/src/purchase/tracking/tracking.schema.ts`, `tracking.schema.test.ts`; `packages/shared/src/warehouse/stock/stock-condition.schema.ts` (remove `QueryStockConditionSchema` and its DTO) | `backend-endpoint`, `backend-testing` | H01, H06, ADR 0026 | Shared tests fail first with `take=500` accepted and `take=501` refused per list (BR1–BR5; safety stock default 50 kept, A1): `cd packages/shared && bun test src/item src/outlet src/purchase/tracking`; then `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | `self-review ARC` row in the master ledger (master T5) | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA of the branch (master N3: after the contract tasks of plans c and d), next BE and FE | T4 |
+| T7 | be | BE | tests | `apps/api/src/test/item/fg/routes.test.ts` (`:232`), `apps/api/src/test/item/issuance/` (new route cases), `apps/api/src/test/outlet/view/view.routes.test.ts` (`:127`), `apps/api/src/test/outlet/safety-stock/safety-stock.routes.test.ts` (`:93`), `apps/api/src/test/purchase/tracking/tracking.routes.test.ts` (`:259`, `:261`) | `backend-testing` | T01, T05 | AC1, AC2, AC4, AC5, AC7, AC9, AB1: each list answers 200 at `take=500` and 422 (tracking 400) at `take=501`; `bun run --cwd apps/api test src/test/item src/test/outlet src/test/purchase/tracking`; `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | self-review | – | `backend-security-review` | S18 | EXPLAIN (ANALYZE) of the page and count queries at `LIMIT 500` for the item list, the issuance list and rekap, and the tracking list on the be test database; plans and timings in the ledger row `self-review BE` (ADR 0026 §3, N1) | T7 |
+| T9 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/item-s12d-followups-be-736` merged into the branch (O7); next ARC | T8 |
+| T10 | fe | FE | route | `apps/web/src/features/outlet/view/view-state.ts`, `features/outlet/view/components/index.tsx` (`:264`), `features/outlet/safety-stock/safety-stock-state.ts`, `features/outlet/safety-stock/components/tables.tsx` (`:37`, `:72`), `apps/web/src/test/outlet/view/view-state.test.ts`, `apps/web/src/test/outlet/safety-stock/state.test.ts` | `frontend-route`, `frontend-testing` | FD04, FR02 | AC6, AC8 fail first: a URL `take` of 9999 or 0 falls back to 25 (view) and 50 (safety stock) without a throw; `take=500` stays; the selects use the `DataTable` default 10–500 (BR3, BR4). `bun run --cwd apps/web test:logic src/test/outlet`; `bun run --cwd apps/web typecheck` | T6 |
+| T11 | fe | FE | ui | `apps/web/src/features/warehouse/stock/card/components/card-screen.tsx` (`:101`), `apps/web/src/test/warehouse/stock/card/card-screen.test.tsx` (new), `apps/web/src/test/item/item-search.test.ts`, `apps/web/src/test/item/issuance/issuance-search.test.ts` | `frontend-ui`, `frontend-testing` | FU05, FD04 | AC10: the Kartu Stok select offers 10, 25, 50, 100 (`test:ui src/test/warehouse/stock/card`); AC3, AC4: `take=500` survives the item and issuance search parse (`test:logic src/test/item`); `bun run --cwd apps/web typecheck`; visual: Kartu Stok select | T6 |
+| T12 | fe | FE | self-review | – | `frontend-security-review` | – | Ledger row `self-review FE`; every BR3, BR4, BR6 screen line checked against the components | T10, T11 |
+| T13 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/item-s12d-followups-fe-736` merged; next ARC | T12 |
+| T14 | docs | ARC | docs | `docs/architecture/0026-paged-list-take-500.md` (list of compliant lists, if it has one), `docs/prd/README.md` (row → `qa`, `Next: QA`), this file → Discovery BR status | `module-documentation` | – | BR1–BR6 status `implemented`; PRD row `qa`; committed before the CODE branch review | T9, T13 |
+| T15 | docs | ARC | hand-off | – | none (hand-off) | – | Records SHA; QA continues with master T10 | T14 |
+
+Notes:
+- N1 (T8): ADR 0026 §3 asks the plan and the timing at `LIMIT 500`. The outlet lists page in memory
+  (`apps/api/src/modules/application/outlet/view/view.utils.ts:30-31`, `outlet/safety-stock/safety-stock.service.ts:177-180`);
+  their AB1 bound is the schema cap, so they need no EXPLAIN.
+- N2 (T4): the outlet view and safety stock responses echo the query (`view.schema.ts:53-54`, `safety-stock.schema.ts:75`,
+  `:169`, `:192`); their caps change in the same commit, or a 500 query fails the web response parse.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC (`claude:sonnet`) | `feature/item-s12d-followups` | the T4 files | `apps/` |
+| be | BE (`claude:sonnet`) | `feature/item-s12d-followups-be-736` | the T7 files | `apps/web/`, `packages/`, `apps/api/src/modules/` |
+| fe | FE (`claude:sonnet`) | `feature/item-s12d-followups-fe-736` | the T10 and T11 files | `apps/api/`, `packages/` |
+| docs | ARC (orchestrator) | `feature/item-s12d-followups` | the T14 files | `apps/`, `packages/` |
+
+## Execution Context
+
+See the [master plan](2026-12-22-item-s12d-followups.md#execution-context). QA report: the joint report (master T10–T13),
+cases AC1–AC10, BR1–BR6.
 
 ## Discovery
 
@@ -128,3 +192,7 @@ Ready: 2026-12-22, user (Mikael).
   (2) the fallback of a bad URL `take` on the two outlet routes (`parseListSearch` or an equivalent `.catch`);
   (3) the ADR 0026 §3 EXPLAIN evidence for the DB-paged lists; (4) the dead `QueryStockConditionSchema` removal.
 - Next: ARC (Mikael).
+
+## Ledger
+
+Rows go to the [master plan ledger](2026-12-22-item-s12d-followups.md#ledger), tagged `plan b`.
