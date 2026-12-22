@@ -16,7 +16,7 @@ On `staging` (back-merge 2026-12-21, [plan](../../../plans/2026-12-21-back-merge
 | `GET /qc/penyerahan`, `/:slug` | `qc:penyerahan:read` + PO category `read`, or the keys of a receiver | status `SENT`, `REJECTED`, `CANCELLED`; `received_by`, `received_at`, `difference_reason`, `items[].received_qty`; the detail has `can_receive` | Penyerahan |
 | `GET /qc/penyerahan/lots` | as before | `sent_qty` | Penyerahan |
 | `POST /qc/attachment/COUNT/:countSlug` and its list, download, and delete | `qc:incoming:count` + PO category `read`, `receive` to write; `qc:incoming:read` + PO category `read` to read | new owner type | Unggah BA |
-| `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `read` and `receive` | `items[].packing_lines`; the part `packing_list_files`; `sj_number`, `sj_date`, and `sj_files` are optional only when the incoming has them (BR24); the `payload` part is at most 128 KiB | Terima Fisik |
+| `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `read` and `receive` | `items[].packing_lines`; the part `packing_list_files`; `delivery_note_number`, `delivery_note_date`, and `sj_files` are optional only when the incoming has them (BR24); the `payload` part is at most 128 KiB | Terima Fisik |
 | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | `counts[].outcome`, `ba_number`, `ba_files`, and `lots[].packing_lines`. The client gets the step of a lot from `lotSteps` and `rechecksLeft` of `@erp/shared` | Incoming detail |
 | `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` (BR46) | new, implemented: the supplier batch of open lots (BR41–BR47) | Ubah Terima Fisik |
 | `POST /qc/incoming/:slug/final-decisions`, `POST /qc/incoming/:slug/decisions` with `REJECT_LOT` | as above | implemented: a lot without a supplier batch answers 422 `QC_SUPPLIER_BATCH_REQUIRED` before any write (BR43) | Keputusan Akhir, Tindak Lanjut Hold |
@@ -40,8 +40,8 @@ difference answers 422 at `items.<i>.packing_lines` (AB9). The field is optional
 - Parts `packing_list_files` and `sj_files`: together at most 5 new files, at most 50 MB per file and 100 MB per request.
 - After the request, the incoming has at least one active `PACKING_LIST` file. Otherwise the answer is 400 `QC_PACKING_LIST_REQUIRED`
   at `["packing_list_files"]` (BR24, AC33). The check runs under the incoming row lock, and no file stays in storage.
-- An omitted `sj_number` or `sj_date` keeps the stored value. Without a number, a date, or an active
-  `SURAT_JALAN` file after the request, the answer is 400 `QC_SJ_REQUIRED` at `["sj_number"]`, `["sj_date"]`, or `["sj_files"]` (AC32).
+- An omitted `delivery_note_number` or `delivery_note_date` keeps the stored value. Without a number, a date, or an active
+  `DELIVERY_NOTE` file after the request, the answer is 400 `QC_SJ_REQUIRED` at `["delivery_note_number"]`, `["delivery_note_date"]`, or `["sj_files"]` (AC32).
   A receive date before the SJ date is refused.
 - The title of a new file holds the SJ number.
 

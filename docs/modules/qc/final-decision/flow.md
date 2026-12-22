@@ -86,7 +86,7 @@ Lock order: document, Incoming, lots, warehouses, balances. A reversal uses the 
    `lockDecidableLot` at `internal/incoming-lock.shared.ts:77`): a concurrent identical request that committed first makes a
    replay, not a 409. Then it checks the PO category `read` and `receive` keys and that the Incoming is received.
 3. It finds the requested lots by slug inside the Incoming (404 for another lot), then the ids of every lot of their items, in two
-   reads. It locks all of them by id with `lockLots` (`internal/qc.shared.ts:307`); `lockIncomingLots` does not fit, because it
+   reads. It locks all of them by id with `lockItemLots` (`internal/qc.shared.ts:331`); `lockIncomingLots` does not fit, because it
    needs a lot version per line. This order is a part of "PO, Incoming, lot" above, so it cannot deadlock with a count or a
    decision (D14). No stock and no PO coverage change, so the PO is not locked.
 4. Per line: the lot belongs to the Incoming (404), the lot is open (`hold_qty` > 0, else 400 `QC_STATE_INVALID`, I15), and the
@@ -199,7 +199,7 @@ Batch change (`PATCH /qc/incoming/:slug/supplier-batches`): the steps of "Change
 - A marked line on a lot without a batch takes the Incoming number. When the Incoming has none, the advisory lock and the read of the
   receive step 2 run first. Then one read of all lots of the Incoming, every item and closed lots too, refuses a number equal to a
   supplier batch (api.md). Then the Incoming row gets the number before the lot writes (I19, I20).
-- Step 3 also locks the lots of the Incoming that the number check reads, by id with `lockLots`, in the same id order.
+- Step 3 also locks the lots of the Incoming that the number check reads, by id with `lockItemLots`, in the same id order.
 - Step 6 keeps two writes. The first sets `supplier_batch` NULL and `supplier_batch_internal` false on every changed lot. The second sets
   both final values together. A supplier batch on a marked lot therefore clears the mark (BR62), and I20 holds after each write.
 - Each history row stores `old_internal` and `new_internal` from the values before the first write.

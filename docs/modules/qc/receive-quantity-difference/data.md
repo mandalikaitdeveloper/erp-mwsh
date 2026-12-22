@@ -20,7 +20,7 @@ erDiagram
 
 `receive_reference_qty` is null on rows from before this change and on rows of an Incoming that is not received yet. The receive writes it in the statement that
 sets `allocated_qty` to 0 (`incoming.receive.service.ts:309-318`), for every Incoming item, received or absent. The value
-is the reference the receive checked: `sj_qty` with a shipment, else `allocated_qty` before the reset.
+is the reference the receive checked: `delivery_note_qty` with a shipment, else `allocated_qty` before the reset.
 
 The composite FK keeps the receipt of a notification on the PO of the notification (D13, AB5). `purchase_receipts` already
 has the unique `(id, po_id)` (`schema.prisma:2456`).

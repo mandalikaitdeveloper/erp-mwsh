@@ -27,7 +27,7 @@ Findings refer to the baseline at `ed062d6ff`. Paths below use API for `apps/api
 - Exists: arrivals record the shipment subset (API `internal/incoming-arrival.shared.ts:326`). Prisma links each Incoming item to its PO item (`apps/api/prisma/schema.prisma:3358`).
 - Exists: the route checks read access (API `incoming.route.ts:67`). The service filters by purchase category and paginates before mapping (API `incoming.service.ts:159–190`).
 - Exists: the list reads items for balances (API `internal/incoming-read.shared.ts:42–59`). The detail orders by creation time and ID (line 64).
-- Reuse: detail prefers the PO name snapshot and falls back to the RM name (API `internal/incoming-read.shared.ts:262–266`).
+- Reuse: the detail names each row with the item of its PO line (`qcItemFields`, API `internal/qc.shared.ts`). The staging back-merge replaced the RM snapshot fallback (BR3 of the [back-merge plan](../../../plans/2026-12-22-back-merge-qc-incoming-special-test.md)).
 - Reuse: the shared list schema (`packages/shared/src/qc/incoming/incoming.schema.ts:608`) and its parser (web `incoming.service.ts:30`) own the list response.
 - Reuse: the existing paged table (web `components/incoming-list-table.tsx:15`) and scrollable QC popover (web `components/incoming-sampling-plan.tsx:44–68`).
 - Affected: list and detail share `mapIncomingSummary` (API `incoming.service.ts:190`, `internal/incoming-read.shared.ts:248`). Keep detail responses unchanged.
@@ -79,7 +79,7 @@ All cases use `/qc/incoming` or its existing list API. Test names describe inten
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
 | AC1 | BR1 | Given PO items A, B and C, when only B arrives in two lots, then the row shows B once. | `/qc/incoming` | Service |
-| AC2 | BR1 | Given a renamed RM, when the detail shows its PO snapshot, then the list shows that same name. | `/qc/incoming` | Service |
+| AC2 | BR1 | Given a renamed item, when the detail shows its new name, then the list shows that same name. | `/qc/incoming` | Service |
 | AC3 | BR2 | Given three items and default columns, when the list loads, then all three names appear after Supplier without a click. | `/qc/incoming` | UI |
 | AC4 | BR2 | Given an empty item list, when the row renders, then it shows a dash without a trigger. | `/qc/incoming` | UI |
 | AC5 | BR3 | Given three items, when the row renders, then it has no popover trigger. | `/qc/incoming` | UI |

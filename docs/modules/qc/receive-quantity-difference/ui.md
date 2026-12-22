@@ -34,7 +34,7 @@ flowchart LR
   (`apps/api/src/modules/application/purchase/tracking/tracking.service.ts:591-597`), so it cannot show an Incoming
   without a shipment. The popover scrolls when a row is long.
 - The form compares with one reference (BR1): the shipment quantity ("dikirim"), or the allocation ("dialokasikan")
-  when the Incoming has no shipment. Today the text compares with `sj_qty` while the limit uses the allocation
+  when the Incoming has no shipment. Today the text compares with `delivery_note_qty` while the limit uses the allocation
   (`receive-item.tsx:113`, `incoming-forms.ts:84-85`); the change uses the reference for both.
 - The bell shows for `purchase:tracking:read` holders (BR9).
 

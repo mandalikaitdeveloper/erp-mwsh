@@ -30,7 +30,7 @@ Never populate the optional full `items`, timeline or attachments on list rows. 
 Follow the [page cost rules](data.md#page-cost-adr-0026-l132). Do not add a separate request for each row or popover.
 
 The optional `item_previews` array contains one entry per Incoming item. Each entry has string properties `slug` and `name`.
-An empty snapshot falls back to the RM name. Two empty names yield an empty string. The UI displays `—` in that position.
+Each name is the item name of the PO line, the same as the detail. The UI displays `—` for an empty name.
 
 ## Response size
 

@@ -155,7 +155,7 @@ Simpan @success | Batal @muted
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Hint | "Hanya batch supplier yang dapat diubah." | – | `qc:incoming:receive` + PO category `read` and `receive` | AC51 |
-| Packing List, Surat Jalan | the stored files with "Lihat", `sj_number`, `sj_date`; text only, no upload area | Lihat: the file preview of the page | same | AC51 |
+| Packing List, Surat Jalan | the stored files with "Lihat", `delivery_note_number`, `delivery_note_date`; text only, no upload area | Lihat: the file preview of the page | same | AC51 |
 | Item | the RM name, "Jumlah dikirim supplier"; text only, no "Item ini tidak datang". An item that did not come shows only its name and "Tidak datang", without a warehouse | – | same | AC51 |
 | Lot | `lot_code`, `packing_lines` as "54 box @ 100", `received_qty`, and the place of the lot from `stock_place` with the labels of the detail (`incoming-lot-quantities.tsx:17-31`: "Stok di" the QC warehouse, or "Stok di" or "Tujuan" the destination); text only | – | same | AC51 |
 | Batch supplier, open lot | input with the stored `supplier_batch`, at most 100 characters. A lot without a batch may stay empty. A lot with a batch cannot be emptied: "Batch supplier wajib diisi" (BR42). A refusal shows at the field: "Batch supplier maksimal 100 karakter", "Teks tidak boleh berisi karakter NUL", "Item PO dan batch supplier tidak boleh duplikat" | – | same | AC52, AC57 |
