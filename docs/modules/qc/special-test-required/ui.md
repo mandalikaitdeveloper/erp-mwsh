@@ -34,7 +34,7 @@ flowchart LR
 |---|---|---|
 | Task | An item editor marks an item once; QC meets the lock on every check of that item. Rare edit, frequent check | – |
 | Floorplan | No new floorplan. The RM side panel stays a one-column side panel; the FG Builder keeps its steps; "Cek Kualitas" stays a dialog (special-test ui.md, DS-F04 deviation) | DS-O01, DS-F04 |
-| Field placement | RM side panel: the checkbox "Wajib uji khusus" below "Others". FG Builder, Pembelian step: the checkbox below "Rencanakan Pembelian", shown only while that box is on; the Review step lists it. Changed by live QA (2026-12-22): the Detail step held the checkbox, but "Rencanakan Pembelian" is on the later Pembelian step, so a new FG never showed it | DS-O01 |
+| Field placement | RM side panel: the checkbox "Wajib uji khusus" below "Others". FG Builder, Pembelian step: the checkbox below "Rencanakan Pembelian", shown only while that box is on; the Review step lists it in the Pembelian block. Changed by live QA (2026-12-22): the Detail step held the checkbox, but "Rencanakan Pembelian" is on the later Pembelian step, so a new FG never showed it | DS-O01 |
 | Field help | Help text under the checkbox: "QC wajib mencatat uji khusus saat Cek Kualitas item ini." | DS-M01 |
 | Dependent field | Turning "Rencanakan Pembelian" off hides "Wajib uji khusus" and clears it; no confirmation, because the save is still open | BR2 |
 | Locked tick | "Ada uji khusus" shows on and disabled, with the hint "Item ini wajib uji khusus" under it. The first special test card opens at once. "Keluarkan" of the last card is hidden | BR5 |
@@ -77,7 +77,7 @@ Kembali | Tinjau @primary
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Checkbox "Wajib uji khusus" (only with `plan_purchase`) | `special_test_required`, `plan_purchase` | Simpan → `POST /api/app/item/fg`, `PUT /api/app/item/fg/:id` | `item:fg:write` | AC2, AC3 |
-| Review row "Wajib uji khusus: Ya / Tidak" | `special_test_required` | – | `item:fg:read` | AC3 |
+| Review row "Wajib uji khusus: Ya / Tidak" (Pembelian block) | `special_test_required` | – | `item:fg:read` | AC3 |
 
 ### Item CSV import and export (delta of the item report keys)
 
