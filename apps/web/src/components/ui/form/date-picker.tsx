@@ -159,7 +159,10 @@ export function DatePickerForm<
         <Controller
             name={name}
             control={control}
-            render={({ field }) => (
+            render={({ field }) => {
+                // The error text describes the trigger, as in InputForm (DS-O04, FU05).
+                const errorId = `${name}-error`;
+                return (
                 <div className={cn("flex flex-col gap-1.5 w-full", className)}>
                     {label && (
                         <label className="block uppercase text-[10px] font-extrabold text-muted-foreground">
@@ -174,6 +177,7 @@ export function DatePickerForm<
                         clearable={clearable}
                         invalid={Boolean(error)}
                         aria-label={label}
+                        aria-describedby={error?.message ? errorId : undefined}
                         isDateDisabled={isDateDisabled}
                         onChange={(next) => {
                             field.onChange(next);
@@ -188,12 +192,13 @@ export function DatePickerForm<
                         <p className="text-[0.8rem] text-muted-foreground">{description}</p>
                     )}
                     {error?.message && (
-                        <p className="text-[0.8rem] font-medium text-destructive">
+                        <p id={errorId} className="text-[0.8rem] font-medium text-destructive">
                             {error.message}
                         </p>
                     )}
                 </div>
-            )}
+                );
+            }}
         />
     );
 }

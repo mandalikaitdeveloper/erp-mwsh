@@ -6,7 +6,7 @@ import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.sch
 import { formatSjDate, formatSjNumber } from "../../qc-format";
 import type { SupplierBatchFormValues } from "../incoming-supplier-batch-form.schema";
 import { InternalSjBadge } from "./internal-batch-badge";
-import { touchField } from "./lot-fields";
+import { dateTouchField, touchField } from "./lot-fields";
 
 /** The stored Surat Jalan of "Ubah Terima Fisik" as text: the number with "Nomor internal" when internal, and the date (BR67). */
 export function StoredSjText({ incoming }: { incoming: ResponseQCIncomingDTO }) {
@@ -14,7 +14,8 @@ export function StoredSjText({ incoming }: { incoming: ResponseQCIncomingDTO }) 
     <div>
       <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Surat Jalan</p>
       <div className="flex flex-wrap items-center gap-1.5">
-        <p className="text-sm text-foreground">{formatSjNumber(incoming.sj_number)} · {formatSjDate(incoming.sj_date)}</p>
+        {/* A 100-character number wraps inside the card and keeps its inner spaces (BR67, DS-L05). */}
+        <p className="min-w-0 whitespace-pre-wrap break-all text-sm text-foreground">{formatSjNumber(incoming.sj_number)} · {formatSjDate(incoming.sj_date)}</p>
         {incoming.sj_number_internal === true && <InternalSjBadge />}
       </div>
     </div>
@@ -37,7 +38,9 @@ export function RealSjFields({ form, canUpload }: RealSjFieldsProps) {
   return (
     <section aria-label="Nomor SJ asli" className="flex flex-col gap-3 rounded-md border border-border p-3">
       <InputForm name="sj.sj_number" control={form.control} label="Nomor SJ asli" autoComplete="off" className={touchField} error={errors?.sj_number} />
-      <DatePickerForm name="sj.sj_date" control={form.control} label="Tanggal SJ asli" error={errors?.sj_date} />
+      {/* A date picked by mistake clears to "": an empty pair is no replacement (AC97). The trigger is 44 px on a phone. */}
+      <DatePickerForm name="sj.sj_date" control={form.control} label="Tanggal SJ asli" error={errors?.sj_date} className={dateTouchField} clearable
+        onClear={() => form.setValue("sj.sj_date", "")} />
       <p className="text-xs text-muted-foreground">Setelah disimpan, nomor SJ asli tidak dapat diubah lagi.</p>
       {canUpload && <p className="text-xs text-muted-foreground">Tambah file lewat Tambah Lampiran.</p>}
     </section>

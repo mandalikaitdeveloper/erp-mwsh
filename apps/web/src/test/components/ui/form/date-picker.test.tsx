@@ -165,6 +165,24 @@ describe("DatePickerForm", () => {
         expect(onClear).toHaveBeenCalledTimes(1);
     });
 
+    // C6: the error text is the accessible description of the trigger, as in InputForm (DS-O04, FU05).
+    it("names its error text as the description of the trigger, and drops it without an error", () => {
+        function ErrorHarness({ message }: { message?: string }) {
+            const form = useForm<FormValues>({ defaultValues: { date: "" } });
+            return <DatePickerForm name="date" control={form.control} label="Tanggal SJ" error={message ? { message } : undefined} />;
+        }
+        const { rerender } = render(<ErrorHarness message="Tanggal SJ wajib diisi" />);
+
+        const trigger = screen.getByRole("button", { name: "Tanggal SJ" });
+        expect(trigger.getAttribute("aria-invalid")).toBe("true");
+        expect(trigger.getAttribute("aria-describedby")).toBe("date-error");
+        expect(document.getElementById("date-error")?.textContent).toBe("Tanggal SJ wajib diisi");
+        expect(screen.getByRole("button", { name: "Tanggal SJ", description: "Tanggal SJ wajib diisi" })).toBe(trigger);
+
+        rerender(<ErrorHarness />);
+        expect(screen.getByRole("button", { name: "Tanggal SJ" }).hasAttribute("aria-describedby")).toBe(false);
+    });
+
     it("does not clear a disabled date with click or keyboard", () => {
         render(<DisabledHarness />);
 

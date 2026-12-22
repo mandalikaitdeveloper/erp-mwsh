@@ -1058,7 +1058,8 @@ describe("Ubah Terima Fisik: the real SJ number of an internal one (AC96–AC101
   /** After the replacement of AC96: the real number without the mark. */
   const replaced = (lots: readonly Record<string, unknown>[]) => internalSj(lots, { sj_number: REAL_SJ, sj_date: "2026-12-21", sj_number_internal: false });
   const sjNumberField = () => dialog().getByRole<HTMLInputElement>("textbox", { name: /^Nomor SJ asli/ });
-  const sjDateField = () => dialog().getByLabelText<HTMLInputElement>(/Tanggal SJ asli/);
+  // Anchored: the clearable picker also has "Hapus Tanggal SJ asli" while a date is set (C4).
+  const sjDateField = () => dialog().getByLabelText<HTMLInputElement>(/^Tanggal SJ asli/);
   const typeSj = (number: string, date: string) => {
     fireEvent.change(sjNumberField(), { target: { value: number } });
     fireEvent.change(sjDateField(), { target: { value: date } });
