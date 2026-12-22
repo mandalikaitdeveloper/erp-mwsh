@@ -38,6 +38,19 @@ the lot when the check is saved.
   second default mark), `purchase` REJECT follow-up (the lines it shows), `@erp/shared` (decision request and read DTOs, sampling
   standard DTOs).
 
+Change 2026-12-22 (no destructive test):
+
+- Problem: the tick "Uji merusak sampel" gives a special test other rules than the visual test: its units leave the lot at the check, its
+  defects do not count as REJECT, and a correction or "Tolak seluruh lot" needs special handling. QC does not need this difference.
+- Who: QC staff and Kepala QC, and Purchasing, which reads the REJECT follow-up.
+- Outcome: a special test is an extra quality test with the rules of the visual test. Units that a test destroyed are recorded once, in
+  Keputusan Akhir as a sample.
+- Success signal: AC46–AC54 pass.
+- Non-goals: a change of the name, the plan, the photos, or the maximum of 3 tests; a shared sample between tests (BR21 stays); a new way to
+  record destroyed units; a change of the Goods Issue screens for other purposes.
+- Affected data: `qc_decision_special_tests.destructive`, `qc_issues.special_test_id`, and `qc_lots.special_sample_qty` go away, with their
+  constraints and triggers. No stock moves in the migration.
+
 ## Codebase findings
 
 - Exists: one plan per decision. `QCDecisionSamplingPlan.decision_id` is the primary key (`apps/api/prisma/schema.prisma:4125-4148`).
@@ -120,6 +133,31 @@ the lot when the check is saved.
   ([ANSI preview](https://webstore.ansi.org/preview-pages/ISO/preview_ISO+2859-1-2026.pdf)); its text was not read `[Guessing]`.
 - Recommendation: one change on the Full tier (contract, migration, BE and FE tracks).
 
+Change 2026-12-22 (no destructive test):
+
+- Exists: one filter keeps the lines of a destructive test out of REJECT (`rejectDefects`, `packages/shared/src/qc/incoming/decision-calculation.ts`).
+  A non-destructive test already counts as the visual test (BR13), so the change removes a branch and adds no calculation.
+- Exists: `Keputusan Akhir` takes samples with a recipient, a reason, and pcs, and posts them as a Goods Issue (final-decision BR16, BR19).
+  It can hold the units that a test destroyed. No new code is needed.
+- Exists: the database objects are in one migration, `20261221152205_qc_special_test`: three columns, the checks
+  `qc_decision_special_tests_destructive_check`, `qc_issues_special_test_check`, `qc_lots_special_sample_qty_check`, a branch of
+  `qc_lots_quality_status_check`, and the triggers for the issue match and the sample balance. The frozen guard and the
+  published-standard guard protect every special test, so they stay.
+- Exists: the readers of the removed fields are the decision service, the correction, the reversal of a Goods Issue, the Purchasing REJECT
+  follow-up, Riwayat, Laporan Kualitas, and the BA.
+- Exists: `staging` holds the same feature with a renumbered migration (`20261222090400_qc_special_test`). The port needs its own migration.
+- Not known yet: does production or staging hold a destructive test? The user runs a read-only count (Open questions).
+- Practice: SAP QM posts the destroyed quantity at the usage decision, not at the result entry
+  ([SAP Help, sample destroyed](https://help.sap.com/saphelp_46c/helpdata/en/c6/f842ee4afa11d182b90000e829fbfe/content.htm)) `[Certain]`.
+  The new way, a sample at Keputusan Akhir, follows this practice.
+
+Weak points of this change (told to the user):
+
+- W1: ERP no longer forces QC to record destroyed units. If QC forgets the sample line in Keputusan Akhir, GOOD is too high by those units.
+- W2: a destroyed unit with a defect is in REJECT already. QC records only destroyed units without a defect as a sample, or the unit leaves twice.
+- W3: each test still takes its own units (BR21). On a small lot with a full visual inspection, no unit is left for a special test, so the save
+  is refused.
+
 ## Actors and permissions
 
 | Actor | Can | Permission key | Scope (S05) | Status |
@@ -156,6 +194,17 @@ Out of scope: see the non-goals.
 | final-decision BR53 (at most 5 photos per decision) | At most 5 photos per test (BR10) |
 | lot-inspection BR55 and final-decision BR16 correction guard, for the Goods Issue of BR11 | A correction keeps that Goods Issue (BR19) |
 | final-decision BR13 and the quantity guard of "Tolak seluruh lot" (a lot that lost goods to a Goods Issue answers 422) | Destroyed units of special tests do not block "Tolak seluruh lot"; the lot ends as REJECT (BR22) |
+
+Change 2026-12-22 (no destructive test):
+
+| Rule | New rule |
+|---|---|
+| BR11, BR12, BR15, BR17, BR19, BR22, BR23 | Go away with the destructive test (BR25, BR27, BR28) |
+| BR13 (the lines of a destructive test do not count for REJECT) | The lines of every special test count as Issue Kualitas and REJECT (BR26) |
+| BR14, BR16 (destroyed units) | The sorting base is the undecided quantity minus the open issue of BR26. "Its destructive tests destroy new units" goes away; the rest of BR16 stays |
+| BR18 (destroyed units in the BA) | The BA shows each special test as before, without a line for destroyed units. Its held quantity is the undecided quantity |
+| AC25–AC28, AC31–AC35, AC38–AC42, AC44 | Go away or lose their destructive part. AC46–AC54 replace them |
+| AB1, AB2, AB6 (first part), AB8–AB12 | Go away with the Goods Issue of a check. AB13–AB15 replace them |
 | lot-inspection BR48 (the REJECT follow-up shows the lines of the decision) | It shows only the lines that make up REJECT (BR13) |
 
 ## Business rules
@@ -186,6 +235,12 @@ Out of scope: see the non-goals.
 | BR22 | After destroyed units left, "Tolak seluruh lot" stays available. It rejects the whole undecided rest, and the lot ends as REJECT. The lot carries the quantity of its posted special-test Goods Issues. The reject and status rules ("Tolak seluruh lot", the lot status) compare with the accepted quantity minus it; the count comparison keeps the accepted quantity, so the destroyed units never show as Issue Kuantitas. The BA of the Hold names the destroyed units for the claim | user 2026-12-21 (BA records the destroyed units); follows BR11 | pure function, service, DB constraint | implemented |
 | BR23 | A destructive Goods Issue can be reversed only while the lot has an undecided quantity and no final decision or "Tolak seluruh lot". After that the reversal is refused | review r1 F28; S13 (downstream documents stay valid) | service | implemented |
 | BR24 | The outcome choice (Cek ulang, Hold, Release) opens when the visual test or any special test has an issue. Without any issue the check is a Release | user 2026-12-21 (choice with any issue) | contract, service, form | implemented |
+| BR25 | A special test has no tick "Uji merusak sampel". It follows the rules of the visual test for its sample, issue lines, photos, and Ac / Re | user 2026-12-22 ("uji merusak sampel gausah, terapkan aja sama seperti uji kualitas visual") | contract, form | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR26 | The issue lines of every special test count as Issue Kualitas and make up REJECT, once, on the decision that took the sample. The Purchasing REJECT follow-up shows them with their photos | user 2026-12-22 (defects count as the visual test) | pure function, service | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR27 | A quality check posts no Goods Issue and moves no stock, for every outcome. So "Tolak seluruh lot", the correction, and the lot status follow final-decision and lot-inspection without an exception | user 2026-12-22 (no stock leaves at Cek Kualitas); final-decision BR14 | service, DB constraint | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR28 | Units that a test destroyed are recorded in Keputusan Akhir as a sample (final-decision BR16) | user 2026-12-22 (existing feature, no new code) | form (existing) | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR29 | The columns, constraints, and triggers of the destructive test leave the database. The migration stops without any change when a destructive test, a Goods Issue of a test, or a lot with `special_sample_qty` above 0 exists | user 2026-12-22 (remove down to the database; guard) | migration | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR30 | A request that still sends the tick is refused, and nothing is saved. An entry that the device kept with the tick opens as a normal special test | ASSUMPTION A7 | contract, form | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
 
 ## Acceptance criteria
 
@@ -241,7 +296,24 @@ n 13, Ac 0 / Re 1. "Kritis AQL 0,65" (level S2) gives n 20, Ac 0 / Re 1. Values 
 | AC44 | BR13 | Given the lot of AC31 decided with REJECT 3, when Purchasing opens its REJECT follow-up, then it shows the 3 visual lines and their photos, not the line of the destructive test | Purchasing follow-up | API test |
 | AC45 | BR6 | Given no version with the mark, when a publisher clicks "Jadikan Default Uji Khusus", then a confirmation says the mark can move but cannot be removed, with the buttons "Jadikan Default Uji Khusus" and "Batal"; after the first button the mark is set. Given another version holds the mark, the same click asks nothing | Standar Sampling | FE UI test |
 
+Change 2026-12-22 (no destructive test), with the data above:
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC46 | BR25 | Given L1, when QC ticks "Ada uji khusus", then the card has no "Uji merusak sampel". Its name, standard, Total Issue, lines, and photos are as before | Cek Kualitas | FE UI test |
+| AC47 | BR26 | Given visual issue lines of 3 and the special test "Uji Bocor" (13 pcs) with an issue line of 1, saved as Release with a reason, when Kepala QC opens Keputusan Akhir, then Issue Kualitas is 4 and Good is 996 | Keputusan Akhir | shared unit test, API test |
+| AC48 | BR27 | Given L1, when QC saves a check with a special test as Cek ulang, Hold, or Release, then no Goods Issue exists and the lot has 1.000 undecided | Cek Kualitas | API test |
+| AC49 | BR26, BR27 | Given visual issue lines of 3 and a special-test line of 1, saved as Hold with a photo per line, when Kepala QC opens the follow-up, then "Hasil sortir" shows Diperiksa 996 without the hint about a destructive test | Cek Kualitas (follow-up) | API test, FE UI test |
+| AC50 | BR27 | Given the Hold of AC49, when Kepala QC chooses "Tolak seluruh lot", then REJECT is 1.000 and the lot status is REJECT | Cek Kualitas (follow-up) | API test |
+| AC51 | BR25, BR27 | Given the Hold of AC49, when QC prints the BA, then it shows held 1.000 and the special test with its version, 13 pcs, Ac 0 / Re 1, and its line, without "Unit rusak karena uji". Laporan Kualitas and Riwayat show no destroyed units | BA, Laporan Kualitas, Riwayat | FE logic test, FE UI test |
+| AC52 | BR26 | Given the lot of AC47 decided with REJECT 4, when Purchasing opens its REJECT follow-up, then it shows the 3 visual lines and the line of "Uji Bocor" with their photos | Purchasing follow-up | API test |
+| AC53 | BR28 | Given the lot of AC47 with 12 destroyed units without a defect, when Kepala QC adds a sample of 12 with the reason "Uji Bocor", then Total Good is 984 and one Goods Issue `SAMPLING` of 12 exists | Keputusan Akhir | API test (existing sample test, with a special test) |
+| AC54 | BR29 | Given a database without destructive data, when the migration runs, then the three columns are gone and every other special test stays the same. Given one destructive test, then the migration fails and changes nothing | - | migration test |
+
 QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
+
+Change 2026-12-22 (no destructive test): report needed: black box AC46–AC53, white box BR25–BR30, plus the re-run of AC1–AC24, AC29, AC30, AC36,
+AC37, AC43, and AC45. The migration test covers AC54.
 
 ## Abuse cases
 
@@ -259,6 +331,9 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 | AB9 | Concurrent Goods Issue | A manual Goods Issue and a destructive check on the same lot at once | The lot lock serializes them; `hold_qty` never goes below 0 | BR11, D12–D14 | API test | implemented |
 | AB10 | Late reversal | A user reverses a destructive Goods Issue after Keputusan Akhir or `Penyerahan` to add units back | Refused; the lot, its batch, and downstream documents stay | BR23, S13 | API test | implemented |
 | AB11 | Claim inflation | The destructive lines reach the Purchasing REJECT follow-up | Only the lines that make up REJECT show | BR13 | API test | implemented |
+| AB13 | Forged tick | An old tab or a direct request sends the tick of a destructive test, to take units out of the lot | 422; no decision and no Goods Issue | BR30, S10 | API test | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
+| AB14 | Double submit | The same check with a special test sent twice, or in parallel, with one `idempotency_key` | One decision; the replay gives the first answer, also for a check that was saved before this change | S11 | API test | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
+| AB15 | Data loss by the migration | The migration runs on a database with a destructive test | It fails before the first change; the data stays | BR29, D11 | migration test | planned (docs/plans/2026-12-22-qc-auto-sj.md) |
 
 ## SOP decisions
 
@@ -292,6 +367,24 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 | C11 | Impact on modules and the contract | Clear | Codebase findings; `@erp/shared` decision and standard DTOs; `purchase` REJECT follow-up |
 | C12 | Terminology | Clear | new terms from the user: Uji Visual, Uji Khusus, Uji merusak sampel, Default Uji Khusus. a plan task adds them to `docs/product-context.md` (not a planning path) |
 | C13 | Completion signal | Clear | AC1–AC45 |
+
+Change 2026-12-22 (no destructive test):
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | user 2026-12-22 |
+| C2 | Actors, permissions, scope | Clear | no new key; the reversal of a destructive Goods Issue goes away |
+| C3 | Scope and non-goals | Clear | user 2026-12-22 |
+| C4 | Rules and examples | Clear | BR25–BR30, AC46–AC54 |
+| C5 | Data, lifecycle, delete strategy | Partial | BR29; the count on production and staging is open (Open questions) |
+| C6 | States and transitions | Clear | outcomes unchanged; "Tolak seluruh lot" without an exception (BR27) |
+| C7 | UX flow and list mode | Clear | the tick, its hints, and the destroyed-units lines go away; no new screen |
+| C8 | Edge, failure, and abuse cases | Clear | AC54, AB13–AB15 |
+| C9 | Integrations and background work | N/A | none |
+| C10 | Non-functional, privacy, compliance | Clear | stock moves once, at Keputusan Akhir (BR27, BR28) |
+| C11 | Impact on modules and the contract | Clear | Codebase findings; `@erp/shared` decision DTOs; `purchase` REJECT follow-up |
+| C12 | Terminology | Clear | the terms "Uji merusak sampel" and the REJECT part of "Uji Khusus" leave `docs/product-context.md` in a plan task |
+| C13 | Completion signal | Clear | AC46–AC54 |
 
 ## Clarifications
 
@@ -341,6 +434,18 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 - ASSUMPTION A5: Laporan Kualitas shows the special tests → BR20
 - ASSUMPTION A6: the Default Uji Khusus can be the visual default version too → BR6
 
+### Session 2026-12-22 (no destructive test)
+
+- Q: What happens to "Uji merusak sampel"? → A: "uji merusak sampel gausah (terapkan aja sama seperti uji kualitas visual). jadi konsepnya masuk
+  seperti uji kualitas tambahan gitu" (user)
+- Q: Hide it, or remove it down to the database? → A: remove it completely, down to the database, when no such data exists (user, BR29)
+- Q: Does a defect of a special test count as REJECT? → A: yes, as the visual test (user, BR26)
+- Q: Where are destroyed units recorded? → A: no stock leaves at Cek Kualitas; Keputusan Akhir records them as a sample, the existing feature
+  (user, BR27, BR28)
+- Q: Does production or staging hold such data? → A: "Belum tahu, saya cek dulu"; the migration also gets a guard (user, BR29)
+- ASSUMPTION A7: a request with the old tick is refused, and an entry that the device kept opens without the tick (BR30)
+- ASSUMPTION A8: each test keeps its own units, and their sum stays at most the undecided quantity (BR21, W3)
+
 ## Ready
 
 Ready: 2026-12-21, Kujangga (SA), with 20 rules, 36 examples, and the assumptions A1–A6, which the user accepted at the Ready stop.
@@ -356,4 +461,8 @@ holder writes the ARC files in this session (all positions: Kujangga).
 
 ## Open questions
 
-None. The user accepted A1–A6 at the Ready stop on 2026-12-21.
+Change 2026-12-22: one. Does production or staging hold a destructive test, a Goods Issue of a test, or a lot with `special_sample_qty` above 0?
+The user runs the read-only count. With data, BR29 changes: the old data stays visible, and only new destructive tests stop.
+A7 and A8 wait for the Ready stop.
+
+Change 2026-12-21: None. The user accepted A1–A6 at the Ready stop on 2026-12-21.
