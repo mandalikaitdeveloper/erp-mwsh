@@ -4,6 +4,7 @@ import { ResponseQCIncomingListSchema, ResponseQCIncomingSchema } from "@erp/sha
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { legacyStockMovement } from "../../fixtures/legacy-rows.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { cleanupRecipientAccounts, seedRecipientAccount } from "../../purchase/po/payment/payment.fixture.js";
 import { attachReceiveDocuments } from "../qc.fixture.js";
@@ -525,7 +526,7 @@ describe("POST /qc/incoming/:slug/receive with a quantity difference", () => {
     // QC_ITEM_UNIT_QTY_INVALID (the item type decides, BR15; service case in incoming.direct-receive.test.ts).
     test("AC24: an FG row of 12,5 Pcs answers 422 QC_ITEM_UNIT_QTY_INVALID with no receipt and no stock posting", async () => {
         const s = await seedDirectScenario();
-        const stockMovementsBefore = await prisma.stockMovement.count();
+        const stockMovementsBefore = await legacyStockMovement.count();
 
         const refused = await sendReceive(tokens.local, `${BASE}/${s.incoming.slug}/receive`, receiveRequest(s, [{ index: 0, qty: 60 }, { index: 1, qty: 12.5 }]));
 
@@ -533,7 +534,7 @@ describe("POST /qc/incoming/:slug/receive with a quantity difference", () => {
         expect(((await refused.json()) as ErrorBody).code).toBe("QC_ITEM_UNIT_QTY_INVALID");
         expect(await prisma.purchaseReceipt.count({ where: { po_id: s.po.po_id } })).toBe(0);
         expect(await prisma.itemStockMovement.count({ where: { item_id: { in: s.itemIds } } })).toBe(0);
-        expect(await prisma.stockMovement.count()).toBe(stockMovementsBefore);
+        expect(await legacyStockMovement.count()).toBe(stockMovementsBefore);
     });
 
     test("T08: one idempotency key of two actors saves two receives (the key scope is per actor)", async () => {

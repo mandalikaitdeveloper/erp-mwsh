@@ -3,6 +3,7 @@ import { ResponseQCIssueSchema } from "@erp/shared/qc/issue/issue.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { legacyStockMovement } from "../../fixtures/legacy-rows.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.decision.service.js";
@@ -108,7 +109,7 @@ const reverseOf = (issue: { slug: string; version: number }, actor = REVERSER) =
 const decisionViewsOf = async (seeded: SeededPlanIncoming) => (await lotOf(seeded)).row.decisions;
 
 /** The movement counts of both ledgers: the QC stock posts on the item ledger, never on stock_movements (back-merge BR2). */
-const movementCounts = async () => ({ stock_movements: await prisma.stockMovement.count(), item_stock_movements: await prisma.itemStockMovement.count() });
+const movementCounts = async () => ({ legacy_movements: await legacyStockMovement.count(), item_stock_movements: await prisma.itemStockMovement.count() });
 
 /**
  * Everything a refused reversal must leave as it was (AB10, S13): the lot with its batch and balances, its Goods Issues, its decisions

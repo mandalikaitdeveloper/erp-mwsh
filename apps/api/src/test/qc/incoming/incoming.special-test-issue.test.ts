@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { startDecisionQuantities } from "@erp/shared/qc/incoming/decision-calculation";
 import prisma from "../../../config/prisma.js";
+import { LEGACY_STOCK_MOVEMENTS_TABLE } from "../../fixtures/legacy-rows.js";
 import * as s3Lib from "../../../lib/s3.js";
 import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.decision.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
@@ -226,7 +227,7 @@ describe("T14 the save of a check posts the destroyed units (BR11, plan N3)", ()
         const issueInsert = statements.findIndex((text) => insertInto("qc_issues").test(text));
         expect(issueInsert).toBeGreaterThan(-1);
         expect(statements.findIndex((text) => insertInto("item_stock_movements").test(text))).toBeGreaterThan(-1);
-        expect(statements.findIndex((text) => insertInto("stock_movements").test(text))).toBe(-1);
+        expect(statements.findIndex((text) => insertInto(LEGACY_STOCK_MOVEMENTS_TABLE).test(text))).toBe(-1);
         expect(statements.slice(issueInsert)).toContain("ROLLBACK");
         expect(await savedStateOf(seeded)).toEqual(before);
         expect(await holdBalance(seeded)).toBe(1000);

@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { legacyStockMovement } from "../../fixtures/legacy-rows.js";
 import * as s3Lib from "../../../lib/s3.js";
 import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.decision.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
@@ -70,13 +71,13 @@ const stateOf = async (seeded: SeededPlanIncoming) => ({
     issues: await prisma.qCIssue.count({ where: { items: { some: { lot_id: { in: seeded.lot_ids } } } } }),
     hold: await holdInQc(seeded),
     movements: (await itemMovements(seeded)).length,
-    stock_movements: await prisma.stockMovement.count(),
+    legacy_movements: await legacyStockMovement.count(),
 });
 
 describe("the destroyed units of a destructive special test post on the item ledger (back-merge BR2)", () => {
-    test("AC2: a check that destroys 13 units of a lot with 1.000 HOLD leaves 987 HOLD in item_stock_balances, one item movement of -13, and no stock_movements row", async () => {
+    test("AC2: a check that destroys 13 units of a lot with 1.000 HOLD leaves 987 HOLD in item_stock_balances, one item movement of -13, and no legacy stock movement row", async () => {
         const seeded = await seedDestructiveLots({ hold: 1000 });
-        const stockMovementsBefore = await prisma.stockMovement.count();
+        const stockMovementsBefore = await legacyStockMovement.count();
 
         await incomingService.recordDecisions(seeded.slug, await destructiveCheckOf(seeded), SYSTEM_ACTOR);
 
@@ -89,7 +90,7 @@ describe("the destroyed units of a destructive special test post on the item led
             ["HOLD", 13, 1000, 987, seeded.qc_warehouse_id],
         ]);
         expect(movements[1]!.movement_type).not.toBe(movements[0]!.movement_type);
-        expect(await prisma.stockMovement.count()).toBe(stockMovementsBefore);
+        expect(await legacyStockMovement.count()).toBe(stockMovementsBefore);
         const lot = await prisma.qCLot.findUniqueOrThrow({ where: { id: seeded.lot_ids[0]! } });
         expect({ hold: Number(lot.hold_qty), special: Number(lot.special_sample_qty) }).toEqual({ hold: 987, special: 13 });
     });

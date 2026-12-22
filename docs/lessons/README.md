@@ -696,3 +696,4 @@ Lesson ids on staging differ from main for these lessons:
 | L632 | 2026-12-21 | backend | For new columns or enum values, search table migrations for triggers and CHECKs. Document each required change in data.md. | migration, trigger, frozen, CHECK, event type, data.md | active |
 | L633 | 2026-12-22 | process | In multi-commit dispatches, run the app typecheck before each commit. Report its exit code for each commit. | worker, fix dispatch, commit, typecheck, sed, shell edit | active |
 | L634 | 2026-12-22 | process | Before a back-merge renumbers lesson ids, read the incoming ID migration section; map each historical id by its meaning. | back-merge, lesson, renumber, citation, historical, migration, id | active |
+| L635 | 2026-12-22 | backend | To prove no legacy stock write, read the frozen table through fixtures/legacy-rows.ts; run check:arch on new tests. | frozen, legacy, stock_movements, arch, AC24, fixture, BR2 | active |
