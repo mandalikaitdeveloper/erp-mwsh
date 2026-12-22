@@ -18,6 +18,7 @@ import {
   syncReceiveItems, RECEIVE_SUGGESTION_FIELDS, receiveSuggestionDate, type ReceiveAboveTolerance,
 } from "../incoming-forms";
 import { applyQCIssues, optionalText } from "../../qc-form";
+import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
 import { ReceiveDocuments } from "./receive-documents";
@@ -67,7 +68,9 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const [focusNumber, setFocusNumber] = useState(false);
   // True from the 110% question until it gave the focus back. Radix does that after the exit animation, so a refused field waits.
   const [questionHeld, setQuestionHeld] = useState(false);
-  const form = useForm<Values>({ defaultValues: initialValues(incoming) });
+  // The same for the preview of a stored file, from its open until it gave the focus back.
+  const [previewHeld, setPreviewHeld] = useState(false);
+  const form = useForm<Values>({ defaultValues: initialValues(incoming), shouldFocusError: false });
   // Part B: a DIRECT arrival receives into a destination warehouse; the RM choices come from the lookup (BR12).
   const direct = incoming.coverage_rule === "DIRECT";
   const destinationWarehouses = useReceiveDestinationOptions({ enabled: open && direct });
@@ -78,12 +81,18 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   const uncertain = receive.status === "uncertain";
   const busy = isSubmitting || receive.isSaving;
   const locked = busy || uncertain;
+  // DS-O04. A refusal waits until the form is open again and the 110% question or a preview gave the focus back.
+  const [fields, focusFirstError] = useFocusFirstError<HTMLFieldSetElement>(locked || receive.attempt !== null || questionHeld || previewHeld, open);
   const references = receiveReferences(incoming);
   const basis = incoming.shipment ? "dikirim" : "dialokasikan";
   const referencesKey = JSON.stringify([...references]);
   const ask = (asked: ReceiveAboveTolerance[]) => {
     setQuestionHeld(true);
     setAboveTolerance({ items: asked, version: incoming.version, poVersion: incoming.po.version, referencesKey });
+  };
+  const preview = (attachment: ResponseQCAttachmentDTO) => {
+    setPreviewHeld(true);
+    setPreviewing(attachment);
   };
   const isStale = (question: AboveToleranceQuestion) =>
     question.version !== incoming.version || question.poVersion !== incoming.po.version || question.referencesKey !== referencesKey;
@@ -116,6 +125,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     if (!open) return;
     setAboveTolerance(null);
     setQuestionHeld(false);
+    setPreviewHeld(false);
     if (!receive.attempt) receive.discard();
     form.reset(receive.attempt ? attemptValues(receive.attempt.payload, incoming) : initialValues(incoming));
     suggestion.restart(form.getValues("internal_batch_number"));
@@ -186,7 +196,10 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     const asked = receiveConfirmationOf(refusal.error);
     if (asked) {
       if (payload.expected_version === incoming.version && payload.expected_po_version === incoming.po.version) ask(asked);
-      else form.setError("root", { type: "server", message: STALE_CONFIRMATION_MESSAGE });
+      else {
+        form.setError("root", { type: "server", message: STALE_CONFIRMATION_MESSAGE });
+        focusFirstError();
+      }
       return;
     }
     if (code === "QC_INTERNAL_BATCH_TAKEN") {
@@ -198,6 +211,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     }
     const rows = payload.display?.rows ?? buildReceiveRequest(form.getValues("items"), references, form.getValues("absent"), "").rows;
     showReceiveError(refusal.error, form.setError, pathMapper(rows, payload.items.map((row) => row.po_item_slug), form.getValues("items")));
+    focusFirstError();
     if (code === "STALE_VERSION") void readDetail();
   }, [open, refusal, receive.acknowledge, form]);
 
@@ -241,9 +255,11 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     });
     applyQCIssues(issues, form.setError, mapPath);
     for (const problem of problems) form.setError(problem.field, { type: "validate", message: problem.message });
-    lineProblems.forEach(({ item, field, message }, index) =>
-      form.setError(`items.${item}.${field}`, { type: "validate", message }, { shouldFocus: index === 0 && problems.length === 0 }));
-    if (!checked.success || problems.length > 0 || lineProblems.length > 0 || limit) return;
+    for (const { item, field, message } of lineProblems) form.setError(`items.${item}.${field}`, { type: "validate", message });
+    if (!checked.success || problems.length > 0 || lineProblems.length > 0 || limit) {
+      focusFirstError();
+      return;
+    }
     // Above 110% is a question, not an error (BR3, AC16): no request before "Simpan". The item total counts every box line.
     const above = itemsAboveTolerance(values.items, references, values.absent);
     if (above.length > 0) {
@@ -251,7 +267,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
       return;
     }
     await send(values, new Set());
-  });
+    // A file error is not on a registered field, so it stays until the files change, and the next save ends here.
+  }, focusFirstError);
 
   // The question stays open and busy until the answer (ui.md → States); then ConfirmDialog closes it, also after a refusal.
   // A stale question sends nothing: the check runs again at "Simpan", as the reload effect may not have run yet.
@@ -306,9 +323,9 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
                 disabled={busy}
               />
             )}
-            <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-3.5 border-0 p-0">
+            <fieldset ref={fields} disabled={locked} className="m-0 flex min-w-0 flex-col gap-3.5 border-0 p-0">
               <DatePickerForm name="received_on" control={form.control} label="Tanggal terima fisik" required error={errors.received_on} />
-              <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? setPreviewing : undefined} sjConflicts={storedSj.conflicts} onUseServer={storedSj.takeServer} />
+              <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? preview : undefined} sjConflicts={storedSj.conflicts} onUseServer={storedSj.takeServer} />
               {marked && <InternalBatchNumber compact suggestion={suggestion}
                 field={<InputForm name="internal_batch_number" control={form.control} label="Nomor tanpa batch" required autoComplete="off"
                   onChange={suggestion.markEdited} />} />}
@@ -324,7 +341,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
             </fieldset>
             <QCFormError message={errors.root?.message} />
             {lotLimit && (
-              <Alert variant="destructive" className="rounded-md">
+              <Alert variant="destructive" className="rounded-md" data-form-error tabIndex={-1}>
                 <AlertDescription>{lotLimit}</AlertDescription>
               </Alert>
             )}
@@ -349,7 +366,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
             </div>
           </QCForm>
           {previewing && (
-            <AttachmentPreviewDialog open onOpenChange={(next) => { if (!next) setPreviewing(null); }} attachment={previewing} ownerType="INCOMING" ownerSlug={incoming.slug} />
+            <AttachmentPreviewDialog open onOpenChange={(next) => { if (!next) setPreviewing(null); }} attachment={previewing} ownerType="INCOMING" ownerSlug={incoming.slug}
+              onCloseAutoFocus={() => setPreviewHeld(false)} />
           )}
         </DialogContent>
       </Dialog>

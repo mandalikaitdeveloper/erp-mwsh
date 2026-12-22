@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 import { OctagonAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatNumber } from "@/lib/utils";
-import { activeBaFiles, baHoldOf, holdSample, type DecisionContext, type DecisionLotRow } from "../incoming-decision-forms";
+import { activeBaFiles, baHoldOf, holdSample, sortMoveNeedsReason, type DecisionContext, type DecisionLotRow } from "../incoming-decision-forms";
 import { StoredDefectLines } from "./decision-defect-lines";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
-import { isVisualDefect, ownSpecialTests, StoredSpecialTests } from "./incoming-decision-history";
+import { DestructiveSortWarning } from "./full-inspection-move-card";
+import { isVisualDefect, StoredSpecialTests } from "./incoming-decision-history";
 import { LotBaSection, type HoldDialog } from "./lot-ba-section";
 
 type DecisionHoldPanelProps = {
@@ -26,9 +27,8 @@ export function DecisionHoldPanel({ context, row, onOpen, onPrint, printing, onO
   const { plan, defectQty, defects } = holdSample(hold, first);
   // special-test BR16: the stored special tests of the sample that the HOLD reads: its own, or those of the first decision (BR44).
   const tested = hold.sample_decision_slug === null ? hold : first ?? hold;
-  const tests = ownSpecialTests(tested);
   // special-test BR15: sorting cannot check what a destructive test found, so the follow-up says so; every action stays.
-  const destroyedAtRe = tests.some((test) => test.destructive && test.defect_qty >= test.sampling_plan.re);
+  const destroyedAtRe = sortMoveNeedsReason(tested);
   return (
     <>
       {notice}
@@ -40,7 +40,7 @@ export function DecisionHoldPanel({ context, row, onOpen, onPrint, printing, onO
           {hold.deviation_reason && <p className="break-words">Alasan: {hold.deviation_reason}</p>}
         </AlertDescription>
       </Alert>
-      {destroyedAtRe && <p role="note" className="rounded-md border border-warning/40 px-3 py-2.5 text-sm">Uji khusus merusak sampel: sortir tidak bisa memeriksa karakteristik ini.</p>}
+      {destroyedAtRe && <DestructiveSortWarning />}
       <StoredDefectLines title={plan ? "Issue sampel" : "Issue"} defects={defects.filter(isVisualDefect)} uom={plan ? null : context.uom} onOpenPhoto={onOpenPhoto} />
       <StoredSpecialTests decision={tested} uom={context.uom} onOpenPhoto={onOpenPhoto} />
       <LotBaSection hold={baHoldOf(row, hold)} files={activeBaFiles(hold)} onOpen={onOpen} printing={printing} onPrint={() => onPrint(hold)} />

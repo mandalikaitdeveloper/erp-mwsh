@@ -1,10 +1,11 @@
 import { Fragment, useState, type ReactNode } from "react";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
+import { carriedRechecks, rejectDefects, sumDefects } from "@erp/shared/qc/incoming/decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
-import { formatNumber } from "@/lib/utils";
+import { formatNumber, formatQuantity } from "@/lib/utils";
 import { AttachmentPreviewDialog } from "../../attachment/components/attachment-preview-dialog";
 import { ISSUE_STATUS, SAMPLE_PURPOSE } from "../../components/qc-labels";
 import { QCStatusBadge } from "../../components/qc-ui";
@@ -12,6 +13,7 @@ import { formatAuditTime, formatBusinessDate, qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
 import { activeBaFiles, type IncomingLot } from "../incoming-decision-forms";
 import { samplingVersionName } from "../incoming-decision-plans";
+import { checkAction, moveText } from "../full-inspection-text";
 import { DefectPhotoButtons } from "./decision-defect-lines";
 import { IncomingDefectPhotoDialog, type ShownDefectPhoto } from "./defect-photo-dialog";
 import { IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";
@@ -39,12 +41,13 @@ export function IncomingDecisionHistory({ lot, uom, incoming, ...actions }: Deci
   const { has } = usePermissions();
   const [open, setOpen] = useState<Open | null>(null);
   const canOpen = has(poPermission(incoming.po.category, "read"));
+  const carried = new Set(carriedRechecks(lot.decisions));
   return (
     <>
       {lot.decisions.map((decision) => (
         <IncomingHistoryRow key={decision.slug} {...actions} corrected={decision.reversed}
           target={{ kind: "DECISION", sourceSlug: decision.slug, label: `keputusan lot ${lot.lot_code} ${formatAuditTime(decision.created_at)}` }}>
-          <DecisionFacts decision={decision} uom={uom} />
+          <DecisionFacts decision={decision} uom={uom} counts={carried.has(decision)} />
           <DecisionDefects decision={decision} uom={uom} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
           <DecisionSpecialTests decision={decision} uom={uom} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
           {decision.reversed && <KeptSpecialIssues decision={decision} uom={uom} />}
@@ -69,27 +72,39 @@ type DecisionFactsProps = { decision: Decision; uom: string | null };
 function DecisionResult({ decision, uom }: DecisionFactsProps) {
   const day = formatBusinessDate(decision.occurred_on);
   if (decision.result === "RECHECK") return <>Cek kualitas {day}: Cek ulang</>;
+  // A result of "Sortir 100%" stores the quantity that QC checked (full-inspection BR6).
+  if ((decision.checked_qty ?? null) !== null) return <>Cek kualitas {day} · Hasil sortir: {formatNumber(decision.checked_qty!)} diperiksa</>;
   if (decision.result === "RELEASED") return <>Cek kualitas {day}: Release</>;
   if (decision.result === "DECIDED") return <>Keputusan {day}: GOOD {qty(decision.good_qty, uom)} · ISSUE {qty(decision.reject_qty, uom)}</>;
+  const action = checkAction(decision.full_inspection, "QUALITY");
   return (
     <>
-      HOLD {day}: {qty(decision.held_qty, uom)} · {decision.ba_number}
+      HOLD {day}: {qty(decision.held_qty, uom)} · {decision.ba_number}{action && <> · {action}</>}
       {decision.reversed && <> <QCStatusBadge label="Dibatalkan" tone="destructive" /></>}
     </>
   );
 }
 
-function DecisionFacts({ decision, uom }: DecisionFactsProps) {
+/** The typed reason of a "Cek ulang" has its own name, apart from "Alasan cek lagi" (full-inspection AC31). */
+export const typedReasonLabel = ({ result }: Pick<Decision, "result">): string => (result === "RECHECK" ? "Alasan cek ulang" : "Alasan");
+
+/** `counts`: a "Cek ulang" whose issues stay in REJECT (full-inspection BR19). */
+function DecisionFacts({ decision, uom, counts }: DecisionFactsProps & { counts: boolean }) {
+  const kept = counts ? sumDefects(rejectDefects(decision)) : 0;
   const { sampling_plan: plan, recommendation, deviation_reason: typed } = decision;
   const defects = decision.sample_defect_qty;
+  const moved = moveText(decision.full_inspection, "QUALITY");
   return (
     <>
       <DecisionResult decision={decision} uom={uom} />
+      {kept > 0 && <> · {formatQuantity(kept)} issue tetap dihitung</>}
       {defects !== null && <> · {plan ? `${formatNumber(defects)} issue dari ${formatNumber(plan.sample_size)} unit` : `${qty(defects, uom)} issue`}</>}
       {recommendation && <> · Rekomendasi {recommendation === "HOLD" ? "HOLD" : "Terima"}</>}
-      {typed && <> · Alasan: {typed}</>}
+      {decision.recheck_reason && <> · Alasan cek lagi: {decision.recheck_reason}</>}
+      {typed && <> · {typedReasonLabel(decision)}: {typed}</>}
       {decision.reason && decision.reason !== typed && <> · {decision.reason}</>}
       {decision.notes && <> · {decision.notes}</>} · {decision.created_by}
+      {moved && <Line>{moved}</Line>}
       {plan && <SamplingDecisionSummary plan={plan} />}
     </>
   );

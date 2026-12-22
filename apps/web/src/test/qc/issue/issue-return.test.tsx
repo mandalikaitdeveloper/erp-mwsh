@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "jotai";
 import type { ReactNode } from "react";
@@ -38,6 +38,8 @@ type Dialog = Awaited<ReturnType<typeof openReturn>>;
 const quantities = (dialog: Dialog) => dialog.getAllByLabelText<HTMLInputElement>("Jumlah");
 const type = (input: HTMLInputElement, value: string) => fireEvent.change(input, { target: { value } });
 const save = (dialog: Dialog) => fireEvent.click(dialog.getByRole("button", { name: "Simpan Pengembalian" }));
+// Radix focuses the first quantity at the open, so a focus check starts from the button.
+const focusSave = (dialog: Dialog) => dialog.getByRole("button", { name: "Simpan Pengembalian" }).focus();
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -93,6 +95,48 @@ it("a lost answer keeps the sent lines, also when the fresh document has fewer, 
   expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
 });
 
+// full-inspection AB8, A5: units of a loan do not come back while a sort result is active.
+describe("a return into a sorted lot (full-inspection AB8)", () => {
+  const SORTED = "Lot sudah disortir. Koreksi hasil sortir dulu.";
+  const refused = () => new ApiClientError(409, SORTED, { code: "QC_LOT_SORTED" });
+
+  it("the refusal shows in the dialog, and the entries stay", async () => {
+    recordReturn.mockRejectedValueOnce(refused());
+    const dialog = await openReturn();
+    type(quantities(dialog)[1]!, "4");
+    save(dialog);
+    expect(await dialog.findByText(SORTED)).toBeTruthy();
+    expect(quantities(dialog)[1]!.value).toBe("4");
+    expect(quantities(dialog)[1]!.closest("fieldset")?.disabled).toBe(false);
+    expect(dialog.getByRole("button", { name: "Simpan Pengembalian" })).toBeTruthy();
+  });
+
+  it("a lost answer that the resend answers with the refusal shows it and unlocks the form", async () => {
+    recordReturn.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockRejectedValueOnce(refused());
+    const dialog = await openReturn();
+    type(quantities(dialog)[1]!, "4");
+    save(dialog);
+    await dialog.findByText("Status penyimpanan belum pasti");
+    fireEvent.click(dialog.getByRole("button", { name: "Kirim Ulang" }));
+    expect(await dialog.findByText(SORTED)).toBeTruthy();
+    expect(dialog.queryByText("Status penyimpanan belum pasti")).toBeNull();
+    expect(quantities(dialog)[1]!.value).toBe("4");
+    expect(quantities(dialog)[1]!.closest("fieldset")?.disabled).toBe(false);
+  });
+});
+
+// full-inspection A10 (ui.md → Goods Issue detail): the refusal shows its text in the dialog, and the entries stay.
+it("full-inspection AC46: a refused return shows its text in the dialog", async () => {
+  const refusal = "Koreksi Cek ulang dulu";
+  recordReturn.mockRejectedValueOnce(new ApiClientError(400, refusal, { code: "QC_STATE_INVALID" }));
+  const dialog = await openReturn();
+  type(quantities(dialog)[1]!, "4");
+  save(dialog);
+  expect(await dialog.findByText(refusal)).toBeTruthy();
+  expect(quantities(dialog)[1]!.value).toBe("4");
+  expect(quantities(dialog)[1]!.closest("fieldset")?.disabled).toBe(false);
+});
+
 it("a stored return whose page read fails stays stored, and Muat Ulang reads the document", async () => {
   recordReturn.mockResolvedValueOnce(issueOf([line(1, 3), line(2)], 2));
   const dialog = await openReturn();
@@ -105,4 +149,22 @@ it("a stored return whose page read fails stays stored, and Muat Ulang reads the
   fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
   await waitFor(() => expect(screen.queryByText(/Data terbaru gagal dimuat/)).toBeNull());
   expect(recordReturn).toHaveBeenCalledTimes(1);
+});
+
+it("DS-O04: a refusal of the form, then one of the server, focuses its quantity after the form opens again", async () => {
+  const dialog = await openReturn();
+  type(quantities(dialog)[0]!, "-1");
+  focusSave(dialog);
+  save(dialog);
+  await waitFor(() => expect(quantities(dialog)[0]!.getAttribute("aria-invalid")).toBe("true"));
+  await waitFor(() => expect(document.activeElement).toBe(quantities(dialog)[0]));
+  expect(recordReturn).not.toHaveBeenCalled();
+
+  recordReturn.mockRejectedValueOnce(new ApiClientError(422, "Periksa isian", { code: "VALIDATION_ERROR", details: [{ path: "event_items.0.qty", message: "Melebihi sisa pinjaman" }] }));
+  type(quantities(dialog)[0]!, "");
+  type(quantities(dialog)[1]!, "4");
+  focusSave(dialog);
+  save(dialog);
+  await dialog.findByText("Melebihi sisa pinjaman");
+  await waitFor(() => expect(document.activeElement).toBe(quantities(dialog)[1]));
 });

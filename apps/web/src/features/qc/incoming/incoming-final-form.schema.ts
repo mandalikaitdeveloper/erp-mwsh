@@ -23,23 +23,25 @@ const FinalFormFieldsSchema = z.object({
 export type FinalFormValues = z.infer<typeof FinalFormFieldsSchema>;
 export type SampleLine = FinalFormValues["samples"][number];
 
-/** The lines of QC and Prodev stand ready (final-decision BR16). QC can add more lines after them. */
-export const FIXED_SAMPLES = 2;
+/** The line of QC stands ready (final-decision BR16). QC can add more lines after it. */
+export const FIXED_SAMPLES = 1;
 export const blankSampleLine = (): SampleLine => ({ purpose: "OTHER", recipient_name: "", qty: "", purpose_detail: "" });
 /** `destination`: the stored warehouse of the lot, which QC can change. */
 export const blankFinalValues = (destination = ""): FinalFormValues => ({
   destination,
-  samples: [
-    { purpose: "SAMPLING", recipient_name: "QC", qty: "", purpose_detail: "" },
-    { purpose: "PRODEV", recipient_name: "Prodev", qty: "", purpose_detail: "" },
-  ],
+  samples: [{ purpose: "SAMPLING", recipient_name: "QC", qty: "", purpose_detail: "" }],
   notes: "",
 });
+
+/** Older entries can hold a line for Prodev, which this form no longer offers. An untouched one goes away; a typed one becomes "Lainnya". */
+const withoutProdev = (samples: SampleLine[]): SampleLine[] => samples
+  .filter((line) => line.purpose !== "PRODEV" || line.qty.trim() !== "" || line.purpose_detail.trim() !== "")
+  .map((line) => line.purpose === "PRODEV" ? { ...line, purpose: "OTHER" } : line);
 
 /** The stored entries of an earlier visit, or null when this form does not know them (FT03). */
 export const parseFinalDraft = (value: unknown): FinalFormValues | null => {
   const values = FinalFormFieldsSchema.safeParse(value).data;
-  return values && values.samples.length >= FIXED_SAMPLES ? values : null;
+  return values && values.samples.length >= FIXED_SAMPLES ? { ...values, samples: withoutProdev(values.samples) } : null;
 };
 
 /** An empty quantity is no sample, but another text in the line asks for it. The recipient of a fixed line is not typed by QC. */

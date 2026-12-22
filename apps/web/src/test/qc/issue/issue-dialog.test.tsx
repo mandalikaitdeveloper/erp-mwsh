@@ -207,6 +207,26 @@ describe("IssueDialog", () => {
         expect(second![0].idempotency_key).not.toBe(first![0].idempotency_key);
     });
 
+    // full-inspection BR19 (A10): 5 issues of a "Cek ulang" wait in the lot of 1.000, so 994 can leave it and 995 cannot.
+    it("full-inspection AC46: 995 from HOLD shows the refusal above the save button, and 994 is saved", async () => {
+        const REFUSAL = "Koreksi Cek ulang dulu";
+        vi.mocked(issueService.create).mockRejectedValueOnce(new ApiClientError(400, REFUSAL, { code: "QC_STATE_INVALID" }))
+            .mockResolvedValueOnce({ slug: "iss-1", issue_number: "QCG-1" } as never);
+        const balance = { received_qty: 1000, accepted_qty: 1000, good_qty: 0, free_good_qty: 0, hold_qty: 1000, reject_qty: 0 };
+        await openWith(ResponseQCIncomingSchema.parse({ ...counted, items: counted.items!.map((item) => ({ ...item, lots: item.lots.map((lot) => ({ ...lot, ...balance })) })) }));
+        fillLoan();
+        fireEvent.change(screen.getByLabelText("Jumlah"), { target: { value: "995" } });
+        fireEvent.click(postButton());
+        const alert = await screen.findByText(REFUSAL);
+        expect(alert.compareDocumentPosition(postButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getByLabelText<HTMLInputElement>("Jumlah").value).toBe("995");
+        fireEvent.change(screen.getByLabelText("Jumlah"), { target: { value: "994" } });
+        fireEvent.click(postButton());
+        await waitFor(() => expect(issueService.create).toHaveBeenCalledTimes(2));
+        expect(vi.mocked(issueService.create).mock.calls.map(([body]) => body.items[0])).toMatchObject([{ source_condition: "HOLD", qty: 995 }, { source_condition: "HOLD", qty: 994 }]);
+        await waitFor(() => expect(screen.queryByText(REFUSAL)).toBeNull());
+    });
+
     it("AC64: a loan of 10 with the purpose Prodev is sent", async () => {
         vi.mocked(issueService.create).mockRejectedValue(new Error("the request is enough here"));
         await openWith(counted);
@@ -220,5 +240,27 @@ describe("IssueDialog", () => {
         expect(vi.mocked(issueService.create).mock.calls[0]![0]).toMatchObject({
             type: "LOAN", purpose: "PRODEV", recipient_name: "Rina", items: [{ lot_slug: "lot-1", source_condition: "GOOD", qty: 10 }],
         });
+    });
+});
+
+describe("IssueDialog focus after a refused save (DS-O04)", () => {
+    const save = () => { postButton().focus(); fireEvent.click(postButton()); };
+
+    it("the first empty field of the form gets the focus", async () => {
+        await openWith(counted);
+        save();
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Penerima")));
+        expect(issueService.create).not.toHaveBeenCalled();
+    });
+
+    it("a refused select of the server gets the focus after the form opens again", async () => {
+        await openWith(counted);
+        fireEvent.change(screen.getByLabelText("Penerima"), { target: { value: "Lab" } });
+        fireEvent.change(screen.getByLabelText("Lokasi penguasaan barang"), { target: { value: "Rak 1" } });
+        fireEvent.change(screen.getByLabelText("Jumlah"), { target: { value: "1" } });
+        vi.mocked(issueService.create).mockRejectedValueOnce(new ApiClientError(422, "Periksa isian", { code: "VALIDATION_ERROR", details: [{ path: "items.0.source_condition", message: "Kondisi tidak tersedia" }] }));
+        save();
+        await screen.findByText("Kondisi tidak tersedia");
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Kondisi" })));
     });
 });

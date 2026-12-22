@@ -25,6 +25,7 @@ import { IssueDetailPage } from "@/features/qc/issue/components/issue-detail";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { plainLot, wireIncoming, wireIssue } from "./qc.fixtures";
+import { draftRead } from "./draft-read";
 import { setupQueryClient } from "./qc.render";
 
 // The Radix checkbox measures its size; jsdom has no ResizeObserver.
@@ -108,6 +109,7 @@ describe("IncomingDetailPage dialog session", () => {
         render(<IncomingDetailPage slug="inc-1" />, { wrapper });
 
         fireEvent.click(await screen.findByRole("button", { name: "Cek Kuantitas" }));
+        await draftRead();
         const dialog = within(openDialog());
         // 5 box @ 10 KG with 4 weighed boxes: exactly the received 50.
         fireEvent.change(dialog.getByRole("textbox", { name: /^Isi per Box/ }), { target: { value: "10" } });
