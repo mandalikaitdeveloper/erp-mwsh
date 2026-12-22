@@ -367,6 +367,20 @@ it("T16 FS10 another version choice after a confirmed refusal sends a new key; a
     expect(result.current.attempt).toMatchObject({ key: second, payload: other, phase: "uncertain" });
 });
 
+it.each(["SAMPLING_PLAN_CHANGED", "IDEMPOTENCY_CONFLICT"])("FE-r1 F9 a first send refused with %s ends the key: the same input gets another", async (code) => {
+    const { result } = mountDecide();
+    const send = vi.mocked(incomingDecisionService.decide);
+    const refusal = new ApiClientError(409, "Changed", { code });
+    send.mockRejectedValueOnce(refusal);
+    await act(() => expect(result.current.submit(chosen)).rejects.toBe(refusal));
+    act(() => expect(result.current.acknowledge(result.current.firstSendFailure!.key)).toBe(true));
+    await act(async () => { expect(await result.current.submit(chosen)).toMatchObject({ sent: true }); });
+    const [first, second] = send.mock.calls.map(([, body]) => body.idempotency_key);
+    expect(send.mock.calls).toEqual([sentFor(chosen, first), sentFor(chosen, second)]);
+    expect(second).toMatch(UUID);
+    expect(second).not.toBe(first);
+});
+
 it("FS10 another photo starts a new key; the same photo keeps it", async () => {
     const { result } = mountDecide();
     const send = vi.mocked(incomingDecisionService.decide);

@@ -241,8 +241,11 @@ describe("the dialog Hasil Hitung 100%", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       first.show(held({ ...order, at_check: false }));
       first.open();
-      await dialog().findByText("Isian terakhir dipulihkan.");
       await waitFor(() => expect(values()).toEqual(empty));
+      // FE-r2 F3, F4: the reason of the Release is no entry of the full count, so nothing says that it came back, and it stays stored.
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      expect(dialogText()).not.toContain("Isian terakhir dipulihkan.");
+      expect(JSON.stringify([...drafts.values()])).toContain("Dipakai segera");
 
       type("Berat Bersih Box 1", "24");
       await waitFor(() => expect(JSON.stringify([...drafts.values()])).toContain('"weight_qty":"24"'));
@@ -386,6 +389,45 @@ describe("Koreksi Hitung of a full count", () => {
     expect(correctCount.mock.calls[0]?.[1]).toMatchObject({
       correction_kind: "COUNT", source_event_slug: "c-2", reason: "Salah baca",
       count_items: [{ full_count: true, outcome: "RELEASED", opened_box_count: 40, findings: [{ line_position: 1, box_count: 1, content_qty: 21 }] }],
+    });
+  });
+
+  describe("FE-r1 F5 of a Release without a result: the order is open again", () => {
+    const correct = (hold: Wire, released: Wire, received = 1_000, uom = "PCS") => openCount(
+      countIncoming([countLot("a", received, { version: 4, counted_at: "2026-12-16T04:00:00.000Z", counts: [hold, released] })], uom),
+      { kind: "CORRECTION", sourceSlug: "c-2", lotSlug: "a" }, STAFF,
+    );
+
+    it("998 corrected to 996 opens all 40 boxes, and offers no outcome that the server refuses", async () => {
+      correct(orderedHold(), wireCount("c-2", { reason: "Dipakai segera" }));
+      expect(openedBoxCount()).toBe("40 box");
+      issue(1, "1", "4");
+      expect(radios()).toEqual([]);
+      type("Alasan Koreksi", "Salah baca");
+      click("Simpan Koreksi");
+      await waitFor(() => expect(correctCount).toHaveBeenCalledTimes(1));
+      const [item] = correctCount.mock.calls[0]![1].count_items!;
+      expect(item).toMatchObject({ full_count: true, outcome: "RELEASED", opened_box_count: 40, findings: [{ line_position: 1, box_count: 1, content_qty: 21 }] });
+      expect(item).not.toHaveProperty("full_inspection");
+    });
+
+    const weighed = (total: number, opened: number) => ({
+      expected_qty: 500, previous_qty: 500, actual_qty: 499, delta_qty: -1, opened_box_count: opened, minimum_opened_box_count: 6,
+      box_lines: [{ position: 1, box_content_qty: 25, box_count: total, remainder_qty: null, normal_box_count: total - 1, average_weight_qty: 24.8, is_average_below: false,
+        findings: Array.from({ length: opened }, (_box, index) => ({
+          position: index + 1, box_count: 1, content_qty: index === 0 ? 24 : 25, tolerance_qty: 0.25, is_remainder_box: false, counted_content_qty: 25, effect_qty: 0, is_strong_shortage: false,
+        })) }],
+    });
+    const values = () => weights().map((input) => (input as HTMLInputElement).value);
+
+    it("a KG lot starts without weights when the source weighed 6 of 20 boxes", async () => {
+      correct(orderedHold(weighed(20, 6)), wireCount("c-2", { ...weighed(20, 6), reason: "Dipakai segera" }), 500, "KG");
+      await waitFor(() => expect(values()).toEqual(Array.from({ length: 20 }, () => "")));
+    });
+
+    it("a KG lot keeps the weights of a source that weighed all 20 boxes", async () => {
+      correct(orderedHold(weighed(20, 6)), wireCount("c-2", { ...weighed(20, 20), full_count: true }), 500, "KG");
+      await waitFor(() => expect(values()).toEqual(["24", ...Array.from({ length: 19 }, () => "25")]));
     });
   });
 

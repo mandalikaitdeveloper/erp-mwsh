@@ -4,8 +4,14 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 
 // jsdom has no IndexedDB, so a map stands in for the browser storage (lib/draft-store.test.ts covers the storage itself).
 const drafts = new Map<string, object>();
+/** Null answers a read at once. A list holds each started read, and the test ends it. */
+const storage: { reads: (() => void)[] | null } = { reads: null };
 vi.mock("@/lib/draft-store", () => ({
-  readDraft: async (key: string, parse: (value: unknown) => object | null) => ({ available: true, value: drafts.has(key) ? parse(structuredClone(drafts.get(key))) : null }),
+  readDraft: async (key: string, parse: (value: unknown) => object | null) => {
+    const value = drafts.has(key) ? parse(structuredClone(drafts.get(key))) : null;
+    if (storage.reads) await new Promise<void>((end) => { storage.reads!.push(end); });
+    return { available: true, value };
+  },
   writeDraft: async (key: string, value: object) => { drafts.set(key, structuredClone(value)); return true; },
   removeDraft: async (key: string) => { drafts.delete(key); return true; },
 }));
@@ -19,6 +25,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(), useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
 }));
 
+import { ApiClientError } from "@/lib/api";
 import { incomingWith, planFields, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 import { click, field, fillDefect, line, openDecision, openFinal, pick, total, type, typeTotal } from "./decision.render";
 import { countIncoming, countLot, openCount } from "./render-count-dialog";
@@ -56,6 +63,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Element.prototype.scrollIntoView = vi.fn();
   drafts.clear();
+  storage.reads = null;
 });
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
@@ -105,6 +113,63 @@ describe.each(forms)("$name keeps its entries on this device (final-decision BR2
     await waitFor(() => expect(drafts.size).toBe(0));
     cleanup();
     expect(drafts.size).toBe(0);
+  });
+
+  it("FE-r3 F1 a save that loses its answer before the read ends keeps its entries through a lost session", async () => {
+    storage.reads = [];
+    sent.mockRejectedValueOnce(new TypeError("Lost"));
+    open();
+    await enter();
+    finish();
+    click(save);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Kirim Ulang" }).length).toBeGreaterThan(0));
+    expect(storage.reads).toHaveLength(1);
+    expect(drafts.size).toBe(1);
+    await act(async () => { storage.reads![0]!(); });
+    expect(values()).toEqual(typed);
+    expect(screen.queryByText(RESTORED)).toBeNull();
+    cleanup();
+
+    storage.reads = null;
+    await visit();
+    expect(await screen.findByText(RESTORED)).toBeTruthy();
+    expect(values()).toEqual(typed);
+  });
+});
+
+describe("FE-r3 F3 Keputusan Akhir sends its start values while a draft waits (FF06, N12)", () => {
+  const CHANGED = "Data Incoming berubah. Periksa lagi isian Anda.";
+  const sample = () => field("Jumlah", sampleQc()).value;
+  /** An earlier visit leaves 8 samples. The next one saves without typing, before its read ends. */
+  async function sendWithoutTyping() {
+    const [, , final] = forms;
+    final!.open();
+    await kept("Tutup");
+    await final!.enter();
+    cleanup();
+    expect(drafts.size).toBe(1);
+    storage.reads = [];
+    let refuse: () => void = () => {};
+    decideFinalMock.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = () => reject(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" })); }));
+    final!.open();
+    // The fixture has its warehouse, so a save without a sample is valid.
+    click("Simpan");
+    await waitFor(() => expect(decideFinalMock).toHaveBeenCalledTimes(1));
+    return { refuse: () => act(async () => { refuse(); }), endRead: () => act(async () => { storage.reads![0]!(); }) };
+  }
+
+  it.each(["during the send", "after the refusal"])("a read that ends %s keeps the message and the values", async (when) => {
+    const { refuse, endRead } = await sendWithoutTyping();
+    if (when === "during the send") await endRead();
+    expect(sample()).toBe("");
+    await refuse();
+    await screen.findByText(CHANGED);
+    if (when === "after the refusal") await endRead();
+    expect(screen.getByText(CHANGED)).toBeTruthy();
+    expect(sample()).toBe("");
+    expect(screen.queryByText(RESTORED)).toBeNull();
+    cleanup();
+    expect(JSON.stringify([...drafts.values()])).toContain("Uji segel");
   });
 });
 

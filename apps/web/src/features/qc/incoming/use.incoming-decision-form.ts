@@ -9,14 +9,15 @@ import { useQCDialogSession } from "../use.qc-dialog-session";
 import { useQCDraft } from "../use.qc-draft";
 import { decisionFormSchema, parseDecisionDraft } from "./incoming-decision-form.schema";
 import {
-  canRecheck, DECISION_PAYLOAD_TOO_LARGE, decidableLots, decisionContext, decisionPathMapper, decisionPayloadTooLarge, defectSum, entriesOfSortResult, entryResult, finalLots, isHeldLot, rejectsLot,
-  savesSortResult, sendsSpecialTests, startDecisionValues, toDecisionCommand,
+  canRecheck, DECISION_PAYLOAD_TOO_LARGE, decidableLots, decisionContext, decisionEntriesFor, decisionOriginOf, decisionPathMapper, decisionPayloadTooLarge, defectSum, entryResult, finalLots, isHeldLot,
+  openDecisionHold, rejectsLot, savesSortResult, sendsSpecialTests, startDecisionValues, toDecisionCommand,
   type DecisionFormValues, type DecisionLotRow, type IncomingLot, type SpecialTestLine,
 } from "./incoming-decision-forms";
 import {
   clearSpecialChoice, decisionDefaultStandard, decisionLotPlan, isSamplingVersionGone, sameLotPlan, settleChoice, specialTestPlan, type VersionReads,
 } from "./incoming-decision-plans";
 import { decisionReloadMessage, isDecisionPlanFieldError } from "./incoming-errors";
+import { isSameOrigin } from "./lot-entry-origin";
 import { useIncomingSamplingPlans } from "./use.incoming-decide";
 import type { DecisionRecovery } from "./use.incoming-decision-recovery";
 import { useDecisionRefresh } from "./use.incoming-decision-refresh";
@@ -92,13 +93,12 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const rows = confirmed && isHeldLot(confirmed) ? all.filter(({ lot }) => lot.slug === confirmed.lot.slug) : waitingRows;
   const hasNext = rows.some(({ lot }) => lot.slug !== confirmed?.lot.slug);
   const live = all.find(({ lot }) => lot.slug === confirmed?.lot.slug);
-  const openHold = (row: DecisionLotRow | null | undefined) =>
-    row ? decisionContext(row.lot, row.item.rm.uom, row.lot.sampling_plan).hold?.slug : undefined;
+  const openHold = (row: DecisionLotRow | null | undefined) => (row ? openDecisionHold(row.lot)?.slug : undefined);
 
   const check = useRef<ReturnType<typeof decisionFormSchema> | null>(null);
   const resolver: Resolver<DecisionFormValues> = (values, context, options) =>
     check.current ? zodResolver(check.current)(values, context, options) : { values, errors: {} };
-  const [start, setStart] = useState(() => (confirmed ? startDecisionValues(confirmed.lot) : null));
+  const [start, setStart] = useState(() => (confirmed ? startedOn(confirmed.lot) : null));
   const form = useForm<DecisionFormValues>({
     defaultValues: draft?.values ?? start ?? undefined, resolver,
     // The whole form is checked again after each change of a refused save, because one line changes the errors of others.
@@ -109,14 +109,20 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   // `recheck`: the entries of the form, also the restored entries before their render. A HOLD that waits for its sort result has no
   // new check, so such entries follow it too (full-inspection BR10).
   const followedLive = (recheck: boolean) => (live !== undefined && !(recheck && canRecheck(live)) && openHold(live) !== undefined && openHold(live) === openHold(confirmed) ? live : undefined);
-  const followed = followedLive(values.recheck);
+  // The lot of a sent save stays until its answer is sure, also when the fresh Incoming has a new stage (DS-M07, FS12).
+  const uncertain = Boolean(command.attempt?.replay);
+  const locked = uncertain || command.isSaving;
+  const followed = locked ? undefined : followedLive(values.recheck);
   const followsLive = followed !== undefined;
   const row = followed ?? confirmed;
   const { isSubmitted, isSubmitting } = form.formState;
   const startRequest = useQCDialogSession(true);
 
   const defaultStandard = decisionDefaultStandard([row?.lot.sampling_plan]);
-  const { plan, chosen } = row ? decisionLotPlan(row.lot.sampling_plan, values.standard, reads, row.lot.slug) : { plan: undefined, chosen: false };
+  // A chosen version belongs to a new sample. The follow-up and the sort result of a HOLD read, restore, and check none.
+  const takesSample = row !== null && decisionContext(row.lot, row.item.rm.uom, row.lot.sampling_plan, values.recheck).stage === "FIRST";
+  const standardSlug = takesSample ? values.standard : "";
+  const { plan, chosen } = row ? decisionLotPlan(row.lot.sampling_plan, standardSlug, reads, row.lot.slug) : { plan: undefined, chosen: false };
   const specialDefault = row?.lot.special_plan;
   // A dialog without a lot left has no entries at all (no start values), so the cards read as none.
   const cards: readonly SpecialTestLine[] = values.special_tests ?? [];
@@ -133,8 +139,8 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   // A choice that the lot does not offer, such as a draft of a lot whose count was corrected, fails the check of the form.
   const rejectBlocked = batchMissing && context !== null && rejectsLot(values, context);
 
-  const versions = useIncomingSamplingPlans(incoming.slug, values.standard ? [values.standard] : [], canChoose);
-  const versionRead = values.standard ? versions.reads[0] : undefined;
+  const versions = useIncomingSamplingPlans(incoming.slug, standardSlug ? [standardSlug] : [], canChoose);
+  const versionRead = standardSlug ? versions.reads[0] : undefined;
   const versionGone = isSamplingVersionGone(versionRead?.error);
   // BR1, BR16: the reads of the cards hold the save only while the form sends the special tests (offered and ticked). Hidden draft
   // entries, such as the cards of a lot that another operator held since, stay in the form without a read of their plans.
@@ -148,7 +154,6 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     open: true, detail: detailRead, reads: [...versions.reads, ...specialVersions.reads], choosing: pending !== null || anyCard(specialPending),
   });
 
-  const uncertain = Boolean(command.attempt?.replay);
   const busy = isSubmitting || command.isSaving;
   const settling = busy || moving !== null || saved !== null;
   const plansDiffer = !settling && !followsLive && confirmed !== null && differsFromLive();
@@ -159,8 +164,19 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const entered = JSON.stringify(values);
   const dirty = start !== null && entered !== JSON.stringify(start);
   const entries = useQCDraft<DecisionFormValues>({
-    form: "quality", lot: row?.lot.slug ?? null, values, dirty, paused: uncertain || moving !== null, parse: parseDecisionDraft, onRestore: restore,
+    form: "quality", lot: row?.lot.slug ?? null, values, dirty, paused: uncertain || moving !== null, sending: command.isSaving, parse: parseDecisionDraft,
+    fit: (stored) => {
+      const target = followedLive(stored.recheck) ?? confirmed;
+      return target && decisionEntriesFor(stored, target.lot);
+    },
+    onRestore: restore,
   });
+
+  /** Entries that start on this lot now: they name their lot, their stage, and their HOLD (lot-entry-origin.ts). */
+  function startedOn(lot: IncomingLot, way?: "recheck" | "without-result"): DecisionFormValues {
+    const started = startDecisionValues(lot, way === "recheck", way === "without-result");
+    return { ...started, origin: decisionOriginOf(started, lot) };
+  }
 
   function differsFromLive(): boolean {
     const shown = confirmed!.lot;
@@ -208,16 +224,31 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     if (isSubmitted) void form.trigger();
   }, [entered, isSubmitted, form]);
 
-  // full-inspection BR13: a move while the dialog is open turns the follow-up of the HOLD into its sort result.
-  const waitsForSort = context !== null && savesSortResult(values, context);
+  // full-inspection BR13: another user can save a HOLD, replace it, or move it while the dialog is open. The entries then follow the
+  // stage of the shown lot, or they wait in the storage for their own stage (final-decision BR21). A sent save keeps what it sent; the
+  // refusal that unlocks the form runs this again (FS12).
+  const shownOrigin = row ? JSON.stringify(decisionOriginOf(values, row.lot)) : null;
   useEffect(() => {
-    if (!waitsForSort || uncertain || !context) return;
-    const { total_reject_qty } = entriesOfSortResult(form.getValues(), context);
-    if (total_reject_qty !== form.getValues("total_reject_qty")) form.setValue("total_reject_qty", total_reject_qty);
-  }, [waitsForSort]);
+    if (!row || locked || moving) return;
+    const now = form.getValues();
+    const fitting = decisionEntriesFor(now, row.lot);
+    if (fitting?.origin && isSameOrigin(now.origin, fitting.origin)) return;
+    if (fitting) {
+      // Only a check outlives its HOLD. The HOLD of "Cek lagi" is gone: the same sample is an ordinary check now, so its cards and its version stay.
+      form.setValue("recheck", fitting.recheck);
+      form.setValue("origin", fitting.origin);
+      return;
+    }
+    const { root } = form.formState.errors;
+    const kept = entries.changeStage();
+    openLot(row);
+    if (kept) restore(kept);
+    if (root?.message) form.setError("root", { type: "server", message: root.message });
+  }, [shownOrigin, locked, moving]);
 
-  /** The entries of an earlier visit. A chosen version reads its plans again first, so the save names the plans of now (BR14). */
-  function restore({ standard, standard_reason, ...entered }: DecisionFormValues) {
+  /** The entries of an earlier visit that fit the shown lot. A chosen version reads its plans again first, so the save names the plans of now (BR14). */
+  function restore(fitting: DecisionFormValues) {
+    const { standard, standard_reason, ...entered } = fitting;
     // The cards keep their special tests (special-test ui.md → States). A card on a chosen version keeps the version and its reason
     // in the form, so the entries on this device keep them too; the card has no plan until a new read of that version confirms it.
     const restored = canChoose ? entered.special_tests : entered.special_tests.map((card) => ({ ...card, sampling_standard_slug: "", sampling_reason: "" }));
@@ -226,13 +257,12 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     // cards that these values send read now; hidden cards read nothing until a handler shows them (`confirmKept`).
     const shownRow = followedLive(kept.recheck) ?? confirmed;
     const shownContext = shownRow && decisionContext(shownRow.lot, shownRow.item.rm.uom, shownRow.lot.sampling_plan, kept.recheck);
-    const shown = shownContext ? entriesOfSortResult(kept, shownContext) : kept;
-    form.reset(shown, { keepDefaultValues: true });
+    form.reset(kept, { keepDefaultValues: true });
     renewCards(restored.length);
     if (!canChoose) return;
     keptChoices.current = cardKeys.current.filter((_, index) => restored[index]?.sampling_standard_slug);
-    if (shownContext && sendsSpecialTests(shown, shownContext)) confirmKept(shownRow.lot.special_plan?.standard.slug);
-    if (!standard) return;
+    if (shownContext && sendsSpecialTests(kept, shownContext)) confirmKept(shownRow.lot.special_plan?.standard.slug);
+    if (!standard || shownContext?.stage !== "FIRST") return;
     void choose(standard).then(() => { if (form.getValues("standard") === standard) form.setValue("standard_reason", standard_reason); });
   }
 
@@ -252,7 +282,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     if (!next) return;
     const takesVersion = carried !== undefined && carried.standard !== defaultSlugOf(next)
       && decisionLotPlan(next.lot.sampling_plan, carried.standard, reads, next.lot.slug).chosen;
-    const values = { ...startDecisionValues(next.lot, way === "recheck", way === "without-result"), ...(takesVersion && { standard: carried.standard, standard_reason: carried.standard_reason }) };
+    const values = { ...startedOn(next.lot, way), ...(takesVersion && { standard: carried.standard, standard_reason: carried.standard_reason }) };
     setStart(values);
     form.reset(values);
   }
@@ -446,6 +476,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const refusal = command.firstSendFailure ?? command.postReplayRejection;
   useEffect(() => {
     if (!refusal || !context || !command.acknowledge(refusal.key)) return;
+    entries.resume();
     const { error } = refusal;
     if (apiErrorCode(error) === "SAMPLING_PLAN_CHANGED") {
       // One cycle waits for the detail read of the page and reads the chosen version again (BR14).
@@ -499,6 +530,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
         return;
       }
       onDraft(sentDraft);
+      setConfirmed(row);
       const isCurrent = startRequest();
       settle(await command.submit(payload).catch(() => null), sentDraft, isCurrent);
     }, () => setRefusals((count) => count + 1))();
@@ -515,7 +547,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     refusals, refresh, refreshing, reloadPlans, acceptPlans, save, resend, openLot,
     /** The entries stay on this device after a close (final-decision BR21). */
     kept: entries.kept,
-    restored: entries.restored,
+    restored: entries.restored && dirty,
     /** "Cek lagi": the next check of the held lot (final-decision BR34). */
     startRecheck: () => openLot(live ?? row, undefined, "recheck"),
     /** "Putuskan tanpa hasil": the Release or the rejection of a HOLD that waits for its sort result (full-inspection BR10). `restart` goes back. */

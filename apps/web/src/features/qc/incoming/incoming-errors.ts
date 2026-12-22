@@ -1,7 +1,21 @@
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { showQCApiError } from "../qc-form";
 
 export function terminalIncomingError(error: unknown) {
   return error instanceof ApiClientError && (error.status === 403 || error.status === 404);
+}
+
+/** Another save came first: the entries stay, and the Incoming loads again. */
+export const COUNT_DATA_CHANGED_CODES: ReadonlySet<string> = new Set(["STALE_VERSION", "QC_LOT_ALREADY_COUNTED"]);
+export const countDataChangedMessage = "Data Incoming berubah. Periksa lagi isian Anda.";
+
+/** The message of a refused count for a dialog that shows no fields any more. The question above 110% ends with its form. */
+export function countRefusalMessage(error: ApiClientError): string {
+  const code = apiErrorCode(error) ?? "";
+  if (COUNT_DATA_CHANGED_CODES.has(code) || code === "QC_COUNT_CONFIRMATION_REQUIRED") return countDataChangedMessage;
+  let message = error.message;
+  showQCApiError(error, (_name, shown) => { message = shown.message ?? message; }, () => null);
+  return message;
 }
 
 /** The form field of a server error path of the move to a full inspection. Only the reason has one; every other error is a dialog message (FF06). */

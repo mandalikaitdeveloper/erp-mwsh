@@ -10,6 +10,7 @@ vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => 
 vi.mock("@/features/qc/attachment/attachment.service", () => ({ upload: vi.fn(), remove: vi.fn(), download: downloadMock }));
 
 import { IncomingDecisionHistory } from "@/features/qc/incoming/components/incoming-decision-history";
+import { qualityChecks } from "@/features/qc/incoming/components/lot-check-view";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
 import { incomingWith, planFields, wireBaFile, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
@@ -90,6 +91,75 @@ it.each([["RECHECK", "Cek kualitas 16 Des 2026: Cek ulang"], ["RELEASED", "Cek k
   const { rows: [row] } = show([wireDecision("qcd-1", { result, good_qty: 0, reject_qty: 0 })]);
   expect(row!.textContent).toContain(text);
   expect(row!.textContent).not.toMatch(/GOOD|ISSUE/);
+});
+
+// full-inspection ui.md → Riwayat, BA, and reports. The lot of README → Acceptance criteria: 9 issues in a sample of 80, then a sort of 991.
+describe("full-inspection Riwayat", () => {
+  const order = (fields = {}) => ({ at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z", ...fields });
+  const move = (reason: string | null) => order({ at_check: false, reason, created_by: "kepala@example.com", created_at: "2026-12-16T04:00:00.000Z" });
+  const sorted = (fields = {}) => wireDecision("qcd-2", {
+    result: "RELEASED", checked_qty: 991, sample_decision_slug: "qcd-hold", sampling_plan: planFields, defects: [wireDefect(1, 91, "Tutup bocor", "SORTING")], ...fields,
+  });
+
+  it("AC7 names Sortir 100% on the HOLD, and the checked quantity and the issues on the result", () => {
+    const { rows: [hold, result] } = show([{ ...wireHold(), full_inspection: order() }, sorted()]);
+    expect(hold!.textContent).toContain("HOLD 16 Des 2026: 1.000 Pcs · BAH-202612-00001 · Sortir 100% · 9 issue dari 80 unit");
+    expect(hold!.textContent).not.toContain("Dipindahkan");
+    expect(result!.textContent).toContain("Cek kualitas 16 Des 2026 · Hasil sortir: 991 diperiksa · qc@example.com");
+    expect(result!.textContent).toContain("Issue sortir 91 · Tutup bocor");
+    expect(result!.textContent).not.toContain("Release");
+  });
+
+  it("AC16 a move names its account, its time, and its reason on the HOLD", () => {
+    const { rows: [hold] } = show([{ ...wireHold(), full_inspection: move("Visual juga buruk") }]);
+    expect(within(hold!).getByText("Dipindahkan ke Sortir 100% · kepala@example.com · 16 Des 2026, 11.00 WIB · Alasan: Visual juga buruk")).toBeTruthy();
+    expect(hold!.textContent).toContain("BAH-202612-00001 · 9 issue dari 80 unit");
+  });
+
+  it("a move without a reason has no reason text", () => {
+    const { rows: [hold] } = show([{ ...wireHold(), full_inspection: move(null) }]);
+    expect(within(hold!).getByText("Dipindahkan ke Sortir 100% · kepala@example.com · 16 Des 2026, 11.00 WIB")).toBeTruthy();
+  });
+
+  it("AC20 a new check after a HOLD shows Alasan cek lagi", () => {
+    const { rows: [, check] } = show([wireHold(), wireDecision("qcd-2", { result: "RELEASED", sample_defect_qty: 0, recommendation: "ACCEPT", sampling_plan: planFields, recheck_reason: "Diganti supplier" })]);
+    expect(check!.textContent).toContain("Cek kualitas 16 Des 2026: Release");
+    expect(check!.textContent).toContain(" · Alasan cek lagi: Diganti supplier");
+  });
+
+  it("AC31 a new check that ended in Cek ulang shows both reasons, each with its own label", () => {
+    const { rows: [, check] } = show([wireHold(), wireDecision("qcd-2", {
+      result: "RECHECK", sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields, recheck_reason: "Diganti supplier", deviation_reason: "Salah ambil sampel",
+    })]);
+    expect(check!.textContent).toContain(" · Alasan cek lagi: Diganti supplier · Alasan cek ulang: Salah ambil sampel");
+    expect(check!.textContent).not.toContain("Alasan: ");
+  });
+
+  it("AC21 a check from before the change has no reason line, no order, and no result text", () => {
+    const { rows } = show([wireDecision("qcd-1", { result: "RECHECK", sample_defect_qty: 20, recommendation: "HOLD", sampling_plan: planFields }), wireHold()]);
+    expect(rows[0]!.textContent).toContain("Cek kualitas 16 Des 2026: Cek ulang · 20 issue dari 80 unit");
+    for (const row of rows) expect(row.textContent).not.toMatch(/Alasan|100%|Hasil sortir|Dipindahkan/);
+  });
+
+  it("the earlier check in the dialog shows the order, the move, and both reasons", () => {
+    const incoming = incomingWith([wireLot("lot-0012", { decisions: [
+      { ...wireHold(), full_inspection: order() },
+      { ...wireHold(), slug: "qcd-moved", full_inspection: move("Visual juga buruk") },
+      wireDecision("qcd-2", { result: "RECHECK", sample_defect_qty: 3, sampling_plan: planFields, recheck_reason: "Diganti supplier", deviation_reason: "Salah ambil sampel" }),
+      wireHold(),
+    ] })]);
+    const facts = qualityChecks(incoming.items![0]!.lots[0]!, "Pcs", () => undefined).map(({ content }) => {
+      const { container, unmount } = render(<>{content}</>);
+      const rows = Object.fromEntries([...container.querySelectorAll("dt")].map((term) => [term.textContent, term.nextElementSibling?.textContent]));
+      unmount();
+      return rows;
+    });
+    expect(facts[0]).toMatchObject({ Hasil: "Hold", Tindakan: "Sortir 100%" });
+    expect(facts[1]).toMatchObject({ Tindakan: "Dipindahkan ke Sortir 100% · kepala@example.com · 16 Des 2026, 11.00 WIB · Alasan: Visual juga buruk" });
+    expect(facts[2]).toMatchObject({ "Alasan cek lagi": "Diganti supplier", "Alasan cek ulang": "Salah ambil sampel" });
+    expect(facts[2]).not.toHaveProperty("Alasan");
+    expect(Object.keys(facts[3]!)).not.toContain("Tindakan");
+  });
 });
 
 // special-test Riwayat (ui.md → Riwayat): lot L1 of 1.000 Pcs. "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1; "Kritis AQL 0,65" gives n 20, Ac 0 / Re 1.

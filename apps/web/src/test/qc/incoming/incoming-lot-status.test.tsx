@@ -1,9 +1,14 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { Provider } from "jotai";
 import { describe, expect, it, vi } from "vitest";
+import { IncomingLotQuantities } from "@/features/qc/incoming/components/incoming-lot-quantities";
 import { IncomingLotStatus } from "@/features/qc/incoming/components/incoming-lot-status";
 import { IncomingLotWork, type LotActions } from "@/features/qc/incoming/components/incoming-lot-work";
-import { lotOf, wireCount, wireDecision } from "./decision.fixtures";
+import { signInWith } from "../../purchase/tracking/render-with-store";
+import { setupQueryClient } from "../qc.render";
+import { WithBaUpload } from "./ba-upload.render";
+import { incomingWith, lotOf, planFields, wireCount, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
 
 const shown = (fields: Record<string, unknown>) => {
   const { container } = render(<IncomingLotStatus lot={lotOf(fields)} uom="Pcs" />);
@@ -78,5 +83,75 @@ describe("the work of a lot (final-decision BR28, AC38)", () => {
     const view = work({ quality_status: "RELEASE", hold_qty: 0, good_qty: 1000 });
     expect(view.steps).toEqual([]);
     expect(screen.getByText("RELEASE")).toBeTruthy();
+  });
+});
+
+// full-inspection ui.md → Work step of a lot. The lot of README → Acceptance criteria: 1.000 Pcs, a sample of 80 with 9 issues.
+describe("a lot that waits for its full inspection (full-inspection BR5)", () => {
+  type Wire = Record<string, unknown>;
+  const order = { at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" };
+  const orderedSort: Wire = { ...wireHold(), full_inspection: order };
+  const orderedCount = wireCount("c-1", { outcome: "HOLD", ba_number: "KTS-202612-00001", full_inspection: order });
+  const sorted = (fields: Wire = {}) => wireDecision("qcd-2", {
+    result: "RELEASED", checked_qty: 991, sample_decision_slug: "qcd-hold", sampling_plan: planFields, defects: [wireDefect(1, 91, "Tutup bocor", "SORTING")], ...fields,
+  });
+  const counted = (fields: Wire = {}) => wireCount("c-2", { actual_qty: 995, delta_qty: -5, opened_box_count: 40, full_count: true, ...fields });
+
+  /** The lot in the table of the Incoming page, with the real "Unduh BA". */
+  function showLot(fields: Wire, without: keyof LotActions | null = null) {
+    const incoming = incomingWith([wireLot("lot-0012", fields)]);
+    const starts = { count: vi.fn(), quality: vi.fn(), final: vi.fn() };
+    const actions: LotActions = Object.fromEntries(Object.entries(starts).filter(([step]) => step !== without).map(([step, start]) => [step, { start, disabled: false }]));
+    render(
+      <Provider store={signInWith(["qc:incoming:read", "purchase:po:local:read"])}>
+        <WithBaUpload><IncomingLotQuantities incoming={incoming} item={incoming.items![0]!} locked={false} actions={actions} /></WithBaUpload>
+      </Provider>, { wrapper: setupQueryClient().wrapper });
+    const steps = within(screen.getByRole("list", { name: "Pekerjaan LOT-0012" })).getAllByRole("listitem");
+    return { starts, steps, buttons: (step: number) => within(steps[step]!).queryAllByRole("button").map((button) => button.textContent?.trim()) };
+  }
+
+  it.each([
+    ["AC6 the sort", { quality_status: "HOLD", decisions: [orderedSort] }, 1, "Menunggu sortir", "BAH-202612-00001", "quality"],
+    ["AC6 the full count", { counted_at: null, counts: [orderedCount] }, 0, "Menunggu hitung 100%", "KTS-202612-00001", "count"],
+    ["AC27 the sort after the correction of its result alone", { quality_status: "HOLD", decisions: [orderedSort, sorted({ reversed: true })] }, 1, "Menunggu sortir", "BAH-202612-00001", "quality"],
+    ["the full count after the correction of its result alone", { counted_at: null, counts: [orderedCount, counted({ reversed: true })] }, 0, "Menunggu hitung 100%", "KTS-202612-00001", "count"],
+  ] as const)("%s waits, with Isi Hasil and Unduh BA", (_case, fields, step, badge, ba, action) => {
+    const { starts, steps, buttons } = showLot(fields);
+    expect(within(steps[step]!).getByText(badge)).toBeTruthy();
+    expect(within(steps[step]!).queryByText("Hold")).toBeNull();
+    expect(buttons(step)).toEqual(["Isi Hasil", "Unduh BA"]);
+    expect(within(steps[step]!).getByRole("button", { name: `Unduh BA ${ba}` })).toBeTruthy();
+    expect(within(steps[2]!).getByText("Menunggu kedua cek")).toBeTruthy();
+    fireEvent.click(within(steps[step]!).getByRole("button", { name: "Isi Hasil" }));
+    expect(starts[action].mock.calls).toEqual([["lot-0012"]]);
+  });
+
+  it("both checks wait at once, each with its own text", () => {
+    const { steps, buttons } = showLot({ counted_at: null, quality_status: "HOLD", counts: [orderedCount], decisions: [orderedSort] });
+    expect(within(steps[0]!).getByText("Menunggu hitung 100%")).toBeTruthy();
+    expect(within(steps[1]!).getByText("Menunggu sortir")).toBeTruthy();
+    expect([buttons(0), buttons(1)]).toEqual([["Isi Hasil", "Unduh BA"], ["Isi Hasil", "Unduh BA"]]);
+  });
+
+  it("a reader without the key of the check sees the wait and the BA, and no Isi Hasil", () => {
+    const { steps, buttons } = showLot({ quality_status: "HOLD", decisions: [orderedSort] }, "quality");
+    expect(within(steps[1]!).getByText("Menunggu sortir")).toBeTruthy();
+    expect(buttons(1)).toEqual(["Unduh BA"]);
+  });
+
+  it("AC14 after the result and a finished count, Keputusan Akhir waits for the release", () => {
+    const { steps, buttons } = showLot({ decisions: [orderedSort, sorted()] });
+    expect(within(steps[1]!).getByText("Selesai")).toBeTruthy();
+    expect(within(steps[2]!).getByText("Menunggu keputusan rilis")).toBeTruthy();
+    expect([buttons(1), buttons(2)]).toEqual([[], ["Keputusan Akhir"]]);
+  });
+
+  it("AC33 after the correction of the newer HOLD with an order, the lot is on the plain Hold again", () => {
+    const newer = { ...orderedSort, slug: "qcd-hold-2", ba_number: "BAH-202612-00002", reversed: true };
+    const { steps, buttons } = showLot({ quality_status: "HOLD", decisions: [wireHold(), newer] });
+    expect(within(steps[1]!).getByText("Hold")).toBeTruthy();
+    expect(within(steps[1]!).queryByText("Menunggu sortir")).toBeNull();
+    expect(buttons(1)).toEqual(["Tindak Lanjut Hold", "Unduh BA"]);
+    expect(within(steps[1]!).getByRole("button", { name: "Unduh BA BAH-202612-00001" })).toBeTruthy();
   });
 });

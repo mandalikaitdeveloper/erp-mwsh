@@ -9,6 +9,7 @@ import {
   decisionEntry, decisionPathMapper, destructiveRefusal, entryResult, hasDecisionIssue, readQuantity, recheckRefusal, rejectsLot, savesSortResult,
   sendsSpecialTests, sentSpecialLines, sentSpecialTests, showsDefects, sortResultBlocker, specialTestChecks, toDecisionCommand, type DecisionContext, type DecisionFormValues, type DefectPhoto,
 } from "./incoming-decision-forms";
+import { LotEntryOriginSchema } from "./lot-entry-origin";
 import { isExactQuantity, parseQCNumber, QC_NUMBER_MESSAGE, QC_NUMBER_TOO_LARGE } from "./qc-number";
 
 // The check of "Cek Kualitas" before the request (ui.md → Forms). The formulas are the shared ones of the API, so the form and
@@ -51,6 +52,7 @@ const DecisionFormFieldsSchema = z.object({
   standard: z.string(),
   standard_reason: z.string(),
   recheck: z.boolean(),
+  origin: LotEntryOriginSchema.optional(),
   has_special_tests: z.boolean(),
   special_tests: z.array(SpecialTestFormSchema),
 });
@@ -164,7 +166,8 @@ export function decisionFormIssues(values: DecisionFormValues, context: Decision
   const numbers = numberIssues(values, context);
   const issues = [...numbers, ...checkedQuantityIssues(values, context)];
   if (context.replaces_hold && !values.recheck_reason.trim()) issues.push({ path: "recheck_reason", message: "Alasan wajib diisi" });
-  if (choosesStandard && !values.standard_reason.trim()) issues.push({ path: "standard_reason", message: "Alasan wajib diisi" });
+  // Only a new sample takes a sampling version, so no other stage asks for its reason (full-inspection BR9).
+  if (context.stage === "FIRST" && choosesStandard && !values.standard_reason.trim()) issues.push({ path: "standard_reason", message: "Alasan wajib diisi" });
 
   const defects = item.defects ?? [];
   // BR50, BR53: the rules of the server. The cap of all lines shows below the lines, a missing Hold photo at its line.

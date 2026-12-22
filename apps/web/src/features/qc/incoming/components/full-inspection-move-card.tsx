@@ -16,8 +16,8 @@ import { showQCApiError } from "@/features/qc/qc-form";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { countLots } from "../incoming-count-forms";
-import { decisionContext, sortMoveNeedsReason, type DecisionLotRow } from "../incoming-decision-forms";
+import { countLots, openCountHold } from "../incoming-count-forms";
+import { decisionContext, openDecisionHold, sortMoveNeedsReason, type DecisionLotRow } from "../incoming-decision-forms";
 import { fullInspectionErrorPath } from "../incoming-errors";
 import { useIncomingFullInspection, type FullInspectionCommand } from "../use.incoming";
 import type { LotCommandRecovery } from "../use.lot-command-recovery";
@@ -120,20 +120,26 @@ export function SortMoveCard(props: MoveCardProps) {
   return <FullInspectionMoveCard {...props} check="QUALITY" needsReason={sent ? sent.reason !== undefined : hold !== undefined && sortMoveNeedsReason(hold)} />;
 }
 
-export type MoveTarget = { lotSlug: string; check: QCFullInspectionCheckDTO };
+/** `holdSlug`: the HOLD that the user chose to move. Another HOLD of the same lot needs a new choice (full-inspection BR13). */
+export type MoveTarget = { lotSlug: string; check: QCFullInspectionCheckDTO; holdSlug: string };
 
 /** The move part of the Incoming page: the attempt, and the HOLD whose dialog is open. It outlives the dialog (FS12, L472). */
 export function useFullInspectionMovePart(slug: string) {
   const move = useIncomingFullInspection(slug);
-  const [target, setTarget] = useState<MoveTarget | null>(null);
-  const body = move.command.attempt?.payload.body;
-  const kept: MoveTarget | null = body ? { lotSlug: body.lot_slug, check: body.check } : null;
+  // The last choice stays after a close, because a kept attempt belongs to it: only an open dialog sends a move.
+  const [chosen, setChosen] = useState<MoveTarget | null>(null);
+  const [open, setOpen] = useState(false);
+  const target = open ? chosen : null;
+  const kept = move.command.attempt ? chosen : null;
   return {
     move,
     target,
     /** A kept attempt opens its own lot, whatever the user chose (DS-M07). */
-    open: (chosen?: MoveTarget) => setTarget(kept ?? chosen ?? null),
-    close: () => setTarget(null),
+    open: (next?: MoveTarget) => {
+      if (!kept && next) setChosen(next);
+      setOpen(true);
+    },
+    close: () => setOpen(false),
     kept,
     /** The page keeps its data through a failed read while this is true. */
     pending: move.pending || target !== null,
@@ -144,9 +150,9 @@ export type FullInspectionMovePart = ReturnType<typeof useFullInspectionMovePart
 /** What the steps of the lots need to open a move. */
 export type MoveAction = {
   start: (target: MoveTarget) => void;
-  /** The lots that offer the move of each check (full-inspection BR4, BR13). */
-  offers: Record<QCFullInspectionCheckDTO, ReadonlySet<string>>;
-  isDisabled: (target: MoveTarget) => boolean;
+  /** The HOLD that each lot offers to move, by the slug of the lot (full-inspection BR4, BR13). */
+  offers: Record<QCFullInspectionCheckDTO, ReadonlyMap<string, string>>;
+  isDisabled: (target: Pick<MoveTarget, "lotSlug" | "check">) => boolean;
 };
 
 /** `locked`: a write of the Incoming has an unknown result. Then only the lot of an unknown move opens it again. */
@@ -155,8 +161,11 @@ export function moveActionOf({ move, open, kept }: FullInspectionMovePart, incom
   return {
     start: open,
     offers: {
-      COUNT: new Set(countLots(incoming).filter((lot) => lot.can_order_full_count).map((lot) => lot.slug)),
-      QUALITY: new Set(rows.filter(sortableHold).map(({ lot }) => lot.slug)),
+      COUNT: new Map(countLots(incoming).flatMap(({ slug, hold, can_order_full_count }) => (hold && can_order_full_count ? [[slug, hold.slug] as const] : []))),
+      QUALITY: new Map(rows.flatMap((row) => {
+        const hold = sortableHold(row);
+        return hold ? [[row.lot.slug, hold.slug] as const] : [];
+      })),
     },
     // After a save the page still shows the old version until its refresh ends.
     isDisabled: ({ lotSlug, check }) => (move.uncertain ? kept?.lotSlug !== lotSlug || kept.check !== check : locked || move.pending),
@@ -165,8 +174,9 @@ export function moveActionOf({ move, open, kept }: FullInspectionMovePart, incom
 
 /** Opens the move of one HOLD from its step. It needs no key of the check (ui.md → Tindak Lanjut Hold). */
 export function FullInspectionMoveButton({ action, lot, check }: { action: MoveAction; lot: { slug: string; lot_code: string }; check: QCFullInspectionCheckDTO }) {
-  const target = { lotSlug: lot.slug, check };
-  if (!action.offers[check].has(lot.slug)) return null;
+  const holdSlug = action.offers[check].get(lot.slug);
+  if (holdSlug === undefined) return null;
+  const target = { lotSlug: lot.slug, check, holdSlug };
   return (
     <Button type="button" size="sm" variant="outline" className="max-sm:h-11" aria-description={lot.lot_code} disabled={action.isDisabled(target)} onClick={() => action.start(target)}>
       {MOVE_LABEL[check]}
@@ -191,17 +201,22 @@ type MoveDialogProps = { incoming: ResponseQCIncomingDTO; part: FullInspectionMo
 export function FullInspectionMoveDialog({ incoming, part, locked }: MoveDialogProps) {
   const row = (incoming.items ?? []).flatMap((item) => item.lots.map((lot) => ({ item, lot }))).find(({ lot }) => lot.slug === part.target?.lotSlug);
   if (!part.target || !row) return null;
-  return <OpenMoveDialog incoming={incoming} part={part} locked={locked} row={row} check={part.target.check} />;
+  return <OpenMoveDialog incoming={incoming} part={part} locked={locked} row={row} target={part.target} />;
 }
 
-function OpenMoveDialog({ incoming, part: { move, close }, locked, row, check }: MoveDialogProps & { row: DecisionLotRow; check: QCFullInspectionCheckDTO }) {
+const MOVE_ENDED = "Lot ini tidak bisa dipindahkan lagi. Periksa status terbarunya di halaman Incoming.";
+const HOLD_REPLACED = "Hold lot ini sudah berganti. Periksa status terbarunya di halaman Incoming.";
+
+function OpenMoveDialog({ incoming, part: { move, close }, locked, row, target: { check, holdSlug } }: MoveDialogProps & { row: DecisionLotRow; target: MoveTarget }) {
   const { item, lot } = row;
   const { uncertain, command: { isSaving } } = move;
   const returnFocus = useReturnFocusToPage(true);
   const leave = useLeaveUnknownSave(uncertain, close);
   const requestClose = () => { if (!isSaving) leave.requestClose(); };
+  const activeHold = check === "QUALITY" ? openDecisionHold(lot) : openCountHold(lot);
+  const replaced = activeHold !== undefined && activeHold.slug !== holdSlug;
   const offered = sentMove(move, lot.slug, check) !== undefined
-    || (check === "QUALITY" ? sortableHold(row) !== undefined : countLots(incoming).some((entry) => entry.slug === lot.slug && entry.can_order_full_count));
+    || (!replaced && (check === "QUALITY" ? sortableHold(row) !== undefined : countLots(incoming).some((entry) => entry.slug === lot.slug && entry.can_order_full_count)));
   const card = { incoming, row, move, disabled: locked && !uncertain, onMoved: close };
   return (
     <>
@@ -209,7 +224,7 @@ function OpenMoveDialog({ incoming, part: { move, close }, locked, row, check }:
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md" onCloseAutoFocus={returnFocus}>
           <QCDialogHeader icon={ListChecks} title="Tindak Lanjut Hold" description={`${CHECK_NAME[check]} · ${lot.lot_code} · ${item.rm.name}`} />
           {/* A refusal can end the offer, for example after a move of another user. */}
-          {!offered && <p role="status" className="text-sm text-foreground">Lot ini tidak bisa dipindahkan lagi. Periksa status terbarunya di halaman Incoming.</p>}
+          {!offered && <p role="status" className="text-sm text-foreground">{replaced ? HOLD_REPLACED : MOVE_ENDED}</p>}
           {offered && (check === "QUALITY" ? <SortMoveCard {...card} /> : <FullInspectionMoveCard {...card} check="COUNT" />)}
           <div className="flex justify-end">
             <Button type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={isSaving} onClick={requestClose}>{uncertain || !offered ? "Tutup" : "Batal"}</Button>

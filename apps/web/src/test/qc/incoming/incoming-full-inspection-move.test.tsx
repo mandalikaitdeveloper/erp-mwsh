@@ -206,6 +206,79 @@ describe("the move of a Hold from the Incoming page (BR13)", () => {
     await closed();
   });
 
+  describe("FE-r1 F4 the dialog belongs to the HOLD that Kepala QC opened", () => {
+    const REPLACED = "Hold lot ini sudah berganti. Periksa status terbarunya di halaman Incoming.";
+    /** Another user's Cek lagi replaced HOLD A with HOLD B, which offers the same move. */
+    const next: Record<Check, () => ResponseQCIncomingDTO> = {
+      [COUNT]: () => incomingWith([heldCount({}, { version: 5, counts: [countHold(), countHold({ slug: "c-2", ba_number: "KTS-202612-00002" })] })], { version: 5 }),
+      [SORT]: () => {
+        const [before] = failedTest.decisions as Wire[];
+        return incomingWith([{ ...failedTest, version: 5, decisions: [before!, { ...before, slug: "qcd-b", ba_number: "BAH-202612-00002" }] }], { version: 5 });
+      },
+    };
+    const first: Record<Check, () => ResponseQCIncomingDTO> = { [COUNT]: () => incomingWith([heldCount()]), [SORT]: () => incomingWith([failedTest]) };
+    const ended = (check: Check) => {
+      expect(dialog().getByText(REPLACED)).toBeTruthy();
+      expect(dialog().queryByRole("button", { name: `Pindahkan ke ${check}` })).toBeNull();
+      expect(dialog().queryByRole("textbox")).toBeNull();
+    };
+
+    it.each([COUNT, SORT] as const)("%s: a refresh with another HOLD ends the offer, and the new HOLD starts without the old reason", async (check) => {
+      const p = await openPage(first[check]());
+      openMove(check);
+      if (check === SORT) fireEvent.change(reason(), { target: { value: "Alasan Hold lama" } });
+      p.read.mockResolvedValue(next[check]());
+      await p.refetch();
+      await dialog().findByText(REPLACED);
+      ended(check);
+      expect(p.move).not.toHaveBeenCalled();
+
+      fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+      await closed();
+      openMove(check);
+      expect(dialog().queryByText(REPLACED)).toBeNull();
+      if (check === SORT) {
+        expect(reason().value).toBe("");
+        fireEvent.change(reason(), { target: { value: "Alasan Hold baru" } });
+      }
+      save(check);
+      await closed();
+      expect(p.move.mock.calls.map(([, body]) => body)).toEqual([expect.objectContaining({ expected_version: 5, expected_lot_version: 5, ...(check === SORT && { reason: "Alasan Hold baru" }) })]);
+    });
+
+    it.each([COUNT, SORT] as const)("%s: a 409 that loads another HOLD ends the offer", async (check) => {
+      const p = await openPage(first[check]());
+      p.move.mockRejectedValueOnce(new ApiClientError(409, "Data sudah berubah. Muat ulang.", { code: "STALE_VERSION" }));
+      openMove(check);
+      if (check === SORT) fireEvent.change(reason(), { target: { value: "Alasan Hold lama" } });
+      p.read.mockResolvedValue(next[check]());
+      save(check);
+      await dialog().findByText(REPLACED);
+      ended(check);
+      expect(p.move).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([COUNT, SORT] as const)("%s: a kept attempt still sends its own body again; a sure refusal then ends the offer", async (check) => {
+      const p = await openPage(first[check]());
+      p.move.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(409, "Data sudah berubah.", { code: "STALE_VERSION" }));
+      openMove(check);
+      if (check === SORT) fireEvent.change(reason(), { target: { value: "Alasan Hold lama" } });
+      save(check);
+      await dialog().findByText(UNKNOWN);
+      await leave();
+      p.read.mockResolvedValue(next[check]());
+      await p.refetch();
+      click("Lihat Pemindahan");
+      expect(dialog().queryByText(REPLACED)).toBeNull();
+      if (check === SORT) expect(reason().value).toBe("Alasan Hold lama");
+      fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+      await dialog().findByText(REPLACED);
+      ended(check);
+      expect(p.move.mock.calls[1]!.slice(0, 3)).toEqual(p.move.mock.calls[0]!.slice(0, 3));
+      expect(p.move).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("a saved move with a failed refresh shows Muat Ulang, and sends nothing again", async () => {
     const p = await openPage(incomingWith([heldCount()]));
     p.read.mockRejectedValueOnce(new ApiClientError(503, "Unavailable"));
@@ -308,5 +381,220 @@ describe("the page lock of the move (DS-M07, FS12)", () => {
     expect(screen.getByText(UNKNOWN)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Periksa Akses" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Kirim Ulang|Lihat Pemindahan/ })).toBeNull();
+  });
+});
+
+const CORRECTOR = ["qc:incoming:read", "qc:incoming:correct", "purchase:po:local:read"];
+const steps = (lot = "LOT-0012") => within(screen.getByRole("list", { name: `Pekerjaan ${lot}` })).getAllByRole("listitem");
+
+describe("a correction on the Incoming page (BR17)", () => {
+  const ordered = { ...wireHold(), full_inspection: { ...order, at_check: true } };
+  /** Kepala QC gives one more check after the HOLD with an order: its result, or a Release without a result. */
+  const after = (fields: Wire) => wireDecision("qcd-2", { result: "RELEASED", sample_decision_slug: "qcd-hold", sampling_plan: planFields, ...fields });
+  async function correctNewest() {
+    openTab(/Riwayat/);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Koreksi keputusan lot LOT-0012/ }).at(-1)!);
+    const question = within(await screen.findByRole("alertdialog", { name: "Koreksi Transaksi Lot" }));
+    fireEvent.change(question.getByRole("textbox", { name: /^Alasan/ }), { target: { value: "Salah hitung" } });
+    fireEvent.click(question.getByRole("button", { name: "Simpan Koreksi" }));
+    return question;
+  }
+
+  it("AC27 the correction of the sort result shows Menunggu sortir again, with the same BA", async () => {
+    const result = { checked_qty: 991, defects: [wireDefect(1, 91, "Tutup bocor", "SORTING")] };
+    const p = await openPage(incomingWith([wireLot("lot-0012", { version: 4, decisions: [ordered, after(result)] })]), CORRECTOR);
+    expect(within(steps()[2]!).getByText("Menunggu keputusan rilis")).toBeTruthy();
+    const correct = vi.spyOn(incomingService, "correct").mockImplementation(async () => {
+      const fresh = incomingWith([wireLot("lot-0012", { version: 5, quality_status: "HOLD", decisions: [ordered, after({ ...result, reversed: true })] })], { version: 4 });
+      p.read.mockResolvedValue(fresh);
+      return fresh;
+    });
+    await correctNewest();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(correct.mock.calls[0]!.slice(0, 2)).toEqual(["inc-1", expect.objectContaining({ correction_kind: "DECISION", source_event_slug: "qcd-2", reason: "Salah hitung" })]);
+    openTab(/Pemeriksaan/);
+    await waitFor(() => expect(within(steps()[1]!).getByText("Menunggu sortir")).toBeTruthy());
+    expect(within(steps()[1]!).getByRole("button", { name: "Unduh BA BAH-202612-00001" })).toBeTruthy();
+    expect(within(steps()[2]!).getByText("Menunggu kedua cek")).toBeTruthy();
+  });
+
+  it("AC34 a correction that would open the HOLD on a lot with nothing left is refused, and the history stays", async () => {
+    const refusal = "Koreksi ini membuka lagi HOLD BAH-202612-00001, tetapi lot LOT-0012 tidak punya jumlah yang belum diputuskan. Koreksi hitungnya dulu";
+    await openPage(incomingWith([wireLot("lot-0012", { version: 5, accepted_qty: 0, hold_qty: 0, decisions: [ordered, after({ deviation_reason: "Semua barang hilang" })] })]), CORRECTOR);
+    vi.spyOn(incomingService, "correct").mockRejectedValueOnce(new ApiClientError(400, refusal, { code: "QC_STATE_INVALID" }));
+    const question = await correctNewest();
+    expect(await question.findByText(refusal)).toBeTruthy();
+    expect(question.getByRole<HTMLTextAreaElement>("textbox", { name: /^Alasan/ }).value).toBe("Salah hitung");
+    fireEvent.click(question.getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(document.body.textContent).toContain("Cek kualitas 16 Des 2026: Release · Alasan: Semua barang hilang");
+    expect(document.body.textContent).not.toContain("(dikoreksi)");
+  });
+});
+
+// ui.md → Permission matrix. LOT-A has no check yet, LOT-B waits for both results, LOT-C has a plain HOLD of both checks.
+describe("the permission matrix of the full inspection on the Incoming page (FS01, FQ04)", () => {
+  const QUALITY = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];
+  const QUANTITY = ["qc:incoming:read", "qc:incoming:count", "purchase:po:local:read", RECEIVE];
+  const waits = { ...order, at_check: true };
+  const lots = () => incomingWith([
+    wireLot("lot-a", { counted_at: null }),
+    heldQuality({ full_inspection: waits }, { counted_at: null, counts: [countHold({ full_inspection: waits })] }, "lot-b"),
+    heldQuality({}, { counted_at: null, counts: [countHold()] }, "lot-c"),
+  ]);
+  const has = (lot: string, step: number, name: string) => within(steps(lot)[step]!).queryByRole("button", { name }) !== null;
+
+  it.each([
+    { role: "QC staff, quality", grants: QUALITY, count: false, quality: true, move: false, correctCount: false, correctQuality: false },
+    { role: "QC staff, quantity with receive", grants: QUANTITY, count: true, quality: false, move: false, correctCount: true, correctQuality: false },
+    { role: "Kepala QC without receive", grants: KEPALA, count: false, quality: true, move: true, correctCount: false, correctQuality: false },
+    { role: "Kepala QC with receive", grants: [...KEPALA, RECEIVE], count: true, quality: true, move: true, correctCount: true, correctQuality: false },
+    { role: "Corrector", grants: CORRECTOR, count: false, quality: false, move: false, correctCount: false, correctQuality: true },
+  ])("$role", async ({ grants, count, quality, move, correctCount, correctQuality }) => {
+    await openPage(lots(), grants);
+    expect({ choose: has("LOT-A", 0, "Cek Kuantitas"), result: has("LOT-B", 0, "Isi Hasil") }).toEqual({ choose: count, result: count });
+    expect({ choose: has("LOT-A", 1, "Cek Kualitas"), result: has("LOT-B", 1, "Isi Hasil") }).toEqual({ choose: quality, result: quality });
+    expect([has("LOT-C", 0, "Pindahkan ke Hitung 100%"), has("LOT-C", 1, "Pindahkan ke Sortir 100%")]).toEqual([move, move]);
+    expect(screen.queryByText("Menunggu hitung 100%")).toBeTruthy();
+    expect(screen.queryByText("Menunggu sortir")).toBeTruthy();
+    openTab(/Riwayat/);
+    expect(screen.queryAllByRole("button", { name: /^Koreksi hitung/ }).length > 0).toBe(correctCount);
+    expect(screen.queryAllByRole("button", { name: /^Koreksi keputusan/ }).length > 0).toBe(correctQuality);
+  });
+
+  // BR18, AC35. LOT-B waits after a choice, LOT-D after a move. LOT-C has a plain HOLD. LOT-E has a full count, and LOT-F a Release without one.
+  describe("Koreksi Hitung of a HOLD that waits for its full count", () => {
+    const counted = "2026-12-16T05:00:00.000Z";
+    const heldLot = (slug: string, hold: Wire = {}) => heldCount(hold, { slug, lot_code: slug.toUpperCase() });
+    const released = (fields: Wire = {}) => wireCount("c-2", { reason: "Dipakai segera", ...fields });
+    const answered = (slug: string, result: Wire) => wireLot(slug, { version: 4, counted_at: counted, counts: [countHold({ full_inspection: waits }), result], decisions: [checked] });
+    const every = () => incomingWith([
+      heldLot("lot-b", { full_inspection: waits }), heldLot("lot-c"), heldLot("lot-d", { full_inspection: order }),
+      answered("lot-e", released({ full_count: true, opened_box_count: 40 })), answered("lot-f", released()),
+    ]);
+    /** The lots that offer "Koreksi" of a count. */
+    const correctable = () => [...new Set(screen.queryAllByRole("button", { name: /^Koreksi hitung lot/ }).map((button) => button.getAttribute("aria-label")!.split(" ")[3]))];
+
+    it.each([
+      { role: "QC staff, quality", grants: QUALITY, lots: [] },
+      { role: "QC staff, quantity with receive", grants: QUANTITY, lots: ["LOT-C", "LOT-E", "LOT-F"] },
+      { role: "Kepala QC without receive", grants: KEPALA, lots: [] },
+      { role: "Kepala QC with receive", grants: [...KEPALA, RECEIVE], lots: ["LOT-B", "LOT-C", "LOT-D", "LOT-E", "LOT-F"] },
+      { role: "Corrector", grants: CORRECTOR, lots: [] },
+    ])("AC35 $role", async ({ grants, lots: expected }) => {
+      await openPage(every(), grants);
+      openTab(/Riwayat/);
+      expect(correctable()).toEqual(expected);
+    });
+
+    it("AC35 the button of staff goes away when a correction opens the order again", async () => {
+      const p = await openPage(incomingWith([answered("lot-f", released())]), QUANTITY);
+      openTab(/Riwayat/);
+      expect(correctable()).toEqual(["LOT-F"]);
+      p.read.mockResolvedValue(incomingWith([wireLot("lot-f", { version: 5, counted_at: null, counts: [countHold({ full_inspection: waits }), released({ reversed: true })], decisions: [checked] })], { version: 4 }));
+      await p.refetch();
+      await waitFor(() => expect(correctable()).toEqual([]));
+    });
+
+    it("AC35 a move behind the open dialog of staff: the 403 closes it, sends nothing again, and the button is gone", async () => {
+      const p = await openPage(incomingWith([heldLot("lot-c")]), QUANTITY);
+      const correct = vi.spyOn(countService, "correctCount").mockRejectedValueOnce(new ApiClientError(403, "Missing permission", { code: "FORBIDDEN" }));
+      openTab(/Riwayat/);
+      fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-C/ }));
+      const form = within(screen.getByRole("dialog", { name: "Koreksi Hitung" }));
+      fireEvent.change(form.getByRole("textbox", { name: /^Alasan Koreksi/ }), { target: { value: "Salah baca" } });
+      fireEvent.click(form.getByRole("radio", { name: "Release" }));
+      p.read.mockResolvedValue(incomingWith([heldLot("lot-c", { full_inspection: order })], { version: 4 }));
+      fireEvent.click(form.getByRole("button", { name: "Simpan Koreksi" }));
+      await closed();
+      await waitFor(() => expect(correctable()).toEqual([]));
+      expect(document.body.textContent).toContain("Dipindahkan ke Hitung 100%");
+      expect(correct).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(UNKNOWN)).toBeNull();
+    });
+
+    describe("FE-r2 F5 the page reads the move before the open dialog sends", () => {
+      const STOPPED = "Lot ini menunggu hasil Hitung 100%. Hanya Kepala QC yang bisa mengoreksi hitungannya.";
+      const correction = () => within(screen.getByRole("dialog", { name: "Koreksi Hitung" }));
+      const send = () => fireEvent.click(correction().getByRole("button", { name: "Simpan Koreksi" }));
+      /** Opens "Koreksi Hitung" of the plain HOLD, and types a correction. */
+      async function correcting(grants: string[]) {
+        const p = await openPage(incomingWith([heldLot("lot-c")]), grants);
+        const correct = vi.spyOn(countService, "correctCount").mockResolvedValue(incomingWith([heldLot("lot-c")], { version: 5 }));
+        openTab(/Riwayat/);
+        fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-C/ }));
+        fireEvent.change(correction().getByRole("textbox", { name: /^Alasan Koreksi/ }), { target: { value: "Salah baca" } });
+        fireEvent.click(correction().getByRole("radio", { name: "Release" }));
+        p.read.mockResolvedValue(incomingWith([heldLot("lot-c", { full_inspection: order })], { version: 4 }));
+        return { ...p, correct };
+      }
+
+      it("staff get the reason and no save, and nothing is sent", async () => {
+        const p = await correcting(QUANTITY);
+        await p.refetch();
+        expect(await screen.findByText(STOPPED)).toBeTruthy();
+        expect(correction().queryByRole("button", { name: "Simpan Koreksi" })).toBeNull();
+        expect(p.correct).not.toHaveBeenCalled();
+      });
+
+      it("Kepala QC with receive still saves the correction", async () => {
+        const p = await correcting([...KEPALA, RECEIVE]);
+        await p.refetch();
+        await waitFor(() => expect(document.body.textContent).toContain("Dipindahkan ke Hitung 100%"));
+        expect(screen.queryByText(STOPPED)).toBeNull();
+        send();
+        await waitFor(() => expect(p.correct).toHaveBeenCalledTimes(1));
+        expect(p.correct.mock.calls[0]![1]).toMatchObject({ expected_version: 4, source_event_slug: "c-1", reason: "Salah baca" });
+      });
+
+      it("an unknown save of staff stays with its Kirim Ulang, and a sure refusal then stops the dialog", async () => {
+        const p = await correcting(QUANTITY);
+        p.correct.mockReset().mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" }));
+        send();
+        await correction().findByText(UNKNOWN);
+        await p.refetch();
+        expect(correction().getByRole<HTMLInputElement>("textbox", { name: /^Alasan Koreksi/ }).value).toBe("Salah baca");
+        expect(screen.queryByText(STOPPED)).toBeNull();
+        fireEvent.click(correction().getByRole("button", { name: "Kirim Ulang" }));
+        expect(await screen.findByText(STOPPED)).toBeTruthy();
+        expect(p.correct).toHaveBeenCalledTimes(2);
+        expect(p.correct.mock.calls[1]).toEqual([p.correct.mock.calls[0]![0], p.correct.mock.calls[0]![1], expect.any(Function)]);
+        showsRefusal();
+      });
+
+      const CHANGED = "Data Incoming berubah. Periksa lagi isian Anda.";
+      /** FE-r3 F5: the message of the refusal stands above the text that stops the correction. */
+      const showsRefusal = (message = CHANGED) => {
+        const shown = screen.getByRole("dialog", { name: "Koreksi Hitung" }).textContent!;
+        expect(shown).toContain(message);
+        expect(shown.indexOf(message)).toBeLessThan(shown.indexOf(STOPPED));
+        expect(correction().getByRole("alert").textContent).toBe(message);
+        expect(correction().queryByRole("button", { name: "Simpan Koreksi" })).toBeNull();
+      };
+
+      it.each([
+        ["STALE_VERSION", "Versi lama", CHANGED], ["STOCK_WAREHOUSE_FROZEN", "Gudang QC sedang stock opname.", "Gudang QC sedang stock opname."],
+      ])("FE-r3 F5 a first send that is refused with %s: the move that loads after it keeps the message", async (code, server, message) => {
+        const p = await correcting(QUANTITY);
+        p.correct.mockReset().mockRejectedValueOnce(new ApiClientError(409, server, { code }));
+        send();
+        await screen.findByText(STOPPED);
+        showsRefusal(message);
+        expect(p.correct).toHaveBeenCalledTimes(1);
+      });
+
+      it("FE-r3 F5 a first send that is refused after the move loaded shows both texts", async () => {
+        const p = await correcting(QUANTITY);
+        let refuse: (error: unknown) => void = () => {};
+        p.correct.mockReset().mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = reject; }));
+        send();
+        await waitFor(() => expect(p.correct).toHaveBeenCalledTimes(1));
+        await p.refetch();
+        expect(screen.queryByText(STOPPED)).toBeNull();
+        refuse(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" }));
+        await screen.findByText(STOPPED);
+        showsRefusal();
+      });
+    });
   });
 });

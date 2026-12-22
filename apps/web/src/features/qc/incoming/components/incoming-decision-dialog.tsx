@@ -134,7 +134,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
           : !decision.moving && <>
             <DecisionPlanAlert alertRef={decision.alert} warning={warning} planChanged={recovery.planChanged} refresh={decision.refresh}
               refreshing={decision.refreshing} onAccept={decision.acceptPlans} onReload={() => void decision.reloadPlans()} />
-            {decision.restored && <LotDraftNotice onRestart={decision.restart} />}
+            {decision.restored && !busy && <LotDraftNotice onRestart={decision.restart} />}
           </>}
         summary={context && decisionSummary(values, context)}
         actions={row && ((!closedHold && !sortBlocked) || uncertain)

@@ -11,12 +11,17 @@ import type { ResponseQCSamplingStandardListItemDTO } from "@erp/shared/qc/sampl
 const { decideMock, copyMock, samplingPlansMock, listMock, drafts } = vi.hoisted(() => ({
   decideMock: vi.fn(), copyMock: vi.fn(), samplingPlansMock: vi.fn(), listMock: vi.fn(), drafts: new Map<string, object>(),
 }));
-// jsdom has no IndexedDB, so a map stands in for the browser storage of the entries (final-decision BR21).
-vi.mock("@/lib/draft-store", () => ({
-  readDraft: async (key: string, parse: (value: unknown) => object | null) => ({ available: true, value: drafts.has(key) ? parse(structuredClone(drafts.get(key))) : null }),
-  writeDraft: async (key: string, value: object) => { drafts.set(key, structuredClone(value)); return true; },
-  removeDraft: async (key: string) => { drafts.delete(key); return true; },
-}));
+// jsdom has no IndexedDB, so a map stands in for the browser storage of the entries (final-decision BR21). A browser stores a file as it
+// is; the clone of Node knows no File of jsdom, so `copy` keeps the file.
+vi.mock("@/lib/draft-store", () => {
+  const copy = (value: unknown): unknown => (Array.isArray(value) ? value.map(copy)
+    : value !== null && typeof value === "object" && !(value instanceof File) ? Object.fromEntries(Object.entries(value).map(([name, field]) => [name, copy(field)])) : value);
+  return {
+    readDraft: async (key: string, parse: (value: unknown) => object | null) => ({ available: true, value: drafts.has(key) ? parse(copy(drafts.get(key))) : null }),
+    writeDraft: async (key: string, value: object) => { drafts.set(key, Object(copy(value))); return true; },
+    removeDraft: async (key: string) => { drafts.delete(key); return true; },
+  };
+});
 vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
   ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), decide: decideMock, samplingPlans: samplingPlansMock,
 }));
@@ -675,7 +680,8 @@ describe("the plan reads of the cards", () => {
     // Another operator saved a HOLD of 9 issue in 80 (version 3). The SPECIAL read of Kritis fails or never answers.
     read();
     await visit(l1({ version: 3, quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields }));
-    expect(await screen.findByText("Isian terakhir dipulihkan.")).toBeTruthy();
+    // FE-r1 F2: the entries of a first check fill no follow-up of a HOLD, so no notice says that they came back.
+    expect(screen.queryByText("Isian terakhir dipulihkan.")).toBeNull();
     expect(screen.queryByRole("checkbox", { name: "Ada uji khusus" })).toBeNull();
     pick("Release");
     fireEvent.change(screen.getByRole("textbox", { name: /^Alasan release/ }), { target: { value: "Disetujui pembeli" } });
@@ -743,6 +749,40 @@ describe("the plan reads of the cards", () => {
       await savesKritis();
     });
 
+    it("FE-r2 F3 a first check with a photo and Kritis outlives an open and a close of the HOLD of another operator", async () => {
+      await visit();
+      typeTotal("2");
+      await fillDefect(1, "2", "Tutup retak", "retak.jpg");
+      tick();
+      await chooseKritis();
+      await written();
+      cleanup();
+
+      const held = l1({ version: 3, quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields });
+      await visit(held);
+      expect(screen.queryByText("Isian terakhir dipulihkan.")).toBeNull();
+      await written();
+      cleanup();
+      expect(drafts.size).toBe(1);
+
+      // The HOLD was reversed.
+      await visit(l1({ version: 4 }));
+      expect(await screen.findByText("Isian terakhir dipulihkan.")).toBeTruthy();
+      // The first Total Issue is the one of Uji Visual.
+      expect(screen.getAllByRole<HTMLInputElement>("textbox", { name: /^Total Issue/ })[0]!.value).toBe("2");
+      expect(screen.getByRole("button", { name: "Lihat Foto 1: Tutup retak" })).toBeTruthy();
+      await waitFor(() => expect(formula(1)).toContain("Diperiksa20 Pcs"));
+      expect(cardField(1, "Alasan memakai standar ini").value).toBe("Botol kaca baru");
+      cleanup();
+
+      // A typed reason of the follow-up replaces it.
+      await visit(held);
+      pick("Release");
+      fireEvent.change(screen.getByRole("textbox", { name: /^Alasan release/ }), { target: { value: "Disetujui pembeli" } });
+      await written();
+      expect([...drafts.values()]).toMatchObject([{ deviation_reason: "Disetujui pembeli", special_tests: [] }]);
+    });
+
     // F26: at the HOLD the mark is on Kritis, and the reversal moves it back to Uji Khusus AQL 1,0. The card keeps Kritis against
     // the accepted default, not against the default of the render before the click.
     const kritisDefault = () => specialPlan({ standard: { ...kritis, is_special_default: true }, cell_sample_size: 20, sample_size: 20, plan_key: KRITIS_MOVED_KEY });
@@ -758,12 +798,15 @@ describe("the plan reads of the cards", () => {
       cleanup();
 
       const { update } = openDecision(l1({ version: 3, quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields, ...mark }), CHOOSER);
-      expect(await screen.findByText("Isian terakhir dipulihkan.")).toBeTruthy();
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+      // FE-r1 F2: the draft of the first check waits while the HOLD is open, and fills nothing.
+      expect(screen.queryByText("Isian terakhir dipulihkan.")).toBeNull();
       expect(screen.queryByRole("checkbox", { name: "Ada uji khusus" })).toBeNull();
       expect(reads()).toEqual(["kritis:SPECIAL"]);
       // The HOLD was reversed (version 4): the lot waits for its first check again, so the plans of the dialog change.
       update(l1({ version: 4 }));
       fireEvent.click(await screen.findByRole("button", { name: "Tampilkan Rencana Terbaru" }));
+      expect(await screen.findByText("Isian terakhir dipulihkan.")).toBeTruthy();
       await savesKritis();
     });
   });

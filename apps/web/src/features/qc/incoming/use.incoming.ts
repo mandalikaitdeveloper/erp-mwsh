@@ -19,7 +19,7 @@ import * as incomingService from "./incoming.service";
 import type { ReceiveAttemptDisplay } from "./incoming-forms";
 import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
 import { qcIssueKeys } from "../issue/issue.queries";
-import type { QCFullInspectionCheckDTO } from "@erp/shared/enums";
+import { FULL_INSPECTION_NAME } from "@/features/qc/components/qc-labels";
 import type { RequestQCIncomingFullInspectionDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { useLotCommandRecovery, type LotCommandRecovery } from "./use.lot-command-recovery";
 import { useQCMutation } from "./qc-mutation";
@@ -331,8 +331,6 @@ export type FullInspectionCommand = { lot_code: string; body: Omit<RequestQCInco
 // Refusals that the server gives only after its replay check (FS12, L305; full-inspection api.md → Lost answers). A missing reason
 // (422 VALIDATION_ERROR) can come before that check, so it is not listed.
 export const FULL_INSPECTION_POST_REPLAY_CODES = ["STALE_VERSION", "QC_STATE_INVALID", "QC_FULL_INSPECTION_NOT_OFFERED"] as const;
-
-const FULL_INSPECTION_NAME: Record<QCFullInspectionCheckDTO, string> = { COUNT: "Hitung 100%", QUALITY: "Sortir 100%" };
 
 /**
  * The move that the Incoming page owns, so its key and body outlive the dialog (FS10, FS12, L472). It changes no stock and no PO,

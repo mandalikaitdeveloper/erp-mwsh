@@ -12,6 +12,7 @@ import { formatAuditTime, formatBusinessDate, qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
 import { activeBaFiles, type IncomingLot } from "../incoming-decision-forms";
 import { samplingVersionName } from "../incoming-decision-plans";
+import { checkAction, moveText } from "../full-inspection-text";
 import { DefectPhotoButtons } from "./decision-defect-lines";
 import { IncomingDefectPhotoDialog, type ShownDefectPhoto } from "./defect-photo-dialog";
 import { IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";
@@ -69,27 +70,36 @@ type DecisionFactsProps = { decision: Decision; uom: string | null };
 function DecisionResult({ decision, uom }: DecisionFactsProps) {
   const day = formatBusinessDate(decision.occurred_on);
   if (decision.result === "RECHECK") return <>Cek kualitas {day}: Cek ulang</>;
+  // A result of "Sortir 100%" stores the quantity that QC checked (full-inspection BR6).
+  if ((decision.checked_qty ?? null) !== null) return <>Cek kualitas {day} · Hasil sortir: {formatNumber(decision.checked_qty!)} diperiksa</>;
   if (decision.result === "RELEASED") return <>Cek kualitas {day}: Release</>;
   if (decision.result === "DECIDED") return <>Keputusan {day}: GOOD {qty(decision.good_qty, uom)} · ISSUE {qty(decision.reject_qty, uom)}</>;
+  const action = checkAction(decision.full_inspection, "QUALITY");
   return (
     <>
-      HOLD {day}: {qty(decision.held_qty, uom)} · {decision.ba_number}
+      HOLD {day}: {qty(decision.held_qty, uom)} · {decision.ba_number}{action && <> · {action}</>}
       {decision.reversed && <> <QCStatusBadge label="Dibatalkan" tone="destructive" /></>}
     </>
   );
 }
 
+/** The typed reason of a "Cek ulang" has its own name, apart from "Alasan cek lagi" (full-inspection AC31). */
+export const typedReasonLabel = ({ result }: Pick<Decision, "result">): string => (result === "RECHECK" ? "Alasan cek ulang" : "Alasan");
+
 function DecisionFacts({ decision, uom }: DecisionFactsProps) {
   const { sampling_plan: plan, recommendation, deviation_reason: typed } = decision;
   const defects = decision.sample_defect_qty;
+  const moved = moveText(decision.full_inspection, "QUALITY");
   return (
     <>
       <DecisionResult decision={decision} uom={uom} />
       {defects !== null && <> · {plan ? `${formatNumber(defects)} issue dari ${formatNumber(plan.sample_size)} unit` : `${qty(defects, uom)} issue`}</>}
       {recommendation && <> · Rekomendasi {recommendation === "HOLD" ? "HOLD" : "Terima"}</>}
-      {typed && <> · Alasan: {typed}</>}
+      {decision.recheck_reason && <> · Alasan cek lagi: {decision.recheck_reason}</>}
+      {typed && <> · {typedReasonLabel(decision)}: {typed}</>}
       {decision.reason && decision.reason !== typed && <> · {decision.reason}</>}
       {decision.notes && <> · {decision.notes}</>} · {decision.created_by}
+      {moved && <Line>{moved}</Line>}
       {plan && <SamplingDecisionSummary plan={plan} />}
     </>
   );

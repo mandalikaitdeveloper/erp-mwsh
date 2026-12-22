@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { goodBoxCount, withGoodBoxes,
-  blankCountValues, CountFormFieldsSchema, countFormPath, countFormSchema, countStartOf, countStartValues, entriesOfFullCount, growWeights, isPackingEntry, nextCheckValues, packingStartValues, readCountForm, removeBoxLine,
+  blankCountValues, confirmedCount, countEntriesFor, CountFormFieldsSchema, countFormPath, countFormSchema, countOriginOf, countStartOf, countStartValues, growWeights, isPackingEntry, nextCheckValues, packingStartValues, readCountForm, removeBoxLine,
   type CountFormLot, type CountFormValues,
 } from "@/features/qc/incoming/incoming-count-form.schema";
 import { QCCountItemInputSchema } from "@erp/shared/qc/incoming/incoming-count.schema";
@@ -124,7 +124,11 @@ describe("readCountForm: lot that is not weighed", () => {
   test("AC26: the confirmation is part of the body, so it is another request (N6)", () => {
     const typo = entry({ box_lines: [line("30", "2.400")] });
     expect(readCountForm(typo, lot(7_200, { surplus_remainder_qty: 100_000 })).item).not.toHaveProperty("confirm_over_tolerance");
-    expect(readCountForm(typo, lot(7_200, { surplus_remainder_qty: 100_000 }), true)).toMatchObject({ summary: { counted_qty: 72_000 }, item: { confirm_over_tolerance: true } });
+    const { item, summary } = readCountForm(typo, lot(7_200, { surplus_remainder_qty: 100_000 }));
+    expect(summary).toMatchObject({ counted_qty: 72_000 });
+    const body = { expected_version: 3, count_items: [item!] };
+    expect(confirmedCount(body)).toEqual({ expected_version: 3, count_items: [{ ...item, confirm_over_tolerance: true }] });
+    expect(body.count_items[0]).not.toHaveProperty("confirm_over_tolerance");
   });
 
   test("a number that cannot be read shows its error with the errors of the other rows, and the result waits", () => {
@@ -321,35 +325,83 @@ describe("full-inspection: Hitung 100%", () => {
     expect(countStartOf(held)).toEqual(entry({ ...boxes, outcome: "RELEASED" }));
   });
 
-  describe("entriesOfFullCount: entries that meet the order of a move (final-decision BR32)", () => {
+  describe("countEntriesFor: the entries on the lot as it is now (final-decision BR32, full-inspection BR13)", () => {
     const weighed = { position: 1, box_count: 1, tolerance_qty: 0.25, is_remainder_box: false, counted_content_qty: 24, effect_qty: 0, is_strong_shortage: false };
     const hold = {
-      over_receipt_reason: null,
+      slug: "c-1", over_receipt_reason: null,
       box_lines: [{ position: 1, box_content_qty: 25, box_count: 20, remainder_qty: null, normal_box_count: 20, average_weight_qty: 24.5, is_average_below: true, findings: [
         { ...weighed, content_qty: 24 }, { ...weighed, position: 2, content_qty: 25 },
       ] }],
     };
-    const held = { hold, checks: [hold], packing_lines: [], unit: "KG" };
+    const held = { slug: "a", hold, checks: [hold], packing_lines: [], unit: "KG" };
     const ordered = { ...held, full_count: true };
-    const followUp = countStartOf(held);
+    const open = { slug: "a", hold: undefined, checks: [], packing_lines: [], unit: "KG" };
+    const otherHold = { ...held, hold: { ...hold, slug: "c-9" } };
+    const started = (values: CountFormValues, on: Parameters<typeof countOriginOf>[1]) => ({ ...values, origin: countOriginOf(values, on) });
+    const followUp = started(countStartOf(held), held);
+    const fullStart = started(countStartOf(ordered), ordered);
 
-    test("empties the weights of the HOLD, also with the empty rows of the other boxes", () => {
+    test("names the lot, the stage, and the HOLD of the entries", () => {
+      expect(started(countStartOf(open), open).origin).toEqual({ lot: "a", stage: "CHECK", hold: null });
+      expect(followUp.origin).toEqual({ lot: "a", stage: "FOLLOW_UP", hold: "c-1" });
+      expect(fullStart.origin).toEqual({ lot: "a", stage: "RESULT", hold: "c-1" });
+      expect(started(countStartOf(ordered, true), ordered).origin).toEqual({ lot: "a", stage: "FOLLOW_UP", hold: "c-1" });
+      expect(started({ ...nextCheckValues(held), recheck: true }, held).origin).toEqual({ lot: "a", stage: "CHECK", hold: "c-1" });
+    });
+
+    test("FE-r2 F1 entries of another lot fit nothing, also in the same stage", () => {
+      const firstCheck = started(entry({ box_lines: [line("25", "20")] }), open);
+      expect(countEntriesFor(firstCheck, { ...open, slug: "b" })).toBeNull();
+    });
+
+    test("a move takes nothing of a follow-up, whatever its weights are: the full count starts without weights", () => {
       expect(followUp.weights).toEqual([weight("24"), weight("25")]);
-      expect(entriesOfFullCount(followUp, ordered)).toEqual(countStartOf(ordered));
-      expect(entriesOfFullCount({ ...followUp, weights: growWeights(followUp.weights, 20) }, ordered)).toEqual(countStartOf(ordered));
+      for (const weights of [followUp.weights, growWeights(followUp.weights, 20), [weight("24"), weight("24,5")]]) {
+        expect(countEntriesFor({ ...followUp, weights }, ordered)).toBeNull();
+      }
+      expect(fullStart.weights).toEqual([]);
     });
 
-    test("keeps the weights that QC typed", () => {
-      const nextCheck = { ...nextCheckValues(held), recheck: true, outcome: "RELEASED" as const, weights: [weight("24"), weight("25")] };
-      const result = { ...countStartOf(ordered), weights: [weight("24"), weight("25")] };
-      const otherWeights = { ...followUp, weights: [weight("24"), weight("24,5")] };
-      for (const typed of [nextCheck, result, otherWeights]) expect(entriesOfFullCount(typed, ordered)).toBe(typed);
+    test("keeps the weights that QC typed in Cek lagi or in the full count", () => {
+      const nextCheck = started({ ...nextCheckValues(held), recheck: true, outcome: "RELEASED", weights: [weight("24"), weight("25")] }, held);
+      expect(countEntriesFor(nextCheck, held)).toEqual(nextCheck);
+      expect(countEntriesFor(nextCheck, ordered)).toEqual({ ...nextCheck, origin: fullStart.origin });
+      const result = { ...fullStart, weights: [weight("24"), weight("25")] };
+      expect(countEntriesFor(result, ordered)).toEqual(result);
     });
 
-    test("changes nothing without an order, or when Kepala QC decides without a result", () => {
-      expect(entriesOfFullCount(followUp, held)).toBe(followUp);
-      const withoutResult = countStartOf(ordered, true);
-      expect(entriesOfFullCount(withoutResult, ordered)).toBe(withoutResult);
+    test("a follow-up keeps only its typed reasons, with the boxes of the HOLD", () => {
+      const typed = { ...followUp, release_reason: "Dipakai segera", outcome: "HOLD" as const, box_lines: [line("25", "9")], weights: [] };
+      expect(countEntriesFor(typed, held)).toEqual({ ...followUp, release_reason: "Dipakai segera" });
+      const withoutResult = started({ ...countStartOf(ordered, true), release_reason: "Dipakai segera" }, ordered);
+      expect(countEntriesFor(withoutResult, ordered)).toEqual(withoutResult);
+    });
+
+    test("entries of another HOLD fit nothing, and a check outlives the HOLD that it replaced", () => {
+      const firstCheck = started(entry({ box_lines: [line("25", "20")] }), open);
+      const nextCheck = started({ ...nextCheckValues(held), recheck: true, weights: [weight("24")] }, held);
+      for (const values of [followUp, fullStart, nextCheck, firstCheck]) expect(countEntriesFor(values, otherHold)).toBeNull();
+      expect(countEntriesFor(firstCheck, ordered)).toBeNull();
+      expect(countEntriesFor(firstCheck, open)).toEqual(firstCheck);
+      expect(countEntriesFor(nextCheck, open)).toEqual({ ...nextCheck, recheck: false, origin: { lot: "a", stage: "CHECK", hold: null } });
+      for (const values of [followUp, fullStart]) expect(countEntriesFor(values, open)).toBeNull();
+    });
+
+    test("FE-r2 F2 a draft that names no origin returns without its choice and without a reason for a HOLD", () => {
+      const before = entry({ box_lines: [line("25", "20")], outcome: "RELEASED", release_reason: "Dipakai segera", over_receipt_reason: "Bonus" });
+      expect(countEntriesFor(before, open)).toEqual({ ...before, outcome: "", release_reason: "", origin: { lot: "a", stage: "CHECK", hold: null } });
+      const nextCheck = { ...before, recheck: true };
+      expect(countEntriesFor(nextCheck, held)).toEqual({ ...nextCheck, outcome: "", origin: { lot: "a", stage: "CHECK", hold: "c-1" } });
+      expect(countEntriesFor(nextCheck, ordered)).toBeNull();
+    });
+
+    test("a draft from before the origin was kept fits a first check only", () => {
+      const before = entry({ box_lines: [line("25", "20")] });
+      expect(countEntriesFor(before, open)).toEqual({ ...before, origin: { lot: "a", stage: "CHECK", hold: null } });
+      expect(countEntriesFor(before, held)).toBeNull();
+      expect(countEntriesFor(before, ordered)).toBeNull();
+      expect(countEntriesFor({ ...before, recheck: true }, open)).toBeNull();
+      expect(countEntriesFor({ ...before, without_result: true }, open)).toBeNull();
     });
   });
 

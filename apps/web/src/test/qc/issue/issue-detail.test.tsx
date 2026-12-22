@@ -135,6 +135,44 @@ describe("special-test Goods Issue detail: Balik (AC42, N9, DS-M07)", () => {
     expect(pageButton().getAttribute("aria-describedby")).toBe(screen.getByText("Lot sudah diputuskan").id);
   });
 
+  // full-inspection A5: the server gives one value, and LOT_DECIDED goes first.
+  const SORTED = "Lot sudah disortir. Koreksi hasil sortir dulu.";
+  it("full-inspection AC23 Balik is off with its text while a sort result is active (reversal_blocked LOT_SORTED)", async () => {
+    detail.mockResolvedValue(specialIssue({ reversal_blocked: "LOT_SORTED" }));
+    renderPage(REVERSER);
+    const hint = await screen.findByText(SORTED);
+    expect(screen.queryByText("Lot sudah diputuskan")).toBeNull();
+    expect(pageButton().disabled).toBe(true);
+    expect(pageButton().getAttribute("aria-describedby")).toBe(hint.id);
+  });
+
+  it("full-inspection AC23 a sort result that lands before the reversal refuses it, and the open dialog and the page follow", async () => {
+    detail.mockResolvedValue(specialIssue());
+    reverse.mockImplementationOnce(async () => {
+      detail.mockResolvedValue(specialIssue({ reversal_blocked: "LOT_SORTED" }));
+      throw new ApiClientError(409, SORTED, { code: "QC_LOT_SORTED" });
+    });
+    await sendReversal();
+    await reasonDialog().findAllByText(SORTED);
+    expect(reasonField().value).toBe(REASON);
+    await waitFor(() => expect(reasonDialog().getByRole<HTMLButtonElement>("button", { name: BALIK }).disabled).toBe(true));
+    fireEvent.click(reasonDialog().getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: BALIK })).toBeNull());
+    expect(screen.getByText(SORTED)).toBeTruthy();
+    expect(pageButton().disabled).toBe(true);
+  });
+
+  it("full-inspection AC23 a lost answer that the resend answers with QC_LOT_SORTED unlocks the reason and shows the text", async () => {
+    detail.mockResolvedValue(specialIssue());
+    reverse.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockRejectedValueOnce(new ApiClientError(409, SORTED, { code: "QC_LOT_SORTED" }));
+    await sendReversal();
+    await reasonDialog().findByText(UNCERTAIN);
+    fireEvent.click(reasonDialog().getByRole("button", { name: "Kirim Ulang" }));
+    expect(await reasonDialog().findByText(SORTED)).toBeTruthy();
+    expect(reasonDialog().queryByText(UNCERTAIN)).toBeNull();
+    expect(readOnly()).toBe(false);
+  });
+
   it("a lost answer keeps the reason read-only, a reopen does not reset it, and Kirim Ulang sends the same body and key", async () => {
     detail.mockResolvedValue(specialIssue());
     reverse.mockRejectedValueOnce(new TypeError("Failed to fetch"));

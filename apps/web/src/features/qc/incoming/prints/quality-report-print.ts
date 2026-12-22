@@ -1,4 +1,4 @@
-import { renderDocumentPrintHtml, type PrintDocumentOptions, type PrintDocumentSection } from "@/lib/utils/print-report";
+import { renderDocumentPrintHtml, type PrintDocumentField, type PrintDocumentOptions, type PrintDocumentSection } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
 import { rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { ISSUE_STATUS, SAMPLE_PURPOSE } from "../../components/qc-labels";
@@ -12,7 +12,16 @@ type Decision = IncomingLot["decisions"][number];
 type SpecialTest = NonNullable<Decision["special_tests"]>[number];
 
 const DECISION_NAME: Record<Decision["result"], string> = { DECIDED: "Keputusan", HOLD: "HOLD", RELEASED: "Release", RECHECK: "Cek ulang" };
-const decisionName = (decision: Decision) => `${DECISION_NAME[decision.result]} ${formatBusinessDate(decision.occurred_on)}`;
+/** The result of "Sortir 100%": it stores the quantity that QC checked (full-inspection BR6). */
+const isSortResult = (decision: Decision): boolean => (decision.checked_qty ?? null) !== null;
+const decisionName = (decision: Decision) => `${isSortResult(decision) ? "Hasil sortir" : DECISION_NAME[decision.result]} ${formatBusinessDate(decision.occurred_on)}`;
+
+/** The checked quantity and the issues of the sort, apart from the ones of the sample (full-inspection BR12, AC15). */
+function sortFields(sort: Decision | undefined, uom: string | null): PrintDocumentField[] {
+  if (!sort) return [];
+  const found = round2(sort.defects.reduce((sum, defect) => sum + (defect.source === "SORTING" ? defect.defect_qty : 0), 0));
+  return [{ label: "Jumlah diperiksa (sortir)", value: qty(sort.checked_qty ?? 0, uom) }, { label: "Issue sortir", value: qty(found, uom) }];
+}
 
 const decisionRow = (decision: Decision, uom: string | null) => ({
   decision: decisionName(decision),
@@ -101,6 +110,7 @@ export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptio
       { label: "Box dibuka", value: formatOptional(count?.opened_box_count) },
       ...planFields(plan),
       { label: "Issue sampel", value: defectTotal(sampled?.sample_defect_qty ?? null, plan, uom) },
+      ...sortFields(decisions.filter(isSortResult).at(-1), uom),
       { label: "Rekomendasi", value: sampled?.recommendation ? (sampled.recommendation === "HOLD" ? "HOLD" : "Terima") : null },
       ...(decided ? [{ label: "GOOD", value: qty(total("good_qty"), uom) }, { label: "ISSUE", value: qty(total("reject_qty"), uom) }] : []),
       { label: "Issue kuantitas", value: qty(missing, uom) },

@@ -12,6 +12,7 @@ import { QCCountOutcome } from "@erp/shared/enums";
 import type { QCPackingLineDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { formatQuantity } from "@/lib/utils";
 import { keepRows, optionalText, round2 } from "../qc-form";
+import { LotEntryOriginSchema, lotEntryOrigin, lotEntryStep, type LotEntryOrigin, type LotHoldState } from "./lot-entry-origin";
 import { QC_NUMBER_MESSAGE, parseQCNumber } from "./qc-number";
 
 // The form of Cek Kuantitas and Koreksi Hitung. QC types every number as text ("1.200", "24,75"); readCountForm turns
@@ -44,6 +45,8 @@ export const CountFormFieldsSchema = QCCountItemFieldsSchema.omit({
   full_inspection: z.boolean().optional(),
   /** "Putuskan tanpa hasil": Kepala QC releases an ordered HOLD without its full count (full-inspection BR10). */
   without_result: z.boolean().optional(),
+  /** The lot, the stage, and the HOLD of these entries. Absent in an older draft. */
+  origin: LotEntryOriginSchema.optional(),
   /** "Alasan Koreksi" of Koreksi Hitung. */
   reason: text,
 });
@@ -138,16 +141,29 @@ export function countStartOf(
   return { ...countStartValues(lot.hold, lot.unit), outcome: "RELEASED", ...(withoutResult && { without_result: true }) };
 }
 
+type CountEntryLot = Omit<Parameters<typeof countStartOf>[0], "hold"> & Pick<CountFormLot, "slug"> & { hold: (Pick<Count, "box_lines" | "over_receipt_reason"> & { slug: string }) | undefined };
+const holdStateOf = ({ slug, hold, full_count }: CountEntryLot): LotHoldState => ({ lot: slug, hold: hold?.slug ?? null, ordered: full_count === true });
+
+/** The origin of entries that start on this lot now. */
+export const countOriginOf = (values: CountFormValues, lot: CountEntryLot): LotEntryOrigin => lotEntryOrigin(values, holdStateOf(lot));
+
 /**
- * Entries of the follow-up of a HOLD that meet the order of a move, in an open dialog or from an earlier visit. That follow-up starts as
- * a Release with the weights of the HOLD. A full count weighs its boxes again (final-decision BR32), so those weights go away. Weights
- * that QC typed stay: they differ from the HOLD, or their form is no such Release.
+ * The entries of an open dialog or of an earlier visit on the lot as it is now, or null when none of them fits (lot-entry-origin.ts).
+ * A follow-up releases the boxes of its own HOLD, so only the typed reasons stay (final-decision BR35). A full count keeps the boxes and
+ * the weights of a Cek lagi, but nothing of a follow-up, because it weighs its boxes again (final-decision BR32). A draft that names no
+ * origin can be the Release of a follow-up, so QC chooses "Kelanjutan lot" again.
  */
-export function entriesOfFullCount(values: CountFormValues, lot: Parameters<typeof countStartOf>[0]): CountFormValues {
-  if (!lot.full_count || !lot.hold || values.without_result || values.recheck || values.outcome !== "RELEASED") return values;
-  const held = countStartValues(lot.hold, lot.unit).weights;
-  const untouched = values.weights.every((row, index) => row.weight_qty === (held[index]?.weight_qty ?? ""));
-  return untouched ? { ...values, weights: [], outcome: "" } : values;
+export function countEntriesFor(values: CountFormValues, lot: CountEntryLot): CountFormValues | null {
+  const move = lotEntryStep(values, holdStateOf(lot));
+  if (move === null) return null;
+  const { from, to } = move;
+  if (from.stage === "FOLLOW_UP" || to.stage === "FOLLOW_UP") {
+    return from.stage !== to.stage ? null
+      : { ...countStartOf(lot, lot.full_count === true), release_reason: values.release_reason, over_receipt_reason: values.over_receipt_reason, origin: to };
+  }
+  const entries = { ...values, origin: to, ...(to.stage === "CHECK" && { recheck: to.hold !== null }) };
+  return values.origin ? entries
+    : { ...entries, outcome: "", ...(values.full_inspection && { full_inspection: false }), ...(to.hold === null && { release_reason: "" }) };
 }
 
 type Finding = CountFormValues["findings"][number];
@@ -242,7 +258,7 @@ export type CountFormReading = {
 type CountRowResult = CountSummary["lines"][number]["findings"][number];
 
 /** Reads the typed text of one count with the rules of the server. The server checks everything again (FF05). */
-export function readCountForm(values: CountFormValues, lot: CountFormLot, confirmed = false): CountFormReading {
+export function readCountForm(values: CountFormValues, lot: CountFormLot): CountFormReading {
   const issues: CountBoxIssue[] = [];
   const read = (path: CountBoxIssue["path"], value: string, decimals: number, required: string): number | null => {
     const number = parseQCNumber(value, decimals);
@@ -362,7 +378,6 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
       if (optionalText(values.over_receipt_reason)) item.over_receipt_reason = values.over_receipt_reason.trim();
       else issues.push({ path: ["over_receipt_reason"], message: "Alasan jumlah melebihi sisa PO wajib diisi" });
     }
-    if (confirmed) item.confirm_over_tolerance = true;
     reading.item = item;
   }
   const unfinished = !weighed && values.findings.some((row, index) => !isBlankFinding(row) && reading.findingRows[index] === null);
@@ -370,6 +385,10 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
   if (lot.is_correction && !optionalText(values.reason)) issues.push({ path: ["reason"], message: "Alasan koreksi wajib diisi" });
   return reading;
 }
+
+/** The checked request with the answer to the question above 110% (BR25). Nothing else of it changes, also not its versions. */
+export const confirmedCount = <T extends { count_items?: QCCountItemInputDTO[] | undefined }>(body: T): T =>
+  ({ ...body, count_items: body.count_items?.map((item) => ({ ...item, confirm_over_tolerance: true })) });
 
 /** A rule checks the rows that it got; the form shows its error at the row that the user typed. */
 function formPath(path: readonly PropertyKey[], findingRows: readonly number[], weightRows: readonly number[]): CountBoxIssue["path"] {

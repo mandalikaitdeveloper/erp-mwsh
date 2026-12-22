@@ -109,7 +109,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   const values = form.watch();
   const { isDirty, errors } = form.formState;
   const draft = useQCDraft<FinalFormValues>({
-    form: "final", lot: lot.slug, values, dirty: isDirty, paused: uncertain, parse: parseFinalDraft,
+    form: "final", lot: lot.slug, values, dirty: isDirty, paused: uncertain, sending: busy, parse: parseFinalDraft,
     onRestore: (entries) => form.reset(entries, { keepDefaultValues: true }),
   });
   const guard = useLotDialogGuard({ dirty: isDirty && !draft.kept, uncertain, busy, onClose });
@@ -122,6 +122,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
     setTimeout(() => (body.current?.querySelector<HTMLElement>("[aria-invalid=true]") ?? body.current?.querySelector<HTMLElement>("[data-form-error]"))?.focus(), 0);
   };
   useQCRefusal({ command }, (error) => {
+    draft.resume();
     if (terminalIncomingError(error)) {
       onClose();
       void recovery.reload();

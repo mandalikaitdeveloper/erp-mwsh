@@ -17,10 +17,13 @@ import { showQCApiError } from "../../qc-form";
 import { QCFormError } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
 import { useQCDraft } from "../../use.qc-draft";
-import { countFormPath, countFormSchema, CountFormFieldsSchema, countStartOf, entriesOfFullCount, growWeights, nextCheckValues, readCountForm, type CountFormValues } from "../incoming-count-form.schema";
+import {
+  confirmedCount, countEntriesFor, countFormPath, countFormSchema, CountFormFieldsSchema, countOriginOf, countStartOf, growWeights, nextCheckValues, readCountForm, type CountFormValues,
+} from "../incoming-count-form.schema";
 import { countResultText, openedBoxFormula, type CountLot } from "../incoming-count-forms";
 import { baCountHoldOf } from "../incoming-decision-forms";
-import { terminalIncomingError } from "../incoming-errors";
+import { COUNT_DATA_CHANGED_CODES, countDataChangedMessage, terminalIncomingError } from "../incoming-errors";
+import { isSameOrigin } from "../lot-entry-origin";
 import type { AfterCount, CountCommand, CountRecovery } from "../use.incoming-count";
 import { useLotDialogGuard } from "../use.lot-dialog-guard";
 import { useBaUpload } from "./ba-upload-provider";
@@ -39,8 +42,7 @@ import { checkOutcomes, LotOutcomeField } from "./lot-outcome-field";
 /** A read of the draft gives null for entries of an older form (FT03). */
 const parseDraft = (value: unknown): CountFormValues | null => CountFormFieldsSchema.safeParse(value).data ?? null;
 
-/** Another save came first: the entries stay, and the Incoming loads again. */
-const DATA_CHANGED_CODES = new Set(["STALE_VERSION", "QC_LOT_ALREADY_COUNTED"]);
+const DATA_CHANGED = { type: "server", message: countDataChangedMessage };
 const ConfirmationSchema = z.object({ details: z.object({ received_qty: z.number(), counted_qty: z.number() }) });
 
 /** What the chosen "Kelanjutan lot" does (final-decision BR4 to BR7). Cek Kualitas has the same field. */
@@ -80,26 +82,31 @@ type CountLotDialogProps = {
  * The form of Cek Kuantitas and Koreksi Hitung: the boxes of one lot (ui.md). The page owns the attempt, so an unknown
  * result outlives this dialog; a reopened dialog shows the entries of that attempt, read-only (DS-M07, L472).
  */
-export function CountLotDialog({ incoming, title, description, saveLabel, lots, lot, onLotChange, startOf, bodyOf, recovery, reload, onSaved, onClose,
+export function CountLotDialog({ incoming, title, description, saveLabel, lots, lot: live, onLotChange, startOf, bodyOf, recovery, reload, onSaved, onClose,
   waiting = false, keepsDraft = false, notice, children }: CountLotDialogProps) {
-  const { command, saved } = recovery;
+  const { command, saved, sentLot } = recovery;
   const busy = command.isSaving;
   const uncertain = command.attempt?.replay ?? false;
+  const locked = busy || uncertain;
+  // The stage and the facts of the sent count stay until its answer is sure, also when the fresh Incoming has a new stage (DS-M07).
+  const lot = locked && sentLot?.slug === live.slug ? sentLot : live;
   const [surplusReasonRequired, setSurplusReasonRequired] = useState(false);
-  const [confirmation, setConfirmation] = useState<CountConfirmation | null>(null);
+  /** The question above 110%, with the request that it asks about and the lot that this request was checked on. */
+  const [confirmation, setConfirmation] = useState<(CountConfirmation & { request: CountCommand; lot: CountLot }) | null>(null);
   const after = useRef<AfterCount>(command.attempt?.payload.after ?? "close");
   const top = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  // A sent full count stays one while its answer is unknown, also when the fresh Incoming already has it (DS-M07).
-  const sentFullCount = command.attempt?.payload.body.count_items?.[0]?.full_count === true;
-  const facts = { ...lot, full_count: lot.full_count || sentFullCount, surplus_reason_required: surplusReasonRequired };
-  const form = useForm<CountFormValues>({ defaultValues: startOf(lot), resolver: zodResolver(countFormSchema(facts)), shouldFocusError: false });
+  const facts = { ...lot, surplus_reason_required: surplusReasonRequired };
+  /** Entries that start on this lot now: they name their lot, their stage, and their HOLD (lot-entry-origin.ts). */
+  const startedOn = (on: CountLot, entries = startOf(on)): CountFormValues => ({ ...entries, origin: countOriginOf(entries, on) });
+  const form = useForm<CountFormValues>({ defaultValues: startedOn(lot), resolver: zodResolver(countFormSchema(facts)), shouldFocusError: false });
   const { errors, isDirty } = form.formState;
   const values = form.watch();
   const reading = readCountForm(values, facts);
   const draft = useQCDraft<CountFormValues>({
-    form: "count", lot: keepsDraft ? lot.slug : null, values, dirty: isDirty, paused: uncertain || waiting, parse: parseDraft,
-    onRestore: (entries) => form.reset(entriesOfFullCount(entries, facts), { keepDefaultValues: true }),
+    form: "count", lot: keepsDraft ? lot.slug : null, values, dirty: isDirty, paused: uncertain || waiting, sending: busy, parse: parseDraft,
+    fit: (stored) => countEntriesFor(stored, lot),
+    onRestore: (entries) => form.reset(entries, { keepDefaultValues: true }),
   });
   const guard = useLotDialogGuard({ dirty: isDirty && !waiting && !draft.kept, uncertain, busy, onClose });
   const upload = useBaUpload();
@@ -109,27 +116,28 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   // "Putuskan tanpa hasil" drops the typed result, also the entries that a close keeps, so it asks first (DS-M03).
   const [droppingResult, setDroppingResult] = useState(false);
 
-  // A dialog that opens on a kept attempt shows what was sent.
-  const [kept] = useState(() => command.attempt?.payload.values);
+  // A dialog that opens on a kept attempt of this lot shows what was sent.
+  const [kept] = useState(() => (command.attempt?.payload.lot.slug === live.slug ? command.attempt.payload.values : undefined));
   useEffect(() => {
     if (kept) form.reset(kept, { keepDefaultValues: true });
   }, [kept, form]);
 
   const startLot = (started: CountLot) => {
-    form.reset(startOf(started));
+    form.reset(startedOn(started));
     setSurplusReasonRequired(false);
   };
   /** Kepala QC releases the ordered HOLD without its full count (full-inspection BR10). */
   const decideWithoutResult = () => {
     setDroppingResult(false);
-    draft.clear();
-    form.reset(countStartOf(lot, true));
+    // Without a typed result, a draft of another stage can still wait in the storage.
+    if (isDirty) draft.clear();
+    form.reset(startedOn(lot, countStartOf(lot, true)));
     setSurplusReasonRequired(false);
   };
   // The error text needs one render before its field can be found. The first error in reading order gets the focus (DS-O04).
   const focusFirstError = () => {
     setTimeout(() => {
-      const field = body.current?.querySelector<HTMLElement>("[aria-invalid=true]");
+      const field = body.current?.querySelector<HTMLElement>("[aria-invalid=true]:not(:disabled)");
       if (field) field.focus();
       else top.current?.scrollIntoView({ block: "nearest" });
     }, 0);
@@ -139,7 +147,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   useEffect(() => {
     if (!savedCheck || waiting || (lot.slug === savedCheck.slug && lot.check_number <= savedCheck.number)) return;
     setSavedCheck(null);
-    if (lot.slug === savedCheck.slug) form.reset(startOf(lot));
+    if (lot.slug === savedCheck.slug) form.reset(startedOn(lot));
   }, [savedCheck, waiting, lot, startOf, form]);
   const finish = (version: number) => {
     draft.clear();
@@ -147,16 +155,20 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
     if (after.current === "stay") startLot(lot);
     onSaved(after.current, version);
   };
-  // full-inspection BR13: a move while the dialog is open turns the follow-up of the HOLD into its full count. The entries then compare
-  // with the start of that count. An unknown save keeps what it sent (DS-M07).
+  // full-inspection BR13: another user can save a HOLD, replace it, or move it while the dialog is open. The entries then follow the new
+  // stage and compare with its start, or they wait in the storage for their own stage (final-decision BR21). A sent count waits for its
+  // sure answer (FS12), and a message of the form stays.
   useEffect(() => {
-    if (!reading.fullCount || uncertain) return;
+    if (locked || waiting) return;
     const entered = form.getValues();
-    const entries = entriesOfFullCount(entered, facts);
-    if (entries === entered) return;
-    form.reset(startOf(lot));
-    form.reset(entries, { keepDefaultValues: true });
-  }, [reading.fullCount, uncertain]);
+    const entries = countEntriesFor(entered, lot);
+    if (entries?.origin && isSameOrigin(entered.origin, entries.origin)) return;
+    const { root } = form.formState.errors;
+    const next = entries ?? draft.changeStage();
+    startLot(lot);
+    if (next) form.reset(next, { keepDefaultValues: true });
+    if (root?.message) form.setError("root", { type: "server", message: root.message });
+  }, [locked, waiting, lot.hold?.slug, lot.full_count]);
   // The weight fields follow the number of opened boxes (BR16). A reset to another lot empties them, so their number counts too.
   const weightRows = values.weights.length;
   useEffect(() => {
@@ -170,6 +182,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   const refusal = command.firstSendFailure ?? command.postReplayRejection;
   useEffect(() => {
     if (!refusal || !command.acknowledge(refusal.key)) return;
+    draft.resume();
     const { error } = refusal;
     if (terminalIncomingError(error)) {
       onClose();
@@ -178,11 +191,11 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
     }
     const asked = apiErrorCode(error) === "QC_COUNT_CONFIRMATION_REQUIRED" && error instanceof ApiClientError ? ConfirmationSchema.safeParse(error.body) : null;
     if (asked?.success) {
-      setConfirmation(asked.data.details);
+      setConfirmation({ ...asked.data.details, request: refusal.attempt.payload, lot: sentLot ?? live });
       return;
     }
-    if (DATA_CHANGED_CODES.has(apiErrorCode(error) ?? "")) {
-      form.setError("root", { type: "server", message: "Data Incoming berubah. Periksa lagi isian Anda." });
+    if (COUNT_DATA_CHANGED_CODES.has(apiErrorCode(error) ?? "")) {
+      form.setError("root", DATA_CHANGED);
     } else {
       // Other conflicts name their own cause, for example a stock opname of the warehouse.
       showQCApiError(error, form.setError, countFormPath);
@@ -192,26 +205,41 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
     focusFirstError();
   });
 
-  const send = async (entered: CountFormValues, confirmed: boolean) => {
-    const { item, summary } = readCountForm(entered, facts, confirmed);
-    if (!item || !summary) return;
-    const released = item.outcome === undefined || item.outcome === "RELEASED";
-    // A Cek ulang and a Hold move no stock, so they need no confirmation. The Hold ends this check (final-decision BR7).
-    if (!released) after.current = item.outcome === "HOLD" ? "held" : "stay";
-    if (released && !confirmed && isAboveTolerance(summary.counted_qty, lot.received_qty)) {
-      setConfirmation({ received_qty: lot.received_qty, counted_qty: summary.counted_qty });
-      return;
-    }
+  // The answer belongs to the request that the question showed. A lot that changed since ends the question, and QC checks again (DS-O04).
+  const asksSameLot = confirmation !== null && confirmation.lot.version === lot.version && confirmation.lot.hold?.slug === lot.hold?.slug
+    && confirmation.lot.full_count === lot.full_count;
+  useEffect(() => {
+    if (confirmation === null || asksSameLot) return;
+    setConfirmation(null);
+    form.setError("root", DATA_CHANGED);
+    focusFirstError();
+  }, [confirmation, asksSameLot, form]);
+
+  const send = async (request: CountCommand) => {
+    after.current = request.after;
+    recovery.onSend(lot);
     try {
-      const result = await command.submit({ lot: { slug: lot.slug, lot_code: lot.lot_code }, values: entered, after: after.current, body: bodyOf(item, entered) });
+      const result = await command.submit(request);
       if (result.sent) finish(result.response.version);
     } catch {
       // The outcome layer keeps the answer: the effect above shows a refusal, and the notice shows an unknown result.
     }
   };
   const save = form.handleSubmit((entered) => {
-    after.current = "close";
-    return send(entered, false);
+    const { item, summary } = readCountForm(entered, facts);
+    if (!item || !summary) return;
+    const released = item.outcome === undefined || item.outcome === "RELEASED";
+    const request: CountCommand = {
+      lot: { slug: lot.slug, lot_code: lot.lot_code }, values: entered, body: bodyOf(item, entered),
+      // The Hold ends this check (final-decision BR7).
+      after: released ? "close" : item.outcome === "HOLD" ? "held" : "stay",
+    };
+    // A Cek ulang and a Hold move no stock, so they need no confirmation.
+    if (released && isAboveTolerance(summary.counted_qty, lot.received_qty)) {
+      setConfirmation({ received_qty: lot.received_qty, counted_qty: summary.counted_qty, request, lot });
+      return;
+    }
+    return send(request);
   }, focusFirstError);
   const resend = () => {
     command.resend().then((result) => { if (result.sent) finish(result.response.version); }).catch(() => undefined);
@@ -254,7 +282,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
           {uncertain && <CountStatusNotice canResend={command.canResend} busy={busy} reload={reload} />}
           {waiting && saved === "failed" && <CountSavedNotice reload={reload} />}
           {notice}
-          {draft.restored && !waiting && <LotDraftNotice onRestart={() => { draft.clear(); startLot(lot); }} />}
+          {draft.restored && isDirty && !waiting && !locked && <LotDraftNotice onRestart={() => { draft.clear(); startLot(lot); }} />}
           <QCFormError message={errors.root?.message} />
         </div>}
         summary={waiting ? null : summary ? countResultText(lot.received_qty, summary.counted_qty, lot.unit) : "Good — · Issue —"}
@@ -265,7 +293,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
         <div ref={body} className="flex min-w-0 flex-col gap-5">
           {following ? (
             <CountHoldPanel form={form} lot={lot} {...following} canRelease={canRelease} disabled={busy || waiting || upload.uncertain} onOpen={setHoldDialog}
-              onRecheck={() => form.reset({ ...nextCheckValues(lot), recheck: true })} />
+              onRecheck={() => form.reset(startedOn(lot, { ...nextCheckValues(lot), recheck: true }))} />
           ) : (
             <>
               <CountBoxLines key={`${lot.slug}:${lot.check_number}`} form={form} reading={reading} unit={lot.unit} packingLines={lot.packing_lines} />
@@ -302,10 +330,11 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
           {children?.(form)}
         </div>
       </LotDialogFrame>
-      <CountConfirmDialog confirmation={confirmation} unit={lot.unit} onCancel={() => setConfirmation(null)}
+      <CountConfirmDialog confirmation={asksSameLot ? confirmation : null} unit={lot.unit} onCancel={() => setConfirmation(null)}
         onConfirm={() => {
+          if (!confirmation) return;
           setConfirmation(null);
-          void send(form.getValues(), true);
+          void send({ ...confirmation.request, body: confirmedCount(confirmation.request.body) });
         }} />
       {holdDialog && <LotBaDialogs dialog={holdDialog} hold={hold && source && baCountHoldOf(source, hold)} onClose={() => setHoldDialog(null)} />}
       <LotDiscardDialog {...guard.discard} />

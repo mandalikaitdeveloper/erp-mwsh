@@ -24,9 +24,11 @@ export function IncomingCountDialog({ incoming, initialLot, recovery, reload, on
   const attempt = recovery.command.attempt;
   const [saved, setSaved] = useState<{ slug: string; version: number } | null>(null);
   const [slug, setSlug] = useState(() => attempt?.payload.lot.slug ?? (all.find((lot) => lot.countable && lot.slug === initialLot) ?? all.find((lot) => lot.countable && !lot.hold) ?? all.find((lot) => lot.countable))?.slug);
-  const [takenLot, setTakenLot] = useState<string | null>(null);
-  // An unknown save keeps its lot, also when the Incoming already shows it as counted.
-  const uncertainLot = attempt?.replay ? all.find((lot) => lot.slug === attempt.payload.lot.slug) : undefined;
+  /** What happened to the lot that was shown before. It stays until the user acts. */
+  const [notice, setNotice] = useState<string | null>(null);
+  const [refusedLot, setRefusedLot] = useState<{ slug: string; lot_code: string } | null>(null);
+  // A sent save keeps its lot until its answer is sure and shown, also when the Incoming already shows that lot as counted (FS12).
+  const sentLot = attempt ? all.find((lot) => lot.slug === attempt.payload.lot.slug) ?? recovery.sentLot ?? undefined : undefined;
   // The next check of the same lot waits for the fresh Incoming, because each save changes its version.
   const waiting = saved !== null && (recovery.saved !== null || incoming.version < saved.version);
   // A released lot leaves the list at once. A Cek ulang keeps its lot.
@@ -34,31 +36,44 @@ export function IncomingCountDialog({ incoming, initialLot, recovery, reload, on
   // BR34: a held lot waits for its own follow-up, so it never stands in the list of the lots to count.
   const followed = all.find((lot) => lot.slug === slug && lot.countable && lot.hold && !left(lot));
   const toCount = all.filter((lot) => lot.countable && !lot.hold && !left(lot));
-  const open = uncertainLot ? [uncertainLot] : followed ? [followed] : toCount;
-  const shown = uncertainLot ?? open.find((lot) => lot.slug === slug);
+  const listed = followed ? [followed] : toCount;
+  const open = sentLot && (attempt?.replay || !listed.some((lot) => lot.slug === sentLot.slug)) ? [sentLot] : listed;
+  const shown = sentLot ?? open.find((lot) => lot.slug === slug);
 
-  // Another user counted the shown lot: its entries have no use, so the dialog starts again on the next lot.
-  const firstOpen = open[0]?.slug;
-  const taken = shown ? undefined : all.find((lot) => lot.slug === slug)?.lot_code;
+  // The form lets a refused attempt go. Its lot can have left the Incoming, and then only this name is left (FS12).
+  const refused = recovery.command.firstSendFailure ?? recovery.command.postReplayRejection;
   useEffect(() => {
-    if (shown || firstOpen === undefined) return;
-    setTakenLot(taken ?? null);
+    if (refused) setRefusedLot(refused.attempt.payload.lot);
+  }, [refused?.key]);
+
+  // The shown lot left the list: another user counted it, or the Incoming has it no more. The dialog starts again on the next lot.
+  const firstOpen = open[0]?.slug;
+  const listedLot = all.find((lot) => lot.slug === slug);
+  const taken = shown || !listedLot ? null : `Lot ${listedLot.lot_code} sudah dihitung oleh pengguna lain. Isian lot itu tidak disimpan.`;
+  const gone = shown || listedLot || !refusedLot || refusedLot.slug !== slug ? null : `Lot ${refusedLot.lot_code} tidak ada lagi di daftar. Isian lot itu belum tersimpan.`;
+  useEffect(() => {
+    if (shown) return;
+    if (gone) setNotice(gone);
+    if (firstOpen === undefined) return;
+    if (!gone) setNotice(taken);
     setSlug(firstOpen);
-  }, [shown, firstOpen, taken]);
+  }, [shown, firstOpen, taken, gone]);
 
   if (open.length === 0) {
-    return <CountDoneDialog title="Cek Kuantitas" message={all.some((lot) => lot.hold) ? "Tidak ada lot lain yang menunggu cek kuantitas." : "Semua lot sudah dihitung."} onClose={onClose} onCloseAutoFocus={returnFocus} />;
+    return <CountDoneDialog title="Cek Kuantitas" message={all.some((lot) => lot.hold) ? "Tidak ada lot lain yang menunggu cek kuantitas." : "Semua lot sudah dihitung."} refusal={notice}
+      onClose={onClose} onCloseAutoFocus={returnFocus} />;
   }
   if (!shown) return null;
   return (
     <CountLotDialog incoming={incoming}
       title="Cek Kuantitas" description="Periksa box, lalu catat box yang isinya berbeda. Setiap simpan mencatat satu lot." saveLabel="Simpan" keepsDraft
-      lots={open} lot={shown} onLotChange={(changed) => { setTakenLot(null); setSlug(changed); }}
+      lots={open} lot={shown} onLotChange={(changed) => { setNotice(null); setSlug(changed); }}
       startOf={countStartOf} recovery={recovery} reload={reload} onClose={onClose} waiting={waiting}
-      notice={<QCFormError message={takenLot ? `Lot ${takenLot} sudah dihitung oleh pengguna lain. Isian lot itu tidak disimpan.` : undefined} />}
+      notice={<QCFormError message={notice ?? undefined} />}
       bodyOf={(item) => ({ expected_version: incoming.version, expected_po_version: incoming.po.version, count_items: [item] })}
       onSaved={(after, version) => {
-        setTakenLot(null);
+        setNotice(null);
+        setRefusedLot(null);
         if (after === "held") return onClose();
         if (after === "stay") return setSaved({ slug: shown.slug, version });
         onFinish(shown.slug);

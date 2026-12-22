@@ -21,7 +21,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(), useBlocker: () => ({ status: "idle" }),
 }));
 
-import { incomingWith, planFields, wireDecision, wireDefect, wireLot } from "./decision.fixtures";
+import { incomingWith, planFields, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { click, DECIDE_GRANTS, field, openFinal, reload, type } from "./decision.render";
 
@@ -57,6 +57,22 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     expect(within(screen.getByRole("region", { name: "Hasil pemeriksaan" })).queryByRole("textbox")).toBeNull();
     expect(screen.getByText("Total Good 985 Pcs · Total Issue 15 Pcs")).toBeTruthy();
     expect(screen.getByText("985 Pcs dikirim ke Gudang RM")).toBeTruthy();
+  });
+
+  // full-inspection BR6, BR7: a sample of 80 of 1.000, then the sort of the rest.
+  it.each([
+    ["AC7", 9, 991, 91, "900 Pcs", "100 Pcs"], ["AC9", 9, 991, 0, "991 Pcs", "9 Pcs"], ["AC22", 20, 980, 150, "830 Pcs", "170 Pcs"],
+  ])("full-inspection %s: %i issues in the sample and a sort of %i with %i propose Good %s and Issue %s", (_name, sample, checked_qty, found, good, issue) => {
+    const hold = {
+      ...wireHold(), sample_defect_qty: sample, defects: [wireDefect(1, sample, "Tutup bocor")],
+      full_inspection: { at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" },
+    };
+    const sorted = wireDecision("qcd-2", {
+      result: "RELEASED", checked_qty, sample_decision_slug: "qcd-hold", sampling_plan: planFields, defects: found > 0 ? [wireDefect(1, found, "Penyok", "SORTING")] : [],
+    });
+    openFinal(one({ accepted_qty: 1000, hold_qty: 1000, decisions: [hold, sorted] }));
+    expect(card()).toEqual({ Good: good, "Issue kuantitas": "0 Pcs", "Issue kualitas": issue });
+    expect(screen.getByText(`Total Good ${good} · Total Issue ${issue}`)).toBeTruthy();
   });
 
   it("AC16 samples for QC, Prodev, and one more lower Total Good, and only the samples and the warehouse are sent", async () => {
@@ -129,7 +145,10 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
 
   it("AC35 QC picks another warehouse; an FG warehouse is no choice without a paired FG (final-decision BR26)", async () => {
     openFinal(one());
-    fireEvent.click(await screen.findByRole("combobox", { name: /Gudang tujuan/ }));
+    // The select is off while its warehouses load, and a click on it is lost.
+    const warehouse = await screen.findByRole<HTMLButtonElement>("combobox", { name: /Gudang tujuan/ });
+    await waitFor(() => expect(warehouse.disabled).toBe(false));
+    fireEvent.click(warehouse);
     expect(await screen.findByRole("option", { name: "Gudang RM B" })).toBeTruthy();
     expect(screen.queryByRole("option", { name: "Gudang FG" })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: "Gudang RM B" }));

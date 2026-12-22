@@ -31,6 +31,12 @@ export function openCountHold(lot: Pick<IncomingLot, "counted_at" | "counts">): 
   return lot.counted_at === null && newest?.outcome === "HOLD" ? newest : undefined;
 }
 
+/** The correction of this count ends a "Hitung 100%" that still waits for its result, so it also needs the release key (full-inspection BR18). */
+export function correctionNeedsRelease(lot: Pick<IncomingLot, "counts">, count: Pick<LotCount, "slug">): boolean {
+  const newest = lot.counts.filter((entry) => !entry.reversed).at(-1);
+  return newest?.slug === count.slug && openFullInspection(lot.counts) !== null;
+}
+
 const leavesClosedBox = ({ box_lines, opened_box_count }: LotCount, unit: string | null): boolean =>
   offersFullCount({ total_box_count: box_lines.reduce((sum, line) => sum + line.box_count, 0), opened_box_count, unit });
 
@@ -39,10 +45,12 @@ export const countLots = (incoming: ResponseQCIncomingDTO, corrected?: string): 
   (incoming.items ?? []).flatMap((item) => item.lots.map((lot) => {
     const checks = lot.counts.filter((count) => !count.reversed && count.slug !== corrected);
     const hold = corrected === undefined ? openCountHold(lot) : undefined;
-    const ordered = hold !== undefined && openFullInspection(lot.counts) !== null;
+    // Without the corrected count, the order that it answered is open again (full-inspection api.md → Cases while a HOLD is open).
+    const waits = openFullInspection(lot.counts.filter((count) => count.slug !== corrected)) !== null;
+    const ordered = hold !== undefined && waits;
     return {
       // The correction of a full count is a full count again (full-inspection BR12).
-      full_count: corrected === undefined ? ordered : lot.counts.some((count) => count.slug === corrected && count.full_count === true),
+      full_count: corrected === undefined ? ordered : waits || lot.counts.some((count) => count.slug === corrected && count.full_count === true),
       can_order_full_count: hold !== undefined && !ordered && leavesClosedBox(hold, item.rm.uom),
       slug: lot.slug, version: lot.version, unit: item.rm.uom, received_qty: lot.received_qty, surplus_remainder_qty: lot.surplus_remainder_qty,
       lot_code: lot.lot_code, label: `${lot.lot_code} · ${item.rm.name}`, countable: isCountableLot(lot), hold, packing_lines: lot.packing_lines ?? [],

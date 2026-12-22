@@ -34,6 +34,45 @@ describe("Laporan Kualitas (BR9)", () => {
     expect(document.sections!.map(({ title }) => title)).toEqual(["Issue · HOLD 16 Des 2026", "Issue · Keputusan 16 Des 2026"]);
   });
 
+  // full-inspection AC15: 9 issues in the sample of 80, then 91 in the sort of the other 991.
+  describe("the result of Sortir 100% (full-inspection BR12)", () => {
+    const order = { at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" };
+    const hold = () => ({ ...wireHold(), full_inspection: order });
+    const sorted = (fields = {}) => wireDecision("qcd-2", {
+      result: "RELEASED", checked_qty: 991, sample_decision_slug: "qcd-hold", sampling_plan: planFields,
+      defects: [wireDefect(1, 60, "Tutup bocor", "SORTING"), wireDefect(2, 31, "Penyok", "SORTING")], ...fields,
+    });
+    const final = wireDecision("qcd-3", { good_qty: 900, reject_qty: 100, sample_decision_slug: "qcd-hold", sampling_plan: planFields });
+
+    test("AC15 after the release the report shows 9, 91, and 991 checked", () => {
+      const source = sourceOf([hold(), sorted(), final]);
+      const document = buildQualityReportDocument(source);
+      expect(values(source)).toMatchObject({ "Issue sampel": "9 dari 80 unit", "Jumlah diperiksa (sortir)": "991 Pcs", "Issue sortir": "91 Pcs", GOOD: "900 Pcs", ISSUE: "100 Pcs" });
+      expect(document.rows).toMatchObject([{ decision: "HOLD 16 Des 2026" }, { decision: "Hasil sortir 16 Des 2026" }, { decision: "Keputusan 16 Des 2026", good: "900 Pcs", reject: "100 Pcs" }]);
+      expect(document.sections!.map(({ title, rows }) => [title, rows.map(({ source: found, defect_qty }) => [found, defect_qty])])).toEqual([
+        ["Issue · HOLD 16 Des 2026", [["Sampel", "9"]]], ["Issue · Hasil sortir 16 Des 2026", [["Sortir", "60"], ["Sortir", "31"]]],
+      ]);
+      const html = renderQualityReportPrint(source);
+      for (const text of ["9 dari 80 unit", "991 Pcs", "91 Pcs"]) expect(html).toContain(text);
+    });
+
+    test("AC9 a sort without an issue shows 0", () => {
+      const source = sourceOf([hold(), sorted({ defects: [] }), { ...final, good_qty: 991, reject_qty: 9 }]);
+      expect(values(source)).toMatchObject({ "Jumlah diperiksa (sortir)": "991 Pcs", "Issue sortir": "0 Pcs" });
+    });
+
+    test.each([
+      ["an open Hold that waits for its result", [hold()], { hold_qty: 1000, quality_status: "HOLD" }],
+      ["a corrected result", [hold(), sorted({ reversed: true })], { hold_qty: 1000, quality_status: "HOLD" }],
+      ["AC21 a sort from before the change", [wireHold(), sorted({ checked_qty: undefined })], {}],
+    ])("%s has no sort result", (_name, decisions, lot) => {
+      const shown = values(sourceOf(decisions, lot));
+      expect(shown).toMatchObject({ "Issue sampel": "9 dari 80 unit" });
+      expect(shown).not.toHaveProperty("Jumlah diperiksa (sortir)");
+      expect(shown).not.toHaveProperty("Issue sortir");
+    });
+  });
+
   test("a corrected decision and a reversed sample stay out", () => {
     const source = sourceOf([accepted({ reversed: true, good_qty: 500, reject_qty: 500 }), accepted({ slug: "qcd-2", samples: [sample, { ...sample, issue_slug: "i-2", issue_number: "QCO-202612-00002", reversed: true }] })]);
     const document = buildQualityReportDocument(source);

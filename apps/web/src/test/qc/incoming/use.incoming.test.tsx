@@ -393,6 +393,39 @@ describe("useIncomingFullInspection: the move of a HOLD (full-inspection BR13, F
         } finally { onlineManager.setOnline(true); }
     });
 
+    it.each(["online", "queued offline"] as const)("FE-r1 F9 a lost answer, then an account change before the %s resend: no move goes out again", async (mode) => {
+        const { result, store, client } = await mount();
+        send.mockRejectedValueOnce(lost());
+        await act(() => expect(result.current.move.command.submit(move)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
+        const { resend } = result.current.move.command;
+        let queued: Promise<unknown> | undefined;
+        try {
+            if (mode === "queued offline") {
+                onlineManager.setOnline(false);
+                act(() => { queued = resend().catch(() => undefined); });
+                await waitFor(() => expect(client.getMutationCache().getAll().some((entry) => entry.state.isPaused)).toBe(true));
+            }
+            act(() => store.set(currentUserAtom, testUser([], { id: "other" })));
+            onlineManager.setOnline(true);
+            await act(async () => { await (queued ?? resend()); });
+            expect(send).toHaveBeenCalledTimes(1);
+            expect(result.current.move.command.attempt).toBeNull();
+        } finally { onlineManager.setOnline(true); }
+    });
+
+    it("FE-r1 F9 a first move refused with IDEMPOTENCY_CONFLICT ends the key: the same input gets another", async () => {
+        const { result } = await mount();
+        const refusal = new ApiClientError(409, "Kunci dipakai", { code: "IDEMPOTENCY_CONFLICT" });
+        send.mockRejectedValueOnce(refusal);
+        await act(() => expect(result.current.move.command.submit(move)).rejects.toBe(refusal));
+        act(() => expect(result.current.move.command.acknowledge(result.current.move.command.firstSendFailure!.key)).toBe(true));
+        await act(async () => { expect(await result.current.move.command.submit(move)).toMatchObject({ sent: true }); });
+        const [first, second] = keysOf();
+        expect(send.mock.calls).toEqual([sentWith(first), sentWith(second)]);
+        expect(second).toMatch(UUID);
+        expect(second).not.toBe(first);
+    });
+
     it.each(["fails", "pauses"] as const)("a move whose reload %s stays saved and sends nothing again", async (reload) => {
         const { result } = await mount();
         if (reload === "fails") vi.mocked(incomingService.detail).mockRejectedValueOnce(new ApiClientError(403, "Refused"));

@@ -19,6 +19,13 @@ vi.mock("@/features/qc/incoming/incoming.service", async (original) => ({
 vi.mock("@/features/qc/incoming/defect-photo-copy", async (original) => ({
   ...await original<typeof import("@/features/qc/incoming/defect-photo-copy")>(), copyDefectPhoto: copyMock,
 }));
+// jsdom has no IndexedDB, so a map stands in for the entries that stay on the device.
+const drafts = new Map<string, object>();
+vi.mock("@/lib/draft-store", () => ({
+  readDraft: async (key: string, parse: (value: unknown) => object | null) => ({ available: true, value: drafts.has(key) ? parse(structuredClone(drafts.get(key))) : null }),
+  writeDraft: async (key: string, value: object) => { drafts.set(key, structuredClone(value)); return true; },
+  removeDraft: async (key: string) => { drafts.delete(key); return true; },
+}));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(), useBlocker: () => ({ status: "idle" }),
 }));
@@ -94,6 +101,7 @@ async function failedDestructiveTest() {
 }
 
 beforeEach(() => {
+  drafts.clear();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   copyMock.mockImplementation(async (file: File) => file);
   decideMock.mockResolvedValue({ ...held(), version: 4 });
@@ -346,6 +354,55 @@ describe("the dialog Hasil Sortir 100%", () => {
     click("Kirim Ulang");
     await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(2));
     expect(decideMock.mock.calls[1]![1]).toEqual(decideMock.mock.calls[0]![1]);
+  });
+
+  it("FE-r1 F8 a restored result that loses its answer offers no Mulai dari awal", async () => {
+    const { update } = openDecision(ordered(), DECIDE_GRANTS);
+    type(CHECKED, "991");
+    fireEvent.change(total(), { target: { value: "0" } });
+    await waitFor(() => expect(drafts.size).toBe(1));
+    update(ordered(), false);
+    update(ordered());
+    await screen.findByText("Isian terakhir dipulihkan.");
+    expect(screen.getByRole("button", { name: "Mulai dari awal" })).toBeTruthy();
+    let lose = () => {};
+    decideMock.mockImplementationOnce(() => new Promise((_resolve, reject) => { lose = () => reject(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"))); }));
+    click(SAVE);
+    // Also while the save runs: a new start would show other values than the ones that went out.
+    await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("button", { name: "Mulai dari awal" })).toBeNull();
+    lose();
+    await screen.findByText("Status penyimpanan belum pasti");
+    expect(screen.queryByRole("button", { name: "Mulai dari awal" })).toBeNull();
+    expect(field(CHECKED).value).toBe("991");
+  });
+
+  it("FE-r1 F7 an unknown Release stays on the screen after a move, and a sure refusal opens the result (FS12)", async () => {
+    decideMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")))
+      .mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
+    const { update } = openDecision(held(), RELEASE_GRANTS);
+    pick("Release");
+    type(/^Alasan release/, "Disetujui pembeli");
+    click(SAVE);
+    await screen.findByText("Status penyimpanan belum pasti");
+    const showsRelease = () => {
+      expect(screen.getByRole("dialog", { name: "Tindak Lanjut Hold" })).toBeTruthy();
+      expect(radio("Release").getAttribute("aria-checked")).toBe("true");
+      expect(field(/^Alasan release/).value).toBe("Disetujui pembeli");
+      expect(screen.queryByRole("textbox", { name: CHECKED })).toBeNull();
+    };
+    update(ordered({}, { version: 4 }));
+    showsRelease();
+    // The dialog closes and opens again.
+    update(ordered({}, { version: 4 }), false);
+    update(ordered({}, { version: 4 }));
+    showsRelease();
+
+    click("Kirim Ulang");
+    expect(await screen.findByRole("dialog", { name: "Hasil Sortir 100%" })).toBeTruthy();
+    expect(decideMock.mock.calls[1]![1]).toEqual(decideMock.mock.calls[0]![1]);
+    expect(field(CHECKED).value).toBe("");
+    expect(total().value).toBe("");
   });
 });
 

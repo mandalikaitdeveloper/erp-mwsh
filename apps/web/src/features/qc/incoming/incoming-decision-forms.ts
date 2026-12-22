@@ -15,6 +15,7 @@ import { formatQuantity } from "@/lib/utils";
 import { optionalText, round2 } from "../qc-form";
 import type { QCFileSelection } from "../qc-file-selection";
 import type { SpecialTestPlan } from "./incoming-decision-plans";
+import { lotEntryOrigin, lotEntryStep, type LotEntryOrigin, type LotHoldState } from "./lot-entry-origin";
 import { isExactQuantity, parseQCNumber } from "./qc-number";
 
 // Form model of "Cek Kualitas": one lot per save (docs/modules/qc/final-decision/ui.md). The check of its entries is in
@@ -91,6 +92,8 @@ export type DecisionFormValues = {
   standard_reason: string;
   /** QC started "Cek lagi" of a held lot, so the form is a new first check (final-decision BR34). */
   recheck: boolean;
+  /** The lot, the stage, and the HOLD of these entries. Absent in an older draft. */
+  origin?: LotEntryOrigin | undefined;
   /** "Ada uji khusus" (special-test BR1). */
   has_special_tests: boolean;
   special_tests: SpecialTestLine[];
@@ -244,7 +247,7 @@ export function startingCheck(lot: IncomingLot, recheck = false): LotDecisionRes
 export function startDecisionValues(lot: IncomingLot, recheck = false, withoutResult = false): DecisionFormValues {
   const before = startingCheck(lot, recheck);
   // The sort result starts without a number, so QC types what the sort found.
-  const held = !recheck && hasOpenHold(activeDecisions(lot.decisions).map(toLotDecision)) && (withoutResult || openFullInspection(lot.decisions) === null);
+  const held = !recheck && openDecisionHold(lot) !== undefined && (withoutResult || openFullInspection(lot.decisions) === null);
   // special-test BR16: a new sample has its own special tests, so only the visual lines are copied.
   const defects = (before?.defects ?? []).filter((defect) => defect.source === "SAMPLE" && (defect.special_test_position ?? null) === null);
   return {
@@ -273,13 +276,32 @@ const isReadable = (text: string): boolean => {
 /** The entries are the result of "Sortir 100%" (full-inspection BR6): the open HOLD has an order, and Kepala QC did not choose to decide without a result. */
 export const savesSortResult = (values: DecisionFormValues, { full_sort }: DecisionContext): boolean => full_sort.order !== null && !values.without_result;
 
+/** The open HOLD of the lot, also while "Cek lagi" replaces it. */
+export const openDecisionHold = (lot: IncomingLot): LotDecisionResponse | undefined => {
+  const active = activeDecisions(lot.decisions);
+  return hasOpenHold(active.map(toLotDecision)) ? active.at(-1) : undefined;
+};
+const holdStateOf = (lot: IncomingLot): LotHoldState => ({ lot: lot.slug, hold: openDecisionHold(lot)?.slug ?? null, ordered: openFullInspection(lot.decisions) !== null });
+
+/** The origin of entries that start on this lot now. */
+export const decisionOriginOf = (values: DecisionFormValues, lot: IncomingLot): LotEntryOrigin => lotEntryOrigin(values, holdStateOf(lot));
+
+/** A sort result or a rejection of a held lot is no first check, also in a draft that names no origin. */
+const fitsFirstCheck = (values: DecisionFormValues): boolean => values.checked_qty.trim() === "" && values.result !== "REJECT_LOT";
+
 /**
- * Entries of the follow-up of a HOLD that meet the order of a move, in an open dialog or from an earlier visit. That follow-up starts
- * with a total of 0. In the sort result, QC types the total, so the 0 goes away until QC types a number of the result.
+ * The entries of an open dialog or of an earlier visit on the lot as it is now, or null when none of them fits (lot-entry-origin.ts).
+ * A sort checks other goods than the sample (full-inspection BR6, BR7), so nothing fits another stage. A draft that names no origin can be
+ * the Release of a follow-up, whose Total Issue of 0 nobody counted: QC enters the result, and that 0, again.
  */
-export function entriesOfSortResult(values: DecisionFormValues, context: DecisionContext): DecisionFormValues {
-  const untouched = values.checked_qty.trim() === "" && values.total_reject_qty === "0" && values.defects.length === 0;
-  return savesSortResult(values, context) && untouched ? { ...values, total_reject_qty: "" } : values;
+export function decisionEntriesFor(values: DecisionFormValues, lot: IncomingLot): DecisionFormValues | null {
+  const move = lotEntryStep(values, holdStateOf(lot));
+  if (move === null || move.from.stage !== move.to.stage || (!values.origin && !fitsFirstCheck(values))) return null;
+  const { to } = move;
+  const entries = { ...values, recheck: to.stage === "CHECK" && to.hold !== null, origin: to };
+  if (values.origin) return entries;
+  const uncounted = values.defects.length === 0 && parseQCNumber(values.total_reject_qty, 2) === 0;
+  return { ...entries, result: "", full_inspection: false, ...(uncounted && { total_reject_qty: "" }) };
 }
 
 const SORT_WAITS_FOR_COUNT = "Selesaikan Cek Kuantitas dulu, lalu isi hasil sortir.";

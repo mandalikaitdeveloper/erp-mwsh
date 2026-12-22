@@ -1,9 +1,9 @@
 import { ClipboardCheck, PackageCheck, ShieldCheck, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { lotSteps, type CheckStep } from "@erp/shared/qc/incoming/final-decision-calculation";
+import { lotSteps, openFullInspection, type CheckStep } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { ReactNode } from "react";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import type { QCTone } from "../../components/qc-labels";
+import { FULL_INSPECTION_WAIT, type QCTone } from "../../components/qc-labels";
 import { QCStatusBadge } from "../../components/qc-ui";
 import { isCountableLot } from "../incoming-count-forms";
 import { FullInspectionMoveButton, type MoveAction } from "./full-inspection-move-card";
@@ -41,10 +41,13 @@ const finalBadge = (step: ReturnType<typeof lotSteps>["final"], lot: Lot): Badge
   return { label: lot.supplier_batch === null ? "Batch supplier belum diisi" : "Menunggu keputusan rilis", tone: "warning" };
 };
 
-type StepProps = { name: string; icon: LucideIcon; badge: Badge; open: boolean; action: LotAction | undefined; lot: Lot; held?: boolean; holdBa?: ReactNode; holdMove?: ReactNode };
+type StepProps = { name: string; icon: LucideIcon; badge: Badge; open: boolean; action: LotAction | undefined; lot: Lot; held?: boolean; waits?: boolean; holdBa?: ReactNode; holdMove?: ReactNode };
 
-/** One step of a lot: its button while the user may start it, otherwise its name; then its status. A held step has its BA, its follow-up (BR34), and its move. */
-function Step({ name, icon: Icon, badge, open, action, lot, held = false, holdBa, holdMove }: StepProps) {
+/**
+ * One step of a lot: its button while the user may start it, otherwise its name; then its status. A held step has its BA, its
+ * follow-up (BR34), and its move. A HOLD that waits for its full inspection takes the result instead (full-inspection BR5).
+ */
+function Step({ name, icon: Icon, badge, open, action, lot, held = false, waits = false, holdBa, holdMove }: StepProps) {
   if (held) {
     return (
       <li className="flex flex-col gap-1 rounded-md border border-warning/40 px-3 py-2">
@@ -53,7 +56,7 @@ function Step({ name, icon: Icon, badge, open, action, lot, held = false, holdBa
           <QCStatusBadge {...badge} />
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          {action && <Button type="button" size="sm" variant="outline" className="max-sm:h-11" aria-description={`${name} ${lot.lot_code}`} disabled={action.disabled} onClick={() => action.start(lot.slug)}>Tindak Lanjut Hold</Button>}
+          {action && <Button type="button" size="sm" variant="outline" className="max-sm:h-11" aria-description={`${name} ${lot.lot_code}`} disabled={action.disabled} onClick={() => action.start(lot.slug)}>{waits ? "Isi Hasil" : "Tindak Lanjut Hold"}</Button>}
           {holdMove}
           {holdBa}
         </div>
@@ -83,14 +86,16 @@ export function IncomingLotWork({ lot, uom, actions, countBa, qualityBa }: {
   const received = lot.counted_at !== null || isCountableLot(lot);
   if (!received) return <QCStatusBadge label="Penerimaan dikoreksi" tone="neutral" />;
   const steps = lotSteps(lot);
+  const countWaits = steps.count === "HOLD" && openFullInspection(lot.counts) !== null;
+  const qualityWaits = steps.quality === "HOLD" && openFullInspection(lot.decisions) !== null;
   const kept = [actions.quality, actions.final].some((action) => action?.keptLot === lot.slug);
   if (steps.count === "DONE" && steps.final === "DONE" && !kept) return <IncomingLotStatus lot={lot} uom={uom} />;
   return (
     <div className="flex w-full min-w-0 flex-col gap-2 lg:flex-1">
       <ul aria-label={`Pekerjaan ${lot.lot_code}`} className="grid gap-2 lg:grid-cols-3">
-        <Step name="Cek Kuantitas" icon={ClipboardCheck} badge={checkBadge(steps.count, lot.counts)} open={steps.count !== "DONE"} action={actions.count} lot={lot} held={steps.count === "HOLD"} holdBa={countBa}
+        <Step name="Cek Kuantitas" icon={ClipboardCheck} badge={countWaits ? FULL_INSPECTION_WAIT.COUNT : checkBadge(steps.count, lot.counts)} open={steps.count !== "DONE"} action={actions.count} lot={lot} held={steps.count === "HOLD"} waits={countWaits} holdBa={countBa}
           holdMove={actions.move && <FullInspectionMoveButton action={actions.move} lot={lot} check="COUNT" />} />
-        <Step name="Cek Kualitas" icon={ShieldCheck} badge={checkBadge(steps.quality, lot.decisions)} open={steps.quality !== "DONE"} action={actions.quality} lot={lot} held={steps.quality === "HOLD"} holdBa={qualityBa}
+        <Step name="Cek Kualitas" icon={ShieldCheck} badge={qualityWaits ? FULL_INSPECTION_WAIT.QUALITY : checkBadge(steps.quality, lot.decisions)} open={steps.quality !== "DONE"} action={actions.quality} lot={lot} held={steps.quality === "HOLD"} waits={qualityWaits} holdBa={qualityBa}
           holdMove={actions.move && <FullInspectionMoveButton action={actions.move} lot={lot} check="QUALITY" />} />
         {/* The dialog still opens and names the way to the batch (final-decision BR43, ui.md → Batch gate). */}
         <Step name="Keputusan Akhir" icon={PackageCheck} badge={finalBadge(steps.final, lot)} open={steps.final === "READY"} action={actions.final} lot={lot} />
