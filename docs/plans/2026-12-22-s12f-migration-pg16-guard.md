@@ -57,6 +57,8 @@ Modules: [item](../modules/item/README.md)
 | verify | T3 | claude:opus-5-5 | d0f32d695 | `bun .agents/skills/backend-verify/scripts/backend-verify.ts` | 1 | step migrate failed: the shared development database `flamboyan` is 22 migrations behind `staging` (environment, not this change; not touched); L639 for the incident |
 | verify | T3 | claude:opus-5-5 | d0f32d695 | same with `--skip migrate`; `prisma migrate status` on `flamboyan_pg16guard_test` | 0 | bun, prisma, conventions, arch, typecheck, shared (3227 pass), test (12960 pass, 0 fail), parity, web, security (`security-quality: PASS (4 changed files, 0 security scope(s))`) all green; test database "up to date" |
 | self-review QA | T3 | claude:opus-5-5 | d0f32d695 | QA checklist (Bug tier, `QA report: n/a`) | – | no endpoint, screen, or form change; CI on `postgres:16` is the remaining proof |
+| CI | T3 | GitHub Actions | 63259200e | PR #1058 run 51023253169 | 1 | `backend-integration` green (migrations applied on postgres:16); `backend-migration` 1248 pass, 1 fail: the pre-18 test expected `pre18_pj_required`, which PostgreSQL 16 does not store; L639 updated |
+| fix CI | T1 | claude:sonnet | 63259200e → b2b7cf658 | `NODE_ENV=test bun test --serial ./src/test/migration/item-s12f.migration.test.ts`; API typecheck | 0 | 15 pass, 0 fail; typecheck exit 0; the expectation is version-aware and `attnotnull` is asserted |
 
 ## Record` → Security; no production source under `apps/api/src/`, so no evidence file |
 | self-review BE | T2 | claude:opus-5-5 | 4a6019dd1 | backend-security-review + backend-database D01 | – | the fix is at the root cause; only line 12 changed; the 3 sibling tests are version-aware |
