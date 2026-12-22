@@ -50,7 +50,8 @@ const ITEM_BATCH_KEY = "qc_lots_item_supplier_batch_key";
 const AUDIT_KEY = "qc_audit_events_idempotency_scope_idempotency_key_key";
 
 const DUPLICATE_MESSAGE = "Item PO dan batch supplier tidak boleh duplikat";
-const ABSENT_DUPLICATE_MESSAGE = "Item PO ini sudah punya lot dengan nomor tanpa batch";
+// The label of the number is "Nomor internal" (BR64).
+const ABSENT_DUPLICATE_MESSAGE = "Item PO ini sudah punya lot dengan nomor internal";
 const UNCHANGED_MESSAGE = "Tidak ada batch yang berubah";
 
 type Detail = { path: Array<string | number>; message: string };
@@ -66,6 +67,9 @@ const internalBatchRequired = () => new ValidationError(
     QC_INTERNAL_BATCH_REQUIRED_MESSAGE, [{ path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_REQUIRED_MESSAGE }],
 );
 
+/** The lot lines of a request. A request without `lots` changes no lot (BR68, api.md → Goods without an SJ number). */
+const linesOf = (data: SupplierBatchInput) => data.lots ?? [];
+
 /** A line that changes its lot: the new value and its mark (`internal`: the internal batch number, BR61). */
 type ChangedLine = { index: number; lot: LockedLot; batch: string; internal: boolean };
 
@@ -74,16 +78,18 @@ type InternalNumber = { value: string; first: true } | { value: string | null; f
 
 /**
  * The request hash (S11). The number and each line mark join only when present, so a request from before plan T12 keeps its
- * hash (api.md → Replay, L464).
+ * hash (api.md → Replay, L464). `lots` is optional since BR68 and keeps its place when present.
  */
 const requestHash = (slug: string, data: SupplierBatchInput): string => qcRequestHash({
     slug,
-    lots: data.lots.map((line) => ({
-        lot_slug: line.lot_slug,
-        expected_supplier_batch: line.expected_supplier_batch,
-        supplier_batch: line.supplier_batch,
-        ...(line.supplier_batch_absent && { supplier_batch_absent: true }),
-    })),
+    ...(data.lots !== undefined && {
+        lots: data.lots.map((line) => ({
+            lot_slug: line.lot_slug,
+            expected_supplier_batch: line.expected_supplier_batch,
+            supplier_batch: line.supplier_batch,
+            ...(line.supplier_batch_absent && { supplier_batch_absent: true }),
+        })),
+    }),
     ...(data.internal_batch_number !== undefined && { internal_batch_number: data.internal_batch_number }),
 });
 
@@ -137,7 +143,7 @@ async function changeBatches(
     if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
     const number = internalNumberOf(stored.internal_batch_number, data);
 
-    const lots = await lockRequestedLots(tx, incoming.id, data.lots.map((line) => line.lot_slug), number.first ? "incoming" : "requested-items");
+    const lots = await lockRequestedLots(tx, incoming.id, linesOf(data).map((line) => line.lot_slug), number.first ? "incoming" : "requested-items");
     const changed = changedLines(lots, data, number.value);
     if (changed.length === 0) throw new ValidationError(UNCHANGED_MESSAGE, [{ path: ["lots"], message: UNCHANGED_MESSAGE }], 400, "QC_SUPPLIER_BATCH_UNCHANGED");
     if (number.first) {
@@ -196,7 +202,7 @@ function internalNumberOf(stored: string | null, data: SupplierBatchInput): Inte
         return { value: stored, first: false };
     }
     // The route refuses a number without a marked line (validateQCSupplierBatchRequest).
-    if (!data.lots.some((line) => line.supplier_batch_absent)) return { value: null, first: false };
+    if (!linesOf(data).some((line) => line.supplier_batch_absent)) return { value: null, first: false };
     if (data.internal_batch_number === undefined) throw internalBatchRequired();
     return { value: data.internal_batch_number, first: true };
 }
@@ -209,7 +215,7 @@ function internalNumberOf(stored: string | null, data: SupplierBatchInput): Inte
 function changedLines(lots: readonly LockedLot[], data: SupplierBatchInput, number: string | null): ChangedLine[] {
     const bySlug = new Map(lots.map((lot) => [lot.slug, lot]));
     const changed: ChangedLine[] = [];
-    for (const [index, line] of data.lots.entries()) {
+    for (const [index, line] of linesOf(data).entries()) {
         const lot = bySlug.get(line.lot_slug);
         // lockRequestedLots already answers 404 for a missing lot; this check keeps the type honest without an assertion (G07).
         if (lot === undefined) throw qcNotFound("Lot tidak ditemukan pada Incoming ini");
