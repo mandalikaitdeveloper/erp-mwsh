@@ -85,7 +85,8 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
   const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryRead && categoryReceive;
   // `categoryRead` above is the QC category key: receive needs it and the Purchase receive key (BR3).
-  const canCancel = canCancelIncoming(incoming) && has(PERMISSIONS.qc.incomingCancel);
+  // The server cancel checks the same two category keys (ui.md → Permission matrix, FS01).
+  const canCancel = canCancelIncoming(incoming) && has(PERMISSIONS.qc.incomingCancel) && categoryRead && categoryReceive;
   // The count and its correction need the QC category key and the Purchase receive key (ui.md → Permission matrix).
   const countKeys = [PERMISSIONS.qc.incomingCount, qcCategory, poPermission(category, "receive")];
   const countAllowed = countKeys.every(has);

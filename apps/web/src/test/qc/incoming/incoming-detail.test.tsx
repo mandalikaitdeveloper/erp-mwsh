@@ -385,6 +385,8 @@ describe("IncomingDetailPage Batalkan Kedatangan keeps the reason dialog of toda
     it("starts with an empty reason on each open and closes after the cancel is saved", async () => {
         incoming = { ...arrival(), shipment: null };
         heldPermissions.add(PERMISSIONS.qc.incomingCancel);
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
+        heldPermissions.add(poPermission(incoming.po.category, "receive"));
         const cancel = vi.spyOn(incomingService, "cancel").mockResolvedValue(incoming);
         renderDetail();
         const dialog = () => within(screen.getByRole("alertdialog", { name: "Batalkan Kedatangan" }));
@@ -567,6 +569,8 @@ describe("IncomingDetailPage linked to a shipment (AC14, AC24)", () => {
     it("keeps Batalkan for an incoming created before the release (no shipment) and shows no hint", () => {
         incoming = arrival();
         heldPermissions.add(PERMISSIONS.qc.incomingCancel);
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
+        heldPermissions.add(poPermission(incoming.po.category, "receive"));
         renderDetail();
         expect(screen.getByRole("button", { name: "Batalkan" })).toBeTruthy();
         expect(screen.queryByText(HINT)).toBeNull();
@@ -902,6 +906,29 @@ describe("IncomingDetailPage QC category scope (AC10, AC11)", () => {
 
         expect(poLink()).toBeNull();
         expect(screen.getByText(incoming.po.po_number ?? "—")).toBeDefined();
+    });
+
+    it("QC staff without the Purchase receive key sees no Batal", () => {
+        incoming = { ...arrival(), shipment: null };
+        heldPermissions.add(PERMISSIONS.qc.incomingRead);
+        heldPermissions.add(PERMISSIONS.qc.incomingCancel);
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
+
+        renderDetail();
+
+        expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
+    });
+
+    it("QC receiver with both keys sees Batal", () => {
+        incoming = { ...arrival(), shipment: null };
+        heldPermissions.add(PERMISSIONS.qc.incomingRead);
+        heldPermissions.add(PERMISSIONS.qc.incomingCancel);
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
+        heldPermissions.add(poPermission(incoming.po.category, "receive"));
+
+        renderDetail();
+
+        expect(screen.getByRole("button", { name: "Batalkan" })).toBeTruthy();
     });
 
     it("AC10: the PO number is a link with the Purchase read key", () => {
