@@ -222,3 +222,25 @@ describe("IssueDialog", () => {
         });
     });
 });
+
+describe("IssueDialog focus after a refused save (DS-O04)", () => {
+    const save = () => { postButton().focus(); fireEvent.click(postButton()); };
+
+    it("the first empty field of the form gets the focus", async () => {
+        await openWith(counted);
+        save();
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Penerima")));
+        expect(issueService.create).not.toHaveBeenCalled();
+    });
+
+    it("a refused select of the server gets the focus after the form opens again", async () => {
+        await openWith(counted);
+        fireEvent.change(screen.getByLabelText("Penerima"), { target: { value: "Lab" } });
+        fireEvent.change(screen.getByLabelText("Lokasi penguasaan barang"), { target: { value: "Rak 1" } });
+        fireEvent.change(screen.getByLabelText("Jumlah"), { target: { value: "1" } });
+        vi.mocked(issueService.create).mockRejectedValueOnce(new ApiClientError(422, "Periksa isian", { code: "VALIDATION_ERROR", details: [{ path: "items.0.source_condition", message: "Kondisi tidak tersedia" }] }));
+        save();
+        await screen.findByText("Kondisi tidak tersedia");
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Kondisi" })));
+    });
+});
