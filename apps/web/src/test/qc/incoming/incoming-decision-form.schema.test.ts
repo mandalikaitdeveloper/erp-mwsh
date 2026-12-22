@@ -214,6 +214,8 @@ describe("start values, stored entries, and field paths", () => {
             total_reject_qty: "3", result: "", deviation_reason: "", defects: [{ defect_qty: "3", reason: "Bocor", photos: [{ slug: "photo-1", original_name: "foto-1.jpg" }] }],
         });
         expect(form.command()).toMatchObject({ photos: [], decision_items: [{ defects: [{ photos: [{ photo_slug: "photo-1" }] }] }] });
+        expect(startDecisionValues(lotOf({ decisions: [corrected] })).defects[0]).toHaveProperty("copied", true);
+        expect(JSON.stringify(form.command())).not.toContain("copied");
     });
 
     test("full-inspection AC37, AC40 a Cek ulang gives no lines, corrected or not; the follow-up of a HOLD starts at 0, and its new check with the lines of the HOLD", () => {
