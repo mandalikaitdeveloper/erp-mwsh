@@ -3,7 +3,7 @@
 Status: implemented ([docs/plans/2026-12-22-qc-hold-texts-and-inspection-form.md](../../../plans/2026-12-22-qc-hold-texts-and-inspection-form.md))
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, contract `packages/shared/src/qc/incoming/`, frontend `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/qc/incoming`
-Plans: none yet
+Plans: [2026-12-22-qc-hold-texts-and-inspection-form](../../../plans/2026-12-22-qc-hold-texts-and-inspection-form.md)
 Builds on: [final-decision](../final-decision/README.md) (S4), [lot-inspection](../lot-inspection/README.md) (S2), [special-test](../special-test/README.md). Their rules stay, except the rows of "Rules that this change replaces".
 
 ## Purpose
@@ -216,7 +216,7 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR24.
 
 | Rule | Decision | Reason |
 |---|---|---|
-| H06 | Two new endpoints and three optional response fields | stored results replay with the old shape |
+| H06 | Two new endpoints, three optional response fields, and one optional upload field | stored results replay with the old shape |
 | D11, S13 | The texts are append-only revisions, never updated or deleted | history of a posted QC document |
 | D12, D14 | The change takes the Incoming and lot locks and raises the lot version, as the signed BA upload | AB2, AB3 |
 | S05 | A missing PO category key answers 403, as the signed BA upload | BR9 |

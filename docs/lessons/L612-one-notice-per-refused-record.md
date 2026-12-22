@@ -17,7 +17,7 @@ Keep the refused or failed state per record; one shared notice loses the retry o
 
 ## Guard
 
-`apps/web/src/test/qc/incoming/use.ba-upload.test.tsx` covers two refused lots, with one entry per lot that holds the notice and the refused version.
+The case with two refused lots in `apps/web/src/test/qc/incoming/incoming-detail-ba.test.tsx` covers one notice per lot. The refused version of a lot is a separate state that outlives its notice.
 
 ## Evidence
 

@@ -113,7 +113,7 @@ Cetak Label QC
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Isi `<ba_number>`, one per Hold, open or ended | shown under the conditions of "Isi Berita Acara"; hidden for a corrected Hold or receipt, and for a Hold with an active signed file | → dialog Isi Berita Acara | the keys of its "Simpan" | AC8–AC10 |
-| Unduh Pemeriksaan Barang Datang | shown when the lot has `inspection_form` | print from the loaded detail | `qc:incoming:read` + PO category `read` | AC15–AC17 |
+| Unduh Pemeriksaan Barang Datang | shown when the lot has `inspection_form` | reads `GET /api/app/qc/incoming/:slug` in the click, with the rules of "Unduh BA". Without a form in that answer: "Form pemeriksaan lot ini tidak tersedia. Muat ulang halaman." | `qc:incoming:read` + PO category `read` | AC15–AC17 |
 | Unduh BA of a lot whose receipt was corrected | the BA of each Hold with "DIBATALKAN"; no other item | print | as today | AC29 |
 
 The menu shows when at least one item shows. A lot with only an active check now has the menu.

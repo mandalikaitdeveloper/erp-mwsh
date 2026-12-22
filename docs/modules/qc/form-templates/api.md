@@ -9,7 +9,7 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 | PATCH | `/api/app/qc/incoming/:slug/counts/:countSlug/hold-action` | Replace the four texts of a quantity Hold | `qc:incoming:count`; the service checks the PO category `read` and `receive` keys | 200, also for a replay | 400, 401, 403, 404, 409, 413, 422 | implemented |
 | GET | `/api/app/qc/incoming/:slug` (existing) | Adds `hold_action` to each count and decision, and `hold_action_changes` and `inspection_form` to each lot | as today | 200 | as today | implemented |
 
-The signed BA upload, the check endpoints, and the correction endpoint keep their contract. The inspection form needs no endpoint: it
+The signed BA upload gets one optional field (Signed BA upload, below). The check endpoints and the correction endpoint keep their contract. The inspection form needs no endpoint: it
 prints from the detail. Existing detail fields that the screens use: `items[].rm`, `lots[]` (`lot_code`, `version`, `received_qty`,
 `supplier_batch`, `supplier_batch_internal`, `corrections`), `counts[]` and `decisions[]` (`ba_number`, `ba_files`, `reversed`),
 `counts[].actual_qty`, `decisions[].held_qty`, `po`, `supplier`, `sj_number`, `sj_date`, and `received_on`. The held quantity of a quantity
@@ -28,6 +28,17 @@ Hold is the `received_qty` of its lot.
   version, and correction rules. The first write alone writes the activity log.
 - The web client treats `STALE_VERSION`, `QC_STATE_INVALID`, `QC_HOLD_ACTION_LOCKED`, and `QC_HOLD_ACTION_UNCHANGED` as definite refusals
   of a resend, because the server gives them only after its replay lookup.
+
+## Signed BA upload (existing, delta)
+
+- `keeps_opening_version` (optional, `true` or `false`): the client keeps the lot version of its opening. The web client always sends
+  `true` for "Unggah BA".
+- Without `true`, an upload on a Hold with at least one saved revision answers 409 `STALE_VERSION`: "Halaman ini versi lama. Muat ulang
+  halaman, lalu cocokkan BA terbaru sebelum mengunggah." A browser tab from before this change raises its version by itself, so its
+  version does not prove which texts the user saw (AB7).
+- A Hold without a saved revision and every other owner type ignore the field. It is not in the request hash, so a resend of a stored
+  upload replays.
+- Release order: the API first, then the web app. The API before this change refuses the new field.
 
 ## Response fields
 
@@ -58,4 +69,4 @@ Hold is the `received_qty` of its lot.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-22 | two endpoints, three optional response fields | no | not written yet |
+| 2026-12-22 | two endpoints, three optional response fields, one optional upload field | no | [2026-12-22-qc-hold-texts-and-inspection-form](../../../plans/2026-12-22-qc-hold-texts-and-inspection-form.md) |
