@@ -17,7 +17,7 @@ Modules: [item](../modules/item/README.md)
 - Failing test (T1): `item-s12f.migration.test.ts` → "AB9: the rename SQL runs when stock_opnames has no stock_opnames_pj_account_id_not_null constraint (PostgreSQL before 18)". The scratch column names its NOT NULL constraint otherwise. Before the fix: the CI error text.
 - Sibling cases: AC66, AB9, and the RENAME-only test expect the PostgreSQL 18 constraint or split the SQL at `;`. They become version-aware, so `backend-migration` passes on 16.
 - Edit of a merged migration (D01 "never edit an applied migration"): the user chose it on 2026-12-22. `prisma migrate status` and `migrate deploy` ignore the changed checksum (probe on a database with the old file: "up to date", "No pending migrations"). `prisma migrate dev` on a developer database with the old file reports a modified migration.
-- Tier: the fix edits a migration file, a Standard trigger (bug-fix §6). The Plan stop asks the user.
+- Tier: the fix edits a migration file, a Standard trigger (bug-fix §6). The user kept the Bug tier at the Plan stop (2026-12-22): no schema change, no new migration.
 
 ## Tasks
 
@@ -29,13 +29,13 @@ Modules: [item](../modules/item/README.md)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-22 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
+- Main executor: claude:sonnet (subagent of this session, worktree `../ERP-FLAMBOYAN-pg16-migration-guard`)
 - Code reviewer: codex:gpt-6-luna medium
 - Review cap: 5
-- Finish: PENDING
+- Finish: push by SHA + PR to `staging` marked ready + one `ci-ok` check; the user merges
 - Team mode: team
 - Positions: SA=n/a; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
 - Environment: own test database `flamboyan_pg16guard_test` (the shared `flamboyan_test` is at 186 of 234 migrations; not touched)
