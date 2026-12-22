@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FilePenLine } from "lucide-react";
 import { Controller, useForm, type UseFormReturn } from "react-hook-form";
@@ -12,6 +13,7 @@ import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { showQCApiError } from "@/features/qc/qc-form";
 import { qty } from "@/features/qc/qc-format";
+import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { cn, formatNumber } from "@/lib/utils";
 import { HOLD_ACTION_LABEL, HoldActionFormSchema, holdActionValues, isHoldActionUnchanged, toHoldActionTexts, type HoldActionFormValues } from "../incoming-hold-action-form.schema";
@@ -74,25 +76,32 @@ export function HoldActionDialog({ holdAction, session }: HoldActionDialogProps)
   const { hold, opened, stored, problem, reading, readFailed } = session;
   // A kept attempt shows the texts that it sent (DS-M07).
   const form = useForm<HoldActionFormValues>({
-    resolver: zodResolver(HoldActionFormSchema), defaultValues: holdActionValues(command.attempt?.payload ?? opened),
+    resolver: zodResolver(HoldActionFormSchema), defaultValues: holdActionValues(command.attempt?.payload ?? opened), shouldFocusError: false,
   });
   const returnFocus = useReturnFocusToPage(true);
   const leave = useLeaveUnknownSave(uncertain, holdAction.close);
   const busy = command.isSaving;
   const ended = problem?.kind === "ended";
+  const [actions, focusFirstError] = useFocusFirstError<HTMLDivElement>(uncertain || busy);
 
   useQCRefusal(holdAction, (error) => {
-    if (holdAction.refused(error)) return;
-    showQCApiError(error, form.setError, fieldOf);
-    const first = QC_HOLD_ACTION_FIELDS.find((field) => form.getFieldState(field).invalid);
-    if (first) form.setFocus(first);
+    if (!holdAction.refused(error)) showQCApiError(error, form.setError, fieldOf);
+    focusFirstError();
   });
+  // The read after a refusal can replace the message or the button that has the focus. A field that the user went on with keeps it.
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (problem && (focused === document.body || focused?.getAttribute("role") === "dialog")) focusFirstError();
+  }, [problem, readFailed, focusFirstError]);
 
   const submit = form.handleSubmit(async (values) => {
     const texts = toHoldActionTexts(values);
-    if (isHoldActionUnchanged(texts, stored.texts)) return form.setError("root", { type: "validate", message: "Belum ada perubahan" });
+    if (isHoldActionUnchanged(texts, stored.texts)) {
+      form.setError("root", { type: "validate", message: "Belum ada perubahan" });
+      return focusFirstError();
+    }
     await holdAction.save(texts);
-  });
+  }, focusFirstError);
 
   return (
     <>
@@ -107,9 +116,13 @@ export function HoldActionDialog({ holdAction, session }: HoldActionDialogProps)
                 stored={stored.texts[name] === opened[name] ? undefined : stored.texts[name] ?? "Belum diisi"} />
             ))}
             {problem?.kind === "stale" && readFailed
-              ? <MutationOutcomeNotice description="Data lot berubah. Data terbaru gagal dimuat." actionLabel="Muat Ulang" onAction={() => void holdAction.readAgain()} />
+              ? (
+                <div data-form-error tabIndex={-1}>
+                  <MutationOutcomeNotice description="Data lot berubah. Data terbaru gagal dimuat." actionLabel="Muat Ulang" onAction={() => void holdAction.readAgain()} />
+                </div>
+              )
               : <QCFormError message={form.formState.errors.root?.message ?? problem?.message} />}
-            <div className="flex justify-end gap-2 max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1">
+            <div ref={actions} className="flex justify-end gap-2 max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1">
               {ended ? <Button type="button" variant="outline" size="sm" onClick={leave.requestClose}>Tutup</Button> : (
                 <LotSaveActions saveLabel="Simpan" busy={busy} waiting={reading || readFailed} uncertain={uncertain} canResend={command.canResend}
                   onResend={() => void holdAction.resend()} onClose={leave.requestClose} />
