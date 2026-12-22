@@ -13,7 +13,8 @@ Skill: backend-security-review
 Findings: 5 found, each with a disposition. Severity count: High 0, Medium 0, Low 5. BE-SEC-01 (low, S10, S14) is new and accepted by the user. BE-SEC-02 (low, A10, H02), BE-SEC-03 (low, S11), BE-SEC-04 (low, S26), and BE-SEC-05 (low, S06) are older than this change and are follow-ups.
 Remediation: no code change. BE-SEC-01 is accepted as it is (user decision of 2026-12-23). BE-SEC-02 is a follow-up for ARC. BE-SEC-03 stays the follow-up of
 `docs/modules/qc/final-decision/README.md`. BE-SEC-04 and BE-SEC-05 are follow-ups for BE.
-Re-review: 2026-12-23, dispositions only. The source is still the source of `35f8e1daa`, and no test ran again. The scan result follows in the next commit.
+Re-review: 2026-12-23, dispositions only. The source is still the source of `35f8e1daa`, and no test ran again.
+`bun run check:security -- --base 63743280d --head HEAD` on `cea681fc0`: exit 0, `security-quality: PASS (98 changed files, 1 security scope(s))`.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open, and every low finding has a disposition. The orchestrator gave the dispositions on 2026-12-23.
