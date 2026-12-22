@@ -37,8 +37,9 @@ export async function loadHistoryLineCollisions(db: Db): Promise<HistoryLineColl
 }
 
 /**
- * Paired RM quantities with decimals in a LEGACY opname line (system, counted, initial count) or a condition document. They become FG
- * quantities, and the item CHECKs need whole numbers there (`stock_opname_items_*_qty_check`, `item_stock_cd_whole_qty_check`). Set-based (D09).
+ * Paired RM quantities with decimals in a LEGACY opname line (system, counted, initial count), a LEGACY transfer line, or a condition
+ * document. They become FG quantities, and FG quantities are whole numbers (`stock_opname_items_*_qty_check`,
+ * `item_stock_cd_whole_qty_check`). A transfer line has no such CHECK, so this blocker is its only guard (BR32). Set-based (D09).
  */
 export async function loadHistoryFractional(db: Db): Promise<HistoryFractional[]> {
     return db.$queryRaw<HistoryFractional[]>`
@@ -53,6 +54,24 @@ export async function loadHistoryFractional(db: Db): Promise<HistoryFractional[]
         JOIN finish_goods fg ON fg.id = ${pairedFgSql()}
         WHERE l.stock_domain = 'LEGACY'
           AND (l.system_qty <> trunc(l.system_qty) OR l.counted_qty <> trunc(l.counted_qty) OR l.initial_counted_qty <> trunc(l.initial_counted_qty))
+        UNION ALL
+        SELECT 'TRANSFER', tr.document_number, fg.code,
+               COALESCE(
+                   CASE WHEN l.requested_qty <> trunc(l.requested_qty) THEN l.requested_qty END,
+                   CASE WHEN l.prepared_qty <> trunc(l.prepared_qty) THEN l.prepared_qty END,
+                   CASE WHEN l.sent_qty <> trunc(l.sent_qty) THEN l.sent_qty END,
+                   CASE WHEN l.received_qty <> trunc(l.received_qty) THEN l.received_qty END,
+                   CASE WHEN l.returned_qty <> trunc(l.returned_qty) THEN l.returned_qty END,
+                   CASE WHEN l.lost_qty <> trunc(l.lost_qty) THEN l.lost_qty END,
+                   CASE WHEN l.pending_qty <> trunc(l.pending_qty) THEN l.pending_qty END)::text
+        FROM stock_transfer_items l
+        JOIN stock_transfers tr ON tr.id = l.transfer_id
+        JOIN raw_materials rm ON rm.id = l.rm_id
+        JOIN finish_goods fg ON fg.id = ${pairedFgSql()}
+        WHERE l.stock_domain = 'LEGACY'
+          AND (l.requested_qty <> trunc(l.requested_qty) OR l.prepared_qty <> trunc(l.prepared_qty)
+               OR l.sent_qty <> trunc(l.sent_qty) OR l.received_qty <> trunc(l.received_qty)
+               OR l.returned_qty <> trunc(l.returned_qty) OR l.lost_qty <> trunc(l.lost_qty) OR l.pending_qty <> trunc(l.pending_qty))
         UNION ALL
         SELECT 'CONDITION', d.document_number, fg.code, d.qty::text
         FROM stock_condition_documents d

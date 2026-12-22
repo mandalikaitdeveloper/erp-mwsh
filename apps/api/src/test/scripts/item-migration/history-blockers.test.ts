@@ -103,6 +103,22 @@ describe("dry run lists the S12f blockers", () => {
         expect(dry.lines.join("\n")).toContain("12.5");
     });
 
+    test("HISTORY_QTY_FRACTIONAL: a paired RM transfer line of 2.5 would become an FG line", async () => {
+        const { rm } = await seedPair("GOR-30");
+        const source = await createWarehouse();
+        const destination = await createWarehouse();
+        const transfer = await createLegacyTransfer("COMPLETED", "TRF-202611-00005", [source, destination]);
+        await createLegacyTransferLine(transfer.id, { rm_id: rm.id, requested_qty: 2.5, sent_qty: 2.5, received_qty: 2.5 });
+
+        const dry = await runDryRun(prisma, { mapping: null });
+
+        expect(dry.exitCode).toBe(1);
+        expect(dry.blockers.map((blocker) => blocker.kind)).toEqual(["HISTORY_QTY_FRACTIONAL"]);
+        const text = dry.lines.join("\n");
+        expect(text).toContain("TRF-202611-00005");
+        expect(text).toContain("2.5");
+    });
+
     test("HISTORY_QTY_FRACTIONAL: a condition document of a paired RM with qty 2.5 would become an FG document", async () => {
         const { rm } = await seedPair("GOR-30");
         const warehouse = await createWarehouse();

@@ -22,7 +22,7 @@ export type LongCategoryName = { source: "FG" | "RM"; name: string; length: numb
 /** S12f (data.md §9): two lines of one LEGACY opname or transfer (same condition) land on one item: an FG and its paired RM. */
 export type HistoryLineCollision = { kind: "OPNAME" | "TRANSFER"; document_number: string; sku: string };
 /** S12f: a paired RM quantity with decimals that becomes an FG quantity (a LEGACY opname line or a condition document). */
-export type HistoryFractional = { kind: "OPNAME" | "CONDITION"; document_number: string; sku: string; qty: string };
+export type HistoryFractional = { kind: "OPNAME" | "TRANSFER" | "CONDITION"; document_number: string; sku: string; qty: string };
 /** S12f: legacy history rows (count) at a location that is neither a Warehouse nor an outlet. */
 export type HistoryUnknownLocation = { source: "MOVEMENT" | "SNAPSHOT" | "CONDITION_DOCUMENT"; location_id: string; rows: number };
 /** S12f: a LEGACY transfer line of an unpaired RM in a condition other than GOOD (CHECK `stock_transfer_items_item_condition_check`). */
