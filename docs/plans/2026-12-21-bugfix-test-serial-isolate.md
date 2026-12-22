@@ -36,6 +36,13 @@ Modules: -
 - T4 raises `backend-integration` `timeout-minutes` from 45 to 75 in `.github/workflows/sop-gate.yml`. The serial run with `--isolate` exceeded 45 minutes after 771 of 809 files (run 50856061495).
 - T4 also corrects `docs/testing/ci.md`: the job runs `bun run test:serial`, not `bun run test`.
 
+### Revision 4 (2026-12-22, after PR #1036 CI)
+
+- CI on `ba175e4d8` (run 50961739995, job 157325740071): `frontend-ui` failed one case, `src/test/qc/penyerahan/penyerahan-history.test.tsx` "lists every document, also a reversed one…" (AC18): `Unable to find role="row" and name /QCH-202612-00001/` after 1422 ms. The same helper failed `hand-over-dialog.test.tsx` AC15 (`/LOT-0012/`) in a loaded local run of S12f. The test and the helper came to `staging` with #1030; this branch does not change them.
+- Cause [Likely]: `tableRow` (`apps/web/src/test/qc/penyerahan/penyerahan.render.tsx:31`) polls `findByRole("row", { name })`. Each poll computes the accessible name of every row; under CI load the polls use the whole 1000 ms default wait. No local repro: 3 runs under 10 `yes` processes gave 60 pass each.
+- Fix (T5): wait on the cheap `findAllByText(name)` first, then run the role query (L027, `frontend-testing` patterns). The role query and its assertion stay the same; no timeout is raised.
+- User decision (2026-12-22): fix the helper on this branch ("ya, perbaiki helper penyerahan di PR #1036").
+
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
@@ -44,10 +51,11 @@ Modules: -
 | T2 | be | BE | tests | revert T1 (`apps/api/package.json`, `apps/api/scripts/test-parallel.ts`, `apps/api/scripts/test-parallel.test.ts`); `apps/api/src/test/qc/incoming/incoming.fixture.ts` (`fakeS3Storage` registers `afterAll` restore of the spies it installs); `afterAll(() => mock.restore())` in the 13 leaking test files (forecast sign-off 6, prodev sign-off 1, purchase po 3, tracking 2, `qc/incoming/incoming.routes.test.ts`); `apps/api/src/test/purchase/po/term-document/term-document.fixture.ts` (restore its 3 spies); `apps/api/src/test/forecast/sign-off/sign-off.item-key.test.ts` (own `presignUrl` spy) | `backend-testing` | the 4-file repro fails first (5 fail) on `bun run --cwd apps/api test:serial`, then 0 fail; `sign-off.item-key` alone 7 pass; full `bun run --cwd apps/api test:serial` 0 fail (scratch probe first); `bun run --cwd apps/api typecheck` | T1 |
 | T3 | be | BE | tests | `apps/api/src/test/conventions/s3-spy-restore.test.ts` (every test file or fixture that calls `spyOn(s3Lib` or `spyOn(S3Client` also restores) | `backend-testing` | the new test fails on the T1 head (lists the 14 files), then passes; `bun run --cwd apps/api gate` | T2 |
 | T4 | be | BE | CI | `.github/workflows/sop-gate.yml` (`backend-integration` `timeout-minutes` 45 → 75), `docs/testing/ci.md` (`backend-integration` row: `test:serial`) | `backend-testing` | full `bun run --cwd apps/api test:serial` 0 fail with its duration recorded; `bun run check:workflow`; `bun run --cwd apps/api gate` | T3 |
+| T5 | fe | FE | tests | `apps/web/src/test/qc/penyerahan/penyerahan.render.tsx` (`tableRow` waits on the text, then the role query) | `frontend-testing` | `bunx vitest run --config vitest.ui.config.ts src/test/qc/penyerahan/` 60 pass, durations before and after recorded; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui` | T4 |
 
 ## Execution Context
 
-- Plan approved: user, 2026-12-21 (Plan stop, flow §5); revision 2 (T2, T3): user, 2026-12-22 (Plan stop); revision 3 (choice a, T4): user, 2026-12-22 (Plan stop)
+- Plan approved: user, 2026-12-21 (Plan stop, flow §5); revision 2 (T2, T3): user, 2026-12-22 (Plan stop); revision 3 (choice a, T4): user, 2026-12-22 (Plan stop); revision 4 (T5): user, 2026-12-22
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
 - Main executor: claude:opus-5-5 (this session, inline)
@@ -55,7 +63,7 @@ Modules: -
 - Review cap: 5
 - Finish: push + draft PR + CI check
 - Team mode: team
-- Positions: SA=n/a; ARC=n/a; BE=Mikael Aditya N; FE=n/a; QA=n/a
+- Positions: SA=n/a; ARC=n/a; BE=Mikael Aditya N; FE=Mikael Aditya N (T5); QA=n/a
 
 ## Ledger
 
