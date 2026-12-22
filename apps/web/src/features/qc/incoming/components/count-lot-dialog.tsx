@@ -16,6 +16,7 @@ import { isAboveTolerance } from "@erp/shared/qc/incoming/count-calculation";
 import { showQCApiError } from "../../qc-form";
 import { QCFormError } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
+import { useFocusFirstError } from "../../use.focus-first-error";
 import { useQCDraft } from "../../use.qc-draft";
 import {
   confirmedCount, countEntriesFor, countFormPath, countFormSchema, CountFormFieldsSchema, countOriginOf, countStartOf, growWeights, nextCheckValues, readCountForm, type CountFormValues,
@@ -94,13 +95,16 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   /** The question above 110%, with the request that it asks about and the lot that this request was checked on. */
   const [confirmation, setConfirmation] = useState<(CountConfirmation & { request: CountCommand; lot: CountLot }) | null>(null);
   const after = useRef<AfterCount>(command.attempt?.payload.after ?? "close");
-  const top = useRef<HTMLDivElement>(null);
-  const body = useRef<HTMLDivElement>(null);
+  // True from the question above 110% until it gave the focus back, so a refused save waits for that.
+  const [questionHeld, setQuestionHeld] = useState(false);
   const facts = { ...lot, surplus_reason_required: surplusReasonRequired };
   /** Entries that start on this lot now: they name their lot, their stage, and their HOLD (lot-entry-origin.ts). */
   const startedOn = (on: CountLot, entries = startOf(on)): CountFormValues => ({ ...entries, origin: countOriginOf(entries, on) });
   const form = useForm<CountFormValues>({ defaultValues: startedOn(lot), resolver: zodResolver(countFormSchema(facts)), shouldFocusError: false });
-  const { errors, isDirty } = form.formState;
+  const { errors, isDirty, isSubmitting } = form.formState;
+  // The first error in reading order gets the focus, else the message of the form (DS-O04). react-hook-form shows the errors of a
+  // refused save when the submit ends, so the focus waits for that too.
+  const [body, focusFirstError] = useFocusFirstError<HTMLDivElement>(locked || isSubmitting || questionHeld);
   const values = form.watch();
   const reading = readCountForm(values, facts);
   const draft = useQCDraft<CountFormValues>({
@@ -135,14 +139,6 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
     if (isDirty) draft.clear();
     form.reset(startedOn(lot, countStartOf(lot, true)));
     setSurplusReasonRequired(false);
-  };
-  // The error text needs one render before its field can be found. The first error in reading order gets the focus (DS-O04).
-  const focusFirstError = () => {
-    setTimeout(() => {
-      const field = body.current?.querySelector<HTMLElement>("[aria-invalid=true]:not(:disabled)");
-      if (field) field.focus();
-      else top.current?.scrollIntoView({ block: "nearest" });
-    }, 0);
   };
   // The next check of the same lot starts from the saved one, so it waits for the fresh Incoming (final-decision BR32).
   const [savedCheck, setSavedCheck] = useState<{ slug: string; number: number } | null>(null);
@@ -210,6 +206,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   // The answer belongs to the request that the question showed. A lot that changed since ends the question, and QC checks again (DS-O04).
   const asksSameLot = confirmation !== null && confirmation.lot.version === lot.version && confirmation.lot.hold?.slug === lot.hold?.slug
     && confirmation.lot.full_count === lot.full_count;
+  useEffect(() => { if (asksSameLot) setQuestionHeld(true); }, [asksSameLot]);
   useEffect(() => {
     if (confirmation === null || asksSameLot) return;
     setConfirmation(null);
@@ -280,7 +277,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
         checks={countChecks(lot.checks, lot.unit)} currentTab={view.tab}
         fact={<>{following || resulting ? "Ditahan" : `Cek ke-${lot.check_number} · Jumlah diterima`} <strong>{qty(lot.received_qty, lot.unit)}</strong></>}
         onClose={guard.requestClose} methods={form} onSubmit={opening || (following && !canRelease) ? (event) => event?.preventDefault() : save} locked={busy || uncertain} loading={waiting} opening={opening}
-        notice={<div ref={top} className="flex flex-col gap-3 empty:hidden">
+        notice={<div className="flex flex-col gap-3 empty:hidden">
           {uncertain && <CountStatusNotice canResend={command.canResend} busy={busy} reload={reload} />}
           {waiting && saved === "failed" && <CountSavedNotice reload={reload} />}
           {notice}
@@ -333,7 +330,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
           {children?.(form)}
         </div>
       </LotDialogFrame>
-      <CountConfirmDialog confirmation={asksSameLot ? confirmation : null} unit={lot.unit} onCancel={() => setConfirmation(null)}
+      <CountConfirmDialog confirmation={asksSameLot ? confirmation : null} unit={lot.unit} onCancel={() => setConfirmation(null)} onClosed={() => setQuestionHeld(false)}
         onConfirm={() => {
           if (!confirmation) return;
           setConfirmation(null);

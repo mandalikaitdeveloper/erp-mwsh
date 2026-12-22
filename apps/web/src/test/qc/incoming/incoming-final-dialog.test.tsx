@@ -24,6 +24,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 import { incomingWith, planFields, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { click, DECIDE_GRANTS, field, openFinal, reload, type } from "./decision.render";
+import { clickWithFocus, RENDER_ORDERS, rendersAfterTimers } from "../render-order";
 
 const SAVE = "Simpan";
 /** The example of the requirement: 1.000 received, 5 short at the count, 10 issue at the quality check. */
@@ -118,6 +119,25 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     await waitFor(() => expect(document.activeElement).toBe(field("Jumlah", group("Sampel QC"))));
     expect(document.getElementById(field("Jumlah", group("Sampel QC")).getAttribute("aria-describedby")!)?.textContent).toBe("Paling banyak 985 Pcs");
     expect(decideFinalMock).not.toHaveBeenCalled();
+  });
+
+  it.each(RENDER_ORDERS)("%s: the first error of a refused save gets the focus", async (_name, order) => {
+    await openFinal(one());
+    fill("Sampel QC", "986", "Uji segel");
+    order();
+    clickWithFocus(screen.getByRole("button", { name: SAVE }));
+    await screen.findByText("Paling banyak 985 Pcs");
+    await waitFor(() => expect(document.activeElement).toBe(field("Jumlah", group("Sampel QC"))));
+    expect(decideFinalMock).not.toHaveBeenCalled();
+  });
+
+  it("a slow computer: a refusal for the missing batch gives the focus to its Alert", async () => {
+    decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Batch supplier belum diisi", { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
+    await openFinal(one({ supplier_batch: "B-2411" }));
+    rendersAfterTimers();
+    clickWithFocus(screen.getByRole("button", { name: SAVE }));
+    const alert = (await screen.findByText("Batch supplier belum diisi")).closest("[role=alert]");
+    await waitFor(() => expect(document.activeElement).toBe(alert));
   });
 
   it("the line for QC cannot go away; an added one can, and ten lines are the most", async () => {

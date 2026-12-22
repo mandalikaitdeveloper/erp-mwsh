@@ -23,6 +23,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 
 import { incomingWith, livePlan, noPlan, planFields, PLAN_KEY, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 import { click, DECIDE_GRANTS, field, fillDefect, openDecision, pick, reload, total, type, typeTotal } from "./decision.render";
+import { clickWithFocus, RENDER_ORDERS, rendersAfterTimers } from "../render-order";
 
 const SAVE = "Simpan";
 const NO_BA = "BA bertanda tangan belum ada. Lot tetap bisa dilanjutkan.";
@@ -329,6 +330,25 @@ describe("the batch gate of Tolak seluruh lot (final-decision BR43, ui.md → Ba
     expect(button(SAVE).disabled).toBe(true);
     expect(button("Tutup").disabled).toBe(false);
     expect(decideMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a slow computer: a refusal for the missing batch gives the focus to its Alert", async () => {
+    decideMock.mockRejectedValueOnce(new ApiClientError(422, REFUSAL, { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
+    await openDecision(withBatch("B-2411"));
+    pick("Tolak seluruh lot");
+    rendersAfterTimers();
+    clickWithFocus(screen.getByRole("button", { name: SAVE }));
+    const alert = (await screen.findByText(BATCH_ALERT)).closest("[role=alert]");
+    await waitFor(() => expect(document.activeElement).toBe(alert));
+  });
+
+  it.each(RENDER_ORDERS)("%s: the first error of a refused save gets the focus", async (_name, order) => {
+    await openDecision(withBatch("B-2411"));
+    order();
+    clickWithFocus(screen.getByRole("button", { name: SAVE }));
+    await waitFor(() => expect(radio("Release").getAttribute("aria-invalid")).toBe("true"));
+    await waitFor(() => expect(document.activeElement).toBe(radio("Release")));
+    expect(decideMock).not.toHaveBeenCalled();
   });
 
   // BR2-F2: Muat Ulang of the Alert runs the refresh cycle of the dialog, so it also ends a failed read of the refusal.
