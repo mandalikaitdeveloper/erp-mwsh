@@ -158,7 +158,8 @@ describe("BA HOLD print with special tests (special-test BR18)", () => {
       result: "RELEASED", sample_defect_qty: 3, recommendation: "HOLD", sampling_plan: planFields,
       defects: [wireDefect(1, 3, "Tutup retak"), { ...wireDefect(2, 1, "Bocor di segel"), special_test_position: 1 }], special_tests: [bocor()],
     });
-    const rest = hold({ sample_defect_qty: null, sample_decision_slug: "qcd-1", defects: [], held_qty: 400 });
+    // As the API sends it (special-test api.md → Stored result): the held rest has an empty special_tests, and sample_decision_slug names the owner.
+    const rest = hold({ sample_defect_qty: null, sample_decision_slug: "qcd-1", defects: [], special_tests: [], held_qty: 400 });
     const data = l1([first, rest]);
     expect(buildBaHoldDocument(data).sections?.map(({ rows }) => rows)).toEqual([
       [{ no: 1, reason: "Tutup retak", defect_qty: "3", photos: 1 }], [{ no: 1, reason: "Bocor di segel", defect_qty: "1", photos: 1 }],
