@@ -6,11 +6,12 @@ Plan: docs/plans/2026-12-22-qc-full-inspection-main.md (T21)
 Position: FE (self-review, team mode; holder Kujangga). The CODE review by another model family is still due.
 Diff reviewed: `git diff 87439ca0d..8e1707240 -- apps/web` (T15 1dcbc94ab, T16 277278a4d, T17 303d52ebb, T18 640f001f6, T19 0c4ba605a,
 T20 8e1707240). 86 files, 42 source files.
+Delta reviewed: `git diff 18570b918..b36a5daa7 -- apps/web`, the fixes of the CODE review round 1. 14 files, 7 source files. See section 11.
 
 Scope: apps/web/src/features/qc (incoming, issue, components, use.qc-draft.ts)
 Skill: frontend-security-review
 Findings: 0 (0 high, 0 medium, 0 low)
-Remediation: none needed. This launch changed no source file.
+Remediation: none needed. The fixes of F1 to F5 of the CODE review are in 2513b0a23, 370797739, 618b338c9, and b36a5daa7.
 Re-review: 2026-12-23, `bun run check:security -- --base 63743280d7640829f851947529e5c608770386fb --head HEAD` on the commit of this file → `security-quality: PASS (140 changed files, 1 security scope(s))`.
 Status: PASS
 
@@ -83,7 +84,8 @@ Entry points reviewed: 7
 - `checked_qty` and `full_count` are claims of QC. The server compares them with the locked lot.
 - Hidden entries stay out of the request (`toDecisionCommand` in `incoming-decision-forms.ts`).
 - The question above 110% keeps the checked request. Its answer adds only `confirm_over_tolerance`. A changed version, HOLD, or stage ends it.
-- FS10: the page owns each attempt. The same input keeps its key after a refusal, and another input gets a new key.
+- FS10: the page owns each attempt. The same input keeps its key after a refusal in the same dialog. Another input, or a new open without a
+  kept attempt, gets a new key.
 - FS12: the added post-replay codes equal api.md → Lost answers. On the be branch, each one is raised after the second replay lookup:
 
 | Command | Added codes | Place |
@@ -106,6 +108,18 @@ Entry points reviewed: 7
 ### 10. Dependencies
 
 - No package or lockfile changed, so `check:audit` is not required.
+
+### 11. Delta of the CODE review round 1 (18570b918..b36a5daa7)
+
+- F1: a sent final decision keeps its lot until the refusal shows. Entries of lot A never fill lot B, and B opens on its own draft
+  (`incoming-final-dialog.tsx`). A quality dialog that opens again while its save runs shows the sent lot (`incoming-decision-dialog.tsx`).
+- F2: "Mulai dari awal" is absent while a save runs or is uncertain, so the sent entries and their draft stay.
+- F3: a form whose entries belong to another check starts without the lines, the quantity, and the photos of a corrected check.
+- F4: a new open of the move, the count, and the count correction drops the key only without a kept attempt. An unknown result keeps its key and body.
+- F5: a text of the footer only.
+- Authorization, tokens, transport, env, redirects, uploads, and dependencies: no added line. The new message is React text with a lot code.
+- Tests: `incoming-sent-lot.test.tsx`; `incoming-full-inspection-move.test.tsx` → "F4 one key for each open dialog"; `incoming-decision-base.test.tsx`
+  → "a form that starts again after another check …".
 
 ### Coverage (owasp.md)
 
@@ -140,4 +154,6 @@ Entry points reviewed: 7
 - `bun run --cwd apps/web typecheck` → exit 0. `bun run check:parity` → exit 0.
 - `bun run --cwd apps/web check:conventions` → exit 0, 0 error, 2 warn, both outside `features/qc`. `check:arch` → exit 0, 11 passed.
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0, `no hit (6a-6i, 7597 added line(s))`.
+- On b36a5daa7: `test:logic src/test/qc` → exit 0, 1262 passed. `test:ui` with the same paths → exit 0, 1509 passed. `typecheck` → exit 0.
+  `check:conventions` → exit 0, 0 error, 2 warn. `check:arch` → exit 0, 11 passed. `verify-greps.ts --include-ui` → exit 0, no hit.
 - Not run: the web suites outside QC, `build`, and any browser check.
