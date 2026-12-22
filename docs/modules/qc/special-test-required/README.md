@@ -162,9 +162,9 @@ Ready: 2026-12-22, user (Mikael).
 - SA executor: claude:claude-opus-5-5 (this session, orchestrator).
 - Self-review SA: every BR1–BR10 has an AC; AC2, AC5, AC7, AC11, AC12 are negative examples; AB1–AB3 cover the bypass,
   the wrong item, and the wrong role. Every number was checked against its rule. Result: pass.
-- Open for SA (`ui.md`): the flag field in the RM side panel and the FG Builder (detail step and review), the locked tick
-  and hint in "Cek Kualitas", the 422 messages of BR6 and BR8.
 - Open for ARC: (1) the column, its CHECK with `plan_purchase`, and the `items_archive` mirror; (2) the lot field in the
   Incoming detail response (not on the strict `PurchaseItemRefSchema`); (3) where the server rule runs in
   `checkLot`/`planDecision` and its error code; (4) the CSV column and the import row error.
-- Next: SA (`ui.md` requirements), then ARC (Mikael).
+- SA part A (`ui.md`, 2026-12-22): Screen flow, Screen design decisions, Elements, and Permission matrix written; every
+  Elements row names its data and AC; no empty matrix cell. Result: pass.
+- Next: ARC (Mikael).

@@ -177,8 +177,9 @@ Ready: 2026-12-22, user (Mikael).
 - SA executor: claude:claude-opus-5-5 (this session, orchestrator).
 - Self-review SA: every BR1–BR9 has an AC (BR8, BR9 unchanged rules with AC3, AC12); AC5, AC7, AC8 are negative
   examples; AB1–AB4 cover scope, price leak, over-grant, and replay. Result: pass.
-- Open for SA (`ui.md`): the PO number as plain text (BR6), the role editor group (BR1); no new screen.
 - Open for ARC: (1) the helper split: a QC category read check and the receive/reverse check (BR3); (2) the data
   migration SQL and its test (BR5, AC9); (3) the registry, dependency, and level entries and the key count tests;
   (4) the doc rows of every QC module that state the old rule.
-- Next: SA (`ui.md` requirements), then ARC (Mikael).
+- SA part A (`ui.md`, 2026-12-22): Screen flow, Screen design decisions, Elements, and Permission matrix written; every
+  Elements row names its data and AC; no empty matrix cell. Result: pass.
+- Next: ARC (Mikael).
