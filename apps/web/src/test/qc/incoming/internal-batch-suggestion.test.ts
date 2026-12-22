@@ -6,7 +6,7 @@ import {
     type SuggestionState,
 } from "@/features/qc/incoming/internal-batch-suggestion";
 
-// Review fe r4 (F1, F2; BR57–BR59, AC79–AC81): every state of "Nomor tanpa batch" and each transition between them.
+// Review fe r4 (F1, F2; BR57–BR59, AC79–AC81): every state of "Nomor internal" and each transition between them.
 const KEY = "key-2026-12-21";
 const OTHER = "key-2027-01-02";
 const SCOPE = "scope-a";

@@ -5,7 +5,7 @@ import { ApiClientError } from "@/lib/api";
 import { useInternalBatchSuggestion } from "@/features/qc/incoming/use.incoming";
 import { signedIn } from "./render-incoming-hook";
 
-// Shared by the hook tests of "Nomor tanpa batch" (use.incoming-internal-batch*.test.tsx). Each test file mocks the service.
+// Shared by the hook tests of "Nomor internal" (use.incoming-internal-batch*.test.tsx). Each test file mocks the service.
 export const answer = (number: string | null, stored = false): ResponseQCInternalBatchSuggestionDTO => ({ number, stored });
 export const refusal = (status: number, code: string) => new ApiClientError(status, code, { code });
 
@@ -33,7 +33,7 @@ export const mountSuggestion = (initialProps: SuggestionProps) => {
             setValue(number);
         };
         const suggestion = useInternalBatchSuggestion("inc-1", { held: false, ...props, value, fill });
-        // The warehouse types or pastes into "Nomor tanpa batch": the change handler of the field marks the edit.
+        // The warehouse types or pastes into "Nomor internal": the change handler of the field marks the edit.
         const type = (number: string) => {
             setValue(number);
             suggestion.markEdited();
