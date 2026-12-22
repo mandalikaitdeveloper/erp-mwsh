@@ -182,17 +182,7 @@ const specialTestNotPurchasable = () =>
         "ITEM_SPECIAL_TEST_NOT_PURCHASABLE",
     );
 
-// BE-SEC-02: a plain table CHECK answers 23514 with `new row for relation "items" violates check constraint "<name>"`. That text
-// does not start with the constraint name, so `isPrismaCheckViolationOn` (trigger messages) does not match it. The text sits in
-// the error message, and in the driver error of `meta` for an ORM write.
 const SPECIAL_TEST_CHECK = "items_special_test_required_purchasable_check";
-const isSpecialTestCheckViolation = (error: unknown): boolean => {
-    if (!(error instanceof Error)) return false;
-    const meta = "meta" in error ? JSON.stringify(error.meta ?? null) : "";
-    return `${error.message} ${meta}`.includes(`check constraint \\"${SPECIAL_TEST_CHECK}\\"`)
-        || `${error.message} ${meta}`.includes(`check constraint "${SPECIAL_TEST_CHECK}"`)
-        || isPrismaCheckViolationOn(error, SPECIAL_TEST_CHECK);
-};
 
 const resolveSpecialTestRequired = (
     type: ItemTypeValue,
@@ -646,7 +636,7 @@ export const createItemWithOutcome = async (
         return { item: mapItemDetail(row, access), ...(saved ? { recipe: saved } : {}), ...(input.type === "FG" && input.data.forecast ? { forecastSaved: true } : {}) };
     } catch (error) {
         if (isPrismaCheckViolationOn(error, PREFERRED_CONSTRAINT)) throw preferredRequiredError();
-        if (isSpecialTestCheckViolation(error)) throw specialTestNotPurchasable();
+        if (isPrismaCheckViolationOn(error, SPECIAL_TEST_CHECK)) throw specialTestNotPurchasable();
         if (isConversionForeignKeyViolation(error)) throw conversionNotFound();
         if (recipe && isPrismaUniqueErrorOn(error, "sku")) throw await skuTakenOf(sentSkus(recipe, data.sku));
         return rethrowSkuTaken(error);
@@ -780,7 +770,7 @@ export const updateItemWithOutcome = async (
         return { item: mapItemDetail(row, access), ...(saved ? { recipe: saved } : {}), ...(input.type === "FG" && updateSetsForecast(input.data) ? { forecastSaved: true } : {}) };
     } catch (error) {
         if (isPrismaCheckViolationOn(error, PREFERRED_CONSTRAINT)) throw preferredRequiredError();
-        if (isSpecialTestCheckViolation(error)) throw specialTestNotPurchasable();
+        if (isPrismaCheckViolationOn(error, SPECIAL_TEST_CHECK)) throw specialTestNotPurchasable();
         if (isConversionForeignKeyViolation(error)) throw conversionNotFound();
         // The edit sends no FG SKU (BR20): only the new RM SKUs can collide.
         if (recipe && isPrismaUniqueErrorOn(error, "sku")) throw await skuTakenOf(sentSkus(recipe));
