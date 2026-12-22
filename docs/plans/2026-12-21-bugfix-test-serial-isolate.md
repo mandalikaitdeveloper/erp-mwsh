@@ -28,6 +28,7 @@ Modules: -
 - Status 2026-12-22 (WIP, stopped by the user): the full serial run of H5 (scratch, no `--isolate`) gave 12612 pass, 44 fail: 3 known-slow `item/issuance/issuance-report.test.ts` cases (50k filter, local only) and the same 41 tracking cases as H3. Cause: `fakeS3Storage` called inside a test (tracking helpers) registers an `afterAll` that runs right after that test; the next test still needs the fake. Third failed hypothesis without `--isolate` (H2, H3, H5): stop rule of `bug-fix` §4.
 - Committed as WIP (valid for either direction): `afterAll` restores in the 13 leaking test files and `term-document.fixture.ts`, the own presign spy in `sign-off.item-key.test.ts`, and T3 (`conventions/s3-spy-restore.test.ts`). The `incoming.fixture.ts` change of H5 is not committed. T1 (`--isolate`) is still on the branch.
 - Open choice for the user: (a) keep `--isolate`, raise `backend-integration` `timeout-minutes` 45 → 75; (b) H6: each test file that uses the S3 fake calls a file-level restore helper at top level, and `fakeS3Storage` throws when `Bun.main` (the running file, probed) has not registered.
+- Hand-off 2026-12-22 (user): the testing gate runs on another PC. That session picks (a) or (b) with the user, then runs `bun run --cwd apps/api test:serial` in full (the CI command), `bun run --cwd apps/api gate`, the CODE review (ask: Orca or native codex account), and marks PR #1036 ready.
 
 ## Tasks
 
