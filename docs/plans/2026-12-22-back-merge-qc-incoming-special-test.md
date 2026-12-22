@@ -210,8 +210,8 @@ No new permission key. Main's new endpoints (internal batch suggestion, special 
 
 ## Execution Context
 
-- Plan approved: PENDING
-- Execution mode: PENDING
+- Plan approved: user 2026-12-22 (start bundle: "Setuju, Full execution"; DESIGN+PLAN r6 APPROVED)
+- Execution mode: 1 (Full execution)
 - Transport: inline
 - Orchestrator: none
 - Doc author: claude:opus-5-5 (this session; SA and ARC)
@@ -226,7 +226,7 @@ No new permission key. Main's new endpoints (internal batch suggestion, special 
 - Team mode: team
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
 - QA report: docs/qa/2026-12-22-back-merge-qc-incoming-special-test.md (AC1–AC10, AB1–AB3, BR1–BR7)
-- Base commit: PENDING (T0)
+- Base commit: 50e233fcc (origin/staging, checked 2026-12-22 with `bun scripts/base-branch.ts --fetch --require`)
 - Contract SHA: PENDING (T2)
 - Environment: worktree `~/orca/workspaces/ERP-FLAMBOYAN/qc-back-merge-incoming`; dev database `flamboyan_qcbm` (Redis 6383 DB 12); test database `flamboyan_qcbm_test` (Redis 6383 DB 11; parallel workers on 6380); API port 3110
 
@@ -238,3 +238,4 @@ No new permission key. Main's new endpoints (internal batch suggestion, special 
 | review DESIGN+PLAN | – | codex:gpt-6-luna medium | `d0c2501b4b` | `codex exec -s read-only`, r1 two slices, r2 two slices, r3, r4 | 0 | r1 REVISE (6 accepted, 1 rejected: timestamp order), r2 REVISE (2 rejected with proof), r3 REVISE (1 accepted), r4 APPROVED ([r1](../reviews/2026-12-22-back-merge-qc-incoming-special-test-design-plan-r1.md), [r2](../reviews/2026-12-22-back-merge-qc-incoming-special-test-design-plan-r2.md), [r3](../reviews/2026-12-22-back-merge-qc-incoming-special-test-design-plan-r3.md), [r4](../reviews/2026-12-22-back-merge-qc-incoming-special-test-design-plan-r4.md)); no lesson (reviewer misread string order; the plan now lists the order) |
 | self-review ARC | T3 | claude:opus-5-5 (inline) | `d0c2501b4b` | `feature-plan` checklist, plan-checks greps | 0 | Every task has Owner, skill, rules, Verification; groups in hand-off order with self-review and hand-off rows; QA group complete; N2 maps all 376 main paths; contract task holds no `apps/api/src` path; BR1–BR7 and AC1–AC10 each map to a task. Pass |
 | review DESIGN+PLAN r5–r6 | – | codex:gpt-6-luna medium | `fbce8f504c` | delta after the board found a pipe in the T2 cell (L159) | 0 | r5 REVISE (1 rejected with a probe), r6 APPROVED ([r5](../reviews/2026-12-22-back-merge-qc-incoming-special-test-design-plan-r5.md), [r6](../reviews/2026-12-22-back-merge-qc-incoming-special-test-design-plan-r6.md)); no lesson (L159 holds) |
+| T0 | T0 | claude:opus-5-5 (inline) | (this commit) | `bun scripts/base-branch.ts --fetch --require`; `git merge-base --is-ancestor origin/staging HEAD`; `migrate deploy` + `migrate status` on `flamboyan_qcbm` and `flamboyan_qcbm_test` | 0 | Base `50e233fcc` in HEAD; both databases up to date at the base head |
