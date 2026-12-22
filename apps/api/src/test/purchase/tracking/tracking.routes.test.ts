@@ -256,9 +256,10 @@ describe("reads: AC20 envelope, scope and paging", () => {
         const po = await seedItemTrackingPo({ quantities: [100] });
 
         for (const path of [
-            "?tab=active&status=RECEIVED", "?tab=history&status=ORDERED", "?tab=other", "?category=OTHER", "?take=101", "?take=0", "?page=0",
+            "?tab=active&status=RECEIVED", "?tab=history&status=ORDERED", "?tab=other", "?category=OTHER", "?take=501", "?take=0", "?page=0",
             "?page=abc", "?foo=1", `?search=${"x".repeat(101)}`,
-            `/${po.po_slug}/shipments?take=500`, `/${po.po_slug}/shipments?sort=asc`, `/${po.po_slug}/changes?page=0`,
+            `/${po.po_slug}/shipments?take=501`, `/${po.po_slug}/shipments?sort=asc`, `/${po.po_slug}/changes?page=0`,
+            `/${po.po_slug}/changes?take=501`,
         ]) {
             expect([path, (await get(tokens.reader, path)).status]).toEqual([path, 400]);
         }
@@ -266,6 +267,17 @@ describe("reads: AC20 envelope, scope and paging", () => {
         expect((await get(tokens.reader, "?search=%20%20")).status).toBe(200);
         // Blank slug parameters are rejected by the shared param schema.
         expect((await get(tokens.reader, "/%20")).status).toBe(400);
+    });
+
+    test("AC9, BR5: the list, shipments, and changes answer 200 at take 500 and echo it", async () => {
+        const po = await seedItemTrackingPo({ quantities: [100] });
+
+        for (const path of ["?take=500", `/${po.po_slug}/shipments?take=500`, `/${po.po_slug}/changes?take=500`]) {
+            const response = await get(tokens.reader, path);
+
+            expect([path, response.status]).toEqual([path, 200]);
+            expect(((await response.json()) as { data: { take: number } }).data.take).toBe(500);
+        }
     });
 
     test("the shipment list and change list page in a fixed order", async () => {

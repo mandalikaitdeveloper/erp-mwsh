@@ -138,6 +138,23 @@ describe("RM item routes: list and detail", () => {
         expect(body.data).toMatchObject({ total: 1, page: 1, take: 25 });
     });
 
+    test("BR1: answers 200 at take 500 with the take in the meta", async () => {
+        await seedRm(`${PREFIX}BTL-1`);
+
+        const response = await app.request(`${URL}?take=500&search=${PREFIX}`, { headers: auth(tokens.rmRead) });
+
+        expect(response.status).toBe(200);
+        const body = (await response.json()) as { data: { items: unknown[]; take: number } };
+        expect(body.data.items).toHaveLength(1);
+        expect(body.data.take).toBe(500);
+    });
+
+    test("AC2: answers 422 for a take above 500", async () => {
+        const response = await app.request(`${URL}?take=501`, { headers: auth(tokens.rmRead) });
+
+        expect(response.status).toBe(422);
+    });
+
     test("returns one RM item by id", async () => {
         const rm = await seedRm(`${PREFIX}BTL-1`);
 

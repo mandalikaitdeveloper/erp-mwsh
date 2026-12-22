@@ -228,8 +228,19 @@ describe("FG item routes: list and detail", () => {
         expect(body.data).toMatchObject({ total: 1, page: 1, take: 25 });
     });
 
-    test("answers 422 for a take above 100", async () => {
-        const response = await app.request(`${URL}?take=101`, { headers: auth(tokens.fgRead) });
+    test("AC1: answers 200 at take 500 with the take in the meta", async () => {
+        await seedFg(`${PREFIX}GOR-30`);
+
+        const response = await app.request(`${URL}?take=500&search=${PREFIX}`, { headers: auth(tokens.fgRead) });
+
+        expect(response.status).toBe(200);
+        const body = (await response.json()) as { data: { items: unknown[]; take: number } };
+        expect(body.data.items).toHaveLength(1);
+        expect(body.data.take).toBe(500);
+    });
+
+    test("answers 422 for a take above 500", async () => {
+        const response = await app.request(`${URL}?take=501`, { headers: auth(tokens.fgRead) });
 
         expect(response.status).toBe(422);
     });
