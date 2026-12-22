@@ -39,6 +39,13 @@ Review fixes, round 4: the fixes R4-1 and R4-2 (d496375c3, af98b7852) were check
 - AB7: the highest refused version of each lot stays for the mounted session, apart from the notice. An older list cannot open the upload
   on it, and "Muat Ulang" stays while a shown lot has that version. Tests: the R4-2 cases of `penyerahan-ready.test.tsx` and
   `incoming-detail-ba.test.tsx`.
+Review fixes, round 5: the fix R5-1 (689a00ce5) was checked with the same checklist, no finding:
+- No new route, key, request field, HTML sink, or package.
+- FS01: a 403 or 404 of the detail read of a BA print stops an earlier read of the same detail with an error. A waiting "Laporan" of
+  Penyerahan then prints nothing and shows its read error. Before, it printed the cached Incoming. The refusal is set after that error, so
+  the page still ends on the 403 or 404. The other callers that wait on this read handle the error: the route loader, the reload of the
+  page, and the refresh after a save. Tests: the R5-1 cases of `penyerahan-ready.test.tsx` and the R4-1 cases of
+  `incoming-detail-ba.test.tsx`.
 Status: PASS
 
 ## Entry points reviewed
@@ -188,6 +195,14 @@ Entry points reviewed: 6
 
 - `bun run --cwd apps/web test:logic src/test/qc src/test/lib src/test/components` → exit 0 (92 files, 1426 tests passed).
 - `bun run --cwd apps/web test:ui src/test/qc`, two shards → exit 0 each (53 files, 1393 tests passed).
+- `bun run --cwd apps/web typecheck`, `check:conventions` (0 error, 3 warn), and `check:arch` → exit 0 each.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0, no hit.
+- Not run: the full `test:logic`, the full `test:ui`, and `build`.
+
+## Track checks of round 5 (on 689a00ce5)
+
+- `bun run --cwd apps/web test:logic src/test/qc src/test/lib src/test/components` → exit 0 (92 files, 1426 tests passed).
+- `bun run --cwd apps/web test:ui src/test/qc`, two shards → exit 0 each (53 files, 1395 tests passed).
 - `bun run --cwd apps/web typecheck`, `check:conventions` (0 error, 3 warn), and `check:arch` → exit 0 each.
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0, no hit.
 - Not run: the full `test:logic`, the full `test:ui`, and `build`.
