@@ -91,15 +91,16 @@ export function ReceiveDocuments({ form, stored, locked, onPreview, sjConflicts 
 function SjAbsentMark({ form, storedSjDate }: { form: UseFormReturn<ReceiveFormValues>; storedSjDate: string | null }) {
   return (
     <Controller control={form.control} name="sj_number_absent" render={({ field }) => (
-      <div className="flex items-center gap-2 max-sm:min-h-11">
+      // The whole row is the label, so a tap anywhere on its 44 px toggles the box (lot-inspection ui.md → Accessibility).
+      <label htmlFor="sj_number_absent" className="flex cursor-pointer items-center gap-2 max-sm:min-h-11">
         <Checkbox id="sj_number_absent" checked={field.value === true} onCheckedChange={(checked) => {
           field.onChange(checked === true);
           form.setValue("sj_number", "");
           form.setValue("sj_date", storedSjDate ?? "");
           form.clearErrors(["sj_number", "sj_date", "sj_files"]);
         }} />
-        <label htmlFor="sj_number_absent" className="text-xs font-medium text-foreground">Tidak ada nomor SJ</label>
-      </div>
+        <span className="text-xs font-medium text-foreground">Tidak ada nomor SJ</span>
+      </label>
     )} />
   );
 }

@@ -141,8 +141,9 @@ export function QCInternalSjBadge() {
 /** An SJ text, such as "SJ SJ-01 · 22 Des 2026", with the badge "Nomor internal" when the number is internal (BR67, AC95). */
 export function QCSjText({ text, internal, className }: { text: string; internal: boolean | undefined; className?: string }) {
   return (
-    <span className={cn("inline-flex flex-wrap items-center gap-1", className)}>
-      <span>{text}</span>
+    <span className={cn("inline-flex min-w-0 max-w-full flex-wrap items-center gap-1", className)}>
+      {/* A 100-character number wraps inside its card and keeps its inner spaces (BR67, DS-L05). */}
+      <span className="min-w-0 whitespace-pre-wrap break-all">{text}</span>
       {internal === true && <QCInternalSjBadge />}
     </span>
   );
@@ -155,7 +156,10 @@ export function QCTimeline({ events }: { events: QCTimelineEventDTO[] }) {
     <ol className="flex flex-col gap-2">
       {events.map((event) => (
         <li key={event.slug} className="flex flex-col gap-0.5 rounded-md border border-border px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-sm font-semibold text-foreground">{event.sj_change ? formatSjChange(event.sj_change) : AUDIT_EVENT[event.event_type]}</span>
+          {/* A replacement keeps the inner spaces of both numbers, so "SJ  1" and "SJ 1" differ, and wraps inside the row (BR71). */}
+          <span className={cn("min-w-0 text-sm font-semibold text-foreground", event.sj_change && "whitespace-pre-wrap break-all")}>
+            {event.sj_change ? formatSjChange(event.sj_change) : AUDIT_EVENT[event.event_type]}
+          </span>
           <span className="text-xs text-muted-foreground">
             {event.actor_email} · {formatAuditTime(event.created_at)}
           </span>

@@ -1905,6 +1905,18 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
       expect(receiveMock).not.toHaveBeenCalled();
     });
 
+    // C12: the whole 44 px row is the target on a phone (lot-inspection ui.md:365), not only the small box and its text.
+    it("AC89: a tap on the row of Tidak ada nomor SJ, beside the box and its text, checks and unchecks the mark", async () => {
+      mount(withoutSj());
+      const row = sjMark()!.parentElement!;
+      expect(row.className).toContain("max-sm:min-h-11");
+
+      fireEvent.click(row);
+      await waitFor(() => expect(sjMark()!.getAttribute("aria-checked")).toBe("true"));
+      fireEvent.click(sjMark()!.parentElement!);
+      await waitFor(() => expect(sjMark()!.getAttribute("aria-checked")).toBe("false"));
+    });
+
     it("AC92: an Incoming that stores SJ-01 has no Tidak ada nomor SJ", () => {
       mount(withoutSj({ sj_number: "SJ-01", sj_date: "2026-12-20" }));
 
