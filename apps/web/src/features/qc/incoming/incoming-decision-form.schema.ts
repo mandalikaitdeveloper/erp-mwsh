@@ -53,6 +53,7 @@ const DecisionFormFieldsSchema = z.object({
   standard_reason: z.string(),
   recheck: z.boolean(),
   origin: LotEntryOriginSchema.optional(),
+  base: z.object({ newest: z.string().nullable(), kept: z.string().nullable() }).optional(),
   has_special_tests: z.boolean(),
   special_tests: z.array(SpecialTestFormSchema),
 });

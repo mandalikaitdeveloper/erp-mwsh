@@ -34,7 +34,7 @@ import { CountHoldPanel } from "./count-hold-panel";
 import { CountWeights } from "./count-weights";
 import { countChecks } from "./lot-check-view";
 import { LotBaDialogs, type HoldDialog } from "./lot-ba-section";
-import { LotDraftNotice } from "./lot-draft-notice";
+import { LotDraftMessage, LotDraftNotice } from "./lot-draft-notice";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
 import { checkOutcomes, LotOutcomeField } from "./lot-outcome-field";
@@ -108,6 +108,8 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
     fit: (stored) => countEntriesFor(stored, lot),
     onRestore: (entries) => form.reset(entries, { keepDefaultValues: true }),
   });
+  // full-inspection BR20: the form opens after the draft of the lot is read. A sent count shows its own entries.
+  const opening = draft.opening && !locked;
   const guard = useLotDialogGuard({ dirty: isDirty && !waiting && !draft.kept, uncertain, busy, onClose });
   const upload = useBaUpload();
   const { has } = usePermissions();
@@ -261,7 +263,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   // A kept choice that these boxes no longer offer is no choice (full-inspection BR4).
   const outcomeHint = picksFullCount ? (reading.offersFullCount ? FULL_COUNT_HINT : OUTCOME_HINT[""]) : OUTCOME_HINT[values.outcome];
   const withoutResult = resulting && canRelease && (
-    <Button type="button" variant="outline" size="sm" disabled={busy || waiting || upload.uncertain} onClick={() => (isDirty ? setDroppingResult(true) : decideWithoutResult())}>
+    <Button type="button" variant="outline" size="sm" disabled={busy || waiting || opening || upload.uncertain} onClick={() => (isDirty ? setDroppingResult(true) : decideWithoutResult())}>
       Putuskan tanpa hasil
     </Button>
   );
@@ -277,17 +279,18 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
         description={view.description}
         checks={countChecks(lot.checks, lot.unit)} currentTab={view.tab}
         fact={<>{following || resulting ? "Ditahan" : `Cek ke-${lot.check_number} · Jumlah diterima`} <strong>{qty(lot.received_qty, lot.unit)}</strong></>}
-        onClose={guard.requestClose} methods={form} onSubmit={following && !canRelease ? (event) => event?.preventDefault() : save} locked={busy || uncertain} loading={waiting}
+        onClose={guard.requestClose} methods={form} onSubmit={opening || (following && !canRelease) ? (event) => event?.preventDefault() : save} locked={busy || uncertain} loading={waiting} opening={opening}
         notice={<div ref={top} className="flex flex-col gap-3 empty:hidden">
           {uncertain && <CountStatusNotice canResend={command.canResend} busy={busy} reload={reload} />}
           {waiting && saved === "failed" && <CountSavedNotice reload={reload} />}
           {notice}
           {draft.restored && isDirty && !waiting && !locked && <LotDraftNotice onRestart={() => { draft.clear(); startLot(lot); }} />}
+          {!waiting && !locked && <LotDraftMessage failed={draft.failed} />}
           <QCFormError message={errors.root?.message} />
         </div>}
-        summary={waiting ? null : summary ? countResultText(lot.received_qty, summary.counted_qty, lot.unit) : "Good — · Issue —"}
+        summary={waiting || opening ? null : summary ? countResultText(lot.received_qty, summary.counted_qty, lot.unit) : "Good — · Issue —"}
         actions={following && !canRelease && !uncertain ? <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>
-          : <LotSaveActions saveLabel={following ? "Release" : saveLabel} busy={busy} waiting={waiting || upload.uncertain}
+          : <LotSaveActions saveLabel={following ? "Release" : saveLabel} busy={busy} waiting={waiting || opening || upload.uncertain}
             uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={following !== undefined} alternative={withoutResult} />}
       >
         <div ref={body} className="flex min-w-0 flex-col gap-5">

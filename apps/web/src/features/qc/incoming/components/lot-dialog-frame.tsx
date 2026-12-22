@@ -33,6 +33,8 @@ type LotDialogFrameProps = Pick<ComponentProps<typeof QCForm>, "methods" | "onSu
   locked: boolean;
   /** The fresh detail of the next lot loads. */
   loading?: boolean;
+  /** The draft of the lot is not read yet: the form takes no entry, but QC can still choose another lot (full-inspection BR20). */
+  opening?: boolean;
   /** A status with its own action, for example an uncertain save. It stays usable while the fields are locked. */
   notice?: ReactNode;
   /** Read-only content above the fields, for example the stored documents. It stays usable while the fields are locked. */
@@ -47,11 +49,13 @@ type LotDialogFrameProps = Pick<ComponentProps<typeof QCForm>, "methods" | "onSu
  * The frame of "Cek Kuantitas", "Koreksi Hitung", "Cek Kualitas", and "Keputusan Akhir" (ui.md → D1, D2, D7): one lot per view,
  * and only the body scrolls. Mount it while the dialog is open.
  */
-export function LotDialogFrame({ icon, title, description, lots, lot, onLotChange, fact, checks = [], currentTab, onClose, methods, onSubmit, locked, loading = false,
+export function LotDialogFrame({ icon, title, description, lots, lot, onLotChange, fact, checks = [], currentTab, onClose, methods, onSubmit, locked, loading = false, opening = false,
   notice, reference, summary, actions, children }: LotDialogFrameProps) {
   const body = useRef<HTMLFieldSetElement>(null);
   const opener = useRef<Element | null>(null);
   const wasLoading = useRef(loading);
+  /** The dialog opened without its fields, so the first field takes the focus when they show. */
+  const focusWaits = useRef(false);
   // A locked field cannot take the focus; the dialog then keeps its own first focus (FU05).
   const focusFirstField = () => {
     const field = body.current?.querySelector<HTMLElement>(FIRST_FIELD);
@@ -61,14 +65,17 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
 
   // The next check of a Cek ulang waits for the fresh Incoming; its button lost the focus meanwhile.
   useEffect(() => {
-    if (wasLoading.current && !loading) focusFirstField();
+    if (!loading && !opening && (wasLoading.current || focusWaits.current)) {
+      focusWaits.current = false;
+      focusFirstField();
+    }
     wasLoading.current = loading;
-  }, [loading]);
+  }, [loading, opening]);
 
   // A new check or another lot opens on its form. A save that runs or is uncertain shows its own entries.
   const view = `${lot}:${checks.length}`;
   const [picked, setPicked] = useState({ view, tab: CURRENT });
-  const earlier = locked || loading || picked.view !== view ? undefined : checks.find((check) => check.slug === picked.tab);
+  const earlier = locked || loading || opening || picked.view !== view ? undefined : checks.find((check) => check.slug === picked.tab);
   const showTab = (tab: string) => setPicked({ view, tab });
   const currentName = currentTab ?? `Cek ${checks.length + 1}`;
   const fields = <fieldset ref={body} disabled={locked} className="flex min-w-0 flex-col gap-4">{children}</fieldset>;
@@ -82,6 +89,7 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
         onOpenAutoFocus={(event) => {
           opener.current = document.activeElement;
           if (focusFirstField()) event.preventDefault();
+          else focusWaits.current = opening;
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -96,7 +104,7 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
                 {lots.length > 1 ? (
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="shrink-0 text-muted-foreground" aria-hidden>Lot {place + 1} dari {lots.length}</span>
-                    <Select value={lot} onValueChange={onLotChange} disabled={locked || loading}>
+                    <Select value={lot} onValueChange={(slug) => { focusWaits.current = false; onLotChange(slug); }} disabled={locked || loading}>
                       <SelectTrigger className="min-w-0 flex-1 max-sm:h-11 max-sm:text-base" aria-label={`Lot ${place + 1} dari ${lots.length}`}><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {lots.map((entry) => <SelectItem key={entry.slug} value={entry.slug}>{entry.label}</SelectItem>)}
@@ -111,7 +119,7 @@ export function LotDialogFrame({ icon, title, description, lots, lot, onLotChang
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4 max-sm:px-4">
             {notice}
             {reference}
-            {loading ? <QCLoading /> : checks.length === 0 ? fields : (
+            {loading || opening ? <QCLoading /> : checks.length === 0 ? fields : (
               <Tabs value={earlier?.slug ?? CURRENT} onValueChange={showTab} className="gap-4">
                 <TabsList aria-label="Riwayat cek" className="max-w-full justify-start overflow-x-auto max-sm:h-11">
                   {checks.map((check, index) => <TabsTrigger key={check.slug} value={check.slug} disabled={locked} className="flex-none px-3">Cek {index + 1} · {check.outcome}</TabsTrigger>)}

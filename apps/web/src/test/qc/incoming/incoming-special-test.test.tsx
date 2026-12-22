@@ -104,16 +104,16 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 describe("the tick Ada uji khusus", () => {
-  it("AC1 opens with the visual test and Ada uji khusus unticked, and no special test", () => {
-    openDecision(l1());
+  it("AC1 opens with the visual test and Ada uji khusus unticked, and no special test", async () => {
+    await openDecision(l1());
     expect(screen.getByRole("heading", { name: "Uji Visual" })).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Ada uji khusus" }).getAttribute("aria-checked")).toBe("false");
     expect(screen.queryByRole("group", { name: "Uji Khusus 1" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Tambah Uji Khusus" })).toBeNull();
   });
 
-  it("AC2 the tick shows Uji Khusus 1 with Uji Khusus AQL 1,0, 13 Pcs, Diterima 0, Ditahan 1 or more", () => {
-    openDecision(l1());
+  it("AC2 the tick shows Uji Khusus 1 with Uji Khusus AQL 1,0, 13 Pcs, Diterima 0, Ditahan 1 or more", async () => {
+    await openDecision(l1());
     tick();
     expect(card(1).getByText("Uji Khusus AQL 1,0 (Default Uji Khusus)")).toBeTruthy();
     // n 13, Ac 0 / Re 1 of the Default Uji Khusus (level S2).
@@ -123,8 +123,8 @@ describe("the tick Ada uji khusus", () => {
     expect(screen.queryByRole("group", { name: "Uji Khusus 2" })).toBeNull();
   });
 
-  it("AC3 three special tests turn Tambah Uji Khusus off with Paling banyak 3 uji khusus", () => {
-    openDecision(l1());
+  it("AC3 three special tests turn Tambah Uji Khusus off with Paling banyak 3 uji khusus", async () => {
+    await openDecision(l1());
     tick();
     click("Tambah Uji Khusus");
     click("Tambah Uji Khusus");
@@ -134,14 +134,14 @@ describe("the tick Ada uji khusus", () => {
     expect(screen.getByText("Paling banyak 3 uji khusus")).toBeTruthy();
   });
 
-  it("AC17 without a Default Uji Khusus, a user without the choose key finds the tick off with Belum ada standar default uji khusus", () => {
-    openDecision(l1({ special_plan: null }));
+  it("AC17 without a Default Uji Khusus, a user without the choose key finds the tick off with Belum ada standar default uji khusus", async () => {
+    await openDecision(l1({ special_plan: null }));
     expect(screen.getByRole("checkbox", { name: "Ada uji khusus" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByText("Belum ada standar default uji khusus")).toBeTruthy();
   });
 
   it("AC17 without a Default Uji Khusus, a chooser opens the card with an empty Standar to pick", async () => {
-    openDecision(l1({ special_plan: null }), CHOOSER);
+    await openDecision(l1({ special_plan: null }), CHOOSER);
     typeTotal("0");
     tick();
     expect(card(1).getByRole("combobox", { name: "Standar sampling Uji Khusus 1" }).textContent).toBe("Pilih standar sampling");
@@ -151,13 +151,13 @@ describe("the tick Ada uji khusus", () => {
     expect(decideMock).not.toHaveBeenCalled();
   });
 
-  it("AC18 a KG lot without a plan shows no tick", () => {
-    openDecision(l1({ sampling_plan: noPlan, special_plan: null }, { uom: "KG" }));
+  it("AC18 a KG lot without a plan shows no tick", async () => {
+    await openDecision(l1({ sampling_plan: noPlan, special_plan: null }, { uom: "KG" }));
     expect(screen.queryByRole("checkbox", { name: "Ada uji khusus" })).toBeNull();
   });
 
   it("AC37 a check without the tick sends the visual form of today: no special test", async () => {
-    openDecision(l1());
+    await openDecision(l1());
     typeTotal("0");
     click(SAVE);
     await waitFor(() => expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 2, result: "RELEASED", total_reject_qty: 0, sampling_plan_key: PLAN_KEY }));
@@ -166,7 +166,7 @@ describe("the tick Ada uji khusus", () => {
 
 describe("the fields of a card", () => {
   it("AC5 the tick with every card removed refuses the save with Tambahkan minimal satu uji khusus", async () => {
-    openDecision(l1());
+    await openDecision(l1());
     typeTotal("0");
     tick();
     // An empty card leaves without a question (DS-M03).
@@ -178,7 +178,7 @@ describe("the fields of a card", () => {
   });
 
   it("AC7 AC8 an empty name and an empty Total Issue show their messages at the fields", async () => {
-    openDecision(l1());
+    await openDecision(l1());
     typeTotal("0");
     tick();
     click(SAVE);
@@ -189,7 +189,7 @@ describe("the fields of a card", () => {
   });
 
   it("AC6 AC9 a name used twice and a Total Issue of 14 above 13 unit show their messages at the fields", async () => {
-    openDecision(l1());
+    await openDecision(l1());
     typeTotal("0");
     tick();
     click("Tambah Uji Khusus");
@@ -204,8 +204,8 @@ describe("the fields of a card", () => {
     expect(decideMock).not.toHaveBeenCalled();
   });
 
-  it("F10 the last issue line of a card leaves, and Tambah Keterangan stays while Total Issue is 1, so the line comes back", () => {
-    openDecision(l1());
+  it("F10 the last issue line of a card leaves, and Tambah Keterangan stays while Total Issue is 1, so the line comes back", async () => {
+    await openDecision(l1());
     tick();
     fillCard(1, "Uji Bocor", "1");
     fireEvent.click(cardLine(1, 1).getByRole("button", { name: "Hapus issue 1 (Uji Khusus 1)" }));
@@ -215,8 +215,8 @@ describe("the fields of a card", () => {
     expect(cardField(1, "Total Issue").value).toBe("1");
   });
 
-  it("Keluarkan uji khusus asks first when the card has entries: Batal keeps it, Keluarkan removes it (DS-W01)", () => {
-    openDecision(l1());
+  it("Keluarkan uji khusus asks first when the card has entries: Batal keeps it, Keluarkan removes it (DS-W01)", async () => {
+    await openDecision(l1());
     tick();
     typeCard(1, "Nama uji", "Uji Bocor");
     click("Keluarkan uji khusus 1");
@@ -230,7 +230,7 @@ describe("the fields of a card", () => {
   });
 
   it("AC15 a chooser picks Kritis AQL 0,65 with the reason Botol kaca baru: 20 Pcs, Ac 0 / Re 1, and the save sends the version and the reason", async () => {
-    openDecision(l1(), CHOOSER);
+    await openDecision(l1(), CHOOSER);
     typeTotal("0");
     tick();
     fillCard(1, "Uji Bocor", "0");
@@ -257,24 +257,24 @@ describe("the fields of a card", () => {
 describe("Uji merusak sampel", () => {
   const destructive = (n = 1) => card(n).getByRole("checkbox", { name: "Uji merusak sampel" });
 
-  it("AC28 a full inspection plan turns it off with its reason", () => {
+  it("AC28 a full inspection plan turns it off with its reason", async () => {
     // A counted lot of 10 Pcs and cell n 13: the plan checks all 10 units.
     const full = { lot_qty: 10, sample_size: 10, full_inspection: "LOT_NOT_ABOVE_SAMPLE" };
-    openDecision(l1({ received_qty: 10, accepted_qty: 10, hold_qty: 10, sampling_plan: { ...livePlan, ...full, ac: 0, re: 1 }, special_plan: specialPlan(full) }));
+    await openDecision(l1({ received_qty: 10, accepted_qty: 10, hold_qty: 10, sampling_plan: { ...livePlan, ...full, ac: 0, re: 1 }, special_plan: specialPlan(full) }));
     tick();
     expect(destructive().hasAttribute("disabled")).toBe(true);
     expect(card(1).getByText("Uji merusak tidak bisa dipakai pada pemeriksaan penuh")).toBeTruthy();
   });
 
-  it("AC38 a lot that is not counted yet turns it off with Selesaikan Cek Kuantitas dulu", () => {
-    openDecision(l1({ counted_at: null, special_test_blockers: ["NOT_COUNTED"] }));
+  it("AC38 a lot that is not counted yet turns it off with Selesaikan Cek Kuantitas dulu", async () => {
+    await openDecision(l1({ counted_at: null, special_test_blockers: ["NOT_COUNTED"] }));
     tick();
     expect(destructive().hasAttribute("disabled")).toBe(true);
     expect(card(1).getByText("Selesaikan Cek Kuantitas dulu")).toBeTruthy();
   });
 
   it("AC39 a lot in the destination warehouse turns it off with its reason, and a non-destructive test saves", async () => {
-    openDecision(l1({ stock_place: "DESTINATION", special_test_blockers: ["DESTINATION"] }));
+    await openDecision(l1({ stock_place: "DESTINATION", special_test_blockers: ["DESTINATION"] }));
     typeTotal("0");
     tick();
     expect(destructive().hasAttribute("disabled")).toBe(true);
@@ -285,7 +285,7 @@ describe("Uji merusak sampel", () => {
   });
 
   it("AC39 a lot in Gudang QC takes the tick: 13 Pcs leave the stock at the save", async () => {
-    openDecision(l1());
+    await openDecision(l1());
     typeTotal("0");
     tick();
     fireEvent.click(destructive());
@@ -298,8 +298,8 @@ describe("Uji merusak sampel", () => {
 });
 
 describe("the recommendation and the outcome read every test", () => {
-  it("AC19 visual 3 and a special test with 1 recommend HOLD and name the special test", () => {
-    openDecision(l1());
+  it("AC19 visual 3 and a special test with 1 recommend HOLD and name the special test", async () => {
+    await openDecision(l1());
     typeTotal("3");
     tick();
     fillCard(1, "Uji Bocor", "1");
@@ -309,7 +309,7 @@ describe("the recommendation and the outcome read every test", () => {
   });
 
   it("AC20 visual 3 and a special test with 0: Release saves without a deviation reason", async () => {
-    openDecision(l1());
+    await openDecision(l1());
     typeTotal("3");
     await fillDefect(1, "3", "Gores");
     tick();
@@ -323,7 +323,7 @@ describe("the recommendation and the outcome read every test", () => {
   });
 
   it("AC21 Release against HOLD is refused without a reason and saves with one", async () => {
-    openDecision(l1());
+    await openDecision(l1());
     typeTotal("3");
     await fillDefect(1, "3", "Gores");
     tick();
@@ -341,8 +341,8 @@ describe("the recommendation and the outcome read every test", () => {
     }));
   });
 
-  it("AC43 visual 0 and a special test with 1 show Cek ulang (off at Re, full-inspection BR15), Sortir 100%, Hold, and Release; Release asks a reason", () => {
-    openDecision(l1());
+  it("AC43 visual 0 and a special test with 1 show Cek ulang (off at Re, full-inspection BR15), Sortir 100%, Hold, and Release; Release asks a reason", async () => {
+    await openDecision(l1());
     typeTotal("0");
     expect(screen.queryByRole("radio")).toBeNull();
     tick();
@@ -356,7 +356,7 @@ describe("the recommendation and the outcome read every test", () => {
 
 describe("the photos of every test", () => {
   it("AC22 5 visual photos and 5 special photos are accepted and sent", async () => {
-    openDecision(l1());
+    await openDecision(l1());
     typeTotal("3");
     await fillDefect(1, "3", "Gores");
     fireEvent.change(screen.getByLabelText("File foto issue 1"), { target: { files: ["v1", "v2", "v3", "v4", "v5"].map((name) => image(`${name}.jpg`)) } });
@@ -372,7 +372,7 @@ describe("the photos of every test", () => {
   });
 
   it("AC23 a special test at 5 photos shows Paling banyak 5 foto per uji and keeps the sixth file out", async () => {
-    openDecision(l1());
+    await openDecision(l1());
     typeTotal("0");
     tick();
     fillCard(1, "Uji Bocor", "1");
@@ -383,7 +383,7 @@ describe("the photos of every test", () => {
   });
 
   it("F13 a 422 QC_DEFECT_PHOTO_LIMIT at the defects of a card shows in the photo part of that card, not at its Total Issue", async () => {
-    openDecision(l1());
+    await openDecision(l1());
     typeTotal("0");
     tick();
     fillCard(1, "Uji Bocor", "1");
@@ -412,7 +412,7 @@ describe("the photos of every test", () => {
     const files = (count: number, prefix: string) => Array.from({ length: count }, (_, at) => `${prefix}${at + 1}.jpg`);
     /** Uji Khusus 1 stays empty; Uji Khusus 2 has one line with `photos` photos. */
     async function cardsWithEmptyFirst(photos: number) {
-      openDecision(l1());
+      await openDecision(l1());
       typeTotal("0");
       tick();
       click("Tambah Uji Khusus");
@@ -447,7 +447,7 @@ describe("the photos of every test", () => {
   });
 
   it("AC24 Hold with a special line without a photo shows Foto wajib untuk Hold at the line and sends nothing", async () => {
-    openDecision(l1());
+    await openDecision(l1());
     typeTotal("0");
     tick();
     fillCard(1, "Uji Bocor", "1");
@@ -463,7 +463,7 @@ describe("the save", () => {
   it("AC29 two special tests of 13 on a lot of 30 refuse the save above Simpan, which stays on; with one test it saves", async () => {
     // Visual 13 + 13 + 13 = 39 above the undecided 30; without the second test 26.
     const visual13 = { ...livePlan, lot_qty: 30, sample_size: 13, cell_sample_size: 13, ac: 1, re: 2 };
-    openDecision(l1({ received_qty: 30, accepted_qty: 30, hold_qty: 30, sampling_plan: visual13, special_plan: specialPlan({ lot_qty: 30 }) }));
+    await openDecision(l1({ received_qty: 30, accepted_qty: 30, hold_qty: 30, sampling_plan: visual13, special_plan: specialPlan({ lot_qty: 30 }) }));
     typeTotal("0");
     tick();
     click("Tambah Uji Khusus");
@@ -480,7 +480,7 @@ describe("the save", () => {
   });
 
   it("AC10 Tampilkan Rencana Terbaru reads the plan of every card again and the save sends the new keys", async () => {
-    const { update } = openDecision(l1(), CHOOSER);
+    const { update } = await openDecision(l1(), CHOOSER);
     typeTotal("0");
     tick();
     click("Tambah Uji Khusus");
@@ -510,7 +510,7 @@ describe("the save", () => {
   });
 
   it("a lost answer keeps the cards locked with Kirim Ulang, and the resend repeats the same body", async () => {
-    openDecision(l1());
+    await openDecision(l1());
     typeTotal("0");
     tick();
     fillCard(1, "Uji Bocor", "0");
@@ -556,7 +556,7 @@ const retryOf = (n: number) => card(n).queryByRole("button", { name: "Coba Lagi"
 describe("the plan reads of the cards", () => {
   /** Opens "Cek Kualitas" as a chooser, after the read of the kept entries. */
   const visit = async (incoming = l1()) => {
-    openDecision(incoming, CHOOSER);
+    await openDecision(incoming, CHOOSER);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   };
   // The entries are written 300 ms after the last change.
@@ -569,7 +569,7 @@ describe("the plan reads of the cards", () => {
     withPadat();
     const late = deferred();
     samplingPlansMock.mockImplementation(async (_slug: string, standard: string) => (standard === "kritis" ? late.promise : readOf(padat, padatPlan())));
-    openDecision(l1(), CHOOSER);
+    await openDecision(l1(), CHOOSER);
     typeTotal("0");
     tick();
     click("Tambah Uji Khusus");
@@ -594,7 +594,7 @@ describe("the plan reads of the cards", () => {
   it("F1 a removed card leaves the failed read of the card after it: the retry stays and Simpan waits for it", async () => {
     withPadat();
     samplingPlansMock.mockRejectedValue(unavailable());
-    openDecision(l1(), CHOOSER);
+    await openDecision(l1(), CHOOSER);
     typeTotal("0");
     tick();
     click("Tambah Uji Khusus");
@@ -616,7 +616,7 @@ describe("the plan reads of the cards", () => {
     ["waiting", () => samplingPlansMock.mockImplementation(() => deferred().promise)],
   ])("F2 a %s card read does not hold the visual save once Ada uji khusus is unticked", async (_, read) => {
     read();
-    openDecision(l1(), CHOOSER);
+    await openDecision(l1(), CHOOSER);
     typeTotal("0");
     tick();
     await chooseCard(1, "Kritis AQL 0,65");
@@ -797,7 +797,7 @@ describe("the plan reads of the cards", () => {
       await written();
       cleanup();
 
-      const { update } = openDecision(l1({ version: 3, quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields, ...mark }), CHOOSER);
+      const { update } = await openDecision(l1({ version: 3, quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields, ...mark }), CHOOSER);
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
       // FE-r1 F2: the draft of the first check waits while the HOLD is open, and fills nothing.
       expect(screen.queryByText("Isian terakhir dipulihkan.")).toBeNull();
@@ -812,7 +812,7 @@ describe("the plan reads of the cards", () => {
   });
 
   it("F9 the mark moves to Kritis AQL 0,65 at the same lot version: the card on Kritis becomes the default and loses its reason", async () => {
-    const { update } = openDecision(l1(), CHOOSER);
+    const { update } = await openDecision(l1(), CHOOSER);
     typeTotal("0");
     tick();
     click("Tambah Uji Khusus");

@@ -216,15 +216,20 @@ describe("start values, stored entries, and field paths", () => {
         expect(form.command()).toMatchObject({ photos: [], decision_items: [{ defects: [{ photos: [{ photo_slug: "photo-1" }] }] }] });
     });
 
-    test("BR32 a Cek ulang gives its lines without its photos; the follow-up of a HOLD starts at 0, and its new check with the lines of the HOLD", () => {
+    test("full-inspection AC37, AC40 a Cek ulang gives no lines, corrected or not; the follow-up of a HOLD starts at 0, and its new check with the lines of the HOLD", () => {
         const recheck = wireDecision("qcd-1", { result: "RECHECK", sample_defect_qty: 3, defects: [wireDefect(1, 3, "Bocor")] });
-        expect(startDecisionValues(lotOf({ decisions: [recheck] }))).toMatchObject({ total_reject_qty: "3", result: "", defects: [{ defect_qty: "3", reason: "Bocor", photos: [] }] });
+        expect(startDecisionValues(lotOf({ decisions: [recheck] }))).toMatchObject({ total_reject_qty: "", result: "", defects: [] });
         expect(startDecisionValues(lotOf({ decisions: [recheck, wireHold([])] }))).toMatchObject({ total_reject_qty: "0", defects: [], recheck: false });
         const again = lotOf({ decisions: [recheck, wireHold([])] });
         expect(startDecisionValues(again, true)).toMatchObject({ total_reject_qty: "9", defects: [{ defect_qty: "9", reason: "Tutup bocor", photos: [] }], recheck: true });
         // BR34: the new check stands alone, so its Release needs no reason below Re.
         expect(decisionContext(again, "Pcs", again.sampling_plan, true)).toMatchObject({ stage: "FIRST", hold: undefined, lot: { decisions: [] }, check_number: 3 });
-        expect(startDecisionValues(lotOf({ decisions: [{ ...recheck, reversed: true }] }))).toMatchObject({ total_reject_qty: "", defects: [] });
+        const corrected = { ...recheck, reversed: true };
+        expect(startDecisionValues(lotOf({ decisions: [corrected] }))).toMatchObject({ total_reject_qty: "", defects: [] });
+        // Also behind a corrected Release. "Cek lagi" keeps the lines of its HOLD.
+        const released = wireDecision("qcd-0", { result: "RELEASED", reversed: true, sample_defect_qty: 3, defects: [wireDefect(1, 3, "Lecet")] });
+        expect(startDecisionValues(lotOf({ decisions: [released, corrected] }))).toMatchObject({ total_reject_qty: "", defects: [] });
+        expect(startDecisionValues(lotOf({ decisions: [wireHold([]), corrected] }), true)).toMatchObject({ total_reject_qty: "9", recheck: true });
     });
 
     test("entries with a File come back; another shape is refused (final-decision BR21)", () => {
@@ -521,8 +526,9 @@ describe("special-test: drafts, start values, and field paths", () => {
         total_reject_qty: "3", defects: [{ defect_qty: "3", reason: "Tutup bocor", photos }], has_special_tests: false, special_tests: [],
     });
 
-    test("BR16 Cek ulang starts the next check with the visual lines only, without a special test", () => {
-        expect(startDecisionValues(lotOf({ decisions: [mixed("qcd-1", { result: "RECHECK" })] }))).toMatchObject(visualOnly([]));
+    test("full-inspection AC37 Cek ulang starts the next check without lines and without a special test", () => {
+        expect(startDecisionValues(lotOf({ decisions: [mixed("qcd-1", { result: "RECHECK" })] })))
+            .toMatchObject({ total_reject_qty: "", defects: [], has_special_tests: false, special_tests: [] });
     });
 
     test("BR16 Mulai Cek of a HOLD starts with the visual lines only, without a special test", () => {

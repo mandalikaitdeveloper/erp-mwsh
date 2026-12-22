@@ -26,6 +26,7 @@ import { watchIncomingScope } from "@/features/qc/incoming/incoming-scope";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { leaveUnknown } from "../qc.render";
+import { draftRead } from "../draft-read";
 import { incomingWith, planFields, wireCount, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
 import { UUID } from "./render-incoming-hook";
 
@@ -349,6 +350,7 @@ describe("the page lock of the move (DS-M07, FS12)", () => {
     vi.spyOn(decisionService, "decide").mockRejectedValueOnce(lost());
     expect(opener(COUNT)!.disabled).toBe(false);
     click("Cek Kualitas");
+    await draftRead();
     fireEvent.change(screen.getByRole("textbox", { name: /^Total Issue/ }), { target: { value: "0" } });
     click("Simpan");
     await screen.findByText(UNKNOWN);
@@ -363,6 +365,7 @@ describe("the page lock of the move (DS-M07, FS12)", () => {
     await openPage(incomingWith([heldQuality(), { ...open, packing_lines: [{ box_count: 40, box_content_qty: 25 }] }]), WRITER);
     vi.spyOn(countService, "count").mockRejectedValueOnce(lost());
     click("Cek Kuantitas");
+    await draftRead();
     click("Simpan");
     await screen.findByText(UNKNOWN);
     click("Tutup");

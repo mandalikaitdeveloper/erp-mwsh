@@ -47,8 +47,8 @@ beforeEach(() => {
 });
 
 describe("Koreksi Hitung", () => {
-  it("starts with the last count and asks for a new reason (AC15, D4)", () => {
-    openCorrection();
+  it("starts with the last count and asks for a new reason (AC15, D4)", async () => {
+    await openCorrection();
     expect(screen.getByRole("dialog", { name: "Koreksi Hitung" })).toBeDefined();
     expect(field("Isi per Box")).toHaveProperty("value", "30");
     expect(field("Jumlah Box Fisik")).toHaveProperty("value", "300");
@@ -58,14 +58,14 @@ describe("Koreksi Hitung", () => {
     expect(field(REASON)).toHaveProperty("value", "");
   });
 
-  it("starts empty for a count from before the release (BR43)", () => {
-    openCorrection(stored());
+  it("starts empty for a count from before the release (BR43)", async () => {
+    await openCorrection(stored());
     expect(field("Isi per Box")).toHaveProperty("value", "");
     expect(field("Issue per Box")).toHaveProperty("value", "");
   });
 
   it("needs the reason, then sends the new boxes with the source count (AC15)", async () => {
-    openCorrection();
+    await openCorrection();
     click("Hapus isi lebih 1");
     click("Hapus issue 1");
     click("Simpan Koreksi");
@@ -92,7 +92,7 @@ describe("Koreksi Hitung", () => {
     { cause: "a running stock opname", error: new ApiClientError(409, "Gudang RM sedang stock opname SO-1.", { code: "STOCK_WAREHOUSE_FROZEN" }), reads: 1 },
   ])("shows the server text for $cause, and keeps the entries", async ({ error, reads }) => {
     correctCount.mockRejectedValueOnce(error);
-    const { reload } = openCorrection();
+    const { reload } = await openCorrection();
     type(REASON, "Salah baca");
     choose("Release");
     click("Simpan Koreksi");
@@ -103,7 +103,7 @@ describe("Koreksi Hitung", () => {
 
   it("a lost answer reopens as the same correction, read-only (DS-M07)", async () => {
     correctCount.mockRejectedValueOnce(new TypeError("Lost"));
-    openCorrection();
+    await openCorrection();
     type(REASON, "Salah baca");
     choose("Release");
     click("Simpan Koreksi");
@@ -116,7 +116,7 @@ describe("Koreksi Hitung", () => {
 
   it("after a 409 the next save uses the versions of the fresh Incoming", async () => {
     correctCount.mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" }));
-    const { show, reload } = openCorrection();
+    const { show, reload } = await openCorrection();
     type(REASON, "Salah baca");
     choose("Release");
     click("Simpan Koreksi");
@@ -133,7 +133,7 @@ describe("Koreksi Hitung", () => {
   it("keeps its form while its own save reverses the source count", async () => {
     const reversed = incoming({ ...withLines, reversed: true });
     const seen: string[] = [];
-    const { show } = openCorrection();
+    const { show } = await openCorrection();
     correctCount.mockImplementationOnce(async () => {
       await act(async () => show(reversed));
       seen.push(dialogText());
@@ -147,8 +147,8 @@ describe("Koreksi Hitung", () => {
     expect(seen[0]).not.toContain("sudah dikoreksi");
   });
 
-  it("says when another user corrected the count first", () => {
-    const { show } = openCorrection();
+  it("says when another user corrected the count first", async () => {
+    const { show } = await openCorrection();
     show(incoming({ ...withLines, reversed: true }));
     expect(dialogText()).toContain("Hitung ini tidak tersedia atau sudah dikoreksi.");
     expect(dialog().queryByRole("button", { name: "Simpan Koreksi" })).toBeNull();
@@ -156,7 +156,7 @@ describe("Koreksi Hitung", () => {
 
   it("FE-r4 F3 a refused correction whose count another user corrected says what to do, not to check the entries", async () => {
     correctCount.mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" }));
-    const { show } = openCorrection();
+    const { show } = await openCorrection();
     type(REASON, "Salah baca");
     choose("Release");
     click("Simpan Koreksi");

@@ -24,6 +24,7 @@ import { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
 import { useIncomingDecisionForm } from "@/features/qc/incoming/use.incoming-decision-form";
 import type { DecisionRecovery } from "@/features/qc/incoming/use.incoming-decision-recovery";
 import { blankSpecialTest, type SpecialTestLine } from "@/features/qc/incoming/incoming-decision-forms";
+import { draftRead } from "../draft-read";
 import { incomingWith, livePlan, planFields, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 import { RELEASE_GRANTS } from "./decision.render";
 import { signedIn } from "./render-incoming-hook";
@@ -45,11 +46,13 @@ function useHoldFollowUp(incoming: ResponseQCIncomingDTO, readAt: number) {
   };
   return useIncomingDecisionForm({ incoming, recovery, canChoose: false, draft: null, onDraft: () => {}, initialLot: undefined, onClose: () => {}, onFinal: () => {} });
 }
-function mount(incoming: ResponseQCIncomingDTO) {
+async function mount(incoming: ResponseQCIncomingDTO) {
   const { wrapper } = signedIn(RELEASE_GRANTS);
-  return renderHook(({ shown, readAt }: { shown: ResponseQCIncomingDTO; readAt: number }) => useHoldFollowUp(shown, readAt), { wrapper, initialProps: { shown: incoming, readAt: 1 } });
+  const view = renderHook(({ shown, readAt }: { shown: ResponseQCIncomingDTO; readAt: number }) => useHoldFollowUp(shown, readAt), { wrapper, initialProps: { shown: incoming, readAt: 1 } });
+  await draftRead();
+  return view;
 }
-type Mounted = ReturnType<typeof mount>["result"];
+type Mounted = Awaited<ReturnType<typeof mount>>["result"];
 const choose = (result: Mounted, choice: "RELEASED" | "REJECT_LOT", reason?: string) => act(() => {
   result.current.form.setValue("result", choice);
   if (reason) result.current.form.setValue("deviation_reason", reason);
@@ -64,7 +67,7 @@ afterEach(() => {
 describe("the batch gate of Tolak seluruh lot (final-decision BR43, ui.md → Batch gate)", () => {
   it("AC59 a held lot without a batch sends no REJECT_LOT, and its Release is still sent", async () => {
     decideMock.mockResolvedValue({ ...held({ hold_qty: 0 }), version: 4 });
-    const { result } = mount(held({ supplier_batch: null }));
+    const { result } = await mount(held({ supplier_batch: null }));
     expect(result.current.batchMissing).toBe(true);
 
     choose(result, "REJECT_LOT");
@@ -81,7 +84,7 @@ describe("the batch gate of Tolak seluruh lot (final-decision BR43, ui.md → Ba
 
   it("AC59 with the batch B-2412 the same REJECT_LOT is sent", async () => {
     decideMock.mockResolvedValue({ ...held({ hold_qty: 0 }), version: 4 });
-    const { result } = mount(held({ supplier_batch: "B-2412" }));
+    const { result } = await mount(held({ supplier_batch: "B-2412" }));
     expect(result.current.batchMissing).toBe(false);
 
     choose(result, "REJECT_LOT");
@@ -91,14 +94,14 @@ describe("the batch gate of Tolak seluruh lot (final-decision BR43, ui.md → Ba
     expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "REJECT_LOT" });
   });
 
-  it("a held rest that cannot be rejected whole has no batch gate (lot-inspection AC66)", () => {
-    const { result } = mount(held({ supplier_batch: null, good_qty: 600, hold_qty: 400 }));
+  it("a held rest that cannot be rejected whole has no batch gate (lot-inspection AC66)", async () => {
+    const { result } = await mount(held({ supplier_batch: null, good_qty: 600, hold_qty: 400 }));
     expect(result.current.batchMissing).toBe(false);
   });
 
   it("a server 422 QC_SUPPLIER_BATCH_REQUIRED keeps the entries, reloads the detail, and gates the refused lot version", async () => {
     decideMock.mockRejectedValueOnce(new ApiClientError(422, BATCH_REFUSAL, { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
-    const { result, rerender } = mount(held({ supplier_batch: "B-2411" }));
+    const { result, rerender } = await mount(held({ supplier_batch: "B-2411" }));
     choose(result, "REJECT_LOT", "Supplier ganti barang");
     await save(result);
 
@@ -124,7 +127,7 @@ describe("the batch gate of Tolak seluruh lot (final-decision BR43, ui.md → Ba
   // FE1-02: the batch write raises no lot version (api.md), so the refusal holds only for the read that it refused.
   it("after a 422 the reads decide at the same lot version: a failed read keeps the gate, no batch keeps it, B-2412 opens it", async () => {
     decideMock.mockRejectedValueOnce(new ApiClientError(422, BATCH_REFUSAL, { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
-    const { result, rerender } = mount(held({ supplier_batch: "B-2411" }));
+    const { result, rerender } = await mount(held({ supplier_batch: "B-2411" }));
     choose(result, "REJECT_LOT", "Supplier ganti barang");
     await save(result);
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
@@ -158,7 +161,7 @@ describe("full-inspection: the result of Sortir 100%", () => {
 
   it("AC7, AC9 sends the sort result once with checked_qty, no plan, and no reason", async () => {
     decideMock.mockResolvedValue({ ...held({ hold_qty: 0 }), version: 4 });
-    const { result } = mount(ordered());
+    const { result } = await mount(ordered());
     expect(result.current.context?.full_sort.order).toMatchObject({ at_check: true });
     expect(result.current.values).toMatchObject({ checked_qty: "", total_reject_qty: "" });
 
@@ -175,7 +178,7 @@ describe("full-inspection: the result of Sortir 100%", () => {
 
   it("BR10 Putuskan tanpa hasil opens the Release of today, and Mulai dari awal goes back to the result", async () => {
     decideMock.mockResolvedValue({ ...held({ hold_qty: 0 }), version: 4 });
-    const { result } = mount(ordered());
+    const { result } = await mount(ordered());
     act(() => result.current.decideWithoutResult());
     expect(result.current.values).toMatchObject({ without_result: true, total_reject_qty: "0", result: "" });
     act(() => result.current.restart());
@@ -188,15 +191,15 @@ describe("full-inspection: the result of Sortir 100%", () => {
     expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "RELEASED", total_reject_qty: 0, deviation_reason: "Dipakai segera" });
   });
 
-  it("the batch gate of Tolak seluruh lot shows only while Kepala QC decides without the result", () => {
-    const { result } = mount(ordered({ supplier_batch: null }));
+  it("the batch gate of Tolak seluruh lot shows only while Kepala QC decides without the result", async () => {
+    const { result } = await mount(ordered({ supplier_batch: null }));
     expect(result.current.batchMissing).toBe(false);
     act(() => result.current.decideWithoutResult());
     expect(result.current.batchMissing).toBe(true);
   });
 
-  it("a move while the dialog is open turns the follow-up into the result: the 0 of the Release is not an entry of QC", () => {
-    const { result, rerender } = mount(held());
+  it("a move while the dialog is open turns the follow-up into the result: the 0 of the Release is not an entry of QC", async () => {
+    const { result, rerender } = await mount(held());
     expect(result.current.values.total_reject_qty).toBe("0");
     rerender({ shown: ordered({ version: 4 }, { version: 5 }), readAt: 2 });
     expect(result.current.context?.full_sort.order).not.toBeNull();
@@ -207,7 +210,7 @@ describe("full-inspection: the result of Sortir 100%", () => {
   it("FS12 a move behind an unknown Release: the sent 0 stays while the save is uncertain, and goes away when a refusal unlocks the form", async () => {
     decideMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")))
       .mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
-    const { result, rerender } = mount(held());
+    const { result, rerender } = await mount(held());
     choose(result, "RELEASED", "Disetujui pembeli");
     await save(result);
     await waitFor(() => expect(result.current.uncertain).toBe(true));
@@ -226,31 +229,31 @@ describe("full-inspection: the result of Sortir 100%", () => {
   });
 
   it("entries of the HOLD from before the move restore without that 0; typed numbers of a result stay", async () => {
-    const { values: before } = mount(held()).result.current;
+    const { values: before } = (await mount(held())).result.current;
     cleanup();
     readDraftMock.mockReturnValueOnce({ ...before, result: "RELEASED", deviation_reason: "Dipakai segera" });
-    const { result } = mount(ordered());
+    const { result } = await mount(ordered());
     await waitFor(() => expect(result.current.kept).toBe(true));
     // FE-r2 F4: nothing of the Release is an entry of the result, so nothing says that it came back.
     expect(result.current.restored).toBe(false);
     expect(result.current.values).toMatchObject({ total_reject_qty: "", checked_qty: "", result: "", deviation_reason: "" });
     cleanup();
-    const { values: ofResult } = mount(ordered()).result.current;
+    const { values: ofResult } = (await mount(ordered())).result.current;
     cleanup();
     readDraftMock.mockReturnValueOnce({ ...ofResult, checked_qty: "991", total_reject_qty: "0" });
-    const typed = mount(ordered()).result;
+    const typed = (await mount(ordered())).result;
     await waitFor(() => expect(typed.current.restored).toBe(true));
     expect(typed.current.values).toMatchObject({ total_reject_qty: "0", checked_qty: "991" });
   });
 
   it("AC13 a restored Cek 2 of the HOLD is the sort result after the move, and it follows the lot", async () => {
-    const { result: earlier } = mount(held());
+    const { result: earlier } = await mount(held());
     act(() => earlier.current.startRecheck());
     const kept = { ...earlier.current.values, recheck_reason: "Diganti supplier" };
     expect(kept.recheck).toBe(true);
     cleanup();
     readDraftMock.mockReturnValueOnce(kept);
-    const { result, rerender } = mount(ordered());
+    const { result, rerender } = await mount(ordered());
     await waitFor(() => expect(result.current.kept).toBe(true));
     // FE-r2 F4: a sort takes nothing of the sample of Cek 2, so nothing says that it came back.
     expect(result.current.restored).toBe(false);
@@ -288,11 +291,13 @@ function useFirstCheck(incoming: ResponseQCIncomingDTO) {
   };
   return useIncomingDecisionForm({ incoming, recovery, canChoose: true, draft: null, onDraft, initialLot: undefined, onClose: () => {}, onFinal: () => {} });
 }
-function mountFirst(incoming: ResponseQCIncomingDTO) {
+async function mountFirst(incoming: ResponseQCIncomingDTO) {
   const { wrapper } = signedIn([...RELEASE_GRANTS, "qc:incoming:sampling-choose"]);
-  return renderHook(() => useFirstCheck(incoming), { wrapper });
+  const view = renderHook(() => useFirstCheck(incoming), { wrapper });
+  await draftRead();
+  return view;
 }
-type First = ReturnType<typeof mountFirst>["result"];
+type First = Awaited<ReturnType<typeof mountFirst>>["result"];
 const enter = (result: First, values: { has_special_tests?: boolean; special_tests?: SpecialTestLine[]; total_reject_qty?: string }) => act(() => {
   for (const [field, value] of Object.entries(values)) result.current.form.setValue(field as "special_tests", value as SpecialTestLine[]);
 });
@@ -319,8 +324,8 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
   const RESULT_START = { checked_qty: "", total_reject_qty: "", defects: [], standard: "", standard_reason: "" };
   const sortedGood = { lot_slug: "lot-0012", expected_lot_version: 4, result: "RELEASED", checked_qty: 991, total_reject_qty: 0 };
   /** The entries of an earlier visit on `incoming`. */
-  const visit = (incoming: ResponseQCIncomingDTO, enterValues: (result: Mounted) => void) => {
-    const { result } = mount(incoming);
+  const visit = async (incoming: ResponseQCIncomingDTO, enterValues: (result: Mounted) => void) => {
+    const { result } = await mount(incoming);
     enterValues(result);
     const { values } = result.current;
     cleanup();
@@ -328,7 +333,7 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
   };
   const restore = async (values: object, incoming: ResponseQCIncomingDTO) => {
     readDraftMock.mockReturnValueOnce(values);
-    const view = mount(incoming);
+    const view = await mount(incoming);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     return view;
   };
@@ -338,11 +343,11 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
     const started = (result: Mounted) => act(() => result.current.startRecheck());
     let result: Mounted;
     if (where === "in a draft") {
-      const kept = visit(recheckable(), started);
+      const kept = await visit(recheckable(), started);
       expect(kept).toMatchObject({ recheck: true, total_reject_qty: "9", defects: [{ defect_qty: "9" }] });
       ({ result } = await restore(kept, moved()));
     } else {
-      const view = mount(recheckable());
+      const view = await mount(recheckable());
       ({ result } = view);
       started(result);
       expect(result.current.values).toMatchObject({ total_reject_qty: "9", defects: [{ defect_qty: "9" }] });
@@ -361,14 +366,14 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
   });
 
   it("F13 a typed 0 of a sort result returns, also before the checked quantity is typed", async () => {
-    const kept = visit(ordered(), (result) => set(result, { total_reject_qty: "0" }));
+    const kept = await visit(ordered(), (result) => set(result, { total_reject_qty: "0" }));
     const { result } = await restore(kept, ordered());
     expect(result.current.restored).toBe(true);
     expect(result.current.values).toMatchObject({ total_reject_qty: "0", checked_qty: "" });
   });
 
   it("F2 a draft of a first check never fills the follow-up of a HOLD", async () => {
-    const kept = visit(waiting(), (result) => set(result, { total_reject_qty: "3", result: "HOLD", deviation_reason: "Lecet", notes: "Cek pagi" }));
+    const kept = await visit(waiting(), (result) => set(result, { total_reject_qty: "3", result: "HOLD", deviation_reason: "Lecet", notes: "Cek pagi" }));
     const { result } = await restore(kept, held());
     expect(result.current.context?.stage).toBe("HOLD");
     expect(result.current.restored).toBe(false);
@@ -378,7 +383,7 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
   const otherHold = () => held({ version: 4, decisions: [{ ...wireHold([]), reversed: true }, { ...wireHold([]), slug: "qcd-9", ba_number: "BAH-9" }] }, { version: 5 });
   it("F2 another HOLD in the open dialog takes no reason of the HOLD before it", async () => {
     decideMock.mockResolvedValue({ ...held({ hold_qty: 0 }), version: 6 });
-    const { result, rerender } = mount(held());
+    const { result, rerender } = await mount(held());
     choose(result, "RELEASED", "Untuk Hold lama");
     rerender({ shown: otherHold(), readAt: 2 });
     // The dialog keeps the HOLD that QC saw until QC takes the new data.
@@ -392,7 +397,7 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
   });
 
   it("F2 a draft of a follow-up returns for its own HOLD only", async () => {
-    const kept = visit(held(), (result) => choose(result, "RELEASED", "Disetujui pembeli"));
+    const kept = await visit(held(), (result) => choose(result, "RELEASED", "Disetujui pembeli"));
     const same = await restore(kept, held());
     expect(same.result.current.values).toMatchObject({ result: "RELEASED", deviation_reason: "Disetujui pembeli" });
     cleanup();
@@ -402,7 +407,7 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
   });
 
   it("a draft from before the origin was kept fills a first check only", async () => {
-    const { origin: _origin, ...before } = visit(waiting(), (result) => set(result, { total_reject_qty: "3", notes: "Cek pagi" }));
+    const { origin: _origin, base: _base, ...before } = await visit(waiting(), (result) => set(result, { total_reject_qty: "3", notes: "Cek pagi" }));
     const first = await restore(before, waiting());
     expect(first.result.current.restored).toBe(true);
     expect(first.result.current.values).toMatchObject({ total_reject_qty: "3", notes: "Cek pagi" });
@@ -421,6 +426,7 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
       let answer: (value: unknown) => void = () => {};
       samplingPlansMock.mockImplementation((_slug: string, standard: string) => (state === "chosen" ? Promise.resolve(readOf(standard)) : new Promise((resolve) => { answer = () => resolve(readOf(standard)); })));
       const { result, rerender } = mountChooser(recheckable());
+      await draftRead();
       act(() => result.current.startRecheck());
       act(() => result.current.standard.choose("kritis"));
       if (state === "chosen") await waitFor(() => expect(result.current.values.standard).toBe("kritis"));
@@ -436,7 +442,7 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
 
     it("a draft with a chosen version reads no plans for the sort result", async () => {
       decideMock.mockResolvedValue({ ...held({ hold_qty: 0 }), version: 6 });
-      const kept = { ...visit(recheckable(), (result) => act(() => result.current.startRecheck())), standard: "kritis", standard_reason: "" };
+      const kept = { ...await visit(recheckable(), (result) => act(() => result.current.startRecheck())), standard: "kritis", standard_reason: "" };
       readDraftMock.mockReturnValueOnce(kept);
       const { result } = mountChooser(moved());
       await waitFor(() => expect(result.current.kept).toBe(true));
@@ -452,7 +458,7 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
   it("F7 an unknown Release keeps its stage, its choice, and its reason until the answer is sure", async () => {
     decideMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")))
       .mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
-    const { result, rerender } = mount(held());
+    const { result, rerender } = await mount(held());
     choose(result, "RELEASED", "Disetujui pembeli");
     await save(result);
     await waitFor(() => expect(result.current.uncertain).toBe(true));
@@ -469,10 +475,10 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
   });
 
   describe("FE-r2 F2 a draft that names no stage returns without its result", () => {
-    const old = (values: Mounted["current"]["values"]) => { const { origin: _origin, ...before } = values; return before; };
+    const old = (values: Mounted["current"]["values"]) => { const { origin: _origin, base: _base, ...before } = values; return before; };
 
     it("the follow-up of a reversed HOLD brings no Release and no Total Issue of 0, and sends nothing", async () => {
-      const kept = old(visit(held(), (result) => set(result, { result: "RELEASED", deviation_reason: "Disetujui pembeli", notes: "Cek pagi" })));
+      const kept = old(await visit(held(), (result) => set(result, { result: "RELEASED", deviation_reason: "Disetujui pembeli", notes: "Cek pagi" })));
       expect(kept).toMatchObject({ recheck: false, total_reject_qty: "0", defects: [] });
       const { result } = await restore(kept, waiting());
       expect(result.current.context?.stage).toBe("FIRST");
@@ -485,7 +491,7 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
 
     it("the lines and the total of a first check stay, and QC chooses again", async () => {
       const defects = [{ defect_qty: "3", reason: "Bocor", photos: [{ slug: "photo-1", original_name: "foto-1.jpg" }] }];
-      const kept = old(visit(waiting(), (result) => {
+      const kept = old(await visit(waiting(), (result) => {
         set(result, { total_reject_qty: "3", result: "HOLD", full_inspection: true, deviation_reason: "Lecet" });
         act(() => result.current.form.setValue("defects", defects));
         enter(result, { has_special_tests: true, special_tests: [card()] });
@@ -496,15 +502,14 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
       });
     });
 
-    it("an old Cek lagi returns on its plain HOLD, and never on an ordered HOLD", async () => {
-      const kept = old(visit(recheckable(), (result) => {
+    it("an old Cek lagi returns on no HOLD: it names no check, so it fits only a lot without any check (full-inspection BR20)", async () => {
+      const kept = old(await visit(recheckable(), (result) => {
         act(() => result.current.startRecheck());
         set(result, { total_reject_qty: "5", result: "RELEASED" });
       }));
       const plain = await restore(kept, recheckable());
-      expect(plain.result.current.restored).toBe(true);
-      expect(plain.result.current.context).toMatchObject({ stage: "FIRST", replaces_hold: true });
-      expect(plain.result.current.values).toMatchObject({ recheck: true, total_reject_qty: "5", defects: [{ reason: "Tutup bocor" }], result: "", recheck_reason: "" });
+      expect(plain.result.current).toMatchObject({ restored: false, unused: true, context: { stage: "HOLD" } });
+      expect(plain.result.current.values).toMatchObject({ recheck: false, result: "" });
       cleanup();
       const later = await restore(kept, moved());
       expect(later.result.current.restored).toBe(false);
@@ -515,7 +520,7 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
   it("FE-r2 F4 a stored Release that is refused after the move: a late read of the draft keeps the message", async () => {
     decideMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")))
       .mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
-    const kept = visit(held(), (result) => choose(result, "RELEASED", "Disetujui pembeli"));
+    const kept = await visit(held(), (result) => choose(result, "RELEASED", "Disetujui pembeli"));
     const { result, rerender } = await restore(kept, held());
     expect(result.current.restored).toBe(true);
     await save(result);
@@ -535,7 +540,7 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
     let refuse: (error: unknown) => void = () => {};
     decideMock.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = reject; }));
     const lots = (first: Record<string, unknown>, version: number) => incomingWith([wireLot("lot-0012", first), wireLot("lot-0013")], { version });
-    const { result, rerender } = mount(lots({}, 3));
+    const { result, rerender } = await mount(lots({}, 3));
     set(result, { total_reject_qty: "0", notes: "Lot 12" });
     let sending: Promise<void> = Promise.resolve();
     act(() => { sending = result.current.save(); });
@@ -556,7 +561,7 @@ describe("full-inspection FE-r1: the entries follow the stage and the HOLD of th
 describe("special-test: the plan of each card", () => {
   it("BR5 caches the plans per purpose and version: a card reads SPECIAL, the visual choice of the same version reads VISUAL", async () => {
     samplingPlansMock.mockImplementation(async (_slug: string, standard: string, _isCurrent: unknown, purpose?: "SPECIAL") => readOf(standard, purpose ?? "VISUAL"));
-    const { result } = mountFirst(waiting());
+    const { result } = await mountFirst(waiting());
     enter(result, { has_special_tests: true, special_tests: [card()] });
     expect(result.current.special.plans).toEqual([{ plan: specialPlan, chosen: false }]);
 
@@ -579,7 +584,7 @@ describe("special-test: the plan of each card", () => {
       if (standard === "padat") throw new ApiClientError(503, "Unavailable");
       return readOf(standard, purpose ?? "VISUAL");
     });
-    const { result } = mountFirst(waiting());
+    const { result } = await mountFirst(waiting());
     enter(result, { has_special_tests: true, special_tests: [card(), card({ name: "Uji Tekan" })] });
     await pick(result, 0, "kritis");
     await pick(result, 1, "kritis");
@@ -606,7 +611,7 @@ describe("special-test: the plan of each card", () => {
 describe("full-inspection: the save of the first check", () => {
   it("AC1 Sortir 100% sends the HOLD with full_inspection and closes the dialog, as a Hold does", async () => {
     decideMock.mockResolvedValue({ ...ordered(), version: 4 });
-    const { result } = mountFirst(waiting());
+    const { result } = await mountFirst(waiting());
     act(() => {
       result.current.form.setValue("total_reject_qty", "9");
       result.current.form.setValue("defects", [{ defect_qty: "9", reason: "Tutup bocor", photos: [{ id: "photo-1", file: new File(["x"], "tutup.jpg", { type: "image/jpeg" }) }] }]);
@@ -624,7 +629,7 @@ describe("special-test: the save", () => {
   it("sends the cards, and the draft of the sent save keeps the special tests and their reads", async () => {
     samplingPlansMock.mockImplementation(async (_slug: string, standard: string, _isCurrent: unknown, purpose?: "SPECIAL") => readOf(standard, purpose ?? "VISUAL"));
     decideMock.mockResolvedValue({ ...waiting({ hold_qty: 987, special_sample_qty: 13 }), version: 4 });
-    const { result } = mountFirst(waiting());
+    const { result } = await mountFirst(waiting());
     enter(result, { total_reject_qty: "0", has_special_tests: true, special_tests: [card({ destructive: true }), card({ name: "Uji Tekan" })] });
     await pick(result, 1, "kritis");
     act(() => result.current.form.setValue("special_tests.1.sampling_reason", "Botol kaca baru"));
@@ -646,7 +651,7 @@ describe("special-test: the save", () => {
   it("C5 entries above the payload limit of 256 KiB send nothing, keep every entry, and show the limit; Simpan stays on (DS-O04)", async () => {
     decideMock.mockResolvedValue({ ...waiting({ hold_qty: 900 }), version: 4 });
     const big = { special_plan: { ...specialPlan, cell_sample_size: 80, sample_size: 80, cell_ac: 7, ac: 7, re: 8 } };
-    const { result } = mountFirst(waiting(big));
+    const { result } = await mountFirst(waiting(big));
     const lines = (reason: string) => Array.from({ length: 50 }, () => ({ defect_qty: "1", reason, photos: [] }));
     const fill = (reason: string) => act(() => {
       result.current.form.setValue("total_reject_qty", "50");
@@ -676,7 +681,7 @@ describe("special-test: the save", () => {
 
   it("AC29 the samples 13 + 13 + 13 of a lot of 30 send nothing and show the message; Simpan stays on (DS-O04)", async () => {
     const thirty = waiting({ accepted_qty: 30, received_qty: 30, hold_qty: 30, sampling_plan: { ...livePlan, lot_qty: 30, lot_min: 26, lot_max: 50, cell_sample_size: 13, sample_size: 13, ac: 1, re: 2 } });
-    const { result } = mountFirst(thirty);
+    const { result } = await mountFirst(thirty);
     enter(result, { total_reject_qty: "0", has_special_tests: true, special_tests: [card(), card({ name: "Uji Tekan" })] });
 
     await act(async () => { await result.current.save(); });

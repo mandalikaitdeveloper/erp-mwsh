@@ -25,7 +25,7 @@ import { FinalSamples } from "./final-samples";
 import { DecisionStatusNotice } from "./incoming-decision-status";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
-import { LotDraftNotice } from "./lot-draft-notice";
+import { LotDraftMessage, LotDraftNotice } from "./lot-draft-notice";
 import { sectionTitle, touchField } from "./lot-fields";
 import { SupplierBatchAlert } from "./supplier-batch-alert";
 
@@ -112,6 +112,8 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
     form: "final", lot: lot.slug, values, dirty: isDirty, paused: uncertain, sending: busy, parse: parseFinalDraft,
     onRestore: (entries) => form.reset(entries, { keepDefaultValues: true }),
   });
+  // full-inspection BR20: the form opens after the draft of the lot is read. A sent save shows its own entries.
+  const opening = draft.opening && !uncertain && !busy;
   const guard = useLotDialogGuard({ dirty: isDirty && !draft.kept, uncertain, busy, onClose });
   useEffect(() => {
     if (sent) form.reset(sent.values, { keepDefaultValues: true });
@@ -147,7 +149,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
     onClose();
   };
   // Enter in a field submits the form too: a lot without a batch sends nothing and shows no field message.
-  const save = batchMissing ? (event?: { preventDefault: () => void }) => event?.preventDefault() : form.handleSubmit(async (entered) => {
+  const save = batchMissing || opening ? (event?: { preventDefault: () => void }) => event?.preventDefault() : form.handleSubmit(async (entered) => {
     if (busy || uncertain) return;
     onSend({ row, values: entered });
     try {
@@ -180,16 +182,17 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
         lots={rows.map((entry) => ({ slug: entry.lot.slug, label: `${entry.lot.lot_code} · ${entry.item.rm.name}` }))} lot={lot.slug}
         onLotChange={(slug) => guard.requestLot(() => onLotChange(slug))}
         fact={<>Jumlah diterima <strong>{qty(lot.received_qty, uom)}</strong></>}
-        onClose={guard.requestClose} methods={form} onSubmit={save} locked={busy || uncertain}
+        onClose={guard.requestClose} methods={form} onSubmit={save} locked={busy || uncertain} opening={opening}
         notice={<>
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
           {/* The read of a refusal: the page keeps the dialog through a failed read, so the entries stay (L472). */}
           {batchMissing && !uncertain && <SupplierBatchAlert alertRef={batchAlert} lotCode={lot.lot_code} onReload={onReadBatch}
             readFailed={batchReadFailed} />}
           {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues(stored?.slug)); }} />}
+          {!uncertain && <LotDraftMessage failed={draft.failed} />}
         </>}
-        summary={overdrawn ? "Total Good — · Total Issue —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Issue ${qty(summary.total_reject_qty, uom)}`}
-        actions={<LotSaveActions saveLabel="Simpan" busy={busy} waiting={batchMissing}
+        summary={opening ? null : overdrawn ? "Total Good — · Total Issue —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Issue ${qty(summary.total_reject_qty, uom)}`}
+        actions={<LotSaveActions saveLabel="Simpan" busy={busy} waiting={batchMissing || opening}
           uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept />}
       >
         <div ref={body} className="flex flex-col gap-4">

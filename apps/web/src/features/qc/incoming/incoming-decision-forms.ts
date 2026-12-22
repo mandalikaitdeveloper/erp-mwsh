@@ -94,10 +94,18 @@ export type DecisionFormValues = {
   recheck: boolean;
   /** The lot, the stage, and the HOLD of these entries. Absent in an older draft. */
   origin?: LotEntryOrigin | undefined;
+  /** The checks that the lot had when these entries started. Absent in an older draft. */
+  base?: DecisionBase | undefined;
   /** "Ada uji khusus" (special-test BR1). */
   has_special_tests: boolean;
   special_tests: SpecialTestLine[];
 };
+
+/**
+ * The entries of a quality form belong to one check (full-inspection BR20, ui.md → States): the slug of the newest check of the lot, a corrected
+ * one included, and of the newest one that is not corrected. The origin next to it names the action.
+ */
+export type DecisionBase = { newest: string | null; kept: string | null };
 
 export const blankDefectLine = (): DefectLine => ({ defect_qty: "", reason: "", photos: [] });
 export const blankSpecialTest = (): SpecialTestLine => ({
@@ -232,14 +240,15 @@ export function decisionContext(
 }
 
 /**
- * The check whose baris issue start the new first check: the last Cek ulang or, for `recheck`, the HOLD (final-decision BR32), or the
- * corrected check (lot-inspection ui.md → Start values). A lot with an active sample has none: its next rejects come on top of that sample.
+ * The check whose baris issue start the new first check: for `recheck` the HOLD (final-decision BR32), or the corrected check (lot-inspection
+ * ui.md → Start values). A Cek ulang, corrected or not, gives none (full-inspection BR19), and neither does a check before it. A lot with an active sample has none: its next rejects come on top of that sample.
  */
 export function startingCheck(lot: IncomingLot, recheck = false): LotDecisionResponse | undefined {
   const active = activeDecisions(lot.decisions);
   const replaced = recheck && beforeRecheck(lot) ? active.at(-1) : undefined;
   if (active.some((decision) => decision !== replaced && decision.sample_defect_qty !== null)) return undefined;
-  return lot.decisions.filter((decision) => (decision === replaced || (decision.result === "RECHECK") !== decision.reversed)
+  const lastRecheck = lot.decisions.map((decision) => decision.result).lastIndexOf("RECHECK");
+  return lot.decisions.filter((decision, index) => (decision === replaced || (decision.reversed && index > lastRecheck))
     && decision.sample_defect_qty !== null && decision.defects.length > 0).at(-1);
 }
 
@@ -255,7 +264,7 @@ export function startDecisionValues(lot: IncomingLot, recheck = false, withoutRe
     defects: defects.map((defect) => ({
       defect_qty: formatQuantity(defect.defect_qty),
       reason: defect.reason,
-      // Only the photos of a corrected check can be used again (AB11). Those of a Cek ulang stay with that check.
+      // Only the photos of a corrected check can be used again (AB11). Those of a HOLD stay with that check.
       photos: before?.reversed ? defect.photos.map(({ slug, original_name }) => ({ slug, original_name })) : [],
     })),
     result: "", full_inspection: false, checked_qty: "", recheck_reason: "", without_result: withoutResult, deviation_reason: "", notes: "", standard: "", standard_reason: "", recheck,
@@ -286,19 +295,29 @@ const holdStateOf = (lot: IncomingLot): LotHoldState => ({ lot: lot.slug, hold: 
 /** The origin of entries that start on this lot now. */
 export const decisionOriginOf = (values: DecisionFormValues, lot: IncomingLot): LotEntryOrigin => lotEntryOrigin(values, holdStateOf(lot));
 
+/** The base of entries that start on this lot now. */
+export const decisionBaseOf = ({ decisions }: IncomingLot): DecisionBase =>
+  ({ newest: decisions.at(-1)?.slug ?? null, kept: decisions.filter((decision) => !decision.reversed).at(-1)?.slug ?? null });
+/** An older draft names no base, so it only fits a lot without any check. */
+const isBasedOn = ({ base }: DecisionFormValues, { newest, kept }: DecisionBase): boolean =>
+  (base ? base.newest === newest && base.kept === kept : newest === null);
+
 /** A sort result or a rejection of a held lot is no first check, also in a draft that names no origin. */
 const fitsFirstCheck = (values: DecisionFormValues): boolean => values.checked_qty.trim() === "" && values.result !== "REJECT_LOT";
 
 /**
- * The entries of an open dialog or of an earlier visit on the lot as it is now, or null when none of them fits (lot-entry-origin.ts).
+ * The entries of an open dialog or of an earlier visit on the lot as it is now, or null when none of them fits: the lot has another check
+ * (full-inspection BR20), or another stage (lot-entry-origin.ts).
  * A sort checks other goods than the sample (full-inspection BR6, BR7), so nothing fits another stage. A draft that names no origin can be
  * the Release of a follow-up, whose Total Issue of 0 nobody counted: QC enters the result, and that 0, again.
  */
 export function decisionEntriesFor(values: DecisionFormValues, lot: IncomingLot): DecisionFormValues | null {
+  const base = decisionBaseOf(lot);
+  if (!isBasedOn(values, base)) return null;
   const move = lotEntryStep(values, holdStateOf(lot));
   if (move === null || move.from.stage !== move.to.stage || (!values.origin && !fitsFirstCheck(values))) return null;
   const { to } = move;
-  const entries = { ...values, recheck: to.stage === "CHECK" && to.hold !== null, origin: to };
+  const entries = { ...values, recheck: to.stage === "CHECK" && to.hold !== null, origin: to, base };
   if (values.origin) return entries;
   const uncounted = values.defects.length === 0 && parseQCNumber(values.total_reject_qty, 2) === 0;
   return { ...entries, result: "", full_inspection: false, ...(uncounted && { total_reject_qty: "" }) };

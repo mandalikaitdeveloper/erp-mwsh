@@ -117,7 +117,7 @@ describe("useQCDraft (final-decision BR21)", () => {
     expect(view.result.current).toMatchObject({ values: START, kept: false, restored: false });
   });
 
-  it("does not replace entries that the user typed before the read ended", async () => {
+  it("does not replace entries that the form shows before the read ended, such as those of a sent save", async () => {
     drafts.set("qc:user-1:count:lot-1", { qty: "40" });
     const view = mount();
     enter(view, "5");
@@ -258,36 +258,45 @@ describe("useQCDraft (final-decision BR21)", () => {
     describe("the read has not ended", () => {
       beforeEach(() => { storage.reads = []; });
 
-      it("F1 a send stores the typed entries at once, and a lost answer and a lost session keep them", async () => {
-        const visit = open();
-        visit.type("40");
-        visit.set({ busy: true });
-        expect(drafts.get(A)).toEqual({ qty: "40" });
-        visit.set({ busy: false, unknown: true });
-        await endRead(0);
-        expect(visit.now()).toMatchObject({ values: { qty: "40" }, restored: false });
-        visit.close();
-        await pause();
-        expect([...drafts]).toEqual([[A, { qty: "40" }]]);
-
-        storage.reads = null;
-        const next = open();
-        await tick();
-        expect(next.now()).toMatchObject({ values: { qty: "40" }, restored: true });
-      });
-
-      it("F1 a confirmed save removes the entries for good, and the read that ends later brings nothing back", async () => {
+      it("BR20 the form waits: nothing that the form holds before the read is written, by a pause, a send, or a close", async () => {
         drafts.set(A, { qty: "7" });
         const visit = open();
+        expect(visit.now()).toMatchObject({ opening: true, kept: false, restored: false });
         visit.type("40");
+        await pause();
+        expect([...drafts]).toEqual([[A, { qty: "7" }]]);
         visit.set({ busy: true });
-        visit.set({ busy: false });
-        act(() => { visit.now().clear(); visit.now().setValues(START); });
+        visit.close();
         await endRead(0);
         await pause();
-        expect(visit.now()).toMatchObject({ values: START, restored: false });
-        visit.close();
-        expect(drafts.size).toBe(0);
+        expect([...drafts]).toEqual([[A, { qty: "7" }]]);
+      });
+
+      it("BR20 the end of the read opens the form with the draft", async () => {
+        drafts.set(A, { qty: "7" });
+        const visit = open();
+        await pause();
+        expect(visit.now()).toMatchObject({ opening: true, values: START });
+        await endRead(0);
+        expect(visit.now()).toMatchObject({ opening: false, values: { qty: "7" }, restored: true, kept: true, failed: false });
+      });
+
+      it("BR20 a read that fails opens an empty form and says so", async () => {
+        storage.available = false;
+        const visit = open();
+        expect(visit.now()).toMatchObject({ opening: true, failed: false });
+        await endRead(0);
+        expect(visit.now()).toMatchObject({ opening: false, failed: true, kept: false, values: START });
+      });
+
+      it("a form that opens on a save with an unknown result waits for no read, and the read fills nothing", async () => {
+        drafts.set(A, { qty: "7" });
+        const visit = open({ unknown: true });
+        expect(visit.now().opening).toBe(false);
+        await endRead(0);
+        expect(visit.now()).toMatchObject({ values: START, opening: false, restored: false });
+        visit.set({ unknown: false });
+        expect(visit.now().opening).toBe(false);
       });
 
       it("F2 lot A, B, and A again: a close before the second read of A ends keeps the draft of A", async () => {
@@ -320,31 +329,6 @@ describe("useQCDraft (final-decision BR21)", () => {
         expect(visit.now()).toMatchObject({ values: { qty: "40" }, restored: true, kept: true });
       });
 
-      it("F3 a send without typing: the read that ends during it or after its refusal changes nothing, and the draft stays", async () => {
-        drafts.set(A, { qty: "40" });
-        const visit = open();
-        visit.set({ busy: true });
-        visit.set({ busy: false });
-        act(() => visit.now().resume());
-        await endRead(0);
-        expect(visit.now()).toMatchObject({ values: START, restored: false });
-        await pause();
-        visit.close();
-        expect([...drafts]).toEqual([[A, { qty: "40" }]]);
-      });
-
-      it("a close stores typed entries, and a close without typing touches nothing", async () => {
-        drafts.set(B, { qty: "7" });
-        const typed = open();
-        typed.type("40");
-        typed.close();
-        const untouched = open({ lot: "lot-2" });
-        untouched.close();
-        await endRead(0);
-        await endRead(1);
-        expect([...drafts]).toEqual([[B, { qty: "7" }], [A, { qty: "40" }]]);
-      });
-
       it("a clear removes the draft, and the read brings nothing back", async () => {
         drafts.set(A, { qty: "40" });
         const visit = open();
@@ -357,6 +341,7 @@ describe("useQCDraft (final-decision BR21)", () => {
 
       it("the first render of another lot can still hold the entries of the lot before it: they never become its draft", async () => {
         const visit = open();
+        await endRead(0);
         visit.type("40");
         visit.set({ lot: "lot-2" });
         let back: Values | null = START;
@@ -366,6 +351,81 @@ describe("useQCDraft (final-decision BR21)", () => {
         visit.close();
         expect([...drafts]).toEqual([[A, { qty: "40" }]]);
       });
+    });
+
+    it("F1 a send stores the typed entries at once, and a lost answer and a lost session keep them", async () => {
+      const visit = open();
+      await tick();
+      visit.type("40");
+      visit.set({ busy: true });
+      expect(drafts.get(A)).toEqual({ qty: "40" });
+      visit.set({ busy: false, unknown: true });
+      expect(visit.now()).toMatchObject({ values: { qty: "40" }, restored: false });
+      visit.close();
+      await pause();
+      expect([...drafts]).toEqual([[A, { qty: "40" }]]);
+
+      const next = open();
+      await tick();
+      expect(next.now()).toMatchObject({ values: { qty: "40" }, restored: true });
+    });
+
+    it("F1 a confirmed save removes the entries for good", async () => {
+      const visit = open();
+      await tick();
+      visit.type("40");
+      visit.set({ busy: true });
+      visit.set({ busy: false });
+      act(() => { visit.now().clear(); visit.now().setValues(START); });
+      await pause();
+      expect(visit.now()).toMatchObject({ values: START, restored: false });
+      visit.close();
+      expect(drafts.size).toBe(0);
+    });
+
+    it("F3 a send without typing and its refusal leave the draft of another stage alone", async () => {
+      drafts.set(A, { qty: "40" });
+      const visit = open({ takes: "9" });
+      await tick();
+      visit.set({ busy: true });
+      visit.set({ busy: false });
+      act(() => visit.now().resume());
+      await pause();
+      visit.close();
+      expect([...drafts]).toEqual([[A, { qty: "40" }]]);
+    });
+
+    it("BR20 says that a draft of another stage is not used, until a clear or another lot", async () => {
+      drafts.set(A, { qty: "40" });
+      const visit = open({ takes: "9" });
+      await tick();
+      expect(visit.now()).toMatchObject({ unused: true, restored: false, values: START });
+      visit.type("95");
+      await pause();
+      // The first new entry took its place.
+      expect([...drafts]).toEqual([[A, { qty: "95" }]]);
+      expect(visit.now().unused).toBe(true);
+      act(() => visit.now().clear());
+      expect(visit.now().unused).toBe(false);
+
+      drafts.set(A, { qty: "40" });
+      const other = open({ takes: "9" });
+      await tick();
+      expect(other.now().unused).toBe(true);
+      other.choose("lot-2");
+      await tick();
+      expect(other.now().unused).toBe(false);
+    });
+
+    it("BR20 a stage that changes says that the typed entries are not used, and says nothing for an empty form", async () => {
+      const visit = open({ takes: "4" });
+      await tick();
+      act(() => void visit.now().changeStage());
+      expect(visit.now().unused).toBe(false);
+      visit.type("40");
+      visit.set({ takes: "9" });
+      act(() => { visit.now().changeStage(); visit.now().setValues(START); });
+      expect(visit.now().unused).toBe(true);
     });
 
     it.each([["the form", () => undefined], ["the page", () => void removeQCDraft(A)]])("F1 a write that is on its way when the save is confirmed does not outlive the removal by %s", async (by, remove) => {
@@ -450,16 +510,15 @@ describe("useQCDraft (final-decision BR21)", () => {
       expect([...drafts]).toEqual([[A, { qty: "40" }]]);
     });
 
-    it("a write that fails says that the form keeps nothing, also when it ends before the read", async () => {
-      storage.reads = [];
+    it("a write that fails says that the form keeps nothing", async () => {
       const visit = open();
+      await tick();
+      expect(visit.now().kept).toBe(true);
       storage.available = false;
       visit.type("40");
       visit.set({ busy: true });
       await tick();
-      storage.available = true;
-      await endRead(0);
-      expect(visit.now().kept).toBe(false);
+      expect(visit.now()).toMatchObject({ kept: false, failed: false });
     });
   });
 });

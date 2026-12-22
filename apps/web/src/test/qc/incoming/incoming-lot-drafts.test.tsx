@@ -5,12 +5,12 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 // jsdom has no IndexedDB, so a map stands in for the browser storage (lib/draft-store.test.ts covers the storage itself).
 const drafts = new Map<string, object>();
 /** Null answers a read at once. A list holds each started read, and the test ends it. */
-const storage: { reads: (() => void)[] | null } = { reads: null };
+const storage: { reads: (() => void)[] | null; fails: boolean } = { reads: null, fails: false };
 vi.mock("@/lib/draft-store", () => ({
   readDraft: async (key: string, parse: (value: unknown) => object | null) => {
     const value = drafts.has(key) ? parse(structuredClone(drafts.get(key))) : null;
     if (storage.reads) await new Promise<void>((end) => { storage.reads!.push(end); });
-    return { available: true, value };
+    return storage.fails ? { available: false, value: null } : { available: true, value };
   },
   writeDraft: async (key: string, value: object) => { drafts.set(key, structuredClone(value)); return true; },
   removeDraft: async (key: string) => { drafts.delete(key); return true; },
@@ -25,29 +25,31 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(), useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
 }));
 
-import { ApiClientError } from "@/lib/api";
 import { incomingWith, planFields, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 import { click, field, fillDefect, line, openDecision, openFinal, pick, total, type, typeTotal } from "./decision.render";
 import { countIncoming, countLot, openCount } from "./render-count-dialog";
 
 const RESTORED = "Isian terakhir dipulihkan.";
 const sampleQc = () => within(screen.getByRole("group", { name: "Sampel QC" }));
-const checked = () => incomingWith([wireLot("lot-0012", { sampling_plan: planFields, decisions: [wireDecision("qcd-1", { result: "RELEASED", good_qty: 0, reject_qty: 0, sample_defect_qty: 0 })] })]);
+const FAILED = "Isian terakhir gagal dimuat. Form dibuka kosong.";
+const LOADING = "Memuat data";
+const checkedLot = (slug: string) => wireLot(slug, { sampling_plan: planFields, decisions: [wireDecision("qcd-1", { result: "RELEASED", good_qty: 0, reject_qty: 0, sample_defect_qty: 0 })] });
+const checked = () => incomingWith([checkedLot("lot-0012")]);
 
 /** One row per form: how it opens, what QC types, how the entries read back, and its save. */
 const forms = [
   {
-    name: "Cek Kuantitas", open: () => void openCount(countIncoming([countLot("a", 1_000)])), save: "Simpan", close: "Batal", sent: countMock, finish: () => {},
+    name: "Cek Kuantitas", open: (): Promise<unknown> => openCount(countIncoming([countLot("a", 1_000)])), two: (): Promise<unknown> => openCount(countIncoming([countLot("a", 1_000), countLot("b", 1_000)])), save: "Simpan", close: "Batal", sent: countMock, finish: () => {},
     enter: async () => { type("Isi per Box", "25"); type("Jumlah Box Fisik", "40"); },
     values: () => [field("Isi per Box").value, field("Jumlah Box Fisik").value], typed: ["25", "40"], blank: ["", ""],
   },
   {
-    name: "Cek Kualitas", open: () => void openDecision(incomingWith([wireLot("lot-0012")])), save: "Simpan", close: "Batal", sent: decideMock, finish: () => pick("Release"),
+    name: "Cek Kualitas", open: (): Promise<unknown> => openDecision(incomingWith([wireLot("lot-0012")])), two: (): Promise<unknown> => openDecision(incomingWith([wireLot("lot-0012"), wireLot("lot-0013")])), save: "Simpan", close: "Batal", sent: decideMock, finish: () => pick("Release"),
     enter: async () => { typeTotal("2"); await fillDefect(1, "2", "Bocor"); },
     values: () => [total().value, screen.queryByRole("group", { name: "Issue 1" }) && line(1).getByRole<HTMLInputElement>("textbox", { name: /^Keterangan/ }).value], typed: ["2", "Bocor"], blank: ["", null],
   },
   {
-    name: "Keputusan Akhir", open: () => void openFinal(checked()), save: "Simpan", close: "Tutup", sent: decideFinalMock, finish: () => {},
+    name: "Keputusan Akhir", open: (): Promise<unknown> => openFinal(checked()), two: (): Promise<unknown> => openFinal(incomingWith([checkedLot("lot-0012"), checkedLot("lot-0013")])), save: "Simpan", close: "Tutup", sent: decideFinalMock, finish: () => {},
     enter: async () => { type("Jumlah", "8", sampleQc()); type("Keterangan", "Uji segel", sampleQc()); },
     values: () => [field("Jumlah", sampleQc()).value, field("Keterangan", sampleQc()).value], typed: ["8", "Uji segel"], blank: ["", ""],
   },
@@ -59,17 +61,33 @@ const kept = async (close: string) => {
   await waitFor(() => expect(footerClose(close)).toBeDefined());
 };
 
+/** A read starts after the last write of its lot. */
+const endRead = (index: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); storage.reads![index]!(); });
+/** Longer than the delay of a write. */
+const pause = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+/** The loading state of a form (BR20): no field, and no save. */
+const loads = (save: string) => {
+  expect(screen.getByLabelText(LOADING)).toBeTruthy();
+  expect(screen.queryAllByRole("textbox")).toEqual([]);
+  expect(screen.queryAllByRole("radio")).toEqual([]);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: save }).disabled).toBe(true);
+};
+const chooseLot = (position: number) => {
+  fireEvent.keyDown(screen.getByRole("combobox", { name: /^Lot \d dari 2$/ }), { key: "Enter" });
+  fireEvent.click(screen.getAllByRole("option")[position - 1]!);
+};
+
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Element.prototype.scrollIntoView = vi.fn();
   drafts.clear();
-  storage.reads = null;
+  Object.assign(storage, { reads: null, fails: false });
 });
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
-describe.each(forms)("$name keeps its entries on this device (final-decision BR21)", ({ open, enter, values, typed, blank, save, close, sent, finish }) => {
+describe.each(forms)("$name keeps its entries on this device (final-decision BR21)", ({ open, two, enter, values, typed, blank, save, close, sent, finish }) => {
   const visit = async () => {
-    open();
+    await open();
     await kept(close);
   };
 
@@ -115,61 +133,78 @@ describe.each(forms)("$name keeps its entries on this device (final-decision BR2
     expect(drafts.size).toBe(0);
   });
 
-  it("FE-r3 F1 a save that loses its answer before the read ends keeps its entries through a lost session", async () => {
-    storage.reads = [];
-    sent.mockRejectedValueOnce(new TypeError("Lost"));
-    open();
-    await enter();
-    finish();
-    click(save);
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "Kirim Ulang" }).length).toBeGreaterThan(0));
-    expect(storage.reads).toHaveLength(1);
-    expect(drafts.size).toBe(1);
-    await act(async () => { storage.reads![0]!(); });
-    expect(values()).toEqual(typed);
-    expect(screen.queryByText(RESTORED)).toBeNull();
-    cleanup();
-
-    storage.reads = null;
+  it("AC45 the form shows its loading state until the draft is read: it takes no entry, sends nothing, and writes nothing", async () => {
     await visit();
-    expect(await screen.findByText(RESTORED)).toBeTruthy();
+    await enter();
+    cleanup();
+    const before = structuredClone([...drafts]);
+    storage.reads = [];
+    await open();
+    loads(save);
+    fireEvent.submit(screen.getByRole("dialog").querySelector("form")!);
+    await pause();
+    loads(save);
+    expect(sent).not.toHaveBeenCalled();
+    expect([...drafts]).toEqual(before);
+
+    await endRead(0);
+    expect(screen.queryByLabelText(LOADING)).toBeNull();
+    expect(screen.getByText(RESTORED)).toBeTruthy();
     expect(values()).toEqual(typed);
-  });
+    // The first field takes the focus that the loading form could not.
+    expect(document.activeElement?.closest("fieldset")).toBeTruthy();
+    click("Mulai dari awal");
+    await waitFor(() => expect(values()).toEqual(blank));
+    await waitFor(() => expect(drafts.size).toBe(0));
 });
 
-describe("FE-r3 F3 Keputusan Akhir sends its start values while a draft waits (FF06, N12)", () => {
-  const CHANGED = "Data Incoming berubah. Periksa lagi isian Anda.";
-  const sample = () => field("Jumlah", sampleQc()).value;
-  /** An earlier visit leaves 8 samples. The next one saves without typing, before its read ends. */
-  async function sendWithoutTyping() {
-    const [, , final] = forms;
-    final!.open();
-    await kept("Tutup");
-    await final!.enter();
+  it("AC45 a close during the read asks nothing and leaves the draft as it was", async () => {
+    await visit();
+    await enter();
     cleanup();
-    expect(drafts.size).toBe(1);
+    const before = structuredClone([...drafts]);
     storage.reads = [];
-    let refuse: () => void = () => {};
-    decideFinalMock.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = () => reject(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" })); }));
-    final!.open();
-    // The fixture has its warehouse, so a save without a sample is valid.
-    click("Simpan");
-    await waitFor(() => expect(decideFinalMock).toHaveBeenCalledTimes(1));
-    return { refuse: () => act(async () => { refuse(); }), endRead: () => act(async () => { storage.reads![0]!(); }) };
-  }
-
-  it.each(["during the send", "after the refusal"])("a read that ends %s keeps the message and the values", async (when) => {
-    const { refuse, endRead } = await sendWithoutTyping();
-    if (when === "during the send") await endRead();
-    expect(sample()).toBe("");
-    await refuse();
-    await screen.findByText(CHANGED);
-    if (when === "after the refusal") await endRead();
-    expect(screen.getByText(CHANGED)).toBeTruthy();
-    expect(sample()).toBe("");
-    expect(screen.queryByText(RESTORED)).toBeNull();
+    await open();
+    screen.getAllByRole("button", { name: /^(Batal|Tutup)$/ })[0]!.click();
+    expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
     cleanup();
-    expect(JSON.stringify([...drafts.values()])).toContain("Uji segel");
+    await endRead(0);
+    await pause();
+    expect([...drafts]).toEqual(before);
+  });
+
+  it("AC45 lot A, B, and A again during the read leaves both drafts, and A shows its own entries", async () => {
+    await two();
+    await kept(close);
+    await enter();
+    cleanup();
+    const before = structuredClone([...drafts]);
+    expect(before).toHaveLength(1);
+    storage.reads = [];
+    await two();
+    chooseLot(2);
+    loads(save);
+    chooseLot(1);
+    loads(save);
+    await pause();
+    expect([...drafts]).toEqual(before);
+    for (let index = 0; index < storage.reads.length; index += 1) await endRead(index);
+    expect(values()).toEqual(typed);
+    expect(screen.getByText(RESTORED)).toBeTruthy();
+    expect([...drafts]).toEqual(before);
+  });
+
+  it("AC45 a read that fails opens the form empty with a message, and the form takes entries", async () => {
+    storage.fails = true;
+    storage.reads = [];
+    await open();
+    loads(save);
+    expect(screen.queryByText(FAILED)).toBeNull();
+    await endRead(0);
+    expect(screen.getByText(FAILED).getAttribute("role")).toBe("status");
+    expect(values()).toEqual(blank);
+    await enter();
+    expect(values()).toEqual(typed);
   });
 });
 
@@ -180,13 +215,13 @@ describe("a restored Tolak seluruh lot waits for the supplier batch (final-decis
 
   it("AC59 the restored choice shows the Alert, its save is off, and Enter sends nothing", async () => {
     // The entries of an earlier visit, while the lot still showed a batch.
-    openDecision(heldIncoming("B-2411"));
+    await openDecision(heldIncoming("B-2411"));
     await kept("Tutup");
     pick("Tolak seluruh lot");
     footerClose("Tutup")!.click();
     cleanup();
 
-    openDecision(heldIncoming(null));
+    await openDecision(heldIncoming(null));
     expect(await screen.findByText(RESTORED)).toBeTruthy();
     await waitFor(() => expect(screen.getByRole("radio", { name: "Tolak seluruh lot" }).getAttribute("aria-checked")).toBe("true"));
     const alerts = screen.getAllByRole("alert").map((alert) => alert.textContent).join(" ");
@@ -201,13 +236,13 @@ describe("a restored Tolak seluruh lot waits for the supplier batch (final-decis
 
   // FE1-01: a count correction can keep the HOLD and clear counted_at, so the rejection is no longer offered (BR28).
   it.each([["B-2411", false], [null, true]] as const)("a restored choice on a lot without its count (batch %s) sends nothing on Save or Enter", async (batch, alert) => {
-    openDecision(heldIncoming("B-2411"));
+    await openDecision(heldIncoming("B-2411"));
     await kept("Tutup");
     pick("Tolak seluruh lot");
     footerClose("Tutup")!.click();
     cleanup();
 
-    openDecision(incomingWith([wireLot("lot-0012", {
+    await openDecision(incomingWith([wireLot("lot-0012", {
       version: 3, quality_status: "HOLD", decisions: [wireHold([wireBaFile()])], sampling_plan: planFields, supplier_batch: batch, counted_at: null,
     })]));
     expect(await screen.findByText(RESTORED)).toBeTruthy();

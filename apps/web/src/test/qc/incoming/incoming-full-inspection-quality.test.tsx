@@ -110,7 +110,7 @@ afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 describe("the choice Sortir 100% of Cek Kualitas", () => {
   it("AC1 staff save 9 issues with photos as Sortir 100%, between Cek ulang and Hold, and the dialog closes", async () => {
-    const { onOpenChange } = openDecision(lot(), DECIDE_GRANTS);
+    const { onOpenChange } = await openDecision(lot(), DECIDE_GRANTS);
     await issues(9, "tutup.jpg");
     expect(radios()).toEqual(["Cek ulang", SORT, "Hold", "Release"]);
     pick(SORT);
@@ -127,7 +127,7 @@ describe("the choice Sortir 100% of Cek Kualitas", () => {
   });
 
   it("a change from Sortir 100% to Hold sends a plain Hold", async () => {
-    openDecision(lot());
+    await openDecision(lot());
     await issues(9, "tutup.jpg");
     pick(SORT);
     pick("Hold");
@@ -139,7 +139,7 @@ describe("the choice Sortir 100% of Cek Kualitas", () => {
   });
 
   it("AC3 a line without a photo refuses Sortir 100% at that line", async () => {
-    openDecision(lot());
+    await openDecision(lot());
     await issues(9);
     pick(SORT);
     click(SAVE);
@@ -148,7 +148,7 @@ describe("the choice Sortir 100% of Cek Kualitas", () => {
   });
 
   it("AC4 3 issues without a reason are refused at Alasan menahan lot, and saved with it", async () => {
-    openDecision(lot(), DECIDE_GRANTS);
+    await openDecision(lot(), DECIDE_GRANTS);
     await issues(3, "tutup.jpg");
     pick(SORT);
     click(SAVE);
@@ -162,13 +162,13 @@ describe("the choice Sortir 100% of Cek Kualitas", () => {
     ["a lot without a plan", { sampling_plan: noPlan }],
     ["a sample of the whole lot", { received_qty: 80, accepted_qty: 80, hold_qty: 80 }],
   ])("BR4 %s has no choice Sortir 100%", async (_name, fields) => {
-    openDecision(lot(fields));
+    await openDecision(lot(fields));
     await issues(3);
     expect(radios()).toEqual(["Cek ulang", "Hold", "Release"]);
   });
 
   it("AC17 a destructive test at its Re shows the warning and needs a reason", async () => {
-    openDecision(lot(special), DECIDE_GRANTS);
+    await openDecision(lot(special), DECIDE_GRANTS);
     await issues(3, "tutup.jpg");
     await failedDestructiveTest();
     pick("Hold");
@@ -185,7 +185,7 @@ describe("the choice Sortir 100% of Cek Kualitas", () => {
 
 describe("Cek ulang of Cek Kualitas (BR15)", () => {
   it("AC18 8 issues turn Cek ulang off with its text; 7 issues and a reason save it", async () => {
-    openDecision(lot(), DECIDE_GRANTS);
+    await openDecision(lot(), DECIDE_GRANTS);
     await issues(8);
     expect(radio("Cek ulang").disabled).toBe(true);
     summary(AT_RE);
@@ -199,7 +199,7 @@ describe("Cek ulang of Cek Kualitas (BR15)", () => {
   });
 
   it("AC18 Cek ulang chosen at 7 is refused after a change to 8, with one text", async () => {
-    openDecision(lot());
+    await openDecision(lot());
     await issues(7);
     pick("Cek ulang");
     await issues(8);
@@ -209,7 +209,7 @@ describe("Cek ulang of Cek Kualitas (BR15)", () => {
   });
 
   it("AC19 3 issues and Cek ulang without a reason are refused at the reason", async () => {
-    openDecision(lot());
+    await openDecision(lot());
     await issues(3);
     pick("Cek ulang");
     click(SAVE);
@@ -226,7 +226,7 @@ describe("the dialog Hasil Sortir 100%", () => {
   }
 
   it("AC7 staff type 991 checked and 91 issues without a photo or a reason: Good 900 and Issue 100", async () => {
-    openResult();
+    await openResult();
     expect(screen.getByRole("dialog", { name: "Hasil Sortir 100%" })).toBeTruthy();
     summary("Ditahan 1.000 Pcs");
     summary("Sampel: 9 issue dari 80 unit. Sisa yang disortir: 991 Pcs");
@@ -245,7 +245,7 @@ describe("the dialog Hasil Sortir 100%", () => {
   });
 
   it("AC9 0 issues give Good 991 and Issue 9", async () => {
-    openResult();
+    await openResult();
     await result("991", "0");
     summary("Good 991 · Issue 9 Pcs (9 sampel + 0 sortir)");
     click(SAVE);
@@ -253,7 +253,7 @@ describe("the dialog Hasil Sortir 100%", () => {
   });
 
   it("AC9 992 issues are refused at Total Issue", async () => {
-    openResult();
+    await openResult();
     await result("991", "992");
     click(SAVE);
     await waitFor(() => expect(total().getAttribute("aria-invalid")).toBe("true"));
@@ -261,7 +261,7 @@ describe("the dialog Hasil Sortir 100%", () => {
   });
 
   it.each([["990", "Jumlah diperiksa harus 991"], ["", "Jumlah diperiksa wajib diisi"]])("AC8 \"%s\" checked is refused at the checked quantity, and no Good shows", async (checked, message) => {
-    openResult();
+    await openResult();
     await result(checked, "91");
     expect(good()).toBe("—");
     expect(screen.queryByText(/^Good \d/)).toBeNull();
@@ -271,14 +271,14 @@ describe("the dialog Hasil Sortir 100%", () => {
   });
 
   it("AC22 20 issues of 80 and a sort of 980 with 150 give Good 830 and Issue 170", async () => {
-    openResult(ordered({ sample_defect_qty: 20, defects: [wireDefect(1, 20, "Tutup bocor")] }));
+    await openResult(ordered({ sample_defect_qty: 20, defects: [wireDefect(1, 20, "Tutup bocor")] }));
     summary("Sampel: 20 issue dari 80 unit. Sisa yang disortir: 980 Pcs");
     await result("980", "150");
     summary("Good 830 · Issue 170 Pcs (20 sampel + 150 sortir)");
   });
 
   it("AC24 after a destructive test of 13 the rest to sort is 984, with the warning", async () => {
-    openResult(ordered(bocorHold, bocorLot));
+    await openResult(ordered(bocorHold, bocorLot));
     summary("Ditahan 987 Pcs");
     summary("Sampel: 3 issue dari 80 unit. Sisa yang disortir: 984 Pcs");
     summary(WARNING);
@@ -288,8 +288,8 @@ describe("the dialog Hasil Sortir 100%", () => {
     expect(item()).not.toHaveProperty("special_tests");
   });
 
-  it("the form waits for the finished count", () => {
-    openResult(ordered({}, { counted_at: null }), RELEASE_GRANTS);
+  it("the form waits for the finished count", async () => {
+    await openResult(ordered({}, { counted_at: null }), RELEASE_GRANTS);
     summary("Selesaikan Cek Kuantitas dulu, lalu isi hasil sortir.");
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
@@ -297,7 +297,7 @@ describe("the dialog Hasil Sortir 100%", () => {
   });
 
   it("AC30 a count of 9 leaves nothing to sort: Kepala QC decides without a result", async () => {
-    openResult(ordered({}, { accepted_qty: 9, hold_qty: 9 }), RELEASE_GRANTS);
+    await openResult(ordered({}, { accepted_qty: 9, hold_qty: 9 }), RELEASE_GRANTS);
     summary("Tidak ada sisa untuk disortir. Kepala QC memutuskan tanpa hasil.");
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
@@ -308,15 +308,15 @@ describe("the dialog Hasil Sortir 100%", () => {
     await waitFor(() => expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "RELEASED", total_reject_qty: 0, deviation_reason: "Semua sisa sudah issue" }));
   });
 
-  it("AC13 staff find no Cek lagi and no Putuskan tanpa hasil", () => {
-    openResult();
+  it("AC13 staff find no Cek lagi and no Putuskan tanpa hasil", async () => {
+    await openResult();
     expect(screen.queryByRole("button", { name: /^Mulai Cek/ })).toBeNull();
     expect(screen.queryByRole("button", { name: WITHOUT })).toBeNull();
     expect(screen.getByRole("button", { name: SAVE })).toBeTruthy();
   });
 
   it("AC13 Kepala QC decides without a result: Release with a reason or Tolak seluruh lot, and no Cek lagi", async () => {
-    openResult(ordered(), RELEASE_GRANTS);
+    await openResult(ordered(), RELEASE_GRANTS);
     expect(screen.queryByRole("button", { name: /^Mulai Cek/ })).toBeNull();
     click(WITHOUT);
     expect(screen.getByRole("dialog", { name: "Tindak Lanjut Hold" })).toBeTruthy();
@@ -332,7 +332,7 @@ describe("the dialog Hasil Sortir 100%", () => {
   });
 
   it("Putuskan tanpa hasil asks before it drops the typed result", async () => {
-    openResult(ordered(), RELEASE_GRANTS);
+    await openResult(ordered(), RELEASE_GRANTS);
     type(CHECKED, "991");
     click(WITHOUT);
     const question = within(await screen.findByRole("dialog", { name: "Buang perubahan?" }));
@@ -343,7 +343,7 @@ describe("the dialog Hasil Sortir 100%", () => {
 
   it("a lost answer keeps the result read-only, with Kirim Ulang as the one way to send (DS-M07)", async () => {
     decideMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")));
-    openResult(ordered(), RELEASE_GRANTS);
+    await openResult(ordered(), RELEASE_GRANTS);
     await result("991", "0");
     click(SAVE);
     expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
@@ -357,7 +357,7 @@ describe("the dialog Hasil Sortir 100%", () => {
   });
 
   it("FE-r1 F8 a restored result that loses its answer offers no Mulai dari awal", async () => {
-    const { update } = openDecision(ordered(), DECIDE_GRANTS);
+    const { update } = await openDecision(ordered(), DECIDE_GRANTS);
     type(CHECKED, "991");
     fireEvent.change(total(), { target: { value: "0" } });
     await waitFor(() => expect(drafts.size).toBe(1));
@@ -380,7 +380,7 @@ describe("the dialog Hasil Sortir 100%", () => {
   it("FE-r1 F7 an unknown Release stays on the screen after a move, and a sure refusal opens the result (FS12)", async () => {
     decideMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")))
       .mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
-    const { update } = openDecision(held(), RELEASE_GRANTS);
+    const { update } = await openDecision(held(), RELEASE_GRANTS);
     pick("Release");
     type(/^Alasan release/, "Disetujui pembeli");
     click(SAVE);
@@ -410,7 +410,7 @@ describe("Cek lagi of a quality Hold (BR16)", () => {
   const recheck = () => held({}, { sampling_plan: livePlan });
 
   it("AC20 names the goods that it is for, and refuses a save without Alasan cek lagi", async () => {
-    openDecision(recheck(), DECIDE_GRANTS);
+    await openDecision(recheck(), DECIDE_GRANTS);
     expect(document.body.textContent).toContain("Pakai bila supplier sudah mengganti atau memperbaiki barang.");
     expect(document.body.textContent).not.toContain("sudah disortir");
     expect(screen.queryByRole("textbox", { name: /^Alasan cek lagi/ })).toBeNull();
@@ -425,13 +425,13 @@ describe("Cek lagi of a quality Hold (BR16)", () => {
     }));
   });
 
-  it("a first check has no Alasan cek lagi", () => {
-    openDecision(lot());
+  it("a first check has no Alasan cek lagi", async () => {
+    await openDecision(lot());
     expect(screen.queryByRole("textbox", { name: /^Alasan cek lagi/ })).toBeNull();
   });
 
   it("AC31 a new check that ends in Cek ulang asks both reasons, each with its own label and error", async () => {
-    openDecision(recheck(), DECIDE_GRANTS);
+    await openDecision(recheck(), DECIDE_GRANTS);
     click("Mulai Cek 2");
     await issues(3);
     pick("Cek ulang");

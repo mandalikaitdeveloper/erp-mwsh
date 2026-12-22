@@ -12,6 +12,7 @@ import { useIncomingDecide } from "@/features/qc/incoming/use.incoming-decide";
 import { useQCSession } from "@/features/qc/use.qc-session";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
+import { draftRead } from "../draft-read";
 import { WithBaUpload } from "./ba-upload.render";
 
 // "Cek Kualitas" and "Keputusan Akhir" with the page state around them. Each test file mocks the decision service, the photo copy, and the router.
@@ -41,13 +42,14 @@ function Page({ view, incoming, open, onOpenChange, onFinal }: PageProps) {
   );
 }
 
-function openView(view: DecisionView, incoming: ResponseQCIncomingDTO, grants: string[]) {
+async function openView(view: DecisionView, incoming: ResponseQCIncomingDTO, grants: string[]) {
   const { wrapper, client } = setupQueryClient();
   const store = signInWith(grants);
   const onOpenChange = vi.fn();
   const onFinal = vi.fn();
   const ui = (next: ResponseQCIncomingDTO, open: boolean) => <Provider store={store}><Page {...{ view, open, onOpenChange, onFinal }} incoming={next} /></Provider>;
   const { rerender, unmount } = render(ui(incoming, true), { wrapper });
+  await draftRead();
   return { client, onOpenChange, onFinal, unmount, update: (next: ResponseQCIncomingDTO, open = true) => rerender(ui(next, open)) };
 }
 export const openDecision = (incoming: ResponseQCIncomingDTO, grants = RELEASE_GRANTS) => openView("QUALITY", incoming, grants);

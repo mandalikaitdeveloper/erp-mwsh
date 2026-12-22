@@ -92,8 +92,8 @@ describe("FE-r1 F1 the confirmation above 110% sends the request that was checke
   const question = () => screen.findByRole("dialog", { name: TITLE });
   const confirm = async () => fireEvent.click(within(await question()).getByRole("button", { name: "Simpan" }));
   /** Staff count 45 boxes of 25 in Cek lagi of a plain HOLD. */
-  function recount() {
-    const view = openCount(plain(), { kind: "COUNT" }, STAFF);
+  async function recount() {
+    const view = await openCount(plain(), { kind: "COUNT" }, STAFF);
     click("Mulai Cek 2");
     box("45");
     click("Hapus issue 1");
@@ -103,7 +103,7 @@ describe("FE-r1 F1 the confirmation above 110% sends the request that was checke
   }
 
   it("a move while the question is open closes it, sends nothing, and the form says that the data changed", async () => {
-    const { show } = recount();
+    const { show } = await recount();
     await question();
     show(moved());
     await waitFor(() => expect(screen.queryByRole("dialog", { name: TITLE })).toBeNull());
@@ -116,7 +116,7 @@ describe("FE-r1 F1 the confirmation above 110% sends the request that was checke
     ["a new version of the lot", () => lot([hold("c-1")], 4)],
     ["another HOLD", () => lot([hold("c-1", 998, { reversed: true }), hold("c-9", 995)], 3)],
   ])("%s ends the question too", async (_name, next) => {
-    const { show } = recount();
+    const { show } = await recount();
     await question();
     show(next());
     await waitFor(() => expect(dialogText()).toContain(CHANGED));
@@ -125,7 +125,7 @@ describe("FE-r1 F1 the confirmation above 110% sends the request that was checke
   });
 
   it("the answer adds only the confirmation, with the versions that were checked", async () => {
-    const { show } = recount();
+    const { show } = await recount();
     await question();
     // Another lot of the Incoming was saved: this lot did not change.
     show(lot([hold("c-1")], 3, {}, 7));
@@ -144,7 +144,7 @@ describe("FE-r1 F1 the confirmation above 110% sends the request that was checke
     const refusal = () => new ApiClientError(422, "Konfirmasi", { code: "QC_COUNT_CONFIRMATION_REQUIRED", details: { received_qty: 1_000, counted_qty: 1_125 } });
     const refused = async () => {
       count.mockRejectedValueOnce(refusal());
-      const view = openCount(plain(), { kind: "COUNT" }, STAFF);
+      const view = await openCount(plain(), { kind: "COUNT" }, STAFF);
       click("Mulai Cek 2");
       box("41");
       click("Hapus issue 1");
@@ -185,7 +185,7 @@ describe("FE-r1 F2 the follow-up sends the HOLD on the screen (BR1, BR8, BR10, A
   };
   /** A first check of 998, left on this device. */
   async function firstCheck(choice: "Hitung 100%" | "Release") {
-    const view = openCount(fresh(), { kind: "COUNT" }, KEPALA);
+    const view = await openCount(fresh(), { kind: "COUNT" }, KEPALA);
     box("40");
     issue("2");
     choose(choice);
@@ -212,7 +212,7 @@ describe("FE-r1 F2 the follow-up sends the HOLD on the screen (BR1, BR8, BR10, A
   });
 
   it("another HOLD in the open dialog starts with its own boxes and an empty reason", async () => {
-    const { show } = openCount(plain(), { kind: "COUNT" }, KEPALA);
+    const { show } = await openCount(plain(), { kind: "COUNT" }, KEPALA);
     type("Alasan release", "Untuk Hold lama");
     show(plain("c-9", 995));
     await waitFor(() => expect(reason().value).toBe(""));
@@ -220,7 +220,7 @@ describe("FE-r1 F2 the follow-up sends the HOLD on the screen (BR1, BR8, BR10, A
   });
 
   it("a draft of the follow-up returns its reason for the same HOLD, and nothing for another HOLD", async () => {
-    const { show, open } = openCount(plain("c-1", 995), { kind: "COUNT" }, KEPALA);
+    const { show, open } = await openCount(plain("c-1", 995), { kind: "COUNT" }, KEPALA);
     type("Alasan release", "Dipakai segera");
     await leave();
     open();
@@ -253,7 +253,7 @@ describe("FE-r1 F2 the follow-up sends the HOLD on the screen (BR1, BR8, BR10, A
 
 describe("FE-r1 F3 a full count takes the entries of its own HOLD only (final-decision BR32)", () => {
   it("a draft of a first check does not fill the full count of a HOLD", async () => {
-    const { show, open } = openCount(fresh(), { kind: "COUNT" }, STAFF);
+    const { show, open } = await openCount(fresh(), { kind: "COUNT" }, STAFF);
     box("40");
     issue("7");
     choose("Hold");
@@ -269,7 +269,7 @@ describe("FE-r1 F3 a full count takes the entries of its own HOLD only (final-de
 
 describe("FE-r1 F12 the focus of a refused save (FU05, DS-A02)", () => {
   it("skips the Cek ulang that is off after three of them", async () => {
-    openCount(lot([1, 2, 3].map((number) => hold(`c-${number}`, 998, { outcome: "RECHECK", ba_number: null })), 5), { kind: "COUNT" }, STAFF);
+    await openCount(lot([1, 2, 3].map((number) => hold(`c-${number}`, 998, { outcome: "RECHECK", ba_number: null })), 5), { kind: "COUNT" }, STAFF);
     expect(dialog().getByRole("radio", { name: "Cek ulang" })).toHaveProperty("disabled", true);
     click("Simpan");
     await waitFor(() => expect(text(document.activeElement?.parentElement ?? null)).toBe("Hitung 100%"));
@@ -279,7 +279,7 @@ describe("FE-r1 F12 the focus of a refused save (FU05, DS-A02)", () => {
 
 describe("FE-r1 F8 the draft notice while a save is not certain (FS12, DS-M07)", () => {
   it("a restored result that loses its answer offers no Mulai dari awal", async () => {
-    const { open } = openCount(moved(), { kind: "COUNT" }, STAFF);
+    const { open } = await openCount(moved(), { kind: "COUNT" }, STAFF);
     issue("5");
     await leave();
     open();
@@ -297,7 +297,7 @@ describe("FE-r1 F7 an uncertain count shows what was sent (FS12, DS-M07)", () =>
   /** Kepala QC releases a plain HOLD and loses the answer. Then the page loads the move of that HOLD. */
   async function loseRelease() {
     count.mockRejectedValueOnce(new TypeError("Lost"));
-    const view = openCount(plain(), { kind: "COUNT" }, KEPALA);
+    const view = await openCount(plain(), { kind: "COUNT" }, KEPALA);
     type("Alasan release", "Dipakai segera");
     click("Release");
     await dialog().findByText(UNKNOWN);
@@ -342,7 +342,7 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
   async function sendA() {
     let refuse: (error: unknown) => void = () => {};
     count.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = reject; }));
-    const view = openCount(lots(), { kind: "COUNT" }, STAFF);
+    const view = await openCount(lots(), { kind: "COUNT" }, STAFF);
     box("40");
     issue("2");
     choose("Release");
@@ -389,7 +389,7 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
     /** Lot A loses its answer, the page loads the Incoming without it, and the resend is refused. */
     async function loseA(next: ReturnType<typeof withoutA>) {
       count.mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" }));
-      const view = openCount(lots(), { kind: "COUNT" }, STAFF);
+      const view = await openCount(lots(), { kind: "COUNT" }, STAFF);
       box("40");
       issue("2");
       choose("Release");
@@ -418,7 +418,7 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
 
     it("a first send that is refused before the page loads the Incoming without lot A gets the message too", async () => {
       count.mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" }));
-      const { show } = openCount(lots(), { kind: "COUNT" }, STAFF);
+      const { show } = await openCount(lots(), { kind: "COUNT" }, STAFF);
       box("40");
       issue("2");
       choose("Release");
@@ -458,7 +458,7 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
 
     it("the last lot, a first send that is refused before the page loads the count", async () => {
       count.mockRejectedValueOnce(stale());
-      const { show } = openCount(onlyA(), { kind: "COUNT" }, STAFF);
+      const { show } = await openCount(onlyA(), { kind: "COUNT" }, STAFF);
       release();
       await dialog().findByText(CHANGED);
       show(onlyA(COUNTED, 4));
@@ -468,7 +468,7 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
     it("the last lot, a first send that is refused after the page loaded the count", async () => {
       let refuse: (error: unknown) => void = () => {};
       count.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = reject; }));
-      const { show } = openCount(onlyA(), { kind: "COUNT" }, STAFF);
+      const { show } = await openCount(onlyA(), { kind: "COUNT" }, STAFF);
       release();
       await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
       show(onlyA(COUNTED, 4));
@@ -479,7 +479,7 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
 
     it("the last lot, a resend that is refused", async () => {
       count.mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(stale());
-      const { show } = openCount(onlyA(), { kind: "COUNT" }, STAFF);
+      const { show } = await openCount(onlyA(), { kind: "COUNT" }, STAFF);
       release();
       await dialog().findByText(UNKNOWN);
       show(onlyA(COUNTED, 4));
@@ -493,7 +493,7 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
       const seen: string[] = [];
       let save: () => void = () => {};
       count.mockReturnValueOnce(new Promise((resolve) => { save = () => resolve(onlyA(COUNTED, 4)); }));
-      const { show } = openCount(onlyA(), { kind: "COUNT" }, STAFF);
+      const { show } = await openCount(onlyA(), { kind: "COUNT" }, STAFF);
       release();
       await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
       const watch = new MutationObserver(() => seen.push(document.body.textContent ?? ""));
@@ -535,7 +535,7 @@ describe("FE-r2 F2 a draft that names no stage returns without a choice (BR10, u
   const nothingChosen = () => dialog().queryAllByRole("radio").every((radio) => radio.getAttribute("aria-checked") === "false");
 
   it("the follow-up of a HOLD that was reversed returns its boxes, and sends nothing before QC chooses", async () => {
-    const { show, open } = openCount(plain(), { kind: "COUNT" }, KEPALA);
+    const { show, open } = await openCount(plain(), { kind: "COUNT" }, KEPALA);
     type("Alasan release", "Dipakai segera");
     await leave();
     withoutOrigin();
@@ -551,7 +551,7 @@ describe("FE-r2 F2 a draft that names no stage returns without a choice (BR10, u
   });
 
   it("an old Cek lagi returns on its plain HOLD, and never on an ordered HOLD", async () => {
-    const { show, open } = openCount(plain(), { kind: "COUNT" }, STAFF);
+    const { show, open } = await openCount(plain(), { kind: "COUNT" }, STAFF);
     click("Mulai Cek 2");
     issue("5");
     choose("Release");
@@ -579,7 +579,7 @@ describe("FE-r2 F3 a draft waits for its stage (final-decision BR21, AC22)", () 
   /** Longer than the delay of a write. */
   const written = () => new Promise((resolve) => setTimeout(resolve, 350));
   async function checkThenHold() {
-    const view = openCount(fresh(), { kind: "COUNT" }, KEPALA);
+    const view = await openCount(fresh(), { kind: "COUNT" }, KEPALA);
     box("40");
     issue("7");
     await leave();
@@ -628,7 +628,7 @@ describe("FE-r2 F3 a draft waits for its stage (final-decision BR21, AC22)", () 
   });
 
   it("the entries of an open check wait too when another user saves a HOLD", async () => {
-    const { show } = openCount(fresh(), { kind: "COUNT" }, KEPALA);
+    const { show } = await openCount(fresh(), { kind: "COUNT" }, KEPALA);
     box("40");
     issue("7");
     show(plain("c-1", 995));
@@ -645,7 +645,7 @@ describe("FE-r2 F4 the message of a refusal stays until the user acts (FS12, DS-
   /** Kepala QC releases a HOLD from a stored draft and loses the answer. Then the page loads the move of that HOLD. */
   async function loseStoredRelease(reopen: boolean) {
     count.mockRejectedValueOnce(new TypeError("Lost"));
-    const view = openCount(plain(), { kind: "COUNT" }, KEPALA);
+    const view = await openCount(plain(), { kind: "COUNT" }, KEPALA);
     type("Alasan release", "Dipakai segera");
     await kept();
     click("Release");
@@ -683,7 +683,7 @@ describe("FE-r2 F4 the message of a refusal stays until the user acts (FS12, DS-
     let save: () => void = () => {};
     let read: () => void = () => {};
     count.mockRejectedValueOnce(new TypeError("Lost")).mockReturnValueOnce(new Promise((resolve) => { save = () => resolve(plain()); }));
-    const { show } = openCount(fresh(), { kind: "COUNT" }, STAFF);
+    const { show } = await openCount(fresh(), { kind: "COUNT" }, STAFF);
     box("40");
     issue("2");
     choose("Hold");

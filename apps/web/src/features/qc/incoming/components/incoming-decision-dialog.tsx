@@ -26,7 +26,7 @@ import { qualityChecks } from "./lot-check-view";
 import { LotBaDialogs, type HoldDialog } from "./lot-ba-section";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
-import { LotDraftNotice } from "./lot-draft-notice";
+import { LotDraftMessage, LotDraftNotice } from "./lot-draft-notice";
 import { SortResultForm } from "./sort-result-form";
 import { SpecialTestSection } from "./special-test-card";
 import { SupplierBatchAlert } from "./supplier-batch-alert";
@@ -128,15 +128,16 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
         icon={ShieldCheck} title={view.title} currentTab={view.tab} description={view.description}
         lots={lots} lot={row?.lot.slug ?? ""} fact={fact} checks={row && context ? qualityChecks(row.lot, context.uom, setPhoto) : undefined} onClose={guard.requestClose}
         onLotChange={(slug) => changeLot(rows.find(({ lot }) => lot.slug === slug))}
-        methods={form} onSubmit={(event) => { event.preventDefault(); if (!closedHold && !sortBlocked) save(); }}
-        locked={uncertain || busy} loading={decision.moving}
+        methods={form} onSubmit={(event) => { event.preventDefault(); if (!decision.opening && !closedHold && !sortBlocked) save(); }}
+        locked={uncertain || busy} loading={decision.moving} opening={decision.opening}
         notice={uncertain ? <DecisionStatusNotice canResend={recovery.command.canResend} busy={busy} reload={decision.reloadPlans} />
           : !decision.moving && <>
             <DecisionPlanAlert alertRef={decision.alert} warning={warning} planChanged={recovery.planChanged} refresh={decision.refresh}
               refreshing={decision.refreshing} onAccept={decision.acceptPlans} onReload={() => void decision.reloadPlans()} />
             {decision.restored && !busy && <LotDraftNotice onRestart={decision.restart} />}
+            <LotDraftMessage unused={decision.unused} failed={decision.draftFailed} />
           </>}
-        summary={context && decisionSummary(values, context)}
+        summary={context && !decision.opening && decisionSummary(values, context)}
         actions={row && ((!closedHold && !sortBlocked) || uncertain)
           ? <LotSaveActions saveLabel="Simpan" busy={busy} waiting={waiting || unbalanced || decision.rejectBlocked}
             uncertain={uncertain} canResend={recovery.command.canResend} onResend={() => void decision.resend()} onClose={guard.requestClose} kept={onHold} alternative={withoutResult} />

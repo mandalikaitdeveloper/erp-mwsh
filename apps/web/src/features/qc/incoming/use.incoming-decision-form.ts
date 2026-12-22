@@ -9,7 +9,7 @@ import { useQCDialogSession } from "../use.qc-dialog-session";
 import { useQCDraft } from "../use.qc-draft";
 import { decisionFormSchema, parseDecisionDraft } from "./incoming-decision-form.schema";
 import {
-  canRecheck, DECISION_PAYLOAD_TOO_LARGE, decidableLots, decisionContext, decisionEntriesFor, decisionOriginOf, decisionPathMapper, decisionPayloadTooLarge, defectSum, entryResult, finalLots, isHeldLot,
+  canRecheck, DECISION_PAYLOAD_TOO_LARGE, decidableLots, decisionBaseOf, decisionContext, decisionEntriesFor, decisionOriginOf, decisionPathMapper, decisionPayloadTooLarge, defectSum, entryResult, finalLots, isHeldLot,
   openDecisionHold, rejectsLot, savesSortResult, sendsSpecialTests, startDecisionValues, toDecisionCommand,
   type DecisionFormValues, type DecisionLotRow, type IncomingLot, type SpecialTestLine,
 } from "./incoming-decision-forms";
@@ -17,7 +17,6 @@ import {
   clearSpecialChoice, decisionDefaultStandard, decisionLotPlan, isSamplingVersionGone, sameLotPlan, settleChoice, specialTestPlan, type VersionReads,
 } from "./incoming-decision-plans";
 import { decisionReloadMessage, isDecisionPlanFieldError } from "./incoming-errors";
-import { isSameOrigin } from "./lot-entry-origin";
 import { useIncomingSamplingPlans } from "./use.incoming-decide";
 import type { DecisionRecovery } from "./use.incoming-decision-recovery";
 import { useDecisionRefresh } from "./use.incoming-decision-refresh";
@@ -158,9 +157,6 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   const settling = busy || moving !== null || saved !== null;
   const plansDiffer = !settling && !followsLive && confirmed !== null && differsFromLive();
   const warning = !uncertain && moving === null && (planChanged || needsReview || plansDiffer);
-  // "Simpan" waits until every read answered (ready), and until each chosen photo has its copy. A card whose plan read failed for a
-  // moment keeps "Simpan" off until its retry (special-test ui.md → States).
-  const waiting = refresh !== "ready" || preparing > 0 || moving !== null || anyCard(specialFailed);
   const entered = JSON.stringify(values);
   const dirty = start !== null && entered !== JSON.stringify(start);
   const entries = useQCDraft<DecisionFormValues>({
@@ -171,11 +167,16 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     },
     onRestore: restore,
   });
+  // full-inspection BR20: the form opens after the draft of the lot is read. A sent save shows its own entries.
+  const opening = entries.opening && !locked;
+  // "Simpan" waits until every read answered (ready), and until each chosen photo has its copy. A card whose plan read failed for a
+  // moment keeps "Simpan" off until its retry (special-test ui.md → States).
+  const waiting = opening || refresh !== "ready" || preparing > 0 || moving !== null || anyCard(specialFailed);
 
-  /** Entries that start on this lot now: they name their lot, their stage, and their HOLD (lot-entry-origin.ts). */
+  /** Entries that start on this lot now: they name their lot, their stage, their HOLD (lot-entry-origin.ts), and the checks before them (BR20). */
   function startedOn(lot: IncomingLot, way?: "recheck" | "without-result"): DecisionFormValues {
     const started = startDecisionValues(lot, way === "recheck", way === "without-result");
-    return { ...started, origin: decisionOriginOf(started, lot) };
+    return { ...started, origin: decisionOriginOf(started, lot), base: decisionBaseOf(lot) };
   }
 
   function differsFromLive(): boolean {
@@ -224,27 +225,19 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     if (isSubmitted) void form.trigger();
   }, [entered, isSubmitted, form]);
 
-  // full-inspection BR13: another user can save a HOLD, replace it, or move it while the dialog is open. The entries then follow the
-  // stage of the shown lot, or they wait in the storage for their own stage (final-decision BR21). A sent save keeps what it sent; the
-  // refusal that unlocks the form runs this again (FS12).
-  const shownOrigin = row ? JSON.stringify(decisionOriginOf(values, row.lot)) : null;
+  // full-inspection BR13, BR20: another user can save or correct a check, or move a HOLD, while the dialog is open. The entries belong to
+  // the check and the stage before that, so the form starts empty, and they wait in the storage (final-decision BR21). A sent save keeps
+  // what it sent; the refusal that unlocks the form runs this again (FS12).
+  const shownStage = row ? JSON.stringify([decisionOriginOf(values, row.lot), decisionBaseOf(row.lot)]) : null;
   useEffect(() => {
     if (!row || locked || moving) return;
-    const now = form.getValues();
-    const fitting = decisionEntriesFor(now, row.lot);
-    if (fitting?.origin && isSameOrigin(now.origin, fitting.origin)) return;
-    if (fitting) {
-      // Only a check outlives its HOLD. The HOLD of "Cek lagi" is gone: the same sample is an ordinary check now, so its cards and its version stay.
-      form.setValue("recheck", fitting.recheck);
-      form.setValue("origin", fitting.origin);
-      return;
-    }
+    if (decisionEntriesFor(form.getValues(), row.lot)) return;
     const { root } = form.formState.errors;
     const kept = entries.changeStage();
     openLot(row);
     if (kept) restore(kept);
     if (root?.message) form.setError("root", { type: "server", message: root.message });
-  }, [shownOrigin, locked, moving]);
+  }, [shownStage, locked, moving]);
 
   /** The entries of an earlier visit that fit the shown lot. A chosen version reads its plans again first, so the save names the plans of now (BR14). */
   function restore(fitting: DecisionFormValues) {
@@ -548,6 +541,12 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     /** The entries stay on this device after a close (final-decision BR21). */
     kept: entries.kept,
     restored: entries.restored && dirty,
+    /** The draft of the lot is not read yet: the form shows its loading state (full-inspection BR20). */
+    opening,
+    /** The entries of an earlier check are not used. */
+    unused: entries.unused,
+    /** The read of the draft failed, so the form opened empty. */
+    draftFailed: entries.failed,
     /** "Cek lagi": the next check of the held lot (final-decision BR34). */
     startRecheck: () => openLot(live ?? row, undefined, "recheck"),
     /** "Putuskan tanpa hasil": the Release or the rejection of a HOLD that waits for its sort result (full-inspection BR10). `restart` goes back. */

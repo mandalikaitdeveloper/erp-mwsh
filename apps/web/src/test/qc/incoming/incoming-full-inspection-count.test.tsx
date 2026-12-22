@@ -66,7 +66,7 @@ beforeEach(() => {
 
 describe("the choice Hitung 100% of Cek Kuantitas", () => {
   it("AC2 staff save a count of 998 as Hitung 100%, between Cek ulang and Hold, and the dialog closes", async () => {
-    openStaff();
+    await openStaff();
     issue(1, "1", "2");
     expect(radios()).toEqual(["Cek ulang", FULL, "Hold", "Release"]);
     choose(FULL);
@@ -81,7 +81,7 @@ describe("the choice Hitung 100% of Cek Kuantitas", () => {
   });
 
   it("a change from Hitung 100% to Hold sends a plain Hold", async () => {
-    openStaff();
+    await openStaff();
     issue(1, "1", "2");
     choose(FULL);
     choose("Hold");
@@ -92,14 +92,14 @@ describe("the choice Hitung 100% of Cek Kuantitas", () => {
     expect(sent()).not.toHaveProperty("full_inspection");
   });
 
-  it("AC5 a lot of 3 boxes with a shortage has no Hitung 100%, because the count opened every box", () => {
-    openStaff(countIncoming([countLot("a", 75, boxes(25, 3))]));
+  it("AC5 a lot of 3 boxes with a shortage has no Hitung 100%, because the count opened every box", async () => {
+    await openStaff(countIncoming([countLot("a", 75, boxes(25, 3))]));
     issue(1, "1", "2");
     expect(radios()).toEqual(["Cek ulang", "Hold", "Release"]);
   });
 
   it("BR4 a chosen Hitung 100% that the new boxes no longer offer asks for a choice again", async () => {
-    openStaff(countIncoming([countLot("a", 1_000)]));
+    await openStaff(countIncoming([countLot("a", 1_000)]));
     type("Isi per Box", "25");
     type("Jumlah Box Fisik", "30");
     choose(FULL);
@@ -115,8 +115,8 @@ describe("the choice Hitung 100% of Cek Kuantitas", () => {
   it.each([
     { total: 501, choices: ["Cek ulang", "Hold", "Release"] },
     { total: 500, choices: ["Cek ulang", FULL, "Hold", "Release"] },
-  ])("AC29 a KG lot of $total boxes offers $choices", ({ total, choices }) => {
-    openStaff(countIncoming([countLot("a", total, boxes(1, total))], "KG"));
+  ])("AC29 a KG lot of $total boxes offers $choices", async ({ total, choices }) => {
+    await openStaff(countIncoming([countLot("a", total, boxes(1, total))], "KG"));
     type("Berat Bersih Box 1", "0,5");
     expect(radios()).toEqual(choices);
   });
@@ -124,7 +124,7 @@ describe("the choice Hitung 100% of Cek Kuantitas", () => {
   it("AC32 shows why a count of 0 is refused while Cek Kualitas holds the lot, and keeps the entries", async () => {
     const refusal = "Lot ditahan di Cek Kualitas. Jumlah hitung tidak boleh 0.";
     count.mockRejectedValueOnce(new ApiClientError(400, refusal, { code: "QC_STATE_INVALID" }));
-    openStaff(countIncoming([countLot("a", 1_000)]));
+    await openStaff(countIncoming([countLot("a", 1_000)]));
     type("Isi per Box", "25");
     type("Jumlah Box Fisik", "0");
     choose("Release");
@@ -136,8 +136,8 @@ describe("the choice Hitung 100% of Cek Kuantitas", () => {
 });
 
 describe("the dialog Hasil Hitung 100%", () => {
-  it("AC10, AC11 opens the count form at once with all 40 boxes, the issues of the Hold, and no choice", () => {
-    openResult();
+  it("AC10, AC11 opens the count form at once with all 40 boxes, the issues of the Hold, and no choice", async () => {
+    await openResult();
     expect(screen.getByRole("dialog", { name: RESULT })).toBeDefined();
     expect(dialogText()).toContain("Hitung semua box lot, lalu isi hasilnya.");
     expect(dialogText()).toContain("Ditahan 1.000 PCS");
@@ -152,7 +152,7 @@ describe("the dialog Hasil Hitung 100%", () => {
   });
 
   it("AC10 staff find 995 in 40 boxes: the shortage is 5, not 7, and the result ends the check", async () => {
-    openResult();
+    await openResult();
     click("Tambah Issue");
     issue(2, "1", "3");
     expect(dialogText()).toContain("Good 995 PCS · Issue 5 PCS");
@@ -166,7 +166,7 @@ describe("the dialog Hasil Hitung 100%", () => {
   });
 
   it("AC12 staff save the held 998 again without a reason", async () => {
-    openResult();
+    await openResult();
     expect(dialog().queryByRole("textbox", { name: /^Alasan/ })).toBeNull();
     click("Simpan");
     await waitFor(() => expect(sent()).toMatchObject({ outcome: "RELEASED", full_count: true, opened_box_count: 40 }));
@@ -174,7 +174,7 @@ describe("the dialog Hasil Hitung 100%", () => {
   });
 
   it("a full count without a difference sends no outcome", async () => {
-    openResult();
+    await openResult();
     click("Hapus issue 1");
     expect(dialogText()).toContain("Good 1.000 PCS · Issue 0 PCS");
     click("Simpan");
@@ -182,8 +182,8 @@ describe("the dialog Hasil Hitung 100%", () => {
     expect(sent()).not.toHaveProperty("outcome");
   });
 
-  it("says that every box is opened also before the boxes can be read", () => {
-    openResult();
+  it("says that every box is opened also before the boxes can be read", async () => {
+    await openResult();
     click("Jumlah box berbeda");
     type("Jumlah Box Fisik", "");
     expect(openedBoxCount()).toBe("—");
@@ -197,7 +197,7 @@ describe("the dialog Hasil Hitung 100%", () => {
       expected_qty: 500, previous_qty: 500, actual_qty: 499, delta_qty: -1, opened_box_count: 6, minimum_opened_box_count: 6,
       box_lines: [{ position: 1, box_content_qty: 25, box_count: 20, remainder_qty: null, normal_box_count: 19, average_weight_qty: 24.83, is_average_below: true, findings: [weighed] }],
     });
-    openResult(STAFF, countIncoming([countLot("a", 500, { ...boxes(25, 20), version: 3, counts: [hold] })], "KG"));
+    await openResult(STAFF, countIncoming([countLot("a", 500, { ...boxes(25, 20), version: 3, counts: [hold] })], "KG"));
     await waitFor(() => expect(weights()).toHaveLength(20));
     expect(weights().every((input) => (input as HTMLInputElement).value === "")).toBe(true);
     for (let box = 1; box <= 19; box++) type(`Berat Bersih Box ${box}`, "25");
@@ -223,7 +223,7 @@ describe("the dialog Hasil Hitung 100%", () => {
     const empty = Array.from({ length: 20 }, () => "");
 
     it("empties the weights of the Hold in an open dialog, and closes without a question", async () => {
-      const { show } = openResult(KEPALA, held(null));
+      const { show } = await openResult(KEPALA, held(null));
       expect(screen.getByRole("dialog", { name: "Tindak Lanjut Hold" })).toBeDefined();
       show(held({ ...order, at_check: false }));
       expect(await screen.findByRole("dialog", { name: RESULT })).toBeDefined();
@@ -234,7 +234,7 @@ describe("the dialog Hasil Hitung 100%", () => {
     });
 
     it("empties the weights of the Hold in a draft from before the move, and a later draft keeps the typed ones", async () => {
-      const first = openResult(KEPALA, held(null));
+      const first = await openResult(KEPALA, held(null));
       type("Alasan release", "Dipakai segera");
       await waitFor(() => expect(drafts.size).toBe(1));
       fireEvent.click(dialog().getAllByRole("button", { name: "Tutup" })[0]!);
@@ -258,7 +258,7 @@ describe("the dialog Hasil Hitung 100%", () => {
 
     it("keeps the weights that QC typed in Cek lagi, also when they equal those of the Hold", async () => {
       const typed = ["24", "25", "25", "25", "25", "25"];
-      const { show } = openResult(KEPALA, held(null));
+      const { show } = await openResult(KEPALA, held(null));
       click("Mulai Cek 2");
       await waitFor(() => expect(weights()).toHaveLength(6));
       typed.forEach((value, index) => type(`Berat Bersih Box ${index + 1}`, value));
@@ -270,7 +270,7 @@ describe("the dialog Hasil Hitung 100%", () => {
 
   it("a lost answer keeps the result read-only, also after the page shows it as stored, and Kirim Ulang sends the same body (DS-M07)", async () => {
     count.mockRejectedValueOnce(new TypeError("Lost"));
-    const { show } = openResult(KEPALA);
+    const { show } = await openResult(KEPALA);
     click("Simpan");
     expect(await dialog().findByText("Status penyimpanan belum pasti")).toBeDefined();
     expect(field("Issue per Box").closest("fieldset")?.disabled).toBe(true);
@@ -286,15 +286,15 @@ describe("the dialog Hasil Hitung 100%", () => {
 });
 
 describe("Putuskan tanpa hasil of a count (BR10)", () => {
-  it("AC13 staff find no Cek lagi and no Putuskan tanpa hasil", () => {
-    openResult();
+  it("AC13 staff find no Cek lagi and no Putuskan tanpa hasil", async () => {
+    await openResult();
     expect(button(WITHOUT)).toBeNull();
     expect(dialog().queryByText("Cek lagi")).toBeNull();
     expect(button("Simpan")).not.toBeNull();
   });
 
   it("AC13, AC25 Kepala QC releases the held 998 with a reason, without a full count and without Cek lagi", async () => {
-    openResult(KEPALA);
+    await openResult(KEPALA);
     click(WITHOUT);
     expect(screen.getByRole("dialog", { name: "Tindak Lanjut Hold" })).toBeDefined();
     expect(dialogText()).toContain("Kuantitas lot ditahan.");
@@ -311,7 +311,7 @@ describe("Putuskan tanpa hasil of a count (BR10)", () => {
   });
 
   it("asks before it drops the typed result (DS-M03)", async () => {
-    openResult(KEPALA);
+    await openResult(KEPALA);
     issue(1, "1", "5");
     click(WITHOUT);
     const question = within(await screen.findByRole("dialog", { name: "Buang perubahan?" }));
@@ -326,7 +326,7 @@ describe("Putuskan tanpa hasil of a count (BR10)", () => {
 
   it("drops the entries that a close kept, and Mulai dari awal goes back to the result", async () => {
     const restored = () => dialog().findByText("Isian terakhir dipulihkan.");
-    const { open } = openResult(KEPALA);
+    const { open } = await openResult(KEPALA);
     issue(1, "1", "5");
     await waitFor(() => expect(drafts.size).toBe(1));
     click("Batal");
@@ -352,8 +352,8 @@ describe("Putuskan tanpa hasil of a count (BR10)", () => {
     expect(field("Issue per Box")).toHaveProperty("value", "2");
   });
 
-  it("a plain Hold keeps Cek lagi and shows no result form", () => {
-    openResult(KEPALA, waiting(orderedHold({ full_inspection: null })));
+  it("a plain Hold keeps Cek lagi and shows no result form", async () => {
+    await openResult(KEPALA, waiting(orderedHold({ full_inspection: null })));
     expect(screen.getByRole("dialog", { name: "Tindak Lanjut Hold" })).toBeDefined();
     expect(button("Mulai Cek 2")).not.toBeNull();
     expect(button(WITHOUT)).toBeNull();
@@ -375,7 +375,7 @@ describe("Koreksi Hitung of a full count", () => {
   );
 
   it("AC26 opens all boxes again, and 996 gives a shortage of 4 without a choice or a release reason", async () => {
-    openCorrection();
+    await openCorrection();
     expect(screen.getByRole("dialog", { name: "Koreksi Hitung" })).toBeDefined();
     expect(openedBoxCount()).toBe("40 box");
     expect(dialogText()).toContain(ALL_BOXES);
@@ -399,7 +399,7 @@ describe("Koreksi Hitung of a full count", () => {
     );
 
     it("998 corrected to 996 opens all 40 boxes, and offers no outcome that the server refuses", async () => {
-      correct(orderedHold(), wireCount("c-2", { reason: "Dipakai segera" }));
+      await correct(orderedHold(), wireCount("c-2", { reason: "Dipakai segera" }));
       expect(openedBoxCount()).toBe("40 box");
       issue(1, "1", "4");
       expect(radios()).toEqual([]);
@@ -421,12 +421,12 @@ describe("Koreksi Hitung of a full count", () => {
     const values = () => weights().map((input) => (input as HTMLInputElement).value);
 
     it("a KG lot starts without weights when the source weighed 6 of 20 boxes", async () => {
-      correct(orderedHold(weighed(20, 6)), wireCount("c-2", { ...weighed(20, 6), reason: "Dipakai segera" }), 500, "KG");
+      await correct(orderedHold(weighed(20, 6)), wireCount("c-2", { ...weighed(20, 6), reason: "Dipakai segera" }), 500, "KG");
       await waitFor(() => expect(values()).toEqual(Array.from({ length: 20 }, () => "")));
     });
 
     it("a KG lot keeps the weights of a source that weighed all 20 boxes", async () => {
-      correct(orderedHold(weighed(20, 6)), wireCount("c-2", { ...weighed(20, 20), full_count: true }), 500, "KG");
+      await correct(orderedHold(weighed(20, 6)), wireCount("c-2", { ...weighed(20, 20), full_count: true }), 500, "KG");
       await waitFor(() => expect(values()).toEqual(["24", ...Array.from({ length: 19 }, () => "25")]));
     });
   });
@@ -434,7 +434,7 @@ describe("Koreksi Hitung of a full count", () => {
   it("AC28 shows why the count cannot change while a sort result is active, and keeps the entries", async () => {
     const refusal = "Lot sudah disortir. Koreksi hasil sortir dulu.";
     correctCount.mockRejectedValueOnce(new ApiClientError(400, refusal, { code: "QC_DOWNSTREAM_EXISTS" }));
-    openCorrection();
+    await openCorrection();
     type("Alasan Koreksi", "Salah baca");
     click("Simpan Koreksi");
     expect(text(await dialog().findByRole("alert"))).toBe(refusal);
