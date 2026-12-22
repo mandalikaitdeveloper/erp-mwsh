@@ -4,10 +4,14 @@ import { PERMISSIONS, isValidPermissionKey } from "../../rbac/permissions.js";
 
 test("view query validates URL numbers and calendar/period boundaries", () => {
     expect(QueryOutletViewSchema.parse({ month: "4", year: "2026" })).toEqual({ month: 4, year: 2026, page: 1, take: 25 });
-    for (const bad of [{}, { month: 4, year: 2026, take: 101 }, { month: 4, year: 2026, date: "2026-02-30" }, { month: 4, year: 2026, date: "2026-05-01" }]) {
+    for (const bad of [{}, { month: 4, year: 2026, take: 501 }, { month: 4, year: 2026, take: 0 },{ month: 4, year: 2026, date: "2026-02-30" }, { month: 4, year: 2026, date: "2026-05-01" }]) {
         expect(QueryOutletViewSchema.safeParse(bad).success).toBe(false);
     }
     expect(QueryOutletViewSchema.parse({ month: 4, year: 2026, search: "  ", outlet_code: "" }).outlet_code).toBeUndefined();
+});
+test("BR3: the view query accepts take 500 and the response echoes it", () => {
+    expect(QueryOutletViewSchema.parse({ month: "4", year: "2026", take: "500" }).take).toBe(500);
+    expect(QueryOutletViewSchema.safeParse({ month: "4", year: "2026", page: "21", take: "500" }).success).toBe(false);
 });
 const key = JSON.stringify(["OUT", "2026-04-01"]);
 const valid = () => ({

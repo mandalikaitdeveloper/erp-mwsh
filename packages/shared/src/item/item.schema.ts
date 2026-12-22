@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { GENDER, ITEM_STATUS, ITEM_TYPE } from "../enums.js";
-import { withListWindow, zDate, zQueryBool, zQueryNumber } from "../lib/boundary.js";
+import { withListWindow, zDate, zListTake, zQueryBool, zQueryNumber } from "../lib/boundary.js";
 import { startsWithSpreadsheetFormula } from "../lib/spreadsheet-formula.js";
 import {
   PRODUCTION_RECIPE_MAX_LINES, ProductionRecipeDescriptionSchema, ProductionRecipeLineInputSchema, ProductionRecipeQuantitySchema,
@@ -249,7 +249,7 @@ export type ResponseItemDTO = z.infer<typeof ResponseItemSchema>;
 // BR27: filters category, status, unit, Others; FG adds size and gender (the RM query refuses them).
 const queryItemFields = {
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
-  take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
+  take: zListTake,
   view: z.enum(ITEM_VIEW).default("main"),
   // S22: the longest searched column is the SKU, 100 characters.
   search: z.string().trim().max(100).optional(),

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { LIST_TAKE_MAX, zListTake, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { ITEM_STATUS } from "../../enums.js";
 import { OutletUploadRowSchema } from "../upload/upload.schema.js";
 
@@ -32,7 +32,7 @@ const serviceLevel = z.number().refine((value) => (SAFETY_STOCK_SERVICE_LEVELS a
 const month = zQueryNumber.pipe(z.number().int("Bulan harus bilangan bulat").min(1, "Bulan harus antara 1 dan 12").max(12, "Bulan harus antara 1 dan 12"));
 const year = zQueryNumber.pipe(z.number().int("Tahun harus bilangan bulat").min(2000, "Tahun harus antara 2000 dan 2100").max(2100, "Tahun harus antara 2000 dan 2100"));
 const page = zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1"));
-const take = zQueryNumber.pipe(z.number().int("Jumlah per halaman harus bilangan bulat").min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100"));
+const take = zListTake.unwrap();
 
 // Lists arrive as comma-separated URL strings; each item is validated strictly, never coerced.
 const statusList = z.string().trim().transform((value) => value.split(",").map((item) => item.trim()))
@@ -72,7 +72,7 @@ export const QueryOutletSafetyStockEchoFieldsSchema = z.object({
     product_code: code(100, "Kode produk").optional(),
     search: code(100, "Pencarian").optional(),
     page: z.number().int().min(1),
-    take: z.number().int().min(1).max(100),
+    take: z.number().int().min(1).max(LIST_TAKE_MAX),
     sortBy: z.enum(SAFETY_STOCK_SORT_KEYS).optional(),
     order: z.enum(["asc", "desc"]),
 });
@@ -166,7 +166,7 @@ export const ResponseOutletSafetyStockSchema = z.object({
     data: z.array(OutletSafetyStockDetailRowSchema),
     total: z.number().int().nonnegative(),
     page: z.number().int().min(1),
-    take: z.number().int().min(1).max(100),
+    take: z.number().int().min(1).max(LIST_TAKE_MAX),
     reconciliation: OutletSafetyStockReconciliationSchema,
     excluded_unknown_products: z.number().int().nonnegative(),
     excluded_unknown_outlets: z.number().int().nonnegative(),
@@ -189,7 +189,7 @@ export const ResponseOutletSafetyStockSummarySchema = z.object({
     data: z.array(OutletSafetyStockSummaryRowSchema),
     total: z.number().int().nonnegative(),
     page: z.number().int().min(1),
-    take: z.number().int().min(1).max(100),
+    take: z.number().int().min(1).max(LIST_TAKE_MAX),
     reconciliation: OutletSafetyStockReconciliationSchema,
     excluded_unknown_products: z.number().int().nonnegative(),
     query: QueryOutletSafetyStockEchoSchema,

@@ -113,8 +113,15 @@ describe("item list query", () => {
       expect(schema.safeParse({ search: "a".repeat(101) }).success).toBe(false);
     }
   });
-  test("refuses a take over 100, an unknown sort key, and an unknown view", () => {
-    expect(QueryItemSchema.safeParse({ take: "101" }).success).toBe(false);
+  test("BR1: the FG and RM list queries take 1 to 500 and default to 25; 501 and 0 are refused", () => {
+    for (const schema of [QueryItemSchema, QueryFgItemSchema, QueryRmItemSchema]) {
+      expect(schema.parse({ take: "500" })).toMatchObject({ take: 500 });
+      expect(schema.parse({})).toMatchObject({ take: 25 });
+      expect(schema.safeParse({ take: "501" }).success).toBe(false);
+      expect(schema.safeParse({ take: "0" }).success).toBe(false);
+    }
+  });
+  test("refuses an unknown sort key and an unknown view", () => {
     expect(QueryItemSchema.safeParse({ sortBy: "code" }).success).toBe(false);
     expect(QueryItemSchema.safeParse({ view: "all" }).success).toBe(false);
   });

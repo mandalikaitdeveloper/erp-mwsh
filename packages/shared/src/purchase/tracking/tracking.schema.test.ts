@@ -116,17 +116,24 @@ describe("list query", () => {
   test("bounds paging and search", () => {
     expect(QueryPurchaseTrackingSchema.safeParse({ page: "0" }).success).toBe(false);
     expect(QueryPurchaseTrackingSchema.safeParse({ take: "0" }).success).toBe(false);
-    expect(QueryPurchaseTrackingSchema.safeParse({ take: "101" }).success).toBe(false);
+    expect(QueryPurchaseTrackingSchema.safeParse({ take: "501" }).success).toBe(false);
     expect(QueryPurchaseTrackingSchema.safeParse({ page: "1.5" }).success).toBe(false);
     expect(QueryPurchaseTrackingSchema.safeParse({ page: "abc" }).success).toBe(false);
     expect(QueryPurchaseTrackingSchema.safeParse({ search: "x".repeat(101) }).success).toBe(false);
-    expect(messages(QueryPurchaseTrackingSchema.safeParse({ take: "101" }))).toContain("Jumlah per halaman maksimal 100");
+    expect(messages(QueryPurchaseTrackingSchema.safeParse({ take: "501" }))).toContain("Jumlah per halaman maksimal 500");
+  });
+
+  test("BR5: the list, shipments, and changes accept take 500 and default to 25", () => {
+    expect(QueryPurchaseTrackingSchema.parse({ take: "500" })).toMatchObject({ take: 500 });
+    expect(QueryPurchaseTrackingShipmentSchema.parse({ take: "500" })).toEqual({ page: 1, take: 500 });
+    expect(QueryPurchaseTrackingChangeSchema.parse({ take: "500" })).toEqual({ page: 1, take: 500 });
+    expect(QueryPurchaseTrackingChangeSchema.safeParse({ take: "501" }).success).toBe(false);
   });
 
   test("shipment and change lists page only", () => {
     expect(QueryPurchaseTrackingShipmentSchema.parse({})).toEqual({ page: 1, take: 25 });
     expect(QueryPurchaseTrackingChangeSchema.parse({ page: "3", take: "10" })).toEqual({ page: 3, take: 10 });
-    expect(QueryPurchaseTrackingShipmentSchema.safeParse({ take: "101" }).success).toBe(false);
+    expect(QueryPurchaseTrackingShipmentSchema.safeParse({ take: "501" }).success).toBe(false);
     expect(QueryPurchaseTrackingChangeSchema.safeParse({ tab: "active" }).success).toBe(false);
   });
 });

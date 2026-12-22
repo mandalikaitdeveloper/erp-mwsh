@@ -78,11 +78,24 @@ test("query rejects service levels outside the fixed table and impossible period
         { ...base, service_level: "100" },
         { month: "13", year: "2026" },
         { month: "4", year: "1999" },
-        { ...base, take: "101" },
+        { ...base, take: "501" },
+        { ...base, take: "0" },
         { ...base, page: "0" },
     ]) {
         expect(QueryOutletSafetyStockSchema.safeParse(bad).success).toBe(false);
     }
+});
+
+test("BR4: take 500 is accepted, the default stays 50, and the responses echo take 500", () => {
+    const base = { month: "4", year: "2026" };
+    expect(QueryOutletSafetyStockSchema.parse({ ...base, take: "500" }).take).toBe(500);
+    expect(QueryOutletSafetyStockSchema.parse(base).take).toBe(50);
+    const detail = detailValid();
+    expect(ResponseOutletSafetyStockSchema.safeParse({ ...detail, take: 500, query: { ...detail.query, take: 500 } }).success).toBe(true);
+    expect(ResponseOutletSafetyStockSchema.safeParse({ ...detail, take: 501, query: { ...detail.query, take: 501 } }).success).toBe(false);
+    const summary = summaryValid();
+    expect(ResponseOutletSafetyStockSummarySchema.safeParse({ ...summary, take: 500, query: { ...summary.query, take: 500 } }).success).toBe(true);
+    expect(ResponseOutletSafetyStockSummarySchema.safeParse({ ...summary, take: 501, query: { ...summary.query, take: 501 } }).success).toBe(false);
 });
 
 test("query parses comma-separated status and category lists strictly", () => {

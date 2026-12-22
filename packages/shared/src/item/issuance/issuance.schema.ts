@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { withListWindow, zDate, zQueryNumber } from "../../lib/boundary.js";
+import { withListWindow, zDate, zListTake, zQueryNumber } from "../../lib/boundary.js";
 import { zPaginated } from "../../lib/paginated.js";
 import { RMIssuanceQtySchema } from "./quantity.schema.js";
 
@@ -102,7 +102,7 @@ export const QueryItemIssuanceSchema = withListWindow(z.object({
   channel_code: channelCode.optional(),
   search: search.optional(),
   page: queryPage.default(1),
-  take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
+  take: zListTake,
   sortBy: z.enum(ITEM_ISSUANCE_SORT_KEYS).default("total_qty"),
   sortOrder: sortOrder.default("desc"),
 }).strict().superRefine((query, ctx) => {
@@ -141,7 +141,7 @@ export const QueryItemIssuanceRekapSchema = withListWindow(z.object({
   month: queryMonth,
   search: search.optional(),
   page: queryPage.default(1),
-  take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
+  take: zListTake,
   sortBy: z.enum(ITEM_ISSUANCE_REKAP_SORT_KEYS).default("total_qty"),
   sortOrder: sortOrder.default("desc"),
 }).strict());

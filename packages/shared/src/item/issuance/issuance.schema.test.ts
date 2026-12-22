@@ -56,8 +56,14 @@ describe("list query", () => {
     expect(QueryItemIssuanceSchema.parse({ start_year: "2026", start_month: "4", end_year: "2026", end_month: "10", take: "50" }))
       .toMatchObject({ start_year: 2026, start_month: 4, end_year: 2026, end_month: 10, take: 50 });
   });
-  test("take 1-100, period limits, sort keys", () => {
-    expect(QueryItemIssuanceSchema.safeParse({ take: "101" }).success).toBe(false);
+  test("BR2: the list and the rekap take 1 to 500; 501 is refused", () => {
+    expect(QueryItemIssuanceSchema.parse({ take: "500" })).toMatchObject({ take: 500 });
+    expect(QueryItemIssuanceSchema.safeParse({ take: "501" }).success).toBe(false);
+    expect(QueryItemIssuanceRekapSchema.parse({ year: "2026", month: "10", take: "500" })).toMatchObject({ take: 500 });
+    expect(QueryItemIssuanceRekapSchema.safeParse({ year: "2026", month: "10", take: "501" }).success).toBe(false);
+    expect(QueryItemIssuanceRekapSchema.safeParse({ year: "2026", month: "10", take: "0" }).success).toBe(false);
+  });
+  test("period limits, sort keys, and take 1 or more", () => {
     expect(QueryItemIssuanceSchema.safeParse({ take: "0" }).success).toBe(false);
     expect(QueryItemIssuanceSchema.safeParse({ start_year: "2019" }).success).toBe(false);
     expect(QueryItemIssuanceSchema.safeParse({ end_month: "13" }).success).toBe(false);
