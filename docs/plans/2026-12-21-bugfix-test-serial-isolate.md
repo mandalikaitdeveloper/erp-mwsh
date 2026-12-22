@@ -30,6 +30,12 @@ Modules: -
 - Open choice for the user: (a) keep `--isolate`, raise `backend-integration` `timeout-minutes` 45 → 75; (b) H6: each test file that uses the S3 fake calls a file-level restore helper at top level, and `fakeS3Storage` throws when `Bun.main` (the running file, probed) has not registered.
 - Hand-off 2026-12-22 (user): the testing gate runs on another PC. That session picks (a) or (b) with the user, then runs `bun run --cwd apps/api test:serial` in full (the CI command), `bun run --cwd apps/api gate`, the CODE review (ask: Orca or native codex account), and marks PR #1036 ready.
 
+### Revision 3 (2026-12-22, new PC)
+
+- User decision (2026-12-22): choice (a). Keep `--isolate` (T1). Keep the WIP restores of T2 and the guard of T3 as hygiene. Do not commit the H5 change of `incoming.fixture.ts`.
+- T4 raises `backend-integration` `timeout-minutes` from 45 to 75 in `.github/workflows/sop-gate.yml`. The serial run with `--isolate` exceeded 45 minutes after 771 of 809 files (run 50856061495).
+- T4 also corrects `docs/testing/ci.md`: the job runs `bun run test:serial`, not `bun run test`.
+
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
@@ -37,10 +43,11 @@ Modules: -
 | T1 | be | BE | tests | `apps/api/package.json` (`test:serial`), `apps/api/scripts/test-parallel.ts` (`TEST_FLAGS` or `serialTestArguments`), `apps/api/scripts/test-parallel.test.ts` (expects `--isolate`; a new case reads `apps/api/package.json` and expects `--isolate` in `test:serial`) | `backend-testing` | `bun test apps/api/scripts/test-parallel.test.ts` fails first (no `--isolate`), then green; `bun run --cwd apps/api test:serial ./src/test/forecast/rm/rm-open-po.direct.test.ts ./src/test/warehouse/warehouse.service.test.ts ./src/test/lib/s3.test.ts ./src/test/user/user.service.test.ts` fails first (5 fail), then 96 pass; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` | – |
 | T2 | be | BE | tests | revert T1 (`apps/api/package.json`, `apps/api/scripts/test-parallel.ts`, `apps/api/scripts/test-parallel.test.ts`); `apps/api/src/test/qc/incoming/incoming.fixture.ts` (`fakeS3Storage` registers `afterAll` restore of the spies it installs); `afterAll(() => mock.restore())` in the 13 leaking test files (forecast sign-off 6, prodev sign-off 1, purchase po 3, tracking 2, `qc/incoming/incoming.routes.test.ts`); `apps/api/src/test/purchase/po/term-document/term-document.fixture.ts` (restore its 3 spies); `apps/api/src/test/forecast/sign-off/sign-off.item-key.test.ts` (own `presignUrl` spy) | `backend-testing` | the 4-file repro fails first (5 fail) on `bun run --cwd apps/api test:serial`, then 0 fail; `sign-off.item-key` alone 7 pass; full `bun run --cwd apps/api test:serial` 0 fail (scratch probe first); `bun run --cwd apps/api typecheck` | T1 |
 | T3 | be | BE | tests | `apps/api/src/test/conventions/s3-spy-restore.test.ts` (every test file or fixture that calls `spyOn(s3Lib` or `spyOn(S3Client` also restores) | `backend-testing` | the new test fails on the T1 head (lists the 14 files), then passes; `bun run --cwd apps/api gate` | T2 |
+| T4 | be | BE | CI | `.github/workflows/sop-gate.yml` (`backend-integration` `timeout-minutes` 45 → 75), `docs/testing/ci.md` (`backend-integration` row: `test:serial`) | `backend-testing` | full `bun run --cwd apps/api test:serial` 0 fail with its duration recorded; `bun run check:workflow`; `bun run --cwd apps/api gate` | T3 |
 
 ## Execution Context
 
-- Plan approved: user, 2026-12-21 (Plan stop, flow §5); revision 2 (T2, T3): user, 2026-12-22 (Plan stop)
+- Plan approved: user, 2026-12-21 (Plan stop, flow §5); revision 2 (T2, T3): user, 2026-12-22 (Plan stop); revision 3 (choice a, T4): user, 2026-12-22 (Plan stop)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
 - Main executor: claude:opus-5-5 (this session, inline)
