@@ -7,7 +7,7 @@ Position: FE (self-review, team mode; holder Kujangga). This is a self-review: t
 Diff reviewed: `git diff aea05935d..74347c0b7 -- apps/web` (T18 a05bcbec8, T19 c68e1a085, T20 10b3a749c, T21 af06f8bda,
 T22 608196d28, T23 fe09de54a, T24 7619454ec, signature fix 74347c0b7). 43 files, 24 source files.
 
-Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan/use.penyerahan.ts, apps/web/src/lib/utils/print-report.ts
+Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan, apps/web/src/lib/utils/print-report.ts, apps/web/src/components/providers/notification.tsx
 Skill: frontend-security-review
 Findings: none (no high, medium, or low finding in apps/web). Route-side items are marked "verify after merge" below.
 Remediation: none needed
@@ -15,6 +15,14 @@ Re-review: not needed, because no finding needed a fix. `bun run check:security 
 --head HEAD` on c1451580f → `security-quality: PASS (67 changed files, 1 security scope(s))`. The worker shell cannot fetch
 `origin/main` (no SSH key), so the base is the merge base with the present `origin/main` (63743280d).
 Review fixes: the CODE review round 1 fixes F1 to F5 (a712b9bbd, 9fe675fea, 82170b1b5, 79626b8a3, 86a53c10e) were checked with the same checklist, no finding: no new route, key, request field, or HTML sink; a hidden detail now also hides the texts and the files, and its toasts name no lot.
+Review fixes, round 2: the fixes R2-1 to R2-8 (f0e4a7b1c, 9af6befa1, cae2bc7b9) were checked with the same checklist, no finding:
+- No new route, key, request field, HTML sink, or package. Each BA print reads `GET /qc/incoming/:slug` in its click through the service
+  and `scopedRead`, so a changed account stops the print. A failed read or a Hold that is gone prints nothing.
+- FS12: only an unknown text save keeps the print of its Hold off, because it can still commit after the read.
+- FS12: a first send behind a hidden detail also shows only the data-free status. The success toasts of the texts and of the upload,
+  which now show, name no Hold while the detail is hidden. Tests: the R2-5 cases of `incoming-detail-ba.test.tsx`.
+- Observation, no finding: the success toasts of the count and the decision still name the lot while the detail is hidden. The same user
+  sent that lot in the same session. The review asked for no change to the count and the decision.
 Status: PASS
 
 ## Entry points reviewed
@@ -27,7 +35,7 @@ Entry points reviewed: 6
 | Follow-up of a quantity Hold and "Dokumen", "Isi Berita Acara" (new) | same → `updateCountTexts` | `PATCH /qc/incoming/:slug/counts/:countSlug/hold-action` | `qc:incoming:count` + PO category `read` and `receive` |
 | "Unggah BA" on Incoming and Penyerahan (changed: version of the opening) | `DecisionBaUploadDialog` → `useBaUploadPart` → `attachmentService.upload` | the existing upload route of the signed BA | unchanged |
 | Riwayat, changes of the texts (new rows) | `IncomingCountHistory` → `IncomingChangeRow` (read only) | `GET /qc/incoming/:slug` | unchanged route guard |
-| BA print, both kinds (changed) | `useActionLotPrint` → `renderBaHoldPrint`, `renderCountPrint` | `GET /qc/incoming/:slug` (loaded data) | `qc:incoming:read` + PO category `read` (`useCanPrintLot`) |
+| BA print, both kinds, on Incoming and Penyerahan (changed) | `useActionBaPrint` → `renderBaHoldPrint`, `renderCountPrint` | `GET /qc/incoming/:slug` (a read in each click) | `qc:incoming:read` + PO category `read` (`useCanPrintLot`) |
 | "Unduh Pemeriksaan Barang Datang" (new) | `LotDocumentsMenu` → `useActionLotPrint` → `renderInspectionFormPrint` | `GET /qc/incoming/:slug` (loaded data) | `qc:incoming:read` + PO category `read` (`useCanPrintLot`) |
 
 ## Checklist
@@ -143,3 +151,10 @@ Entry points reviewed: 6
 - `bun run --cwd apps/web typecheck` → exit 0.
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0, `verify-greps: no hit (6a-6i, 2359 added line(s))`.
 - Not run in T25: the full `gate`, the full `test:ui`, and `build`.
+
+## Track checks of round 2 (on cae2bc7b9)
+
+- `bun run --cwd apps/web test:logic`, two shards → exit 0 each (531 files, 5517 tests passed).
+- `bun run --cwd apps/web test:ui`, four shards → exit 0 each (398 files, 5021 tests passed).
+- `bun run --cwd apps/web typecheck`, `check:conventions` (0 error, 3 warn), and `check:arch` → exit 0 each.
+- Not run: `build`.
