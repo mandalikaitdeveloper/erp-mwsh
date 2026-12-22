@@ -174,7 +174,7 @@ Status: planned ([plan](../../../plans/2026-12-22-qc-no-destructive-test.md)). T
 | `POST /api/app/qc/incoming/:slug/decisions` | A special test has no `destructive`. The strict object refuses the field, also with the value `false`: 422 `VALIDATION_ERROR`, before any upload or write. The check posts no Goods Issue | AC48, AB13 |
 | `GET /api/app/qc/incoming/:slug` | The lot loses `special_test_blockers` and `special_sample_qty`. A special test of a decision loses `destructive` and `issue` | AC49, AC51 |
 | Goods Issue list and detail of `qc/issue` | Lose `special_test`. `reversal_blocked` loses the value `LOT_DECIDED` and keeps `LOT_SORTED`. `lot_code` stays | AC48, AC57 |
-| `POST /api/app/qc/incoming/:slug/full-inspections` | `reason` is always optional. The order stores a reason that the request has | AC56 |
+| `POST /api/app/qc/incoming/:slug/full-inspections` | The request loses `reason`, because no screen sends it. The stored reason of an older order stays in the response | AC56 |
 | Goods Issue reversal of `qc/issue` | Loses 409 `QC_SPECIAL_SAMPLE_LOT_DECIDED`. Every other guard stays, `QC_LOT_SORTED` included | – |
 | Purchasing REJECT follow-up reads | Return the lines and photos of every special test | AC52 |
 
@@ -182,7 +182,8 @@ Status: planned ([plan](../../../plans/2026-12-22-qc-no-destructive-test.md)). T
 - REJECT rule (BR26): a visual line counts. A special-test line counts on the decision that took the sample. A later decision that
   reuses the sample only refers to the line, so each line counts once.
 - "Cek ulang" takes the issue lines of every test out of the next check. No test takes its whole sample out (BR31).
-- `canRejectLot` and `lotQualityStatus` compare with the accepted quantity again.
+- `canRejectLot`, `lotQualityStatus`, and `statusOf` compare with the accepted quantity again. `applyLotChanges` loses its `special` change, and
+  its raw SQL compares `accepted_qty` with the new HOLD and REJECT quantities.
 - The internal option `specialTestHold` and the skip of `assertNoFinalDecisionWaits` go away. A `DIRECT` lot issues GOOD only.
 - Stored results: the response objects drop unknown fields, so an answer stored with the old fields still replays.
 - Order of the checks: the refusal of the old tick is a parse error. It comes before the replay lookup (README → Clarifications).

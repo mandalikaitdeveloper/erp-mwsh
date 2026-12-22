@@ -215,8 +215,14 @@ No new list screen. The version list of "Standar Sampling" keeps its mode; it on
 ## Change 2026-12-22: no destructive test
 
 Status: planned ([plan](../../../plans/2026-12-22-qc-no-destructive-test.md)). This section replaces every part above that names a destructive test. No screen, dialog, or
-action is new, so the Screen flow stays. The Permission matrix loses the rows "Destructive test posting" and "Reverse a destructive
-Goods Issue". No other cell changes.
+action is new, so the Screen flow stays. The Permission matrix changes in three rows; no permission key changes:
+
+| Action (permission) | QC staff | Kepala QC | Publisher of the standard | Corrector | Goods Issue reverser |
+|---|---|---|---|---|---|
+| Destructive test posting | row goes away | row goes away | row goes away | row goes away | row goes away |
+| Reverse a Goods Issue (`qc:issue:reverse`); replaces "Reverse a destructive Goods Issue" | deny | deny | deny | deny | allow |
+| Pindahkan ke Sortir 100% (`qc:incoming:release`), as [full-inspection](../full-inspection/ui.md) | deny | allow | deny | deny | deny |
+
 
 ```wireframe
 Uji Khusus 1 | Keluarkan @muted
@@ -229,17 +235,17 @@ Jumlah | Keterangan | Tambah Foto | Tambah Keterangan
 | Screen | Element | Change | Action → endpoint | Permission | AC |
 |---|---|---|---|---|---|
 | Cek Kualitas | Uji Khusus card | The tick "Uji merusak sampel", its three refusal hints, and "<n> Pcs keluar dari stok saat disimpan" go away. The other fields stay | `POST /api/app/qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | AC46, AC48 |
-| Cek Kualitas | Kept entries (draft) | A draft with the old tick opens with all its entries, without the tick (BR30) | – | same | AC46 |
+| Cek Kualitas | Kept entries (draft) | A draft with the old tick opens with all its entries, without the tick (BR30) | – | same | AC58 |
 | Cek Kualitas (follow-up) | Tindak Lanjut Hold | The hint about a destructive test goes away. Diperiksa of "Hasil sortir" is the undecided quantity minus the issue lines of every test | as today | as today | AC49, AC50 |
 | Keputusan Akhir | Card 1 | Issue Kualitas counts the lines of every special test (BR26) | as today | `qc:incoming:release` + PO category `read` | AC47 |
 | Keputusan Akhir | Card 2 | No change. QC records destroyed units without a defect as a sample (BR28) | `POST /api/app/qc/incoming/:slug/final-decisions` | as today | AC53 |
 | Incoming detail | Lot quantities | "Keluar untuk uji khusus" goes away | `GET /api/app/qc/incoming/:slug` | `qc:incoming:read` + PO category grant | AC48 |
 | Riwayat | Decision line | The Goods Issue of a test and "Goods Issue uji khusus tetap keluar" go away | same | same | AC51 |
 | BA print | I. Data Barang | "Unit rusak karena uji" goes away. The held quantity is the undecided quantity | – | as today | AC51 |
-| Laporan Kualitas | Special test rows | The column "Unit rusak" and the Goods Issue status go away | – | as today | AC51 |
+| Laporan Kualitas | Special test rows | The columns "Unit rusak", "Goods Issue", and "Status" go away. A corrected check has no row, because only its Goods Issue kept it there | – | as today | AC51 |
 | Goods Issue list, detail | Special test | The mark "Uji khusus", "Uji khusus merusak: <nama uji>", and the block "Lot sudah diputuskan" go away. The lot code of the list and the block "Lot sudah disortir. Koreksi hasil sortir dulu." stay | as today | as today | AC48, AC57 |
 | Cek Kualitas | Sortir 100% | The warning about a destructive test goes away. "Alasan menahan lot" is required only when the recommendation is "Terima" | `POST /api/app/qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | AC55 |
-| Cek Kualitas (follow-up) | Pindahkan ke Sortir 100% | The warning and the required reason of a destructive test go away. The reason is optional | `POST /api/app/qc/incoming/:slug/full-inspections` | `qc:incoming:release` + PO category `read` | AC56 |
+| Cek Kualitas (follow-up) | Pindahkan ke Sortir 100% | The warning and the field "Alasan" go away, so the card equals "Pindahkan ke Hitung 100%". The history still shows the reason of an older move | `POST /api/app/qc/incoming/:slug/full-inspections` | `qc:incoming:release` + PO category `read` | AC56 |
 | Purchasing REJECT follow-up | Lines and photos | Shows the lines of every special test with their photos | as today | as today | AC52 |
 
 States: the post-replay codes lose `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED` and `QC_SPECIAL_SAMPLE_LOT_DECIDED`. The outcome recovery of

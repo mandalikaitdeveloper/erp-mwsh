@@ -3,7 +3,7 @@
 Status: draft. The user accepted the requirements on 2026-12-23. The tasks and the ownership table follow after the DESIGN review
 (`feature-plan`). No code before the start bundle.
 
-Requirements: [`docs/modules/qc/special-test/README.md`](../modules/qc/special-test/README.md): BR25–BR31, AC46–AC57, AB13–AB15,
+Requirements: [`docs/modules/qc/special-test/README.md`](../modules/qc/special-test/README.md): BR25–BR31, AC46–AC58, AB13–AB15,
 assumptions A7 and A8.
 
 ## Notes for the design
@@ -39,3 +39,4 @@ assumptions A7 and A8.
 | self-review SA, ARC | – | claude:claude-opus-5-6 | – | `bun run check:workflow` | 0 | `feature-design` step 6, parts A and B |
 | probe | reviewer | antigravity:gemini-4-neon-high (AGY 1.6.2, cli) | `0e5b81345` | `agy --mode plan --sandbox` write probe and shell probe | 0 | both auto-denied, no file left, `git status --short` empty |
 | discovery | merge order | user | – | – | – | "Sortir 100%" merges first; BR31 and AC55–AC57 added; AGY for every review (2026-12-23) |
+| review-DESIGN | r1 | antigravity:gemini-4-neon-high | `6ff7b8b31` | `agy --mode plan --sandbox` | REVISE, 0 high, 6 medium | `docs/reviews/2026-12-23-qc-no-destructive-test-design-r1.md`; all 9 accepted |
