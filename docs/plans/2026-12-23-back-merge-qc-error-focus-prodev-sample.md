@@ -23,15 +23,6 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| task | T1 | claude:claude-sonnet-5-5 | `10eb2ca2f` → `689b5b824` | `git diff --cached --check`; AC58 `rg`; `lessons.ts check`; web `tsc --noEmit` (8 GB heap); `vitest run src/test/qc --maxWorkers=2` | 0 | 3 conflicts resolved; L608 → L646, L609 → L647; receive-focus test ported; 121 files, 2349 tests passed; AC58 `rg` empty |
-| task | T2 | claude:claude-sonnet-5-5 | `689b5b824` → `25fc638f7` | `lessons.ts check`; web `tsc --noEmit` | 0 | `feature-plan` Plan mini step 2 cites L456. The L456 status keeps one owner path: `lessons.ts` accepts one path only (`FOLDED_RE`) |
-| verify | T3 | claude:claude-sonnet-5-5 | `25fc638f7` | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` | 0 | 0 error, 6 warn; 601 files, 6803 tests passed |
-| verify | T3 | claude:claude-sonnet-5-5 | `25fc638f7` | `bun run --cwd apps/web test:ui --maxWorkers=2` | 0 | 450 files, 5945 tests passed (host load 15 at start) |
-| verify | T3 | claude:claude-sonnet-5-5 | `25fc638f7` | `bun scripts/check-parity.ts --strict` | 0 | module-parity: 0 error; 0 error, 0 warn. No build: no route, config, or dependency change |
-| security | T3 | claude:claude-sonnet-5-5 | `25fc638f7` → `afeb87df9` | `frontend-security-review` | 0 | `docs/reviews/2026-12-23-back-merge-qc-error-focus-prodev-sample-fe-security.md`, no finding |
-| verify | T3 | claude:claude-sonnet-5-5 | `afeb87df9` | `bun run check:security -- --base <merge-base> --head HEAD`; `verify-greps.ts` | 0 | PASS (33 changed files, 1 security scope); no hit 6a-6i (458 added lines) |
-| self-review ARC | T2 | claude:claude-sonnet-5-5 | `25fc638f7` | `git diff origin/staging..HEAD -- docs .agents` | 0 | lesson map and skill sentence only; no rule changed |
-| self-review FE | T1 | claude:claude-sonnet-5-5 | `689b5b824` | `git diff origin/staging..HEAD -- apps/web` | 0 | main's behavior kept; only the import paths and the test port differ from main |
 | T1 | fe | FE | merge, test port | merge of `origin/main` `0369fc96a`; `apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx`, `apps/web/src/test/qc/incoming/incoming-receive-focus.test.tsx` | `frontend-testing` | `git diff --check HEAD^1` reports no conflict marker; `cd apps/web && bunx vitest run src/test/qc` green; AC58 `rg` empty; web `tsc` exit 0 | – |
 | T2 | docs | ARC | lessons | `docs/lessons/README.md`, `docs/lessons/L646-*.md`, `docs/lessons/L647-*.md`, `apps/web/src/features/qc/use.focus-first-error.ts`, `.agents/skills/feature-plan/SKILL.md` | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` exit 0; `rg -n 'L60[89]' apps/web/src/features/qc .agents` shows only staging ids | T1 |
 | T3 | fe | QA | verify, gates | evidence `docs/reviews/2026-12-23-back-merge-qc-error-focus-prodev-sample-fe-security.md`, this plan | `frontend-verify` | `frontend-verify` Definition of done all green; CODE review by Codex APPROVED | T2 |
@@ -55,6 +46,17 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:claude-sonnet-5-5 | `10eb2ca2f` → `689b5b824` | `git diff --cached --check`; AC58 `rg`; `lessons.ts check`; web `tsc --noEmit` (8 GB heap); `vitest run src/test/qc --maxWorkers=2` | 0 | 3 conflicts resolved; L608 → L646, L609 → L647; receive-focus test ported; 121 files, 2349 tests passed; AC58 `rg` empty |
+| task | T2 | claude:claude-sonnet-5-5 | `689b5b824` → `25fc638f7` | `lessons.ts check`; web `tsc --noEmit` | 0 | `feature-plan` Plan mini step 2 cites L456. The L456 status keeps one owner path: `lessons.ts` accepts one path only (`FOLDED_RE`) |
+| verify | T3 | claude:claude-sonnet-5-5 | `25fc638f7` | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` | 0 | 0 error, 6 warn; 601 files, 6803 tests passed |
+| verify | T3 | claude:claude-sonnet-5-5 | `25fc638f7` | `bun run --cwd apps/web test:ui --maxWorkers=2` | 0 | 450 files, 5945 tests passed (host load 15 at start) |
+| verify | T3 | claude:claude-sonnet-5-5 | `25fc638f7` | `bun scripts/check-parity.ts --strict` | 0 | module-parity: 0 error; 0 error, 0 warn. No build: no route, config, or dependency change |
+| security | T3 | claude:claude-sonnet-5-5 | `25fc638f7` → `afeb87df9` | `frontend-security-review` | 0 | `docs/reviews/2026-12-23-back-merge-qc-error-focus-prodev-sample-fe-security.md`, no finding |
+| verify | T3 | claude:claude-sonnet-5-5 | `afeb87df9` | `bun run check:security -- --base <merge-base> --head HEAD`; `verify-greps.ts` | 0 | PASS (33 changed files, 1 security scope); no hit 6a-6i (458 added lines) |
+| self-review ARC | T2 | claude:claude-sonnet-5-5 | `25fc638f7` | `git diff origin/staging..HEAD -- docs .agents` | 0 | lesson map and skill sentence only; no rule changed |
+| self-review FE | T1 | claude:claude-sonnet-5-5 | `689b5b824` | `git diff origin/staging..HEAD -- apps/web` | 0 | main's behavior kept; only the import paths and the test port differ from main |
+| review | CODE r1 | codex:gpt-6-luna medium (5 Orca slices) | `d7af2d520` | `.agents/prompt-review.md` stage CODE | 0 | APPROVED; S3-F1 rejected with evidence, S3 r2 APPROVED; `docs/reviews/2026-12-23-back-merge-qc-error-focus-prodev-sample-code-branch-r1.md` |
+| fix | T3 | claude:claude-opus-5-5 | `d7af2d520` → next | evidence Scope path, ledger rows moved out of the task table | 0 | review records and ledger only (prompt-review rule 4) |
 
 ## Record
 

@@ -1,6 +1,6 @@
 # Frontend Security Review — Back-merge QC error focus and Prodev sample removal
 
-Scope: apps/web/src/features/qc/use.focus-first-error.ts, apps/web/src/features/qc/components/attachment-preview-dialog.tsx, apps/web/src/features/qc/components/qc-ui.tsx, apps/web/src/features/qc/incoming/incoming-final-form.schema.ts, apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx, apps/web/src/features/qc/incoming/components/final-samples.tsx, apps/web/src/features/qc/incoming/components/arrival-files.tsx, apps/web/src/features/qc/issue/components/issue-dialog.tsx, apps/web/src/features/qc/issue/components/issue-return-dialog.tsx, apps/web/src/features/qc/penyerahan/components/receive-dialog.tsx, apps/web/src/features/qc/penyerahan/components/reverse-dialog.tsx
+Scope: apps/web/src/features/qc/use.focus-first-error.ts, apps/web/src/features/qc/attachment/components/attachment-preview-dialog.tsx, apps/web/src/features/qc/components/qc-ui.tsx, apps/web/src/features/qc/incoming/incoming-final-form.schema.ts, apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx, apps/web/src/features/qc/incoming/components/final-samples.tsx, apps/web/src/features/qc/incoming/components/arrival-files.tsx, apps/web/src/features/qc/issue/components/issue-dialog.tsx, apps/web/src/features/qc/issue/components/issue-return-dialog.tsx, apps/web/src/features/qc/penyerahan/components/receive-dialog.tsx, apps/web/src/features/qc/penyerahan/components/reverse-dialog.tsx
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
