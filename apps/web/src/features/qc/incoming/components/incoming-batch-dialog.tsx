@@ -149,9 +149,11 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
       if (batch && index >= 0) form.setError(`lots.${index}.supplier_batch`, { type: "server", message: batch });
       if (absent && index >= 0) form.setError(`lots.${index}.supplier_batch_absent`, { type: "server", message: absent });
     }
+    // A lot that now holds the internal number is checked and hides its batch input: the message stands at its box (DS-O04).
     for (const { lot_slug: slug, batch } of replaced) {
       const index = next.lots.findIndex((row) => row.lot_slug === slug);
-      if (index >= 0) form.setError(`lots.${index}.supplier_batch`, { type: "server", message: batchChangedByOtherMessage(batch) });
+      const field = next.lots[index]?.supplier_batch_absent === true ? "supplier_batch_absent" : "supplier_batch";
+      if (index >= 0) form.setError(`lots.${index}.${field}`, { type: "server", message: batchChangedByOtherMessage(batch) });
     }
     for (const [name, message] of sjMessages) if (message && next.sj) form.setError(name, { type: "server", message });
     if (number) form.setError("internal_batch_number", { type: "server", message: number });

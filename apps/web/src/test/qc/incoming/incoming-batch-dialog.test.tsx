@@ -1225,6 +1225,32 @@ describe("Ubah Terima Fisik: the real SJ number of an internal one (AC96–AC101
     expect(sentBodies().at(-1)).toEqual({ sj: sjBody(), lots: [{ lot_slug: "lot-d", expected_supplier_batch: null, supplier_batch: "B-2413" }] });
   });
 
+  // C5: the refreshed lot holds the internal number, so its batch input hides: the message stands at the visible checkbox (DS-O04).
+  it("AC101 a 409 after another user saved Tidak ada batch: Muat Ulang checks the lot with the message at its box, and the next save sends the internal batch as expected", async () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+    save.mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
+    typeSj(REAL_SJ, "2026-12-21");
+    typeBatch(LOT_A, "B-2413");
+    fireEvent.click(saveButton());
+    const alert = within(await dialog().findByRole("alert"));
+
+    update(internalSj([internalLot("lot-a", LOT_A)]));
+    fireEvent.click(alert.getByRole("button", { name: "Muat Ulang" }));
+
+    const changed = "Batch diubah pengguna lain menjadi SJ-2612-IMP-005. Isi lagi bila perlu.";
+    const box = await lotGroup(LOT_A).findByRole("checkbox", { name: `Tidak ada batch ${LOT_A}`, description: changed });
+    expect(box.getAttribute("aria-checked")).toBe("true");
+    expect(lotGroup(LOT_A).getByText(INTERNAL_SJ)).toBeDefined();
+    expect(sjNumberField().value).toBe(REAL_SJ);
+
+    fireEvent.click(box);
+    typeBatch(LOT_A, "B-2413");
+    save.mockResolvedValueOnce(replaced([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2413" })]));
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies().at(-1)).toEqual({ sj: sjBody(), lots: [{ lot_slug: "lot-a", expected_supplier_batch: INTERNAL_SJ, supplier_batch: "B-2413" }] });
+  });
+
   it("a lot that closed during a combined save turns into text after QC_STATE_INVALID; the SJ entry stays, and the next save sends only sj", async () => {
     openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
     save.mockRejectedValueOnce(new ApiClientError(400, "Lot sudah diputuskan", { code: "QC_STATE_INVALID" }));
