@@ -146,7 +146,7 @@ While the waiting issue is above 0, every write that lowers the undecided quanti
 | Count, full count, or replacement | the balance after the count |
 | Count reversal without a replacement | the balance after the reversal |
 | Count reversal with a replacement | only the final balance, so a valid replacement passes |
-| Correction of a quality check | the present balance against the waiting issue of the checks that are left. The older "Cek ulang" cannot be corrected before the newer checks, so the refusal names the two ways to get more undecided units: the return of a loan, or a higher count |
+| Correction of a quality check | the present balance against the waiting issue of the checks that are left. The older "Cek ulang" cannot be corrected before the newer checks, so the refusal names the number that must be left and the documents to check. More units come back only when the facts allow it: a loan returns, a wrong Goods Issue is reversed, or a wrong count is corrected. After a real consumption the correction stays refused |
 
 The destructive test of the next check is not in this table: the bound of the samples already keeps the waiting issue. The final decision and "Tolak
 seluruh lot" end the lot, so they are free too. All these writes lock the lot row, and each reads the checks after that lock. So a "Cek ulang" and a
