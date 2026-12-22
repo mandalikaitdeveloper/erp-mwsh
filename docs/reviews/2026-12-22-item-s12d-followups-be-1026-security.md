@@ -2,8 +2,8 @@
 
 Skill: backend-security-review
 Scope: apps/api (diff `ed3861075f..HEAD`: T7 `8486817402`, T8 `1bfaa8eb41`, T9 `16c0934244`, and the fixture edit of `purchase/po/reject-followup.fixture.ts`), plus the contract migration `20261222130100_qc_category_scope_keys`.
-Findings: 2 open, both low and neither a security hole (F1 style slip, F2 pre-existing message detail). No finding at S01, S05, S11, or S14 level. See "Findings" below.
-Remediation: F1 and F2 each have a proposed fix below. This launch does not fix them.
+Findings: 2, both low and neither a security hole: F1 style slip (fixed), F2 pre-existing message detail (accepted as risk). No finding at S01, S05, S11, or S14 level. See "Findings" below.
+Remediation: F1 fixed in `13f65e8942` (spacing only). F2 accepted as risk with the reason under F2; no code change.
 Re-review: `bun run check:security -- --base ed3861075f --head HEAD` on `2894d0feba` → exit 1, `security-quality: FAIL (0 finding(s), 1 evidence error(s))`, error `Evidence must contain exact Status: PASS`. The only error is the open `Status: FAIL` line: the scan found no source finding. The continuation launch applies F1 (and decides F2), then sets `Status: PASS` and runs the scan again.
 Status: FAIL
 
@@ -16,7 +16,7 @@ final decisions, attachments, Goods Issue, Penyerahan) still calls the same help
 
 ### Findings
 
-Section result: F1 open (low), F2 open (low, pre-existing).
+Section result: F1 fixed, F2 accepted (risk).
 
 1. **F1 — `apps/api/src/modules/application/qc/internal/qc.shared.ts` `readsEveryQcCategory =(categories …` has no space before `(`; the fixtures
    `incoming/incoming.fixture.ts` and `issue/issue.item.fixture.ts` have `localRead,PERMISSIONS` (no space after the comma) (style, not a rule ID).**
@@ -27,6 +27,9 @@ Section result: F1 open (low), F2 open (low, pre-existing).
    Risk: a low information leak of the category and existence of a QC document slug. Slugs are random and not guessable. Fix (optional, own
    decision): answer `404 QC_DOCUMENT_NOT_FOUND` for the read action when the QC key is missing, or keep the message and record the leak as accepted.
    The change does not worsen it.
+   Disposition: accepted as risk, no code change. `docs/modules/qc/category-scope/api.md` and the AC rows name 403 for a foreign category, and the
+   plan does not change that contract. Slugs are random. The leak is the same as before this track.
+   F1 disposition: accepted and fixed in `13f65e8942` (spacing only, no behavior change).
 
 ### Authorization (S01, S05) — what was checked
 
