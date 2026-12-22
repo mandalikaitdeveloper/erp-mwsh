@@ -8,13 +8,14 @@ import type { DecideIncomingInput } from "../../../modules/application/qc/incomi
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { seedCountedLot } from "../qc-flow.fixture.js";
+import { seedCountedItemLot as seedCountedLot } from "../qc-item.fixture.js";
 import { connectTestClient, type StandardRow } from "../sampling-standard/sampling-standard.fixture.js";
 import { checkItem, decisionBody, decisionForm, defectItem, sendDecision, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { seedSampledLot } from "./incoming.decision-lot.fixture.js";
 import { LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { BASE, token } from "./incoming.routes.fixture.js";
-import { cleanupPlanIncoming, countedLot, decisionStateOf, pcsItem, publishNamedVersion, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+import { cleanupItemAndPlanIncoming } from "./incoming.item-cleanup.fixture.js";
+import { countedLot, decisionStateOf, pcsItem, publishNamedVersion, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
 // T13 of docs/plans/2026-12-21-qc-special-test.md through POST /api/app/qc/incoming/:slug/decisions: the parse of the special
 // tests (AC4–AC8, AB1), the permissions (AC16, AB3, AB4), and the codes of the service rules at their paths
@@ -29,12 +30,14 @@ afterAll(async () => {
     del.mockRestore();
     await observer.end();
 });
+// `seedCountedItemLot` (the KG lot without a plan) adds tracking rows beside the plan lots.
+const cleanup = cleanupItemAndPlanIncoming;
 beforeEach(async () => {
-    await cleanupPlanIncoming();
+    await cleanup();
     put.mockReset().mockImplementation(async () => {});
     del.mockReset().mockImplementation(async () => {});
 });
-afterEach(cleanupPlanIncoming);
+afterEach(cleanup);
 
 const UJI_KHUSUS = { name: "Uji Khusus AQL 1,0", aql: 1, default_level: "S2" } as const;
 const KRITIS_065 = { name: "Kritis AQL 0,65", aql: 0.65, default_level: "S2" } as const;
@@ -175,7 +178,7 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: who may send
         expect(issues[0]!.items.map((item) => [item.lot_id, item.source_condition, Number(item.issued_qty)])).toEqual([[seeded.lot_ids[0]!, "HOLD", 13]]);
         const lot = await prisma.qCLot.findUniqueOrThrow({ where: { id: seeded.lot_ids[0]! } });
         expect([Number(lot.hold_qty), Number(lot.issued_permanent_qty), Number(lot.special_sample_qty), lot.quality_status]).toEqual([987, 13, 13, null]);
-        const hold = await prisma.rMStock.findMany({ where: { rm_id: seeded.rm_ids[0]!, location_id: seeded.qc_warehouse_id, stock_condition: "HOLD" } });
+        const hold = await prisma.itemStockBalance.findMany({ where: { item_id: seeded.item_ids[0]!, warehouse_id: seeded.qc_warehouse_id, stock_condition: "HOLD" } });
         expect(hold.reduce((total, row) => total + Number(row.qty), 0)).toBe(987);
     });
 

@@ -8,13 +8,14 @@ import { loadDecisionHistory } from "../../../modules/application/qc/incoming/in
 import type { QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { seedCountedLot } from "../qc-flow.fixture.js";
+import { seedCountedItemLot as seedCountedLot } from "../qc-item.fixture.js";
 import { connectTestClient, type StandardRow } from "../sampling-standard/sampling-standard.fixture.js";
 import { checkItem, decisionBody, defectItem, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, seedSampledLot } from "./incoming.decision-lot.fixture.js";
 import { seedHold } from "./incoming.decision-place.fixture.js";
 import { LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
-import { cleanupPlanIncoming, countedLot, decisionStateOf, pcsItem, publishNamedVersion, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+import { cleanupItemAndPlanIncoming } from "./incoming.item-cleanup.fixture.js";
+import { countedLot, decisionStateOf, pcsItem, publishNamedVersion, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
 // T13 of docs/plans/2026-12-21-qc-special-test.md: the save of a check with special tests through the service
 // (docs/modules/qc/special-test/README.md BR2–BR10, BR21, BR24; api.md → Special test item, Order of the checks; plan N2, N4, N10).
@@ -30,12 +31,14 @@ afterAll(async () => {
     del.mockRestore();
     await observer.end();
 });
+// `seedCountedItemLot` (the KG lot without a plan) adds tracking rows beside the plan lots.
+const cleanup = cleanupItemAndPlanIncoming;
 beforeEach(async () => {
-    await cleanupPlanIncoming();
+    await cleanup();
     put.mockReset().mockImplementation(async () => {});
     del.mockReset().mockImplementation(async () => {});
 });
-afterEach(cleanupPlanIncoming);
+afterEach(cleanup);
 
 const UJI_KHUSUS = { name: "Uji Khusus AQL 1,0", aql: 1, default_level: "S2" } as const;
 const KRITIS_065 = { name: "Kritis AQL 0,65", aql: 0.65, default_level: "S2" } as const;

@@ -8,7 +8,7 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import * as incomingRead from "../../../modules/application/qc/incoming/internal/incoming-read.shared.js";
 import { QueryQCIncomingSchema } from "../../../modules/application/qc/incoming/incoming.schema.js";
 import { seedItemTrackingPo } from "../../purchase/tracking/tracking.fixture.js";
-import { receiveAtQc, seedItemQcContext, shipToQc } from "../qc-item.fixture.js";
+import { receiveAtQc, seedItemQcContext, shipToQc, type ItemQcContext } from "../qc-item.fixture.js";
 import { countBody, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
 import { cleanupItemIncoming } from "./incoming.item-cleanup.fixture.js";
 import {
@@ -17,7 +17,6 @@ import {
     QC_INCOMING_KEYS,
     staffActor,
     SYSTEM_ACTOR,
-    type QcContext,
 } from "./incoming.fixture.js";
 
 // S4-2b T13: the incoming service on item rows. The incoming exists only through the shipment save (BR28), made by `shipToQc`.
@@ -179,30 +178,34 @@ describe("QC Incoming list rows (ADR 0026 §3: the list read stays equal to the 
             expect(items).toBeDefined();
             const { item_previews, ...summary } = item;
             expect(summary).toEqual(rest);
-            expect(item_previews).toEqual(items!.map((line) => ({ slug: line.slug, name: line.rm.name })));
+            expect(item_previews).toEqual(items!.map((line) => ({ slug: line.slug, name: line.item.name })));
             expect(item).not.toHaveProperty("items");
         }
     });
 });
 
+// Back-merge T6: main named the items by the PO line snapshot (`rm_name_snapshot`) with the RM name as the fallback. On staging the
+// list reads `items.name` through `purchase_order_items.item_id`, the same name as the detail (BR3); there is no snapshot fallback.
+// The Incomings come from the shipment save (`shipToQc`, 60 per line unless a case says more); the LEGACY create is gone.
 describe("QC Incoming list item names (qc/incoming-item BR1, BR5, BR6)", () => {
     const listQuery = (query: Record<string, unknown> = {}) => QueryQCIncomingSchema.parse({ take: 500, ...query });
-    const nameItems = async (ctx: QcContext, names: readonly string[]) => {
+    const nameItems = async (ctx: ItemQcContext, names: readonly string[]) => {
         for (const [index, name] of names.entries()) {
-            await prisma.purchaseOrderItem.update({ where: { id: ctx.po.po_item_ids[index]! }, data: { rm_name_snapshot: name } });
+            await prisma.item.update({ where: { id: ctx.po.item_ids[index]! }, data: { name } });
         }
     };
+    /** An Incoming of every PO line (60 each) from the shipment save. */
+    const shipAll = (ctx: ItemQcContext) => shipToQc(ctx, ctx.po.po_item_slugs.map(() => 60));
     const rowOf = async (slug: string, actor = SYSTEM_ACTOR) =>
         (await incomingService.list(listQuery(), actor)).items.find((item) => item.slug === slug);
 
     test("AC1: a PO subset shows each arrived item once, whatever its lot count, and the total counts Incoming records", async () => {
-        const ctx = await seedQcContext({ ordered: [100, 100, 100] });
+        const ctx = await seedItemQcContext({ ordered: [100, 100, 100] });
         await nameItems(ctx, ["Item A", "Item B", "Item C"]);
         const itemB = ctx.po.po_item_slugs[1]!;
-        const created = (await incomingService.create(createInput(ctx, { items: [{ po_item_slug: itemB, sj_qty: 40 }] }), SYSTEM_ACTOR)).incoming;
-        await attachReceiveDocuments(created.slug);
+        const created = await shipToQc(ctx, [0, 40, 0]);
         const received = (await incomingService.receive(created.slug, {
-            expected_version: 1, expected_po_version: ctx.po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            expected_version: created.version, expected_po_version: created.po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: itemB, received_qty: 20, supplier_batch: "LOT-1" }, { po_item_slug: itemB, received_qty: 20, supplier_batch: "LOT-2" }],
         }, SYSTEM_ACTOR)).incoming;
         expect(received.items).toHaveLength(1);
@@ -212,13 +215,13 @@ describe("QC Incoming list item names (qc/incoming-item BR1, BR5, BR6)", () => {
 
         expect(list.total).toBe(1);
         expect(list.items[0]!.item_previews).toEqual([{ slug: received.items![0]!.slug, name: "Item B" }]);
-        expect(list.items[0]!.summary).toMatchObject({ sj_qty: 40, received_qty: 40, lot_count: 2 });
+        expect(list.items[0]!.summary).toMatchObject({ delivery_note_qty: 40, received_qty: 40, lot_count: 2 });
     });
 
     test("BR1: names follow the detail order of the Incoming items, created time first and the id for ties", async () => {
-        const ctx = await seedQcContext({ ordered: [100, 100, 100] });
+        const ctx = await seedItemQcContext({ ordered: [100, 100, 100] });
         await nameItems(ctx, ["Item A", "Item B", "Item C"]);
-        const created = (await incomingService.create(createInput(ctx), SYSTEM_ACTOR)).incoming;
+        const created = await shipAll(ctx);
         const itemOf = (index: number) => created.items!.find((item) => item.po_item_slug === ctx.po.po_item_slugs[index])!;
         const at = (seconds: number) => new Date(Date.UTC(2026, 11, 1, 0, 0, seconds));
         await prisma.qCIncomingItem.update({ where: { slug: itemOf(0).slug }, data: { created_at: at(3) } });
@@ -233,31 +236,32 @@ describe("QC Incoming list item names (qc/incoming-item BR1, BR5, BR6)", () => {
         const tied = await rowOf(created.slug);
         expect(tied!.item_previews!.map((item) => item.slug)).toEqual(byId.map((item) => item.slug));
         const detail = await incomingService.detail(created.slug, SYSTEM_ACTOR);
-        expect(tied!.item_previews).toEqual(detail.items!.map((item) => ({ slug: item.slug, name: item.rm.name })));
+        expect(tied!.item_previews).toEqual(detail.items!.map((item) => ({ slug: item.slug, name: item.item.name })));
     });
 
-    test("AC2, N5: the PO snapshot wins over a renamed RM; an empty snapshot falls back to the RM name, even of a deleted RM; both empty give an empty name", async () => {
-        const ctx = await seedQcContext({ ordered: [100, 100, 100] });
-        await nameItems(ctx, ["Nama PO", "", ""]);
-        const created = (await incomingService.create(createInput(ctx), SYSTEM_ACTOR)).incoming;
-        await prisma.rawMaterial.update({ where: { id: ctx.po.rm_ids[0]! }, data: { name: "Nama RM baru" } });
-        await prisma.rawMaterial.update({ where: { id: ctx.po.rm_ids[1]! }, data: { name: "Nama RM terhapus", deleted_at: new Date() } });
-        await prisma.rawMaterial.update({ where: { id: ctx.po.rm_ids[2]! }, data: { name: "" } });
+    // Back-merge T6 (BR3): main's AC2 "the PO snapshot wins over a renamed RM" becomes "a renamed item: the list shows the same name as
+    // the detail", also for a deleted item. Main's empty-name case has no item form: items.name is required.
+    test("AC2, N5: a renamed item, also a deleted one, shows its new name in the list, the same name as the detail", async () => {
+        const ctx = await seedItemQcContext({ ordered: [100, 100] });
+        await nameItems(ctx, ["Nama lama", "Nama lama"]);
+        const created = await shipAll(ctx);
+        await prisma.item.update({ where: { id: ctx.po.item_ids[0]! }, data: { name: "Nama item baru" } });
+        await prisma.item.update({ where: { id: ctx.po.item_ids[1]! }, data: { name: "Nama item terhapus", deleted_at: new Date() } });
 
         const row = await rowOf(created.slug);
         const detail = await incomingService.detail(created.slug, SYSTEM_ACTOR);
 
         const nameOf = (index: number) => row!.item_previews!.find((item) =>
             item.slug === detail.items!.find((line) => line.po_item_slug === ctx.po.po_item_slugs[index])!.slug)!.name;
-        expect([nameOf(0), nameOf(1), nameOf(2)]).toEqual(["Nama PO", "Nama RM terhapus", ""]);
-        expect(row!.item_previews).toEqual(detail.items!.map((item) => ({ slug: item.slug, name: item.rm.name })));
+        expect([nameOf(0), nameOf(1)]).toEqual(["Nama item baru", "Nama item terhapus"]);
+        expect(row!.item_previews).toEqual(detail.items!.map((item) => ({ slug: item.slug, name: item.item.name })));
         for (const preview of row!.item_previews!) expect(Object.keys(preview).sort()).toEqual(["name", "slug"]);
     });
 
     test("equal names stay separate items with their own slugs", async () => {
-        const ctx = await seedQcContext({ ordered: [100, 100] });
+        const ctx = await seedItemQcContext({ ordered: [100, 100] });
         await nameItems(ctx, ["Botol 30 ml", "Botol 30 ml"]);
-        const created = (await incomingService.create(createInput(ctx), SYSTEM_ACTOR)).incoming;
+        const created = await shipAll(ctx);
 
         const row = await rowOf(created.slug);
 
@@ -266,11 +270,11 @@ describe("QC Incoming list item names (qc/incoming-item BR1, BR5, BR6)", () => {
     });
 
     test("AC10, AB4: a local-only reader filtering by an import PO gets no row and no name; the unfiltered page holds none of its items", async () => {
-        const imported = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const imported = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         await nameItems(imported, ["Barang impor rahasia"]);
-        const importIncoming = (await incomingService.create(createInput(imported), SYSTEM_ACTOR)).incoming;
-        const local = await seedQcContext({ ordered: [100] });
-        const localIncoming = (await incomingService.create(createInput(local), SYSTEM_ACTOR)).incoming;
+        const importIncoming = await shipAll(imported);
+        const local = await seedItemQcContext({ ordered: [100], base: imported });
+        const localIncoming = await shipAll(local);
         const localOnly = staffActor([...QC_INCOMING_KEYS, ...LOCAL_PURCHASE_KEYS]);
 
         const filtered = await incomingService.list(listQuery({ po_slug: imported.po.po_slug }), localOnly);
@@ -284,9 +288,9 @@ describe("QC Incoming list item names (qc/incoming-item BR1, BR5, BR6)", () => {
     });
 
     test("AC12: a search for an item name matches nothing; AC13: a PO number prefix with a status finds the row, its names, and its detail", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         await nameItems(ctx, ["Minyak Melati"]);
-        const created = (await incomingService.create(createInput(ctx), SYSTEM_ACTOR)).incoming;
+        const created = await shipAll(ctx);
         const poNumber = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ctx.po.po_slug }, select: { po_number: true } })).po_number!;
 
         const byName = await incomingService.list(listQuery({ search: "Minyak Melati" }), SYSTEM_ACTOR);
@@ -302,16 +306,16 @@ describe("QC Incoming list item names (qc/incoming-item BR1, BR5, BR6)", () => {
         const empty = await incomingService.list(listQuery({ search: "TIDAK-ADA" }), SYSTEM_ACTOR);
         expect({ items: empty.items, total: empty.total }).toEqual({ items: [], total: 0 });
 
-        const ctx = await seedQcContext({ ordered: [100] });
-        const created = (await incomingService.create(createInput(ctx), SYSTEM_ACTOR)).incoming;
+        const ctx = await seedItemQcContext({ ordered: [100] });
+        const created = await shipAll(ctx);
         const [row] = await prisma.qCIncoming.findMany({ where: { slug: created.slug }, select: incomingRead.incomingListSelect });
 
         expect(incomingRead.mapIncomingListRow({ ...row!, items: [] }, new Map(), new Map()).item_previews).toEqual([]);
     });
 
     test("N1: a PO item without a resolved name is an internal error, never a silently skipped item", async () => {
-        const ctx = await seedQcContext({ ordered: [100, 100] });
-        const created = (await incomingService.create(createInput(ctx), SYSTEM_ACTOR)).incoming;
+        const ctx = await seedItemQcContext({ ordered: [100, 100] });
+        const created = await shipAll(ctx);
         const [row] = await prisma.qCIncoming.findMany({ where: { slug: created.slug }, select: incomingRead.incomingListSelect });
         const partial = new Map([[row!.items[0]!.po_item_id, "Hanya satu"]]);
 
@@ -320,12 +324,12 @@ describe("QC Incoming list item names (qc/incoming-item BR1, BR5, BR6)", () => {
     });
 
     test("N4, D09: one page runs the coverage and one name statement with one array bind, for one item or many rows of many items", async () => {
-        const single = await seedQcContext({ ordered: [100] });
-        const one = (await incomingService.create(createInput(single), SYSTEM_ACTOR)).incoming;
+        const single = await seedItemQcContext({ ordered: [100] });
+        const one = await shipAll(single);
         const many: string[] = [];
         for (let index = 0; index < 3; index++) {
-            const ctx = await seedQcContext({ ordered: [100, 100, 100] });
-            many.push((await incomingService.create(createInput(ctx), SYSTEM_ACTOR)).incoming.slug);
+            const ctx = await seedItemQcContext({ ordered: [100, 100, 100], base: single });
+            many.push((await shipAll(ctx)).slug);
         }
         const pool = new Pool({ connectionString: process.env.DATABASE_URL });
         const logged = new PrismaClient({ adapter: new PrismaPg(pool), log: [{ emit: "event", level: "query" }] });
@@ -347,7 +351,8 @@ describe("QC Incoming list item names (qc/incoming-item BR1, BR5, BR6)", () => {
             expect(large.projected.flatMap((row) => row.item_previews ?? [])).toHaveLength(9);
             expect(large.statements.length).toBe(small.statements.length);
             expect(small.statements).toHaveLength(2);
-            const nameReads = large.statements.filter((statement) => statement.query.includes("rm_name_snapshot"));
+            // Back-merge T6: the name read joins the items of the PO lines (main read rm_name_snapshot and raw_materials).
+            const nameReads = large.statements.filter((statement) => statement.query.includes("JOIN items"));
             expect(nameReads).toHaveLength(1);
             expect((JSON.parse(nameReads[0]!.params) as unknown[]).length).toBe(1);
             expect(none).toEqual({ projected: [], statements: [] });

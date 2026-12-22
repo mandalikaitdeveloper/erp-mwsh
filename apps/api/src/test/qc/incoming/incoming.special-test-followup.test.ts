@@ -14,11 +14,11 @@ import * as samplingStandardService from "../../../modules/application/qc/sampli
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { statementsOf, traceStatements } from "../../fixtures/statements.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { cleanupQcItemFixture, seedFixtureWarehouse } from "../qc-item.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { countBody, countItem } from "./incoming.count-body.fixture.js";
 import { checkItem, decisionBody, defectItem, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, seedSampledLot, THREE } from "./incoming.decision-lot.fixture.js";
-import { seedWarehouse } from "./incoming.direct.fixture.js";
 import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { BASE, send, token as staffToken } from "./incoming.routes.fixture.js";
 import { cleanupPlanIncoming, countedLot, pcsItem, publishNamedVersion, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
@@ -38,12 +38,17 @@ afterAll(async () => {
     del.mockRestore();
     await observer.end();
 });
-beforeEach(async () => {
+// The fixture warehouse of a Penyerahan goes after the QC rows and the item stock that reference it.
+const cleanup = async () => {
     await cleanupPlanIncoming();
+    await cleanupQcItemFixture();
+};
+beforeEach(async () => {
+    await cleanup();
     put.mockReset().mockImplementation(async () => {});
     del.mockReset().mockImplementation(async () => {});
 });
-afterEach(cleanupPlanIncoming);
+afterEach(cleanup);
 
 const UJI_KHUSUS = { name: "Uji Khusus AQL 1,0", aql: 1, default_level: "S2" } as const;
 /** A Goods Issue reverser (README → Personas): qc:issue:reverse and the PO category grant. */
@@ -89,7 +94,7 @@ const lotQuantities = async (lotId: string) => {
     };
 };
 const holdBalance = async (seeded: SeededPlanIncoming): Promise<number> => {
-    const rows = await prisma.rMStock.findMany({ where: { rm_id: seeded.rm_ids[0]!, location_id: seeded.qc_warehouse_id, stock_condition: "HOLD" } });
+    const rows = await prisma.itemStockBalance.findMany({ where: { item_id: seeded.item_ids[0]!, warehouse_id: seeded.qc_warehouse_id, stock_condition: "HOLD" } });
     return rows.reduce((total, row) => total + Number(row.qty), 0);
 };
 const specialIssuesOf = (lotId: string) => prisma.qCIssue.findMany({
@@ -102,9 +107,12 @@ const reverseOf = (issue: { slug: string; version: number }, actor = REVERSER) =
 /** The decision rows of lot 0 that the detail shows, oldest first (Riwayat). */
 const decisionViewsOf = async (seeded: SeededPlanIncoming) => (await lotOf(seeded)).row.decisions;
 
+/** The movement counts of both ledgers: the QC stock posts on the item ledger, never on stock_movements (back-merge BR2). */
+const movementCounts = async () => ({ stock_movements: await prisma.stockMovement.count(), item_stock_movements: await prisma.itemStockMovement.count() });
+
 /**
  * Everything a refused reversal must leave as it was (AB10, S13): the lot with its batch and balances, its Goods Issues, its decisions
- * and Penyerahan documents, every stock row of the RM, and the movement count.
+ * and Penyerahan documents, every item ledger row of the item, and the movement counts.
  */
 const everything = async (seeded: SeededPlanIncoming) => {
     const lot = await prisma.qCLot.findUniqueOrThrow({ where: { id: seeded.lot_ids[0]! } });
@@ -116,9 +124,9 @@ const everything = async (seeded: SeededPlanIncoming) => {
         issues: await prisma.qCIssue.findMany({ where: { items: { some: { lot_id: lot.id } } }, orderBy: { issue_number: "asc" }, select: { slug: true, status: true, version: true } }),
         decisions: await prisma.qCDecision.findMany({ where: { lot_id: lot.id }, orderBy: { created_at: "asc" }, select: { slug: true, result: true } }),
         handovers: await prisma.qCHandover.findMany({ where: { items: { some: { lot_id: lot.id } } }, select: { slug: true, status: true, version: true } }),
-        stock: (await prisma.rMStock.findMany({ where: { rm_id: seeded.rm_ids[0]! }, orderBy: [{ location_id: "asc" }, { stock_condition: "asc" }] }))
-            .map((row) => [row.location_id, row.stock_condition, Number(row.qty)]),
-        movements: await prisma.stockMovement.count(),
+        stock: (await prisma.itemStockBalance.findMany({ where: { item_id: seeded.item_ids[0]! }, orderBy: [{ warehouse_id: "asc" }, { stock_condition: "asc" }] }))
+            .map((row) => [row.warehouse_id, row.stock_condition, Number(row.qty)]),
+        movements: await movementCounts(),
     };
 };
 
@@ -155,7 +163,7 @@ describe("T15 the next decisions after a destructive check (BR16, BR22)", () => 
         const seeded = await seedL1();
         await saveAc32(seeded);
         const [hold] = await decisionsOf(seeded.lot_ids[0]!);
-        const movements = await prisma.stockMovement.count();
+        const movements = await movementCounts();
 
         await decide(seeded, await checkOf(seeded, { deviation_reason: "Sudah disortir" }));
 
@@ -164,7 +172,7 @@ describe("T15 the next decisions after a destructive check (BR16, BR22)", () => 
         expect(await prisma.qCDecisionSpecialTest.count({ where: { decision_id: release!.id } })).toBe(0);
         expect((await specialIssuesOf(seeded.lot_ids[0]!)).map((issue) => issue.decision_id)).toEqual([hold!.id]);
         expect(await prisma.qCIssue.count()).toBe(1);
-        expect(await prisma.stockMovement.count()).toBe(movements);
+        expect(await movementCounts()).toEqual(movements);
         expect(await lotQuantities(seeded.lot_ids[0]!)).toMatchObject({ hold: 987, issued: 13, special: 13 });
         expect(await holdBalance(seeded)).toBe(987);
     });
@@ -258,7 +266,7 @@ describe("T15 a correction keeps the Goods Issue of the destroyed units (BR19)",
         await saveAc25(seeded);
         const [check] = await decisionsOf(seeded.lot_ids[0]!);
         const [issue] = await specialIssuesOf(seeded.lot_ids[0]!);
-        const movements = await prisma.stockMovement.count();
+        const movements = await movementCounts();
         const path = `${BASE}/${seeded.slug}/corrections`;
         const correction = async () => ({
             expected_version: (await incomingService.detail(seeded.slug, SYSTEM_ACTOR)).version, idempotency_key: crypto.randomUUID(),
@@ -281,7 +289,7 @@ describe("T15 a correction keeps the Goods Issue of the destroyed units (BR19)",
         // AB8: the correction does not give the destroyed units back; no stock moves.
         expect(await lotQuantities(seeded.lot_ids[0]!)).toMatchObject({ hold: 987, issued: 13, special: 13, status: null });
         expect(await holdBalance(seeded)).toBe(987);
-        expect(await prisma.stockMovement.count()).toBe(movements);
+        expect(await movementCounts()).toEqual(movements);
         // Riwayat: the corrected check still shows its test and its Goods Issue of 13 ("Goods Issue uji khusus tetap keluar: 13 Pcs").
         const [view] = await decisionViewsOf(seeded);
         expect(view).toMatchObject({ slug: check!.slug, reversed: true });
@@ -382,7 +390,7 @@ describe("T15 a reversal of a destructive Goods Issue only while the lot is unde
 
     test("AB10: after the Penyerahan of the final decision the reversal is refused with 409; the Penyerahan, the batch, and the destination stock stay", async () => {
         const seeded = await seedL1();
-        const gudang = await seedWarehouse("Gudang RM", ["RAW_MATERIAL"]);
+        const gudang = await seedFixtureWarehouse("gudang-rm", "RAW_MATERIAL");
         await saveAc25(seeded);
         await saveRelease(seeded);
         await finish(seeded, await finalRequestOf(seeded, { destination_warehouse_slug: gudang.slug }));

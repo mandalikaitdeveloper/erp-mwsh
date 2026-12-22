@@ -96,7 +96,7 @@ const lotQuantities = async (lotId: string) => {
     return { hold: Number(lot.hold_qty), issued: Number(lot.issued_permanent_qty), special: Number(lot.special_sample_qty), status: lot.quality_status };
 };
 const holdBalance = async (seeded: SeededPlanIncoming): Promise<number> => {
-    const rows = await prisma.rMStock.findMany({ where: { rm_id: seeded.rm_ids[0]!, location_id: seeded.qc_warehouse_id, stock_condition: "HOLD" } });
+    const rows = await prisma.itemStockBalance.findMany({ where: { item_id: seeded.item_ids[0]!, warehouse_id: seeded.qc_warehouse_id, stock_condition: "HOLD" } });
     return rows.reduce((total, row) => total + Number(row.qty), 0);
 };
 /** Nothing of a refused check is stored: the decision state, no special test, no Goods Issue, the lot balance. */
@@ -162,7 +162,7 @@ describe("T14 the save of a check posts the destroyed units (BR11, plan N3)", ()
         expect(await lotQuantities(seeded.lot_ids[0]!)).toEqual({ hold: 987, issued: 13, special: 13, status: "HOLD" });
         // BR13, BR14: the sorting base is 987 undecided − 3 open visual issue; the destructive line is not in REJECT.
         const base = await prisma.$transaction(async (tx) => {
-            const [lot] = await qcShared.lockLots(tx, [seeded.lot_ids[0]!]);
+            const [lot] = await qcShared.lockItemLots(tx, [seeded.lot_ids[0]!]);
             return startDecisionQuantities(toDecisionLot(lot!, await loadDecisionHistory(tx, lot!.id), null));
         });
         expect(base).toEqual({ good_qty: 984, reject_qty: 3 });
@@ -221,10 +221,12 @@ describe("T14 the save of a check posts the destroyed units (BR11, plan N3)", ()
         expect(refused).toEqual({
             statusCode: 422, code: "QC_DEFECT_PHOTO_INVALID", details: [{ path: ["decision_items", 0, "special_tests", 0, "defects", 0, "photos", 0] }],
         });
-        // The Goods Issue and its stock movement were written before the refusal, so only the rollback removes them.
+        // The Goods Issue and its item ledger movement were written before the refusal, so only the rollback removes them. The
+        // destroyed units post on the item ledger, never on stock_movements (back-merge BR2).
         const issueInsert = statements.findIndex((text) => insertInto("qc_issues").test(text));
         expect(issueInsert).toBeGreaterThan(-1);
-        expect(statements.findIndex((text) => insertInto("stock_movements").test(text))).toBeGreaterThan(-1);
+        expect(statements.findIndex((text) => insertInto("item_stock_movements").test(text))).toBeGreaterThan(-1);
+        expect(statements.findIndex((text) => insertInto("stock_movements").test(text))).toBe(-1);
         expect(statements.slice(issueInsert)).toContain("ROLLBACK");
         expect(await savedStateOf(seeded)).toEqual(before);
         expect(await holdBalance(seeded)).toBe(1000);

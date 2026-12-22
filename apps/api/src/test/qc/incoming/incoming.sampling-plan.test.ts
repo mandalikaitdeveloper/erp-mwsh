@@ -847,7 +847,8 @@ describe("T12 the special plan of a lot in the detail (BR5, BR7, BR8, BR12, BR22
     test("T12 AC18 read part: a KG lot without a plan, and a decided lot, show no special_plan and no blockers; the KG lot still shows special_sample_qty", async () => {
         const { ujiKhusus } = await publishSpecialSet();
         await markSpecialDefault(ujiKhusus);
-        const seeded = await seedPlanIncoming([{ lots: [countedLot("1000")] }, pcsItem({ ...countedLot("1000"), decisions: [{}] })]);
+        // Back-merge T6: the item names its unit KG (the item fixture unit is "PIQC-KG"), as main's RM unit KG.
+        const seeded = await seedPlanIncoming([{ rm_unit: "KG", lots: [countedLot("1000")] }, pcsItem({ ...countedLot("1000"), decisions: [{}] })]);
 
         const view = await detailOf(seeded.slug);
         const kg = lotOf(view, seeded.lot_slugs[0]!);
@@ -963,7 +964,8 @@ describe("T12 the plans of a special test: sampling-plans?purpose=SPECIAL (BR5, 
     test("T12 AC18 read part: a decidable KG lot gets UNIT_NOT_PCS with a special key apart from its visual key", async () => {
         const { ujiKhusus } = await publishSpecialSet();
         await markSpecialDefault(ujiKhusus);
-        const seeded = await seedPlanIncoming([{ lots: [countedLot("1000")] }]);
+        // Back-merge T6: the item names its unit KG (the item fixture unit is "PIQC-KG"), as main's RM unit KG.
+        const seeded = await seedPlanIncoming([{ rm_unit: "KG", lots: [countedLot("1000")] }]);
 
         const special = await specialPlansOf(seeded, ujiKhusus);
         const visual = await samplingPlansOf(seeded, ujiKhusus);

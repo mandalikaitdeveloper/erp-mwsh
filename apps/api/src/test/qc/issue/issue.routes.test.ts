@@ -104,9 +104,9 @@ describe("GET and event routes /qc/issue", () => {
 
     test("special-test api.md: the list row gives lot_code and special_test, the detail adds reversal_blocked; 401 on both reads", async () => {
         const { data } = await (await send(tokens.staff, BASE, loanBody())).json() as IssueBody;
-        const lotCode = (await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lotId }, select: { lot_code: true } })).lot_code;
+        const lotCode = (await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_id }, select: { lot_code: true } })).lot_code;
 
-        const list = await app.request(`${BASE}?lot_slug=${lot.lotSlug}`, { headers: auth(tokens.readOnly) });
+        const list = await app.request(`${BASE}?lot_slug=${lot.lot_slug}`, { headers: auth(tokens.readOnly) });
         const detail = await app.request(`${BASE}/${data.slug}`, { headers: auth(tokens.readOnly) });
 
         expect([list.status, detail.status]).toEqual([200, 200]);
@@ -116,7 +116,7 @@ describe("GET and event routes /qc/issue", () => {
         const read = ((await detail.json()) as { data: Record<string, unknown> }).data;
         expect(ResponseQCIssueSchema.safeParse(read).success).toBe(true);
         expect([read.lot_code, read.special_test, read.reversal_blocked]).toEqual([lotCode, null, null]);
-        expect((await app.request(`${BASE}?lot_slug=${lot.lotSlug}`)).status).toBe(401);
+        expect((await app.request(`${BASE}?lot_slug=${lot.lot_slug}`)).status).toBe(401);
         expect((await app.request(`${BASE}/${data.slug}`)).status).toBe(401);
     });
 

@@ -12,9 +12,9 @@ import { cleanupTracking, seedItemTrackingPo, seedShipment } from "../../purchas
 import { cleanupPaymentFixtures, cleanupRecipientAccounts, seedPaymentPo, seedRecipientAccount, type PaymentPoFixture } from "../../purchase/po/payment/payment.fixture.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import type { RequestUser } from "../../../types/index.js";
-import { attachReceiveDocuments } from "../../qc/qc.fixture.js";
+import { unlinkFromShipment } from "../../qc/qc-item.fixture.js";
 import { cleanupCoverage, incomingOf, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
-import { cleanupQcIncoming, createInput, jakartaDate, saveShipmentDocuments, seedQcContext } from "../../qc/incoming/incoming.fixture.js";
+import { cleanupQcIncoming, jakartaDate, saveShipmentDocuments } from "../../qc/incoming/incoming.fixture.js";
 import { day } from "../../purchase/tracking/tracking.fixture.js";
 
 // BR31, BR32: the bell routes. Self-service under `me/` (S01 exception): own-row scope instead of 403.
@@ -307,17 +307,17 @@ describe("QC_RECEIVE_DIFFERENCE rows (receive-quantity-difference BR4, BR8, AB4)
         const po = await seedCountPo(100, 50);
         const shipment = await seedShipment(po, { reference: "SH-01", shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 100 }, { index: 1, qty: 50 }] });
         await prisma.purchaseTrackingShipment.update({ where: { id: shipment.id }, data: { transport_method: "LAND" } });
-        const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: await seedCoverageWarehouse(), sj_number: "SJ-01", sj_date: jakartaDate() });
+        const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: await seedCoverageWarehouse(), delivery_note_number: "SJ-01", delivery_note_date: jakartaDate() });
         return { slug: arrival.qc_incoming.slug, po_id: po.po_id, po_item_slugs: po.po_item_slugs, po_item_ids: po.po_item_ids, shipment_slug: shipment.slug };
     };
-    /** An Incoming without a shipment: item A SJ 150 and allocated 100 (the ordered rest), item B allocated 50. */
+    /**
+     * An Incoming without a shipment: item A SJ 150 and allocated 100 (the ordered rest), item B allocated 50. Back-merge T6: the
+     * shipment save of 100 and 50 makes it, then the link is cut and item A gets the SJ 150 (the LEGACY create is gone on staging).
+     */
     const allocatedOnly = async (): Promise<Target> => {
-        const ctx = await seedQcContext({ ordered: [100, 50] });
-        const { incoming } = await incomingService.create(createInput(ctx, {
-            items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 150 }, { po_item_slug: ctx.po.po_item_slugs[1]!, sj_qty: 50 }],
-        }), { ...w1, perms: [], is_system: true });
-        await attachReceiveDocuments(incoming.slug);
-        return { slug: incoming.slug, po_id: ctx.po.po_id, po_item_slugs: ctx.po.po_item_slugs, po_item_ids: ctx.po.po_item_ids };
+        const arrived = await arrivedSh01();
+        await unlinkFromShipment(arrived.slug, [{ po_item_id: arrived.po_item_ids[0]!, qty: 150 }]);
+        return { slug: arrived.slug, po_id: arrived.po_id, po_item_slugs: arrived.po_item_slugs, po_item_ids: arrived.po_item_ids };
     };
     const receive = async (target: Target, rows: Row[]) => {
         const current = await incomingOf(target.slug);
@@ -333,9 +333,11 @@ describe("QC_RECEIVE_DIFFERENCE rows (receive-quantity-difference BR4, BR8, AB4)
     const itemOf = async (target: Target, index: number) => {
         const item = await prisma.qCIncomingItem.findFirstOrThrow({
             where: { incoming: { slug: target.slug }, po_item_id: target.po_item_ids[index]! },
-            select: { uom_snapshot: true, po_item: { select: { rm_name_snapshot: true, rm: { select: { name: true, unit: { select: { name: true } } } } } } },
+            select: { uom_snapshot: true, po_item: { select: { item: { select: { name: true, unit: { select: { name: true } } } } } } },
         });
-        return { item_name: item.po_item.rm_name_snapshot || item.po_item.rm.name, unit: item.uom_snapshot ?? item.po_item.rm.unit?.name ?? null };
+        // Back-merge T6: the name and unit of the item of the PO line (BR29), as the detail shows them; there is no RM name snapshot.
+        const named = item.po_item!.item!;
+        return { item_name: named.name, unit: item.uom_snapshot ?? named.unit?.name ?? null };
     };
     const listOne = async () => {
         const body = ResponseNotificationListSchema.parse(await dataOf(await getJson(BASE, await tokenFor(recipient, [LOCAL_READ]))));

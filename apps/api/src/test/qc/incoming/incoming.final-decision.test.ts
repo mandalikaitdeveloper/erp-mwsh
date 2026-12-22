@@ -380,7 +380,7 @@ describe("correction", () => {
 describe("special tests in Keputusan Akhir (special-test BR13, BR17, BR20)", () => {
     /** Keputusan Akhir as it opens: the summary of the lot without samples, from the locked lot and its decisions. */
     const openFinalDecision = (lotId: string) => prisma.$transaction(async (tx) => {
-        const [lot] = await lockLots(tx, [lotId]);
+        const [lot] = await lockItemLots(tx, [lotId]);
         return summarizeFinalDecision({ received_qty: toQty(lot!.received_qty), lot: toDecisionLot(lot!, await loadDecisionHistory(tx, lot!.id), null), samples: [] });
     });
     const quantitiesOf = (decision: { good_qty: unknown; reject_qty: unknown }) => [Number(decision.good_qty), Number(decision.reject_qty)];

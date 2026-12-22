@@ -4,9 +4,9 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupRecipientAccounts, seedRecipientAccount } from "../../purchase/po/payment/payment.fixture.js";
 import { day, seedShipment } from "../../purchase/tracking/tracking.fixture.js";
-import { attachReceiveDocuments } from "../qc.fixture.js";
+import { unlinkFromShipment } from "../qc-item.fixture.js";
 import { cleanupCoverage, incomingOf, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
-import { cleanupQcIncoming, createInput, jakartaDate, saveShipmentDocuments, seedQcContext } from "./incoming.fixture.js";
+import { cleanupQcIncoming, jakartaDate, saveShipmentDocuments } from "./incoming.fixture.js";
 
 // receive-quantity-difference BR4-BR6, BR8: a saved Terima Fisik with a difference writes one row per recipient in its
 // transaction. This file proves the rows; me/notification/notification.routes.test.ts proves their content (T12).
@@ -41,25 +41,25 @@ const actorOf = (seeded: Seeded, act?: Seeded): RequestUser => ({
 });
 
 type Row = { index: number; qty: number; reason?: string; confirm?: boolean };
-type Target = { slug: string; po_id: string; po_item_slugs: string[] };
+type Target = { slug: string; po_id: string; po_item_slugs: string[]; po_item_ids: string[] };
 
 /** SH-01 (Darat): item A 100 kg and item B 50 kg on PO-L-01, arrived and not received. */
 const arrivedSh01 = async (): Promise<Target> => {
     const po = await seedCountPo(100, 50);
     const shipment = await seedShipment(po, { reference: "SH-01", shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 100 }, { index: 1, qty: 50 }] });
     await prisma.purchaseTrackingShipment.update({ where: { id: shipment.id }, data: { transport_method: "LAND" } });
-    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: await seedCoverageWarehouse(), sj_number: "SJ-01", sj_date: jakartaDate() });
-    return { slug: arrival.qc_incoming.slug, po_id: po.po_id, po_item_slugs: po.po_item_slugs };
+    const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: await seedCoverageWarehouse(), delivery_note_number: "SJ-01", delivery_note_date: jakartaDate() });
+    return { slug: arrival.qc_incoming.slug, po_id: po.po_id, po_item_slugs: po.po_item_slugs, po_item_ids: po.po_item_ids };
 };
 
-/** An Incoming without a shipment: item A SJ `sjA` (allocation 100) and item B allocated 50. */
+/**
+ * An Incoming without a shipment: item A SJ `sjA` (allocation 100) and item B allocated 50. Back-merge T6: the shipment save of 100
+ * and 50 makes it, then the link is cut and item A gets the SJ `sjA` (the LEGACY create is gone on staging).
+ */
 const allocatedOnly = async (sjA = 100): Promise<Target> => {
-    const ctx = await seedQcContext({ ordered: [100, 50] });
-    const { incoming } = await incomingService.create(createInput(ctx, {
-        items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: sjA }, { po_item_slug: ctx.po.po_item_slugs[1]!, sj_qty: 50 }],
-    }), { id: accounts.w1.id, perms: [], email: accounts.w1.email, is_system: true });
-    await attachReceiveDocuments(incoming.slug);
-    return { slug: incoming.slug, po_id: ctx.po.po_id, po_item_slugs: ctx.po.po_item_slugs };
+    const target = await arrivedSh01();
+    await unlinkFromShipment(target.slug, [{ po_item_id: target.po_item_ids[0]!, qty: sjA }]);
+    return target;
 };
 
 const receiveInput = async (target: Target, rows: Row[], idempotency_key: string = crypto.randomUUID()) => {

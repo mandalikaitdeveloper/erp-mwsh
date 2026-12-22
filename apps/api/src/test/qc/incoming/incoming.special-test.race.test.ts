@@ -51,7 +51,7 @@ const assertLotConsistent = async (seeded: SeededPlanIncoming) => {
     const items = await prisma.qCIssueItem.findMany({ where: { lot_id: lot.id, issue: { status: "POSTED" } }, select: { issued_qty: true, issue: { select: { special_test_id: true } } } });
     const issued = items.reduce((total, item) => total + Number(item.issued_qty), 0);
     const special = items.filter((item) => item.issue.special_test_id !== null).reduce((total, item) => total + Number(item.issued_qty), 0);
-    const balance = await prisma.rMStock.findMany({ where: { rm_id: seeded.rm_ids[0]!, location_id: seeded.qc_warehouse_id, stock_condition: "HOLD" } });
+    const balance = await prisma.itemStockBalance.findMany({ where: { item_id: seeded.item_ids[0]!, warehouse_id: seeded.qc_warehouse_id, stock_condition: "HOLD" } });
     expect(Number(lot.hold_qty)).toBeGreaterThanOrEqual(0);
     expect(Number(lot.hold_qty) + issued).toBe(Number(lot.accepted_qty));
     expect(Number(lot.issued_permanent_qty)).toBe(issued);

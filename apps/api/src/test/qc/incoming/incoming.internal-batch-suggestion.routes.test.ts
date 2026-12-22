@@ -4,15 +4,17 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { attachReceiveDocuments } from "../qc.fixture.js";
-import { cleanupQcIncoming, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR, type QcContext } from "./incoming.fixture.js";
+import { seedItemQcContext, shipToQc, type ItemQcContext as QcContext } from "../qc-item.fixture.js";
+import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { cleanupItemIncoming } from "./incoming.item-cleanup.fixture.js";
 import { auth, BASE, send, token } from "./incoming.routes.fixture.js";
 
 // bun run --cwd apps/api test src/test/qc/incoming/incoming.internal-batch-suggestion.routes.test.ts
 // GET /qc/incoming/:slug/internal-batch-suggestion (final-decision BR58, AC78, AC79, AC81, AB30; api.md → Internal batch number;
 // flow.md → Internal batch number, "Suggestion"; plan T10, N5). The read reserves nothing (W17).
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+// Back-merge T6: the Incomings come from the shipment save of an item PO (`shipToQc`); the LEGACY create service is gone on staging.
+beforeEach(cleanupItemIncoming);
+afterEach(cleanupItemIncoming);
 
 /** The keys of Terima Fisik for a PO of each supplier source (BR46, AB30). */
 const IMPORT_RECEIVER = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importReceive];
@@ -23,15 +25,8 @@ type Suggestion = { number: string | null; stored: boolean };
 
 const receiverOf = (category: Category) => token(category === "IMPORT" ? IMPORT_RECEIVER : LOCAL_RECEIVER);
 
-/** A LEGACY Incoming of 10 on the first PO item, waiting for Terima Fisik, with its Packing List and Surat Jalan files. */
-const awaitingIncoming = async (ctx: QcContext, sjDate?: string) => {
-    const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } });
-    const { incoming } = await incomingService.create(createInput(ctx, {
-        expected_po_version: po.version, items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }], ...(sjDate !== undefined && { sj_date: sjDate }),
-    }), SYSTEM_ACTOR);
-    await attachReceiveDocuments(incoming.slug);
-    return incoming;
-};
+/** An Incoming of 10 on the first PO item from the shipment save, waiting for Terima Fisik, with its Packing List and Surat Jalan files. */
+const awaitingIncoming = (ctx: QcContext, sjDate?: string) => shipToQc(ctx, 10, sjDate === undefined ? {} : { delivery_note_date: sjDate });
 
 /** Other Incomings of the PO that store these internal numbers, as a receive stores them (I18, I19: NULL to a value). */
 const storeNumbers = async (ctx: QcContext, numbers: readonly string[]): Promise<void> => {
@@ -77,7 +72,7 @@ const suggestionOf = async (t: string, slug: string, receivedOn?: string): Promi
 const HEAD = "SJ-2612-IMP-";
 
 /** A PO of 1.000 on one item, so that one PO carries every Incoming of a test. */
-const seedPo = (category: Category) => seedQcContext({ ordered: [1000], category });
+const seedPo = (category: Category, base?: QcContext) => seedItemQcContext({ ordered: [1000], category, ...(base && { base }) });
 
 describe("GET /qc/incoming/:slug/internal-batch-suggestion: access (S01, S05, AB30)", () => {
     test("401 without a token and with a malformed Bearer token", async () => {
@@ -168,15 +163,18 @@ describe("the suggested number (BR58, AC78, AC79)", () => {
     });
 
     test("AC84, BR58: an IMPORT Incoming with SJ date 17/11/2026, received on 18/12/2026, read in January 2027 without received_on, gets SJ-2612-IMP-002 after SJ-2612-IMP-001; Ubah Terima Fisik saves it with the mark and the history - → SJ-2612-IMP-002", async () => {
-        // Today is 15/01/2027 (WIB): the receipt stays inside the correction window of the receive (STOCK_DATE_INVALID).
-        setSystemTime(new Date("2027-01-15T03:00:00Z"));
+        // Back-merge T6: every Incoming on staging comes from a shipment save, and a receipt date before the ship date is refused.
+        // The shipment is saved on the SJ date 17/11/2026, so the receipt of 18/12/2026 is after it.
+        setSystemTime(new Date("2026-11-17T03:00:00Z"));
         try {
+            const ctx = await seedPo("IMPORT");
+            const incoming = await awaitingIncoming(ctx, "2026-11-17");
+            // Today is 15/01/2027 (WIB): the receipt stays inside the correction window of the receive (STOCK_DATE_INVALID).
+            setSystemTime(new Date("2027-01-15T03:00:00Z"));
             const today = jakartaDate();
             const currentHead = `SJ-${today.slice(2, 4)}${today.slice(5, 7)}-IMP-`;
             // The SJ month, the receipt month, and the current month differ, so only the receipt month can pass.
             expect(currentHead).toBe("SJ-2701-IMP-");
-            const ctx = await seedPo("IMPORT");
-            const incoming = await awaitingIncoming(ctx, "2026-11-17");
             await receive(incoming, ctx, undefined, "2026-12-18");
             const { id: incomingId } = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { id: true } });
             await storeNumbers(ctx, ["SJ-2612-IMP-001", `${currentHead}004`]);
@@ -274,7 +272,8 @@ describe("the suggested number (BR58, AC78, AC79)", () => {
 
 describe("the suggestion after a lost race (BR59, AC81)", () => {
     test("AC81: after two receives of two IMPORT POs with SJ-2612-IMP-001 in parallel, the losing Incoming reads SJ-2612-IMP-002", async () => {
-        const contexts = [await seedPo("IMPORT"), await seedPo("IMPORT")];
+        const first = await seedPo("IMPORT");
+        const contexts = [first, await seedPo("IMPORT", first)];
         const incomings = [await awaitingIncoming(contexts[0]!), await awaitingIncoming(contexts[1]!)];
         const receiver = await receiverOf("IMPORT");
         expect(await suggestionOf(receiver, incomings[0]!.slug, "2026-12-21")).toEqual({ number: `${HEAD}001`, stored: false });

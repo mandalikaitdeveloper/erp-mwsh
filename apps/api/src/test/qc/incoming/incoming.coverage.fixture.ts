@@ -25,8 +25,8 @@ export const ARRIVER = trackingActor(
     "cov5-arriver",
 );
 
-/** An item PO (`cleanupTracking` removes it and its item ledger rows). */
-export const seedCountPo = async (ordered: number): Promise<ItemTrackingPoFixture> => seedItemTrackingPo({ quantities: [ordered] });
+/** An item PO with one line per ordered quantity (`cleanupTracking` removes it and its item ledger rows). */
+export const seedCountPo = async (...ordered: number[]): Promise<ItemTrackingPoFixture> => seedItemTrackingPo({ quantities: ordered });
 
 /**
  * The destination of a coverage arrival: a new RM Warehouse that becomes the main RM Warehouse (BR13, BR34). The arrival also

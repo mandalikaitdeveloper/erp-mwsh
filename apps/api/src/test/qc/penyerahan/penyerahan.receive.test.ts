@@ -9,7 +9,7 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { lotState } from "../issue/issue.item.fixture.js";
+import { decideLot, lotState } from "../issue/issue.item.fixture.js";
 import {
     cleanupPenyerahan, movementsOf, receiveAll, receiveBody, RECEIVER, seedDocument, seedWaitingLot, sendOver, staffActor, stockOf, SYSTEM_ACTOR, type WaitingLot,
 } from "./penyerahan.fixture.js";
@@ -261,12 +261,14 @@ describe("POST /qc/penyerahan/:slug/receive", () => {
 describe("the batch of the Penyerahan (final-decision BR60)", () => {
     test("BR60: the detail marks the lot with the internal batch number and gives false for an old lot; the lot list keeps its fields", async () => {
         const NUMBER = "SJ-2612-IMP-001";
-        const marked = await seedWaitingLot({ qty: 10, good: 10 });
+        // Back-merge T6: the marked lot is decided after the batch write, as in main: I15 refuses a batch change on a closed lot.
+        const marked = await seedWaitingLot({ qty: 10 });
         const old = await seedWaitingLot({ qty: 10, good: 10, beside: marked });
         // What the receive of AC78 stores on an open lot (flow.md → Internal batch number, step 3); the triggers of I19 and I20
         // guard both writes. The second lot keeps its supplier batch, as a lot from before the change does.
         await prisma.qCIncoming.update({ where: { id: marked.incoming_id }, data: { internal_batch_number: NUMBER } });
         await prisma.qCLot.update({ where: { id: marked.lot_id }, data: { supplier_batch: NUMBER, supplier_batch_internal: true } });
+        await decideLot(marked, { good: 10, reject: 0 });
         const { supplier_batch: oldBatch } = await prisma.qCLot.findUniqueOrThrow({ where: { id: old.lot_id }, select: { supplier_batch: true } });
 
         const listedRows = (await penyerahanService.listLots({ page: 1, take: 25 }, SYSTEM_ACTOR)).items;

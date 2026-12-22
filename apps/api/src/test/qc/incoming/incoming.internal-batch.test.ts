@@ -9,41 +9,45 @@ import { changeSupplierBatches } from "../../../modules/application/qc/incoming/
 import { internalBatchHead } from "../../../modules/application/qc/incoming/internal/incoming-internal-batch.shared.js";
 import { qcRequestHash } from "../../../modules/application/qc/internal/qc.shared.js";
 import { holdLock, waitForLockWaiters, waitUntil } from "../../fixtures/race.js";
-import { attachReceiveDocuments } from "../qc.fixture.js";
-import {
-    balanceOf,
-    cleanupQcIncoming,
-    createArrivalWithFile,
-    createInput,
-    jakartaDate,
-    jakartaPeriod,
-    seedQcContext,
-    SYSTEM_ACTOR,
-    type QcContext,
-} from "./incoming.fixture.js";
+import { seedItemQcContext, shipToQc, type ItemQcContext } from "../qc-item.fixture.js";
+import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { cleanupItemIncoming } from "./incoming.item-cleanup.fixture.js";
 import { auth, BASE, routeTokens, sendReceive, token } from "./incoming.routes.fixture.js";
 
 // Terima Fisik with the internal batch number (final-decision BR56–BR59, api.md → Internal batch number, flow.md → Internal batch
 // number, plan T9). The suggestion endpoint is T10; the batch change is T12.
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+// Back-merge T6: the Incoming comes from the shipment save of an item PO (`shipToQc`, with its Surat Jalan and Packing List files);
+// the LEGACY create service is gone on staging. The HOLD of a receive is on the item ledger at Gudang QC (back-merge BR2).
+beforeEach(cleanupItemIncoming);
+afterEach(cleanupItemIncoming);
 
 const NUMBER = "SJ-2612-IMP-001";
 
 type Row = { index?: number; qty: number; batch?: string; absent?: true; boxes?: Array<[count: number, content: number]> };
 type Versions = { version: number; po: { version: number } };
 
-/** A LEGACY arrival (no shipment) of one PO with a Packing List and a Surat Jalan file. */
-const legacyArrival = async (ctx: QcContext, sjQty: number[]) => {
-    const { incoming } = await incomingService.create(createInput(ctx, {
-        expected_po_version: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } })).version,
-        items: sjQty.map((qty, index) => ({ po_item_slug: ctx.po.po_item_slugs[index]!, sj_qty: qty })),
-    }), SYSTEM_ACTOR);
-    await attachReceiveDocuments(incoming.slug);
-    return incoming;
+/** An Incoming of one item PO from the shipment save, with a Surat Jalan file and a Packing List file; `sjQty` by PO line. */
+const legacyArrival = (ctx: ItemQcContext, sjQty: number[]) => shipToQc(ctx, sjQty);
+
+/** An Incoming of 60 per PO line from the shipment save, with its shipment (the old `createArrivalWithFile`). */
+const arrivalWithShipment = async (ctx: ItemQcContext) => {
+    const incoming = await shipToQc(ctx, ctx.po.po_item_slugs.map(() => 60));
+    const { tracking_shipment: shipment } = await prisma.qCIncoming.findUniqueOrThrow({
+        where: { slug: incoming.slug }, select: { tracking_shipment: { select: { slug: true } } },
+    });
+    return { incoming, shipment: shipment! };
 };
 
-const receiveBody = (ctx: QcContext, incoming: Versions, rows: Row[], extra: { internal_batch_number?: string; idempotency_key?: string } = {}) => ({
+/** The HOLD of item 0 at Gudang QC on the item ledger; null without a row. */
+const holdAtQc = async (ctx: ItemQcContext): Promise<number | null> => {
+    const row = await prisma.itemStockBalance.findUnique({
+        where: { item_id_warehouse_id_stock_condition: { item_id: ctx.po.item_ids[0]!, warehouse_id: ctx.qcWarehouse.id, stock_condition: "HOLD" } },
+        select: { qty: true },
+    });
+    return row === null ? null : Number(row.qty);
+};
+
+const receiveBody = (ctx: ItemQcContext, incoming: Versions, rows: Row[], extra: { internal_batch_number?: string; idempotency_key?: string } = {}) => ({
     expected_version: incoming.version,
     expected_po_version: incoming.po.version,
     idempotency_key: extra.idempotency_key ?? crypto.randomUUID(),
@@ -69,10 +73,10 @@ const storedOf = (slug: string) => prisma.qCIncoming.findUniqueOrThrow({
 });
 
 /** Nothing of a refused receive exists: no lot, no receipt, no HOLD stock, no number, the Incoming still waits. */
-const expectNothingReceived = async (ctx: QcContext, slug: string): Promise<void> => {
+const expectNothingReceived = async (ctx: ItemQcContext, slug: string): Promise<void> => {
     expect(await storedOf(slug)).toEqual({ status: "AWAITING_RECEIPT", internal_batch_number: null, lots: [] });
     expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(0);
-    expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBeNull();
+    expect(await holdAtQc(ctx)).toBeNull();
 };
 
 const takenErrorOf = (number: string) => ({
@@ -122,7 +126,7 @@ async function settleUnderHeldLock(
 
 describe("Terima Fisik stores the internal batch number (BR56, BR57)", () => {
     test("AC78: two items with Tidak ada batch share one number; both lots have the mark and the Incoming stores it", async () => {
-        const ctx = await seedQcContext({ ordered: [100, 50], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100, 50], category: "IMPORT" });
         const incoming = await legacyArrival(ctx, [100, 50]);
 
         const { incoming: received } = await incomingService.receive(incoming.slug, receiveBody(ctx, incoming, [
@@ -142,7 +146,7 @@ describe("Terima Fisik stores the internal batch number (BR56, BR57)", () => {
     });
 
     test("AC82: a changed number SJ-2612-IMP-GDG1 is stored with the mark; a supplier batch row of the same item stays unmarked", async () => {
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const incoming = await legacyArrival(ctx, [100]);
 
         await incomingService.receive(incoming.slug, receiveBody(ctx, incoming, [
@@ -159,7 +163,7 @@ describe("Terima Fisik stores the internal batch number (BR56, BR57)", () => {
     });
 
     test("ASSUMPTION 3: a supplier batch equal to the internal number answers 422 at the row, and nothing is received", async () => {
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const incoming = await legacyArrival(ctx, [100]);
 
         await expect(incomingService.receive(incoming.slug, receiveBody(ctx, incoming, [
@@ -173,7 +177,7 @@ describe("Terima Fisik stores the internal batch number (BR56, BR57)", () => {
     });
 
     test("BR57: a direct service call with a Tidak ada batch row and no internal number answers 422 at internal_batch_number, and nothing is received", async () => {
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const incoming = await legacyArrival(ctx, [100]);
 
         await expect(incomingService.receive(incoming.slug, receiveBody(ctx, incoming, [{ qty: 100, absent: true }]), SYSTEM_ACTOR)).rejects.toMatchObject({
@@ -187,7 +191,7 @@ describe("Terima Fisik stores the internal batch number (BR56, BR57)", () => {
         ["Incoming", (incoming: Versions): Versions => ({ ...incoming, version: incoming.version - 1 })],
         ["PO", (incoming: Versions): Versions => ({ ...incoming, po: { version: incoming.po.version - 1 } })],
     ] as const)("AB28: a stale %s version with a supplier batch equal to the internal number answers 409 STALE_VERSION before the number checks", async (_, stale) => {
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const incoming = await legacyArrival(ctx, [100]);
 
         await expect(incomingService.receive(incoming.slug, receiveBody(ctx, stale(incoming), [
@@ -201,11 +205,11 @@ describe("Terima Fisik stores the internal batch number (BR56, BR57)", () => {
 
 describe("a taken internal batch number is refused (BR59)", () => {
     test("AC80: a number of another Incoming answers 400 QC_INTERNAL_BATCH_TAKEN at the field; no lot, receipt, stock, or shipment arrival", async () => {
-        const owner = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const owner = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const ownerIncoming = await legacyArrival(owner, [100]);
         await incomingService.receive(ownerIncoming.slug, receiveBody(owner, ownerIncoming, [{ qty: 100, absent: true }], { internal_batch_number: NUMBER }), SYSTEM_ACTOR);
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
-        const { incoming, shipment } = await createArrivalWithFile(ctx);
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
+        const { incoming, shipment } = await arrivalWithShipment(ctx);
         const shipmentBefore = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: shipment.slug }, select: { arrived_on: true, revision: true } });
 
         await expect(incomingService.receive(incoming.slug, receiveBody(ctx, incoming, [{ qty: 60, absent: true }], { internal_batch_number: NUMBER }), SYSTEM_ACTOR))
@@ -218,8 +222,9 @@ describe("a taken internal batch number is refused (BR59)", () => {
     });
 
     test("AC81, AB28: two receives of two IMPORT POs with one number in parallel: one stores it, the other gets exactly QC_INTERNAL_BATCH_TAKEN and changes nothing", async () => {
-        const contexts = [await seedQcContext({ ordered: [100], category: "IMPORT" }), await seedQcContext({ ordered: [100], category: "IMPORT" })];
-        const arrivals = [await createArrivalWithFile(contexts[0]!), await createArrivalWithFile(contexts[1]!)];
+        const first = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
+        const contexts = [first, await seedItemQcContext({ ordered: [100], category: "IMPORT", base: first })];
+        const arrivals = [await arrivalWithShipment(contexts[0]!), await arrivalWithShipment(contexts[1]!)];
         const shipmentRevisions = await Promise.all(arrivals.map(({ shipment }) => prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: shipment.slug }, select: { revision: true } })));
         // Both requests wait on the advisory lock of the number, after their own PO, shipment, and Incoming locks (flow.md step 2).
         const results = await settleUnderHeldLock(
@@ -243,7 +248,7 @@ describe("a taken internal batch number is refused (BR59)", () => {
     });
 
     test("AB28: two Incomings of one PO with the same PO version and number in parallel: one succeeds, the other 409 STALE_VERSION before the number check", async () => {
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const first = await legacyArrival(ctx, [50]);
         const second = await legacyArrival(ctx, [50]);
         const poVersion = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } })).version;
@@ -259,7 +264,7 @@ describe("a taken internal batch number is refused (BR59)", () => {
         const loserIndex = results.findIndex((result) => result.status === "rejected");
         expect((results[loserIndex] as PromiseRejectedResult).reason).toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
         expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
-        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(50);
+        expect(await holdAtQc(ctx)).toBe(50);
         expect(await storedOf([first, second][loserIndex]!.slug)).toEqual({ status: "AWAITING_RECEIPT", internal_batch_number: null, lots: [] });
     });
 });
@@ -271,8 +276,8 @@ describe("a receive and an Ubah Terima Fisik save race for one number (BR59, BR6
         // The head of the receipt month (BR58): SJ-2612-IMP- on 2026-12-21. Both Incomings receive today.
         const head = internalBatchHead("IMPORT", jakartaDate());
         const number = `${head}001`;
-        const waitingCtx = await seedQcContext({ ordered: [100], category: "IMPORT" });
-        const receivedCtx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const waitingCtx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
+        const receivedCtx = await seedItemQcContext({ ordered: [100], category: "IMPORT", base: waitingCtx });
         const waiting = await legacyArrival(waitingCtx, [100]);
         const received = await legacyArrival(receivedCtx, [100]);
         await incomingService.receive(received.slug, receiveBody(receivedCtx, received, [{ qty: 100 }]), SYSTEM_ACTOR);
@@ -320,7 +325,7 @@ describe("a write that meets the unique index of I18 answers QC_INTERNAL_BATCH_T
      * uncommitted owner, so the command reaches its own write, which waits at the unique index until the holder commits.
      */
     const ownerWithoutNumberLock = async (number: string) => {
-        const owner = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const owner = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const ownerIncoming = await legacyArrival(owner, [100]);
         return {
             slug: ownerIncoming.slug,
@@ -333,7 +338,7 @@ describe("a write that meets the unique index of I18 answers QC_INTERNAL_BATCH_T
 
     test("receive: the number committed by a writer without the number lock answers 400 QC_INTERNAL_BATCH_TAKEN at the field; nothing is received", async () => {
         const owner = await ownerWithoutNumberLock(NUMBER);
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const incoming = await legacyArrival(ctx, [100]);
 
         const [result] = await settleUnderHeldLock(
@@ -350,7 +355,7 @@ describe("a write that meets the unique index of I18 answers QC_INTERNAL_BATCH_T
 
     test("batch change: the number committed by a writer without the number lock answers 400 QC_INTERNAL_BATCH_TAKEN at the field; the lot keeps no batch", async () => {
         const owner = await ownerWithoutNumberLock(NUMBER);
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const incoming = await legacyArrival(ctx, [100]);
         await incomingService.receive(incoming.slug, receiveBody(ctx, incoming, [{ qty: 100 }]), SYSTEM_ACTOR);
         const openLot = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incoming.slug } }, select: { id: true, slug: true } });
@@ -376,12 +381,12 @@ describe("a write that meets the unique index of I18 answers QC_INTERNAL_BATCH_T
 
 describe("the receive replay with the internal batch number (S11, AB31)", () => {
     test("AB31: a resend replays after another Incoming took the next number; another number or another mark under the key answers 409", async () => {
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const incoming = await legacyArrival(ctx, [100]);
         const key = crypto.randomUUID();
         const body = receiveBody(ctx, incoming, [{ qty: 100, absent: true }], { internal_batch_number: NUMBER, idempotency_key: key });
         const first = await incomingService.receive(incoming.slug, body, SYSTEM_ACTOR);
-        const other = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const other = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const otherIncoming = await legacyArrival(other, [100]);
         await incomingService.receive(otherIncoming.slug, receiveBody(other, otherIncoming, [{ qty: 100, absent: true }], { internal_batch_number: "SJ-2612-IMP-002" }), SYSTEM_ACTOR);
 
@@ -397,7 +402,7 @@ describe("the receive replay with the internal batch number (S11, AB31)", () => 
     });
 
     test("AB31: a marked row and an unmarked row without a batch of one item hash apart from their order", async () => {
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const incoming = await legacyArrival(ctx, [100]);
         const key = crypto.randomUUID();
         const body = receiveBody(ctx, incoming, [{ qty: 40 }, { qty: 60, absent: true }], { internal_batch_number: NUMBER, idempotency_key: key });
@@ -410,7 +415,7 @@ describe("the receive replay with the internal batch number (S11, AB31)", () => 
     });
 
     test("AB31: a request body from before the change keeps the stored hash of the old rule and replays", async () => {
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const incoming = await legacyArrival(ctx, [100]);
         const body = receiveBody(ctx, incoming, [{ qty: 60, batch: "B-2", boxes: [[3, 20]] }, { qty: 40 }]);
         // The hash of the receive before the change (incoming.receive.service.ts at ed062d6ff, lines 89–99 and 137–145).
@@ -437,7 +442,7 @@ describe("the receive replay with the internal batch number (S11, AB31)", () => 
 
 describe("POST /qc/incoming/:slug/receive refuses a forged mark (AC87, AB29)", () => {
     test("AC87: a row with supplier_batch and supplier_batch_absent, and a row-level internal_batch_number, each answer 422 at the row; nothing is written", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const tokens = await routeTokens();
         const incoming = await legacyArrival(ctx, [100]);
         const path = `${BASE}/${incoming.slug}/receive`;
@@ -455,11 +460,11 @@ describe("POST /qc/incoming/:slug/receive refuses a forged mark (AC87, AB29)", (
         }
 
         await expectNothingReceived(ctx, incoming.slug);
-        expect(await prisma.qCAttachment.count({ where: { incoming: { slug: incoming.slug }, document_type: "SURAT_JALAN" } })).toBe(1);
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug: incoming.slug }, document_type: "DELIVERY_NOTE" } })).toBe(1);
     });
 
     test("ASSUMPTION 3: the route answers 422 at items.0.supplier_batch for a batch equal to the internal number", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const tokens = await routeTokens();
         const incoming = await legacyArrival(ctx, [100]);
         const payload = receiveBody(ctx, incoming, [{ qty: 40, batch: NUMBER }, { qty: 60, absent: true }], { internal_batch_number: NUMBER });
@@ -473,7 +478,7 @@ describe("POST /qc/incoming/:slug/receive refuses a forged mark (AC87, AB29)", (
     });
 
     test("a marked row through the route stores the number with the mark (201)", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
         const tokens = await routeTokens();
         const incoming = await legacyArrival(ctx, [100]);
 
