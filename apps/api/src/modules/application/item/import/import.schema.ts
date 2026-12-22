@@ -39,6 +39,8 @@ export const ItemImportRecordSchema = z.object({
     is_others: z.boolean().nullable(),
     // S2B (BR7): the setting cell of an FG row; null when blank. Absent on an RM row.
     plan_purchase: z.boolean().nullable().optional(),
+    // qc special-test-required BR4: the flag cell (`Ya`/`Tidak`); null when blank (update keeps the stored value). Absent on a row of an older cache.
+    special_test_required: z.boolean().nullable().optional(),
     // S2B: the supplier cells of the row; null when SUPPLIER is blank. Absent on a row of an older cache.
     purchase: ItemImportPurchaseSchema.nullable().optional(),
     // S8 BR12: the forecast cells of an FG row; null when none is filled. Absent on an RM row and on a row of an older cache.

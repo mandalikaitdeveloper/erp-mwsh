@@ -16,6 +16,8 @@ const TRACKED_FIELDS = [
     "is_others",
     // BR15: the FG setting "Rencanakan Pembelian" is logged like the other fields.
     "plan_purchase",
+    // qc special-test-required BR3: the flag "Wajib uji khusus".
+    "special_test_required",
 ] as const;
 
 const valueOf = (item: ResponseItemDTO, field: (typeof TRACKED_FIELDS)[number]): string =>
@@ -176,8 +178,19 @@ const withSkus = (head: string, skus: readonly string[]): string => {
 export const describeBulkOthers = (type: ResponseItemDTO["type"], isOthers: boolean, skus: string[]): string =>
     withSkus(`Set Others ${isOthers ? "on" : "off"} on ${skus.length} ${type} items`, skus);
 
-export const describeBulkPlanPurchase = (type: ResponseItemDTO["type"], planPurchase: boolean, skus: string[]): string =>
-    withSkus(`Set Rencanakan Pembelian ${planPurchase ? "on" : "off"} on ${skus.length} ${type} items`, skus);
+// qc special-test-required BR3: turning the setting off also clears "Wajib uji khusus". The SKUs whose flag was on are the ones
+// worth naming, so they take the list; the count of all rows stays in the head.
+export const describeBulkPlanPurchase = (
+    type: ResponseItemDTO["type"],
+    planPurchase: boolean,
+    skus: string[],
+    clearedSkus: readonly string[] = [],
+): string => {
+    const head = `Set Rencanakan Pembelian ${planPurchase ? "on" : "off"} on ${skus.length} ${type} items`;
+    return clearedSkus.length === 0
+        ? withSkus(head, skus)
+        : withSkus(`${head}; cleared Wajib uji khusus on ${clearedSkus.length}`, clearedSkus);
+};
 
 // BR26, F4, BR19: each skipped Trash item counts once, under its first reason in this order: issuance, stock, recipe,
 // component, forecast (S8: an FG item keeps its forecast parameter row, a Restrict key, so it never leaves Trash),

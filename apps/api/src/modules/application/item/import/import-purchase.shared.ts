@@ -13,6 +13,8 @@ export const FRAGRANCE_ACCESS_MESSAGE = "Tidak memiliki akses supplier fragrance
 export const PLAN_PURCHASE_REQUIRED_MESSAGE = "Rencanakan Pembelian harus Ya untuk menyimpan supplier";
 export const PLAN_PURCHASE_OFF_MESSAGE = "Rencanakan Pembelian tidak bisa dimatikan selama produk punya supplier";
 
+export const SPECIAL_TEST_NOT_PURCHASABLE_MESSAGE = "Wajib uji khusus hanya untuk item yang direncanakan pembelian";
+
 export type PurchaseSupplier = { id: number; deleted_at: Date | null; is_fragrance: boolean };
 
 // The stored state of an item that the file may change: the setting and its supplier rows.
@@ -59,6 +61,8 @@ export const purchaseRowError = ({ type, record, supplier, item, access, usedInR
         const planAfter = record.plan_purchase ?? item?.plan_purchase ?? false;
         if (purchase !== null && !planAfter) return PLAN_PURCHASE_REQUIRED_MESSAGE;
         if (record.plan_purchase === false && (item?.suppliers.length ?? 0) > 0) return PLAN_PURCHASE_OFF_MESSAGE;
+        // qc special-test-required BR4, AB2: `Ya` on an FG row whose setting is off after the row.
+        if (record.special_test_required === true && !planAfter) return SPECIAL_TEST_NOT_PURCHASABLE_MESSAGE;
     }
 
     // BR6: a supplier that the item does not hold yet needs a free slot.
