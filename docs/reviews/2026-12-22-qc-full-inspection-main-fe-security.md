@@ -15,6 +15,7 @@ Findings: 0 (0 high, 0 medium, 0 low)
 Remediation: none needed. The fixes of F1 to F5 of the CODE review are in 2513b0a23, 370797739, 618b338c9, and b36a5daa7. The fix of F1 of round 2 is in ed4854dda.
 Re-review: 2026-12-23, `bun run check:security -- --base 63743280d7640829f851947529e5c608770386fb --head HEAD` on the commit of this file → `security-quality: PASS (140 changed files, 1 security scope(s))`.
 Re-review: 2026-12-23, the delta 18570b918..HEAD after the CODE review fixes, `bun run check:security -- --base 0369fc96a --head HEAD` on the commit of this file → `security-quality: PASS (141 changed files, 1 security scope(s))`.
+Re-review: 2026-12-23, the delta 453795d5e..HEAD (focus of a refused save, r2 F1), `bun run check:security -- --base 0369fc96a --head HEAD` on the commit of this file → `security-quality: PASS (145 changed files, 1 security scope(s))`.
 Status: PASS
 
 The review of the first build (`feature/qc-full-sorting-fe`) was an input only. Its F1 was checked again on this code, see section 8.
