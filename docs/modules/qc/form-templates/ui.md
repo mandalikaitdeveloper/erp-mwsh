@@ -115,7 +115,7 @@ Cetak Label QC
 
 | Part | Content |
 |---|---|
-| I to III | as today |
+| I to III | as today, with the table per special test and the row of the destroyed units (special-test BR18) |
 | IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan) | Akar Permasalahan, Tindakan Perbaikan, Tindakan Pencegahan, in this order. Each has its label, a colon, and its text. A long text wraps beside the label, and its line breaks stay. An empty text prints one empty ruled line |
 | V. Kesimpulan | quality: Catatan. Quantity: the computed box note. Without one, two empty ruled lines |
 | Statement and signatures | as today: Quality Control, Kepala Unit QC, and one box without a role |
@@ -127,7 +127,7 @@ Header status: "RELEASE", or "ISSUE" for a lot with the status REJECT (final-dec
 
 | Part | Content |
 |---|---|
-| Identity | Tanggal Kedatangan, Tanggal Pemeriksaan, No PO, Jumlah Barang ("52.000 Pcs (6 box)"), Sampling kuantiti ("4 box"), Sampling kualiti (special; visual, as "- ; 315"), Supplier, Surat Jalan, Lot, Batch supplier |
+| Identity | Tanggal Kedatangan, Tanggal Pemeriksaan, No PO, Jumlah Barang ("52.000 Pcs (6 box)"), Sampling kuantiti ("4 box"), Sampling kualiti (special; visual, as "- ; 315"; two special tests as "13, 20 ; 315"), Supplier, Surat Jalan, Lot, Batch supplier with its mark "Tanpa batch supplier" and its spaces, as on the BA (final-decision BR60) |
 | Table | Kode Barang, Nama Barang, and Status span two header rows. "Hasil Pemeriksaan" groups Jumlah, Uji Khusus, and Uji Fisik/Visual |
 | Test cells | the mark, then Level, Qty, Ac, and Re. Each special test has its own lines with its name. A test that was not done prints "-" |
 | Legend | U6 |

@@ -28,7 +28,7 @@ User, 2026-12-22, with the forms FRM-QC-10, FRM-QC-11, and a filled FRM-QC-02:
 
 ## Codebase findings
 
-Read on `origin/staging` `50e233fcc`. Development data: not read. CodeGraph: not installed, text search used.
+Read on `origin/staging` `50e233fcc`, and checked again on `92821e287` after the back-merge of #1027 and #1037 (#1049). Development data: not read. CodeGraph: not installed, text search used.
 
 - Exists: `baForm` builds the parts that both BA share (`apps/web/src/features/qc/incoming/prints/lot-document.ts`). Part IV has two
   empty lines. Part V "Akar Masalah dan Kesimpulan" prints the note of the check (user decision 2026-12-19, now replaced).
@@ -37,15 +37,18 @@ Read on `origin/staging` `50e233fcc`. Development data: not read. CodeGraph: not
   boxes (`packages/shared/src/qc/incoming/count-calculation.ts:204-210`).
 - Exists: "Tindak Lanjut Hold" shows a held lot with its BA section, for both checks (`decision-hold-panel.tsx`, `count-hold-panel.tsx`).
 - Exists: signed BA files, at most 5 per Hold. A Hold is open while it is the newest active check of its kind
-  (`apps/api/src/modules/application/qc/attachment/attachment.service.ts:196`).
+  (`apps/api/src/modules/application/qc/attachment/attachment.service.ts:197`).
 - Exists: Laporan Kualitas for a lot with the status RELEASE or HOLD (`lot-documents-menu.tsx`). A lot that is rejected as a whole has
   the status REJECT and gets no Laporan Kualitas in this menu.
 - Not found: an endpoint that changes a text of a saved Hold. A saved check never changes; QC corrects it with a reason.
 - Not found: a print of FRM-QC-02. The removed SPK (final-decision BR25) was a work sheet before the check, not a result.
-- Incoming change: PR #1027 and #1037 are on `main` and not on `staging`. They change `incoming.schema.ts`, the quality check form,
-  `ba-hold-print.ts`, and `quality-report-print.ts`. #1037 adds the special tests that fill "Uji Khusus" of FRM-QC-02.
+- Exists since the back-merge: up to 3 special tests per quality check (`decisions[].special_tests[]`), each with its name, stored plan,
+  and Jumlah cacat. They fill "Uji Khusus" of FRM-QC-02. A later decision that reuses the sample carries the same tests
+  ([special-test](../special-test/README.md) BR16, BR20).
+- Exists since the back-merge: the BA has one table per special test and a row for the destroyed units (`ba-hold-print.ts`). `baForm`
+  did not change. The lot status already leaves the destroyed units out (special-test BR22).
 - Check of the sample: the filled form shows 3 opened boxes of 6. ERP needs ⌈√6⌉ + 1 = 4, or more when
-  more than 4 boxes have a finding. It refuses another number, also with a reason (`count-calculation.ts:88`, `:237`; final-decision AB10). An older count can have fewer boxes with its
+  more than 4 boxes have a finding. It refuses another number, also with a reason (`count-calculation.ts:89`, `:237`; final-decision AB10). An older count can have fewer boxes with its
   stored reason. The form prints the opened boxes that ERP stored.
 - Practice: a correction handles the found nonconformity; a corrective action removes its cause, so it needs the cause first
   (ISO 9001:2015 clause 10.2, as summarized at <https://www.thecoresolution.com/clause-10-2-iso-90012015-explained>; secondary source).
@@ -59,7 +62,7 @@ FRM-QC-02 fields and their ERP source:
 | Tanggal Kedatangan, Tanggal Pemeriksaan, No PO | `received_on`, `occurred_on` of the quality check, `po.po_number` |
 | Jumlah Barang, "52.000 (6 box)" | received quantity and physical boxes of the lot |
 | Sampling kuantiti, "3 box" | opened boxes of the quantity check |
-| Sampling kualiti, "- ; 315" | n unit of the special test; n unit of the visual test |
+| Sampling kualiti, "- ; 315" | n unit of each special test; n unit of the visual test |
 | Kode Barang, Nama Barang | item of the lot |
 | Jumlah, Uji Khusus, Uji Fisik/Visual, Status | results of both checks and the lot status. Each test shows its Level, Qty, Ac, and Re |
 | Catatan | note of the quality check |
@@ -70,7 +73,7 @@ Weak points (told to the user):
 - W1: the root cause is often unknown when QC holds a lot. Fields only in the Hold form would stay empty.
 - W2: a text that changes after the signature makes the ERP print differ from the signed BA.
 - W3: the inspection form and Laporan Kualitas hold almost the same data, so two documents can confuse the reader.
-- W4: work on `staging` before the back-merge of #1027 and #1037 causes conflicts for the colleague who does it. The build waits.
+- W4: work on `staging` before the back-merge of #1027 and #1037 causes conflicts for the colleague who does it. Closed: the back-merge landed on 2026-12-22 (#1049), before any code of this change.
 
 ## Actors and permissions
 

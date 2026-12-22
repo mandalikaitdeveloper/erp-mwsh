@@ -76,7 +76,8 @@ flowchart TD
 | Case | Mark | Level, Qty, Ac, Re |
 |---|---|---|
 | Jumlah | "✓": "Tolak seluruh lot" and Keputusan Akhir wait for a Release of the count (final-decision BR28) | not in the form |
-| Test with a stored plan | as the chart | from the plan of the check that took the sample |
+| Visual test with a stored plan | as the chart. At or above Re means a Jumlah cacat above Ac, as in special-test BR9 | from the plan of the check that took the sample |
+| Special test that was done | as the chart, per test, from its own Jumlah cacat | from the stored plan of that test, on the check that took the sample |
 | Visual check without a plan (a KG lot, an older lot) | as the chart. After a Release it is "✓"; only "Tolak seluruh lot" without a Re takes the branch "no" | "-" |
 | Special test that was not done | "-" | "-" |
 | Released lot with a part ISSUE (GOOD 80, ISSUE 20) | all "✓" | as above |
@@ -85,7 +86,8 @@ flowchart TD
 The check ended with a Release when the newest active check before the final decision is RELEASED. Otherwise the decision itself ended
 it. An older lot can have only that decision. The newest active decision then counts as the visual check, also for the date and the
 Catatan. Its result follows `quality_status`: RELEASE counts as a Release, and REJECT as "Tolak seluruh lot". The present GOOD balance
-does not count, because a receipt by the warehouse lowers it.
+does not count, because a receipt by the warehouse lowers it. `quality_status` already leaves out the units that a special test
+destroyed (special-test BR22), so the form does not subtract them.
 
 ## Jobs and cross-module calls
 
