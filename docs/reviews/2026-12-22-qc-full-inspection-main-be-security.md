@@ -10,12 +10,13 @@ Input, not evidence: the security file of the first build (`feature/qc-full-sort
 
 Scope: apps/api (qc/incoming: "Sortir 100%", "Hitung 100%", both results, the move, the corrections, the detail, the plans; qc/internal: the waiting issues of a "Cek ulang", the Goods Issue posting; qc/issue: reversal and loan return; purchase/internal: the reject follow-up and its photo link), packages/shared/src/qc, the migration
 Skill: backend-security-review
-Findings: 5 found, 5 open. Severity count: High 0, Medium 0, Low 5. BE-SEC-01 (low, S10, S14) is new and needs a user decision. BE-SEC-02 (low, A10, H02), BE-SEC-03 (low, S11), BE-SEC-04 (low, S26), and BE-SEC-05 (low, S06) are older than this change.
-Remediation: none in this launch, which fixes nothing. Each finding below has a proposed fix and a proposed disposition.
-Re-review: pending. It follows the dispositions.
-Status: OPEN
+Findings: 5 found, each with a disposition. Severity count: High 0, Medium 0, Low 5. BE-SEC-01 (low, S10, S14) is new and accepted by the user. BE-SEC-02 (low, A10, H02), BE-SEC-03 (low, S11), BE-SEC-04 (low, S26), and BE-SEC-05 (low, S06) are older than this change and are follow-ups.
+Remediation: no code change. BE-SEC-01 is accepted as it is (user decision of 2026-12-23). BE-SEC-02 is a follow-up for ARC. BE-SEC-03 stays the follow-up of
+`docs/modules/qc/final-decision/README.md`. BE-SEC-04 and BE-SEC-05 are follow-ups for BE.
+Re-review: 2026-12-23, dispositions only. The source is still the source of `35f8e1daa`, and no test ran again. The scan result follows in the next commit.
+Status: PASS
 
-Status rule: PASS means no high or medium finding is open, and every low finding has a disposition. The orchestrator records the dispositions.
+Status rule: PASS means no high or medium finding is open, and every low finding has a disposition. The orchestrator gave the dispositions on 2026-12-23.
 
 ## Routes reviewed
 
@@ -49,7 +50,8 @@ None.
    check can see the difference. Both counts and the account stay in the history, and the stock still needs the final decision of Kepala QC.
    Proposed fix: read the box total of the open HOLD under the lot lock. When the full count has another total, refuse it with 422 at
    `count_items.0.box_lines`, or ask for a reason. A first count can have a wrong total, so a plain refusal needs a way out.
-   Proposed disposition: a user decision. No BR or AC names this case, so BE does not choose the rule.
+   Disposition: accepted as it is, user decision of 2026-12-23. The server accepts another box total: the first count can be wrong, both counts stay
+   in the history, and Kepala QC decides at the end. The module README records it (Clarifications, session 2026-12-23, on `feature/qc-full-inspection`).
 
 2. **BE-SEC-02 — `packages/shared/src/qc/incoming/incoming-decision.schema.ts:97,106,117,257`, `incoming-count.schema.ts:48,136`,
    `incoming.schema.ts:303` — a NUL character in older slug fields gives a 500 (A10, H02)** [Certain for three routes, run]
@@ -57,7 +59,7 @@ None.
    `POST /corrections` (kind DECISION). The new move answered 422, because its schema refuses NUL. The other listed fields have the same schema and were not run.
    Risk: no write (0 audit events) and no internal text in the answer. An account with the key can fill the error log.
    Proposed fix: `refuseNulCharacter(StockSlugSchema)` in these fields, with one schema test for each.
-   Proposed disposition: pre-existing, follow-up for ARC. The contract is locked.
+   Disposition: older than this change, low. Follow-up for ARC, because the contract is locked.
 
 3. **BE-SEC-03 — `apps/api/src/modules/application/qc/incoming/incoming.count.service.ts:38` (`countItemHash`) — the request hash has no
    `release_reason` (S11)** [Certain, read]
@@ -65,20 +67,20 @@ None.
    `full_inspection` and `full_count` are in the hash (AB9).
    Risk: no second posting. The user can believe that the second reason was stored.
    Proposed fix: add the field only when the request has it. A stored request with a reason then no longer matches its old hash, so the fix needs a decision about old keys.
-   Proposed disposition: pre-existing, keep the follow-up of `docs/modules/qc/final-decision/README.md`.
+   Disposition: older than this change, low. It stays the follow-up of `docs/modules/qc/final-decision/README.md`.
 
 4. **BE-SEC-04 — `apps/api/src/modules/application/qc/issue/issue.controller.ts:30,48,57,66,75` — typed text reaches the activity log with its
    control characters (S26)** [Certain, read]
    Evidence: `recipient_name` and `reason` go into the text as sent. This change does not touch the controller, so L139 does not apply.
    Risk: a holder of a Goods Issue key can forge a second line in the activity log.
    Proposed fix: `withoutControlChars`, as in `incoming.controller.ts:62,112`, with one test for each line.
-   Proposed disposition: pre-existing, follow-up for BE.
+   Disposition: older than this change, low. Follow-up for BE.
 
 5. **BE-SEC-05 — `apps/api/src/modules/application/qc/issue/issue.route.ts` — the six POST routes have no `bodyLimit` (S06, S22)** [Certain, read]
    Evidence: the schemas cap the items, but the server reads the body before the parse. `src/app.ts:95` has only the 60 s timeout.
    Risk: an account with a Goods Issue key can make the server read a large body.
    Proposed fix: the 2 MiB limit of the Incoming routes, with a 413 test.
-   Proposed disposition: pre-existing, follow-up for BE. This change adds no field to these requests.
+   Disposition: older than this change, low. Follow-up for BE. This change adds no field to these requests.
 
 ## Items checked in depth
 
@@ -107,6 +109,8 @@ None.
   typed reason, and the history shows it. A10 and the refusal of AC43 are service rules under the lot lock, without a database guard.
 
 ## Notes for ARC (no security finding)
+
+Both notes are done on `feature/qc-full-inspection` (`46a000a06`).
 
 - `data.md` → "The service alone guarantees the rest" does not list A10 and AC43. Add them as the recorded exception to D13.
 - `packages/shared/src/qc/incoming/incoming.schema.test.ts:1228` uses `matches_delivery_note`, a name of `staging` (M1). `main` has `matches_sj`. It is test data only.
@@ -185,4 +189,4 @@ The two settlement routes move no HOLD stock, and this change does not touch the
 - QC API suite in four shards: 1817 pass, 0 fail. Migration tests: 815 pass, 3 skip, 0 fail. `po.reject-followup.test.ts`: 38 pass.
 - API conventions 0 errors and 0 warnings; arch 74 pass; API typecheck exit 0. Shared gate 2767 pass. Parity `--strict` exit 0.
 - Not run: the full API suite and the web checks. This launch changes no code.
-- `bun run check:security -- --base 63743280d --head HEAD`: exit 1, 0 code findings and 1 evidence error, because the status is not PASS yet.
+- `bun run check:security -- --base 63743280d --head HEAD`: exit 1 on the first run, 0 code findings and 1 evidence error, because the status was not PASS yet. The later result is in `Re-review:`.
