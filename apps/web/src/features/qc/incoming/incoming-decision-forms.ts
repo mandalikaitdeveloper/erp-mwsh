@@ -6,8 +6,8 @@ import {
 import { lotSteps, rechecksLeft, type LotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import {
-  defectSumMessage, qcDecisionHasIssue, type QCDecisionDefectInputDTO, type QCDecisionItemInputDTO, type QCSpecialTestFieldsDTO,
-  type RequestQCIncomingFinalDecisionDTO,
+  defectSumMessage, QC_DECISION_MAX_PAYLOAD_BYTES, qcDecisionHasIssue, type QCDecisionDefectInputDTO, type QCDecisionItemInputDTO, type QCSpecialTestFieldsDTO,
+  type RequestQCIncomingDecisionDTO, type RequestQCIncomingFinalDecisionDTO,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import type { QCSamplingPlanDTO, QCSpecialTestBlockerDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { QCDecisionRecommendationDTO, QCQualityCheckResultDTO } from "@erp/shared/enums";
@@ -284,13 +284,29 @@ export const specialTestChecks = (values: DecisionFormValues, context: DecisionC
   specialCards(values, context).map(({ check }) => check);
 
 export type SpecialTestOnHold = { position: number; name: string; defect_qty: number; ac: number };
-/** AC19: the cards at or above their Re, which the recommendation HOLD names ("<nama uji>: <Jumlah cacat> cacat, batas <Ac>"). */
+/**
+ * AC19: the cards at or above their Re, which the recommendation HOLD names ("<nama uji>: <Jumlah cacat> cacat, batas <Ac>"). A later
+ * check reuses the first sample and its recommendation (BR16), so it names the stored tests of that sample with their stored plans.
+ */
 export function specialTestsOnHold(values: DecisionFormValues, context: DecisionContext): SpecialTestOnHold[] {
+  if (context.stage === "LATER") return storedSpecialTestsOnHold(context.first);
   const cards = specialCards(values, context);
   const atRe = new Set(specialTestsAtRe(cards.map(({ check }) => check)));
   return cards.filter((_, index) => atRe.has(index + 1))
     .map(({ position, test, check }) => ({ position, name: test.name.trim(), defect_qty: check.total_issue_qty, ac: check.plan.ac }));
 }
+
+/** The stored special tests of the first sample at or above their Re, by the shared rule (BR9) on their stored plans (BR20). */
+function storedSpecialTestsOnHold(first: LotDecisionResponse | undefined): SpecialTestOnHold[] {
+  const tests = first?.special_tests ?? [];
+  const atRe = new Set(specialTestsAtRe(tests.map((test) => ({ total_issue_qty: test.defect_qty, plan: { sample_size: test.sampling_plan.sample_size, ac: test.sampling_plan.ac } }))));
+  return tests.filter((_, index) => atRe.has(index + 1))
+    .map((test) => ({ position: test.position, name: test.name, defect_qty: test.defect_qty, ac: test.sampling_plan.ac }));
+}
+
+/** The recommendation reads special tests: the sent cards, or on a later check the stored tests of the first sample (BR9, BR16). */
+export const recommendsSpecialTests = (values: DecisionFormValues, context: DecisionContext): boolean =>
+  (context.stage === "LATER" ? context.first?.special_tests ?? [] : sentSpecialTests(values, context)).length > 0;
 
 const DESTRUCTIVE_REFUSALS: Record<QCSpecialTestBlockerDTO, string> = {
   NOT_COUNTED: "Selesaikan Cek Kuantitas dulu",
@@ -358,6 +374,19 @@ export type CheckCommand = {
 export type FinalCommand = { kind: "FINAL"; lot_code: string; body: Omit<RequestQCIncomingFinalDecisionDTO, "idempotency_key"> };
 /** The page has one attempt for both, so it never sends two decisions at once. */
 export type DecisionCommand = CheckCommand | FinalCommand;
+
+/** The idempotency key is a UUID: 36 ASCII characters, so any one gives the size of the sent text. */
+const KEY_OF_SIZE = "00000000-0000-4000-8000-000000000000";
+export const DECISION_PAYLOAD_TOO_LARGE =
+  `Isian terlalu panjang untuk satu simpan (maksimal ${QC_DECISION_MAX_PAYLOAD_BYTES / 1024} KiB). Pendekkan keterangan atau alasan, lalu simpan lagi.`;
+/**
+ * The API refuses a part `payload` above QC_DECISION_MAX_PAYLOAD_BYTES in UTF-8 with 422 (special-test BR4, API4). The text is the
+ * request of incoming-decision.service.ts: the check, its version, and the key. The form checks it before the send and keeps the entries.
+ */
+export function decisionPayloadTooLarge({ expected_version, decision_items }: Pick<CheckCommand, "expected_version" | "decision_items">): boolean {
+  const body: RequestQCIncomingDecisionDTO = { expected_version, decision_items, idempotency_key: KEY_OF_SIZE };
+  return new TextEncoder().encode(JSON.stringify(body)).length > QC_DECISION_MAX_PAYLOAD_BYTES;
+}
 export type DecisionVersions = { lot_slug: string; lot_code: string; expected_lot_version: number; expected_version: number };
 
 const isNewPhoto = (photo: DefectPhoto): photo is QCFileSelection => "file" in photo;

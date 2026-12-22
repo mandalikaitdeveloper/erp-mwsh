@@ -7,7 +7,8 @@ export const qcIssueKeys = {
   all: ["qc.issue"] as const,
   lists: () => [...qcIssueKeys.all, "list"] as const,
   list: (query: Partial<QueryQCIssueDTO>) => [...qcIssueKeys.lists(), query] as const,
-  detail: (slug: string) => [...qcIssueKeys.all, "detail", slug] as const,
+  details: () => [...qcIssueKeys.all, "detail"] as const,
+  detail: (slug: string) => [...qcIssueKeys.details(), slug] as const,
 };
 
 export const issueQueries = {

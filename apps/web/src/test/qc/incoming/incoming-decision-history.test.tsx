@@ -138,7 +138,8 @@ describe("special-test Riwayat", () => {
 
   it("AC40 a Release that reuses the sample of the HOLD shows the Goods Issue of 13 once, on the HOLD", () => {
     const hold = check("qcd-hold", { result: "HOLD", ba_number: "BA-QC-KUA-26-12-21-001", held_qty: 987 });
-    const release = wireDecision("qcd-2", { result: "RELEASED", sample_decision_slug: "qcd-hold", deviation_reason: "Disetujui", sampling_plan: planFields, special_tests: [bocor()] });
+    // As the API sends a follow-up: it maps only its own tests, so special_tests is empty, and sample_decision_slug names the owner (C8).
+    const release = wireDecision("qcd-2", { result: "RELEASED", sample_decision_slug: "qcd-hold", deviation_reason: "Disetujui", sampling_plan: planFields, special_tests: [] });
     const { rows } = show([hold, release]);
     expect(rows[0]!.textContent).toContain("HOLD 16 Des 2026: 987 Pcs");
     expect(rows[0]!.textContent).toContain("QCG-202612-00013");

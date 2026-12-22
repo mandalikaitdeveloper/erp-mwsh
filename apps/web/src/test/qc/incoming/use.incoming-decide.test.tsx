@@ -187,7 +187,7 @@ const sixPhotos: CheckCommand = {
     decision_items: holdItems([{ defect_qty: 2, reason: "Tutup bocor", photos: positions(1, 2, 3) }, { defect_qty: 1, reason: "Cetakan miring", photos: positions(4, 5, 6) }]),
 };
 it.each([
-    ["QC_HOLD_PHOTO_REQUIRED", "Foto wajib untuk Hold", holdWithoutPhoto], ["QC_DEFECT_PHOTO_LIMIT", "Paling banyak 5 foto per keputusan", sixPhotos],
+    ["QC_HOLD_PHOTO_REQUIRED", "Foto wajib untuk Hold", holdWithoutPhoto], ["QC_DEFECT_PHOTO_LIMIT", "Paling banyak 5 foto per uji", sixPhotos],
 ] as const)("AB26 a resend refused with 422 %s is a sure refusal that unlocks the form; the resend kept the key and the body", async (code, message, command) => {
     // The request parses and names each file once, so the server reaches the photo rule, and that rule gives this code.
     const { kind: _kind, lot_code: _lotCode, photos, ...payload } = command;

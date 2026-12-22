@@ -87,7 +87,8 @@ describe("Laporan Kualitas with special tests (special-test BR17, BR20)", () => 
     const kritis = specialPlan({ standard: standard("kritis", "Kritis AQL 0,65", 4), cell_sample_size: 20, sample_size: 20, was_default: false, chosen_reason: "Botol kaca baru" });
     const tekan = bocor({ name: "Uji Tekan", destructive: false, sampling_plan: kritis, defect_qty: 0, recommendation: "ACCEPT" });
     const release = wireDecision("qcd-1", { result: "RELEASED", sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields, defects: [wireDefect(1, 3, "Tutup retak")], special_tests: [tekan] });
-    const final = wireDecision("qcd-2", { good_qty: 997, reject_qty: 3, sample_decision_slug: "qcd-1", sampling_plan: planFields, special_tests: [tekan] });
+    // As the API sends a follow-up: no own tests, and sample_decision_slug names the owner of the sample (CODE review branch r1 C8).
+    const final = wireDecision("qcd-2", { good_qty: 997, reject_qty: 3, sample_decision_slug: "qcd-1", sampling_plan: planFields, special_tests: [] });
     expect(section(sourceOf([release, final]))).toEqual({
       title: "Uji khusus",
       columns: [
@@ -112,7 +113,7 @@ describe("Laporan Kualitas with special tests (special-test BR17, BR20)", () => 
       special_tests: [bocor({ defect_qty: 0, recommendation: "ACCEPT", issue: issue("iss-c", "QCG-202612-00003", "REVERSED") })],
     });
     const final = wireDecision("qcd-3", {
-      good_qty: 971, reject_qty: 3, sample_decision_slug: "qcd-2", sampling_plan: planFields, special_tests: second.special_tests,
+      good_qty: 971, reject_qty: 3, sample_decision_slug: "qcd-2", sampling_plan: planFields, special_tests: [],
       samples: [{ ...sample, qty: 10, purpose: "SAMPLING" }],
     });
     const source = sourceOf([recheck, hold, second, final], { special_sample_qty: 26 });

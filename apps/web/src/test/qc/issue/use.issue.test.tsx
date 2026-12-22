@@ -90,7 +90,8 @@ describe("issue mutation hooks", () => {
             vars: { event_slug: "ret-1", ...reverseVars },
             service: issueService.reverseReturn,
             args: (_vars: object, key: string) => ["iss-1", "ret-1", { ...reverseVars, idempotency_key: key }],
-            keys: [LISTS, DETAIL, INCOMING, PO, ...RM_STOCK_KEYS],
+            // A stock movement changes the undecided rest of the lot: every Goods Issue detail reads again (BR23).
+            keys: [["qc.issue"], INCOMING, PO, ...RM_STOCK_KEYS],
         },
         {
             name: "useIssueReverseSettlement",
@@ -188,7 +189,7 @@ describe("useIssueReverseCommand (FS10, FS12, FQ08)", () => {
         expect(keyOf(0)).toMatch(UUID);
         expect(reverse.mock.calls[0]![2]!()).toBe(true);
         expect(page.store.get(notificationAtom)).toEqual({ title: "Goods Issue QCG-1 dibalik", message: "" });
-        expect(invalidatedKeys(invalidate)).toEqual(expect.arrayContaining(keySet([LISTS, INCOMING, PO, ...RM_STOCK_KEYS])));
+        expect(invalidatedKeys(invalidate)).toEqual(expect.arrayContaining(keySet([LISTS, ["qc.issue", "detail"], INCOMING, PO, ...RM_STOCK_KEYS])));
         await waitFor(() => expect(page.own()).toMatchObject({ saved: null, pending: false }));
         expect(readDetail).toHaveBeenCalledTimes(2);
     });
