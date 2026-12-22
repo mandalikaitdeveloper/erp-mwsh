@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { QCTimelineSjChangeSchema, ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import type { Prisma } from "@prisma/client";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { auditIdentityOf, logActivityFor } from "../../../lib/activity-logger.js";
@@ -9,9 +10,10 @@ import { RequestQCIncomingSupplierBatchSchema } from "../../../modules/applicati
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { changeSupplierBatches, type SupplierBatchInput } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
 import { internalBatchHead } from "../../../modules/application/qc/incoming/internal/incoming-internal-batch.shared.js";
-import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcIncoming, jakartaDate, seedQcContext, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { settleUnderHeldLock } from "./incoming.internal-batch.fixture.js";
 import { arrivalWithoutSj, receiveBody, storedSjOf } from "./incoming.internal-sj.fixture.js";
 import { auth, BASE, send, token } from "./incoming.routes.fixture.js";
 
@@ -41,6 +43,13 @@ const expectFullReplacementLog = (description: string): void => {
 /** The keys of Terima Fisik for an IMPORT PO (BR46, BR71). */
 const RECEIVER_KEYS = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importReceive];
 const RECEIVER = staffActor(RECEIVER_KEYS);
+/** A second account with the same keys and its own ID, so a stale check scoped to one account fails the races (AB35, T11). */
+const OTHER_RECEIVER = staffActor(RECEIVER_KEYS, TEST_SUPERADMIN_ID, "other@test.local");
+
+/** The Incoming lock of flow.md → Replacement, taken by a test transaction (Pattern B). */
+const lockIncomingOf = (seeded: Pick<Marked, "id">) => async (tx: Prisma.TransactionClient): Promise<void> => {
+    await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ${seeded.id}::uuid FOR UPDATE`;
+};
 
 type Marked = { id: string; slug: string; lot_slugs: string[] };
 
@@ -124,13 +133,17 @@ describe("Ubah Terima Fisik replaces the internal SJ number (BR68–BR71)", () =
         expect(keyed.payload).toMatchObject({ kind: "SUPPLIER_BATCH", lots: [] });
     });
 
-    test("AC96: the detail read shows the change in Riwayat", async () => {
+    test("AC96: the detail read shows the change in Riwayat with the slug and the time of its own event", async () => {
         const seeded = await seedMarked();
+        // The receipt events an hour earlier: a timeline that gives the replacement the receipt time fails (C11).
+        await prisma.qCAuditEvent.updateMany({ where: { incoming_id: seeded.id }, data: { created_at: new Date(Date.now() - 3_600_000) } });
         await replace(seeded, bodyOf());
+        const stored = await prisma.qCAuditEvent.findFirstOrThrow({ where: { incoming_id: seeded.id, source_type: SJ_SOURCE }, select: { slug: true, created_at: true } });
 
         const detail = await incomingService.detail(seeded.slug, RECEIVER);
 
-        expect(sjChangesOf(detail).map((event) => event.sj_change)).toEqual([SJ_CHANGE]);
+        expect(sjChangesOf(detail).map((event) => ({ slug: event.slug, created_at: new Date(event.created_at).toISOString(), sj_change: event.sj_change })))
+            .toEqual([{ slug: stored.slug, created_at: stored.created_at.toISOString(), sj_change: SJ_CHANGE }]);
         expect(detail.timeline!.filter((event) => event.sj_change === undefined).every((event) => !("sj_change" in event))).toBe(true);
     });
 
@@ -197,40 +210,40 @@ describe("Ubah Terima Fisik replaces the internal SJ number (BR68–BR71)", () =
         await replace(seeded, bodyOf());
         const before = await stateOf(seeded);
 
-        await expect(replace(seeded, bodyOf({ sj: { sj_number: "SJ/XII/900" } }), staffActor(RECEIVER_KEYS, undefined, "other@test.local")))
+        await expect(replace(seeded, bodyOf({ sj: { sj_number: "SJ/XII/900" } }), OTHER_RECEIVER))
             .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
 
         expect(await stateOf(seeded)).toEqual(before);
     });
 
-    test("AB35: two replacements with other values behind a held Incoming lock: one saves, the other answers 409 STALE_VERSION", async () => {
+    test("AB35: two accounts replace with other numbers behind a held Incoming lock: one saves, the other answers 409 STALE_VERSION", async () => {
         const seeded = await seedMarked();
-        const lock = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ${seeded.id}::uuid FOR UPDATE`; });
+        const attempts = [{ actor: RECEIVER, number: REAL }, { actor: OTHER_RECEIVER, number: "SJ/XII/900" }];
 
-        const settled = [REAL, "SJ/XII/900"].map((number) => replace(seeded, bodyOf({ sj: { sj_number: number } })).then(
-            (result) => ({ ok: result.incoming.sj_number }),
-            (err: { code?: string }) => ({ code: err.code }),
-        ));
-        await waitForLockWaiters(2);
-        await lock.release();
-        const results = await Promise.all(settled);
+        const results = await settleUnderHeldLock(
+            lockIncomingOf(seeded),
+            () => attempts.map(({ actor, number }) => replace(seeded, bodyOf({ sj: { sj_number: number } }), actor)),
+            () => waitForLockWaiters(2),
+        );
 
-        const saved = results.find((result) => "ok" in result);
-        expect(results.filter((result) => "code" in result)).toEqual([{ code: "STALE_VERSION" }]);
-        expect(await stateOf(seeded)).toMatchObject({ sj_number: saved && "ok" in saved ? saved.ok : "none", sj_number_internal: false, keyed_events: 1 });
-        expect((await stateOf(seeded)).sj_events).toHaveLength(1);
+        expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+        const winner = attempts[results.findIndex((result) => result.status === "fulfilled")]!;
+        expect((results.find((result) => result.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+        expect(await stateOf(seeded)).toMatchObject({
+            sj_number: winner.number, sj_number_internal: false, keyed_events: 1, sj_events: [{ ...SJ_CHANGE, to: winner.number }],
+        });
+        const changes = sjChangesOf(await incomingService.detail(seeded.slug, RECEIVER));
+        expect(changes.map((event) => [event.actor_email, event.sj_change.to])).toEqual([[winner.actor.email, winner.number]]);
     });
 
-    test("AB35: the same request twice at once with one key has one effect; both answers are the first one", async () => {
+    test("AB35: the same request twice at once with one key and one account has one effect; both answers are the first one", async () => {
         const seeded = await seedMarked();
         const body = bodyOf();
-        const lock = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ${seeded.id}::uuid FOR UPDATE`; });
 
-        const settled = [replace(seeded, body), replace(seeded, body)];
-        await waitForLockWaiters(2);
-        await lock.release();
-        const [first, second] = await Promise.all(settled);
+        const results = await settleUnderHeldLock(lockIncomingOf(seeded), () => [replace(seeded, body), replace(seeded, body)], () => waitForLockWaiters(2));
 
+        expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+        const [first, second] = results.map((result) => (result as PromiseFulfilledResult<Awaited<ReturnType<typeof replace>>>).value);
         expect([first!.replayed, second!.replayed].sort()).toEqual([false, true]);
         expect({ ...second!.incoming }).toEqual({ ...first!.incoming });
         expect(await stateOf(seeded)).toMatchObject({ sj_number: REAL, sj_events: [SJ_CHANGE], keyed_events: 1 });
@@ -339,12 +352,20 @@ describe("Ubah Terima Fisik: the replay of the replacement (S11, AB35)", () => {
         ["a lot-only request", (seeded, key) => bodyOf({ key, sj: null, lots: [{ lot_slug: seeded.lot_slugs[1]!, expected_supplier_batch: NUMBER, supplier_batch: "B-2411" }] }), false],
         ["a combined request", (seeded, key) => bodyOf({ key, lots: [{ lot_slug: seeded.lot_slugs[1]!, expected_supplier_batch: NUMBER, supplier_batch: "B-2411" }] }), true],
     ];
+    const lotBatchesOf = (incoming: ResponseQCIncomingDTO) => incoming.items!.flatMap((item) => item.lots).map((lot) => lot.supplier_batch);
+    /** A newer batch change of the open lot B-2411, with its own key. */
+    const changeOpenBatch = (seeded: Marked) =>
+        replace(seeded, bodyOf({ sj: null, lots: [{ lot_slug: seeded.lot_slugs[0]!, expected_supplier_batch: "B-2411", supplier_batch: "B-2499" }] }));
+
     for (const [name, bodyFor, withSj] of REPLAYS) {
-        test(`the replay of ${name} returns the first answer with the saved SJ data and history; one effect`, async () => {
+        test(`the replay of ${name} after a newer change returns the first answer with its SJ data, lots, and history; the database keeps the newer state`, async () => {
             const seeded = await seedMarked(true);
             const body = bodyFor(seeded, crypto.randomUUID());
             const first = await replace(seeded, body);
-            const after = await stateOf(seeded);
+            // A retry that reloads the current Incoming instead of the first answer shows this newer change (C10).
+            if (withSj) await changeOpenBatch(seeded);
+            else await replace(seeded, bodyOf());
+            const newer = await stateOf(seeded);
 
             const again = await replace(seeded, body);
 
@@ -352,7 +373,11 @@ describe("Ubah Terima Fisik: the replay of the replacement (S11, AB35)", () => {
             expect(ResponseQCIncomingSchema.parse(again.incoming)).toEqual(ResponseQCIncomingSchema.parse(first.incoming));
             expect(again.incoming).toMatchObject(withSj ? { sj_number: REAL, sj_date: YESTERDAY, sj_number_internal: false } : { sj_number: NUMBER, sj_number_internal: true });
             expect(sjChangesOf(again.incoming).map((event) => event.sj_change)).toEqual(withSj ? [SJ_CHANGE] : []);
-            expect(await stateOf(seeded)).toEqual(after);
+            expect(lotBatchesOf(again.incoming)).not.toContain("B-2499");
+            expect(newer).toMatchObject(withSj
+                ? { sj_number: REAL, lots: [{ supplier_batch: "B-2499", supplier_batch_internal: false }, { supplier_batch: expect.any(String) }] }
+                : { sj_number: REAL, sj_number_internal: false, sj_events: [SJ_CHANGE] });
+            expect(await stateOf(seeded)).toEqual(newer);
         });
     }
 

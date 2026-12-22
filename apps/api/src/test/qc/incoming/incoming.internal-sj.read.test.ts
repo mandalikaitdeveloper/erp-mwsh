@@ -20,7 +20,8 @@ import { receiveBody, type ReceiveRow } from "./incoming.internal-sj.fixture.js"
 // bun run --cwd apps/api test src/test/qc/incoming/incoming.internal-sj.read.test.ts
 // The mark "Nomor internal" in every reader of the SJ number (final-decision BR67, AC95; api.md → Goods without an SJ number;
 // plan T9 and N4): the Incoming list and detail, Goods Issue (the lot reference), and the shipment of PO Tracking. Each select adds
-// the column, so no reader gets a new statement (D09).
+// the column, so no reader gets a new statement (D09). The one exception of N4: the Incoming detail reads the SJ payload of Riwayat
+// in one statement, only after a replacement.
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
 
@@ -142,6 +143,21 @@ describe("the mark Nomor internal in every reader (BR67, AC95)", () => {
 });
 
 describe("query count (D09)", () => {
+    test("N4 exception: the detail reads the SJ payload in one statement only after a replacement; a batch change adds none", async () => {
+        const received = await seedReceived("010");
+        const detail = () => incomingService.detail(received.slug, SYSTEM_ACTOR);
+        const before = await statementsOf(detail);
+
+        await changeSupplierBatches(received.slug, {
+            idempotency_key: crypto.randomUUID(), lots: [{ lot_slug: received.lots[0]!.slug, expected_supplier_batch: "B-2411", supplier_batch: "B-2499" }],
+        }, SYSTEM_ACTOR);
+        const afterBatchChange = await statementsOf(detail);
+        await replace(received, `${HEAD}010`);
+        const afterReplacement = await statementsOf(detail);
+
+        expect([afterBatchChange, afterReplacement]).toEqual([before, before + 1]);
+    });
+
     test("Goods Issue: a detail of two lots takes as many statements as a detail of one lot", async () => {
         const one = await seedReceived("006");
         const two = await seedReceived("007", { items: 2 });

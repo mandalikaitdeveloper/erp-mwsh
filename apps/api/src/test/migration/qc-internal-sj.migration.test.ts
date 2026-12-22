@@ -15,7 +15,8 @@ const uuid = (tail: number): string => `5a1e7c2b-0000-4000-9000-${String(tail).p
 
 // A waits for its receipt. B was received with an SJ number equal to its internal number, so equal texts without the mark (I22).
 // C was received with a real SJ number. D was received, then cancelled by a full correction that keeps its receipt.
-const INCOMING = { a: uuid(1), b: uuid(2), c: uuid(3), d: uuid(4) };
+// E and F were received with an empty and a padded SJ number: no CHECK on "sj_number" existed, so such old rows can exist (C1).
+const INCOMING = { a: uuid(1), b: uuid(2), c: uuid(3), d: uuid(4), e: uuid(6), f: uuid(7) };
 const NUMBER = "SJ-2612-IMP-005";
 const RECEIVED_ON = "2026-12-22";
 const REAL_NUMBER = "SJ/XII/778";
@@ -81,6 +82,9 @@ const setSj = (id: string, number: string | null, sjDate: string | null): Statem
     sql`UPDATE "qc_incomings" SET "sj_number" = ${number}, "sj_date" = ${sjDate} WHERE "id" = ${id}`;
 const setSjDate = (id: string, sjDate: string): Statement => sql`UPDATE "qc_incomings" SET "sj_date" = ${sjDate} WHERE "id" = ${id}`;
 const setMark = (id: string, marked: boolean): Statement => sql`UPDATE "qc_incomings" SET "sj_number_internal" = ${marked} WHERE "id" = ${id}`;
+/** The internal number, its date, and the mark of a marked receipt, back in one statement. */
+const restoreMarked = (id: string): Statement =>
+    sql`UPDATE "qc_incomings" SET "sj_number" = ${NUMBER}, "sj_date" = ${RECEIVED_ON}, "sj_number_internal" = true WHERE "id" = ${id}`;
 /** A full correction cancels the Incoming and keeps its receipt (data.md I22). */
 const cancel = (id: string): Statement =>
     sql`UPDATE "qc_incomings" SET "status" = 'CANCELLED', "cancelled_at" = '2026-12-23', "cancel_reason" = 'Koreksi penuh' WHERE "id" = ${id}`;
@@ -101,6 +105,8 @@ beforeAll(async () => {
         insertIncoming(received(INCOMING.b, "SJ-2612-IMP-001", "SJ-2612-IMP-001")),
         insertIncoming(received(INCOMING.c, "SJ/XII/100", null)),
         insertIncoming({ ...received(INCOMING.d, "SJ-D", null), status: "CANCELLED" }),
+        insertIncoming(received(INCOMING.e, "", null)),
+        insertIncoming(received(INCOMING.f, " SJ-F ", null)),
     ]) await client.query(statement);
     oldRowsBefore = await oldRows();
     await client.query(migrationSql);});
@@ -172,7 +178,15 @@ describe("qc_internal_sj on the schema before the migration", () => {
             { id: INCOMING.b, equal_texts: true, sj_number_internal: false },
             { id: INCOMING.c, equal_texts: null, sj_number_internal: false },
             { id: INCOMING.d, equal_texts: null, sj_number_internal: false },
+            { id: INCOMING.e, equal_texts: null, sj_number_internal: false },
+            { id: INCOMING.f, equal_texts: null, sj_number_internal: false },
         ]);
+    });
+
+    test("I23 skips a status update of an old received row with an empty or a padded SJ number", async () => {
+        for (const id of [INCOMING.e, INCOMING.f]) {
+            expect(await refusalOf(sql`UPDATE "qc_incomings" SET "status" = 'QUALITY_CHECK', "version" = "version" + 1 WHERE "id" = ${id}`)).toBeNull();
+        }
     });
 
     test("I23 accepts: edits of the SJ number and date before the receipt, to a value and back to NULL", async () => {
@@ -223,13 +237,23 @@ describe("qc_internal_sj on the schema before the migration", () => {
         const replaced = [...receiveMarked(INCOMING.a), replaceSj(INCOMING.a, REAL_NUMBER, "2026-12-21")];
         expect(await refusalOf(...replaced, replaceSj(INCOMING.a, "SJ/XII/779", "2026-12-21"))).toMatchObject(I23);
         expect(await refusalOf(...replaced, setSjDate(INCOMING.a, "2026-12-20"))).toMatchObject(I23);
-        expect(await refusalOf(...replaced, setSj(INCOMING.a, NUMBER, RECEIVED_ON), setMark(INCOMING.a, true))).toMatchObject(I23);
+        // The number, the date, and the mark back in one statement: I22 holds for that row, so only I23 refuses it (C8).
+        expect(await refusalOf(...replaced, restoreMarked(INCOMING.a))).toMatchObject(I23);
     });
 
     test("I23 refuses a replacement with the internal number or without a date", async () => {
         const marked = receiveMarked(INCOMING.a);
         expect(await refusalOf(...marked, replaceSj(INCOMING.a, NUMBER, "2026-12-21"))).toMatchObject(I23);
         expect(await refusalOf(...marked, replaceSj(INCOMING.a, REAL_NUMBER, null))).toMatchObject(I23);
+    });
+
+    // I17 whitespace set (C1): an empty number, whitespace only, and the internal number with padding are no real number.
+    test.each([
+        ["an empty number", ""],
+        ["whitespace only", " \t\u00A0"],
+        ["the internal number with padding", ` ${NUMBER} `],
+    ])("I23 refuses a replacement with %s", async (_name, number) => {
+        expect(await refusalOf(...receiveMarked(INCOMING.a), replaceSj(INCOMING.a, number, "2026-12-21"))).toMatchObject(I23);
     });
 
     test("I23 refuses a date-only change after the receipt, with the mark and on an old real number", async () => {

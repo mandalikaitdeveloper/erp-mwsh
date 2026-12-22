@@ -6,7 +6,8 @@ import { createInput, jakartaDate, SYSTEM_ACTOR, type QcContext } from "./incomi
 // "Tidak ada nomor SJ" (final-decision BR63–BR71): the Incoming without an SJ number and the receive body. Used by the receive tests
 // (incoming.internal-sj.receive, plan T7) and the replacement tests (incoming.internal-sj.replace, plan T8).
 
-export type ReceiveRow = { index?: number; qty: number; batch?: string; absent?: true };
+/** One receive line; `boxes` are the box lines of the form as [box_count, box_content_qty] (AC89). */
+export type ReceiveRow = { index?: number; qty: number; batch?: string; absent?: true; boxes?: Array<[number, number]> };
 export type ReceiveVersions = { version: number; po: { version: number } };
 export type ReceiveExtra = {
     sj_number_absent?: true; internal_batch_number?: string; sj_number?: string; sj_date?: string; idempotency_key?: string;
@@ -48,6 +49,7 @@ export const receiveBody = (ctx: QcContext, incoming: ReceiveVersions, rows: Rec
             received_qty: row.qty,
             ...(row.batch !== undefined && { supplier_batch: row.batch }),
             ...(row.absent && { supplier_batch_absent: true as const }),
+            ...(row.boxes && { packing_lines: row.boxes.map(([box_count, box_content_qty]) => ({ box_count, box_content_qty })) }),
         })),
     };
 };

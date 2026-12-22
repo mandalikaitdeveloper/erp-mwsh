@@ -11,7 +11,8 @@ import {
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { internalBatchHead, suggestInternalBatch } from "../../../modules/application/qc/incoming/internal/incoming-internal-batch.shared.js";
+import { changeSupplierBatches } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
+import { internalBatchHead } from "../../../modules/application/qc/incoming/internal/incoming-internal-batch.shared.js";
 import { waitForLockWaiters, waitUntil } from "../../fixtures/race.js";
 import { attachReceiveDocuments } from "../qc.fixture.js";
 import {
@@ -43,6 +44,17 @@ const markedBody = (ctx: QcContext, incoming: ReceiveVersions, extra: ReceiveExt
 
 const storedOf = storedSjOf;
 
+/** The AC89 line as the form sends it: the supplier batch B-2411 and box lines that total the received 100 (3 × 25 + 1 × 25). */
+const BOXED_ROW: ReceiveRow = { qty: 100, batch: "B-2411", boxes: [[3, 25], [1, 25]] };
+const BOXED_LINES = [{ box_count: 3, box_content_qty: 25 }, { box_count: 1, box_content_qty: 25 }];
+
+/** The box lines that each lot of the Incoming stores, in lot order. */
+const packingLinesOf = async (slug: string) => (await incomingService.detail(slug, SYSTEM_ACTOR)).items!.flatMap((item) => item.lots)
+    .map((lot) => (lot.packing_lines ?? []).map((line) => ({ box_count: Number(line.box_count), box_content_qty: Number(line.box_content_qty) })));
+
+/** The suggestion of Terima Fisik for a waiting Incoming (BR58), as the form reads it. */
+const suggestionOf = async (slug: string) => (await incomingService.internalBatchSuggestion(slug, { received_on: jakartaDate() }, SYSTEM_ACTOR)).number;
+
 /** Nothing of a refused receive exists: no lot, receipt, HOLD stock, or number; the Incoming still waits with its stored SJ data. */
 const expectNothingReceived = async (ctx: QcContext, slug: string, sj: { sj_number: string | null; sj_date: string | null } = { sj_number: null, sj_date: null }) => {
     expect(await storedOf(slug)).toEqual({ status: "AWAITING_RECEIPT", ...sj, sj_number_internal: false, internal_batch_number: null, lots: [] });
@@ -57,7 +69,8 @@ describe("Terima Fisik with Tidak ada nomor SJ (BR63–BR66)", () => {
         const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
         const incoming = await arrivalWithoutSj(ctx, [100]);
 
-        const { incoming: received } = await incomingService.receive(incoming.slug, markedBody(ctx, incoming), SYSTEM_ACTOR);
+        const { incoming: received } = await incomingService.receive(incoming.slug,
+            receiveBody(ctx, incoming, [BOXED_ROW], { sj_number_absent: true, internal_batch_number: NUMBER }), SYSTEM_ACTOR);
 
         expect(received).toMatchObject({ status: "QUANTITY_CHECK", sj_number: NUMBER, sj_date: jakartaDate(), sj_number_internal: true });
         expect(ResponseQCIncomingSchema.safeParse(received).success).toBe(true);
@@ -65,24 +78,31 @@ describe("Terima Fisik with Tidak ada nomor SJ (BR63–BR66)", () => {
             status: "QUANTITY_CHECK", sj_number: NUMBER, sj_date: jakartaDate(), sj_number_internal: true, internal_batch_number: NUMBER,
             lots: [{ supplier_batch: "B-2411", supplier_batch_internal: false }],
         });
+        expect(await packingLinesOf(incoming.slug)).toEqual([BOXED_LINES]);
         expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(100);
         expect(await prisma.qCAttachment.count({ where: { incoming: { slug: incoming.slug }, document_type: "SURAT_JALAN" } })).toBe(0);
     });
 
-    test("AC90: with a Tidak ada batch line, the SJ number and the lot batch are both the internal number; the next suggestion of the head is 006", async () => {
+    test("AC90: after a stored 004, the suggested 005 saves with both marks as the SJ number and the lot batch; another waiting Incoming gets 006", async () => {
+        const owner = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ownerIncoming = await arrivalWithoutSj(owner, [100]);
+        await incomingService.receive(ownerIncoming.slug, markedBody(owner, ownerIncoming, { internal_batch_number: `${HEAD}004` }), SYSTEM_ACTOR);
         const ctx = await seedQcContext({ ordered: [100, 50], category: "IMPORT" });
         const incoming = await arrivalWithoutSj(ctx, [100, 50]);
+        const other = await arrivalWithoutSj(await seedQcContext({ ordered: [100], category: "IMPORT" }), [100]);
 
+        const suggested = await suggestionOf(incoming.slug);
+        expect(suggested).toBe(NUMBER);
         await incomingService.receive(incoming.slug, receiveBody(ctx, incoming, [
             { index: 0, qty: 100, batch: "B-2411" },
             { index: 1, qty: 50, absent: true },
-        ], { sj_number_absent: true, internal_batch_number: NUMBER }), SYSTEM_ACTOR);
+        ], { sj_number_absent: true, internal_batch_number: suggested! }), SYSTEM_ACTOR);
 
         expect(await storedOf(incoming.slug)).toMatchObject({
             sj_number: NUMBER, sj_number_internal: true, internal_batch_number: NUMBER,
             lots: [{ supplier_batch: "B-2411", supplier_batch_internal: false }, { supplier_batch: NUMBER, supplier_batch_internal: true }],
         });
-        expect(await suggestInternalBatch(prisma, HEAD)).toBe(`${HEAD}006`);
+        expect(await suggestionOf(other.slug)).toBe(`${HEAD}006`);
     });
 
     test("AC91: without a Packing List file the receive answers 400 QC_PACKING_LIST_REQUIRED, and nothing is saved", async () => {
@@ -96,16 +116,20 @@ describe("Terima Fisik with Tidak ada nomor SJ (BR63–BR66)", () => {
         await expectNothingReceived(ctx, incoming.slug);
     });
 
-    test("AC93: a number that another Incoming stores answers 400 QC_INTERNAL_BATCH_TAKEN at the field, and nothing is saved", async () => {
+    test("AC93: the number 004 that another Incoming stores answers 400 QC_INTERNAL_BATCH_TAKEN at the field; nothing is saved; the fresh suggestion is 005", async () => {
+        const taken = `${HEAD}004`;
         const owner = await seedQcContext({ ordered: [100], category: "IMPORT" });
         const ownerIncoming = await arrivalWithoutSj(owner, [100]);
-        await incomingService.receive(ownerIncoming.slug, markedBody(owner, ownerIncoming), SYSTEM_ACTOR);
+        await incomingService.receive(ownerIncoming.slug, markedBody(owner, ownerIncoming, { internal_batch_number: taken }), SYSTEM_ACTOR);
         const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
         const incoming = await arrivalWithoutSj(ctx, [100]);
 
-        await expect(incomingService.receive(incoming.slug, markedBody(ctx, incoming), SYSTEM_ACTOR)).rejects.toMatchObject(takenError);
+        await expect(incomingService.receive(incoming.slug, markedBody(ctx, incoming, { internal_batch_number: taken }), SYSTEM_ACTOR)).rejects.toMatchObject({
+            ...takenError, details: [{ path: ["internal_batch_number"], message: `Nomor ${taken} sudah dipakai` }],
+        });
 
         await expectNothingReceived(ctx, incoming.slug);
+        expect(await suggestionOf(incoming.slug)).toBe(NUMBER);
     });
 
     test("AC94: a stored SJ date stays; a receive date before it is still refused with STOCK_DATE_INVALID", async () => {
@@ -253,16 +277,20 @@ describe("the number race of a marked receive (AB33, BR59, D14)", () => {
 });
 
 describe("the receive replay with the mark (S11)", () => {
-    test("a resend replays the stored first answer with the mark; one receipt", async () => {
+    test("a resend after the replacement of the SJ number replays the stored first answer with the mark; the database keeps the newer SJ; one receipt", async () => {
         const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
         const incoming = await arrivalWithoutSj(ctx, [100]);
         const body = markedBody(ctx, incoming);
         const first = await incomingService.receive(incoming.slug, body, SYSTEM_ACTOR);
+        await changeSupplierBatches(incoming.slug, {
+            idempotency_key: crypto.randomUUID(), sj: { expected_sj_number: NUMBER, sj_number: "SJ/XII/778", sj_date: jakartaDate() },
+        }, SYSTEM_ACTOR);
 
         const retry = await incomingService.receive(incoming.slug, body, SYSTEM_ACTOR);
 
         expect(retry).toEqual({ incoming: first.incoming, replayed: true });
-        expect(retry.incoming.sj_number_internal).toBe(true);
+        expect(retry.incoming).toMatchObject({ sj_number: NUMBER, sj_number_internal: true });
+        expect(await storedOf(incoming.slug)).toMatchObject({ sj_number: "SJ/XII/778", sj_number_internal: false });
         expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
     });
 
@@ -297,7 +325,8 @@ describe("POST /qc/incoming/:slug/receive with Tidak ada nomor SJ (multipart)", 
         const tokens = await routeTokens();
         const incoming = await arrivalWithoutSj(ctx, [100], { kinds: [] });
 
-        const response = await sendMarked(tokens.local, incoming.slug, markedBody(ctx, incoming));
+        const response = await sendMarked(tokens.local, incoming.slug,
+            receiveBody(ctx, incoming, [BOXED_ROW], { sj_number_absent: true, internal_batch_number: NUMBER }));
 
         expect(response.status).toBe(201);
         const parsed = ResponseQCIncomingSchema.safeParse(((await response.json()) as { data: unknown }).data);
@@ -305,6 +334,9 @@ describe("POST /qc/incoming/:slug/receive with Tidak ada nomor SJ (multipart)", 
         expect(parsed.data).toMatchObject({ sj_number: NUMBER, sj_date: jakartaDate(), sj_number_internal: true });
         expect(await prisma.qCAttachment.findMany({ where: { incoming: { slug: incoming.slug } }, select: { document_type: true } }))
             .toEqual([{ document_type: "PACKING_LIST" }]);
+        expect((await storedOf(incoming.slug)).lots).toEqual([{ supplier_batch: "B-2411", supplier_batch_internal: false }]);
+        expect(await packingLinesOf(incoming.slug)).toEqual([BOXED_LINES]);
+        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(100);
     });
 
     test.each([
