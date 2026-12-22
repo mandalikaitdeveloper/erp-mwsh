@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
@@ -12,6 +12,8 @@ import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../pr
 import { createLegacyFg } from "../../fixtures/legacy-rows.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
+// One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
+afterAll(() => mock.restore());
 
 const READ = ["prodev:read"];
 const MANAGE = ["prodev:manage"];

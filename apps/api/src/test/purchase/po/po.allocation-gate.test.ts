@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -17,6 +17,8 @@ import {
 } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
+// One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
+afterAll(() => mock.restore());
 
 // BR28, BR30, AB7, AB11: every PO allocation writer (draft create, draft replace, candidates add-to-draft) needs a DIRILIS
 // unit or a legacy WO; else 422 RECOMMENDATION_NOT_RELEASED and no allocation row.

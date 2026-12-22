@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
@@ -9,6 +9,8 @@ import { seedItemQcContext, shipToQc, type ItemQcContext } from "../qc-item.fixt
 import { cleanupItemIncoming } from "./incoming.item-cleanup.fixture.js";
 import { jakartaDate, LOCAL_PURCHASE_KEYS, pdfFile, QC_INCOMING_KEYS } from "./incoming.fixture.js";
 import { auth, BASE, DELIVERY_NOTE_FIELDS, receivedIncoming, receiveForm, receivePayload, routeTokens, send, sendReceive, token } from "./incoming.routes.fixture.js";
+// One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
+afterAll(() => mock.restore());
 
 // Q04 Langkah 5: every Incoming route has a validator and a permission (QC-24). The counts and the COUNT corrections are in
 // incoming.count.routes.test.ts; the decisions and the sampling plans are in incoming.decision.routes.test.ts.

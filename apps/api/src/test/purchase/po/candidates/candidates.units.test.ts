@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
 import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
@@ -12,6 +12,8 @@ import {
 import { cleanupActivity, dataOf, getJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
+// One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
+afterAll(() => mock.restore());
 
 // BR24, BR30, AC38, AC50: the candidates list hides the WOs of DRAFT units (legacy WOs stay); the approvers response
 // carries units[] and the approver sign-off of the main group, and never a name, signature, or approval of a DRAFT unit.

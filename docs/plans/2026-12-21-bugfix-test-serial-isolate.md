@@ -25,6 +25,9 @@ Modules: -
 - Probes (Bun 1.4.5): a preload `beforeAll`/`afterAll` runs once per process; an `afterAll` registered inside a test runs right after that test, one registered at collection time runs when its file or describe ends. That is why the per-caller restore of H3 broke 41 tracking tests (its collection-time path used `onTestFinished`).
 - Leaks: 14 files spy on `s3Lib` without any restore (`afterAll(() => mock.restore())` missing), plus `incoming.fixture.ts` (restore for the first importer only).
 - Fix H5: T2 and T3 below; T1 is reverted by T2.
+- Status 2026-12-22 (WIP, stopped by the user): the full serial run of H5 (scratch, no `--isolate`) gave 12612 pass, 44 fail: 3 known-slow `item/issuance/issuance-report.test.ts` cases (50k filter, local only) and the same 41 tracking cases as H3. Cause: `fakeS3Storage` called inside a test (tracking helpers) registers an `afterAll` that runs right after that test; the next test still needs the fake. Third failed hypothesis without `--isolate` (H2, H3, H5): stop rule of `bug-fix` §4.
+- Committed as WIP (valid for either direction): `afterAll` restores in the 13 leaking test files and `term-document.fixture.ts`, the own presign spy in `sign-off.item-key.test.ts`, and T3 (`conventions/s3-spy-restore.test.ts`). The `incoming.fixture.ts` change of H5 is not committed. T1 (`--isolate`) is still on the branch.
+- Open choice for the user: (a) keep `--isolate`, raise `backend-integration` `timeout-minutes` 45 → 75; (b) H6: each test file that uses the S3 fake calls a file-level restore helper at top level, and `fakeS3Storage` throws when `Bun.main` (the running file, probed) has not registered.
 
 ## Tasks
 
@@ -60,6 +63,8 @@ Modules: -
 | security | T1 | claude:opus-5-5 | 5b54e2309 | `bun run check:security` | 0 | PASS (4 changed files, 0 security scopes); no production source changed |
 | review | T1 | codex:gpt-6-luna high | 5b54e2309 | CODE r1 | 0 | APPROVED, no findings ([r1](../reviews/2026-12-21-bugfix-test-serial-isolate-code-branch-r1.md)) |
 | self-review BE | T1 | claude:opus-5-5 | 5b54e2309 | backend-testing checklist: no test skipped or weakened, guard test can fail, scope 3 files | 0 | pass |
+| probe | T2 | claude:opus-5-5 | 3460ef1bc + H5 (scratch) | full `bun run test:serial` without `--isolate` | 1 | 12612 pass, 44 fail (3 issuance-report 50k, 41 tracking); H5 rejected |
+| wip | T2, T3 | claude:opus-5-5 | 7a5bfc99e | `ARCH_ONLY=1 NODE_ENV=test bun test src/test/conventions/s3-spy-restore.test.ts` | 0 | RED on 7a5bfc99e listed the 14 files; 1/0 after the restores |
 
 ## Record
 
