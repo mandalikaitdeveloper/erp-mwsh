@@ -152,3 +152,85 @@ No new permission key. Main's new endpoints (internal batch suggestion, special 
 | No new frozen-table reader | S12f BR34 (`frozen-legacy-tables.arch.test.ts`) |
 | Each changed endpoint keeps its 401/403 tests from main | T07 |
 | Lesson ids renumbered at the merge | L616, L118 |
+
+## Change brief
+
+- Merge `origin/main` `63743280d` (#1027, #1037) into this branch. Main's QC behavior wins (BR1). Every stock posting stays on the item ledger (BR2); every read and write uses items (BR3); code and contract use the #995 port BR15 names (BR4).
+- Rename the 5 main migrations to `20261222090000`–`20261222090400`; the SQL stays byte-equal (BR5). Renumber main lessons `L598`–`L607` to `L624`–`L633` (BR6).
+- Design: `## Design` above. Module docs come from main with the merge: `docs/modules/qc/{incoming-item,receive-quantity-difference,special-test}/`, `docs/modules/qc/final-decision/` BR54–BR62, `docs/modules/notification/`. T14 ports their RM and old names.
+- Non-goals: no behavior beyond #1027 and #1037, no change to `main`, no deploy, #1029 out.
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | – (discovery done) | Ready stop passed (`e125d804c`) | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T0–T4, T14–T15 | Start bundle approved; merge commit; contract SHA; records | BE, FE (Mikael Aditya N); after T15: QA |
+| BE | Mikael Aditya N | T5–T10 | `be` rows in the ledger, API suite and typecheck green, security evidence, CODE track review APPROVED | ARC (records) |
+| FE | Mikael Aditya N | T11–T13 | `fe` rows in the ledger, web gate and `test:ui` green, security evidence, CODE track review APPROVED | ARC (records) |
+| QA | Mikael Aditya N | T16–T19 | CODE branch review APPROVED, QA report PASS, sign-off | User (end stop) |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T0 | docs | ARC | docs | this plan (Execution Context: approval, mode) | `feature-plan` | – | Commit `docs(plan): back-merge QC Incoming and special test approved` exists before T1; `bun scripts/base-branch.ts --fetch --require` exits 0; `staging` moved → merge it first (L487) | T3 |
+| T1 | contract | ARC | merge | merge commit of `63743280d`: the 62 paths of Design → Conflict resolution per layer; `docs/lessons/L598`–`L607` renamed to `L624`–`L633` with their index rows and every citation (BR6); `L464`, `L485` stay deleted | `backend-dev-flow`, `frontend-dev-flow`, `lessons-learned` | A08 | `git diff --name-only --diff-filter=U` prints nothing; `rg -n -e '^<<<<<<< ' -e '^>>>>>>> ' apps packages docs` finds nothing (positive control: `rg -c -e '^#' AGENTS.md`); `bun .agents/skills/lessons-learned/scripts/lessons.ts check` ok (AC9); the resolution rule per path in the ledger. Typecheck may stay red until T5 and T11; T2 records the caller list | T0 |
+| T2 | contract | ARC | migration, shared contract | `apps/api/prisma/migrations/20261222090000`–`20261222090400` (5 renamed folders, N1), `apps/api/prisma/schema.prisma` (main models checked: no RM relation, BR4 names), `packages/shared/src/qc/**`, `packages/shared/src/enums.ts`, `packages/shared/src/me/**` (main's notification schema), their `.schema.test.ts` | `backend-database`, `backend-endpoint` | D01, D13, H01, H06 | `cmp` of each renamed `migration.sql` with `git show 63743280d:<old path>` (AC8); from `apps/api`: `env DATABASE_URL=<dev> bunx prisma migrate deploy`, `migrate status` up to date, `bunx prisma generate`, the same deploy on the test URL; `bun run --cwd packages/shared gate`; `rg -n -e sj_number -e sj_date -e sj_qty -e sj_document_required -e matches_sj -e SURAT_JALAN packages/shared/src apps/api/prisma/schema.prisma` finds nothing (positive control: `rg -c delivery_note_number packages/shared/src`); `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` caller list (file, errors, owner task) in the ledger (L566) | T1 |
+| T3 | contract | ARC | self-review | – | `feature-plan` | – | Ledger rows `self-review SA` and `self-review ARC` (plan checklist, plan-checks greps) before the start bundle | – |
+| T4 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA (the T2 commit) and the T2 caller list in the ledger; next BE and FE (Mikael Aditya N). ARC stops | T2 |
+| T5 | be | BE | service, endpoint | `apps/api/src/modules/application/qc/**`, `apps/api/src/modules/application/me/notification/**`, `apps/api/src/modules/application/purchase/internal/{reject-followup.shared,purchase.coverage.utils}.ts`, `purchase/po/reject-followup/**`, `apps/api/src/lib/notification.ts` (main hunks on items, BR2–BR4; the list is `git diff --name-only ed062d6ff 63743280d -- apps/api/src/modules apps/api/src/lib`); tests `apps/api/src/test/qc/internal/goods-issue.special-test.test.ts` (new, AC2, AC3) | `backend-endpoint`, `backend-database`, `backend-testing` | A01, A08, D03, D09, S11, T07 | AC2 and AC3 fail first, then green: `bun run --cwd apps/api test src/test/qc/internal/goods-issue.special-test.test.ts`; held-lock test: two saves of destructive units on one lot, the second sees the first's HOLD (T07, L381); `rg -n -e rm_id -e rawMaterial -e raw_materials apps/api/src/modules/application/qc` finds nothing new against `staging` (positive control: `rg -c item_id apps/api/src/modules/application/qc/incoming`); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` errors only in test files (T6, T7) | T4 |
+| T6 | be | BE | tests | main's test changes under `apps/api/src/test/` outside `migration/` (`git diff --name-only ed062d6ff 63743280d -- apps/api/src/test`: `qc/**`, `me/notification/**`, `lib/notification.test.ts`, `fixtures/statements.ts`, `purchase/po/{po.reject-followup.test,reject-followup.fixture}.ts`, `purchase/po/payment/payment.notification.test.ts`, `setup.ts`, `setup.reset.test.ts`), ported to item fixtures (`qc.fixture.ts`, `incoming.coverage.fixture.ts`) and BR4 names; main's new cases of the deleted `incoming.receive.test.ts` go to `incoming.receive-item.test.ts` | `backend-testing` | T07, T08, T09 | Every main test file of `git diff --name-only ed062d6ff 63743280d -- apps/api/src/test` outside `src/test/migration/` is ported or mapped in the ledger (AC1); `bun run --cwd apps/api test src/test/qc/ src/test/me/ src/test/lib/notification.test.ts src/test/purchase/po/ src/test/setup.reset.test.ts`; AC4 API case (first three item names) and AC7 (receive with `delivery_note_*` and `sj_files`, 201, one `QC_RECEIVE_DIFFERENCE`) and AB1, AB2 green; typecheck has no error under `src/test/` | T5 |
+| T7 | be | BE | tests | `apps/api/src/test/migration/{qc-internal-batch,qc-special-test,notifications,shipment-arrival}.migration.test.ts` (new folder names, item fixtures) | `backend-database`, `backend-testing` | D13 | `bun run --cwd apps/api test:migration` green (AC8), alone, after the API suite (L620); typecheck clean | T6 |
+| T8 | be | BE | tests | `apps/api/src/test/arch/**` only when a main file adds a frozen-table read (AC5); BR4 names in `apps/api/scripts/**` | `backend-testing` | A08 | `bun run --cwd apps/api test src/test/arch/` (AC5); the AC58 `rg` of `docs/modules/item/release/README.md:368` finds nothing (AC6; positive control: the same `rg` on `origin/main` finds files) | T7 |
+| T9 | be | BE | self-review | – | `backend-security-review` | – | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; `bun run --cwd apps/api test` (AC10); security evidence `docs/reviews/2026-12-22-back-merge-qc-incoming-special-test-be-security.md`; ledger row `self-review BE` | T8 |
+| T10 | be | BE | hand-off | – | none (hand-off) | – | CODE track review (codex:gpt-6-luna medium, parallel slices) APPROVED; next ARC. BE stops | T9 |
+| T11 | fe | FE | ui, api-client | the 21 web conflict paths and every main web change of `git diff --name-only ed062d6ff 63743280d -- apps/web/src` (qc features, `components/ui/dialog/dialog.confirm.tsx`, `lib/utils/{index,print-report}.ts`, me notification, layout topbar, purchase reject follow-ups): `.rm.name` and `.rm.uom` → item fields, BR4 names; their tests under `apps/web/src/test/{qc,me,layout,lib,purchase/po}/**` | `frontend-dev-flow`, `frontend-api-client`, `frontend-testing` | FA02, F002, FT02, DS-N01 | Ported main tests fail first on the old names, then green: `bun run --cwd apps/web test:logic src/test/qc`, `bun run --cwd apps/web test:ui src/test/qc src/test/me src/test/layout src/test/purchase/po` and `test:logic src/test/lib` (AC4 popover case); `rg -n -e sj_number -e sj_date -e sj_qty -e matches_sj -e SURAT_JALAN apps/web/src` finds nothing (positive control: `rg -c delivery_note_number apps/web/src`); `rg -n -e '\.rm\.' apps/web/src/features/qc` finds nothing (positive control: `rg -c 'item\.' apps/web/src/features/qc/incoming`); `bun run --cwd apps/api build` then `bun run --cwd apps/web typecheck` | T4 |
+| T12 | fe | FE | self-review | – | `frontend-security-review` | – | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `bun run --cwd apps/web build`; security evidence `docs/reviews/2026-12-22-back-merge-qc-incoming-special-test-fe-security.md`; ledger row `self-review FE`; visual: QC Incoming list (item names popover), Terima Fisik with a difference, Cek Kualitas with a special test, at 1440×900 | T11 |
+| T13 | fe | FE | hand-off | – | none (hand-off) | – | CODE track review APPROVED; next ARC. FE stops | T12 |
+| T14 | docs | ARC | docs | `docs/modules/qc/{incoming-item,receive-quantity-difference,special-test,final-decision}/*.md`, `docs/modules/notification/*.md` (RM and BR4 names), `docs/prd/README.md` (rows `qa`, `Next: QA`), `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (BR4 names) | `module-documentation` | – | `rg -n -e sj_number -e sj_date -e sj_qty -e matches_sj -e RawMaterial docs/modules/qc/incoming-item docs/modules/qc/receive-quantity-difference docs/modules/qc/special-test` finds nothing (positive control: `rg -c delivery_note docs/modules/qc/final-decision`); `bun run --cwd apps/api postman:validate`; `bun scripts/check-parity.ts --strict`; committed before the CODE branch review | T10, T13 |
+| T15 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; rollout note (migrate deploy, new names; a database with the main names is recreated) in the PR draft; next QA. ARC stops | T14 |
+| T16 | qa | QA | black box | `docs/qa/2026-12-22-back-merge-qc-incoming-special-test.md` → Black box | `backend-testing`, `frontend-testing` | – | One BB row per AC1–AC10 and AB1–AB3 with its test or command and result; every row PASS | T15 |
+| T17 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR7 with `path:line` and its test; security evidence PASS; CODE branch review APPROVED | T15 |
+| T18 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review (codex:gpt-6-luna medium) APPROVED | T16, T17 |
+| T19 | qa | QA | hand-off | same file → Sign-off | none (hand-off) | – | QA sign-off; `branch-finish`; push by SHA, PR to `staging`, ready for review; CI not checked (billing, user rule); end stop to the user | T18 |
+
+- N1: the 5 folders keep main's order and their SQL. Present: `apps/api/prisma/migrations/20261221150100_item_s12f_english_names/` is the staging newest. Change (T2): `git mv` each main folder that T1 brings in to its Design → Migrations name.
+
+## Ownership
+
+| Track | May write | Owner |
+|---|---|---|
+| contract | everything in T1 (merge commit only); then `apps/api/prisma/**`, `packages/shared/src/**` | ARC |
+| be | `apps/api/src/**`, `apps/api/scripts/**` | BE |
+| fe | `apps/web/**` | FE |
+| docs | `docs/modules/**`, `docs/prd/README.md`, `apps/api/docs/postman/**`, the plan ledger | ARC |
+| qa | `docs/qa/2026-12-22-back-merge-qc-incoming-special-test.md`, `docs/reviews/*qa*` | QA |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: PENDING
+- Transport: inline
+- Orchestrator: none
+- Doc author: claude:opus-5-5 (this session; SA and ARC)
+- Doc reviewer: codex:gpt-6-luna, effort medium (user 2026-12-22)
+- Contract executor (ARC): claude:opus-5-5 (this session, inline)
+- be executor (BE): claude:opus-5-5 (this session, inline)
+- fe executor (FE): claude:opus-5-5 (this session, inline)
+- Code reviewer: codex:gpt-6-luna, effort medium, parallel slices
+- Review cap: none, loop until APPROVED
+- Finish: push + PR ready for review (user 2026-12-22); CI not checked (billing, user rule)
+- GitHub tracking: no
+- Team mode: team
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
+- QA report: docs/qa/2026-12-22-back-merge-qc-incoming-special-test.md (AC1–AC10, AB1–AB3, BR1–BR7)
+- Base commit: PENDING (T0)
+- Contract SHA: PENDING (T2)
+- Environment: worktree `~/orca/workspaces/ERP-FLAMBOYAN/qc-back-merge-incoming`; dev database `flamboyan_qcbm` (Redis 6383 DB 12); test database `flamboyan_qcbm_test` (Redis 6383 DB 11; parallel workers on 6380); API port 3110
+
+## Ledger
+
+| Step | Task | Agent | Commit | Command | Exit | Result |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus-5-5 (inline) | `e125d804c` | `feature-discovery` Definition of Ready | 0 | Every category Clear or N/A; BR1–BR7 each with an AC; Q1 answered; 0 ASSUMPTION. Pass |
