@@ -14,10 +14,10 @@ import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.sch
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { receiveConfirmationOf, useInternalBatchSuggestion, useReceiveDestinationOptions, useSuggestionActivation, type useIncomingReceive } from "../use.incoming";
 import {
-  buildReceiveRequest, hasAbsentBatch, itemsAboveTolerance, receiveDocumentProblems, receiveLotLimitMessage, receiveProblems, receiveReferences,
-  syncReceiveItems, RECEIVE_SUGGESTION_FIELDS, receiveSuggestionDate, type ReceiveAboveTolerance,
+  buildReceiveRequest, itemsAboveTolerance, needsInternalNumber, receiveDocumentProblems, receiveLotLimitMessage, receiveProblems, receiveReferences,
+  receiveSjFields, syncReceiveItems, RECEIVE_SUGGESTION_FIELDS, receiveSuggestionDate, type ReceiveAboveTolerance,
 } from "../incoming-forms";
-import { applyQCIssues, optionalText } from "../../qc-form";
+import { applyQCIssues } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
 import { ReceiveDocuments } from "./receive-documents";
@@ -90,10 +90,16 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   // A reload under an open question: the user did not see the new version or reference, so the question is not shown
   // (derived at render, FT05). The request of its own "Simpan" keeps it; that answer closes it.
   const openQuestion = aboveTolerance && (confirming || !isStale(aboveTolerance)) ? aboveTolerance : null;
-  const [lineValues, absentValues, receivedOn, internalNumber] = useWatch({ control: form.control, name: ["items", "absent", "received_on", "internal_batch_number"] });
-  const marked = hasAbsentBatch(lineValues ?? [], absentValues ?? {});
+  const [lineValues, absentValues, receivedOn, internalNumber, sjAbsentValue] = useWatch({
+    control: form.control, name: ["items", "absent", "received_on", "internal_batch_number", "sj_number_absent"],
+  });
+  // "Tidak ada nomor SJ" shows only while the Incoming stores no SJ number (BR63, AC92). A held attempt with the mark keeps it, so
+  // a reopen shows what it sent (FS12, DS-M07).
+  const canMarkSj = !incoming.sj_number || (receive.attempt !== null && sjAbsentValue === true);
+  // One field "Nomor internal" for "Tidak ada nomor SJ" and the lines with "Tidak ada batch" (BR64).
+  const marked = needsInternalNumber(lineValues ?? [], absentValues ?? {}, canMarkSj && sjAbsentValue === true);
   const lotLimit = receiveLotLimitMessage(lineValues ?? [], absentValues ?? {});
-  // "Nomor tanpa batch" starts with the suggestion of the server for the Tanggal terima of the form (BR57, BR58). An attempt
+  // "Nomor internal" starts with the suggestion of the server for the Tanggal terima of the form (BR57, BR58). An attempt
   // keeps the number it sent from its send until its release, also through "Kirim Ulang" (FS12).
   const suggestion = useInternalBatchSuggestion(incoming.slug, {
     receivedOn: receivedOn ?? "",
@@ -124,6 +130,13 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     // A closed dialog no longer waits for its read, nor for a suggestion.
     return () => { onRecoveryChange?.(false); suggestion.deactivate(); };
   }, [open, form]);
+
+  // A stored SJ number that arrives while the dialog is open removes "Tidak ada nomor SJ" and its value (ui.md → Terima Fisik
+  // dialog). The SJ fields then follow the stored data (useStoredSjFollow). A pending attempt keeps its values.
+  useEffect(() => {
+    if (!open || receive.attempt || !incoming.sj_number || !form.getValues("sj_number_absent")) return;
+    form.setValue("sj_number_absent", false);
+  }, [open, receive.attempt, incoming.sj_number, form]);
 
   // A reload can add or remove an item, or change its destination. Each item must have its lines, or the check of BR22 would not
   // see it. A destination that QC did not change follows the stored one, so the receive never sends an old one as a change.
@@ -198,20 +211,21 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     }
     const rows = payload.display?.rows ?? buildReceiveRequest(form.getValues("items"), references, form.getValues("absent"), "").rows;
     showReceiveError(refusal.error, form.setError, pathMapper(rows, payload.items.map((row) => row.po_item_slug), form.getValues("items")));
-    if (code === "STALE_VERSION") void readDetail();
+    // A refused "Tidak ada nomor SJ" means that the Incoming stores an SJ number now: the read shows it (BR63).
+    if (code === "STALE_VERSION" || (code === "QC_STATE_INVALID" && payload.sj_number_absent === true)) void readDetail();
   }, [open, refusal, receive.acknowledge, form]);
 
   // `confirmed`: the PO items that the user confirmed above 110%; every lot row of each carries the flag (BR3).
   const send = async (values: Values, confirmed: ReadonlySet<string>) => {
-    const { items: wireItems, internal_batch_number, rows } = buildReceiveRequest(values.items, references, values.absent, values.internal_batch_number, confirmed);
+    const { items: wireItems, internal_batch_number, rows } = buildReceiveRequest(values.items, references, values.absent, values.internal_batch_number, confirmed, values.sj_number_absent);
     const sentItems = direct ? withChangedDestinations(wireItems, values.destinations, items) : wireItems;
     const isCurrent = startRequest();
     const result = await receive.submit({
       received_on: values.received_on,
       items: sentItems,
       ...(internal_batch_number !== undefined && { internal_batch_number }),
-      ...(optionalText(values.sj_number) && { sj_number: values.sj_number.trim() }),
-      ...(values.sj_date && { sj_date: values.sj_date }),
+      // "Tidak ada nomor SJ" sends only its mark; else the typed number and date (BR24, BR63–BR65).
+      ...receiveSjFields(values),
       sj_files: values.sj_files,
       packing_list_files: values.packing_list_files,
       expected_version: incoming.version,
@@ -223,9 +237,12 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
   };
 
   const submit = form.handleSubmit(async (values) => {
-    const { items: wireItems, internal_batch_number, rows } = buildReceiveRequest(values.items, references, values.absent, values.internal_batch_number);
+    const { items: wireItems, internal_batch_number, rows } = buildReceiveRequest(values.items, references, values.absent, values.internal_batch_number, new Set(), values.sj_number_absent);
     const sentItems = direct ? withChangedDestinations(wireItems, values.destinations, items) : wireItems;
-    const body = { received_on: values.received_on, items: sentItems, ...(internal_batch_number !== undefined && { internal_batch_number }) };
+    const body = {
+      received_on: values.received_on, items: sentItems, ...(internal_batch_number !== undefined && { internal_batch_number }),
+      ...(values.sj_number_absent && { sj_number_absent: true as const }),
+    };
     const mapPath = pathMapper(rows, sentItems.map((row) => row.po_item_slug), values.items);
     const checked = ReceiveCheckSchema.safeParse(body);
     const problems = receiveDocumentProblems(values, incoming, storedKinds);
@@ -308,9 +325,10 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
             )}
             <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-3.5 border-0 p-0">
               <DatePickerForm name="received_on" control={form.control} label="Tanggal terima fisik" required error={errors.received_on} />
-              <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? setPreviewing : undefined} sjConflicts={storedSj.conflicts} onUseServer={storedSj.takeServer} />
+              <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? setPreviewing : undefined} sjConflicts={storedSj.conflicts} onUseServer={storedSj.takeServer}
+                sjMark={canMarkSj ? { storedSjDate: incoming.sj_date } : undefined} />
               {marked && <InternalBatchNumber compact suggestion={suggestion}
-                field={<InputForm name="internal_batch_number" control={form.control} label="Nomor tanpa batch" required autoComplete="off"
+                field={<InputForm name="internal_batch_number" control={form.control} label="Nomor internal" required autoComplete="off"
                   onChange={suggestion.markEdited} />} />}
               <div className="flex flex-col gap-3">
                 {items.map((item) => {
