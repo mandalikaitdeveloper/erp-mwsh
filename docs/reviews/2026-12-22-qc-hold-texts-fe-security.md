@@ -23,6 +23,13 @@ Review fixes, round 2: the fixes R2-1 to R2-8 (f0e4a7b1c, 9af6befa1, cae2bc7b9) 
   which now show, name no Hold while the detail is hidden. Tests: the R2-5 cases of `incoming-detail-ba.test.tsx`.
 - Observation, no finding: the success toasts of the count and the decision still name the lot while the detail is hidden. The same user
   sent that lot in the same session. The review asked for no change to the count and the decision.
+Review fixes, round 3: the fixes R3-1 to R3-3 (2fa627ca6, 9cfaa2ffa) were checked with the same checklist, no finding:
+- No new route, key, request field, HTML sink, or package.
+- FS01: a 403 or 404 of the detail read of a BA print starts one read of the page detail and marks the lots of Penyerahan for a new read.
+  A terminal answer hides the page through its present path, and each attempt stays (FS12). A 503, a photo failure, and a missing Hold
+  start no read. Tests: the R3-1 cases of `incoming-detail-ba.test.tsx` and `penyerahan-ready.test.tsx`.
+- The detail read of a BA print has no retry, so one click sends one detail request. Test: R3-2 in `use.ba-hold-print.test.tsx`.
+- AB7: each refused lot keeps its own notice and its refused version until its next opening.
 Status: PASS
 
 ## Entry points reviewed
@@ -125,7 +132,8 @@ Entry points reviewed: 6
 - Idempotency: not found: checked one key per opening, the kept key and payload of a lost answer (FS10, FS12), and the double submit.
 - Race conditions: not found: checked the version of the opening for the texts and the upload (AB3, AB7). The lot lock of the server
   (AB2) is verify after merge.
-- N+1: not found: checked the exact call list of the service. One request per save, one per file; the prints and the history add no request.
+- N+1: not found: checked the exact call list of the service. One request per save, one per file. Each BA click reads the detail once, and
+  the photos of its decision in at most one batch. The history, the inspection form, and the two reports on Incoming use loaded data.
 - A01 Access control / API1 / API5 / API7: not found: checked the UI keys against api.md. The backend checks are verify after merge.
   Tenant isolation: n/a (S09). No fetch of a user-supplied URL.
 - A02 Misconfiguration / API8: n/a: no configuration change. The known gap FS08 (no CSP in `apps/web`) stays.
@@ -158,3 +166,11 @@ Entry points reviewed: 6
 - `bun run --cwd apps/web test:ui`, four shards → exit 0 each (398 files, 5021 tests passed).
 - `bun run --cwd apps/web typecheck`, `check:conventions` (0 error, 3 warn), and `check:arch` → exit 0 each.
 - Not run: `build`.
+
+## Track checks of round 3 (on 9cfaa2ffa)
+
+- `bun run --cwd apps/web test:logic src/test/qc src/test/lib src/test/components` → exit 0 (92 files, 1426 tests passed).
+- `bun run --cwd apps/web test:ui src/test/qc`, two shards → exit 0 each (53 files, 1385 tests passed).
+- `bun run --cwd apps/web typecheck`, `check:conventions` (0 error, 3 warn), and `check:arch` → exit 0 each.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0, no hit.
+- Not run: the full `test:logic`, the full `test:ui`, and `build`.
