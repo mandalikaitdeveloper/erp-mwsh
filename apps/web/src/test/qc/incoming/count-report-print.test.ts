@@ -2,8 +2,8 @@ import { describe, expect, test } from "vitest";
 import { buildCountDocument, renderCountPrint } from "@/features/qc/incoming/prints/count-report-print";
 import { incomingWith, wireCount, wireLot } from "./decision.fixtures";
 
-function printOf(fields: Record<string, unknown> = {}) {
-  const incoming = incomingWith([wireLot("lot-0012", { accepted_qty: 998, counts: [wireCount("c-1", fields)] })]);
+function printOf(fields: Record<string, unknown> = {}, lotFields: Record<string, unknown> = {}) {
+  const incoming = incomingWith([wireLot("lot-0012", { accepted_qty: 998, counts: [wireCount("c-1", fields)], ...lotFields })]);
   const item = incoming.items![0]!;
   const lot = item.lots[0]!;
   return { incoming, item, lot, count: lot.counts[0]! };
@@ -56,6 +56,22 @@ describe("the documents of Cek Kuantitas (final-decision BR6, BR7)", () => {
     const data = printOf({ box_lines: [], opened_box_count: null, minimum_opened_box_count: null });
     expect(values(data)).toMatchObject({ "Box fisik": null, "Box dibuka": null });
     expect(buildCountDocument(data).rows).toEqual([{ kind: "Tidak ada" }]);
+  });
+
+  test("BR60 the Laporan Kuantitas and the BA of a count Hold print an internal number as SJ-2612-IMP-001 (Tanpa batch supplier)", () => {
+    const internal = { supplier_batch: "SJ-2612-IMP-001", supplier_batch_internal: true };
+    expect(values(printOf({}, internal))).toMatchObject({ "Batch supplier": "SJ-2612-IMP-001 (Tanpa batch supplier)" });
+    expect(values(printOf({ outcome: "HOLD", ba_number: "BAK-202612-00001" }, internal))).toMatchObject({ "Batch supplier": "SJ-2612-IMP-001 (Tanpa batch supplier)" });
+    expect(values(printOf({}, { supplier_batch: "B-2413" }))).toMatchObject({ "Batch supplier": "B-2413" });
+    expect(values(printOf({ outcome: "HOLD", ba_number: "BAK-202612-00001" }, { supplier_batch: "B-2413" }))).toMatchObject({ "Batch supplier": "B-2413" });
+  });
+
+  test("BR60 FS03 a supplier batch of <b>x</b> prints as text on the report and on the BA", () => {
+    for (const fields of [{}, { outcome: "HOLD", ba_number: "BAK-202612-00001" }]) {
+      const html = renderCountPrint(printOf(fields, { supplier_batch: "<b>x</b>" }));
+      expect(html).not.toContain("<b>x</b>");
+      expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
+    }
   });
 
   test("FS03 escapes typed text", () => {

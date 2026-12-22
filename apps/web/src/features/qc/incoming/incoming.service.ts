@@ -1,5 +1,4 @@
 import { apiFetch } from "@/lib/api";
-import type { PaginatedResponse } from "@erp/shared";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import {
@@ -11,11 +10,14 @@ import {
   QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD,
   QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
   ResponseQCIncomingListSchema,
+  ResponseQCInternalBatchSuggestionSchema,
   type QCIncomingItemInputDTO,
   type QueryQCIncomingDTO,
   type RequestQCIncomingDTO,
   type RequestQCIncomingSupplierBatchDTO,
   type ResponseQCIncomingDTO,
+  type ResponseQCIncomingListDTO,
+  type ResponseQCInternalBatchSuggestionDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { INCOMING_BASE, INCOMING_INVALID, incomingPath, parseIncoming } from "./incoming-request";
 import { parseQCResponse } from "./qc-response";
@@ -24,9 +26,10 @@ import { parseQCResponse } from "./qc-response";
 const post = async (url: string, body: object, method: "POST" | "PATCH" = "POST"): Promise<ResponseQCIncomingDTO> =>
   parseIncoming(await apiFetch<unknown>(url, { method, json: body }));
 
+// The list row adds the ordered item names (qc/incoming-item api.md, N2); detail and mutations keep ResponseQCIncomingDTO.
 export const list = async (
   query: Partial<QueryQCIncomingDTO> = {},
-): Promise<PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>> =>
+): Promise<ResponseQCIncomingListDTO> =>
   parseQCResponse(ResponseQCIncomingListSchema, await apiFetch<unknown>(INCOMING_BASE, { searchParams: query }), INCOMING_INVALID);
 
 // Destination choices of Terima Fisik (BR14). Needs qc:incoming:receive only (FS01-B1); the same list as the Tandai Tiba lookup.
@@ -50,10 +53,11 @@ export const edit = (
 // A lost answer is reported as ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
 export const receive = async (
   slug: string,
-  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "notes" | "sj_number" | "sj_date">
+  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "notes" | "sj_number" | "sj_date" | "internal_batch_number">
     & Required<Pick<RequestQCIncomingDTO, "expected_version" | "expected_po_version" | "received_on">>
     & {
-      items: Array<Pick<QCIncomingItemInputDTO, "po_item_slug" | "over_receipt_reason" | "supplier_batch" | "destination_warehouse_slug" | "packing_lines">
+      items: Array<Pick<QCIncomingItemInputDTO,
+        "po_item_slug" | "over_receipt_reason" | "supplier_batch" | "supplier_batch_absent" | "destination_warehouse_slug" | "packing_lines" | "confirm_over_tolerance">
         & Required<Pick<QCIncomingItemInputDTO, "received_qty">>>;
       sj_files?: readonly QCFileSelection[];
       packing_list_files?: readonly QCFileSelection[];
@@ -84,6 +88,19 @@ export const updateSupplierBatches = async (
   parseIncoming(await apiFetch<unknown>(incomingPath(slug, "supplier-batches"), {
     method: "PATCH", json: { idempotency_key, ...body }, isCurrent, throwOnUnknownOutcome: true,
   }));
+
+// The suggestion of "Nomor tanpa batch" (final-decision api.md → Suggestion read, BR58). Before the receipt the date of the form
+// names the month; after it (`received_on` undefined) the server takes the stored date. The read reserves nothing.
+export const internalBatchSuggestion = async (
+  slug: string,
+  received_on: string | undefined,
+  isCurrent: () => boolean,
+): Promise<ResponseQCInternalBatchSuggestionDTO> =>
+  parseQCResponse(
+    ResponseQCInternalBatchSuggestionSchema,
+    await apiFetch<unknown>(incomingPath(slug, "internal-batch-suggestion"), received_on === undefined ? { isCurrent } : { searchParams: { received_on }, isCurrent }),
+    INCOMING_INVALID,
+  );
 
 // A RECEIVE correction needs expected_po_version; the API rejects it without it. Koreksi Hitung: incoming-count.service.ts.
 export const correct = (

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -9,6 +9,12 @@ import { cleanupQcCoverageWarehouses, cleanupQcRows, seedCountCorrection, seedCo
 import { seedLegacyReceipt } from "../../purchase/receipt/receipt.fixtures.js";
 import { cleanupTracking, seedShipment, seedTrackingPo } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupPaymentFixtures, cleanupRecipientAccounts, seedPaymentPo, seedRecipientAccount, type PaymentPoFixture } from "../../purchase/po/payment/payment.fixture.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import type { RequestUser } from "../../../types/index.js";
+import { attachReceiveDocuments } from "../../qc/qc.fixture.js";
+import { cleanupCoverage, incomingOf, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
+import { cleanupQcIncoming, createInput, jakartaDate, saveShipmentDocuments, seedQcContext } from "../../qc/incoming/incoming.fixture.js";
+import { day } from "../../purchase/tracking/tracking.fixture.js";
 
 // BR31, BR32: the bell routes. Self-service under `me/` (S01 exception): own-row scope instead of 403.
 const IMPORT_PREFIX = "ntf-rt-imp";
@@ -245,6 +251,159 @@ describe("QC_COUNT_DIFFERENCE rows (lot-inspection BR34, AC39, AB7)", () => {
         const body = ResponseNotificationListSchema.parse(await dataOf(await getJson(BASE, await tokenFor(buyer, [IMPORT_READ]))));
 
         expect(body).toMatchObject({ items: [], total: 0 });
+    });
+});
+
+describe("QC_RECEIVE_DIFFERENCE rows (receive-quantity-difference BR4, BR8, AB4)", () => {
+    const W1_KEYS = ["qc:incoming:read", "qc:incoming:receive", LOCAL_READ, "purchase:po:local:receive", "purchase:tracking:read"];
+    const REASON = "Supplier kirim lebih";
+    let recipient: Account;
+    let w1: RequestUser;
+    type Target = { slug: string; po_id: string; po_item_slugs: string[]; po_item_ids: string[] };
+    type Row = { index: number; qty: number; reason?: string; confirm?: boolean };
+
+    beforeAll(async () => {
+        recipient = await seedRecipientAccount("ntf-rt", "rcv", ["purchase:tracking:read", LOCAL_READ], { user: "active" });
+        const writer = await seedRecipientAccount("ntf-rt", "rcv-w1", W1_KEYS, { user: "active" });
+        w1 = { id: writer.id, role: "staff", perms: W1_KEYS, is_system: false, email: writer.email };
+    });
+    const cleanup = async () => {
+        await cleanupCoverage();
+        await cleanupQcIncoming();
+    };
+    beforeEach(cleanup);
+    afterEach(cleanup);
+
+    /** SH-01 (Darat): item A 100 kg and item B 50 kg, arrived and not received. */
+    const arrivedSh01 = async (): Promise<Target & { shipment_slug: string }> => {
+        const po = await seedCountPo(100, 50);
+        const shipment = await seedShipment(po, { reference: "SH-01", shipped_on: day("2026-11-10"), items: [{ index: 0, qty: 100 }, { index: 1, qty: 50 }] });
+        await prisma.purchaseTrackingShipment.update({ where: { id: shipment.id }, data: { transport_method: "LAND" } });
+        const { arrival } = await saveShipmentDocuments(po.po_slug, shipment.slug, { destination_warehouse_slug: await seedCoverageWarehouse(), sj_number: "SJ-01", sj_date: jakartaDate() });
+        return { slug: arrival.qc_incoming.slug, po_id: po.po_id, po_item_slugs: po.po_item_slugs, po_item_ids: po.po_item_ids, shipment_slug: shipment.slug };
+    };
+    /** An Incoming without a shipment: item A SJ 150 and allocated 100 (the ordered rest), item B allocated 50. */
+    const allocatedOnly = async (): Promise<Target> => {
+        const ctx = await seedQcContext({ ordered: [100, 50] });
+        const { incoming } = await incomingService.create(createInput(ctx, {
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 150 }, { po_item_slug: ctx.po.po_item_slugs[1]!, sj_qty: 50 }],
+        }), { ...w1, perms: [], is_system: true });
+        await attachReceiveDocuments(incoming.slug);
+        return { slug: incoming.slug, po_id: ctx.po.po_id, po_item_slugs: ctx.po.po_item_slugs, po_item_ids: ctx.po.po_item_ids };
+    };
+    const receive = async (target: Target, rows: Row[]) => {
+        const current = await incomingOf(target.slug);
+        await incomingService.receive(target.slug, {
+            expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: rows.map((row) => ({
+                po_item_slug: target.po_item_slugs[row.index]!, received_qty: row.qty,
+                ...(row.reason !== undefined && { over_receipt_reason: row.reason }), ...(row.confirm !== undefined && { confirm_over_tolerance: row.confirm }),
+            })),
+        }, w1);
+    };
+    /** The item name and unit as the QC Incoming detail shows them. */
+    const itemOf = async (target: Target, index: number) => {
+        const item = await prisma.qCIncomingItem.findFirstOrThrow({
+            where: { incoming: { slug: target.slug }, po_item_id: target.po_item_ids[index]! },
+            select: { uom_snapshot: true, po_item: { select: { rm_name_snapshot: true, rm: { select: { name: true, unit: { select: { name: true } } } } } } },
+        });
+        return { item_name: item.po_item.rm_name_snapshot || item.po_item.rm.name, unit: item.uom_snapshot ?? item.po_item.rm.unit?.name ?? null };
+    };
+    const listOne = async () => {
+        const body = ResponseNotificationListSchema.parse(await dataOf(await getJson(BASE, await tokenFor(recipient, [LOCAL_READ]))));
+        const rows = body.items.filter((item) => item.type === "QC_RECEIVE_DIFFERENCE");
+        expect(rows).toHaveLength(1);
+        return rows[0]!;
+    };
+
+    test("AC6: the row names the shipment and only item A with reference 100, received 125, and +25", async () => {
+        const target = await arrivedSh01();
+        await receive(target, [{ index: 0, qty: 125, reason: REASON, confirm: true }, { index: 1, qty: 50 }]);
+
+        const row = await listOne();
+
+        expect(row).toMatchObject({ message: "Selisih terima fisik QC", payment: null, count_difference: null, read_at: null });
+        expect(row.receive_difference).toEqual({
+            shipment_slug: target.shipment_slug, transport_method: "LAND", shipment_reference: "SH-01",
+            items: [{ ...(await itemOf(target, 0)), reference_qty: 100, received_qty: 125, difference_qty: 25, is_absent: false }],
+        });
+    });
+
+    test("AC7: item A 80 gives Kurang 20", async () => {
+        const target = await arrivedSh01();
+        await receive(target, [{ index: 0, qty: 80 }, { index: 1, qty: 50 }]);
+
+        expect((await listOne()).receive_difference?.items).toEqual([{ ...(await itemOf(target, 0)), reference_qty: 100, received_qty: 80, difference_qty: -20, is_absent: false }]);
+    });
+
+    test("AC15: an absent item A has received 0, the full shipment short, and is_absent", async () => {
+        const target = await arrivedSh01();
+        await receive(target, [{ index: 1, qty: 50 }]);
+
+        expect((await listOne()).receive_difference?.items).toEqual([{ ...(await itemOf(target, 0)), reference_qty: 100, received_qty: 0, difference_qty: -100, is_absent: true }]);
+    });
+
+    test("two differing items keep the order of the QC Incoming detail, and batch rows of one item add up", async () => {
+        const target = await arrivedSh01();
+        await receive(target, [{ index: 1, qty: 40 }, { index: 0, qty: 70, reason: REASON, confirm: true }, { index: 0, qty: 60, reason: REASON, confirm: true }]);
+
+        // The QC Incoming detail order: created_at, then id. One create writes both items with one created_at (L293).
+        const order = await prisma.qCIncomingItem.findMany({ where: { incoming: { slug: target.slug } }, orderBy: [{ created_at: "asc" }, { id: "asc" }], select: { po_item_id: true } });
+        const expected = {
+            [target.po_item_ids[0]!]: { ...(await itemOf(target, 0)), reference_qty: 100, received_qty: 130, difference_qty: 30, is_absent: false },
+            [target.po_item_ids[1]!]: { ...(await itemOf(target, 1)), reference_qty: 50, received_qty: 40, difference_qty: -10, is_absent: false },
+        };
+        expect((await listOne()).receive_difference?.items).toEqual(order.map((item) => expected[item.po_item_id]!));
+    });
+
+    test("AC20: without a shipment the reference is the allocation (100, not the SJ 150), also after the receive set it to 0", async () => {
+        const target = await allocatedOnly();
+        await receive(target, [{ index: 0, qty: 80 }, { index: 1, qty: 50 }]);
+
+        const row = await listOne();
+
+        expect((await prisma.qCIncomingItem.findMany({ where: { incoming: { slug: target.slug } }, select: { allocated_qty: true } })).map((item) => Number(item.allocated_qty))).toEqual([0, 0]);
+        expect(row.receive_difference).toEqual({
+            shipment_slug: null, transport_method: null, shipment_reference: null,
+            items: [{ ...(await itemOf(target, 0)), reference_qty: 100, received_qty: 80, difference_qty: -20, is_absent: false }],
+        });
+    });
+
+    test("AC25: an absent item A without a shipment has reference 100 and is_absent", async () => {
+        const target = await allocatedOnly();
+        await receive(target, [{ index: 1, qty: 50 }]);
+
+        expect((await listOne()).receive_difference?.items).toEqual([{ ...(await itemOf(target, 0)), reference_qty: 100, received_qty: 0, difference_qty: -100, is_absent: true }]);
+    });
+
+    test("AC23: two mark reads both answer the same receive_difference", async () => {
+        const target = await arrivedSh01();
+        await receive(target, [{ index: 0, qty: 125, reason: REASON, confirm: true }, { index: 1, qty: 50 }]);
+        const listed = await listOne();
+        const token = await tokenFor(recipient, [LOCAL_READ]);
+
+        const first = await postJson(`${BASE}/${listed.slug}/read`, {}, token);
+        const second = await postJson(`${BASE}/${listed.slug}/read`, {}, token);
+
+        expect([first.status, second.status]).toEqual([200, 200]);
+        expect(ResponseNotificationSchema.parse(await dataOf(first)).receive_difference).toEqual(listed.receive_difference);
+        expect(ResponseNotificationSchema.parse(await dataOf(second)).receive_difference).toEqual(listed.receive_difference);
+    });
+
+    test("AB4: without the category read key the row is not listed, not counted, 404 on mark read, and stays unread", async () => {
+        const target = await arrivedSh01();
+        await receive(target, [{ index: 0, qty: 80 }, { index: 1, qty: 50 }]);
+        const listed = await listOne();
+        const token = await tokenFor(recipient, [IMPORT_READ, "purchase:tracking:read"]);
+
+        const list = ResponseNotificationListSchema.parse(await dataOf(await getJson(BASE, token)));
+        const count = ResponseNotificationUnreadCountSchema.parse(await dataOf(await getJson(`${BASE}/unread-count`, token)));
+        const read = await postJson(`${BASE}/${listed.slug}/read`, {}, token);
+
+        expect(list.items.map((item) => item.slug)).not.toContain(listed.slug);
+        expect(count.unread_count).toBe(0);
+        expect(read.status).toBe(404);
+        expect(await readAtOf(listed.slug)).toBeNull();
     });
 });
 

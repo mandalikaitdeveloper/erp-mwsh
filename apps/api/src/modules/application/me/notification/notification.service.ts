@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { NotFoundError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
@@ -8,6 +8,7 @@ import type { RequestUser } from "../../../../types/index.js";
 import {
     NOTIFICATION_MESSAGE,
     type NotificationCountDifferenceDTO,
+    type NotificationReceiveDifferenceDTO,
     type QueryNotificationDTO,
     type ResponseNotificationDTO,
     type ResponseNotificationListDTO,
@@ -52,6 +53,24 @@ const notificationSelect = {
             },
         },
     },
+    receipt: {
+        select: {
+            items: { select: { po_item_id: true, qty: true } },
+            qc_incomings: {
+                select: {
+                    tracking_shipment: { select: { slug: true, transport_method: true, reference: true } },
+                    // The order of the QC Incoming detail (`qc/incoming/internal/incoming-read.shared.ts`).
+                    items: {
+                        orderBy: [{ created_at: "asc" }, { id: "asc" }],
+                        select: {
+                            po_item_id: true, receive_reference_qty: true, uom_snapshot: true,
+                            po_item: { select: { rm_name_snapshot: true, rm: { select: { name: true, unit: { select: { name: true } } } } } },
+                        },
+                    },
+                },
+            },
+        },
+    },
 } satisfies Prisma.NotificationSelect;
 
 type NotificationRow = Prisma.NotificationGetPayload<{ select: typeof notificationSelect }>;
@@ -65,6 +84,34 @@ const toCountDifference = ({ delta_qty, lot: { incoming, incoming_item: item } }
     difference_qty: delta_qty.toNumber(),
 });
 
+/**
+ * Receive-quantity-difference BR4, BR8: every Incoming item whose received total differs from the reference stored at the
+ * receive (`receive_reference_qty`, BR1). An item without a receipt row was marked absent. The receipt holds one Incoming.
+ */
+const toReceiveDifference = ({ items: receiptItems, qc_incomings: [incoming] }: NonNullable<NotificationRow["receipt"]>): NotificationReceiveDifferenceDTO | null => {
+    if (!incoming) return null;
+    const items = incoming.items.flatMap((item) => {
+        if (item.receive_reference_qty === null) return [];
+        const rows = receiptItems.filter((row) => row.po_item_id === item.po_item_id);
+        const received = rows.reduce((sum, row) => sum.plus(row.qty), new Prisma.Decimal(0));
+        if (received.equals(item.receive_reference_qty)) return [];
+        return [{
+            item_name: item.po_item.rm_name_snapshot || item.po_item.rm.name,
+            unit: item.uom_snapshot ?? item.po_item.rm.unit?.name ?? null,
+            reference_qty: item.receive_reference_qty.toNumber(),
+            received_qty: received.toNumber(),
+            difference_qty: received.minus(item.receive_reference_qty).toNumber(),
+            is_absent: rows.length === 0,
+        }];
+    });
+    return {
+        shipment_slug: incoming.tracking_shipment?.slug ?? null,
+        transport_method: incoming.tracking_shipment?.transport_method ?? null,
+        shipment_reference: incoming.tracking_shipment?.reference ?? null,
+        items,
+    };
+};
+
 const toNotification = (row: NotificationRow): ResponseNotificationDTO => ({
     slug: row.slug,
     type: row.type,
@@ -72,6 +119,7 @@ const toNotification = (row: NotificationRow): ResponseNotificationDTO => ({
     po: { slug: row.po.slug, po_number: row.po.po_number },
     payment: row.payment && { amount: row.payment.amount.toNumber(), currency: row.po.currency },
     count_difference: row.count && toCountDifference(row.count),
+    receive_difference: row.receipt && toReceiveDifference(row.receipt),
     created_at: row.created_at,
     read_at: row.read_at,
 });

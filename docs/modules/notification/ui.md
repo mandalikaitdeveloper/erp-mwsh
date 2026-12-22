@@ -8,17 +8,18 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/me/notifica
 ```mermaid
 flowchart LR
   shell["Any page: topbar"] -->|"Bell (Notifikasi)"| pop{{"Notification popover"}}
-  pop -->|"Click a notification"| detail["/purchase/tracking/$poSlug"]
+  pop -->|"Click a payment notification"| detail["/purchase/tracking/$poSlug"]
+  pop -->|"Click a QC count or receive difference"| delivery["/purchase/delivery/$poSlug (tab all)"]
   pop -->|"Esc or click outside"| shell
 ```
 
-Entry point: a holder of `purchase:tracking:write` sees the bell on every page of the application shell.
+Entry point: a holder of `purchase:tracking:read` sees the bell on every page of the application shell ([receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR9).
 
 ## Screens
 
 | Place | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| Topbar bell + popover | Unread count and the latest notifications | none (self-service); shown to `purchase:tracking:write` holders (UX only) | mark read on click (own rows) | implemented |
+| Topbar bell + popover | Unread count and the latest notifications | none (self-service); shown to `purchase:tracking:read` holders (UX only; [receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR9) | mark read on click (own rows) | implemented |
 
 ## Elements
 
@@ -34,7 +35,7 @@ Breadcrumb @muted                                   [Bell (3)] @ghost [Avatar]
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Bell button | - | opens the popover | shown only with `purchase:tracking:write` (`usePermissions().has`) | AC38 |
+| Bell button | - | opens the popover | shown only with `purchase:tracking:read` (`usePermissions().has`) ([receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR9) | AC38 |
 | Unread badge | `unread_count`; hidden at 0; "99+" above 99 | refresh → `GET /api/app/me/notifications/unread-count` every 60 s and on window focus | own rows (BR32) | AC37, AC38 |
 
 ### Popover `Notifikasi`
@@ -54,8 +55,8 @@ Notifikasi @title
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| List | per row: `message`, `po.po_number`, `payment.amount`, `payment.currency`, `created_at`, `read_at` (unread when null) | load → `GET /api/app/me/notifications?page&take=50`; next page on scroll (`use-load-more-sentinel`) | own rows, readable categories (BR32) | AC37, AC39 |
-| Row click | - | `POST /api/app/me/notifications/:slug/read` (skipped when `read_at` is set or in act-as, AC45), then navigate to `/purchase/tracking/$poSlug` with `po.slug`; the popover closes | own row | AC38 |
+| List | per row: `message`, `po.po_number`, `payment.amount`, `payment.currency`, `created_at`, `read_at` (unread when null); a count difference adds its transport and item (lot-inspection BR34); a receive difference adds its transport, shipment reference, and one line per item ([receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR4, BR8) | load → `GET /api/app/me/notifications?page&take=50`; next page on scroll (`use-load-more-sentinel`) | own rows, readable categories (BR32) | AC37, AC39 |
+| Row click | - | `POST /api/app/me/notifications/:slug/read` (skipped when `read_at` is set or in act-as, AC45), then navigate to `/purchase/tracking/$poSlug` with `po.slug`, or to `/purchase/delivery/$poSlug` tab `all` for a QC count or receive difference ([receive-quantity-difference](../qc/receive-quantity-difference/README.md) AC14); the popover closes | own row | AC38 |
 | Empty | "Belum ada notifikasi." | - | - | - |
 | Load error | "Notifikasi gagal dimuat." with `Coba lagi` | refetch the list | - | - |
 
@@ -64,12 +65,14 @@ refresh shows the server state. The list and the count refetch after a successfu
 
 ## Permission matrix
 
-| Action (permission) | Purchasing with tracking write | Account without tracking write |
-|---|---|---|
-| See the bell (UX only; `purchase:tracking:write`) | allow | deny |
-| List, count, and mark read own notifications (self-service, own rows, readable categories) | allow | allow (the API answers; it receives no notification) |
-| Mark read another account's notification | deny (404) | deny (404) |
-| Mark read in an act-as session (`forbidActAs`) | deny (403) | deny (403) |
+| Action (permission) | Purchasing with tracking write | Purchasing reader (tracking read, no write) | Account without tracking read |
+|---|---|---|---|
+| See the bell (UX only; `purchase:tracking:read` ([receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR9)) | allow | allow | deny |
+| Receive a payment notification (`purchase:tracking:write`, `purchase:tracking:read`, PO category `read`) | allow | deny | deny |
+| Receive a QC count or receive difference (`purchase:tracking:read`, PO category `read`; [receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR5) | allow | allow | deny |
+| List, count, and mark read own notifications (self-service, own rows, readable categories) | allow | allow | allow (the API answers; it receives no notification) |
+| Mark read another account's notification | deny (404) | deny (404) | deny (404) |
+| Mark read in an act-as session (`forbidActAs`) | deny (403) | deny (403) | deny (403) |
 
 ## List loading mode (user decision, FD04)
 

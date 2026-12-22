@@ -9,7 +9,8 @@ import { env } from "../../config/env.js";
 // migration file runs against seeded rows inside one transaction that rolls back at the end.
 const CHECK_VIOLATION = "23514";
 const RAISE_EXCEPTION = "P0001";
-const RESTRICT_VIOLATION = "23001";
+// ON DELETE RESTRICT answers 23001 or 23503, by PostgreSQL version (L358).
+const RESTRICTED = /^(23001|23503)$/;
 const NOTE_CHECK = "purchase_tracking_shipments_note_not_blank";
 const VERSION_CHECK = "purchase_tracking_po_remarks_version_positive";
 const MIGRATION_SQL = new URL("../../../prisma/migrations/20261211090000_shipment_arrival_note_po_remark/migration.sql", import.meta.url);
@@ -262,7 +263,7 @@ describe("BR21: the PO remark table", () => {
   test("refuses a remark for an unknown PO and refuses to delete a PO that has a remark", async () => {
     expect(await attempt(remarkSql("sam-no-po", 1))).toMatchObject({ code: "23503" });
     expect(await attempt(remarkSql("sam-po", 1), `DELETE FROM "purchase_orders" WHERE "id" = 'sam-po'`)).toMatchObject({
-      code: RESTRICT_VIOLATION,
+      code: expect.stringMatching(RESTRICTED),
       constraint: "purchase_tracking_po_remarks_po_id_fkey",
     });
   });

@@ -111,7 +111,7 @@ Only the reason field and its limit change. [final-decision](../final-decision/u
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Alasan kelebihan terima | shows when the item total is above the quantity of its own shipment (was: above `allocated_qty`) | – | `qc:incoming:receive` + PO category `read` and `receive` keys | AC28, AC29 |
-| Quantity above 110% of the shipment | field error "Paling banyak 7.920 Pcs (110% dari jumlah kiriman)" | – | same | AC29 |
+| Quantity above 110% of the shipment | warning "Di atas 110% jumlah dikirim. Konfirmasi saat simpan." and the question "Simpan jumlah di atas 110%?" before the save; no field error ([receive-quantity-difference ui](../receive-quantity-difference/ui.md), BR1, BR3) | – | same | AC29 |
 | Simpan | – | `POST /api/app/qc/incoming/:slug/receive` | same | AC28, AC29 |
 
 ### Hitung Kuantitas dialog
@@ -275,7 +275,7 @@ Below `sm` each table row becomes a block with labels, so that no number needs a
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Row of a count difference | "Selisih hitung QC", PO number, transport, item with difference, time; no amount | `GET /api/app/me/notifications`; click → mark read, then `/purchase/delivery/$poSlug` (D11) | `purchase:tracking:write` + `purchase:tracking:read` + PO category `read` key | AC39, AC40 |
+| Row of a count difference | "Selisih hitung QC", PO number, transport, item with difference, time; no amount | `GET /api/app/me/notifications`; click → mark read, then `/purchase/delivery/$poSlug` (D11) | `purchase:tracking:read` + PO category `read` key ([receive-quantity-difference](../receive-quantity-difference/README.md) BR5) | AC39, AC40 |
 
 ### PO detail, "Tindak Lanjut REJECT" — delta
 
@@ -297,7 +297,7 @@ Below `sm` each table row becomes a block with labels, so that no number needs a
 | Ubah Standar (`qc:incoming:sampling-choose`) | deny | allow | deny | deny | deny |
 | Open a photo on the Incoming (`qc:incoming:read` + PO category `read`) | allow | allow | allow | deny | deny |
 | See flags and the shipment table (`purchase:tracking:read` + PO category `read`) | deny | deny | deny | allow | allow |
-| Receive the bell (`purchase:tracking:write`, `purchase:tracking:read` + PO category `read`) | deny | deny | deny | allow | deny |
+| Receive the bell (`purchase:tracking:read` + PO category `read`; [receive-quantity-difference](../receive-quantity-difference/README.md) BR5) | deny | deny | deny | allow | allow |
 | See baris cacat and photos on the PO detail (its read access + PO category `read`) | deny | deny | deny | allow | allow |
 
 Roles are table-driven. The columns name the usual grants; a deployment can combine them. A row with a PO

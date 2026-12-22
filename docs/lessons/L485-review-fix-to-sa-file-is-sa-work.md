@@ -22,3 +22,5 @@ Plan note N14 of this change. Follow-up for the next lessons fold: add the line 
 ## Evidence
 
 Review `docs/reviews/2026-12-04-qc-sampling-standard-plan-r5.md` finding F6. `docs/team.md` → Path ownership.
+
+Repeat: review `docs/reviews/2026-12-21-qc-receive-quantity-difference-plan-r2.md` finding F6. A records task gave `ARC` the requirement text of a `ui.md`.

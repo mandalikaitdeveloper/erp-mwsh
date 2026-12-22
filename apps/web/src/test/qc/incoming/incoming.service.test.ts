@@ -47,6 +47,40 @@ describe("incomingService reads", () => {
         expect(res.query.date_from).toBe("2026-10-01");
     });
 
+    // qc/incoming-item AC11, BR5, N2, N5: the list returns the shared list row with its ordered item names.
+    it("AC11: keeps the ordered item_previews of each row, an empty name included, with the same request", async () => {
+        const item_previews = [
+            { slug: "inc-item-2", name: "Tutup Botol" },
+            { slug: "inc-item-1", name: "Botol 30 ml" },
+            { slug: "inc-item-3", name: "" },
+        ];
+        const query = { search: "QCI", page: 1, take: 25 };
+        apiFetchMock.mockResolvedValueOnce(wirePage({ ...wireIncoming, item_previews }, query));
+
+        const res = await incomingService.list(query);
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming", { searchParams: query }]]);
+        expect(res.items[0]?.item_previews).toEqual(item_previews);
+    });
+
+    it("AC11: reads a legacy page without item_previews as no names", async () => {
+        apiFetchMock.mockResolvedValueOnce(wirePage(wireIncoming, {}));
+
+        const res = await incomingService.list({});
+
+        expect(res.items[0]?.item_previews).toBeUndefined();
+        expect(res.items[0]?.slug).toBe("inc-1");
+    });
+
+    it("N5: throws ApiClientError(502) when an item preview has a null name", async () => {
+        apiFetchMock.mockResolvedValueOnce(wirePage({ ...wireIncoming, item_previews: [{ slug: "inc-item-1", name: null }] }, {}));
+
+        const error = await incomingService.list({}).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ApiClientError);
+        expect(error).toMatchObject({ status: 502 });
+    });
+
     it("T40.6 passes the guard to apiFetch with the encoded slug and parses dates", async () => {
         apiFetchMock.mockResolvedValueOnce(wireIncoming);
 
@@ -128,6 +162,23 @@ describe("incomingService receive (multipart)", () => {
         expect(JSON.parse(form.get("payload") as string)).toEqual(receiveWithFiles);
     });
 
+    it("receive-quantity-difference AC16: sends confirm_over_tolerance on the confirmed batch rows only", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const body = {
+            ...receiveWithFiles,
+            items: [
+                { po_item_slug: "poi-1", received_qty: 70, over_receipt_reason: "Kirim lebih", confirm_over_tolerance: true },
+                { po_item_slug: "poi-1", received_qty: 60, over_receipt_reason: "Kirim lebih", confirm_over_tolerance: true },
+                { po_item_slug: "poi-2", received_qty: 50 },
+            ],
+        };
+
+        await incomingService.receive("inc-1", body);
+
+        const form = apiFetchMock.mock.calls[0]?.[1]?.formData as FormData;
+        expect(JSON.parse(form.get("payload") as string).items).toEqual(body.items);
+    });
+
     it("AC32: sends the QC-changed destination of one row in the payload part, the other row without one", async () => {
         apiFetchMock.mockResolvedValueOnce(wireIncoming);
         const body = {
@@ -146,6 +197,24 @@ describe("incomingService receive (multipart)", () => {
             { po_item_slug: "poi-1", received_qty: 60, destination_warehouse_slug: "rm-b" },
             { po_item_slug: "poi-2", received_qty: 50 },
         ]);
+    });
+
+    it("BR54, BR57: sends the grouped rows with supplier_batch_absent and the internal batch number as the exact payload part", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const body = {
+            ...receiveWithFiles,
+            internal_batch_number: "SJ-2612-IMP-001",
+            items: [
+                { po_item_slug: "poi-1", received_qty: 750, supplier_batch: "B-2411", packing_lines: [{ box_count: 10, box_content_qty: 25 }, { box_count: 20, box_content_qty: 25 }] },
+                { po_item_slug: "poi-1", received_qty: 250, supplier_batch_absent: true as const, packing_lines: [{ box_count: 10, box_content_qty: 25 }] },
+            ],
+        };
+
+        await incomingService.receive("inc-1", { ...body, sj_files: [sjFile("sel-1", "sj-1.pdf")] });
+
+        const form = apiFetchMock.mock.calls[0]?.[1]?.formData as FormData;
+        expect([...form.keys()]).toEqual(["payload", "sj_files"]);
+        expect(JSON.parse(form.get("payload") as string)).toEqual(body);
     });
 
     it("AC7: throws ApiClientError(502) when the multipart response fails the shared schema", async () => {
@@ -225,5 +294,44 @@ describe("incomingService supplier batches (final-decision api.md → Supplier b
         apiFetchMock.mockRejectedValueOnce(refusal);
 
         await expect(incomingService.updateSupplierBatches("inc-1", batchBody, KEY_1, () => true)).rejects.toBe(refusal);
+    });
+});
+
+describe("incomingService internal batch suggestion (final-decision api.md → Suggestion read, BR58)", () => {
+    const suggestion = { number: "SJ-2612-IMP-001", stored: false };
+
+    it("before the receipt GETs the encoded path once with received_on and the guard, and parses the answer", async () => {
+        apiFetchMock.mockResolvedValueOnce(suggestion);
+        const isCurrent = () => true;
+
+        const res = await incomingService.internalBatchSuggestion("inc/1", "2026-12-21", isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/inc%2F1/internal-batch-suggestion", { searchParams: { received_on: "2026-12-21" }, isCurrent }]]);
+        expect(res).toEqual(suggestion);
+    });
+
+    it("after the receipt GETs without a date, so the server takes the stored one; a stored number answers stored true", async () => {
+        apiFetchMock.mockResolvedValueOnce({ number: "SJ-2612-IMP-001", stored: true });
+        const isCurrent = () => true;
+
+        const res = await incomingService.internalBatchSuggestion("inc-1", undefined, isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming/inc-1/internal-batch-suggestion", { isCurrent }]]);
+        expect(res).toEqual({ number: "SJ-2612-IMP-001", stored: true });
+    });
+
+    it("parses a null number (the next one would pass 100 characters)", async () => {
+        apiFetchMock.mockResolvedValueOnce({ number: null, stored: false });
+
+        await expect(incomingService.internalBatchSuggestion("inc-1", "2026-12-21", () => true)).resolves.toEqual({ number: null, stored: false });
+    });
+
+    it("throws ApiClientError(502) when the answer fails the shared schema", async () => {
+        apiFetchMock.mockResolvedValueOnce({ number: 1, stored: "no" });
+
+        const error = await incomingService.internalBatchSuggestion("inc-1", "2026-12-21", () => true).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ApiClientError);
+        expect(error).toMatchObject({ status: 502 });
     });
 });
