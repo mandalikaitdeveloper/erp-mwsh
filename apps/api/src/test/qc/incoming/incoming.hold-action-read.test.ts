@@ -269,7 +269,7 @@ describe("the timeline, the stored results, and the list (N9, S22, H06)", () => 
         expect((await detailOf(seeded)).timeline!.map((event) => event.slug).sort()).toEqual(shown);
     });
 
-    test("a mutation answers and stores the current texts without the history; its replay is the first result, and the detail has the history", async () => {
+    test("a mutation and its replay have no text and no history, also after a later change; the detail has both", async () => {
         const seeded = await seedLots(1);
         const hold = await holdOf(seeded, "decision");
         await seedHoldRevisions(hold, [{ revision: 1, root_cause: "A", changed_at: at(1) }]);
@@ -280,13 +280,13 @@ describe("the timeline, the stored results, and the list (N9, S22, H06)", () => 
         const replay = await changeBatch(seeded, key);
 
         const event = await prisma.qCAuditEvent.findFirstOrThrow({ where: { idempotency_key: key } });
-        expect(JSON.stringify(event.payload)).toContain('"hold_action":{');
-        expect(JSON.stringify(event.payload)).not.toContain("hold_action_changes");
+        expect(JSON.stringify(event.payload)).toContain('"decisions":[{');
+        expect(JSON.stringify(event.payload)).not.toContain("hold_action");
         expect([first.replayed, replay.replayed]).toEqual([false, true]);
         for (const { incoming } of [first, replay]) {
             const [lot] = lotsIn(incoming, seeded);
-            expect(textsOf(lot!, hold)).toEqual({ ...NO_TEXTS, root_cause: "A" });
-            expect(lot).not.toHaveProperty("hold_action_changes");
+            expect(lot!.decisions.map((decision) => decision.slug)).toEqual([hold.slug]);
+            expect(JSON.stringify(incoming)).not.toContain("hold_action");
         }
         const [lot] = await lotsOf(seeded);
         expect(textsOf(lot!, hold)).toEqual({ ...NO_TEXTS, root_cause: "B" });

@@ -83,7 +83,7 @@ describe.each([...HOLD_KINDS])("races on a %s HOLD", (kind) => {
     test("BR8: the texts first, then the correction of the HOLD: the saved texts stay on the corrected HOLD", async () => {
         const lot = await seedHeldLot(kind);
 
-        const { results } = await inOrder<unknown>(lot, [await changeOf(lot), await correctionOf(lot)]);
+        const { results } = await inOrder<unknown>(lot, [await changeOf(lot), (await correctionOf(lot)).write]);
 
         expect(results).toMatchObject([DONE, DONE]);
         const { row } = await readLot(lot);
@@ -93,7 +93,7 @@ describe.each([...HOLD_KINDS])("races on a %s HOLD", (kind) => {
     test("BR8: the correction of the HOLD first, then the texts: the change sees that correction alone under the lock", async () => {
         const lot = await seedHeldLot(kind);
 
-        const { results } = await inOrder<unknown>(lot, [await correctionOf(lot), await changeOf(lot)]);
+        const { results } = await inOrder<unknown>(lot, [(await correctionOf(lot)).write, await changeOf(lot)]);
 
         expect(results).toMatchObject([DONE, CLOSED]);
         // Only the HOLD itself is corrected: the receipt of its lot is not, so the refusal comes from the correction of the HOLD.
@@ -133,7 +133,7 @@ describe("races with a correction of the receipt (BR8)", () => {
     test("the texts first: the saved texts stay on the HOLD of the corrected receipt", async () => {
         const lot = await seedHeldLot("count");
 
-        const { results } = await inOrder<unknown>(lot, [await changeOf(lot), await correctionOf(lot, "receipt")]);
+        const { results } = await inOrder<unknown>(lot, [await changeOf(lot), (await correctionOf(lot, "receipt")).write]);
 
         expect(results).toMatchObject([DONE, DONE]);
         expect(await revisionsOf(lot)).toMatchObject([FOUR_TEXTS]);
@@ -143,7 +143,7 @@ describe("races with a correction of the receipt (BR8)", () => {
     test("the correction first: the change is refused", async () => {
         const lot = await seedHeldLot("count");
 
-        const { results } = await inOrder<unknown>(lot, [await correctionOf(lot, "receipt"), await changeOf(lot)]);
+        const { results } = await inOrder<unknown>(lot, [(await correctionOf(lot, "receipt")).write, await changeOf(lot)]);
 
         expect(results).toMatchObject([DONE, CLOSED]);
         expect(await revisionsOf(lot)).toEqual([]);

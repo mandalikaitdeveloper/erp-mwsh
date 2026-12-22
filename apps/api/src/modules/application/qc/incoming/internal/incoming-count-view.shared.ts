@@ -30,8 +30,11 @@ type CountLotRow = Prisma.QCLotGetPayload<{ include: typeof countLotInclude }>;
 type CountRow = CountLotRow["counts"][number];
 type LotResponse = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
 type CountPart = Pick<LotResponse, "counts" | "surplus_remainder_qty">;
-/** One lot, the supplier coverage of its PO item, which holds the PO remainder of the item, and the current texts of the HOLDs. */
-type CountPartSource = { lot: CountLotRow; coverage: SupplierCoverageRow | undefined; holdActions: CurrentHoldActions };
+/**
+ * One lot, the supplier coverage of its PO item, which holds the PO remainder of the item, and the current texts of the HOLDs. Only the
+ * detail read has the texts.
+ */
+type CountPartSource = { lot: CountLotRow; coverage: SupplierCoverageRow | undefined; holdActions: CurrentHoldActions | undefined };
 
 /**
  * PO remainder that a surplus of the lot can use without a typed reason (lot-inspection BR23, BR24). The count and the
@@ -102,7 +105,7 @@ export function mapCountPart({ lot, coverage, holdActions }: CountPartSource): C
             outcome: count.outcome,
             ba_number: count.ba_number,
             ba_files: count.attachments.map((file) => toQcAttachment(file)),
-            hold_action: holdActions.get(count.id) ?? null,
+            ...(holdActions && { hold_action: holdActions.get(count.id) ?? null }),
         })),
     };
 }

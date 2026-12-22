@@ -245,8 +245,8 @@ const toSpecialTest = (row: SpecialTestRow, issues: readonly IssueRow[], version
     };
 };
 
-/** The decision fields of one lot in the detail, with its sampling plan. `unit` is the unit of the plan. */
-export function mapDecisionPart(lot: DecisionLotRow, unit: string | null, plans: SamplingPlanSource, holdActions: CurrentHoldActions): DecisionPart {
+/** The decision fields of one lot in the detail, with its sampling plan. `unit` is the unit of the plan. Only the detail read has `holdActions`. */
+export function mapDecisionPart(lot: DecisionLotRow, unit: string | null, plans: SamplingPlanSource, holdActions: CurrentHoldActions | undefined): DecisionPart {
     const { live, stored } = lotPlanBasis(lot, unit, plans);
     const plan = live ? computeSamplingPlan(live, plans.standard) : stored;
     return {
@@ -270,7 +270,7 @@ export function mapDecisionPart(lot: DecisionLotRow, unit: string | null, plans:
             ba_number: decision.ba_number,
             held_qty: decision.held_qty === null ? null : toQty(decision.held_qty),
             ba_files: decision.attachments.map((file) => toQcAttachment(file)),
-            hold_action: holdActions.get(decision.id) ?? null,
+            ...(holdActions && { hold_action: holdActions.get(decision.id) ?? null }),
             // special-test api.md → Stored result and read model: the Goods Issue of a special test shows only under its test.
             samples: decision.issues.filter((issue) => issue.special_test_id === null).map((issue) => ({
                 issue_slug: issue.slug, issue_number: issue.issue_number, purpose: issue.purpose, recipient_name: issue.recipient_name,

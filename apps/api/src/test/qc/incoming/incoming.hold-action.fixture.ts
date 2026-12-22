@@ -43,16 +43,19 @@ const checksOf = async (lot: Lot, kind: HoldKind) => {
     return kind === "decision" ? row.decisions : row.counts;
 };
 
-/** 40 box @ 25 with one box of 23: 998 against 1.000, so the count can be held. */
-const count = async (lot: Lot, outcome: "HOLD" | "RECHECK" | "RELEASED") => {
+type Outcome = "HOLD" | "RECHECK" | "RELEASED";
+/** Prepares a count of 40 box @ 25 with one box of 23: 998 against 1.000, so the count can be held. `write` can run again as a replay. */
+export const countOf = async (lot: Lot, outcome: Outcome) => {
     const { view, row } = await readLot(lot);
     const entry = boxEntry(row, {
         box_lines: [{ box_content_qty: 25, box_count: 40, has_remainder_box: false }], opened_box_count: 8,
         findings: [{ line_position: 1, box_count: 1, content_qty: 23 }],
     });
-    await incomingService.recordCounts(lot.slug, countBody(view, [{
-        ...entry, outcome, ...(outcome === "RELEASED" && { release_reason: "Diterima apa adanya" }),
-    }]), SYSTEM_ACTOR);
+    const body = countBody(view, [{ ...entry, outcome, ...(outcome === "RELEASED" && { release_reason: "Diterima apa adanya" }) }]);
+    return { key: body.idempotency_key, write: () => incomingService.recordCounts(lot.slug, body, SYSTEM_ACTOR) };
+};
+const count = async (lot: Lot, outcome: Outcome): Promise<void> => {
+    await (await countOf(lot, outcome)).write();
 };
 
 /** A lot with one open HOLD of the kind, without texts and without a signed file. `recheck` saves a "Cek ulang" before the HOLD. */
@@ -74,19 +77,19 @@ export const endHold = async (lot: HeldLot): Promise<void> => {
 
 /**
  * Prepares the correction of the newest active check of the kind of the HOLD, or of the receipt of the lot. The versions are read
- * now, so a race test can start the returned call later.
+ * now, so a race test can start `write` later.
  */
-export const correctionOf = async (lot: HeldLot, target: "check" | "receipt" = "check"): Promise<() => Promise<unknown>> => {
+export const correctionOf = async (lot: HeldLot, target: "check" | "receipt" = "check") => {
     const { view } = await readLot(lot);
     const newest = (await checksOf(lot, lot.kind)).filter((check) => !check.reversed).at(-1);
     const source = target === "receipt"
         ? { correction_kind: "RECEIVE" as const, source_event_slug: lot.lot_slugs[0]! }
         : { correction_kind: CORRECTION_KINDS[lot.kind], source_event_slug: newest!.slug };
     const request = { ...source, expected_version: view.version, expected_po_version: view.po.version, idempotency_key: crypto.randomUUID(), reason: "Salah input" };
-    return () => incomingService.correct(lot.slug, request, SYSTEM_ACTOR);
+    return { key: request.idempotency_key, write: () => incomingService.correct(lot.slug, request, SYSTEM_ACTOR) };
 };
 export const correct = async (lot: HeldLot, target?: "check" | "receipt"): Promise<void> => {
-    await (await correctionOf(lot, target))();
+    await (await correctionOf(lot, target)).write();
 };
 
 export const lotVersion = async (lot: HeldLot): Promise<number> =>

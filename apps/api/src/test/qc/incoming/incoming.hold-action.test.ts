@@ -28,8 +28,9 @@ const refused = async (lot: HeldLot, error: { statusCode: number; code: string }
     await expect(send(lot, await textsOf(lot, over), ...rest)).rejects.toMatchObject(error);
     expect(await rowsOf(lot)).toEqual(before);
 };
-const answered = ({ incoming }: Awaited<ReturnType<typeof send>>, lot: HeldLot) => {
-    const row = incoming.items![0]!.lots[0]!;
+/** The HOLD in the detail read, the only read with the texts. */
+const shownHold = async (lot: HeldLot) => {
+    const { row } = await readLot(lot);
     return (lot.kind === "decision" ? row.decisions : row.counts).find((check) => check.slug === lot.hold.slug)!;
 };
 
@@ -41,7 +42,7 @@ describe.each([...HOLD_KINDS])("the texts of a %s HOLD", (kind) => {
         const result = await change(lot, FOUR_TEXTS);
 
         expect(result).toMatchObject({ replayed: false, ba_number: lot.hold.ba_number });
-        expect(answered(result, lot)).toMatchObject({ ba_number: lot.hold.ba_number, hold_action: FOUR_TEXTS });
+        expect(await shownHold(lot)).toMatchObject({ ba_number: lot.hold.ba_number, hold_action: FOUR_TEXTS });
         expect(result.incoming.items![0]!.lots[0]!.version).toBe(version + 1);
         expect(await stockOf(lot)).toEqual(before);
         expect(await lotVersion(lot)).toBe(version + 1);

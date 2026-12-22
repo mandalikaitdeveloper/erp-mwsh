@@ -219,18 +219,17 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
 }
 
 /**
- * What the projection of one Incoming reads next to its rows. `holdChanges` comes with the detail read only, and with it each lot gets
- * its history of the texts and its inspection form.
+ * What the projection of one Incoming reads next to its rows. `holdTexts` comes with the detail read only, and with it each lot gets the
+ * texts of its HOLDs, their history, and its inspection form.
  */
 type IncomingSources = {
     coverageByItem: Map<string, SupplierCoverageRow>;
     plans: SamplingPlanSource;
     history: BatchHistory;
-    holdActions: CurrentHoldActions;
-    holdChanges?: HoldActionHistory;
+    holdTexts?: { current: CurrentHoldActions; history: HoldActionHistory };
 };
 
-function mapIncoming(row: IncomingRow, { coverageByItem, plans, history, holdActions, holdChanges }: IncomingSources): ResponseQCIncomingDTO {
+function mapIncoming(row: IncomingRow, { coverageByItem, plans, history, holdTexts }: IncomingSources): ResponseQCIncomingDTO {
     const allLots = row.items.flatMap((item) => item.lots);
     const sourceSlug = (correction: IncomingRow["corrections"][number]) =>
         correction.kind === "RECEIVE"
@@ -276,14 +275,15 @@ function mapIncoming(row: IncomingRow, { coverageByItem, plans, history, holdAct
             created_by: correction.created_by,
             created_at: correction.created_at,
         })),
-        ...mapCountPart({ lot, coverage: coverageByItem.get(lot.po_item_id), holdActions }),
-        ...mapDecisionPart(lot, unit, plans, holdActions),
+        ...mapCountPart({ lot, coverage: coverageByItem.get(lot.po_item_id), holdActions: holdTexts?.current }),
+        ...mapDecisionPart(lot, unit, plans, holdTexts?.current),
     });
     const mapLot = (lot: LotRow, unit: string | null) => {
         const state = mapLotState(lot, unit);
-        // form-templates BR10, BR13: both fields are absent in the answer of a write, so a stored result does not grow with them (S22).
+        // form-templates api.md → Response fields: the answer of a write has no text and no form, because its writer can lack
+        // qc:incoming:read, and so its stored result does not grow with them (S05, S22).
         // The form reads the mapped lot: its counts and decisions are from the oldest to the newest.
-        return holdChanges ? { ...state, hold_action_changes: holdChanges.get(lot.id) ?? [], inspection_form: buildInspectionForm(state) } : state;
+        return holdTexts ? { ...state, hold_action_changes: holdTexts.history.get(lot.id) ?? [], inspection_form: buildInspectionForm(state) } : state;
     };
 
     return {
@@ -392,20 +392,21 @@ export async function projectIncomingList(client: QCClient, rows: readonly Incom
 
 const lotsOf = (row: IncomingRow): LotRow[] => row.items.flatMap((item) => item.lots);
 
-/** The sources of every answer: the coverage, the sampling plans, the batch history, and the current texts of the HOLDs. */
+/** The sources of every answer: the coverage, the sampling plans, and the batch history. */
 async function sourcesOf(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<IncomingSources> {
     const lots = lotsOf(row);
     // In sequence: a transaction client runs one statement at a time.
     const coverageByItem = await coverageFor(client, [row]);
     const plans = await samplingPlanSourceFor(client, lots, known);
-    const history = await loadBatchHistory(client, lots.map((lot) => lot.id));
-    return { coverageByItem, plans, history, holdActions: await loadCurrentHoldActions(client, holdsOf(lots)) };
+    return { coverageByItem, plans, history: await loadBatchHistory(client, lots.map((lot) => lot.id)) };
 }
 
-/** The detail answer of one loaded Incoming. Only it has the history of the texts and the inspection form (form-templates api.md → Response fields). */
+/** The detail answer of one loaded Incoming. Only it has the texts, their history, and the inspection form (form-templates api.md → Response fields). */
 export async function projectIncoming(client: QCClient, row: IncomingRow): Promise<ResponseQCIncomingDTO> {
     const sources = await sourcesOf(client, row);
-    return mapIncoming(row, { ...sources, holdChanges: await loadHoldActionHistory(client, holdsOf(lotsOf(row))) });
+    const holds = holdsOf(lotsOf(row));
+    const current = await loadCurrentHoldActions(client, holds);
+    return mapIncoming(row, { ...sources, holdTexts: { current, history: await loadHoldActionHistory(client, holds) } });
 }
 
 /** The answer of a write, which is also its stored first result: the detail without the fields that only the detail read returns. */

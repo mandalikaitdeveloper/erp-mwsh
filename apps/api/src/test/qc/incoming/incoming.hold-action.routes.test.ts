@@ -6,7 +6,7 @@ import prisma from "../../../config/prisma.js";
 import { logger } from "../../../lib/logger.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
-import type { HoldKind } from "../qc.fixture.js";
+import { seedHold, seedHoldRevisions, type HoldKind } from "../qc.fixture.js";
 import { cleanupQcIncoming } from "./incoming.fixture.js";
 import {
     correct, endHold, FOUR_TEXTS, HOLD_KINDS, readLot, revisionsOf, rowsOf, seedHeldLot, textsOf, upload, type HeldLot,
@@ -61,12 +61,41 @@ describe.each([...HOLD_KINDS])("PATCH hold-action of a %s HOLD", (kind) => {
         expect(status).toBe(200);
         expect(body.data.replayed).toBe(false);
         const row = ResponseQCIncomingSchema.parse(body.data).items![0]!.lots[0]!;
-        expect((kind === "decision" ? row.decisions : row.counts)[0]!.hold_action).toEqual({ ...FOUR_TEXTS, root_cause: long });
+        expect((kind === "decision" ? row.decisions : row.counts)[0]!.ba_number).toBe(lot.hold.ba_number);
         expect(await revisionsOf(lot)).toMatchObject([{ ...FOUR_TEXTS, root_cause: long, changed_by: "staff@test.local" }]);
         const logs = await logsOf(lot);
         expect(logs).toMatchObject([{ activity: "UPDATE", email: "staff@test.local" }]);
         expect(logs[0]!.description).toContain(lot.hold.ba_number);
         for (const text of [long.slice(0, 10), ...Object.values(FOUR_TEXTS)]) expect(logs[0]!.description).not.toContain(text);
+    });
+
+    test("F1: an account without qc:incoming:read gets no text from its change, its replay, a batch change, and that replay", async () => {
+        const lot = await seedHeldLot(kind);
+        const other = await seedHold(kind === "count" ? "decision" : "count", { incoming_id: lot.incomingId, lot_id: lot.lotId });
+        await seedHoldRevisions(other, [{ revision: 1, root_cause: "TEKS-LAIN", changed_at: new Date() }]);
+        const receiver = await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive]);
+        const batch = {
+            idempotency_key: crypto.randomUUID(), lots: [{ lot_slug: lot.lot_slugs[0], expected_supplier_batch: "B-1", supplier_batch: "B-2" }],
+        };
+        const texts = await textsOf(lot, { root_cause: "TEKS-SENDIRI" });
+        const writes = [
+            [pathOf(lot), texts, await officer()], [pathOf(lot), texts, await officer()],
+            [`${BASE}/${lot.slug}/supplier-batches`, batch, receiver], [`${BASE}/${lot.slug}/supplier-batches`, batch, receiver],
+        ] as const;
+
+        const answers = [];
+        for (const [path, payload, t] of writes) answers.push(await patch(path, payload, t));
+
+        expect(answers.map(({ status, body }) => [status, body.data.replayed])).toEqual([[200, false], [200, true], [200, false], [200, true]]);
+        for (const { body } of answers) {
+            const wire = JSON.stringify(body);
+            for (const absent of ["hold_action", "inspection_form", "TEKS-"]) expect(wire).not.toContain(absent);
+        }
+        // The detail has the texts, and it needs the read key.
+        const read = async (t: string) => app.request(`${BASE}/${lot.slug}`, { headers: auth(t) });
+        expect((await read(await officer())).status).toBe(403);
+        const shown = await (await read(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead]))).text();
+        for (const text of ["TEKS-LAIN", "TEKS-SENDIRI"]) expect(shown).toContain(text);
     });
 
     test("AC11, AC12, AB4: 401 without a token, and 403 for each missing key alone", async () => {
