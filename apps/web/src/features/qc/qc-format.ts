@@ -1,5 +1,5 @@
 import type { QCTimelineSjChangeDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { formatQuantityWithUnit, formatWib } from "@/lib/utils";
+import { formatCalendarDate, formatQuantityWithUnit, formatWib } from "@/lib/utils";
 
 // Pure formatters of the QC feature. Schemas, prints, and components import them; this file imports no component (FA04).
 
@@ -46,9 +46,12 @@ export const formatSjNumberWithMark = (value: string | null | undefined, interna
  */
 export const sjLabel = (value: string | null, internal = false): string => (value ? `SJ ${formatSjNumberWithMark(value, internal)}` : "Tanpa nomor SJ");
 
-/** The Riwayat row of a replacement: "Nomor SJ SJ-2612-IMP-005 (22 Des 2026) → SJ/XII/778 (21 Des 2026)" (final-decision BR71). */
+/**
+ * The Riwayat row of a replacement: "Nomor SJ SJ-2612-IMP-005 (22/12/2026) → SJ/XII/778 (21/12/2026)" (final-decision BR71,
+ * ui.md:69). The event has numeric dates; the dates are business dates (YYYY-MM-DD), so they show without a time zone shift.
+ */
 export const formatSjChange = ({ from, from_date, to, to_date }: QCTimelineSjChangeDTO): string =>
-  `Nomor SJ ${from} (${formatSjDate(from_date)}) → ${to} (${formatSjDate(to_date)})`;
+  `Nomor SJ ${from} (${formatCalendarDate(new Date(from_date))}) → ${to} (${formatCalendarDate(new Date(to_date))})`;
 
 // Audit times are server UTC; the UI shows Asia/Jakarta (contract §2).
 export const formatAuditTime = (value: Date | null | undefined): string => (value ? formatWib(value) : "—");

@@ -610,8 +610,9 @@ describe("IncomingDetailPage internal SJ number (AC95, AC96)", () => {
             }],
         });
         renderDetail("Riwayat");
-        const row = within(screen.getByText(`Nomor SJ SJ-2612-IMP-005 (${formatSjDate("2026-12-22")}) → SJ/XII/778 (${formatSjDate("2026-12-21")})`).closest("li")!);
-        expect(row.getByText(`gudang@example.com · ${formatAuditTime(at)}`)).toBeDefined();
+        // C11: the literal event of final-decision README.md:535, with the account and the time in Asia/Jakarta.
+        const row = within(screen.getByText("Nomor SJ SJ-2612-IMP-005 (22/12/2026) → SJ/XII/778 (21/12/2026)").closest("li")!);
+        expect(row.getByText("gudang@example.com · 23 Des 2026, 09.00 WIB")).toBeDefined();
     });
 });
 

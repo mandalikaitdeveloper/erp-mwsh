@@ -118,8 +118,9 @@ describe("internal SJ number mark (qc-format)", () => {
     expect(sjLabel(null, true)).toBe("Tanpa nomor SJ");
   });
 
-  test("AC96 the Riwayat row of a replacement names the old and the new number with their dates", () => {
+  // C11: the event of final-decision README.md:535 and ui.md:69 has numeric dates, not the "22 Des 2026" of the other SJ texts.
+  test("AC96 the Riwayat row of a replacement names the old and the new number with their dates as DD/MM/YYYY", () => {
     expect(formatSjChange({ from: "SJ-2612-IMP-005", from_date: "2026-12-22", to: "SJ/XII/778", to_date: "2026-12-21" }))
-      .toBe(`Nomor SJ SJ-2612-IMP-005 (${formatSjDate("2026-12-22")}) → SJ/XII/778 (${formatSjDate("2026-12-21")})`);
+      .toBe("Nomor SJ SJ-2612-IMP-005 (22/12/2026) → SJ/XII/778 (21/12/2026)");
   });
 });
