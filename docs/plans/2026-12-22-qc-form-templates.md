@@ -127,24 +127,16 @@ Print tests T18 (AB5), T19 (AC1, AC2, AC5, AC6), T20 (AC13–AC16, AC23, AC24, A
 
 ## Resume here
 
-State on 2026-12-22, for the next session on another device. Branch `feature/qc-ba-corrective-action`, draft PR #1068.
+State on 2026-12-22 after T9, on the second device. Branch `feature/qc-ba-corrective-action`, draft PR #1068. The contract is locked.
 
-1. **Checkout.** `git fetch origin`, then switch to the branch. Run `bun run team:whoami`, `bun install`, and `bun run check:bun`.
+1. **Next.** The boundary question ARC → BE and FE (`docs/team.md` → Boundary question). Then the `be` worktree from `c9dc3d939`, forwarded to
+   `47c6ecda1`, and the `fe` worktree from `c9dc3d939`. The roster is approved: do not ask it again. `QA final reviewer` is still open, for the QA phase.
 2. **PostgreSQL 18.** The migration `20261221150100_item_s12f_english_names`, already on `staging`, renames a named NOT NULL constraint
-   that only PostgreSQL 18 has. It fails on 14 (seen), and CI uses the image `postgres:16`. On `staging` `92821e287` the CI jobs
-   `backend-migration` and `backend-integration` are red. The likely cause is this migration; the CI log was not read. The file belongs to
-   item S12f: do not change it in this branch. The user decides with its owner. The CI jobs of this PR stay red until that is solved.
-3. **Port.** `test:migration` and the parallel runner accept only `localhost:5432` (`apps/api/src/test/test-environment.ts`). A scoped
-   run, `bun run --cwd apps/api test <path>`, has no port rule. Put PostgreSQL 18 on 5432 when the device allows it.
-4. **Databases and env files.** Create them with `orchestrator/references/worktree-env.md`; they are gitignored. Never run `test:setup` in
-   a worktree. Then run `bunx prisma generate` in `apps/api`.
-5. **Finish T7.** Run `bun run --cwd apps/api typecheck:heap`, `bun run --cwd apps/api build`, then `bun run --cwd apps/web typecheck:heap`.
-   With 8 GB of memory, run them one after the other. When they pass, set the PRD row to `contract-locked`, `Next: BE, FE`, and write the
-   Contract SHA and the Fork SHA. A type error in a caller goes into the hand-off list, or T7 gets a fix.
-6. **T8.** Add `"qc_hold_actions"` to the `TRUNCATE` list of `apps/api/src/test/setup.ts`, with the probe of its row. Then T9 and the two
-   tracks. The roster in Execution Context is approved: do not ask it again. `QA final reviewer` is still open, for the QA phase.
+   that only PostgreSQL 18 has. It fails on 14 (seen), and CI uses the image `postgres:16`. The file belongs to item S12f: do not change
+   it in this branch. The user decides with its owner. The CI jobs of this PR stay red until that is solved.
+3. **Port.** `test:migration` and the parallel runner accept only `localhost:5432` (`apps/api/src/test/test-environment.ts`), except the CI
+   database on 55439. See Execution Context for this device.
 
-Reviews so far: `docs/reviews/2026-12-22-qc-form-templates-*.md`. The scratch files of the first device are not needed.
 Lesson candidates for the close-out: the PostgreSQL version of a migration, and two heavy type checks at once on 8 GB.
 
 ## Ownership
@@ -179,14 +171,17 @@ Lesson candidates for the close-out: the PostgreSQL version of a migration, and 
 - Entry condition of T7: met. The back-merge of #1027 and #1037 is in `staging` (#1049)
 - Place of the full suites of T32: another device of the user (user 2026-12-22). This computer runs the affected tests only
 - Push permission: yes, from the approval on, for this branch, its draft PR, and the track PRs (user 2026-12-22). No merge into `staging`
-- Contract SHA: `PENDING`
-- Fork SHA (the contract SHA; both track worktrees start here): `PENDING`
-- Sync commit (T8; the orchestrator fast-forwards the `be` worktree to it in T9): `PENDING`
+- Contract SHA: `c9dc3d939` (the schema and the shared contract are in `6f5e61336`; this commit adds the type checks and the PRD row)
+- Fork SHA (the contract SHA; both track worktrees start here): `c9dc3d939`
+- Sync commit (T8; the orchestrator fast-forwards the `be` worktree to it in T9): `47c6ecda1`
 - Base commit: `92821e287` (`origin/staging`, 2026-12-22); T5 checks it again
 - Environment per track (first device; the databases and env files are local, so another device creates its own; PostgreSQL 18, see Resume here):
   - contract: `flamboyan_qcft_contract`, `flamboyan_qcft_contract_test`, `REDIS_DB` 8 (development) and 5 (test), API port 3110
   - be: `flamboyan_qcft_be`, `flamboyan_qcft_be_test`, `REDIS_DB` 9 (development) and 6 (test), API port 3120
   - fe: Vitest only, no database and no Redis; Vite port 3131 for the visual checks
+- Second device (2026-12-22, 38 GB of memory): the same database names, `REDIS_DB` indexes, and ports, in PostgreSQL 18.6 on `127.0.0.1:55441`
+  (container `erp-local-pg18`). Development Redis on 56390, test Redis on 6380. Port 5432 holds a PostgreSQL 17 with databases of other
+  work. `test:migration` (T10, T32) and the parallel runner (T32) need PostgreSQL 18 on 5432 first. Scoped runs work on 55441.
 
 ## Ledger
 
@@ -206,6 +201,8 @@ Lesson candidates for the close-out: the PostgreSQL version of a migration, and 
 | approval | T6 | claude:opus-5.6 | `58154a384` → `36a084356` | `git push`, `gh.ts pr create --draft` | 0 | Draft PR #1068 into `staging` |
 | contract | T7 | claude:opus-5.6 | `36a084356` → the commit with this row | RED: `bun test src/qc/incoming` 14 fail. GREEN: 315 pass. `packages/shared gate`; `check:parity`; `migrate deploy` and `status` on two databases | 0 | 3,259 shared tests pass, parity 0 errors, PostgreSQL 18.7 up to date. OPEN: the API and web type checks. They were stopped without a result, because the computer (8 GB) ran out of memory |
 | contract | T7, type checks | claude:opus-5.6 (second device) | `6f5e61336` → the commit with this row | `bun run --cwd apps/api typecheck:heap`; `bun run --cwd apps/api build`; `bun run --cwd apps/web typecheck:heap`; `migrate deploy` and `status` on two new databases | 0 | No type error in a caller, so the hand-off list is empty. PostgreSQL 18.6, 235 migrations, up to date. PRD row `contract-locked`. No lesson |
+| contract | T8 | claude:opus-5.6 | `c9dc3d939` → `47c6ecda1` | probe `/tmp/ba-template/reset-probe.test.ts`; `bun run test` on `reset-database.test.ts` and `setup.reset.test.ts`; `typecheck:heap` | 0 | RED: `qc_hold_actions_decision_id_fkey` refuses the reset. GREEN: probe 1 pass, reset tests 22 pass. No lesson |
+| hand-off ARC | T9 | claude:opus-5.6 | `47c6ecda1` → the commit with this row | – | – | Contract SHA and Fork SHA `c9dc3d939`, sync commit `47c6ecda1`. Next: BE, FE (Kujangga) |
 
 ### Ledger: be
 
