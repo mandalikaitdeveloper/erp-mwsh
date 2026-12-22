@@ -3,7 +3,7 @@
 Date: 2026-12-22 · Branch: `feature/qc-full-inspection` (flow §2.0) · Tier: Full (migration, shared contract, both tracks)
 Modules: [qc/full-inspection](../modules/qc/full-inspection/README.md)
 
-Status: the DESIGN review is approved (r5, b03a44701). The PLAN review is approved (r3, 77cca05d4). The plan waits for the start bundle. Replaces [the plan on `staging`](2026-12-22-qc-full-inspection.md).
+Status: the DESIGN review is approved (r5, b03a44701). The PLAN review is approved (r3, 77cca05d4). The user approved the start bundle on 2026-12-22. Replaces [the plan on `staging`](2026-12-22-qc-full-inspection.md).
 
 ## Change brief
 
@@ -182,8 +182,8 @@ unit of the item. The older defect (a destructive test of 13 PCS posts 13 BOX on
 
 ## Execution Context
 
-- Plan approved: PENDING
-- Execution mode: PENDING
+- Plan approved: yes, design and plan with A10 (user 2026-12-22, "1")
+- Execution mode: 1 = Full execution (user 2026-12-22)
 - Base and release path: `main` (user 2026-12-22)
 - Transport: orca (Orca 1.4.314, user 2026-12-22)
 - Orchestrator: this session, claude:claude-opus-5-6 (user 2026-12-22)
@@ -201,7 +201,7 @@ unit of the item. The older defect (a destructive test of 13 PCS posts 13 BOX on
 - Contract and fork SHA (T5): PENDING
 - Reset SHA (T6): PENDING; only BE brings it in, before T8
 - Base commit: 63743280d
-- Environment per track: PENDING. `main` has no migration that needs Postgres 18
+- Environment per track: contract = Postgres 127.0.0.1:5432 `flamboyan_qcfi_contract` and `flamboyan_qcfi_contract_test`; be = `flamboyan_qcfi_be` and `flamboyan_qcfi_be_test`; the test Redis is port 6380; the `REDIS_DB` indexes are in the ledger of T5 and T8; fe runs Vitest only. `main` has no migration that needs Postgres 18
 
 ## Ledger
 
@@ -217,3 +217,4 @@ unit of the item. The older defect (a destructive test of 13 PCS posts 13 BOX on
 | contract | review-PLAN r1 | codex:gpt-6.3-astra (high) | adf67c0a7 | Orca worker, new session | REVISE | 1 high, 8 medium, 1 low, all accepted; the task table is new; `docs/reviews/2026-12-22-qc-full-inspection-main-plan-r1.md` |
 | contract | review-PLAN r2 | codex:gpt-6.3-astra (high) | 25e3712b6 | Orca worker, new session | REVISE | 7 medium, 1 low, all accepted; `docs/reviews/2026-12-22-qc-full-inspection-main-plan-r2.md` |
 | contract | review-PLAN r3 | codex:gpt-6.3-astra (high) | 77cca05d4 | Orca worker, new session, delta | APPROVED | 1 low, fixed after the round (one commit reference of M1); `docs/reviews/2026-12-22-qc-full-inspection-main-plan-r3.md` |
+| docs | T4 | claude:claude-opus-5-6 | – | `git merge-base --is-ancestor origin/main HEAD` | 0 | approval commit; `origin/main` 63743280d |

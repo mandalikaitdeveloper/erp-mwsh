@@ -1,6 +1,6 @@
 # QC full inspection: Sortir 100% and Hitung 100%
 
-Status: designed again for `main` (user, 2026-12-22). BR1–BR18 are approved; BR19 and BR20 and the new plan wait for the start bundle
+Status: designed again for `main` (user, 2026-12-22). BR1–BR20, A10, and the plan are approved in the start bundle (user, 2026-12-22); planned
 Docs: [ui](ui.md) · [api](api.md) · [data](data.md) · [flow](flow.md) · Plan: [main](../../../plans/2026-12-22-qc-full-inspection-main.md) · Replaced plan: [staging](../../../plans/2026-12-22-qc-full-inspection.md)
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, contract `packages/shared/src/qc/incoming/`, frontend `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/qc`
@@ -275,7 +275,7 @@ QA scope: report needed: black box AC1–AC48 and AB1–AB12, white box BR1–BR
 ## Ready
 
 Ready: 2026-12-22, user (asked for the design and the plan after BR1–BR18 and A1–A4 were shown). The user answered A5–A7 on the same day.
-Ready again: 2026-12-22, user ("ya" to the three decisions). The user confirmed A8 and A9 on the same day. A10 goes to the user in the start bundle.
+Ready again: 2026-12-22, user ("ya" to the three decisions). The user confirmed A8 and A9 on the same day. The user confirmed A10 in the start bundle on 2026-12-22.
 
 SA hand-off note: every BR has an AC, every rule that refuses has a negative AC or AB, and every Elements row names its data. No open
 question for ARC. Next: ARC (Kujangga).
