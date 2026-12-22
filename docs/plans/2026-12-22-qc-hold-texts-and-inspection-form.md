@@ -129,8 +129,8 @@ Notes:
 - Team mode: team
 - Positions: SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga
 - QA report: `docs/qa/2026-12-22-qc-hold-texts-and-inspection-form.md`; black box AC1–AC29 and AB1–AB8, white box BR1–BR24
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `aea05935d` (T8; the schema commit T6 `52709ebf8` is its ancestor)
+- Fork SHA (track worktrees start here): `aea05935d`
 - Base commit: `63743280d`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
 
@@ -160,3 +160,9 @@ Notes:
 | review-DESIGN | round 5 | codex:gpt-6.3-astra high | `79376d78d` | orca worker-start | APPROVED at `79376d78d`: 0 high, 0 medium | `docs/reviews/2026-12-22-qc-hold-texts-plan-r3.md` |
 | review-PLAN | round 3 | codex:gpt-6.3-astra high | `79376d78d` | orca worker-start | APPROVED at `79376d78d`: 0 high, 0 medium | `docs/reviews/2026-12-22-qc-hold-texts-plan-r3.md` |
 | self-review ARC | T4 | claude:claude-opus-5-6 | `79376d78d` | – | – | Plan checklist and plan-checks greps passed; each endpoint has a consumer; every BR, AC, and AB maps to a task |
+| start bundle | T5 | claude:claude-opus-5-6 | `202cc9818` → `f2f7adb92` | – | – | User 2026-12-22: approved, mode 1; RELEASE SEBAGIAN for visual defects; ISSUE for a released count of 0 |
+| launch | probe | claude:claude-opus-5-6 (Claude 2.1.355, Orca 1.4.314) | throwaway branch | orca worker-start | 0 | Pass: two commits, Postgres and Redis reachable, no file left; worktree removed |
+| task | T6 | claude:claude-opus-5-6 | `f2f7adb92` → `52709ebf8` | shared gate; test:migration; parity; type checks | 0 | 2.746 shared tests; 729 migration tests, 3 skipped before this change; RED: missing module, 4 failing response cases |
+| task | T7 | claude:claude-opus-5-6 | `52709ebf8` → `1376fdc60` | reset probe; typecheck | 0 | RED: `qc_hold_actions_decision_id_fkey` refused the reset; GREEN after |
+| task | T8 | claude:claude-opus-5-6 | `1376fdc60` → `aea05935d` | shared gate; test:migration; parity; type checks | 0 | RED 38 of 38; GREEN 38; 18 single broken conditions each failed a test |
+| hand-off ARC | T9 | claude:claude-opus-5-6 | `aea05935d` | git merge-base --is-ancestor | 0 | Contract and fork SHA recorded; next BE and FE (Kujangga). The first contract launch stopped at a `git config` prompt and was relaunched; nothing was lost |
