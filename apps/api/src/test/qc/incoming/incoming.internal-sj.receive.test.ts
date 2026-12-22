@@ -412,6 +412,36 @@ describe("POST /qc/incoming/:slug/receive with Tidak ada nomor SJ (multipart)", 
         expect(plainLogs[0]).not.toContain("nomor internal");
     });
 
+    test("BR67, S02: in act-as as a target of 100 characters, both logs keep the Incoming number and the full SJ number; nothing is cut", async () => {
+        fakeS3Storage();
+        const long = NUMBER.padEnd(100, "9");
+        // Account emails allow 100 characters (user.schema.ts).
+        const target = `${"w".repeat(89)}@test.local`;
+        const actor: RequestUser = { ...SYSTEM_ACTOR, email: target, act: { id: TEST_SUPERADMIN_ID, email: "qc-admin@test.local", sid: crypto.randomUUID() } };
+        const markedCtx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const marked = await arrivalWithoutSj(markedCtx, [100]);
+        const plainCtx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const plain = await arrivalWithoutSj(plainCtx, [100], { kinds: [] });
+        const files = { sj_files: [pdfFile("sj.pdf", "max-sj")], packing_list_files: [pdfFile("pl.pdf", "max-pl")] };
+        const received = [
+            (await incomingService.receive(marked.slug, markedBody(markedCtx, marked, { internal_batch_number: long }), SYSTEM_ACTOR)).incoming,
+            (await incomingService.receive(plain.slug, receiveBody(plainCtx, plain, [{ qty: 100 }], { sj_number: long, sj_date: jakartaDate(), ...files }), SYSTEM_ACTOR)).incoming,
+        ];
+
+        for (const incoming of received) await logActivityFor(auditIdentityOf(actor), "CREATE", receiveActivity(incoming, actor));
+
+        const logOf = async (incomingNumber: string) => (await prisma.loggingActivity.findMany({
+            where: { email: "qc-admin@test.local", description: { contains: incomingNumber } }, select: { description: true },
+        })).map((row) => row.description);
+        expect(target).toHaveLength(100);
+        expect(await logOf(marked.incoming_number)).toEqual([`[act-as ${target}] ${marked.incoming_number} SJ (nomor internal) ${long}`]);
+        expect(await logOf(plain.incoming_number)).toEqual([`[act-as ${target}] ${plain.incoming_number} SJ ${long}`]);
+        for (const description of [...await logOf(marked.incoming_number), ...await logOf(plain.incoming_number)]) {
+            expect(description.length).toBeLessThanOrEqual(255);
+            expect(description.endsWith("...")).toBe(false);
+        }
+    });
+
     test("400 QC_STATE_INVALID for an Incoming that stores an SJ number; nothing is written", async () => {
         const ctx = await seedQcContext({ ordered: [100] });
         const tokens = await routeTokens();

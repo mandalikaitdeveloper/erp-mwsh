@@ -87,20 +87,21 @@ const ACTIVITY_DESCRIPTION_MAX = 255;
 const actAsPrefixLength = (user: RequestUser): number => (user.act ? `[act-as ${user.email}] `.length : 0);
 
 /**
- * The first text that fits the description column after the act-as prefix. The texts go from the longest to the shortest; the
- * logger cuts the last one at its end when even that one does not fit.
+ * The first text that fits the description column after the act-as prefix. The texts go from the longest to the shortest. The last
+ * text fits for every account email (100 characters), so the logger never cuts.
  */
 const fittingActivity = (texts: readonly [string, ...string[]], user: RequestUser): string => {
     const room = ACTIVITY_DESCRIPTION_MAX - actAsPrefixLength(user);
     return texts.find((text) => text.length <= room) ?? texts.at(-1)!;
 };
 
-/** BR67: the label "nomor internal" comes before the number, so a cut at the end never removes it. */
+/** BR67: the label "nomor internal" marks the internal SJ number of "Tidak ada nomor SJ". */
 const INTERNAL_SJ_LABEL = "nomor internal";
 
 /**
  * The activity log of Terima Fisik. BR67: a reader of the log tells the internal number of "Tidak ada nomor SJ" from a number of the
- * supplier. The slug goes first when the act-as prefix leaves too little room; the SJ number of 100 characters stays in full.
+ * supplier. The slug, then the receipt and the prose, go first when the act-as prefix leaves too little room. The last text keeps the
+ * Incoming number, the label, and the SJ number of 100 characters in full.
  */
 export const receiveActivity = (incoming: ResponseQCIncomingDTO, user: RequestUser): string => {
     const label = incoming.sj_number_internal ? ` (${INTERNAL_SJ_LABEL})` : "";
@@ -109,6 +110,7 @@ export const receiveActivity = (incoming: ResponseQCIncomingDTO, user: RequestUs
     return fittingActivity([
         `Received QC Incoming ${incoming.incoming_number} (${incoming.slug}) into HOLD, receipt ${receipt}, ${sj}`,
         `Received QC Incoming ${incoming.incoming_number} into HOLD, receipt ${receipt}, ${sj}`,
+        `${incoming.incoming_number} ${sj}`,
     ], user);
 };
 
@@ -145,7 +147,7 @@ export const supplierBatchHandler = async (c: QCContext) => {
  * The activity log of Ubah Terima Fisik. The count of the changed lots: an unchanged line of the request changes nothing (BE1-08).
  * A replacement names the old internal SJ number with its label and the new number, in full (flow.md → Replacement, step 6; BR67,
  * BR71). Two numbers of 100 characters and the act-as prefix leave little room, so the slug, the Incoming number, and the prose go
- * first. The shortest text is `nomor internal <old>-><new>;<changed lots>`: it fits an act-as target of 25 characters.
+ * first, then the numbers. The last text has no numbers: the Riwayat keeps both in full (domain event of the replacement).
  */
 export const supplierBatchActivity = (
     { incoming, changed_lots, sj_change }: incomingSupplierBatchService.SupplierBatchResult, user: RequestUser,
@@ -157,6 +159,7 @@ export const supplierBatchActivity = (
     return fittingActivity([
         `Replaced SJ (${INTERNAL_SJ_LABEL}) ${from} with ${to} on QC Incoming ${incoming.incoming_number} (${incoming.slug}); ${lots}`,
         `SJ (${INTERNAL_SJ_LABEL}) ${from} -> ${to} on ${incoming.incoming_number}; ${lots}`,
-        `${INTERNAL_SJ_LABEL} ${from}->${to};${changed_lots}`,
+        `SJ internal ${from}->${to};${changed_lots}`,
+        `Replaced SJ (${INTERNAL_SJ_LABEL}) on ${incoming.incoming_number}; ${lots}; numbers in Riwayat`,
     ], user);
 };
