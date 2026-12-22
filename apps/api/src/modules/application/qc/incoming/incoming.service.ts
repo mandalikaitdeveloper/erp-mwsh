@@ -201,8 +201,8 @@ export const list = async (query: QueryQCIncomingDTO, actor: QCActor): Promise<P
 
 /**
  * The detail of one Incoming. 404 `QC_DOCUMENT_NOT_FOUND` for an unknown slug; 403 without the PO category read key. The rows,
- * the category check, and the projection (coverage, plans, batch history) read one snapshot, so a batch and its history
- * always agree (BR45, BE1-11).
+ * the category check, and the projection (coverage, plans, batch history, texts of the HOLDs) read one snapshot, so a batch and its
+ * history always agree (BR45, BE1-11), and so do the inspection form and the lot that it describes (form-templates BR13).
  */
 export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIncomingDTO> =>
     prisma.$transaction(async (tx) => {

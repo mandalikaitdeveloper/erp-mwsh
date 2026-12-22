@@ -3,6 +3,7 @@ import { summarizeCountBoxes, surplusRemainder } from "@erp/shared/qc/incoming/c
 import type { SupplierCoverageRow } from "../../../purchase/internal/purchase.coverage.shared.js";
 import { dateOnly, toQcAttachment, toQty } from "../../internal/qc.shared.js";
 import type { ResponseQCIncomingDTO } from "../incoming.schema.js";
+import type { CurrentHoldActions } from "./incoming-hold-action.shared.js";
 
 // The count part of an Incoming lot: what the detail loads for it and how it answers it. The decision part is in
 // incoming-decision-view.shared.ts. incoming-read.shared.ts joins the two parts, so a change to one part stays in its file.
@@ -29,8 +30,11 @@ type CountLotRow = Prisma.QCLotGetPayload<{ include: typeof countLotInclude }>;
 type CountRow = CountLotRow["counts"][number];
 type LotResponse = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
 type CountPart = Pick<LotResponse, "counts" | "surplus_remainder_qty">;
-/** One lot and the supplier coverage of its PO item, which holds the PO remainder of the item. */
-type CountPartSource = { lot: CountLotRow; coverage: SupplierCoverageRow | undefined };
+/**
+ * One lot, the supplier coverage of its PO item, which holds the PO remainder of the item, and the current texts of the HOLDs. Only the
+ * detail read has the texts.
+ */
+type CountPartSource = { lot: CountLotRow; coverage: SupplierCoverageRow | undefined; holdActions: CurrentHoldActions | undefined };
 
 /**
  * PO remainder that a surplus of the lot can use without a typed reason (lot-inspection BR23, BR24). The count and the
@@ -78,7 +82,7 @@ export function mapCountBoxes(count: Pick<CountRow, "reason" | "expected_qty" | 
 }
 
 /** The count fields of one lot in the detail. */
-export function mapCountPart({ lot, coverage }: CountPartSource): CountPart {
+export function mapCountPart({ lot, coverage, holdActions }: CountPartSource): CountPart {
     return {
         surplus_remainder_qty: lotSurplusRemainder(coverage, lot),
         counts: lot.counts.map((count) => ({
@@ -101,6 +105,7 @@ export function mapCountPart({ lot, coverage }: CountPartSource): CountPart {
             outcome: count.outcome,
             ba_number: count.ba_number,
             ba_files: count.attachments.map((file) => toQcAttachment(file)),
+            ...(holdActions && { hold_action: holdActions.get(count.id) ?? null }),
         })),
     };
 }

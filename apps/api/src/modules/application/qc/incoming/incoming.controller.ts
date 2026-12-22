@@ -8,8 +8,11 @@ import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { filesOf, readMultipartPayload } from "./internal/incoming-multipart.shared.js";
 import { RECEIVE_MAX_PAYLOAD_BYTES, ReceiveIncomingPayloadSchema } from "./internal/incoming-receive.shared.js";
-import type { ParamQCIncomingDTO, QCInternalBatchSuggestionQueryDTO, QueryQCIncomingDTO } from "./incoming.schema.js";
+import type {
+    ParamQCCountHoldActionDTO, ParamQCDecisionHoldActionDTO, ParamQCIncomingDTO, QCInternalBatchSuggestionQueryDTO, QueryQCIncomingDTO,
+} from "./incoming.schema.js";
 import * as incomingCountService from "./incoming.count.service.js";
+import * as incomingHoldActionService from "./incoming.hold-action.service.js";
 import * as incomingReceiveService from "./incoming.receive.service.js";
 import * as incomingService from "./incoming.service.js";
 import * as incomingSupplierBatchService from "./incoming.supplier-batch.service.js";
@@ -111,4 +114,24 @@ export const supplierBatchHandler = async (c: QCContext) => {
     // The count of the changed lots: an unchanged line of the request changes nothing (BE1-08).
     if (!replayed) await logActivity(c, "UPDATE", `Changed the supplier batch of QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${changed_lots} lot`);
     return sendSuccess(c, { ...incoming, replayed }, 200);
+};
+
+// form-templates api.md: the activity log names the BA number, never a text (AB8). A replay writes no row (S02).
+const holdActionLog = ({ incoming, ba_number }: incomingHoldActionService.HoldActionResult, holdSlug: string) =>
+    `Changed the Hold texts of ${ba_number ?? holdSlug} in QC Incoming ${incoming.incoming_number} (${incoming.slug})`;
+
+export const decisionHoldActionHandler = async (c: QCContext) => {
+    const { slug, decisionSlug } = getValidated<ParamQCDecisionHoldActionDTO>(c, "param");
+    const body = getValidated<incomingHoldActionService.HoldActionInput>(c, "json");
+    const result = await incomingHoldActionService.changeHoldAction({ slug, type: "DECISION", hold_slug: decisionSlug }, body, c.get("user"));
+    if (!result.replayed) await logActivity(c, "UPDATE", holdActionLog(result, decisionSlug));
+    return sendSuccess(c, { ...result.incoming, replayed: result.replayed }, 200);
+};
+
+export const countHoldActionHandler = async (c: QCContext) => {
+    const { slug, countSlug } = getValidated<ParamQCCountHoldActionDTO>(c, "param");
+    const body = getValidated<incomingHoldActionService.HoldActionInput>(c, "json");
+    const result = await incomingHoldActionService.changeHoldAction({ slug, type: "COUNT", hold_slug: countSlug }, body, c.get("user"));
+    if (!result.replayed) await logActivity(c, "UPDATE", holdActionLog(result, countSlug));
+    return sendSuccess(c, { ...result.incoming, replayed: result.replayed }, 200);
 };

@@ -37,7 +37,8 @@ export const cleanupQcRows = async (): Promise<void> => {
     await prisma.$transaction(async (tx) => {
         // The sampling guards refuse a row delete, and a plan row restricts its decision (plan N2, data.md → Data rules).
         // The count lines do the same with their count, and the baris cacat with their decision (lot-inspection data.md → I10).
-        // A batch change restricts its lot, and its guard refuses a row delete (final-decision I14, plan N9). A special test is
+        // A batch change restricts its lot, and its guard refuses a row delete (final-decision I14, plan N9). A revision of the BA
+        // texts does the same with its decision or count (form-templates I6). A special test is
         // frozen and restricts its decision and its version (special-test S13). PostgreSQL truncates a referenced table only
         // with every table that references it in the same command, so the Goods Issue chain joins: qc_issues and
         // qc_decision_defects reference the special tests; the items, corrections, attachments, and audit events reference
@@ -52,7 +53,7 @@ export const cleanupQcRows = async (): Promise<void> => {
               "qc_sampling_cells", "qc_sampling_ranges", "qc_decision_sampling_plans",
               "qc_sampling_standard_events", "qc_sampling_standards",
               "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines",
-              "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_batch_changes"`;
+              "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_batch_changes", "qc_hold_actions"`;
         await tx.qCApproval.deleteMany();
         await tx.qCHandoverItem.deleteMany();
         await tx.qCHandover.deleteMany();
@@ -71,6 +72,46 @@ export const cleanupQcRows = async (): Promise<void> => {
         await tx.qCIncomingItem.deleteMany();
         await tx.qCIncoming.deleteMany();
     }, { timeout: 60_000 });
+};
+
+/** The check that owns the Berita Acara texts: a quality HOLD (`decision`) or a quantity HOLD (`count`). */
+export type HoldKind = "decision" | "count";
+export type SeededHold = { kind: HoldKind; id: string; slug: string; ba_number: string };
+
+const HOLD_ACTOR = "qc-hold-fixture@test.local";
+
+/**
+ * Writes one saved HOLD of a lot as its row, with its BA number (form-templates BR1). No stock moves and the lot row stays:
+ * only the reads of the check and its texts consume it. `created_at` orders several checks of one lot (L293).
+ */
+export const seedHold = async (kind: HoldKind, target: { incoming_id: string; lot_id: string }, created_at = new Date()): Promise<SeededHold> => {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const row = {
+        ...target, id: crypto.randomUUID(), slug: `qc-hold-${kind}-${tag}`, ba_number: `BA-FX-${tag}`, created_at,
+        occurred_on: created_at, created_by: HOLD_ACTOR, created_by_id: "qc-hold-fixture",
+    };
+    if (kind === "decision") {
+        await prisma.qCDecision.create({ data: { ...row, result: "HOLD", good_qty: 0, reject_qty: 0, held_qty: 10, deviation_reason: "Menunggu supplier" } });
+    } else {
+        await prisma.qCCount.create({
+            data: { ...row, outcome: "HOLD", matches_sj: false, expected_qty: 10, previous_qty: 10, actual_qty: 8, delta_qty: 0, reason: "Kurang 2" },
+        });
+    }
+    return { kind, id: row.id, slug: row.slug, ba_number: row.ba_number };
+};
+
+/** One revision of the texts of a HOLD. An absent text is null. `changed_at` has no default in the database. */
+export type HoldRevision = Pick<Prisma.QCHoldActionCreateManyInput, "revision" | "root_cause" | "corrective_action" | "preventive_action" | "conclusion">
+    & { changed_at: Date; id?: string; changed_by?: string };
+
+/** Adds revisions to one HOLD, in the given order. The rows refuse a delete: run `cleanupQcRows` after it. */
+export const seedHoldRevisions = async (hold: Pick<SeededHold, "kind" | "id">, revisions: readonly HoldRevision[]): Promise<void> => {
+    await prisma.qCHoldAction.createMany({
+        data: revisions.map((revision) => ({
+            changed_by: HOLD_ACTOR, ...revision, slug: `qcha-fx-${crypto.randomUUID()}`, changed_by_id: "qc-hold-fixture",
+            ...(hold.kind === "decision" ? { decision_id: hold.id } : { count_id: hold.id }),
+        })),
+    });
 };
 
 /** The plan snapshot of a special test: the columns of a stored visual plan (special-test data.md → Models). */

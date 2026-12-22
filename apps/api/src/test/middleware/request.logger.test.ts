@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { Hono } from "hono";
 import { z } from "zod";
+import { OMIT_BODY } from "../../app.js";
 import { logger } from "../../lib/logger.js";
 import { validate } from "../../lib/validator.js";
 import { createRequestLogger, requestLogger } from "../../middleware/request.logger.js";
@@ -100,5 +101,39 @@ describe("createRequestLogger — omitBody option", () => {
 
         await scoped.request("/private/read");
         expect(metaOf(http)).toMatchObject({ path: "/private/read", status: 200 });
+    });
+});
+
+// AB8 (docs/modules/qc/form-templates): the real list of the app keeps the four texts of a HOLD out of the request log.
+describe("OMIT_BODY — the texts of a QC HOLD", () => {
+    const TEXT = "RAHASIA-HOLD";
+    const listed = new Hono();
+    listed.use("*", createRequestLogger({ omitBody: OMIT_BODY }));
+    listed.all("*", (c) => c.json({ status: "error" }, 422));
+
+    const send = (path: string) => {
+        const body = JSON.stringify({ root_cause: TEXT });
+        return listed.request(path, {
+            method: "PATCH",
+            headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) },
+            body,
+        });
+    };
+
+    test.each(["decisions", "counts"])("omits the body of the %s path, also with a trailing slash", async (segment) => {
+        for (const end of ["", "/"]) {
+            warn.mockClear();
+            await send(`/api/app/qc/incoming/qci-1/${segment}/hold-1/hold-action${end}`);
+
+            expect(metaOf(warn)).toMatchObject({ method: "PATCH", status: 422 });
+            expect(metaOf(warn)).not.toHaveProperty("body");
+            expect(JSON.stringify(warn.mock.calls)).not.toContain(TEXT);
+        }
+    });
+
+    test("keeps the body of the other Incoming writes", async () => {
+        await send("/api/app/qc/incoming/qci-1/supplier-batches");
+
+        expect(metaOf(warn)?.body).toEqual({ root_cause: TEXT });
     });
 });

@@ -7,10 +7,13 @@ import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.j
 import type { RequestUser } from "../../../../types/index.js";
 import { incomingBodyLimit, multipartFilesBodyLimit } from "./internal/incoming-multipart.shared.js";
 import {
+    ParamQCCountHoldActionSchema,
+    ParamQCDecisionHoldActionSchema,
     ParamQCIncomingSchema,
     QCIncomingItemInputSchema,
     QCInternalBatchSuggestionQuerySchema,
     QueryQCIncomingSchema,
+    RequestQCHoldActionSchema,
     RequestQCIncomingCountCorrectionSchema,
     RequestQCIncomingCountSchema,
     RequestQCIncomingSchema,
@@ -22,7 +25,9 @@ import {
     cancelHandler,
     correctionHandler,
     countHandler,
+    countHoldActionHandler,
     createHandler,
+    decisionHoldActionHandler,
     detailHandler,
     internalBatchSuggestionHandler,
     listDestinationWarehousesHandler,
@@ -135,6 +140,25 @@ incomingRoute.post(
     incomingBodyLimit,
     validate("json", CorrectIncomingSchema),
     correctionHandler,
+);
+
+// The texts of a HOLD (form-templates BR9): the keys of the signed BA upload. The service checks the PO category keys, read for a
+// quality HOLD and read and receive for a quantity HOLD, and that the HOLD is of this Incoming (S05, AB4).
+incomingRoute.patch(
+    "/:slug/decisions/:decisionSlug/hold-action",
+    requirePerm(PERMISSIONS.qc.incomingDecide),
+    validate("param", ParamQCDecisionHoldActionSchema),
+    incomingBodyLimit,
+    validate("json", RequestQCHoldActionSchema),
+    decisionHoldActionHandler,
+);
+incomingRoute.patch(
+    "/:slug/counts/:countSlug/hold-action",
+    requirePerm(PERMISSIONS.qc.incomingCount),
+    validate("param", ParamQCCountHoldActionSchema),
+    incomingBodyLimit,
+    validate("json", RequestQCHoldActionSchema),
+    countHoldActionHandler,
 );
 
 // The decision part has its own route file: the plans of a chosen version and the quality decisions.
