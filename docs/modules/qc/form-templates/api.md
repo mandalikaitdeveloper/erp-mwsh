@@ -46,6 +46,6 @@ The object is strict. The server sets the revision, the account, and the time (S
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-22 | optional `hold_action` in two requests, two response fields, two endpoints | no. The hash of a decision, a count, and a count correction has `hold_action` only when the request has it, so an old key still replays (L464), and other texts give 409 | plan follows |
+| 2026-12-22 | optional `hold_action` in two requests, two response fields, two endpoints | no. The hash of a decision, a count, and a count correction has `hold_action` only when the request has it, so an old key still replays (L464), and other texts give 409 | [plan](../../../plans/2026-12-22-qc-form-templates.md) |
 
 The inspection form needs no endpoint and no new field.

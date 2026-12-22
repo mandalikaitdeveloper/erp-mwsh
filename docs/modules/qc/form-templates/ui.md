@@ -1,7 +1,7 @@
 # QC form templates — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/qc/incoming/`. Route: `/qc/incoming/$slug` (existing).
-No new route and no new list. Status of every item in this file: planned (plan follows).
+No new route and no new list. Status of every item in this file: planned ([plan](../../../plans/2026-12-22-qc-form-templates.md)).
 
 ## Screen flow
 

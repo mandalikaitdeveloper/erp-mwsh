@@ -1,9 +1,9 @@
 # QC form templates: corrective action in the Berita Acara, and the inspection form
 
-Status: planned (plan follows)
+Status: planned ([plan](../../../plans/2026-12-22-qc-form-templates.md))
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, contract `packages/shared/src/qc/incoming/`, frontend `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/qc`
-Plans: none yet
+Plans: [2026-12-22-qc-form-templates](../../../plans/2026-12-22-qc-form-templates.md)
 
 ## Original request
 
