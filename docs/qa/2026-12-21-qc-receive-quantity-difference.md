@@ -34,8 +34,9 @@ The three skips are in [purchase-index-plans.test.ts](../../apps/api/src/test/mi
 - The black box rows are automated requests and DOM interactions. Navigation rows observe router calls only.
 - Accounts: fixtures for warehouse staff, tracking readers, category-restricted readers, suspended accounts, act-as sessions, and
   anonymous requests. No password, token, or cookie is in this report.
-- Code read: each cited test body is identical at `7c1c566fa` and at the head, except the two `incoming-forms.test.ts` cases and
-  the API cases of AC22, BR2, and AC18 (`868c00600`). Those were read again. The notification code has no change after `7c1c566fa`.
+- Code read: each test body that a BB or WB row cites is identical at `7c1c566fa` and at the head, except the two `incoming-forms.test.ts` cases and
+  the API cases of AC10, AC22, BR2, and AC18 (`868c00600`). Those were read again. AC10 only moved its input to the equal
+  constant `SHORT`. The notification code has no change after `7c1c566fa`.
 - Each row below names the commit that ran. `27fbc64bb..868c00600` changes two API test files and one comment in
   `incoming.receive.service.ts`. No file of `apps/web` or `packages/shared` changed in it, so the web runs hold for the head.
 - No file of `packages/shared` and no Postman file changed after `3a141681d`, so those two results hold for the head.
@@ -149,6 +150,7 @@ CODE reviews (`codex:gpt-6.3-astra`):
 | Merge of iterations 1–4 | `1f6cf46fd` | [merge1027 r2](../reviews/2026-12-22-qc-receipt-batch-per-row-code-merge1027-r2.md) |
 | Layout change, Q1 fix, and docs | `27fbc64bb` | [layout r3](../reviews/2026-12-22-qc-receive-form-layout-code-branch-r3.md) |
 | Test fixes of the QA final review r1 | `868c00600` | [QA fixes r1](../reviews/2026-12-22-qc-receive-quantity-difference-code-qa-fixes-r1.md) |
+| Records after `868c00600` (docs only) | named in the record | [QA fixes r2](../reviews/2026-12-22-qc-receive-quantity-difference-code-qa-fixes-r2.md) |
 
 ## Sign-off
 

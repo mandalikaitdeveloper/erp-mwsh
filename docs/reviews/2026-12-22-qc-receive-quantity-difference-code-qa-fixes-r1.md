@@ -48,5 +48,5 @@ Limitations: [Certain] Review statis tanpa perubahan berkas, tes, atau gate. Say
 
 ## Dispositions (QA, 2026-12-22)
 
-- Verdict APPROVED. `868c00600` is the approved commit of PR #1027. Later commits add only review records, the QA report, and ledger rows.
+- Verdict APPROVED. `868c00600` is the last commit that changes code. The records after it have their own review: `2026-12-22-qc-receive-quantity-difference-code-qa-fixes-r2.md`.
 - F1 (low): accepted risk. The BR2 case seeds no eligible recipient, so its zero notification check proves nothing. The QA report claims only the receipt and the stock for that case.
