@@ -7,7 +7,7 @@ import { assertNotUsedInRecipe } from "../item-recipe-usage.service.js";
 
 // Bulk "Rencanakan Pembelian" on or off (BR10, BR30, D14, N7). The controller owns the activity log (A04).
 
-type LockedItem = { id: string; sku: string; type: ItemTypeValue; deleted_at: Date | null; plan_purchase: boolean };
+type LockedItem = { id: string; sku: string; type: ItemTypeValue; deleted_at: Date | null; plan_purchase: boolean; special_test_required: boolean };
 
 const refusedBatch = (skus: string[], missingIds: string[]) =>
     new ConflictError(
@@ -39,10 +39,10 @@ export const bulkChangeItemPlanPurchase = async (
     type: ItemTypeValue,
     input: BulkPlanPurchaseItemDTO,
     actorEmail: string,
-): Promise<{ count: number; skus: string[] }> =>
+): Promise<{ count: number; skus: string[]; clearedSkus: string[] }> =>
     prisma.$transaction(async (tx) => {
         const locked = await tx.$queryRaw<LockedItem[]>`
-            SELECT id, sku, type, deleted_at, plan_purchase FROM items
+            SELECT id, sku, type, deleted_at, plan_purchase, special_test_required FROM items
             WHERE id IN (${Prisma.join(input.ids)})
             ORDER BY id FOR UPDATE`;
         const ofType = locked.filter((row) => row.type === type);
@@ -63,5 +63,7 @@ export const bulkChangeItemPlanPurchase = async (
             // qc special-test-required BR2: turning the setting off clears the flag in the same statement (the CHECK is the last guard).
             data: { plan_purchase: input.plan_purchase, ...(input.plan_purchase ? {} : { special_test_required: false }), version: { increment: 1 }, updated_by: actorEmail },
         });
-        return { count, skus: ofType.map((row) => row.sku).sort() };
+        // BE-SEC-01: the SKUs whose flag this statement clears, for the activity text.
+        const clearedSkus = input.plan_purchase ? [] : ofType.filter((row) => row.special_test_required).map((row) => row.sku).sort();
+        return { count, skus: ofType.map((row) => row.sku).sort(), clearedSkus };
     });

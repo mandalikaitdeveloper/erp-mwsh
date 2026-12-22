@@ -176,8 +176,8 @@ export const bulkOthersFGItemHandler = async (c: Context) => {
 export const bulkPlanPurchaseFGItemHandler = async (c: Context) => {
     const data = getValidated<BulkPlanPurchaseItemDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const { count, skus } = await bulkChangeItemPlanPurchase("FG", data, actorEmail);
-    await logActivity(c, "UPDATE", describeBulkPlanPurchase("FG", data.plan_purchase, skus));
+    const { count, skus, clearedSkus } = await bulkChangeItemPlanPurchase("FG", data, actorEmail);
+    await logActivity(c, "UPDATE", describeBulkPlanPurchase("FG", data.plan_purchase, skus, clearedSkus));
     return sendSuccess(c, { count }, 200);
 };
 

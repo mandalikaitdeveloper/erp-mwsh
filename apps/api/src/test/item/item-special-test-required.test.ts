@@ -198,3 +198,40 @@ describe("item special test required: retention (data.md §3)", () => {
         expect(await prisma.itemArchive.findUniqueOrThrow({ where: { id: rm.id } })).toMatchObject({ special_test_required: true });
     });
 });
+
+describe("item special test required: security follow-ups (BE-SEC-01, BE-SEC-02)", () => {
+    test("BE-SEC-01 the bulk activity text names the SKUs whose flag the action cleared", async () => {
+        const flagged = await seedFg(`${PREFIX}FG-L1`, { plan_purchase: true, special_test_required: true });
+        const plain = await seedFg(`${PREFIX}FG-L2`, { plan_purchase: true });
+
+        const response = await app.request("/api/app/item/fg/plan-purchase", {
+            method: "PATCH",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify({ ids: [flagged.id, plain.id], plan_purchase: false }),
+        });
+
+        expect(response.status).toBe(200);
+        const [log] = await prisma.loggingActivity.findMany({ where: { email: WRITER } });
+        expect(log?.description).toContain("Set Rencanakan Pembelian off on 2 FG items");
+        expect(log?.description).toContain(`cleared Wajib uji khusus on 1: "${PREFIX}FG-L1"`);
+        expect(log?.description).not.toContain(`cleared Wajib uji khusus on 2`);
+    });
+
+    test("BE-SEC-02 a check violation of the flag CHECK answers 422 ITEM_SPECIAL_TEST_NOT_PURCHASABLE on edit and create", async () => {
+        const fg = await seedFg(`${PREFIX}FG-C1`);
+        // A real driver error: a raw write that the service guard does not cover.
+        const violation = await prisma.$executeRaw`UPDATE items SET special_test_required = true WHERE id = ${fg.id}`.then(() => null, (error: unknown) => error);
+        expect(violation).not.toBeNull();
+        // spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy; replace the property in this test only.
+        const original = prisma.$transaction;
+        prisma.$transaction = (async () => { throw violation; }) as unknown as typeof prisma.$transaction;
+        try {
+            await expect(
+                updateItem({ type: "FG", id: fg.id, data: { ...fgData("x"), sku: undefined, version: fg.version } as never }, SEED),
+            ).rejects.toMatchObject({ statusCode: 422, code: "ITEM_SPECIAL_TEST_NOT_PURCHASABLE" });
+            await expect(seedRm(`${PREFIX}RM-C2`)).rejects.toMatchObject({ statusCode: 422, code: "ITEM_SPECIAL_TEST_NOT_PURCHASABLE" });
+        } finally {
+            prisma.$transaction = original;
+        }
+    });
+});
