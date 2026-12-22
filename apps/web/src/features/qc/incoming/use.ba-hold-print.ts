@@ -37,11 +37,13 @@ export function useBaHoldRender() {
 
 /**
  * Ends the access to the cached detail after a refused read of it (FS01). A query with data keeps its error through each later fetch, so
- * only a successful read shows the detail again. An earlier read stops, because its answer can be older than the refusal.
+ * only a successful read shows the detail again. An earlier read stops, because its answer can be older than the refusal. It stops with an
+ * error (`revert: false`): the default gives the cached detail to each caller that waits, such as "Laporan" of Penyerahan.
  */
-function refuseDetail(client: QueryClient, slug: string, scope: string, error: ApiClientError) {
+async function refuseDetail(client: QueryClient, slug: string, scope: string, error: ApiClientError) {
   const target = { queryKey: qcIncomingKeys.scopedDetail(slug, scope), exact: true };
-  void client.cancelQueries(target);
+  // The refusal comes after the error of the stopped read, which would replace it.
+  await client.cancelQueries(target, { revert: false });
   client.getQueryCache().find(target)?.setState({ status: "error", error });
   // After the notification of the refusal: a fast 429 or 503 would replace the refusal before the page has seen it.
   notifyManager.schedule(() => void client.invalidateQueries(target));
@@ -64,7 +66,7 @@ export function useActionBaPrint() {
       return await client.query({ ...incomingQueries.baPrint(slug, scope, () => authScopeFromStore(store)), retry: false });
     } catch (error) {
       if (error instanceof ApiClientError && terminalIncomingError(error)) {
-        refuseDetail(client, slug, scope, error);
+        await refuseDetail(client, slug, scope, error);
         void client.invalidateQueries({ queryKey: qcPenyerahanKeys.lots() });
       }
       throw error;

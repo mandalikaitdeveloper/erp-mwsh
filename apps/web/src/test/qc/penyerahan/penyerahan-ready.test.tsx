@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 const { printMock, uploadMock, incomingDetail } = vi.hoisted(() => ({ printMock: vi.fn(), uploadMock: vi.fn(), incomingDetail: vi.fn() }));
@@ -142,22 +142,53 @@ it.each([[403, 2], [404, 2], [503, 1]])("R3-1 a %i of the read of Unduh BA print
   expect(incomingDetail).toHaveBeenCalledTimes(1);
 });
 
+const chooseReport = async (name: string) => {
+  fireEvent.keyDown(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: "Laporan LOT-0013" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name }));
+};
+
 it("BR14 Laporan prints the result of the quality check of a lot on HOLD, and says when the count has none", async () => {
   listLots.mockResolvedValue(lotPage([wireHoldLot()]));
   incomingDetail.mockResolvedValue(heldIncoming());
   printMock.mockImplementation(async (render: () => Promise<string>) => render());
   const store = openPage(READER);
-  const choose = async (name: string) => {
-    fireEvent.keyDown(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: "Laporan LOT-0013" }), { key: "Enter" });
-    fireEvent.click(await screen.findByRole("menuitem", { name }));
-  };
-  await choose("Unduh Laporan Kualitas");
+  await chooseReport("Unduh Laporan Kualitas");
   await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
   const html = await printMock.mock.results[0]!.value;
   for (const text of ["Laporan Kualitas", "HOLD", "9 dari 80 unit", "Tutup bocor"]) expect(html).toContain(text);
   expect(html).not.toContain("Total Good");
-  await choose("Unduh Laporan Kuantitas");
+  await chooseReport("Unduh Laporan Kuantitas");
   await waitFor(() => expect(store.get(errorAtom)?.message).toContain("Laporan Kuantitas belum ada"));
+});
+
+// CODE review R5-1: the refused BA read stops the waiting read of the report, and the cache still has the Incoming of an earlier report.
+it.each([403, 404])("R5-1 a %i of Unduh BA while Laporan waits prints neither, and a later read prints again", async (status) => {
+  const late = Promise.withResolvers<ReturnType<typeof heldIncoming>>();
+  const prints: string[] = [];
+  const messages: (string | undefined)[] = [];
+  listLots.mockResolvedValue(lotPage([wireHoldLot()]));
+  printMock.mockImplementation(async (render: () => Promise<string>) => { prints.push(await render()); });
+  incomingDetail.mockResolvedValueOnce(heldIncoming()).mockReturnValueOnce(late.promise).mockRejectedValueOnce(new ApiClientError(status, "Ditolak"));
+  const store = openPage(READER);
+  store.sub(errorAtom, () => messages.push(store.get(errorAtom)?.message));
+  await chooseReport("Unduh Laporan Kualitas");
+  await waitFor(() => expect(prints).toHaveLength(1));
+
+  await waitFor(async () => expect(within((await tableRow(/LOT-0013/)).row).getByRole<HTMLButtonElement>("button", { name: "Laporan LOT-0013" }).disabled).toBe(false));
+  await chooseReport("Unduh Laporan Kualitas");
+  await waitFor(() => expect(incomingDetail).toHaveBeenCalledTimes(2));
+  fireEvent.click(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: "Unduh BA LOT-0013" }));
+  await waitFor(() => expect(messages).toContain("Ditolak"));
+  await act(async () => late.resolve(heldIncoming()));
+  expect(printMock).toHaveBeenCalledTimes(3);
+  expect(prints).toHaveLength(1);
+  expect([...messages].sort()).toEqual(["Ditolak", "Gagal menyiapkan cetak. Coba lagi."]);
+
+  incomingDetail.mockResolvedValue(heldIncoming());
+  await chooseReport("Unduh Laporan Kualitas");
+  await waitFor(() => expect(prints).toHaveLength(2));
+  expect(prints[1]).toContain("Laporan Kualitas");
+  expect(incomingDetail).toHaveBeenCalledTimes(4);
 });
 
 it("a HOLD that a correction removed gives a message and no print", async () => {
