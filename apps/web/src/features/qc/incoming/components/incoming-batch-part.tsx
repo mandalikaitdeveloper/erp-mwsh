@@ -53,7 +53,8 @@ export function IncomingBatchNotice({ batch, allowed, onReload, open = false, on
   const { command, saved } = batch;
   if (open) return null;
   if (saved === "failed") {
-    return <MutationOutcomeNotice title="Batch supplier tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" onAction={() => void onReload()} />;
+    // One text for every save of the dialog: the SJ number, the batches, or both (BR68).
+    return <MutationOutcomeNotice title="Perubahan Terima Fisik tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" onAction={() => void onReload()} />;
   }
   if (!batch.uncertain) return null;
   const canResend = command.canResend && allowed && onOpen !== undefined;

@@ -727,6 +727,8 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
     const body = { lots: [{ lot_slug: "lot-a", expected_supplier_batch: null, supplier_batch: "B-2412" }] };
     const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
     const uncertainTitle = "Status penyimpanan belum pasti";
+    // One notice for every save of the dialog: the SJ number, the batches, or both (T14).
+    const savedNotice = "Perubahan Terima Fisik tersimpan. Data terbaru gagal dimuat.";
 
     const pageView = (start = open) => {
         realDetail = true;
@@ -865,7 +867,7 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
 
         await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ubah Terima Fisik" })).toBeNull());
         await waitFor(() => expect(toasts).toEqual([{ title: "Batch supplier tersimpan", message: "" }]));
-        expect(screen.queryByText("Batch supplier tersimpan. Data terbaru gagal dimuat.")).toBeNull();
+        expect(screen.queryByText(savedNotice)).toBeNull();
         expect(screen.queryByText(uncertainTitle)).toBeNull();
     });
 
@@ -876,14 +878,14 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
         save.mockResolvedValueOnce(open);
         await saveBatch();
 
-        const notice = await screen.findByText("Batch supplier tersimpan. Data terbaru gagal dimuat.");
+        const notice = await screen.findByText(savedNotice);
         expect(within(notice.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Muat Ulang" })).toBeDefined();
         expect(toasts).toEqual([{ title: "Batch supplier tersimpan", message: "" }]);
 
         // A successful read ends the notice.
         read.mockResolvedValue(open);
         fireEvent.click(within(notice.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Muat Ulang" }));
-        await waitFor(() => expect(screen.queryByText("Batch supplier tersimpan. Data terbaru gagal dimuat.")).toBeNull());
+        await waitFor(() => expect(screen.queryByText(savedNotice)).toBeNull());
     });
 
     it("N12 a lost answer: Periksa Data finds no open lot, the button is gone, the Alert keeps Periksa Data and Kirim Ulang, other writes stay locked, and Kirim Ulang sends the first key and body until the result is sure", async () => {

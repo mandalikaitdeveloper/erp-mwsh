@@ -728,7 +728,7 @@ describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61
   const numberField = () => dialog().getByRole<HTMLInputElement>("textbox", { name: NUMBER });
   const refusal = (code: string, path: string, message: string) => new ApiClientError(400, message, { code, details: [{ path, message }] });
   const taken = (number: string) => refusal("QC_INTERNAL_BATCH_TAKEN", "internal_batch_number", `Nomor ${number} sudah dipakai`);
-  const fixed = (number: string) => refusal("QC_INTERNAL_BATCH_FIXED", "internal_batch_number", `Nomor tanpa batch Incoming ini sudah ${number}`);
+  const fixed = (number: string) => refusal("QC_INTERNAL_BATCH_FIXED", "internal_batch_number", `Nomor internal Incoming ini sudah ${number}`);
   const errorOf = (element: HTMLElement) => {
     const id = element.getAttribute("aria-describedby");
     return id ? document.getElementById(id)?.textContent : undefined;
@@ -828,7 +828,7 @@ describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61
     expect(lotGroup(LOT_A).getByText("SJ-2612-IMP-003")).toBeDefined();
     expect(absentBox(LOT_A).getAttribute("aria-checked")).toBe("true");
     expect(batchField(LOT_D).value).toBe("B-2412");
-    expect(dialog().getByText("Nomor tanpa batch Incoming ini sudah SJ-2612-IMP-003")).toBeDefined();
+    expect(dialog().getByText("Nomor internal Incoming ini sudah SJ-2612-IMP-003")).toBeDefined();
     save.mockResolvedValueOnce(incomingOf([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]));
     fireEvent.click(saveButton());
     await screen.findByText("Dialog tertutup");
@@ -857,27 +857,27 @@ describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61
     expect(sentBodies()[0]).not.toHaveProperty("internal_batch_number");
   });
 
-  it("QC_SUPPLIER_BATCH_DUPLICATE at lots.N.supplier_batch shows Batch sama dengan nomor tanpa batch at the batch field of that lot", async () => {
+  it("QC_SUPPLIER_BATCH_DUPLICATE at lots.N.supplier_batch shows Batch sama dengan nomor internal at the batch field of that lot", async () => {
     openDialog(incomingOf([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2410" }), wireBatchLot("lot-d", LOT_D)]));
-    save.mockRejectedValueOnce(refusal("QC_SUPPLIER_BATCH_DUPLICATE", "lots.0.supplier_batch", "Batch sama dengan nomor tanpa batch"));
+    save.mockRejectedValueOnce(refusal("QC_SUPPLIER_BATCH_DUPLICATE", "lots.0.supplier_batch", "Batch sama dengan nomor internal"));
     typeBatch(LOT_D, "SJ-2612-IMP-009");
 
     fireEvent.click(saveButton());
 
-    await waitFor(() => expect(fieldError(LOT_D)).toBe("Batch sama dengan nomor tanpa batch"));
+    await waitFor(() => expect(fieldError(LOT_D)).toBe("Batch sama dengan nomor internal"));
     expect(fieldError(LOT_A)).toBeUndefined();
   });
 
   it("QC_SUPPLIER_BATCH_DUPLICATE at lots.N.supplier_batch_absent shows at the Tidak ada batch checkbox of that lot", async () => {
     openDialog(incomingOf([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2410" }), wireBatchLot("lot-d", LOT_D)]));
-    save.mockRejectedValueOnce(refusal("QC_SUPPLIER_BATCH_DUPLICATE", "lots.0.supplier_batch_absent", "Item PO ini sudah punya lot dengan nomor tanpa batch"));
+    save.mockRejectedValueOnce(refusal("QC_SUPPLIER_BATCH_DUPLICATE", "lots.0.supplier_batch_absent", "Item PO ini sudah punya lot dengan nomor internal"));
     await markWithSuggestion(LOT_D);
 
     fireEvent.click(saveButton());
 
-    await waitFor(() => expect(errorOf(absentBox(LOT_D))).toBe("Item PO ini sudah punya lot dengan nomor tanpa batch"));
+    await waitFor(() => expect(errorOf(absentBox(LOT_D))).toBe("Item PO ini sudah punya lot dengan nomor internal"));
     expect(absentBox(LOT_D).getAttribute("aria-invalid")).toBe("true");
-    expect(dialog().queryByText("Item PO ini sudah punya lot dengan nomor tanpa batch", { selector: "[role=alert] *" })).toBeNull();
+    expect(dialog().queryByText("Item PO ini sudah punya lot dengan nomor internal", { selector: "[role=alert] *" })).toBeNull();
   });
 
   it("QC_SUPPLIER_BATCH_DUPLICATE at internal_batch_number shows Nomor sama dengan batch supplier with the lot code at the number field", async () => {
