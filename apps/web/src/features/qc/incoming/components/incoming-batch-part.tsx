@@ -64,7 +64,7 @@ export function IncomingBatchNotice({ batch, allowed, onReload, open = false, on
   };
   return (
     <div className="flex flex-col gap-2">
-      <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={canResend ? "Kirim ulang batch yang sama untuk memastikan statusnya." : undefined}
+      <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={canResend ? "Kirim ulang data yang sama untuk memastikan statusnya." : undefined}
         actionLabel={canResend ? "Periksa Data" : "Periksa Akses"} onAction={() => void onReload()} disabled={command.isSaving} />
       {canResend && <Button type="button" size="sm" variant="outline" className="w-fit max-sm:h-11" disabled={command.isSaving} onClick={resend}>Kirim Ulang</Button>}
     </div>
@@ -117,12 +117,18 @@ type IncomingBatchOpenerProps = {
   locked: boolean;
 };
 
-/** "Ubah Terima Fisik" beside "Terima Fisik": after the receipt, while a lot is open (BR41, BR44), with its keys (BR46). */
+// The statuses after the receipt that the API accepts for a change (BR68): `AWAITING_RECEIPT` and `CANCELLED` refuse it.
+const EDITABLE_STATUSES: ReadonlySet<ResponseQCIncomingDTO["status"]> = new Set(["QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED"]);
+
+/**
+ * "Ubah Terima Fisik" beside "Terima Fisik": after the receipt, while a lot is open (BR41, BR44) or the SJ number is internal
+ * (BR68), with its keys (BR46).
+ */
 export function IncomingBatchOpener({ batch, incoming, locked }: IncomingBatchOpenerProps) {
   const allowed = useReceiveAllowed(incoming);
-  const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
   const lots = (incoming.items ?? []).flatMap((item) => item.lots);
-  if (!received || !allowed || !lots.some(isLotBatchOpen)) return null;
+  const editable = lots.some(isLotBatchOpen) || incoming.sj_number_internal === true;
+  if (!EDITABLE_STATUSES.has(incoming.status) || !allowed || !editable) return null;
   // An open command keeps its own button, because that button opens its attempt again.
   return (
     <Button type="button" size="sm" variant="outline" className="max-sm:h-11" disabled={locked && !batch.uncertain} onClick={() => batch.setDialogOpen(true)}>

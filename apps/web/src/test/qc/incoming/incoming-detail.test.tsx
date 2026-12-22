@@ -752,7 +752,7 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
         const { read, save } = pageView();
         save.mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
         await saveBatch();
-        const stale = "Batch sudah diubah. Muat ulang untuk melihat batch terbaru.";
+        const stale = "Data sudah diubah. Muat ulang untuk melihat data terbaru.";
         await batchDialog().findByText(stale);
 
         read.mockClear();
@@ -777,7 +777,7 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
         fireEvent.click(await screen.findByRole("button", { name: "Ubah Terima Fisik" }));
         fireEvent.change(fieldOf(LOT_A), { target: { value: "B-2413" } });
         fireEvent.click(batchDialog().getByRole("button", { name: "Simpan" }));
-        await batchDialog().findByText("Batch sudah diubah. Muat ulang untuk melihat batch terbaru.");
+        await batchDialog().findByText("Data sudah diubah. Muat ulang untuk melihat data terbaru.");
         read.mockClear();
         read.mockRejectedValue(new TypeError("Failed to fetch"));
         fireEvent.click(batchDialog().getByRole("button", { name: "Muat Ulang" }));
@@ -802,7 +802,7 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
         const { read, save } = pageView();
         save.mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
         await saveBatch();
-        const stale = "Batch sudah diubah. Muat ulang untuk melihat batch terbaru.";
+        const stale = "Data sudah diubah. Muat ulang untuk melihat data terbaru.";
         await batchDialog().findByText(stale);
 
         read.mockRejectedValue(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));

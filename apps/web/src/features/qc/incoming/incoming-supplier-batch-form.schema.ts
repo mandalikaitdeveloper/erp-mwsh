@@ -178,6 +178,27 @@ export function rematchSupplierBatchRows(values: SupplierBatchFormValues, incomi
   return { ...rest, lots: [...next], ...(sj && { sj }) };
 }
 
+/** The field message of a typed lot whose stored batch another account changed (ui.md → Simpan, change 2026-12-22). */
+export const batchChangedByOtherMessage = (batch: string): string => `Batch diubah pengguna lain menjadi ${batch}. Isi lagi bila perlu.`;
+
+/**
+ * The read after a 409 or a `QC_STATE_INVALID`: the rows of `rematchSupplierBatchRows`, and a lot whose stored batch is not the
+ * batch that the dialog showed takes the stored batch as its field value and its expected value, so nobody overwrites a batch
+ * unseen. `replaced` names those lots with their stored batch. The SJ entry follows the rematch.
+ */
+export function refreshSupplierBatchRows(values: SupplierBatchFormValues, incoming: ResponseQCIncomingDTO): { values: SupplierBatchFormValues; replaced: Array<{ lot_slug: string; batch: string }> } {
+  const next = rematchSupplierBatchRows(values, incoming);
+  const lots = new Map(lotsOf(incoming).map((lot) => [lot.slug, lot]));
+  const replaced: Array<{ lot_slug: string; batch: string }> = [];
+  const rows = next.lots.map((row) => {
+    const lot = lots.get(row.lot_slug);
+    if (!lot || lot.supplier_batch === row.expected_supplier_batch) return row;
+    replaced.push({ lot_slug: row.lot_slug, batch: lot.supplier_batch ?? "-" });
+    return rowOf(lot);
+  });
+  return { values: replaced.length === 0 ? next : { ...next, lots: rows }, replaced };
+}
+
 /**
  * The request: the changed rows only, trimmed, and `lots` only with one of them. A newly checked lot sends the mark; the
  * number of the Incoming goes with it only when the Incoming stores none (AC84, AC85). `sj` goes only as a filled pair (AC100,

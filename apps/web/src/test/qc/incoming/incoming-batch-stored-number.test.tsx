@@ -66,7 +66,7 @@ function openDialog(incoming: ResponseQCIncomingDTO) {
 const dialog = () => within(screen.getByRole("dialog", { name: "Ubah Terima Fisik" }));
 const lotGroup = () => within(dialog().getByRole("group", { name: `Lot ${LOT_A}` }));
 const saveButton = () => dialog().getByRole<HTMLButtonElement>("button", { name: "Simpan" });
-const numberField = () => dialog().queryByRole<HTMLInputElement>("textbox", { name: /^Nomor tanpa batch/ });
+const numberField = () => dialog().queryByRole<HTMLInputElement>("textbox", { name: /^Nomor internal/ });
 const checkAbsent = () => fireEvent.click(dialog().getByRole("checkbox", { name: `Tidak ada batch ${LOT_A}` }));
 const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
 
@@ -133,7 +133,7 @@ describe("Ubah Terima Fisik: a suggestion with stored: true before the read show
     await screen.findByRole("dialog", { name: "Ubah Terima Fisik" });
 
     expect(lotGroup().getByText(STORED)).toBeDefined();
-    expect(lotGroup().queryByText("Nomor tanpa batch belum diisi")).toBeNull();
+    expect(lotGroup().queryByText("Nomor internal belum diisi")).toBeNull();
     expect(numberField()).toBeNull();
     save.mockResolvedValueOnce(storedLot());
     fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
