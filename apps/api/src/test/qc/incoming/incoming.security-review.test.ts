@@ -1,10 +1,16 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { QC_INCOMING_RECEIVE_PAYLOAD_FIELD, QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, QC_INCOMING_RECEIVE_SJ_FILES_FIELD } from "@erp/shared/qc/incoming/incoming.schema";
+import {
+    QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
+    QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD,
+    QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
+    type ResponseQCIncomingDTO,
+} from "@erp/shared/qc/incoming/incoming.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { countBody, countedAs, countItem } from "./incoming.count-body.fixture.js";
 import {
     cleanupQcIncoming,
     createInput,
@@ -17,6 +23,7 @@ import {
     SYSTEM_ACTOR,
     type QcContext,
 } from "./incoming.fixture.js";
+import { receivedIncoming, send } from "./incoming.routes.fixture.js";
 
 // bun run --cwd apps/api test src/test/qc/incoming/incoming.security-review.test.ts
 // Be security review of po-arrival-document-open-po (2026-12-10): BE-SEC-01 (control characters in the activity log) and
@@ -89,6 +96,48 @@ describe("BE-SEC-01: user text in the activity log keeps no control character", 
         const rows = await activityRowsContaining("SJ SJ-REFFORGED");
         expect(rows).toHaveLength(1);
         expect(rows[0]!.description.includes("\n")).toBe(false);
+    });
+
+    // L139, C4 of the CODE review r1 of the automatic SJ number: every request text in the logs of this controller is one line.
+    test("L139: a refused create with a line break in the PO slug logs one line without the break", async () => {
+        const res = await app.request(BASE, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${localToken}`, "content-type": "application/json" },
+            body: JSON.stringify({ ...createInput(ctx, { sj_number: "SJ-REF-PO" }), po_slug: "PO-REF\nFORGED" }),
+        });
+
+        expect(res.status).toBe(409);
+        expect((await activityRowsContaining("SJ-REF-PO")).map((row) => row.description))
+            .toEqual(["Refused QC Incoming create for PO PO-REFFORGED, SJ SJ-REF-PO: arrival starts from Tracking"]);
+    });
+
+    test("L139: a cancel with a multiline reason logs one line without the breaks", async () => {
+        const { incoming } = await incomingService.create(createInput(ctx), SYSTEM_ACTOR);
+
+        const res = await send(localToken, "POST", `${BASE}/${incoming.slug}/cancel`, {
+            expected_version: incoming.version, idempotency_key: crypto.randomUUID(), reason: "Batal\r\nFORGED\tline",
+        });
+
+        expect(res.status).toBe(200);
+        expect((await activityRowsContaining(`Cancelled QC Incoming ${incoming.incoming_number}`)).map((row) => row.description))
+            .toEqual([`Cancelled QC Incoming ${incoming.incoming_number} (${incoming.slug}): BatalFORGEDline`]);
+    });
+
+    test("L139: a correction with a multiline reason logs one line without the breaks", async () => {
+        const received = await receivedIncoming(ctx, localToken);
+        const counted = await send(localToken, "POST", `${BASE}/${received.slug}/counts`, countBody(received, [countItem(received.items![0]!.lots[0]!, countedAs(98))]));
+        expect(counted.status).toBe(201);
+        const countedBody = ((await counted.json()) as { data: ResponseQCIncomingDTO }).data;
+        const sourceSlug = countedBody.items![0]!.lots[0]!.counts[0]!.slug;
+
+        const res = await send(localToken, "POST", `${BASE}/${received.slug}/corrections`, {
+            expected_version: countedBody.version, expected_po_version: countedBody.po.version, idempotency_key: crypto.randomUUID(),
+            correction_kind: "COUNT", source_event_slug: sourceSlug, reason: "Salah\nhitung\r\tX",
+        });
+
+        expect(res.status).toBe(201);
+        expect((await activityRowsContaining(`Corrected QC Incoming ${received.incoming_number}`)).map((row) => row.description))
+            .toEqual([`Corrected QC Incoming ${received.incoming_number} (${received.slug}): COUNT ${sourceSlug} (SalahhitungX)`]);
     });
 });
 

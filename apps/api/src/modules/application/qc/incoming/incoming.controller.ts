@@ -42,7 +42,7 @@ export const internalBatchSuggestionHandler = async (c: QCContext) => {
 // The refused attempt is logged, so a stale client shows in the activity log (R002).
 export const createHandler = async (c: QCContext): Promise<never> => {
     const body = getValidated<incomingService.CreateIncomingInput>(c, "json");
-    await logActivity(c, "CREATE", `Refused QC Incoming create for PO ${body.po_slug}, SJ ${withoutControlChars(body.sj_number)}: arrival starts from Tracking`);
+    await logActivity(c, "CREATE", `Refused QC Incoming create for PO ${withoutControlChars(body.po_slug)}, SJ ${withoutControlChars(body.sj_number)}: arrival starts from Tracking`);
     throw new ConflictError("Kedatangan dicatat dari pengiriman di PO Tracking (Tandai Tiba)", "ARRIVAL_VIA_TRACKING");
 };
 
@@ -58,7 +58,7 @@ export const cancelHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
     const body = getValidated<incomingService.CancelIncomingInput>(c, "json");
     const { incoming, replayed } = await incomingService.cancel(slug, body, c.get("user"));
-    if (!replayed) await logActivity(c, "UPDATE", `Cancelled QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.reason}`);
+    if (!replayed) await logActivity(c, "UPDATE", `Cancelled QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${withoutControlChars(body.reason)}`);
     return sendSuccess(c, { ...incoming, replayed }, 200);
 };
 
@@ -78,8 +78,10 @@ export const receiveHandler = async (c: QCContext) => {
         packing_list_files: filesOf(parts[QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD], QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD),
     }, c.get("user"));
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
+    // BR67: a reader of the log tells the internal number of "Tidak ada nomor SJ" from a number of the supplier.
+    const internalMark = incoming.sj_number_internal ? " (nomor internal)" : "";
     await logActivity(c, "CREATE",
-        `Received QC Incoming ${incoming.incoming_number} (${incoming.slug}) into HOLD, receipt ${incoming.receipt?.receipt_number ?? "-"}, SJ ${withoutControlChars(incoming.sj_number ?? "-")}`);
+        `Received QC Incoming ${incoming.incoming_number} (${incoming.slug}) into HOLD, receipt ${incoming.receipt?.receipt_number ?? "-"}, SJ ${withoutControlChars(incoming.sj_number ?? "-")}${internalMark}`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
 };
 
@@ -98,7 +100,7 @@ export const correctionHandler = async (c: QCContext) => {
     const { incoming, replayed } = await incomingService.correct(slug, body, c.get("user"));
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
     await logActivity(c, "CREATE",
-        `Corrected QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.correction_kind} ${body.source_event_slug} (${body.reason})`);
+        `Corrected QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.correction_kind} ${withoutControlChars(body.source_event_slug)} (${withoutControlChars(body.reason)})`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
 };
 
@@ -107,10 +109,35 @@ export const correctionHandler = async (c: QCContext) => {
 export const supplierBatchHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
     const body = getValidated<incomingSupplierBatchService.SupplierBatchInput>(c, "json");
-    const { incoming, replayed, changed_lots, sj_change } = await incomingSupplierBatchService.changeSupplierBatches(slug, body, c.get("user"));
-    // The count of the changed lots: an unchanged line of the request changes nothing (BE1-08). A replacement of the internal SJ
-    // number names the old and the new number (flow.md → Replacement, step 6).
-    const sjPart = sj_change ? `, SJ ${withoutControlChars(sj_change.from)} replaced by ${withoutControlChars(sj_change.to)}` : "";
-    if (!replayed) await logActivity(c, "UPDATE", `Changed the supplier batch of QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${changed_lots} lot${sjPart}`);
-    return sendSuccess(c, { ...incoming, replayed }, 200);
+    const result = await incomingSupplierBatchService.changeSupplierBatches(slug, body, c.get("user"));
+    if (!result.replayed) await logActivity(c, "UPDATE", supplierBatchActivity(result, c.get("user")));
+    return sendSuccess(c, { ...result.incoming, replayed: result.replayed }, 200);
+};
+
+// The description column of the activity log, with the act-as prefix that activity-logger.ts puts first (BR12 of act-as).
+const ACTIVITY_DESCRIPTION_MAX = 255;
+const actAsPrefixLength = (user: RequestUser): number => (user.act ? `[act-as ${user.email}] `.length : 0);
+
+/**
+ * The activity log of Ubah Terima Fisik. The count of the changed lots: an unchanged line of the request changes nothing (BE1-08).
+ * A replacement names the old internal SJ number and the new number in full, first (flow.md → Replacement, step 6; BR67, BR71).
+ * Two numbers of 100 characters and the act-as prefix leave little room, so the prose shortens until the text fits; a number never
+ * shortens. Only a text that does not fit even without the lot count is cut at its end by the logger.
+ */
+export const supplierBatchActivity = (
+    { incoming, changed_lots, sj_change }: incomingSupplierBatchService.SupplierBatchResult, user: RequestUser,
+): string => {
+    const lots = `${changed_lots} lot`;
+    if (!sj_change) return `Changed the supplier batch of QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${lots}`;
+    const from = withoutControlChars(sj_change.from);
+    const to = withoutControlChars(sj_change.to);
+    const texts = [
+        `Replaced SJ ${from} (internal) with ${to} on QC Incoming ${incoming.incoming_number} (${incoming.slug}); ${lots}`,
+        `Replaced SJ ${from} (internal) with ${to} on ${incoming.incoming_number}; ${lots}`,
+        `SJ ${from} (internal) -> ${to} on ${incoming.incoming_number}; ${lots}`,
+        `SJ ${from} (internal) -> ${to}; ${lots}`,
+        `SJ ${from} (internal) -> ${to}`,
+    ];
+    const room = ACTIVITY_DESCRIPTION_MAX - actAsPrefixLength(user);
+    return texts.find((text) => text.length <= room) ?? texts.at(-1)!;
 };

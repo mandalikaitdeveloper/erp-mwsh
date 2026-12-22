@@ -3,11 +3,14 @@ import { QCTimelineSjChangeSchema, ResponseQCIncomingSchema, type ResponseQCInco
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { auditIdentityOf, logActivityFor } from "../../../lib/activity-logger.js";
+import { supplierBatchActivity } from "../../../modules/application/qc/incoming/incoming.controller.js";
 import { RequestQCIncomingSupplierBatchSchema } from "../../../modules/application/qc/incoming/incoming.schema.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { changeSupplierBatches, type SupplierBatchInput } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
 import { internalBatchHead } from "../../../modules/application/qc/incoming/internal/incoming-internal-batch.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcIncoming, jakartaDate, seedQcContext, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { arrivalWithoutSj, receiveBody, storedSjOf } from "./incoming.internal-sj.fixture.js";
 import { auth, BASE, send, token } from "./incoming.routes.fixture.js";
@@ -23,6 +26,17 @@ const REAL = "SJ/XII/778";
 const TODAY = jakartaDate();
 const YESTERDAY = jakartaDate(-1);
 const SJ_SOURCE = "QC_SJ_NUMBER";
+// The longest SJ numbers (VARCHAR(100)): the internal number and the real number of a replacement.
+const LONG_NUMBER = NUMBER.padEnd(100, "9");
+const LONG_REAL = REAL.padEnd(100, "7");
+
+/** The replacement log keeps both full numbers, the mark of the old number, and the lot count, within the 255 characters (S02, C3). */
+const expectFullReplacementLog = (description: string): void => {
+    expect(description.length).toBeLessThanOrEqual(255);
+    expect(description).toContain(`SJ ${LONG_NUMBER} (internal)`);
+    expect(description).toContain(LONG_REAL);
+    expect(description.endsWith("; 0 lot")).toBe(true);
+};
 
 /** The keys of Terima Fisik for an IMPORT PO (BR46, BR71). */
 const RECEIVER_KEYS = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importReceive];
@@ -34,11 +48,11 @@ type Marked = { id: string; slug: string; lot_slugs: string[] };
  * A received Incoming of AC89: "Tidak ada nomor SJ" with the internal number, Tanggal terima today, one open lot "B-2411". With
  * `absentLine` it is the Incoming of AC90: a second item with "Tidak ada batch", so its lot has the internal number too.
  */
-const seedMarked = async (absentLine = false): Promise<Marked> => {
+const seedMarked = async (absentLine = false, number = NUMBER): Promise<Marked> => {
     const ctx = await seedQcContext({ ordered: absentLine ? [100, 50] : [100], category: "IMPORT" });
     const arrival = await arrivalWithoutSj(ctx, absentLine ? [100, 50] : [100]);
     const rows = absentLine ? [{ index: 0, qty: 100, batch: "B-2411" }, { index: 1, qty: 50, absent: true as const }] : [{ qty: 100, batch: "B-2411" }];
-    await incomingService.receive(arrival.slug, receiveBody(ctx, arrival, rows, { sj_number_absent: true, internal_batch_number: NUMBER }), SYSTEM_ACTOR);
+    await incomingService.receive(arrival.slug, receiveBody(ctx, arrival, rows, { sj_number_absent: true, internal_batch_number: number }), SYSTEM_ACTOR);
     const row = await prisma.qCIncoming.findUniqueOrThrow({
         where: { slug: arrival.slug }, select: { id: true, lots: { select: { slug: true }, orderBy: { lot_code: "asc" } } },
     });
@@ -403,7 +417,31 @@ describe("PATCH /qc/incoming/:slug/supplier-batches with sj (BR71, AB36)", () =>
         expect(ResponseQCIncomingSchema.safeParse(savedBody.data).success).toBe(true);
         expect(((await replay.json()) as { data: { replayed: boolean } }).data.replayed).toBe(true);
         const logs = await prisma.loggingActivity.findMany({ where: { description: { contains: seeded.slug } }, select: { description: true } });
-        expect(logs.map((log) => log.description)).toEqual([expect.stringContaining(`SJ ${NUMBER} replaced by ${REAL}`)]);
+        const incomingNumber = (await prisma.qCIncoming.findUniqueOrThrow({ where: { id: seeded.id }, select: { incoming_number: true } })).incoming_number;
+        expect(logs.map((log) => log.description)).toEqual([`Replaced SJ ${NUMBER} (internal) with ${REAL} on QC Incoming ${incomingNumber} (${seeded.slug}); 0 lot`]);
+    });
+
+    test("BR71, S02: with two SJ numbers of 100 characters the log keeps both full numbers, the mark, and the lot count", async () => {
+        const seeded = await seedMarked(false, LONG_NUMBER);
+
+        const res = await send(await token(RECEIVER_KEYS), "PATCH", pathOf(seeded), wire({ sj: { expected_sj_number: LONG_NUMBER, sj_number: LONG_REAL, sj_date: YESTERDAY } }));
+
+        expect(res.status).toBe(200);
+        const log = await prisma.loggingActivity.findFirstOrThrow({ where: { description: { contains: LONG_REAL } }, select: { description: true } });
+        expectFullReplacementLog(log.description);
+    });
+
+    test("BR71, S02: in act-as, the prefix comes first and the log still keeps both full numbers, the mark, and the lot count", async () => {
+        const seeded = await seedMarked(false, LONG_NUMBER);
+        const actor = { ...RECEIVER, act: { id: TEST_SUPERADMIN_ID, email: "qc-admin@test.local", sid: crypto.randomUUID() } };
+        const result = await replace(seeded, bodyOf({ sj: { expected_sj_number: LONG_NUMBER, sj_number: LONG_REAL } }), actor);
+
+        await logActivityFor(auditIdentityOf(actor), "UPDATE", supplierBatchActivity(result, actor));
+
+        const log = await prisma.loggingActivity.findFirstOrThrow({ where: { description: { contains: LONG_REAL } }, select: { email: true, description: true } });
+        expect(log.email).toBe("qc-admin@test.local");
+        expect(log.description.startsWith(`[act-as ${RECEIVER.email}] `)).toBe(true);
+        expectFullReplacementLog(log.description);
     });
 
     const MALFORMED: ReadonlyArray<[string, Record<string, unknown>, Array<string | number>]> = [

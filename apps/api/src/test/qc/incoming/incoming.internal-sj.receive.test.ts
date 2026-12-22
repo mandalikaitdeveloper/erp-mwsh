@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
     QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD,
     QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
+    QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
     QC_INTERNAL_BATCH_REQUIRED_MESSAGE,
     QC_SJ_DATE_WITH_ABSENT_MESSAGE,
     QC_SJ_OR_ABSENT_MESSAGE,
@@ -321,6 +322,26 @@ describe("POST /qc/incoming/:slug/receive with Tidak ada nomor SJ (multipart)", 
         expect(await detailsOf(response)).toEqual([expect.objectContaining({ path: [field], message })]);
         await expectNothingReceived(ctx, incoming.slug);
         expect(await prisma.qCAttachment.count({ where: { incoming: { slug: incoming.slug } } })).toBe(0);
+    });
+
+    test("BR67: the activity log labels a marked SJ number as Nomor internal; an unmarked receipt with the same text has no label", async () => {
+        const tokens = await routeTokens();
+        const markedCtx = await seedQcContext({ ordered: [100] });
+        const marked = await arrivalWithoutSj(markedCtx, [100], { kinds: [] });
+        const plainCtx = await seedQcContext({ ordered: [100] });
+        const plain = await arrivalWithoutSj(plainCtx, [100], { kinds: [] });
+        const plainForm = new FormData();
+        plainForm.append(QC_INCOMING_RECEIVE_PAYLOAD_FIELD, JSON.stringify(receiveBody(plainCtx, plain, [{ qty: 100, batch: "B-2411" }], { sj_number: NUMBER, sj_date: jakartaDate() })));
+        plainForm.append(QC_INCOMING_RECEIVE_SJ_FILES_FIELD, pdfFile("sj.pdf", "plain-sj"));
+        plainForm.append(QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, pdfFile("pl.pdf", "plain-pl"));
+
+        expect((await sendMarked(tokens.local, marked.slug, markedBody(markedCtx, marked))).status).toBe(201);
+        expect((await app.request(`${BASE}/${plain.slug}/receive`, { method: "POST", headers: auth(tokens.local), body: plainForm })).status).toBe(201);
+
+        const logOf = async (slug: string) => (await prisma.loggingActivity.findMany({ where: { description: { contains: slug } }, select: { description: true } }))
+            .map((row) => row.description);
+        expect(await logOf(marked.slug)).toEqual([expect.stringMatching(new RegExp(`, SJ ${NUMBER} \\(nomor internal\\)$`))]);
+        expect(await logOf(plain.slug)).toEqual([expect.stringMatching(new RegExp(`, SJ ${NUMBER}$`))]);
     });
 
     test("400 QC_STATE_INVALID for an Incoming that stores an SJ number; nothing is written", async () => {
