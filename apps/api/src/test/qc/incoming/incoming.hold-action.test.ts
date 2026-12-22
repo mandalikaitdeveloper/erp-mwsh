@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { QC_HOLD_ACTION_FIELDS } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import type { HoldActionInput } from "../../../modules/application/qc/incoming/incoming.hold-action.service.js";
@@ -210,14 +211,28 @@ describe.each([...HOLD_KINDS])("the texts of a %s HOLD", (kind) => {
         await expect(send(lot, request, { ...staffActor([]), id: SYSTEM_ACTOR.id })).rejects.toMatchObject(FORBIDDEN);
     });
 
-    test("the same key with another text, version, or HOLD is a conflict; the same key of another account is a new request", async () => {
-        const [lot, other] = [await seedHeldLot(kind), await seedHeldLot(kind)];
+    // One part differs at a time, so each part has to be in the hash of the request (T08, F7).
+    test.each<{ part: string; over?: Partial<HoldActionInput>; target?: (lot: HeldLot) => Promise<Parameters<typeof send>[3]> }>([
+        { part: "Incoming", target: async () => ({ slug: (await seedHeldLot(kind)).slug }) },
+        {
+            part: "HOLD of the same Incoming",
+            target: async (lot) => ({ hold_slug: (await seedHold(kind, { incoming_id: lot.incomingId, lot_id: lot.lotId })).slug }),
+        },
+        { part: "kind", target: async () => ({ type: kind === "decision" ? "COUNT" : "DECISION" }) },
+        { part: "version", over: { expected_lot_version: 99 } },
+        ...QC_HOLD_ACTION_FIELDS.map((field) => ({ part: field, over: { [field]: "Lain" } })),
+    ])("AB6, F7: the same key with another $part is a conflict", async ({ over, target }) => {
+        const lot = await seedHeldLot(kind);
         const request = await textsOf(lot, FOUR_TEXTS);
         await send(lot, request);
-        const conflict = { statusCode: 409, code: "IDEMPOTENCY_CONFLICT" };
-        await refused(lot, conflict, { ...request, conclusion: "Lain" });
-        await refused(lot, conflict, { ...request, expected_lot_version: request.expected_lot_version + 1 });
-        await refused(other, conflict, request);
+
+        await refused(lot, { statusCode: 409, code: "IDEMPOTENCY_CONFLICT" }, { ...request, ...over }, SYSTEM_ACTOR, await target?.(lot));
+    });
+
+    test("the same key of another account is a new request", async () => {
+        const lot = await seedHeldLot(kind);
+        const request = await textsOf(lot, FOUR_TEXTS);
+        await send(lot, request);
 
         const officer = staffActor([PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive]);
         const own = await textsOf(lot, { idempotency_key: request.idempotency_key, root_cause: "Akun lain" });

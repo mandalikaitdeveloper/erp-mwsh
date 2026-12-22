@@ -195,6 +195,20 @@ describe.each([...HOLD_KINDS])("PATCH hold-action of a %s HOLD", (kind) => {
         await unchangedBy(other, () => patch(pathOf(other), request, t), ...conflict);
     });
 
+    test("F7: the same key with texts that differ only in outer white space is a replay, and another inner space is a conflict", async () => {
+        const [lot, t] = [await seedHeldLot(kind), await officer()];
+        const request = await textsOf(lot, FOUR_TEXTS);
+        const first = await patch(pathOf(lot), request, t);
+        const padded = Object.fromEntries(QC_HOLD_ACTION_FIELDS.map((field) => [field, ` \n${FOUR_TEXTS[field]}\t `]));
+        const before = await stateOf(lot);
+
+        const again = await patch(pathOf(lot), { ...request, ...padded }, t);
+
+        expect([again.status, again.body.data]).toEqual([200, { ...first.body.data, replayed: true }]);
+        expect(await stateOf(lot)).toEqual(before);
+        await unchangedBy(lot, () => patch(pathOf(lot), { ...request, root_cause: "Segel  box rusak" }, t), 409, "IDEMPOTENCY_CONFLICT");
+    });
+
     test("AB8: no log line and no activity log holds a text for 200, a replay, 400, 401, 403, 409, 413, and 422", async () => {
         const [lot, t] = [await seedHeldLot(kind), await officer()];
         const secret = { root_cause: "RAHASIA-1", corrective_action: "RAHASIA-2", preventive_action: "RAHASIA-3", conclusion: "RAHASIA-4" };
