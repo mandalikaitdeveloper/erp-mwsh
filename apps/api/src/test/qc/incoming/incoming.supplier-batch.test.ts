@@ -451,7 +451,7 @@ describe("the idempotency key with the internal batch number (S11, AB31)", () =>
 
         const again = await change(seeded, body);
 
-        expect(again).toEqual({ incoming: first.incoming, replayed: true, changed_lots: 0 });
+        expect(again).toEqual({ incoming: first.incoming, replayed: true, changed_lots: 0, sj_change: null });
         await expect(change(seeded, markBodyOf(seeded, [{ lot: 0, expected: null, absent: true }], "SJ-2612-IMP-002", key)))
             .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
         await expect(change(seeded, markBodyOf(seeded, [{ lot: 0, expected: null, to: "B-2411" }], undefined, key)))
@@ -531,7 +531,7 @@ describe("idempotency key (AB21, S11)", () => {
         const again = await change(seeded, body);
 
         expect(first.changed_lots).toBe(1);
-        expect(again).toEqual({ incoming: first.incoming, replayed: true, changed_lots: 0 });
+        expect(again).toEqual({ incoming: first.incoming, replayed: true, changed_lots: 0, sj_change: null });
         expect([(await historyOf(seeded)).length, (await batchEventsOf(seeded)).length]).toEqual([1, 1]);
     });
 

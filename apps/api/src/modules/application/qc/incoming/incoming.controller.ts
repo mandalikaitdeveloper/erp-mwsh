@@ -107,8 +107,10 @@ export const correctionHandler = async (c: QCContext) => {
 export const supplierBatchHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
     const body = getValidated<incomingSupplierBatchService.SupplierBatchInput>(c, "json");
-    const { incoming, replayed, changed_lots } = await incomingSupplierBatchService.changeSupplierBatches(slug, body, c.get("user"));
-    // The count of the changed lots: an unchanged line of the request changes nothing (BE1-08).
-    if (!replayed) await logActivity(c, "UPDATE", `Changed the supplier batch of QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${changed_lots} lot`);
+    const { incoming, replayed, changed_lots, sj_change } = await incomingSupplierBatchService.changeSupplierBatches(slug, body, c.get("user"));
+    // The count of the changed lots: an unchanged line of the request changes nothing (BE1-08). A replacement of the internal SJ
+    // number names the old and the new number (flow.md → Replacement, step 6).
+    const sjPart = sj_change ? `, SJ ${withoutControlChars(sj_change.from)} replaced by ${withoutControlChars(sj_change.to)}` : "";
+    if (!replayed) await logActivity(c, "UPDATE", `Changed the supplier batch of QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${changed_lots} lot${sjPart}`);
     return sendSuccess(c, { ...incoming, replayed }, 200);
 };

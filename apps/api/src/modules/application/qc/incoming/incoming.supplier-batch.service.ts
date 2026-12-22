@@ -5,6 +5,7 @@ import { AppError, ValidationError } from "../../../../lib/errors.js";
 import { isPrismaUniqueViolationOn } from "../../../../lib/prisma-errors.js";
 import {
     assertPurchaseCategory,
+    dateOnly,
     findQcReplay,
     lockLots,
     qcNotFound,
@@ -36,11 +37,12 @@ import {
     type Outcome,
     type ReplayAccess,
 } from "./internal/incoming-lock.shared.js";
-import { SUPPLIER_BATCH_SOURCE } from "./internal/incoming-read.shared.js";
+import { SJ_NUMBER_SOURCE, SUPPLIER_BATCH_SOURCE } from "./internal/incoming-read.shared.js";
 
 // QC Incoming, Ubah Terima Fisik: the supplier batch of the open lots (docs/modules/qc/final-decision/flow.md → "Change the
 // supplier batch", BR41-BR47), and "Tidak ada batch" with the internal batch number (flow.md → "Internal batch number", BR61,
-// BR62). Lock order: Incoming, then every lot of the requested items (every lot of the Incoming when the request sets its first
+// BR62). The replacement of the internal SJ number by the real one (flow.md → Replacement, BR68–BR71) runs in the same request.
+// Lock order: Incoming, then every lot of the requested items (every lot of the Incoming when the request sets its first
 // number), then the advisory lock of the number (a part of "PO, Incoming, lot, numbers", D14). No stock and no PO coverage
 // change, so the PO is not locked, and no version changes.
 
@@ -91,18 +93,31 @@ const requestHash = (slug: string, data: SupplierBatchInput): string => qcReques
         })),
     }),
     ...(data.internal_batch_number !== undefined && { internal_batch_number: data.internal_batch_number }),
+    // BR68: the parsed replacement, only when present, so a request without it keeps its hash (L464).
+    ...(data.sj !== undefined && { sj: { expected_sj_number: data.sj.expected_sj_number, sj_number: data.sj.sj_number, sj_date: data.sj.sj_date } }),
 });
 
-/** The answer of a change; `changed_lots` counts the lots whose batch changed, 0 on a replay (BE1-08, S02). */
-export type SupplierBatchResult = IncomingResult & { changed_lots: number };
+/** The old and the new SJ data of a replacement (BR71): the payload of its event, as `QCTimelineSjChangeSchema` reads it. */
+export type SjChange = { from: string; from_date: string; to: string; to_date: string };
 
 /**
- * Changes the supplier batch of open lots of one Incoming, or gives an open lot without a batch the internal batch number of
- * the Incoming ("Tidak ada batch", BR61). A replay of the same key returns the first answer (S11).
+ * The answer of a change. `changed_lots` counts the lots whose batch changed (BE1-08, S02); `sj_change` is the replacement of the
+ * internal SJ number, for the activity log (flow.md → Replacement, step 6). A replay has 0 and null.
+ */
+export type SupplierBatchResult = IncomingResult & { changed_lots: number; sj_change: SjChange | null };
+type ChangeSummary = Pick<SupplierBatchResult, "changed_lots" | "sj_change">;
+const NO_CHANGE: ChangeSummary = { changed_lots: 0, sj_change: null };
+
+/**
+ * Changes the supplier batch of open lots of one Incoming, gives an open lot without a batch the internal batch number of the
+ * Incoming ("Tidak ada batch", BR61), and replaces the internal SJ number with the real number and its date (`sj`, BR68–BR70).
+ * All changes of one request save together (AC101). A replay of the same key returns the first answer (S11).
  * Refusals: 404 `QC_DOCUMENT_NOT_FOUND` for an unknown Incoming or a lot of another Incoming; 403 without the PO category
  * `read` and `receive` keys (BR46); 400 `QC_STATE_INVALID` for an Incoming before its receipt or cancelled, for a lot after
- * its final decision or "Tolak seluruh lot" (BR44), and for a marked line on a lot with a supplier batch (BR61); 409
- * `STALE_VERSION` when a stored batch is not the expected one (D12); 400 `QC_SUPPLIER_BATCH_UNCHANGED` when no line changes;
+ * its final decision or "Tolak seluruh lot" (BR44), for a marked line on a lot with a supplier batch (BR61), and at `sj` for a
+ * stored SJ number without the mark (BR69, AB34); 409 `STALE_VERSION` when a stored batch or SJ number is not the expected one
+ * (D12, AB35); 400 `QC_SJ_NUMBER_INTERNAL` for a real number equal to the internal number; 400 `STOCK_DATE_INVALID` for an SJ
+ * date after Tanggal terima (BR69); 400 `QC_SUPPLIER_BATCH_UNCHANGED` when `lots` changes no line;
  * 400 `QC_SUPPLIER_BATCH_DUPLICATE` at each line whose value another lot of its item has (I12, BR47, ASSUMPTION 4), at a typed
  * batch equal to the internal number, and at `internal_batch_number` for a first number equal to a supplier batch of the
  * Incoming (ASSUMPTION 3); 422 at `internal_batch_number` for a marked line without a number on an Incoming without one;
@@ -113,48 +128,107 @@ export const changeSupplierBatches = async (slug: string, data: SupplierBatchInp
     const idempotency: QCIdempotency = { scope: qcScope("QC_INCOMING_SUPPLIER_BATCH", actor.id), key: data.idempotency_key, hash: requestHash(slug, data) };
     const access: ReplayAccess = { actor, action: "receive" };
     const replay = await storedReplay(prisma, idempotency, access);
-    if (replay) return { ...replay, changed_lots: 0 };
+    if (replay) return { ...replay, ...NO_CHANGE };
     const identity = await findIncomingIdentity(prisma, slug);
-    let changedLots = 0;
+    let summary = NO_CHANGE;
     const result = await settleMutation(prisma, idempotency, access, async () => {
         const saved = await prisma.$transaction((tx) => changeBatches(tx, { incomingId: identity.id, data, actor, idempotency }), TX_OPTIONS);
-        changedLots = saved.changed_lots;
+        summary = saved.summary;
         return saved.incoming;
     }, isAuditKeyRace);
-    return { ...result, changed_lots: result.replayed ? 0 : changedLots };
+    return { ...result, ...(result.replayed ? NO_CHANGE : summary) };
 };
 
-// The body below stays one function (G11 exception): the checks read the rows that its own locks hold, and the number, the
-// clear, the set, the history, and the keyed event are the writes of one transaction. A split would pass the locked rows and
-// the changed lines between steps that are only valid in this order.
+// One transaction in the steps of flow.md → Replacement: the checks of the locked Incoming, the SJ checks, the lot step, the SJ
+// write, then the events and one `storeResult` last, so a replay returns the saved SJ data, history, and lots (N3).
 async function changeBatches(
     tx: QCClient, { incomingId, data, actor, idempotency }: { incomingId: string; data: SupplierBatchInput; actor: QCActor; idempotency: QCIdempotency },
-): Promise<{ incoming: Outcome; changed_lots: number }> {
+): Promise<{ incoming: Outcome; summary: ChangeSummary }> {
     const incoming = await lockIncoming(tx, incomingId);
     // A concurrent identical request that committed first makes a replay, not a refusal (L232).
     const concurrent = await findQcReplay(tx, idempotency);
-    if (concurrent?.incoming_id) return { incoming: null, changed_lots: 0 };
+    if (concurrent?.incoming_id) return { incoming: null, summary: NO_CHANGE };
     const stored = await tx.qCIncoming.findUniqueOrThrow({
         where: { id: incoming.id },
-        select: { internal_batch_number: true, po: { select: { supplier: { select: { is_fragrance: true, source: true } } } } },
+        select: {
+            internal_batch_number: true, sj_number: true, sj_date: true, sj_number_internal: true, received_on: true,
+            po: { select: { supplier: { select: { is_fragrance: true, source: true } } } },
+        },
     });
     assertPurchaseCategory(actor, stored.po.supplier, "read");
     assertPurchaseCategory(actor, stored.po.supplier, "receive");
     if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
-    const number = internalNumberOf(stored.internal_batch_number, data);
+    // Step 1: the SJ checks on the locked row. The Incoming lock makes a second replacement wait and then read the new number (AB35).
+    const sjChange = data.sj === undefined ? null : sjChangeOf(stored, data.sj);
+    // Step 2: the lots. A request without `lots` locks no lot, so a replacement needs no open lot (BR68).
+    const changed = data.lots === undefined ? [] : await changeLots(tx, { incomingId: incoming.id, storedNumber: stored.internal_batch_number, data, actor });
+    // Step 3: no lot and not the internal number of the Incoming change (BR70, I19). The guard of I23 allows this write once.
+    if (sjChange !== null) {
+        await tx.qCIncoming.update({
+            where: { id: incoming.id },
+            data: { sj_number: sjChange.to, sj_date: new Date(`${sjChange.to_date}T00:00:00.000Z`), sj_number_internal: false },
+        });
+    }
+    // Step 4: one keyed event per request; a replacement adds its own event without a key, which the timeline shows (BR71).
+    await writeAuditEvents(tx, [{
+        event_type: "INCOMING_UPDATED",
+        owner: { incoming_id: incoming.id },
+        actor,
+        idempotency,
+        source_type: SUPPLIER_BATCH_SOURCE,
+        payload: {
+            kind: "SUPPLIER_BATCH",
+            lots: changed.map(({ lot, batch, internal }) => ({
+                lot_slug: lot.slug, lot_code: lot.lot_code, from: lot.supplier_batch, to: batch, from_internal: lot.supplier_batch_internal, to_internal: internal,
+            })),
+        },
+    }, ...(sjChange === null ? [] : [{
+        event_type: "INCOMING_UPDATED" as const, owner: { incoming_id: incoming.id }, actor, source_type: SJ_NUMBER_SOURCE, payload: sjChange,
+    }])]);
+    return { incoming: await storeResult(tx, idempotency, incoming.id), summary: { changed_lots: changed.length, sj_change: sjChange } };
+}
 
-    const lots = await lockRequestedLots(tx, incoming.id, linesOf(data).map((line) => line.lot_slug), number.first ? "incoming" : "requested-items");
+type StoredSj = { sj_number: string | null; sj_date: Date | null; sj_number_internal: boolean; internal_batch_number: string | null; received_on: Date | null };
+
+/** 400 at a field of `sj`, with the code of the rule (api.md → Goods without an SJ number). */
+const sjRefusal = (path: Array<string | number>, message: string, code: string) => new ValidationError(message, [{ path, message }], 400, code);
+
+/**
+ * The replacement of the internal SJ number (BR68, BR69), in the order of api.md: another stored number than the expected one
+ * answers 409 (AB35); a stored number without the mark is a real number and stays (AB34); the real number differs from the
+ * internal number; its date is not after Tanggal terima.
+ */
+function sjChangeOf(stored: StoredSj, sj: NonNullable<SupplierBatchInput["sj"]>): SjChange {
+    if (stored.sj_number !== sj.expected_sj_number) throw staleVersion();
+    // I22: a marked row has its number, date, and internal number, so the null checks only narrow the types.
+    if (!stored.sj_number_internal || stored.sj_number === null || stored.sj_date === null) {
+        throw sjRefusal(["sj"], "Nomor SJ asli tidak dapat diubah", "QC_STATE_INVALID");
+    }
+    if (sj.sj_number === stored.internal_batch_number) throw sjRefusal(["sj", "sj_number"], "Nomor sama dengan nomor internal", "QC_SJ_NUMBER_INTERNAL");
+    if (stored.received_on === null || sj.sj_date > dateOnly(stored.received_on)) {
+        throw sjRefusal(["sj", "sj_date"], "Tanggal SJ tidak boleh setelah tanggal terima", "STOCK_DATE_INVALID");
+    }
+    return { from: stored.sj_number, from_date: dateOnly(stored.sj_date), to: sj.sj_number, to_date: sj.sj_date };
+}
+
+// The lot step stays one function (G11 exception): the checks read the rows that its own locks hold, and the number, the clear,
+// the set, and the history are writes that are only valid in this order. A split would pass the locked rows between them.
+async function changeLots(
+    tx: QCClient, { incomingId, storedNumber, data, actor }: { incomingId: string; storedNumber: string | null; data: SupplierBatchInput; actor: QCActor },
+): Promise<ChangedLine[]> {
+    const number = internalNumberOf(storedNumber, data);
+    const lots = await lockRequestedLots(tx, incomingId, linesOf(data).map((line) => line.lot_slug), number.first ? "incoming" : "requested-items");
     const changed = changedLines(lots, data, number.value);
     if (changed.length === 0) throw new ValidationError(UNCHANGED_MESSAGE, [{ path: ["lots"], message: UNCHANGED_MESSAGE }], 400, "QC_SUPPLIER_BATCH_UNCHANGED");
     if (number.first) {
-        await assertInternalBatchFree(tx, incoming.id, number.value);
+        await assertInternalBatchFree(tx, incomingId, number.value);
         assertNumberApartFromBatches(lots, number.value);
     }
     const [duplicate, ...duplicates] = duplicateDetails(lots, changed);
     if (duplicate) throw duplicateBatch([duplicate, ...duplicates]);
 
     // I19, I20: the Incoming stores a first number before any lot takes it.
-    if (number.first) await storeInternalBatch(tx, incoming.id, number.value);
+    if (number.first) await storeInternalBatch(tx, incomingId, number.value);
     // Clear, then set: a swap of two batches never meets the unique index of I12 in between, and I20 holds after each write.
     await tx.qCLot.updateMany({ where: { id: { in: changed.map(({ lot }) => lot.id) } }, data: { supplier_batch: null, supplier_batch_internal: false } });
     try {
@@ -176,20 +250,7 @@ async function changeBatches(
             new_value: batch, new_internal: internal, changed_by: actor.email, changed_by_id: actor.id,
         })),
     });
-    await writeAuditEvents(tx, [{
-        event_type: "INCOMING_UPDATED",
-        owner: { incoming_id: incoming.id },
-        actor,
-        idempotency,
-        source_type: SUPPLIER_BATCH_SOURCE,
-        payload: {
-            kind: "SUPPLIER_BATCH",
-            lots: changed.map(({ lot, batch, internal }) => ({
-                lot_slug: lot.slug, lot_code: lot.lot_code, from: lot.supplier_batch, to: batch, from_internal: lot.supplier_batch_internal, to_internal: internal,
-            })),
-        },
-    }]);
-    return { incoming: await storeResult(tx, idempotency, incoming.id), changed_lots: changed.length };
+    return changed;
 }
 
 /**

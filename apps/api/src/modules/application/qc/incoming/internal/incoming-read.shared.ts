@@ -12,13 +12,15 @@ import {
     type SamplingPlanSource,
 } from "./incoming-decision-view.shared.js";
 import { shipmentOverdueDays } from "./incoming-shipment-list.shared.js";
-import type { ResponseQCIncomingDTO, ResponseQCIncomingListRowDTO } from "../incoming.schema.js";
+import { QCTimelineSjChangeSchema, type ResponseQCIncomingDTO, type ResponseQCIncomingListRowDTO } from "../incoming.schema.js";
 
 // The reads of an Incoming: the list row, the detail, and the answer of each write. The count part and the decision
 // part of a lot come from their own view files.
 
 /** The source type of the audit event of a batch change (final-decision flow.md → "Change the supplier batch"). */
 export const SUPPLIER_BATCH_SOURCE = "QC_SUPPLIER_BATCH";
+/** The source type of the event of an SJ number replacement (flow.md → Replacement, step 4). The timeline shows it (BR71). */
+export const SJ_NUMBER_SOURCE = "QC_SJ_NUMBER";
 /** The detail shows the newest changes of the batch of each lot; older rows stay in qc_lot_batch_changes (api.md, BR45). */
 const BATCH_HISTORY_LIMIT = 20;
 
@@ -100,7 +102,8 @@ const incomingInclude = {
     audit_events: {
         where: { OR: [{ source_type: null }, { source_type: { not: SUPPLIER_BATCH_SOURCE } }] },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
-        select: { slug: true, event_type: true, actor_email: true, created_at: true, lot: { select: { slug: true } } },
+        // The payloads hold the stored answers, so the read leaves them out; withSjChanges reads the one of a replacement.
+        select: { slug: true, event_type: true, source_type: true, actor_email: true, created_at: true, lot: { select: { slug: true } } },
     },
     attachments: { orderBy: [{ created_at: "asc" }, { id: "asc" }] },
 } satisfies Prisma.QCIncomingInclude;
@@ -372,7 +375,26 @@ export async function projectIncoming(client: QCClient, row: IncomingRow, known?
     const lots = row.items.flatMap((item) => item.lots);
     const coverage = await coverageFor(client, [row]);
     const plans = await samplingPlanSourceFor(client, lots, known);
-    return mapIncoming(row, coverage, plans, await loadBatchHistory(client, lots.map((lot) => lot.id)));
+    const view = mapIncoming(row, coverage, plans, await loadBatchHistory(client, lots.map((lot) => lot.id)));
+    return withSjChanges(client, row, view);
+}
+
+/**
+ * final-decision BR71: Riwayat shows the old and the new SJ number and date of a replacement (`timeline[].sj_change`). An Incoming
+ * has at most one (I23), so the payload read runs only when the timeline has that event, and it reads one small payload (S22).
+ */
+async function withSjChanges(client: QCClient, row: IncomingRow, view: ResponseQCIncomingDTO): Promise<ResponseQCIncomingDTO> {
+    const slugs = row.audit_events.filter((event) => event.source_type === SJ_NUMBER_SOURCE).map((event) => event.slug);
+    if (slugs.length === 0) return view;
+    const events = await client.qCAuditEvent.findMany({ where: { slug: { in: slugs } }, select: { slug: true, payload: true } });
+    const changes = new Map(events.map((event) => [event.slug, QCTimelineSjChangeSchema.parse(event.payload)]));
+    return {
+        ...view,
+        timeline: view.timeline?.map((event) => {
+            const sjChange = changes.get(event.slug);
+            return sjChange === undefined ? event : { ...event, sj_change: sjChange };
+        }),
+    };
 }
 
 export async function loadIncoming(client: QCClient, id: string, known?: KnownActiveStandard): Promise<ResponseQCIncomingDTO> {
