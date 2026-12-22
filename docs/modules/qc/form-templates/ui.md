@@ -48,7 +48,7 @@ Batal @muted | Simpan @primary
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Akar Permasalahan, Tindakan Perbaikan, Tindakan Pencegahan (multi-line, outcome Hold only) | `hold_action` of the request; start empty, as Catatan does | quality: `POST /api/app/qc/incoming/:slug/decisions` | `qc:incoming:decide` | AC1, AC3, AC4, AC20 |
-| The same three fields | as above | quantity: `POST /api/app/qc/incoming/:slug/counts`, and `POST /api/app/qc/incoming/:slug/corrections` (kind COUNT) | `qc:incoming:count`; `qc:incoming:correct` for a correction | AC6, AC3, AC4, AC20 |
+| The same three fields | as above | quantity: `POST /api/app/qc/incoming/:slug/counts`, and `POST /api/app/qc/incoming/:slug/corrections` (kind COUNT) | `qc:incoming:count` + PO category `read` and `receive`, for both | AC6, AC3, AC4, AC20 |
 | Catatan (quality only) | `notes` | as today | `qc:incoming:decide` | AC21 |
 
 A change from Hold to another outcome hides the three fields and does not send them. The typed texts stay in the form until it closes.
@@ -106,8 +106,8 @@ Cetak Label QC
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Unduh Form Pemeriksaan | shown for `quality_status` RELEASE or REJECT | print; data of the detail | `qc:incoming:read` + PO category `read` | AC11–AC13, AC17 |
-| Riwayat, one line per change | `hold_action_changes`: BA number, field, old text, new text, `changed_by`, `changed_at` | – | `qc:incoming:read` | AC19 |
+| Unduh Form Pemeriksaan | shown when the final step is DONE and `quality_status` is RELEASE or REJECT (`flow.md` → Marks) | print; data of the detail | `qc:incoming:read` + PO category `read` | AC11–AC13, AC17, AC22 |
+| Riwayat, one line per change, the 20 newest of the lot | `hold_action_changes`: BA number, field, old text, new text, `changed_by`, `changed_at` | – | `qc:incoming:read` + PO category `read` | AC19, AC27 |
 
 ## Prints
 
@@ -123,6 +123,7 @@ Cetak Label QC
 ### Pemeriksaan Barang Datang (FRM-QC-02, new)
 
 A4 portrait, one page for a lot with short texts. Title "Pemeriksaan Barang Datang", number = `lot_code`.
+Header status: "RELEASE", or "ISSUE" for a lot with the status REJECT (final-decision BR30).
 
 | Part | Content |
 |---|---|
@@ -130,17 +131,18 @@ A4 portrait, one page for a lot with short texts. Title "Pemeriksaan Barang Data
 | Table | Kode Barang, Nama Barang, and Status span two header rows. "Hasil Pemeriksaan" groups Jumlah, Uji Khusus, and Uji Fisik/Visual |
 | Test cells | the mark, then Level, Qty, Ac, and Re. Each special test has its own lines with its name. A test that was not done prints "-" |
 | Legend | U6 |
-| Catatan | the Catatan of the last active quality check, else "-" |
+| Catatan | the Catatan of the check that released or rejected the lot, else "-" |
 | Signatures | Dibuat oleh, Disetujui oleh, Diverifikasi oleh. No role and no name |
 
-Tanggal Pemeriksaan is the day of the last active quality check that took a sample. Marks: see README BR14 to BR16 and A2.
+Tanggal Pemeriksaan is the day of the newest active check with its own sample, else of the decision of an older lot. Marks and the
+empty cells: `flow.md` → Marks of the inspection form.
 
 ## Permission matrix
 
 | Action (permission) | RM warehouse staff | QC staff | Kepala QC | QC reader |
 |---|---|---|---|---|
-| Read the three texts and their history (`qc:incoming:read`) | allow | allow | allow | allow |
-| Type them at a quality Hold, or change them (`qc:incoming:decide`) | deny | allow | allow | deny |
+| Read the three texts and their history (`qc:incoming:read` + PO category `read`) | allow | allow | allow | allow |
+| Type them at a quality Hold, or change them (`qc:incoming:decide` + PO category `read`) | deny | allow | allow | deny |
 | Type them at a quantity Hold, or change them (`qc:incoming:count` + PO category `read` and `receive`) | deny | allow | allow | deny |
 | Print the BA and the inspection form (`qc:incoming:read` + PO category `read`) | allow | allow | allow | allow |
 
@@ -153,11 +155,18 @@ No list screen changes.
 | Form | Fields | Server errors mapped | Status |
 |---|---|---|---|
 | Check dialogs | the three texts under `hold_action` | 422 → the field | planned |
-| Side panel | `root_cause`, `corrective_action`, `preventive_action` | 422 → the field; 409 `STALE_VERSION` → message and reload, the entries stay; `QC_HOLD_ACTION_LOCKED` → message, reload, read-only | planned |
+| Side panel | `root_cause`, `corrective_action`, `preventive_action` | 422 → the field; 409 `STALE_VERSION` → message, reload, and the merge below; `QC_HOLD_ACTION_LOCKED` → message, reload, read-only | planned |
 
 ## States
 
 - Saving: only the side panel is busy (DS-M04). Success: a toast, and the panel closes (DS-M01).
-- Nothing changed: "Simpan" is off until a text differs.
-- Unsaved texts: "Batal", Esc, and a click outside ask before the texts go.
-- Lost answer: U4.
+- Nothing changed: "Simpan" stays on (DS-O04). It sends nothing and shows "Belum ada perubahan".
+- Unsaved texts: "Batal", Esc, a click outside, and a move to another page ask "Buang perubahan?" with "Buang" and "Batal" (DS-O05).
+- Stale version: the panel loads the stored texts. A field that the user did not change takes the stored text. A field that both
+  changed keeps the text of the user and shows "Teks tersimpan: ..." below it. The user presses "Simpan" again (AC25). The panel never
+  sends again by itself.
+- Lost answer (DS-M07, FS12): the fields are read-only, and "Kirim Ulang" sends the same key and the same texts. The attempt lives on
+  the page, so it stays after the panel closes, and the other saves of the lot wait. Only `STALE_VERSION`, `QC_STATE_INVALID`,
+  `QC_HOLD_ACTION_LOCKED`, and `QC_HOLD_ACTION_UNCHANGED` end it as a refusal, because the server raises them after its replay check.
+- Saved, but the refresh failed: the success toast, the panel closes, and the page shows "Tindakan BA tersimpan. Data terbaru gagal
+  dimuat." with "Muat Ulang".
