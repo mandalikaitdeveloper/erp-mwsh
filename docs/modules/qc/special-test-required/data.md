@@ -1,6 +1,6 @@
 # QC special test required per item — data
 
-Status: designed (branch `feature/item-s12d-followups`, plan c). Rules: [README](README.md) BR1–BR10.
+Status: implemented (branch `feature/item-s12d-followups`, plan c). Rules: [README](README.md) BR1–BR10.
 
 ## 1. Column
 

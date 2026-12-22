@@ -1,6 +1,6 @@
 # QC special test required per item (Wajib uji khusus)
 
-Status: discovery (branch `feature/item-s12d-followups`, plan c of 4, tier Full)
+Status: implemented (branch `feature/item-s12d-followups`, plan c of 4, tier Full; [plan](../../../plans/2026-12-22-qc-special-test-required.md))
 Owner modules: backend `apps/api/src/modules/application/item/`, `apps/api/src/modules/application/qc/incoming/`; contract `packages/shared/src/item/`, `packages/shared/src/qc/incoming/`; frontend `apps/web/src/features/item/`, `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/item`, `/api/app/qc`
 Plans: pending (`feature-plan`)
@@ -65,9 +65,9 @@ must hold at least one special test.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Item editor | Set or clear the flag on an RM item | `item:rm:write` | all items | planned |
-| Item editor | Set or clear the flag on an FG item with Rencanakan Pembelian | `item:fg:write` | all items | planned |
-| QC staff | Save a check of a flagged item with a special test | `qc:incoming:decide` + the category scope of the PO | PO category | planned |
+| Item editor | Set or clear the flag on an RM item | `item:rm:write` | all items | implemented |
+| Item editor | Set or clear the flag on an FG item with Rencanakan Pembelian | `item:fg:write` | all items | implemented |
+| QC staff | Save a check of a flagged item with a special test | `qc:incoming:decide` + the category scope of the PO | PO category | implemented |
 
 ## Scope
 
@@ -83,16 +83,16 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | An item has the flag "Wajib uji khusus", default off. Only a purchasable item holds it: an RM item, or an FG item with Rencanakan Pembelian. | Issue #1028; Kujangga 2026-12-21; user 2026-12-22 | DB CHECK, service | planned |
-| BR2 | The RM side panel shows the flag. The FG Builder shows it only while Rencanakan Pembelian is on. Turning Rencanakan Pembelian off clears the flag. | User 2026-12-22 (Kujangga decision) | form, service | planned |
-| BR3 | An item edit that changes the flag writes an activity log entry with the old and new value. | Item README BR17 | service | planned |
-| BR4 | The item CSV has the column `SPECIAL TEST REQUIRED` (RM and FG). Export writes `Ya` or `Tidak`. Import sets it; on an FG row without `PLAN PURCHASE` a `Ya` is a row error. | Precedent `OTHERS`, `PLAN PURCHASE` (`import.schema.ts:9-17`) | `@erp/shared`, import | planned |
-| BR5 | When a check offers the special test (a check with a new sample and a sampling plan) for a lot of a flagged item, "Ada uji khusus" shows on and locked, with the hint "Item ini wajib uji khusus". | Issue #1028; user 2026-12-22 | web | planned |
-| BR6 | The server refuses a check of a flagged item without a special test with 422 `QC_SPECIAL_TEST_REQUIRED`, when the check offers the special test and its result is not REJECT_LOT. | User 2026-12-22 (server enforces) | service | planned |
-| BR7 | The flag does not apply to a lot without a sampling plan, to a REJECT_LOT result, or to a follow-up that reuses the first sample. These save as today. | User 2026-12-22; special-test BR16 | service | planned |
-| BR8 | For a flagged item while no Default Uji Khusus exists, a user without `qc:incoming:sampling-choose` cannot save the check: 422 with the message "Item ini wajib uji khusus. Minta Kepala QC menetapkan Default Uji Khusus." A user with the key chooses a version. | User 2026-12-22; `special-test-card.tsx:86` | service, web | planned |
-| BR9 | The server reads the flag at save time. A flag that changes after the dialog opened applies at save; the dialog shows the 422 message and reloads the lot. | Coverage C6 (L459) | service, web | planned |
-| BR10 | A lot of an unflagged item keeps today's behavior: QC ticks per lot. | Issue #1028 | – | planned |
+| BR1 | An item has the flag "Wajib uji khusus", default off. Only a purchasable item holds it: an RM item, or an FG item with Rencanakan Pembelian. | Issue #1028; Kujangga 2026-12-21; user 2026-12-22 | DB CHECK, service | implemented |
+| BR2 | The RM side panel shows the flag. The FG Builder shows it only while Rencanakan Pembelian is on. Turning Rencanakan Pembelian off clears the flag. | User 2026-12-22 (Kujangga decision) | form, service | implemented |
+| BR3 | An item edit that changes the flag writes an activity log entry with the old and new value. | Item README BR17 | service | implemented |
+| BR4 | The item CSV has the column `SPECIAL TEST REQUIRED` (RM and FG). Export writes `Ya` or `Tidak`. Import sets it; on an FG row without `PLAN PURCHASE` a `Ya` is a row error. | Precedent `OTHERS`, `PLAN PURCHASE` (`import.schema.ts:9-17`) | `@erp/shared`, import | implemented |
+| BR5 | When a check offers the special test (a check with a new sample and a sampling plan) for a lot of a flagged item, "Ada uji khusus" shows on and locked, with the hint "Item ini wajib uji khusus". | Issue #1028; user 2026-12-22 | web | implemented |
+| BR6 | The server refuses a check of a flagged item without a special test with 422 `QC_SPECIAL_TEST_REQUIRED`, when the check offers the special test and its result is not REJECT_LOT. | User 2026-12-22 (server enforces) | service | implemented |
+| BR7 | The flag does not apply to a lot without a sampling plan, to a REJECT_LOT result, or to a follow-up that reuses the first sample. These save as today. | User 2026-12-22; special-test BR16 | service | implemented |
+| BR8 | For a flagged item while no Default Uji Khusus exists, a user without `qc:incoming:sampling-choose` cannot save the check: 422 with the message "Item ini wajib uji khusus. Minta Kepala QC menetapkan Default Uji Khusus." A user with the key chooses a version. | User 2026-12-22; `special-test-card.tsx:86` | service, web | implemented |
+| BR9 | The server reads the flag at save time. A flag that changes after the dialog opened applies at save; the dialog shows the 422 message and reloads the lot. | Coverage C6 (L459) | service, web | implemented |
+| BR10 | A lot of an unflagged item keeps today's behavior: QC ticks per lot. | Issue #1028 | – | implemented |
 
 ## Acceptance criteria
 
@@ -101,7 +101,7 @@ Out of scope:
 | AC1 | BR1 | Given RM item `RM-01`, when a user with `item:rm:write` saves it with "Wajib uji khusus" on, then the item response holds `special_test_required: true` | `/item/rm` | API test |
 | AC2 | BR1 | Given FG item `FG-01` without Rencanakan Pembelian, when the client sends `special_test_required: true`, then the answer is 422 and nothing changes | – | API test |
 | AC3 | BR2 | Given FG item `FG-02` with both flags on, when the editor turns Rencanakan Pembelian off and saves, or the bulk action `PATCH /item/fg/plan-purchase` turns it off, then `special_test_required` is false in both cases | `/item/fg` | API test, UI test |
-| AC4 | BR3 | Given the edit of AC1, when the user opens the item activity log, then it shows "Wajib uji khusus: Tidak → Ya" | `/item/rm` | API test |
+| AC4 | BR3 | Given the edit of AC1, when the user opens the item activity log, then it shows `special_test_required false -> true` (the log writes a field change as `field "old" -> "new"`) | `/item/rm` | API test |
 | AC5 | BR4 | Given the RM export after AC1, then the row of `RM-01` has `SPECIAL TEST REQUIRED` = `Ya`; an import row of an FG without `PLAN PURCHASE` and `Ya` is a row error | `/item/rm` | API test |
 | AC6 | BR5 | Given a lot of 500 units of `RM-01` with a sampling plan, when QC opens "Cek Kualitas", then "Ada uji khusus" is on, locked, and shows the hint | `/qc/incoming/$slug` | UI test, QA black box |
 | AC7 | BR6 | Given the lot of AC6, when a client saves the check with result Release and no `special_tests`, then the answer is 422 `QC_SPECIAL_TEST_REQUIRED` and no decision is stored | – | API test |
@@ -118,9 +118,9 @@ QA scope: report needed (joint QA of the branch): black box AC1–AC13, white bo
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Bypass the lock | A client omits `special_tests` for a flagged item through the API | 422 `QC_SPECIAL_TEST_REQUIRED`; no decision | BR6 | API test | planned |
-| AB2 | Flag on a non-purchasable item | A client sets the flag on an FG without Rencanakan Pembelian, by API or CSV | 422 or a row error; DB CHECK as the last guard | BR1, BR4 | API test | planned |
-| AB3 | Flag change by a QC user | A QC user without `item:rm:write` sends an item update | 403 | BR1 | existing item route tests | planned |
+| AB1 | Bypass the lock | A client omits `special_tests` for a flagged item through the API | 422 `QC_SPECIAL_TEST_REQUIRED`; no decision | BR6 | API test | implemented |
+| AB2 | Flag on a non-purchasable item | A client sets the flag on an FG without Rencanakan Pembelian, by API or CSV | 422 or a row error; DB CHECK as the last guard | BR1, BR4 | API test | implemented |
+| AB3 | Flag change by a QC user | A QC user without `item:rm:write` sends an item update | 403 | BR1 | existing item route tests | implemented |
 
 ## Coverage
 
@@ -152,6 +152,15 @@ QA scope: report needed (joint QA of the branch): black box AC1–AC13, white bo
   and the special-test Clarifications (Kujangga, 2026-12-21) put it on the item master, after the SAP QM material master
   practice. Applied: BR1, BR2, Actors.
 - ASSUMPTION A1: no bulk flag action and no list filter; CSV and the forms only. The start bundle shows it.
+
+### Session 2026-12-22 (build)
+
+- BE-SEC-01: the bulk plan-purchase off action logs the SKUs whose flag was cleared. The CSV import logs only a batch
+  summary (`apps/api/src/modules/application/item/import/import.controller.ts:34`), so a cleared flag there has no per-item
+  entry (accepted).
+- The FG Builder clears the flag in the form when Rencanakan Pembelian turns off (BR2): both the switch and the confirm "Matikan".
+- The CSV export column rides with the FG `Rencanakan Pembelian` column and the RM `Others` column
+  (`apps/web/src/features/item/components/item-report-keys.ts`), so it is in the export and the print when that column shows.
 
 ## Ready
 

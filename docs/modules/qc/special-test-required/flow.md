@@ -1,6 +1,6 @@
 # QC special test required per item — flow
 
-Status: designed (branch `feature/item-s12d-followups`, plan c). Rules: [README](README.md). Contract: [api.md](api.md).
+Status: implemented (branch `feature/item-s12d-followups`, plan c). Rules: [README](README.md). Contract: [api.md](api.md).
 
 ## Check save of a flagged item
 

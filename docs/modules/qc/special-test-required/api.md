@@ -1,6 +1,6 @@
 # QC special test required per item — API
 
-Status: designed (branch `feature/item-s12d-followups`, plan c). Rules: [README](README.md). Screens: [ui.md](ui.md).
+Status: implemented (branch `feature/item-s12d-followups`, plan c). Rules: [README](README.md). Screens: [ui.md](ui.md).
 No new endpoint. Every change is additive to an existing contract (H06).
 
 ## Item endpoints (`/api/app/item`)

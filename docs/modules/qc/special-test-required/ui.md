@@ -24,9 +24,9 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/item/rm` (RM side panel) | Create and edit an RM item | `item:rm:read` | Simpan (`item:rm:write`) | planned (field) |
-| `/item/fg` (FG Builder) | Create and edit an FG item | `item:fg:read` | Simpan (`item:fg:write`) | planned (field) |
-| `/qc/incoming/$slug` ("Cek Kualitas" dialog) | Save the check of a lot | `qc:incoming:read` + PO category scope | Simpan (`qc:incoming:decide`) | planned (locked tick) |
+| `/item/rm` (RM side panel) | Create and edit an RM item | `item:rm:read` | Simpan (`item:rm:write`) | implemented (field) |
+| `/item/fg` (FG Builder) | Create and edit an FG item | `item:fg:read` | Simpan (`item:fg:write`) | implemented (field) |
+| `/qc/incoming/$slug` ("Cek Kualitas" dialog) | Save the check of a lot | `qc:incoming:read` + PO category scope | Simpan (`qc:incoming:decide`) | implemented (locked tick) |
 
 ## Screen design decisions (frontend-design, 2026-12-22)
 
@@ -119,6 +119,6 @@ Batal | Simpan @primary
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| RM side panel | `special_test_required` (added) | 422 → field | planned |
-| FG Builder | `special_test_required` (added, depends on `plan_purchase`) | 422 → field | planned |
-| Cek Kualitas | `special_tests` (existing); the form field `has_special_tests` is forced on for a flagged lot | 422 `QC_SPECIAL_TEST_REQUIRED` → Alert | planned |
+| RM side panel | `special_test_required` (added) | 422 → field | implemented |
+| FG Builder | `special_test_required` (added, depends on `plan_purchase`) | 422 → field | implemented |
+| Cek Kualitas | `special_tests` (existing); the form field `has_special_tests` is forced on for a flagged lot | 422 `QC_SPECIAL_TEST_REQUIRED` → Alert | implemented |
