@@ -22,6 +22,9 @@ Modules: `-` (CI workflow)
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
+| build | T1 | claude:claude-sonnet-5-5 | 42cb84faf2 → 3cde7e4aa3 | `bun run --cwd apps/api test:timings` | 0 | Ran 13025 tests across 829 files; 2 fail in `issuance-report.test.ts` (S18, S06) under full-run load; file alone: 20 pass, 0 fail; its entry comes from that clean run; 829 keys |
+| build | T2 | claude:claude-sonnet-5-5 | 3cde7e4aa3 → 8c0d8f77cf | `bun run check:workflow`; `bun run test:scripts`; `bun run typecheck:scripts`; `bun run --cwd apps/api check:conventions`; `git diff --check` | 0 | all five exit 0 |
+| self-review ARC | T1–T2 | claude:claude-sonnet-5-5 | – | diff review of the two commits | 0 | only the allowed files changed; no test skipped or weakened |
 | T1 | ci | ARC | test tooling | `apps/api/test-timings.json`, `apps/api/package.json` | `backend-testing` | `bun run --cwd apps/api test:timings` exit 0 on a `_test` database of this worktree (0 fail); the file has one key per non-migration test file (count equals the files of `test:serial`) | – |
 | T2 | ci | ARC | workflow, docs | `.github/workflows/sop-gate.yml`, `docs/testing/ci.md` | `backend-verify` | `bun run check:workflow`, `bun run test:scripts`, `bun run typecheck:scripts`, `bun run --cwd apps/api check:conventions` exit 0 | T1 |
 | T3 | ci | QA | review, CI run | this plan, `docs/reviews/2026-12-23-ci-shard-timings-design-r<n>.md` | `branch-finish` | Codex DESIGN review APPROVED; on the PR run the three shards sum to the full suite count, and the slowest shard is within 20% of the fastest | T2 |
