@@ -3,7 +3,7 @@
 Date: 2026-12-22 · Branch: `feature/qc-full-inspection` (flow §2.0) · Tier: Full (migration, shared contract, both tracks)
 Modules: [qc/full-inspection](../modules/qc/full-inspection/README.md)
 
-Status: the DESIGN review is approved (r5, b03a44701). The plan waits for its review and the start bundle. Replaces [the plan on `staging`](2026-12-22-qc-full-inspection.md).
+Status: the DESIGN review is approved (r5, b03a44701). The PLAN review is approved (r3, 77cca05d4). The plan waits for the start bundle. Replaces [the plan on `staging`](2026-12-22-qc-full-inspection.md).
 
 ## Change brief
 
@@ -111,7 +111,7 @@ Status: the DESIGN review is approved (r5, b03a44701). The plan waits for its re
   | `-be` | a4ef158fb, 60bc3a4a6 | the four files of T8 | T8 |
   | `-be` | 8be399f21, 743e502dc, and the quality and issue part of ca3f79e6b | `apps/api/src/` | T9 |
   | `-be` | ba554d8b1, the choice guard and choice cases of 43bff5fc5, the count part of d6ff2735f, 0b3b4fa9c, and ca3f79e6b | `apps/api/src/` | T10 |
-  | `-be` | 3d2bdcc8c, then bfecab83e, the moved orders and races of 43bff5fc5, the move part of d6ff2735f and 0b3b4fa9c, and 4a96b8ea9 | `apps/api/src/` | T11 |
+  | `-be` | 3d2bdcc8c, then bfecab83e, the moved orders and races of 43bff5fc5, the move part of d6ff2735f, and 4a96b8ea9 | `apps/api/src/` | T11 |
   | `-fe` to 7807ca501 | a193dce95 | `apps/web/src/` | T15 |
   | same | 386faa1c1, 31eaaaa59, ba7fcfd9a, ff6168cce | `apps/web/src/` | T16 |
   | same | 3986a0d2e, 2ddc6df26, e432bd054, then the fixes FE-r1 to FE-r3 with bdd353f19 between them, in the order of `git log --reverse` | `apps/web/src/` | T17 |
@@ -216,3 +216,4 @@ unit of the item. The older defect (a destructive test of 13 PCS posts 13 BOX on
 | contract | self-review ARC | claude:claude-opus-5-6 | – | checklist; plan-checks greps: callers of the changed shared functions and of the draft store, files of the first build outside `qc` | 0 | `incoming.final-decision.service.ts` and `incoming-decision-posting.shared.ts` added to T9 |
 | contract | review-PLAN r1 | codex:gpt-6.3-astra (high) | adf67c0a7 | Orca worker, new session | REVISE | 1 high, 8 medium, 1 low, all accepted; the task table is new; `docs/reviews/2026-12-22-qc-full-inspection-main-plan-r1.md` |
 | contract | review-PLAN r2 | codex:gpt-6.3-astra (high) | 25e3712b6 | Orca worker, new session | REVISE | 7 medium, 1 low, all accepted; `docs/reviews/2026-12-22-qc-full-inspection-main-plan-r2.md` |
+| contract | review-PLAN r3 | codex:gpt-6.3-astra (high) | 77cca05d4 | Orca worker, new session, delta | APPROVED | 1 low, fixed after the round (one commit reference of M1); `docs/reviews/2026-12-22-qc-full-inspection-main-plan-r3.md` |
