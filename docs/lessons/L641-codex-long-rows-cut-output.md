@@ -17,8 +17,8 @@ Split a review diff per file and wrap it at 180 columns before a codex luna revi
 
 ## Guard
 
-None yet. The review specs of this branch pre-split the diff per file and wrap it with `fold -w 180`. A line in `references/review-lessons.md` is a follow-up for the next lessons fold.
+None yet. The review specs of this branch pre-split the diff per file and wrap it with `fold -w 180`. A line in `references/review-lessons.md` is a follow-up for the next lessons fold. A spec with a wrapped copy also says that the copy replaces only that file. The reviewer still reads the repository files. It names the absolute path of gitignored evidence, because a review worktree does not hold it.
 
 ## Evidence
 
-Review record `docs/reviews/2026-12-22-item-s12d-followups-code-branch.md` rounds 1–3; slices rerun with pre-split diffs under `/tmp/item-s12d-followups/review/branch/`.
+Review record `docs/reviews/2026-12-22-item-s12d-followups-code-branch.md` rounds 1–3; slices rerun with pre-split diffs under `/tmp/item-s12d-followups/review/branch/`. Second case: the QA final review slices on `144eda3dc` answered REVISE and BLOCKED. They read "not the raw file" as a ban on repository reads, and they did not find the screenshots. The rerun on `5ce4f4612` used the guard text.
