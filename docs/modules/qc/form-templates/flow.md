@@ -77,11 +77,14 @@ flowchart TD
 |---|---|---|
 | Jumlah | "✓": "Tolak seluruh lot" and Keputusan Akhir wait for a Release of the count (final-decision BR28) | not in the form |
 | Visual test with a stored plan | as the chart. At or above Re means a Jumlah cacat above Ac, as in special-test BR9 | from the plan of the check that took the sample |
-| Special test that was done | as the chart, per test, from its own Jumlah cacat | from the stored plan of that test, on the check that took the sample |
+| Special test that was done | as the chart, per test, from its own Jumlah cacat | from the stored plan of that test |
 | Visual check without a plan (a KG lot, an older lot) | as the chart. After a Release it is "✓"; only "Tolak seluruh lot" without a Re takes the branch "no" | "-" |
 | Special test that was not done | "-" | "-" |
 | Released lot with a part ISSUE (GOOD 80, ISSUE 20) | all "✓" | as above |
 | Whole lot ISSUE through a Release and Keputusan Akhir | tests "✓", Status "x" (AC28) | as above |
+
+The sample owner is the active check that took the sample. A later decision names it in `sample_decision_slug`, and has no sample, plan, or
+special test of its own. The visual test and every special test are read from the owner, never from the later decision.
 
 The check ended with a Release when the newest active check before the final decision is RELEASED. Otherwise the decision itself ended
 it. An older lot can have only that decision. The newest active decision then counts as the visual check, also for the date and the

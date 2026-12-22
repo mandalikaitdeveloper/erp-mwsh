@@ -43,8 +43,8 @@ Read on `origin/staging` `50e233fcc`, and checked again on `92821e287` after the
 - Not found: an endpoint that changes a text of a saved Hold. A saved check never changes; QC corrects it with a reason.
 - Not found: a print of FRM-QC-02. The removed SPK (final-decision BR25) was a work sheet before the check, not a result.
 - Exists since the back-merge: up to 3 special tests per quality check (`decisions[].special_tests[]`), each with its name, stored plan,
-  and Jumlah cacat. They fill "Uji Khusus" of FRM-QC-02. A later decision that reuses the sample carries the same tests
-  ([special-test](../special-test/README.md) BR16, BR20).
+  and Jumlah cacat. They fill "Uji Khusus" of FRM-QC-02. A later decision that reuses the sample has none of its own: its
+  `sample_decision_slug` names the check that holds them ([special-test api.md](../special-test/api.md), BR16, BR20).
 - Exists since the back-merge: the BA has one table per special test and a row for the destroyed units (`ba-hold-print.ts`). `baForm`
   did not change. The lot status already leaves the destroyed units out (special-test BR22).
 - Check of the sample: the filled form shows 3 opened boxes of 6. ERP needs ⌈√6⌉ + 1 = 4, or more when
