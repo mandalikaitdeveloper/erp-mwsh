@@ -5,7 +5,7 @@ with sub-plans b [2026-12-22-paged-list-take-staging](../plans/2026-12-22-paged-
 Modules: plan b has no module folder (its BR1–BR6 and AC1–AC10 are in the `## Discovery` section of plan b; ADR `docs/architecture/0026-paged-list-take-500.md`);
 [qc/special-test-required](../modules/qc/special-test-required/README.md) (plan c: BR1–BR10, AC1–AC13); [qc/category-scope](../modules/qc/category-scope/README.md) (plan d: BR1–BR9, AC1–AC12)
 Head commit: `b5722a7d0` (the merge of the last QA fix, Q7; after it only docs changed). The first QA pass ran on `22f029d0c` · Base: `ed3861075f` · Team mode: team · QA holder: Mikael
-Result: PASS (after the fixes of Q5, Q6, and Q7; the QA holder signs after the QA final review round `APPROVED`, orchestrator O7b) · Sign-off: pending (QA final review round)
+Result: PASS (after the fixes of Q5, Q6, and Q7) · Sign-off: Mikael (QA), 2026-12-22, after the QA final review `APPROVED` at `129a875e7`
 
 Scope: black box plan b AC1–AC10, plan c AC1–AC13, plan d AC1–AC12; white box plan b BR1–BR6, plan c BR1–BR10, plan d BR1–BR9, and the shared helper
 `isPrismaCheckViolationOn`. Release S12d (AC68–AC70, BR17 in `docs/modules/item/release/README.md`) is `n/a`: the S12d migration is not built on this branch.
@@ -168,11 +168,11 @@ CODE review (another model family):
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS.
-- [ ] No high or medium finding is open.
-- [ ] No password, token, cookie, or reset link appears in the evidence.
+- [x] Every BB and WB row is PASS.
+- [x] No high or medium finding is open.
+- [x] No password, token, cookie, or reset link appears in the evidence.
 
 Black box: 39 rows (BB1–BB39), white box: 27 rows (WB1–WB27). Every other row is PASS. BB37–BB39 and WB26 are n/a.
 Every AC of plans b, c, and d has a row. Every BR of plans b, c, and d has a row.
 
-QA sign-off: pending (QA final review round).
+QA sign-off: Mikael, 2026-12-22. QA final review record: [qa-final](../reviews/2026-12-22-item-s12d-followups-qa-final.md).
