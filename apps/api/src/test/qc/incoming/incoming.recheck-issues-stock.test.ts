@@ -72,7 +72,7 @@ const takeReturnBack = async (loan: Issue): Promise<Issue> => {
 };
 
 /** A lot that the receive service made, not counted. */
-const seedReceived = async (qty: number): Promise<SeededPlanIncoming> => ({ ...(await seedReceivedLots([qty])), po_slug: "", decision_slugs: [] });
+const seedReceived = async (qty: number, unit = "PCS"): Promise<SeededPlanIncoming> => ({ ...(await seedReceivedLots([qty], unit)), po_slug: "", decision_slugs: [] });
 const count = async (seeded: SeededPlanIncoming, row: CountRow) => {
     const view = await incomingService.detail(seeded.slug, SYSTEM_ACTOR);
     return incomingService.recordCounts(seeded.slug, countBody(view, [countItem(await lotRowOf(seeded), { unit: "PCS", ...row })]), SYSTEM_ACTOR);
@@ -201,6 +201,34 @@ describe("AC44: a count of a lot with a Cek ulang of 5", () => {
         await correctCount(seeded, SURPLUS(6));
         expect(await holdOf(seeded)).toBe(6);
     });
+
+    // A Cek ulang or a Hold posts no quantity, so the balance after the reversal is final. Jumlah diterima is that balance.
+    for (const unit of ["PCS", "KG"]) {
+        const seedSurplus = async (received: number) => {
+            const seeded = await seedReceived(received, unit);
+            await count(seeded, { ...SURPLUS(1000), unit });
+            await save(seeded, RECHECK(5));
+            return seeded;
+        };
+        for (const outcome of ["HOLD", "RECHECK"] as const) {
+            test(`${unit}: a replacement with ${outcome} is refused when the reversal leaves 5, and saved when it leaves 6`, async () => {
+                const atLimit = await seedSurplus(5);
+                await expectRefused(atLimit, () => correctCount(atLimit, { actual_qty: 900, outcome, unit }), CORRECT_RECHECK_FIRST);
+                expect(await holdOf(atLimit)).toBe(1000);
+
+                const above = await seedSurplus(6);
+                await correctCount(above, { actual_qty: 900, outcome, unit });
+                const row = await lotRowOf(above);
+                expect(row).toMatchObject({ hold_qty: 6, counted_at: null });
+                expect(row.counts.filter((entry) => !entry.reversed).map((entry) => entry.outcome)).toEqual([outcome]);
+            });
+        }
+        test(`${unit}: a RELEASED replacement of 6 is saved, also when the reversal alone leaves 5`, async () => {
+            const seeded = await seedSurplus(5);
+            await correctCount(seeded, { ...SURPLUS(6), unit });
+            expect(await holdOf(seeded)).toBe(6);
+        });
+    }
 
     test("a count reversal that leaves 6 is saved", async () => {
         const seeded = await seedReceived(6);

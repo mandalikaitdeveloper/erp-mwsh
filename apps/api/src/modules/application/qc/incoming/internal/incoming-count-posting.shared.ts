@@ -395,8 +395,10 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
         throw new ValidationError(FULL_COUNT_REPLACEMENT, [{ path: ["count_items", 0, "full_count"], message: FULL_COUNT_REPLACEMENT }]);
     }
     if (count.delta_qty.gt(0) && lot.hold_qty.lt(count.delta_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
-    // full-inspection A10, AC44: with a replacement only its final balance counts, which `postCount` checks.
-    if (!replacement && count.delta_qty.gt(0)) await assertWaitingIssuesRemain(tx, [{ lot, left: lot.hold_qty.minus(count.delta_qty) }]);
+    // full-inspection A10, AC44: only the final balance counts. `postCount` checks the one of a Release. A replacement with Cek ulang or
+    // Hold posts no quantity, so the balance after the reversal is final, as without a replacement.
+    const postsQuantity = replacement !== undefined && outcomeOf(replacement[0]) === "RELEASED";
+    if (!postsQuantity && count.delta_qty.gt(0)) await assertWaitingIssuesRemain(tx, [{ lot, left: lot.hold_qty.minus(count.delta_qty) }]);
 
     // The HOLD balance reverses the count delta. The coverage reverses what the count posted: the same delta for a
     // LEGACY lot, the whole counted quantity of a COUNT lot's first count (BR4).
