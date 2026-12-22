@@ -34,6 +34,7 @@ import {
     type QCClient,
     type QCIdempotency,
 } from "../internal/qc.shared.js";
+import { readWaitingIssues } from "../internal/recheck-issue.shared.js";
 import { computeSamplingPlan } from "../internal/sampling-plan.calc.utils.js";
 import { readPublishedSamplingStandard, toSamplingPlanStandard } from "../internal/sampling-standard.shared.js";
 import { discardArrivalObjects } from "./internal/incoming-arrival-files.shared.js";
@@ -101,7 +102,7 @@ const samplingPlanLotsSelect = {
                 where: { receive_corrections: { none: {} }, hold_qty: { gt: 0 } },
                 orderBy: { lot_code: "asc" },
                 select: {
-                    slug: true, counted_at: true, received_qty: true, accepted_qty: true, hold_qty: true,
+                    id: true, slug: true, counted_at: true, received_qty: true, accepted_qty: true, hold_qty: true,
                     decisions: {
                         where: { corrections: { none: {} } }, orderBy: [{ created_at: "asc" }, { id: "asc" }],
                         select: { result: true, defect_qty: true, sample_decision_id: true },
@@ -118,8 +119,8 @@ const samplingPlanLotsSelect = {
  * decision (flow.md → Main flow — decision with a chosen version), so the default version gives the keys of the detail.
  * `purpose` SPECIAL gives the plans of a special test (special-test BR5, BR7): the mark "Default Uji Khusus" in place of the
  * default mark and the special key (plan N5), so the Default Uji Khusus gives the `special_plan` keys of the detail.
- * Two reads, one statement per table and none per lot (D09): the Incoming with its decidable lots and their units, then
- * the version with its matrix. Throws 404 QC_DOCUMENT_NOT_FOUND, 403 without the PO category grant, 404
+ * One statement per table and none per lot (D09): the Incoming with its decidable lots and their units, the version with its matrix, and
+ * the waiting issues of a "Cek ulang" (full-inspection BR19). Throws 404 QC_DOCUMENT_NOT_FOUND, 403 without the PO category grant, 404
  * SAMPLING_STANDARD_NOT_FOUND, and 409 SAMPLING_STANDARD_NOT_PUBLISHED.
  */
 export const samplingPlans = async (slug: string, query: QueryQCIncomingSamplingPlansDTO, actor: QCActor): Promise<ResponseQCIncomingSamplingPlansDTO> => {
@@ -131,6 +132,7 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
     // The visual answer stays the answer of today (H06): only a special one shows the mark.
     const mark = purpose === "SPECIAL" ? { is_special_default: version.is_special_default } : {};
     const standard = { ...toSamplingPlanStandard(version), ...mark };
+    const waiting = await readWaitingIssues(prisma, incoming.items.flatMap((item) => item.lots.map((lot) => lot.id)));
     return {
         standard: { slug: version.slug, version_number: standard.version_number, name: version.name, is_default: version.is_default, ...mark },
         lots: incoming.items.flatMap((item) => {
@@ -138,9 +140,11 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
             return item.lots.flatMap((lot) => {
                 const active = activeDecisions(lot.decisions);
                 // A held lot can start a new check (final-decision BR34). BR44: a later decision keeps the plan of the first one, so its lot has no version choice.
-                const before = decisionsBeforeRecheck(active) ?? active;
+                const restarted = decisionsBeforeRecheck(active);
+                const before = restarted ?? active;
                 if (before.some((decision) => decision.defect_qty !== null)) return [];
-                return [{ lot_slug: lot.slug, sampling_plan: computeSamplingPlan({ unit, ...planQuantity(lot, before) }, standard, purpose) }];
+                const waitingQty = restarted ? 0 : waiting.get(lot.id) ?? 0;
+                return [{ lot_slug: lot.slug, sampling_plan: computeSamplingPlan({ unit, ...planQuantity(lot, before, waitingQty) }, standard, purpose) }];
             });
         }),
     };
@@ -300,7 +304,7 @@ async function checkLot(tx: QCClient, { identity, data, item, stored, actor, ide
     const destroyedQty = destroyed.reduce((total, test) => total.plus(test.qty), ZERO);
     // A HOLD keeps the undecided quantity without the units that this check destroys.
     const heldQty = lot.hold_qty.minus(destroyedQty);
-    if (item.full_inspection) assertFullSortOffered(history.sample === undefined ? plan?.sample_size ?? null : null, heldQty, ["decision_items", 0, "full_inspection"]);
+    if (item.full_inspection) assertFullSortOffered(history.sample === undefined ? plan?.sample_size ?? null : null, heldQty, history, ["decision_items", 0, "full_inspection"]);
     assertCheckRules(entry, decisionLot, restarted && { recheck_reason: item.recheck_reason });
 
     const occurredOn = serverBusinessDate();

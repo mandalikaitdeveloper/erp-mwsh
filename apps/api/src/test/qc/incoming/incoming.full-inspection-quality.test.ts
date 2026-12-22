@@ -16,7 +16,7 @@ import { correctDecisionOf, decide, decisionsOf, requestOf } from "./incoming.de
 import { jakartaDate, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
     DESTRUCTIVE_AT_RE, FORBIDDEN, invalidAt, issues, KEPALA_QC, lotRowOf, newestOf, newSample, ordersOf, PLAIN_HOLD, refusalOf, REJECT_LOT, save, savedStateOf,
-    seedDirectLot, seedDirectSpecialLot, seedOlderLots, sendAs, SORT, STAFF, STAFF_KEYS, STATE_INVALID, withTest,
+    seedDirectLot, seedDirectSpecialLot, seedOlderLots, seedOlderRecheck, sendAs, SORT, STAFF, STAFF_KEYS, STATE_INVALID, withTest,
 } from "./incoming.full-inspection.fixture.js";
 import { BASE, token } from "./incoming.routes.fixture.js";
 import { cleanupPlanIncoming, countedLot, decisionStateOf, pcsItem, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
@@ -442,18 +442,6 @@ describe("replay and request hash (S11, N17)", () => {
         expect(await refusalOf(save(seeded, { result: "RECHECK", ...issues(20) }, STAFF))).toEqual(invalidAt("result"));
     });
 });
-
-/** A Cek ulang of 20 issues without a reason, as the version before this change stored it (BR17). */
-async function seedOlderRecheck(seeded: SeededPlanIncoming): Promise<{ id: string; slug: string }> {
-    return prisma.qCDecision.create({
-        data: {
-            slug: `qcd-${crypto.randomUUID()}`, incoming_id: seeded.id, lot_id: seeded.lot_ids[0]!, result: "RECHECK", good_qty: 0, reject_qty: 0,
-            defect_qty: 20, recommendation: "HOLD", occurred_on: new Date(jakartaDate()), created_by: STAFF.email, created_by_id: STAFF.id,
-            defects: { create: { position: 1, source: "SAMPLE", defect_qty: 20, reason: "Tutup bocor" } },
-        },
-        select: { id: true, slug: true },
-    });
-}
 
 describe("checks from before this change (BR17)", () => {
     test("AC21: a Cek ulang of 20 without a reason and a HOLD with its BA keep their result, reason, and BA in the detail", async () => {

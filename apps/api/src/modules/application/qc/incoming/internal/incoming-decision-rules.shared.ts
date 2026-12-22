@@ -7,13 +7,14 @@ import {
     findSampleDecision,
     offersFullSort,
     QC_SPECIAL_SAMPLE_ABOVE_LOT_MESSAGE,
+    recheckIssues,
     samplesAboveUndecided,
     startDecisionQuantities,
     type DecisionIssue,
     type DecisionLot,
     type DecisionPlan,
     type DecisionSpecialTest,
-    type LotDecision,
+    type LotCheck,
     type QualityCheckEntry,
     type SpecialTestCheck,
 } from "@erp/shared/qc/incoming/decision-calculation";
@@ -21,6 +22,7 @@ import { openFullInspection, rechecksLeft } from "@erp/shared/qc/incoming/final-
 import { ValidationError } from "../../../../../lib/errors.js";
 import { recheckLimit, samplingPlanChanged, stateInvalid, toQty, type LockedLot, type QCClient } from "../../internal/qc.shared.js";
 import { readLotUnits } from "../../internal/lot-unit.shared.js";
+import { toLotCheck } from "../../internal/recheck-issue.shared.js";
 import { computeSamplingPlan, type SamplingPlanLot } from "../../internal/sampling-plan.calc.utils.js";
 import { samplingStandardInclude, toSamplingPlanStandard } from "../../internal/sampling-standard.shared.js";
 import { planQuantity, type ActiveStandard } from "./incoming-decision-view.shared.js";
@@ -38,9 +40,13 @@ type DecisionRow = Prisma.QCDecisionGetPayload<{ include: typeof decisionInclude
 
 /**
  * The active decisions of a lot from the oldest to the newest, and the one with its cacat sampel (BR44). `decisions` leaves out each
- * check that a later one replaced; `rows` holds them too (final-decision BR12, BR34).
+ * check that a later one replaced; `rows` and `checks` hold them too (final-decision BR12, BR34). `issues`: what the "Cek ulang" of the
+ * lot keep in REJECT, and the part that waits for a final decision (full-inspection BR19).
  */
-export type DecisionHistory = { rows: DecisionRow[]; decisions: Array<LotDecision & { row: DecisionRow }>; sample: DecisionRow | undefined };
+export type DecisionHistory = {
+    rows: DecisionRow[]; checks: StoredCheck[]; decisions: StoredCheck[]; issues: ReturnType<typeof recheckIssues>; sample: DecisionRow | undefined;
+};
+type StoredCheck = LotCheck & { row: DecisionRow };
 
 type LineTest = DecisionSpecialTest & { decision_id: string };
 
@@ -63,31 +69,26 @@ export async function loadDecisionHistory(tx: QCClient, lotId: string): Promise<
         include: decisionInclude,
     });
     const tests = await readLineTests(tx, rows);
-    const decisions = activeDecisions(rows).map((row) => ({
+    const checks = rows.map((row) => ({
         row,
-        result: row.result,
-        good_qty: toQty(row.good_qty),
-        reject_qty: toQty(row.reject_qty),
-        sample_defect_qty: row.defect_qty === null ? null : toQty(row.defect_qty),
-        uses_earlier_sample: row.sample_decision_id !== null,
-        recommendation: row.recommendation,
-        defects: row.defects.map((defect) => ({
-            source: defect.source,
-            defect_qty: toQty(defect.defect_qty),
-            special_test_position: defect.special_test_id === null ? null : tests.get(defect.special_test_id)!.position,
-        })),
-        special_tests: [...tests.values()]
-            .filter((test) => test.decision_id === row.id)
-            .sort((left, right) => left.position - right.position)
-            .map(({ position, destructive }) => ({ position, destructive })),
+        ...toLotCheck({
+            ...row,
+            corrections: [],
+            defects: row.defects.map(({ special_test_id, ...defect }) => ({ ...defect, special_test: special_test_id === null ? null : { position: tests.get(special_test_id)!.position } })),
+            special_tests: [...tests.values()].filter((test) => test.decision_id === row.id).sort((left, right) => left.position - right.position),
+        }),
     }));
-    return { rows, decisions, sample: findSampleDecision(decisions)?.row };
+    const decisions = activeDecisions(checks);
+    return { rows, checks, decisions, issues: recheckIssues(checks), sample: findSampleDecision(decisions)?.row };
 }
 
-/** The history that a new check of a held lot starts from, or undefined when the lot has no HOLD that it can replace (final-decision BR34). */
-export function historyBeforeRecheck({ rows, decisions }: DecisionHistory): DecisionHistory | undefined {
+/**
+ * The history that a new check of a held lot starts from, or undefined when the lot has no HOLD that it can replace (final-decision BR34).
+ * That check replaces every "Cek ulang" before the HOLD too, so no issue counts (full-inspection BR19).
+ */
+export function historyBeforeRecheck({ rows, checks, decisions }: DecisionHistory): DecisionHistory | undefined {
     const before = decisionsBeforeRecheck(decisions);
-    return before ? { rows, decisions: before, sample: findSampleDecision(before)?.row } : undefined;
+    return before ? { rows, checks, decisions: before, issues: { carried_issue_qty: 0, waiting_issue_qty: 0 }, sample: findSampleDecision(before)?.row } : undefined;
 }
 
 /**
@@ -144,7 +145,7 @@ export function assertLotBatch(lot: Pick<LockedLot, "lot_code" | "supplier_batch
 
 /** What the calculation rules read from the locked lot. The posted special-test Goods Issues are out of the whole (special-test BR22). */
 export const toDecisionLot = (lot: LockedLot, history: DecisionHistory, plan: DecisionPlanRow | null): DecisionLot =>
-    ({ lot_qty: toQty(lot.accepted_qty), undecided_qty: toQty(lot.hold_qty), special_sample_qty: toQty(lot.special_sample_qty), decisions: history.decisions, plan });
+    ({ lot_qty: toQty(lot.accepted_qty), undecided_qty: toQty(lot.hold_qty), special_sample_qty: toQty(lot.special_sample_qty), ...history.issues, decisions: history.decisions, plan });
 
 /** The plan of a decision: what the rules read, and the row that it stores. Null for a lot without a plan (BR42). */
 export type DecisionPlanRow = Omit<Prisma.QCDecisionSamplingPlanCreateManyInput, "decision_id">;
@@ -253,7 +254,7 @@ export async function planDecision(
     // BR14, AC18, AC20: the chosen version is the draft, an archived version, or no version.
     if (chosenSlug !== undefined && !version) throw samplingPlanChanged();
     const unit = (await readLotUnits(tx, [lot.id])).get(lot.id) ?? null;
-    const live: SamplingPlanLot = { unit, ...planQuantity(lot, history.decisions.map(({ row }) => row)) };
+    const live: SamplingPlanLot = { unit, ...planQuantity(lot, history.decisions.map(({ row }) => row), history.issues.waiting_issue_qty) };
     const plan = computeSamplingPlan(live, version?.standard ?? null);
     // BR12, AC29: a lot without a plan carries no version.
     if (chosenSlug !== undefined && plan.state !== "APPLICABLE") throw samplingPlanChanged();
@@ -285,11 +286,12 @@ const specialTestIssues = (tests: readonly SpecialTestCheck[]): DecisionIssue[] 
     : []));
 
 /**
- * full-inspection BR4: "Sortir 100%" needs an own sample of a plan that is smaller than the quantity that this HOLD keeps.
- * `sampleSize` is null for a check without one. 422 QC_FULL_INSPECTION_NOT_OFFERED at `path`, the field of the choice or of the move.
+ * full-inspection BR4: "Sortir 100%" needs an own sample of a plan that is smaller than the quantity that this HOLD keeps, without the
+ * waiting issues of a "Cek ulang" (AC48). `sampleSize` is null for a check without one. 422 QC_FULL_INSPECTION_NOT_OFFERED at `path`, the
+ * field of the choice or of the move.
  */
-export function assertFullSortOffered(sampleSize: number | null, heldQty: Prisma.Decimal, path: Array<string | number>): void {
-    if (offersFullSort(sampleSize, toQty(heldQty))) return;
+export function assertFullSortOffered(sampleSize: number | null, heldQty: Prisma.Decimal, { issues }: DecisionHistory, path: Array<string | number>): void {
+    if (offersFullSort(sampleSize, toQty(heldQty.minus(issues.waiting_issue_qty)))) return;
     const message = "Sortir 100% tidak tersedia: semua unit sudah diperiksa, atau lot tidak punya rencana sampling";
     throw new ValidationError(message, [{ path, message }], 422, "QC_FULL_INSPECTION_NOT_OFFERED");
 }

@@ -42,6 +42,7 @@ import {
     type QCIdempotency,
 } from "../../internal/qc.shared.js";
 import { destinationKind } from "../../internal/goods-issue.shared.js";
+import { assertWaitingIssuesRemain } from "../../internal/recheck-issue.shared.js";
 import { readLotUnits } from "../../internal/lot-unit.shared.js";
 import type { RequestQCIncomingCountDTO } from "../incoming.schema.js";
 import type { LockedPo } from "./incoming-arrival.shared.js";
@@ -155,7 +156,8 @@ async function loadCountHistory(tx: QCClient, lotId: string): Promise<CountHisto
 /**
  * The step of the lot accepts this count, before any rule about its boxes (full-inspection api.md → Cases while a HOLD is open, N7). A
  * full count answers an open order. While the lot waits, the only other count is the Release of the held quantity, whose key
- * `postCount` checks next. The caller holds the lock of the lot.
+ * `postCount` checks next. A count that posts its quantity keeps the waiting issues of a "Cek ulang" in the lot (A10). The caller holds the
+ * lock of the lot.
  */
 async function assertCountAllowed(tx: QCClient, item: CountItemInput, lot: LockedLot, { heldQty, waits }: CountHistory, countedQty: number, actor: QCActor): Promise<void> {
     if (item.full_count && !waits) {
@@ -166,8 +168,13 @@ async function assertCountAllowed(tx: QCClient, item: CountItemInput, lot: Locke
     if (waits && !item.full_count && (outcomeOf(item) !== "RELEASED" || countedQty !== heldQty)) {
         throw stateInvalid(`Lot ${lot.lot_code} menunggu hasil Hitung 100%. Isi hasil hitung dulu`);
     }
-    if (countedQty > 0) return;
-    // A6, AC32: the BA of an open quality HOLD names goods that exist, and the lot cannot keep that status without a quantity.
+    if (countedQty === 0) await assertNoQualityHold(tx, lot);
+    // A10, AC44: the lot has only undecided units here (`hasDownstream`), but a destroyed sample already left them.
+    if (outcomeOf(item) === "RELEASED") await assertWaitingIssuesRemain(tx, [{ lot, left: lot.hold_qty.plus(countedQty).minus(lot.accepted_qty) }]);
+}
+
+/** A6, AC32: the BA of an open quality HOLD names goods that exist, and the lot cannot keep that status with a count of 0. */
+async function assertNoQualityHold(tx: QCClient, lot: LockedLot): Promise<void> {
     const quality = await tx.qCDecision.findFirst({
         where: { lot_id: lot.id, corrections: { none: {} } }, orderBy: [{ created_at: "desc" }, { id: "desc" }], select: { result: true, ba_number: true },
     });
@@ -388,6 +395,8 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
         throw new ValidationError(FULL_COUNT_REPLACEMENT, [{ path: ["count_items", 0, "full_count"], message: FULL_COUNT_REPLACEMENT }]);
     }
     if (count.delta_qty.gt(0) && lot.hold_qty.lt(count.delta_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
+    // full-inspection A10, AC44: with a replacement only its final balance counts, which `postCount` checks.
+    if (!replacement && count.delta_qty.gt(0)) await assertWaitingIssuesRemain(tx, [{ lot, left: lot.hold_qty.minus(count.delta_qty) }]);
 
     // The HOLD balance reverses the count delta. The coverage reverses what the count posted: the same delta for a
     // LEGACY lot, the whole counted quantity of a COUNT lot's first count (BR4).

@@ -72,8 +72,11 @@ const checkOf = async (seeded: SeededPlanIncoming, entry: CheckRow, tests?: (key
 const destructive = (key: string, row: Partial<SpecialTestItem> = {}, photo = 1): SpecialTestItem =>
     specialTestItem(key, { destructive: true, defects: [defectItem(1, "Bocor", [photo])], ...row });
 
-/** AC25 on lot 0: Cek ulang with one visual issue and one destructive test of 13 without an issue (full-inspection BR15). */
-const saveAc25 = async (seeded: SeededPlanIncoming) => decide(seeded, await checkOf(seeded, recheckRow(), (key) => [destroyingTestItem(key)]));
+/**
+ * AC25 on lot 0: Cek ulang with one visual issue and one destructive test of 13 without an issue (full-inspection BR15). The visual issue
+ * stays in REJECT (full-inspection BR19), so a Release after it ends with GOOD 986 and REJECT 1. `row` changes the visual lines.
+ */
+const saveAc25 = async (seeded: SeededPlanIncoming, row?: CheckRow) => decide(seeded, await checkOf(seeded, recheckRow(row), (key) => [destroyingTestItem(key)]));
 /** AC32 on lot 0: Hold with the visual lines of 3 and the destructive test of 13 with its line of 1. */
 const saveAc32 = async (seeded: SeededPlanIncoming) => decide(seeded, await checkOf(seeded, { result: "HOLD", defects: THREE }, (key) => [destructive(key, {}, 3)]));
 /** The check after Cek ulang that releases lot 0 with no issue, so it waits for Keputusan Akhir. */
@@ -292,29 +295,29 @@ describe("T15 a correction keeps the Goods Issue of the destroyed units (BR19)",
 describe("T15 the status after a loan return leaves the destroyed units out of the whole (BR22, review be r1 B2)", () => {
     const lotVersion = async (lotId: string): Promise<number> => (await prisma.qCLot.findUniqueOrThrow({ where: { id: lotId }, select: { version: true } })).version;
 
-    test("B2: a COUNT lot of 1.000 with a destructive test of 13 and GOOD 987: the full loan return leaves no status, and its reversal gives RELEASE back", async () => {
+    test("B2: a COUNT lot of 1.000 with a destructive test of 13, GOOD 986, and REJECT 1 of the Cek ulang (full-inspection BR19): the full loan return leaves no status, and its reversal gives RELEASE back", async () => {
         await seedL1();
         const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))], { coverage_rule: "COUNT", hold_balance: true });
         const lotId = seeded.lot_ids[0]!;
         await saveAc25(seeded);
         await saveRelease(seeded);
         await finish(seeded, await finalRequestOf(seeded));
-        expect(await lotQuantities(lotId)).toMatchObject({ good: 987, hold: 0, reject: 0, special: 13, status: "RELEASE" });
+        expect(await lotQuantities(lotId)).toMatchObject({ good: 986, hold: 0, reject: 1, special: 13, status: "RELEASE" });
         const loan = (await issueService.create({
             type: "LOAN", purpose: "PRODEV", occurred_on: jakartaDate(), recipient_name: "Lab R&D", custodian_location: "Lab R&D", due_date: jakartaDate(7),
-            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: seeded.lot_slugs[0]!, expected_lot_version: await lotVersion(lotId), source_condition: "GOOD", qty: 987 }],
+            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: seeded.lot_slugs[0]!, expected_lot_version: await lotVersion(lotId), source_condition: "GOOD", qty: 986 }],
         }, SYSTEM_ACTOR)).issue;
 
-        // An older lot gets its loan back as HOLD: GOOD 0, HOLD 987, REJECT 0, so no unit carries the RELEASE (I13, BR22).
+        // An older lot gets its loan back as HOLD: GOOD 0, HOLD 986, REJECT 1, so no unit carries the RELEASE (I13, BR22).
         const returned = (await issueService.recordReturns(loan.slug, {
             expected_version: loan.version, idempotency_key: crypto.randomUUID(),
-            event_items: [{ issue_item_slug: loan.items![0]!.slug, qty: 987, expected_lot_version: await lotVersion(lotId) }],
+            event_items: [{ issue_item_slug: loan.items![0]!.slug, qty: 986, expected_lot_version: await lotVersion(lotId) }],
         }, SYSTEM_ACTOR)).issue;
-        expect(await lotQuantities(lotId)).toMatchObject({ good: 0, hold: 987, reject: 0, special: 13, status: null });
+        expect(await lotQuantities(lotId)).toMatchObject({ good: 0, hold: 986, reject: 1, special: 13, status: null });
 
         await issueService.reverseReturn(loan.slug, returned.items![0]!.returns[0]!.slug, { expected_version: returned.version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
-        // The reversal opens the loan again: the 987 are out on loan, not HOLD, so the lot is RELEASE again.
-        expect(await lotQuantities(lotId)).toMatchObject({ good: 0, hold: 0, reject: 0, special: 13, status: "RELEASE" });
+        // The reversal opens the loan again: the 986 are out on loan, not HOLD, so the lot is RELEASE again.
+        expect(await lotQuantities(lotId)).toMatchObject({ good: 0, hold: 0, reject: 1, special: 13, status: "RELEASE" });
     });
 });
 
@@ -387,7 +390,7 @@ describe("T15 a reversal of a destructive Goods Issue only while the lot is unde
         await saveRelease(seeded);
         await finish(seeded, await finalRequestOf(seeded, { destination_warehouse_slug: gudang.slug }));
         const [handover] = await prisma.qCHandover.findMany({ where: { items: { some: { lot_id: seeded.lot_ids[0]! } } }, include: { items: true } });
-        expect([handover?.status, handover?.items.map((item) => Number(item.qty))]).toEqual(["SENT", [987]]);
+        expect([handover?.status, handover?.items.map((item) => Number(item.qty))]).toEqual(["SENT", [986]]);
         const [issue] = await specialIssuesOf(seeded.lot_ids[0]!);
         const before = await everything(seeded);
 
@@ -397,10 +400,11 @@ describe("T15 a reversal of a destructive Goods Issue only while the lot is unde
     });
 
     test("AB10: a lot without a final decision whose undecided quantity is 0 refuses the reversal with 409", async () => {
-        // A COUNT lot of 30 allows a manual HOLD debit: the visual 13 and the destructive 13 fit (BR21); 30 − 13 = 17 undecided.
+        // A COUNT lot of 30 allows a manual HOLD debit: the visual 13 and the destructive 13 fit (BR21); 30 − 13 = 17 undecided. Without a visual issue
+        // nothing waits, so all 17 can leave (full-inspection A10).
         await seedL1();
         const seeded = await seedPlanIncoming([pcsItem(countedLot("30"))], { coverage_rule: "COUNT", hold_balance: true });
-        await saveAc25(seeded);
+        await saveAc25(seeded, { defects: [] });
         const { row } = await lotOf(seeded);
         await issueService.create({
             type: "CONSUMPTION", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", reason: "Sampel uji", idempotency_key: crypto.randomUUID(),
@@ -415,6 +419,24 @@ describe("T15 a reversal of a destructive Goods Issue only while the lot is unde
         await expect(reverseOf(issue!)).rejects.toMatchObject(LOT_DECIDED);
 
         expect(await everything(seeded)).toEqual(before);
+    });
+
+    test("full-inspection A10: the same lot with the visual issue of the Cek ulang keeps more than 1 unit: 17 and 16 are refused, 15 is saved", async () => {
+        await seedL1();
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("30"))], { coverage_rule: "COUNT", hold_balance: true });
+        await saveAc25(seeded);
+        const { row } = await lotOf(seeded);
+        const take = (qty: number) => issueService.create({
+            type: "CONSUMPTION", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", reason: "Sampel uji", idempotency_key: crypto.randomUUID(),
+            items: [{ lot_slug: row.slug, expected_lot_version: row.version, source_condition: "HOLD", qty }],
+        }, SYSTEM_ACTOR);
+        const before = await everything(seeded);
+
+        for (const qty of [17, 16]) await expect(take(qty)).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
+
+        expect(await everything(seeded)).toEqual(before);
+        await take(15);
+        expect(await lotQuantities(seeded.lot_ids[0]!)).toMatchObject({ hold: 2, issued: 28, special: 13 });
     });
 
     test("the route answers 409 QC_SPECIAL_SAMPLE_LOT_DECIDED with the reason in the envelope", async () => {

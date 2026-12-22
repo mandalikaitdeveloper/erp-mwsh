@@ -83,7 +83,7 @@ async function orderFullInspection(
 
 /**
  * The quality HOLD that can move to "Sortir 100%" (BR4, BR14): the newest check that is not corrected, with its own sample below the
- * undecided quantity. A HOLD of the rest of a lot copies the plan of the first sample, so the plan alone does not show an own sample. Only
+ * undecided quantity without the waiting issues of a "Cek ulang" (AC48). A HOLD of the rest of a lot copies the plan of the first sample, so the plan alone does not show an own sample. Only
  * a destructive test at its Re makes the reason required.
  */
 async function sortableHold(tx: QCClient, lot: LockedLot, typedReason: string | undefined): Promise<MovedHold> {
@@ -91,7 +91,7 @@ async function sortableHold(tx: QCClient, lot: LockedLot, typedReason: string | 
     const hold = history.rows.at(-1);
     if (hold?.result !== "HOLD") throw stateInvalid(`Lot ${lot.lot_code} tidak HOLD di Cek Kualitas`);
     if (await waitsForSort(tx, history)) throw stateInvalid(`Lot ${lot.lot_code} sudah menunggu hasil Sortir 100%`);
-    assertFullSortOffered(hold.defect_qty === null ? null : hold.sampling_plan?.sample_size ?? null, lot.hold_qty, ["check"]);
+    assertFullSortOffered(hold.defect_qty === null ? null : hold.sampling_plan?.sample_size ?? null, lot.hold_qty, history, ["check"]);
 
     const tests = await tx.qCDecisionSpecialTest.findMany({
         where: { decision_id: hold.id }, orderBy: { position: "asc" }, select: { destructive: true, defect_qty: true, sample_size: true, ac: true },

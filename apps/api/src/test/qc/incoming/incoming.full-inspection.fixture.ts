@@ -37,6 +37,18 @@ export const seedDirectSpecialLot = async (observer: Client, lots = 1): Promise<
 export const seedOlderLots = (...lots: PlanLotInput[]): Promise<SeededPlanIncoming> =>
     seedPlanIncoming([pcsItem(...(lots.length > 0 ? lots : [countedLot("1000")]))], { coverage_rule: "COUNT", hold_balance: true });
 
+/** A Cek ulang of 20 issues without a reason, as the version before this change stored it (BR17). */
+export async function seedOlderRecheck(seeded: SeededPlanIncoming): Promise<{ id: string; slug: string }> {
+    return prisma.qCDecision.create({
+        data: {
+            slug: `qcd-${crypto.randomUUID()}`, incoming_id: seeded.id, lot_id: seeded.lot_ids[0]!, result: "RECHECK", good_qty: 0, reject_qty: 0,
+            defect_qty: 20, recommendation: "HOLD", occurred_on: new Date(jakartaDate()), created_by: STAFF.email, created_by_id: STAFF.id,
+            defects: { create: { position: 1, source: "SAMPLE", defect_qty: 20, reason: "Tutup bocor" } },
+        },
+        select: { id: true, slug: true },
+    });
+}
+
 export type ReceivedLots = { id: string; slug: string; po_id: string; qc_warehouse_id: string; rm_ids: string[]; lot_ids: string[]; lot_slugs: string[] };
 /**
  * A DIRECT Incoming with one received lot per quantity, not counted yet. The receive service makes it, so the HOLD of each lot is a real

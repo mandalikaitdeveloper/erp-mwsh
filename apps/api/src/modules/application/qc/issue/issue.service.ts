@@ -16,6 +16,7 @@ import {
     postGoodsIssue,
     returnCondition,
 } from "../internal/goods-issue.shared.js";
+import { assertWaitingIssuesRemain } from "../internal/recheck-issue.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
@@ -663,6 +664,7 @@ async function reverseLoanEvent(kind: EventKind, slug: string, eventSlug: string
             if (condition === "HOLD") {
                 assertHoldRemains(lot, source.qty);
                 await assertNoFinalDecisionWaits(tx, [lot]);
+                await assertWaitingIssuesRemain(tx, [{ lot, left: lot.hold_qty.minus(source.qty) }]);
             }
             postingGroupId = crypto.randomUUID();
             const reversalContext = { posting_group_id: postingGroupId, actor: actor.email, reason: "QC loan return reversal" };

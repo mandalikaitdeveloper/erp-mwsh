@@ -2,6 +2,7 @@ import { Prisma, type QCIssuePurpose, type QCIssueType, type StockCondition } fr
 import { BadRequestError } from "../../../../lib/errors.js";
 import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../lib/stock-ledger.js";
 import { DIRECT_STOCK_SHORT_MESSAGE, directEntry, directTargets, postDirectStock, storedFgs, type DirectTarget } from "./direct-stock.shared.js";
+import { assertWaitingIssuesRemain } from "./recheck-issue.shared.js";
 import {
     assertFgWholeQuantities,
     insufficientBalance,
@@ -196,6 +197,11 @@ async function postGoodsIssues(
             throw insufficientBalance(target ? DIRECT_STOCK_SHORT_MESSAGE : `Saldo ${source_condition} bebas lot ${lot.lot_code} tidak mencukupi`);
         }
         if (source_condition === "HOLD") assertHoldRemains(lot, total);
+    }
+    if (!context.specialTestHold) {
+        // full-inspection A10, AC46: the balance after all lines of the call. The samples of a check keep the waiting issues by their bound.
+        const held = new Map(lines.filter((line) => line.source_condition === "HOLD").map(({ lot }) => [lot.id, lot]));
+        await assertWaitingIssuesRemain(tx, [...held.values()].map((lot) => ({ lot, left: lot.hold_qty.minus(taken.get(`${lot.id}|HOLD`)!) })));
     }
     if (targets.size > 0) {
         // A Goods Issue at a destination takes GOOD from one warehouse; the header keeps the QC warehouse of its first lot.
