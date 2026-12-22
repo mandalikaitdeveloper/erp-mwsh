@@ -475,3 +475,47 @@ describe("B4 the focus after a refused save", () => {
     expect(document.activeElement).toBe(field("Kesimpulan"));
   });
 });
+
+// CODE review of the branch B5: the server has one message for both corrections, and the fresh detail knows which one it is.
+describe("B5 the message of a corrected Hold or receipt", () => {
+  const HOLD_CORRECTED = "Hold ini sudah dikoreksi, jadi isi Berita Acara tidak bisa diubah.";
+  const RECEIPT_CORRECTED = "Terima fisik lot ini sudah dikoreksi, jadi isi Berita Acara tidak bisa diubah.";
+  /** A save that the server refuses. The read after it waits for the test. */
+  const refuse = async (before: ResponseQCIncomingDTO) => {
+    const send = before.items![0]!.lots[0]!.counts.length > 0 ? countSend : decisionSend;
+    await open(before);
+    type("Akar Permasalahan", "Segel rusak");
+    send.mockRejectedValueOnce(refusal(400, "QC_STATE_INVALID", SERVER_CORRECTED));
+    const read = Promise.withResolvers<ResponseQCIncomingDTO>();
+    readPage.mockReturnValueOnce(read.promise);
+    press("Simpan");
+    expect((await dialog().findByRole("alert")).textContent).toBe(SERVER_CORRECTED);
+    await waitFor(() => expect(readPage).toHaveBeenCalledTimes(2));
+    return read;
+  };
+  const expectEnded = () => {
+    expect(readOnly()).toEqual([true, true, true, true]);
+    expect(field("Akar Permasalahan").value).toBe("Segel rusak");
+    expect(dialog().queryByRole("button", { name: "Simpan" })).toBeNull();
+    expect(document.activeElement).toBe(dialog().getByRole("alert"));
+  };
+
+  it.each([
+    ["quality Hold", qualityHold(7), qualityWith({ reversed: true }), HOLD_CORRECTED],
+    ["quantity Hold", countHold(7), countWith({ reversed: true }), HOLD_CORRECTED],
+    ["receipt of a quality Hold", qualityHold(7), qualityWith({}, CORRECTED_RECEIPT), RECEIPT_CORRECTED],
+    ["receipt of a quantity Hold", countHold(7), countWith({}, CORRECTED_RECEIPT), RECEIPT_CORRECTED],
+  ])("a corrected %s: the message of the server, then the specific one of the fresh read", async (_case, before, after, message) => {
+    const read = await refuse(before);
+    await act(async () => read.resolve(after));
+    await waitFor(() => expect(dialog().getByRole("alert").textContent).toBe(message));
+    expectEnded();
+  });
+
+  it("a failed read keeps the message of the server", async () => {
+    const read = await refuse(qualityHold(7));
+    await act(async () => read.reject(new ApiClientError(503, "x")));
+    expect(dialog().getByRole("alert").textContent).toBe(SERVER_CORRECTED);
+    expectEnded();
+  });
+});

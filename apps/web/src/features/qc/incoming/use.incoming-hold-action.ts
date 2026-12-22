@@ -86,8 +86,8 @@ export function useIncomingHoldAction(slug: string, detailShown?: RefObject<bool
     setSession((now) => {
       if (now?.opened !== opened) return now;
       if (!present) return { ...now, reading: false, readFailed: true };
-      // The HOLD can end between the refusal and this read. A refusal that already ended the opening keeps the message of the server.
-      const problem = present.ended !== null && now.problem?.kind !== "ended" ? { kind: "ended" as const, message: present.ended } : now.problem;
+      // The HOLD can end between the refusal and this read. The read also names the reason that the server gives in one shared message.
+      const problem = present.ended !== null ? { kind: "ended" as const, message: present.ended } : now.problem;
       return { ...now, reading: false, readFailed: false, stored: present.stored, problem };
     });
   }
