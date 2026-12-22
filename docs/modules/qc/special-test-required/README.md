@@ -100,7 +100,7 @@ Out of scope:
 |---|---|---|---|---|
 | AC1 | BR1 | Given RM item `RM-01`, when a user with `item:rm:write` saves it with "Wajib uji khusus" on, then the item response holds `special_test_required: true` | `/item/rm` | API test |
 | AC2 | BR1 | Given FG item `FG-01` without Rencanakan Pembelian, when the client sends `special_test_required: true`, then the answer is 422 and nothing changes | – | API test |
-| AC3 | BR2 | Given FG item `FG-02` with both flags on, when the editor turns Rencanakan Pembelian off and saves, then `special_test_required` is false | `/item/fg` | API test, UI test |
+| AC3 | BR2 | Given FG item `FG-02` with both flags on, when the editor turns Rencanakan Pembelian off and saves, or the bulk action `PATCH /item/fg/plan-purchase` turns it off, then `special_test_required` is false in both cases | `/item/fg` | API test, UI test |
 | AC4 | BR3 | Given the edit of AC1, when the user opens the item activity log, then it shows "Wajib uji khusus: Tidak → Ya" | `/item/rm` | API test |
 | AC5 | BR4 | Given the RM export after AC1, then the row of `RM-01` has `SPECIAL TEST REQUIRED` = `Ya`; an import row of an FG without `PLAN PURCHASE` and `Ya` is a row error | `/item/rm` | API test |
 | AC6 | BR5 | Given a lot of 500 units of `RM-01` with a sampling plan, when QC opens "Cek Kualitas", then "Ada uji khusus" is on, locked, and shows the hint | `/qc/incoming/$slug` | UI test, QA black box |
