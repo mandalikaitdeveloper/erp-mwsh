@@ -7,6 +7,7 @@ import { zPaginated } from "../../lib/paginated.js";
 export const NOTIFICATION_MESSAGE: Record<NotificationTypeDTO, string> = {
   PO_PAYMENT_RECORDED: "Pembayaran tercatat, cek PO Tracking produksi",
   QC_COUNT_DIFFERENCE: "Selisih hitung QC",
+  QC_RECEIVE_DIFFERENCE: "Selisih terima fisik QC",
 };
 
 export const NOTIFICATION_LIST_TAKE_DEFAULT = 50;
@@ -36,20 +37,42 @@ export const NotificationCountDifferenceSchema = z.object({
 });
 export type NotificationCountDifferenceDTO = z.infer<typeof NotificationCountDifferenceSchema>;
 
+/** One differing item of a QC receive (receive-quantity-difference BR4, BR8). `received_qty` is 0 for an absent item. */
+export const NotificationReceiveDifferenceItemSchema = z.object({
+  item_name: z.string(),
+  unit: z.string().nullable(),
+  reference_qty: z.number().finite(),
+  received_qty: z.number().finite(),
+  difference_qty: z.number().finite(),
+  is_absent: z.boolean(),
+});
+export type NotificationReceiveDifferenceItemDTO = z.infer<typeof NotificationReceiveDifferenceItemSchema>;
+
+/** Differences of one QC receive. The shipment fields are null for an Incoming without a shipment. */
+export const NotificationReceiveDifferenceSchema = z.object({
+  shipment_slug: z.string().nullable(),
+  transport_method: z.string().nullable(),
+  shipment_reference: z.string().nullable(),
+  items: z.array(NotificationReceiveDifferenceItemSchema).min(1),
+});
+export type NotificationReceiveDifferenceDTO = z.infer<typeof NotificationReceiveDifferenceSchema>;
+
 export const ResponseNotificationSchema = z.object({
   slug: z.string(),
   type: NotificationTypeEnumSchema,
   message: z.string(),
   po: z.object({ slug: z.string(), po_number: z.string().nullable() }),
-  // Each row has the source of its type: the payment, or the count difference. The other one is null (checked below).
+  // Each row has the source of its type: the payment, the count difference, or the receive difference. The others are
+  // null (checked below). receive_difference is optional, so an API from before receive-quantity-difference still parses.
   payment: z.object({ amount: z.number(), currency: SupplierCurrencyEnumSchema }).nullable(),
   count_difference: NotificationCountDifferenceSchema.nullable(),
+  receive_difference: NotificationReceiveDifferenceSchema.nullable().optional(),
   created_at: zDate,
   read_at: zDate.nullable(),
-}).superRefine(({ type, payment, count_difference }, ctx) => {
-  const isPayment = type === "PO_PAYMENT_RECORDED";
-  if ((payment !== null) !== isPayment) ctx.addIssue({ code: "custom", path: ["payment"], message: "Pembayaran tidak sesuai tipe notifikasi" });
-  if ((count_difference !== null) === isPayment) ctx.addIssue({ code: "custom", path: ["count_difference"], message: "Selisih hitung tidak sesuai tipe notifikasi" });
+}).superRefine(({ type, payment, count_difference, receive_difference }, ctx) => {
+  if ((payment !== null) !== (type === "PO_PAYMENT_RECORDED")) ctx.addIssue({ code: "custom", path: ["payment"], message: "Pembayaran tidak sesuai tipe notifikasi" });
+  if ((count_difference !== null) !== (type === "QC_COUNT_DIFFERENCE")) ctx.addIssue({ code: "custom", path: ["count_difference"], message: "Selisih hitung tidak sesuai tipe notifikasi" });
+  if ((receive_difference != null) !== (type === "QC_RECEIVE_DIFFERENCE")) ctx.addIssue({ code: "custom", path: ["receive_difference"], message: "Selisih terima tidak sesuai tipe notifikasi" });
 });
 export type ResponseNotificationDTO = z.infer<typeof ResponseNotificationSchema>;
 

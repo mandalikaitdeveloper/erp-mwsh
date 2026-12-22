@@ -78,7 +78,8 @@ export const cleanupAwaitingReceives = async (): Promise<void> => {
     const mine = { po: { supplier: { code: { startsWith: "PIQC-S-" } } } };
     const items = { item: { sku: { startsWith: "PIQC-" } } };
     await prisma.qCAuditEvent.deleteMany({ where: { incoming: mine } });
-    await prisma.qCLotBoxLine.deleteMany({ where: { lot: { incoming: mine } } });
+    // The guard qc_inspection_lines_frozen refuses a row delete of a box line; TRUNCATE fires no row trigger (as qc.fixture.ts).
+    await prisma.$executeRaw`TRUNCATE TABLE "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines"`;
     await prisma.qCLot.deleteMany({ where: { incoming: mine } });
     await prisma.$transaction([
         prisma.qCAttachment.deleteMany({ where: { incoming: mine } }),

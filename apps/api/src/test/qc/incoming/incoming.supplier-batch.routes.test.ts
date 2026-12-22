@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_BATCH_OR_ABSENT_MESSAGE, QC_INTERNAL_BATCH_UNUSED_MESSAGE, ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -208,6 +208,55 @@ describe("PATCH /qc/incoming/:slug/supplier-batches: the request (BR41, BR42, AC
         });
         expect(await stateOf(seeded)).toEqual(UNCHANGED);
     });
+});
+
+describe("PATCH /qc/incoming/:slug/supplier-batches: Tidak ada batch (BR61, AB29; plan T12)", () => {
+    const NUMBER = "SJ-2612-LCL-001";
+    const MARKED: Line = { supplier_batch: undefined, supplier_batch_absent: true };
+
+    test("BR61: a marked line with the number saves the number with the mark (200); one activity log row", async () => {
+        const seeded = await seedOpen();
+
+        const res = await send(await token(RECEIVER_KEYS), "PATCH", pathOf(seeded), bodyOf(seeded, { internal_batch_number: NUMBER }, MARKED));
+
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: unknown };
+        const parsed = ResponseQCIncomingSchema.parse(body.data);
+        expect(parsed.internal_batch_number).toBe(NUMBER);
+        expect(parsed.items!.flatMap((item) => item.lots).map((lot) => [lot.supplier_batch, lot.supplier_batch_internal])).toEqual([[NUMBER, true]]);
+        expect(await stateOf(seeded)).toEqual({ batches: [NUMBER], history: 1, events: 1, logs: 1 });
+    });
+
+    test("a number without a marked line answers 422 at internal_batch_number with no change", async () => {
+        const seeded = await seedOpen();
+
+        const res = await send(await token(RECEIVER_KEYS), "PATCH", pathOf(seeded), bodyOf(seeded, { internal_batch_number: NUMBER }));
+
+        expect(res.status).toBe(422);
+        expect(await res.json()).toMatchObject({
+            code: "VALIDATION_ERROR", details: [{ path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_UNUSED_MESSAGE }],
+        });
+        expect(await stateOf(seeded)).toEqual(UNCHANGED);
+        expect((await prisma.qCIncoming.findUniqueOrThrow({ where: { id: seeded.id } })).internal_batch_number).toBeNull();
+    });
+
+    const FORGED: ReadonlyArray<[string, Line, unknown]> = [
+        ["a line with a batch and the mark", { supplier_batch_absent: true }, { path: ["lots", 0], message: QC_BATCH_OR_ABSENT_MESSAGE }],
+        ["a line without a batch and without the mark", { supplier_batch: undefined }, { path: ["lots", 0], message: QC_BATCH_OR_ABSENT_MESSAGE }],
+        ["a line-level internal_batch_number", { ...MARKED, internal_batch_number: "SJ-2612-LCL-002" }, { code: "unrecognized_keys", path: ["lots", 0] }],
+    ];
+    for (const [name, line, detail] of FORGED) {
+        test(`AB29: ${name} answers 422 at the line; nothing is saved`, async () => {
+            const seeded = await seedOpen();
+
+            const res = await send(await token(RECEIVER_KEYS), "PATCH", pathOf(seeded), bodyOf(seeded, { internal_batch_number: NUMBER }, line));
+
+            expect(res.status).toBe(422);
+            expect(((await res.json()) as { details: unknown[] }).details).toContainEqual(expect.objectContaining(detail as object));
+            expect(await stateOf(seeded)).toEqual(UNCHANGED);
+            expect((await prisma.qCIncoming.findUniqueOrThrow({ where: { id: seeded.id } })).internal_batch_number).toBeNull();
+        });
+    }
 });
 
 describe("PATCH /qc/incoming/:slug/supplier-batches: the activity log (S02)", () => {

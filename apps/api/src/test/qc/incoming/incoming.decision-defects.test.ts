@@ -453,7 +453,8 @@ describe("the photo rules (final-decision BR50, BR53)", () => {
         await refusedAt(decide(seeded, await requestOf(seeded, { result: "HOLD", defects: lines(6) })), "QC_DEFECT_PHOTO_LIMIT", ["decision_items", 0, "defects"]);
 
         expect(await decisionStateOf(seeded)).toEqual(before);
-        expect(deletedKeys()).toEqual(storedKeys());
+        // special-test N4, AB5: a request above the limit stores no file.
+        expect(storedKeys()).toEqual([]);
         await decide(seeded, await requestOf(seeded, { defects: lines(5) }));
         expect(await photoCount(seeded.lot_ids[0]!)).toBe(5);
     });
@@ -540,9 +541,9 @@ describe("the photo rules (final-decision BR50, BR53)", () => {
         expect(await decisionsOf(seeded.lot_ids[0]!)).toHaveLength(1);
         // The replay adds no photo row to the stored decision.
         expect(await photoCount(seeded.lot_ids[0]!)).toBe(6);
-        // The resend stored its 6 photos before the lock and deletes them after the replay.
-        expect(storedKeys()).toHaveLength(6);
-        expect(deletedKeys()).toEqual(storedKeys());
+        // special-test N4: 6 photos are above the limit, so the resend stores no file before the lock, and has none to delete.
+        expect(storedKeys()).toEqual([]);
+        expect(deletedKeys()).toEqual([]);
     });
 
     test("AC65, AC71, AB26 through the route: the new codes at their paths, a parse error for 6 in one line, and the replay of an older request", async () => {

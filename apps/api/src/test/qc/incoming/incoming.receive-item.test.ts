@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { receive } from "../../../modules/application/qc/incoming/incoming.receive.service.js";
-import { cleanupItemQcPos } from "../../purchase/po/po-item-qc.fixture.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { cleanupItemQcPos, seedItemOrderedPo } from "../../purchase/po/po-item-qc.fixture.js";
+import { SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { cleanupAwaitingReceives, receiveBody, RECEIVE_ACTOR, seedAwaitingReceive, type AwaitingReceive } from "./incoming.receive-item.fixture.js";
 
 // T6b: `Terima Fisik` on items, at the service (`incoming.receive.service`), because the incoming service, the routes, and PO Tracking
@@ -122,5 +124,105 @@ describe("receive on items (T6b)", () => {
         } finally {
             await prisma.warehouse.update({ where: { id: ctx.po.qc_warehouse_id }, data: { stock_role: "QC_INCOMING" } });
         }
+    });
+});
+
+// Main's `receiveInput` rows of the deleted `incoming.receive.test.ts`: the fixture body has the quantity and the batch only, so this
+// adds the over-receipt reason, the confirmation, and the box lines. The fixture Incoming has no shipment: its reference is the allocation.
+type ReceiveRow = { index?: number; qty: number; batch?: string; reason?: string; confirm?: boolean; boxes?: Array<[count: number, content: number]> };
+const bodyOf = (ctx: AwaitingReceive, rows: ReceiveRow[]) => ({
+    ...receiveBody(ctx, []),
+    items: rows.map((row) => ({
+        po_item_slug: ctx.po.po_item_slugs[row.index ?? 0]!,
+        received_qty: row.qty,
+        ...(row.batch !== undefined && { supplier_batch: row.batch }),
+        ...(row.reason !== undefined && { over_receipt_reason: row.reason }),
+        ...(row.confirm !== undefined && { confirm_over_tolerance: row.confirm }),
+        ...(row.boxes && { packing_lines: row.boxes.map(([box_count, box_content_qty]) => ({ box_count, box_content_qty })) }),
+    })),
+});
+
+// The web app sends one row per item and batch from the box lines (final-decision BR54, BR55, api.md → Internal batch number).
+describe("QC receive with a supplier batch per box line on items (final-decision BR54, BR55)", () => {
+    const lotsOf = async (slug: string) => (await incomingService.detail(slug, SYSTEM_ACTOR)).items![0]!.lots
+        .map((lot) => ({ supplier_batch: lot.supplier_batch, received_qty: lot.received_qty, packing_lines: lot.packing_lines }))
+        .sort((left, right) => (left.supplier_batch ?? "").localeCompare(right.supplier_batch ?? ""));
+
+    test("AC75: two batches of 20 box @ 25 give two lots of 500, each with its box line and batch", async () => {
+        const ctx = await seedAwaitingReceive({ qty: 1_000 });
+
+        await receive(ctx.incoming_slug, bodyOf(ctx, [
+            { qty: 500, batch: "B-2411", boxes: [[20, 25]] }, { qty: 500, batch: "B-2412", boxes: [[20, 25]] },
+        ]), RECEIVE_ACTOR);
+
+        expect(await lotsOf(ctx.incoming_slug)).toEqual([
+            { supplier_batch: "B-2411", received_qty: 500, packing_lines: [{ box_count: 20, box_content_qty: 25 }] },
+            { supplier_batch: "B-2412", received_qty: 500, packing_lines: [{ box_count: 20, box_content_qty: 25 }] },
+        ]);
+    });
+
+    test("AC76: lot B-2411 has 750 with the box lines of 10 and 20 boxes, lot B-2412 has 250; Jumlah diterima is 1.000", async () => {
+        const ctx = await seedAwaitingReceive({ qty: 1_000 });
+
+        const { incoming: received } = await receive(ctx.incoming_slug, bodyOf(ctx, [
+            { qty: 750, batch: "B-2411", boxes: [[10, 25], [20, 25]] }, { qty: 250, batch: "B-2412", boxes: [[10, 25]] },
+        ]), RECEIVE_ACTOR);
+
+        expect(received.summary.received_qty).toBe(1_000);
+        expect(await lotsOf(ctx.incoming_slug)).toEqual([
+            { supplier_batch: "B-2411", received_qty: 750, packing_lines: [{ box_count: 10, box_content_qty: 25 }, { box_count: 20, box_content_qty: 25 }] },
+            { supplier_batch: "B-2412", received_qty: 250, packing_lines: [{ box_count: 10, box_content_qty: 25 }] },
+        ]);
+    });
+
+    test("AC77: two box lines without a batch and without the mark give one lot of 1.000 without a batch", async () => {
+        const ctx = await seedAwaitingReceive({ qty: 1_000 });
+
+        await receive(ctx.incoming_slug, bodyOf(ctx, [{ qty: 1_000, boxes: [[20, 25], [20, 25]] }]), RECEIVE_ACTOR);
+
+        expect(await lotsOf(ctx.incoming_slug)).toEqual([
+            { supplier_batch: null, received_qty: 1_000, packing_lines: [{ box_count: 20, box_content_qty: 25 }, { box_count: 20, box_content_qty: 25 }] },
+        ]);
+        expect(await prisma.qCLot.findMany({ where: { incoming_id: ctx.incoming_id }, select: { supplier_batch_internal: true } })).toEqual([{ supplier_batch_internal: false }]);
+        expect(await prisma.qCIncoming.findUniqueOrThrow({ where: { id: ctx.incoming_id }, select: { internal_batch_number: true } })).toEqual({ internal_batch_number: null });
+    });
+});
+
+describe("QC receive reference on items (receive-quantity-difference BR1-BR3)", () => {
+    test("an incoming without a shipment compares with its allocated quantity: a reason above 10, a confirmation above 11 (receive-quantity-difference BR1-BR3)", async () => {
+        const ctx = await seedAwaitingReceive({ qty: 10 });
+
+        await expect(receive(ctx.incoming_slug, bodyOf(ctx, [{ qty: 11 }]), RECEIVE_ACTOR))
+            .rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
+        await expect(receive(ctx.incoming_slug, bodyOf(ctx, [{ qty: 12, reason: "Bonus supplier" }]), RECEIVE_ACTOR))
+            .rejects.toMatchObject({ code: "QC_RECEIVE_CONFIRMATION_REQUIRED", statusCode: 422, details: { items: [{ reference_qty: 10, received_qty: 12 }] } });
+        expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(0);
+
+        const { incoming: received } = await receive(ctx.incoming_slug, bodyOf(ctx, [{ qty: 12, reason: "Bonus supplier", confirm: true }]), RECEIVE_ACTOR);
+
+        expect(received.summary.received_qty).toBe(12);
+        const item = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { po_item_id: ctx.po.po_item_ids[0]! } });
+        expect(item.over_receipt_reason).toBe("Bonus supplier");
+    });
+
+    test("receive-quantity-difference BR1: the receive stores the allocation of every item as its reference, also of an item that did not arrive", async () => {
+        const po = await seedItemOrderedPo([100, 50]);
+        const ctx = await seedAwaitingReceive({ qty: 100, po });
+        // The fixture allocates line 0 only; the second item of the same Incoming allocates 50 of line 1.
+        await prisma.qCIncomingItem.create({
+            data: {
+                slug: `qrc-in-item-${crypto.randomUUID().slice(0, 8)}`, incoming_id: ctx.incoming_id, po_id: po.po_id, po_item_id: po.po_item_ids[1]!,
+                item_id: po.item_ids[1]!, item_type: "RM", delivery_note_qty: 50, allocated_qty: 50, destination_warehouse_id: po.warehouse_id, destination_kind: "RM",
+            },
+        });
+
+        await receive(ctx.incoming_slug, bodyOf(ctx, [{ index: 0, qty: 80 }]), RECEIVE_ACTOR);
+
+        const items = await prisma.qCIncomingItem.findMany({
+            where: { incoming_id: ctx.incoming_id }, orderBy: [{ created_at: "asc" }, { id: "asc" }],
+            select: { po_item_id: true, receive_reference_qty: true, allocated_qty: true },
+        });
+        const byPoItem = new Map(items.map((item) => [item.po_item_id, [item.receive_reference_qty?.toNumber(), item.allocated_qty.toNumber()]]));
+        expect(po.po_item_ids.map((id) => byPoItem.get(id))).toEqual([[100, 0], [50, 0]]);
     });
 });

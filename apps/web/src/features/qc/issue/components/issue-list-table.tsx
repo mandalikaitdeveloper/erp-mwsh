@@ -38,12 +38,16 @@ export function IssueListTable({ rows, total, page, take, today, onPage, onTake 
       id: "type",
       header: "Jenis / Tujuan",
       cell: ({ row }) => (
-        <div className="flex flex-col">
+        <div className="flex flex-col gap-0.5">
           <span className="text-sm font-bold text-foreground">{ISSUE_TYPE[row.original.type]}</span>
           <span className="text-[9px] text-muted-foreground">{ISSUE_PURPOSE[row.original.purpose]}{row.original.purpose_detail ? ` · ${row.original.purpose_detail}` : ""}</span>
+          {/* special-test AC31: the mark comes from special_test, never from the free-text purpose detail. */}
+          {row.original.special_test && <QCStatusBadge label="Uji khusus" tone="info" />}
         </div>
       ),
     },
+    // The lot of the items; a Goods Issue of several lots has none (special-test AC31).
+    { id: "lot", header: "Lot", cell: ({ row }) => <span className="font-mono text-xs">{row.original.lot_code ?? "—"}</span> },
     {
       id: "status",
       header: "Status",

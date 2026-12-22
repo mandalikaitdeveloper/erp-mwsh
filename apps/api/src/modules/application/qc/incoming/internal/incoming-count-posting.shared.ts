@@ -44,6 +44,7 @@ import { lotSurplusRemainder } from "./incoming-count-view.shared.js";
 import { assertItemUnitQuantities } from "./incoming-decision-rules.shared.js";
 import type { CorrectionContext, CorrectionInput, LockedIncoming } from "./incoming-lock.shared.js";
 import { postUndecidedStock } from "./incoming-undecided-stock.shared.js";
+import { qcDifferenceRecipients } from "./quantity-difference-notification.shared.js";
 
 // QC Incoming, count part: the postings of a count and of its correction. They run in the transaction of the caller.
 
@@ -55,14 +56,6 @@ type CorrectCountInput = CorrectionInput & {
     /** One replacement count for the lot of the source count (BR12). */
     count_items?: CountIncomingInput["count_items"] | undefined;
 };
-
-/**
- * The read key of each PO category (the same keys as `CATEGORY_PERMISSIONS` of `qc.shared.ts`). A QC module never imports the Purchase
- * feature (S1, ADR 0030), so the count notification names the keys here. Fold this into `qc.shared.ts` in a task that may edit it.
- */
-const PO_CATEGORY_READ_KEY = {
-    FRAGRANCE: PERMISSIONS.purchase.fragranceRead, IMPORT: PERMISSIONS.purchase.importRead, LOCAL: PERMISSIONS.purchase.localRead,
-} as const;
 
 const SURPLUS_REASON_REQUIRED ="Alasan jumlah melebihi sisa PO wajib diisi";
 const RELEASE_REASON_REQUIRED = "Alasan release wajib diisi";
@@ -179,7 +172,7 @@ type PostedCount = { countId: string; differenceQty: number; coverageMoved: bool
 
 /**
  * BR34: tells Purchasing about the Selisih of a saved count, one unread row per recipient, in the transaction of the count.
- * The recipients are those of the payment bell. The actor never receives, and in act-as neither does the person behind it.
+ * The recipients are those of a QC quantity difference (receive-quantity-difference BR5).
  * A correction passes the Selisih of the count it replaces: the same result tells Purchasing nothing new.
  */
 export async function notifyCountDifference(
@@ -194,8 +187,7 @@ export async function notifyCountDifference(
         po_id: po.id,
         source: { count_id: countId },
         category,
-        required_keys: [PERMISSIONS.purchase.trackingWrite, PERMISSIONS.purchase.trackingRead, PO_CATEGORY_READ_KEY[category]],
-        excluded_account_ids: actor.act === undefined ? [actor.id] : [actor.id, actor.act.id],
+        ...qcDifferenceRecipients(category, actor),
     });
 }
 

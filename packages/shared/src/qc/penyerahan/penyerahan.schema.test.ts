@@ -154,4 +154,22 @@ describe("responses", () => {
     expect(paths(ResponseQCPenyerahanSchema.safeParse({ ...document, status: "SENT", items: [item], can_receive: true }))).toEqual([]);
     expect(paths(ResponseQCPenyerahanSchema.safeParse({ ...document, status: "DRAFT" }))).toEqual(["status"]);
   });
+
+  test("a detail lot line carries the optional internal batch mark (final-decision BR60, L212)", () => {
+    const document = {
+      slug: "qch-a", handover_number: "QCH-202612-00001", version: 1, status: "RECEIVED", occurred_on: "2026-12-21",
+      source_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: warehouse, lot_count: 1, handed_over_by: "Sari", received_by: null, received_at: null, difference_reason: null,
+      reversed_by: null, reversed_at: null, reverse_reason: null, created_at: "2026-12-21T02:00:00.000Z",
+    };
+    const item = (lot: Record<string, unknown>) => ({
+      slug: "qchi-a", lot: { slug: "lot-a", lot_code: "LOT-0012", supplier_batch: "SJ-2612-IMP-001", ...lot }, incoming_slug: "qci-a",
+      po: { slug: "po-a", po_number: "PO-0012" }, ...itemFields, qty: 982, received_qty: null,
+    });
+
+    expect(ResponseQCPenyerahanSchema.parse({ ...document, items: [item({})] }).items?.[0]?.lot).not.toHaveProperty("supplier_batch_internal");
+    expect(ResponseQCPenyerahanSchema.parse({ ...document, items: [item({ supplier_batch_internal: true })] }).items?.[0]?.lot)
+      .toMatchObject({ supplier_batch_internal: true });
+    expect(paths(ResponseQCPenyerahanSchema.safeParse({ ...document, items: [item({ supplier_batch_internal: "ya" })] })))
+      .toEqual(["items.0.lot.supplier_batch_internal"]);
+  });
 });

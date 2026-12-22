@@ -8,6 +8,7 @@ import { fakeS3Storage } from "./incoming.fixture.js";
 
 export type DecisionItem = DecideIncomingInput["decision_items"][number];
 export type DefectItem = NonNullable<DecisionItem["defects"]>[number];
+export type SpecialTestItem = NonNullable<DecisionItem["special_tests"]>[number];
 /** Without `total_reject_qty`, Total Reject is the sum of the lines. Without `result`, the lot is released. */
 export type CheckRow = Omit<Partial<DecisionItem>, "lot_slug" | "expected_lot_version">;
 
@@ -20,16 +21,31 @@ export const defectItem = (defect_qty: number, reason = "Kemasan rusak", positio
     defect_qty, reason, photos: positions.map((file_position) => ({ file_position })),
 });
 
+/**
+ * One special test (special-test api.md → Special test item) on the given special plan key: "Uji Bocor", not destructive, and
+ * without `total_issue_qty` its Total Issue is the sum of its lines.
+ */
+export const specialTestItem = (sampling_plan_key: string, row: Partial<SpecialTestItem> = {}): SpecialTestItem => ({
+    name: "Uji Bocor", destructive: false, sampling_plan_key,
+    total_issue_qty: (row.defects ?? []).reduce((total, defect) => total + defect.defect_qty, 0), ...row,
+});
+
 export const checkItem = (lot: { slug: string; version: number }, row: CheckRow = {}): DecisionItem => ({
     lot_slug: lot.slug, expected_lot_version: lot.version, result: "RELEASED",
     total_reject_qty: (row.defects ?? []).reduce((total, defect) => total + defect.defect_qty, 0), ...row,
 });
 
-/** A check body for the version of the given Incoming, with a new idempotency key and one photo per named position. */
+/** Every baris of one item: the visual lines, then the lines of special tests 1 to 3 (special-test N2). */
+const linesOf = (item: DecisionItem): DefectItem[] => [...(item.defects ?? []), ...(item.special_tests ?? []).flatMap((test) => test.defects ?? [])];
+
+/**
+ * A check body for the version of the given Incoming, with a new idempotency key and one photo per named position. The
+ * positions of the special-test lines count too.
+ */
 export const decisionBody = (incoming: { version: number }, decision_items: DecisionItem[]): DecideIncomingInput => {
     // A test file that restored its own spies still stores its photos without S3 (same as receiveForm).
     fakeS3Storage();
-    const positions = decision_items.flatMap((item) => (item.defects ?? []).flatMap((defect) => defect.photos.flatMap((photo) => ("file_position" in photo ? [photo.file_position] : []))));
+    const positions = decision_items.flatMap((item) => linesOf(item).flatMap((defect) => defect.photos.flatMap((photo) => ("file_position" in photo ? [photo.file_position] : []))));
     return {
         expected_version: incoming.version, idempotency_key: crypto.randomUUID(), decision_items,
         photos: Array.from({ length: Math.max(0, ...positions) }, (_value, index) => photoFile(`foto-${index + 1}`)),

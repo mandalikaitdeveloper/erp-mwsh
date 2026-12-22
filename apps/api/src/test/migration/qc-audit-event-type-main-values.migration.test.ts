@@ -30,10 +30,11 @@ beforeAll(async () => {
     realClient = new Client({ connectionString: env.DATABASE_URL });
     await realClient.connect();
 }, 120_000);
+// DROP DATABASE of the replay can take longer than the 5 s hook default right after a parallel API suite.
 afterAll(async () => {
     await realClient.end();
     await replay.drop();
-});
+}, 120_000);
 
 const labels = async (db: Client): Promise<string[]> => {
     const { rows } = await db.query<{ enumlabel: string }>(

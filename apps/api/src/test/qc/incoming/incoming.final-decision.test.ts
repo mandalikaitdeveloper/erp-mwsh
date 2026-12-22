@@ -1,15 +1,23 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { summarizeFinalDecision } from "@erp/shared/qc/incoming/final-decision-calculation";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import { itemBalance } from "../../fixtures/transfer.js";
 import * as s3Lib from "../../../lib/s3.js";
 import type { FinalDecisionInput } from "../../../modules/application/qc/incoming/incoming.final-decision.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { changeSupplierBatches } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
+import { loadDecisionHistory, toDecisionLot } from "../../../modules/application/qc/incoming/internal/incoming-decision-rules.shared.js";
+import { lockItemLots, toQty } from "../../../modules/application/qc/internal/qc.shared.js";
+import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
+import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
+import { QueryQCIssueSchema } from "../../../modules/application/qc/issue/issue.schema.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
-import { defectItem } from "./incoming.decision-body.fixture.js";
+import { destructiveTest, seedSpecialTestLot, specialCheckOf, VISUAL_THREE } from "../../purchase/po/reject-followup.fixture.js";
+import { defectItem, specialTestItem } from "./incoming.decision-body.fixture.js";
 import { decide, decisionsOf, finalRequestOf, finish, issuePaths, requestOf, THREE } from "./incoming.decision-lot.fixture.js";
-import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { cleanupPlanIncoming, countedLot, decisionStateOf, pcsItem, publishNamedVersion, seedPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
 // The final decision of a lot on items (final-decision BR15-BR20, AC16-AC21, AC24, AB1-AB6; design BR2, BR9, BR13): the samples, the stock,
@@ -363,5 +371,81 @@ describe("correction", () => {
         }, SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_DOWNSTREAM_EXISTS" });
 
         expect(await lot.stock()).toEqual({ destination: 0, good: 978, hold: 0, reject: 3 });
+    });
+});
+
+// T16 of docs/plans/2026-12-21-qc-special-test.md (docs/modules/qc/special-test/README.md BR13, BR17, BR20; AC30, AC31, AC36) on L1:
+// the counted PCS lot of 1.000 (received 1.000), a DIRECT lot in Gudang QC. The visual default "Umum AQL 4,0" gives n 80, Ac 7 / Re 8;
+// the Default Uji Khusus "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1; "Kritis AQL 0,65" gives n 20, Ac 0 / Re 1.
+describe("special tests in Keputusan Akhir (special-test BR13, BR17, BR20)", () => {
+    /** Keputusan Akhir as it opens: the summary of the lot without samples, from the locked lot and its decisions. */
+    const openFinalDecision = (lotId: string) => prisma.$transaction(async (tx) => {
+        const [lot] = await lockItemLots(tx, [lotId]);
+        return summarizeFinalDecision({ received_qty: toQty(lot!.received_qty), lot: toDecisionLot(lot!, await loadDecisionHistory(tx, lot!.id), null), samples: [] });
+    });
+    const quantitiesOf = (decision: { good_qty: unknown; reject_qty: unknown }) => [Number(decision.good_qty), Number(decision.reject_qty)];
+    const lastDecisionOf = async (lot: { lot_ids: string[] }) => (await decisionsOf(lot.lot_ids[0]!)).at(-1)!;
+
+    test("AC30: visual baris issue 3 and a non-destructive special test with baris issue 2, released with a reason: Issue Kualitas is 5", async () => {
+        // REJECT = 3 visual + 2 of the non-destructive test = 5 (BR13). Nothing left the lot: Good = 1.000 − 5 = 995. Count 1.000 = SJ.
+        const lot = await seedSpecialTestLot(observer);
+        await decide(lot, await specialCheckOf(lot, { deviation_reason: "Disetujui kepala QC", defects: VISUAL_THREE }, (key) => [
+            specialTestItem(key, { name: "Uji Tekan", defects: [defectItem(2, "Retak", [4])] }),
+        ]));
+
+        expect(await openFinalDecision(lot.lot_ids[0]!)).toMatchObject({ good_qty: 995, reject_quantity_qty: 0, reject_quality_qty: 5, total_good_qty: 995 });
+
+        await finish(lot, await finalRequestOf(lot));
+        expect(quantitiesOf(await lastDecisionOf(lot))).toEqual([995, 5]);
+    });
+
+    test("AC31: visual 3 and a destructive test of 13 with baris issue 1, released with a reason: Issue Kualitas 3, Issue Kuantitas 0, Good 984, no special sample line", async () => {
+        // The destructive line counts only for its own Jumlah cacat (BR13): REJECT = 3. The 13 destroyed units are already out of the
+        // undecided quantity: Good = 1.000 − 13 − 3 = 984 (BR17). Issue Kuantitas compares the count with the SJ: 1.000 − 1.000 = 0 (BR22).
+        const lot = await seedSpecialTestLot(observer);
+        await decide(lot, await specialCheckOf(lot, { deviation_reason: "Disetujui kepala QC", defects: VISUAL_THREE }, (key) => [destructiveTest(key, 4)]));
+
+        expect(await openFinalDecision(lot.lot_ids[0]!)).toMatchObject({ good_qty: 984, reject_quantity_qty: 0, reject_quality_qty: 3, sample_qty: 0, total_good_qty: 984 });
+
+        await finish(lot, await finalRequestOf(lot));
+        const final = await lastDecisionOf(lot);
+        expect(quantitiesOf(final)).toEqual([984, 3]);
+        expect(await issuesOf(final.id)).toEqual([]);
+        const detailLot = (await incomingService.detail(lot.slug, SYSTEM_ACTOR)).items![0]!.lots[0]!;
+        const [release, decided] = detailLot.decisions;
+        expect([release!.samples, decided!.samples]).toEqual([[], []]);
+        // Riwayat shows the Goods Issue of the 13 destroyed units on the test.
+        expect(release!.special_tests).toMatchObject([{ position: 1, name: "Uji Bocor", destructive: true, defect_qty: 1, issue: { qty: 13, status: "POSTED" } }]);
+        // QA final r1 Q5: the Goods Issue list of the lot, read by a Goods Issue reader, shows the same Goods Issue in one row: the number
+        // of Riwayat, the test name, the lot code, and the issued 13.
+        const reader = staffActor([PERMISSIONS.qc.issueRead, ...LOCAL_PURCHASE_KEYS]);
+        const list = await issueService.list(QueryQCIssueSchema.parse({ lot_slug: lot.lot_slugs[0]!, take: 25 }), reader);
+        expect(list.items.map((row) => [row.issue_number, row.special_test, row.lot_code, row.summary.issued_qty]))
+            .toEqual([[release!.special_tests?.[0]?.issue?.issue_number, { name: "Uji Bocor" }, detailLot.lot_code, 13]]);
+    });
+
+    test("AC36: after the check of AC15 and its Keputusan Akhir, an archive of 'Kritis AQL 0,65' and a move of the mark leave Riwayat at 'Kritis AQL 0,65', 20 pcs, Ac 0 / Re 1", async () => {
+        const lot = await seedSpecialTestLot(observer);
+        const kritis = await publishNamedVersion(observer, 3, { name: "Kritis AQL 0,65", aql: 0.65, default_level: "S2" });
+        const umum = await prisma.qCSamplingStandard.findFirstOrThrow({ where: { version_number: 1, name: "Umum AQL 4,0" }, select: { slug: true } });
+        const plans = await incomingService.samplingPlans(lot.slug, { standard: kritis.slug, purpose: "SPECIAL" }, SYSTEM_ACTOR);
+        await decide(lot, await specialCheckOf(lot, {}, () => [
+            specialTestItem(plans.lots[0]!.sampling_plan.plan_key, { name: "Uji Pecah", sampling_standard_slug: kritis.slug, sampling_reason: "Botol kaca baru", total_issue_qty: 0 }),
+        ]));
+        await finish(lot, await finalRequestOf(lot));
+        const riwayat = async () => (await incomingService.detail(lot.slug, SYSTEM_ACTOR)).items![0]!.lots[0]!.decisions.map((decision) => decision.special_tests);
+        const before = await riwayat();
+
+        // A publisher archives "Kritis AQL 0,65" and marks "Umum AQL 4,0" as the Default Uji Khusus.
+        await samplingStandardService.archive(kritis.slug, { expected_version: (await samplingStandardService.detail(kritis.slug)).version, idempotency_key: crypto.randomUUID() }, SYSTEM_ACTOR);
+        await samplingStandardService.setSpecialDefault(umum.slug, { expected_version: (await samplingStandardService.detail(umum.slug)).version, idempotency_key: crypto.randomUUID() }, SYSTEM_ACTOR);
+
+        const after = await riwayat();
+        expect(after).toEqual(before);
+        expect(after[0]).toMatchObject([{
+            name: "Uji Pecah", destructive: false, defect_qty: 0, recommendation: "ACCEPT",
+            sampling_plan: { standard: { slug: kritis.slug, name: "Kritis AQL 0,65" }, level: "S2", sample_size: 20, ac: 0, re: 1, was_default: false, chosen_reason: "Botol kaca baru" },
+        }]);
+        expect(await prisma.qCSamplingStandard.findUniqueOrThrow({ where: { slug: kritis.slug }, select: { status: true, is_special_default: true } })).toEqual({ status: "ARCHIVED", is_special_default: false });
     });
 });

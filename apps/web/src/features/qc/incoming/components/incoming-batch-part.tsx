@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { isLotBatchOpen } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingSupplierBatch, type SupplierBatchRecovery } from "../use.incoming-supplier-batch";
-import { IncomingBatchDialog, IncomingBatchNotice } from "./incoming-batch-dialog";
+import { IncomingBatchDialog } from "./incoming-batch-dialog";
 
 /** The "Ubah Terima Fisik" part of the Incoming page (N12): the attempt, and whether its dialog is open. */
 export type IncomingBatchPartState = SupplierBatchRecovery & {
@@ -31,6 +32,43 @@ function useReceiveAllowed(incoming: ResponseQCIncomingDTO | undefined): boolean
   if (!incoming) return false;
   const { category } = incoming.po;
   return has(PERMISSIONS.qc.incomingReceive) && has(poPermission(category, "read")) && has(poPermission(category, "receive"));
+}
+
+type IncomingBatchNoticeProps = {
+  batch: SupplierBatchRecovery;
+  /** The receive keys (BR46): without them the notice offers no resend. */
+  allowed: boolean;
+  onReload: () => Promise<boolean>;
+  /** The dialog is open and shows the attempt itself. */
+  open?: boolean;
+  onOpen?: () => void;
+  onClose?: () => void;
+};
+
+/**
+ * The save of "Ubah Terima Fisik" while its dialog is closed: a refresh that failed, or an unknown result (DS-M07). "Kirim
+ * Ulang" carries the attempt also when no lot is open and the button of the page is gone (N12).
+ */
+export function IncomingBatchNotice({ batch, allowed, onReload, open = false, onOpen, onClose }: IncomingBatchNoticeProps) {
+  const { command, saved } = batch;
+  if (open) return null;
+  if (saved === "failed") {
+    return <MutationOutcomeNotice title="Batch supplier tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" onAction={() => void onReload()} />;
+  }
+  if (!batch.uncertain) return null;
+  const canResend = command.canResend && allowed && onOpen !== undefined;
+  const resend = () => {
+    // The dialog shows the batches of the attempt while the answer is awaited, and the errors of a refusal.
+    onOpen?.();
+    command.resend().then((result) => { if (result.sent) onClose?.(); }).catch(() => undefined);
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={canResend ? "Kirim ulang batch yang sama untuk memastikan statusnya." : undefined}
+        actionLabel={canResend ? "Periksa Data" : "Periksa Akses"} onAction={() => void onReload()} disabled={command.isSaving} />
+      {canResend && <Button type="button" size="sm" variant="outline" className="w-fit max-sm:h-11" disabled={command.isSaving} onClick={resend}>Kirim Ulang</Button>}
+    </div>
+  );
 }
 
 type IncomingBatchPartProps = {

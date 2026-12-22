@@ -16,6 +16,7 @@ import type {
     RequestQCSamplingStandardSaveDTO,
     RequestQCSamplingStandardSaveLegacyDTO,
     RequestQCSamplingStandardSetDefaultDTO,
+    RequestQCSamplingStandardSetSpecialDefaultDTO,
 } from "./sampling-standard.schema.js";
 import * as samplingStandardService from "./sampling-standard.service.js";
 
@@ -82,6 +83,15 @@ export const setDefaultHandler = async (c: QCContext) => {
     const body = getValidated<RequestQCSamplingStandardSetDefaultDTO>(c, "json");
     const version = await samplingStandardService.setDefault(slug, body, c.get("user"));
     if (!version.replayed) await logActivity(c, "UPDATE", `Set QC sampling standard ${version.slug} (version ${version.version_number ?? "-"}) as the default`);
+    return sendSuccess(c, version, 200);
+};
+
+// special-test BR6: "Jadikan Default Uji Khusus" logs as the default move does; a replay or a refusal logs nothing (S02).
+export const setSpecialDefaultHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCSamplingStandardDTO>(c, "param");
+    const body = getValidated<RequestQCSamplingStandardSetSpecialDefaultDTO>(c, "json");
+    const version = await samplingStandardService.setSpecialDefault(slug, body, c.get("user"));
+    if (!version.replayed) await logActivity(c, "UPDATE", `Set QC sampling standard ${version.slug} (version ${version.version_number ?? "-"}) as the special test default`);
     return sendSuccess(c, version, 200);
 };
 

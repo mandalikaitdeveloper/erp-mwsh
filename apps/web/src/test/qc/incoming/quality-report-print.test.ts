@@ -42,6 +42,17 @@ describe("Laporan Kualitas (BR9)", () => {
     expect(document.sections!.at(-1)).toMatchObject({ title: "Pengambilan sampel", rows: [{ number: "QCO-202612-00001", purpose: "Prodev", qty: "10 Pcs" }] });
   });
 
+  test("BR60 the Batch supplier field prints an internal number as SJ-2612-IMP-001 (Tanpa batch supplier), and a supplier batch as before", () => {
+    expect(values(sourceOf([accepted()], { supplier_batch: "SJ-2612-IMP-001", supplier_batch_internal: true }))).toMatchObject({ "Batch supplier": "SJ-2612-IMP-001 (Tanpa batch supplier)" });
+    expect(values(sourceOf([accepted()], { supplier_batch: "B-2413" }))).toMatchObject({ "Batch supplier": "B-2413" });
+  });
+
+  test("BR60 FS03 a supplier batch of <b>x</b> prints as text", () => {
+    const html = renderQualityReportPrint(sourceOf([accepted()], { supplier_batch: "<b>x</b>" }));
+    expect(html).not.toContain("<b>x</b>");
+    expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
+  });
+
   test("AB9 the second table escapes its title and text", () => {
     const html = renderQualityReportPrint(sourceOf([accepted({ defects: [wireDefect(1, 3, "<script>alert(1)</script>")] })]));
     expect(html).not.toContain("<script>alert(1)");
@@ -67,5 +78,95 @@ describe("Laporan Kualitas (BR9)", () => {
     // A Cek ulang is no result of the lot, so it stays out.
     expect(document.rows).toMatchObject([{ decision: "Release 16 Des 2026", good: null, reason: "Disetujui Kepala QC" }, { decision: "Keputusan 16 Des 2026", good: "985 Pcs" }]);
     expect(document.sections!.at(-1)!.rows).toMatchObject([{ purpose: "QC" }, { purpose: "Lainnya" }]);
+  });
+});
+
+// special-test BR17, BR20 (ui.md → Laporan Kualitas): lot L1 of 1.000 Pcs. "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1; "Kritis AQL 0,65" gives
+// n 20, Ac 0 / Re 1. One row per special test; the destroyed units show once per Goods Issue and never leave GOOD again.
+describe("Laporan Kualitas with special tests (special-test BR17, BR20)", () => {
+  const standard = (slug: string, name: string, version_number: number) => ({ slug, version_number, document_code: "STD", revision: "01", name });
+  const specialPlan = (fields = {}) => ({
+    ...planFields, standard: standard("uji-khusus", "Uji Khusus AQL 1,0", 3), level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1,
+    was_default: true, chosen_reason: null, ...fields,
+  });
+  const issue = (slug: string, issue_number: string, status = "POSTED") => ({ slug, issue_number, qty: 13, status });
+  const bocor = (fields = {}) => ({ position: 1, name: "Uji Bocor", destructive: true, sampling_plan: specialPlan(), defect_qty: 1, recommendation: "HOLD", issue: null, ...fields });
+  const specialLine = (position: number, qty: number, reason: string) => ({ ...wireDefect(position, qty, reason), special_test_position: 1 });
+  const section = (source: ReturnType<typeof sourceOf>) => buildQualityReportDocument(source).sections!.find(({ title }) => title === "Uji khusus");
+
+  test("AC36 Laporan Kualitas still shows the stored Kritis AQL 0,65, 20 pcs, Ac 0 / Re 1 once, also through the decision that reuses the sample", () => {
+    const kritis = specialPlan({ standard: standard("kritis", "Kritis AQL 0,65", 4), cell_sample_size: 20, sample_size: 20, was_default: false, chosen_reason: "Botol kaca baru" });
+    const tekan = bocor({ name: "Uji Tekan", destructive: false, sampling_plan: kritis, defect_qty: 0, recommendation: "ACCEPT" });
+    const release = wireDecision("qcd-1", { result: "RELEASED", sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields, defects: [wireDefect(1, 3, "Tutup retak")], special_tests: [tekan] });
+    // As the API sends a follow-up: no own tests, and sample_decision_slug names the owner of the sample (CODE review branch r1 C8).
+    const final = wireDecision("qcd-2", { good_qty: 997, reject_qty: 3, sample_decision_slug: "qcd-1", sampling_plan: planFields, special_tests: [] });
+    expect(section(sourceOf([release, final]))).toEqual({
+      title: "Uji khusus",
+      columns: [
+        { key: "check", label: "Cek" }, { key: "name", label: "Uji" }, { key: "standard", label: "Standar" }, { key: "sample", label: "Unit diperiksa (n)", align: "right" },
+        { key: "limits", label: "Ac / Re", align: "right" }, { key: "defects", label: "Jumlah cacat", align: "right" }, { key: "destroyed", label: "Unit rusak", align: "right" },
+        { key: "issue", label: "Goods Issue" }, { key: "status", label: "Status" },
+      ],
+      rows: [{ check: "Release 16 Des 2026", name: "Uji Tekan", standard: "Kritis AQL 0,65", sample: "20", limits: "0 / 1", defects: "0", destroyed: null, issue: null, status: null }],
+    });
+  });
+
+  test("one line per Goods Issue with its status for a replaced, a reused, and a reversed sample; Total Good subtracts only the samples of Keputusan Akhir", () => {
+    // Cek ulang destroyed 13 (A). The HOLD destroyed 13 (B); Mulai Cek 2 replaced it and destroyed 13 (C), which a reversal gave back.
+    // Undecided at the final decision: 1.000 − 13 − 13 = 974; issue 3 leaves GOOD 971; a sample of 10 leaves Total Good 961.
+    const recheck = wireDecision("qcd-0", { result: "RECHECK", sample_defect_qty: 0, sampling_plan: planFields, special_tests: [bocor({ defect_qty: 0, recommendation: "ACCEPT", issue: issue("iss-a", "QCG-202612-00001") })] });
+    const hold = wireDecision("qcd-1", {
+      result: "HOLD", sample_defect_qty: 0, recommendation: "HOLD", sampling_plan: planFields, ba_number: "BA-QC-KUA-26-12-21-001", held_qty: 974,
+      defects: [specialLine(1, 1, "Bocor di segel")], special_tests: [bocor({ issue: issue("iss-b", "QCG-202612-00002") })],
+    });
+    const second = wireDecision("qcd-2", {
+      result: "RELEASED", sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields, defects: [wireDefect(1, 3, "Tutup retak")],
+      special_tests: [bocor({ defect_qty: 0, recommendation: "ACCEPT", issue: issue("iss-c", "QCG-202612-00003", "REVERSED") })],
+    });
+    const final = wireDecision("qcd-3", {
+      good_qty: 971, reject_qty: 3, sample_decision_slug: "qcd-2", sampling_plan: planFields, special_tests: [],
+      samples: [{ ...sample, qty: 10, purpose: "SAMPLING" }],
+    });
+    const source = sourceOf([recheck, hold, second, final], { special_sample_qty: 26 });
+    expect(section(source)!.rows.map(({ check, destroyed, issue: number, status }) => [check, destroyed, number, status])).toEqual([
+      ["Cek ulang 16 Des 2026", "13 Pcs", "QCG-202612-00001", "Diposting"],
+      ["HOLD 16 Des 2026", "13 Pcs", "QCG-202612-00002", "Diposting"],
+      ["Release 16 Des 2026", "13 Pcs", "QCG-202612-00003", "Dibalik"],
+    ]);
+    expect(values(source)).toMatchObject({ GOOD: "971 Pcs", ISSUE: "3 Pcs", "Pengambilan sampel": "10 Pcs", "Total Good": "961 Pcs", "Total Issue": "13 Pcs" });
+  });
+
+  test("a corrected check keeps its Goods Issue in the report; a test without one adds no line", () => {
+    const corrected = wireDecision("qcd-0", { result: "RECHECK", reversed: true, sample_defect_qty: 0, sampling_plan: planFields, special_tests: [bocor({ issue: issue("iss-a", "QCG-202612-00001") })] });
+    const aroma = wireDecision("qcd-9", { result: "RECHECK", reversed: true, sample_defect_qty: 0, sampling_plan: planFields, special_tests: [bocor({ name: "Uji Aroma", destructive: false })] });
+    expect(section(sourceOf([corrected, aroma, accepted()]))!.rows).toMatchObject([{ check: "Cek ulang 16 Des 2026 (dikoreksi)", issue: "QCG-202612-00001", status: "Diposting" }]);
+  });
+
+  test("F12 F22 a replaced Cek ulang keeps a row for each of its tests, with and without a Goods Issue; GOOD reads only the active decisions", () => {
+    // The lot accepts 1.000; the Cek ulang destroyed 13, so the decision splits 987 into GOOD 984 and ISSUE 3 (special-test BR17, BR22).
+    const tekan = bocor({ position: 1, name: "Uji Tekan", destructive: false, defect_qty: 1, recommendation: "HOLD" });
+    const leak = bocor({ position: 2, defect_qty: 0, recommendation: "ACCEPT", issue: issue("iss-a", "QCG-202612-00001") });
+    const recheck = wireDecision("qcd-0", { result: "RECHECK", sample_defect_qty: 0, sampling_plan: planFields, special_tests: [tekan, leak] });
+    const source = sourceOf([recheck, accepted({ slug: "qcd-1", good_qty: 984 })], { special_sample_qty: 13 });
+    expect(section(source)!.rows.map(({ check, name, defects, issue: number }) => [check, name, defects, number])).toEqual([
+      ["Cek ulang 16 Des 2026", "Uji Tekan", "1", null],
+      ["Cek ulang 16 Des 2026", "Uji Bocor", "0", "QCG-202612-00001"],
+    ]);
+    expect(values(source)).toMatchObject({ GOOD: "984 Pcs", ISSUE: "3 Pcs", "Total Good": "984 Pcs" });
+  });
+
+  test("the lines of a special test name their test, and FS03 escapes its name", () => {
+    const release = accepted({ defects: [wireDefect(1, 3, "Tutup retak"), specialLine(2, 1, "Bocor di segel")], special_tests: [bocor({ name: "<script>alert(1)</script>", destructive: false })] });
+    const source = sourceOf([release]);
+    expect(buildQualityReportDocument(source).sections![0]!.rows).toMatchObject([
+      { source: "Sampel", reason: "Tutup retak" }, { source: "Uji khusus <script>alert(1)</script>", reason: "Bocor di segel", defect_qty: "1" },
+    ]);
+    const html = renderQualityReportPrint(source);
+    expect(html).not.toContain("<script>alert(1)");
+    expect(html).toContain("Uji khusus &lt;script&gt;alert(1)&lt;/script&gt;");
+  });
+
+  test("a lot without special tests has no such section", () => {
+    expect(section(sourceOf([accepted()]))).toBeUndefined();
   });
 });

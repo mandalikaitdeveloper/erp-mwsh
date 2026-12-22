@@ -33,6 +33,19 @@ describe("print of a Penyerahan (AC18, AB9)", () => {
     expect(buildPenyerahanDocument(documentOf(wireSent({ status: "CANCELLED", reversed_by: "kepala@example.com", reverse_reason: "Batal" }))).watermark).toBe("DIBATALKAN");
   });
 
+  it("BR60 an internal number prints as SJ-2612-IMP-001 (Tanpa batch supplier); a supplier batch prints as before", () => {
+    const internal = wireLine({ lot: { slug: "lot-0012", lot_code: "LOT-0012", supplier_batch: "SJ-2612-IMP-001", supplier_batch_internal: true } });
+    expect(buildPenyerahanDocument(documentOf({ items: [internal] })).rows[0]).toMatchObject({ note: "Lot LOT-0012 · Batch SJ-2612-IMP-001 (Tanpa batch supplier) · PO PO-0012" });
+    const plain = wireLine({ lot: { slug: "lot-0012", lot_code: "LOT-0012", supplier_batch: "B-2413", supplier_batch_internal: false } });
+    expect(buildPenyerahanDocument(documentOf({ items: [plain] })).rows[0]).toMatchObject({ note: "Lot LOT-0012 · Batch B-2413 · PO PO-0012" });
+  });
+
+  it("BR60 FS03 a supplier batch of <b>x</b> prints as text", () => {
+    const html = renderPenyerahanPrint(documentOf({ items: [wireLine({ lot: { slug: "lot-0012", lot_code: "LOT-0012", supplier_batch: "<b>x</b>" } })] }));
+    expect(html).not.toContain("<b>x</b>");
+    expect(html).toContain("Batch &lt;b&gt;x&lt;/b&gt;");
+  });
+
   it("prints the FG item itself for an FG warehouse, with no FG pair column (BR13)", () => {
     const print = buildPenyerahanDocument(documentOf({ items: [wireLine({ ...wireItemFields({ sku: "FG01", name: "KT SAKURA", type: "FG", unit: "Pcs" }) })] }));
     expect(print.columns.map(({ label }) => label)).not.toContain("Menjadi FG");

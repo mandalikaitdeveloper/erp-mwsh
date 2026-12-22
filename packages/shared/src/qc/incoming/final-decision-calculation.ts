@@ -43,7 +43,10 @@ export const rechecksLeft = (checks: readonly CheckRow[]): number => Math.max(0,
 const toHundredths = (value: number): number => Math.round(value * 100);
 const fromHundredths = (value: number): number => value / 100;
 
-/** BR3: the shortage of the count. A surplus has none. */
+/**
+ * BR3: the shortage of the count. A surplus has none. The caller passes the accepted quantity without subtracting the special-test
+ * Goods Issues: destroyed units are no count difference (special-test BR22, AC31).
+ */
 export const rejectedByCount = (receivedQty: number, countedQty: number): number => Math.max(0, fromHundredths(toHundredths(receivedQty) - toHundredths(countedQty)));
 
 export type FinalDecisionSummary = {

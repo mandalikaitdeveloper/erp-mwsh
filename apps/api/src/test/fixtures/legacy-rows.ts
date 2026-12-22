@@ -24,6 +24,8 @@ export const legacySupplierMaterial = prisma.supplierMaterial;
 export const legacyFgIssuance = prisma.fGIssuance;
 export const legacyRmStock = prisma.rMStock;
 export const legacyStockMovement = prisma.stockMovement;
+/** The table name of `legacyStockMovement`, for a statement trace that proves no legacy stock write. */
+export const LEGACY_STOCK_MOVEMENTS_TABLE = "stock_movements";
 export const legacyRmAnchorGroupItem = prisma.rmAnchorGroupItem;
 
 const LEGACY_WO_PREFIX = "legacy-wo-";

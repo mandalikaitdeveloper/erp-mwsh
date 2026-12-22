@@ -60,7 +60,8 @@ describe("Terima Fisik at the QC Warehouse shows the item and its units (AC13, A
 
     it("AC35: the FG item shows its SKU and the FG chip, and no equivalent while the line unit is the item unit", async () => {
         render(<Host incoming={arrival()} />, { wrapper: setupQueryClient().wrapper });
-        const fieldset = within(dialog().getByRole("group", { name: /Kertas Tester GOR/ }));
+        // The legend is the item identity (QCItemIdentity): SKU, name, and type chip. The box lines are groups that name the item too.
+        const fieldset = within(dialog().getByRole("group", { name: "KTP-GOR Kertas Tester GOR FG" }));
         expect(fieldset.getByText("KTP-GOR")).toBeDefined();
         expect(fieldset.getByText("FG")).toBeDefined();
         expect(fieldset.queryByText(/^= [\d.,]+ PCS$/)).toBeNull();

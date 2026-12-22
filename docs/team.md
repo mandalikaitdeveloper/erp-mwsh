@@ -124,7 +124,7 @@ Every new holder starts the same way, then follows the entry of the position.
 
 | Position | Entry | Picks up rows with | Hands off with |
 |---|---|---|---|
-| `SA` | `start-feature` → `feature-discovery`, then `feature-design` step 6 part A (`ui.md`) | `idea` or `ready`, `Next: SA` | `ready`, `Next: ARC`, and the SA note in the module README `## Ready`, after `ui.md` and the SA self-review |
+| `SA` | `start-feature` → `feature-discovery`, then `feature-design` step 6 part A (`ui.md`) | `idea` or `ready`, `Next: SA` | `ready`, `Next: ARC`, and the SA note in the module README `## Ready`, after `ui.md` and the SA self-review; then the draft PR (§Hand-offs) |
 | `ARC` | `feature-design` (api, data, flow), then `feature-plan`; contract lock, track merges, and records in `feature-execute` | `ready`, `designed`, `planned`, `built`, `Next: ARC` | `designed` (`Next: ARC`, then `USER` at the start bundle) → `planned` → `contract-locked` (`Next: BE, FE`); after the last track merge `built` (after an earlier merge, `Next` keeps the tracks still running); after records `qa` (`Next: QA`) |
 | `BE` | `feature-context-load` → `backend-dev-flow` for the `be` tasks | `contract-locked`, `Next` has `BE` | The track PR into `<branch>` and the hand-off message to `ARC`. The track branch never edits the PRD |
 | `FE` | `feature-context-load` → `frontend-dev-flow` for the `fe` tasks | `contract-locked`, `Next` has `FE` | The track PR into `<branch>` and the hand-off message to `ARC`. The track branch never edits the PRD |
@@ -385,6 +385,14 @@ and `apps/api/src/test/setup.ts` are contract and backend data files
 | `ARC` (records) | `QA` | Module docs status, PRD row, and Postman committed on `<branch>`. Then `QA` runs the full gate once (`orchestrator` O7 baseline) and coordinates the CODE branch review, then the QA report. No other position runs the full gate |
 | `QA` | User | QA sign-off in the end stop |
 | User | `staging`, and the release PR into `main` | The user merges (`POLICY.md` → Manual merge rule; flow §2.0.1) |
+
+**Draft PR at the SA hand-off.** `team:queue` reads `docs/prd/README.md` of the checkout, so a row that exists only on
+`<branch>` is not in the queue of the next holder. At the SA → `ARC` hand-off, `SA` pushes `<branch>`. Then `SA` opens a draft PR
+into the PR base: `staging`, or `main` for a hotfix. Use `gh.ts pr create --draft`; skip it when the PR exists. The body
+names the modules and `Next: ARC` at the hand-off; the PRD row stays the source of the current status. Later work lands on
+`<branch>` (track PRs merge into it), and the PR stays a draft. A draft PR runs no CI job. At the end, `QA` runs
+`branch-finish` §5. The CI `positions` job needs a final PR author who holds `QA` (§Position guard). So when the draft PR
+author holds `QA`, `QA` marks it ready. Otherwise `QA` opens the final PR and closes the draft PR with a link to it.
 
 Every hand-off sets the next status and the `Next` position of the module row in
 `docs/prd/README.md` in the same commit (§Work queue). One position writes a row at a time.
