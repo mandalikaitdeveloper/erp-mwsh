@@ -11,6 +11,7 @@ Skill: backend-security-review
 Findings: none open. Three observations, each closed below with its evidence (O1, O2, O3).
 Remediation: none needed.
 Re-review: `bun run check:security -- --base 54860dd38 --head HEAD` printed `security-quality: PASS (99 changed files, 2 security scope(s))`, exit 0, on head `bf6647f2e` (the T10 commit `dfbeb7b85` and this evidence file). No source changed after the review.
+Re-review: the fix `a53bcde4f` (CODE review be r2, Bta3) adds a transfer branch to `loadHistoryFractional` in the `item:migrate` script. It is a read-only tagged-template query over LEGACY rows, set-based (D09), with no route, permission, or input change. The dry run now refuses a fractional paired RM transfer line, which closes an integrity gap: an FG line with qty 2.5. Status stays PASS.
 Status: PASS
 
 ## Routes reviewed
