@@ -28,15 +28,15 @@ No endpoint changes for Keputusan Akhir (`POST /qc/incoming/:slug/final-decision
 `special_tests` is absent or an array of 1–3 objects (BR2). Absent means no special test; an empty array is refused. The object is
 strict.
 
-| Field | Rule |
-|---|---|
-| `name` | 1–100 characters after trim, no NUL character; unique in the array, case and outer spaces ignored (BR3). Duplicate → 422 `VALIDATION_ERROR` at `decision_items.0.special_tests.<i>.name` |
-| `destructive` | boolean (BR11) |
-| `sampling_plan_key` | Required. The key of the special plan that the card showed (`special_plan.plan_key`, or the key from `sampling-plans?purpose=SPECIAL`). A different current key → 409 `SAMPLING_PLAN_CHANGED` (BR5) |
-| `sampling_standard_slug` | Absent: the Default Uji Khusus. Present: a `PUBLISHED` version; needs `qc:incoming:sampling-choose` (else 403 `FORBIDDEN`, AB3) |
-| `sampling_reason` | Required with `sampling_standard_slug` (1–500 characters, not only spaces, no NUL), refused without it (422) |
-| `total_issue_qty` | Required. Whole number, 0 ≤ value ≤ n unit of the plan (BR4). 0 says "no defect" |
-| `defects` | 0–50 lines in the shape of the visual `defects`. Each `defect_qty` is a whole number above 0. The sum equals `total_issue_qty`; with `total_issue_qty` above 0 at least one line |
+The fields and their shapes are in `QCSpecialTestFieldsSchema` and `QCDecisionItemInputSchema`
+(`packages/shared/src/qc/incoming/incoming-decision.schema.ts`). The rules behind them:
+
+- The test name is unique in the check, case and outer spaces ignored (BR3). A duplicate answers 422 `VALIDATION_ERROR` at
+  `decision_items.0.special_tests.<i>.name`.
+- The plan key is the key of the special plan that the card showed. A different current key answers 409 `SAMPLING_PLAN_CHANGED` (BR5).
+- Without a chosen version the test uses the Default Uji Khusus. A chosen version is a `PUBLISHED` version with a reason, and needs
+  `qc:incoming:sampling-choose` (else 403 `FORBIDDEN`, AB3) (BR7).
+- Total Issue is at most n unit of the plan; 0 says "no defect". The lines add up to it, with at least one line above 0 (BR4).
 
 The item never carries a destroyed quantity: the strict object refuses an unknown field with 422 `VALIDATION_ERROR` (AB1). The server
 takes the quantity from the stored plan of the test (`sample_size`).

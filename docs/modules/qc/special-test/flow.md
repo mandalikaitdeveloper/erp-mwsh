@@ -21,10 +21,10 @@ sequenceDiagram
     A->>A: lock qc_sampling_standards in share mode, compute every plan, compare every plan key
     A->>A: check BR12, then BR21 for a check that takes a new sample
     A->>A: compute the recommendation, the deviation reason, the held quantity, and the BA number
-    A->>A: insert the decision with its visual plan, then the special tests
+    A->>A: insert the decision with its visual plan and its audit row (INCOMING_DECIDED), then the special tests
     A->>A: post the destructive Goods Issues in one batch and add special_sample_qty to the lot
     A->>A: insert all lines and photos in one batch, refresh the Incoming status
-    A->>A: write the audit row and the stored result, then commit
+    A->>A: store the result, add it to the audit row, then commit
     A->>A: after the commit write the activity log (skipped on a replay)
     A-->>W: 201 with the decision and its special tests (replay 200)
 ```
