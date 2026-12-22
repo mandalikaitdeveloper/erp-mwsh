@@ -10,6 +10,7 @@ import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { QCDialogHeader, QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
 import { showQCApiError } from "@/features/qc/qc-form";
+import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { returnedText } from "../penyerahan-print";
 import type { PenyerahanReverse } from "../use.penyerahan";
@@ -21,15 +22,19 @@ type ReverseDialogProps = { document: ResponseQCPenyerahanDTO; reverse: Penyerah
 /** "Batalkan Penyerahan" (BR19). Mount it while it is open: after a lost answer it shows the sent reason again, read-only. */
 export function ReverseDialog({ document, reverse, onClose }: ReverseDialogProps) {
   const { command, uncertain, check } = reverse;
-  const form = useForm({ resolver: zodResolver(ReasonSchema), defaultValues: { reason: command.attempt?.payload.reason ?? "" } });
+  const form = useForm({ resolver: zodResolver(ReasonSchema), defaultValues: { reason: command.attempt?.payload.reason ?? "" }, shouldFocusError: false });
   const returnFocus = useReturnFocusToPage(true);
   const busy = command.isSaving;
   const { errors } = form.formState;
   const leave = useLeaveUnknownSave(uncertain, onClose);
-  useQCRefusal(reverse, (error) => showQCApiError(error, form.setError, (path) => (path === "reason" ? "reason" : null)));
+  const [fields, focusFirstError] = useFocusFirstError<HTMLFieldSetElement>(uncertain || busy);
+  useQCRefusal(reverse, (error) => {
+    showQCApiError(error, form.setError, (path) => (path === "reason" ? "reason" : null));
+    focusFirstError();
+  });
 
   const finish = (sending: ReturnType<typeof command.resend>) => void sending.then(({ sent }) => { if (sent) onClose(); }, () => undefined);
-  const save = form.handleSubmit(({ reason }) => finish(command.submit({ expected_version: document.version, reason })));
+  const save = form.handleSubmit(({ reason }) => finish(command.submit({ expected_version: document.version, reason })), focusFirstError);
   return (
     <>
       <Dialog open onOpenChange={(open) => { if (!open && !busy) leave.requestClose(); }}>
@@ -37,7 +42,7 @@ export function ReverseDialog({ document, reverse, onClose }: ReverseDialogProps
           <QCDialogHeader icon={RotateCcw} title={`Batalkan Penyerahan ${document.handover_number}?`} description={document.status === "SENT" ? `${returnedText(document)} tetap di Gudang QC dan dapat diserahkan lagi.` : `${returnedText(document)} kembali ke Gudang QC.`} />
           <QCForm methods={form} onSubmit={save} className="flex flex-col gap-3">
             {uncertain && <QCCommandNotice command={command} subject="pembatalan" onCheck={() => void check()} />}
-            <fieldset disabled={uncertain || busy} className="min-w-0">
+            <fieldset ref={fields} disabled={uncertain || busy} className="min-w-0">
               <TextareaForm name="reason" control={form.control} label="Alasan" maxLength={500} error={errors.reason} />
             </fieldset>
             <QCFormError message={errors.root?.message} />
