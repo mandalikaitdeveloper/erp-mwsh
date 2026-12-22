@@ -61,9 +61,9 @@ const brief = (rows: HoldBackfillRow[]) => rows.map(({ result, qty }) => ({ resu
 
 const freeze = (warehouseId: string) => prisma.stockOpname.create({
     data: {
-        slug: `so-${crypto.randomUUID().slice(0, 8)}`, document_number: `SO-9997-${crypto.randomUUID().slice(0, 8)}`, warehouse_id: warehouseId, status: "COUNTING",
+        slug: `so-${crypto.randomUUID().slice(0, 8)}`, document_number: `SO-9997-${crypto.randomUUID().slice(0, 8)}`, warehouse_id: warehouseId, stock_domain: "LEGACY", status: "COUNTING",
         scheduled_on: new Date("2026-12-01T00:00:00.000Z"), stock_period: new Date("2026-12-01T00:00:00.000Z"), count_month: new Date("2026-12-01T00:00:00.000Z"),
-        tolerance_pct: 0, pj_account_id: TEST_SUPERADMIN_ID, created_by_id: TEST_SUPERADMIN_ID, create_idempotency_key: crypto.randomUUID(), create_request_hash: OPNAME_HASH,
+        tolerance_pct: 0, pic_account_id: TEST_SUPERADMIN_ID, created_by_id: TEST_SUPERADMIN_ID, create_idempotency_key: crypto.randomUUID(), create_request_hash: OPNAME_HASH,
     },
 });
 

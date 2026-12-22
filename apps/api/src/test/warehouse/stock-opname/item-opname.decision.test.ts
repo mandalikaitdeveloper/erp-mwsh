@@ -285,18 +285,6 @@ describe("PJ with the approve key (BR60, AC116, AB26)", () => {
         expect((await balanceOf("a")).qty).toBe(9);
     });
 
-    test("a LEGACY opname keeps the rule: the PJ never approves it, with or without the approve key", async () => {
-        await warehouses();
-        const row = await createPlanRow({ warehouseId: ids.sby, pjId: people.both.id, status: "WAITING_APPROVAL" });
-
-        // One active opname per Warehouse: the second LEGACY row sits at the other Warehouse.
-        const systemOwned = await createPlanRow({ warehouseId: ids.prd, pjId: systemActor.id, status: "WAITING_APPROVAL" });
-
-        await expect(decisionService.approve(row.slug, { idempotency_key: key() }, actorOf(people.both), all)).rejects.toMatchObject({ statusCode: 403 });
-        await expect(decisionService.approve(systemOwned.slug, { idempotency_key: key() }, systemActor, all)).rejects.toMatchObject({ statusCode: 403 });
-        expect([await statusOf(row.id), await statusOf(systemOwned.id)]).toEqual(["WAITING_APPROVAL", "WAITING_APPROVAL"]);
-    });
-
     test("AB26: the initial count, the correction with reason and actor, the approver, and the movement stay readable", async () => {
         const opname = await started([{ sku: "a", type: "FG", qty: 10 }], { pjId: people.both.id });
         await countAll(opname, { a: 8 }, actorOf(people.both));

@@ -273,7 +273,7 @@ model Account {
   actAsGrantDivisions ActAsGrantDivision[]
   notifications       Notification[]
 
-  stock_opnames_as_pj            StockOpname[]                @relation("StockOpnamePj")
+  stock_opnames_as_pic           StockOpname[]                @relation("StockOpnamePic")
   stock_opnames_created          StockOpname[]                @relation("StockOpnameCreatedBy")
   stock_opnames_started          StockOpname[]                @relation("StockOpnameStartedBy")
   stock_opnames_posted           StockOpname[]                @relation("StockOpnamePostedBy")
@@ -923,6 +923,8 @@ model Warehouse {
   // Item stock (docs/modules/warehouse/item-stock/data.md). Restrict: a Warehouse with item stock history is never purged (BR19, BR48).
   item_stock_balances            ItemStockBalance[]
   item_stock_movements           ItemStockMovement[]
+  item_stock_history_movements   ItemStockHistoryMovement[]
+  item_stock_history_snapshots   ItemStockHistorySnapshot[]
   item_stock_condition_documents ItemStockConditionDocument[]
   item_stock_outlet_returns      ItemStockOutletReturn[]
   item_stock_disposals           ItemStockDisposal[]
@@ -974,6 +976,8 @@ model Outlet {
   // S7f (ADR 0028): an outlet is an item stock location. Restrict FKs keep outlets with item stock history.
   item_stock_balances             ItemStockBalance[]
   item_stock_movements            ItemStockMovement[]
+  item_stock_history_movements    ItemStockHistoryMovement[]
+  item_stock_history_snapshots    ItemStockHistorySnapshot[]
   item_stock_condition_documents  ItemStockConditionDocument[]
   stock_transfers_as_source       StockTransfer[]              @relation("StockTransferSourceOutlet")
   stock_transfers_as_destination  StockTransfer[]              @relation("StockTransferDestinationOutlet")
@@ -2659,31 +2663,35 @@ model PurchaseReceipt {
 }
 
 model PurchaseReceiptItem {
-  id                     String              @id @default(uuid())
-  slug                   String              @unique @db.VarChar(255)
-  receipt_id             String
-  po_id                  String
-  po_item_id             String
-  type                   PurchaseReceiptType
-  qty                    Decimal             @db.Decimal(18, 2)
-  missing_qty            Decimal             @default(0) @db.Decimal(18, 2)
-  over_receipt_reason    String?             @db.VarChar(500)
-  reversal_of_item_id    String?             @unique
-  reversal_reason        String?             @db.VarChar(500)
-  stock_movement_id      Int?                @unique
+  id                             String              @id @default(uuid())
+  slug                           String              @unique @db.VarChar(255)
+  receipt_id                     String
+  po_id                          String
+  po_item_id                     String
+  type                           PurchaseReceiptType
+  qty                            Decimal             @db.Decimal(18, 2)
+  missing_qty                    Decimal             @default(0) @db.Decimal(18, 2)
+  over_receipt_reason            String?             @db.VarChar(500)
+  reversal_of_item_id            String?             @unique
+  reversal_reason                String?             @db.VarChar(500)
+  stock_movement_id              Int?                @unique
   // S4-2 item rows: the one item ledger movement of this row (one posting group per row, BR32). CHECK
   // purchase_receipt_items_movement_one_check (num_nonnulls(stock_movement_id, item_stock_movement_id) <= 1) is
   // hand-written SQL in the migration (D13).
-  item_stock_movement_id Int?                @unique
-  created_by             String              @db.VarChar(100)
-  created_at             DateTime            @default(now())
+  item_stock_movement_id         Int?                @unique
+  // S12f (BR33): the history row of the legacy movement that stock_movement_id pointed at. CHECK
+  // purchase_receipt_items_movement_one_check counts it too (hand-written SQL in the migration, D13).
+  item_stock_history_movement_id Int?                @unique
+  created_by                     String              @db.VarChar(100)
+  created_at                     DateTime            @default(now())
 
-  receipt             PurchaseReceipt      @relation(fields: [receipt_id, po_id], references: [id, po_id], onDelete: Restrict, map: "purchase_receipt_items_receipt_po_id_fkey")
-  po_item             PurchaseOrderItem    @relation(fields: [po_item_id, po_id], references: [id, po_id], onDelete: Restrict, map: "purchase_receipt_items_po_item_po_id_fkey")
-  reversal_of         PurchaseReceiptItem? @relation("PurchaseReceiptItemReversal", fields: [reversal_of_item_id], references: [id], onDelete: Restrict)
-  reversed_by         PurchaseReceiptItem? @relation("PurchaseReceiptItemReversal")
-  stock_movement      StockMovement?       @relation(fields: [stock_movement_id], references: [id], onDelete: Restrict)
-  item_stock_movement ItemStockMovement?   @relation(fields: [item_stock_movement_id], references: [id], onDelete: Restrict)
+  receipt                     PurchaseReceipt           @relation(fields: [receipt_id, po_id], references: [id, po_id], onDelete: Restrict, map: "purchase_receipt_items_receipt_po_id_fkey")
+  po_item                     PurchaseOrderItem         @relation(fields: [po_item_id, po_id], references: [id, po_id], onDelete: Restrict, map: "purchase_receipt_items_po_item_po_id_fkey")
+  reversal_of                 PurchaseReceiptItem?      @relation("PurchaseReceiptItemReversal", fields: [reversal_of_item_id], references: [id], onDelete: Restrict)
+  reversed_by                 PurchaseReceiptItem?      @relation("PurchaseReceiptItemReversal")
+  stock_movement              StockMovement?            @relation(fields: [stock_movement_id], references: [id], onDelete: Restrict)
+  item_stock_movement         ItemStockMovement?        @relation(fields: [item_stock_movement_id], references: [id], onDelete: Restrict)
+  item_stock_history_movement ItemStockHistoryMovement? @relation(fields: [item_stock_history_movement_id], references: [id], onDelete: Restrict)
 
   // At most one lot per receipt item (unique qc_lots.receipt_item_id).
   qc_lots                QCLot[]
@@ -4557,7 +4565,7 @@ model StockOpname {
   slug                   String            @unique @db.VarChar(255)
   document_number        String            @unique @db.VarChar(30)
   warehouse_id           String
-  stock_domain           StockDomain       @default(LEGACY)
+  stock_domain           StockDomain       @default(ITEM)
   status                 StockOpnameStatus @default(PLANNED)
   scheduled_on           DateTime          @db.Date
   // Null for an ITEM opname: item stock has no month key (ADR 0023).
@@ -4567,7 +4575,7 @@ model StockOpname {
   count_round            Int               @default(1)
   // Snapshot of Warehouse.opname_tolerance_pct at plan create; a later setting change does not reach it (BR4).
   tolerance_pct          Decimal           @db.Decimal(5, 2)
-  pj_account_id          String
+  pic_account_id         String
   created_by_id          String
   started_by_id          String?
   started_at             DateTime?
@@ -4587,7 +4595,7 @@ model StockOpname {
   updated_at             DateTime          @updatedAt
 
   warehouse            Warehouse                    @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
-  pj                   Account                      @relation("StockOpnamePj", fields: [pj_account_id], references: [id], onDelete: Restrict)
+  pic                  Account                      @relation("StockOpnamePic", fields: [pic_account_id], references: [id], onDelete: Restrict)
   created_by           Account                      @relation("StockOpnameCreatedBy", fields: [created_by_id], references: [id], onDelete: Restrict)
   started_by           Account?                     @relation("StockOpnameStartedBy", fields: [started_by_id], references: [id], onDelete: Restrict)
   posted_by            Account?                     @relation("StockOpnamePostedBy", fields: [posted_by_id], references: [id], onDelete: Restrict)
@@ -4603,7 +4611,7 @@ model StockOpname {
   @@index([updated_at])
   @@index([document_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "stock_opnames_document_number_trgm_idx")
   @@index([stock_period])
-  @@index([pj_account_id])
+  @@index([pic_account_id])
   @@index([created_by_id])
   @@index([started_by_id])
   @@index([posted_by_id])
@@ -4757,6 +4765,8 @@ model Item {
   recipe_import_groups          ProductionRecipeImportGroup[]
   stock_balances                ItemStockBalance[]
   stock_movements               ItemStockMovement[]
+  stock_history_movements       ItemStockHistoryMovement[]
+  stock_history_snapshots       ItemStockHistorySnapshot[]
   stock_condition_documents     ItemStockConditionDocument[]
   stock_outlet_return_lines     ItemStockOutletReturnLine[]
   stock_disposal_lines          ItemStockDisposalLine[]
@@ -5012,6 +5022,83 @@ model ItemStockMovement {
   @@map("item_stock_movements")
 }
 
+// Pre-cutover history (S12f, docs/modules/item/release/data.md §9, ADR 0032). One row per legacy stock_movements row, copied by item:migrate (BR30).
+// The id is the id of the source row (no default). No live reader reads this table (AB8). Never updated or deleted.
+// CHECK item_stock_history_movements_one_location_check (num_nonnulls(warehouse_id, outlet_id) = 1) is hand-written SQL in the migration (D13).
+// source_type is FG or RM of the legacy entity_type; item_type is the type of the mapped item (a paired RM maps to the FG item, BR2).
+model ItemStockHistoryMovement {
+  id                    Int            @id
+  item_id               String
+  item_type             ItemType
+  source_type           ItemType
+  warehouse_id          String?
+  outlet_id             String?
+  stock_condition       StockCondition
+  movement_type         MovementType
+  qty                   Decimal        @db.Decimal(18, 2)
+  qty_before            Decimal        @db.Decimal(18, 2)
+  qty_after             Decimal        @db.Decimal(18, 2)
+  reason                String         @db.VarChar(255)
+  correction_of_id      Int?
+  ref_type              String?        @db.VarChar(50)
+  ref_id                Int?
+  condition_document_id String?        @db.Uuid
+  posting_group_id      String?        @db.Uuid
+  idempotency_scope     String?        @db.VarChar(64)
+  idempotency_key       String?        @db.Uuid
+  request_hash          String?        @db.VarChar(64)
+  period_month          DateTime       @db.Date
+  actor                 String         @db.VarChar(100)
+  created_at            DateTime       @default(now())
+
+  item               Item                        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  warehouse          Warehouse?                  @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  outlet             Outlet?                     @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  correction_of      ItemStockHistoryMovement?   @relation("ItemStockHistoryMovementCorrection", fields: [correction_of_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  corrections        ItemStockHistoryMovement[]  @relation("ItemStockHistoryMovementCorrection")
+  condition_document ItemStockConditionDocument? @relation(fields: [condition_document_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  // BR33: the receipt row that pointed at the legacy movement points at the history row.
+  purchase_receipt_item PurchaseReceiptItem?
+
+  @@unique([idempotency_scope, idempotency_key])
+  @@index([item_id, created_at])
+  @@index([warehouse_id, created_at])
+  @@index([outlet_id, created_at])
+  @@index([correction_of_id])
+  @@index([condition_document_id])
+  @@map("item_stock_history_movements")
+}
+
+// Pre-cutover history (S12f, data.md §9, BR31). One row per fg_stocks and rm_stocks row, every month. No row is merged.
+// source_type and source_id name the source row (both tables start their ids at 1). qty and qty_before are Decimal: fg_stocks holds Int, rm_stocks holds Decimal.
+// CHECK item_stock_history_snapshots_one_location_check (num_nonnulls(warehouse_id, outlet_id) = 1) is hand-written SQL in the migration (D13).
+model ItemStockHistorySnapshot {
+  id              String         @id @default(uuid()) @db.Uuid
+  source_type     ItemType
+  source_id       Int
+  item_id         String
+  item_type       ItemType
+  warehouse_id    String?
+  outlet_id       String?
+  stock_condition StockCondition
+  period_month    DateTime       @db.Date
+  qty             Decimal        @db.Decimal(18, 2)
+  qty_before      Decimal        @db.Decimal(18, 2)
+  actor           String?        @db.VarChar(100)
+  recorded_at     DateTime       @default(now())
+
+  item      Item       @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  warehouse Warehouse? @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  outlet    Outlet?    @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([source_type, source_id])
+  @@index([item_id, period_month])
+  @@index([warehouse_id])
+  @@index([outlet_id])
+  @@map("item_stock_history_snapshots")
+}
+
 enum ItemStockOutletReturnStatus {
   POSTED
   REVERSED
@@ -5052,13 +5139,14 @@ model ItemStockConditionDocument {
   created_at        DateTime                   @default(now())
   updated_at        DateTime                   @updatedAt
 
-  item        Item                          @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
-  warehouse   Warehouse?                    @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
-  outlet      Outlet?                       @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  reversal_of ItemStockConditionDocument?   @relation("ItemStockConditionDocumentReversal", fields: [reversal_of_id], references: [id], onDelete: Restrict)
-  reversed_by ItemStockConditionDocument?   @relation("ItemStockConditionDocumentReversal")
-  movements   ItemStockMovement[]
-  attachments ItemStockDocumentAttachment[]
+  item              Item                          @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  warehouse         Warehouse?                    @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  outlet            Outlet?                       @relation(fields: [outlet_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversal_of       ItemStockConditionDocument?   @relation("ItemStockConditionDocumentReversal", fields: [reversal_of_id], references: [id], onDelete: Restrict)
+  reversed_by       ItemStockConditionDocument?   @relation("ItemStockConditionDocumentReversal")
+  movements         ItemStockMovement[]
+  history_movements ItemStockHistoryMovement[]
+  attachments       ItemStockDocumentAttachment[]
 
   @@unique([idempotency_scope, idempotency_key], map: "item_stock_condition_documents_idempotency_key")
   @@index([item_id])

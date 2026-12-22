@@ -176,6 +176,13 @@ describe("TransferForm", () => {
     expect(screen.getByRole("combobox", { name: "Jenis barang" })).toHaveProperty("disabled", true);
   });
 
+  it("renders the editable form for any stock_domain value and no legacy edit guard (AC59)", () => {
+    // reason: this component mock reads only these transfer fields.
+    renderEditForm({ slug: "transfer-a", document_number: "TRF-1", stock_domain: "LEGACY", entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" }, items: [] } as unknown as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
+    expect(screen.queryByText(/Dokumen stok lama tidak dapat diubah/)).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Jenis barang" })).toBeDefined();
+  });
+
   it("shows skeleton rows while items load", async () => {
     mocks.itemsPending = true;
     renderForm(true);
@@ -204,13 +211,6 @@ describe("TransferForm", () => {
       fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
       expect(await screen.findByText("Tidak ada stok Good tersedia di gudang ini")).toBeDefined();
     } finally { mocks.itemOptions = original; }
-  });
-
-  it("refuses to edit legacy documents", () => {
-    renderEditForm({ slug: "old", document_number: "OLD", stock_domain: "LEGACY" } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
-    expect(screen.getByRole("alert").textContent).toContain("Dokumen stok lama tidak dapat diubah. Batalkan dokumen ini lalu buat transfer baru.");
-    expect(screen.getByRole("link", { name: /Kembali ke Detail Transfer/ })).toBeDefined();
-    expect(screen.queryByRole("combobox", { name: "Jenis barang" })).toBeNull();
   });
 
   it("shows Good and available quantity for a selected item", async () => {

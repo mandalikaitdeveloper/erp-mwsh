@@ -659,3 +659,9 @@ Lesson ids on staging differ from main for these lessons:
 | L615 | 2026-12-21 | tooling | On an 8 GB host, run two workers at most, one typecheck at a time, under caffeinate. | memory, workers, parallel, caffeinate, sleep, 8gb | active |
 | L616 | 2026-12-21 | process | At a back-merge, check main's lesson ids against every staging index row, folded rows included. | back-merge, lesson, id, folded, index | active |
 | L617 | 2026-12-21 | backend | Run serial API tests with --isolate; a fixture spy installed at load time leaks into later files otherwise. | bun test, serial, isolate, spyOn, fixture, leak, s3, CI, test:serial | active |
+| L618 | 2026-12-22 | backend | When a task changes what a shared test fixture builds, grep its importers and run each file. | fixture, createPlanRow, importer, verification, scope, stock_domain | active |
+| L619 | 2026-12-22 | backend | After API code removes a branch, run the web typecheck before the CODE review. | TS6133, noUnusedParameters, web, tsc, rpc, unused, removal | active |
+| L620 | 2026-12-22 | tooling | Run test:migration after the API suite, never at the same time; rerun a hook timeout alone. | test:migration, parallel, timeout, hook, load, contention, verify | active |
+| L621 | 2026-12-22 | process | Before the plan approval, commit no probe-log row; keep it in the review record until approval. | plan-gate, probe, agent-transport-probes, design, planning-path | active |
+| L622 | 2026-12-22 | review | In a role sweep, report routes that reach a read apart from 404s with placeholder values. | sweep, role, grant, frozen, 404, placeholder, coverage, BR39 | active |
+| L623 | 2026-12-22 | tooling | Before a clone restore, run pg_restore -f /dev/null on the dump; any error means a cut file. | dump, pg_restore, clone, truncated, end | active |

@@ -24,10 +24,12 @@ export const WAREHOUSE_NEXT_STEP_CODES = [
 export const WarehouseNextStepCodeEnumSchema = z.enum(WAREHOUSE_NEXT_STEP_CODES, { error: "Kode langkah tidak valid" });
 export type WarehouseNextStepCodeEnumDTO = z.infer<typeof WarehouseNextStepCodeEnumSchema>;
 
-// Peran Gudang of the step (README A6).
-export const WAREHOUSE_NEXT_STEP_PERAN = ["Staf Gudang", "Kepala Gudang", "PJ"] as const;
-export const WarehouseNextStepPeranEnumSchema = z.enum(WAREHOUSE_NEXT_STEP_PERAN, { error: "Peran langkah tidak valid" });
-export type WarehouseNextStepPeranEnumDTO = z.infer<typeof WarehouseNextStepPeranEnumSchema>;
+// Warehouse role of the step (README A6, Q67). `staff` and `head` are the codes of WAREHOUSE_ROLES
+// (rbac/warehouse-roles.ts); `pic` is the person in charge of an opname. The web shows the labels
+// "Staf Gudang", "Kepala Gudang", and "PJ".
+export const WAREHOUSE_NEXT_STEP_ROLES = ["staff", "head", "pic"] as const;
+export const WarehouseNextStepRoleEnumSchema = z.enum(WAREHOUSE_NEXT_STEP_ROLES, { error: "Peran langkah tidak valid" });
+export type WarehouseNextStepRoleEnumDTO = z.infer<typeof WarehouseNextStepRoleEnumSchema>;
 
 // Why the actor cannot take the step: the first failing check, in this order. NOT_YET is an opname
 // before its scheduled date. S7c2 (transfer api.md → Contract changes) adds WAREHOUSE_FROZEN (a frozen side Warehouse,
@@ -47,9 +49,9 @@ export const WarehouseNextStepSchema = z
   .object({
     code: WarehouseNextStepCodeEnumSchema,
     label: z.string().min(1, "Label langkah wajib diisi"),
-    peran: WarehouseNextStepPeranEnumSchema,
-    // The PJ name, only on an opname PJ step.
-    pj_name: z.string().optional(),
+    role: WarehouseNextStepRoleEnumSchema,
+    // The PIC name, only on an opname step with role `pic`.
+    pic_name: z.string().optional(),
     // The side Warehouse of the step.
     warehouse: z.object({ slug: z.string(), name: z.string() }),
     can_act: z.boolean(),

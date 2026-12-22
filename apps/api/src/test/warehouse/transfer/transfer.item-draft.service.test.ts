@@ -5,7 +5,6 @@ import * as warehouseService from "../../../modules/application/warehouse/wareho
 import { transfers as transferService } from "../../fixtures/transfer-api.js";
 import { RequestStockTransferSchema, ResponseStockTransferItemOptionSchema, ResponseStockTransferSchema, type RequestStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { MAKER, OTHER, actorOf, cleanupTransferFixtures, itemBalance, newTransferItem, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
-import { cleanupLegacyTransferCatalog, newLegacyTransfer, seedLegacyCatalog } from "../../fixtures/legacy-rows.js";
 
 // S7c1 item transfer drafts (docs/modules/warehouse/transfer/flow.md → S7c1: item transfer delta; item-stock README
 // BR12, BR50, BR56). A draft holds item lines and reserves its GOOD quantity at the source (Dipesan, BR50).
@@ -198,7 +197,7 @@ describe("edit guards (BR5, hand-off (a) and (f))", () => {
         expect(await rmBalance()).toEqual({ qty: 10, reserved: 6 });
     });
 
-    test("an edit can change the item type with new lines, and a LEGACY document is refused (no item line on a legacy header)", async () => {
+    test("an edit can change the item type with new lines", async () => {
         await seedItemStock(fx.itemRm, "RM", fx.source.id, 10);
         await seedItemStock(fx.itemFg, "FG", fx.source.id, 10);
         const draft = await transferService.create(itemDraft(), MAKER);
@@ -206,16 +205,6 @@ describe("edit guards (BR5, hand-off (a) and (f))", () => {
         expect(changed).toMatchObject({ entity_type: "FG" });
         expect(await rmBalance()).toEqual({ qty: 10, reserved: 0 });
         expect(await itemBalance(fx.itemFg.id, fx.source.id)).toEqual({ qty: 10, reserved: 5 });
-
-        // The edit guard of a LEGACY header (A30) is still in the service, so the test needs one frozen RM row (BR14 helper).
-        const catalog = await seedLegacyCatalog(Date.now().toString(36));
-        try {
-            const legacy = await newLegacyTransfer({ entity_type: "RM", source: fx.source, destination: fx.destination, actor: MAKER, lines: [{ item_id: catalog.rm.id, qty: 5 }] });
-            await expect(transferService.edit(legacy.slug, itemEdit(1), MAKER)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_DOMAIN_INVALID" });
-            expect(await itemBalance(fx.itemRm.id, fx.source.id)).toEqual({ qty: 10, reserved: 0 });
-        } finally {
-            await cleanupLegacyTransferCatalog();
-        }
     });
 });
 

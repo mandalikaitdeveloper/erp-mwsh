@@ -6,11 +6,13 @@ import { ITEM_KEY_TABLES } from "./item-key-tables.js";
 import { parseMappingFile } from "./mapping-file.js";
 import { formatAppliedOverlay, prepareOverlay } from "./pair-overlay.js";
 import { readPlan } from "./plan.js";
+import { formatDeletedAttachments } from "./snapshot-history.js";
 import { checkPreconditions } from "./preconditions.js";
 import { formatBlockers, formatCounts, formatMappingRefusals, formatPreconditionRefusals, type RunReport } from "./report.js";
 import { anchorConversionStage } from "./stage-anchor-conversion.js";
 import { issuanceStage } from "./stage-issuance.js";
 import { itemKeysStage } from "./stage-item-keys.js";
+import { historyStage } from "./stage-history.js";
 import { itemsStage } from "./stage-items.js";
 import { stockStage } from "./stage-stock.js";
 import { suppliersRecipesStage } from "./stage-suppliers-recipes.js";
@@ -19,7 +21,7 @@ import { MigrationRefusal, SCRIPT_ACTOR, type Stage, type StageContext } from ".
 /**
  * The stages of the write transaction, in order (flow.md §2). Stages 4 and 5 read the map that stage 3 leaves in `itemMap`.
  */
-export const STAGES: readonly Stage[] = [itemsStage, suppliersRecipesStage, anchorConversionStage, itemKeysStage, issuanceStage, stockStage];
+export const STAGES: readonly Stage[] = [itemsStage, suppliersRecipesStage, anchorConversionStage, itemKeysStage, issuanceStage, stockStage, historyStage];
 
 /** Key of the transaction-scoped advisory lock: two runs of the script never write at the same time (D14). */
 const LOCK_KEY = "item-migration";
@@ -34,6 +36,8 @@ export const LEGACY_SOURCE_TABLES = [
     "fg_recipes", "fg_recipe_items", "fg_issuances", "rm_issuances", "issuance_channels",
     "fg_stocks", "rm_stocks", "warehouses", "outlets",
     "stock_transfers", "stock_opnames", "rm_anchor_groups", "rm_anchor_group_items",
+    // S12f: the history stages read these and convert the LEGACY documents in place.
+    "stock_movements", "stock_condition_documents", "stock_document_attachments", "stock_opname_items", "stock_transfer_items", "purchase_receipt_items",
     ...ITEM_KEY_TABLES,
 ] as const;
 
@@ -45,6 +49,7 @@ export const LEGACY_SOURCE_TABLES = [
 export const ITEM_TARGET_TABLES = [
     "suppliers", "item_categories", "items", "item_suppliers", "production_recipes", "production_recipe_lines", "item_issuances",
     "units", "unit_conversions", "unit_conversion_levels",
+    "item_stock_history_movements", "item_stock_history_snapshots", "item_stock_condition_documents", "item_stock_document_attachments",
 ] as const;
 
 const LOCKED_TABLES = [...LEGACY_SOURCE_TABLES, ...ITEM_TARGET_TABLES] as const;
@@ -124,8 +129,11 @@ export async function runApply(db: TransactionRunner, options: { mapping: Buffer
 
             return {
                 exitCode: 0 as const,
-                lines: ["APPLY: selesai.", ...formatAppliedOverlay(plan.overlay), ...formatCounts(planned), ...formatSkippedTrashStock(plan.stock_skipped_trash), ...formatTotals(totals)],
-                report: { ...base, cutover_month: plan.month, counts: planned, stock_skipped_trash: plan.stock_skipped_trash, control_totals: totals, item_map: context.itemMap },
+                lines: ["APPLY: selesai.", ...formatAppliedOverlay(plan.overlay), ...formatCounts(planned), ...formatSkippedTrashStock(plan.stock_skipped_trash), ...formatDeletedAttachments(plan.history_deleted_attachments), ...formatTotals(totals)],
+                report: {
+                    ...base, cutover_month: plan.month, counts: planned, stock_skipped_trash: plan.stock_skipped_trash, history_deleted_attachments: plan.history_deleted_attachments,
+                    control_totals: totals, item_map: context.itemMap,
+                },
             };
         }, { maxWait: 10_000, timeout: 900_000 });
     } catch (error) {

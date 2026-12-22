@@ -6,7 +6,6 @@ import { goodReservationOf } from "../../../modules/application/warehouse/stock/
 import type { RequestStockTransferDTO, ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { actorOf, cleanupTransferFixtures, itemBalance, seedItemStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
-import { cleanupLegacyTransferCatalog, seedLegacyCatalog } from "../../fixtures/legacy-rows.js";
 
 // S7c1 item transfer lifecycle (docs/modules/warehouse/transfer/flow.md → S7c1: Reservation lifecycle; item-stock README
 // BR11, BR52, BR54). Submit, cancel, prepare, request-send, send, receipt, return, and loss of an ITEM document.
@@ -329,30 +328,5 @@ describe("T08: parallel identical calls give one effect, and the key is scoped p
 
         await expect(rawTransfers.send(t.slug, input, U.approver)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
         expect(await movementCount(fx.itemRm.id)).toBe(3);
-    });
-});
-
-describe("A30: a LEGACY document keeps its path", () => {
-    test("Submit and Cancel of a LEGACY draft use no item reservation and need no Dipesan", async () => {
-        const legacy = await prisma.stockTransfer.create({
-            data: {
-                slug: `trf-t-legacy-${Date.now()}`, document_number: `TRF-T-LEGACY-${Date.now()}`, entity_type: "RM", stock_domain: "LEGACY", status: "DRAFT",
-                source_warehouse_id: fx.source.id, destination_warehouse_id: fx.destination.id, created_by_id: U.maker.id, created_by: U.maker.email,
-            },
-        });
-        const oldCatalog = await seedLegacyCatalog(`${Date.now().toString(36)}`);
-        await prisma.stockTransferItem.create({ data: { transfer_id: legacy.id, stock_domain: "LEGACY", rm_id: oldCatalog.rm.id, stock_condition: "GOOD", requested_qty: 5 } });
-        const spy = spyOn(ledger, "changeItemStockReservations");
-        spy.mockClear();
-        try {
-            const submitted = await transfers.submit(legacy.slug, act(), U.maker);
-            expect(submitted).toMatchObject({ status: "PACKING_LIST" });
-            const cancelled = await transfers.cancel(legacy.slug, act({ reason: "Batal", expected_version: submitted.version }), U.maker);
-            expect(cancelled).toMatchObject({ status: "CANCELLED" });
-            expect(spy).not.toHaveBeenCalled();
-        } finally {
-            spy.mockRestore();
-            await cleanupLegacyTransferCatalog();
-        }
     });
 });

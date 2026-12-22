@@ -43,16 +43,8 @@ const ALLOWLIST: readonly string[] = [
     "apps/api/src/test/forecast/settings/settings.migration.test.ts",
     // Warehouse type enum case test, not a table reference.
     "packages/shared/src/integration/warehouse/warehouse.schema.test.ts",
-    // Remove with the old-row filters in S12d; FK guards stay until the frozen tables are dropped (plan N8).
+    // The old-rows fixture stays until the drop job (S12f BR34, flow.md §6). No product file reads a frozen table any more.
     "apps/api/src/test/fixtures/legacy-rows.ts",
-    // Q23 history readers.
-    "apps/api/src/modules/application/warehouse/stock-opname/stock-opname.shared.ts",
-    "apps/api/src/modules/application/warehouse/stock-opname/plan/plan.service.ts",
-    "apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts",
-    // role-change guard keeps legacy history; S12d decides
-    "apps/api/src/modules/application/warehouse/warehouse.service.ts",
-    // Integration stock document id check: no reuse of a pre-cutover movement id.
-    "apps/api/src/modules/integration/stock-document/stock-document.service.ts",
     // This file holds the name list.
     "apps/api/src/test/arch/frozen-legacy-tables.arch.test.ts",
 ];

@@ -13,7 +13,7 @@ const columns: ColumnDef<ResponseStockTransferDTO>[] = [
     enableHiding: false,
     meta: { label: "Nomor" },
     header: "Nomor",
-    cell: ({ row }) => <span className="inline-flex items-center gap-2"><Link className="font-bold text-primary underline-offset-4 hover:underline" to="/warehouse/transfer/$slug" params={{ slug: row.original.slug }}>{row.original.document_number}</Link>{row.original.stock_domain === "LEGACY" && <StatusPill className="border-border bg-muted text-muted-foreground">Stok lama</StatusPill>}</span>,
+    cell: ({ row }) => <span className="inline-flex items-center gap-2"><Link className="font-bold text-primary underline-offset-4 hover:underline" to="/warehouse/transfer/$slug" params={{ slug: row.original.slug }}>{row.original.document_number}</Link></span>,
   },
   { id: "entity_type", meta: { label: "Jenis" }, header: "Jenis", cell: ({ row }) => transferEntityLabels[row.original.entity_type] },
   { id: "source_warehouse", meta: { label: "Asal" }, header: "Asal", cell: ({ row }) => transferEndName(row.original.source, row.original.source_warehouse) },

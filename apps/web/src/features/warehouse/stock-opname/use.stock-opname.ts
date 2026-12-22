@@ -8,7 +8,7 @@ import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-comm
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
-import type { StockOpnameStatusDTO } from "@erp/shared";
+import type { StockDomainDTO, StockOpnameStatusDTO } from "@erp/shared";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import {
     QueryStockOpnameItemSchema,
@@ -165,9 +165,9 @@ export function useStockOpnameItems(
     };
 }
 
-export function useStockOpnamePjOptions(warehouseSlug: string, search?: string) {
+export function useStockOpnamePicOptions(warehouseSlug: string, search?: string) {
     const active = warehouseSlug.trim().length > 0;
-    const opts = stockOpnameQueries.pjOptions({ warehouse: warehouseSlug, search });
+    const opts = stockOpnameQueries.picOptions({ warehouse: warehouseSlug, search });
     return useQuery({
         queryKey: opts.queryKey,
         queryFn: active ? opts.queryFn : skipToken,
@@ -443,7 +443,7 @@ export function useStockOpnameTableState() {
 }
 
 // 5. TABLE STATE — detail item table, URL-based filters and sort (Mode 3 infinite + virtual: no page in URL, FD04)
-export function useStockOpnameItemTableState(slug: string, domain?: "ITEM" | "LEGACY") {
+export function useStockOpnameItemTableState(slug: string, domain?: StockDomainDTO) {
     const navigate = useNavigate({ from: DETAIL_ROUTE_PATH });
     const search = QueryStockOpnameItemSchema.parse(useSearch({ from: DETAIL_ROUTE_ID }));
 
@@ -569,7 +569,7 @@ const PLAN_CREATE_TARGET = "plan-create";
 // Codes that plan.service `create` raises after its idempotency replay check and before any write (WAREHOUSE_INVALID,
 // PJ_INVALID): a resend that gets one proves the first send did not commit. A 404, 429, and the generic 422
 // VALIDATION_ERROR stay uncertain (L305).
-const PLAN_CREATE_POST_REPLAY_CODES = ["STOCK_OPNAME_WAREHOUSE_INVALID", "STOCK_OPNAME_PJ_INVALID"] as const;
+const PLAN_CREATE_POST_REPLAY_CODES = ["STOCK_OPNAME_WAREHOUSE_INVALID", "STOCK_OPNAME_PIC_INVALID"] as const;
 
 export function useActionCreateStockOpnamePlan(suppliedSlot?: StockOpnamePlanCreateSlot) {
     const localSlot = useCommandAttemptSlot<PlanCreateAttempt, string | null, string>();

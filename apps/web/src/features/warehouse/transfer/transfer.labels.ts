@@ -42,7 +42,7 @@ export const transferStatusGroupLabels: Record<StockTransferListViewEnumDTO | "a
 export const transferConditionLabels: Record<StockTransferConditionEnumDTO, string> = { GOOD: "Good", REJECT: "Reject", RETURN: "Return" };
 /**
  * The name of one end of a transfer. An outlet end carries the label "(Outlet)" after its name (ui.md S7f, BR77).
- * A response without a location end (a LEGACY document) falls back to the Warehouse reference.
+ * A response without a location end falls back to the Warehouse reference.
  */
 export function transferEndName(end: StockTransferLocationReferenceDTO | undefined, warehouse: { name: string }): string {
   const name = end?.name ?? warehouse.name;

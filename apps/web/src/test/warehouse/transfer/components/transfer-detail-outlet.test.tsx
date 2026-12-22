@@ -45,7 +45,7 @@ describe("TransferDetail with an outlet end (BR77, BR78)", () => {
 
   // Matrix row 8 ("Terima" a return at a Gudang): the step is the S7c1 receipt step; the server sets can_act (AC161).
   it("shows the receipt step and the difference action to the destination Gudang of a Retur in transit", () => {
-    const receive = { code: "RECEIVE", label: "Catat Penerimaan", peran: "Staf Gudang", warehouse: { slug: "gfg-sby", name: "Pusat SBY" }, can_act: true, reason: null };
+    const receive = { code: "RECEIVE", label: "Catat Penerimaan", role: "staff", warehouse: { slug: "gfg-sby", name: "Pusat SBY" }, can_act: true, reason: null };
     api.transfer = returnFixture({ status: "IN_TRANSIT", next_steps: [receive] }, { sent_qty: 3, free_qty: 3, reserved_qty: 0 });
     renderPage();
     expect(screen.getByRole("link", { name: "Catat Penerimaan" })).toBeDefined();

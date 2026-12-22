@@ -7,9 +7,9 @@ describe("resetDatabase with stock opname rows", () => {
         const warehouse = await prisma.warehouse.create({ data: { slug: "sorst-wh", name: "SORST", type: ["FINISH_GOODS"] } });
         const opname = await prisma.stockOpname.create({
             data: {
-                slug: "so-reset-1", document_number: "SO-999904-00001", warehouse_id: warehouse.id, status: "WAITING_APPROVAL",
+                slug: "so-reset-1", document_number: "SO-999904-00001", warehouse_id: warehouse.id, stock_domain: "LEGACY", status: "WAITING_APPROVAL",
                 scheduled_on: new Date("2026-11-20T00:00:00.000Z"), stock_period: new Date("2026-11-01T00:00:00.000Z"),
-                count_month: new Date("2026-11-01T00:00:00.000Z"), tolerance_pct: 0, pj_account_id: TEST_SUPERADMIN_ID,
+                count_month: new Date("2026-11-01T00:00:00.000Z"), tolerance_pct: 0, pic_account_id: TEST_SUPERADMIN_ID,
                 created_by_id: TEST_SUPERADMIN_ID, create_idempotency_key: crypto.randomUUID(), create_request_hash: "0".repeat(64),
             },
         });

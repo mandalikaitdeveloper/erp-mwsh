@@ -101,10 +101,12 @@ export type PlanRowOptions = {
     warehouseId: string;
     pjId: string;
     scheduledOn?: string;
+    /** Ignored since S12f: an ITEM header has no stock period. Kept so a caller keeps compiling. */
     period?: string;
     status?: StockOpnameStatus;
     tolerance?: Prisma.Decimal.Value;
     countRound?: number;
+    /** Ignored since S12f: an ITEM header has no count month. */
     countMonth?: string | null;
 };
 
@@ -118,18 +120,30 @@ export async function createPlanRow(options: PlanRowOptions) {
             slug: `${number.toLowerCase()}-${crypto.randomUUID().slice(0, 6)}`,
             document_number: `${number}-${crypto.randomUUID().slice(0, 4)}`,
             warehouse_id: options.warehouseId,
+            // S12f (BR34): no LEGACY document exists after the script, so this helper builds an ITEM header (no period, no count month).
+            stock_domain: "ITEM",
             status,
             scheduled_on: day(options.scheduledOn ?? "2026-11-20"),
-            stock_period: month(options.period ?? "2026-11"),
-            count_month: options.countMonth === undefined ? (status === "PLANNED" ? null : month("2026-11")) : options.countMonth === null ? null : month(options.countMonth),
+            stock_period: null,
+            count_month: null,
             count_round: options.countRound ?? 1,
             tolerance_pct: options.tolerance ?? 0,
-            pj_account_id: options.pjId,
+            pic_account_id: options.pjId,
             created_by_id: TEST_SUPERADMIN_ID,
             create_idempotency_key: crypto.randomUUID(),
             create_request_hash: "0".repeat(64),
         },
     });
+}
+
+/**
+ * A LEGACY header with its stock period and count month (S12f: `createPlanRow` builds ITEM headers). No LEGACY document exists
+ * after the script; tests that prove a guard for any domain or a refusal of the LEGACY domain build one with this helper.
+ */
+export async function createLegacyPlanRow(options: { warehouseId: string; pjId: string; status: StockOpnameStatus }) {
+    const row = await createPlanRow(options);
+    const firstOfMonth = month("2026-11");
+    return prisma.stockOpname.update({ where: { id: row.id }, data: { stock_domain: "LEGACY", stock_period: firstOfMonth, count_month: firstOfMonth } });
 }
 
 export type ItemOpnameLineOptions = {
@@ -175,7 +189,7 @@ export async function createItemOpnameRow(options: ItemOpnameRowOptions) {
             count_round: options.countRound ?? 1,
             finished_at: options.finishedAt ?? null,
             tolerance_pct: options.tolerance ?? 0,
-            pj_account_id: options.pjId,
+            pic_account_id: options.pjId,
             created_by_id: TEST_SUPERADMIN_ID,
             create_idempotency_key: crypto.randomUUID(),
             create_request_hash: "0".repeat(64),

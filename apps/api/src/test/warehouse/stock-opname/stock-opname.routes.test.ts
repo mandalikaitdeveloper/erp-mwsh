@@ -5,7 +5,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import {
     ResponseAddStockOpnameItemSchema, ResponsePostStockOpnameSchema, ResponseStockOpnameCorrectionListSchema, ResponseStockOpnameCorrectionsSchema,
     ResponseStockOpnameCountsPreviewSchema, ResponseStockOpnameItemOptionSchema, ResponseStockOpnameItemSchema, ResponseStockOpnameListItemSchema,
-    ResponseStockOpnamePjOptionSchema, ResponseStockOpnameSchema,
+    ResponseStockOpnamePicOptionSchema, ResponseStockOpnameSchema,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { ResponseWarehouseSchema } from "@erp/shared/warehouse/warehouse.schema";
 import { TEST_STAFF_ID } from "../../setup.js";
@@ -78,14 +78,13 @@ afterAll(async () => {
 });
 
 const createBody = (extra: Record<string, unknown> = {}) => ({
-    warehouse_slug: `${WH}a`, scheduled_on: today, pj_account_id: people.pj.id, idempotency_key: key(), ...extra,
+    warehouse_slug: `${WH}a`, scheduled_on: today, pic_account_id: people.pj.id, idempotency_key: key(), ...extra,
 });
 const createPlan = async (token = tokens.planner, extra: Record<string, unknown> = {}) => {
     const res = await call("POST", base, token, createBody(extra));
     return { res, body: await json(res) };
 };
-// A LEGACY plan from the fixture (T7): the end-to-end flows below run the legacy start (monthly stock, entity lines), which needs a
-// LEGACY header (A30). A plan made through the API is an ITEM plan since S7c2.
+// A plan row from the fixture: it holds a header only, so a test starts from any status without the start flow.
 const legacyPlan = async (pjId: string = people.pj.id) => {
     const row = await createPlanRow({ warehouseId: ids.wh, pjId, scheduledOn: today, period });
     return { body: { data: { slug: row.slug, document_number: row.document_number } } };
@@ -95,8 +94,8 @@ describe("401 and 403 per route (T02)", () => {
     const slug = "so-000000-00000";
     const routes: Array<[string, string, unknown, keyof typeof people]> = [
         ["GET", base, undefined, "reader"],
-        ["GET", `${base}/pj-options?warehouse=${WH}a`, undefined, "planner"],
-        ["POST", base, { warehouse_slug: `${WH}a`, scheduled_on: today, pj_account_id: crypto.randomUUID(), idempotency_key: key() }, "planner"],
+        ["GET", `${base}/pic-options?warehouse=${WH}a`, undefined, "planner"],
+        ["POST", base, { warehouse_slug: `${WH}a`, scheduled_on: today, pic_account_id: crypto.randomUUID(), idempotency_key: key() }, "planner"],
         ["PUT", `${base}/${slug}`, { scheduled_on: today }, "planner"],
         ["GET", `${base}/${slug}`, undefined, "reader"],
         ["GET", `${base}/${slug}/items`, undefined, "reader"],
@@ -158,8 +157,8 @@ describe("plan routes", () => {
 
     test("POST accepts the QC_INCOMING Warehouse with 201 (S4-2c BR49) and refuses a Warehouse outside the scope with 404 (AC2)", async () => {
         expect((await createPlan(tokens.planner, { warehouse_slug: ids.qcSlug })).res.status).toBe(201);
-        expect((await createPlan(tokens.scoped, { warehouse_slug: `${WH}a`, pj_account_id: people.scoped.id })).res.status).toBe(404);
-        expect((await createPlan(tokens.scoped, { warehouse_slug: `${WH}b`, pj_account_id: people.scoped.id })).res.status).toBe(201);
+        expect((await createPlan(tokens.scoped, { warehouse_slug: `${WH}a`, pic_account_id: people.scoped.id })).res.status).toBe(404);
+        expect((await createPlan(tokens.scoped, { warehouse_slug: `${WH}b`, pic_account_id: people.scoped.id })).res.status).toBe(201);
     });
 
     test("POST refuses a server-computed field with 422 (AB1, AB9)", async () => {
@@ -175,48 +174,41 @@ describe("plan routes", () => {
         const { body } = await createPlan();
         const slug = body.data.slug as string;
 
-        const edit = await call("PUT", `${base}/${slug}`, tokens.planner, { pj_account_id: people.planner.id });
+        const edit = await call("PUT", `${base}/${slug}`, tokens.planner, { pic_account_id: people.planner.id });
         const bad = await call("PUT", `${base}/${slug}`, tokens.planner, { stock_period: "2099-01" });
         await prisma.stockOpname.update({ where: { slug }, data: { status: "COUNTING" } });
-        const late = await call("PUT", `${base}/${slug}`, tokens.planner, { pj_account_id: people.pj.id });
+        const late = await call("PUT", `${base}/${slug}`, tokens.planner, { pic_account_id: people.pj.id });
 
         expect(edit.status).toBe(200);
-        expect((await json(edit)).data).toMatchObject({ pj: { id: people.planner.id }, stock_domain: "ITEM", stock_period: null });
+        expect((await json(edit)).data).toMatchObject({ pic: { id: people.planner.id }, stock_domain: "ITEM", stock_period: null });
         expect(bad.status).toBe(422);
         expect(late.status).toBe(409);
         expect(await logCount(people.planner, `${body.data.document_number}: rencana diubah`)).toBe(1);
     });
 
-    test("PUT on a LEGACY plan answers 409 STOCK_OPNAME_DOMAIN_INVALID and writes no log", async () => {
-        const { body } = await legacyPlan();
-        const slug = body.data.slug as string;
-
-        const res = await call("PUT", `${base}/${slug}`, tokens.planner, { pj_account_id: people.planner.id });
-
-        expect(res.status).toBe(409);
-        expect((await json(res)).code).toBe("STOCK_OPNAME_DOMAIN_INVALID");
-        expect(await logCount(people.planner, `${body.data.document_number}: rencana diubah`)).toBe(0);
-    });
-
-    test("GET list, detail, and pj-options answer the shared shapes and honor the scope (AB4)", async () => {
+    test("GET list, detail, and pic-options answer the shared shapes and honor the scope (AB4, AC59)", async () => {
         const { body } = await createPlan();
         const slug = body.data.slug as string;
 
         const list = await json(await call("GET", `${base}?status=PLANNED`, tokens.reader));
         const detail = await call("GET", `${base}/${slug}`, tokens.reader);
-        const options = await json(await call("GET", `${base}/pj-options?warehouse=${WH}a`, tokens.planner));
+        const optionsRes = await call("GET", `${base}/pic-options?warehouse=${WH}a`, tokens.planner);
+        const options = await json(optionsRes);
         const scopedList = await json(await call("GET", base, tokens.scoped));
 
         expect(list.data.items.every((item: unknown) => ResponseStockOpnameListItemSchema.safeParse(item).success)).toBe(true);
         expect(list.data.items.find((item: { slug: string }) => item.slug === slug)).toMatchObject({ status: "PLANNED", accuracy_pct: null });
         expect(list.data.items.map((item: { slug: string }) => item.slug)).toContain(slug);
         expect(detail.status).toBe(200);
-        expect(options.data.every((option: unknown) => ResponseStockOpnamePjOptionSchema.safeParse(option).success)).toBe(true);
+        expect(optionsRes.status).toBe(200);
+        // AC59: the old route name is gone, with no alias.
+        expect((await call("GET", `${base}/pj-options?warehouse=${WH}a`, tokens.planner)).status).toBe(404);
+        expect(options.data.every((option: unknown) => ResponseStockOpnamePicOptionSchema.safeParse(option).success)).toBe(true);
         expect(options.data.map((option: { id: string }) => option.id)).toContain(people.pj.id);
         expect(scopedList.data.items).toEqual([]);
         expect((await call("GET", `${base}/${slug}`, tokens.scoped)).status).toBe(404);
         expect((await call("GET", `${base}/${slug}/items`, tokens.scoped)).status).toBe(404);
-        expect((await call("GET", `${base}/pj-options?warehouse=${WH}a`, tokens.scoped)).status).toBe(404);
+        expect((await call("GET", `${base}/pic-options?warehouse=${WH}a`, tokens.scoped)).status).toBe(404);
         expect((await call("GET", `${base}/${slug}`, tokens.reader)).status).toBe(200);
     });
 
@@ -242,18 +234,6 @@ describe("plan routes", () => {
 });
 
 describe("count, decision, and tolerance routes (end to end)", () => {
-    // S12b: the LEGACY start, count, and post flows are gone (the ITEM flow has its own describe below).
-    test("start of a LEGACY plan answers 409 and writes no activity log row", async () => {
-        const { body } = await legacyPlan();
-        const slug = body.data.slug as string;
-        const number = body.data.document_number as string;
-
-        const started = await call("POST", `${base}/${slug}/start`, tokens.pj, {});
-
-        expect(started.status).toBe(409);
-        expect(await logCount(people.pj, `${number}: mulai hitung`)).toBe(0);
-    });
-
     test("return and cancel write one log row each", async () => {
         const { body } = await legacyPlan();
         const slug = body.data.slug as string;
@@ -564,19 +544,5 @@ describe("ITEM count, add item, and correction routes (S7c2)", () => {
         expect(await logCount(people.pj, `${opname.document_number}: disetujui dan diposting`)).toBe(1);
         const moved = await prisma.itemStockMovement.findMany({ where: { stock_opname_id: opname.id } });
         expect(moved.map((row) => [row.movement_type, row.qty.toNumber(), row.actor])).toEqual([["OUT", 2, people.pj.email]]);
-    });
-
-    test("ITEM-only routes answer 409 STOCK_OPNAME_DOMAIN_INVALID on a LEGACY opname", async () => {
-        const row = await createPlanRow({ warehouseId: ids.wh, pjId: people.pj.id, status: "COUNTED" });
-
-        const calls = [
-            await call("GET", `${base}/${row.slug}/item-options`, tokens.pj),
-            await call("POST", `${base}/${row.slug}/items`, tokens.pj, { idempotency_key: key(), item_id: crypto.randomUUID(), counted_qty: 1 }),
-            await call("POST", `${base}/${row.slug}/corrections`, tokens.pj, correctBody(crypto.randomUUID())),
-            await call("GET", `${base}/${row.slug}/corrections`, tokens.reader),
-        ];
-
-        expect(calls.map((res) => res.status)).toEqual([409, 409, 409, 409]);
-        for (const res of calls) expect((await json(res)).code).toBe("STOCK_OPNAME_DOMAIN_INVALID");
     });
 });

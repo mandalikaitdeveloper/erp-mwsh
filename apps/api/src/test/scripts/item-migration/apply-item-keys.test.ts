@@ -115,7 +115,7 @@ describe("runApply stage 3: item keys of the 22 ADR 0029 tables (BR11, Q22)", ()
         expect(result.report.item_map).toContainEqual({ source: "RM", old_id: rm.id, item_id: item.id, sku: "A30-GOR" });
     });
 
-    test("AC35: the lines of a POSTED legacy opname and a COMPLETED legacy transfer keep their old keys", async () => {
+    test("AC35 (changed by S12f BR32, Q62): the lines of a POSTED legacy opname and a COMPLETED legacy transfer become item lines", async () => {
         const gor = await seedFg("GOR-30");
         const botol = await seedRm("BTL-30");
         const warehouseA = await createWarehouse();
@@ -132,9 +132,11 @@ describe("runApply stage 3: item keys of the 22 ADR 0029 tables (BR11, Q22)", ()
         const result = await runApply(prisma, { mapping: null });
 
         expect(result.exitCode).toBe(0);
-        expect(await prisma.stockOpnameItem.findUniqueOrThrow({ where: { id: opnameLine.id } })).toMatchObject({ entity_type: "FG", entity_id: gor.id, item_id: null, item_type: null });
-        expect(await prisma.stockTransferItem.findUniqueOrThrow({ where: { id: transferLine.id } })).toMatchObject({ rm_id: botol.id, fg_id: null, item_id: null, item_type: null });
-        expect(result.report.control_totals).toContainEqual({ name: "legacy_document_lines_frozen", source: "2", target: "2" });
+        const gorItem = (await itemBySku("GOR-30"))!;
+        const botolItem = (await itemBySku("BTL-30"))!;
+        expect(await prisma.stockOpnameItem.findUniqueOrThrow({ where: { id: opnameLine.id } })).toMatchObject({ stock_domain: "ITEM", entity_type: null, entity_id: null, item_id: gorItem.id, item_type: "FG" });
+        expect(await prisma.stockTransferItem.findUniqueOrThrow({ where: { id: transferLine.id } })).toMatchObject({ stock_domain: "ITEM", rm_id: null, fg_id: null, item_id: botolItem.id, item_type: "RM" });
+        expect(result.report.control_totals).toContainEqual({ name: "legacy_documents_left", source: "0", target: "0" });
     });
 
     test("a control total per table: rows with an old key before the stage equal rows with item_id after it", async () => {

@@ -10,7 +10,11 @@ export type PreconditionKind = "ITEM_TABLE_NOT_EMPTY" | "TRANSFER_OPEN" | "OPNAM
 export type Refusal = { kind: PreconditionKind; message: string };
 
 /** Item-world tables that must hold no row before the script runs (data.md §4). */
-export const ITEM_WORLD_TABLES = ["items", "item_stock_movements", "item_issuances", "production_recipes", "item_suppliers"] as const;
+export const ITEM_WORLD_TABLES = [
+    "items", "item_stock_movements", "item_issuances", "production_recipes", "item_suppliers",
+    // S12f: the history stages fill these; a second run is refused by them too (AB1).
+    "item_stock_history_movements", "item_stock_history_snapshots", "item_stock_condition_documents",
+] as const;
 
 /**
  * The month the script reads from `fg_stocks` and `rm_stocks`: the month of the database time in Asia/Jakarta

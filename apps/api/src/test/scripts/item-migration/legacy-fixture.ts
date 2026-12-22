@@ -18,6 +18,8 @@ const created = {
     transfer: [] as string[],
     opname: [] as string[],
     conditionDocument: [] as string[],
+    movement: [] as number[],
+    outlet: [] as string[],
     item: [] as string[],
     itemCategory: [] as number[],
     forecast: [] as number[],
@@ -138,6 +140,15 @@ export async function createSupplierMaterialFull(
  * The preconditions need these tables empty, so a test of the apply stage starts and ends with a clean item world.
  */
 export async function cleanupItemWorld(): Promise<void> {
+    // S12f: the history rows and the converted documents restrict their items. A correction points to its original (one statement removes both).
+    await prisma.itemStockHistoryMovement.deleteMany({});
+    await prisma.itemStockHistorySnapshot.deleteMany({});
+    await prisma.itemStockDocumentAttachment.deleteMany({ where: { document_id: { in: created.conditionDocument } } });
+    await prisma.itemStockConditionDocument.deleteMany({ where: { id: { in: created.conditionDocument } } });
+    await prisma.stockOpnameItem.deleteMany({ where: { stock_opname_id: { in: created.opname }, stock_domain: "ITEM" } });
+    await prisma.stockOpname.deleteMany({ where: { id: { in: created.opname }, stock_domain: "ITEM" } });
+    await prisma.stockTransferItem.deleteMany({ where: { transfer_id: { in: created.transfer }, stock_domain: "ITEM" } });
+    await prisma.stockTransfer.deleteMany({ where: { id: { in: created.transfer }, stock_domain: "ITEM" } });
     await prisma.itemStockMovement.deleteMany({});
     await prisma.itemStockBalance.deleteMany({});
     await prisma.itemIssuance.deleteMany({});
@@ -224,12 +235,93 @@ export async function createLegacyOpname(status: StockOpnameStatus, documentNumb
         data: {
             slug: uid("imig-op"), document_number: documentNumber, warehouse_id: warehouseId, stock_domain: "LEGACY", status,
             scheduled_on: new Date("2026-12-01T00:00:00.000Z"), stock_period: new Date("2026-12-01T00:00:00.000Z"), tolerance_pct: 0,
-            pj_account_id: TEST_SUPERADMIN_ID, created_by_id: TEST_SUPERADMIN_ID,
+            pic_account_id: TEST_SUPERADMIN_ID, created_by_id: TEST_SUPERADMIN_ID,
             create_idempotency_key: crypto.randomUUID(), create_request_hash: "imig-hash",
         },
     });
     created.opname.push(row.id);
     return row;
+}
+
+/** An outlet row (a location id that is an outlet, not a Warehouse). */
+export async function createOutlet(): Promise<string> {
+    const row = await prisma.outlet.create({ data: { slug: uid("imig-ol"), code: uid("IMIGO").slice(0, 50), name: uid("IMIG Outlet") } });
+    created.outlet.push(row.id);
+    return row.id;
+}
+
+export type LegacyMovementFixture = {
+    entity_type: "FG" | "RM"; entity_id: string; location_id: string; type: MovementType; qty: number; qty_before: number; qty_after: number;
+    period_month: Date; created_at?: Date; reason?: string; stock_condition?: StockCondition; ref_type?: string | null; ref_id?: number | null;
+    correction_of_id?: number | null; condition_document_id?: string | null; created_by?: string;
+};
+
+/** One legacy `stock_movements` row (S12f BR30). The cleanup removes it before its FG, RM, and condition document. */
+export async function createLegacyMovement(input: LegacyMovementFixture) {
+    const row = await prisma.stockMovement.create({
+        data: {
+            entity_type: input.entity_type, entity_id: input.entity_id, location_id: input.location_id, type: input.type,
+            qty: input.qty, qty_before: input.qty_before, qty_after: input.qty_after, period_month: input.period_month,
+            reason: input.reason ?? "imig test", stock_condition: input.stock_condition ?? "GOOD", created_by: input.created_by ?? "imig-test",
+            ref_type: input.ref_type ?? null, ref_id: input.ref_id ?? null, correction_of_id: input.correction_of_id ?? null,
+            condition_document_id: input.condition_document_id ?? null, posting_group_id: crypto.randomUUID(),
+            ...(input.created_at ? { created_at: input.created_at } : {}),
+        },
+    });
+    created.movement.push(row.id);
+    return row;
+}
+
+/** A line of a LEGACY opname: `entity_type` and `entity_id` name the FG or RM (CHECK stock_opname_items_identity_check). */
+export async function createLegacyOpnameLine(opnameId: string, input: { entity_type: "FG" | "RM"; entity_id: string; system_qty: number; counted_qty?: number | null }) {
+    return prisma.stockOpnameItem.create({
+        data: {
+            stock_opname_id: opnameId, stock_domain: "LEGACY", entity_type: input.entity_type, entity_id: input.entity_id,
+            system_qty: input.system_qty, counted_qty: input.counted_qty ?? null,
+        },
+    });
+}
+
+/** A line of a LEGACY transfer: `fg_id` or `rm_id`. A COMPLETED line holds the sent and received quantities. */
+export async function createLegacyTransferLine(
+    transferId: string, input: { fg_id?: string; rm_id?: string; stock_condition?: StockCondition; requested_qty: number; sent_qty?: number; received_qty?: number },
+) {
+    const sent = input.sent_qty ?? 0;
+    return prisma.stockTransferItem.create({
+        data: {
+            transfer_id: transferId, stock_domain: "LEGACY", fg_id: input.fg_id ?? null, rm_id: input.rm_id ?? null,
+            stock_condition: input.stock_condition ?? "GOOD", requested_qty: input.requested_qty, prepared_qty: sent, sent_qty: sent, received_qty: input.received_qty ?? 0,
+        },
+    });
+}
+
+export type LegacyConditionDocumentFixture = {
+    document_number: string; entity_type: "FG" | "RM"; entity_id: string; location_id: string; location_type?: "WAREHOUSE" | "OUTLET";
+    from_condition?: StockCondition; to_condition?: StockCondition; qty: number; occurred_on?: Date;
+};
+
+/** One POSTED legacy condition document (RECLASSIFY GOOD → REJECT by default). The cleanup removes its attachments first. */
+export async function createLegacyConditionDocument(input: LegacyConditionDocumentFixture) {
+    const suffix = crypto.randomUUID();
+    const row = await prisma.stockConditionDocument.create({
+        data: {
+            slug: uid("imig-cd"), document_number: input.document_number, operation: "RECLASSIFY", entity_type: input.entity_type, entity_id: input.entity_id,
+            location_type: input.location_type ?? "WAREHOUSE", location_id: input.location_id, from_condition: input.from_condition ?? "GOOD",
+            to_condition: input.to_condition ?? "REJECT", qty: input.qty, occurred_on: input.occurred_on ?? new Date("2026-11-10T00:00:00.000Z"),
+            reason: "imig test", posting_group_id: suffix, idempotency_scope: "imig-test", idempotency_key: crypto.randomUUID(), request_hash: "imig-hash", created_by: "imig-test",
+        },
+    });
+    created.conditionDocument.push(row.id);
+    return row;
+}
+
+export async function createLegacyAttachment(documentId: string, input: { file_key: string; deleted_at?: Date | null }) {
+    return prisma.stockDocumentAttachment.create({
+        data: {
+            slug: uid("imig-att"), document_id: documentId, title: "Bukti", file_key: input.file_key, original_name: "bukti.pdf", mime_type: "application/pdf",
+            size_bytes: 1024, uploaded_by: "imig-test", idempotency_key: crypto.randomUUID(), request_hash: "imig-hash", deleted_at: input.deleted_at ?? null,
+        },
+    });
 }
 
 /** Item-world rows (plan T6 AC20 and the item-world refusal tests). */
@@ -302,7 +394,10 @@ export async function wipeLegacyWorld(): Promise<void> {
     await prisma.stockOpname.deleteMany({ where: { stock_domain: "LEGACY" } });
     await prisma.stockTransferItem.deleteMany({ where: { stock_domain: "LEGACY" } });
     await prisma.stockTransfer.deleteMany({ where: { stock_domain: "LEGACY" } });
+    // S12f: every legacy movement is history that the script copies; a movement of another file would have no item (a control total refuses it).
+    await prisma.stockMovement.deleteMany({});
     // Only the documents this fixture created: a condition document of another test file stays.
+    await prisma.stockDocumentAttachment.deleteMany({ where: { document_id: { in: created.conditionDocument } } });
     await prisma.stockConditionDocument.deleteMany({ where: { id: { in: created.conditionDocument } } });
     await prisma.fGRecipeItem.deleteMany({});
     await prisma.fGRecipe.deleteMany({});
@@ -345,6 +440,7 @@ export async function cleanupLegacyFixtures(): Promise<void> {
     await prisma.finishGoodSize.deleteMany({ where: { id: { in: created.size } } });
     await prisma.supplier.deleteMany({ where: { id: { in: created.supplier } } });
     await prisma.issuanceChannel.deleteMany({ where: { id: { in: created.channel } } });
+    await prisma.outlet.deleteMany({ where: { id: { in: created.outlet } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: created.warehouse } } });
     await prisma.finishGoodCategory.deleteMany({ where: { id: { in: created.fgCategory } } });
     await prisma.rawMatCategories.deleteMany({ where: { id: { in: created.rmCategory } } });

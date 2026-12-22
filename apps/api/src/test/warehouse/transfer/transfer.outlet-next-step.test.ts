@@ -96,7 +96,7 @@ describe("a Kiriman to an outlet on the detail has no outlet step", () => {
             { code: "RECEIVE", label: "Catat penerimaan", can_act: false, reason: "NO_PERMISSION", warehouse: { slug: fx.source.slug } },
         ]);
         expect(await stepsOf(t.slug, SOURCE_USER)).toMatchObject([{
-            code: "RECEIVE", label: "Catat penerimaan", peran: "Staf Gudang",
+            code: "RECEIVE", label: "Catat penerimaan", role: "staff",
             warehouse: { slug: fx.source.slug }, can_act: true, reason: null,
         }]);
     });

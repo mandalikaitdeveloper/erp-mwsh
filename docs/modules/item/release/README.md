@@ -2,7 +2,7 @@
 
 # Item S12 — migration, FG and RM removal, release
 
-Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c-1 implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12c1.md); [plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md), PR #1012): the gate reads the intended differences of every earlier slice, 0 GAP on development clones in both modes ([gap analysis](gap-analysis.md)), and the [runbook](runbook.md) is written. S12c-2 implemented, QA pending ([rehearsal](rehearsal.md); [plan](../../../plans/2026-12-19-item-s12c2-rehearsal.md)): read-only dumps of the three production deployments, 0 GAP in both forecast modes on each after the decisions Q33–Q37 and the gate rules of T24. S12d designed.
+Status: S12a implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-17-item-s12a.md); branch `feature/item-s12-release`, tier Full): `item:migrate` and `item:gate` (BR1–BR13, BR20, BR21). S12b implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12b.md); [plan](../../../plans/2026-12-18-item-s12b-removal.md), branch `feature/item-s12b-removal`; BR14–BR16, BR18, BR19). S12c-1 implemented, QA PASS 2026-12-18 ([report](../../../qa/2026-12-18-item-s12c1.md); [plan](../../../plans/2026-12-18-item-s12c1-gap-analysis.md), PR #1012): the gate reads the intended differences of every earlier slice, 0 GAP on development clones in both modes ([gap analysis](gap-analysis.md)), and the [runbook](runbook.md) is written. S12c-2 implemented, QA pending ([rehearsal](rehearsal.md); [plan](../../../plans/2026-12-19-item-s12c2-rehearsal.md)): read-only dumps of the three production deployments, 0 GAP in both forecast modes on each after the decisions Q33–Q37 and the gate rules of T24. S12d designed. S12f implemented, QA pending ([plan](../../../plans/2026-12-21-item-s12f-full-history.md), branch `feature/item-s12f-full-history`, tier Full): full history on item keys, the last legacy readers removed, English names of `pj` (BR30–BR39; the `sj` names came with the #995 port, Q66).
 Owner modules: script `apps/api/scripts/` (planned), every module that still reads FG or RM
 Base path: none (no new endpoint expected)
 Plans: [S12a](../../../plans/2026-12-17-item-s12a-migration-script.md) (approved 2026-12-17); S12b–S12d plans follow after S12a merges. Slice list: [slices-todo.md → S12](../slices-todo.md#s12--contract-and-release)
@@ -44,6 +44,36 @@ RM code, and ends with the `staging` → `main` release. After S12, every module
   stays at 0 GAP in both modes.
 - **Non-goals.** A new screen, endpoint, migration, or `@erp/shared` contract change. The other deployments
   (`flamboyan`, `performance`) are not audited in this job. Production data is never changed.
+
+### Full history and English names (S12f, 2026-12-21)
+
+- **Problem.** After S12e the `staging` build reads items, but the stock history before the cutover stays only in
+  the frozen legacy tables. On the `mandalika` clone (dump 2026-12-20) that is 4,875 stock movements (2026-10 to
+  2026-12), 10,553 monthly stock snapshots before the cutover month (2026-04 to 2026-11), 7 LEGACY stock opnames with
+  2,796 lines, and 9 purchase receipt lines that point at a legacy movement. Five product readers still read frozen
+  tables (BR14 allowlist). The user drops the legacy tables later (Q56). Then that history and those readers break.
+  The schema also holds Indonesian identifiers: `sj_*`, `SURAT_JALAN`, and `pj_account_id` (the `sj` part moved to
+  the #995 port, Q66).
+- **Who has it.** Warehouse users (opname and transfer history), purchasing (receipt history), integration clients
+  (POS stock documents with a pre-cutover idempotency key), administrators (Warehouse role change), and developers
+  (one English vocabulary in the schema and the code).
+- **Outcome.** After `item:migrate`, every legacy history row has an item-keyed copy, no product code reads a frozen
+  table, and the schema uses English names except the company terms of Q58 and Q59.
+- **Success signal.** The control totals of each history stage are equal. The release gate stays at 0 GAP in both
+  modes on the `mandalika` clone. A `staging` build under a database role without read grants on the frozen tables
+  answers no permission error on any route (the method of the items-only sweep of 2026-12-21).
+- **Non-goals.** The drop of the legacy tables, the old key columns, the pair objects, and the backup tables: a later
+  job after the user signs off that the release is stable (Q56; BR17 stays). A new screen or endpoint for the old
+  history (Q60). A rename of the company terms `opname`, `penyerahan`, `bardat`, `rekap`, `acuan`, `edar` (Q58,
+  Q59). A rehearsal on `flamboyan` and `performance` in this job (Q63).
+- **Affected.** The S12a script (new stages), the database (item-keyed history tables, rename migration), warehouse
+  opname and transfer, the integration stock document check, the Warehouse role guard, purchase receipts, QC incoming
+  (delivery note fields), stock opname (person in charge), `@erp/shared` schemas of QC and stock opname, the web
+  features of QC and stock opname.
+- **Dependency.** The #995 port (`feature/qc-back-merge-items`, another session) merges into `staging` first. It drops
+  `qc_penyerahan`, makes `qc_handovers` and `qc_handover_items` live, keeps `pj_account_id`, and renames the QC `sj`
+  identifiers to `delivery_note` (Q66). S12f writes
+  only planning docs until that merge (user 2026-12-21, Q65).
 
 ## Codebase findings
 
@@ -141,6 +171,73 @@ Full report and counts: [parity-audit-mandalika.md](parity-audit-mandalika.md). 
   `staging` uses the Work Order month for both (review `docs/reviews/2026-12-11-item-s4-1-po-be-code-r1.md` BE1-b3-F1).
 - Practice: the parity source is the `main` build behavior on the same data (brief 2026-12-19; slices-todo §6 item 8).
 
+### S12f findings (`mandalika` clone dumped 2026-12-20; `staging` `2997cb497`, 36 migrations, then `item:migrate --apply`)
+
+Data:
+- Legacy rows: `stock_movements` 4,875 (RM IN 1,324, RM OUT 1,282, FG OUT 1,163, FG IN 1,105, RM CORRECTION 1;
+  2026-10-08 to 2026-12-18); `fg_stocks` 6,720 and `rm_stocks` 6,272 (GOOD only, `period_month` 2026-04 to 2026-12;
+  5,224 and 5,329 rows before 2026-12); `stock_opnames` 7 (all LEGACY, POSTED) with 2,796 `stock_opname_items`;
+  `stock_transfers` 0; `stock_condition_documents` 0; `stock_document_attachments` 0; `rm_issuances` 0. [Certain]
+- `stock_movements` columns: `entity_type`, `entity_id`, `location_id`, `type`, `qty`, `qty_before`, `qty_after`,
+  `reason`, `correction_of_id`, `ref_type`, `ref_id`, `created_by`, `created_at`, `period_month`,
+  `condition_document_id`, `idempotency_scope`, `idempotency_key`, `posting_group_id`, `request_hash`,
+  `stock_condition`. The balance restarts each month from the snapshot, so `qty_before` and `qty_after` chain per
+  period month, not across months. [Certain]
+- `item_stock_movements` after the script: 1,333 rows, all IN openings of the cutover (BR9). [Certain]
+- Already on items: all 11,060 `fg_issuances` (every month), suppliers, recipes, categories (S12a). [Certain]
+- Old keys left on live tables: 0 rows on 22 of 24 key columns; 9 `purchase_receipt_items.stock_movement_id` and the
+  2,796 LEGACY opname lines remain. [Certain]
+- `logging_activities` has no entity key (`id`, `email`, `activity`, `description`, `created_at`): nothing to move. [Certain]
+
+Code:
+- Frozen-table readers on the BR14 allowlist: `warehouse/stock-opname/stock-opname.shared.ts`,
+  `warehouse/stock-opname/plan/plan.service.ts`, `warehouse/transfer/internal/transfer.shared.ts` (Q23),
+  `warehouse/warehouse.service.ts:107-111` (role-change guard: first legacy movement of the Warehouse), and
+  `integration/stock-document/stock-document.service.ts:160` (refuses an idempotency key that a legacy movement
+  used). [Certain]
+- Items-only sweep (2026-12-21): the `staging` API and worker ran under a role without grants on the 18 frozen tables.
+  The release gate stayed at 0 GAP in both modes. Of 8,519 GET calls over every item and document, the only
+  permission errors were 14 on `GET /warehouse/stock-opname/:slug/items` of the 7 LEGACY opnames. [Certain]
+- CHECK `stock_opname_items_identity_check` and its transfer twin allow `item_id` only on `stock_domain` ITEM (Q21). [Certain]
+- LEGACY domain branches exist in API (`warehouse`, `warehouse/transfer`, `warehouse/stock-opname`), web
+  (`features/warehouse/stock-opname`, `features/warehouse/transfer/components`), and `@erp/shared`. [Likely: by grep]
+
+Schema names (166 tables, 2,040 columns, 90 enums with 343 values, 61 functions, 31 triggers on the clone):
+- Indonesian identifiers: `qc_incomings.sj_number`, `sj_date`, `sj_document_required`; `qc_incoming_items.sj_qty`;
+  `qc_counts.matches_sj`; value `SURAT_JALAN` of `QCAttachmentDocumentType`; function
+  `qc_arrival_sj_document_check` and triggers `qc_arrival_sj_document_attachment`,
+  `qc_arrival_sj_document_incoming_insert`, `qc_arrival_sj_document_incoming_update`; `stock_opnames.pj_account_id`
+  (route `/warehouse/stock-opname/pj-options`). About 105 files use `sj_`, 38 use `SURAT_JALAN`, 22 use `pj_account` (on `2997cb497`; the `sj` rename belongs to the #995 port since Q66, S12f keeps `pj`). [Certain]
+- Company terms (Q58, Q59): `opname` (`stock_opnames`, `warehouse:opname:*`), `penyerahan` (`qc:penyerahan:*`;
+  the #995 port drops the tables), `bardat` (`outlet:bardat:*`), `rekap` (routes), `acuan` and `edar`
+  (`forecast:acuan-manage`, `forecast:edar-manage`; the columns are already `reference_distribution_percentage` and
+  `distribution_percentage`). [Certain]
+- The document codes `RJF`, `RJR`, `TRF`, `SO`, `IRJ`, `IRR`, `IRT`, `IRO`, `IPM` are English abbreviations. [Certain]
+- No integration API path or field uses a name of this list. [Certain]
+- Backup tables outside Prisma: `fg_recipe_items_bak_20261123_shr` (59 rows), `finish_good_forecast_params_bak_20261208` (374). [Certain]
+
+Practice:
+- Practice: move opening balances into the new system and keep the old transactions as reference data; validate each
+  record type with counts and totals against the source. [ERPNext: validate the migration](https://docs.frappe.io/erpnext/validate-the-migration)
+- Practice: `ALTER TABLE ... RENAME` changes only the catalog; rows, indexes, and constraints stay.
+  [PostgreSQL: ALTER TABLE](https://www.postgresql.org/docs/current/sql-altertable.html)
+- Practice: Prisma writes DROP and ADD for a renamed field; edit the migration SQL to a RENAME to keep the data.
+  [Prisma: customizing migrations](https://www.prisma.io/docs/orm/prisma-migrate/workflows/customizing-migrations)
+- Practice: drop a column only after no running code reads it (expand, migrate, contract).
+  [GitLab: dropping columns](https://archives.docs.gitlab.com/14.10/ee/development/database/avoiding_downtime_in_migrations.html)
+- N0 (2026-12-21, `staging` `3460ef1bc` after the #995 port, PR #1030; 227 migrations on a scratch `_test` database):
+  - The `rg` of AC58 finds no file (positive control on `2997cb497`: 84 files).
+  - The catalog has `qc_incomings.delivery_note_number` and no `sj_` or `SURAT_JALAN` name on a table, enum, function,
+    trigger, relation, or constraint. Two index attributes keep the old names: `qc_incomings_delivery_note_date_idx.sj_date`
+    and `qc_incomings_delivery_note_number_trgm_idx.sj_number`. A column rename keeps the attribute name of an index.
+    The index definitions use the new columns, so reads and writes are correct. The S12f rename migration renames the
+    two attributes and the `pj_account_id` attribute of `stock_opnames_pj_account_id_idx` (data.md §10).
+  - `pj` callers: `apps/api/src/test` has 27 files (3 new from the port: `qc/internal/release-step.test.ts`,
+    `scripts/qc-hold-backfill.test.ts`, `scripts/release-qc-lots.test.ts`). The other counts of plan N3 hold.
+  - The `stock_domain` and frozen-table readers are the same as on `2997cb497`; flow.md §6 holds.
+- Practice: `ALTER TABLE <index> RENAME COLUMN` renames an index attribute (tested on the scratch database, rolled back).
+  [PostgreSQL: ALTER TABLE](https://www.postgresql.org/docs/current/sql-altertable.html)
+
 ## Scope
 
 Sub-slices, one PR each into `staging` (user 2026-12-17, Q7). Release 1 ships S12a–S12c; release 2 ships S12d (Q6).
@@ -151,11 +248,13 @@ Sub-slices, one PR each into `staging` (user 2026-12-17, Q7). Release 1 ships S1
 | S12b | Removal of the FG and RM code (API, web, `@erp/shared`, queues, category endpoints and pickers, sheet sync), frozen-table arch test, permission key copy, item seeds, pair code (step 2 code part), docs and terms | BR14–BR16, BR18, BR19 | 1 |
 | S12c | Runbook, rehearsal on a fresh production clone, release gate run and GAP report. S12c-1 (implemented): gate rules of the earlier slices, GAP analysis on development clones, [runbook](runbook.md). S12c-2 (implemented, [rehearsal](rehearsal.md)): production clone rehearsal on three deployments and final gate run | BR13, BR20, BR21 | 1 |
 | S12d | Contract migration: drop old keys, the CHECKs that name them, the pair column, triggers, function, and `count_fg_stock_in_rm_planning` | BR17 | 2 |
+| S12f | Pre-cutover history on item keys (movements, monthly snapshots, LEGACY documents converted to ITEM, receipt links), removal of the last frozen-table readers and of the LEGACY domain code, English names of `sj` and `pj` | BR30–BR39 | 1 |
 
 Out of scope:
 - A drop of the frozen legacy tables: a later job (Q3).
 - Item stock Follow-ups 4–7, 9, 10: after S12 (user 2026-12-17).
-- A UI for the stock history before the cutover: the frozen legacy tables hold it (Q5).
+- A UI for the stock history before the cutover: the frozen legacy tables hold it (Q5). S12f moves it to item keys as
+  data only, still without a screen (Q60).
 - QC lot inspection (PR #978); organization or tenant isolation.
 
 ## Business rules
@@ -183,14 +282,24 @@ Out of scope:
 | BR19 | "FG item" and "RM item" stay as item types. The terms of the old masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM) are removed or marked history in `docs/product-context.md` and the module docs. | User Q16 | docs | implemented (S12b) |
 | BR20 | The release gate tool reads data in a read-only transaction and writes nothing except the forecast runs it starts on the clone builds. It exports, per SKU, the master, stock per Warehouse and condition, issuance per month, recipe lines, suppliers, open PO lines, and Work Orders, and per SKU and month the FG Forecast, BOM need, and RM Recommendation, from side A (`main` build) and side B (`staging` build after the script) on one clone. Each difference not on the intended differences list is a GAP. | User Q13; slices-todo §6 item 8 | tool | draft |
 | BR21 | A GAP blocks release 1 until it is fixed or the user adds it to the intended differences list. | slices-todo §6 item 8 | runbook | draft |
-| BR22 | The PO detail reads an AMENDED audit item entry of the `main` shape `{item_slug, rm_name, unit_price, ordered_qty?}`: `item_name` = `rm_name`; `sku` and `unit_name` = the snapshots of the PO line with that `item_slug` (empty text when no line has it). The stored audit row is never changed. An entry that has neither shape still refuses. | User Q43 (2026-12-19) | purchase mapper | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
-| BR23 | The RM Recommendation Open PO dialog, `open_po_monthly`, and `work_order_po_gaps` of an item come from its item PO lines with the Open PO rules of po-qc-items BR17, in the item unit, and give the values of `main` for the same PO data. | User Q44 | forecast rm read | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
-| BR24 | With FG Forecast active, the Sales History and the recipe safety average of an RM item use the BOM usage only (FG item issuance × item recipe line, rm-items BR23 without the RM issuance), as `main` (`BOM_ONLY`). Display only: need, safety, and recommendation do not change. | User Q45 | forecast rm read | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
-| BR25 | The script copies `created_at` and `updated_at` of each FG and RM to its item (a paired RM merge keeps the FG values), of each supplier row to `item_suppliers`, and of each recipe to `production_recipes`. The actor columns stay as data.md §1–§2 say. | User Q46 | script | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
-| BR26 | The RM issuance list "Per Periode" shows every live RM item (not in Trash) in the period range, also without issuance rows (zero cells), with the search, sort, and paging of BR12 and BR20, as `main`; with a channel filter it shows only the RM items with rows in that channel, as `main`. The RM "Rekap Bulanan" of a month and the CSV and print of both tabs hold the same rows as their screens. The FG lists do not change. | User Q47; item/issuance BR10 | item issuance service | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
-| BR27 | Gate rule relation `need_from_issuance` matches only a component that is a Kertas Absorb anchor (the anchor of an `anchor_members` row, or SKU prefix `KA-`). The GAP report lists, for each removed GAP, every intended rule that it obeys, so the count of each rule shows all its rows. | User Q48 | gate tool | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
-| BR28 | Each difference class of the parity audit has a record: a fix of BR22–BR27 and BR29, or a decision row of Q49–Q52 and Q54 in the module docs of its area. | User Q49–Q52, Q54 | docs | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
-| BR29 | The QC incoming timeline orders events with the same `created_at` by the order of the arrival flow (the creation event first), then by `id`, so the order does not depend on random ids. The same code on `main` has the same tie; this is an improvement, not a parity break. | User Q53 (2026-12-19) | qc incoming read | implemented ([plan](../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR22 | The PO detail reads an AMENDED audit item entry of the `main` shape `{item_slug, rm_name, unit_price, ordered_qty?}`: `item_name` = `rm_name`; `sku` and `unit_name` = the snapshots of the PO line with that `item_slug` (empty text when no line has it). The stored audit row is never changed. An entry that has neither shape still refuses. | User Q43 (2026-12-19) | purchase mapper | implemented ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR23 | The RM Recommendation Open PO dialog, `open_po_monthly`, and `work_order_po_gaps` of an item come from its item PO lines with the Open PO rules of po-qc-items BR17, in the item unit, and give the values of `main` for the same PO data. | User Q44 | forecast rm read | implemented ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR24 | With FG Forecast active, the Sales History and the recipe safety average of an RM item use the BOM usage only (FG item issuance × item recipe line, rm-items BR23 without the RM issuance), as `main` (`BOM_ONLY`). Display only: need, safety, and recommendation do not change. | User Q45 | forecast rm read | implemented ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR25 | The script copies `created_at` and `updated_at` of each FG and RM to its item (a paired RM merge keeps the FG values), of each supplier row to `item_suppliers`, and of each recipe to `production_recipes`. The actor columns stay as data.md §1–§2 say. | User Q46 | script | implemented ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR26 | The RM issuance list "Per Periode" shows every live RM item (not in Trash) in the period range, also without issuance rows (zero cells), with the search, sort, and paging of BR12 and BR20, as `main`; with a channel filter it shows only the RM items with rows in that channel, as `main`. The RM "Rekap Bulanan" of a month and the CSV and print of both tabs hold the same rows as their screens. The FG lists do not change. | User Q47; item/issuance BR10 | item issuance service | implemented ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR27 | Gate rule relation `need_from_issuance` matches only a component that is a Kertas Absorb anchor (the anchor of an `anchor_members` row, or SKU prefix `KA-`). The GAP report lists, for each removed GAP, every intended rule that it obeys, so the count of each rule shows all its rows. | User Q48 | gate tool | implemented ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR28 | Each difference class of the parity audit has a record: a fix of BR22–BR27 and BR29, or a decision row of Q49–Q52 and Q54 in the module docs of its area. | User Q49–Q52, Q54 | docs | implemented ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR29 | The QC incoming timeline orders events with the same `created_at` by the order of the arrival flow (the creation event first), then by `id`, so the order does not depend on random ids. The same code on `main` has the same tie; this is an improvement, not a parity break. | User Q53 (2026-12-19) | qc incoming read | implemented ([plan](../../../plans/2026-12-19-item-s12e-parity-fixes.md)) |
+| BR30 | `item:migrate` copies every legacy stock movement to one item-keyed history row. The row keeps the item of its FG or RM (a paired RM maps to the FG item, BR2), the Warehouse or outlet of its location, the condition, type, quantity, quantity before and after, reason, correction link, reference, actor, time, period month, posting group, and idempotency scope and key. Live item balances and the cutover openings of BR9 do not change. | User Q55, Q57 (2026-12-21) | script | implemented ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)) |
+| BR31 | `item:migrate` copies every monthly stock snapshot row of `fg_stocks` and `rm_stocks`, of every month, to one item-keyed snapshot row: item, Warehouse or outlet, condition, period month, quantity, quantity before, actor, and time. No source row is merged or lost, also for an FG and its paired RM at one location. Live item balances do not change. | User Q55, Q57 | script | implemented ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)) |
+| BR32 | `item:migrate` converts every LEGACY stock opname, stock transfer, and stock condition document (with its attachments) to an item document. Number, status, dates, actors, Warehouses, notes, and quantities stay. Each line gets the item of its FG or RM. The converted documents are read-only history: the conversion posts nothing and changes no balance. After the script no LEGACY document remains. An open legacy document still blocks the script (BR12). | User Q62 (2026-12-21); changes Q21 | script | implemented ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)) |
+| BR33 | A purchase receipt line that points at a legacy movement points at the history row of that movement after the script. | User Q55 | script | implemented ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)) |
+| BR34 | No API, web, `@erp/shared`, queue, or seed code reads or writes a frozen legacy table. The BR14 allowlist keeps only `apps/api/prisma/`, the S12a script, the gate tool, the test setup, and the migration tests. The integration stock document check refuses a `movement_id` that a history row holds, as before. The Warehouse role-change guard counts the history rows of the Warehouse, as before. The stock opname and transfer screens read the converted documents. The code of the LEGACY domain is removed. | User Q55, Q62; changes Q23 and the BR14 allowlist | API, web, arch test | implemented ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)) |
+| BR35 | For each history stage the script compares source and target: row count; quantity sum per period month and type (movements); quantity sum per period month and condition (snapshots); document and line count per document kind. One difference refuses the run and writes nothing (BR13). | User Q55; ERPNext practice | script | implemented ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)) |
+| BR36 | `stock_opnames.pj_account_id` → `pic_account_id`, with its index, FK, and named NOT NULL constraint, keeps its data (RENAME, never DROP and ADD). The Prisma relation `StockOpnamePj` → `StockOpnamePic`, the `@erp/shared` fields, API, web, and the route `/warehouse/stock-opname/pj-options` → `/pic-options` follow. UI text stays Indonesian ("PJ"). The warehouse next-step wire field `peran` → `role` with the values `staff`, `head`, and `pic` (the codes of `WAREHOUSE_ROLES` in `packages/shared/src/rbac/warehouse-roles.ts`, plus `pic`), and `pj_name` → `pic_name`; the web shows the same Indonesian labels "Staf Gudang", "Kepala Gudang", "PJ" (Q67). The `sj` → `delivery_note` part (QC incoming, QC count, attachment type `SURAT_JALAN`, purchase tracking) moved to the #995 port (Q66); S12f checks at N0 that it landed. | User Q59, Q64, Q66, Q67 (2026-12-21) | migration, API, web, `@erp/shared` | implemented ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)) |
+| BR37 | The company terms stay as identifiers: `opname`, `penyerahan`, `bardat`, `rekap`, `acuan`, `edar`. Permission keys do not change. | User Q58, Q59 | – | implemented ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)) |
+| BR38 | The legacy tables, the old key columns, the pair objects, and the two backup tables stay in the database until a later job, after the user signs off in writing that the release is stable. S12f adds no DROP of them. | User Q56 (2026-12-21); BR17, Q3 | migration | implemented ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)) |
+| BR39 | After S12f, on the `mandalika` clone, the release gate gives 0 GAP in both modes, and a `staging` build under a database role without read grants on the frozen tables answers no permission error on any GET route. | User Q55; S12e method | gate, QA | implemented ([plan](../../../plans/2026-12-21-item-s12f-full-history.md)) |
 
 ## Acceptance criteria
 
@@ -217,7 +326,7 @@ SKUs below are examples in the shape of the development data.
 | AC16 | BR9, BR3 | Given an FG GOOD balance of −5 for `GOR-30` at `gfg-bdg` in the cutover month, when the script runs, then it refuses and lists the row (RM stock cannot be negative: CHECK `rm_stocks_qty_nonnegative_check`) | - | script test |
 | AC17 | BR10 | Given `fg_issuances` of `GOR-30`, channel Online, 2026-11, qty 120, locked, when the script runs, then `item_issuances` holds `GOR-30`, Online, 2026-11, 120, locked | item issuance | script test |
 | AC18 | BR11 | Given a `forecasts` row of FG `GOR-30` for 2027-01 with `item_id` NULL, when the script runs, then the row has the `item_id` of item `GOR-30`, its `fg_id` is NULL, and the report maps the old FG id to item `GOR-30` | `/forecast` | script test |
-| AC35 | BR11 | Given a POSTED legacy opname line of FG `GOR-30` (`stock_domain` LEGACY), when the script runs, then the line keeps `entity_id` and `item_id` stays NULL | - | script test |
+| AC35 | BR11 | Given a POSTED legacy opname line of FG `GOR-30` (`stock_domain` LEGACY), when the script runs, then the line keeps `entity_id` and `item_id` stays NULL | - | script test (superseded in S12f: BR32 converts LEGACY opname lines to ITEM; AC51 replaces this check, Q68) |
 | AC19 | BR11, BR3 | Given legacy rows whose old unique keys hold (for example `paired_fg_id` unique, `purchase_order_items` unique `(po_id, rm_id)`), when the dry run runs the collision guard on every ADR 0029 mirror key, then it lists no false collision; a constructed collision on a mirror key is listed with its table and key (S12a T8: a real collision cannot arise from legacy data, because the map is injective and item rows cannot exist before the run, BR12) | - | script test |
 | AC20 | BR12 | Given one item exists, when the script runs, then it refuses with "Tabel item sudah berisi" and writes nothing | - | script test |
 | AC21 | BR12 | Given a legacy transfer in status SENT, when the script runs, then it refuses and lists the transfer number | - | script test |
@@ -246,7 +355,28 @@ SKUs below are examples in the shape of the development data.
 | AC45 | BR27 | Given a GAP that obeys `ID6-X1-RECOMMENDATION` and `ID11`, when the report is written, then the row of each rule counts it and the report names both rules for that GAP | - | tool test |
 | AC46 | BR29 | Given QC incoming I with events INCOMING_CREATED and ATTACHMENT_ADDED written in one transaction (same `created_at`) and an ATTACHMENT_ADDED id that sorts first, when the QC detail loads, then the timeline shows INCOMING_CREATED before ATTACHMENT_ADDED | `/qc/incoming/:slug` | service test |
 
-QA scope: report needed: black box AC1–AC35 on a production clone (S12c), white box BR1–BR21. S12e: black box AC36–AC47 and the parity audit rerun on the `mandalika` clone, white box BR22–BR29.
+| AC48 | BR30 | Given a legacy OUT movement of RM `FO-GOR` at Warehouse `grm-prd`, qty 50, before 200, after 150, period 2026-11, created 2026-11-05 10:00, and the cutover opening of `FO-GOR` at `grm-prd` of 900, when the script runs, then one history row of item `FO-GOR` at `grm-prd` holds OUT, 50, 200, 150, period 2026-11, and 2026-11-05 10:00, and the live balance of `FO-GOR` at `grm-prd` is still 900 | - | script test |
+| AC49 | BR30 | Given paired RM `A10M-CHA` (its FG is `A10M-CHA`) with one legacy IN movement of 40, when the script runs, then its history row names the FG item `A10M-CHA` and holds IN 40 | - | script test |
+| AC50 | BR31 | Given `fg_stocks` rows of FG `GOR-30` at `gfg-sby` for 2026-09 (120) and 2026-10 (80), and an `rm_stocks` row of its paired RM `GOR-30` at `gfg-sby` for 2026-10 (30), when the script runs, then item `GOR-30` at `gfg-sby` has three snapshot rows: 2026-09 = 120, 2026-10 = 80, 2026-10 = 30 (none merged) | - | script test |
+| AC51 | BR32 | Given LEGACY opname `SO-202612-00001`, POSTED, with 400 lines, when the script runs, then it is an item opname with number `SO-202612-00001`, status POSTED, and 400 lines that each have an item, and the count of `item_stock_movements` does not change | `/warehouse/stock-opname/:slug` | script test |
+| AC52 | BR32 | Given a LEGACY opname in a status other than POSTED or CANCELLED, when the dry run runs, then it lists the blocker and writes nothing | - | script test |
+| AC53 | BR33 | Given receipt line R that points at legacy movement M, when the script runs, then R points at the history row of M and no longer at M | - | script test |
+| AC54 | BR34 | Given the converted opname of AC51 and an API that has no grant on the frozen tables, when `GET /warehouse/stock-opname/so-202612-00001/items` runs, then it answers 200 with 400 lines that show the item SKU and name | `/warehouse/stock-opname/:slug` | route test |
+| AC55 | BR34 | Given a history row with idempotency scope `integration:<client id>` and key `k1`, when that client posts a stock document with a nonzero line whose `movement_id` is `K1`, then the answer is 422 `VALIDATION_ERROR` with the issue "movement_id sudah dipakai dokumen lain" at `lines.0.movement_id` | - | route test |
+| AC56 | BR34 | Given Warehouse W whose only stock history is one history row, when an administrator changes its stock role, then the answer is 400 `WAREHOUSE_STOCK_ROLE_LOCKED` | `/warehouse/:slug` | route test |
+| AC57 | BR35 | Given a source of 4,875 movements and a history stage that writes 4,874, when the script compares, then it refuses the run, names the stage, and writes nothing | - | script test |
+| AC58 | BR36 | Given `staging` after the #995 port merged and `migrate deploy` on the S12f contract test database, when the N0 check runs, then (1) after the S12f rename migration, the catalog query of the S12f plan N0 (`pg_attribute` with index attributes included, `pg_enum`, `pg_proc`, `pg_trigger`, `pg_class`, `pg_constraint` names in schema `public`) finds `qc_incomings.delivery_note_number` and no name with `sj_` or `SURAT_JALAN` (N0 found the two QC index attributes of data.md §10, which that migration renames), and (2) `rg -e "sj_number" -e "SURAT_JALAN" --glob '!apps/api/src/test/migration/**' --glob '!apps/api/src/modules/application/qc/incoming/internal/incoming-stored-result.shared.ts' --glob '!apps/api/src/test/qc/incoming/incoming-stored-result.shared.test.ts' apps/api/src apps/web/src packages/shared/src apps/api/prisma/schema.prisma` finds nothing (positive control: the same `rg` on `2997cb497` finds files). Docs, review records, migration SQL under `apps/api/prisma/migrations/`, the migration tests under `apps/api/src/test/migration/`, and the stored-result reader `qc/incoming/internal/incoming-stored-result.shared.ts` with its test (it maps the `sj` keys of stored first results of old requests for the idempotency replay, S11) keep the old names and are out of this check (agreed with the #995 port). The port's own tests prove the values (Q66) | - | N0 check (2), migration test (1) |
+| AC59 | BR36 | Given a stock opname with a person in charge, when `GET /warehouse/stock-opname/pic-options?warehouse=<slug>` runs, then it answers 200; `GET /warehouse/stock-opname/pj-options` answers 404 | `/warehouse/stock-opname` | route test |
+| AC60 | BR37 | Given a role that holds `qc:penyerahan:read` and `warehouse:opname:read`, when the release runs, then the role keeps both keys and reads the same screens | - | migration test |
+| AC61 | BR39 | Given the `mandalika` clone after the script, when the gate runs in both modes and the items-only role sweep calls every GET route, then the gate reports 0 GAP and no response is a permission error | - | QA |
+| AC62 | BR38 | Given the `mandalika` clone with `finish_goods` 374 rows and `fg_recipe_items_bak_20261123_shr` 59 rows, when every S12f migration and the script run, then both tables still exist with 374 and 59 rows | - | migration test |
+| AC63 | BR32 | Given LEGACY transfer `TRF-202610-00001`, COMPLETED, with line RM `FO-GOR` GOOD sent 100 and received 100 and line FG `GOR-30` GOOD sent 20 and received 20, when the script runs, then it is an item transfer with the same number and status, its lines name items `FO-GOR` and `GOR-30` with the same quantities and `reserved_qty` 0, and the count of `item_stock_movements` does not change | `/warehouse/transfer/:slug` | script test |
+| AC64 | BR32 | Given legacy condition document `RJF-202611-00001`, POSTED, RECLASSIFY 5 of FG `GOR-30` GOOD → REJECT at `gfg-sby`, with one live attachment and one attachment with `deleted_at` set, when the script runs, then `item_stock_condition_documents` holds a row with the same id and number for item `GOR-30` at `gfg-sby`, from RECLASSIFY GOOD → REJECT, qty 5, status POSTED; it has exactly one attachment, the live one, with the same `file_key`; the deleted attachment is not copied, and the dry run lists it by its id (ASSUMPTION A7) | - | script test |
+| AC65 | BR34 | Given the converted transfer of AC63 and an API that has no grant on the frozen tables, when `GET /warehouse/transfer/trf-202610-00001` runs, then it answers 200 with two lines that show the item SKU and name | `/warehouse/transfer/:slug` | route test |
+| AC66 | BR36 | Given the database after the S12f rename migration, when the catalog is read (`pg_attribute`, `pg_index`, `pg_constraint`), then `stock_opnames` has `pic_account_id`, `stock_opnames_pic_account_id_idx`, `stock_opnames_pic_account_id_fkey`, and `stock_opnames_pic_account_id_not_null`, the index attribute `pic_account_id` of `stock_opnames_pic_account_id_idx`, none of the old `pj` names, and every `stock_opnames` row keeps its account id | - | migration test |
+| AC67 | BR36 | Given an opname whose PIC is "Ani" before its first count, and a transfer that waits for the Kepala Gudang approval, when the next steps are read (my tasks, the opname detail, the transfer detail), then the opname step has `role` `pic` and `pic_name` "Ani", the transfer step has `role` `head`, no step has a `peran` or `pj_name` key, and the next-step card shows "oleh PJ: Ani" and "oleh Kepala Gudang" as before. A step with `peran` "PJ" or `role` "Staf Gudang" fails the `@erp/shared` schema | Next-step card | `@erp/shared` schema test, API test, UI test |
+
+QA scope: report needed: black box AC1–AC35 on a production clone (S12c), white box BR1–BR21. S12e: black box AC36–AC47 and the parity audit rerun on the `mandalika` clone, white box BR22–BR29. S12f: black box AC48–AC66 on the `mandalika` clone, white box BR30–BR39.
 
 ## Abuse cases
 
@@ -259,6 +389,9 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | AB5 | Stock inflation | A mapped pair sums the stock of the FG and its paired RM twice at one location | Source and target control totals must be equal, else the script refuses | BR9, BR13 | script test | planned |
 | AB6 | Gate writes | The gate data export changes data on a clone or on production | The export SQL runs in a `READ ONLY` transaction; the only writes are the forecast runs that the tool starts through the API of each clone build (user D1); the tool refuses a database or API URL that is not on its clone allow list | BR20 | tool test | planned |
 | AB7 | Old audit reader leaks another PO | An old AMENDED audit entry names an `item_slug` of a line of another PO | The reader takes the SKU and unit snapshots only from the lines of the same PO; an unknown slug gives empty SKU and unit (BR22, AC37) | BR22 | service test | planned |
+| AB8 | History changes stock | A history row is read as a movement of the live ledger, so a balance moves | History rows live outside the live ledger; the balance of every item and Warehouse is equal before and after the script (BR30, BR31) | BR30, BR31 | script test | planned |
+| AB9 | Rename loses data | The rename migration drops and adds a column, so the delivery note values become NULL | The migration renames; the values are equal before and after (BR36) | BR36 | migration test | planned |
+| AB10 | Pre-cutover key reuse | An integration client sends a `movement_id` of a pre-cutover movement to post stock twice | Refused with 422, as AC55 | BR34 | route test | planned |
 
 ## SOP decisions
 
@@ -276,24 +409,31 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 | D09 (S12e) | BR23 ports the `main` queries as one batched statement per page (no query per item); BR22 takes the line snapshots from the PO detail rows already loaded (no extra query per audit entry); BR26 pages the item ids before the cells | backend rules D09 |
 | S05 (S12e) | BR22 looks up the line snapshot only among the lines of the same PO (AB7) | AB7 |
 | D14 (S12e) | BR25 copies the timestamps inside the script transaction of BR13; no new write path | BR13 |
+| D11 (S12f) | History tables keep every legacy row (no delete path); the legacy tables stay until the drop job | BR38, ADR 0032 |
+| D12 (S12f) | Converted documents keep their status; the conversion posts nothing | BR32 |
+| D13 (S12f) | CHECKs on the history tables (one location) and the receipt link (at most one movement); the identity CHECKs of the converted lines stay the final guard | data.md §9 |
+| D14 (S12f) | Every S12f stage runs inside the S12a transaction after its locks; balance hash before and after | BR35, AB8 |
+| D09 (S12f) | One set-based statement per stage with the identity map table | flow.md §6 |
+| S11 (S12f) | History movements keep the idempotency scope, key, and request hash, so the integration key check holds | BR34, AC55 |
+| H06 (S12f) | Breaking wire rename of the `sj` and `pj` fields and `/pj-options`; the web app is the only client; reload the web app at the release | BR36 |
 
 ## Coverage
 
 | # | Category | Status | Source |
 |---|---|---|---|
-| C1 | Problem and outcome | Clear | Brief 2026-12-17; slices-todo §6 item 8 |
+| C1 | Problem and outcome | Clear | Brief 2026-12-17; slices-todo §6 item 8; S12f: user 2026-12-21 (Q55) |
 | C2 | Actors, permissions, scope | Clear | BR15 (Q12); the script and gate are run by the deployer (user owns deploy) |
-| C3 | Scope and non-goals | Clear | Q3, Q5, Q6, Q7 |
-| C4 | Rules and examples | Clear | BR1–BR29, AC1–AC47 (S12e: Q43–Q54) |
-| C5 | Data, lifecycle, delete strategy | Clear | Q3 (freeze), Q5 (opening balance), BR1 (Trash) |
+| C3 | Scope and non-goals | Clear | Q3, Q5, Q6, Q7; S12f: Q56, Q58–Q60, Q63 |
+| C4 | Rules and examples | Clear | BR1–BR39, AC1–AC67 (S12e: Q43–Q54; S12f: Q55–Q65) |
+| C5 | Data, lifecycle, delete strategy | Clear | Q3 (freeze), Q5 (opening balance), BR1 (Trash); S12f: Q56 (drop later), Q57 (item-keyed history), Q62 (LEGACY documents converted) |
 | C6 | States and transitions | Clear | Q9 (open documents), Q11 (status map) |
 | C7 | UX flow and list mode | N/A | No new screen; S12b removes legacy screens and menus |
-| C8 | Edge, failure, and abuse cases | Clear | Q10, AB1–AB6 |
-| C9 | Integrations and background work | Clear | Sheet sync removal (2026-12-07); queue drain and integration breaking changes go to the Rollout notes |
+| C8 | Edge, failure, and abuse cases | Clear | Q10, AB1–AB10 |
+| C9 | Integrations and background work | Clear | Sheet sync removal (2026-12-07); queue drain and integration breaking changes go to the Rollout notes; S12f: no integration path or field renamed (Codebase findings), AC55 keeps the key check |
 | C10 | Non-functional, privacy, compliance | Clear | BR13 control totals; stock invariant AB5; no personal data moves |
 | C11 | Impact on modules and the contract | Clear | Codebase findings |
-| C12 | Terminology | Clear | Q16 |
-| C13 | Completion signal | Clear | AC1–AC47; release gate BR20, BR21; S12e parity audit rerun (BR28) |
+| C12 | Terminology | Clear | Q16; S12f: Q58, Q59 (company terms), Q64 |
+| C13 | Completion signal | Clear | AC1–AC67; release gate BR20, BR21; S12e parity audit rerun (BR28); S12f: BR39 (gate and items-only sweep) |
 
 ## Clarifications
 
@@ -453,6 +593,55 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
 - ASSUMPTION A4: Deploy mechanics (maintenance window, queue drain, who runs the script) are Rollout notes for the
   user; the design does not choose them.
 
+### Session 2026-12-21 (S12f full history and English names)
+
+- Q55: Move all pre-cutover history to items, so that no FG or RM legacy row is needed, because the legacy tables are
+  dropped later. → A: Yes (user 2026-12-21). Applied: BR30–BR35. Changes Q21, Q23, data.md ID2, and the BR14 allowlist.
+- Q56: Drop the legacy tables in this job? A DROP in the release of the script removes the source before the script
+  reads it. → A: Later, after everything is stable (user). Applied: BR38; non-goal.
+- Q57: Form of the history (the legacy ledger restarts each month, so it cannot join the item ledger chain). → A:
+  Item-keyed history rows; live balances untouched (user). Applied: BR30, BR31, AB8.
+- Q58: English name for `opname`. → A: Keep `opname`; it is the company term (user). Applied: BR37.
+- Q59: Rename scope beyond the tables. → A: `sj` → `delivery_note`, `pj` → `pic`, permission keys, routes, and folders;
+  then BARDAT, Penyerahan, Rekap, ACUAN, and EDAR stay as company terms (user). Net: only `sj`, `SURAT_JALAN`, `pj`,
+  and `/pj-options` change. Applied: BR36, BR37. Later Q66 moved the `sj` part to the #995 port; S12f keeps `pj`.
+- Q60: Who reads the moved history? → A: Data only, no new screen (user). Applied: non-goal.
+- Q61: Where does the history move run? → A: Inside `item:migrate`: same dry run, mapping file, transaction, control
+  totals, and second-run refusal (user). Applied: BR30–BR35.
+- Q62: The LEGACY opname and transfer documents after the move. → A: The LEGACY domain is removed, so the documents
+  become item documents (user). Applied: BR32, BR34.
+- Q63: Rehearse on all three deployments? → A: `mandalika` only now; `flamboyan` and `performance` get a dry run
+  before the window (user). Applied: ASSUMPTION A6.
+- Q64: Rename depth. → A: Database, code, and wire; UI text stays Indonesian (user). Applied: BR36.
+- Q65: Base of the job. PR #995 (QC final decision) merged into `main` only. → A: The #995 port goes into `staging`
+  first, in another session (`feature/qc-back-merge-items`); S12f writes only planning docs until that merge (user).
+  The port drops `qc_penyerahan` and `qc_penyerahan_lines` and makes `qc_handovers` and `qc_handover_items` live (peer
+  session note, 2026-12-21). Applied: Dependency in Problem and impact.
+- Q66: Move the QC part of the rename (`sj` → `delivery_note`) to the #995 port, which changes the same QC files now. →
+  A: Yes (user 2026-12-21, confirmed in both sessions). The port (`feature/qc-back-merge-items`) renames the QC and
+  purchase tracking objects of data.md §10 "Moved to the #995 port"; S12f keeps `pj` → `pic` and checks the port's
+  result at N0 (AC58). Applied: BR36, AC58, AC66, data.md §10, plan.
+- Q67: The T4 contract worker found the wire field `pj_name` and the field `peran` with the values "Staf Gudang",
+  "Kepala Gudang", "PJ" in `packages/shared/src/warehouse/next-step.schema.ts`. The N3 `rg` (`\bpj\b`) missed `pj_name`,
+  and discovery did not list `peran`. Rename them in S12f, keep them, or rename the field only? →
+  A: Rename in S12f (user 2026-12-21): `peran` → `role` with English codes, `pj_name` → `pic_name`, Indonesian labels
+  in the web. Other `peran` hits are UI text or FE-local names (`PERAN STOK` column label, `PERAN_GUDANG_SCOPE_IDS`)
+  and stay. The integration API does not expose next steps, so no alias is needed. Applied: BR36, AC67, data.md §10, plan.
+- Q68 (S12f build, T8 report): AC35 and Q21 (S12a) keep LEGACY opname lines frozen with `item_id` NULL; BR32 converts
+  them. → A: BR32 wins (ARC; the user chose the conversion in Q62, which already changes Q21). AC35 is superseded by AC51; the control total
+  `legacy_document_lines_frozen` gives way to `legacy_documents_left` (data.md §9). A legacy condition document that the
+  item CHECKs refuse becomes the dry-run blocker `HISTORY_CONDITION_DOCUMENT_CHECK` (data.md §9). Applied: AC35, data.md §9.
+- ASSUMPTION A5: The two backup tables (`*_bak_*`) go with the later drop job (BR38). The start bundle shows it.
+- ASSUMPTION A7 (design): a legacy attachment with `deleted_at` set is not copied (the item attachment table has no
+  delete columns); the dry run lists it. `mandalika` has 0 legacy attachments. The start bundle shows it.
+- ASSUMPTION A8 (design): every database that gets the S12f release has not run `item:migrate` yet (production
+  `mandalika`, `flamboyan`, `performance`), so the S12f stages run in the same first run, and no API runs between the
+  deploy and the script (flow.md §6 Timing). A database where `item:migrate` already ran (a development or staging
+  server copy) needs a fresh restore before the release. The start bundle shows it.
+- ASSUMPTION A6: `flamboyan` and `performance` can hold history kinds with 0 rows on `mandalika` (legacy transfers,
+  condition documents, attachments, RM issuance). The script handles every legacy history table, and the dry run on a
+  fresh dump of each deployment runs before the window. The start bundle shows it.
+
 ## Ready
 
 Ready: 2026-12-17, user (Mikael) — the Definition of Ready holds (`feature-discovery` step 7).
@@ -486,6 +675,24 @@ Ready (S12e parity audit): 2026-12-19, user (Mikael).
   of their area.
 - Next: ARC (Mikael).
 
+Ready (S12f full history and English names): 2026-12-21, user (Mikael).
+
+### SA hand-off note (S12f, 2026-12-21)
+
+- SA executor: claude:claude-opus-5-5 (this session, orchestrator).
+- Self-review SA: every BR30–BR39 has at least one AC (AC48–AC66, AC63–AC66 added after DESIGN review r1); the rejecting rules have negative examples (AC52, AC57,
+  AC59); abuse cases AB8–AB10 cover stock, data loss, and key reuse. Every number in AC48–AC66 was checked against its
+  rule and the `mandalika` clone counts. No screen changes (the route `/pic-options` replaces `/pj-options`), so no
+  `ui.md` requirement. Result: pass.
+- Open for ARC: (1) the shape of the item-keyed history tables for movements and snapshots (BR30, BR31): one row per
+  source row, outside the live ledger (AB8), with the idempotency key that AC55 reads; (2) the link of a receipt line to
+  a history row (BR33) and its CHECK with `stock_movement_id` and `item_stock_movement_id`; (3) the conversion of LEGACY
+  documents to item documents (BR32) under the identity CHECKs of Q21, and what happens to the `stock_domain` column
+  and enum while the drop waits (BR38); (4) the order of migrations against the #995 port and the S12a stages; (5) the
+  rename SQL (RENAME only, AB9) of BR36 across Prisma, `@erp/shared`, API, and web; (6) the Rollout note item 4 of
+  S12b becomes history after S12f.
+- Next: ARC (Mikael).
+
 ## Rollout notes (S12b)
 
 Constraints for the user, who owns the deploy. They add to the cutover steps in [flow.md §3](flow.md#3-cutover-release-1). `runbook.md` comes with S12c.
@@ -493,7 +700,7 @@ Constraints for the user, who owns the deploy. They add to the cutover steps in 
 1. **API paths (H06).** Every `/inventory/*` legacy API, and the `/master/fg-category` and `/master/rm-category` endpoints, are removed and answer 404. The issuance channel API moved to `/item/issuance/channels`, with the same permission `inventory:issuance-channel:manage`. Move every client of the old paths before the deploy.
 2. **Attachments (S3).** A job no longer purges the attachments of deleted legacy documents. Their objects stay in the bucket. No data is lost; the cost is storage only.
 3. **Redis.** The worker removes the repeatable jobs of the removed legacy queues at start (`apps/api/src/queues/legacy-repeatable-jobs.cleanup.ts`). It does not remove other jobs left in a removed queue. Drain or delete them before the deploy. Removed queues (`config/queue.ts`, base `24b23a7ad`): `fg-sheet-sync`, `fg-import`, `rm-import`, `fg-issuance-import`, `rm-sheet-sync`, `rm-issuance-import`, `stock-attachment-purge`, `warehouse-transfer-carry`. The test environment adds the prefix `test-`.
-4. **Frozen-table readers kept by design.** Three readers of legacy history (Q23), the integration stock document id check, and the warehouse role-change guard (`warehouse.service.ts`) still read frozen legacy tables. S12d decides the last one.
+4. **Frozen-table readers kept by design (until S12f).** S12f moves them to the item-keyed history (BR34). Before S12f, three readers of legacy history (Q23), the integration stock document id check, and the warehouse role-change guard (`warehouse.service.ts`) still read frozen legacy tables. S12d decides the last one.
 5. **Benchmark scripts removed (Q25).** `bench:large` and the benchmark scripts are gone. `docs/testing/large-data-benchmark.md` is history.
 
 ## Open questions

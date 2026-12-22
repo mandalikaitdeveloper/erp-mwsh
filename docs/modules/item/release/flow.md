@@ -133,3 +133,69 @@ Order inside the sub-slice, so each commit keeps the gates green:
 4. Add the frozen-table arch test (BR14) and the key migration (BR15).
 5. Convert the seed (BR16). Delete the legacy seed JSON files only after the item seed reads the same data.
 6. Update docs and terms (BR18, BR19); the product-context change is a plan task.
+
+## 6. Pre-cutover history and English names (S12f)
+
+Implemented ([plan](../../../plans/2026-12-21-item-s12f-full-history.md); README BR30–BR39, ADR 0032, [data.md §9–§10](data.md#9-pre-cutover-history-on-item-keys-s12f-br30br35-adr-0032)).
+
+### Script stages
+
+The S12f stages run after stage 5 of §2, in the same transaction and lock order. The dry run lists their blockers
+(data.md §9) with the others, in one run.
+
+```mermaid
+flowchart TD
+  T5[5 stock opening movements] --> H0[6a hash of every item balance]
+  H0 --> H1[6b condition documents and attachments to item tables]
+  H1 --> H2[6c history movements, same ids]
+  H2 --> H3[6d history snapshots]
+  H3 --> H4[6e LEGACY opnames and transfers to ITEM in place]
+  H4 --> H5[6f receipt lines to history movements]
+  H5 --> H6[6g hash again, history control totals]
+  H6 -->|mismatch| RB[Rollback, exit 1]
+  H6 -->|equal| C[Control totals of S12a, commit]
+```
+
+Order reasons: condition documents come first because history movements point at them (6c FK). Receipt links come
+after the history movements exist (6f FK). Each stage is one set-based `INSERT … SELECT` or `UPDATE … FROM` with the
+identity map table; no `await` in a loop over rows (D09). No stage calls the item ledger, so no balance moves (AB8);
+6a and 6g prove it.
+
+### Readers after S12f (BR34)
+
+Every product reader of a frozen table or of `stock_domain` LEGACY on `staging` `2997cb497` (`rg` of `LEGACY` with
+`stock_domain`, and of the frozen delegates and table names; DESIGN review r2 C21, C22):
+
+| Reader | Before | After |
+|---|---|---|
+| `warehouse/stock-opname/stock-opname.shared.ts` (detail, lines) | LEGACY branch reads `finish_goods`/`raw_materials` names | Only the ITEM path; converted documents read item names |
+| `warehouse/stock-opname/plan/plan.service.ts` | LEGACY plan stays readable as history | Only the ITEM path |
+| `warehouse/stock-opname/count/count.service.ts:89` | A LEGACY plan stays readable; its count actions refuse | Only the ITEM path; the LEGACY refusal goes away |
+| `warehouse/stock-opname/decision/decision.service.ts:80` | A LEGACY opname stays readable; its decision actions refuse | Only the ITEM path; the LEGACY refusal goes away |
+| `warehouse/transfer/internal/transfer.shared.ts` | LEGACY branch reads FG and RM | Only the ITEM path |
+| `warehouse/transfer/transfer.service.ts:678`, `:848` | Branches on `stock_domain === "LEGACY"`; a LEGACY document has no send path | Only the ITEM path |
+| `warehouse/transfer/internal/transfer-next-steps.shared.ts:86` | Queries `stock_domain: "LEGACY"` | The LEGACY query goes away |
+| `warehouse/warehouse.service.ts:107-111` (role-change guard) | First `stock_movements` row of the Warehouse | First `item_stock_history_movements` row of the Warehouse; same 400 `WAREHOUSE_STOCK_ROLE_LOCKED` |
+| `integration/stock-document/stock-document.service.ts:160` (key check) | `stock_movements` and `item_stock_movements` | `item_stock_history_movements` and `item_stock_movements`; same 422 issue |
+| web `features/warehouse/stock-opname/components/list/columns.tsx` | Shows the LEGACY domain | No LEGACY case |
+| web `features/warehouse/transfer/components/transfer-detail.tsx`, `transfer-form.tsx`, `transfer-list-table.tsx` | LEGACY cases | No LEGACY case |
+| `@erp/shared` `enums.ts`, `warehouse/stock-opname/stock-opname.schema.ts`, `warehouse/transfer/transfer.schema.ts` | `StockDomain` with LEGACY | The enum keeps LEGACY until the drop job: the Prisma enum keeps it (BR38) and `check-parity --strict` compares them. No response carries LEGACY after the script |
+| Arch test `frozen-legacy-tables` | 15 allowlist entries | `apps/api/prisma/`, the item-migration and item-gate scripts and their tests, `src/test/setup.ts`, `src/test/migration/`, the old-rows fixture until the drop job |
+
+Hits of the word LEGACY with another meaning (for example in purchase payment code) are not readers of this table.
+
+### Timing of the switch
+
+The readers switch with the deploy of release 1, before the script fills the history tables. No reader runs in that
+gap: the runbook stops the web app, the API, and the worker before the deploy (runbook §4 step 1) and starts them only
+after the script commits (§4 step 6). Integration clients (POS) get errors while the API is down, as for every other
+endpoint of the window. A database where the API must run between the deploy and the script is out of scope
+(ASSUMPTION A8).
+
+### Release order
+
+1. Release 1 carries the S12f migrations (two history tables, the receipt column, the rename) and the S12f script
+   stages. `migrate deploy` adds tables and renames columns; it drops nothing, so the script still reads every legacy
+   table after it (README Q56).
+2. The script moves the history in the cutover window.
+3. A later job drops the legacy tables, columns, and backup tables after the user's written sign-off (BR38).

@@ -3,6 +3,7 @@ import type { SkippedStock } from "./carried-stock.js";
 import type { ControlTotal } from "./control-totals.js";
 import type { MappingRefusal } from "./mapping-file.js";
 import type { Refusal } from "./preconditions.js";
+import type { DeletedAttachment } from "./snapshot-history.js";
 import type { SourceCounts } from "./snapshot.js";
 import type { ItemMapEntry } from "./stage.js";
 
@@ -19,6 +20,8 @@ export type RunReport = {
     blockers: Blocker[];
     /** Carried balances of items in Trash that the script does not post (Q40): SKU, location, condition, quantity. */
     stock_skipped_trash?: SkippedStock[];
+    /** Deleted attachments of legacy condition documents that the script does not copy (S12f, ASSUMPTION A7). */
+    history_deleted_attachments?: DeletedAttachment[];
     /** Set by `--apply`: the control totals of every stage, source against target (BR13). */
     control_totals?: ControlTotal[];
     /** Set by `--apply`: the map of every old FG and RM id to its item (BR11). */

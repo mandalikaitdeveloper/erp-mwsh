@@ -210,6 +210,18 @@ describe("Perlu Tindakan Saya: the detail steps (C5, N3)", () => {
         expect(await tasksOf(A.citra)).toEqual([]);
     });
 
+    test("AC67: a transfer step waiting for the Kepala Gudang approval has role head and no peran or pj_name key", async () => {
+        const t = await inTransit(A.ani, A.budi, A.ani);
+        await receiptBy(t.slug, A.citra, 10);
+
+        const step = (await stepsOf(t.slug, A.citra)).find((candidate) => candidate.code === "APPROVE_RECEIPT");
+
+        expect(step?.role).toBe("head");
+        expect(step?.pic_name).toBeUndefined();
+        expect(Object.keys(step ?? {})).not.toContain("peran");
+        expect(Object.keys(step ?? {})).not.toContain("pj_name");
+    });
+
     test("BR17: a head who recorded the loss is barred at APPROVE_LOSS and the list omits the row", async () => {
         const t = await inTransit(A.ani, A.budi, A.ani);
         await lossBy(t.slug, A.citra, 35);

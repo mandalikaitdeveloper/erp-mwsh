@@ -27,6 +27,7 @@ Do these steps in order. Each step names its source.
    - `flamboyan`: no row.
    - All: read the list "Saldo tidak dimigrasi karena item ada di Trash" of the dry run (Q40). The 2026-12-19 run lists 2 `performance` FG keys (25,000 units at `gfg-sby`, FG deleted 2026-11-25). Restore the item or accept that the balance is not migrated.
 2. **Fix the data blockers in the old system.** The dry run lists every blocker in one run ([data.md §4](data.md#4-preconditions-br12)). Use §5 to see which blocker the mapping file resolves.
+   The S12f history blockers have no mapping row: `HISTORY_LINE_COLLISION`, `HISTORY_QTY_FRACTIONAL`, `HISTORY_LOCATION_UNKNOWN`, `HISTORY_TRANSFER_CONDITION`, and `HISTORY_CONDITION_DOCUMENT_CHECK` ([data.md §9](data.md#9-pre-cutover-history-on-item-keys-s12f-br30br35-adr-0032)). Fix each listed document in the old system.
 3. **Write the mapping file** (§5) and keep it with the rehearsal report. One file per deployment. The final run uses the file that the clone run used (`mandalika`: 17 rows, `SKU` 2, `PREFERRED_SUPPLIER` 3, `LEAD_TIME` 4, `PAIR` 8; `flamboyan`: header only; `performance`: 29 rows, `PAIR` 8, `UNIT` 4, `OTHERS` 17).
 4. **Check the open legacy documents.** The script refuses when a legacy transfer is not final, or when a legacy opname is not POSTED or CANCELLED (BR12). Close them in the old system first. An active legacy opname also freezes the item ledger (S7c2).
 5. **Check the QC Warehouse.** This query must return at most one row. If it returns two or more rows, migration `20261215090000_warehouse_main_mark_qc_guard` stops:
@@ -36,6 +37,7 @@ Do these steps in order. Each step names its source.
    ```
 
    The owner decides which row leaves the role. A row with stock history cannot change its role.
+5a. **Check that `item:migrate` never ran on the target database (S12f, ASSUMPTION A8).** The S12f history stages run only in the first run. A database where the script already ran (a development or staging copy) needs a fresh restore before the release.
 6. **Check the Warehouse slugs.** No Warehouse may use the slug `stock` or `item-stock` (item stock route mount, S7a). The check on the production clone is the user's step.
 7. **Send the notices** (§7): integration clients (S8, S11), planners (S3b-2, Q26, Q28, Q32), POS (S11), API key holders (S4-1), web users (S4, S10).
 8. **Read the "Corrected lines (Q30)" table** of the clone GAP report. The 2026-12-19 run lists 63 lines on `mandalika`; only KTP-PEL (0.001724) is a strange old value. Each line shows the old and the new KT recipe line value ([gap-analysis.md §3](gap-analysis.md#3-corrected-lines-q30)). A strange old value is a data error. The user decides to fix it before the cutover.
@@ -58,7 +60,7 @@ The queue `ITEM_STOCK_SALES_IMPORT` (S7g) is new in the item world. Let a runnin
 
 These are the steps of [flow.md §3](flow.md#3-cutover-release-1). Do them in order.
 
-1. Stop every writer: web, API, and worker. Drain the queues of §3.
+1. Stop every writer: web, API, and worker. Drain the queues of §3. Keep them stopped until step 6: after the deploy the readers use the item history tables only, and these tables stay empty until the script commits (S12f, flow.md §6 Timing, A8).
 2. Take a backup of the production database. This backup is only a safety copy. It is not a rollback step (§8).
 3. Deploy the `staging` build. `prisma migrate deploy` applies every pending migration.
 4. Run the script as a dry run. It must list no blocker:
@@ -73,7 +75,7 @@ These are the steps of [flow.md §3](flow.md#3-cutover-release-1). Do them in or
    bun run --cwd apps/api item:migrate -- --apply --confirm-db <database name> --mapping <mapping.csv> --report <report.json>
    ```
 
-   The script commits fully or writes nothing. Compare the source and target control totals of the output. Keep the report JSON: it holds the map of each old FG and RM id to its item.
+   The script commits fully or writes nothing. Compare the source and target control totals of the output, the S12f `history_*` totals and hashes included. `live_balance_hash` must be equal before and after the S12f stages ([data.md §9](data.md#9-pre-cutover-history-on-item-keys-s12f-br30br35-adr-0032)). Keep the report JSON: it holds the map of each old FG and RM id to its item.
 6. Start the API and the worker. Reload the web app.
 7. Check the result:
    1. Open the FG item list, the RM item list, and the stock screens. The counts must equal the script report.
