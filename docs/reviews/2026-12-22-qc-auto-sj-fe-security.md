@@ -1,10 +1,10 @@
 # Frontend Security Review — QC automatic SJ number (fe track)
 
-Scope: apps/web/src/features/qc, apps/web/src/features/purchase/tracking (25 source files changed from base `63743280d` to the track head; T12–T15 and the T14 notice fix `c9ea0c2e9`)
+Scope: apps/web/src/features/qc, apps/web/src/features/purchase/tracking, apps/web/src/components/ui/form/date-picker.tsx (29 source files changed from base `63743280d` to the track head; T12–T15, the T14 notice fix `c9ea0c2e9`, and the CODE review r1 fixes C2–C13 up to `cb33a7d68`)
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: on the track head `c9ea0c2e9`: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` → exit 0 (check:conventions, check:arch with 4 files and 11 tests, tsc --noEmit, then 526 files and 5454 tests passed); `bun run --cwd apps/web test:ui src/test/qc src/test/purchase/tracking` → exit 0 (66 files, 1783 tests passed); `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0 ("no hit (6a-6i, 1589 added line(s))"). `bun run check:security` runs in orchestrator O7 after the commit
+Re-review: on the track head `cb33a7d68` after CODE review r1: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` → exit 0 (check:conventions 0 error and 2 existing warnings, check:arch with 4 files and 11 tests, tsc --noEmit, then 526 files and 5454 tests passed); `bun run --cwd apps/web test:ui` (the whole suite, the date picker is shared) → exit 0 (397 files, 4926 tests passed); `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0 ("no hit (6a-6i, 1928 added line(s))"). `bun run check:security` runs in orchestrator O7 after the commit
 Status: PASS
 
 ## Frontend Security Review — QC automatic SJ number
@@ -36,6 +36,12 @@ No findings.
   uncertain save keeps the key and the payload with `sj_number_absent` (`incoming-receive-dialog.tsx:120-126`, FS10, FS12). The
   replacement goes in the existing command of `useIncomingSupplierBatch`; the `sj` object is part of the kept command, so a resend
   sends the same key and body (`use.incoming-supplier-batch.ts:53-55`). A disabled button is not the guard; the server replay is.
+  Recovery after CODE review r1: "Tutup" in the close question of an unknown result ends the attempt and its key (C1 rejected,
+  DS-M07). A cancelled Incoming closes "Ubah Terima Fisik" at once; a sure refusal that answers a resend after that close is
+  shown and released by the page part (`IncomingBatchRefusal`, `incoming-batch-part.tsx`, C2), so no stale "Periksa Akses" stays.
+  A generic 422 is not a sure refusal and keeps the same key and body for "Kirim Ulang" (FS12).
+  A restored PO Tracking attempt keeps its pending body for the resend only; the locked SJ number, date, and mark of a received
+  shipment come from one shipment snapshot (`shipmentFormWithAttempt`, C3, BR67).
 - Race conditions: not found — `expected_sj_number` is the number that the dialog showed. The server compares it under the
   Incoming lock (AB35). `STALE_VERSION`, and `QC_STATE_INVALID` after a marked receive, read the Incoming again
   (`incoming-receive-dialog.tsx:215`). `QC_INTERNAL_BATCH_TAKEN` puts a fresh suggestion in the field (AB33, BR59).
@@ -50,9 +56,12 @@ No findings.
 - A05 Injection: not found — no `dangerouslySetInnerHTML`, `eval`, or `href`/`src` from data. The two print builders put the SJ
   number with its mark in a `PrintDocumentField` value; `renderDocumentPrintHtml` passes each value through `escapeHtml`
   (`apps/web/src/lib/utils/print-report.ts:421`, FS03, DS-P01).
-- A06 Insecure design / API6: not found — the browser sends no internal number, SJ number, or SJ date with "Tidak ada nomor SJ":
-  `receiveSjFields` sends only the mark (`incoming-forms.ts`, AB32). The SJ date shown with the mark (`receiveAbsentSjDate`) is
-  display only; the server sets it (BR65). The checkbox hides while the Incoming stores an SJ number (BR63), and the server
+- A06 Insecure design / API6: not found — with "Tidak ada nomor SJ" the browser sends `sj_number_absent: true` and
+  `internal_batch_number`, and omits `sj_number` and `sj_date` (AB32, AC89). `receiveSjFields` gives only the mark
+  (`incoming-forms.ts:193-198`); `incoming-receive-dialog.tsx:226` adds `internal_batch_number` apart from it. That number is
+  a user-editable value (the suggestion can be changed), so the server must validate it as the internal number of this
+  Incoming: format, length, and uniqueness under the Incoming lock (`QC_INTERNAL_BATCH_TAKEN`, BR57–BR59). Verify after merge.
+  The SJ date shown with the mark (`receiveAbsentSjDate`) is display only; the server sets it (BR65). The checkbox hides while the Incoming stores an SJ number (BR63), and the server
   refusal is the boundary. The mark "Nomor internal" is read from the server field `sj_number_internal === true`, never derived
   in the browser (BR67).
 - A07 Authentication / API2: not found — no auth flow, refresh, or 401/403/429 handling changed (FS07, FS08).
@@ -77,3 +86,5 @@ No findings.
   (FS09–FS12).
 - Rendering: no `dangerouslySetInnerHTML`; the print builders escape every value (FS03).
 - Uploads: the file inputs are unchanged; the SJ file area only drops its "Wajib" hint with the mark.
+- Shared `DatePickerForm`: the change is additive (an error `id` and `aria-describedby` on the trigger, C6); the message is a
+  React text node, so no markup reaches the DOM from it.
