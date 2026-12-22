@@ -12,7 +12,7 @@ import { renderCountPrint } from "../prints/count-report-print";
 import { renderInspectionFormPrint } from "../prints/inspection-form-print";
 import type { LotPrint } from "../prints/lot-document";
 import { renderQualityReportPrint } from "../prints/quality-report-print";
-import { useBaHoldRender } from "../use.ba-hold-print";
+import { useActionBaPrint } from "../use.ba-hold-print";
 import { useCanChangeHoldAction } from "../use.incoming-hold-action";
 import { useActionLotPrint, useCanPrintLot } from "../use.lot-print";
 import { useBaUpload } from "./ba-upload-provider";
@@ -30,8 +30,9 @@ type LotDocumentsMenuProps = LotPrint & { locked?: boolean };
 export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDocumentsMenuProps) {
   const { has } = usePermissions();
   const canPrint = useCanPrintLot(incoming);
-  const { print, isPending } = useActionLotPrint();
-  const renderBaHold = useBaHoldRender();
+  const { print, isPending: reportPending } = useActionLotPrint();
+  const { printBa, isPending: baPending } = useActionBaPrint();
+  const isPending = reportPending || baPending;
   const upload = useBaUpload();
   const holdAction = useHoldAction();
   const canChange = useCanChangeHoldAction(incoming.po.category);
@@ -68,7 +69,7 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
           {counted && <DropdownMenuItem disabled={isPending} onSelect={() => void print(() => renderCountPrint({ ...source, count: counted }))}><FileCheck aria-hidden /> Unduh Laporan Kuantitas</DropdownMenuItem>}
           {countHolds.map((count) => (
             <Fragment key={count.slug}>
-              <DropdownMenuItem disabled={isPending || holdAction.awaitsRead(count.slug, lot.version)} onSelect={() => void print(() => renderCountPrint({ ...source, count }))}>
+              <DropdownMenuItem disabled={isPending || holdAction.isUnsettled(count.slug)} onSelect={() => void printBa(incoming.slug, lot.slug, count.slug)}>
                 <FileText aria-hidden /> Unduh BA Kuantitas {count.ba_number}{cancelled(count)}
               </DropdownMenuItem>
               {changesTexts("COUNT", count) && <DropdownMenuItem onSelect={() => holdAction.open(baCountHoldOf({ item, lot }, count), count.hold_action)}><FilePenLine aria-hidden /> Isi {count.ba_number}</DropdownMenuItem>}
@@ -77,7 +78,7 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
           {countHold && canUploadCount && <DropdownMenuItem disabled={uploadWaits} onSelect={() => upload.open(baCountHoldOf({ item, lot }, countHold))}><Upload aria-hidden /> Unggah BA Kuantitas</DropdownMenuItem>}
           {holds.map((decision) => (
             <Fragment key={decision.slug}>
-              <DropdownMenuItem disabled={isPending || holdAction.awaitsRead(decision.slug, lot.version)} onSelect={() => void print(() => renderBaHold({ ...source, hold: decision }))}>
+              <DropdownMenuItem disabled={isPending || holdAction.isUnsettled(decision.slug)} onSelect={() => void printBa(incoming.slug, lot.slug, decision.slug)}>
                 <FileText aria-hidden /> Unduh BA {decision.ba_number}{cancelled(decision)}
               </DropdownMenuItem>
               {changesTexts("DECISION", decision) && <DropdownMenuItem onSelect={() => holdAction.open(baHoldOf({ item, lot }, decision), decision.hold_action)}><FilePenLine aria-hidden /> Isi {decision.ba_number}</DropdownMenuItem>}

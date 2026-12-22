@@ -7,9 +7,10 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { AttachmentPreviewDialog } from "../../attachment/components/attachment-preview-dialog";
 import { formatFileSize } from "../../attachment/qc-attachment-files";
 import { QCDialogHeader, QCError, QCLoading } from "../../components/qc-ui";
+import { findLot } from "../../incoming/incoming-ba-state";
 import { activeBaFiles } from "../../incoming/incoming-decision-forms";
 import { useIncomingDetail } from "../../incoming/use.incoming";
-import { findLot, type RowHold } from "../penyerahan-hold";
+import type { RowHold } from "../penyerahan-hold";
 
 type BaFilesDialogProps = { row: ResponseQCPenyerahanLotDTO; hold: RowHold; onClose: () => void };
 

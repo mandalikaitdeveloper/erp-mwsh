@@ -154,7 +154,7 @@ it("a HOLD that a correction removed gives a message and no print", async () => 
   printMock.mockImplementation(async (render: () => Promise<string>) => { await render(); });
   const store = openPage(READER);
   fireEvent.click(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: "Unduh BA LOT-0013" }));
-  await waitFor(() => expect(store.get(errorAtom)).toMatchObject({ message: "BA tidak ditemukan. Muat ulang daftar." }));
+  await waitFor(() => expect(store.get(errorAtom)).toMatchObject({ message: "BA tidak ditemukan. Muat ulang halaman." }));
 });
 
 it("AC13 Unggah BA sends the file with the version of the lot, and the list reads again", async () => {

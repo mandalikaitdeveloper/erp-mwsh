@@ -16,6 +16,7 @@ vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => 
 }));
 
 import { LotDocumentsMenu } from "@/features/qc/incoming/components/lot-documents-menu";
+import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { errorAtom } from "@/shared/store";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
@@ -38,6 +39,7 @@ const items = () => screen.getAllByRole("menuitem").map((entry) => entry.textCon
 afterEach(() => { vi.resetAllMocks(); });
 
 it("AC61 D14 a HOLD offers its BA and the upload, and the BA goes to the print tab", async () => {
+  vi.spyOn(incomingService, "detail").mockResolvedValue(incomingWith([wireLot("lot-0012", { decisions: [wireHold()] })]));
   show([wireHold()]);
   openMenu();
   expect(items()).toEqual(["Unduh BA BAH-202612-00001", "Isi BAH-202612-00001", "Unggah BA", "Unduh Laporan Kualitas"]);

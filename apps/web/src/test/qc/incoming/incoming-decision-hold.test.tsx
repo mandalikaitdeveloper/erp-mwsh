@@ -22,6 +22,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(), useBlocker: () => ({ status: "idle" }),
 }));
 
+import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { leaveUnknown } from "../qc.render";
 import { incomingWith, livePlan, noPlan, planFields, PLAN_KEY, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 import { click, DECIDE_GRANTS, field, fillDefect, openDecision, pick, RELEASE_GRANTS, reload, total, type, typeTotal } from "./decision.render";
@@ -132,6 +133,7 @@ describe("a lot on HOLD without a signed BA", () => {
   });
 
   it("D12 Unduh BA prints the Berita Acara before a file exists", async () => {
+    vi.spyOn(incomingService, "detail").mockResolvedValue(held());
     openDecision(held());
     click("Unduh BA");
     await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));

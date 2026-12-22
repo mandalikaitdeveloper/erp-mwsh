@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { Provider } from "jotai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ResponseQCAttachmentSchema } from "@erp/shared/qc/attachment/attachment.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 
@@ -20,10 +20,12 @@ import * as countService from "@/features/qc/incoming/incoming-count.service";
 import * as decisionService from "@/features/qc/incoming/incoming-decision.service";
 import * as holdActionService from "@/features/qc/incoming/incoming-hold-action.service";
 import * as service from "@/features/qc/incoming/incoming.service";
+import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
+import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { signInWith } from "../../purchase/tracking/render-with-store";
-import { setupQueryClient } from "../qc.render";
+import { leaveUnknown, setupQueryClient } from "../qc.render";
 import { incomingWith, planFields, wireBaFile, wireCount, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 
 // The Berita Acara of a HOLD on the whole Incoming page: the detail read of the page, its texts, its prints, and its upload.
@@ -31,6 +33,7 @@ const GRANTS = ["qc:incoming:read", "qc:incoming:decide", "qc:incoming:count", "
 const DECISION_BA = "BAH-202612-00001";
 const COUNT_BA = "BAK-202612-00001";
 const SAVED = "Isi BA tersimpan. Data terbaru gagal dimuat.";
+const UNKNOWN = "Status penyimpanan belum pasti";
 const temporary = () => new ApiClientError(503, "Unavailable");
 type Fields = Record<string, unknown>;
 const texts = (conclusion: string | null) => ({ root_cause: null, corrective_action: null, preventive_action: null, conclusion });
@@ -55,17 +58,23 @@ function page(data: ResponseQCIncomingDTO) {
   const store = signInWith(GRANTS);
   const read = vi.spyOn(service, "detail").mockResolvedValue(data);
   vi.spyOn(decisionService, "decisionPhotoLinks").mockResolvedValue({ photos: [{ slug: "photo-1", url: "https://files.example.com/photo-1.jpg", expires_at: new Date() }] });
-  render(<Provider store={store}><IncomingDetailPage slug="inc-1" /></Provider>, { wrapper });
-  return { store, read, client, readAgain: () => act(async () => {
+  const ui = <Provider store={store}><IncomingDetailPage slug="inc-1" /></Provider>;
+  let view = render(ui, { wrapper });
+  return { store, read, client,
+    /** Leaves the page and opens it again with the same cache. */
+    comeBack: () => { view.unmount(); view = render(ui, { wrapper }); },
+    readAgain: () => act(async () => {
     await client.refetchQueries({ queryKey: ["qc.incoming", "detail"] });
     // The observers hear of the answer in the next task.
     await new Promise((resolve) => setTimeout(resolve, 0));
   }) };
 }
+/** The print tab, as `printHtmlInHost` runs it: it opens in the click, and then it takes the HTML of the print. */
 const lastPrint = async (): Promise<string> => {
   await waitFor(() => expect(printMock).toHaveBeenCalled());
-  return printMock.mock.calls.at(-1)![0]();
+  return printMock.mock.results.at(-1)!.value;
 };
+beforeEach(() => { printMock.mockImplementation((load: () => Promise<string>) => load()); });
 
 afterEach(() => {
   cleanup();
@@ -74,90 +83,166 @@ afterEach(() => {
   printMock.mockReset();
 });
 
+const RECEIPT_CORRECTION = {
+  corrections: [{ slug: "k-1", kind: "RECEIVE", source_event_slug: "lot-hold", reason: "Salah", occurred_on: "2026-12-16", created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" }],
+};
+const CANCELLED = 'aria-hidden="true">DIBATALKAN<';
+
 describe.each([
-  { check: "quality", number: DECISION_BA, held: qualityHeld, endpoint: "updateDecisionTexts", item: `Unduh BA ${DECISION_BA}`, follow: "Tindak Lanjut Hold" },
-  { check: "quantity", number: COUNT_BA, held: countHeld, endpoint: "updateCountTexts", item: `Unduh BA Kuantitas ${COUNT_BA}`, follow: "Tindak Lanjut Hold" },
-] as const)("F1 a saved text of a $check Hold: no BA prints before a fresh detail read (AC2, BR5)", ({ number, held, endpoint, item, follow }) => {
+  { check: "quality", number: DECISION_BA, held: qualityHeld, endpoint: "updateDecisionTexts", item: `Unduh BA ${DECISION_BA}`, corrected: `Unduh BA ${DECISION_BA} (Dibatalkan)` },
+  { check: "quantity", number: COUNT_BA, held: countHeld, endpoint: "updateCountTexts", item: `Unduh BA Kuantitas ${COUNT_BA}`, corrected: `Unduh BA Kuantitas ${COUNT_BA} (Dibatalkan)` },
+] as const)("R2-1 R2-2 each BA print of a $check Hold reads the detail in its click (AC2, BR5, BR8)", ({ number, held, endpoint, item, corrected }) => {
   const before = held(7, { hold_action: texts("Kesimpulan A") });
   const after = held(8, { hold_action: texts("Kesimpulan B") });
-  const menuItem = () => screen.getByRole("menuitem", { name: item });
   const besideStep = () => screen.getByRole("button", { name: `Unduh BA ${number}` });
+  const followUp = () => within(screen.getByRole("dialog", { name: "Tindak Lanjut Hold" }));
+  const PRINTS = {
+    "beside the step": async () => fireEvent.click(besideStep()),
+    "in Dokumen": async () => { await openMenu(); fireEvent.click(screen.getByRole("menuitem", { name: item })); },
+    "in the follow-up": async () => { click("Tindak Lanjut Hold"); fireEvent.click(followUp().getByRole("button", { name: "Unduh BA" })); },
+  };
+  const places = Object.keys(PRINTS) as (keyof typeof PRINTS)[];
 
-  /** Saves "Kesimpulan B" over A from "Dokumen". */
-  async function save() {
-    await openMenu();
-    fireEvent.click(screen.getByRole("menuitem", { name: `Isi ${number}` }));
+  /** Sends "Kesimpulan B" over A from "Dokumen", or from the follow-up. */
+  async function send(from: "Dokumen" | "follow-up" = "Dokumen") {
+    if (from === "Dokumen") {
+      await openMenu();
+      fireEvent.click(screen.getByRole("menuitem", { name: `Isi ${number}` }));
+    } else {
+      click("Tindak Lanjut Hold");
+      fireEvent.click(followUp().getByRole("button", { name: "Isi Berita Acara" }));
+    }
     const dialog = within(screen.getByRole("dialog", { name: `Isi Berita Acara ${number}` }));
     fireEvent.change(dialog.getByLabelText("Kesimpulan"), { target: { value: "Kesimpulan B" } });
     fireEvent.click(dialog.getByRole("button", { name: "Simpan" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    return dialog;
   }
-  /** Tries every BA print of the page. */
-  async function expectBlocked() {
-    expect(disabled(besideStep())).toBe(true);
-    fireEvent.click(besideStep());
-    await openMenu();
-    expect(disabled(menuItem())).toBe(true);
-    fireEvent.click(menuItem());
-    await closeMenu();
-    click(follow);
-    const print = within(screen.getByRole("dialog", { name: "Tindak Lanjut Hold" })).getByRole("button", { name: "Unduh BA" });
-    expect(disabled(print)).toBe(true);
-    fireEvent.click(print);
-    expect(printMock).not.toHaveBeenCalled();
-    return print;
+  async function open(data = before) {
+    const p = page(data);
+    await screen.findByRole("button", { name: "Dokumen LOT-HOLD" });
+    return p;
   }
 
-  it("a delayed read holds each print, and the fresh detail prints the saved text", async () => {
-    vi.spyOn(holdActionService, endpoint).mockResolvedValue(after);
-    const p = page(before);
-    await screen.findByRole("button", { name: "Dokumen LOT-HOLD" });
+  it.each(places)("%s: the tab opens in the click, and it gets the texts of the read, not the ones on the page", async (place) => {
+    const p = await open();
     const late = Promise.withResolvers<ResponseQCIncomingDTO>();
     p.read.mockReturnValueOnce(late.promise);
-    await save();
-    expect(p.store.get(notificationAtom)?.title).toBe(`Isi BA ${number} tersimpan`);
-    const print = await expectBlocked();
-
-    await act(async () => late.resolve(after));
-    await waitFor(() => expect(disabled(print)).toBe(false));
-    fireEvent.click(print);
+    await PRINTS[place]();
+    expect(printMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(2));
+    late.resolve(after);
     const html = await lastPrint();
     expect(html).toContain("Kesimpulan B");
     expect(html).not.toContain("Kesimpulan A");
   });
 
-  it("a failed read holds each print, the save stays a success, and Muat Ulang reads without a second save", async () => {
-    const send = vi.spyOn(holdActionService, endpoint).mockResolvedValue(after);
-    const p = page(before);
-    await screen.findByRole("button", { name: "Dokumen LOT-HOLD" });
-    p.read.mockRejectedValueOnce(temporary());
-    await save();
-    expect(await screen.findByText(SAVED)).toBeTruthy();
-    const print = await expectBlocked();
+  it("after a save, leave and return: while the page still reads, the print has the saved texts", async () => {
+    const save = vi.spyOn(holdActionService, endpoint).mockResolvedValue(after);
+    const p = await open();
+    const late = Promise.withResolvers<ResponseQCIncomingDTO>();
+    p.read.mockReturnValueOnce(late.promise).mockReturnValueOnce(late.promise);
+    await send();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    p.comeBack();
+    // The cache still has the detail from before the save, and the read of the new page runs.
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(3));
+    p.read.mockResolvedValue(after);
+    await PRINTS["beside the step"]();
+    const html = await lastPrint();
+    expect(html).toContain("Kesimpulan B");
+    expect(html).not.toContain("Kesimpulan A");
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => late.resolve(after));
+  });
+
+  it("a refresh of the page during the read does not give the print the older detail", async () => {
+    const p = await open();
+    const late = Promise.withResolvers<ResponseQCIncomingDTO>();
+    p.read.mockReturnValueOnce(late.promise);
+    await PRINTS["beside the step"]();
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(2));
+    // "Periksa Data" and the refresh after a save cancel the read of the page first.
+    await act(() => p.client.cancelQueries({ queryKey: qcIncomingKeys.scopedDetail("inc-1", authScopeFromStore(p.store)), exact: true }));
+    late.resolve(after);
+    expect(await lastPrint()).toContain("Kesimpulan B");
+  });
+
+  it("a lost answer keeps each print of its Hold off until the result is known, then it prints the stored texts", async () => {
+    const save = vi.spyOn(holdActionService, endpoint).mockRejectedValueOnce(new TypeError("Lost")).mockResolvedValue(after);
+    const p = await open();
+    const dialog = await send("follow-up");
+    await dialog.findByText(UNKNOWN);
+    fireEvent.click(dialog.getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    const inFollowUp = await waitFor(() => followUp().getByRole("button", { name: "Unduh BA" }));
+    expect(disabled(inFollowUp)).toBe(true);
+    fireEvent.click(followUp().getByRole("button", { name: "Tutup" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(disabled(besideStep())).toBe(true);
+    fireEvent.click(besideStep());
+    await openMenu();
+    expect(disabled(screen.getByRole("menuitem", { name: item }))).toBe(true);
+    fireEvent.click(screen.getByRole("menuitem", { name: item }));
+    await closeMenu();
+    expect(printMock).not.toHaveBeenCalled();
 
     p.read.mockResolvedValue(after);
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Tindak Lanjut Hold" })).getByRole("button", { name: "Muat Ulang" }));
-    await waitFor(() => expect(disabled(print)).toBe(false));
-    expect(screen.queryByText(SAVED)).toBeNull();
-    fireEvent.click(print);
+    click("Lihat Isi Berita Acara");
+    fireEvent.click(within(screen.getByRole("dialog", { name: `Isi Berita Acara ${number}` })).getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(disabled(besideStep())).toBe(false);
+    fireEvent.click(besideStep());
     expect(await lastPrint()).toContain("Kesimpulan B");
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledTimes(2);
   });
 
-  it("a read that still answers the version before the save does not open the prints", async () => {
+  it("a failed read stops the print with its message, and the page keeps its detail", async () => {
+    const p = await open();
+    p.read.mockRejectedValueOnce(new ApiClientError(503, "Server sibuk"));
+    await PRINTS["beside the step"]();
+    await expect(lastPrint()).rejects.toThrow("Server sibuk");
+    await waitFor(() => expect(p.store.get(errorAtom).message).toBe("Server sibuk"));
+    expect(screen.getByText("LOT-HOLD")).toBeTruthy();
+    expect(screen.queryByText("Gagal memuat Incoming.")).toBeNull();
+    expect(disabled(besideStep())).toBe(false);
+  });
+
+  it("after a save whose refresh failed, the print has the saved texts", async () => {
     vi.spyOn(holdActionService, endpoint).mockResolvedValue(after);
-    const p = page(before);
-    await screen.findByRole("button", { name: "Dokumen LOT-HOLD" });
-    await save();
-    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(2));
-    await expectBlocked();
+    const p = await open();
+    p.read.mockRejectedValueOnce(temporary());
+    await send();
+    expect(await screen.findByText(SAVED)).toBeTruthy();
+    p.read.mockResolvedValue(after);
+    await PRINTS["in Dokumen"]();
+    expect(await lastPrint()).toContain("Kesimpulan B");
+  });
+
+  it.each([["Hold", { reversed: true }, {}], ["receipt", {}, RECEIPT_CORRECTION]])("a corrected %s that only the read of the print finds prints DIBATALKAN", async (_case, hold, lot) => {
+    const p = await open();
+    p.read.mockResolvedValueOnce(held(8, { hold_action: texts("Kesimpulan B"), ...hold }, lot));
+    await PRINTS["beside the step"]();
+    const html = await lastPrint();
+    expect(html).toContain(CANCELLED);
+    expect(html).toContain("Kesimpulan B");
+  });
+
+  it("a Hold that the read no longer has prints nothing and says so", async () => {
+    const p = await open();
+    p.read.mockResolvedValueOnce(incomingWith([wireLot("lot-hold", { version: 8 })]));
+    await PRINTS["beside the step"]();
+    await expect(lastPrint()).rejects.toThrow("BA tidak ditemukan");
+    await waitFor(() => expect(p.store.get(errorAtom).message).toBe("BA tidak ditemukan. Muat ulang halaman."));
+  });
+
+  it("a corrected Hold on the page prints from Dokumen", async () => {
+    await open(held(8, { reversed: true }));
+    await openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: corrected }));
+    expect(await lastPrint()).toContain(CANCELLED);
   });
 });
-
-const RECEIPT_CORRECTION = {
-  corrections: [{ slug: "k-1", kind: "RECEIVE", source_event_slug: "lot-hold", reason: "Salah", occurred_on: "2026-12-16", created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" }],
-};
-const CANCELLED = 'aria-hidden="true">DIBATALKAN<';
 
 describe("F2 the BA part of an open follow-up reads its Hold from the present detail (BR8, AC10)", () => {
   const followUp = () => within(screen.getByRole("dialog", { name: "Tindak Lanjut Hold" }));
@@ -223,12 +308,30 @@ describe("F2 the BA part of an open follow-up reads its Hold from the present de
     await p.readAgain();
     await waitFor(() => expect(followUp().queryByRole("button", { name: "Unggah BA" })).toBeNull());
     expectReadOnly(followUp());
-    fireEvent.click(followUp().getByRole("button", { name: "Unduh BA" }));
+    // R2-7: the unknown save locks the whole form, so the user prints from "Dokumen" after a close.
+    expect(disabled(followUp().getByRole("button", { name: "Unduh BA" }))).toBe(true);
+    fireEvent.click(followUp().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: `Unduh BA Kuantitas ${COUNT_BA} (Dibatalkan)` }));
     expect(await lastPrint()).toContain(CANCELLED);
+  });
+
+  it("R2-8 BR6 a signed Hold that another operator ended keeps the reason of its lock, without the advice to delete", async () => {
+    const LOCKED = "Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah.";
+    const p = page(qualityHeld(7, { ba_files: [wireBaFile()] }));
+    await openFollowUp();
+    expect(followUp().getByText(`${LOCKED} Hapus semua file itu dulu untuk mengubahnya.`)).toBeTruthy();
+    p.read.mockResolvedValue(incomingWith([wireLot("lot-hold", {
+      version: 8, quality_status: "RELEASE", decisions: [wireHold([wireBaFile()]), wireDecision("qcd-2", { result: "RELEASED", good_qty: 0, reject_qty: 0 })], sampling_plan: planFields,
+    })]));
+    await p.readAgain();
+    expect(await followUp().findByText(LOCKED)).toBeTruthy();
+    expect(followUp().queryByRole("button", { name: /^Hapus / })).toBeNull();
   });
 });
 
-const UNKNOWN = "Status penyimpanan belum pasti";
 const denied = (status: number) => new ApiClientError(status, "Access", { code: "NOT_FOUND" });
 const stale = () => new ApiClientError(409, "Data lot berubah", { code: "STALE_VERSION" });
 

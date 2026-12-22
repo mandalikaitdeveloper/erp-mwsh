@@ -14,6 +14,11 @@ export function baStateOf(lot: IncomingLot, hold: { reversed: boolean }, open: b
   return open ? "OPEN" : "ENDED";
 }
 
+/** A lot with its item in the detail of its Incoming. */
+export function findLot(incoming: ResponseQCIncomingDTO, lotSlug: string): DecisionLotRow | undefined {
+  return (incoming.items ?? []).flatMap((item) => item.lots.map((lot) => ({ item, lot }))).find(({ lot }) => lot.slug === lotSlug);
+}
+
 /** A quality HOLD with its lot, as the detail shows them now. */
 export type PresentQualityHold = DecisionLotRow & { hold: IncomingLot["decisions"][number]; state: BaState };
 
@@ -22,10 +27,9 @@ export type PresentQualityHold = DecisionLotRow & { hold: IncomingLot["decisions
  * corrected HOLD prints "DIBATALKAN" (form-templates BR8, AC10).
  */
 export function presentQualityHold(incoming: ResponseQCIncomingDTO, lotSlug: string, holdSlug: string): PresentQualityHold | undefined {
-  for (const item of incoming.items ?? []) {
-    const lot = item.lots.find(({ slug }) => slug === lotSlug);
-    const hold = lot?.decisions.find(({ slug }) => slug === holdSlug);
-    if (lot && hold) return { item, lot, hold, state: baStateOf(lot, hold, decisionContext(lot, item.rm.uom, lot.sampling_plan).hold?.slug === holdSlug) };
-  }
-  return undefined;
+  const found = findLot(incoming, lotSlug);
+  const hold = found?.lot.decisions.find(({ slug }) => slug === holdSlug);
+  if (!found || !hold) return undefined;
+  const { item, lot } = found;
+  return { item, lot, hold, state: baStateOf(lot, hold, decisionContext(lot, item.rm.uom, lot.sampling_plan).hold?.slug === holdSlug) };
 }

@@ -11,6 +11,7 @@ import { formatFileSize } from "../../attachment/qc-attachment-files";
 import type { BaState } from "../incoming-ba-state";
 import type { BaHold } from "../incoming-decision-forms";
 import { HOLD_ACTION_LABEL } from "../incoming-hold-action-form.schema";
+import { useActionBaPrint } from "../use.ba-hold-print";
 import { useCanChangeHoldAction } from "../use.incoming-hold-action";
 import { BaUploadNotice, useBaUpload } from "./ba-upload-provider";
 import { HoldActionNotice, useHoldAction } from "./hold-action-provider";
@@ -20,27 +21,27 @@ import { sectionTitle } from "./lot-fields";
 export type HoldDialog = { kind: "preview" | "delete"; file: ResponseQCAttachmentDTO };
 
 type LotBaSectionProps = {
+  incoming: ResponseQCIncomingDTO;
+  lotSlug: string;
   hold: BaHold;
   /** What the BA still allows. The follow-up can outlive its HOLD while it keeps the entries of the user. */
   state: BaState;
   /** The four texts of the HOLD. Null: never filled in. */
   texts: ResponseQCHoldActionDTO | null | undefined;
-  category: ResponseQCIncomingDTO["po"]["category"];
   /** The signed files that were not deleted. */
   files: readonly ResponseQCAttachmentDTO[];
   /** The save of this dialog has an unknown result, so the texts wait for it (DS-M07). */
   uncertain: boolean;
   onOpen: (dialog: HoldDialog) => void;
-  onPrint: () => void;
-  printing: boolean;
 };
 
 /** The Berita Acara of a HOLD: its texts, its print, and its signed files. A quantity HOLD and a quality HOLD share it. */
-export function LotBaSection({ hold, state, texts, category, files, uncertain, onOpen, onPrint, printing }: LotBaSectionProps) {
+export function LotBaSection({ incoming, lotSlug, hold, state, texts, files, uncertain, onOpen }: LotBaSectionProps) {
   const upload = useBaUpload();
   const holdAction = useHoldAction();
+  const { printBa, isPending } = useActionBaPrint();
   const corrected = state === "CORRECTED";
-  const canChange = useCanChangeHoldAction(category)(hold.owner) && !corrected;
+  const canChange = useCanChangeHoldAction(incoming.po.category)(hold.owner) && !corrected;
   const open = state === "OPEN";
   // One unknown save at a time: each other write of this part waits for its result (DS-M07).
   const waiting = upload.uncertain || holdAction.uncertain;
@@ -54,7 +55,8 @@ export function LotBaSection({ hold, state, texts, category, files, uncertain, o
               <FilePenLine className="size-3.5" aria-hidden /> Isi Berita Acara
             </Button>
           )}
-          <Button type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={printing || holdAction.awaitsRead(hold.slug, hold.lot_version)} onClick={onPrint}>
+          <Button type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={isPending || holdAction.isUnsettled(hold.slug)}
+            onClick={() => void printBa(incoming.slug, lotSlug, hold.slug)}>
             <Download className="size-3.5" aria-hidden /> Unduh BA
           </Button>
         </div>
@@ -67,9 +69,11 @@ export function LotBaSection({ hold, state, texts, category, files, uncertain, o
           </div>
         ))}
       </dl>
-      {/* The files of an ended HOLD cannot be deleted, so this way out exists only for an open one. */}
-      {canChange && open && files.length > 0 && (
-        <p className="text-xs text-muted-foreground">Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah. Hapus semua file itu dulu untuk mengubahnya.</p>
+      {canChange && files.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {/* The files of an ended HOLD cannot be deleted, so this way out exists only for an open one. */}
+          Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah.{open && " Hapus semua file itu dulu untuk mengubahnya."}
+        </p>
       )}
       <HoldActionNotice />
       <BaUploadNotice />

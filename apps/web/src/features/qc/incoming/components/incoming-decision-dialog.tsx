@@ -13,8 +13,6 @@ import { decisionReloadMessage } from "../incoming-errors";
 import { useIncomingDecisionForm, type DecisionDraft } from "../use.incoming-decision-form";
 import type { DecisionRecovery } from "../use.incoming-decision-recovery";
 import { useLotDialogGuard } from "../use.lot-dialog-guard";
-import { useBaHoldRender } from "../use.ba-hold-print";
-import { useActionLotPrint } from "../use.lot-print";
 import { useBaUpload } from "./ba-upload-provider";
 import { DecisionHoldPanel } from "./decision-hold-panel";
 import { useHoldAction } from "./hold-action-provider";
@@ -73,8 +71,6 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
   const guard = useLotDialogGuard({ dirty: decision.dirty && !decision.kept, uncertain, busy, onClose });
   const [photo, setPhoto] = useState<ShownDefectPhoto | null>(null);
   const [holdDialog, setHoldDialog] = useState<HoldDialog | null>(null);
-  const { print, isPending: printing } = useActionLotPrint();
-  const renderBaHold = useBaHoldRender();
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const entries = useRef<HTMLDivElement>(null);
 
@@ -136,8 +132,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
           {!row && <p className="text-sm text-muted-foreground">Tidak ada lot yang menunggu cek kualitas.</p>}
           {row && context && (
             <>
-              {onHold && <DecisionHoldPanel context={context} ba={ba} category={incoming.po.category} uncertain={uncertain} onOpen={setHoldDialog} onOpenPhoto={setPhoto} printing={printing}
-                onPrint={({ item, lot, hold }) => void print(() => renderBaHold({ incoming, item, lot, hold }))}
+              {onHold && <DecisionHoldPanel incoming={incoming} context={context} ba={ba} uncertain={uncertain} onOpen={setHoldDialog} onOpenPhoto={setPhoto}
                 notice={decision.batchMissing && !closedHold && !uncertain && (
                   // The read of a refusal in the refresh cycle: the entries stay through a failed read (L472), and the
                   // plan status above shows that failure with "Coba Lagi" (BR2-F2).

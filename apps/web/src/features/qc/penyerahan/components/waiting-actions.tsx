@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useBaUpload } from "@/features/qc/incoming/components/ba-upload-provider";
+import { useActionBaPrint } from "@/features/qc/incoming/use.ba-hold-print";
 import type { IncomingWorkSearch } from "@/features/qc/incoming/incoming-work-search";
 import { baHoldOfRow, HOLD_CHECK, type RowHold } from "../penyerahan-hold";
-import { useActionBaPrint } from "../use.penyerahan";
 import { BaFilesDialog } from "./ba-files-dialog";
 import { LotReportsMenu } from "./lot-reports-menu";
 
@@ -60,7 +60,7 @@ function HoldBaActions({ row, hold, named }: { row: ResponseQCPenyerahanLotDTO; 
   const ba = named ? `BA ${HOLD_CHECK[hold.owner]}` : "BA";
   return (
     <>
-      <Button type="button" variant="outline" size="sm" className={action} disabled={isPending} aria-label={`Unduh ${ba} ${row.lot_code}`} onClick={() => void printBa(row, hold)}>
+      <Button type="button" variant="outline" size="sm" className={action} disabled={isPending} aria-label={`Unduh ${ba} ${row.lot_code}`} onClick={() => void printBa(row.incoming.slug, row.slug, hold.slug)}>
         <Download className="size-3.5" aria-hidden /> Unduh {ba}
       </Button>
       {uploaded && (
