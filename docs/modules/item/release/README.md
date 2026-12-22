@@ -75,6 +75,24 @@ RM code, and ends with the `staging` → `main` release. After S12, every module
   identifiers to `delivery_note` (Q66). S12f writes
   only planning docs until that merge (user 2026-12-21, Q65).
 
+### S12d update and docs sync (2026-12-22)
+
+- **Problem.** S12a, S12b, S12c-1, S12c-2, S12e, and S12f are merged into `staging` (PR #1004, #1013, #1012, #1016,
+  #1025, #1048). The status lines, the plan links, and the Scope table of this folder, `docs/prd/README.md`, and
+  `slices-todo.md` still show S12c-2 and S12f as "QA pending" and S12d as "designed". The S12d design (BR17,
+  data.md §7) still keeps the old keys on the LEGACY lines of `stock_transfer_items` and `stock_opname_items` (Q21).
+  S12f BR32 converted every LEGACY document to ITEM (Q68), so that exception is stale.
+- **Who has it.** The release owner (release 1 and release 2 decisions), the next agent that builds S12d, and the QA
+  holder (reads the status rows).
+- **Outcome.** The docs show the merged state of every S12 sub-slice. BR17 and data.md §7 describe a migration that
+  fits the schema after S12f. A plan for S12d exists and waits for the release 1 sign-off.
+- **Success signal.** No S12 doc names a merged sub-slice as planned, designed, or QA pending. The S12d plan passes the
+  PLAN review. No S12d migration or code change is on this branch.
+- **Non-goals.** The S12d build (release 2): it waits for the written sign-off of release 1 (BR17, Q15). The drop of the
+  legacy tables, the two backup tables, and the `stock_domain` column with its enum (BR38): a separate later job (Q70).
+  Approved historical records (QA reports, review records, ledgers) stay as written.
+- **Affected.** Docs only: this folder, `docs/prd/README.md`, `docs/modules/item/slices-todo.md`, and a new S12d plan.
+
 ## Codebase findings
 
 ### Production data shape (development database `flamboyan`, schema of `main`, 178 migrations, 2026-12-17)
@@ -277,7 +295,7 @@ Out of scope:
 | BR14 | S12b removes every reader and writer of the legacy tables from the API, web, `@erp/shared`, queues, scripts, and tests. An arch test refuses any new reference to a legacy table or delegate. The legacy tables stay in the database, frozen. Allowed readers: the S12a scripts, test setup and migration tests, the three history readers of Q23, the integration stock document id check (no reuse of a pre-cutover movement id), the warehouse role-change guard (a warehouse with legacy stock movements keeps its role, as before S12b; S12d decides), and the single legacy-rows test helper (seed, cleanup, and read-back assertions of tests that guard a rule still in force; every use marked OLD-ROW or FK-GUARD, plan note N8). | User Q3; brief S12 items 3, 7, 8, 9 | arch test | implemented (S12b, [plan](../../../plans/2026-12-18-item-s12b-removal.md)) |
 | BR15 | Each role that holds a legacy key holds the matching item key of the ADR 0031 Key map after release 1; then the legacy keys are removed. No key outside the map is added. | User Q12; ADR 0031 | migrations | implemented (S12b) |
 | BR16 | The development seed loads the same seed data into items, item stock, item issuance, production recipes, and item suppliers, not into the legacy tables. | User Q14 | seed | implemented (S12b) |
-| BR17 | S12d drops the old key columns (except on `stock_transfer_items` and `stock_opname_items`, whose LEGACY lines keep them, Q21), the CHECKs that name them, `raw_materials.paired_fg_id`, the pair triggers and function, and `finish_goods.count_fg_stock_in_rm_planning`. It runs only after release 1 is stable and the user signs off in writing. The migration aborts when any ADR 0029 row still has `item_id` NULL. | User Q6, Q15; brief S12 items 3, 5 | migration | draft |
+| BR17 | S12d drops the old key columns of every ADR 0029 table, `stock_transfer_items` and `stock_opname_items` included (S12f BR32 left no LEGACY line, Q69), the CHECKs that name them, `raw_materials.paired_fg_id`, the pair triggers and function, and `finish_goods.count_fg_stock_in_rm_planning`. The readers drop the old-row filter (`item_id` not null) in the same sub-slice. The legacy tables, the two backup tables, and the `stock_domain` column with its enum stay (Q70). It runs only after release 1 is stable and the user signs off in writing. The migration aborts when any ADR 0029 row still has `item_id` NULL. | User Q6, Q15, Q69, Q70; brief S12 items 3, 5 | migration | draft |
 | BR18 | The pair docs (`docs/modules/forecast/paired-fg-stock/`, `docs/modules/qc/handover-to-fg/`, `docs/testing/fg-paired-rm-fe-uit.md`) are marked history. | Brief S12 item 4 | docs | implemented (S12b) |
 | BR19 | "FG item" and "RM item" stay as item types. The terms of the old masters ("Daftar Produk", "Daftar RM", RM barcode, FG code, paired RM) are removed or marked history in `docs/product-context.md` and the module docs. | User Q16 | docs | implemented (S12b) |
 | BR20 | The release gate tool reads data in a read-only transaction and writes nothing except the forecast runs it starts on the clone builds. It exports, per SKU, the master, stock per Warehouse and condition, issuance per month, recipe lines, suppliers, open PO lines, and Work Orders, and per SKU and month the FG Forecast, BOM need, and RM Recommendation, from side A (`main` build) and side B (`staging` build after the script) on one clone. Each difference not on the intended differences list is a GAP. | User Q13; slices-todo §6 item 8 | tool | draft |
@@ -338,6 +356,9 @@ SKUs below are examples in the shape of the development data.
 | AC27 | BR16 | Given an empty development database, when the seed runs, then items, item stock, and item issuance hold the seed rows and `finish_goods` is empty | - | seed check |
 | AC28 | BR17 | Given one `forecasts` row with `item_id` NULL, when the S12d migration runs, then it aborts and drops nothing | - | migration test |
 | AC29 | BR17 | Given every ADR 0029 row has an `item_id`, when the S12d migration runs, then `fg_id` is gone from `forecasts` and the pair triggers are gone | - | migration test |
+| AC68 | BR17 | Given every ADR 0029 row has an `item_id` and no LEGACY stock opname or transfer line exists, when the S12d migration runs, then `stock_opname_items` and `stock_transfer_items` have no `fg_id`, `rm_id`, `entity_type`, or `entity_id`, and their `item_id` is NOT NULL | - | migration test |
+| AC69 | BR17 | Given the state of AC68, when the S12d migration runs, then `finish_goods`, `raw_materials`, `stock_movements`, and the `stock_domain` columns still exist with their rows; on a production clone the two backup tables outside Prisma (`fg_recipe_items_bak_20261123_shr`, `finish_good_forecast_params_bak_20261208`) also keep their rows | - | migration test |
+| AC70 | BR17 | Given one `stock_opname_items` row with `stock_domain` LEGACY, when the S12d migration runs, then it aborts and drops nothing | - | migration test |
 | AC30 | BR20 | Given side A shows GOOD 12 and side B shows GOOD 12 for `GOR-30` at `gfg-bdg`, when the gate tool runs, then no GAP is reported for that row | - | tool test |
 | AC31 | BR20, BR21 | Given side B shows an FG Forecast of 95 and side A 100 for `GOR-30` in 2027-01, and no intended difference covers it, when the gate tool runs, then one GAP is reported and the release is blocked | - | tool test, QA black box |
 | AC32 | BR18 | Given S12b is merged, when a reader opens `docs/modules/forecast/paired-fg-stock/README.md`, then its first line says the pair is history (removed in S12) | - | QA black box (docs) |
@@ -642,6 +663,18 @@ QA scope: report needed: black box AC1–AC35 on a production clone (S12c), whit
   condition documents, attachments, RM issuance). The script handles every legacy history table, and the dry run on a
   fresh dump of each deployment runs before the window. The start bundle shows it.
 
+### Session 2026-12-22 (S12d update and docs sync)
+
+- Q: Scope of S12d on branch `feature/item-s12d-followups`, while release 1 is not on `main`? → A: Fix the stale S12
+  docs and write the S12d plan now, with no migration and no code. S12d is built after the written sign-off of
+  release 1 (user). Applied: S12d update, Scope.
+- Q69: The Q21 exception of BR17 (LEGACY lines keep their old keys) after S12f BR32? → A: BR32 left no LEGACY line, so
+  S12d drops the old keys of `stock_transfer_items` and `stock_opname_items` too (agent from Q68; user confirmed the S12d
+  scope 2026-12-22). Applied: BR17, AC68, AC70, data.md §7.
+- Q70: Does S12d also drop the legacy tables, the two backup tables, and the `stock_domain` column with its LEGACY value
+  (BR38)? → A: No. S12d drops the old keys only. The legacy tables and the backups stay as a fallback source. A separate
+  job with its own written sign-off drops them (user). Applied: BR17, AC69, Non-goals.
+
 ## Ready
 
 Ready: 2026-12-17, user (Mikael) — the Definition of Ready holds (`feature-discovery` step 7).
@@ -691,6 +724,19 @@ Ready (S12f full history and English names): 2026-12-21, user (Mikael).
   and enum while the drop waits (BR38); (4) the order of migrations against the #995 port and the S12a stages; (5) the
   rename SQL (RENAME only, AB9) of BR36 across Prisma, `@erp/shared`, API, and web; (6) the Rollout note item 4 of
   S12b becomes history after S12f.
+- Next: ARC (Mikael).
+
+Ready (S12d update and docs sync): 2026-12-22, user (Mikael).
+
+### SA hand-off note (S12d update, 2026-12-22)
+
+- SA executor: claude:claude-opus-5-5 (this session, orchestrator).
+- Self-review SA: BR17 has AC28, AC29, AC68–AC70; AC28 and AC70 are the negative examples; no screen changes, so no
+  `ui.md` requirement. Result: pass.
+- Open for ARC: (1) rewrite data.md §7 for BR17 after S12f (no Q21 exception; NOT NULL on `item_id` of
+  `stock_opname_items` and `stock_transfer_items`; the `stock_domain` columns stay); (2) the docs sync list of plan a
+  (status lines, Scope table, BR14, Rollout note 4, data.md §5 and the row of line 64, flow.md, runbook, PRD row,
+  `slices-todo.md`); (3) the S12d plan with the build gate "written sign-off of release 1".
 - Next: ARC (Mikael).
 
 ## Rollout notes (S12b)
