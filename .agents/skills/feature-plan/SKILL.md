@@ -24,6 +24,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
 2. Fill `## Brief` and `## Design` (at most 10 lines). Bug: the `bug-fix` capture, the failing
    test that T1 writes, the expected result with its source, and the root cause with
    `path:line`. Fast: the approach, the files, and the reason.
+   A plan mini that edits a dialog greps Known Deviations in `docs/DESIGN.md` for its file (L456).
 3. Write 1–3 tasks in the same table shape as the full plan, with the `Owner` column, so the
    board draws them. No per-position groups and no `## Per position` table: the last task names
    the hand-off. A fourth task or a Standard trigger means a wrong tier: escalate (flow §2.0
