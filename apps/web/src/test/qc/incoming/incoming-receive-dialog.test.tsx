@@ -2014,6 +2014,106 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
       expect((dialog().getByLabelText(/Nomor SJ/) as HTMLInputElement).value).toBe("SJ-01");
       expect(dialog().queryByRole("textbox", { name: NUMBER })).toBeNull();
     });
+
+    // CODE review branch r1 C1 (DS-M06, FF06): the message of "Nomor internal" goes with its field. When the last mark goes, the
+    // field goes, and a later mark shows it again with the suggestion and without the old message.
+    describe("the message of Nomor internal when its last mark goes (CODE r1 C1)", () => {
+      const EMPTY_NUMBER = "Nomor internal wajib diisi";
+      const numberError = () => document.getElementById("internal_batch_number-error");
+      // The first read has no number, so the untouched field stays empty and the save is refused at it; later reads suggest INTERNAL.
+      const refuseEmptyNumber = async (mark: () => void) => {
+        suggestMock.mockReset();
+        suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion(null)).mockResolvedValue(wireInternalBatchSuggestion(INTERNAL));
+        mount(withoutSj());
+        itemNotArrived("BOTOL KACA");
+        fillLine("BOX PARFUM", 1, "40", "25", "B-2411");
+        mark();
+        expect(await dialog().findByText("Ketik nomor internal.")).toBeDefined();
+        submit();
+        expect(await dialog().findByText(EMPTY_NUMBER)).toBeDefined();
+        expect(numberField().getAttribute("aria-invalid")).toBe("true");
+      };
+      const expectSuggestedWithoutError = async () => {
+        await waitFor(() => expect(numberField().value).toBe(INTERNAL));
+        expect(numberField().getAttribute("aria-invalid")).not.toBe("true");
+        expect(numberError()).toBeNull();
+        expect(dialog().queryByText(EMPTY_NUMBER)).toBeNull();
+      };
+
+      it("(a) a save refused with an empty Nomor internal, then the mark unchecked and checked: the suggestion shows without the message", async () => {
+        await refuseEmptyNumber(checkSjMark);
+
+        checkSjMark();
+        expect(dialog().queryByRole("textbox", { name: NUMBER })).toBeNull();
+        checkSjMark();
+
+        await expectSuggestedWithoutError();
+        expect(receiveMock).not.toHaveBeenCalled();
+      });
+
+      it("(b) after QC_INTERNAL_BATCH_TAKEN, the mark unchecked and checked shows the suggestion without the taken message", async () => {
+        suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-004")).mockResolvedValue(wireInternalBatchSuggestion(INTERNAL));
+        receiveMock.mockRejectedValueOnce(taken("SJ-2612-IMP-004"));
+        mount(withoutSj());
+        itemNotArrived("BOTOL KACA");
+        fillLine("BOX PARFUM", 1, "40", "25", "B-2411");
+        checkSjMark();
+        await waitFor(() => expect(numberField().value).toBe("SJ-2612-IMP-004"));
+        submit();
+        expect(await dialog().findByText("Nomor SJ-2612-IMP-004 sudah dipakai")).toBeDefined();
+        await waitFor(() => expect(numberField().value).toBe(INTERNAL));
+
+        checkSjMark();
+        expect(dialog().queryByRole("textbox", { name: NUMBER })).toBeNull();
+        checkSjMark();
+
+        await expectSuggestedWithoutError();
+        expect(dialog().queryByText("Nomor SJ-2612-IMP-004 sudah dipakai")).toBeNull();
+      });
+
+      it("(c) a Tidak ada batch line keeps the field, so the uncheck of Tidak ada nomor SJ keeps its message", async () => {
+        await refuseEmptyNumber(() => {
+          checkSjMark();
+          markAbsentBatch("BOX PARFUM", 1);
+        });
+
+        checkSjMark();
+
+        expect(numberField().value).toBe("");
+        expect(numberField().getAttribute("aria-invalid")).toBe("true");
+        expect(numberError()?.textContent).toBe(EMPTY_NUMBER);
+      });
+
+      it("Tidak ada batch alone: its last mark unchecked and checked shows the suggestion without the message", async () => {
+        await refuseEmptyNumber(() => markAbsentBatch("BOX PARFUM", 1));
+
+        markAbsentBatch("BOX PARFUM", 1);
+        expect(dialog().queryByRole("textbox", { name: NUMBER })).toBeNull();
+        markAbsentBatch("BOX PARFUM", 1);
+
+        await expectSuggestedWithoutError();
+      });
+
+      it("(d) a stored SJ number that arrives from the server removes the mark and its message; a later Tidak ada batch shows the suggestion clean", async () => {
+        const reload = vi.fn(async () => true);
+        suggestMock.mockReset();
+        suggestMock.mockResolvedValueOnce(wireInternalBatchSuggestion(null)).mockResolvedValue(wireInternalBatchSuggestion(INTERNAL));
+        const view = render(<BatchHost incoming={withoutSj()} reload={reload} />, { wrapper: signedInWrapper() });
+        itemNotArrived("BOTOL KACA");
+        fillLine("BOX PARFUM", 1, "40", "25", "B-2411");
+        checkSjMark();
+        expect(await dialog().findByText("Ketik nomor internal.")).toBeDefined();
+        submit();
+        expect(await dialog().findByText(EMPTY_NUMBER)).toBeDefined();
+
+        view.rerender(<BatchHost incoming={withoutSj({ sj_number: "SJ-B", sj_date: "2026-12-20" })} reload={reload} />);
+        await waitFor(() => expect(sjMark()).toBeNull());
+        expect(dialog().queryByRole("textbox", { name: NUMBER })).toBeNull();
+        markAbsentBatch("BOX PARFUM", 1);
+
+        await expectSuggestedWithoutError();
+      });
+    });
   });
 });
 

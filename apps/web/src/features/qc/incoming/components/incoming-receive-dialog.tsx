@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { PackageCheck } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -117,8 +117,15 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
     value: internalNumber ?? "",
     fill: (number) => form.setValue("internal_batch_number", number),
   });
+  // The last mark gone ("Tidak ada nomor SJ", a "Tidak ada batch" line, an item that did not come, or a stored SJ number that
+  // arrives) hides "Nomor internal". Its message goes with it, so a later mark shows the suggestion without it (DS-M06, FF06).
+  const { activate: activateSuggestion, deactivate: deactivateSuggestion } = suggestion;
+  const hideNumber = useCallback(() => {
+    deactivateSuggestion();
+    form.clearErrors("internal_batch_number");
+  }, [deactivateSuggestion, form]);
   // Only a change of a mark or of the date, or the reset of the open, starts a read; a render with old marks never does (FT05).
-  useSuggestionActivation(form, suggestion, RECEIVE_SUGGESTION_FIELDS, () => receiveSuggestionDate(form.getValues()));
+  useSuggestionActivation(form, { activate: activateSuggestion, deactivate: hideNumber }, RECEIVE_SUGGESTION_FIELDS, () => receiveSuggestionDate(form.getValues()));
 
   // The stored destinations that the form last followed. A value that differs from them is a choice of QC.
   const followed = useRef<Record<string, string>>({});
