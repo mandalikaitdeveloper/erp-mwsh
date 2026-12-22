@@ -283,10 +283,12 @@ describe("S12f English names (BR36, AC66, AC58 part 1)", () => {
       `SELECT a.attname::text AS name FROM pg_attribute a WHERE a.attrelid IN ('stock_opnames_pic_account_id_idx'::regclass, 'qc_incomings_delivery_note_date_idx'::regclass, 'qc_incomings_delivery_note_number_trgm_idx'::regclass) AND a.attnum > 0 ORDER BY 1`,
     );
     expect(attributes).toEqual(["delivery_note_date", "delivery_note_number", "pic_account_id"]);
-    expect(await names(`SELECT conname AS name FROM pg_constraint WHERE conrelid = 'stock_opnames'::regclass AND conname ~ '(_(pic|pj)_account_id_|pre18)' ORDER BY 1`)).toEqual([
-      "pre18_pj_required",
-      "stock_opnames_pic_account_id_fkey",
-    ]);
+    // PostgreSQL before 18 stores no pg_constraint row for a NOT NULL, named or not.
+    expect(await names(`SELECT conname AS name FROM pg_constraint WHERE conrelid = 'stock_opnames'::regclass AND conname ~ '(_(pic|pj)_account_id_|pre18)' ORDER BY 1`)).toEqual(
+      (await serverHasNamedNotNull()) ? ["pre18_pj_required", "stock_opnames_pic_account_id_fkey"] : ["stock_opnames_pic_account_id_fkey"],
+    );
+    const notNull = await client.query(`SELECT a.attnotnull FROM pg_attribute a WHERE a.attrelid = 'stock_opnames'::regclass AND a.attname = 'pic_account_id'`);
+    expect(notNull.rows).toEqual([{ attnotnull: true }]);
   });
 
   test("the rename migration holds only RENAME statements (BR36, AB9)", async () => {
