@@ -84,7 +84,7 @@ const specialIssue = (fields: Record<string, unknown> = {}) => ResponseQCIssueSc
   summary: { issued_qty: 13, returned_qty: 0, settled_qty: 0, outstanding_qty: 0, item_count: 1 },
   items: [{
     ...wireIssue.items[0]!, source_condition: "HOLD", issued_qty: 13, returned_qty: 0, settled_qty: 0, outstanding_qty: 0,
-    lot: { ...wireIssue.items[0]!.lot, lot_code: "L1", rm: { ...wireIssue.items[0]!.lot.rm, uom: "Pcs" } },
+    lot: { ...wireIssue.items[0]!.lot, lot_code: "L1", unit: { ...wireIssue.items[0]!.lot.unit, name: "Pcs" }, item_unit: { ...wireIssue.items[0]!.lot.item_unit, name: "Pcs" } },
   }],
   lot_code: "L1",
   special_test: { name: "Uji Bocor" },

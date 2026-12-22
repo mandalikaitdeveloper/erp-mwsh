@@ -25,8 +25,8 @@ export const ReceiveCheckSchema = RequestQCIncomingSchema
   .superRefine(validateQCIncomingRequest);
 
 // Terima Fisik has no note (plan 2026-12-21-remove-physical-receipt-notes): a refused `notes` path names no field.
-const ROOT_FIELDS: readonly string[] = ["received_on", "sj_number", "sj_date", "internal_batch_number"];
-const isRootField = (path: string): path is "received_on" | "sj_number" | "sj_date" | "internal_batch_number" => ROOT_FIELDS.includes(path);
+const ROOT_FIELDS: readonly string[] = ["received_on", "delivery_note_number", "delivery_note_date", "internal_batch_number"];
+const isRootField = (path: string): path is "received_on" | "delivery_note_number" | "delivery_note_date" | "internal_batch_number" => ROOT_FIELDS.includes(path);
 
 // `rows` maps each request row and its packing index to the line that the warehouse typed (ui.md → Terima ke Gudang QC);
 // `wireItemSlugs` are the PO item slugs of the request rows: a refused destination of row N belongs to the Tujuan select of that PO item (BR14).
@@ -67,8 +67,8 @@ export const initialValues = (incoming: ResponseQCIncomingDTO): Values => ({
   received_on: todayInJakarta(),
   items: (incoming.items ?? []).map((item) => blankReceiveItem(item.po_item_slug)),
   absent: {},
-  sj_number: incoming.sj_number ?? "",
-  sj_date: incoming.sj_date ?? "",
+  delivery_note_number: incoming.delivery_note_number ?? "",
+  delivery_note_date: incoming.delivery_note_date ?? "",
   sj_files: [],
   packing_list_files: [],
   destinations: storedDestinations(incoming.items ?? []),
@@ -87,8 +87,8 @@ export const attemptValues = (payload: ReceivePayload, incoming: ResponseQCIncom
     items: display ? [...syncReceiveItems(display.items, slugs)] : receiveItemsOfRequest(payload.items, slugs),
     absent: display ? { ...display.absent } : {},
     // The request sends no empty SJ field, and the stored value stays then.
-    sj_number: payload.sj_number ?? incoming.sj_number ?? "",
-    sj_date: payload.sj_date ?? incoming.sj_date ?? "",
+    delivery_note_number: payload.delivery_note_number ?? incoming.delivery_note_number ?? "",
+    delivery_note_date: payload.delivery_note_date ?? incoming.delivery_note_date ?? "",
     sj_files: [...(payload.sj_files ?? [])],
     packing_list_files: [...(payload.packing_list_files ?? [])],
     destinations: {

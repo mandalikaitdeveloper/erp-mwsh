@@ -288,7 +288,7 @@ describe("AB28: a sure 409 STALE_VERSION keeps the receive dialog through its de
     await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
     const [first, second] = p.write.mock.calls;
     expect(first?.[1].expected_po_version).toBe(5);
-    expect(second?.[1]).toMatchObject({ expected_version: 4, expected_po_version: 6, sj_number: "SJ-01" });
+    expect(second?.[1]).toMatchObject({ expected_version: 4, expected_po_version: 6, delivery_note_number: "SJ-01" });
     expect(second?.[1].sj_files?.[0]?.file).toBe(first?.[1].sj_files?.[0]?.file);
     expect(second?.[1].items).toEqual(first?.[1].items);
   });
@@ -311,7 +311,7 @@ describe("AB28: a sure 409 STALE_VERSION keeps the receive dialog through its de
   });
 
   // CODE review branch r1 F1 (D12, AB28): Purchasing corrected the Surat Jalan and so changed the Incoming version.
-  const correctedSj = () => ResponseQCIncomingSchema.parse({ ...fresh(), sj_number: "SJ-002", sj_date: "2026-10-18" });
+  const correctedSj = () => ResponseQCIncomingSchema.parse({ ...fresh(), delivery_note_number: "SJ-002", delivery_note_date: "2026-10-18" });
   const SJ_CHANGED = "Data Surat Jalan berubah di server. Periksa sebelum mengirim.";
   const openWithStoredSj = async () => {
     fireEvent.click(await screen.findByRole("button", { name: "Terima Fisik" }));
@@ -338,8 +338,8 @@ describe("AB28: a sure 409 STALE_VERSION keeps the receive dialog through its de
 
     await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
     const [first, second] = p.write.mock.calls;
-    expect(first?.[1]).toMatchObject({ sj_number: "SJ-001", sj_date: "2026-10-16" });
-    expect(second?.[1]).toMatchObject({ expected_version: 4, expected_po_version: 6, sj_number: "SJ-002", sj_date: "2026-10-18" });
+    expect(first?.[1]).toMatchObject({ delivery_note_number: "SJ-001", delivery_note_date: "2026-10-16" });
+    expect(second?.[1]).toMatchObject({ expected_version: 4, expected_po_version: 6, delivery_note_number: "SJ-002", delivery_note_date: "2026-10-18" });
     expect(second?.[1].sj_files?.[0]?.file).toBe(first?.[1].sj_files?.[0]?.file);
   });
 
@@ -365,7 +365,7 @@ describe("AB28: a sure 409 STALE_VERSION keeps the receive dialog through its de
     await waitFor(() => expect(sendButton().disabled).toBe(false));
     submit();
     await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
-    expect(p.write.mock.calls[1]?.[1]).toMatchObject({ expected_version: 4, sj_number: "SJ-002", sj_date: "2026-10-18" });
+    expect(p.write.mock.calls[1]?.[1]).toMatchObject({ expected_version: 4, delivery_note_number: "SJ-002", delivery_note_date: "2026-10-18" });
   });
 
   it.each([403, 404])("AB28: a %s read after STALE_VERSION closes the dialog", async (status) => {

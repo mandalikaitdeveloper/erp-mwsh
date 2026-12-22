@@ -64,30 +64,30 @@ describe("validateArrivalFile", () => {
 });
 
 describe("receiveDocumentProblems (final-decision BR24)", () => {
-  const filled = { packing_list_files: [pdf("pl.pdf")], sj_number: "SJ-1", sj_date: "2026-12-21", sj_files: [pdf("sj.pdf")] };
-  const empty = { packing_list_files: [], sj_number: " ", sj_date: "", sj_files: [] };
+  const filled = { packing_list_files: [pdf("pl.pdf")], delivery_note_number: "SJ-1", delivery_note_date: "2026-12-21", sj_files: [pdf("sj.pdf")] };
+  const empty = { packing_list_files: [], delivery_note_number: " ", delivery_note_date: "", sj_files: [] };
   const none = { packingList: false, sj: false };
 
   test("accepts a complete set of new documents", () => {
-    expect(receiveDocumentProblems(filled, { sj_number: null }, none)).toEqual([]);
+    expect(receiveDocumentProblems(filled, { delivery_note_number: null }, none)).toEqual([]);
   });
 
   test("names every missing document in field order", () => {
-    expect(receiveDocumentProblems(empty, { sj_number: null }, none)).toEqual([
+    expect(receiveDocumentProblems(empty, { delivery_note_number: null }, none)).toEqual([
       { field: "packing_list_files", message: PACKING_LIST_REQUIRED_MESSAGE },
-      { field: "sj_number", message: "Nomor SJ wajib diisi" },
-      { field: "sj_date", message: "Tanggal SJ wajib diisi" },
+      { field: "delivery_note_number", message: "Nomor SJ wajib diisi" },
+      { field: "delivery_note_date", message: "Tanggal SJ wajib diisi" },
       { field: "sj_files", message: "File Surat Jalan wajib diunggah" },
     ]);
   });
 
   test("a stored Packing List and a stored Surat Jalan file count as present", () => {
-    expect(receiveDocumentProblems({ ...empty, sj_number: "SJ-1", sj_date: "2026-12-21" }, { sj_number: null }, { packingList: true, sj: true })).toEqual([]);
+    expect(receiveDocumentProblems({ ...empty, delivery_note_number: "SJ-1", delivery_note_date: "2026-12-21" }, { delivery_note_number: null }, { packingList: true, sj: true })).toEqual([]);
   });
 
   test("a stored SJ number cannot be cleared", () => {
-    expect(receiveDocumentProblems({ ...filled, sj_number: "" }, { sj_number: "SJ-OLD" }, none)).toEqual([
-      { field: "sj_number", message: "Nomor SJ sudah tersimpan (SJ-OLD) dan tidak bisa dikosongkan" },
+    expect(receiveDocumentProblems({ ...filled, delivery_note_number: "" }, { delivery_note_number: "SJ-OLD" }, none)).toEqual([
+      { field: "delivery_note_number", message: "Nomor SJ sudah tersimpan (SJ-OLD) dan tidak bisa dikosongkan" },
     ]);
   });
 });

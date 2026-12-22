@@ -218,7 +218,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     // BR1, BR16: the restored values decide the stage (a restored Cek 2 of a HOLD) and the tick, not the values before the reset. The
     // cards that these values send read now; hidden cards read nothing until a handler shows them (`confirmKept`).
     const shownRow = followedLive(shown.recheck) ?? confirmed;
-    if (shownRow && sendsSpecialTests(shown, decisionContext(shownRow.lot, shownRow.item.rm.uom, shownRow.lot.sampling_plan, shown.recheck))) {
+    if (shownRow && sendsSpecialTests(shown, decisionContext(shownRow.lot, shownRow.item.unit.name, shownRow.lot.sampling_plan, shown.recheck))) {
       confirmKept(shownRow.lot.special_plan?.standard.slug);
     }
     if (!standard) return;
@@ -426,7 +426,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     form.clearErrors();
     // The new plans can show the hidden cards of a restored draft, for example after a reversed HOLD: they confirm their versions now.
     const accepted = form.getValues();
-    if (sendsSpecialTests(accepted, decisionContext(live.lot, live.item.rm.uom, nextPlan, accepted.recheck))) confirmKept(live.lot.special_plan?.standard.slug);
+    if (sendsSpecialTests(accepted, decisionContext(live.lot, live.item.unit.name, nextPlan, accepted.recheck))) confirmKept(live.lot.special_plan?.standard.slug);
   }
 
   const refusal = command.firstSendFailure ?? command.postReplayRejection;

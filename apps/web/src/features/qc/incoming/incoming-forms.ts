@@ -40,17 +40,17 @@ export function suggestBoxes(
 
 export const PACKING_LIST_REQUIRED_MESSAGE = "File Packing List wajib diunggah";
 
-type ReceiveDocumentProblem = { field: "sj_number" | "sj_date" | "sj_files" | "packing_list_files"; message: string };
-type ReceiveDocumentValues = { packing_list_files: readonly unknown[]; sj_number: string; sj_date: string; sj_files: readonly unknown[] };
+type ReceiveDocumentProblem = { field: "delivery_note_number" | "delivery_note_date" | "sj_files" | "packing_list_files"; message: string };
+type ReceiveDocumentValues = { packing_list_files: readonly unknown[]; delivery_note_number: string; delivery_note_date: string; sj_files: readonly unknown[] };
 
 // final-decision BR24: a Packing List file and the SJ number, date, and file are required. A stored file counts.
-export const receiveDocumentProblems = (values: ReceiveDocumentValues, incoming: Pick<ResponseQCIncomingDTO, "sj_number">, stored: { packingList: boolean; sj: boolean }): ReceiveDocumentProblem[] => {
+export const receiveDocumentProblems = (values: ReceiveDocumentValues, incoming: Pick<ResponseQCIncomingDTO, "delivery_note_number">, stored: { packingList: boolean; sj: boolean }): ReceiveDocumentProblem[] => {
   const problems: ReceiveDocumentProblem[] = [];
   if (!stored.packingList && values.packing_list_files.length === 0) problems.push({ field: "packing_list_files", message: PACKING_LIST_REQUIRED_MESSAGE });
-  if (values.sj_number.trim() === "") {
-    problems.push({ field: "sj_number", message: incoming.sj_number ? `Nomor SJ sudah tersimpan (${incoming.sj_number}) dan tidak bisa dikosongkan` : "Nomor SJ wajib diisi" });
+  if (values.delivery_note_number.trim() === "") {
+    problems.push({ field: "delivery_note_number", message: incoming.delivery_note_number ? `Nomor SJ sudah tersimpan (${incoming.delivery_note_number}) dan tidak bisa dikosongkan` : "Nomor SJ wajib diisi" });
   }
-  if (!values.sj_date) problems.push({ field: "sj_date", message: "Tanggal SJ wajib diisi" });
+  if (!values.delivery_note_date) problems.push({ field: "delivery_note_date", message: "Tanggal SJ wajib diisi" });
   if (!stored.sj && values.sj_files.length === 0) problems.push({ field: "sj_files", message: "File Surat Jalan wajib diunggah" });
   return problems;
 };
@@ -193,7 +193,7 @@ export function receiveItemsOfRequest(rows: readonly Pick<QCIncomingItemInputDTO
 /** The visible lines of one request row: `item` is the index of the item in the form, `lines[p]` the line of packing index p. */
 export type ReceiveRowLines = { item: number; lines: number[] };
 /** The stored Surat Jalan data that Terima Fisik follows ("" when none is stored, D12, AB28). */
-export type StoredSj = { sj_number: string; sj_date: string };
+export type StoredSj = { delivery_note_number: string; delivery_note_date: string };
 /**
  * What an uncertain receive keeps beside its request, for display only (ui.md → Terima ke Gudang QC): the visible lines,
  * the absent items, the number, the map of the rows, and the stored SJ data that the form followed at the send. The request

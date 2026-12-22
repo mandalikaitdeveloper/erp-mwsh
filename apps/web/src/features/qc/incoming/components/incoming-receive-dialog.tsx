@@ -267,7 +267,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
 
   const confirmationItems: ReceiveConfirmationItem[] | null = openQuestion && openQuestion.items.map((above) => {
     const item = items.find((entry) => entry.po_item_slug === above.po_item_slug);
-    return { ...above, name: item?.rm.name ?? above.po_item_slug, unit: item?.rm.uom ?? null };
+    return { ...above, name: item?.item.name ?? above.po_item_slug, unit: item?.unit.name ?? null };
   });
 
   // An uncertain attempt asks before the dialog closes: closing discards the attempt (FS12-1).

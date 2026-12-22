@@ -6,11 +6,11 @@ import type { ReceiveFormValues } from "./receive-item";
 
 export type StoredSjField = keyof StoredSj;
 
-const SJ_FIELDS: readonly StoredSjField[] = ["sj_number", "sj_date"];
+const SJ_FIELDS: readonly StoredSjField[] = ["delivery_note_number", "delivery_note_date"];
 export const SJ_CHANGED_MESSAGE = "Data Surat Jalan berubah di server. Periksa sebelum mengirim.";
 
-const storedSj = (incoming: Pick<ResponseQCIncomingDTO, "sj_number" | "sj_date">): StoredSj =>
-  ({ sj_number: incoming.sj_number ?? "", sj_date: incoming.sj_date ?? "" });
+const storedSj = (incoming: Pick<ResponseQCIncomingDTO, "delivery_note_number" | "delivery_note_date">): StoredSj =>
+  ({ delivery_note_number: incoming.delivery_note_number ?? "", delivery_note_date: incoming.delivery_note_date ?? "" });
 
 /**
  * The stored Surat Jalan data that Terima Fisik last followed, as for the destinations (D12, AB28). Purchasing can correct it
@@ -54,7 +54,7 @@ export function useStoredSjFollow(form: UseFormReturn<ReceiveFormValues>, incomi
     }
     followed.current = server;
     if (raised.length > 0) setConflicts((current) => [...current.filter((field) => !raised.includes(field)), ...raised]);
-  }, [open, held, server.sj_number, server.sj_date, form]);
+  }, [open, held, server.delivery_note_number, server.delivery_note_date, form]);
 
   const resolve = useCallback((field: StoredSjField) => {
     form.clearErrors(field);
@@ -66,7 +66,7 @@ export function useStoredSjFollow(form: UseFormReturn<ReceiveFormValues>, incomi
   useEffect(() => {
     const solved = conflicts.filter((field) => form.getValues(field) === server[field]);
     for (const field of solved) resolve(field);
-  }, [conflicts, shownNumber, shownDate, server.sj_number, server.sj_date, form, resolve]);
+  }, [conflicts, shownNumber, shownDate, server.delivery_note_number, server.delivery_note_date, form, resolve]);
 
   const takeServer = useCallback((field: StoredSjField) => {
     form.setValue(field, storedSj(latest.current.incoming)[field]);

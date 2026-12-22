@@ -58,6 +58,23 @@ const attachmentOf = (slug: string, title: string, document_type: ResponseQCAtta
 const packingList = attachmentOf("att-pl", "Packing List SJ-02", "PACKING_LIST");
 const storedSj = attachmentOf("sj-0123", "Surat Jalan SJ-01", "DELIVERY_NOTE");
 
+/** Item fields of another item: wireItemFields with its own item id, so two rows never share one item. */
+const distinctItem = (index: number, sku: string, name: string, unit: string) => {
+  const fields = wireItemFields({ sku, name, unit });
+  return { ...fields, item: { ...fields.item, id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(index + 1).padStart(12, "0")}` } };
+};
+const itemB = distinctItem(1, "RM-B", "Bahan B", "Pcs");
+/**
+ * The accessible name of the item fieldset of each fixture item: the legend is the item identity (QCItemIdentity, AC35), so
+ * SKU, name, and type chip. The box lines are groups that name the item too ("Baris box 1 Bahan B"), so a name part is not enough.
+ */
+const ITEM_GROUP = {
+  "Bahan A": "RM-A Bahan A RM",
+  "Bahan B": "RM-B Bahan B RM",
+  "BOX PARFUM": "BOX01 BOX PARFUM RM",
+  "BOTOL KACA": "GLS01 BOTOL KACA RM",
+} as const;
+type ItemName = keyof typeof ITEM_GROUP;
 const item = {
   slug: "item-a",
   po_item_slug: "po-item-a",
@@ -515,7 +532,7 @@ describe("IncomingReceiveDialog quantity of its own shipment (AC28, AC29)", () =
 
   it("receive-quantity-difference AC1, AC28: 7.921 shows no field error; the total names its shipment and warns above 110%", async () => {
     receive("7921");
-    const text = (dialog().getByRole("group", { name: "Bahan A" }).textContent ?? "").replace(/\s+/g, " ");
+    const text = (dialog().getByRole("group", { name: ITEM_GROUP["Bahan A"] }).textContent ?? "").replace(/\s+/g, " ");
 
     expect(text).toContain("Jumlah diterima 7.921 Pcs dari 7.200 Pcs");
     expect(text).toContain("Lebih 721 Pcs dari jumlah dikirim");
@@ -534,12 +551,12 @@ const receiveDialog = () => within(screen.getByRole("dialog", { name: "Terima Fi
 const question = async () => within(await screen.findByRole("dialog", { name: CONFIRM }));
 
 describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, AC19, AC27)", () => {
-  const shipped = (items = [{ ...item, rm: { ...item.rm, uom: "Pcs" }, sj_qty: 100, allocated_qty: 100 }]): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+  const shipped = (items = [{ ...item, ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "Pcs" }), delivery_note_qty: 100, allocated_qty: 100 }]): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
     ...storedSjIncoming(), shipment: { slug: "ship-1", reference: "SH-01", po_slug: "po-1" }, items,
   });
   const twoItems = () => shipped([
-    { ...item, rm: { ...item.rm, uom: "Pcs" }, sj_qty: 100, allocated_qty: 100 },
-    { ...item, slug: "item-b", po_item_slug: "po-item-b", rm: { ...item.rm, slug: "rm-b", name: "Bahan B", uom: "Pcs" }, sj_qty: 50, allocated_qty: 50 },
+    { ...item, ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "Pcs" }), delivery_note_qty: 100, allocated_qty: 100 },
+    { ...item, slug: "item-b", po_item_slug: "po-item-b", ...itemB, delivery_note_qty: 50, allocated_qty: 50 },
   ]);
   const show = (incoming: ResponseQCIncomingDTO) => {
     const { wrapper } = setupQueryClient();
@@ -547,10 +564,10 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
     render(<ReceiveHost incoming={incoming} onOpenChange={onOpenChange} />, { wrapper });
     return onOpenChange;
   };
-  const enter = (name: string, quantity: string) => {
+  const enter = (name: ItemName, quantity: string) => {
     fireEvent.change(receiveDialog().getByRole("spinbutton", { name: `Jumlah Box ${name}` }), { target: { value: "1" } });
     fireEvent.change(receiveDialog().getByRole("spinbutton", { name: `Isi per Box ${name}` }), { target: { value: quantity } });
-    const reason = within(receiveDialog().getByRole("group", { name })).queryByRole("textbox", { name: /^Alasan kelebihan terima/ });
+    const reason = within(receiveDialog().getByRole("group", { name: ITEM_GROUP[name] })).queryByRole("textbox", { name: /^Alasan kelebihan terima/ });
     if (reason && (reason as HTMLInputElement).value === "") fireEvent.change(reason, { target: { value: "Kirim lebih" } });
   };
   const save = () => fireEvent.click(receiveDialog().getByRole("button", { name: "Terima ke Gudang QC" }));
@@ -607,8 +624,8 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
   });
 
   // AC28: the SJ states 150 kg; the allocation of 100 kg is the reference (BR1).
-  const allocated = () => ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), shipment: null, items: [{ ...item, rm: { ...item.rm, uom: "kg" }, sj_qty: 150, allocated_qty: 100 }] });
-  const textOfA = () => (receiveDialog().getByRole("group", { name: "Bahan A" }).textContent ?? "").replace(/\s+/g, " ");
+  const allocated = () => ResponseQCIncomingSchema.parse({ ...storedSjIncoming(), shipment: null, items: [{ ...item, ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "kg" }), delivery_note_qty: 150, allocated_qty: 100 }] });
+  const textOfA = () => (receiveDialog().getByRole("group", { name: ITEM_GROUP["Bahan A"] }).textContent ?? "").replace(/\s+/g, " ");
 
   it("AC28: 5 box of 25 kg against an allocation of 100 kg (SJ 150 kg): the total, the difference, the warning, and the question name the allocation", async () => {
     show(allocated());
@@ -654,7 +671,7 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
     view.rerender(<ReceiveHost incoming={shipped()} onOpenChange={vi.fn()} />);
     expect(screen.getByRole("dialog", { name: CONFIRM })).toBeDefined();
     // Another arrival lowered the shipment quantity to 80 and moved the version: the user has not seen that reference.
-    const changed = shipped([{ ...item, rm: { ...item.rm, uom: "Pcs" }, sj_qty: 80, allocated_qty: 100 }]);
+    const changed = shipped([{ ...item, ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "Pcs" }), delivery_note_qty: 80, allocated_qty: 100 }]);
     view.rerender(<ReceiveHost incoming={{ ...changed, version: changed.version + 1 }} onOpenChange={vi.fn()} />);
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: CONFIRM })).toBeNull());
@@ -739,7 +756,7 @@ describe("receive-quantity-difference: the confirmation above 110% (BR3, AC16, A
     code: "QC_RECEIVE_CONFIRMATION_REQUIRED", details: { items: [{ po_item_slug: "po-item-a", reference_qty: 90, received_qty: 110 }] },
   });
   const newerVersion = () => {
-    const changed = shipped([{ ...item, rm: { ...item.rm, uom: "Pcs" }, sj_qty: 80, allocated_qty: 100 }]);
+    const changed = shipped([{ ...item, ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "Pcs" }), delivery_note_qty: 80, allocated_qty: 100 }]);
     return { ...changed, version: changed.version + 1 };
   };
   // Only the PO moved (another receive of the same PO); the Incoming version stays.
@@ -877,10 +894,10 @@ describe("IncomingReceiveDialog boxes of the Packing List (final-decision BR22)"
     receiveMock.mockResolvedValue(boxed());
     render(<ReceiveHost incoming={boxed()} onOpenChange={vi.fn()} />, { wrapper });
   };
-  // The legend is the item identity (SKU, name, type chip), so the group is found by the item name inside it.
-  const itemOf = (name: string) => within(dialog().getByRole("group", { name: new RegExp(name) }));
-  const textOf = (name: string) => (dialog().getByRole("group", { name: new RegExp(name) }).textContent ?? "").replace(/\s+/g, " ");
-  const absent = (name: string) => fireEvent.click(itemOf(name).getByRole("checkbox", { name: "Item ini tidak datang" }));
+  // The legend is the item identity (SKU, name, type chip): ITEM_GROUP holds the full name of each item group.
+  const itemOf = (name: ItemName) => within(dialog().getByRole("group", { name: ITEM_GROUP[name] }));
+  const textOf = (name: ItemName) => (dialog().getByRole("group", { name: ITEM_GROUP[name] }).textContent ?? "").replace(/\s+/g, " ");
+  const absent = (name: ItemName) => fireEvent.click(itemOf(name).getByRole("checkbox", { name: "Item ini tidak datang" }));
   const sentItems = () => receiveMock.mock.calls[0]?.[1].items;
 
   it("AC26: 10 box @ 200 and 11 box @ 100 of one batch give 3.100 in one lot that keeps both lines", async () => {
@@ -1132,18 +1149,18 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
   };
   const mount = (incoming = receiveIncoming()) => render(<BatchHost incoming={incoming} />, { wrapper: signedInWrapper() });
 
-  const item = (name: string) => within(dialog().getByRole("group", { name }));
+  const item = (name: ItemName) => within(dialog().getByRole("group", { name: ITEM_GROUP[name] }));
   const lineOf = (name: string, line: number) => within(dialog().getByRole("group", { name: `Baris box ${line} ${name}` }));
   const place = (line: number) => (line > 1 ? ` baris ${line}` : "");
-  const fillLine = (name: string, line: number, boxes: string, content: string, batch?: string) => {
+  const fillLine = (name: ItemName, line: number, boxes: string, content: string, batch?: string) => {
     if (line > 1) fireEvent.click(item(name).getByRole("button", { name: "Tambah Isi Lain" }));
     fireEvent.change(dialog().getByRole("spinbutton", { name: `Jumlah Box ${name}${place(line)}` }), { target: { value: boxes } });
     fireEvent.change(dialog().getByRole("spinbutton", { name: `Isi per Box ${name}${place(line)}` }), { target: { value: content } });
     if (batch !== undefined) fireEvent.change(dialog().getByRole("textbox", { name: `Batch supplier ${name}${place(line)}` }), { target: { value: batch } });
   };
   const markAbsentBatch = (name: string, line: number) => fireEvent.click(dialog().getByRole("checkbox", { name: `Tidak ada batch ${name}${place(line)}` }));
-  const itemNotArrived = (name: string) => fireEvent.click(item(name).getByRole("checkbox", { name: "Item ini tidak datang" }));
-  const summaryOf = (name: string) => (item(name).getByRole("status").textContent ?? "").replace(/\s+/g, " ");
+  const itemNotArrived = (name: ItemName) => fireEvent.click(item(name).getByRole("checkbox", { name: "Item ini tidak datang" }));
+  const summaryOf = (name: ItemName) => (item(name).getByRole("status").textContent ?? "").replace(/\s+/g, " ");
   const numberField = () => dialog().getByRole("textbox", { name: NUMBER }) as HTMLInputElement;
   const sentBody = (call = 0) => receiveMock.mock.calls[call]?.[1];
 
@@ -1834,8 +1851,8 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
 describe("Terima Fisik lot limit (AC88)", () => {
   // The kept lines of an attempt fill the form at the open; the released attempt leaves them editable.
   const items = (itemCount: number, lotsPerItem: number) => Array.from({ length: itemCount }, (_, itemIndex) => ({
-    slug: `item-${itemIndex}`, po_item_slug: `po-item-${itemIndex}`, rm: { slug: `rm-${itemIndex}`, code: `RM-${itemIndex}`, name: `Bahan ${itemIndex}`, uom: "Pcs" },
-    sj_qty: lotsPerItem * 10, allocated_qty: lotsPerItem * 10, received_qty: 0, accepted_qty: 0, difference_qty: 0, lots: [],
+    slug: `item-${itemIndex}`, po_item_slug: `po-item-${itemIndex}`, ...distinctItem(itemIndex, `RM-${itemIndex}`, `Bahan ${itemIndex}`, "Pcs"),
+    item_unit_qty: 0, delivery_note_qty: lotsPerItem * 10, allocated_qty: lotsPerItem * 10, received_qty: 0, accepted_qty: 0, difference_qty: 0, lots: [],
   }));
   const display = (itemCount: number, lotsPerItem: number) => ({
     items: Array.from({ length: itemCount }, (_, itemIndex) => ({

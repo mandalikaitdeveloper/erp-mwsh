@@ -6,6 +6,7 @@ import { ResponsePurchaseRejectFollowupSchema } from "@erp/shared/purchase/po/re
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@/shared/permissions";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { wireItemFields } from "@/test/qc/qc.fixtures";
 
 const { photoLink } = vi.hoisted(() => ({ photoLink: vi.fn() }));
 vi.mock("@/features/purchase/po/use.po-reject-followup", () => ({
@@ -31,7 +32,7 @@ const followup = (defects: ReturnType<typeof line>[], reject_qty: number) => Res
 // reason: a fixture of the fields this section reads; the rest of the PO response is not rendered here.
 const po = (row: ReturnType<typeof followup>) => ({
     slug: "po-a", category: "LOCAL", status: "PARTIALLY_RECEIVED", version: 5,
-    items: [{ slug: "item-1", rm: { slug: "rm-a", code: "BTL-50", name: "Botol 50 ml", uom: "Pcs" } }],
+    items: [{ slug: "item-1", ...wireItemFields({ sku: "BTL-50", name: "Botol 50 ml", unit: "Pcs" }) }],
     reject_followups: [row],
 }) as unknown as ResponsePurchaseOrderDTO;
 

@@ -11,7 +11,7 @@ import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachme
 import * as service from "@/features/qc/incoming/incoming.service";
 import { useIncomingReceive, useIncomingReceiveSlot } from "@/features/qc/incoming/use.incoming";
 import { IncomingReceiveDialog } from "@/features/qc/incoming/components/incoming-receive-dialog";
-import { wireIncoming } from "@/test/qc/qc.fixtures";
+import { wireIncoming, wireItemFields } from "@/test/qc/qc.fixtures";
 import { signInWith } from "@/test/purchase/tracking/render-with-store";
 
 vi.mock("@/components/ui/form/date-picker", () => import("@/test/purchase/tracking/date-picker.stub"));
@@ -32,18 +32,18 @@ const attachmentOf = (slug: string, document_type: ResponseQCAttachmentDTO["docu
 const stored = (overrides: Record<string, unknown> = {}): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
   ...wireIncoming,
   status: "AWAITING_RECEIPT",
-  sj_number: "SJ-A",
-  sj_date: "2026-12-08",
+  delivery_note_number: "SJ-A",
+  delivery_note_date: "2026-12-08",
   received_on: null,
   receipt: null,
-  items: [{ slug: "item-a", po_item_slug: "po-item-a", rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "KG" },
-    sj_qty: 100, allocated_qty: 100, received_qty: 0, accepted_qty: 0, difference_qty: 0, lots: [] }],
+  items: [{ slug: "item-a", po_item_slug: "po-item-a", ...wireItemFields({ sku: "RM-A", name: "Bahan A", unit: "KG" }),
+    item_unit_qty: 0, delivery_note_qty: 100, allocated_qty: 100, received_qty: 0, accepted_qty: 0, difference_qty: 0, lots: [] }],
   timeline: [],
-  attachments: [attachmentOf("sj-a", "SURAT_JALAN"), attachmentOf("pl-a", "PACKING_LIST")],
+  attachments: [attachmentOf("sj-a", "DELIVERY_NOTE"), attachmentOf("pl-a", "PACKING_LIST")],
   ...overrides,
 });
 // SJ-B: Purchasing corrected the Surat Jalan, so the Incoming has a new version.
-const corrected = () => stored({ version: 4, po: { ...wireIncoming.po, version: 6 }, sj_number: "SJ-B", sj_date: "2026-12-09" });
+const corrected = () => stored({ version: 4, po: { ...wireIncoming.po, version: 6 }, delivery_note_number: "SJ-B", delivery_note_date: "2026-12-09" });
 const received = () => stored({ status: "QUANTITY_CHECK", received_on: "2026-12-10" });
 const stale = () => new ApiClientError(409, "Data sudah berubah. Muat ulang halaman.", { code: "STALE_VERSION" });
 
@@ -112,8 +112,8 @@ describe("CR branch r2 F1: a held attempt keeps the stored Surat Jalan that it f
     fireEvent.click(sendButton());
 
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(3));
-    expect(receiveMock.mock.calls[0]?.[1]).toMatchObject({ sj_number: "SJ-A", sj_date: "2026-12-08" });
-    expect(receiveMock.mock.calls[2]?.[1]).toMatchObject({ expected_version: 4, expected_po_version: 6, sj_number: "SJ-B", sj_date: "2026-12-09" });
+    expect(receiveMock.mock.calls[0]?.[1]).toMatchObject({ delivery_note_number: "SJ-A", delivery_note_date: "2026-12-08" });
+    expect(receiveMock.mock.calls[2]?.[1]).toMatchObject({ expected_version: 4, expected_po_version: 6, delivery_note_number: "SJ-B", delivery_note_date: "2026-12-09" });
   });
 
   it("an explicit edit stays with the conflict; 'Pakai data server' takes SJ-B; a new edit after it is sent", async () => {
@@ -137,8 +137,8 @@ describe("CR branch r2 F1: a held attempt keeps the stored Surat Jalan that it f
     fireEvent.click(sendButton());
 
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(3));
-    expect(receiveMock.mock.calls[0]?.[1]).toMatchObject({ sj_number: "SJ-A-REV" });
-    expect(receiveMock.mock.calls[2]?.[1]).toMatchObject({ expected_version: 4, sj_number: "SJ-C", sj_date: "2026-12-09" });
+    expect(receiveMock.mock.calls[0]?.[1]).toMatchObject({ delivery_note_number: "SJ-A-REV" });
+    expect(receiveMock.mock.calls[2]?.[1]).toMatchObject({ expected_version: 4, delivery_note_number: "SJ-C", delivery_note_date: "2026-12-09" });
   });
 });
 
@@ -210,6 +210,6 @@ describe("CR branch r2 F2: a Surat Jalan conflict shows the server value and has
     receiveMock.mockResolvedValueOnce(received());
     fireEvent.click(sendButton());
     await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(2));
-    expect(receiveMock.mock.calls[1]?.[1]).toMatchObject({ expected_version: 4, sj_number: "SJ-B", sj_date: "2026-12-09" });
+    expect(receiveMock.mock.calls[1]?.[1]).toMatchObject({ expected_version: 4, delivery_note_number: "SJ-B", delivery_note_date: "2026-12-09" });
   });
 });
