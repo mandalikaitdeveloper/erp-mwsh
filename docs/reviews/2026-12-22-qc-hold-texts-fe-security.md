@@ -14,6 +14,7 @@ Remediation: none needed
 Re-review: not needed, because no finding needed a fix. `bun run check:security -- --base 63743280d7640829f851947529e5c608770386fb
 --head HEAD` on c1451580f → `security-quality: PASS (67 changed files, 1 security scope(s))`. The worker shell cannot fetch
 `origin/main` (no SSH key), so the base is the merge base with the present `origin/main` (63743280d).
+Review fixes: the CODE review round 1 fixes F1 to F5 (a712b9bbd, 9fe675fea, 82170b1b5, 79626b8a3, 86a53c10e) were checked with the same checklist, no finding: no new route, key, request field, or HTML sink; a hidden detail now also hides the texts and the files, and its toasts name no lot.
 Status: PASS
 
 ## Entry points reviewed
