@@ -129,3 +129,4 @@ Notes:
 | review-DESIGN | r2 | antigravity:gemini-4-neon-high | `7e21b0078` | `agy --mode plan --sandbox` | REVISE, 0 high, 1 medium | `docs/reviews/2026-12-23-qc-no-destructive-test-design-r2.md`; accepted |
 | review-DESIGN | r3 | antigravity:gemini-4-neon-high | `6f1763a55` | `agy --mode plan --sandbox` | APPROVED, no findings | `docs/reviews/2026-12-23-qc-no-destructive-test-design-r3.md` |
 | self-review ARC | – | claude:claude-opus-5-6 | – | `feature-plan` checklist, `references/plan-checks.md` greps | 0 | every AC and BR has a task; each reader of the removed names has an owner |
+| review-PLAN | r1, attempt 1 | antigravity:gemini-4-neon-high | `8b5bc8354` | `agy --mode plan --sandbox` | no verdict | 429, AGY quota used up; retry after the reset, about 4 h 39 min later |
