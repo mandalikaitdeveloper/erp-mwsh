@@ -107,7 +107,9 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: the parse (B
             .toEqual({ status: 422, code: "VALIDATION_ERROR", details: [[["decision_items", 0, "special_tests", 0, "name"], "Nama uji wajib diisi"]] });
         // AC8: no Total Issue.
         const withoutTotal = (item: Record<string, unknown>) => ({ ...item, special_tests: (item.special_tests as Array<Record<string, unknown>>).map(({ total_issue_qty: _total, ...test }) => test) });
-        expect((await refusedAt(tests({}), withoutTotal)).details.map(([issuePath]) => issuePath)).toEqual([["decision_items", 0, "special_tests", 0, "total_issue_qty"]]);
+        // QA final r1 Q7: the status and the code together with the field path, so a 400 at the same path fails.
+        expect(await refusedAt(tests({}), withoutTotal))
+            .toEqual({ status: 422, code: "VALIDATION_ERROR", details: [[["decision_items", 0, "special_tests", 0, "total_issue_qty"], expect.any(String)]] });
         expect(await savedStateOf(seeded)).toEqual(before);
 
         const saved = await sendDecision(t, path, await tests({ name: "Uji A", total_issue_qty: 0 }, { name: "Uji B", total_issue_qty: 0 }, { name: "Uji C", total_issue_qty: 0 })());
@@ -156,6 +158,25 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: who may send
         expect((await sendDecision(await chooser(), path, await chosen())).status).toBe(201);
         expect(await prisma.qCDecisionSpecialTest.findMany({ select: { name: true, sample_size: true, ac: true, standard_id: true, chosen_reason: true } }))
             .toEqual([{ name: "Uji Pecah", sample_size: 20, ac: 0, standard_id: kritis.id, chosen_reason: "Botol kaca baru" }]);
+    });
+
+    // QA final r1 Q3: the narrowest token that BR11 allows. Without release, correct, count, or any qc:issue key, an extra key check on
+    // the save of Cek ulang answers 403 here.
+    test("AC25, AC27, BR11: a token with only qc:incoming:decide and the PO category read saves AC25 with 201: one Goods Issue of 13 and 987 undecided", async () => {
+        const { seeded, path } = await seedL1();
+        const t = await token([PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead]);
+        const ac25 = await specialCheckOf(seeded, { result: "RECHECK" }, (key) => [specialTestItem(key, { destructive: true, defects: [defectItem(1, "Bocor", [1])] })]);
+
+        const saved = await sendDecision(t, path, ac25);
+
+        expect(saved.status).toBe(201);
+        const issues = await prisma.qCIssue.findMany({ include: { items: { select: { lot_id: true, source_condition: true, issued_qty: true } } } });
+        expect(issues.map((issue) => [issue.type, issue.purpose, issue.status, issue.created_by])).toEqual([["CONSUMPTION", "SAMPLING", "POSTED", "staff@test.local"]]);
+        expect(issues[0]!.items.map((item) => [item.lot_id, item.source_condition, Number(item.issued_qty)])).toEqual([[seeded.lot_ids[0]!, "HOLD", 13]]);
+        const lot = await prisma.qCLot.findUniqueOrThrow({ where: { id: seeded.lot_ids[0]! } });
+        expect([Number(lot.hold_qty), Number(lot.issued_permanent_qty), Number(lot.special_sample_qty), lot.quality_status]).toEqual([987, 13, 13, null]);
+        const hold = await prisma.rMStock.findMany({ where: { rm_id: seeded.rm_ids[0]!, location_id: seeded.qc_warehouse_id, stock_condition: "HOLD" } });
+        expect(hold.reduce((total, row) => total + Number(row.qty), 0)).toBe(987);
     });
 
     // review be r2 B10: each PO category check refuses on its own. The first runs before a file is stored, the second under the PO lock.

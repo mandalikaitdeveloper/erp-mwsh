@@ -10,6 +10,7 @@ import { loadDecisionHistory, toDecisionLot } from "../../../modules/application
 import { lockLots, toQty } from "../../../modules/application/qc/internal/qc.shared.js";
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
+import { QueryQCIssueSchema } from "../../../modules/application/qc/issue/issue.schema.js";
 import * as penyerahanService from "../../../modules/application/qc/penyerahan/penyerahan.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { statementsOf } from "../../fixtures/statements.js";
@@ -20,7 +21,7 @@ import { destructiveTest, seedSpecialTestLot, specialCheckOf, VISUAL_THREE } fro
 import { defectItem, specialTestItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, issuePaths, requestOf, THREE } from "./incoming.decision-lot.fixture.js";
 import { fgBalance, seedWarehouse } from "./incoming.direct.fixture.js";
-import { balanceOf, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { balanceOf, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { BASE, routeTokens, send, token } from "./incoming.routes.fixture.js";
 import { cleanupPlanIncoming, decisionStateOf, pcsItem, publishNamedVersion, seedPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
@@ -540,10 +541,17 @@ describe("special tests in Keputusan Akhir (special-test BR13, BR17, BR20)", () 
         const final = await lastDecisionOf(lot);
         expect(quantitiesOf(final)).toEqual([984, 3]);
         expect(await issuesOf(final.id)).toEqual([]);
-        const [release, decided] = (await incomingService.detail(lot.slug, SYSTEM_ACTOR)).items![0]!.lots[0]!.decisions;
+        const detailLot = (await incomingService.detail(lot.slug, SYSTEM_ACTOR)).items![0]!.lots[0]!;
+        const [release, decided] = detailLot.decisions;
         expect([release!.samples, decided!.samples]).toEqual([[], []]);
-        // Riwayat shows the Goods Issue of the 13 destroyed units on the test (the Goods Issue list: T15).
+        // Riwayat shows the Goods Issue of the 13 destroyed units on the test.
         expect(release!.special_tests).toMatchObject([{ position: 1, name: "Uji Bocor", destructive: true, defect_qty: 1, issue: { qty: 13, status: "POSTED" } }]);
+        // QA final r1 Q5: the Goods Issue list of the lot, read by a Goods Issue reader, shows the same Goods Issue in one row: the number
+        // of Riwayat, the test name, the lot code, and the issued 13.
+        const reader = staffActor([PERMISSIONS.qc.issueRead, ...LOCAL_PURCHASE_KEYS]);
+        const list = await issueService.list(QueryQCIssueSchema.parse({ lot_slug: lot.lot_slugs[0]!, take: 25 }), reader);
+        expect(list.items.map((row) => [row.issue_number, row.special_test, row.lot_code, row.summary.issued_qty]))
+            .toEqual([[release!.special_tests?.[0]?.issue?.issue_number, { name: "Uji Bocor" }, detailLot.lot_code, 13]]);
     });
 
     test("AC36: after the check of AC15 and its Keputusan Akhir, an archive of 'Kritis AQL 0,65' and a move of the mark leave Riwayat at 'Kritis AQL 0,65', 20 pcs, Ac 0 / Re 1", async () => {

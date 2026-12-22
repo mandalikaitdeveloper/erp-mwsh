@@ -20,6 +20,7 @@ import { checkItem, decisionBody, defectItem, specialTestItem, type CheckRow, ty
 import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, seedSampledLot, THREE } from "./incoming.decision-lot.fixture.js";
 import { seedWarehouse } from "./incoming.direct.fixture.js";
 import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { BASE, send, token as staffToken } from "./incoming.routes.fixture.js";
 import { cleanupPlanIncoming, countedLot, pcsItem, publishNamedVersion, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
 // T15 of docs/plans/2026-12-21-qc-special-test.md: the follow-ups of a check with a destructive special test (docs/modules/qc/
@@ -251,16 +252,31 @@ describe("T15 BR21 bounds only a check that takes a new sample (review be r1 B1)
 });
 
 describe("T15 a correction keeps the Goods Issue of the destroyed units (BR19)", () => {
-    test("AC35, AB8: the correction of the AC25 check with a reason succeeds; the Goods Issue of 13 stays POSTED and the lot keeps 987 undecided", async () => {
+    // QA final r1 Q2: a non-system user through the route, so the key check of qc:incoming:correct runs (is_system skips it).
+    test("AC35, AB8: a non-system user with qc:incoming:correct and the PO category read corrects the AC25 check with a reason; the Goods Issue of 13 stays POSTED and the lot keeps 987 undecided; without qc:incoming:correct it answers 403", async () => {
         const seeded = await seedL1();
         await saveAc25(seeded);
         const [check] = await decisionsOf(seeded.lot_ids[0]!);
         const [issue] = await specialIssuesOf(seeded.lot_ids[0]!);
         const movements = await prisma.stockMovement.count();
+        const path = `${BASE}/${seeded.slug}/corrections`;
+        const correction = async () => ({
+            expected_version: (await incomingService.detail(seeded.slug, SYSTEM_ACTOR)).version, idempotency_key: crypto.randomUUID(),
+            correction_kind: "DECISION", source_event_slug: check!.slug, reason: "Salah input",
+        });
+        const before = await everything(seeded);
 
-        await correctDecisionOf(seeded, check!.slug);
+        // qc:incoming:count passes the route gate (the BR15 union), so only the service check of qc:incoming:correct refuses this token.
+        const refused = await send(await staffToken([PERMISSIONS.qc.incomingCount, PERMISSIONS.purchase.localRead]), "POST", path, await correction());
+        expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([403, "FORBIDDEN"]);
+        expect(await prisma.qCIncomingCorrection.count()).toBe(0);
+        expect(await everything(seeded)).toEqual(before);
 
-        expect(await prisma.qCIncomingCorrection.findFirstOrThrow({ where: { decision_id: check!.id } })).toMatchObject({ kind: "DECISION", reason: "Salah input", posting_group_id: null });
+        const corrected = await send(await staffToken([PERMISSIONS.qc.incomingCorrect, PERMISSIONS.purchase.localRead]), "POST", path, await correction());
+
+        expect(corrected.status).toBe(201);
+        expect(await prisma.qCIncomingCorrection.findFirstOrThrow({ where: { decision_id: check!.id } }))
+            .toMatchObject({ kind: "DECISION", reason: "Salah input", posting_group_id: null, created_by: "staff@test.local", created_by_id: TEST_STAFF_ID });
         expect(await prisma.qCIssue.findUniqueOrThrow({ where: { id: issue!.id } })).toMatchObject({ status: "POSTED", version: issue!.version });
         // AB8: the correction does not give the destroyed units back; no stock moves.
         expect(await lotQuantities(seeded.lot_ids[0]!)).toMatchObject({ hold: 987, issued: 13, special: 13, status: null });
