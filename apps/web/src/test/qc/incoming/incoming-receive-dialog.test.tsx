@@ -1940,7 +1940,10 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
       expect(sentBody()).toMatchObject({ sj_number_absent: true, internal_batch_number: "SJ-2612-IMP-004" });
     });
 
-    it("AC94: a stored SJ date of 20/12/2026 stays: the text shows it, and the request sends no date", async () => {
+    // C9: each date has its own suggestion, so a kept old suggestion or a missing second read fails (BR64, AC79).
+    it("AC94: a stored SJ date of 20/12/2026 stays: the text shows it, a new Tanggal terima reads and shows its own number, and the request sends no date", async () => {
+      const NEXT = "SJ-2612-IMP-003";
+      suggestMock.mockImplementation(async (_slug, receivedOn) => wireInternalBatchSuggestion(receivedOn === "2026-12-21" ? NEXT : INTERNAL));
       receiveMock.mockResolvedValueOnce(receiveIncoming());
       mount(withoutSj({ sj_date: "2026-12-20" }));
       itemNotArrived("BOTOL KACA");
@@ -1951,16 +1954,25 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
       expect(sjPart().getByText(formatSjDate("2026-12-20"))).toBeDefined();
       fireEvent.change(dialog().getByLabelText(/Tanggal terima fisik/), { target: { value: "2026-12-21" } });
       expect(sjPart().getByText(formatSjDate("2026-12-20"))).toBeDefined();
-      // A new Tanggal terima reads the suggestion again (AC79).
-      await waitFor(() => expect(numberField().value).toBe(INTERNAL));
+      // A new Tanggal terima reads the suggestion of that date, and the SJ text shows it with its mark (AC79, BR64).
+      await waitFor(() => expect(numberField().value).toBe(NEXT));
+      expect(suggestMock.mock.calls).toEqual([["inc-1", "2026-12-22", expect.any(Function)], ["inc-1", "2026-12-21", expect.any(Function)]]);
+      expect(sjPart().getByText(NEXT)).toBeDefined();
+      expect(sjPart().queryByText(INTERNAL)).toBeNull();
+      expect(sjPart().getByText("Nomor internal")).toBeDefined();
       submit();
 
       await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+      expect(sentBody()).toMatchObject({ received_on: "2026-12-21", sj_number_absent: true, internal_batch_number: NEXT });
+      expect(sentBody()).not.toHaveProperty("sj_number");
       expect(sentBody()).not.toHaveProperty("sj_date");
     });
 
     it("without a stored SJ date the text follows a changed Tanggal terima; unchecked, the SJ inputs come back empty", async () => {
       mount(withoutSj());
+      // C9: typed SJ values go at the check, so an uncheck that kept them fails.
+      fireEvent.change(dialog().getByLabelText(/Nomor SJ/), { target: { value: "SJ-99" } });
+      fireEvent.change(dialog().getByLabelText(/Tanggal SJ/), { target: { value: "2026-12-19" } });
       checkSjMark();
       await waitFor(() => expect(numberField().value).toBe(INTERNAL));
       fireEvent.change(dialog().getByLabelText(/Tanggal terima fisik/), { target: { value: "2026-12-21" } });
