@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
 
 // "Cek Kualitas" for an item "Wajib uji khusus" (docs/modules/qc/special-test-required/ui.md → Cek Kualitas dialog).
