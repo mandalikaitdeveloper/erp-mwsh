@@ -121,7 +121,7 @@ function ReceiveBoxLines({ form, index, name, unit, sentQty, basis }: ReceiveBox
             </div>
             <LineAbsentBatch form={form} path={path} id={`absent-batch-${field.id}`} label={label} />
             <div className="col-span-2 flex min-w-0 items-center justify-between gap-1 sm:col-span-1 sm:justify-end md:mt-5 md:min-h-9">
-              <p className="min-w-0 text-sm font-semibold tabular-nums text-foreground sm:text-right md:min-w-24">= {total === 0 ? "—" : qty(total, unit)}</p>
+              <p className="min-w-0 wrap-anywhere text-sm font-semibold tabular-nums text-foreground sm:text-right md:min-w-24">= {total === 0 ? "—" : qty(total, unit)}</p>
               {fields.length > 1 && (
                 <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 max-sm:size-11" aria-label={`Hapus baris box ${line + 1} ${name}`} onClick={() => remove(line)}>
                   <Trash2 className="size-4" aria-hidden />

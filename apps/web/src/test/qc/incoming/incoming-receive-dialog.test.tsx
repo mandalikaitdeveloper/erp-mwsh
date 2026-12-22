@@ -1512,7 +1512,8 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
       const mark = lineOf("BOX PARFUM", line).getByRole("checkbox", { name: `Tidak ada batch BOX PARFUM${place(line)}` });
       expect(mark.parentElement?.className.split(" ")).toEqual(expect.arrayContaining(["col-span-2", "sm:col-span-1"]));
       expect(remove.parentElement?.className.split(" ")).toEqual(expect.arrayContaining(["col-span-2", "sm:col-span-1"]));
-      expect(lineOf("BOX PARFUM", line).getByText(/^= /).className).not.toContain("whitespace-nowrap");
+      // A unit without spaces breaks too (CODE review r2 F6).
+      expect(lineOf("BOX PARFUM", line).getByText(/^= /).className.split(" ")).toContain("wrap-anywhere");
       const order = [
         lineOf("BOX PARFUM", line).getByRole("spinbutton", { name: `Jumlah Box BOX PARFUM${place(line)}` }),
         lineOf("BOX PARFUM", line).getByRole("spinbutton", { name: `Isi per Box BOX PARFUM${place(line)}` }),
