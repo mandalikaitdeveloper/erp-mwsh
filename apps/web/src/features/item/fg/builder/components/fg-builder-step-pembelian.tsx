@@ -30,12 +30,15 @@ export function FgBuilderStepPembelian({ canEditSuppliers, loadedSuppliers }: Fg
       return;
     }
     form.setValue("plan_purchase", on, { shouldDirty: true });
+    // BR2: turning the setting off clears "Wajib uji khusus", so turning it on again starts unticked.
+    if (!on) form.setValue("special_test_required", false, { shouldDirty: true });
   };
 
   // "Matikan" clears the rows. "Simpan" then sends the setting off and an empty list in one edit (BR6, AC11).
   const turnOff = () => {
     form.setValue("suppliers", [], { shouldDirty: true });
     form.setValue("plan_purchase", false, { shouldDirty: true });
+    form.setValue("special_test_required", false, { shouldDirty: true });
   };
 
   return (

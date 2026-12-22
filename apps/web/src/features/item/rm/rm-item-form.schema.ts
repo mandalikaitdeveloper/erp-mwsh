@@ -33,6 +33,7 @@ export function toRmItemRequest(values: RmItemFormValues, canEditSuppliers: bool
     description: values.description,
     min_stock: values.min_stock === "" ? null : Number(values.min_stock.replace(",", ".")),
     is_others: values.is_others,
+    special_test_required: values.special_test_required ?? false,
     ...itemSupplierBody(values, canEditSuppliers),
   };
 }
@@ -55,6 +56,7 @@ export function toRmItemFormValues(item: ResponseItemDTO | null): RmItemFormValu
       description: "",
       min_stock: "",
       is_others: false,
+      special_test_required: false,
       suppliers: [],
     };
   }
@@ -68,6 +70,7 @@ export function toRmItemFormValues(item: ResponseItemDTO | null): RmItemFormValu
     description: item.description ?? "",
     min_stock: item.min_stock === null ? "" : String(item.min_stock),
     is_others: item.is_others ?? false,
+    special_test_required: item.special_test_required ?? false,
     suppliers: toItemSupplierFormRows(item.suppliers),
   };
 }

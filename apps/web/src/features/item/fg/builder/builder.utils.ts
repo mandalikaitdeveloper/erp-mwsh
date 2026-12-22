@@ -21,7 +21,7 @@ export function builderStepsFor(canWriteRecipe: boolean, canForecast = false): F
 // The summary step (Tinjau) has none; Tambah or Simpan validates every field on submit.
 export const FG_BUILDER_STEP_FIELDS: Record<FgBuilderStep, FieldPath<FgBuilderFormValues>[]> = {
   identitas: ["sku", "name", "category", "unit", "unit_conversion_id"],
-  detail: ["size", "gender", "is_others", "status", "description"],
+  detail: ["size", "gender", "is_others", "special_test_required", "status", "description"],
   forecast: ["forecast"],
   resep: ["recipe"],
   pembelian: ["plan_purchase", "suppliers"],
@@ -47,6 +47,8 @@ export function toFgBuilderRequest(
     size: Number(values.size),
     gender: values.gender,
     is_others: values.is_others,
+    // BR1, BR2: only a purchasable FG holds the flag, so it is false while Rencanakan Pembelian is off.
+    special_test_required: values.plan_purchase === true && values.special_test_required === true,
     ...itemSupplierBody(values, canEditSuppliers),
     ...(recipe ? { recipe } : {}),
   };
@@ -78,6 +80,7 @@ export function toFgBuilderFormValues(item: ResponseItemDTO | null): Partial<FgB
       gender: undefined,
       is_others: false,
       plan_purchase: false,
+      special_test_required: false,
       suppliers: [],
     };
   }
@@ -94,6 +97,7 @@ export function toFgBuilderFormValues(item: ResponseItemDTO | null): Partial<FgB
     is_others: item.is_others,
     // Purchase data (S2): absent on an older response, so the form starts with the setting off and no rows.
     plan_purchase: item.plan_purchase ?? false,
+    special_test_required: item.special_test_required ?? false,
     suppliers: toItemSupplierFormRows(item.suppliers),
   };
 }
@@ -108,6 +112,7 @@ const STEP_BY_FIELD = new Map<string, FgBuilderStep>([
   ["size", "detail"],
   ["gender", "detail"],
   ["is_others", "detail"],
+  ["special_test_required", "detail"],
   ["status", "detail"],
   ["description", "detail"],
   ["plan_purchase", "pembelian"],

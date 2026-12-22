@@ -51,6 +51,7 @@ const validForm: RmItemFormValues = {
   description: "",
   min_stock: "",
   is_others: false,
+  special_test_required: false,
   suppliers: [],
 };
 
@@ -107,8 +108,14 @@ describe("toRmItemRequest", () => {
       description: "",
       min_stock: null,
       is_others: false,
+      special_test_required: false,
       suppliers: [],
     });
+  });
+
+  it("sends the Wajib uji khusus flag as set in the form (AC1)", () => {
+    expect(toRmItemRequest({ ...validForm, special_test_required: true }, true).special_test_required).toBe(true);
+    expect(toRmItemUpdateRequest({ ...validForm, special_test_required: true }, 2, true).special_test_required).toBe(true);
   });
 
   it("reads a decimal comma in min stock as a number", () => {
@@ -138,6 +145,7 @@ describe("toRmItemUpdateRequest supplier rows (BR8, AC3)", () => {
       description: "",
       min_stock: null,
       is_others: false,
+      special_test_required: false,
       suppliers: [],
       version: 3,
     });
@@ -163,8 +171,14 @@ describe("toRmItemFormValues", () => {
       description: "",
       min_stock: "",
       is_others: false,
+      special_test_required: false,
       suppliers: [],
     });
+  });
+
+  it("loads the stored Wajib uji khusus flag, and off when the response has none (AC1)", () => {
+    expect(toRmItemFormValues(itemRow({ type: "RM", special_test_required: true })).special_test_required).toBe(true);
+    expect(toRmItemFormValues(itemRow({ type: "RM" })).special_test_required).toBe(false);
   });
 
   it("loads the stored supplier rows as form rows", () => {
@@ -210,6 +224,7 @@ describe("toRmItemFormValues", () => {
       description: "",
       min_stock: "12.5",
       is_others: true,
+      special_test_required: false,
       suppliers: [],
     });
   });

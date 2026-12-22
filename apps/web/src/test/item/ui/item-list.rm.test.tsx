@@ -139,7 +139,7 @@ afterEach(cleanup);
 
 // The RM report columns of the default table, in table order (BR5). Diperbarui and Aksi have no key.
 const RM_REPORT_COLUMNS = [
-  "sku", "name", "category", "unit", "min_stock", "is_others",
+  "sku", "name", "category", "unit", "min_stock", "is_others", "special_test_required",
   "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time", "status",
 ];
 

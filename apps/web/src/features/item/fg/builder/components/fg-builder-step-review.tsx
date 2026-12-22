@@ -60,14 +60,15 @@ export function FgBuilderStepReview({ values, forecast, recipe, loadedSuppliers,
     ["Kategori", values.category],
     ["Satuan", values.unit],
   ];
+  const planned = values.plan_purchase === true;
   const detail: Array<[string, string]> = [
     ["Ukuran", formatProductSize(values.size)],
     ["Gender", values.gender ? ITEM_GENDER_LABEL[values.gender] : "—"],
     ["Others", values.is_others ? "Ya" : "Tidak"],
+    ["Wajib uji khusus", planned && values.special_test_required === true ? "Ya" : "Tidak"],
     ["Status", values.status ? ITEM_STATUS_LABEL[values.status] : "—"],
     ["Deskripsi", values.description || "—"],
   ];
-  const planned = values.plan_purchase === true;
   const rows = values.suppliers ?? [];
 
   return (

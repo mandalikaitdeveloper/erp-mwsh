@@ -292,3 +292,41 @@ describe("special-test: the save", () => {
     expect({ waiting: result.current.waiting, busy: result.current.busy, uncertain: result.current.uncertain }).toEqual({ waiting: false, busy: false, uncertain: false });
   });
 });
+
+// ─── Special test required per item (docs/modules/qc/special-test-required) ────────────────────────────────────────────
+describe("special-test-required: the flag of the lot item", () => {
+  const REFUSAL = "Item ini wajib uji khusus. Tambahkan minimal satu uji khusus.";
+
+  it("AC6 starts a flagged lot with the tick on and one blank card", () => {
+    const { result } = mountFirst(waiting({ special_test_required: true }));
+
+    expect(result.current.context?.special.required).toBe(true);
+    expect(result.current.form.getValues("has_special_tests")).toBe(true);
+    expect(result.current.form.getValues("special_tests")).toEqual([blankSpecialTest()]);
+  });
+
+  it("BR10 starts an unflagged lot, and a flagged lot without a plan, with the tick off and no card", () => {
+    const plain = mountFirst(waiting());
+    expect(plain.result.current.form.getValues("has_special_tests")).toBe(false);
+    expect(plain.result.current.form.getValues("special_tests")).toEqual([]);
+
+    const unplanned = mountFirst(waiting({ special_test_required: true, sampling_plan: { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "KG", plan_key: "a".repeat(64) } }));
+    expect(unplanned.result.current.form.getValues("has_special_tests")).toBe(false);
+    expect(unplanned.result.current.form.getValues("special_tests")).toEqual([]);
+  });
+
+  it("AC12 a 422 QC_SPECIAL_TEST_REQUIRED shows the message above Simpan, keeps the entries, and reloads the detail", async () => {
+    decideMock.mockRejectedValueOnce(new ApiClientError(422, REFUSAL, {
+      code: "QC_SPECIAL_TEST_REQUIRED", details: [{ path: ["decision_items", 0, "special_tests"], message: REFUSAL }],
+    }));
+    const { result } = mountFirst(waiting());
+    enter(result, { total_reject_qty: "0" });
+
+    await act(async () => { await result.current.save(); });
+
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(result.current.form.formState.errors.special_tests).toMatchObject({ message: REFUSAL });
+    expect(result.current.form.getValues("total_reject_qty")).toBe("0");
+    expect(result.current.uncertain).toBe(false);
+  });
+});

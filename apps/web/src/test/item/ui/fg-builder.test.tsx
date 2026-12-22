@@ -597,6 +597,7 @@ describe("AC3 and AC22 edit loads the item (BR1, BR20)", () => {
         size: 30,
         gender: "WOMEN",
         is_others: false,
+        special_test_required: false,
         plan_purchase: false,
         suppliers: [],
         version: 3,
