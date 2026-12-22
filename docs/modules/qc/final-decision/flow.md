@@ -189,7 +189,8 @@ Replacement, in the transaction of "Change the supplier batch", after its step 2
    and with `sj`, a second `INCOMING_UPDATED` event without a key, with `source_type` `QC_SJ_NUMBER` and the payload `from`, `from_date`, `to`,
    `to_date`. The timeline reads the second one (BR71). An Incoming has at most one, so the stored answers do not grow (S22).
 5. `storeResult` runs once, last, for every payload. So a replay returns the saved SJ number, date, history, and lots.
-6. The activity log entry of the handler names the old and the new number.
+6. The activity log entry of the handler names the old and the new number. When both do not fit in 255 characters with the act-as prefix, the entry
+   points to the Riwayat, which keeps both in full.
 
 The writers of the SJ data before the receipt are the shipment form of PO Tracking (`internal/incoming-arrival.shared.ts:437`) and
 `PATCH /qc/incoming/:slug` for an Incoming without a shipment (`incoming.service.ts:344`). Both refuse a received Incoming, so they never
