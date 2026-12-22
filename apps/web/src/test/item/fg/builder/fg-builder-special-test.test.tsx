@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useForm } from "react-hook-form";
 import { Form } from "@/components/ui/form/main";
 import type { FgBuilderFormValues } from "@/features/item/fg/builder/builder.schema";
 import { FgBuilderStepDetail } from "@/features/item/fg/builder/components/fg-builder-step-detail";
+import { FgBuilderStepPembelian } from "@/features/item/fg/builder/components/fg-builder-step-pembelian";
 import { FgBuilderStepReview } from "@/features/item/fg/builder/components/fg-builder-step-review";
 
 vi.mock("@/features/master/size/use.size-picker", () => ({
@@ -75,6 +76,30 @@ describe("FG Builder Detail step: Wajib uji khusus (BR2, AC2, AC3)", () => {
     act(() => methods?.setValue("plan_purchase", false));
 
     expect(screen.queryByRole("checkbox", { name: "Wajib uji khusus" })).toBeNull();
+  });
+});
+
+describe("FG Builder: turning Rencanakan Pembelian off clears the flag (BR2, AC3)", () => {
+  function BothSteps() {
+    const form = useForm<FgBuilderFormValues>({ defaultValues: { plan_purchase: true, special_test_required: true, suppliers: [] } });
+    methods = form;
+    return (
+      <Form methods={form} onSubmit={form.handleSubmit(() => undefined)}>
+        <FgBuilderStepDetail control={form.control} />
+        <FgBuilderStepPembelian canEditSuppliers />
+      </Form>
+    );
+  }
+
+  it("shows the checkbox unticked after the setting goes off and on again", () => {
+    render(<BothSteps />);
+    expect(screen.getByRole("checkbox", { name: "Wajib uji khusus" }).getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Rencanakan Pembelian" }));
+    expect(methods?.getValues("special_test_required")).toBe(false);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Rencanakan Pembelian" }));
+
+    expect(screen.getByRole("checkbox", { name: "Wajib uji khusus" }).getAttribute("aria-checked")).toBe("false");
   });
 });
 
