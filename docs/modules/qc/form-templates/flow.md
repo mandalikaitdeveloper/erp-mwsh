@@ -83,8 +83,8 @@ flowchart TD
 | Released lot with a part ISSUE (GOOD 80, ISSUE 20) | all "✓" | as above |
 | Whole lot ISSUE through a Release and Keputusan Akhir | tests "✓", Status "x" (AC28) | as above |
 
-The sample owner is the active check that took the sample. A later decision names it in `sample_decision_slug`, and has no sample, plan, or
-special test of its own. The visual test and every special test are read from the owner, never from the later decision.
+The sample owner is the active check that took the sample. A later decision that reuses the sample names it in
+`sample_decision_slug`. It has a copy of the visual plan, but no Jumlah cacat and no special test. The visual test and every special test are read from the owner, never from the later decision.
 
 The check ended with a Release when the newest active check before the final decision is RELEASED. Otherwise the decision itself ended
 it. An older lot can have only that decision. The newest active decision then counts as the visual check, also for the date and the

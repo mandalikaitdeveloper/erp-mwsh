@@ -111,13 +111,13 @@ Notes:
   legend without "Reject", three signature boxes without role and name, and the date and the Catatan from the right check when the sample
   and the final decision have other dates and notes, also for an older lot. An internal batch prints its mark. A supplier
   batch "B  1" keeps both spaces: the HTML has the exact value in an element with the class `keep-spaces`.
-- N11 (T20), special tests in the inspection form, each as its own case:
+- N11 (T20), special tests in the inspection form, each as its own case (print: `test:logic`):
   - Sample owner: a Hold with a visual test below Re and one of two special tests above Re, then "Tolak seluruh lot". The fixture has the
     tests only on the Hold, and an empty `special_tests` with `sample_decision_slug` on the later decision. The form prints visual "✓",
     the failed special test "x", the other one "✓", and Status "x". "Sampling kualiti", each name, and each plan come from the Hold, and
     each test prints once. The same fixture with a Release and Keputusan Akhir prints "✓" for each test.
-  - Destroyed units (special-test AC41): 1.000 received, 13 destroyed, 987 rejected, `quality_status` REJECT. The menu offers the form.
-    It prints Jumlah Barang 1.000, the header "ISSUE", Status "x", and the mark of each test, without another subtraction.
+  - Destroyed units (special-test AC41): 1.000 received, 13 destroyed, 987 rejected, `quality_status` REJECT. The menu offers the form
+    (`test:ui`, `lot-documents-menu.test.tsx`). The form prints Jumlah Barang 1.000, the header "ISSUE", Status "x", and the mark of each test, without another subtraction.
 - N10 (T17, T27): a track PR into this branch is mandatory in team mode (`docs/team.md` → Hand-offs). "Finish" covers only the last PR into
   `staging`. Without the push permission the track stops with its approved branch, and T28, T29, and the status `built` wait.
 
@@ -172,8 +172,10 @@ Print tests T18 (AB5), T19 (AC1, AC2, AC5, AC6), T20 (AC13–AC16, AC23, AC24, A
 | review-DESIGN | r3 | codex:gpt-6.3-astra high | `1473b6d82` | `codex exec -s read-only` | APPROVED, 0 | `docs/reviews/2026-12-22-qc-form-templates-design-r3.md` |
 | review-PLAN | r1 | codex:gpt-6.3-astra high | `9ed00f49b` | `codex exec -s read-only`, stopped by the 1 h launcher limit, then `codex exec resume` in the same session | REVISE, 15 high or medium | `docs/reviews/2026-12-22-qc-form-templates-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6.3-astra high | `5b1c7a6a8` | `codex exec resume`, read-only sandbox | REVISE, 6 medium | `docs/reviews/2026-12-22-qc-form-templates-plan-r2.md` |
-| review-PLAN + DESIGN delta | r3 | codex:gpt-6.3-astra high | `30907587c` | `codex exec resume`, read-only sandbox | REVISE, 1 high, 3 medium | `docs/reviews/2026-12-22-qc-form-templates-plan-r3.md` |
 | base refresh | – | claude:opus-5.6 | `5b1c7a6a8` → `8ef0e56a1` | `git merge --no-ff origin/staging` (`92821e287`) | pass | One conflict, in `docs/modules/README.md` (index row); facts of N1 read again |
+| review-PLAN + DESIGN delta | r3 | codex:gpt-6.3-astra high | `30907587c` | `codex exec resume`, read-only sandbox | REVISE, 1 high, 3 medium | `docs/reviews/2026-12-22-qc-form-templates-plan-r3.md` |
+| review-PLAN + DESIGN delta | r4 | codex:gpt-6.3-astra high | `7484e081b` | `codex exec resume`, read-only sandbox | APPROVED, 2 low (fixed) | `docs/reviews/2026-12-22-qc-form-templates-plan-r4.md` |
+| self-review ARC | T4 | claude:opus-5.6 | `7484e081b` → this commit | `feature-plan` checklist | pass | Every AC, AB, and BR has a task; each endpoint has a consumer in `ui.md`; one owner per file; roster fields without an answer are `PENDING` |
 
 ### Ledger: be
 
