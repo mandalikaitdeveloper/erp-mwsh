@@ -79,7 +79,7 @@ Notes:
   `LOT_DECIDED`, `special_sample_qty`, `special_test_blockers`, the request `reason` of a move, `destructiveTestAtRe`, and their types.
   ARC also edits these lines outside its paths: the constant of N2, the constant and the `omit` key of N4, their test fixtures, and the route
   tests of AC58 and AB13.
-  Last check: `rg -n -i -e special_sample -e special_test_blockers -e LOT_DECIDED -e destructiveTestAtRe -e takenByRecheck -e "[.]destructive"
+  Last check: `rg -n -i -e special_sample_qty -e special_samples -e specialSample -e special_test_blockers -e LOT_DECIDED -e destructiveTestAtRe -e takenByRecheck -e "[.]destructive"
   -e "destructive: (true|false)" -e merusak apps/api/src apps/web/src packages/shared/src`. `takenByRecheck` may stay with its new rule.
   The rest shows only the refusal tests, the draft strip and its test, the migration tests, and the `destructive` prop of `qc-reason-dialog`.
   The full API suite uses the test Redis indexes 1–4, so the orchestrator tells the other sessions before it starts.
@@ -92,8 +92,10 @@ Notes:
 - N8: Files that only "Sortir 100%" holds today: `incoming.full-inspection.service.ts`, `recheck-issue.shared.ts`, `full-inspection-move-card.tsx`,
   `sort-result-form.tsx`, and `docs/modules/qc/full-inspection/`. After its merge, the orchestrator repeats the search of N5 and gives each new
   file an owner before T4.
-- N9: The "Cek ulang" case of BR31. A special test with Ac 1 or more has 1 issue, and the visual test has 3 issues. QC saves "Cek ulang" with a
+- N9: The "Cek ulang" case of BR31. In T4 the special test has `destructive: true`, so the case fails first. Its Ac is 1 or more, and it has 1 issue, and the visual test has 3 issues. QC saves "Cek ulang" with a
   reason. The next check leaves out 4 units, not the n units of the test, and Keputusan Akhir proposes REJECT 4.
+  A boundary case: 3 + 1 is below the quantity to check, and 3 + n is not. "Cek ulang" is accepted.
+- N11: T7–T9 and T12–T13 remove every read of the removed names in their files. Only the lines that N5 names stay for T16.
 - N10: T4 already turns some API cases green. A case that is green at the start of its task is a regression case: the task proves it with one
   mutation (T03, L009). T7 removes the `destructiveTest` import of `incoming.final-decision.test.ts`; T9 removes the fixture.
 
@@ -145,3 +147,4 @@ Notes:
 | review-PLAN | r1, attempts 2 and 3 | antigravity:claude-sonnet-5-5-high | `8b5bc8354` | `agy --mode plan --sandbox` | no verdict | attempt 2: an MCP call was denied and ended the run; attempt 3: 429, third-party quota used up after 6 minutes |
 | review-PLAN | r1, reviewer change | user | – | – | – | "sonnet lewat clade code": the Claude Code CLI for the PLAN review (2026-12-23) |
 | review-PLAN | r1 | claude:claude-sonnet-5-6 | `8b5bc8354` | `claude -p --tools "Read,Grep,Glob"`, effort high | REVISE, 1 high, 3 medium | `docs/reviews/2026-12-23-qc-no-destructive-test-plan-r1.md`; all 9 accepted, F1 with another fix |
+| review-PLAN | r2 | claude:claude-sonnet-5-6 | `18291698d` | `claude -p --tools "Read,Grep,Glob"`, effort high | APPROVED, 3 low | `docs/reviews/2026-12-23-qc-no-destructive-test-plan-r2.md`; all 3 fixed |
