@@ -19,6 +19,9 @@ import * as incomingService from "./incoming.service";
 import type { ReceiveAttemptDisplay } from "./incoming-forms";
 import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
 import { qcIssueKeys } from "../issue/issue.queries";
+import type { QCFullInspectionCheckDTO } from "@erp/shared/enums";
+import type { RequestQCIncomingFullInspectionDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import { useLotCommandRecovery, type LotCommandRecovery } from "./use.lot-command-recovery";
 import { useQCMutation } from "./qc-mutation";
 import { fieldTarget, initialSuggestionState, suggestionTransition, type SuggestionEvent, type SuggestionState } from "./internal-batch-suggestion";
 
@@ -319,6 +322,29 @@ export function useIncomingCorrect(slug: string) {
     invalidates: () => [...incomingOwnKeys(slug), ...INCOMING_PURCHASE_KEYS, qcIssueKeys.all],
     alsoInvalidate: (client) => Promise.all([invalidateAllRMStockCaches(client), invalidateAllFGStockCaches(client)]),
     reloads: () => incomingOwnKeys(slug),
+  });
+}
+
+/** One move of a HOLD to "Sortir 100%" or "Hitung 100%" (full-inspection BR13). `lot_code` names the toast and stays out of the request. */
+export type FullInspectionCommand = { lot_code: string; body: Omit<RequestQCIncomingFullInspectionDTO, "idempotency_key"> };
+
+// Refusals that the server gives only after its replay check (FS12, L305; full-inspection api.md → Lost answers). A missing reason
+// (422 VALIDATION_ERROR) can come before that check, so it is not listed.
+export const FULL_INSPECTION_POST_REPLAY_CODES = ["STALE_VERSION", "QC_STATE_INVALID", "QC_FULL_INSPECTION_NOT_OFFERED"] as const;
+
+const FULL_INSPECTION_NAME: Record<QCFullInspectionCheckDTO, string> = { COUNT: "Hitung 100%", QUALITY: "Sortir 100%" };
+
+/**
+ * The move that the Incoming page owns, so its key and body outlive the dialog (FS10, FS12, L472). It changes no stock and no PO,
+ * so only the Incoming and its lists refresh. It keeps no entries on the device.
+ */
+export function useIncomingFullInspection(slug: string): LotCommandRecovery<FullInspectionCommand> {
+  return useLotCommandRecovery<FullInspectionCommand>({
+    slug,
+    send: (target, { body }, idempotencyKey, isCurrent) => incomingService.orderFullInspection(target, body, idempotencyKey, isCurrent),
+    postReplayCodes: FULL_INSPECTION_POST_REPLAY_CODES,
+    savedTitle: ({ lot_code, body }) => `${lot_code} dipindahkan ke ${FULL_INSPECTION_NAME[body.check]}`,
+    draftOf: () => null,
   });
 }
 

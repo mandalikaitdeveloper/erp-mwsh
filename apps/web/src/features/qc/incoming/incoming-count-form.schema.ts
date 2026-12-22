@@ -5,7 +5,7 @@ import {
   QC_COUNT_MAX_WEIGHTS, type QCCountItemInputDTO,
 } from "@erp/shared/qc/incoming/incoming-count.schema";
 import {
-  findCountBoxIssues, findCountOutcomeIssue, isWeighedCountUnit, minimumOpenedBoxes, needsSurplusReason, openedBoxes, remainderBoxContent, resolveCountBoxLines, summarizeCountBoxes,
+  findCountBoxIssues, findCountOutcomeIssue, isWeighedCountUnit, minimumOpenedBoxes, needsSurplusReason, offersFullCount, openedBoxes, remainderBoxContent, resolveCountBoxLines, summarizeCountBoxes,
   type CountBoxIssue, type CountSummary,
 } from "@erp/shared/qc/incoming/count-calculation";
 import { QCCountOutcome } from "@erp/shared/enums";
@@ -23,6 +23,8 @@ const LARGEST_NUMBER = 1e12;
 export const CountFormFieldsSchema = QCCountItemFieldsSchema.omit({
   // The form computes the opened boxes (final-decision BR1), so QC has no field for them.
   lot_slug: true, expected_lot_version: true, opened_box_count: true, confirm_over_tolerance: true, outcome: true,
+  // The lot decides whether this is its full count (CountFormLot.full_count), so QC has no field for it.
+  full_count: true,
 }).extend({
   box_lines: z.array(QCCountBoxLineInputSchema.extend({ box_content_qty: text, box_count: text })),
   // QC types the pcs that a box misses, or has too many of (is_surplus). The request has the contents: Isi per Box − Reject.
@@ -38,6 +40,10 @@ export const CountFormFieldsSchema = QCCountItemFieldsSchema.omit({
   recheck: z.boolean(),
   /** What QC does with a difference (final-decision BR4). Empty until QC chooses. */
   outcome: z.enum(["", ...QCCountOutcome]),
+  /** "Hitung 100%" (full-inspection BR1): it counts only with the outcome HOLD, so a plain Hold sets it to false. Absent in an older draft. */
+  full_inspection: z.boolean().optional(),
+  /** "Putuskan tanpa hasil": Kepala QC releases an ordered HOLD without its full count (full-inspection BR10). */
+  without_result: z.boolean().optional(),
   /** "Alasan Koreksi" of Koreksi Hitung. */
   reason: text,
 });
@@ -58,6 +64,8 @@ export type CountFormLot = {
   held_qty?: number | undefined;
   /** "Cek ulang" that the lot still has (final-decision BR5). */
   rechecks_left: number;
+  /** This count is the result of "Hitung 100%", or the correction of such a result: it opens every box (full-inspection BR8). */
+  full_count?: boolean;
 };
 
 const blankLine = (): CountFormValues["box_lines"][number] => ({ box_content_qty: "", box_count: "", has_remainder_box: true });
@@ -117,9 +125,18 @@ export function nextCheckValues({ checks, packing_lines, unit }: { checks: reado
   return { ...countStartValues(before, unit), weights: [], over_receipt_reason: "" };
 }
 
-/** The start of a lot in Cek Kuantitas. The follow-up of a HOLD releases the boxes of that HOLD, so it needs only a reason (final-decision BR35). */
-export const countStartOf = (lot: Parameters<typeof nextCheckValues>[0] & { hold: Pick<Count, "box_lines" | "over_receipt_reason"> | undefined }): CountFormValues =>
-  lot.hold ? { ...countStartValues(lot.hold, lot.unit), outcome: "RELEASED" } : nextCheckValues(lot);
+/**
+ * The start of a lot in Cek Kuantitas. The follow-up of a HOLD releases the boxes of that HOLD, so it needs only a reason
+ * (final-decision BR35). A HOLD that waits for its full count starts as a next check, or with `withoutResult` as that follow-up
+ * (full-inspection BR10).
+ */
+export function countStartOf(
+  lot: Parameters<typeof nextCheckValues>[0] & Pick<CountFormLot, "full_count"> & { hold: Pick<Count, "box_lines" | "over_receipt_reason"> | undefined },
+  withoutResult = false,
+): CountFormValues {
+  if (!lot.hold || (lot.full_count && !withoutResult)) return nextCheckValues(lot);
+  return { ...countStartValues(lot.hold, lot.unit), outcome: "RELEASED", ...(withoutResult && { without_result: true }) };
+}
 
 type Finding = CountFormValues["findings"][number];
 const issueBoxes = (row: Finding): number => (row.is_surplus ? 0 : parseQCNumber(row.box_count) ?? 0);
@@ -191,6 +208,7 @@ export type CountFormReading = {
   findingRows: (CountRowResult | null)[];
   weightRows: (CountRowResult | null)[];
   kinds: WeightKind[];
+  /** The boxes that this count opens at least: √n + 1, or every box of a full count. */
   minimum: number | null;
   /** "Jumlah box dibuka" (final-decision BR1). Null while the baris isi cannot be read. */
   opened: number | null;
@@ -198,6 +216,10 @@ export type CountFormReading = {
   asksOutcome: boolean;
   /** The form shows the three choices: with a difference, and from the first entry in "Issue", also while that row is not complete. */
   offersOutcome: boolean;
+  /** This is the full count of the lot, so the form shows no choice (full-inspection BR8). */
+  fullCount: boolean;
+  /** The choices can have "Hitung 100%": this count leaves a box closed (full-inspection BR4). */
+  offersFullCount: boolean;
   /** A Release with the quantity of the HOLD before it (final-decision BR35). */
   needsReleaseReason: boolean;
   needsSurplusReason: boolean;
@@ -219,6 +241,7 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
     return null;
   };
   const weighed = isWeighedCountUnit(lot.unit);
+  const fullCount = lot.full_count === true && !values.without_result;
 
   const parsedLines = values.box_lines.map((line, index): EntryLine | null => {
     const box_content_qty = read(["box_lines", index, "box_content_qty"], line.box_content_qty, 2, "Isi per box wajib diisi");
@@ -229,7 +252,7 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
   });
   const lines = parsedLines.every((line) => line !== null) ? parsedLines : null;
   const total = lines?.reduce((sum, line) => sum + line.box_count, 0) ?? 0;
-  const minimum = total > 0 ? minimumOpenedBoxes(total) : null;
+  const minimum = total === 0 ? null : fullCount ? total : minimumOpenedBoxes(total);
   const kinds = lines ? weightKinds(lines, lot.received_qty) : [];
 
   /** The contents of these boxes: Isi per Box less the reject, or more with a surplus. */
@@ -250,7 +273,7 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
     box_count: read(["findings", index, "box_count"], row.box_count, 0, "Jumlah box wajib diisi"),
     content_qty: readContent(row, index),
   })), (row) => row.box_count !== null && row.content_qty !== null, (row) => ({ ...row, box_count: row.box_count!, content_qty: row.content_qty! }));
-  const opened = lines && openedBoxes(total, findings.items.reduce((sum, row) => sum + row.box_count, 0));
+  const opened = lines && (fullCount ? total : openedBoxes(total, findings.items.reduce((sum, row) => sum + row.box_count, 0)));
   // The form has one weight field per opened box, up to the limit of the contract.
   if (weighed && opened !== null && opened > QC_COUNT_MAX_WEIGHTS) {
     issues.push({ path: ["box_lines", 0, "box_count"], message: `Box terlalu banyak: paling banyak ${QC_COUNT_MAX_WEIGHTS} box dibuka untuk lot dengan satuan KG` });
@@ -272,7 +295,8 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
   const remainderQty = lines?.length === 1 && lines[0]!.box_count > 0 ? remainderBoxContent(lot.received_qty, lines[0]!.box_content_qty) : 0;
   const reading: CountFormReading = {
     item: null, issues, lines, summary: null, findingRows: values.findings.map(() => null), weightRows: values.weights.map(() => null),
-    kinds, minimum, opened, asksOutcome: false, offersOutcome: false, needsReleaseReason: false, needsSurplusReason: lot.surplus_reason_required ?? false, weighed, remainderQty,
+    kinds, minimum, opened, asksOutcome: false, offersOutcome: false, fullCount,
+    offersFullCount: !fullCount && offersFullCount({ total_box_count: total, opened_box_count: opened, unit: lot.unit }), needsReleaseReason: false, needsSurplusReason: lot.surplus_reason_required ?? false, weighed, remainderQty,
   };
 
   if (lines && opened !== null) {
@@ -280,6 +304,7 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
       box_lines: lines,
       opened_box_count: opened,
       ...(weighed ? { weights: weights.items } : { findings: findings.items }),
+      ...(fullCount && { full_count: true as const }),
     };
     const item: QCCountItemInputDTO = { lot_slug: lot.slug, expected_lot_version: lot.version, ...entry };
     const checked = QCCountItemInputSchema.safeParse(item);
@@ -300,13 +325,18 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
       alignRows(reading.findingRows, summary, findings.items, findings.wireRows);
       alignRows(reading.weightRows, summary, weights.items, weights.wireRows);
       const differs = summary.difference_qty !== 0;
-      reading.asksOutcome = differs;
-      const outcome = differs ? values.outcome || undefined : undefined;
+      reading.asksOutcome = differs && !fullCount;
+      const picksFullCount = values.outcome === "HOLD" && values.full_inspection === true;
+      // A draft can hold "Hitung 100%" for boxes that no longer offer it: then QC chooses again. A full count is always a Release.
+      const chosen = fullCount ? "RELEASED" : picksFullCount && !reading.offersFullCount ? "" : values.outcome;
+      const outcome = differs ? chosen || undefined : undefined;
       if (outcome) item.outcome = outcome;
+      if (outcome === "HOLD" && picksFullCount) item.full_inspection = true;
       const outcomeIssue = outcome === "RECHECK" && lot.rechecks_left === 0 ? { path: ["outcome"], message: "Cek ulang sudah 3 kali" }
         : findCountOutcomeIssue(outcome, summary.difference_qty);
       if (outcomeIssue) issues.push(outcomeIssue);
-      reading.needsReleaseReason = outcome === "RELEASED" && summary.counted_qty === lot.held_qty;
+      // full-inspection BR9: a full count is a result, not a decision against the HOLD.
+      reading.needsReleaseReason = !fullCount && outcome === "RELEASED" && summary.counted_qty === lot.held_qty;
       // Only a Release moves the PO, so only a Release explains a surplus.
       reading.needsSurplusReason = outcome === "RELEASED" && (reading.needsSurplusReason
         || (lot.surplus_remainder_qty !== undefined && needsSurplusReason(summary.difference_qty, lot.surplus_remainder_qty)));
@@ -324,7 +354,7 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot, confir
     reading.item = item;
   }
   const unfinished = !weighed && values.findings.some((row, index) => !isBlankFinding(row) && reading.findingRows[index] === null);
-  reading.offersOutcome = reading.asksOutcome || unfinished;
+  reading.offersOutcome = !fullCount && (reading.asksOutcome || unfinished);
   if (lot.is_correction && !optionalText(values.reason)) issues.push({ path: ["reason"], message: "Alasan koreksi wajib diisi" });
   return reading;
 }
@@ -367,6 +397,8 @@ const LISTS: ReadonlySet<string> = new Set(["box_lines", "findings", "weights"])
 export function countFormPath(path: string): FieldPath<CountFormValues> | null {
   const field = path.replace(/^count_items\.0\./, "").replace(/^(findings\.\d+)\.content_qty$/, "$1.reject_qty");
   if (LISTS.has(field)) return null;
+  // "Hitung 100%" is one of the choices of "Kelanjutan lot".
+  if (field === "full_inspection") return "outcome";
   // reason: the section check above the cast keeps unknown names out; the rest of the path follows the request (FF03).
   return FORM_SECTIONS.has(field.split(".")[0]!) ? field as FieldPath<CountFormValues> : null;
 }

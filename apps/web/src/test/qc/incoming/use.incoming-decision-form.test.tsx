@@ -2,10 +2,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 
-const { decideMock, samplingPlansMock } = vi.hoisted(() => ({ decideMock: vi.fn(), samplingPlansMock: vi.fn() }));
-// jsdom has no IndexedDB. These cases keep no entries on the device; incoming-lot-drafts.test.tsx covers a restored draft.
+const { decideMock, samplingPlansMock, readDraftMock } = vi.hoisted(() => ({ decideMock: vi.fn(), samplingPlansMock: vi.fn(), readDraftMock: vi.fn() }));
+// jsdom has no IndexedDB. Only the cases of a restored draft keep entries; incoming-lot-drafts.test.tsx covers the rest.
 vi.mock("@/lib/draft-store", () => ({
-  readDraft: async () => ({ available: true, value: null }),
+  readDraft: async () => ({ available: true, value: readDraftMock() ?? null }),
   writeDraft: async () => true,
   removeDraft: async () => true,
 }));
@@ -142,6 +142,94 @@ describe("the batch gate of Tolak seluruh lot (final-decision BR43, ui.md → Ba
   });
 });
 
+// ─── Full inspection (docs/modules/qc/full-inspection) ───────────────────────────────────────────────────────────────
+const order = { at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" };
+const ordered = (lot: Record<string, unknown> = {}, fields: Record<string, unknown> = {}) =>
+  held({ decisions: [{ ...wireHold([wireBaFile()]), full_inspection: order }], ...lot }, fields);
+
+describe("full-inspection: the result of Sortir 100%", () => {
+  const type = (result: Mounted, values: { checked_qty?: string; total_reject_qty?: string; deviation_reason?: string }) => act(() => {
+    for (const [field, value] of Object.entries(values)) result.current.form.setValue(field as "checked_qty", value);
+  });
+
+  it("AC7, AC9 sends the sort result once with checked_qty, no plan, and no reason", async () => {
+    decideMock.mockResolvedValue({ ...held({ hold_qty: 0 }), version: 4 });
+    const { result } = mount(ordered());
+    expect(result.current.context?.full_sort.order).toMatchObject({ at_check: true });
+    expect(result.current.values).toMatchObject({ checked_qty: "", total_reject_qty: "" });
+
+    type(result, { checked_qty: "990", total_reject_qty: "0" });
+    await save(result);
+    expect(decideMock).not.toHaveBeenCalled();
+    expect(result.current.form.formState.errors.checked_qty?.message).toBe("Jumlah diperiksa harus 991");
+
+    type(result, { checked_qty: "991" });
+    await save(result);
+    await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
+    expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "RELEASED", checked_qty: 991, total_reject_qty: 0 });
+  });
+
+  it("BR10 Putuskan tanpa hasil opens the Release of today, and Mulai dari awal goes back to the result", async () => {
+    decideMock.mockResolvedValue({ ...held({ hold_qty: 0 }), version: 4 });
+    const { result } = mount(ordered());
+    act(() => result.current.decideWithoutResult());
+    expect(result.current.values).toMatchObject({ without_result: true, total_reject_qty: "0", result: "" });
+    act(() => result.current.restart());
+    expect(result.current.values).toMatchObject({ without_result: false, total_reject_qty: "" });
+
+    act(() => result.current.decideWithoutResult());
+    choose(result, "RELEASED", "Dipakai segera");
+    await save(result);
+    await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
+    expect(item()).toEqual({ lot_slug: "lot-0012", expected_lot_version: 3, result: "RELEASED", total_reject_qty: 0, deviation_reason: "Dipakai segera" });
+  });
+
+  it("the batch gate of Tolak seluruh lot shows only while Kepala QC decides without the result", () => {
+    const { result } = mount(ordered({ supplier_batch: null }));
+    expect(result.current.batchMissing).toBe(false);
+    act(() => result.current.decideWithoutResult());
+    expect(result.current.batchMissing).toBe(true);
+  });
+
+  it("a move while the dialog is open turns the follow-up into the result: the 0 of the Release is not an entry of QC", () => {
+    const { result, rerender } = mount(held());
+    expect(result.current.values.total_reject_qty).toBe("0");
+    rerender({ shown: ordered({ version: 4 }, { version: 5 }), readAt: 2 });
+    expect(result.current.context?.full_sort.order).not.toBeNull();
+    expect(result.current.values.total_reject_qty).toBe("");
+    expect(result.current.warning).toBe(false);
+  });
+
+  it("entries of the HOLD from before the move restore without that 0; typed numbers of a result stay", async () => {
+    const { values: before } = mount(held()).result.current;
+    cleanup();
+    readDraftMock.mockReturnValueOnce({ ...before, result: "RELEASED", deviation_reason: "Dipakai segera" });
+    const { result } = mount(ordered());
+    await waitFor(() => expect(result.current.restored).toBe(true));
+    expect(result.current.values).toMatchObject({ total_reject_qty: "", checked_qty: "" });
+    cleanup();
+    readDraftMock.mockReturnValueOnce({ ...before, checked_qty: "991", total_reject_qty: "0" });
+    const typed = mount(ordered()).result;
+    await waitFor(() => expect(typed.current.restored).toBe(true));
+    expect(typed.current.values).toMatchObject({ total_reject_qty: "0", checked_qty: "991" });
+  });
+
+  it("AC13 a restored Cek 2 of the HOLD is the sort result after the move, and it follows the lot", async () => {
+    const { result: earlier } = mount(held());
+    act(() => earlier.current.startRecheck());
+    const kept = { ...earlier.current.values, recheck_reason: "Diganti supplier" };
+    expect(kept.recheck).toBe(true);
+    cleanup();
+    readDraftMock.mockReturnValueOnce(kept);
+    const { result, rerender } = mount(ordered());
+    await waitFor(() => expect(result.current.restored).toBe(true));
+    expect(result.current.context).toMatchObject({ stage: "HOLD", replaces_hold: false });
+    // A new BA file raises the lot version: the result keeps its entries without a question.
+    rerender({ shown: ordered({ version: 4 }, { version: 5 }), readAt: 2 });
+    expect(result.current.warning).toBe(false);
+  });
+});
+
 // ─── Special test (Uji Khusus): the plans of the cards, the draft, and the save (docs/modules/qc/special-test) ────────
 const SPECIAL_KEY = "b".repeat(64);
 const specialPlan = {
@@ -228,6 +316,23 @@ describe("special-test: the plan of each card", () => {
   });
 });
 
+describe("full-inspection: the save of the first check", () => {
+  it("AC1 Sortir 100% sends the HOLD with full_inspection and closes the dialog, as a Hold does", async () => {
+    decideMock.mockResolvedValue({ ...ordered(), version: 4 });
+    const { result } = mountFirst(waiting());
+    act(() => {
+      result.current.form.setValue("total_reject_qty", "9");
+      result.current.form.setValue("defects", [{ defect_qty: "9", reason: "Tutup bocor", photos: [{ id: "photo-1", file: new File(["x"], "tutup.jpg", { type: "image/jpeg" }) }] }]);
+      result.current.form.setValue("result", "HOLD");
+      result.current.form.setValue("full_inspection", true);
+    });
+    await act(async () => { await result.current.save(); });
+    await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
+    expect(item()).toMatchObject({ result: "HOLD", full_inspection: true, total_reject_qty: 9 });
+    expect(onDraft.mock.calls.at(-1)![0]).toMatchObject({ after: "close" });
+  });
+});
+
 describe("special-test: the save", () => {
   it("sends the cards, and the draft of the sent save keeps the special tests and their reads", async () => {
     samplingPlansMock.mockImplementation(async (_slug: string, standard: string, _isCurrent: unknown, purpose?: "SPECIAL") => readOf(standard, purpose ?? "VISUAL"));
@@ -261,7 +366,9 @@ describe("special-test: the save", () => {
       result.current.form.setValue("defects", lines(reason));
       result.current.form.setValue("has_special_tests", true);
       result.current.form.setValue("special_tests", ["Uji Bocor", "Uji Tekan", "Uji Jatuh"].map((name) => card({ name, total_issue_qty: "50", defects: lines(reason) })));
-      result.current.form.setValue("result", "RECHECK");
+      // 50 issues are above Re, so a Cek ulang is refused (full-inspection BR15). A Release with a reason sends the same lines.
+      result.current.form.setValue("result", "RELEASED");
+      result.current.form.setValue("deviation_reason", "Disetujui Kepala QC");
     });
     await fill("€".repeat(500));
 

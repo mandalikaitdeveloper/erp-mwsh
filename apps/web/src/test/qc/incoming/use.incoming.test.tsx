@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 
 vi.mock("@/features/qc/incoming/incoming.service", () => ({
@@ -10,9 +10,12 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({
     receive: vi.fn(async () => ({ slug: "inc-1" })),
     correct: vi.fn(async () => ({ slug: "inc-1" })),
     cancel: vi.fn(async () => ({ slug: "inc-1" })),
+    orderFullInspection: vi.fn(),
 }));
 
-import { ApiClientError } from "@/lib/api";
+import { onlineManager } from "@tanstack/react-query";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { notificationAtom } from "@/shared/store";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { actAsTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
@@ -22,16 +25,19 @@ import { testUser } from "../../purchase/tracking/render-with-store";
 import { wireIncoming } from "../qc.fixtures";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import {
+    FULL_INSPECTION_POST_REPLAY_CODES,
     useIncomingCancel,
     useIncomingCorrect,
     useIncomingDetail,
     useIncomingEdit,
+    useIncomingFullInspection,
+    type FullInspectionCommand,
     useIncomingList,
     useIncomingReceive,
     useIncomingReceiveSlot,
 } from "@/features/qc/incoming/use.incoming";
 import { FG_STOCK_KEYS, invalidatedKeys, keySet, PURCHASE_KEYS, RM_STOCK_KEYS, setupQueryClient } from "../qc.render";
-import { DETAIL, LISTS, expectKeyAndInvalidation, expectKeyPerSession, signedIn } from "./render-incoming-hook";
+import { DETAIL, LISTS, UUID, expectKeyAndInvalidation, expectKeyPerSession, signedIn } from "./render-incoming-hook";
 import { selectQCFile } from "@/features/qc/qc-file-selection";
 
 afterEach(() => {
@@ -268,5 +274,146 @@ describe("incoming idempotency and conflicts", () => {
         });
 
         expect(invalidate).not.toHaveBeenCalled();
+    });
+});
+
+describe("useIncomingFullInspection: the move of a HOLD (full-inspection BR13, FS10, FS12, N12)", () => {
+    const incoming = ResponseQCIncomingSchema.parse(wireIncoming);
+    const send = vi.mocked(incomingService.orderFullInspection);
+    const move: FullInspectionCommand = {
+        lot_code: "LOT-0012", body: { expected_version: 3, lot_slug: "lot-1", expected_lot_version: 2, check: "QUALITY", reason: "Visual juga buruk" },
+    };
+    const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
+    /** The lot code names the toast; it stays out of the strict request. */
+    const sentWith = (key: unknown) => ["inc-1", move.body, key, expect.any(Function)];
+    const keysOf = () => send.mock.calls.map(([, , key]) => key);
+
+    beforeEach(() => {
+        send.mockReset().mockResolvedValue(incoming);
+        vi.mocked(incomingService.detail).mockReset().mockResolvedValue(incoming);
+    });
+    const mount = async () => {
+        const { wrapper, store, client } = signedIn();
+        const view = renderHook(({ open }) => {
+            const recovery = useIncomingFullInspection("inc-1");
+            return { detail: useIncomingDetail("inc-1"), move: recovery, dialog: open ? recovery.command : null };
+        }, { wrapper, initialProps: { open: true } });
+        await waitFor(() => expect(view.result.current.detail.isSuccess).toBe(true));
+        return { ...view, store, client };
+    };
+
+    it.each([["QUALITY", "Sortir 100%"], ["COUNT", "Hitung 100%"]] as const)("a move of the %s check sends one UUID key, names %s, and refreshes only the Incoming", async (check, name) => {
+        const { result, store, client } = await mount();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const sent: FullInspectionCommand = { ...move, body: { ...move.body, check } };
+
+        await act(async () => { expect(await result.current.move.command.submit(sent)).toEqual({ sent: true, response: incoming }); });
+
+        expect(send.mock.calls).toEqual([["inc-1", sent.body, expect.stringMatching(UUID), expect.any(Function)]]);
+        expect(store.get(notificationAtom)).toEqual({ title: `LOT-0012 dipindahkan ke ${name}`, message: "" });
+        // A move changes no stock and no PO.
+        expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL]));
+        await waitFor(() => expect(result.current.move.pending).toBe(false));
+    });
+
+    it("lists exactly the three refusals that the server gives after its replay check", () => {
+        expect([...FULL_INSPECTION_POST_REPLAY_CODES].sort()).toEqual(["QC_FULL_INSPECTION_NOT_OFFERED", "QC_STATE_INVALID", "STALE_VERSION"]);
+    });
+
+    it("a refused first send unlocks the form: the same input keeps its key, another reason gets another", async () => {
+        const { result } = await mount();
+        const refusal = new ApiClientError(422, "Alasan wajib diisi", { code: "VALIDATION_ERROR", details: [{ path: "reason", message: "Alasan wajib diisi" }] });
+        send.mockRejectedValueOnce(refusal).mockRejectedValueOnce(refusal);
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            await act(() => expect(result.current.move.command.submit(move)).rejects.toBe(refusal));
+            expect(result.current.move.uncertain).toBe(false);
+            act(() => expect(result.current.move.command.acknowledge(result.current.move.command.firstSendFailure!.key)).toBe(true));
+            expect(result.current.move.command.attempt).toBeNull();
+        }
+        await act(async () => { await result.current.move.command.submit({ ...move, body: { ...move.body, reason: "Banyak lecet" } }); });
+        const [first, same, other] = keysOf();
+        expect(same).toBe(first);
+        expect(other).not.toBe(first);
+    });
+
+    it("a lost answer locks the page; the resend sends the same key and body, and its replay is one success", async () => {
+        const { result, store } = await mount();
+        send.mockRejectedValueOnce(lost());
+        const toasts: unknown[] = [];
+        store.sub(notificationAtom, () => toasts.push(store.get(notificationAtom)));
+        await act(() => expect(result.current.move.command.submit(move)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
+        const key = result.current.move.command.attempt?.key;
+        expect(result.current.move).toMatchObject({ uncertain: true, pending: true });
+        await act(async () => { expect(await result.current.move.command.submit(move)).toEqual({ sent: false, reason: "blocked" }); });
+        await act(async () => { expect(await result.current.move.command.resend()).toEqual({ sent: true, response: incoming }); });
+        expect(send.mock.calls).toEqual([sentWith(key), sentWith(key)]);
+        expect(result.current.move.command.attempt).toBeNull();
+        expect(toasts).toEqual([{ title: "LOT-0012 dipindahkan ke Sortir 100%", message: "" }]);
+    });
+
+    it.each([[409, "STALE_VERSION"], [400, "QC_STATE_INVALID"], [422, "QC_FULL_INSPECTION_NOT_OFFERED"]] as const)(
+        "a resend refused with %i %s shows the refusal, unlocks the page, and ends the key", async (status, code) => {
+            const { result } = await mount();
+            const refusal = new ApiClientError(status, "Ditolak", { code });
+            send.mockRejectedValueOnce(lost()).mockRejectedValueOnce(refusal);
+            await act(() => expect(result.current.move.command.submit(move)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
+            await act(() => expect(result.current.move.command.resend()).rejects.toBe(refusal));
+            expect(result.current.move.command.postReplayRejection?.error).toBe(refusal);
+            act(() => expect(result.current.move.command.acknowledge(result.current.move.command.postReplayRejection!.key)).toBe(true));
+            await waitFor(() => expect(result.current.move.pending).toBe(false));
+            await act(async () => { await result.current.move.command.submit(move); });
+            const [first, second, third] = keysOf();
+            expect(second).toBe(first);
+            expect(third).not.toBe(first);
+        });
+
+    it.each([[422, "VALIDATION_ERROR"], [429, "RATE_LIMITED"], [400, "QC_DOWNSTREAM_EXISTS"]] as const)("a resend answered %i %s stays uncertain with its key", async (status, code) => {
+        const { result } = await mount();
+        send.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(status, code, { code }));
+        await act(() => expect(result.current.move.command.submit(move)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
+        const key = result.current.move.command.attempt?.key;
+        await act(() => expect(result.current.move.command.resend()).rejects.toThrow(code));
+        expect(result.current.move.command.postReplayRejection).toBeNull();
+        expect(result.current.move.command.attempt).toMatchObject({ phase: "uncertain", key, payload: move });
+        expect(send.mock.calls).toEqual([sentWith(key), sentWith(key)]);
+    });
+
+    it.each(["reconnect", "account change"] as const)("a move sent offline waits, then %s decides whether it goes out", async (next) => {
+        const { result, store, client } = await mount();
+        let queued: Promise<unknown> | undefined;
+        try {
+            onlineManager.setOnline(false);
+            act(() => { queued = result.current.move.command.submit(move).catch(() => undefined); });
+            await waitFor(() => expect(client.getMutationCache().getAll().some((entry) => entry.state.isPaused)).toBe(true));
+            expect(send).not.toHaveBeenCalled();
+            if (next === "account change") act(() => store.set(currentUserAtom, testUser([], { id: "other" })));
+            onlineManager.setOnline(true);
+            await act(async () => { await queued; });
+            expect(send.mock.calls).toEqual(next === "reconnect" ? [sentWith(expect.stringMatching(UUID))] : []);
+        } finally { onlineManager.setOnline(true); }
+    });
+
+    it.each(["fails", "pauses"] as const)("a move whose reload %s stays saved and sends nothing again", async (reload) => {
+        const { result } = await mount();
+        if (reload === "fails") vi.mocked(incomingService.detail).mockRejectedValueOnce(new ApiClientError(403, "Refused"));
+        else send.mockImplementationOnce(async () => { onlineManager.setOnline(false); return incoming; });
+        try {
+            await act(async () => { expect(await result.current.move.command.submit(move)).toEqual({ sent: true, response: incoming }); });
+            await waitFor(() => expect(result.current.move.saved).toBe("failed"));
+            expect(result.current.move.command.attempt).toBeNull();
+            expect(send).toHaveBeenCalledTimes(1);
+        } finally { onlineManager.setOnline(true); }
+    });
+
+    it("a closed and opened dialog keeps the attempt", async () => {
+        const { result, rerender } = await mount();
+        send.mockRejectedValueOnce(lost());
+        await act(() => expect(result.current.dialog!.submit(move)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
+        const first = result.current.dialog!.attempt;
+        rerender({ open: false });
+        rerender({ open: true });
+        expect(result.current.dialog!.attempt).toEqual(first);
+        expect(result.current.dialog!.attempt?.payload).toEqual(move);
+        expect(send).toHaveBeenCalledTimes(1);
     });
 });

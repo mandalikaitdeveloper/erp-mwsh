@@ -9,7 +9,8 @@ import { useQCDialogSession } from "../use.qc-dialog-session";
 import { useQCDraft } from "../use.qc-draft";
 import { decisionFormSchema, parseDecisionDraft } from "./incoming-decision-form.schema";
 import {
-  DECISION_PAYLOAD_TOO_LARGE, decidableLots, decisionContext, decisionPathMapper, decisionPayloadTooLarge, defectSum, entryResult, finalLots, isHeldLot, rejectsLot, sendsSpecialTests, startDecisionValues, toDecisionCommand,
+  canRecheck, DECISION_PAYLOAD_TOO_LARGE, decidableLots, decisionContext, decisionPathMapper, decisionPayloadTooLarge, defectSum, entriesOfSortResult, entryResult, finalLots, isHeldLot, rejectsLot,
+  savesSortResult, sendsSpecialTests, startDecisionValues, toDecisionCommand,
   type DecisionFormValues, type DecisionLotRow, type IncomingLot, type SpecialTestLine,
 } from "./incoming-decision-forms";
 import {
@@ -105,8 +106,9 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   });
   const values = form.watch();
   // The follow-up of a HOLD shows no plan to confirm: a new BA file only changes the version of the lot, and the entries stay.
-  // `recheck`: the entries of the form, also the restored entries before their render.
-  const followedLive = (recheck: boolean) => (live !== undefined && !recheck && openHold(live) !== undefined && openHold(live) === openHold(confirmed) ? live : undefined);
+  // `recheck`: the entries of the form, also the restored entries before their render. A HOLD that waits for its sort result has no
+  // new check, so such entries follow it too (full-inspection BR10).
+  const followedLive = (recheck: boolean) => (live !== undefined && !(recheck && canRecheck(live)) && openHold(live) !== undefined && openHold(live) === openHold(confirmed) ? live : undefined);
   const followed = followedLive(values.recheck);
   const followsLive = followed !== undefined;
   const row = followed ?? confirmed;
@@ -125,7 +127,8 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   check.current = context && decisionFormSchema(context, chosen);
   // ui.md → Batch gate: the hold offers "Tolak seluruh lot" (BR28, lot-inspection AC66), or a restored draft holds it, and the
   // lot has no supplier batch (BR43).
-  const batchMissing = Boolean(row && context?.stage === "HOLD" && canRejectLot(context.lot) && (context.counted || values.result === "REJECT_LOT")
+  // The sort result has no "Tolak seluruh lot", so it has no gate.
+  const batchMissing = Boolean(row && context?.stage === "HOLD" && !savesSortResult(values, context) && canRejectLot(context.lot) && (context.counted || values.result === "REJECT_LOT")
     && (row.lot.supplier_batch === null || (batchRefused?.lot === row.lot.slug && batchRefused.readAt === readAt)));
   // A choice that the lot does not offer, such as a draft of a lot whose count was corrected, fails the check of the form.
   const rejectBlocked = batchMissing && context !== null && rejectsLot(values, context);
@@ -205,28 +208,39 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     if (isSubmitted) void form.trigger();
   }, [entered, isSubmitted, form]);
 
+  // full-inspection BR13: a move while the dialog is open turns the follow-up of the HOLD into its sort result.
+  const waitsForSort = context !== null && savesSortResult(values, context);
+  useEffect(() => {
+    if (!waitsForSort || uncertain || !context) return;
+    const { total_reject_qty } = entriesOfSortResult(form.getValues(), context);
+    if (total_reject_qty !== form.getValues("total_reject_qty")) form.setValue("total_reject_qty", total_reject_qty);
+  }, [waitsForSort]);
+
   /** The entries of an earlier visit. A chosen version reads its plans again first, so the save names the plans of now (BR14). */
   function restore({ standard, standard_reason, ...entered }: DecisionFormValues) {
     // The cards keep their special tests (special-test ui.md → States). A card on a chosen version keeps the version and its reason
     // in the form, so the entries on this device keep them too; the card has no plan until a new read of that version confirms it.
     const restored = canChoose ? entered.special_tests : entered.special_tests.map((card) => ({ ...card, sampling_standard_slug: "", sampling_reason: "" }));
-    const shown = { ...entered, standard: "", standard_reason: "", special_tests: restored };
+    const kept = { ...entered, standard: "", standard_reason: "", special_tests: restored };
+    // BR1, BR16: the restored values decide the stage (a restored Cek 2 of a HOLD) and the tick, not the values before the reset. The
+    // cards that these values send read now; hidden cards read nothing until a handler shows them (`confirmKept`).
+    const shownRow = followedLive(kept.recheck) ?? confirmed;
+    const shownContext = shownRow && decisionContext(shownRow.lot, shownRow.item.rm.uom, shownRow.lot.sampling_plan, kept.recheck);
+    const shown = shownContext ? entriesOfSortResult(kept, shownContext) : kept;
     form.reset(shown, { keepDefaultValues: true });
     renewCards(restored.length);
     if (!canChoose) return;
     keptChoices.current = cardKeys.current.filter((_, index) => restored[index]?.sampling_standard_slug);
-    // BR1, BR16: the restored values decide the stage (a restored Cek 2 of a HOLD) and the tick, not the values before the reset. The
-    // cards that these values send read now; hidden cards read nothing until a handler shows them (`confirmKept`).
-    const shownRow = followedLive(shown.recheck) ?? confirmed;
-    if (shownRow && sendsSpecialTests(shown, decisionContext(shownRow.lot, shownRow.item.rm.uom, shownRow.lot.sampling_plan, shown.recheck))) {
-      confirmKept(shownRow.lot.special_plan?.standard.slug);
-    }
+    if (shownContext && sendsSpecialTests(shown, shownContext)) confirmKept(shownRow.lot.special_plan?.standard.slug);
     if (!standard) return;
     void choose(standard).then(() => { if (form.getValues("standard") === standard) form.setValue("standard_reason", standard_reason); });
   }
 
-  /** Shows a lot from its start values. A lot chosen in the select starts with the version and the reason of the lot before it (D6). */
-  function openLot(next: DecisionLotRow | null, carried?: Pick<DecisionFormValues, "standard" | "standard_reason">, recheck = false) {
+  /**
+   * Shows a lot from its start values. A lot chosen in the select starts with the version and the reason of the lot before it (D6).
+   * `way`: how a held lot goes on, "Cek lagi" (final-decision BR34) or "Putuskan tanpa hasil" (full-inspection BR10).
+   */
+  function openLot(next: DecisionLotRow | null, carried?: Pick<DecisionFormValues, "standard" | "standard_reason">, way?: "recheck" | "without-result") {
     choiceRun.current += 1;
     setPending(null);
     setFailedChoice(null);
@@ -238,7 +252,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     if (!next) return;
     const takesVersion = carried !== undefined && carried.standard !== defaultSlugOf(next)
       && decisionLotPlan(next.lot.sampling_plan, carried.standard, reads, next.lot.slug).chosen;
-    const values = { ...startDecisionValues(next.lot, recheck), ...(takesVersion && { standard: carried.standard, standard_reason: carried.standard_reason }) };
+    const values = { ...startDecisionValues(next.lot, way === "recheck", way === "without-result"), ...(takesVersion && { standard: carried.standard, standard_reason: carried.standard_reason }) };
     setStart(values);
     form.reset(values);
   }
@@ -503,7 +517,9 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     kept: entries.kept,
     restored: entries.restored,
     /** "Cek lagi": the next check of the held lot (final-decision BR34). */
-    startRecheck: () => openLot(live ?? row, undefined, true),
+    startRecheck: () => openLot(live ?? row, undefined, "recheck"),
+    /** "Putuskan tanpa hasil": the Release or the rejection of a HOLD that waits for its sort result (full-inspection BR10). `restart` goes back. */
+    decideWithoutResult: () => openLot(live ?? row, undefined, "without-result"),
     /** "Mulai dari awal". */
     restart: () => { entries.clear(); openLot(row); },
     /** The fresh detail of the next check of the same lot loads. */

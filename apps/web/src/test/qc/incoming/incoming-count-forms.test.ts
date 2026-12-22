@@ -102,4 +102,24 @@ describe("final-decision: Good, Issue, the box formula, and the checks of a lot"
     expect(lotsOf([count("c-1", "RELEASED")], "c-1")[0]).toMatchObject({ held_qty: undefined });
     expect(lotsOf([count("c-1", "RECHECK", { reversed: true })])[0]).toMatchObject({ check_number: 1, rechecks_left: 3 });
   });
+
+  test("full-inspection BR8: a full count shows that every box is opened", () => {
+    expect(openedBoxFormula(40, 40, 40)).toBe("Semua box dibuka: 40 box");
+  });
+
+  const order = { at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" };
+
+  test("full-inspection: a HOLD with an order waits for its full count, and a plain HOLD can move to one (BR5, BR13, AC29)", () => {
+    expect(lotsOf([])[0]).toMatchObject({ full_count: false, can_order_full_count: false });
+    expect(lotsOf([count("c-1", "HOLD")])[0]).toMatchObject({ full_count: false, can_order_full_count: true });
+    expect(lotsOf([count("c-1", "HOLD", { opened_box_count: 40 })])[0]).toMatchObject({ full_count: false, can_order_full_count: false });
+    expect(lotsOf([count("c-1", "HOLD", { full_inspection: order })])[0]).toMatchObject({ full_count: true, can_order_full_count: false, hold: { slug: "c-1" } });
+    expect(lotsOf([count("c-1", "HOLD", { full_inspection: order, reversed: true })])[0]).toMatchObject({ full_count: false, can_order_full_count: false });
+  });
+
+  test("full-inspection AC26: the correction of a full count is a full count; a Release without a result is not", () => {
+    const held = count("c-1", "HOLD", { full_inspection: order });
+    expect(lotsOf([held, count("c-2", "RELEASED", { full_count: true, opened_box_count: 40 })], "c-2")[0]).toMatchObject({ full_count: true, hold: undefined, can_order_full_count: false });
+    expect(lotsOf([held, count("c-2", "RELEASED")], "c-2")[0]).toMatchObject({ full_count: false });
+  });
 });

@@ -1,13 +1,13 @@
 import { z } from "zod";
-import { findQualityCheckIssues, QC_SPECIAL_SAMPLE_ABOVE_LOT_MESSAGE, samplesAboveUndecided } from "@erp/shared/qc/incoming/decision-calculation";
+import { findQualityCheckIssues, findRecheckIssues, QC_SPECIAL_SAMPLE_ABOVE_LOT_MESSAGE, samplesAboveUndecided } from "@erp/shared/qc/incoming/decision-calculation";
 import {
   QC_DECISION_MAX_DEFECTS, QC_DECISION_MAX_PHOTOS_PER_DEFECT, QC_DECISION_PHOTO_LIMIT, QCDecisionItemInputSchema, qcDecisionPhotoRuleIssues,
   QCSpecialTestFieldsSchema,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { QCQualityCheckResult, type QCQualityCheckResultDTO } from "@erp/shared/enums";
 import {
-  decisionEntry, decisionPathMapper, destructiveRefusal, entryResult, hasDecisionIssue, readQuantity, rejectsLot, sendsSpecialTests, sentSpecialLines,
-  sentSpecialTests, showsDefects, specialTestChecks, toDecisionCommand, type DecisionContext, type DecisionFormValues, type DefectPhoto,
+  decisionEntry, decisionPathMapper, destructiveRefusal, entryResult, hasDecisionIssue, readQuantity, recheckRefusal, rejectsLot, savesSortResult,
+  sendsSpecialTests, sentSpecialLines, sentSpecialTests, showsDefects, sortResultBlocker, specialTestChecks, toDecisionCommand, type DecisionContext, type DecisionFormValues, type DefectPhoto,
 } from "./incoming-decision-forms";
 import { isExactQuantity, parseQCNumber, QC_NUMBER_MESSAGE, QC_NUMBER_TOO_LARGE } from "./qc-number";
 
@@ -42,6 +42,10 @@ const DecisionFormFieldsSchema = z.object({
   total_reject_qty: z.string(),
   defects: z.array(DefectLineSchema),
   result: z.enum(["", ...QCQualityCheckResult]),
+  full_inspection: z.boolean(),
+  checked_qty: z.string(),
+  recheck_reason: z.string(),
+  without_result: z.boolean(),
   deviation_reason: z.string(),
   notes: z.string(),
   standard: z.string(),
@@ -51,8 +55,13 @@ const DecisionFormFieldsSchema = z.object({
   special_tests: z.array(SpecialTestFormSchema),
 });
 
-// The entries of a visit before the special test have no card (final-decision BR21).
+// The entries of a visit before the special test have no card (final-decision BR21), and those before the full inspection have none of
+// its fields (full-inspection ui.md → States).
 const DecisionDraftSchema = DecisionFormFieldsSchema.extend({
+  full_inspection: z.boolean().default(false),
+  checked_qty: z.string().default(""),
+  recheck_reason: z.string().default(""),
+  without_result: z.boolean().default(false),
   has_special_tests: z.boolean().default(false),
   special_tests: z.array(SpecialTestFormSchema).default([]),
 });
@@ -126,11 +135,24 @@ function sampleIssues(values: DecisionFormValues, context: DecisionContext): For
 /** A sum with an unreadable number is not the sum of the lines: the totals wait for the numbers. */
 const isTotalField = (field: string): boolean => field === "total_reject_qty" || field.endsWith(".total_issue_qty");
 
+/**
+ * "Jumlah diperiksa" of the sort result (full-inspection BR6): the reason why the lot takes no result now, or the problem of the text.
+ * The shared rule compares the number with the rest of the lot.
+ */
+function checkedQuantityIssues(values: DecisionFormValues, context: DecisionContext): FormIssue[] {
+  if (!savesSortResult(values, context)) return [];
+  const message = sortResultBlocker(context) ?? (values.checked_qty.trim() === "" ? "Jumlah diperiksa wajib diisi" : numberProblem(values.checked_qty));
+  return message === null ? [] : [{ path: "checked_qty", message }];
+}
+
 /** QC has to choose as soon as the numbers leave a choice (final-decision BR12, BR13). */
 function resultIssues(values: DecisionFormValues, context: DecisionContext): FormIssue[] {
   const result = entryResult(values, context);
   if (context.stage === "HOLD") return result ? [] : [{ path: "result", message: "Pilih tindakan untuk lot ini" }];
-  if (result === "RECHECK" && context.rechecks_left === 0) return [{ path: "result", message: "Cek ulang sudah 3 kali" }];
+  if (result === "RECHECK") {
+    const refusal = context.rechecks_left === 0 ? "Cek ulang sudah 3 kali" : recheckRefusal(values, context);
+    return refusal === null ? [] : [{ path: "result", message: refusal }];
+  }
   // special-test BR24: an issue in any test opens the choice.
   return result || !hasDecisionIssue(values, context) ? [] : [{ path: "result", message: "Pilih cek ulang, release, atau hold" }];
 }
@@ -140,7 +162,8 @@ export function decisionFormIssues(values: DecisionFormValues, context: Decision
   const mapPath = decisionPathMapper(values, context);
   const item = toDecisionCommand(values, context, { lot_slug: "lot", lot_code: "", expected_lot_version: 1, expected_version: 1 }, {}).decision_items[0];
   const numbers = numberIssues(values, context);
-  const issues = [...numbers];
+  const issues = [...numbers, ...checkedQuantityIssues(values, context)];
+  if (context.replaces_hold && !values.recheck_reason.trim()) issues.push({ path: "recheck_reason", message: "Alasan wajib diisi" });
   if (choosesStandard && !values.standard_reason.trim()) issues.push({ path: "standard_reason", message: "Alasan wajib diisi" });
 
   const defects = item.defects ?? [];
@@ -155,7 +178,11 @@ export function decisionFormIssues(values: DecisionFormValues, context: Decision
 
   const contract = QCDecisionItemInputSchema.safeParse(item);
   // A number that the form cannot read makes every sum wrong, so the rules that add wait for it.
-  const rules = numbers.length === 0 ? findQualityCheckIssues(decisionEntry(values, context), context.lot) : [];
+  const entry = decisionEntry(values, context);
+  // A Cek ulang has rules of its own (full-inspection BR15). An empty choice is none (N4), so it asks for no reason.
+  const rules = numbers.length > 0 ? [] : [
+    ...findQualityCheckIssues(entry, context.lot), ...(entryResult(values, context) === "RECHECK" ? findRecheckIssues(entry, context.lot) : []),
+  ];
   for (const { path, message } of [...(contract.error?.issues ?? []), ...rules]) {
     const wirePath = path.map(String).join(".");
     // The count of the cards (BR2) belongs to the tick "Ada uji khusus".

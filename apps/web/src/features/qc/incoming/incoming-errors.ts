@@ -4,6 +4,9 @@ export function terminalIncomingError(error: unknown) {
   return error instanceof ApiClientError && (error.status === 403 || error.status === 404);
 }
 
+/** The form field of a server error path of the move to a full inspection. Only the reason has one; every other error is a dialog message (FF06). */
+export const fullInspectionErrorPath = (path: string): "reason" | null => (path === "reason" ? path : null);
+
 export const decisionReloadMessage = "Keputusan tidak dapat disimpan. Muat ulang halaman, lalu coba lagi.";
 export const decisionUncertainMessage = "Status penyimpanan belum pasti";
 
