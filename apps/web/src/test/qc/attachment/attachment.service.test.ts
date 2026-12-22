@@ -63,6 +63,16 @@ describe("attachmentService.upload", () => {
         expect(formData.get("document_type")).toBe("PACKING_LIST");
     });
 
+    it("AB7 sends the marker of a client that keeps the version of its opening, only when the caller gives it", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireAttachment);
+
+        await attachmentService.upload("DECISION", "qcd-1", { file, title: "BA", expected_version: 4, idempotency_key: KEY_1, keeps_opening_version: true });
+
+        const formData = sentFormData();
+        expect([...formData.keys()].sort()).toEqual(["expected_version", "file", "idempotency_key", "keeps_opening_version", "title"]);
+        expect(formData.get("keeps_opening_version")).toBe("true");
+    });
+
     it("parses document_type from the response", async () => {
         apiFetchMock.mockResolvedValueOnce({ ...wireAttachment, document_type: "OTHER" });
 

@@ -70,7 +70,7 @@ export function useBaUploadPart({ refreshQueryKeys, shownVersion, detailShown }:
   const upload = useQCCommand<BaUploadPayload, ResponseQCAttachmentDTO>({
     target: "ba",
     send: ({ owner, hold, file, title, expected_version }, idempotency_key, isCurrent) =>
-      attachmentService.upload(owner, hold, { file, title, document_type: "BERITA_ACARA", expected_version, idempotency_key }, isCurrent),
+      attachmentService.upload(owner, hold, { file, title, document_type: "BERITA_ACARA", expected_version, idempotency_key, keeps_opening_version: true }, isCurrent),
     // Each one follows from the version of the lot, and the version never goes back.
     postReplayCodes: ["STALE_VERSION", "QC_ATTACHMENT_LOCKED", "DOCUMENT_LIMIT_REACHED"],
     refreshQueryKeys,
