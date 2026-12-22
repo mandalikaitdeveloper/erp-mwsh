@@ -44,8 +44,8 @@ Read on `origin/staging` `50e233fcc`. Development data: not read. CodeGraph: not
 - Not found: a print of FRM-QC-02. The removed SPK (final-decision BR25) was a work sheet before the check, not a result.
 - Incoming change: PR #1027 and #1037 are on `main` and not on `staging`. They change `incoming.schema.ts`, the quality check form,
   `ba-hold-print.ts`, and `quality-report-print.ts`. #1037 adds the special tests that fill "Uji Khusus" of FRM-QC-02.
-- Check of the sample: the filled form shows 3 opened boxes of 6. ERP needs exactly ⌈√6⌉ + 1 = 4 and refuses
-  another number, also with a reason (`count-calculation.ts:237`; final-decision AB10). An older count can have fewer boxes with its
+- Check of the sample: the filled form shows 3 opened boxes of 6. ERP needs ⌈√6⌉ + 1 = 4, or more when
+  more than 4 boxes have a finding. It refuses another number, also with a reason (`count-calculation.ts:88`, `:237`; final-decision AB10). An older count can have fewer boxes with its
   stored reason. The form prints the opened boxes that ERP stored.
 - Practice: a correction handles the found nonconformity; a corrective action removes its cause, so it needs the cause first
   (ISO 9001:2015 clause 10.2, as summarized at <https://www.thecoresolution.com/clause-10-2-iso-90012015-explained>; secondary source).
@@ -109,7 +109,7 @@ Out of scope:
 | BR9 | The three texts are locked after the Hold ended, also when they are empty. A correction that opens the Hold again also opens its texts, while no signed BA file is active | user 2026-12-22 (round 1; the reopened Hold: DESIGN review) | service, form | planned |
 | BR10 | Part V "Kesimpulan" of a quantity BA prints the note that the server computes from the boxes | user 2026-12-22 (round 1) | print | planned |
 | BR11 | The inspection form is a new print. Laporan Kualitas and Laporan Kuantitas stay as they are | user 2026-12-22 (round 1) | print, page | planned |
-| BR12 | The inspection form of a lot prints after its final result: a saved Keputusan Akhir (status RELEASE), or "Tolak seluruh lot" (status REJECT). Before that, and while the lot is on Hold, the menu does not offer it | user 2026-12-22 (round 2) | page, print | planned |
+| BR12 | The inspection form of a lot prints after its final result: a saved Keputusan Akhir (status RELEASE, or REJECT when the whole lot is ISSUE), or "Tolak seluruh lot" (status REJECT). Before that, and while the lot is on Hold, the menu does not offer it | user 2026-12-22 (round 2) | page, print | planned |
 | BR13 | One inspection form covers one lot | user 2026-12-22 (round 2); the filled FRM-QC-02 | print | planned |
 | BR14 | "✓" means passed (Release) and "x" means not OK (Reject), as the legend of the form says. Status follows the final result of the lot | user 2026-12-22 (round 2); FRM-QC-02 | print | planned |
 | BR15 | Jumlah, Uji Khusus, and Uji Fisik/Visual follow the outcome of their check. A Release prints "✓", also a Release with a typed reason at or above Re | user 2026-12-22 (round 2: "centang itu dinyatakan lolos uji(release)"); the case at or above Re: A1; the mark follows the test and not the final quantities: user 2026-12-22, DESIGN review | print | planned |
@@ -149,12 +149,13 @@ Out of scope:
 | AC23 | BR15, BR16 | Given a released KG lot without a sampling plan, when QC prints the form, then Uji Fisik/Visual shows "✓", and its Level, Qty, Ac, and Re show "-" | Incoming | FE logic test |
 | AC24 | BR15 | Given a released lot with GOOD 80 and ISSUE 20, when QC prints the form, then Jumlah, Uji Fisik/Visual, and Status show "✓" | Incoming | FE logic test |
 | AC25 | BR7 | Given two accounts that opened the panel, when A saved Akar Permasalahan and B then saves Tindakan Pencegahan, then B gets the new Akar Permasalahan in the panel, keeps the own text, and saves again without losing A's text | Incoming | API test + FE UI test |
-| AC26 | BR8 | Given an open "Unggah BA" and a change of the texts by another account, when QC sends the file, then the upload is refused, and the message asks for a new print of the BA | Incoming | FE logic test |
+| AC26 | BR8 | Given an open "Unggah BA" of Incoming or of Penyerahan, and a change of the texts by another account, when QC sends the file, then the upload is refused, and the message asks for a new print of the BA | Incoming, Penyerahan | FE logic test |
 | AC27 | BR19 | Given a lot with a quality Hold and a quantity Hold whose texts changed in turn more than 20 times, then the lot history shows the 20 newest changes, each with its right old text | Incoming | API test |
-| AC28 | BR14, BR15 | Given a check that was released with a reason, and a Keputusan Akhir with GOOD 0, when QC prints the form, then Uji Fisik/Visual shows "✓" and Status shows "x" | Incoming | FE logic test |
-| AC29 | BR9 | Given a Hold that a Release ended, when that Release is corrected, then a change of the texts of the Hold works again | Incoming | API test |
+| AC28 | BR14, BR15 | Given a check that was released with a reason, and a Keputusan Akhir that makes the whole lot ISSUE, when QC prints the form, then Uji Fisik/Visual shows "✓" and Status shows "x" | Incoming | FE logic test |
+| AC29 | BR8, BR9 | Given a Hold that a Release ended, when a correction of that Release makes the Hold the newest active check again, then a change of its texts works again. With an active signed BA file, or when the correction saved a new count, the change is refused | Incoming | API test |
+| AC30 | BR14 | Given an older lot with GOOD 600 from an earlier decision, and a final decision that rejects the rest of 400, when QC prints the form, then Status shows "✓" | Incoming | FE logic test |
 
-QA scope: report needed: black box AC1–AC29, white box BR1–BR21.
+QA scope: report needed: black box AC1–AC30, white box BR1–BR21.
 
 ## Abuse cases
 
@@ -192,7 +193,7 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR21.
 | C1 | Problem and outcome | Clear | user 2026-12-22; the forms |
 | C2 | Actors, permissions, scope | Clear | BR18 (A3) |
 | C3 | Scope and non-goals | Clear | Problem and impact; round 1 |
-| C4 | Rules and examples | Clear | BR1–BR21, AC1–AC29 |
+| C4 | Rules and examples | Clear | BR1–BR21, AC1–AC30 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR7–BR9, BR19; no delete |
 | C6 | States and transitions | Clear | BR8, BR9, BR12, BR17 |
 | C7 | UX flow and list mode | Clear | BR7, BR12; no new list |
@@ -201,7 +202,7 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR21.
 | C10 | Non-functional, privacy, compliance | Clear | BR19, BR20; no stock or money |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; `incoming.schema.ts` and the Hold requests change |
 | C12 | Terminology | Clear | the labels of FRM-QC-11 and FRM-QC-02 |
-| C13 | Completion signal | Clear | AC1–AC29, AB1–AB6 |
+| C13 | Completion signal | Clear | AC1–AC30, AB1–AB6 |
 
 ## Clarifications
 

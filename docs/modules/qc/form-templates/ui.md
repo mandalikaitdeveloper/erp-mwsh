@@ -166,7 +166,9 @@ No list screen changes.
   changed keeps the text of the user and shows "Teks tersimpan: ..." below it. The user presses "Simpan" again (AC25). The panel never
   sends again by itself.
 - Lost answer (DS-M07, FS12): the fields are read-only, and "Kirim Ulang" sends the same key and the same texts. The attempt lives on
-  the page, so it stays after the panel closes, and the other saves of the lot wait. Only `STALE_VERSION`, `QC_STATE_INVALID`,
+  the page, so it stays after the panel closes, and the other saves of the lot wait. A close first asks "Tutup tanpa memastikan
+  status?". Then the page shows the notice "Status penyimpanan belum pasti" with "Periksa Data" and "Lihat Perubahan Tindakan", as
+  `BaUploadNotice` does. The second action opens the same attempt again, also when "Ubah" is hidden by then. Only `STALE_VERSION`, `QC_STATE_INVALID`,
   `QC_HOLD_ACTION_LOCKED`, and `QC_HOLD_ACTION_UNCHANGED` end it as a refusal, because the server raises them after its replay check.
 - Saved, but the refresh failed: the success toast, the panel closes, and the page shows "Tindakan BA tersimpan. Data terbaru gagal
   dimuat." with "Muat Ulang".
