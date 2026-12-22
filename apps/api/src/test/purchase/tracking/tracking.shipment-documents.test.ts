@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -46,6 +46,8 @@ beforeAll(async () => {
 fakeS3Storage();
 const putSpy = spyOn(s3Lib, "putObject");
 const deleteSpy = spyOn(s3Lib, "deleteObject");
+// One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
+afterAll(() => mock.restore());
 
 const cleanup = async () => {
     await cleanupTracking();

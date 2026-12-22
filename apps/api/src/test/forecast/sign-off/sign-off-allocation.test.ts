@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
@@ -9,6 +9,8 @@ import type { RequestUser } from "../../../types/index.js";
 import { PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder } from "./sign-off.fixtures.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
+// One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
+afterAll(() => mock.restore());
 
 // AC16 (PO allocation part): a PO that allocates an APPROVED WO leaves the sign-off valid. The allocation comes from the
 // real "Tambah ke PO" service path, never from a row inserted into po_work_order_allocations.

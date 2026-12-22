@@ -1,6 +1,7 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import * as s3Lib from "../../../lib/s3.js";
 import { computeUnitStage } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { correctionTuple, fingerprintOf, loadUnitContent, workOrderTuple, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { signOff, viewSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
@@ -11,6 +12,10 @@ import { PERIOD, cleanupSignOff, createItemRm, createSigner, createWorkOrder, se
 // S3b-1 (BR3, BR14): the fingerprint of an RM_GROUP unit hashes item Work Orders only. Old RM Work Orders, and the sign-offs
 // that were stored over them, no longer lock anything. S9a does the same for the Prodev and Discontinue units (BR18).
 const LOCAL: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
+// The sign-off view presigns the signature images. This file fakes it itself: it passed in a serial run only while
+// another file's presign spy leaked into it (L617).
+const presignSpy = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
+afterAll(() => presignSpy.mockRestore());
 
 async function cleanup() {
   await cleanupSignOff();

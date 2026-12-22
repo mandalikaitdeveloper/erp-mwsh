@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, spyOn } from "bun:test";
+import { afterAll, afterEach, beforeEach, spyOn } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
 import { approvePurchaseOrderData as approvePurchaseOrder, submitPurchaseOrderData as submitPurchaseOrder } from "../po-gate.fixture.js";
@@ -44,6 +44,8 @@ export function useTermDocumentFixture() {
     const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
     const deleteSpy = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
     const presignSpy = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`);
+    // The caller registers this at collection time, so the restore runs when the calling file ends (L617).
+    afterAll(() => { putSpy.mockRestore(); deleteSpy.mockRestore(); presignSpy.mockRestore(); });
     beforeEach(async () => {
         await cleanup();
         putSpy.mockClear(); deleteSpy.mockClear(); presignSpy.mockClear();

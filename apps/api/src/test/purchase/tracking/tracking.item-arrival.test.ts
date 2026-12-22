@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -30,6 +30,8 @@ const ROLL_LINE = { unit: "ROLL", ratio: 500, item_unit: "PCS" };
 fakeS3Storage();
 const putSpy = spyOn(s3Lib, "putObject");
 const deleteSpy = spyOn(s3Lib, "deleteObject");
+// One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
+afterAll(() => mock.restore());
 
 let shipperToken = "";
 let warehouses: MainWarehouses;

@@ -235,7 +235,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
-    timeout-minutes: 45
+    # test:serial runs each file in its own module registry (--isolate); it takes longer than 45 minutes.
+    timeout-minutes: 75
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://Flamboyan@localhost:5432/flamboyan_test?schema=public
