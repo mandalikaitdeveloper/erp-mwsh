@@ -26,5 +26,5 @@ Limitations: [Certain] Pemeriksaan statis dan baca-saja. Saya tidak menjalankan 
 
 ## Dispositions (QA, 2026-12-22)
 
-- Verdict APPROVED. `27fbc64bb` is the approved commit of PR #1027. Later commits add only review records, the QA report, and ledger rows.
+- Verdict APPROVED. The later test fixes have their own review: `2026-12-22-qc-receive-quantity-difference-code-qa-fixes-r1.md`.
 - F7 (low): accepted risk. The component has no `whitespace-nowrap` on the total. A test change now would need another review round.
