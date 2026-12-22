@@ -48,6 +48,9 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| impl | T1 | claude:sonnet-5-5 | 9380ca071e → aacc522b1e | `bun run check:workflow`; `bun run test:scripts`; `bun run typecheck:scripts`; YAML parse with `Bun.YAML.parse`; `git grep -n -e erp-ci -e CI_RUNS_ON -e self-hosted .github` | 0 | workflow-check 0 error; 348 pass, 0 fail; YAML: all 9 jobs `ubuntu-24.04`, matrices api `[1,2,3]`, web `[1,2]`, gate 3 packages; grep empty; actionlint not installed |
+| impl | T2 | claude:sonnet-5-5 | aacc522b1e → 9541eed9fb | `git diff --check`; manual compare of `ci.md` with `sop-gate.yml` | 0 | runner, shards, timeouts, and cost note match the workflow |
+| self-review ARC | T1–T2 | claude:sonnet-5-5 | 9541eed9fb | scope: only `sop-gate.yml` and `ci.md`; no test code, test command, or path filter change; actions keep full SHA pins; 8 `setup-bun` uses kept | 0 | pass |
 
 ## Record
 
