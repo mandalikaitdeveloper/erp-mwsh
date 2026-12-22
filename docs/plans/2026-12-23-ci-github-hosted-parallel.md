@@ -1,0 +1,58 @@
+# Plan: run every CI job on GitHub-hosted runners, in parallel shards
+
+Date: 2026-12-23 · Branch: `chore/ci-github-hosted-parallel` (flow §2.0) · Tier: Fast · Job: chore
+Modules: `-` (CI workflow)
+
+## Brief
+
+- Goal: On `staging`, every SOP Gate job except `sop-gate` falls back to the one self-hosted runner `erp-ci-1`, so a full run queues the jobs one after another (about 98 minutes).
+- Expected result: every job runs on `ubuntu-24.04`. The independent jobs run at the same time. `backend-integration`, `frontend-ui`, and `sop-gate` split into parallel matrix legs. `ci-ok` still decides the merge.
+- Non-goals: no change to test code, test commands, or the path filter; no Bun timings file; no change to `main` (the release PR carries it). The user decommissions `erp-ci-1`.
+
+## Design
+
+- Facts: staging run 51111785052 took `backend-integration` 62 min and `frontend-ui` 31 min on `erp-ci-1`. On `ubuntu-24.04`, `main` ran `backend-integration` in 12 min (run 51107280995) and `frontend-ui` in 14 min (run 51098838023).
+- N1 runner: every `runs-on` is `ubuntu-24.04`, as on `main` (user, 2026-12-23). The `CI_RUNS_ON` and `CI_RUNS_ON_SOP_GATE` switches go away.
+- N2 `backend-integration`: matrix `shard: [1, 2, 3]`, `fail-fast: false`. Each leg has its own Postgres and Redis services and runs `bun run test:serial --shard=<n>/3` (Bun 1.4.5 `--shard`).
+- N3 `frontend-ui`: matrix `shard: [1, 2]`, `fail-fast: false`; `bun run test:ui --shard=<n>/2` (Vitest `--shard`).
+- N4 `sop-gate`: matrix `package: [@erp/api, @erp/web, @erp/shared]`, `fail-fast: false`; `bunx turbo run gate --filter=<package>` with the 6 GB heap. Each leg has its own 7 GB runner, so no `--concurrency=1`. Parity and the canonical greps run once, in the `@erp/shared` leg.
+- N5 `ci-ok`: unchanged. A matrix job reports one `needs.<job>.result`: `success` only when every leg passed.
+- Timeouts drop to the hosted values of `main` where the job is not sharded; a shard leg keeps a margin.
+- Cost (user accepted, 2026-12-23): about 55–60 billed minutes for a full run, about 8–10 minutes wall time [Guessing until the first run].
+- Docs: `docs/testing/ci.md` (runner, job table, shards, cost note). `scripts/__tests__/check-bun-version.test.ts` keeps 8 Bun setups (one per job definition).
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | ci | ARC | workflow | `.github/workflows/sop-gate.yml` | `backend-verify` | `bun run check:workflow`, `bun run test:scripts`, `bun run typecheck:scripts` exit 0; YAML parses (`bun -e` with `Bun.YAML.parse`); `git grep -n -e erp-ci -e CI_RUNS_ON -e self-hosted .github` empty | – |
+| T2 | docs | ARC | docs | `docs/testing/ci.md` | `module-documentation` | every job, shard, and runner line of `ci.md` matches `sop-gate.yml`; `git diff --check` | T1 |
+| T3 | ci | QA | review, CI run | this plan, `docs/reviews/2026-12-23-ci-github-hosted-parallel-design-r<n>.md` | `branch-finish` | Codex DESIGN review APPROVED; on the PR, every leg runs on a GitHub-hosted runner, the legs start together, and `ci-ok` is green | T2 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline
+- Main executor: PENDING
+- Code reviewer: codex:gpt-6-luna high (DESIGN stage, workflow docs; user, 2026-12-23), parallel slices
+- Review cap: 2
+- Finish: PENDING
+- Team mode: team
+- Positions: SA=n/a; ARC=Mikael Aditya N; BE=n/a; FE=n/a; QA=Mikael Aditya N
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+Fast: the verify output goes here.
+
+QA report: n/a — CI-only change; the first PR run is the black box evidence (T3).
+
+Lessons: PENDING
