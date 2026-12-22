@@ -7,6 +7,8 @@ Position: BE (Orca worker, task `task_98cc767935d3`; this run is the `self-revie
 Diff: `git diff 63743280d..397e83761 -- apps/api packages/shared`: contract T6 `52709ebf8`, T7 `1376fdc60`, T8 `aea05935d`; track T10 `003111d32`,
 T11 `d059d7948`, T12 `d095b52c1`, T13 `58b354fe8`, T14 `b50e31136`, T15 `397e83761`. The builder of the track wrote this review.
 Fix round: CODE review round 1 of `a9f5e020b` (task `task_2372a467c020`): F1 `8104ba888`, F3 `45588807d`, F4 `54239ca46`, F7 `f68421206`.
+Fix round, branch: CODE review round 1 of the whole branch (task `task_e49ea938b53a`): B1 `ef59a70a2`. The builder of the fix checked it
+with the same checklist; no new finding is open.
 
 Scope: apps/api (qc/incoming the two hold-action endpoints, the reads of the texts and of their history, the inspection form in the detail; qc/internal the lock rules of a HOLD; qc/attachment on those shared rules; app.ts `OMIT_BODY`; migration `20261222160000_qc_hold_actions`) and packages/shared/src/qc/incoming (request, params, response fields, inspection form calculation)
 Skill: backend-security-review
@@ -14,6 +16,8 @@ Findings: 5 found, 0 open. Severity count: High 1, Medium 2, Low 2. SEC-03 (high
 come from the CODE review (F1, F3, F4) and are fixed. SEC-01 (low, S03, AB8): rejected, not reachable. SEC-02 (low, S06): accepted risk, older than this branch, follow-up for the owner of the attachment module.
 Remediation: `8104ba888` (SEC-03), `45588807d` (SEC-04), `54239ca46` (SEC-05).
 Re-review:
+- On `bb34675ad` (after the branch fix round): `bun run --cwd apps/api test src/test/qc/` 1766 pass, 0 fail; `bun run --cwd apps/api gate`
+  0 error, 0 warn, 74 arch tests pass; `bun run --cwd packages/shared gate` 2785 pass, 0 fail; exit 0 each.
 - `bun run --cwd apps/api test src/test/qc/ src/test/middleware/` on `f68421206` (after the fix round): 2010 pass, 0 fail, exit 0.
 - `check:conventions` 0 error, 0 warn; `check:arch` 74 pass; `typecheck` of apps/api and apps/web exit 0, all on `f68421206`.
 - The next two lines are from before the fix round, which changed no migration and no file of packages/shared.
@@ -76,6 +80,19 @@ No `me/` route and no global lookup list is in scope.
   the hash.
 - F2 (medium) and F5 (low): rejected. F6 (low): accepted risk. The orchestrator recorded the reasons in
   `docs/reviews/2026-12-22-qc-hold-texts-code-be-r1.md`.
+
+## CODE review of the branch, round 1
+
+- **B1 (AB7): a tab from before this feature could lock texts that nobody compared.** Such a tab raises its lot version by itself after a
+  refresh, so the version check alone let its upload of the signed BA through.
+  Fix `ef59a70a2`: the upload has one optional field, `keeps_opening_version`. The new client sends it for "Unggah BA". Under the owner lock,
+  after the replay check, an upload without it on a HOLD with a row in `qc_hold_actions` gets 409 `STALE_VERSION`. The version check stays.
+  - The field is a claim of the client and gives no access. A caller who sends it still needs the keys and the present lot version (S10).
+  - The field is not in the request hash, so a resend of a stored old upload still replays (S11).
+  - The object that was stored before the refusal is removed. The rate limit and the body limit did not change (S19).
+  - The other owner types ignore it.
+  - Tests: `attachment.opening-version.test.ts`, both HOLD kinds: refused with texts and with cleared texts, stored without texts, the
+    replay, the new client, and the route.
 
 ## 🟢 Low
 
@@ -145,4 +162,4 @@ No `me/` route and no global lookup list is in scope.
 |---|---|---|---|---|---|---|---|
 | PATCH `/qc/incoming/:slug/decisions/:decisionSlug/hold-action` | ok: strict body, server revision and account (422) | ok: one change, replay, conflict (AB6) | ok: 403 without `decide` or category read (AC11) | ok: 404 (AB4) | n/a: no quantity; 2.001 characters 422 (AC14) | ok: signed 409, corrected 400 (AB1) | n/a: plain text, FE escape (AB5) |
 | PATCH `/qc/incoming/:slug/counts/:countSlug/hold-action` | ok: as above | ok: as above | ok: 403 without `count`, category read, or category receive (AC12) | ok: 404 (AB4) | n/a: as above | ok: as above | n/a: as above |
-| POST, DELETE `/qc/attachment/...` (shared rules only) | ok: unchanged | ok: unchanged | ok: unchanged | ok: unchanged | n/a | ok: upload with an old version refused (AB7) | ok: magic bytes unchanged (S19) |
+| POST, DELETE `/qc/attachment/...` (shared rules only) | ok: unchanged | ok: unchanged | ok: unchanged | ok: unchanged | n/a | ok: upload with an old version refused, and an old tab on a HOLD with texts (AB7, B1) | ok: magic bytes unchanged (S19) |

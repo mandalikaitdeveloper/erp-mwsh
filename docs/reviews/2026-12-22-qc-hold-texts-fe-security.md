@@ -46,6 +46,17 @@ Review fixes, round 5: the fix R5-1 (689a00ce5) was checked with the same checkl
   the page still ends on the 403 or 404. The other callers that wait on this read handle the error: the route loader, the reload of the
   page, and the refresh after a save. Tests: the R5-1 cases of `penyerahan-ready.test.tsx` and the R4-1 cases of
   `incoming-detail-ba.test.tsx`.
+Review fixes, branch round 1: the fixes B1, B2, B4, and B5 (ef59a70a2, d3fa29a88, b7a75f240, bb34675ad) were checked with the same
+checklist, no finding:
+- No new route, key, HTML sink, or package. One new request field: `keeps_opening_version` of the upload.
+- AB7 (B1): "Unggah BA" sends `keeps_opening_version` with the version of its opening. The server refuses an upload without it on a Hold with
+  texts, so a tab from before this feature cannot lock texts that nobody compared. The field is no authority; the server checks the
+  version. Tests: `use.ba-upload.test.tsx` and `attachment.service.test.ts`.
+- FS01, FA10 (B2): "Unduh Pemeriksaan Barang Datang" reads the detail in its click with the shared read of "Unduh BA". It has no retry and
+  never prints cached data. A 403 or 404 hides the detail. A lot without a form in the fresh detail prints nothing. Tests: the B2 cases of
+  `incoming-detail-ba.test.tsx`.
+- B4 and B5 change the focus and a fixed message of "Isi Berita Acara". No data and no request changed. Tests: the B4 and B5 cases of
+  `hold-action-dialog.test.tsx`.
 Status: PASS
 
 ## Entry points reviewed
@@ -59,7 +70,7 @@ Entry points reviewed: 6
 | "Unggah BA" on Incoming and Penyerahan (changed: version of the opening) | `DecisionBaUploadDialog` → `useBaUploadPart` → `attachmentService.upload` | the existing upload route of the signed BA | unchanged |
 | Riwayat, changes of the texts (new rows) | `IncomingCountHistory` → `IncomingChangeRow` (read only) | `GET /qc/incoming/:slug` | unchanged route guard |
 | BA print, both kinds, on Incoming and Penyerahan (changed) | `useActionBaPrint` → `renderBaHoldPrint`, `renderCountPrint` | `GET /qc/incoming/:slug` (a read in each click) | `qc:incoming:read` + PO category `read` (`useCanPrintLot`) |
-| "Unduh Pemeriksaan Barang Datang" (new) | `LotDocumentsMenu` → `useActionLotPrint` → `renderInspectionFormPrint` | `GET /qc/incoming/:slug` (loaded data) | `qc:incoming:read` + PO category `read` (`useCanPrintLot`) |
+| "Unduh Pemeriksaan Barang Datang" (new) | `LotDocumentsMenu` → `useActionInspectionFormPrint` → `renderInspectionFormPrint` | `GET /qc/incoming/:slug` (a read in each click) | `qc:incoming:read` + PO category `read` (`useCanPrintLot`) |
 
 ## Checklist
 
@@ -148,8 +159,9 @@ Entry points reviewed: 6
 - Idempotency: not found: checked one key per opening, the kept key and payload of a lost answer (FS10, FS12), and the double submit.
 - Race conditions: not found: checked the version of the opening for the texts and the upload (AB3, AB7). The lot lock of the server
   (AB2) is verify after merge.
-- N+1: not found: checked the exact call list of the service. One request per save, one per file. Each BA click reads the detail once, and
-  the photos of its decision in at most one batch. The history, the inspection form, and the two reports on Incoming use loaded data.
+- N+1: not found: checked the exact call list of the service. One request per save, one per file. Each click on a BA or
+  on the inspection form reads the detail once, and a BA reads the photos of its decision in at most one batch. The history and the two
+  reports on Incoming use loaded data.
 - A01 Access control / API1 / API5 / API7: not found: checked the UI keys against api.md. The backend checks are verify after merge.
   Tenant isolation: n/a (S09). No fetch of a user-supplied URL.
 - A02 Misconfiguration / API8: n/a: no configuration change. The known gap FS08 (no CSP in `apps/web`) stays.
@@ -205,4 +217,12 @@ Entry points reviewed: 6
 - `bun run --cwd apps/web test:ui src/test/qc`, two shards → exit 0 each (53 files, 1395 tests passed).
 - `bun run --cwd apps/web typecheck`, `check:conventions` (0 error, 3 warn), and `check:arch` → exit 0 each.
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0, no hit.
+- Not run: the full `test:logic`, the full `test:ui`, and `build`.
+
+## Track checks of the branch round 1 (on bb34675ad)
+
+- `bun run --cwd apps/web test:logic src/test/qc src/test/lib src/test/components` → exit 0 (92 files, 1429 tests passed).
+- `bun run --cwd apps/web test:ui src/test/qc`, two shards → exit 0 each (54 files, 1434 tests passed).
+- `bun run --cwd apps/web check` (conventions 0 error, 3 warn; arch; typecheck) → exit 0.
+- `bun scripts/check-parity.ts --strict` → exit 0.
 - Not run: the full `test:logic`, the full `test:ui`, and `build`.
