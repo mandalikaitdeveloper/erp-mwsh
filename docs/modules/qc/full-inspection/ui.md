@@ -60,7 +60,7 @@ Simpan @success | Batal @muted
 | Cek ulang | off at or above Re of any test, with "Issue sudah mencapai batas tolak. Sampel baru tidak boleh menggantikannya." | same | same | AC18 |
 | Alasan cek ulang | `deviation_reason`; always required for "Cek ulang" | same | same | AC18, AC19 |
 | Hint of Cek ulang | "Pisahkan barang issue. Issue cek ini tetap dihitung." | – | same | AC36 |
-| Earlier issues | "<n> issue dari cek sebelumnya tetap dihitung", above the form of the next check. The form has no issue line | `GET /api/app/qc/incoming/:slug` | `qc:incoming:read` | AC37, AC38 |
+| Earlier issues | "<n> issue dari cek sebelumnya tetap dihitung", above the form of the next check. The form has no issue line. On a HOLD the footer names them in the first part: "Issue 20 Pcs (14 sebelum sortir + 6 sortir)" | `GET /api/app/qc/incoming/:slug` | `qc:incoming:read` | AC37, AC38 |
 
 ### Cek Kuantitas dialog (delta)
 
