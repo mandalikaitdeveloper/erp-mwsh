@@ -10,8 +10,8 @@ stateDiagram-v2
     Signed --> Open: last signed BA deleted
     Open --> Ended: Release, Tolak seluruh lot, Cek lagi, or correction
     Signed --> Ended: Release, Tolak seluruh lot, Cek lagi, or correction
-    Ended --> Open: correction of the follow-up, no signed BA
-    Ended --> Signed: correction of the follow-up, signed BA kept
+    Ended --> Open: Hold is the newest check again, no signed BA
+    Ended --> Signed: Hold is the newest check again, signed BA active
     Ended --> [*]
 ```
 
@@ -19,11 +19,12 @@ stateDiagram-v2
 |---|---|---|---|---|
 | Hold saved | QC staff | the rules of the check | revision 1 in the transaction of the check, only with at least one text | planned |
 | Change the texts | holder of the keys in `api.md` | the Hold is open, no active signed BA file, the lot version matches | new revision, lot version + 1, audit event, activity log | planned |
-| Hold opened again | as today | the correction of the check that followed the Hold | none on the texts | planned |
+| Hold opened again | as today | the correction of the follow-up makes the Hold the newest active check again. A count correction that saves a new count does not | none on the texts | planned |
 | Signed BA uploaded or deleted | as today | as today | as today. It takes the same lot lock and bumps the same version | implemented |
 
 A Hold is open while it is the newest active check of its kind, and neither the Hold nor the receive of its lot was corrected. The
-signed BA files use the same two checks (`isOpenHold` and `isClosedUnderLock`). Both move to `qc/internal/`, so both services use one rule.
+delete of a signed BA file uses the same two checks (`isOpenHold` and `isClosedUnderLock`), so both move to `qc/internal/`. The upload
+uses only `isClosedUnderLock`, so QC can still add a signed file to an ended Hold. That does not change.
 
 ## Change the texts
 
@@ -49,8 +50,9 @@ sequenceDiagram
 - A replay is returned only after the permission key and the PO category keys pass, as the other Incoming commands do.
 - The audit event has its own source type, so the timeline does not show it twice. "Riwayat" reads `hold_action_changes`.
 - The lot version changes, so an open follow-up form with the old version answers `STALE_VERSION` and reloads, as after a BA upload.
-- "Unggah BA" keeps the revision of the texts from its start. The upload takes a newer lot version from the page only while that
-  revision is the same. After a text change it sends its old version, and the server answers `STALE_VERSION` (AC26). ERP cannot read
+- "Unggah BA" keeps the revision of the texts from its start. The upload takes a newer lot version from the page only while the
+  page shows the same revision. Otherwise it sends its old version, and the server answers `STALE_VERSION` (AC26). The list of
+  `Penyerahan` does not know the revision, so its uploads always start from the version at the opening. ERP cannot read
   the signed paper, so a BA that was printed before the change and uploaded in a new session stays the check of QC.
 
 ## Marks of the inspection form
@@ -75,14 +77,15 @@ flowchart TD
 |---|---|---|
 | Jumlah | "✓": "Tolak seluruh lot" and Keputusan Akhir wait for a Release of the count (final-decision BR28) | not in the form |
 | Test with a stored plan | as the chart | from the plan of the check that took the sample |
-| Visual check without a plan (a KG lot, an older lot) | as the chart; without a Re, a rejected lot takes the branch "no" | "-" |
+| Visual check without a plan (a KG lot, an older lot) | as the chart. After a Release it is "✓"; only "Tolak seluruh lot" without a Re takes the branch "no" | "-" |
 | Special test that was not done | "-" | "-" |
 | Released lot with a part ISSUE (GOOD 80, ISSUE 20) | all "✓" | as above |
 | Whole lot ISSUE through a Release and Keputusan Akhir | tests "✓", Status "x" (AC28) | as above |
 
 The check ended with a Release when the newest active check before the final decision is RELEASED. Otherwise the decision itself ended
-it. An older lot can have only that decision. It then counts as the visual check, also for the date and the Catatan: a lot with GOOD
-counts as released, and a lot without GOOD counts as rejected as a whole.
+it. An older lot can have only that decision. The newest active decision then counts as the visual check, also for the date and the
+Catatan. Its result follows `quality_status`: RELEASE counts as a Release, and REJECT as "Tolak seluruh lot". The present GOOD balance
+does not count, because a receipt by the warehouse lowers it.
 
 ## Jobs and cross-module calls
 
