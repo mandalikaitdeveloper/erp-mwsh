@@ -162,6 +162,16 @@ describe("refusals move no stock", () => {
         expect((await penyerahanService.detail(sent.slug, own)).can_receive).toBe(false);
     });
 
+    test("AC12 (qc category-scope): a receiver of its own warehouse without QC or PO category keys lists, opens, and receives the document", async () => {
+        const lot = await seedWaitingLot({ qty: 10, good: 10 });
+        const sent = await sendOver([{ lot, qty: 10 }]);
+        // The actor holds exactly these keys: no qc:category:* and no purchase:po:* key.
+        const own = staffActor([P.penyerahanRead, P.penyerahanReceive, buildWarehouseReadKey(lot.destination.slug)], "gudang-staff", "gudang-staff@test.local");
+        expect((await penyerahanService.list({ page: 1, take: 25, status: "SENT" }, own)).items.map((row) => row.slug)).toEqual([sent.slug]);
+        expect((await penyerahanService.detail(sent.slug, own)).can_receive).toBe(true);
+        expect((await receive(sent, receiveBody(sent), own)).penyerahan.status).toBe("RECEIVED");
+    });
+
     test("an archived destination refuses the receipt, and a document that does not wait is refused", async () => {
         const lot = await seedWaitingLot({ qty: 10, good: 10 });
         const sent = await sendOver([{ lot, qty: 10 }]);
