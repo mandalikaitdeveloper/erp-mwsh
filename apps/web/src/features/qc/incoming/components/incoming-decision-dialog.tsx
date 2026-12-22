@@ -7,6 +7,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QCFormError } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
+import { presentQualityHold } from "../incoming-ba-state";
 import { baHoldOf, canRecheck, defectSum, type DecisionLotRow } from "../incoming-decision-forms";
 import { decisionReloadMessage } from "../incoming-errors";
 import { useIncomingDecisionForm, type DecisionDraft } from "../use.incoming-decision-form";
@@ -108,6 +109,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
   const fact = context && row && (context.stage === "HOLD" ? `Ditahan ${qty(row.lot.hold_qty, context.uom)}` : `Cek ke-${context.check_number} · ${context.counted ? "Hasil hitung" : "Jumlah diterima"} ${qty(row.lot.hold_qty, context.uom)}`);
   const onHold = context?.stage === "HOLD";
   const closedHold = onHold && !canRelease;
+  const ba = row && context?.hold ? presentQualityHold(incoming, row.lot.slug, context.hold.slug) : undefined;
   const changeLot = (next: DecisionLotRow | undefined) => guard.requestLot(() => decision.openLot(next ?? null, values));
   return (
     <>
@@ -134,8 +136,8 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
           {!row && <p className="text-sm text-muted-foreground">Tidak ada lot yang menunggu cek kualitas.</p>}
           {row && context && (
             <>
-              {onHold && <DecisionHoldPanel context={context} row={row} category={incoming.po.category} uncertain={uncertain} onOpen={setHoldDialog} onOpenPhoto={setPhoto} printing={printing}
-                onPrint={(hold) => void print(() => renderBaHold({ incoming, item: row.item, lot: row.lot, hold }))}
+              {onHold && <DecisionHoldPanel context={context} ba={ba} category={incoming.po.category} uncertain={uncertain} onOpen={setHoldDialog} onOpenPhoto={setPhoto} printing={printing}
+                onPrint={({ item, lot, hold }) => void print(() => renderBaHold({ incoming, item, lot, hold }))}
                 notice={decision.batchMissing && !closedHold && !uncertain && (
                   // The read of a refusal in the refresh cycle: the entries stay through a failed read (L472), and the
                   // plan status above shows that failure with "Coba Lagi" (BR2-F2).
@@ -168,7 +170,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
           )}
         </div>
       </LotDialogFrame>
-      {row && context && holdDialog && <LotBaDialogs dialog={holdDialog} hold={context.hold && baHoldOf(row, context.hold)} onClose={() => setHoldDialog(null)} />}
+      {row && context && holdDialog && <LotBaDialogs dialog={holdDialog} hold={ba && baHoldOf(ba, ba.hold)} onClose={() => setHoldDialog(null)} />}
       {photo && <IncomingDefectPhotoDialog {...photo} incomingSlug={incoming.slug} onClose={() => setPhoto(null)} />}
       <LotDiscardDialog {...guard.discard} />
       <LotDiscardDialog {...guard.leave} />

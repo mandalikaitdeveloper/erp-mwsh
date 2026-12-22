@@ -3,7 +3,8 @@ import { OctagonAlert } from "lucide-react";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatNumber } from "@/lib/utils";
-import { activeBaFiles, baHoldOf, holdSample, type DecisionContext, type DecisionLotRow } from "../incoming-decision-forms";
+import type { PresentQualityHold } from "../incoming-ba-state";
+import { activeBaFiles, baHoldOf, holdSample, type DecisionContext } from "../incoming-decision-forms";
 import { StoredDefectLines } from "./decision-defect-lines";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
 import { isVisualDefect, ownSpecialTests, StoredSpecialTests } from "./incoming-decision-history";
@@ -11,12 +12,13 @@ import { LotBaSection, type HoldDialog } from "./lot-ba-section";
 
 type DecisionHoldPanelProps = {
   context: DecisionContext;
-  row: DecisionLotRow;
+  /** The HOLD of the BA in the present detail. The rest of the panel belongs to the entries. */
+  ba: PresentQualityHold | undefined;
   category: ResponseQCIncomingDTO["po"]["category"];
   /** The save of the follow-up has an unknown result (DS-M07). */
   uncertain: boolean;
   onOpen: (dialog: HoldDialog) => void;
-  onPrint: (hold: NonNullable<DecisionContext["hold"]>) => void;
+  onPrint: (ba: PresentQualityHold) => void;
   printing: boolean;
   onOpenPhoto: (photo: ShownDefectPhoto) => void;
   /** What the follow-up still waits for, such as the supplier batch of "Tolak seluruh lot" (ui.md → Batch gate). */
@@ -24,7 +26,7 @@ type DecisionHoldPanelProps = {
 };
 
 /** A lot that the quality check holds (D12): why it is held, and its BA. The form below it decides the lot (BR53). */
-export function DecisionHoldPanel({ context, row, category, uncertain, onOpen, onPrint, printing, onOpenPhoto, notice }: DecisionHoldPanelProps) {
+export function DecisionHoldPanel({ context, ba, category, uncertain, onOpen, onPrint, printing, onOpenPhoto, notice }: DecisionHoldPanelProps) {
   const { hold, first } = context;
   if (!hold) return null;
   const { plan, defectQty, defects } = holdSample(hold, first);
@@ -47,7 +49,8 @@ export function DecisionHoldPanel({ context, row, category, uncertain, onOpen, o
       {destroyedAtRe && <p role="note" className="rounded-md border border-warning/40 px-3 py-2.5 text-sm">Uji khusus merusak sampel: sortir tidak bisa memeriksa karakteristik ini.</p>}
       <StoredDefectLines title={plan ? "Issue sampel" : "Issue"} defects={defects.filter(isVisualDefect)} uom={plan ? null : context.uom} onOpenPhoto={onOpenPhoto} />
       <StoredSpecialTests decision={tested} uom={context.uom} onOpenPhoto={onOpenPhoto} />
-      <LotBaSection hold={baHoldOf(row, hold)} texts={hold.hold_action} category={category} files={activeBaFiles(hold)} uncertain={uncertain} onOpen={onOpen} printing={printing} onPrint={() => onPrint(hold)} />
+      {ba && <LotBaSection hold={baHoldOf(ba, ba.hold)} state={ba.state} texts={ba.hold.hold_action} category={category} files={activeBaFiles(ba.hold)} uncertain={uncertain} onOpen={onOpen} printing={printing}
+        onPrint={() => onPrint(ba)} />}
     </>
   );
 }

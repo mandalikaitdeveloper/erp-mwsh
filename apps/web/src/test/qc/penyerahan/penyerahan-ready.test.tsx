@@ -120,6 +120,16 @@ it.each([
   for (const text of [ba_number, "Segel box rusak", "Barang diretur", 'aria-hidden="true">DIBATALKAN<']) expect(html).toContain(text);
 });
 
+// CODE review F2: the row can be older than the correction, and the print reads the Incoming again.
+it("BR8 Unduh BA of a Hold that was corrected after the list loaded prints DIBATALKAN", async () => {
+  listLots.mockResolvedValue(lotPage([wireHoldLot()]));
+  incomingDetail.mockResolvedValue(incomingWith([wireLot("lot-0013", { decisions: [{ ...wireHold(), reversed: true }] })]));
+  openPage(READER);
+  fireEvent.click(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: "Unduh BA LOT-0013" }));
+  await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
+  expect(await printMock.mock.calls[0]![0]()).toContain('aria-hidden="true">DIBATALKAN<');
+});
+
 it("BR14 Laporan prints the result of the quality check of a lot on HOLD, and says when the count has none", async () => {
   listLots.mockResolvedValue(lotPage([wireHoldLot()]));
   incomingDetail.mockResolvedValue(heldIncoming());
