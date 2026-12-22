@@ -1,4 +1,4 @@
-# L609 — Keep read-gated fields out of write answers
+# L610 — Keep read-gated fields out of write answers
 
 Date: 2026-12-22 · Area: security · Source: review · Status: active
 Keywords: S05, API3, read permission, write answer, replay, projection, idempotency

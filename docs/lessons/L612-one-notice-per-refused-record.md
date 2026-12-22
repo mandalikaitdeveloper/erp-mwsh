@@ -1,4 +1,4 @@
-# L611 — Keep one notice per refused record
+# L612 — Keep one notice per refused record
 
 Date: 2026-12-22 · Area: frontend · Source: review · Status: active
 Keywords: notice, refusal, STALE_VERSION, FS12, DS-M07, lot, Muat Ulang, upload

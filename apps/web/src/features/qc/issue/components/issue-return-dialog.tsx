@@ -12,6 +12,7 @@ import { applyQCIssues, optionalText, showQCApiError, syncRows } from "../../qc-
 import { LeaveUnknownSave, useLeaveUnknownSave } from "@/features/qc/components/leave-unknown-save";
 import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
+import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
@@ -92,10 +93,11 @@ export function IssueReturnDialog({ open, onOpenChange, issue, recordReturn }: I
   // The quantities of a sent return belong to the items that it was sent with, also after a reload (DS-M07).
   const [sentItems, setSentItems] = useState<Item[]>([]);
   const items = kept ? sentItems : outstandingItems(issue);
-  const form = useForm<Values>({ defaultValues: { notes: "", rows: eventRows(items) } });
+  const form = useForm<Values>({ defaultValues: { notes: "", rows: eventRows(items) }, shouldFocusError: false });
   const returnFocus = useReturnFocusToPage(open);
   const leave = useLeaveUnknownSave(uncertain, () => onOpenChange(false));
   const { errors } = form.formState;
+  const [fields, focusFirstError] = useFocusFirstError<HTMLFieldSetElement>(uncertain || busy);
 
   useEffect(() => {
     if (open && !kept) form.reset({ notes: "", rows: eventRows(outstandingItems(issue)) });
@@ -113,6 +115,7 @@ export function IssueReturnDialog({ open, onOpenChange, issue, recordReturn }: I
   const pathOf = (path: string): FieldPath<Values> | null => (path === "notes" ? "notes" : eventRowPath(wireRows.current, path));
   useQCRefusal(recordReturn, (error) => {
     showQCApiError(error, form.setError, pathOf);
+    focusFirstError();
     if (error.status === 409) void check();
   });
   const finish = async (sending: ReturnType<typeof command.resend>) => {
@@ -129,11 +132,12 @@ export function IssueReturnDialog({ open, onOpenChange, issue, recordReturn }: I
     const checked = ReturnCheckSchema.safeParse(body);
     if (!checked.success) {
       applyQCIssues(checked.error.issues, form.setError, pathOf);
+      focusFirstError();
       return;
     }
     setSentItems(items);
     await finish(command.submit({ ...body, expected_version: issue.version }));
-  });
+  }, focusFirstError);
 
   return (
     <>
@@ -141,7 +145,7 @@ export function IssueReturnDialog({ open, onOpenChange, issue, recordReturn }: I
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" onCloseAutoFocus={returnFocus}>
           <QCDialogHeader icon={Undo2} title="Catat Pengembalian Pinjaman" description="Barang kembali ke stok lot. Jika masuk sebagai Belum diputuskan, putuskan kualitasnya lagi." />
           <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
-            <fieldset disabled={uncertain || busy} className="flex min-w-0 flex-col gap-3">
+            <fieldset ref={fields} disabled={uncertain || busy} className="flex min-w-0 flex-col gap-3">
               <IssueEventRows items={items} control={form.control} errors={errors} />
               <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
             </fieldset>

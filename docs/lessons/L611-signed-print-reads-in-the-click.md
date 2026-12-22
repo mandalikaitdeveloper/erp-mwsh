@@ -1,4 +1,4 @@
-# L610 — Read the data of a signed print in the click
+# L611 — Read the data of a signed print in the click
 
 Date: 2026-12-22 · Area: frontend · Source: review · Status: active
 Keywords: print, signed, Berita Acara, stale cache, retry, print-host, 403, 404, FS01
