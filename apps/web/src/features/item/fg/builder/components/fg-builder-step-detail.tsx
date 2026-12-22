@@ -1,4 +1,4 @@
-import { useWatch, type Control } from "react-hook-form";
+import type { Control } from "react-hook-form";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { SelectForm } from "@/components/ui/form/select";
@@ -18,8 +18,6 @@ interface FgBuilderStepDetailProps {
 /** Step Detail: Ukuran, Gender, Others, Status and Deskripsi. Ukuran takes a new whole number above 0 (BR9). */
 export function FgBuilderStepDetail({ control }: FgBuilderStepDetailProps) {
   const sizes = useSizeSelector();
-  // BR2: only a purchasable FG holds the flag. The converter sends false while the setting is off.
-  const planned = useWatch({ control, name: "plan_purchase" }) === true;
 
   return (
     <section aria-label="Detail" className="grid grid-cols-1 gap-4">
@@ -44,12 +42,6 @@ export function FgBuilderStepDetail({ control }: FgBuilderStepDetailProps) {
         required
       />
       <CheckboxForm name="is_others" control={control} label="Others" />
-      {planned && (
-        <div className="flex flex-col gap-1">
-          <CheckboxForm name="special_test_required" control={control} label="Wajib uji khusus" />
-          <p className="text-xs text-muted-foreground">QC wajib mencatat uji khusus saat Cek Kualitas item ini.</p>
-        </div>
-      )}
       <SelectForm name="status" control={control} label="Status" options={[...ITEM_STATUS_OPTIONS]} />
       <TextareaForm name="description" control={control} label="Deskripsi" />
     </section>

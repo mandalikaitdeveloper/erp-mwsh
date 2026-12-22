@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useForm } from "react-hook-form";
 import { Form } from "@/components/ui/form/main";
@@ -29,6 +29,16 @@ function DetailHarness({ defaults }: { defaults: Partial<FgBuilderFormValues> })
   );
 }
 
+function PembelianHarness({ defaults }: { defaults: Partial<FgBuilderFormValues> }) {
+  const form = useForm<FgBuilderFormValues>({ defaultValues: defaults });
+  methods = form;
+  return (
+    <Form methods={form} onSubmit={form.handleSubmit(() => undefined)}>
+      <FgBuilderStepPembelian canEditSuppliers />
+    </Form>
+  );
+}
+
 function reviewValues(overrides: Partial<FgBuilderFormValues>): FgBuilderFormValues {
   return {
     sku: "GOR-30", name: "Gor", category: "Parfum", unit: "PCS", is_others: false, status: "ACTIVE", description: "",
@@ -52,30 +62,31 @@ afterEach(() => {
   methods = null;
 });
 
-describe("FG Builder Detail step: Wajib uji khusus (BR2, AC2, AC3)", () => {
+describe("FG Builder Detail step: no Wajib uji khusus checkbox (Q5)", () => {
+  it("shows no checkbox even while Rencanakan Pembelian is on", () => {
+    render(<DetailHarness defaults={{ plan_purchase: true, special_test_required: false }} />);
+
+    expect(screen.queryByRole("checkbox", { name: "Wajib uji khusus" })).toBeNull();
+    expect(screen.queryByText(HELP)).toBeNull();
+  });
+});
+
+describe("FG Builder Pembelian step: Wajib uji khusus (BR2, AC2, AC3)", () => {
   it("hides the checkbox while Rencanakan Pembelian is off", () => {
-    render(<DetailHarness defaults={{ plan_purchase: false, special_test_required: false }} />);
+    render(<PembelianHarness defaults={{ plan_purchase: false, special_test_required: false }} />);
 
     expect(screen.queryByRole("checkbox", { name: "Wajib uji khusus" })).toBeNull();
     expect(screen.queryByText(HELP)).toBeNull();
   });
 
-  it("shows the checkbox below Others with the help text while Rencanakan Pembelian is on (DS-O01)", () => {
-    render(<DetailHarness defaults={{ plan_purchase: true, special_test_required: false }} />);
+  it("shows the checkbox with the help text while Rencanakan Pembelian is on, and ticking sets the value", () => {
+    render(<PembelianHarness defaults={{ plan_purchase: true, special_test_required: false }} />);
 
-    expect(screen.getByRole("checkbox", { name: "Wajib uji khusus" })).toBeTruthy();
+    const checkbox = screen.getByRole("checkbox", { name: "Wajib uji khusus" });
     expect(screen.getByText(HELP)).toBeTruthy();
-    const labels = Array.from(document.querySelectorAll("label")).map((label) => label.textContent?.trim());
-    expect(labels.indexOf("Wajib uji khusus")).toBe(labels.indexOf("Others") + 1);
-  });
+    fireEvent.click(checkbox);
 
-  it("hides the checkbox again when Rencanakan Pembelian turns off", () => {
-    render(<DetailHarness defaults={{ plan_purchase: true, special_test_required: true }} />);
-    expect(screen.getByRole("checkbox", { name: "Wajib uji khusus" }).getAttribute("aria-checked")).toBe("true");
-
-    act(() => methods?.setValue("plan_purchase", false));
-
-    expect(screen.queryByRole("checkbox", { name: "Wajib uji khusus" })).toBeNull();
+    expect(methods?.getValues("special_test_required")).toBe(true);
   });
 });
 
@@ -85,22 +96,16 @@ describe("FG Builder: turning Rencanakan Pembelian off clears the flag (BR2, AC3
   } as const;
 
   function BothSteps({ suppliers = [] }: { suppliers?: FgBuilderFormValues["suppliers"] }) {
-    const form = useForm<FgBuilderFormValues>({ defaultValues: { plan_purchase: true, special_test_required: true, suppliers } });
-    methods = form;
-    return (
-      <Form methods={form} onSubmit={form.handleSubmit(() => undefined)}>
-        <FgBuilderStepDetail control={form.control} />
-        <FgBuilderStepPembelian canEditSuppliers />
-      </Form>
-    );
+    return <PembelianHarness defaults={{ plan_purchase: true, special_test_required: true, suppliers }} />;
   }
 
-  it("shows the checkbox unticked after the setting goes off and on again", () => {
+  it("clears and hides the checkbox when the setting goes off, and shows it unticked when it goes on again", () => {
     render(<BothSteps />);
     expect(screen.getByRole("checkbox", { name: "Wajib uji khusus" }).getAttribute("aria-checked")).toBe("true");
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Rencanakan Pembelian" }));
     expect(methods?.getValues("special_test_required")).toBe(false);
+    expect(screen.queryByRole("checkbox", { name: "Wajib uji khusus" })).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "Rencanakan Pembelian" }));
 
     expect(screen.getByRole("checkbox", { name: "Wajib uji khusus" }).getAttribute("aria-checked")).toBe("false");
