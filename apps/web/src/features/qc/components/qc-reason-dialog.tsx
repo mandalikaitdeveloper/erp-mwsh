@@ -9,6 +9,7 @@ import type { CommandOutcomeResult } from "@/hooks/use-command-outcome";
 import type { ApiClientError } from "@/lib/api";
 import { StockReasonSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
 import { applyQCIssues, showQCApiError } from "../qc-form";
+import { useFocusFirstError } from "../use.focus-first-error";
 import { useQCDialogSession } from "../use.qc-dialog-session";
 import { LeaveUnknownSave, useLeaveUnknownSave } from "./leave-unknown-save";
 import { QCCommandNotice } from "./qc-command-notice";
@@ -75,6 +76,7 @@ export function QCReasonDialog({ open, onOpenChange, icon = CircleAlert, title, 
   const uncertain = recovery?.uncertain ?? false;
   const busy = recovery ? recovery.command.isSaving : isSubmitting;
   const blocked = uncertain ? null : recovery?.blocked ?? null;
+  const [fields, focusFirstError] = useFocusFirstError<HTMLFieldSetElement>(uncertain || busy);
   const leave = useLeaveUnknownSave(uncertain, () => onOpenChange(false));
 
   // A kept attempt shows its own reason on each open (DS-M07); otherwise each open starts empty with a new key, also for the
@@ -90,6 +92,7 @@ export function QCReasonDialog({ open, onOpenChange, icon = CircleAlert, title, 
   useEffect(() => {
     if (!refusal || !recovery?.command.acknowledge(refusal.key)) return;
     showQCApiError(refusal.error, form.setError, reasonPath);
+    focusFirstError();
     void recovery.check();
   });
 
@@ -106,7 +109,9 @@ export function QCReasonDialog({ open, onOpenChange, icon = CircleAlert, title, 
       if (!isCurrent()) return;
       onOpenChange(false);
     } catch (error) {
-      if (isCurrent()) showQCApiError(error, form.setError, reasonPath);
+      if (!isCurrent()) return;
+      showQCApiError(error, form.setError, reasonPath);
+      focusFirstError();
     }
   };
 
@@ -122,10 +127,12 @@ export function QCReasonDialog({ open, onOpenChange, icon = CircleAlert, title, 
     const parsed = StockReasonSchema.safeParse(reason);
     if (!parsed.success) {
       applyQCIssues(parsed.error.issues.map((issue) => ({ ...issue, path: ["reason"] })), form.setError, reasonPath);
+      focusFirstError();
       return;
     }
     if (confirmation && !confirmed) {
       form.setError("confirmed", { type: "validate", message: "Centang konfirmasi sebelum melanjutkan" });
+      focusFirstError();
       return;
     }
     await send(parsed.data);
@@ -137,7 +144,7 @@ export function QCReasonDialog({ open, onOpenChange, icon = CircleAlert, title, 
         <DialogContent role={destructive ? "alertdialog" : "dialog"} className="max-w-md">
           <QCDialogHeader icon={icon} title={title} description={description} />
           <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
-            <fieldset disabled={uncertain || busy} className="flex min-w-0 flex-col gap-3">
+            <fieldset ref={fields} disabled={uncertain || busy} className="flex min-w-0 flex-col gap-3">
               <TextareaForm name="reason" control={form.control} label="Alasan" maxLength={500} error={errors.reason} />
               {confirmation && (
                 <div className="flex flex-col gap-1">
@@ -160,7 +167,7 @@ export function QCReasonDialog({ open, onOpenChange, icon = CircleAlert, title, 
                 </div>
               )}
             </fieldset>
-            <QCFormError message={errors.root?.message} />
+            {errors.root?.message && <div data-form-error tabIndex={-1}><QCFormError message={errors.root.message} /></div>}
             {recovery && uncertain && <QCCommandNotice command={recovery.command} subject={recovery.subject} onCheck={() => void recovery.check()} />}
             <div className="flex flex-wrap items-center justify-end gap-2">
               {blocked && <span id={blockedId} className="text-xs text-muted-foreground">{blocked}</span>}

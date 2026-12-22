@@ -10,6 +10,7 @@ import { RequestQCAttachmentSchema } from "@erp/shared/qc/attachment/attachment.
 import type { QCAttachmentDocumentTypeDTO, QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { showQCApiError } from "@/features/qc/qc-form";
 import { selectQCFile, type QCFileSelection } from "@/features/qc/qc-file-selection";
+import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { QC_INCOMING_DOCUMENT_TYPE_OPTIONS, QCIncomingDocumentTypeSchema } from "@/features/qc/components/qc-labels";
@@ -50,6 +51,7 @@ export function AttachmentUploadDialog({
     defaultValues: { title: "" },
   });
   const startRequest = useQCDialogSession(open);
+  const [actions, focusFirstError] = useFocusFirstError<HTMLDivElement>();
 
   // Reset only when the dialog opens. A version change after a 409 keeps the file and the error.
   useEffect(() => {
@@ -69,6 +71,7 @@ export function AttachmentUploadDialog({
   const submit = form.handleSubmit(({ title, document_type }) => {
     if (!selected) {
       setFileError("Pilih file dokumen");
+      focusFirstError();
       return;
     }
     form.clearErrors("root");
@@ -86,11 +89,12 @@ export function AttachmentUploadDialog({
             showQCApiError(error, form.setError, (path) =>
               path === "title" ? "title" : path === "document_type" && needsType ? "document_type" : null,
             );
+            focusFirstError();
           }
         },
       },
     );
-  });
+  }, focusFirstError);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -117,8 +121,8 @@ export function AttachmentUploadDialog({
           )}
           <InputForm name="title" control={form.control} label="Judul" error={form.formState.errors.title} maxLength={120} />
           <AttachmentDropzone file={selected?.file ?? null}onFileChange={chooseFile} error={fileError} />
-          <QCFormError message={form.formState.errors.root?.message} />
-          <div className="flex justify-end gap-2">
+          {form.formState.errors.root?.message && <div data-form-error tabIndex={-1}><QCFormError message={form.formState.errors.root.message} /></div>}
+          <div ref={actions} className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               Batal
             </Button>

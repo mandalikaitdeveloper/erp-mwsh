@@ -12,6 +12,7 @@ import { LotSaveActions } from "@/features/qc/incoming/components/lot-dialog-fra
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
 import { qty } from "@/features/qc/qc-format";
 import { showQCApiError } from "@/features/qc/qc-form";
+import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { receiveFormSchema, receiveResult, sentReceive, startReceive, toReceivePayload, type ReceiveValues } from "../penyerahan-receive.schema";
 import type { PenyerahanReceive } from "../use.penyerahan";
@@ -36,10 +37,14 @@ export function ReceiveDialog({ document, receive, onClose }: ReceiveDialogProps
   const leave = useLeaveUnknownSave(uncertain, onClose);
   const { short, status } = receiveResult({ lines: form.watch("lines") }, lines);
   const { errors } = form.formState;
-  useQCRefusal(receive, (error) => showQCApiError(error, form.setError, fieldPath));
+  const [fields, focusFirstError] = useFocusFirstError<HTMLFieldSetElement>(uncertain || busy);
+  useQCRefusal(receive, (error) => {
+    showQCApiError(error, form.setError, fieldPath);
+    focusFirstError();
+  });
 
   const finish = (sending: ReturnType<typeof command.resend>) => void sending.then(({ sent }) => { if (sent) onClose(); }, () => undefined);
-  const save = form.handleSubmit((values) => finish(command.submit(toReceivePayload(values, document))));
+  const save = form.handleSubmit((values) => finish(command.submit(toReceivePayload(values, document))), focusFirstError);
   return (
     <>
       <Dialog open onOpenChange={(open) => { if (!open && !busy) leave.requestClose(); }}>
@@ -48,7 +53,7 @@ export function ReceiveDialog({ document, receive, onClose }: ReceiveDialogProps
           <QCForm methods={form} onSubmit={save} className="flex min-h-0 flex-1 flex-col gap-3">
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
               {uncertain && <QCCommandNotice command={command} subject="penerimaan" onCheck={() => void check()} />}
-              <fieldset disabled={uncertain || busy} className="flex min-w-0 flex-col gap-2">
+              <fieldset ref={fields} disabled={uncertain || busy} className="flex min-w-0 flex-col gap-2">
                 {lines.map((line, index) => (
                   <div key={line.slug} role="group" aria-label={line.lot.lot_code} className="flex flex-col gap-2 rounded-md border border-border p-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0 text-sm">
@@ -65,7 +70,7 @@ export function ReceiveDialog({ document, receive, onClose }: ReceiveDialogProps
                 ))}
                 {short && <TextareaForm name="reason" control={form.control} label="Alasan selisih" maxLength={500} error={errors.reason} />}
               </fieldset>
-              <QCFormError message={errors.root?.message} />
+              {errors.root?.message && <div data-form-error tabIndex={-1}><QCFormError message={errors.root.message} /></div>}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
               <p aria-live="polite" className="text-sm font-semibold tabular-nums text-foreground">{short ? `Selisih ${short} kembali ke Gudang QC` : "Jumlah sesuai"}</p>

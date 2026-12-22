@@ -151,3 +151,17 @@ it("another session starts a clean page without the attempt", async () => {
   expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
   expect(reverse).toHaveBeenCalledTimes(1);
 });
+
+it("DS-O04: a refusal of the form focuses the reason, and one of the server without a field focuses its message", async () => {
+  await show(HEAD);
+  const { dialog, confirm } = ask("");
+  confirm();
+  await waitFor(() => expect(document.activeElement).toBe(dialog.getByRole("textbox")));
+  expect(reverse).not.toHaveBeenCalled();
+
+  reverse.mockRejectedValueOnce(new ApiClientError(409, "Stok gudang tidak cukup", { code: "STOCK_INSUFFICIENT" }));
+  fireEvent.change(dialog.getByRole("textbox"), { target: { value: "Salah gudang" } });
+  confirm();
+  const message = await dialog.findByText("Stok gudang tidak cukup");
+  await waitFor(() => expect(document.activeElement).toBe(message.closest("[data-form-error]")));
+});

@@ -9,6 +9,7 @@ import { RequestQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/sh
 import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { apiErrorCode } from "@/lib/api";
 import { showQCApiError } from "@/features/qc/qc-form";
+import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { useAttachmentDelete } from "../use.attachment";
@@ -44,6 +45,7 @@ export function AttachmentDeleteDialog({
   const deleteAttachment = useAttachmentDelete(ownerType, ownerSlug);
   const form = useForm<DeleteFormValues>({ resolver: zodResolver(DeleteFormSchema), defaultValues: { reason: "" } });
   const startRequest = useQCDialogSession(open);
+  const [actions, focusFirstError] = useFocusFirstError<HTMLDivElement>();
 
   useEffect(() => {
     if (open) form.reset({ reason: "" });
@@ -67,10 +69,11 @@ export function AttachmentDeleteDialog({
           const message = code && ownerType === "INCOMING" ? GUARD_MESSAGE[code] : undefined;
           if (message) form.setError("root", { type: "server", message });
           else showQCApiError(error, form.setError, (path) => (path === "reason" ? "reason" : null));
+          focusFirstError();
         },
       },
     );
-  });
+  }, focusFirstError);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -88,8 +91,8 @@ export function AttachmentDeleteDialog({
         </DialogHeader>
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
           <TextareaForm name="reason" control={form.control} label="Alasan penghapusan" error={form.formState.errors.reason} maxLength={500} />
-          <QCFormError message={form.formState.errors.root?.message} />
-          <div className="flex justify-end gap-2">
+          {form.formState.errors.root?.message && <div data-form-error tabIndex={-1}><QCFormError message={form.formState.errors.root.message} /></div>}
+          <div ref={actions} className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               Batal
             </Button>

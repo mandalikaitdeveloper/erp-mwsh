@@ -49,7 +49,7 @@ export function AttachmentDropzone({ file, onFileChange, error }: { file: File |
               <p className="text-xs text-muted-foreground">Seret file ke sini atau pilih file — PDF, JPEG, PNG, WebP, maks. 50 MB</p>
             </>
           )}
-          <Button type="button" size="sm" variant="outline" onClick={() => inputRef.current?.click()}>
+          <Button type="button" size="sm" variant="outline" data-field-error={message ? "" : undefined} onClick={() => inputRef.current?.click()}>
             {file ? "Ganti file" : "Pilih file"}
           </Button>
           <input ref={inputRef} type="file" accept={QC_ATTACHMENT_ACCEPT} className="hidden" tabIndex={-1} onChange={(event) => { accept(event.target.files?.[0]); event.target.value = ""; }} />

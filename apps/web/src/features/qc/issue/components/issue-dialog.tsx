@@ -25,6 +25,7 @@ import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../
 import { LeaveUnknownSave, useLeaveUnknownSave } from "@/features/qc/components/leave-unknown-save";
 import { QCCommandNotice } from "@/features/qc/components/qc-command-notice";
 import { useReturnFocusToPage } from "@/features/qc/incoming/use.return-focus";
+import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_TYPE } from "../../components/qc-labels";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
@@ -117,6 +118,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
   const leave = useLeaveUnknownSave(uncertain, () => onOpenChange(false));
   const rows = useFieldArray({ control: form.control, name: "rows" });
   const { errors } = form.formState;
+  const [fields, focusFirstError] = useFocusFirstError<HTMLFieldSetElement>(uncertain || busy);
   const values = form.watch();
 
   useEffect(() => {
@@ -135,6 +137,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
 
   useQCRefusal(create, (error) => {
     showQCApiError(error, form.setError, pathMapper(wireRows.current));
+    focusFirstError();
     // The lot versions come from the Incoming detail.
     if (error.status === 409) void check();
   });
@@ -169,6 +172,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
     const checked = IssueCheckSchema.safeParse(body);
     if (!checked.success) {
       applyQCIssues(checked.error.issues, form.setError, pathMapper(built.wireRows));
+      focusFirstError();
       return;
     }
     wireRows.current = built.wireRows;
@@ -185,7 +189,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
             description="Pemakaian permanen atau pinjaman mengurangi saldo fisik QC. Sisa supplier PO tidak berubah."
           />
           <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-4">
-            <fieldset disabled={uncertain || busy} className="flex min-w-0 flex-col gap-4">
+            <fieldset ref={fields} disabled={uncertain || busy} className="flex min-w-0 flex-col gap-4">
             {!incomingSlug && (
               <div className="flex flex-col gap-1.5">
                 <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Incoming</span>
@@ -259,7 +263,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
             </div>
             <TextareaForm name="notes" control={form.control} label="Catatan" maxLength={2000} error={errors.notes} />
             </fieldset>
-            <QCFormError message={errors.root?.message} />
+            {errors.root?.message && <div data-form-error tabIndex={-1}><QCFormError message={errors.root.message} /></div>}
             {/* Beside the buttons: the form can be longer than the screen. */}
             {uncertain && <QCCommandNotice command={command} subject="pengeluaran" onCheck={() => void check()} />}
             <div className="flex justify-end gap-2">

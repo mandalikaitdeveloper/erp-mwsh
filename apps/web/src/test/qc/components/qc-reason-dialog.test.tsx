@@ -124,3 +124,29 @@ describe("QCReasonDialog with recovery (special-test N9, DS-M07)", () => {
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
     });
 });
+
+describe("QCReasonDialog focus after a refused save (DS-O04)", () => {
+    const save = () => {
+        const button = screen.getByRole("button", { name: "Balik Pengeluaran" });
+        button.focus();
+        fireEvent.click(button);
+    };
+
+    it("an empty reason, then the open confirmation, gets the focus", async () => {
+        render(<QCReasonDialog open onOpenChange={vi.fn()} {...props} confirmation="Barang sudah kembali" onSubmit={vi.fn()} />);
+        save();
+        await waitFor(() => expect(document.activeElement).toBe(field()));
+        fireEvent.change(field(), { target: { value: "Salah input" } });
+        save();
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("checkbox")));
+    });
+
+    it("a refusal of the server without a field focuses the message", async () => {
+        const onSubmit = vi.fn(async () => { throw new ApiClientError(409, "Data sudah berubah. Muat ulang.", { code: "STALE_VERSION" }); });
+        render(<QCReasonDialog open onOpenChange={vi.fn()} {...props} onSubmit={onSubmit} />);
+        fireEvent.change(field(), { target: { value: "Salah input" } });
+        save();
+        const message = await screen.findByText("Data sudah berubah. Muat ulang.");
+        await waitFor(() => expect(document.activeElement).toBe(message.closest("[data-form-error]")));
+    });
+});
