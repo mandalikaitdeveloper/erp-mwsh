@@ -51,7 +51,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         // BR15: a COUNT correction needs the count keys, not the correct key (the 403 cases are in the AC31 test).
         const correctWithoutCount = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCorrect, ...LOCAL_PURCHASE_KEYS]);
         expect((await send(correctWithoutCount, "POST", correctionPath, correctionBody)).status).toBe(403);
-        const noReceiveKey = await token([...QC_INCOMING_KEYS, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReverse]);
+        const noReceiveKey = await token([...QC_INCOMING_KEYS, PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localReverse]);
         expect((await send(noReceiveKey, "POST", correctionPath, correctionBody)).status).toBe(403);
         expect((await send(tokens.local, "POST", correctionPath, { ...correctionBody, expected_po_version: undefined })).status).toBe(422);
         expect((await send(tokens.local, "POST", correctionPath, { ...correctionBody, correction_kind: "OTHER" })).status).toBe(422);
@@ -111,7 +111,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         const correctOnly = await holder([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCorrect, ...LOCAL_PURCHASE_KEYS]);
         expect((await send(correctOnly, "POST", path, countCorrection())).status).toBe(403);
         // The count key without the category receive key is 403.
-        const noReceive = await holder([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCount, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReverse]);
+        const noReceive = await holder([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCount, PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localReverse]);
         expect((await send(noReceive, "POST", path, countCorrection())).status).toBe(403);
         // RECEIVE and DECISION corrections without the correct key are 403, even with the count keys.
         const countOnly = await holder([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCount, ...LOCAL_PURCHASE_KEYS]);
@@ -120,7 +120,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(1);
 
         // The count key and the category receive key are enough: no correct key, no reverse key.
-        const countHolder = await holder([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCount, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive]);
+        const countHolder = await holder([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCount, PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localReceive]);
         const corrected = await send(countHolder, "POST", path, countCorrection());
         expect(corrected.status).toBe(201);
         expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(2);

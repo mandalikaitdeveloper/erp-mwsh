@@ -167,7 +167,7 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: who may send
     // the save of Cek ulang answers 403 here.
     test("AC25, AC27, BR11: a token with only qc:incoming:decide and the PO category read saves AC25 with 201: one Goods Issue of 13 and 987 undecided", async () => {
         const { seeded, path } = await seedL1();
-        const t = await token([PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead]);
+        const t = await token([PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.categoryLocalRead]);
         const ac25 = await specialCheckOf(seeded, { result: "RECHECK" }, (key) => [specialTestItem(key, { destructive: true, defects: [defectItem(1, "Bocor", [1])] })]);
 
         const saved = await sendDecision(t, path, ac25);

@@ -18,7 +18,7 @@ import { cleanupPenyerahan, issueFrom, seedDocument, seedHeldLot, seedWaitingLot
 beforeEach(cleanupPenyerahan);
 afterEach(cleanupPenyerahan);
 
-const LOCAL_READER = staffActor([PERMISSIONS.qc.penyerahanRead, PERMISSIONS.purchase.localRead]);
+const LOCAL_READER = staffActor([PERMISSIONS.qc.penyerahanRead, PERMISSIONS.qc.categoryLocalRead]);
 const NO_CATEGORY = staffActor([PERMISSIONS.qc.penyerahanRead]);
 
 const lotsOf = (query: Record<string, string> = {}, actor = SYSTEM_ACTOR) => penyerahanService.listLots(QueryQCPenyerahanLotSchema.parse(query), actor);

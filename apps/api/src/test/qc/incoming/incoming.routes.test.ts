@@ -271,7 +271,7 @@ describe("POST /qc/incoming/:slug/receive", () => {
     test("AB4: a receive by an actor without the PO category receive grant answers 403 and stores no file", async () => {
         const created = await shipToQc(ctx, 100);
         const path = `${BASE}/${created.slug}/receive`;
-        const actor = await token([...QC_INCOMING_KEYS, PERMISSIONS.purchase.localRead]);
+        const actor = await token([...QC_INCOMING_KEYS, PERMISSIONS.qc.categoryLocalRead]);
         const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
         putSpy.mockClear();
 

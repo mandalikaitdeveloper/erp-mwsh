@@ -21,7 +21,7 @@ type TrackingPoFixture = Pick<ItemTrackingPoFixture, "po_id" | "po_slug" | "po_i
 export const COVERAGE_WAREHOUSE_PREFIX = "qc-cov5-wh-";
 
 export const ARRIVER = trackingActor(
-    [PERMISSIONS.purchase.trackingRead, PERMISSIONS.purchase.trackingWrite, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive, PERMISSIONS.qc.incomingCreate],
+    [PERMISSIONS.purchase.trackingRead, PERMISSIONS.purchase.trackingWrite, PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive, PERMISSIONS.qc.incomingCreate],
     "cov5-arriver",
 );
 

@@ -6,19 +6,19 @@ import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
     assertPermission,
-    assertPurchaseCategory,
+    assertQcCategory,
     dateOnly,
     findQcReplay,
     qcNotFound,
     qcRequestHash,
     qcScope,
-    readablePurchaseCategories,
+    readableQcCategories,
     serverBusinessDate,
     staleVersion,
     stateInvalid,
     supplierCategoryWhere,
     writeAuditEvents,
-    type PurchaseCategoryAction,
+    type QcCategoryAction,
     type QCActor,
     type QCIdempotency,
 } from "../internal/qc.shared.js";
@@ -74,7 +74,7 @@ export type CorrectIncomingInput = CorrectionInput & {
 // ─── Read ────────────────────────────────────────────────────────────────────
 export const list = async (query: QueryQCIncomingDTO, actor: QCActor): Promise<PaginatedResponse<ResponseQCIncomingListRowDTO, QueryQCIncomingDTO>> => {
     const { skip, take } = GetPagination(query.page, query.take);
-    const categories = readablePurchaseCategories(actor);
+    const categories = readableQcCategories(actor);
     if (categories.length === 0) return { items: [], total: 0, page: query.page, take, query };
     // An incoming of the old RM key is not an incoming of this module any more: the list hides it (BR3, staging S4-2b).
     const and: Prisma.QCIncomingWhereInput[] = [itemIncomingOnly, { po: { supplier: supplierCategoryWhere(categories) } }];
@@ -121,7 +121,7 @@ export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIn
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         const [row] = await loadIncomingRows(tx, { slug });
         if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
-        assertPurchaseCategory(actor, row.po.supplier, "read");
+        assertQcCategory(actor, row.po.supplier, "read");
         return projectIncoming(tx, row);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: TX_OPTIONS.timeout });
 
@@ -141,7 +141,7 @@ export const internalBatchSuggestion = async (
         select: { internal_batch_number: true, received_on: true, po: { select: { supplier: { select: { is_fragrance: true, source: true } } } } },
     });
     if (!incoming) throw qcNotFound("Incoming QC tidak ditemukan");
-    assertPurchaseCategory(actor, incoming.po.supplier, "receive");
+    assertQcCategory(actor, incoming.po.supplier, "receive");
     if (incoming.internal_batch_number !== null) return { number: incoming.internal_batch_number, stored: true };
     const businessDate = incoming.received_on ? dateOnly(incoming.received_on) : query.received_on;
     if (businessDate === undefined) {
@@ -155,7 +155,7 @@ export const internalBatchSuggestion = async (
 async function assertReceiveCategory(poId: string, actor: QCActor): Promise<void> {
     const po = await prisma.purchaseOrder.findUnique({ where: { id: poId }, select: { supplier: { select: { is_fragrance: true, source: true } } } });
     if (!po) throw qcNotFound("PO tidak ditemukan");
-    assertPurchaseCategory(actor, po.supplier, "receive");
+    assertQcCategory(actor, po.supplier, "receive");
 }
 
 /**
@@ -182,7 +182,7 @@ export const cancel = async (slug: string, data: CancelIncomingInput, actor: QCA
 
     return settleMutation(prisma, idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const po = await lockPurchaseOrder(tx, identity.po_id);
-        assertPurchaseCategory(actor, po, "receive");
+        assertQcCategory(actor, po, "receive");
         // A shipment incoming locks its shipment between the PO and the incoming (plan N2), then the cancel refuses it (BR10).
         if (identity.tracking_shipment_id) await lockArrivalShipment(tx, identity.tracking_shipment_id);
         const incoming = await lockIncoming(tx, identity.id);
@@ -232,7 +232,7 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
     // BR15: a COUNT correction needs the keys of a count (count + category receive). RECEIVE and DECISION
     // corrections need qc:incoming:correct; RECEIVE also needs the category reverse key. The key check runs before any read or write.
     assertPermission(actor, data.correction_kind === "COUNT" ? PERMISSIONS.qc.incomingCount : PERMISSIONS.qc.incomingCorrect);
-    const categoryAction: PurchaseCategoryAction = data.correction_kind === "COUNT" ? "receive" : data.correction_kind === "RECEIVE" ? "reverse" : "read";
+    const categoryAction: QcCategoryAction = data.correction_kind === "COUNT" ? "receive" : data.correction_kind === "RECEIVE" ? "reverse" : "read";
     const access: ReplayAccess = { actor, action: categoryAction };
     const replay = await storedReplay(prisma, idempotency, access);
     if (replay) return replay;
@@ -242,7 +242,7 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
     return settleMutation(prisma, idempotency, access, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         // Every kind takes the PO row lock first (plan N2, D14): a DECISION correction can void a follow-up and reverse its coverage.
         const po = await lockPurchaseOrder(tx, identity.po_id);
-        assertPurchaseCategory(actor, po, categoryAction);
+        assertQcCategory(actor, po, categoryAction);
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.incoming_id) return null;

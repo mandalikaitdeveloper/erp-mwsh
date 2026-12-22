@@ -18,7 +18,7 @@ import { listDestinationWarehouseOptions } from "../internal/destination-warehou
 import { itemQtyOfLine } from "../internal/direct-stock.shared.js";
 import { postQcReceiptRows } from "../internal/qc-item-stock.shared.js";
 import {
-    assertPurchaseCategory,
+    assertQcCategory,
     findQcReplay,
     nextQcNumbers,
     purchaseCategoryOf,
@@ -153,7 +153,7 @@ const receiveDocumentHash = (data: ReceiveIncomingInput, files: readonly Arrival
 async function assertReceiveCategory(poId: string, actor: QCActor): Promise<void> {
     const po = await prisma.purchaseOrder.findUnique({ where: { id: poId }, select: { supplier: { select: { is_fragrance: true, source: true } } } });
     if (!po) throw qcNotFound("PO tidak ditemukan");
-    assertPurchaseCategory(actor, po.supplier, "receive");
+    assertQcCategory(actor, po.supplier, "receive");
 }
 
 /**
@@ -208,7 +208,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
 
     const result = await settleMutation(prisma, idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const po = await lockPurchaseOrder(tx, identity.po_id);
-        assertPurchaseCategory(actor, po, "receive");
+        assertQcCategory(actor, po, "receive");
         // Lock order PO → shipment (when linked) → incoming (flow.md → Lock order, N3): the receive writes the shipment ATA.
         const shipment = identity.tracking_shipment_id ? await lockArrivalShipment(tx, identity.tracking_shipment_id) : null;
         const incoming = await lockIncoming(tx, identity.id);

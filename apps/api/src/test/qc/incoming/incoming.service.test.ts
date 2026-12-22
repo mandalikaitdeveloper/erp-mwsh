@@ -106,7 +106,7 @@ describe("QC Incoming Purchase category access (QC-24)", () => {
         expect(list.items.map((item) => item.slug)).not.toContain(incoming.slug);
         await expect(incomingService.detail(incoming.slug, localOnly)).rejects.toMatchObject({ statusCode: 403 });
 
-        const importReader = staffActor([...QC_INCOMING_KEYS, "purchase:po:import:read"]);
+        const importReader = staffActor([...QC_INCOMING_KEYS, "qc:category:import:read"]);
         const visible = await incomingService.list({ page: 1, take: 25, sortBy: "created_at", sortOrder: "desc", po_slug: ctx.po.po_slug }, importReader);
         expect(visible.items.map((item) => item.slug)).toEqual([incoming.slug]);
         expect((await incomingService.detail(incoming.slug, importReader)).slug).toBe(incoming.slug);

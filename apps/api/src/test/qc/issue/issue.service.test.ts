@@ -391,7 +391,7 @@ describe("Goods Issue idempotency and access", () => {
         await expect(issueService.detail(first.issue.slug, localUser)).rejects.toMatchObject({ statusCode: 403 });
         const list = await issueService.list({ page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" }, localUser);
         expect(list.items).toHaveLength(0);
-        const importUser = staffActor([PERMISSIONS.qc.issueRead, "purchase:po:import:read"]);
+        const importUser = staffActor([PERMISSIONS.qc.issueRead, "qc:category:import:read"]);
         const visible = await issueService.list({ page: 1, take: 25, sortBy: "created_at", sortOrder: "desc", lot_slug: lot.lot_slug }, importUser);
         expect(visible.items.map((item) => item.slug)).toEqual([first.issue.slug]);
         expect(visible.items[0]?.items).toBeUndefined();
@@ -509,7 +509,7 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
 
 describe("Goods Issue list category scope (ADR 0026 §3, Q1)", () => {
     const query = { page: 1, take: 25, sortBy: "created_at" as const, sortOrder: "desc" as const };
-    const ALL_READ_KEYS = [PERMISSIONS.qc.issueRead, "purchase:po:local:read", "purchase:po:import:read", "purchase:po:fragrance:read"];
+    const ALL_READ_KEYS = [PERMISSIONS.qc.issueRead, "qc:category:local:read", "qc:category:import:read", "qc:category:fragrance:read"];
     const consume = async (lot: IssueLot) => (await issueService.create(await issueInput(lot, { type: "CONSUMPTION", qty: 1 }), SYSTEM_ACTOR)).issue.slug;
 
     test("an actor with all three read keys and a system actor list the same issues and total", async () => {
@@ -539,7 +539,7 @@ describe("Goods Issue list category scope (ADR 0026 §3, Q1)", () => {
             items: await Promise.all([first, second].map(async (lot) => ({ lot_slug: lot.lot_slug, expected_lot_version: await lotVersion(lot), source_condition: "HOLD" as const, qty: 1 }))),
         }, SYSTEM_ACTOR)).issue.slug;
         const pureLocal = await consume(await seedCountedLot({ qty: 10 }));
-        const localImport = staffActor([PERMISSIONS.qc.issueRead, "purchase:po:local:read", "purchase:po:import:read"]);
+        const localImport = staffActor([PERMISSIONS.qc.issueRead, "qc:category:local:read", "qc:category:import:read"]);
         const hidden = await issueService.list(query, localImport);
         expect(hidden.items.map((item) => item.slug)).toEqual([pureLocal]);
         expect(hidden.total).toBe(1);

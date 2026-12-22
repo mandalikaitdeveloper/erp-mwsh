@@ -57,15 +57,15 @@ export async function assertWarehouseNotArchived(tx: QCClient, warehouseId: stri
 /** A unique violation that is not an application error: a concurrent request committed first. */
 export const isConcurrentUniqueViolation = (err: unknown): boolean => !(err instanceof AppError) && isPrismaUniqueError(err);
 
-// ─── Purchase category access (contract §5) ─────────────────────────────────
-// QC access that shows PO references needs the Purchase category key; QC keys never grant it.
-export type PurchaseCategoryAction = "read" | "receive" | "reverse";
+// ─── QC category access (qc/category-scope BR2, BR3) ─────────────────────────
+// QC access to a PO category needs the QC category key; receive and reverse also need the Purchase key of the category.
+export type QcCategoryAction = "read" | "receive" | "reverse";
 type SupplierCategory = { is_fragrance: boolean; source: "LOCAL" | "IMPORT" };
 
-const CATEGORY_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record<PurchaseCategoryAction, PermissionKey>> = {
-    FRAGRANCE: { read: PERMISSIONS.purchase.fragranceRead, receive: PERMISSIONS.purchase.fragranceReceive, reverse: PERMISSIONS.purchase.fragranceReverse },
-    IMPORT: { read: PERMISSIONS.purchase.importRead, receive: PERMISSIONS.purchase.importReceive, reverse: PERMISSIONS.purchase.importReverse },
-    LOCAL: { read: PERMISSIONS.purchase.localRead, receive: PERMISSIONS.purchase.localReceive, reverse: PERMISSIONS.purchase.localReverse },
+const CATEGORY_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record<QcCategoryAction, PermissionKey>> = {
+    FRAGRANCE: { read: PERMISSIONS.qc.categoryFragranceRead, receive: PERMISSIONS.purchase.fragranceReceive, reverse: PERMISSIONS.purchase.fragranceReverse },
+    IMPORT: { read: PERMISSIONS.qc.categoryImportRead, receive: PERMISSIONS.purchase.importReceive, reverse: PERMISSIONS.purchase.importReverse },
+    LOCAL: { read: PERMISSIONS.qc.categoryLocalRead, receive: PERMISSIONS.purchase.localReceive, reverse: PERMISSIONS.purchase.localReverse },
 };
 
 export const purchaseCategoryOf = (supplier: SupplierCategory): PurchaseOrderCategoryDTO =>
@@ -74,22 +74,19 @@ export const purchaseCategoryOf = (supplier: SupplierCategory): PurchaseOrderCat
 /** True when the actor has the key (is_system bypasses keys only). */
 export const holdsPermission = (actor: QCActor, key: PermissionKey): boolean => actor.is_system || actor.perms.includes(key);
 
-/** Every QC action shows the PO references, so receive and reverse also need the category read key. */
-export function assertPurchaseCategory(actor: QCActor, supplier: SupplierCategory, action: PurchaseCategoryAction): void {
+/** Every QC action needs the QC category read key; receive and reverse also need the Purchase key of the action. */
+export function assertQcCategory(actor: QCActor, supplier: SupplierCategory, action: QcCategoryAction): void {
     const keys = CATEGORY_PERMISSIONS[purchaseCategoryOf(supplier)];
     for (const key of action === "read" ? [keys.read] : [keys.read, keys[action]]) {
         if (!holdsPermission(actor, key)) throw new ForbiddenError(`Permission required: ${key}`);
     }
 }
 
-export const hasPurchaseCategory = (actor: QCActor, supplier: SupplierCategory, action: PurchaseCategoryAction): boolean =>
-    holdsPermission(actor, CATEGORY_PERMISSIONS[purchaseCategoryOf(supplier)][action]);
-
-export const readablePurchaseCategories = (actor: QCActor): PurchaseOrderCategoryDTO[] =>
+export const readableQcCategories = (actor: QCActor): PurchaseOrderCategoryDTO[] =>
     (Object.keys(CATEGORY_PERMISSIONS) as PurchaseOrderCategoryDTO[]).filter((category) => holdsPermission(actor, CATEGORY_PERMISSIONS[category].read));
 
 /** True when the actor reads every PO category, so a category filter on a list matches every row. */
-export const readsEveryPurchaseCategory = (categories: readonly PurchaseOrderCategoryDTO[]): boolean =>
+export const readsEveryQcCategory = (categories: readonly PurchaseOrderCategoryDTO[]): boolean =>
     PurchaseOrderCategory.every((category) => categories.includes(category));
 
 export const supplierCategoryWhere = (categories: readonly PurchaseOrderCategoryDTO[]): Prisma.SupplierWhereInput => ({
@@ -517,8 +514,8 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => {
 };
 
 /** Category read for every PO behind the given lots (QC access that shows PO references, contract §5). */
-export function assertLotCategories(actor: QCActor, lots: ReadonlyArray<{ incoming: { po: { supplier: SupplierCategory } } }>, action: PurchaseCategoryAction = "read"): void {
-    for (const lot of lots) assertPurchaseCategory(actor, lot.incoming.po.supplier, action);
+export function assertLotCategories(actor: QCActor, lots: ReadonlyArray<{ incoming: { po: { supplier: SupplierCategory } } }>, action: QcCategoryAction = "read"): void {
+    for (const lot of lots) assertQcCategory(actor, lot.incoming.po.supplier, action);
 }
 
 /** Permission check inside a service, for a key chosen by business state (is_system bypasses keys only). */
