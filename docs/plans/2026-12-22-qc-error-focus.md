@@ -65,6 +65,8 @@ its hand-off.
 | task | r1 fixes | claude:claude-opus-5-6 | `9fcabe374` → r1 fix commit | `test:ui` on receive, issue, penyerahan, attachment, components; web `typecheck` with an 8 GB heap | 0 | RED 2 failed; GREEN 276 passed. Mutation of each focus call: 11, 9, and 2 tests failed (L009) |
 | review-CODE | r2 | codex:gpt-6.3-astra high (Orca) | `75d443b2b` | delta of r1 | REVISE; 1 high, 1 medium | `docs/reviews/2026-12-22-qc-error-focus-code-r2.md`; review cap used |
 | task | r2 fixes | claude:claude-opus-5-6 | `75d443b2b` → r2 fix commit | `test:ui` on `incoming-receive*` and attachment; web `typecheck` with an 8 GB heap | 0 | RED 1 failed; GREEN 172 passed; mutation of the new paths (L009) |
+| review-CODE | r3 | codex:gpt-6.3-astra high (Orca) | `a936dce1a` | delta of the r2 fixes | REVISE; 2 high (FT06, FQ03), r2 findings closed | `docs/reviews/2026-12-22-qc-error-focus-code-r3.md` |
+| task | r3 fixes | claude:claude-opus-5-6 | `a936dce1a` → r3 fix commit | `test:ui` on receive focus, receive dialog, attachment; web `typecheck` with an 8 GB heap | 0 | 14 and 143 passed; mutation result unchanged |
 
 ## Record
 

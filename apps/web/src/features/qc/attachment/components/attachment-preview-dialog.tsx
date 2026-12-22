@@ -12,6 +12,15 @@ import { errorAtom } from "@/shared/store";
 import { useAttachmentDownload } from "../use.attachment";
 import { navigateToAttachment } from "./attachment-download";
 
+type AttachmentPreviewDialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  attachment: ResponseQCAttachmentDTO;
+  ownerType: QCAttachmentOwnerTypeDTO;
+  ownerSlug: string;
+  onCloseAutoFocus?: ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
+};
+
 export function AttachmentPreviewDialog({
   open,
   onOpenChange,
@@ -19,14 +28,7 @@ export function AttachmentPreviewDialog({
   ownerType,
   ownerSlug,
   onCloseAutoFocus,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  attachment: ResponseQCAttachmentDTO;
-  ownerType: QCAttachmentOwnerTypeDTO;
-  ownerSlug: string;
-  onCloseAutoFocus?: ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
-}) {
+}: AttachmentPreviewDialogProps) {
   const download = useAttachmentDownload(ownerType, ownerSlug);
   const setError = useSetAtom(errorAtom);
   const [url, setUrl] = useState<string | null>(null);

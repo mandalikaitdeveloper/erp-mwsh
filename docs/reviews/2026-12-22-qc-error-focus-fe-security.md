@@ -4,7 +4,7 @@ Scope: apps/web/src/features/qc
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD → security-quality: PASS (22 changed files, 1 security scope(s))
+Re-review: bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD → security-quality: PASS (23 changed files, 1 security scope(s))
 Status: PASS
 
 ## Frontend Security Review — QC error focus (Fast security check, flow §2.1)

@@ -4,7 +4,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { ApiClientError } from "@/lib/api";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { IncomingReceiveDialog } from "@/features/qc/incoming/components/incoming-receive-dialog";
-import * as attachmentService from "@/features/qc/attachment/attachment.service";
 import * as service from "@/features/qc/incoming/incoming.service";
 import { useIncomingReceive, useIncomingReceiveSlot } from "@/features/qc/incoming/use.incoming";
 import { wireIncoming } from "@/test/qc/qc.fixtures";
@@ -12,6 +11,8 @@ import { setupQueryClient } from "@/test/qc/qc.render";
 
 // DS-O04: a refused save of Terima Fisik moves the focus to the first field with an error, in reading order. This file uses the
 // real date picker and select: each must take the focus itself (L583: every check names the exact element).
+// A preview whose file never finishes loading.
+vi.mock("@/features/qc/attachment/use.attachment", () => ({ useAttachmentDownload: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: true }) }));
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 
 const attachment = (slug: string, document_type: "PACKING_LIST" | "SURAT_JALAN") => ({
@@ -32,7 +33,8 @@ const incomingOf = (fields: Record<string, unknown> = {}): ResponseQCIncomingDTO
 
 let receiveMock: MockInstance<typeof service.receive>;
 
-function Host({ incoming, open = true }: { incoming: ResponseQCIncomingDTO; open?: boolean }) {
+type HostProps = { incoming: ResponseQCIncomingDTO; open?: boolean };
+function Host({ incoming, open = true }: HostProps) {
   const receive = useIncomingReceive(incoming.slug, useIncomingReceiveSlot());
   return <IncomingReceiveDialog open={open} onOpenChange={vi.fn()} incoming={incoming} receive={receive} reload={async () => true} canPreview />;
 }
@@ -150,7 +152,6 @@ describe("Terima Fisik: a refusal of the server focuses its first field (DS-O04)
   it("the select waits for an open file preview, and takes the focus after the preview closes", async () => {
     let load: (list: Awaited<ReturnType<typeof service.destinationWarehouses>>) => void = () => undefined;
     vi.mocked(service.destinationWarehouses).mockReturnValue(new Promise((resolve) => { load = resolve; }));
-    vi.spyOn(attachmentService, "download").mockReturnValue(new Promise(() => undefined));
     refuse(422, "Gudang tidak boleh dipilih", { code: "QC_DESTINATION_NOT_ALLOWED", details: [{ path: ["items", 0, "destination_warehouse_slug"], message: "Gudang tidak boleh dipilih" }] });
     show({ coverage_rule: "DIRECT" });
     enterBoxes();
