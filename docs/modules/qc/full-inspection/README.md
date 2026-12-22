@@ -272,6 +272,11 @@ QA scope: report needed: black box AC1–AC48 and AB1–AB12, white box BR1–BR
 - ASSUMPTION A10 (DESIGN review r1 F1 and F2, for the start bundle): the units of BR19 stay in the lot. While they wait, a Goods Issue from HOLD, the
   reversal of a loan return, a count, and a correction must leave more undecided units than these issues
 
+### Session 2026-12-23
+
+- Q: Must the box total of a full count equal the total of the held count (BE-SEC-01)? → A: no, the server accepts another total (user). The first count can be
+  wrong, both counts stay in the history, and Kepala QC decides at the end
+
 ## Ready
 
 Ready: 2026-12-22, user (asked for the design and the plan after BR1–BR18 and A1–A4 were shown). The user answered A5–A7 on the same day.
