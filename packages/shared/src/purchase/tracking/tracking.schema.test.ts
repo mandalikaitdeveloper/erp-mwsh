@@ -556,6 +556,17 @@ describe("tracking additive fields (receipt flow)", () => {
     expect(ResponsePurchaseTrackingShipmentSchema.safeParse({ ...shipment, items: [{ ...shipment.items[0], arrival_room_qty: -1 }] }).success).toBe(false);
   });
 
+  test("BR67: a received shipment carries the mark of an internal SJ number beside sj_number and sj_date (H06)", () => {
+    const received = { ...shipment, sj_number: "SJ-2612-IMP-005", sj_date: "2026-12-22" };
+
+    expect(ResponsePurchaseTrackingShipmentSchema.parse({ ...received, sj_number_internal: true })).toMatchObject({
+      sj_number: "SJ-2612-IMP-005", sj_number_internal: true,
+    });
+    expect(ResponsePurchaseTrackingShipmentSchema.parse({ ...received, sj_number_internal: false })).toMatchObject({ sj_number_internal: false });
+    expect(ResponsePurchaseTrackingShipmentSchema.parse(received)).not.toHaveProperty("sj_number_internal");
+    expect(ResponsePurchaseTrackingShipmentSchema.safeParse({ ...received, sj_number_internal: "ya" }).success).toBe(false);
+  });
+
   test("the four item quantities share one schema", () => {
     const quantities = { shipped_qty: 100, in_qc_qty: 20, received_qty: 30, open_qty: 50 };
     expect(PurchaseItemQuantitiesSchema.parse(quantities)).toEqual(quantities);
