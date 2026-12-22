@@ -107,6 +107,8 @@ function CardBody({ type, search, card, patch }: CardBodyProps) {
                     page={search.page}
                     pageSize={search.take}
                     total={total}
+                    // The Kartu Stok API caps `take` at 100 (BR6); the default 10–500 would offer sizes it answers 422 to.
+                    pageLength={[10, 25, 50, 100]}
                     onPageChange={(page) => patch({ page })}
                     onPageSizeChange={(take) => patch({ take, page: 1 })}
                     virtualize={false}
