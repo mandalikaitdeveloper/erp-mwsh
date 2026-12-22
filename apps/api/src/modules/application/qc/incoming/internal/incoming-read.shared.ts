@@ -318,15 +318,15 @@ async function coverageFor(client: QCClient, rows: readonly IncomingListRow[]): 
 }
 
 /**
- * qc/incoming-item BR1, N5: the display name of each PO item, the same as the detail shows: the PO snapshot, else the RM
- * name, else empty. A deleted RM still names its item. One statement with one array bind for the page (D09, L132).
+ * qc/incoming-item BR1, N5: the display name of each PO item, the same as the detail shows (`qcItemFields`): the name of
+ * the item of the PO line (back-merge BR3: items, never the RM key). One statement with one array bind for the page (D09, L132).
  */
 async function loadPoItemNames(client: QCClient, poItemIds: readonly string[]): Promise<Map<string, string>> {
     if (poItemIds.length === 0) return new Map();
     const rows = await client.$queryRaw<Array<{ po_item_id: string; name: string }>>`
-        SELECT poi.id AS po_item_id, COALESCE(NULLIF(poi.rm_name_snapshot, ''), rm.name, '') AS name
+        SELECT poi.id AS po_item_id, item.name AS name
         FROM purchase_order_items AS poi
-        JOIN raw_materials AS rm ON rm.id = poi.rm_id
+        JOIN items AS item ON item.id = poi.item_id
         WHERE poi.id = ANY(${[...poItemIds]}::text[])
     `;
     return new Map(rows.map((row) => [row.po_item_id, row.name]));
@@ -340,7 +340,7 @@ export function mapIncomingListRow(
         ...mapIncomingSummary(row, coverageByItem),
         item_previews: row.items.map((item) => {
             const name = names.get(item.po_item_id);
-            // Each Incoming item references its PO item and RM (restricted keys), so a missing name is a defect, not a gap.
+            // Each Incoming item of the list references its PO item and item (restricted keys), so a missing name is a defect.
             if (name === undefined) throw new Error(`No display name for PO item ${item.po_item_id} of Incoming ${row.slug}`);
             return { slug: item.slug, name };
         }),

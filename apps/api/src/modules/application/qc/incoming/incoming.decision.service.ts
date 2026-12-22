@@ -27,7 +27,7 @@ import {
     serverBusinessDate,
     stateInvalid,
     ZERO,
-    type LockedLot,
+    type LockedItemLot,
     type QCActor,
     type QCClient,
     type QCIdempotency,
@@ -326,7 +326,7 @@ const DESTRUCTIVE_REFUSALS: Record<DestructiveRefusal, string> = {
     FULL_INSPECTION: "Uji merusak tidak bisa dipakai pada pemeriksaan penuh",
 };
 
-const destructiveRefusal = (lot: Pick<LockedLot, "stock_place" | "counted_at">, test: PlannedSpecialTest): DestructiveRefusal | null => {
+const destructiveRefusal = (lot: Pick<LockedItemLot, "stock_place" | "counted_at">, test: PlannedSpecialTest): DestructiveRefusal | null => {
     if (lot.stock_place === "DESTINATION") return "DESTINATION";
     if (lot.counted_at === null) return "NOT_COUNTED";
     return (test.row.full_inspection_reason ?? null) === null ? null : "FULL_INSPECTION";
@@ -337,7 +337,7 @@ const destructiveRefusal = (lot: Pick<LockedLot, "stock_place" | "counted_at">, 
  * a plan that is not a full inspection. The caller holds the lot lock. 422 QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED with one detail per
  * refused test, at its tick, with the reason.
  */
-function assertDestructiveAllowed(lot: LockedLot, tests: readonly SpecialTestInput[], planned: readonly PlannedSpecialTest[]): void {
+function assertDestructiveAllowed(lot: LockedItemLot, tests: readonly SpecialTestInput[], planned: readonly PlannedSpecialTest[]): void {
     const refused = tests.flatMap((test, index) => {
         const reason = test.destructive ? destructiveRefusal(lot, planned[index]!) : null;
         if (reason === null) return [];

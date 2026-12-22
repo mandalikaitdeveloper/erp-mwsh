@@ -57,14 +57,6 @@ type CorrectCountInput = CorrectionInput & {
     count_items?: CountIncomingInput["count_items"] | undefined;
 };
 
-/**
- * The read key of each PO category (the same keys as `CATEGORY_PERMISSIONS` of `qc.shared.ts`). A QC module never imports the Purchase
- * feature (S1, ADR 0030), so the count notification names the keys here. Fold this into `qc.shared.ts` in a task that may edit it.
- */
-const PO_CATEGORY_READ_KEY = {
-    FRAGRANCE: PERMISSIONS.purchase.fragranceRead, IMPORT: PERMISSIONS.purchase.importRead, LOCAL: PERMISSIONS.purchase.localRead,
-} as const;
-
 const SURPLUS_REASON_REQUIRED ="Alasan jumlah melebihi sisa PO wajib diisi";
 const RELEASE_REASON_REQUIRED = "Alasan release wajib diisi";
 const COUNTED_QTY_TOO_LARGE = "Hasil hitung melebihi 1.000.000.000";

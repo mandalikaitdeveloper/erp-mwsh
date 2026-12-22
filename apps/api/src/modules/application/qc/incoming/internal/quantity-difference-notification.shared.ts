@@ -1,7 +1,14 @@
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import { PURCHASE_ORDER_PERMISSIONS } from "../../../purchase/internal/purchase-order.shared.js";
 import type { QCActor } from "../../internal/qc.shared.js";
+
+/**
+ * The read key of each PO category (the same keys as `CATEGORY_PERMISSIONS` of `qc.shared.ts`). A QC module never imports the
+ * Purchase feature (S1, ADR 0030), so the QC quantity notifications name the keys here.
+ */
+const PO_CATEGORY_READ_KEY = {
+    FRAGRANCE: PERMISSIONS.purchase.fragranceRead, IMPORT: PERMISSIONS.purchase.importRead, LOCAL: PERMISSIONS.purchase.localRead,
+} as const;
 
 /**
  * receive-quantity-difference BR5: the recipients of both QC quantity notifications (count and receive). An account
@@ -9,6 +16,6 @@ import type { QCActor } from "../../internal/qc.shared.js";
  * receives, and in act-as neither does the person behind it.
  */
 export const qcDifferenceRecipients = (category: PurchaseOrderCategoryDTO, actor: Pick<QCActor, "id" | "act">) => ({
-    required_keys: [PERMISSIONS.purchase.trackingRead, PURCHASE_ORDER_PERMISSIONS[category].read],
+    required_keys: [PERMISSIONS.purchase.trackingRead, PO_CATEGORY_READ_KEY[category]],
     excluded_account_ids: actor.act === undefined ? [actor.id] : [actor.id, actor.act.id],
 });

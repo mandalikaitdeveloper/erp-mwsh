@@ -110,7 +110,7 @@ const toReceiveDifference = ({ items: receiptItems, qc_incomings: [incoming] }: 
         const received = rows.reduce((sum, row) => sum.plus(row.qty), new Prisma.Decimal(0));
         if (received.equals(item.receive_reference_qty)) return [];
         // BR29, BR18: the item of the PO line names the row, as in the count notification; an old row without its item is left out.
-        const named = item.po_item.item;
+        const named = item.po_item?.item;
         if (!named) return [];
         return [{
             item_name: named.name,

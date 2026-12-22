@@ -146,7 +146,7 @@ export type DestroyedSample = { special_test_id: string; name: string; qty: numb
  * owns the idempotency key. `lot` is the lot after the decision. Raises `special_sample_qty` in the same write.
  */
 export async function postSpecialTestIssues(
-    tx: QCClient, lot: LockedLot, destroyed: readonly DestroyedSample[],
+    tx: QCClient, lot: LockedItemLot, destroyed: readonly DestroyedSample[],
     { decision_id, occurredOn, actor }: { decision_id: string; occurredOn: BusinessDate; actor: QCActor },
 ): Promise<void> {
     if (destroyed.length === 0) return;

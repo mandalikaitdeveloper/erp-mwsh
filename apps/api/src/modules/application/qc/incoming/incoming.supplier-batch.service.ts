@@ -206,7 +206,7 @@ function internalNumberOf(stored: string | null, data: SupplierBatchInput): Inte
  * to the internal number is refused before the shortcut for a line with the stored value (ASSUMPTION 3). A marked line takes
  * the number on a lot without a batch, skips a lot that has it, and is refused on a lot with a supplier batch (BR61).
  */
-function changedLines(lots: readonly LockedLot[], data: SupplierBatchInput, number: string | null): ChangedLine[] {
+function changedLines(lots: readonly LockedItemLot[], data: SupplierBatchInput, number: string | null): ChangedLine[] {
     const bySlug = new Map(lots.map((lot) => [lot.slug, lot]));
     const changed: ChangedLine[] = [];
     for (const [index, line] of data.lots.entries()) {
@@ -232,13 +232,13 @@ function changedLines(lots: readonly LockedLot[], data: SupplierBatchInput, numb
 }
 
 /** BR61: the mark only fills an empty batch. */
-function markOnSupplierBatch(lot: LockedLot, index: number): ValidationError {
+function markOnSupplierBatch(lot: LockedItemLot, index: number): ValidationError {
     const message = `Lot ${lot.lot_code} sudah punya batch supplier. Tidak ada batch hanya untuk lot tanpa batch.`;
     return new ValidationError(message, [{ path: ["lots", index], message }], 400, "QC_STATE_INVALID");
 }
 
 /** ASSUMPTION 3, I19: a first number never equals a supplier batch of a lot of the Incoming, of any item, closed lots too. */
-function assertNumberApartFromBatches(lots: readonly LockedLot[], number: string): void {
+function assertNumberApartFromBatches(lots: readonly LockedItemLot[], number: string): void {
     const owner = lots.find((lot) => lot.supplier_batch === number);
     if (owner === undefined) return;
     const message = `Nomor sama dengan batch supplier ${owner.lot_code}`;
