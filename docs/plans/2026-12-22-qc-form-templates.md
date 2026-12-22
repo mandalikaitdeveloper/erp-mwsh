@@ -137,30 +137,34 @@ Print tests T18 (AB5), T19 (AC1, AC2, AC5, AC6), T20 (AC13–AC16, AC23, AC24, A
 
 ## Execution Context
 
-- Execution mode: `PENDING`. The answers of the start bundle go here at once; the approval commit T6 waits for the refresh T5
+- Plan approved: 2026-12-22, user (Kujangga), design and plan together
+- Execution mode: 1 = Full execution
 - Run shape: pipeline (user 2026-12-22)
-- Transport: `PENDING` (DESIGN and PLAN reviews: `cli`, because Orca can cut a long reply, L526)
+- Transport: `orca` for the `be` and `fe` workers; `cli` for every reviewer, because Orca can cut a long reply (L526)
 - Orchestrator: claude:opus-5.6 (this session)
 - Doc author: claude:opus-5.6 (this session)
 - Doc reviewer: codex:gpt-6.3-astra effort high (user 2026-12-22)
-- Main executor (contract): `PENDING`
-- Parallel executors: `be = PENDING; fe = PENDING`
-- Per-position fields: `SA executor = claude:opus-5.6 (this session); Contract executor = PENDING; be run shape = PENDING; fe run shape = PENDING; Code reviewer (branch) = PENDING; QA final reviewer = PENDING`
-- Code reviewer: `PENDING`; fallback: `PENDING`
-- Review cap: `PENDING` (DESIGN used 3 rounds of the Full default of 5)
-- Finish: `PENDING`
+- Main executor (contract): claude:opus-5.6 (this session)
+- Parallel executors: `be = claude:opus-5.6 (new worker); fe = claude:opus-5.6 (new worker)`
+- Per-position fields: `SA executor = claude:opus-5.6 (this session); Contract executor = claude:opus-5.6 (this session); be run shape = worker; fe run shape = worker; Code reviewer (branch) = codex:gpt-6.3-astra effort high; QA final reviewer = PENDING`
+- Code reviewer: codex:gpt-6.3-astra effort high; fallback, only when its quota ends: agy:gemini-4-neon-high (smoke test before its first use)
+- Review cap: 5 per stage (DESIGN used 3, PLAN used 4)
+- Finish: push + PR into `staging` at T32. The user continues the full check on another device. The user merges
 - GitHub tracking: no (user 2026-12-22)
 - Team mode: team
 - Positions: SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga
 - QA report: `docs/qa/2026-12-22-qc-form-templates.md`; black box AC1–AC30, white box BR1–BR21
 - Entry condition of T7: met. The back-merge of #1027 and #1037 is in `staging` (#1049)
-- Place of the full suites of T32: `PENDING`
-- Push permission (this branch, its draft PR, and the track PRs): `PENDING`
+- Place of the full suites of T32: another device of the user (user 2026-12-22). This computer runs the affected tests only
+- Push permission: yes, from the approval on, for this branch, its draft PR, and the track PRs (user 2026-12-22). No merge into `staging`
 - Contract SHA: `PENDING`
 - Fork SHA (the contract SHA; both track worktrees start here): `PENDING`
 - Sync commit (T8; the orchestrator fast-forwards the `be` worktree to it in T9): `PENDING`
 - Base commit: `92821e287` (`origin/staging`, 2026-12-22); T5 checks it again
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Environment per track (all on localhost:5432 and Redis 6379):
+  - contract: `flamboyan_qcft_contract`, `flamboyan_qcft_contract_test`, `REDIS_DB` 8 (development) and 5 (test), API port 3110
+  - be: `flamboyan_qcft_be`, `flamboyan_qcft_be_test`, `REDIS_DB` 9 (development) and 6 (test), API port 3120
+  - fe: Vitest only, no database and no Redis; Vite port 3131 for the visual checks
 
 ## Ledger
 
@@ -176,6 +180,7 @@ Print tests T18 (AB5), T19 (AC1, AC2, AC5, AC6), T20 (AC13–AC16, AC23, AC24, A
 | review-PLAN + DESIGN delta | r3 | codex:gpt-6.3-astra high | `30907587c` | `codex exec resume`, read-only sandbox | REVISE, 1 high, 3 medium | `docs/reviews/2026-12-22-qc-form-templates-plan-r3.md` |
 | review-PLAN + DESIGN delta | r4 | codex:gpt-6.3-astra high | `7484e081b` | `codex exec resume`, read-only sandbox | APPROVED, 2 low (fixed) | `docs/reviews/2026-12-22-qc-form-templates-plan-r4.md` |
 | self-review ARC | T4 | claude:opus-5.6 | `7484e081b` → this commit | `feature-plan` checklist | pass | Every AC, AB, and BR has a task; each endpoint has a consumer in `ui.md`; one owner per file; roster fields without an answer are `PENDING` |
+| base check | T5 | claude:opus-5.6 | `58154a384` | `bun scripts/base-branch.ts --fetch --require` | 0 | `origin/staging` is still `92821e287`: no merge, no changed claim |
 
 ### Ledger: be
 
