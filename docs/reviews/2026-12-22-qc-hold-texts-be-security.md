@@ -16,7 +16,8 @@ Re-review:
 - `bun test --serial src/test/migration/qc-hold-actions.migration.test.ts`: 14 pass, 0 fail, exit 0.
 - `bun run --cwd packages/shared gate`: 2784 pass, 0 fail, exit 0.
 - `bun run --cwd apps/api check:conventions` 0 error, 0 warn; `check:arch` 74 pass; `typecheck` of apps/api and apps/web exit 0.
-- Scan: pending the commit of this file.
+- Scan on `0f1f4bccb`: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (base `63743280d`; `git fetch`
+  failed with no SSH key, so the present `origin/main` was used) → `security-quality: PASS (47 changed files, 1 security scope(s))`, exit 0.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open, and every low finding has a disposition.
