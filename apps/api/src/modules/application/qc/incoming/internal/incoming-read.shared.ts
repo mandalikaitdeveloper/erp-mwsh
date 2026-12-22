@@ -11,6 +11,14 @@ import {
     type KnownActiveStandard,
     type SamplingPlanSource,
 } from "./incoming-decision-view.shared.js";
+import {
+    HOLD_ACTION_SOURCE,
+    holdsOf,
+    loadCurrentHoldActions,
+    loadHoldActionHistory,
+    type CurrentHoldActions,
+    type HoldActionHistory,
+} from "./incoming-hold-action.shared.js";
 import { shipmentOverdueDays } from "./incoming-shipment-list.shared.js";
 import type { ResponseQCIncomingDTO, ResponseQCIncomingListRowDTO } from "../incoming.schema.js";
 
@@ -94,10 +102,11 @@ const incomingInclude = {
             decision: { select: { slug: true, lot_id: true } },
         },
     },
-    // The batch changes have their own history on the lot, so the timeline and the stored answers do not grow with them (S22).
-    // A plain `not` would also drop the events without a source type.
+    // The batch changes and the text changes have their own history on the lot, so the timeline and the stored answers do not grow
+    // with them (S22; form-templates plan N9).
+    // A plain `notIn` would also drop the events without a source type.
     audit_events: {
-        where: { OR: [{ source_type: null }, { source_type: { not: SUPPLIER_BATCH_SOURCE } }] },
+        where: { OR: [{ source_type: null }, { source_type: { notIn: [SUPPLIER_BATCH_SOURCE, HOLD_ACTION_SOURCE] } }] },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         select: { slug: true, event_type: true, actor_email: true, created_at: true, lot: { select: { slug: true } } },
     },
@@ -208,9 +217,16 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
     };
 }
 
-function mapIncoming(
-    row: IncomingRow, coverageByItem: Map<string, SupplierCoverageRow>, plans: SamplingPlanSource, history: BatchHistory,
-): ResponseQCIncomingDTO {
+/** What the projection of one Incoming reads next to its rows. `holdChanges` comes with the detail read only. */
+type IncomingSources = {
+    coverageByItem: Map<string, SupplierCoverageRow>;
+    plans: SamplingPlanSource;
+    history: BatchHistory;
+    holdActions: CurrentHoldActions;
+    holdChanges?: HoldActionHistory;
+};
+
+function mapIncoming(row: IncomingRow, { coverageByItem, plans, history, holdActions, holdChanges }: IncomingSources): ResponseQCIncomingDTO {
     const allLots = row.items.flatMap((item) => item.lots);
     const sourceSlug = (correction: IncomingRow["corrections"][number]) =>
         correction.kind === "RECEIVE"
@@ -256,8 +272,10 @@ function mapIncoming(
             created_by: correction.created_by,
             created_at: correction.created_at,
         })),
-        ...mapCountPart({ lot, coverage: coverageByItem.get(lot.po_item_id) }),
-        ...mapDecisionPart(lot, unit, plans),
+        ...mapCountPart({ lot, coverage: coverageByItem.get(lot.po_item_id), holdActions }),
+        ...mapDecisionPart(lot, unit, plans, holdActions),
+        // form-templates BR10: absent in the answer of a write, so a stored result does not grow with the history (S22).
+        ...(holdChanges && { hold_action_changes: holdChanges.get(lot.id) ?? [] }),
     });
 
     return {
@@ -358,22 +376,33 @@ export function mapIncomingListRow(
 
 /** The list rows of one page: one coverage and one name statement, whatever the row and item count (data.md → Page cost). */
 export async function projectIncomingList(client: QCClient, rows: readonly IncomingListRow[]): Promise<ResponseQCIncomingListRowDTO[]> {
-    // In sequence, like projectIncoming: a transaction client runs one statement at a time.
+    // In sequence, like sourcesOf: a transaction client runs one statement at a time.
     const coverage = await coverageFor(client, rows);
     const names = await loadPoItemNames(client, poItemIdsOf(rows));
     return rows.map((row) => mapIncomingListRow(row, coverage, names));
 }
 
-/** The detail answer of one loaded Incoming: its coverage, its sampling plans, its batch history, then the projection. */
-export async function projectIncoming(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<ResponseQCIncomingDTO> {
-    const lots = row.items.flatMap((item) => item.lots);
-    const coverage = await coverageFor(client, [row]);
+const lotsOf = (row: IncomingRow): LotRow[] => row.items.flatMap((item) => item.lots);
+
+/** The sources of every answer: the coverage, the sampling plans, the batch history, and the current texts of the HOLDs. */
+async function sourcesOf(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<IncomingSources> {
+    const lots = lotsOf(row);
+    // In sequence: a transaction client runs one statement at a time.
+    const coverageByItem = await coverageFor(client, [row]);
     const plans = await samplingPlanSourceFor(client, lots, known);
-    return mapIncoming(row, coverage, plans, await loadBatchHistory(client, lots.map((lot) => lot.id)));
+    const history = await loadBatchHistory(client, lots.map((lot) => lot.id));
+    return { coverageByItem, plans, history, holdActions: await loadCurrentHoldActions(client, holdsOf(lots)) };
 }
 
+/** The detail answer of one loaded Incoming. Only it has the history of the texts (form-templates api.md → Response fields). */
+export async function projectIncoming(client: QCClient, row: IncomingRow): Promise<ResponseQCIncomingDTO> {
+    const sources = await sourcesOf(client, row);
+    return mapIncoming(row, { ...sources, holdChanges: await loadHoldActionHistory(client, holdsOf(lotsOf(row))) });
+}
+
+/** The answer of a write, which is also its stored first result: the detail without the fields that only the detail read returns. */
 export async function loadIncoming(client: QCClient, id: string, known?: KnownActiveStandard): Promise<ResponseQCIncomingDTO> {
     const [row] = await loadIncomingRows(client, { id });
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
-    return projectIncoming(client, row, known);
+    return mapIncoming(row, await sourcesOf(client, row, known));
 }
