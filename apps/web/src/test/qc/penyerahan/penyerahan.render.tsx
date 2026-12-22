@@ -26,8 +26,12 @@ export function openPage(grants: string[], search: Record<string, unknown> = {})
 
 const text = (element: HTMLElement) => element.textContent?.replace(/\s+/g, " ").trim() ?? "";
 
-/** The values of one table row by column header. */
+/**
+ * The values of one table row by column header. It waits on the text first: a role query by name
+ * computes the name of every row on each poll, and under CI load one poll used the whole wait (L027).
+ */
 export async function tableRow(name: RegExp): Promise<{ row: HTMLElement; values: Record<string, string> }> {
+  await screen.findAllByText(name);
   const row = await screen.findByRole("row", { name });
   const headers = screen.getAllByRole("columnheader").map(text);
   return { row, values: Object.fromEntries(within(row).getAllByRole("cell").map((cell, index) => [headers[index]!, text(cell)])) };
