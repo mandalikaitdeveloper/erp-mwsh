@@ -203,3 +203,6 @@ Notes:
 | self-review QA | T31 | claude:claude-opus-5-6 | `7df38d89b` | – | – | QA report written: BB1–BB44, WB1–WB26, each PASS; browser check not run |
 | review-CODE delta | scope: fix-only | agy:gemini-4-neon-high | `e2e462d44` → `1d0209134` | orca worker-start | APPROVED at `1d0209134` | `docs/reviews/2026-12-22-qc-hold-texts-qa-r1.md` |
 | review-QA | round 1 | agy:gemini-4-neon-high | `1d0209134` | orca worker-start | REVISE at `1d0209134`: 0 high, 4 medium, 2 low, all about citations of the report | `docs/reviews/2026-12-22-qc-hold-texts-qa-r1.md` |
+| review-QA | round 2 | agy:gemini-4-neon-high | `824d9c355` | orca worker-start | APPROVED at `824d9c355`: 0 open findings | `docs/reviews/2026-12-22-qc-hold-texts-qa-r2.md` |
+| hand-off QA | T32 | claude:claude-opus-5-6 | `824d9c355` | – | – | QA sign-off in the report; next: the user (end stop, merge) |
+| lessons | close-out | claude:claude-opus-5-6 | – | lessons.ts check | 0 | L610 to L613 from the review findings. No lesson: the load timeouts and the early review launch, because L069 and `transports.md` §4 already have the rule |

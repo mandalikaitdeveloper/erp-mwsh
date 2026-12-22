@@ -3,7 +3,7 @@
 Date: 2026-12-23 · Branch: `feature/qc-ba-template` · Plan: [2026-12-22-qc-hold-texts-and-inspection-form](../plans/2026-12-22-qc-hold-texts-and-inspection-form.md)
 Modules: [qc/form-templates](../modules/qc/form-templates/README.md)
 Head commit: `7df38d89b` (code equal to `e2e462d44`; after it only the Postman collection and docs changed) · Base: `0369fc96a` · Team mode: team · QA holder: Kujangga
-Result: PENDING (QA final review) · Sign-off: pending
+Result: PASS · Sign-off: Kujangga (QA), 2026-12-23, after the QA final review r2 `APPROVED` at `824d9c355`
 
 Scope: black box AC1–AC29, AB1–AB8, and the states of `ui.md`; white box BR1–BR24.
 
@@ -66,7 +66,7 @@ Scope: black box AC1–AC29, AB1–AB8, and the states of `ui.md`; white box BR1
 | BB31 | AB2 | negative | Texts and signed upload in parallel, both orders | one order wins; no text changes after the file is active | as expected in the tests | PASS | `apps/api/src/test/qc/incoming/incoming.hold-action.race.test.ts:58`; `apps/api/src/test/qc/incoming/incoming.hold-action.race.test.ts:73` |
 | BB32 | AB3 | negative | Two accounts save from one version | the second gets 409 and keeps the typed texts | as expected in the tests | PASS | `apps/api/src/test/qc/incoming/incoming.hold-action.routes.test.ts:148`; `apps/web/src/test/qc/incoming/hold-action-dialog.test.tsx:177` |
 | BB33 | AB4 | permission | Missing PO category key; the Hold of another Incoming | 403; 404 | as expected in the tests | PASS | `apps/api/src/test/qc/incoming/incoming.hold-action.routes.test.ts:101`; `apps/api/src/test/qc/incoming/incoming.hold-action.routes.test.ts:136` |
-| BB34 | AB5 | negative | `<script>` in a BA text, a note, a test name, and the lot history | prints as plain text | as expected in the tests | PASS | `apps/web/src/test/qc/incoming/ba-hold-print.test.ts:237`; `apps/web/src/test/qc/incoming/inspection-form-print.test.ts:195`; `apps/web/src/test/qc/incoming/inspection-form-print.test.ts:188`; `apps/web/src/test/qc/incoming/incoming-count-history.test.tsx:157` |
+| BB34 | AB5 | negative | `<script>` in a BA text, a note, a test name, and the lot history | prints as plain text | as expected in the tests | PASS | `apps/web/src/test/qc/incoming/ba-hold-print.test.ts:237`; `apps/web/src/test/qc/incoming/inspection-form-print.test.ts:195`; `apps/web/src/test/qc/incoming/inspection-form-print.test.ts:188`; `apps/web/src/test/qc/incoming/incoming-count-history.test.tsx:156` |
 | BB35 | AB6 | negative | Send one change twice, also after a lock and a correction | one change; the first result again | as expected in the tests | PASS | `apps/api/src/test/qc/incoming/incoming.hold-action.routes.test.ts:163`; `apps/api/src/test/qc/incoming/incoming.hold-action.race.test.ts:104`; `apps/api/src/test/qc/incoming/incoming.hold-action.routes.test.ts:188` |
 | BB36 | AB7 | negative | Texts change while "Unggah BA" is open, and the page refreshes; both pages | refused, no file stored; a new opening is needed | as expected in the tests | PASS | `apps/api/src/test/qc/incoming/incoming.hold-action.race.test.ts:118`; `apps/web/src/test/qc/incoming/decision-ba-upload-dialog.test.tsx:194`; `apps/web/src/test/qc/incoming/decision-ba-upload-dialog.test.tsx:223`; `apps/web/src/test/qc/penyerahan/penyerahan-ready.test.tsx:315`; `apps/web/src/test/qc/incoming/use.ba-upload.test.tsx:66`; `apps/web/src/test/qc/incoming/use.ba-upload.test.tsx:75`; `apps/web/src/test/qc/incoming/use.ba-upload.test.tsx:110`; `apps/web/src/test/qc/penyerahan/penyerahan-ready.test.tsx:254` |
 | BB37 | AB8 | negative | Read the logs after each result of a change | no text in a log | as expected in the tests | PASS | `apps/api/src/test/qc/incoming/incoming.hold-action.routes.test.ts:212`; `apps/api/src/test/qc/incoming/incoming.hold-action.routes.test.ts:54` |
@@ -133,4 +133,4 @@ usage limit, so the roster fallback did round 2.
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending.
+QA sign-off: Kujangga (QA, by the QA session claude:claude-opus-5-6), 2026-12-23. The browser check stays open for the user.
