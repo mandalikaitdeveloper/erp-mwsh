@@ -34,8 +34,8 @@ The three skips are in [purchase-index-plans.test.ts](../../apps/api/src/test/mi
 - The black box rows are automated requests and DOM interactions. Navigation rows observe router calls only.
 - Accounts: fixtures for warehouse staff, tracking readers, category-restricted readers, suspended accounts, act-as sessions, and
   anonymous requests. No password, token, or cookie is in this report.
-- Code read: each cited test body is identical at `7c1c566fa` and at the head, except the two `incoming-forms.test.ts` cases. Those
-  two were read again. The notification code has no change after `7c1c566fa`.
+- Code read: each cited test body is identical at `7c1c566fa` and at the head, except the two `incoming-forms.test.ts` cases and
+  the API cases of AC22, BR2, and AC18 (`868c00600`). Those were read again. The notification code has no change after `7c1c566fa`.
 - Each row below names the commit that ran. `27fbc64bb..868c00600` changes two API test files and one comment in
   `incoming.receive.service.ts`. No file of `apps/web` or `packages/shared` changed in it, so the web runs hold for the head.
 - No file of `packages/shared` and no Postman file changed after `3a141681d`, so those two results hold for the head.
@@ -137,7 +137,8 @@ The migration references point to `apps/api/prisma/migrations/20261221120100_qc_
 | Web | [Frontend review](../reviews/2026-12-21-qc-receive-quantity-difference-fe-security.md) | 0 | PASS |
 
 The receiver checks the reason and the confirmation before it creates the receipt and posts stock. Earlier writes of the request (internal
-number, ATA, Surat Jalan data) are in the same transaction and roll back; the service then removes the uploaded objects. The recipient query filters account status and permissions.
+number, ATA, Surat Jalan data) are in the same transaction and roll back; the service then tries to remove the uploaded
+objects and logs a warning when a removal fails. The recipient query filters account status and permissions.
 The notification list uses nested selects and keeps the account and category filters.
 
 CODE reviews (`codex:gpt-6.3-astra`):
