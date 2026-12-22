@@ -9,7 +9,14 @@ ALTER INDEX "stock_opnames_pj_account_id_idx" RENAME TO "stock_opnames_pic_accou
 
 ALTER TABLE "stock_opnames" RENAME CONSTRAINT "stock_opnames_pj_account_id_fkey" TO "stock_opnames_pic_account_id_fkey";
 
-ALTER TABLE "stock_opnames" RENAME CONSTRAINT "stock_opnames_pj_account_id_not_null" TO "stock_opnames_pic_account_id_not_null";
+-- The named NOT NULL constraint exists on PostgreSQL 18 and later only; CI runs postgres:16.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'stock_opnames_pj_account_id_not_null'
+             AND conrelid = '"stock_opnames"'::regclass) THEN
+    ALTER TABLE "stock_opnames" RENAME CONSTRAINT "stock_opnames_pj_account_id_not_null" TO "stock_opnames_pic_account_id_not_null";
+  END IF;
+END $$;
 
 -- Index attributes: a column rename keeps the old attribute name of an index.
 -- `ALTER INDEX ... RENAME COLUMN` is a syntax error on PostgreSQL 18; an index is renamed as a relation.

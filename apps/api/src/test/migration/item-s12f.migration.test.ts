@@ -63,6 +63,12 @@ const PUBLIC_CATALOG_NAMES = `
   UNION ALL SELECT c.relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public'
   UNION ALL SELECT k.conname::text FROM pg_constraint k JOIN pg_namespace n ON n.oid = k.connamespace WHERE n.nspname = 'public'`;
 
+/** PostgreSQL 18 and later name each NOT NULL constraint; CI runs postgres:16, which has none. */
+async function serverHasNamedNotNull(): Promise<boolean> {
+  const { rows } = await client.query<{ v: string }>("SELECT current_setting('server_version_num') AS v");
+  return Number(rows[0]!.v) >= 180000;
+}
+
 async function fixtures() {
   const suffix = randomUUID().slice(0, 8);
   const unit = await client.query<{ id: number }>(`INSERT INTO "units" ("slug","name") VALUES ($1,$1) RETURNING id`, [`s12f-unit-${suffix}`]);
@@ -189,7 +195,9 @@ describe("S12f English names (BR36, AC66, AC58 part 1)", () => {
     expect(await names(`SELECT column_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'stock_opnames' AND column_name = 'pic_account_id'`)).toHaveLength(1);
     expect(await names(`SELECT indexname AS name FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'stock_opnames' AND indexname = 'stock_opnames_pic_account_id_idx'`)).toHaveLength(1);
     expect(await names(`SELECT conname AS name FROM pg_constraint WHERE conrelid = 'public.stock_opnames'::regclass AND contype = 'f' AND conname = 'stock_opnames_pic_account_id_fkey'`)).toHaveLength(1);
-    expect(await names(`SELECT conname AS name FROM pg_constraint WHERE conrelid = 'public.stock_opnames'::regclass AND conname = 'stock_opnames_pic_account_id_not_null'`)).toHaveLength(1);
+    expect(await names(`SELECT conname AS name FROM pg_constraint WHERE conrelid = 'public.stock_opnames'::regclass AND conname = 'stock_opnames_pic_account_id_not_null'`)).toHaveLength(
+      (await serverHasNamedNotNull()) ? 1 : 0,
+    );
     // The index attribute is the column name of the index relation.
     expect(
       await names(
@@ -240,23 +248,57 @@ describe("S12f English names (BR36, AC66, AC58 part 1)", () => {
       `SELECT a.attname::text AS name FROM pg_attribute a WHERE a.attrelid IN ('stock_opnames_pic_account_id_idx'::regclass, 'qc_incomings_delivery_note_date_idx'::regclass, 'qc_incomings_delivery_note_number_trgm_idx'::regclass) AND a.attnum > 0 ORDER BY 1`,
     );
     expect(attributes).toEqual(["delivery_note_date", "delivery_note_number", "pic_account_id"]);
-    expect(await names(`SELECT conname AS name FROM pg_constraint WHERE conrelid = 'stock_opnames'::regclass AND conname ~ '_(pic|pj)_account_id_' ORDER BY 1`)).toEqual([
+    expect(await names(`SELECT conname AS name FROM pg_constraint WHERE conrelid = 'stock_opnames'::regclass AND conname ~ '_(pic|pj)_account_id_' ORDER BY 1`)).toEqual(
+      (await serverHasNamedNotNull())
+        ? ["stock_opnames_pic_account_id_fkey", "stock_opnames_pic_account_id_not_null"]
+        : ["stock_opnames_pic_account_id_fkey"],
+    );
+  });
+
+  // PostgreSQL before 18 has no named NOT NULL constraint (CI runs postgres:16). The scratch column names its NOT NULL
+  // constraint otherwise, so the stock_opnames_pj_account_id_not_null rename has nothing to rename there.
+  test("AB9: the rename SQL runs when stock_opnames has no stock_opnames_pj_account_id_not_null constraint (PostgreSQL before 18)", async () => {
+    const schema = `s12f_rename_pre18_${process.pid}_${Date.now()}`;
+    await client.query(`CREATE SCHEMA "${schema}"`);
+    await client.query(`SET LOCAL search_path TO "${schema}"`);
+    await client.query(`
+      CREATE TABLE "accounts" ("id" TEXT PRIMARY KEY);
+      CREATE TABLE "stock_opnames" ("id" INTEGER PRIMARY KEY, "pj_account_id" TEXT CONSTRAINT "pre18_pj_required" NOT NULL);
+      ALTER TABLE "stock_opnames" ADD CONSTRAINT "stock_opnames_pj_account_id_fkey" FOREIGN KEY ("pj_account_id") REFERENCES "accounts"("id");
+      CREATE INDEX "stock_opnames_pj_account_id_idx" ON "stock_opnames"("pj_account_id");
+      CREATE TABLE "qc_incomings" ("id" INTEGER PRIMARY KEY, "delivery_note_date" DATE, "delivery_note_number" TEXT);
+      CREATE INDEX "qc_incomings_delivery_note_date_idx" ON "qc_incomings"("delivery_note_date");
+      CREATE INDEX "qc_incomings_delivery_note_number_trgm_idx" ON "qc_incomings"("delivery_note_number");
+      ALTER TABLE "qc_incomings_delivery_note_date_idx" RENAME COLUMN "delivery_note_date" TO "sj_date";
+      ALTER TABLE "qc_incomings_delivery_note_number_trgm_idx" RENAME COLUMN "delivery_note_number" TO "sj_number";
+      INSERT INTO "accounts" ("id") VALUES ('a-1');
+      INSERT INTO "stock_opnames" ("id","pj_account_id") VALUES (1,'a-1');
+    `);
+
+    const error = await refused(async () => client.query(await Bun.file(NAMES_SQL).text()));
+
+    expect(error).toBe("");
+    expect((await client.query(`SELECT id, pic_account_id AS account_id FROM "stock_opnames"`)).rows).toEqual([{ id: 1, account_id: "a-1" }]);
+    const attributes = await names(
+      `SELECT a.attname::text AS name FROM pg_attribute a WHERE a.attrelid IN ('stock_opnames_pic_account_id_idx'::regclass, 'qc_incomings_delivery_note_date_idx'::regclass, 'qc_incomings_delivery_note_number_trgm_idx'::regclass) AND a.attnum > 0 ORDER BY 1`,
+    );
+    expect(attributes).toEqual(["delivery_note_date", "delivery_note_number", "pic_account_id"]);
+    expect(await names(`SELECT conname AS name FROM pg_constraint WHERE conrelid = 'stock_opnames'::regclass AND conname ~ '(_(pic|pj)_account_id_|pre18)' ORDER BY 1`)).toEqual([
+      "pre18_pj_required",
       "stock_opnames_pic_account_id_fkey",
-      "stock_opnames_pic_account_id_not_null",
     ]);
   });
 
   test("the rename migration holds only RENAME statements (BR36, AB9)", async () => {
-    const statements = (await Bun.file(NAMES_SQL).text())
+    const sql = (await Bun.file(NAMES_SQL).text())
       .split("\n")
-      .filter((line) => !line.trim().startsWith("--") && line.trim() !== "")
-      .join(" ")
-      .split(";")
-      .map((statement) => statement.trim())
-      .filter(Boolean);
-    expect(statements.length).toBeGreaterThan(0);
-    for (const statement of statements) expect(statement).toMatch(/\bRENAME\b/);
-    for (const statement of statements) expect(statement).not.toMatch(/\bDROP\b|\bADD\b/i);
+      .filter((line) => !line.trim().startsWith("--"))
+      .join(" ");
+    const alters = sql.match(/ALTER\s+(TABLE|INDEX)[^;]*;/gi) ?? [];
+    // 7 renames: column, index, FK, the guarded NOT NULL constraint, and 3 index attributes.
+    expect(alters).toHaveLength(7);
+    for (const statement of alters) expect(statement).toMatch(/\bRENAME\b/);
+    expect(sql).not.toMatch(/\bDROP\b|\bADD\b|\bINSERT\b|\bUPDATE\b|\bDELETE\b|\bCREATE\b/i);
   });
 });
 
