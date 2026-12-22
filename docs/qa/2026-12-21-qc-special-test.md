@@ -4,7 +4,7 @@ Date: 2026-12-22 · Branch: `feature/qc-special-test` · Plan: [2026-12-21-qc-sp
 Modules: [qc/special-test](../modules/qc/special-test/README.md); re-run rows of plan N8 for [qc/final-decision](../modules/qc/final-decision/README.md)
 (BR12–BR17, BR53) and [qc/lot-inspection](../modules/qc/lot-inspection/README.md) (BR48, BR55)
 Head commit: `4f7b017c7` (production code equal to `60619ee33`, the SHA of the CODE branch r2 approval; after `76a9f467d` only tests and docs changed) · Base: `ed062d6ff` · Team mode: team · QA holder: Kujangga
-Result: PENDING (QA final review round) · Sign-off: PENDING (QA final review round)
+Result: PASS · Sign-off: Kujangga (QA), 2026-12-22, after the QA final review r2 `APPROVED` at `79fa07a6a`
 
 Scope: black box AC1–AC45 and AB1–AB12, white box BR1–BR24 (README `## Acceptance criteria`, `## Abuse cases`, `## Business rules`),
 plus one re-run row per replaced rule of plan N8: final-decision BR12, BR13, BR14, BR15, BR16, BR17, BR53; lot-inspection BR48, BR55.
@@ -53,12 +53,22 @@ plus one re-run row per replaced rule of plan N8: final-decision BR12, BR13, BR1
     exit 0, 129 pass, 0 fail, 576 `expect()` calls across 5 files (24.30 s). The 5 files have no `.skip`, `.only`, or `.todo`.
   - `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-detail-decision.test.tsx`: exit 0, 53 pass of 53 in 1 file.
   - `bun run --cwd apps/web test:logic src/test/qc/incoming/ba-hold-print.test.ts`: exit 0, 14 pass of 14 in 1 file.
+- Final verify on `79fa07a6a` (`branch-finish` §2; the code of the PR; later commits change only the QA report, review records, ledger
+  rows, and lesson wording). Logs in `/tmp/qc-special-test/final/`.
+  - `backend-verify --skip test,web,security`: exit 0 (bun, prisma, migrate, conventions 0 error 0 warn, arch, typecheck, shared, parity).
+  - `bun run --cwd apps/api test`: 10803 pass, 2 fail of 10805 tests in 651 files. The 2 are the known environment failures:
+    `purchase-order.routes` AC37 (rerun with `PURCHASE_FRAGRANCE_PO_PREFIX=` empty: exit 0, 14 pass) and `parallel-redis-isolation`
+    (no Redis on 6379).
+  - `test:migration`: 711 pass, 3 skip, 1 fail: the known `shipment-arrival.migration.test.ts:264` (L358).
+  - Web gate: exit 0 (0 error, 3 warn in files this branch did not change; arch 11 pass; tsc; logic 5268 pass). `test:ui`: exit 0, 4754 pass.
+  - `verify-greps --include-ui`: no hit (4445 added lines). `routeTree.gen.ts` clean. `check:security`: PASS (167 changed files, 2 scopes).
 
 Legend of the evidence paths: `api/` = `apps/api/src/test/qc/`, `po/` = `apps/api/src/test/purchase/po/`, `mig/` =
 `apps/api/src/test/migration/`, `web/` = `apps/web/src/test/qc/`, `webpo/` = `apps/web/src/test/purchase/po/`, `shared/` =
-`packages/shared/src/qc/`. "→" separates a test file and its test title. Each named test ran green in the full gate above (the
-migration test also in its scoped run). The tests that the QA final review r1 fixes changed or added also ran green in the re-run
-after QA final review r1.
+`packages/shared/src/qc/`. "→" separates a test file and its test title. The evidence comes from three runs. (1) The full gate of
+`76a9f467d` above proves every named test that existed then (the migration test also in its scoped run). (2) The tests that the QA
+final review r1 fixes added or changed (BB8, BB27, BB31, BB35, BB40, WB11, WB18, WB19) did not exist in that form at `76a9f467d`; the
+re-run on `4f7b017c7` above proves them. (3) The final verify on `79fa07a6a` below proves every named test, old and new, on the code of the PR.
 
 ## Black box
 
@@ -223,6 +233,7 @@ CODE review (another model family): codex `gpt-6.3-astra`, effort high.
 | Q6 | low | QA final review r1 | BB65 named a two-lot test for one lot; WB10 named no replay test; WB7 pointed at the wrong line | QA (report) | closed: BB65 cites the AB11 one-lot test, WB10 the AB26 replay test, WB7 lines 188–190; re-run green |
 | Q7 | low | QA final review r1 | BB8 recorded 422, but the test checked only the field path | BE (test), QA (report) | closed: the test checks 422, `VALIDATION_ERROR`, and the path (`689037b84`); BB8 updated; re-run green |
 | Q8 | low | QA final review r1 | The report listed B3 as an accepted low risk; it is a rejected medium of CODE be r1 | QA (report) | closed: B3 listed apart as a rejected medium and a separate follow-up |
+| Q9 | low | QA final review r2 | The evidence legend said every named test ran green in the full gate of `76a9f467d`, but the r1 fix tests came later | QA (report) | closed: the legend names the three runs (full gate `76a9f467d`, re-run `4f7b017c7`, final verify `79fa07a6a`) ([r2](../reviews/2026-12-21-qc-special-test-qa-final-r2.md)) |
 
 The QA final review r1 record is [qa-final-r1](../reviews/2026-12-21-qc-special-test-qa-final-r1.md).
 No black box or white box row failed, and no test is missing for an AC, an AB, a BR, or a replaced rule of N8. The gate failures of the
@@ -238,4 +249,4 @@ verify", outside this change, so they are not findings.
 Black box: 66 rows (BB1–BB66), white box: 33 rows (WB1–WB33); 99 PASS, 0 FAIL. Every AC from AC1 to AC45, every AB from AB1 to AB12,
 and every BR from BR1 to BR24 has a row, plus the re-run rows of plan N8 (BB58–BB66, WB25–WB33).
 
-QA sign-off: PENDING (QA final review round).
+QA sign-off: Kujangga (QA), 2026-12-22. QA final review r2 `APPROVED` at `79fa07a6a`; Q9 (low) fixed in this report.
