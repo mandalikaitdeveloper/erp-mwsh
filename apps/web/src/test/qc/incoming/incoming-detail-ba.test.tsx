@@ -690,6 +690,39 @@ describe("F4 Unggah BA after a refused version (AB7)", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  it("R3-3 two refused lots: an opening of the second one keeps Muat Ulang for the first one, until a read has its next version", async () => {
+    const send = vi.spyOn(attachmentService, "upload").mockRejectedValue(stale());
+    const p = page(twoLots(7, 4));
+    await screen.findByText("LOT-OTHER");
+    const noneStored = (ba: string) => screen.queryByText(new RegExp(`^Data lot berubah\\..* untuk BA ${ba}\\.`));
+    const uploadOf = async (lot: string) => {
+      fireEvent.keyDown(await screen.findByRole("button", { name: `Dokumen ${lot}` }), { key: "Enter" });
+      return uploadItem();
+    };
+    await choose("LOT-HOLD");
+    expect(await screen.findByRole("button", { name: "Muat Ulang" })).toBeTruthy();
+    p.read.mockResolvedValue(twoLots(7, 5));
+    await choose("LOT-OTHER");
+    await waitFor(() => expect(noneStored(OTHER_BA)).toBeTruthy());
+    await waitFor(() => expect(screen.queryAllByRole("button", { name: "Muat Ulang" }).length).toBeGreaterThan(0));
+
+    // The second lot has its next version, so its opening answers its own notice only.
+    fireEvent.click(await uploadOf("LOT-OTHER"));
+    fireEvent.click(within(screen.getByRole("dialog", { name: `Unggah BA ${OTHER_BA}` })).getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(disabled(await uploadOf("LOT-HOLD"))).toBe(true);
+    await closeMenu();
+    expect(screen.queryByRole("button", { name: "Muat Ulang" })).toBeTruthy();
+    expect(noneStored(OTHER_BA)).toBeNull();
+    expect(noneStored(DECISION_BA)).toBeTruthy();
+
+    p.read.mockResolvedValue(twoLots(8, 5));
+    click("Muat Ulang");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Muat Ulang" })).toBeNull());
+    expect(disabled(await uploadOf("LOT-HOLD"))).toBe(false);
+    expect(versions(send)).toEqual([7, 4]);
+  });
+
   it("R2-4 the order around: a stored file stays named when a later choice of another lot is refused", async () => {
     vi.spyOn(attachmentService, "upload").mockResolvedValueOnce(ResponseQCAttachmentSchema.parse({ ...wireBaFile(), owner_version: 5 })).mockRejectedValueOnce(stale());
     const p = page(twoLots(7, 4));

@@ -77,17 +77,17 @@ describe.each(PAGES)("Unggah BA on $name (AB7)", ({ hook, load }) => {
     page.choose(7, "a.pdf", "b.pdf");
     uploadMock.mockRejectedValueOnce(refusal("STALE_VERSION"));
     await page.run("send", 1);
-    expect(page.upload()).toMatchObject({ shown: false, session: null, problem: null, uncertain: false, refused: { ba_number: "BAH-202612-00001", stored: 0, total: 2 } });
+    expect(page.upload()).toMatchObject({ shown: false, session: null, problem: null, uncertain: false, refused: [{ ba_number: "BAH-202612-00001", stored: 0, total: 2 }] });
 
     page.loaded(8);
     page.choose(8, "a.pdf");
-    expect(page.upload()).toMatchObject({ shown: true, refused: null });
+    expect(page.upload()).toMatchObject({ shown: true, refused: [] });
     page.loaded(9);
     uploadMock.mockRejectedValueOnce(refusal("STALE_VERSION"));
     await page.run("send", 2);
     expect(versions()).toEqual([7, 8]);
     expect(bodies()[1].idempotency_key).not.toBe(bodies()[0].idempotency_key);
-    expect(page.upload()).toMatchObject({ shown: false, session: null, refused: { stored: 0, total: 1 } });
+    expect(page.upload()).toMatchObject({ shown: false, session: null, refused: [{ stored: 0, total: 1 }] });
   });
 
   // CODE review F4. The page of this test has no server read, so its read after the refusal fails.
@@ -96,15 +96,15 @@ describe.each(PAGES)("Unggah BA on $name (AB7)", ({ hook, load }) => {
     page.choose(7, "a.pdf");
     uploadMock.mockRejectedValueOnce(refusal("STALE_VERSION"));
     await page.run("send", 1);
-    await waitFor(() => expect(page.upload().refused?.read).toBe("failed"));
+    await waitFor(() => expect(page.upload().refused[0]?.read).toBe("failed"));
     page.choose(7, "a.pdf");
-    expect(page.upload()).toMatchObject({ shown: false, session: null, pending: true, refused: { total: 1 } });
+    expect(page.upload()).toMatchObject({ shown: false, session: null, pending: true, refused: [{ total: 1 }] });
 
     act(() => page.upload().open({ ...hold(7), slug: "qcd-other", lot_code: "LOT-0014" }));
-    expect(page.upload()).toMatchObject({ shown: true, session: { version: 7 }, refused: { lot_code: "LOT-0013" } });
+    expect(page.upload()).toMatchObject({ shown: true, session: { version: 7 }, refused: [{ lot_code: "LOT-0013" }] });
     act(() => page.upload().close());
     page.choose(8, "a.pdf");
-    expect(page.upload()).toMatchObject({ shown: true, refused: null });
+    expect(page.upload()).toMatchObject({ shown: true, refused: [] });
   });
 
   it("only an own stored file raises the version, and the refusal of the second file counts the first", async () => {
@@ -114,7 +114,7 @@ describe.each(PAGES)("Unggah BA on $name (AB7)", ({ hook, load }) => {
     uploadMock.mockImplementationOnce(async () => { page.loaded(9); return stored(8); }).mockRejectedValueOnce(refusal("STALE_VERSION"));
     await page.run("send", 2);
     expect(versions()).toEqual([7, 8]);
-    expect(page.upload()).toMatchObject({ shown: false, session: null, refused: { stored: 1, total: 2 } });
+    expect(page.upload()).toMatchObject({ shown: false, session: null, refused: [{ stored: 1, total: 2 }] });
   });
 
   it("FS10 FS12 a resend after a lost answer is the same request, also when the page shows 8", async () => {
@@ -122,13 +122,13 @@ describe.each(PAGES)("Unggah BA on $name (AB7)", ({ hook, load }) => {
     page.choose(7, "a.pdf", "b.pdf");
     uploadMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await page.run("send", 1);
-    expect(page.upload()).toMatchObject({ uncertain: true, shown: true, refused: null });
+    expect(page.upload()).toMatchObject({ uncertain: true, shown: true, refused: [] });
     page.loaded(8);
     uploadMock.mockResolvedValueOnce(stored(8)).mockResolvedValueOnce(stored(9));
     await page.run("resend", 3);
     expect(bodies()[1]).toEqual(bodies()[0]);
     expect(versions()).toEqual([7, 7, 8]);
-    expect(page.upload()).toMatchObject({ shown: false, session: null, refused: null });
+    expect(page.upload()).toMatchObject({ shown: false, session: null, refused: [] });
   });
 
   it("FS12 a resend that gets STALE_VERSION did not store the file, so it ends the session too", async () => {
@@ -138,7 +138,7 @@ describe.each(PAGES)("Unggah BA on $name (AB7)", ({ hook, load }) => {
     await page.run("send", 2);
     uploadMock.mockRejectedValueOnce(refusal("STALE_VERSION"));
     await page.run("resend", 3);
-    expect(page.upload()).toMatchObject({ shown: false, session: null, uncertain: false, refused: { stored: 1, total: 2 } });
+    expect(page.upload()).toMatchObject({ shown: false, session: null, uncertain: false, refused: [{ stored: 1, total: 2 }] });
   });
 
   it("another refusal keeps the dialog and its files", async () => {
@@ -146,7 +146,7 @@ describe.each(PAGES)("Unggah BA on $name (AB7)", ({ hook, load }) => {
     page.choose(7, "a.pdf");
     uploadMock.mockRejectedValueOnce(refusal("QC_ATTACHMENT_LOCKED"));
     await page.run("send", 1);
-    expect(page.upload()).toMatchObject({ shown: true, refused: null, problem: { message: "QC_ATTACHMENT_LOCKED" } });
+    expect(page.upload()).toMatchObject({ shown: true, refused: [], problem: { message: "QC_ATTACHMENT_LOCKED" } });
     expect(page.upload().session?.files).toHaveLength(1);
   });
 });

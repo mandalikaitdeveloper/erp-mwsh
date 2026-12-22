@@ -26,10 +26,10 @@ type BaUploadPayload = { owner: BaHold["owner"]; hold: string; selection_id: str
 export type BaUploadSession = { choice: string; hold: BaHold; files: QCFileSelection[]; sent: number; version: number };
 export type BaUploadProblem = { file?: string; message: string };
 /**
- * A choice of files that ended because the lot changed. It counts only this choice: another account can store files too. `read` is the
- * read of the page after the refusal.
+ * A choice of files that ended because the lot changed. It counts only this choice: another account can store files too. `version` is the
+ * lot version that the server refused. `read` is the read of the page after the refusal.
  */
-export type BaUploadRefused = { choice: string; ba_number: string; lot_code: string; stored: number; total: number; read: "running" | "failed" | "done" };
+export type BaUploadRefused = { choice: string; ba_number: string; lot_code: string; version: number; stored: number; total: number; read: "running" | "failed" | "done" };
 
 type BaUploadOptions = {
   /** The exact reads of the page that show the files of a HOLD. */
@@ -51,9 +51,8 @@ export function useBaUploadPart({ refreshQueryKeys, shownVersion, detailShown }:
   const [shown, setShown] = useState(false);
   const [session, setSession] = useState<BaUploadSession | null>(null);
   const [problem, setProblem] = useState<BaUploadProblem | null>(null);
-  const [refused, setRefused] = useState<BaUploadRefused | null>(null);
-  // The newest version of each lot that the server refused. A version never goes back, so an opening on it can only be refused again.
-  const [refusedVersions, setRefusedVersions] = useState<Readonly<Record<string, number>>>({});
+  // The newest refusal of each lot. A version never goes back, so an opening on a refused version can only be refused again.
+  const [refused, setRefused] = useState<readonly BaUploadRefused[]>([]);
   // The choice of the last stored file: `saved` of the command tells about its refresh.
   const [stored, setStored] = useState<{ choice: string; ba_number: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,18 +80,20 @@ export function useBaUploadPart({ refreshQueryKeys, shownVersion, detailShown }:
   });
   const { command, uncertain } = upload;
 
-  const awaitsRead = ({ lot_code, lot_version }: Pick<BaHold, "lot_code" | "lot_version">): boolean => lot_version <= (refusedVersions[lot_code] ?? -1);
+  const awaitsRead = ({ lot_code, lot_version }: Pick<BaHold, "lot_code" | "lot_version">): boolean =>
+    refused.some((entry) => entry.lot_code === lot_code && lot_version <= entry.version);
 
   // A successful read can still answer the refused version, for example from a replica. A lot that left the page needs no other read.
+  const showsRefused = ({ lot_code, version }: BaUploadRefused): boolean => (shownVersion(lot_code) ?? Infinity) <= version;
   const stillRefused = useSyncExternalStore(
     (onChange) => client.getQueryCache().subscribe(notifyManager.batchCalls(onChange)),
-    () => Object.entries(refusedVersions).some(([lotCode, version]) => (shownVersion(lotCode) ?? Infinity) <= version),
+    () => refused.some(showsRefused),
     () => false,
   );
 
-  /** "Periksa Data" and "Muat Ulang" of each notice: one read of the page answers all of them. The notice of a refused choice stays. */
+  /** "Periksa Data" and "Muat Ulang" of each notice: one read of the page answers all of them. The notices of the refused choices stay. */
   async function check() {
-    const mark = (read: BaUploadRefused["read"]) => setRefused((now) => now && { ...now, read });
+    const mark = (read: BaUploadRefused["read"]) => setRefused((all) => all.map((entry) => ({ ...entry, read })));
     mark("running");
     const fresh = await command.checkData();
     if (fresh) upload.clearSaved();
@@ -104,8 +105,8 @@ export function useBaUploadPart({ refreshQueryKeys, shownVersion, detailShown }:
     if (now && apiErrorCode(error) === "STALE_VERSION") {
       const { choice, hold: { ba_number, lot_code } } = now;
       // The signed paper can differ from the changed texts, so QC checks it and chooses the files again in a new opening (AB7).
-      setRefused({ choice, ba_number, lot_code, stored: now.sent, total: now.sent + now.files.length, read: "running" });
-      setRefusedVersions((versions) => ({ ...versions, [lot_code]: expected_version }));
+      setRefused((all) => [...all.filter((entry) => entry.lot_code !== lot_code),
+        { choice, ba_number, lot_code, version: expected_version, stored: now.sent, total: now.sent + now.files.length, read: "running" }]);
       setProblem(null);
       setShown(false);
       update(null);
@@ -145,28 +146,28 @@ export function useBaUploadPart({ refreshQueryKeys, shownVersion, detailShown }:
   }
 
   // The notice of a refused or unknown choice already tells about its own stored files.
-  const told = stored !== null && (stored.choice === refused?.choice || (uncertain && stored.choice === session?.choice));
+  const told = stored !== null && (refused.some(({ choice }) => choice === stored.choice) || (uncertain && stored.choice === session?.choice));
 
   return {
     command,
     uncertain,
     /** The page keeps its data through a failed read while this is true, also while the dialog holds chosen files and after a refused version. */
-    pending: upload.pending || shown || (refused !== null && refused.read !== "done"),
+    pending: upload.pending || shown || refused.some(({ read }) => read !== "done"),
     saved: upload.saved,
     /** The BA whose stored files the page does not show, because its refresh failed. */
     unreadBa: upload.saved === "failed" && stored && !told ? stored.ba_number : null,
     clearSaved: () => {
       upload.clearSaved();
-      setRefused((now) => (now?.read === "failed" ? { ...now, read: "done" } : now));
+      setRefused((all) => all.map((entry) => (entry.read === "failed" ? { ...entry, read: "done" } : entry)));
     },
     check,
     shown,
     session,
     problem,
-    /** The lot changed after the last opening. The notice stays until the next opening. */
+    /** The lots that changed after an opening. Each notice stays until the next opening of its lot. */
     refused,
-    /** The page does not show the lot of a refused choice in a newer version yet. */
-    needsRead: refused !== null && refused.read !== "running" && (refused.read === "failed" || stillRefused),
+    /** The page does not show each lot of a refused choice in a newer version yet. */
+    needsRead: refused.every(({ read }) => read !== "running") && (refused.some(({ read }) => read === "failed") || stillRefused),
     /** The page shows the lot in a version that the server refused, so an opening waits for a fresh read (AB7). */
     awaitsRead,
     busy,
@@ -177,8 +178,8 @@ export function useBaUploadPart({ refreshQueryKeys, shownVersion, detailShown }:
         if (awaitsRead(hold)) return;
         update({ choice: crypto.randomUUID(), hold, files: [], sent: 0, version: hold.lot_version });
         setProblem(null);
-        // A newer version of the same lot answers the notice. An opening of another lot does not, while the page is not read again.
-        setRefused((now) => (now && now.lot_code !== hold.lot_code && (now.read !== "done" || stillRefused) ? now : null));
+        // A newer version of the same lot answers its notice. An opening of another lot does not, while the page is not read again.
+        setRefused(refused.filter((entry) => entry.lot_code !== hold.lot_code && (entry.read !== "done" || showsRefused(entry))));
       }
       setShown(true);
     },

@@ -48,7 +48,9 @@ export function BaUploadNotice() {
   return (
     <>
       {upload.uncertain && <QCCommandNotice command={upload.command} subject="unggahan BA" onCheck={reload} open={{ label: "Lihat Unggahan BA", onClick: upload.reopen }} />}
-      {upload.refused && <MutationOutcomeNotice description={refusedText(upload.refused)} {...(upload.needsRead && { actionLabel: "Muat Ulang", onAction: reload })} />}
+      {upload.refused.map((entry) => (
+        <MutationOutcomeNotice key={entry.choice} description={refusedText(entry)} {...(upload.needsRead && { actionLabel: "Muat Ulang", onAction: reload })} />
+      ))}
       {upload.unreadBa && <QCSavedNotice what={`BA ${upload.unreadBa}`} onReload={reload} />}
     </>
   );
