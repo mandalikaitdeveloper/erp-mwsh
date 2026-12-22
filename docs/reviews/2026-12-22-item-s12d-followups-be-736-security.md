@@ -4,7 +4,7 @@ Skill: backend-security-review
 Scope: apps/api (T7 test files; the take cap of the contract at b2f0c4e43 is read as the behavior under test). The T7 diff changes six test files and no production source.
 Findings: none. The T7 commit adds route cases for `take` 500 (200) and 501 (422, tracking 400) on the FG and RM lists, the four issuance list and rekap routes, the outlet view, the safety stock detail and summary, and the tracking list, shipments, and changes. It also replaces `take=101` cases with `take=501`.
 Remediation: none needed. Observation for the code review: a `take` of 500 on the in-memory outlet lists reads up to 500 rows per call. The schema cap (BR3, BR4, AB1) is the bound, and the new `take=100000` cases in the view and safety stock tests prove that the 422 comes before the service runs.
-Re-review: checked on the T7 commit. `NODE_OPTIONS=--max-old-space-size=6144 bun run --cwd apps/api gate`: exit 0 (conventions, arch, typecheck). `bun run check:parity`: exit 0. Every new test case passes.
+Re-review: checked on `91df67b753` (T7 commit `6d95fc0f60` plus the review r1 fix, a test-only change). `NODE_OPTIONS=--max-old-space-size=6144 bun run --cwd apps/api gate`: exit 0 (conventions, arch, typecheck). `bun run check:parity`: exit 0. Every new test case passes.
 Status: PASS
 
 ## Backend Security Review — item S12d follow-ups, T7
