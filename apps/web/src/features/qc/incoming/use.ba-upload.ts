@@ -111,7 +111,8 @@ export function useBaUploadPart({ refreshQueryKeys }: BaUploadOptions) {
   return {
     command,
     uncertain,
-    pending: upload.pending,
+    /** The page keeps its data through a failed read while this is true, also while the dialog holds chosen files. */
+    pending: upload.pending || shown,
     saved: upload.saved,
     clearSaved: upload.clearSaved,
     check: upload.check,

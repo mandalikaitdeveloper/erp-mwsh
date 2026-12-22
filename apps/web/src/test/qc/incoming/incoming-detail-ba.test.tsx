@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Provider } from "jotai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ResponseQCAttachmentSchema } from "@erp/shared/qc/attachment/attachment.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 
 const { printMock } = vi.hoisted(() => ({ printMock: vi.fn() }));
@@ -14,15 +15,16 @@ vi.mock("@tanstack/react-router", async (original) => ({
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
 
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
+import * as attachmentService from "@/features/qc/attachment/attachment.service";
 import * as countService from "@/features/qc/incoming/incoming-count.service";
 import * as decisionService from "@/features/qc/incoming/incoming-decision.service";
 import * as holdActionService from "@/features/qc/incoming/incoming-hold-action.service";
 import * as service from "@/features/qc/incoming/incoming.service";
 import { ApiClientError } from "@/lib/api";
-import { notificationAtom } from "@/shared/store";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
-import { incomingWith, planFields, wireCount, wireDecision, wireHold, wireLot } from "./decision.fixtures";
+import { incomingWith, planFields, wireBaFile, wireCount, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 
 // The Berita Acara of a HOLD on the whole Incoming page: the detail read of the page, its texts, its prints, and its upload.
 const GRANTS = ["qc:incoming:read", "qc:incoming:decide", "qc:incoming:count", "qc:incoming:release","purchase:po:local:read", "purchase:po:local:receive"];
@@ -54,7 +56,11 @@ function page(data: ResponseQCIncomingDTO) {
   const read = vi.spyOn(service, "detail").mockResolvedValue(data);
   vi.spyOn(decisionService, "decisionPhotoLinks").mockResolvedValue({ photos: [{ slug: "photo-1", url: "https://files.example.com/photo-1.jpg", expires_at: new Date() }] });
   render(<Provider store={store}><IncomingDetailPage slug="inc-1" /></Provider>, { wrapper });
-  return { store, read, client, readAgain: () => act(() => client.refetchQueries({ queryKey: ["qc.incoming", "detail"] })) };
+  return { store, read, client, readAgain: () => act(async () => {
+    await client.refetchQueries({ queryKey: ["qc.incoming", "detail"] });
+    // The observers hear of the answer in the next task.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }) };
 }
 const lastPrint = async (): Promise<string> => {
   await waitFor(() => expect(printMock).toHaveBeenCalled());
@@ -220,4 +226,144 @@ describe("F2 the BA part of an open follow-up reads its Hold from the present de
     fireEvent.click(followUp().getByRole("button", { name: "Unduh BA" }));
     expect(await lastPrint()).toContain(CANCELLED);
   });
+});
+
+const UNKNOWN = "Status penyimpanan belum pasti";
+const denied = (status: number) => new ApiClientError(status, "Access", { code: "NOT_FOUND" });
+const stale = () => new ApiClientError(409, "Data lot berubah", { code: "STALE_VERSION" });
+
+describe.each([
+  {
+    part: "Isi Berita Acara", dialogName: `Isi Berita Acara ${DECISION_BA}`, reopen: "Lihat Isi Berita Acara",
+    spy: () => vi.spyOn(holdActionService, "updateDecisionTexts"), sendLabel: "Simpan", answer: () => qualityHeld(8, { hold_action: texts("Teks rahasia") }),
+    openItem: `Isi ${DECISION_BA}`, shows: "Teks rahasia", locked: "QC_HOLD_ACTION_LOCKED", toast: "Isi Berita Acara tidak tersimpan.",
+    enter: (dialog: ReturnType<typeof within>) => fireEvent.change(dialog.getByLabelText("Kesimpulan"), { target: { value: "Teks rahasia" } }),
+    has: (dialog: ReturnType<typeof within>) => dialog.queryByDisplayValue("Teks rahasia"),
+  },
+  {
+    part: "Unggah BA", dialogName: `Unggah BA ${DECISION_BA}`, reopen: "Lihat Unggahan BA",
+    spy: () => vi.spyOn(attachmentService, "upload"), sendLabel: "Unggah", answer: () => ResponseQCAttachmentSchema.parse({ ...wireBaFile(), owner_version: 8 }),
+    openItem: "Unggah BA", shows: "rahasia.pdf", locked: "QC_ATTACHMENT_LOCKED", toast: "BA tidak terunggah.",
+    enter: (dialog: ReturnType<typeof within>) => fireEvent.change(dialog.getByLabelText("File BA bertanda tangan"), { target: { files: [new File(["%PDF"], "rahasia.pdf", { type: "application/pdf" })] } }),
+    has: (dialog: ReturnType<typeof within>) => dialog.queryByText("rahasia.pdf"),
+  },
+])("F3 $part while the page hides its detail (FS12, L472)", ({ dialogName, reopen, spy, sendLabel, answer, openItem, shows, locked, toast, enter, has }) => {
+  const dialog = () => within(screen.getByRole("dialog", { name: dialogName }));
+  const expectHidden = () => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.body.textContent).not.toContain(shows);
+    expect(screen.queryByDisplayValue(shows)).toBeNull();
+    expect(document.body.textContent).not.toContain(DECISION_BA);
+    expect(screen.queryByText("LOT-HOLD")).toBeNull();
+  };
+
+  /** A lost answer, then "Periksa Data" and "Kirim Ulang": the read and the resend both run. */
+  async function readAndResend() {
+    const sent = Promise.withResolvers<never>();
+    const accepted = Promise.withResolvers<ReturnType<typeof answer>>();
+    const read = Promise.withResolvers<ResponseQCIncomingDTO>();
+    // The service of each part has its own answer type.
+    const send = spy() as unknown as ReturnType<typeof vi.fn>; // reason: one mock type for both services
+    send.mockRejectedValueOnce(new TypeError("Lost")).mockReturnValueOnce(Promise.race([sent.promise, accepted.promise]));
+    const p = page(qualityHeld(7));
+    await openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: openItem }));
+    enter(dialog());
+    fireEvent.click(dialog().getByRole("button", { name: sendLabel }));
+    await dialog().findByText(UNKNOWN);
+    p.read.mockReturnValueOnce(read.promise);
+    fireEvent.click(dialog().getByRole("button", { name: "Periksa Data" }));
+    fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    return {
+      ...p, send,
+      deny: async (status: number) => {
+        p.read.mockRejectedValue(denied(status));
+        await act(async () => read.reject(denied(status)));
+      },
+      refuse: (error: unknown) => act(async () => sent.reject(error)),
+      accept: () => act(async () => accepted.resolve(answer())),
+      /** The access comes back through "Periksa Akses" or "Coba lagi". */
+      restore: async () => {
+        p.read.mockResolvedValue(qualityHeld(8));
+        await p.readAgain();
+        await screen.findByText("LOT-HOLD");
+      },
+    };
+  }
+
+  it.each([403, 404])("a terminal %i during the resend hides the dialog at once and shows the data-free status, and a lost resend opens again after the access", async (status) => {
+    const p = await readAndResend();
+    await p.deny(status);
+    expectHidden();
+    expect(screen.getByText(UNKNOWN)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Periksa Akses" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+
+    await p.refuse(new TypeError("Lost"));
+    expectHidden();
+    expect(screen.getByText(UNKNOWN)).toBeTruthy();
+
+    await p.restore();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    click(reopen);
+    expect(has(dialog())).toBeTruthy();
+    expect(p.send).toHaveBeenCalledTimes(2);
+  });
+
+  it("a refused resend behind a hidden detail ends the attempt, and the page is free after the access", async () => {
+    const p = await readAndResend();
+    await p.deny(403);
+    await p.refuse(stale());
+    await waitFor(() => expect(screen.queryByText(UNKNOWN)).toBeNull());
+    expectHidden();
+    await p.restore();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText(UNKNOWN)).toBeNull();
+    expect(disabled(screen.getByRole("button", { name: "Tindak Lanjut Hold" }))).toBe(false);
+    expect(screen.queryByDisplayValue(shows)).toBeNull();
+  });
+
+  it("a refusal that has no notice on the page says without data that nothing was saved", async () => {
+    const p = await readAndResend();
+    await p.deny(403);
+    await p.refuse(new ApiClientError(409, `${DECISION_BA} terkunci`, { code: locked }));
+    await waitFor(() => expect(p.store.get(errorAtom)?.message).toBe(toast));
+    expectHidden();
+    expect(screen.queryByText(UNKNOWN)).toBeNull();
+  });
+
+  it("an accepted resend behind a hidden detail leaves no dialog and no status", async () => {
+    const p = await readAndResend();
+    await p.deny(403);
+    await p.accept();
+    await waitFor(() => expect(screen.queryByText(UNKNOWN)).toBeNull());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await p.restore();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText(/Data terbaru gagal dimuat/)).toBeNull();
+  });
+
+  it("the other order: a resend that is lost first, then the terminal read, shows the data-free status", async () => {
+    const p = await readAndResend();
+    await p.refuse(new TypeError("Lost"));
+    expect(has(dialog())).toBeTruthy();
+    await p.deny(404);
+    expectHidden();
+    expect(screen.getByText(UNKNOWN)).toBeTruthy();
+    click("Periksa Akses");
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(3));
+    expect(p.send).toHaveBeenCalledTimes(2);
+  });
+});
+
+it("F3 a temporary read failure keeps the open Unggah BA with its files", async () => {
+  const p = page(qualityHeld(7));
+  await openMenu();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Unggah BA" }));
+  fireEvent.change(screen.getByLabelText("File BA bertanda tangan"), { target: { files: [new File(["%PDF"], "hal-1.pdf", { type: "application/pdf" })] } });
+  p.read.mockRejectedValueOnce(temporary());
+  await p.readAgain();
+  expect(within(screen.getByRole("dialog", { name: `Unggah BA ${DECISION_BA}` })).getByText("hal-1.pdf")).toBeTruthy();
+  expect(screen.getByText("LOT-HOLD")).toBeTruthy();
 });

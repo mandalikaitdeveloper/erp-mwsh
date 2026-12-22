@@ -1,6 +1,8 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { useSetAtom } from "jotai";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { QCCommandNotice, QCSavedNotice } from "@/features/qc/components/qc-command-notice";
+import { errorAtom } from "@/shared/store";
 import type { BaUpload, BaUploadRefused } from "../use.ba-upload";
 import { DecisionBaUploadDialog } from "./decision-ba-upload-dialog";
 
@@ -13,13 +15,22 @@ export function useBaUpload(): BaUpload {
   return upload;
 }
 
-type BaUploadProviderProps = { upload: BaUpload; children: ReactNode };
+/** `visible`: the page shows its detail. A hidden detail hides the files in the same render, also while a send runs (FS12). */
+type BaUploadProviderProps = { upload: BaUpload; visible?: boolean; children: ReactNode };
 
-export function BaUploadProvider({ upload, children }: BaUploadProviderProps) {
+export function BaUploadProvider({ upload, visible = true, children }: BaUploadProviderProps) {
+  const setError = useSetAtom(errorAtom);
+  // A refusal without the dialog has no other place. Its message can name the lot, so the user reads only that the file is not stored.
+  const missed = !visible && upload.problem !== null && upload.command.status === "failure";
+  useEffect(() => {
+    if (!missed) return;
+    upload.setProblem(null);
+    setError({ message: "BA tidak terunggah." });
+  }, [missed]);
   return (
     <BaUploadContext value={upload}>
       {children}
-      {upload.shown && upload.session && <DecisionBaUploadDialog upload={upload} session={upload.session} />}
+      {visible && upload.shown && upload.session && <DecisionBaUploadDialog upload={upload} session={upload.session} />}
     </BaUploadContext>
   );
 }

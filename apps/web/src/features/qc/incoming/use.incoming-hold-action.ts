@@ -122,6 +122,11 @@ export function useIncomingHoldAction(slug: string) {
       setShown(false);
       if (!command.attempt) setSession(null);
     },
+    /** Ends the opening with its typed texts. */
+    drop: () => {
+      setShown(false);
+      setSession(null);
+    },
     save: async (texts: HoldActionTexts): Promise<void> => {
       if (!session || session.reading || session.readFailed || session.problem?.kind === "ended") return;
       const { hold: { owner, slug: holdSlug, ba_number }, opened, stored } = session;

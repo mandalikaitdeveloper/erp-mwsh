@@ -1,5 +1,8 @@
 import { createContext, useContext, type ReactNode } from "react";
+import { useSetAtom } from "jotai";
 import { QCCommandNotice, QCSavedNotice } from "@/features/qc/components/qc-command-notice";
+import { useQCRefusal } from "@/features/qc/use.qc-command";
+import { errorAtom } from "@/shared/store";
 import type { IncomingHoldAction } from "../use.incoming-hold-action";
 import { HoldActionDialog } from "./hold-action-dialog";
 
@@ -12,15 +15,28 @@ export function useHoldAction(): IncomingHoldAction {
   return holdAction;
 }
 
-type HoldActionProviderProps = { holdAction: IncomingHoldAction; children: ReactNode };
+/** `visible`: the page shows its detail. A hidden detail hides the texts in the same render, also while a send runs (FS12). */
+type HoldActionProviderProps = { holdAction: IncomingHoldAction; visible?: boolean; children: ReactNode };
 
-export function HoldActionProvider({ holdAction, children }: HoldActionProviderProps) {
+export function HoldActionProvider({ holdAction, visible = true, children }: HoldActionProviderProps) {
   return (
     <HoldActionContext value={holdAction}>
       {children}
-      {holdAction.shown && holdAction.session && <HoldActionDialog holdAction={holdAction} session={holdAction.session} />}
+      {visible && holdAction.shown && holdAction.session
+        ? <HoldActionDialog holdAction={holdAction} session={holdAction.session} />
+        : <ClosedHoldActionRefusal holdAction={holdAction} />}
     </HoldActionContext>
   );
+}
+
+/** A refusal that comes without the dialog ends the attempt too. Its message can name the lot, so the user reads only that nothing was saved. */
+function ClosedHoldActionRefusal({ holdAction }: { holdAction: IncomingHoldAction }) {
+  const setError = useSetAtom(errorAtom);
+  useQCRefusal(holdAction, () => {
+    holdAction.drop();
+    setError({ message: "Isi Berita Acara tidak tersimpan." });
+  });
+  return null;
 }
 
 /** The unknown or unread result of a save while its dialog is closed (DS-M07). */

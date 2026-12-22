@@ -370,11 +370,15 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
     receive.clear();
     count.recovery.clearSaved();
     count.close();
+  }, [hideDetail]);
+  // A running send keeps its opening, so each one closes again after its answer (L472). The providers hide them until then.
+  useEffect(() => {
+    if (!hideDetail) return;
     upload.clearSaved();
     upload.close();
     holdAction.clearSaved();
     holdAction.close();
-  }, [hideDetail]);
+  }, [hideDetail, upload.busy, upload.saved, holdAction.command.isSaving, holdAction.saved]);
   const error = <QCError message={detail.error instanceof ApiClientError && detail.error.status === 404
     ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
     onRetry={detail.error instanceof ApiClientError && detail.error.status === 404 ? undefined : () => void reload()} />;
@@ -394,14 +398,15 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
       <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} reload={reload} issue={issue} batch={batch} work={work} />
     </>;
-  } else if (hideDetail && count.uncertain) {
+  } else if (hideDetail && (count.uncertain || upload.uncertain || holdAction.uncertain)) {
+    // The status says nothing about the lot, and the page can only read its access again.
     content = <CountStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
   } else if (hideDetail && command.attempt?.replay) {
     content = <DecisionStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
   } else {
     content = detail.isLoading ? <QCLoading /> : error;
   }
-  return <BaUploadProvider upload={upload}><HoldActionProvider holdAction={holdAction}>
+  return <BaUploadProvider upload={upload} visible={showDetail}><HoldActionProvider holdAction={holdAction} visible={showDetail}>
     <IncomingBatchPart batch={batch} incoming={showDetail ? detail.data : undefined} readAt={detail.dataUpdatedAt} onReload={reload} />{content}
     {detail.data && <IncomingDecisionDialogs decision={decision} incoming={detail.data} visible={showDetail} />}
   </HoldActionProvider></BaUploadProvider>;
