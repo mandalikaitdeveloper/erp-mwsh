@@ -34,7 +34,7 @@ flowchart LR
 |---|---|---|
 | Task | An item editor marks an item once; QC meets the lock on every check of that item. Rare edit, frequent check | – |
 | Floorplan | No new floorplan. The RM side panel stays a one-column side panel; the FG Builder keeps its steps; "Cek Kualitas" stays a dialog (special-test ui.md, DS-F04 deviation) | DS-O01, DS-F04 |
-| Field placement | RM side panel: the checkbox "Wajib uji khusus" below "Others". FG Builder, Detail step: the checkbox below "Rencanakan Pembelian", shown only while that box is on; the Review step lists it | DS-O01 |
+| Field placement | RM side panel: the checkbox "Wajib uji khusus" below "Others". FG Builder, Pembelian step: the checkbox below "Rencanakan Pembelian", shown only while that box is on; the Review step lists it. Changed by live QA (2026-12-22): the Detail step held the checkbox, but "Rencanakan Pembelian" is on the later Pembelian step, so a new FG never showed it | DS-O01 |
 | Field help | Help text under the checkbox: "QC wajib mencatat uji khusus saat Cek Kualitas item ini." | DS-M01 |
 | Dependent field | Turning "Rencanakan Pembelian" off hides "Wajib uji khusus" and clears it; no confirmation, because the save is still open | BR2 |
 | Locked tick | "Ada uji khusus" shows on and disabled, with the hint "Item ini wajib uji khusus" under it. The first special test card opens at once. "Keluarkan" of the last card is hidden | BR5 |
@@ -61,18 +61,17 @@ Batal | Simpan @primary
 | Checkbox "Wajib uji khusus" | `special_test_required` | Simpan → `POST /api/app/item/rm`, `PUT /api/app/item/rm/:id` | `item:rm:write` | AC1 |
 | Activity log entry | old and new `special_test_required` | – (item activity log) | `item:rm:read` | AC4 |
 
-### FG Builder, Detail and Review steps (delta of `docs/modules/item/ui.md` → FG Builder)
+### FG Builder, Pembelian and Review steps (delta of `docs/modules/item/ui.md` → FG Builder)
 
 Floorplan: wizard (existing).
 
 ```wireframe
-Detail @primary
-Nama | Kategori | Ukuran | Gender | Status
-[ ] Others
+Pembelian @primary
 [x] Rencanakan Pembelian
 [ ] Wajib uji khusus
 QC wajib mencatat uji khusus saat Cek Kualitas item ini. @muted
-Kembali | Lanjut @primary
+Supplier (n/5) | + Tambah Supplier
+Kembali | Tinjau @primary
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
