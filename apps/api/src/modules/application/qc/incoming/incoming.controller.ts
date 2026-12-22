@@ -8,7 +8,7 @@ import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { filesOf, readMultipartPayload } from "./internal/incoming-multipart.shared.js";
 import { RECEIVE_MAX_PAYLOAD_BYTES, ReceiveIncomingPayloadSchema } from "./internal/incoming-receive.shared.js";
-import type { ParamQCIncomingDTO, QueryQCIncomingDTO } from "./incoming.schema.js";
+import type { ParamQCIncomingDTO, QCInternalBatchSuggestionQueryDTO, QueryQCIncomingDTO } from "./incoming.schema.js";
 import * as incomingCountService from "./incoming.count.service.js";
 import * as incomingReceiveService from "./incoming.receive.service.js";
 import * as incomingService from "./incoming.service.js";
@@ -28,6 +28,13 @@ export const listDestinationWarehousesHandler = async (c: QCContext) =>
 export const detailHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
     return sendSuccess(c, await incomingService.detail(slug, c.get("user")), 200);
+};
+
+// Terima Fisik and Ubah Terima Fisik read the internal batch number suggestion (BR58). A read: no activity log (S02).
+export const internalBatchSuggestionHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
+    const query = getValidated<QCInternalBatchSuggestionQueryDTO>(c, "query");
+    return sendSuccess(c, await incomingService.internalBatchSuggestion(slug, query, c.get("user")), 200);
 };
 
 // Receipt flow BR12, AB5: an arrival starts from a Tracking shipment ("Tandai Tiba"). This route stays only to refuse

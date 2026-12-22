@@ -89,6 +89,8 @@ describe("sampling standard service", () => {
         { name: "publish", send: () => service.publish(slug, version, guard), url: path + "/publish", options: { method: "POST", json: version } },
         { name: "delete", send: () => service.remove(slug, version, guard), url: path, options: { method: "DELETE", searchParams: version } },
         { name: "set default", send: () => service.setDefault(slug, version, guard), url: path + "/set-default", options: { method: "POST", json: version } },
+        // special-test api.md: the mark "Default Uji Khusus" moves with the body of set-default.
+        { name: "set special default", send: () => service.setSpecialDefault(slug, version, guard), url: path + "/set-special-default", options: { method: "POST", json: version } },
         { name: "archive", send: () => service.archive(slug, version, guard), url: path + "/archive", options: { method: "POST", json: version } },
         { name: "restore", send: () => service.restore(slug, version, guard), url: path + "/restore", options: { method: "POST", json: version } },
     ])("T19.1 $name sends the exact request and parses the write result", async ({ send, url, options }) => {

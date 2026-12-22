@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "jotai";
 
@@ -90,4 +90,60 @@ it.each([["RECHECK", "Cek kualitas 16 Des 2026: Cek ulang"], ["RELEASED", "Cek k
   const { rows: [row] } = show([wireDecision("qcd-1", { result, good_qty: 0, reject_qty: 0 })]);
   expect(row!.textContent).toContain(text);
   expect(row!.textContent).not.toMatch(/GOOD|ISSUE/);
+});
+
+// special-test Riwayat (ui.md → Riwayat): lot L1 of 1.000 Pcs. "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1; "Kritis AQL 0,65" gives n 20, Ac 0 / Re 1.
+describe("special-test Riwayat", () => {
+  const standard = (slug: string, name: string, version_number: number) => ({ slug, version_number, document_code: "STD", revision: "01", name });
+  const specialPlan = (fields = {}) => ({
+    ...planFields, standard: standard("uji-khusus", "Uji Khusus AQL 1,0", 3), level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1,
+    was_default: true, chosen_reason: null, ...fields,
+  });
+  const issue = (status = "POSTED") => ({ slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status });
+  const bocor = (fields = {}) => ({ position: 1, name: "Uji Bocor", destructive: true, sampling_plan: specialPlan(), defect_qty: 1, recommendation: "HOLD", issue: issue(), ...fields });
+  const specialLine = (position: number, qty: number, reason: string, test = 1) => ({ ...wireDefect(position, qty, reason), special_test_position: test });
+  /** Visual baris issue 3 and the destructive "Uji Bocor" with baris issue 1. */
+  const check = (slug: string, fields = {}) => wireDecision(slug, {
+    sample_defect_qty: 3, recommendation: "HOLD", sampling_plan: planFields, defects: [wireDefect(1, 3, "Tutup retak"), specialLine(2, 1, "Bocor di segel")], special_tests: [bocor()], ...fields,
+  });
+
+  it("AC31 a Release with a destructive test names its test, its plan, and its Goods Issue of 13, and keeps the visual issue apart", () => {
+    const { rows: [row] } = show([check("qcd-1", { result: "RELEASED", deviation_reason: "Disetujui pembeli" })]);
+    expect(row!.textContent).toContain("3 issue dari 80 unit");
+    expect(row!.textContent).toContain("Issue sampel 3 · Tutup retak");
+    expect(row!.textContent).not.toContain("Issue sampel 1 · Bocor di segel");
+    expect(within(row!).getByText(/^Uji khusus 1: Uji Bocor · Sampel 13 pcs · Ac 0 \/ Re 1 · Uji Khusus AQL 1,0/).textContent)
+      .toBe("Uji khusus 1: Uji Bocor · Sampel 13 pcs · Ac 0 / Re 1 · Uji Khusus AQL 1,0 Default Uji Khusus · 1 cacat · Uji merusak sampel: QCG-202612-00013 13 Pcs (Diposting)");
+    expect(row!.textContent).toContain("Issue Uji Bocor 1 · Bocor di segel");
+    expect(within(row!).getByRole("button", { name: "Lihat Foto 1: Bocor di segel" })).toBeTruthy();
+  });
+
+  it("AC35 a corrected check keeps its Goods Issue: Riwayat says Goods Issue uji khusus tetap keluar: 13 Pcs", () => {
+    const { rows: [row] } = show([check("qcd-1", { result: "RECHECK", reversed: true })]);
+    expect(row!.textContent).toContain("Goods Issue uji khusus tetap keluar: 13 Pcs");
+  });
+
+  it("a corrected check whose Goods Issue was reversed has no such line, and the reversal shows", () => {
+    const { rows: [row] } = show([check("qcd-1", { result: "RECHECK", reversed: true, special_tests: [bocor({ issue: issue("REVERSED") })] })]);
+    expect(row!.textContent).not.toContain("tetap keluar");
+    expect(row!.textContent).toContain("Uji merusak sampel: QCG-202612-00013 13 Pcs (Dibalik)");
+  });
+
+  it("AC36 the stored test keeps Kritis AQL 0,65, 20 pcs, Ac 0 / Re 1, and its reason, without the mark of a default", () => {
+    const kritis = specialPlan({ standard: standard("kritis", "Kritis AQL 0,65", 4), cell_sample_size: 20, sample_size: 20, was_default: false, chosen_reason: "Botol kaca baru" });
+    const { rows: [row] } = show([check("qcd-1", { result: "RELEASED", special_tests: [bocor({ name: "Uji Tekan", destructive: false, sampling_plan: kritis, issue: null })] })]);
+    const text = within(row!).getByText(/^Uji khusus 1: Uji Tekan/).textContent;
+    expect(text).toBe("Uji khusus 1: Uji Tekan · Sampel 20 pcs · Ac 0 / Re 1 · Kritis AQL 0,65 · Alasan standar: Botol kaca baru · 1 cacat");
+  });
+
+  it("AC40 a Release that reuses the sample of the HOLD shows the Goods Issue of 13 once, on the HOLD", () => {
+    const hold = check("qcd-hold", { result: "HOLD", ba_number: "BA-QC-KUA-26-12-21-001", held_qty: 987 });
+    // As the API sends a follow-up: it maps only its own tests, so special_tests is empty, and sample_decision_slug names the owner (C8).
+    const release = wireDecision("qcd-2", { result: "RELEASED", sample_decision_slug: "qcd-hold", deviation_reason: "Disetujui", sampling_plan: planFields, special_tests: [] });
+    const { rows } = show([hold, release]);
+    expect(rows[0]!.textContent).toContain("HOLD 16 Des 2026: 987 Pcs");
+    expect(rows[0]!.textContent).toContain("QCG-202612-00013");
+    expect(rows[1]!.textContent).not.toContain("QCG-202612-00013");
+    expect(document.body.textContent!.match(/QCG-202612-00013/g)).toHaveLength(1);
+  });
 });

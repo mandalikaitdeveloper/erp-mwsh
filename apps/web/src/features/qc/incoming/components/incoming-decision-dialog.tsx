@@ -27,6 +27,7 @@ import { LotBaDialogs, type HoldDialog } from "./lot-ba-section";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
 import { LotDraftNotice } from "./lot-draft-notice";
+import { SpecialTestSection } from "./special-test-card";
 import { SupplierBatchAlert } from "./supplier-batch-alert";
 
 const lotLabel = ({ item, lot }: DecisionLotRow) => ({ slug: lot.slug, label: `${lot.lot_code} · ${item.item.name}` });
@@ -77,7 +78,9 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
 
   const picks = canChoose && context?.stage === "FIRST" && standard.defaultStandard !== null;
   const pickerOpen = picks && (values.standard !== "" || pickerFor === row?.lot.slug);
-  const search = useStandardSearch(pickerOpen);
+  // The cards of the special tests pick from the same list; one picker is open at a time (special-test ui.md → Standar).
+  const specialPicks = canChoose && Boolean(context?.special.offered) && values.has_special_tests && (values.special_tests?.length ?? 0) > 0;
+  const search = useStandardSearch(pickerOpen || specialPicks);
   // "Simpan" waits for the version list of the active search too (sampling-standard-simplify ui.md → States). An upload with
   // an unknown result can change the version of the lot, so the decision waits for it (DS-M07).
   const { uncertain: baUncertain } = useBaUpload();
@@ -95,6 +98,9 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
   }, [decision.refusals]);
 
   const rootError = form.formState.errors.root?.message;
+  // special-test BR21: the samples of all tests above the undecided quantity. The notice sits above "Simpan", which stays on (DS-O04).
+  const specialError = form.formState.errors.special_tests;
+  const sampleError = specialError?.root?.message ?? specialError?.message;
   const lots = (row && !rows.some(({ lot }) => lot.slug === row.lot.slug) ? [row, ...rows] : rows).map(lotLabel);
   const fact = context && row && (context.stage === "HOLD" ? `Ditahan ${qty(row.lot.hold_qty, context.uom)}` : `Cek ke-${context.check_number} · ${context.counted ? "Hasil hitung" : "Jumlah diterima"} ${qty(row.lot.hold_qty, context.uom)}`);
   const onHold = context?.stage === "HOLD";
@@ -134,15 +140,24 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
                 )} />}
               {onHold && canRecheck(row) && <HoldRecheckCard checkNumber={context.check_number} example="Pakai bila barang sudah disortir atau diganti supplier."
                 disabled={waiting || busy || uncertain} onStart={decision.startRecheck} />}
+              {!onHold && context.special.offered && <h3 className="text-sm font-bold text-primary">Uji Visual</h3>}
               {!onHold && (
                 <DecisionPlanCard plan={plan} context={context} isDefault={context.stage === "FIRST" && values.standard === ""} changed={decision.changed} loading={standard.loading}>
-                  {picks && <DecisionStandardField form={form} standard={standard} open={pickerOpen} onOpen={() => setPickerFor(row.lot.slug)} disabled={uncertain || busy} search={search} />}
+                  {picks && standard.defaultStandard && (
+                    <DecisionStandardField form={form} id="decision-standard" label="Standar sampling" reasonName="standard_reason"
+                      picker={{ value: standard.value, defaultStandard: standard.defaultStandard, selectedName: standard.selectedName }} chosen={standard.value !== ""}
+                      loading={standard.loading} readFailed={standard.readFailed} onChoose={standard.choose} onRetry={standard.retry}
+                      open={pickerOpen} onOpen={() => setPickerFor(row.lot.slug)} disabled={uncertain || busy} search={search} />
+                  )}
                 </DecisionPlanCard>
               )}
               {closedHold ? <ReleaseKeyNotice /> : <DecisionLotForm form={form} values={values} context={context} lot={row.lot} onPreparing={decision.onPreparing} onOpenPhoto={setPhoto}
-                rejectOff={decision.batchMissing} />}
+                rejectOff={decision.batchMissing}
+                special={<SpecialTestSection form={form} values={values} context={context} special={decision.special} canChoose={canChoose} search={search}
+                  disabled={uncertain || busy} onPreparing={decision.onPreparing} onOpenPhoto={setPhoto} />} />}
             </>
           )}
+          {sampleError && <div data-field-error tabIndex={-1}><QCFormError message={sampleError} /></div>}
           {rootError && (
             <div data-form-error tabIndex={-1}>
               {rootError === decisionReloadMessage ? <MutationOutcomeNotice title={rootError} /> : <QCFormError message={rootError} />}

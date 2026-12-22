@@ -62,6 +62,45 @@ export const QCDecisionSampleInputSchema = z.strictObject({
 });
 export type QCDecisionSampleInputDTO = z.input<typeof QCDecisionSampleInputSchema>;
 
+// ─── Special test (Uji Khusus) of one check (docs/modules/qc/special-test/api.md → Special test item) ───────────────
+export const QC_DECISION_MAX_SPECIAL_TESTS = 3;
+export const QC_SPECIAL_TEST_NAME_MAX = 100;
+
+// BR3: the typed name, required and at most 100 characters after the trim. The database keeps it unique in its check without
+// case and outer spaces (qc_decision_special_tests_name_key).
+export const QCSpecialTestNameSchema = refuseNulCharacter(z.string({ error: "Nama uji wajib diisi" })
+  .trim()
+  .min(1, "Nama uji wajib diisi")
+  .max(QC_SPECIAL_TEST_NAME_MAX, "Nama uji maksimal 100 karakter"));
+export type QCSpecialTestNameDTO = z.infer<typeof QCSpecialTestNameSchema>;
+
+// BR4: a special test counts defects only, as whole units. The bound of n unit needs the plan: the server checks it.
+const SpecialTestTotalIssueSchema = z.number({ error: "Total issue wajib diisi" })
+  .int("Total issue harus bilangan bulat")
+  .min(0, "Total issue minimal 0");
+
+// Baris issue of a special test: the visual line with a whole number above 0 (BR4).
+export const QCSpecialTestDefectInputSchema = QCDecisionDefectInputSchema.extend({
+  defect_qty: z.number({ error: "Jumlah wajib diisi" }).int("Jumlah harus bilangan bulat").positive("Jumlah harus lebih dari 0"),
+});
+export type QCSpecialTestDefectInputDTO = z.input<typeof QCSpecialTestDefectInputSchema>;
+
+// One special test without the cross-field rules, so a form can extend it (FF02). The object is strict: the server takes the
+// destroyed quantity from the stored plan (sample_size), so a quantity or a Goods Issue line answers 422 (AB1, S10).
+export const QCSpecialTestFieldsSchema = z.strictObject({
+  name: QCSpecialTestNameSchema,
+  // "Uji merusak sampel" (BR11).
+  destructive: z.boolean({ error: "Pilih apakah uji merusak sampel" }),
+  // The special plan that the card showed (BR5). The server compares it with the current special plan.
+  sampling_plan_key: QCSamplingPlanKeySchema,
+  // Absent: the Default Uji Khusus. Present: a chosen PUBLISHED version with its reason (BR7).
+  sampling_standard_slug: StockSlugSchema.optional(),
+  sampling_reason: DecisionReasonSchema.optional(),
+  total_issue_qty: SpecialTestTotalIssueSchema,
+  defects: z.array(QCSpecialTestDefectInputSchema).max(QC_DECISION_MAX_DEFECTS, "Maksimal 50 baris").optional(),
+});
+export type QCSpecialTestFieldsDTO = z.input<typeof QCSpecialTestFieldsSchema>;
+
 // The fields of one check without the cross-field rules, so a form can extend them.
 export const QCDecisionItemFieldsSchema = z.strictObject({
   lot_slug: StockSlugSchema,
@@ -77,6 +116,11 @@ export const QCDecisionItemFieldsSchema = z.strictObject({
   sampling_plan_key: QCSamplingPlanKeySchema.optional(),
   sampling_standard_slug: StockSlugSchema.optional(),
   sampling_reason: DecisionReasonSchema.optional(),
+  // Additive (special-test BR2): absent means no special test; an empty array is refused.
+  special_tests: z.array(QCSpecialTestFieldsSchema)
+    .min(1, "Tambahkan minimal satu uji khusus")
+    .max(QC_DECISION_MAX_SPECIAL_TESTS, "Paling banyak 3 uji khusus")
+    .optional(),
 });
 export type QCDecisionItemFieldsDTO = z.input<typeof QCDecisionItemFieldsSchema>;
 
@@ -90,9 +134,22 @@ export function defectSumMessage(totalRejectQty: number, quantities: readonly nu
   return sum === toHundredths(totalRejectQty) ? null : `Jumlah baris ${quantityText.format(sum / 100)} dari ${quantityText.format(totalRejectQty)}`;
 }
 
+type DecisionIssueTotals = {
+  total_reject_qty?: number | undefined;
+  special_tests?: ReadonlyArray<{ total_issue_qty: number }> | undefined;
+};
+
+/**
+ * special-test BR24: the check has an issue when the visual Total Issue or the Total Issue of any special test is above 0. With an
+ * issue the outcome choice (Cek ulang, Hold, Release) opens; without one the check is a Release. The form uses the same function.
+ */
+export function qcDecisionHasIssue({ total_reject_qty: total, special_tests: tests = [] }: DecisionIssueTotals): boolean {
+  return (total ?? 0) > 0 || tests.some((test) => test.total_issue_qty > 0);
+}
+
 /** Rules that the entry alone can break. The rules that need the lot or its plan are in decision-calculation.ts. */
 export function validateQCDecisionItem(value: z.output<typeof QCDecisionItemFieldsSchema>, ctx: z.RefinementCtx): void {
-  const { total_reject_qty: total, defects = [] } = value;
+  const { total_reject_qty: total, defects = [], special_tests: specialTests = [] } = value;
   const addIssue = (path: (string | number)[], message: string): void => { ctx.addIssue({ code: "custom", path, message }); };
 
   if (value.result === "REJECT_LOT") {
@@ -103,8 +160,23 @@ export function validateQCDecisionItem(value: z.output<typeof QCDecisionItemFiel
   } else {
     const message = defectSumMessage(total, defects.map((defect) => defect.defect_qty));
     if (message) addIssue(["defects"], message);
-    if (total === 0 && value.result !== "RELEASED") addIssue(["result"], "Tanpa issue, lot hanya bisa di-release");
+    if (!qcDecisionHasIssue(value) && value.result !== "RELEASED") addIssue(["result"], "Tanpa issue, lot hanya bisa di-release");
   }
+
+  // special-test BR3, BR4, BR7, per test. The name is already trimmed; the database compares lower(btrim(name)).
+  const names = new Set<string>();
+  specialTests.forEach((test, index) => {
+    const addTestIssue = (field: string, message: string): void => addIssue(["special_tests", index, field], message);
+    const nameKey = test.name.toLowerCase();
+    if (names.has(nameKey)) addTestIssue("name", "Nama uji sudah dipakai");
+    names.add(nameKey);
+    const sumMessage = defectSumMessage(test.total_issue_qty, (test.defects ?? []).map((defect) => defect.defect_qty));
+    if (sumMessage) addTestIssue("defects", sumMessage);
+    if (test.sampling_standard_slug !== undefined && test.sampling_reason === undefined) addTestIssue("sampling_reason", "Alasan wajib diisi");
+    if (test.sampling_standard_slug === undefined && test.sampling_reason !== undefined) {
+      addTestIssue("sampling_reason", "Alasan hanya untuk standar sampling selain default");
+    }
+  });
 
   if (value.sampling_standard_slug !== undefined && value.sampling_reason === undefined) addIssue(["sampling_reason"], "Alasan wajib diisi");
   if (value.sampling_standard_slug === undefined && value.sampling_reason !== undefined) {
@@ -128,7 +200,8 @@ type PhotoRuleItem = { result: QCQualityCheckResultDTO; defects?: ReadonlyArray<
 export function qcDecisionPhotoRuleIssues({ result, defects = [] }: PhotoRuleItem): QCDecisionPhotoRuleIssue[] {
   const total = defects.reduce((sum, defect) => sum + defect.photos.length, 0);
   if (total > QC_DECISION_PHOTO_LIMIT) {
-    return [{ code: "QC_DEFECT_PHOTO_LIMIT", path: ["defects"], message: `Paling banyak ${QC_DECISION_PHOTO_LIMIT} foto per keputusan` }];
+    // special-test BR10, AC22: the cap is per test; the visual test and each special test have their own 5 photos.
+    return [{ code: "QC_DEFECT_PHOTO_LIMIT", path: ["defects"], message: `Paling banyak ${QC_DECISION_PHOTO_LIMIT} foto per uji` }];
   }
   if (result !== "HOLD") return [];
   return defects.flatMap((defect, index): QCDecisionPhotoRuleIssue[] => defect.photos.length > 0

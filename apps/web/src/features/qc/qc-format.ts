@@ -1,9 +1,8 @@
-import { formatQuantity, formatWib } from "@/lib/utils";
+import { formatQuantityWithUnit, formatWib } from "@/lib/utils";
 
 // Pure formatters of the QC feature. Schemas, prints, and components import them; this file imports no component (FA04).
 
-export const qty = (value: number | null | undefined, uom?: string | null): string =>
-  `${formatQuantity(value)}${uom ? ` ${uom}` : ""}`;
+export const qty = formatQuantityWithUnit;
 
 // Business dates (YYYY-MM-DD) show as calendar dates; they carry no time zone.
 export const formatBusinessDate = (value: string | null | undefined): string => {

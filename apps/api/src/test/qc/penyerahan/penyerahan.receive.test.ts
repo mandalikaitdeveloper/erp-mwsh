@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { ResponseQCPenyerahanSchema, type ResponseQCPenyerahanDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
+import { ResponseQCPenyerahanLotSchema, ResponseQCPenyerahanSchema, type ResponseQCPenyerahanDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import app from "../../../app.js";
@@ -254,5 +254,32 @@ describe("POST /qc/penyerahan/:slug/receive", () => {
         expect(await first.json()).toMatchObject({ data: { status: "RECEIVED", replayed: false } });
         expect(await (await sendTo(path, body, warehouse)).json()).toMatchObject({ data: { replayed: true } });
         expect(await prisma.loggingActivity.count({ where: { description: { contains: sent.slug } } })).toBe(1);
+    });
+});
+
+// Main's AC58 case of this block stays out: staging dropped it with the old-row final decision flow (T7b). BR60 runs on the item lots.
+describe("the batch of the Penyerahan (final-decision BR60)", () => {
+    test("BR60: the detail marks the lot with the internal batch number and gives false for an old lot; the lot list keeps its fields", async () => {
+        const NUMBER = "SJ-2612-IMP-001";
+        const marked = await seedWaitingLot({ qty: 10, good: 10 });
+        const old = await seedWaitingLot({ qty: 10, good: 10, beside: marked });
+        // What the receive of AC78 stores on an open lot (flow.md → Internal batch number, step 3); the triggers of I19 and I20
+        // guard both writes. The second lot keeps its supplier batch, as a lot from before the change does.
+        await prisma.qCIncoming.update({ where: { id: marked.incoming_id }, data: { internal_batch_number: NUMBER } });
+        await prisma.qCLot.update({ where: { id: marked.lot_id }, data: { supplier_batch: NUMBER, supplier_batch_internal: true } });
+        const { supplier_batch: oldBatch } = await prisma.qCLot.findUniqueOrThrow({ where: { id: old.lot_id }, select: { supplier_batch: true } });
+
+        const listedRows = (await penyerahanService.listLots({ page: 1, take: 25 }, SYSTEM_ACTOR)).items;
+        const sent = await sendOver([{ lot: marked, qty: 10 }, { lot: old, qty: 10 }]);
+        const shown = ResponseQCPenyerahanSchema.parse(await penyerahanService.detail(sent.slug, SYSTEM_ACTOR)).items!
+            .map((item) => [item.lot.slug, item.lot.supplier_batch, item.lot.supplier_batch_internal]);
+
+        expect(shown.sort(([a], [b]) => String(a).localeCompare(String(b)))).toEqual([
+            [marked.lot_slug, NUMBER, true],
+            [old.lot_slug, oldBatch, false],
+        ].sort(([a], [b]) => String(a).localeCompare(String(b))));
+        // "Siap Diserahkan" shows no batch mark: GET /qc/penyerahan/lots gives the same keys as before (api.md, H06).
+        expect(listedRows.map((row) => row.slug).sort()).toEqual([marked.lot_slug, old.lot_slug].sort());
+        for (const row of listedRows) expect(Object.keys(row).sort()).toEqual(Object.keys(ResponseQCPenyerahanLotSchema.shape).sort());
     });
 });

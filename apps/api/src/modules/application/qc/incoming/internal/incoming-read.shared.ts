@@ -11,7 +11,7 @@ import {
     type SamplingPlanSource,
 } from "./incoming-decision-view.shared.js";
 import { shipmentOverdueDays } from "./incoming-shipment-list.shared.js";
-import type { ResponseQCIncomingDTO } from "../incoming.schema.js";
+import type { ResponseQCIncomingDTO, ResponseQCIncomingListRowDTO } from "../incoming.schema.js";
 
 // The reads of an Incoming: the list row, the detail, and the answer of each write. The count part and the decision
 // part of a lot come from their own view files.
@@ -38,14 +38,16 @@ const incomingHeaderInclude = {
 } satisfies Prisma.QCIncomingInclude;
 
 // The list row reads the header columns, the item quantity, and the lot balances of its summary; nothing else (ADR 0026 §3).
+// The items keep the detail order and their slugs for the item names of the row (qc/incoming-item BR1).
 export const incomingListSelect = {
-    slug: true, incoming_number: true, version: true, status: true, delivery_note_number: true, delivery_note_date: true, received_on: true,
+    slug: true, incoming_number: true, version: true, status: true, delivery_note_number: true, delivery_note_date: true, received_on: true, internal_batch_number: true,
     coverage_rule: true, destination_kind: true, notes: true, cancel_reason: true, cancelled_by: true, cancelled_at: true,
     created_by: true, created_at: true, updated_at: true,
     ...incomingHeaderInclude,
     items: {
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
         select: {
-            po_item_id: true, delivery_note_qty: true,
+            slug: true, po_item_id: true, delivery_note_qty: true,
             lots: {
                 select: {
                     received_qty: true, accepted_qty: true, good_qty: true, hold_qty: true, reject_qty: true, allocated_good_qty: true,
@@ -103,7 +105,9 @@ type LotRow = IncomingRow["items"][number]["lots"][number];
 
 const isActiveLot = (lot: Pick<LotRow, "receive_corrections">) => lot.receive_corrections.length === 0;
 
-type BatchChangeRow = { lot_id: string; slug: string; old_value: string | null; new_value: string; changed_by: string; changed_at: Date };
+type BatchChangeRow = {
+    lot_id: string; slug: string; old_value: string | null; new_value: string; old_internal: boolean; new_internal: boolean; changed_by: string; changed_at: Date;
+};
 /** The shown batch changes of each lot id, oldest first. */
 type BatchHistory = Map<string, BatchChangeRow[]>;
 
@@ -115,10 +119,10 @@ async function loadBatchHistory(client: QCClient, lotIds: readonly string[]): Pr
     const history: BatchHistory = new Map();
     if (lotIds.length === 0) return history;
     const rows = await client.$queryRaw<BatchChangeRow[]>`
-        SELECT change.lot_id, change.slug, change.old_value, change.new_value, change.changed_by, change.changed_at
+        SELECT change.lot_id, change.slug, change.old_value, change.new_value, change.old_internal, change.new_internal, change.changed_by, change.changed_at
         FROM unnest(${lotIds}::uuid[]) AS lot(id)
         CROSS JOIN LATERAL (
-            SELECT bc.id, bc.lot_id, bc.slug, bc.old_value, bc.new_value, bc.changed_by, bc.changed_at
+            SELECT bc.id, bc.lot_id, bc.slug, bc.old_value, bc.new_value, bc.old_internal, bc.new_internal, bc.changed_by, bc.changed_at
             FROM qc_lot_batch_changes AS bc
             WHERE bc.lot_id = lot.id
             ORDER BY bc.changed_at DESC, bc.id DESC
@@ -135,7 +139,7 @@ async function loadBatchHistory(client: QCClient, lotIds: readonly string[]): Pr
 }
 
 /** List row: header and summary without the detail sections. */
-export function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, SupplierCoverageRow>): ResponseQCIncomingDTO {
+function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, SupplierCoverageRow>): ResponseQCIncomingDTO {
     const lots = row.items.flatMap((item) => item.lots).filter(isActiveLot);
     const supplierOpen = sumDecimal(
         [...new Set(row.items.map((item) => item.po_item_id))],
@@ -157,6 +161,9 @@ export function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<str
         delivery_note_number: row.delivery_note_number,
         delivery_note_date: row.delivery_note_date ? dateOnly(row.delivery_note_date) : null,
         received_on: row.received_on ? dateOnly(row.received_on) : null,
+        // BR57: the internal batch number of the Incoming; null before one is set. A header field, so the list row equals the
+        // detail (ADR 0026 §3).
+        internal_batch_number: row.internal_batch_number,
         qc_warehouse: row.qc_warehouse,
         destination_warehouse: row.destination_warehouse,
         shipment: row.tracking_shipment
@@ -211,6 +218,8 @@ function mapIncoming(
         lot_code: lot.lot_code,
         version: lot.version,
         supplier_batch: lot.supplier_batch,
+        // BR60: the batch is the internal batch number of the Incoming ("Tanpa batch supplier"). An old lot gives false.
+        supplier_batch_internal: lot.supplier_batch_internal,
         receipt_item_slug: lot.receipt_item.slug,
         received_qty: toQty(lot.received_qty),
         accepted_qty: toQty(lot.accepted_qty),
@@ -224,7 +233,14 @@ function mapIncoming(
         outstanding_loan_qty: toQty(lot.loan_outstanding_qty),
         packing_lines: lot.packing_lines.map((line) => ({ box_content_qty: toQty(line.box_content_qty), box_count: line.box_count })),
         batch_changes: (history.get(lot.id) ?? []).map((change) => ({
-            slug: change.slug, from: change.old_value, to: change.new_value, changed_by: change.changed_by, changed_at: change.changed_at,
+            slug: change.slug,
+            from: change.old_value,
+            to: change.new_value,
+            // BR60, BR62: the mark of each value, for "(Tanpa batch supplier)" in the history.
+            from_internal: change.old_internal,
+            to_internal: change.new_internal,
+            changed_by: change.changed_by,
+            changed_at: change.changed_at,
         })),
         corrections: row.corrections.filter((correction) => correctionLotId(correction) === lot.id).map((correction) => ({
             slug: correction.slug,
@@ -293,9 +309,50 @@ export async function loadIncomingRows(client: QCClient, where: Prisma.QCIncomin
     return client.qCIncoming.findMany({ where: { AND: [where, itemIncomingOnly] }, include: incomingInclude });
 }
 
-export async function coverageFor(client: QCClient, rows: readonly IncomingListRow[]): Promise<Map<string, SupplierCoverageRow>> {
-    const coverage = await loadSupplierCoverageForItems(client, [...new Set(rows.flatMap((row) => row.items.map((item) => item.po_item_id)))]);
+/** The distinct PO item ids of the loaded rows: the input of the coverage and of the item names. */
+const poItemIdsOf = (rows: readonly IncomingListRow[]): string[] => [...new Set(rows.flatMap((row) => row.items.map((item) => item.po_item_id)))];
+
+async function coverageFor(client: QCClient, rows: readonly IncomingListRow[]): Promise<Map<string, SupplierCoverageRow>> {
+    const coverage = await loadSupplierCoverageForItems(client, poItemIdsOf(rows));
     return new Map(coverage.map((line) => [line.po_item_id, line]));
+}
+
+/**
+ * qc/incoming-item BR1, N5: the display name of each PO item, the same as the detail shows: the PO snapshot, else the RM
+ * name, else empty. A deleted RM still names its item. One statement with one array bind for the page (D09, L132).
+ */
+async function loadPoItemNames(client: QCClient, poItemIds: readonly string[]): Promise<Map<string, string>> {
+    if (poItemIds.length === 0) return new Map();
+    const rows = await client.$queryRaw<Array<{ po_item_id: string; name: string }>>`
+        SELECT poi.id AS po_item_id, COALESCE(NULLIF(poi.rm_name_snapshot, ''), rm.name, '') AS name
+        FROM purchase_order_items AS poi
+        JOIN raw_materials AS rm ON rm.id = poi.rm_id
+        WHERE poi.id = ANY(${[...poItemIds]}::text[])
+    `;
+    return new Map(rows.map((row) => [row.po_item_id, row.name]));
+}
+
+/** List row: the summary plus the item slug and name pairs in detail order (qc/incoming-item BR1, BR5). No item record. */
+export function mapIncomingListRow(
+    row: IncomingListRow, coverageByItem: Map<string, SupplierCoverageRow>, names: ReadonlyMap<string, string>,
+): ResponseQCIncomingListRowDTO {
+    return {
+        ...mapIncomingSummary(row, coverageByItem),
+        item_previews: row.items.map((item) => {
+            const name = names.get(item.po_item_id);
+            // Each Incoming item references its PO item and RM (restricted keys), so a missing name is a defect, not a gap.
+            if (name === undefined) throw new Error(`No display name for PO item ${item.po_item_id} of Incoming ${row.slug}`);
+            return { slug: item.slug, name };
+        }),
+    };
+}
+
+/** The list rows of one page: one coverage and one name statement, whatever the row and item count (data.md → Page cost). */
+export async function projectIncomingList(client: QCClient, rows: readonly IncomingListRow[]): Promise<ResponseQCIncomingListRowDTO[]> {
+    // In sequence, like projectIncoming: a transaction client runs one statement at a time.
+    const coverage = await coverageFor(client, rows);
+    const names = await loadPoItemNames(client, poItemIdsOf(rows));
+    return rows.map((row) => mapIncomingListRow(row, coverage, names));
 }
 
 /** The detail answer of one loaded Incoming: its coverage, its sampling plans, its batch history, then the projection. */

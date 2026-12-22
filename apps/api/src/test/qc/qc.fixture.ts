@@ -37,44 +37,133 @@ export const attachReceiveDocuments = async (incomingSlug: string, kinds: readon
 // the attachments in a statement of their own would refuse the delete of the last document file of an arrival.
 export const cleanupQcRows = async (): Promise<void> => {
     await prisma.$transaction(async (tx) => {
-        await tx.qCAttachment.deleteMany();
-        await tx.qCAuditEvent.deleteMany();
+        // The sampling guards refuse a row delete, and a plan row restricts its decision (plan N2, data.md → Data rules).
+        // The count lines do the same with their count, and the baris cacat with their decision (lot-inspection data.md → I10).
+        // A batch change restricts its lot, and its guard refuses a row delete (final-decision I14, plan N9). A special test is
+        // frozen and restricts its decision and its version (special-test S13). PostgreSQL truncates a referenced table only
+        // with every table that references it in the same command, so the Goods Issue chain joins: qc_issues and
+        // qc_decision_defects reference the special tests; the items, corrections, attachments, and audit events reference
+        // qc_issues; returns, settlements, and the dormant S4-2c releases reference the items (pg_constraint, special-test plan N6,
+        // as src/test/setup.ts).
+        // A row delete of a special-test item would also queue the deferred balance check of its lot.
+        // TRUNCATE fires no row trigger and rolls back with this transaction. It runs first: attachments and audit events
+        // restrict their handovers, and every truncated row goes before the decision and lot deletes.
+        await tx.$executeRaw`
+            TRUNCATE TABLE "qc_attachments", "qc_audit_events",
+              "qc_issue_corrections", "qc_returns", "qc_loan_settlements", "qc_issue_releases", "qc_issue_items", "qc_issues",
+              "qc_decision_special_tests",
+              "qc_sampling_cells", "qc_sampling_ranges", "qc_decision_sampling_plans",
+              "qc_sampling_standard_events", "qc_sampling_standards",
+              "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines",
+              "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_batch_changes"`;
         await tx.qCApproval.deleteMany();
         // T8: a handover item restricts its handover and its lot (the order of `resetDatabase()`).
         await tx.qCHandoverItem.deleteMany();
         await tx.qCHandover.deleteMany();
-        await tx.qCIssueCorrection.deleteMany();
-        await tx.qCReturn.deleteMany();
-        await tx.qCLoanSettlement.deleteMany();
-        // S4-2c T8: a release row restricts its issue line (the order of `resetDatabase()`, T29).
-        await tx.qCIssueRelease.deleteMany();
-        await tx.qCIssueItem.deleteMany();
-        await tx.qCIssue.deleteMany();
         await tx.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
         await tx.purchaseReceiptQuantityCorrection.deleteMany();
         // Reject follow-ups restrict their decision, lot, and voiding correction (L144).
         await tx.purchaseRejectFollowup.deleteMany();
         await tx.qCIncomingCorrection.deleteMany();
-        // The sampling guards refuse a row delete, and a plan row restricts its decision (plan N2, data.md → Data rules).
-        // The count lines do the same with their count, and the baris cacat with their decision (lot-inspection data.md → I10).
-        // A batch change restricts its lot, and its guard refuses a row delete (final-decision I14, plan N9).
-        // TRUNCATE fires no row trigger and rolls back with this transaction, so it runs before the decision and lot deletes.
-        await tx.$executeRaw`
-            TRUNCATE TABLE "qc_sampling_cells", "qc_sampling_ranges", "qc_decision_sampling_plans",
-              "qc_sampling_standard_events", "qc_sampling_standards",
-              "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines",
-              "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_batch_changes"`;
         // A later decision restricts the decision with its cacat sampel.
         await tx.qCDecision.deleteMany({ where: { sample_decision_id: { not: null } } });
         await tx.qCDecision.deleteMany();
-        // A count difference restricts its count (L290). The notifications of payments stay.
-        await tx.notification.deleteMany({ where: { count_id: { not: null } } });
+        // A count difference restricts its count (L290), and a receive difference its receipt. The notifications of payments stay.
+        await tx.notification.deleteMany({ where: { OR: [{ count_id: { not: null } }, { receipt_id: { not: null } }] } });
         await tx.qCCount.deleteMany();
         await tx.qCLot.deleteMany();
         await tx.qCIncomingItem.deleteMany();
         await tx.qCIncoming.deleteMany();
     }, { timeout: 60_000 });
 };
+
+/** The plan snapshot of a special test: the columns of a stored visual plan (special-test data.md → Models). */
+export type SpecialTestPlan = Pick<
+    Prisma.QCDecisionSpecialTestUncheckedCreateInput,
+    "standard_id" | "level" | "lot_min" | "lot_max" | "lot_qty" | "cell_sample_size" | "cell_ac" | "sample_size" | "ac"
+>;
+
+export type SeededSpecialTests = { test_ids: [string, string]; posted_issue_id: string; reversed_issue_id: string };
+
+const SPECIAL_TEST_ACTOR = "qc-special-test-fixture@test.local";
+
+/**
+ * Two destructive special tests of one decision (special-test BR11), each with its Goods Issue of one HOLD item of
+ * `sample_size` units of the lot: the first Goods Issue stays POSTED, the second is REVERSED (plan 2026-12-21 T10, N6).
+ * The rows commit as the decision and the reversal do, so every deferred trigger checks them at the commit: the tests,
+ * the Goods Issues, the items, and the lot balance in one transaction; the reversal and the lowered balance in a second.
+ * A special test refuses a row delete (S13): only cleanupQcRows and resetDatabase remove these rows.
+ */
+export const seedDestructiveSpecialTests = async (
+    target: { decision_id: string; lot_id: string; qc_warehouse_id: string },
+    plan: SpecialTestPlan,
+): Promise<SeededSpecialTests> => {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const testIds: [string, string] = [crypto.randomUUID(), crypto.randomUUID()];
+    const issueIds: [string, string] = [crypto.randomUUID(), crypto.randomUUID()];
+    await prisma.$transaction(async (tx) => {
+        await tx.qCDecisionSpecialTest.createMany({
+            data: testIds.map((id, index) => ({
+                ...plan,
+                id,
+                decision_id: target.decision_id,
+                position: index + 1,
+                name: index === 0 ? "Uji bakar" : "Uji tekan",
+                destructive: true,
+                defect_qty: 0,
+                recommendation: "ACCEPT" as const,
+                was_default: true,
+            })),
+        });
+        await tx.qCIssue.createMany({
+            data: issueIds.map((id, index) => ({
+                id,
+                slug: `qcg-st-${tag}-${index + 1}`,
+                issue_number: `QCG-ST-${tag}-${index + 1}`,
+                type: "CONSUMPTION" as const,
+                purpose: "SAMPLING" as const,
+                qc_warehouse_id: target.qc_warehouse_id,
+                occurred_on: new Date(),
+                recipient_name: "Lab QC",
+                reason: "Uji khusus",
+                created_by: SPECIAL_TEST_ACTOR,
+                created_by_id: "qc-special-test-fixture",
+                decision_id: target.decision_id,
+                special_test_id: testIds[index],
+            })),
+        });
+        await tx.qCIssueItem.createMany({
+            data: issueIds.map((issue_id, index) => ({
+                slug: `qcgi-st-${tag}-${index + 1}`,
+                issue_id,
+                lot_id: target.lot_id,
+                qc_warehouse_id: target.qc_warehouse_id,
+                source_condition: "HOLD" as const,
+                issued_qty: plan.sample_size,
+            })),
+        });
+        await tx.qCLot.update({ where: { id: target.lot_id }, data: { special_sample_qty: 2 * plan.sample_size } });
+    });
+    await prisma.$transaction(async (tx) => {
+        await tx.qCIssue.update({
+            where: { id: issueIds[1] },
+            data: { status: "REVERSED", reversed_by: SPECIAL_TEST_ACTOR, reversed_at: new Date(), reverse_reason: "Salah input", version: { increment: 1 } },
+        });
+        await tx.qCLot.update({ where: { id: target.lot_id }, data: { special_sample_qty: plan.sample_size } });
+    });
+    return { test_ids: testIds, posted_issue_id: issueIds[0], reversed_issue_id: issueIds[1] };
+};
+
+/** The special-test rows of seedDestructiveSpecialTests, counted over every table that a test reset must empty. */
+export const specialTestRows = async () => ({
+    special_tests: await prisma.qCDecisionSpecialTest.count(),
+    posted_issues: await prisma.qCIssue.count({ where: { status: "POSTED", special_test_id: { not: null } } }),
+    reversed_issues: await prisma.qCIssue.count({ where: { status: "REVERSED", special_test_id: { not: null } } }),
+    issue_items: await prisma.qCIssueItem.count(),
+    lots: await prisma.qCLot.count(),
+    lots_with_special_samples: await prisma.qCLot.count({ where: { special_sample_qty: { gt: 0 } } }),
+    decisions: await prisma.qCDecision.count(),
+});
 
 // S4-2b T11: `seedCountCorrection` below writes OLD rows (`rm_id`, no `item_id`): it serves the old receipt endpoints and the
 // coverage readers of old rows (BR3, plan N5). An item twin (`seedItemUncountedLot` of `incoming.coverage.fixture.ts`, the item

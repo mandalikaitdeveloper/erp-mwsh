@@ -1,4 +1,4 @@
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { QueryQCIssueDTO, ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
@@ -15,8 +15,16 @@ type ReverseVars = Vars<Parameters<typeof issueService.reverse>[1]>;
 // Issue movements change the lot balances on the Incoming detail (permanent issue, outstanding loan).
 const own = (slug: string) => [qcIssueKeys.lists(), qcIssueKeys.detail(slug), qcIncomingKeys.all];
 const reloadOwn = (slug: string) => [qcIssueKeys.lists(), qcIssueKeys.detail(slug)];
-// A stock movement out of or back into a QC lot also changes the PO "Dalam QC" quantity (in_qc_qty).
-const moved = (slug: string) => [...own(slug), purchasePoKeys.all];
+// A stock movement out of or back into a QC lot also changes the PO "Dalam QC" quantity (in_qc_qty). It changes the undecided
+// rest of the lot too, so every Goods Issue detail reads again: a special test sample shows whether its lot is decided (BR23).
+const MOVED = [qcIssueKeys.all, qcIncomingKeys.all, purchasePoKeys.all];
+// The same for a save that the page owns. Its own detail reads through refreshQueryKeys, which tells a failed read (FS12), so
+// the details only go stale here: each one reads again when it shows next.
+function invalidateMovement(client: QueryClient) {
+  for (const queryKey of [qcIssueKeys.lists(), qcIncomingKeys.all, purchasePoKeys.all]) void client.invalidateQueries({ queryKey });
+  void client.invalidateQueries({ queryKey: qcIssueKeys.details(), refetchType: "none" });
+  void invalidateItemStockCaches(client);
+}
 
 export function useIssueList(query: Partial<QueryQCIssueDTO>) {
   return useQuery(issueQueries.list(query));
@@ -42,10 +50,7 @@ export function useIssueCreate() {
     send: (body, idempotency_key, isCurrent) => issueService.create({ ...body, idempotency_key }, isCurrent),
     postReplayCodes: POST_REPLAY_CODES,
     savedTitle: ({ issue_number }) => `Goods Issue ${issue_number} tersimpan`,
-    onCommit: () => {
-      for (const queryKey of [qcIssueKeys.lists(), qcIncomingKeys.all, purchasePoKeys.all]) void client.invalidateQueries({ queryKey });
-      void invalidateItemStockCaches(client);
-    },
+    onCommit: invalidateMovement,
   });
   // The list tells whether the document exists, and the lot versions come from the Incoming detail.
   const check = () => Promise.all([qcIssueKeys.lists(), qcIncomingKeys.all].map((queryKey) => client.invalidateQueries({ queryKey })));
@@ -61,10 +66,7 @@ export function useIssueReturn(slug: string) {
     postReplayCodes: POST_REPLAY_CODES,
     refreshQueryKeys: [qcIssueKeys.detail(slug)],
     savedTitle: ({ issue_number }) => `Pengembalian ${issue_number} tersimpan`,
-    onCommit: (client) => {
-      for (const queryKey of [qcIssueKeys.lists(), qcIncomingKeys.all, purchasePoKeys.all]) void client.invalidateQueries({ queryKey });
-      void invalidateItemStockCaches(client);
-    },
+    onCommit: invalidateMovement,
   });
 }
 export type IssueReturn = ReturnType<typeof useIssueReturn>;
@@ -78,19 +80,27 @@ export function useIssueSettle(slug: string) {
   });
 }
 
-export function useIssueReverse(slug: string) {
-  return useQCMutation<ResponseQCIssueDTO, ReverseVars>({
-    mutationFn: (body, idempotency_key) => issueService.reverse(slug, { ...body, idempotency_key }),
-    invalidates: () => moved(slug),
-    alsoInvalidate: invalidateItemStockCaches,
-    reloads: () => reloadOwn(slug),
+// The refusals that the reversal raises after its second replay lookup (special-test N9): already reversed, a stale version,
+// a downstream document, and the lot of a special test sample that is decided. The refusals before it stay uncertain.
+const REVERSE_POST_REPLAY_CODES = ["QC_STATE_INVALID", "STALE_VERSION", "QC_DOWNSTREAM_EXISTS", "QC_SPECIAL_SAMPLE_LOT_DECIDED"] as const;
+
+/** "Balik" (FS10, FS12, special-test N9). The detail page owns the attempt, so it outlives the reason dialog (L472). */
+export function useIssueReverseCommand(slug: string) {
+  return useQCCommand<ReverseVars, ResponseQCIssueDTO>({
+    target: slug,
+    send: (body, idempotency_key, isCurrent, target) => issueService.reverse(target, { ...body, idempotency_key }, isCurrent),
+    postReplayCodes: REVERSE_POST_REPLAY_CODES,
+    refreshQueryKeys: [qcIssueKeys.detail(slug)],
+    savedTitle: ({ issue_number }) => `Goods Issue ${issue_number} dibalik`,
+    onCommit: invalidateMovement,
   });
 }
+export type IssueReverseCommand = ReturnType<typeof useIssueReverseCommand>;
 
 export function useIssueReverseReturn(slug: string) {
   return useQCMutation<ResponseQCIssueDTO, ReverseVars & { event_slug: string }>({
     mutationFn: ({ event_slug, ...body }, idempotency_key) => issueService.reverseReturn(slug, event_slug, { ...body, idempotency_key }),
-    invalidates: () => moved(slug),
+    invalidates: () => MOVED,
     alsoInvalidate: invalidateItemStockCaches,
     reloads: () => reloadOwn(slug),
   });

@@ -204,7 +204,7 @@ No new permission key. The PO category keys are checked in the service (`qc.shar
 | QC staff | Enter a Permintaan Sampel in the decision | as the decision, and `qc:issue:write` | PO categories of the role | implemented |
 | Purchasing | See the flags and the detail per shipment | `purchase:tracking:read` and the PO category `read` key | PO categories of the role | implemented |
 | Purchasing | See the baris cacat and open the photos in "Tindak Lanjut REJECT" | the read access of the PO detail, with the PO category `read` key | PO categories of the role | implemented |
-| Purchasing (recipient) | Receive the bell | `purchase:tracking:write`, `purchase:tracking:read`, and the PO category `read` key | PO category of the count | implemented |
+| Purchasing (recipient) | Receive the bell | `purchase:tracking:read` and the PO category `read` key ([receive-quantity-difference](../receive-quantity-difference/README.md) BR5; was: also `purchase:tracking:write`) | PO category of the count | implemented |
 
 ## Scope
 
@@ -258,7 +258,7 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | BR23 | A surplus within the PO remainder needs only the automatic note (BR12) | user 2026-12-16 (DEC11) | service, form | implemented |
 | BR24 | A surplus above the PO remainder needs a typed reason | user 2026-12-16 ("alasan wajib diketik") | service, form | implemented |
 | BR25 | A counted quantity above 110% of Jumlah diterima needs a confirmation that shows the quantity before and after. The typed reason of BR24 stays | user 2026-12-16 (confirmation); user 2026-12-16 (A2: basis per lot) | service, form | implemented |
-| BR26 | `Terima Fisik` compares each item with the quantity of its own shipment. At or below it: no reason. Above it: a typed reason. Above 110% of it: refused. The PO remainder no longer refuses a receive | user 2026-12-16 (DEC12) | service, form | implemented |
+| BR26 | `Terima Fisik` compares each item with the quantity of its own shipment. At or below it: no reason. Above it: a typed reason. Above 110% of it: refused. The PO remainder no longer refuses a receive | user 2026-12-16 (DEC12) | service, form | implemented; clause "Above 110% of it: refused" replaced by [receive-quantity-difference](../receive-quantity-difference/README.md) BR1, BR3 |
 | BR27 | While a PO item still has an Open quantity, a count surplus does not lower its shippable quantity | user 2026-12-16 ("Boleh 7.200"); user 2026-12-16 (A4: Open 0) | service | implemented |
 
 ### Information for Purchasing
@@ -271,7 +271,7 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | BR31 | The flags show on the item cards of PO Tracking and PO Delivery, in the PO Delivery list, and in the tab `Riwayat` of PO Tracking. They show on active and completed POs, and not on a cancelled PO | user 2026-12-16 (DEC13); tracking BR17 | service, page | implemented |
 | BR32 | The PO Delivery detail shows per item and shipment: Dikirim, Diterima, Hasil hitung, Selisih (Hasil hitung − Dikirim), and the note and reason | user 2026-12-16 (DEC13) | service, page | implemented |
 | BR33 | A shipment that QC did not count shows "Belum dihitung" and no Selisih, and it never counts as short | user 2026-12-16 (DEC13) | service, page | implemented |
-| BR34 | A saved count with a Selisih creates one unread bell notification per recipient. It names the PO, the transport, and each item with its difference. A click opens the PO Delivery detail | user 2026-12-16 ("Ya, keduanya"); recipients: termin-tracking BR31, user 2026-12-16 (A3) | service, page | implemented |
+| BR34 | A saved count with a Selisih creates one unread bell notification per recipient. It names the PO, the transport, and each item with its difference. A click opens the PO Delivery detail | user 2026-12-16 ("Ya, keduanya"); recipients: termin-tracking BR31, user 2026-12-16 (A3) | service, page | implemented; recipients replaced by [receive-quantity-difference](../receive-quantity-difference/README.md) BR5 |
 
 ### Quality
 
@@ -289,7 +289,7 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | BR45 | The photo is optional since 2026-12-17 (final-decision BR10). A baris cacat has a number of defective units above 0, a typed reason of at most 500 characters, and at least one photo (JPEG, PNG, or WebP). The number is whole for a lot with a sampling plan | user 2026-12-16 ("setiap cacat … alasan masing-masing"; DEC14, DEC16) | service, form | implemented |
 | BR46 | A defective unit is in one baris cacat only, also with two defects. The reason then names both defects. The form tells QC this | user 2026-12-16 (DEC15) | form text | implemented |
 | BR47 | Defects found while sorting are cacat sortir, with the fields of BR45. They add to REJECT, not to Jumlah cacat or the recommendation. The total REJECT of a lot is at most the sum of its baris cacat, except when the whole lot is rejected: then the cacat sampel are enough | user 2026-12-16 (DEC17) | service, form | implemented |
-| BR48 | "Tindak Lanjut REJECT" on the PO detail shows the baris cacat of the decision with their reasons and photos | user 2026-12-16 (DEC14); catatan-term BR6 | service, page | implemented |
+| BR48 | "Tindak Lanjut REJECT" on the PO detail shows the baris cacat of the decision with their reasons and photos | user 2026-12-16 (DEC14); catatan-term BR6 | service, page | implemented; changed by: [special-test](../special-test/README.md) BR13 |
 
 ### HOLD and Berita Acara
 
@@ -307,7 +307,7 @@ up to 1 kg 15 g; up to 10 kg 1,5%; up to 15 kg 150 g; above 15 kg 1%. Round T up
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR54 | Replaced 2026-12-17 by final-decision BR16. "Keputusan Kualitas" has an optional section "Permintaan Sampel". Each line has the peminta (QC or Prodev), the penerima, a number above 0, and the keperluan | user 2026-12-16 (DEC30) | service, form | implemented |
-| BR55 | Moved 2026-12-17 to the final decision (final-decision BR16, BR18). The samples of a save are at most its GOOD. The decision and the samples are saved together or not at all. Each line becomes one Goods Issue that does not come back, so it lowers the quantity that QC can hand over | user 2026-12-16 ("hasil total yang sudah dikurangi"); no return: user 2026-12-16 (A13) | service | implemented |
+| BR55 | Moved 2026-12-17 to the final decision (final-decision BR16, BR18). The samples of a save are at most its GOOD. The decision and the samples are saved together or not at all. Each line becomes one Goods Issue that does not come back, so it lowers the quantity that QC can hand over | user 2026-12-16 ("hasil total yang sudah dikurangi"); no return: user 2026-12-16 (A13) | service | implemented; changed by: [special-test](../special-test/README.md) BR19 |
 | BR56 | The Goods Issue screen gets the purpose "Prodev". A later request, or a sample that comes back (loan), uses that screen | user 2026-12-16 (DEC30); enum today `SAMPLING`, `CUSTOMS`, `OTHER` | service, page | implemented |
 
 ### Release
@@ -372,7 +372,7 @@ and "Laut" 7.200. The tables name a screen as `/qc/incoming/$slug` (Incoming) or
 | AC26 | BR25 | Given Laut received 7.200 and 2.400 box @ 30 typed by mistake, when QC saves, then a confirmation shows 7.200 and 72.000. With "Batal" nothing is saved | Incoming | FE UI test |
 | AC27 | BR25 | Given the count of AC26 in a direct request without the confirmation, then the API refuses it and nothing changes | - | API test |
 | AC28 | BR26 | Given AC23 is saved, when the warehouse receives Laut 7.200, then it is saved without a reason | Incoming | API test + FE UI test |
-| AC29 | BR26 | Given Laut 7.200, when the warehouse receives 7.300 without a reason, then the reason field shows an error; with a reason it is saved. 7.920 with a reason is saved, and 7.921 is refused | Incoming | API test |
+| AC29 | BR26 | Given Laut 7.200, when the warehouse receives 7.300 without a reason, then the reason field shows an error; with a reason it is saved. 7.920 with a reason is saved. 7.921 with a reason answers 422 `QC_RECEIVE_CONFIRMATION_REQUIRED`, and with the confirmation it is saved ([receive-quantity-difference](../receive-quantity-difference/README.md) BR3; was: refused) | Incoming | API test |
 | AC30 | BR27 | Given setup P without Laut and Udara counted as 1.860, when Purchasing records Laut 7.200, then it is saved. 7.201 is refused with "Kuantitas melebihi sisa yang dapat dikirim (7200)" | Delivery | API test |
 | AC31 | BR28, BR31 | Given Udara counted as 1.860 and Laut as 7.200, when the PO is completed, then the list shows "Ada kelebihan" | Tracking | API test + FE UI test |
 | AC32 | BR29 | Given received 9.900, then the flag is "Ada kelebihan". Given received 9.930 (Udara 2.730, Laut 7.200), then it is "Kelebihan lebih dari 10%" | Tracking | API test |

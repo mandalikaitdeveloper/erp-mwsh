@@ -98,7 +98,7 @@ export const PurchaseOrderPaymentStatus = ["UNPAID", "PARTIALLY_PAID", "PAID"] a
 export const PurchaseOrderPaymentTermStatus = ["UNPAID", "PAID"] as const;
 export const PURCHASE_ORDER_PAYMENT_RECORD_STATUS = ["ACTIVE", "CANCELLED"] as const;
 export const PURCHASE_ORDER_PAYMENT_SOURCE = ["MANUAL", "LEGACY"] as const;
-export const NotificationType = ["PO_PAYMENT_RECORDED", "QC_COUNT_DIFFERENCE"] as const;
+export const NotificationType = ["PO_PAYMENT_RECORDED", "QC_COUNT_DIFFERENCE", "QC_RECEIVE_DIFFERENCE"] as const;
 export const PurchaseReceiptType = ["RECEIPT", "REVERSAL"] as const;
 export const PurchaseTrackingProductionStage = ["WAITING", "IN_PRODUCTION", "READY_TO_SHIP"] as const;
 // Receipt flow. Each array matches the Prisma enum with the same name (enum parity).
@@ -190,7 +190,8 @@ export const QCSamplingStandardStatus = ["DRAFT", "PUBLISHED", "ARCHIVED"] as co
 export const QCInspectionLevel = ["S1", "S2", "S3", "S4", "I", "II", "III"] as const;
 // LIMIT: lot at or below the full-inspection limit. LOT_NOT_ABOVE_SAMPLE: lot not larger than n unit of its cell.
 export const QCFullInspectionReason = ["LIMIT", "LOT_NOT_ABOVE_SAMPLE"] as const;
-export const QCSamplingStandardEventType = ["CREATED", "UPDATED", "PUBLISHED", "DELETED", "DEFAULT_SET", "ARCHIVED", "RESTORED"] as const;
+// SPECIAL_DEFAULT_SET: the Default Uji Khusus mark moved (special-test BR6).
+export const QCSamplingStandardEventType = ["CREATED", "UPDATED", "PUBLISHED", "DELETED", "DEFAULT_SET", "ARCHIVED", "RESTORED", "SPECIAL_DEFAULT_SET"] as const;
 // RM Work Order and RM planning. Each array matches the Prisma enum with the same name (enum parity).
 export const RMWorkOrderStatus = ["DRAFT", "APPROVED"] as const;
 export const RmPlanningGroup = ["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"] as const;

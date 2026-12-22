@@ -24,6 +24,17 @@ Historical menu search review replies and ledger rows retain their original iden
 | L074 | L079 | Package script runtimes |
 | L075 | L080 | Command accessible labels |
 
+## QC special test identifier migration
+
+The merge of PR #1027 into `feature/qc-special-test` preserved the PR #1027 identifiers L598–L604 and renumbered three special test lessons.
+Historical special test review records, plan rows, ledger rows, and the comment in migration `20261221152205_qc_special_test` retain their original identifiers.
+
+| Historical special test ID | Current ID | Topic |
+|---|---|---|
+| L598 | L605 | Coverage rule is not the stock place |
+| L599 | L606 | New column names its trigger and CHECK |
+| L600 | L607 | Typecheck each fix commit |
+
 ## Index
 
 | ID | Date | Area | Rule | Keywords | Status |
@@ -665,3 +676,13 @@ Lesson ids on staging differ from main for these lessons:
 | L621 | 2026-12-22 | process | Before the plan approval, commit no probe-log row; keep it in the review record until approval. | plan-gate, probe, agent-transport-probes, design, planning-path | active |
 | L622 | 2026-12-22 | review | In a role sweep, report routes that reach a read apart from 404s with placeholder values. | sweep, role, grant, frozen, 404, placeholder, coverage, BR39 | active |
 | L623 | 2026-12-22 | tooling | Before a clone restore, run pg_restore -f /dev/null on the dump; any error means a cut file. | dump, pg_restore, clone, truncated, end | active |
+| L624 | 2026-12-21 | database | Before a read derives from a column, check later writes; snapshot the value when a write resets it. | snapshot, derive, read, reset, allocated_qty, notification, reference | active |
+| L625 | 2026-12-21 | frontend | When a design changes notification recipients, change the bell visibility gate and its test too. | notification, bell, recipient, permission, usePermissions, gate, tracking | active |
+| L626 | 2026-12-21 | frontend | Before a truncated list points to another screen, check that screen shows every source row. | truncate, overflow, bell, notification, more, PO-Delivery, shipment | active |
+| L627 | 2026-12-21 | process | Fork both track worktrees at the contract SHA; a later ARC commit reaches a track by a named merge. | hand-off, contract-sha, fork, worktree, team-mode, setup.ts, plan | active |
+| L628 | 2026-12-21 | frontend | Store the versions a confirmation question showed; close it when a reload changes them. | confirmation, question, stale, reload, version, reference, ConfirmDialog, BR3 | active |
+| L629 | 2026-12-21 | frontend | Ignore onOpenChange(false) of a ConfirmDialog while its onConfirm runs; the footer lock misses Escape and X. | ConfirmDialog, onOpenChange, Escape, close, pending, Memproses, busy, onConfirm | active |
+| L630 | 2026-12-21 | tooling | In a worktree .env.test, set each deployment value of .env empty; bun test loads .env under .env.test. | env.test, worktree, PURCHASE_FRAGRANCE_PO_PREFIX, deployment, baseline | active |
+| L631 | 2026-12-21 | backend | Before a design question names where a lot's goods are, read its `stock_place`; `coverage_rule` says how the Incoming was created. | DIRECT, coverage_rule, stock_place, Gudang QC, lot, design, question | active |
+| L632 | 2026-12-21 | backend | For new columns or enum values, search table migrations for triggers and CHECKs. Document each required change in data.md. | migration, trigger, frozen, CHECK, event type, data.md | active |
+| L633 | 2026-12-22 | process | In multi-commit dispatches, run the app typecheck before each commit. Report its exit code for each commit. | worker, fix dispatch, commit, typecheck, sed, shell edit | active |

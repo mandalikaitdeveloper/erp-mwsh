@@ -69,6 +69,7 @@ import { signInWith } from "../../purchase/tracking/render-with-store";
 import { plainDecision, wireBatchIncoming, wireBatchLot, wireDecidedLot, wireIncoming, wireItemFields } from "../qc.fixtures";
 import { leaveUnknown, setupQueryClient } from "../qc.render";
 import { UUID } from "./render-incoming-hook";
+import { wireDecision } from "./decision.fixtures";
 
 const attachment = (slug: string, title: string): ResponseQCAttachmentDTO => ({
     slug,
@@ -372,6 +373,33 @@ describe("IncomingDetailPage correction dialogs", () => {
     });
 });
 
+// QCReasonDialog without recovery props, as before special-test N9: a fresh reason on each open, a close after the action.
+describe("IncomingDetailPage Batalkan Kedatangan keeps the reason dialog of today", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("starts with an empty reason on each open and closes after the cancel is saved", async () => {
+        incoming = { ...arrival(), shipment: null };
+        heldPermissions.add(PERMISSIONS.qc.incomingCancel);
+        const cancel = vi.spyOn(incomingService, "cancel").mockResolvedValue(incoming);
+        renderDetail();
+        const dialog = () => within(screen.getByRole("alertdialog", { name: "Batalkan Kedatangan" }));
+        const reason = () => dialog().getByRole<HTMLTextAreaElement>("textbox", { name: /^Alasan/ });
+
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
+        fireEvent.change(reason(), { target: { value: "Supplier salah kirim" } });
+        fireEvent.click(dialog().getByRole("button", { name: "Batal" }));
+        await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Batalkan Kedatangan" })).toBeNull());
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
+        expect(reason().value).toBe("");
+
+        fireEvent.change(reason(), { target: { value: "Supplier salah kirim" } });
+        fireEvent.click(dialog().getByRole("button", { name: "Batalkan Kedatangan" }));
+        await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Batalkan Kedatangan" })).toBeNull());
+        expect(cancel.mock.calls.map(([slug, body]) => [slug, { ...body, idempotency_key: UUID.test(body.idempotency_key) }]))
+            .toEqual([["inc-1", { expected_version: incoming.version, reason: "Supplier salah kirim", idempotency_key: true }]]);
+    });
+});
+
 describe("IncomingDetailPage SJ before the receive (AC5)", () => {
     it("AC5: shows - for the SJ number and the SJ date, without a receive hint", () => {
         incoming = { ...arrival(), delivery_note_number: null, delivery_note_date: null };
@@ -608,6 +636,46 @@ describe("IncomingDetailPage Ubah Terima Fisik (AC51, AC55, AC56)", () => {
         renderDetail();
         const cell = within(screen.getByRole("row", { name: new RegExp(`^${LOT_A}`) }));
         expect(cell.getByText("Batch B 1", exact).className).toContain("whitespace-pre-wrap");
+    });
+});
+
+// final-decision BR60, BR62: the internal batch number shows with the mark "Tanpa batch supplier" on the detail and in Riwayat.
+describe("IncomingDetailPage internal batch number (BR60, AC83, AC84, AC86)", () => {
+    const INTERNAL = { supplier_batch: "SJ-2612-IMP-001", supplier_batch_internal: true };
+    const released = wireDecision("qcd-1", { result: "RELEASED", good_qty: 0, reject_qty: 0 });
+
+    it("AC83 the Lot / Batch cell shows SJ-2612-IMP-001 with Tanpa batch supplier, and a supplier batch shows as before", () => {
+        incoming = batchIncoming([wireBatchLot("lot-a", LOT_A, INTERNAL), wireBatchLot("lot-b", LOT_B, { supplier_batch: "B-2411", supplier_batch_internal: false })]);
+        renderDetail();
+        const marked = within(screen.getByRole("row", { name: new RegExp(`^${LOT_A}`) }));
+        expect(marked.getByText("Batch SJ-2612-IMP-001")).toBeDefined();
+        expect(marked.getByText("Tanpa batch supplier")).toBeDefined();
+        expect(marked.queryByText("Batch belum diisi")).toBeNull();
+        const plain = within(screen.getByRole("row", { name: new RegExp(`^${LOT_B}`) }));
+        expect(plain.getByText("Batch B-2411")).toBeDefined();
+        expect(plain.queryByText("Tanpa batch supplier")).toBeNull();
+    });
+
+    it("AC83 the step Keputusan Akhir of a ready marked lot waits for the release and never says Batch supplier belum diisi", () => {
+        incoming = batchIncoming([wireBatchLot("lot-a", LOT_A, { ...INTERNAL, counted_at: "2026-12-18T03:00:00.000Z", decisions: [released] })]);
+        renderDetail();
+        const steps = within(screen.getByRole("list", { name: `Pekerjaan ${LOT_A}` }));
+        expect(steps.getByText("Menunggu keputusan rilis")).toBeDefined();
+        expect(screen.queryByText("Batch supplier belum diisi")).toBeNull();
+    });
+
+    it("AC84 Riwayat shows Batch supplier - → SJ-2612-IMP-002 (Tanpa batch supplier)", () => {
+        const change = { slug: "bc-1", from: null, to: "SJ-2612-IMP-002", from_internal: false, to_internal: true, changed_by: "gudang@example.com", changed_at: "2026-12-18T03:00:00.000Z" };
+        incoming = batchIncoming([wireBatchLot("lot-a", LOT_A, { supplier_batch: "SJ-2612-IMP-002", supplier_batch_internal: true, batch_changes: [change] })]);
+        renderDetail("Riwayat");
+        expect(screen.getByText(`Batch supplier - → SJ-2612-IMP-002 (Tanpa batch supplier) · gudang@example.com · ${formatAuditTime(new Date(change.changed_at))}`)).toBeDefined();
+    });
+
+    it("AC86 Riwayat shows Batch supplier SJ-2612-IMP-001 (Tanpa batch supplier) → B-2413", () => {
+        const change = { slug: "bc-1", from: "SJ-2612-IMP-001", to: "B-2413", from_internal: true, to_internal: false, changed_by: "gudang@example.com", changed_at: "2026-12-19T04:30:00.000Z" };
+        incoming = batchIncoming([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2413", batch_changes: [change] })]);
+        renderDetail("Riwayat");
+        expect(screen.getByText(`Batch supplier SJ-2612-IMP-001 (Tanpa batch supplier) → B-2413 · gudang@example.com · ${formatAuditTime(new Date(change.changed_at))}`)).toBeDefined();
     });
 });
 

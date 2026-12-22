@@ -219,3 +219,20 @@ export const wireBatchIncoming = (lots: readonly Record<string, unknown>[] = [wi
     timeline: [],
     attachments: [batchAttachment("att-pl", "PACKING_LIST", "packing-list.pdf"), batchAttachment("att-sj", "DELIVERY_NOTE", "surat-jalan.pdf")],
 });
+
+// Terima Fisik with a batch per box line (final-decision BR54–BR59, change 2026-12-21).
+/** The same arrival before the receipt: BOX PARFUM 1.000 Pcs and BOTOL KACA 500 Pcs, the Packing List and the Surat Jalan stored. */
+export const wireReceiveBatchIncoming = (overrides: Record<string, unknown> = {}) => {
+    const [box, glass] = wireBatchIncoming([]).items;
+    return {
+        ...wireBatchIncoming([]),
+        status: "AWAITING_RECEIPT",
+        received_on: null,
+        receipt: null,
+        items: [{ ...box, received_qty: 0, accepted_qty: 0, difference_qty: -1000 }, glass],
+        ...overrides,
+    };
+};
+
+/** The answer of `GET /qc/incoming/:slug/internal-batch-suggestion` (api.md → Suggestion read). */
+export const wireInternalBatchSuggestion = (number: string | null, stored = false) => ({ number, stored });

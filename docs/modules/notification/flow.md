@@ -62,7 +62,7 @@ sequenceDiagram
   else no row in scope
     API-->>B: 404
   end
-  B->>B: navigate /purchase/tracking/$poSlug
+  B->>B: navigate /purchase/tracking/$poSlug (payment) or /purchase/delivery/$poSlug (QC count or receive difference)
 ```
 
 Readable categories come from the token: the category read keys it holds, or every category for a system position.
@@ -76,4 +76,4 @@ shows the current state.
 
 | Name | Queue | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| `notifyAccounts` (lib helper, no job) | none | new payment in `recordPurchaseOrderPayment` | PO row lock of the caller; `@@unique([account_id, payment_id, type])` | none: it commits or rolls back with the payment | implemented |
+| `notifyAccounts` (lib helper, no job) | none | new payment in `recordPurchaseOrderPayment`; a QC count with a Selisih (`notifyCountDifference`, lot-inspection BR34); a QC `Terima Fisik` with a difference (`incoming.receive.service.ts`, [receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR4) | row locks of the caller; `@@unique([account_id, payment_id, type])`, `@@unique([account_id, count_id])`, `@@unique([account_id, receipt_id])` | none: it commits or rolls back with the transaction of its caller (the payment, the count, or the receive) | implemented |

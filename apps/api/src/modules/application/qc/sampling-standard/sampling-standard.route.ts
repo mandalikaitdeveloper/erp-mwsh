@@ -19,6 +19,7 @@ import {
     RequestQCSamplingStandardSaveLegacySchema,
     RequestQCSamplingStandardSaveSchema,
     RequestQCSamplingStandardSetDefaultSchema,
+    RequestQCSamplingStandardSetSpecialDefaultSchema,
 } from "./sampling-standard.schema.js";
 import {
     archiveHandler,
@@ -31,11 +32,13 @@ import {
     restoreHandler,
     saveHandler,
     setDefaultHandler,
+    setSpecialDefaultHandler,
 } from "./sampling-standard.controller.js";
 
 // docs/modules/qc/sampling-standard-simplify/api.md (BR15): qc:sampling-standard:read sees the list and every version,
 // the draft too; :write creates, saves, and deletes the draft and reads the ISO matrix for the edit form; :publish
-// publishes the draft, sets the default, archives, and restores.
+// publishes the draft, sets the default, archives, and restores. special-test BR6: :publish also moves the mark
+// "Default Uji Khusus" (the key exists; no new key).
 const P = PERMISSIONS.qc;
 
 // S06, S22 (api.md → Request bounds, AB9): the largest valid save body is about 29 KB (50 ranges of seven cells with
@@ -112,6 +115,14 @@ samplingStandardRoute.post(
     validate("param", ParamQCSamplingStandardSchema),
     validate("json", RequestQCSamplingStandardSetDefaultSchema),
     setDefaultHandler,
+);
+samplingStandardRoute.post(
+    "/:slug/set-special-default",
+    requirePerm(P.samplingStandardPublish),
+    samplingStandardBodyLimit,
+    validate("param", ParamQCSamplingStandardSchema),
+    validate("json", RequestQCSamplingStandardSetSpecialDefaultSchema),
+    setSpecialDefaultHandler,
 );
 samplingStandardRoute.post(
     "/:slug/archive",

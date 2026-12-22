@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { Client } from "pg";
@@ -8,12 +8,24 @@ import { changeSupplierBatches } from "../../../modules/application/qc/incoming/
 import { parseStoredIncoming } from "../../../modules/application/qc/incoming/internal/incoming-stored-result.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { statementsOf } from "../../fixtures/statements.js";
+import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
+import { decide, finalRequestOf, finish, requestOf, THREE } from "./incoming.decision-lot.fixture.js";
 import { LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
-import { cleanupPlanIncoming, countedLot, pcsItem, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+import {
+    cleanupPlanIncoming,
+    countedLot,
+    pcsItem,
+    publishNamedVersion,
+    seedPlanIncoming,
+    type SeededPlanIncoming,
+} from "./incoming.sampling-plan.fixture.js";
 
 // The history of the supplier batch in the Incoming detail (final-decision BR45, AC55; api.md → GET /qc/incoming/:slug;
 // plan T11, N10): the 20 newest changes of each lot, shown oldest first, from one read. The timeline leaves out batch events.
+// The internal batch number in the detail and at the batch gate (BR60, AC83, AC77; plan 2026-12-21 T11).
 
+const observer = await connectTestClient();
+afterAll(async () => { await observer.end(); });
 beforeEach(cleanupPlanIncoming);
 afterEach(cleanupPlanIncoming);
 
@@ -35,7 +47,9 @@ const changeBatch = (seeded: Pick<SeededPlanIncoming, "slug" | "lot_slugs">, fro
 const seedOpen = (lots: number) => seedPlanIncoming([pcsItem(...Array.from({ length: lots }, () => ({ ...countedLot("100"), supplier_batch: null })))]);
 /** A UUID whose last group sorts by `order`, so a test fixes the id order of rows with the same time. */
 const idOf = (lot: number, order: number) => `00000000-0000-4000-8000-${lot}${String(order).padStart(11, "0")}`;
-type HistoryRow = { id?: string; lot_id: string; old_value: string | null; new_value: string; changed_at: Date; tag: string };
+type HistoryRow = {
+    id?: string; lot_id: string; old_value: string | null; new_value: string; changed_at: Date; tag: string; old_internal?: boolean; new_internal?: boolean;
+};
 const insertHistory = (rows: readonly HistoryRow[]) => prisma.qCLotBatchChange.createMany({
     data: rows.map(({ tag, ...row }) => ({ ...row, slug: `qcbc-read-${tag}-${crypto.randomUUID()}`, changed_by: "gudang@test.local", changed_by_id: "gudang" })),
 });
@@ -198,5 +212,89 @@ describe("one snapshot (BR45, D03, BE1-11)", () => {
         const before: Shown = ["B-2411", [[null, "B-2411"]]];
         const after: Shown = ["B-2412", [[null, "B-2411"], ["B-2411", "B-2412"]]];
         expect([before, after]).toContainEqual(shown);
+    });
+});
+
+describe("the internal batch number in the detail and at the batch gate (BR60, plan 2026-12-21 T11)", () => {
+    const NUMBER = "SJ-2612-IMP-001";
+    /**
+     * What the receive of AC78 stores (flow.md → Internal batch number, step 3): the Incoming number first, then the mark on the
+     * lots. The triggers of I19 and I20 guard these writes as they guard the receive.
+     */
+    const markInternal = async (seeded: Pick<SeededPlanIncoming, "id" | "lot_ids">, lotIndexes: readonly number[]) => {
+        await prisma.qCIncoming.update({ where: { id: seeded.id }, data: { internal_batch_number: NUMBER } });
+        await prisma.qCLot.updateMany({
+            where: { id: { in: lotIndexes.map((index) => seeded.lot_ids[index]!) } },
+            data: { supplier_batch: NUMBER, supplier_batch_internal: true },
+        });
+    };
+    /** Two counted lots of one item without a batch, each with its quality check done, so each waits for its final decision. */
+    const seedReady = async () => {
+        await publishNamedVersion(observer, 1, { name: "Umum AQL 4,0", aql: 4 });
+        return seedPlanIncoming(
+            [pcsItem({ received: "1000", counted: "998", supplier_batch: null }, { received: "1000", counted: "998", supplier_batch: null })],
+            { coverage_rule: "COUNT", hold_balance: true },
+        );
+    };
+    const refusalOf = (call: Promise<unknown>) => call.then(() => null, (error: unknown) => error as { statusCode: number; code: string });
+
+    test("AC83: the detail gives the internal number of the Incoming and the mark of the marked lot; the other lot gives false", async () => {
+        const seeded = await seedPlanIncoming([pcsItem(countedLot("500"), countedLot("500"))]);
+        await prisma.qCLot.update({ where: { id: seeded.lot_ids[1]! }, data: { supplier_batch: "B-2411" } });
+        await markInternal(seeded, [0]);
+
+        const view = await detailOf(seeded);
+        const lots = await lotsOf(seeded);
+
+        expect(ResponseQCIncomingSchema.safeParse(JSON.parse(JSON.stringify(view))).success).toBe(true);
+        expect(view.internal_batch_number).toBe(NUMBER);
+        expect(lots.map((lot) => [lot.supplier_batch, lot.supplier_batch_internal])).toEqual([[NUMBER, true], ["B-2411", false]]);
+    });
+
+    test("an old Incoming without a number gives null, and its lot without the mark gives false", async () => {
+        const seeded = await seedOpen(1);
+
+        const view = await detailOf(seeded);
+        const [lot] = await lotsOf(seeded);
+
+        expect([view.internal_batch_number, lot!.supplier_batch, lot!.supplier_batch_internal]).toEqual([null, null, false]);
+    });
+
+    test("BR60, BR62: each batch change gives from_internal and to_internal; an ordinary change gives false for both", async () => {
+        const seeded = await seedOpen(2);
+        await prisma.qCIncoming.update({ where: { id: seeded.id }, data: { internal_batch_number: NUMBER } });
+        await prisma.qCLot.update({ where: { id: seeded.lot_ids[0]! }, data: { supplier_batch: "B-2413" } });
+        await prisma.qCLot.update({ where: { id: seeded.lot_ids[1]! }, data: { supplier_batch: "B-2411" } });
+        await insertHistory([
+            { lot_id: seeded.lot_ids[0]!, old_value: null, new_value: NUMBER, new_internal: true, changed_at: new Date(BASE_TIME), tag: "mark-1" },
+            { lot_id: seeded.lot_ids[0]!, old_value: NUMBER, old_internal: true, new_value: "B-2413", changed_at: new Date(BASE_TIME + 1_000), tag: "mark-2" },
+            { lot_id: seeded.lot_ids[1]!, old_value: null, new_value: "B-2411", changed_at: new Date(BASE_TIME), tag: "plain-1" },
+        ]);
+
+        const [replaced, plain] = await lotsOf(seeded);
+
+        const shown = (lot: typeof replaced) => lot!.batch_changes!.map((change) => [change.from, change.from_internal, change.to, change.to_internal]);
+        expect(shown(replaced)).toEqual([[null, false, NUMBER, true], [NUMBER, true, "B-2413", false]]);
+        expect(shown(plain)).toEqual([[null, false, "B-2411", false]]);
+        expect([replaced!.supplier_batch_internal, plain!.supplier_batch_internal]).toEqual([false, false]);
+    });
+
+    test("AC83, AC77: the final decision of the marked lot passes the batch gate; the lot without a batch is still refused with 422", async () => {
+        const seeded = await seedReady();
+        await markInternal(seeded, [0]);
+        for (const index of [0, 1]) await decide(seeded, await requestOf(seeded, { defects: THREE }, index));
+
+        const passed = await finish(seeded, await finalRequestOf(seeded, {}, 0));
+        const refused = await refusalOf(finish(seeded, await finalRequestOf(seeded, {}, 1)));
+
+        expect(passed.replayed).toBe(false);
+        expect(refused).toMatchObject({ statusCode: 422, code: "QC_SUPPLIER_BATCH_REQUIRED" });
+        const lots = await prisma.qCLot.findMany({ where: { id: { in: seeded.lot_ids } }, select: { id: true, supplier_batch: true, supplier_batch_internal: true, hold_qty: true, quality_status: true } });
+        const lotOf = (index: number) => {
+            const lot = lots.find((row) => row.id === seeded.lot_ids[index]);
+            if (lot === undefined) throw new Error(`lotOf: no lot ${seeded.lot_ids[index]} (index ${index}) of the Incoming ${seeded.slug}`);
+            return [lot.supplier_batch, lot.supplier_batch_internal, Number(lot.hold_qty), lot.quality_status];
+        };
+        expect([lotOf(0), lotOf(1)]).toEqual([[NUMBER, true, 0, "RELEASE"], [null, false, 998, null]]);
     });
 });

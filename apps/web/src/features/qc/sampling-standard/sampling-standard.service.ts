@@ -11,6 +11,7 @@ import {
     type RequestQCSamplingStandardRestoreDTO,
     type RequestQCSamplingStandardSaveDTO,
     type RequestQCSamplingStandardSetDefaultDTO,
+    type RequestQCSamplingStandardSetSpecialDefaultDTO,
     type ResponseQCSamplingIsoMatrixDTO,
     type ResponseQCSamplingStandardDTO,
     type ResponseQCSamplingStandardListDTO,
@@ -59,6 +60,11 @@ export function remove(slug: string, query: QueryQCSamplingStandardDeleteDTO, is
 
 export function setDefault(slug: string, body: RequestQCSamplingStandardSetDefaultDTO, isCurrent: () => boolean): Promise<ResponseQCSamplingStandardDTO> {
     return write(path(slug) + "/set-default", { method: "POST", json: body }, isCurrent);
+}
+
+// special-test api.md: moves the mark "Default Uji Khusus" to this PUBLISHED version.
+export function setSpecialDefault(slug: string, body: RequestQCSamplingStandardSetSpecialDefaultDTO, isCurrent: () => boolean): Promise<ResponseQCSamplingStandardDTO> {
+    return write(path(slug) + "/set-special-default", { method: "POST", json: body }, isCurrent);
 }
 
 export function archive(slug: string, body: RequestQCSamplingStandardArchiveDTO, isCurrent: () => boolean): Promise<ResponseQCSamplingStandardDTO> {

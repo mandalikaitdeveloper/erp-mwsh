@@ -7,7 +7,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 const router = vi.hoisted(() => ({ navigate: vi.fn() }));
 
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+// AC21: the bell needs purchase:tracking:read only (receive-quantity-difference BR9).
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: (key: string) => key === "purchase:tracking:read" }) }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => router.navigate }));
 vi.mock("@/features/me/notification/notification.service", () => ({
     list: vi.fn(),

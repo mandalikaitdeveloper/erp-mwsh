@@ -154,7 +154,8 @@ export type ResponseQCPenyerahanLotDTO = z.infer<typeof ResponseQCPenyerahanLotS
 
 const QCPenyerahanItemResponseSchema = z.object({
   slug: z.string(),
-  lot: z.object({ slug: z.string(), lot_code: z.string(), supplier_batch: z.string().nullable() }),
+  // supplier_batch_internal is additive (final-decision BR60): true for the internal batch number ("Tanpa batch supplier").
+  lot: z.object({ slug: z.string(), lot_code: z.string(), supplier_batch: z.string().nullable(), supplier_batch_internal: z.boolean().optional() }),
   incoming_slug: z.string(),
   po: QCPenyerahanPurchaseOrderSchema,
   // Back-merge R1: the item identity of the line; item_unit_qty is qty in the item unit. No FG pair (BR13).
