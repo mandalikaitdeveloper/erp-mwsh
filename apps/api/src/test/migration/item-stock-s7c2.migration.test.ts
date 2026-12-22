@@ -84,7 +84,8 @@ type Fixtures = Awaited<ReturnType<typeof fixtures>>;
 
 let opnameSeq = 0;
 
-// stockDomain undefined is the pre-S7c2 insert shape: the row must read LEGACY with its period kept.
+// stockDomain undefined is the pre-S7c2 insert shape: the row reads LEGACY with its period kept. S12f moved the header column
+// default to ITEM, so the header insert names LEGACY explicitly (the line default is still LEGACY).
 async function insertOpname(f: Fixtures, opts: { domain?: "LEGACY" | "ITEM"; period?: string | null; warehouse?: string } = {}): Promise<string> {
   opnameSeq += 1;
   const id = randomUUID();
@@ -93,13 +94,13 @@ async function insertOpname(f: Fixtures, opts: { domain?: "LEGACY" | "ITEM"; per
   const warehouse = opts.warehouse ?? f.warehouse;
   if (opts.domain === undefined) {
     await client.query(
-      `INSERT INTO "stock_opnames" ("id","slug","document_number","warehouse_id","status","scheduled_on","stock_period","tolerance_pct","pj_account_id","created_by_id","create_idempotency_key","create_request_hash","updated_at")
-       VALUES ($1,$2,$2,$3,'PLANNED','2026-12-01',$4,0,$5,$5,$6,'hash',now())`,
+      `INSERT INTO "stock_opnames" ("id","slug","document_number","warehouse_id","stock_domain","status","scheduled_on","stock_period","tolerance_pct","pic_account_id","created_by_id","create_idempotency_key","create_request_hash","updated_at")
+       VALUES ($1,$2,$2,$3,'LEGACY','PLANNED','2026-12-01',$4,0,$5,$5,$6,'hash',now())`,
       [id, number, warehouse, period, f.account, randomUUID()],
     );
   } else {
     await client.query(
-      `INSERT INTO "stock_opnames" ("id","slug","document_number","warehouse_id","stock_domain","status","scheduled_on","stock_period","tolerance_pct","pj_account_id","created_by_id","create_idempotency_key","create_request_hash","updated_at")
+      `INSERT INTO "stock_opnames" ("id","slug","document_number","warehouse_id","stock_domain","status","scheduled_on","stock_period","tolerance_pct","pic_account_id","created_by_id","create_idempotency_key","create_request_hash","updated_at")
        VALUES ($1,$2,$2,$3,$4::"StockDomain",'PLANNED','2026-12-01',$5,0,$6,$6,$7,'hash',now())`,
       [id, number, warehouse, opts.domain, period, f.account, randomUUID()],
     );
@@ -177,7 +178,8 @@ describe("S7c2 migration: every pre-existing row reads as LEGACY", () => {
     expect(line.rows).toEqual([{ stock_domain: "LEGACY", item_id: null, item_type: null, initial_counted_qty: null, add_idempotency_key: null }]);
   });
 
-  test("the domain columns default to LEGACY; stock_period, entity_type, and entity_id are nullable", async () => {
+  // S12f (BR36) moved the header default to ITEM; the line default stays LEGACY.
+  test("the line domain column defaults to LEGACY and the header to ITEM; stock_period, entity_type, and entity_id are nullable", async () => {
     const { rows } = await client.query<{ table_name: string; column_name: string; column_default: string | null; is_nullable: string }>(
       `SELECT table_name, column_name, column_default, is_nullable FROM information_schema.columns
        WHERE table_schema = 'public'
@@ -191,7 +193,7 @@ describe("S7c2 migration: every pre-existing row reads as LEGACY", () => {
       { table_name: "stock_opname_items", column_name: "entity_type", column_default: null, is_nullable: "YES" },
       { table_name: "stock_opname_items", column_name: "stock_domain", column_default: "'LEGACY'::\"StockDomain\"", is_nullable: "NO" },
       { table_name: "stock_opnames", column_name: "count_month", column_default: null, is_nullable: "YES" },
-      { table_name: "stock_opnames", column_name: "stock_domain", column_default: "'LEGACY'::\"StockDomain\"", is_nullable: "NO" },
+      { table_name: "stock_opnames", column_name: "stock_domain", column_default: "'ITEM'::\"StockDomain\"", is_nullable: "NO" },
       { table_name: "stock_opnames", column_name: "stock_period", column_default: null, is_nullable: "YES" },
     ]);
   });
@@ -230,10 +232,10 @@ describe("S7c2 migration: stock_opnames_period_domain_check", () => {
 
   test("the one-active-per-Warehouse partial index survives and covers both domains (L014)", async () => {
     const f = await fixtures();
-    await client.query(`INSERT INTO "stock_opnames" ("id","slug","document_number","warehouse_id","stock_domain","status","scheduled_on","tolerance_pct","pj_account_id","created_by_id","create_idempotency_key","create_request_hash","updated_at")
+    await client.query(`INSERT INTO "stock_opnames" ("id","slug","document_number","warehouse_id","stock_domain","status","scheduled_on","tolerance_pct","pic_account_id","created_by_id","create_idempotency_key","create_request_hash","updated_at")
       VALUES (gen_random_uuid(),'s7c2-act-1','S7C2-ACT-1',$1,'ITEM','COUNTING','2026-12-01',0,$2,$2,gen_random_uuid(),'hash',now())`, [f.warehouse, f.account]);
     const message = await refused(() =>
-      client.query(`INSERT INTO "stock_opnames" ("id","slug","document_number","warehouse_id","stock_domain","status","scheduled_on","stock_period","tolerance_pct","pj_account_id","created_by_id","create_idempotency_key","create_request_hash","updated_at")
+      client.query(`INSERT INTO "stock_opnames" ("id","slug","document_number","warehouse_id","stock_domain","status","scheduled_on","stock_period","tolerance_pct","pic_account_id","created_by_id","create_idempotency_key","create_request_hash","updated_at")
       VALUES (gen_random_uuid(),'s7c2-act-2','S7C2-ACT-2',$1,'LEGACY','COUNTING','2026-12-01','2026-12-01',0,$2,$2,gen_random_uuid(),'hash',now())`, [f.warehouse, f.account]),
     );
     expect(message).toContain("stock_opnames_one_active_per_warehouse");

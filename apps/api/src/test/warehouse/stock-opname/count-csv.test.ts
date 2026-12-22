@@ -197,7 +197,7 @@ describe("ITEM count CSV (BR62, BR64)", () => {
             .rejects.toMatchObject({ statusCode: 422 });
     });
 
-    test("keeps the status, PJ, and scope rules of the LEGACY preview", async () => {
+    test("keeps the status, PJ, and scope rules of the preview", async () => {
         const opname = await started([{ sku: "a", type: "FG", qty: 5 }]);
         const file = csvText("sku,counted_qty", `${P}a,1`);
 

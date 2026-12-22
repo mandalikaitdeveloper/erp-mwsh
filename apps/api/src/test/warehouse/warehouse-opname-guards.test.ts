@@ -4,7 +4,7 @@ import prisma from "../../config/prisma.js";
 import * as warehouseService from "../../modules/application/warehouse/warehouse.service.js";
 import type { WarehouseScope } from "../../modules/application/warehouse/warehouse.shared.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
-import { cleanupOpnames, createItemOpnameRow, createPlanRow } from "./stock-opname/fixtures.js";
+import { cleanupOpnames, createItemOpnameRow } from "./stock-opname/fixtures.js";
 
 // S7c2 Warehouse guards (item-stock api.md → Changed responses, Error cases; flow.md → Guards 4 and 5; stock-opname
 // flow.md → Guards around ITEM opnames). The Warehouse detail names the one active opname of either domain. A type
@@ -38,15 +38,6 @@ describe("Warehouse detail active_opname (S7c2)", () => {
         const detail = await warehouseService.detail(warehouse.slug, ALL);
 
         expect(detail.active_opname).toEqual({ slug: opname.slug, document_number: opname.document_number, status: "COUNTING", stock_domain: "ITEM" });
-    });
-
-    test("names an active LEGACY opname with stock_domain LEGACY", async () => {
-        const warehouse = await newWarehouse();
-        const opname = await createPlanRow({ warehouseId: warehouse.id, pjId: TEST_SUPERADMIN_ID, status: "WAITING_APPROVAL" });
-
-        const detail = await warehouseService.detail(warehouse.slug, ALL);
-
-        expect(detail.active_opname).toEqual({ slug: opname.slug, document_number: opname.document_number, status: "WAITING_APPROVAL", stock_domain: "LEGACY" });
     });
 
     test.each(ACTIVE)("treats %s as active", async (status) => {
@@ -89,10 +80,9 @@ describe("Warehouse detail active_opname (S7c2)", () => {
 });
 
 describe("Warehouse type change and an active opname (S7c2, ARC decision 2)", () => {
-    test.each(["ITEM", "LEGACY"] as const)("refuses a type change with 409 WAREHOUSE_STOCK_OPNAME_ACTIVE while a %s opname is active", async (domain) => {
+    test("refuses a type change with 409 WAREHOUSE_STOCK_OPNAME_ACTIVE while an opname is active", async () => {
         const warehouse = await newWarehouse(["FINISH_GOODS"]);
-        if (domain === "ITEM") await createItemOpnameRow({ warehouseId: warehouse.id, pjId: TEST_SUPERADMIN_ID, status: "COUNTING" });
-        else await createPlanRow({ warehouseId: warehouse.id, pjId: TEST_SUPERADMIN_ID, status: "COUNTING" });
+        await createItemOpnameRow({ warehouseId: warehouse.id, pjId: TEST_SUPERADMIN_ID, status: "COUNTING" });
 
         await expect(warehouseService.update(warehouse.slug, { type: ["RAW_MATERIAL"] }, ACTOR, ALL)).rejects.toMatchObject({
             statusCode: 409,
@@ -133,11 +123,10 @@ describe("Warehouse type change and an active opname (S7c2, ARC decision 2)", ()
 });
 
 describe("Warehouse Clean Trash and an opname header (S7c2)", () => {
-    test.each(["ITEM", "LEGACY"] as const)("refuses with 409 WAREHOUSE_REFERENCED when a trashed Warehouse has a %s opname header, and deletes nothing", async (domain) => {
+    test("refuses with 409 WAREHOUSE_REFERENCED when a trashed Warehouse has an opname header, and deletes nothing", async () => {
         const referenced = await newWarehouse();
         const free = await newWarehouse();
-        if (domain === "ITEM") await createItemOpnameRow({ warehouseId: referenced.id, pjId: TEST_SUPERADMIN_ID, status: "POSTED" });
-        else await createPlanRow({ warehouseId: referenced.id, pjId: TEST_SUPERADMIN_ID, status: "CANCELLED" });
+        await createItemOpnameRow({ warehouseId: referenced.id, pjId: TEST_SUPERADMIN_ID, status: "POSTED" });
         await warehouseService.softDelete(referenced.slug, ACTOR, ALL);
         await warehouseService.softDelete(free.slug, ACTOR, ALL);
 

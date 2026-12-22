@@ -1,4 +1,4 @@
-import { Prisma, type MovementEntityType, type Warehouse, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
+import { Prisma, type Warehouse, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
@@ -104,17 +104,17 @@ const assertNoOtherQcIncoming = async (tx: Prisma.TransactionClient, exceptId?: 
 // The role is fixed once stock history, a PO reference, or a QC document reference exists (contract §3).
 // BR18: item stock history (any balance row or movement) counts too, read under the Warehouse lock of the caller.
 const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
-    // `stock_movements` is a frozen legacy table. One read keeps its history as a lock, as before S12b (S12d decides).
-    const [itemBalance, itemMovement, legacyMovement, po, receipt, qcIncoming, qcIssue] = await Promise.all([
+    // S12f BR34: the pre-cutover movements live in `item_stock_history_movements`; the frozen `stock_movements` table is not read.
+    const [itemBalance, itemMovement, historyMovement, po, receipt, qcIncoming, qcIssue] = await Promise.all([
         tx.itemStockBalance.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
         tx.itemStockMovement.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
-        tx.stockMovement.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
+        tx.itemStockHistoryMovement.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
         tx.purchaseOrder.findFirst({ where: { destination_warehouse_id: warehouseId }, select: { id: true } }),
         tx.purchaseReceipt.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
         tx.qCIncoming.findFirst({ where: { OR: [{ qc_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }] }, select: { id: true } }),
         tx.qCIssue.findFirst({ where: { qc_warehouse_id: warehouseId }, select: { id: true } }),
     ]);
-    if (itemBalance || itemMovement || legacyMovement || po || receipt || qcIncoming || qcIssue) {
+    if (itemBalance || itemMovement || historyMovement || po || receipt || qcIncoming || qcIssue) {
         throw new BadRequestError(
             "Peran stok gudang tidak dapat diubah setelah ada histori stok atau referensi PO",
             "WAREHOUSE_STOCK_ROLE_LOCKED",
@@ -177,29 +177,14 @@ const warehouseHasTransfer = (): ConflictError =>
 
 // Called under the Warehouse FOR UPDATE lock. A transfer create or edit holds FOR SHARE on the same
 // row while it reads the Warehouse, so the check and the write never both commit (flow.md → Lock order).
-// `entityTypes` narrows the check to LEGACY transfers of those entity types (a type change). An ITEM transfer
-// may cross Warehouse types, so it never blocks a type change (item-stock README BR12).
-const assertNoOpenTransfer = async (
-    tx: Prisma.TransactionClient,
-    warehouseId: string,
-    entityTypes?: readonly MovementEntityType[],
-): Promise<void> => {
+// A type change never reaches this check: a transfer may cross Warehouse types (item-stock README BR12).
+const assertNoOpenTransfer = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
     const open = await tx.stockTransfer.findFirst({
-        where: {
-            ...namesWarehouse(warehouseId),
-            status: OPEN_TRANSFER_STATUS,
-            ...(entityTypes && { stock_domain: "LEGACY", entity_type: { in: [...entityTypes] } }),
-        },
+        where: { ...namesWarehouse(warehouseId), status: OPEN_TRANSFER_STATUS },
         select: { id: true },
     });
     if (open) throw warehouseHasTransfer();
 };
-
-// The entity types of transfers that stop working when `removed` types leave the Warehouse (BR3).
-const entityTypesNeedingTypes = (removed: readonly WarehouseType[]): MovementEntityType[] => [
-    ...(removed.includes("RAW_MATERIAL") ? ["RM" as const] : []),
-    ...(removed.includes("FINISH_GOODS") ? ["FG" as const] : []),
-];
 
 // Reserved: the transfer and stock opname routes sit beside /warehouse/:slug, and the migration owns the system slug (api.md).
 const RESERVED_WAREHOUSE_SLUGS = new Set(["transfer", "stock-opname", "dalam-perjalanan", "item-stock", "stock"]);
@@ -424,17 +409,13 @@ const assertRequestedPartners = (locked: LockedWarehouse, next: NextState, input
 };
 
 // A9 and the stock history lock: the existing role and type rules of the update.
-const assertRoleAndTypeRules = async (tx: Prisma.TransactionClient, locked: LockedWarehouse, next: NextState, data: UpdateWarehouseDTO): Promise<void> => {
+const assertRoleAndTypeRules = async (tx: Prisma.TransactionClient, locked: LockedWarehouse, data: UpdateWarehouseDTO): Promise<void> => {
     const roleChanges = data.stock_role !== undefined && data.stock_role !== locked.stock_role;
     // BR13: a holder keeps its role and the type of its mark. The row lock is held, so a move cannot race this check.
     if (locked.main_kind && (roleChanges || (data.type !== undefined && !data.type.includes(locked.main_kind)))) throw mainLocked();
     // BR35: one QC_INCOMING Warehouse. The partial unique index decides a parallel write (mapped in the update).
     if (roleChanges && data.stock_role === "QC_INCOMING") await assertNoOtherQcIncoming(tx, locked.id);
     if (roleChanges) await assertNoOpenTransfer(tx, locked.id);
-    else if (data.type !== undefined) {
-        const needed = entityTypesNeedingTypes(next.removedTypes);
-        if (needed.length > 0) await assertNoOpenTransfer(tx, locked.id, needed);
-    }
     // S7c2 (ARC decision 2): the type set changes when a type is added or removed. The same set again is no change.
     const typeChanges = data.type !== undefined
         && (new Set(data.type).size !== new Set(locked.type).size || data.type.some((type) => !locked.type.includes(type)));
@@ -519,7 +500,7 @@ const applyWarehouseUpdate = async (tx: Prisma.TransactionClient, input: UpdateI
 
     assertStockRoleMatchesType(next.role, next.type);
     assertRequestedPartners(locked, next, input, { byId, requested });
-    await assertRoleAndTypeRules(tx, locked, next, data);
+    await assertRoleAndTypeRules(tx, locked, data);
     const { supplies_to_warehouse_slugs: toSlugs } = data;
     // The supplied-from side is not in the request: every partner of it stays (BR6, BR8).
     const keptIds = [

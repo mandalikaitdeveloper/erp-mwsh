@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { Prisma, type ItemType, type MovementEntityType, type StockDomain, type StockOpnameStatus, type WarehouseStockRole } from "@prisma/client";
+import { Prisma, type ItemType, type StockOpnameStatus, type WarehouseStockRole } from "@prisma/client";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
 import type { RequestUser } from "../../../../types/index.js";
@@ -8,7 +8,7 @@ import type {
     ResponseStockOpnameCorrectionDTO, ResponseStockOpnameDTO, ResponseStockOpnameItemDTO, ResponseStockOpnameListItemDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import type {
-    WarehouseNextStepCodeEnumDTO, WarehouseNextStepDTO, WarehouseNextStepPeranEnumDTO, WarehouseNextStepReasonEnumDTO,
+    WarehouseNextStepCodeEnumDTO, WarehouseNextStepDTO, WarehouseNextStepRoleEnumDTO, WarehouseNextStepReasonEnumDTO,
 } from "@erp/shared/warehouse/next-step.schema";
 
 // Rules shared by the sub-features of the stock opname: scope, PJ, status guards, error factories,
@@ -33,12 +33,10 @@ export const warehouseInvalid = () =>
  */
 export const isOpnameWarehouseRole = (role: WarehouseStockRole): boolean => role === "STANDARD" || role === "QC_INCOMING";
 export const statusConflict = (message: string) => new ConflictError(message, "STOCK_OPNAME_STATUS_CONFLICT");
-/** A LEGACY opname refuses the actions that exist for an ITEM opname only (api.md rule 3, A30). No shared error-code list exists (plan decision q). */
-export const domainInvalid = (message: string) => new ConflictError(message, "STOCK_OPNAME_DOMAIN_INVALID");
 export const idempotencyConflict = () => new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
-export const pjInvalid = () =>
-    new AppError("PJ harus akun aktif dengan izin kelola Stock Opname dan akses ke gudang ini", 422, "STOCK_OPNAME_PJ_INVALID");
-export const notPj = () => new ForbiddenError("Hanya PJ stock opname ini yang dapat melakukan aksi ini");
+export const picInvalid = () =>
+    new AppError("PJ harus akun aktif dengan izin kelola Stock Opname dan akses ke gudang ini", 422, "STOCK_OPNAME_PIC_INVALID");
+export const notPic = () => new ForbiddenError("Hanya PJ stock opname ini yang dapat melakukan aksi ini");
 
 // ─── Dates (Asia/Jakarta business calendar) ─────────────────────────────
 export const toDay = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
@@ -50,29 +48,6 @@ export function jakartaToday(now: Date = new Date()): { today: string; month: Da
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
     return { today, month: toMonth(today.slice(0, 7)) };
 }
-
-// ─── LEGACY rows ────────────────────────────────────────────────────────
-// Since S7c2 a header may have no stock_period and a line may have no entity identity (an ITEM opname). The CHECKs
-// stock_opnames_period_domain_check and stock_opname_items_identity_check guarantee them for a LEGACY row, so a missing value
-// here is a programming error (a 500), never a client error. The ITEM branches come with their own tasks.
-const legacyFieldMissing = (field: string) => new Error(`A LEGACY stock opname row has no ${field}`);
-
-/** The stock period of a LEGACY header. */
-export function legacyPeriod(period: Date | null): Date {
-    if (period === null) throw legacyFieldMissing("stock_period");
-    return period;
-}
-
-export type LegacyLine<T> = T & { entity_type: MovementEntityType; entity_id: string };
-
-/** A LEGACY line with its entity identity. */
-export function legacyLine<T extends { entity_type: MovementEntityType | null; entity_id: string | null }>(row: T): LegacyLine<T> {
-    if (row.entity_type === null || row.entity_id === null) throw legacyFieldMissing("entity identity");
-    return { ...row, entity_type: row.entity_type, entity_id: row.entity_id };
-}
-
-export const legacyLines = <T extends { entity_type: MovementEntityType | null; entity_id: string | null }>(rows: T[]): Array<LegacyLine<T>> =>
-    rows.map(legacyLine);
 
 const monthIndex = (yearMonth: string): number => {
     const [year, month] = yearMonth.split("-").map(Number);
@@ -97,13 +72,13 @@ export const scopedOpnameWhere = (slug: string, scope: WarehouseScope): Prisma.S
 
 export const hasKey = (actor: OpnameActor, key: string): boolean => actor.is_system || actor.perms.includes(key);
 
-/** BR7: the PJ of the opname or a system position. */
-export const assertPj = (actor: OpnameActor, opname: { pj_account_id: string }): void => {
-    if (!actor.is_system && actor.id !== opname.pj_account_id) throw notPj();
+/** BR7: the PIC (PJ) of the opname or a system position. */
+export const assertPic = (actor: OpnameActor, opname: { pic_account_id: string }): void => {
+    if (!actor.is_system && actor.id !== opname.pic_account_id) throw notPic();
 };
 
 /** BR2: an ACTIVE Account that holds the write key and reads the Warehouse, or a system position. */
-export const pjEligibleWhere = (warehouseSlug: string): Prisma.AccountWhereInput => ({
+export const picEligibleWhere = (warehouseSlug: string): Prisma.AccountWhereInput => ({
     status: "ACTIVE",
     role: {
         OR: [
@@ -207,7 +182,7 @@ const isSummaryHidden = (opname: { status: StockOpnameStatus; count_round: numbe
 // ─── Response mappers ───────────────────────────────────────────────────
 export const opnameInclude = {
     warehouse: { select: { slug: true, name: true, type: true } },
-    pj: { select: { id: true, email: true, user: { select: { first_name: true, last_name: true } } } },
+    pic: { select: { id: true, email: true, user: { select: { first_name: true, last_name: true } } } },
     created_by: { select: { email: true } },
 } satisfies Prisma.StockOpnameInclude;
 type OpnameRow = Prisma.StockOpnameGetPayload<{ include: typeof opnameInclude }>;
@@ -225,7 +200,7 @@ const toHeader = (row: OpnameRow): OpnameHeader => ({
     count_month: row.count_month ? monthText(row.count_month) : null,
     count_round: row.count_round,
     tolerance_pct: Number(row.tolerance_pct),
-    pj: { id: row.pj.id, name: accountName(row.pj) },
+    pic: { id: row.pic.id, name: accountName(row.pic) },
     created_by: row.created_by.email,
     started_at: row.started_at,
     finished_at: row.finished_at,
@@ -283,51 +258,6 @@ export async function loadDetail(client: OpnameClient, id: string): Promise<Resp
     };
 }
 
-// ─── Item identity ──────────────────────────────────────────────────────
-export type ItemIdentity = { code: string; name: string };
-
-/** Code and name of the items, one query per type (D09). RM code is the barcode. */
-export async function loadItemIdentities(
-    client: OpnameClient,
-    items: Array<{ entity_type: MovementEntityType; entity_id: string }>,
-): Promise<Map<string, ItemIdentity>> {
-    const ids = (type: MovementEntityType) => items.filter((item) => item.entity_type === type).map((item) => item.entity_id);
-    const [fgs, rms] = await Promise.all([
-        client.finishGood.findMany({ where: { id: { in: ids("FG") } }, select: { id: true, code: true, name: true } }),
-        client.rawMaterial.findMany({ where: { id: { in: ids("RM") } }, select: { id: true, barcode: true, name: true } }),
-    ]);
-    return new Map<string, ItemIdentity>([
-        ...fgs.map((fg): [string, ItemIdentity] => [`FG|${fg.id}`, { code: fg.code, name: fg.name }]),
-        ...rms.map((rm): [string, ItemIdentity] => [`RM|${rm.id}`, { code: rm.barcode ?? "", name: rm.name }]),
-    ]);
-}
-
-export const identityKey = (item: { entity_type: MovementEntityType; entity_id: string }): string => `${item.entity_type}|${item.entity_id}`;
-
-export type ItemRow = {
-    id: string; entity_type: MovementEntityType; entity_id: string;
-    system_qty: Prisma.Decimal; counted_qty: Prisma.Decimal | null; counted_at: Date | null;
-};
-
-/** A LEGACY line response: the identity fields are always set. */
-export type LegacyItemResponse = ResponseStockOpnameItemDTO & { entity_type: MovementEntityType; code: string };
-
-export function toItemResponse(row: ItemRow, identity: ItemIdentity | undefined, tolerancePct: Prisma.Decimal.Value, hidden: boolean): LegacyItemResponse {
-    const result = !hidden && row.counted_qty !== null ? itemResult(row.system_qty, row.counted_qty, tolerancePct) : null;
-    return {
-        id: row.id,
-        entity_type: row.entity_type,
-        code: identity?.code ?? "",
-        name: identity?.name ?? "",
-        counted_qty: row.counted_qty === null ? null : row.counted_qty.toNumber(),
-        counted_at: row.counted_at,
-        system_qty: hidden ? null : row.system_qty.toNumber(),
-        difference: result?.difference ?? null,
-        difference_pct: result?.difference_pct ?? null,
-        within_tolerance: result?.within_tolerance ?? null,
-    };
-}
-
 // ─── ITEM lines (S7c2) ──────────────────────────────────────────────────
 /** A joined ITEM line: the line columns and the item identity. `sku` and `name` come from `items` and are not copied (data.md). */
 export type ItemLineRow = {
@@ -369,12 +299,7 @@ export function itemLineRowOf(row: ItemLineSource): ItemLineRow {
     return { ...row, item_id: row.item_id, item_type: row.item_type, sku: row.item.sku, name: row.item.name };
 }
 
-// ─── ITEM-only actions: add item, item options, corrections (S7c2) ──────
-/** The ITEM-only routes refuse a LEGACY opname (api.md rule 3, ARC decision 6). */
-export function assertItemDomain(opname: { stock_domain: StockDomain }): void {
-    if (opname.stock_domain !== "ITEM") throw domainInvalid("Aksi ini hanya untuk stock opname item");
-}
-
+// ─── Add item, item options, corrections (S7c2) ─────────────────────────
 /** An FG count is a whole number; the request schema allows two decimals because the type comes from the line (api.md → Request fields). */
 export const isFractionalFgCount = (type: ItemType, qty: number): boolean => type === "FG" && !Number.isInteger(qty);
 export const FG_WHOLE_MESSAGE = "Qty FG harus bilangan bulat";
@@ -409,24 +334,23 @@ export const toCorrectionResponse = (row: CorrectionRow, item: { sku: string; na
 /** The loaded fields that the steps read. The list and the detail load the opname with `opnameInclude`. */
 export type OpnameNextStepSnapshot = {
     status: StockOpnameStatus;
-    stock_domain: StockDomain;
     scheduled_on: string;
-    pj_account_id: string;
-    pj_name: string;
+    pic_account_id: string;
+    pic_name: string;
     warehouse: { slug: string; name: string };
 };
 
 type OpnameStep = {
     code: WarehouseNextStepCodeEnumDTO;
     label: string;
-    peran: WarehouseNextStepPeranEnumDTO;
+    role: WarehouseNextStepRoleEnumDTO;
     /** The permission key of the step. A system position passes it (hasKey). */
     key: string;
-    /** The PJ steps S1–S3 (opname BR7): the PJ name is shown on them. */
-    pj: boolean;
+    /** The PIC steps S1–S3 (opname BR7): the PIC name is shown on them. */
+    pic: boolean;
     /** The condition on the opname (the step exists when true). */
     open: (s: OpnameNextStepSnapshot) => boolean;
-    /** The actor rule (true when none bars the actor). A system position passes the PJ rule (assertPj). */
+    /** The actor rule (true when none bars the actor). A system position passes the PIC rule (assertPic). */
     allowed: (s: OpnameNextStepSnapshot, actor: OpnameActor) => boolean;
     /** S1 before the scheduled date: the step exists, but the actor cannot act yet. */
     notYet?: (s: OpnameNextStepSnapshot, today: string) => boolean;
@@ -434,36 +358,35 @@ type OpnameStep = {
     where: (actorId: string, today: string) => Prisma.StockOpnameWhereInput;
 };
 
-const pjAllowed = (s: OpnameNextStepSnapshot, actor: OpnameActor): boolean => actor.is_system || actor.id === s.pj_account_id;
+const picAllowed = (s: OpnameNextStepSnapshot, actor: OpnameActor): boolean => actor.is_system || actor.id === s.pic_account_id;
 
-// The table, in the order of flow.md (S1–S4). Labels and Peran are the flow.md and README A6 values.
+// The table, in the order of flow.md (S1–S4). Labels and roles are the flow.md and README A6 values.
 const OPNAME_STEPS: readonly OpnameStep[] = [
     {
-        code: "START", label: "Mulai hitung", peran: "PJ", key: OPNAME_WRITE_KEY, pj: true,
+        code: "START", label: "Mulai hitung", role: "pic", key: OPNAME_WRITE_KEY, pic: true,
         open: (s) => s.status === "PLANNED",
-        allowed: pjAllowed,
+        allowed: picAllowed,
         notYet: (s, today) => s.scheduled_on > today,
-        where: (actorId, today) => ({ status: "PLANNED", scheduled_on: { lte: toDay(today) }, pj_account_id: actorId }),
+        where: (actorId, today) => ({ status: "PLANNED", scheduled_on: { lte: toDay(today) }, pic_account_id: actorId }),
     },
     {
-        code: "COUNT", label: "Isi dan selesaikan hitungan", peran: "PJ", key: OPNAME_WRITE_KEY, pj: true,
+        code: "COUNT", label: "Isi dan selesaikan hitungan", role: "pic", key: OPNAME_WRITE_KEY, pic: true,
         open: (s) => s.status === "COUNTING",
-        allowed: pjAllowed,
-        where: (actorId) => ({ status: "COUNTING", pj_account_id: actorId }),
+        allowed: picAllowed,
+        where: (actorId) => ({ status: "COUNTING", pic_account_id: actorId }),
     },
     {
-        code: "POST", label: "Posting hasil", peran: "PJ", key: OPNAME_WRITE_KEY, pj: true,
+        code: "POST", label: "Posting hasil", role: "pic", key: OPNAME_WRITE_KEY, pic: true,
         open: (s) => s.status === "COUNTED",
-        allowed: pjAllowed,
-        where: (actorId) => ({ status: "COUNTED", pj_account_id: actorId }),
+        allowed: picAllowed,
+        where: (actorId) => ({ status: "COUNTED", pic_account_id: actorId }),
     },
     {
-        code: "DECIDE", label: "Setujui atau kembalikan", peran: "Kepala Gudang", key: OPNAME_APPROVE_KEY, pj: false,
+        code: "DECIDE", label: "Setujui atau kembalikan", role: "head", key: OPNAME_APPROVE_KEY, pic: false,
         open: (s) => s.status === "WAITING_APPROVAL",
-        // BR18: the approver is never the PJ, a system position included. BR60: an ITEM opname lets its PJ approve with the key
-        // (the approve key is the step key). "Kembalikan" stays not-PJ in the service (decision.service.ts).
-        allowed: (s, actor) => s.stock_domain === "ITEM" || actor.id !== s.pj_account_id,
-        where: (actorId) => ({ status: "WAITING_APPROVAL", OR: [{ stock_domain: "ITEM" }, { pj_account_id: { not: actorId } }] }),
+        // BR60: the PIC may approve with the approve key (the approve key is the step key). "Kembalikan" stays not-PIC in the service (decision.service.ts).
+        allowed: () => true,
+        where: () => ({ status: "WAITING_APPROVAL" }),
     },
 ];
 
@@ -485,8 +408,8 @@ export function opnameNextSteps(s: OpnameNextStepSnapshot, actor: OpnameActor, s
         return {
             code: step.code,
             label: step.label,
-            peran: step.peran,
-            ...(step.pj ? { pj_name: s.pj_name } : {}),
+            role: step.role,
+            ...(step.pic ? { pic_name: s.pic_name } : {}),
             warehouse: { slug: s.warehouse.slug, name: s.warehouse.name },
             can_act: reason === null,
             reason,
@@ -494,15 +417,15 @@ export function opnameNextSteps(s: OpnameNextStepSnapshot, actor: OpnameActor, s
     });
 }
 
-const isPjStep = (code: string): boolean => OPNAME_STEPS.some((step) => step.pj && step.code === code);
+const isPicStep = (code: string): boolean => OPNAME_STEPS.some((step) => step.pic && step.code === code);
 
 /**
- * The steps of a list row: the steps the actor can take now, and a PJ step (S1–S3) only for the PJ of the row.
- * The filter `view=my_tasks` matches a PJ step by `pj_account_id` only, so a system position that is not the PJ sees none (N3, SEC-3).
+ * The steps of a list row: the steps the actor can take now, and a PIC step (S1–S3) only for the PIC of the row.
+ * The filter `view=my_tasks` matches a PIC step by `pic_account_id` only, so a system position that is not the PIC sees none (N3, SEC-3).
  */
 export function opnameListNextSteps(s: OpnameNextStepSnapshot, actor: OpnameActor, scope: WarehouseScope, today: string): WarehouseNextStepDTO[] {
-    const isPj = s.pj_account_id === actor.id;
-    return opnameNextSteps(s, actor, scope, today).filter((step) => step.can_act && (isPj || !isPjStep(step.code)));
+    const isPic = s.pic_account_id === actor.id;
+    return opnameNextSteps(s, actor, scope, today).filter((step) => step.can_act && (isPic || !isPicStep(step.code)));
 }
 
 /**
@@ -517,16 +440,14 @@ export function opnameMyTasksWhere(actor: OpnameActor, scope: WarehouseScope, to
 /** The step snapshot of a loaded opname row (`opnameInclude`). */
 export const opnameNextStepSnapshot = (row: {
     status: StockOpnameStatus;
-    stock_domain: StockDomain;
     scheduled_on: Date;
-    pj_account_id: string;
-    pj: Parameters<typeof accountName>[0];
+    pic_account_id: string;
+    pic: Parameters<typeof accountName>[0];
     warehouse: { slug: string; name: string };
 }): OpnameNextStepSnapshot => ({
     status: row.status,
-    stock_domain: row.stock_domain,
     scheduled_on: dayText(row.scheduled_on),
-    pj_account_id: row.pj_account_id,
-    pj_name: accountName(row.pj),
+    pic_account_id: row.pic_account_id,
+    pic_name: accountName(row.pic),
     warehouse: { slug: row.warehouse.slug, name: row.warehouse.name },
 });

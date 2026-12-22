@@ -38,7 +38,7 @@ describe("wipeLegacyWorld scope", () => {
         const opname = await prisma.stockOpname.create({
             data: {
                 slug: `scope-op-${crypto.randomUUID()}`, document_number: `SCOPE-OP-${Date.now()}`, warehouse_id: warehouse, stock_domain: "ITEM", status: "PLANNED",
-                scheduled_on: new Date("2026-12-01T00:00:00.000Z"), tolerance_pct: 0, pj_account_id: TEST_SUPERADMIN_ID, created_by_id: TEST_SUPERADMIN_ID,
+                scheduled_on: new Date("2026-12-01T00:00:00.000Z"), tolerance_pct: 0, pic_account_id: TEST_SUPERADMIN_ID, created_by_id: TEST_SUPERADMIN_ID,
                 create_idempotency_key: crypto.randomUUID(), create_request_hash: "scope-hash",
             },
         });

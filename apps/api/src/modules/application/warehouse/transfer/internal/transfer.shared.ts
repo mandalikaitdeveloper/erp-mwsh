@@ -375,7 +375,7 @@ export function requireSourceWarehouse(locked: LockedTransfer): WarehouseSourceT
     return locked as WarehouseSourceTransfer;
 }
 
-/** The destination Warehouse of a step that only a Warehouse destination takes (a receipt, a LEGACY document). */
+/** The destination Warehouse of a step that only a Warehouse destination takes (a receipt). */
 export function requireDestinationWarehouse(row: { destination_warehouse_id: string | null }): string {
     if (row.destination_warehouse_id === null) throw integrityError();
     return row.destination_warehouse_id;
@@ -408,8 +408,6 @@ export function assertVersion(locked: Pick<LockedTransfer, "version">, expected:
 
 export type WarehouseCheck = { id: string; slug: string; name: string; type: WarehouseType[]; stock_role: WarehouseStockRole; deleted_at: Date | null };
 
-const REQUIRED_TYPE = { RM: "RAW_MATERIAL", FG: "FINISH_GOODS" } as const satisfies Record<MovementEntityType, WarehouseType>;
-
 /**
  * Locks the Warehouses FOR SHARE in sorted id order (level 3), then reads their committed state, so an
  * archive, role change, or type change (FOR UPDATE) and this write never both commit. Each id comes back
@@ -428,15 +426,6 @@ export async function lockWarehouses(tx: TransferClient, ids: readonly string[])
     return new Map(rows.map((row) => [row.id, row]));
 }
 
-/** BR3: the Warehouse is live, has the STANDARD role, and holds the type of the entity. */
-export function assertWarehouseUsable(entity: MovementEntityType, warehouse: WarehouseCheck): void {
-    if (warehouse.deleted_at !== null) throw transferInvalid(`Gudang ${warehouse.name} sudah diarsipkan`);
-    if (warehouse.stock_role !== "STANDARD") throw transferInvalid(`Gudang ${warehouse.name} tidak berperan STANDARD`);
-    if (!warehouse.type.includes(REQUIRED_TYPE[entity])) {
-        throw transferInvalid(`Gudang ${warehouse.name} tidak bertipe ${REQUIRED_TYPE[entity]}`);
-    }
-}
-
 /** BR34, one direction: the Warehouse `warehouseId` is supplied from `supplierId`. One query on `warehouse_supplies`. */
 async function hasSupplyRoute(tx: TransferClient, warehouseId: string, supplierId: string): Promise<boolean> {
     const route = await tx.warehouseSupply.findUnique({
@@ -444,14 +433,6 @@ async function hasSupplyRoute(tx: TransferClient, warehouseId: string, supplierI
         select: { warehouse_id: true },
     });
     return route !== null;
-}
-
-/**
- * BR34: the destination is supplied from the source. Read after the Warehouse locks, so a relation save (FOR UPDATE on both
- * Warehouses) and this write never both commit (D14, supply AB3). LEGACY documents and every route check of a GOOD line use it.
- */
-export async function assertSupplyRoute(tx: TransferClient, sourceId: string, destinationId: string): Promise<void> {
-    if (!(await hasSupplyRoute(tx, destinationId, sourceId))) throw routeInvalid();
 }
 
 /** The route refusal of a REJECT or RETURN only document (S7e, BR71, AC143). */
@@ -509,13 +490,6 @@ export async function lockAndCheckSuppliedOutlet(tx: TransferClient, outletId: s
     await assertOutletSupply(tx, outletId, warehouseId);
 }
 
-/** BR2, BR3: the Warehouses differ and both are usable. */
-export function assertWarehousesUsable(entity: MovementEntityType, source: WarehouseCheck, destination: WarehouseCheck): void {
-    if (source.id === destination.id) throw transferInvalid("Gudang asal dan tujuan harus berbeda");
-    assertWarehouseUsable(entity, source);
-    assertWarehouseUsable(entity, destination);
-}
-
 // ─── Status groups (api.md → List query) ─────────────────────────────────────
 export const STATUS_GROUPS = {
     draft: ["DRAFT"],
@@ -543,8 +517,6 @@ export const DETAIL_INCLUDE = {
     ...END_INCLUDE,
     items: {
         include: {
-            raw_material: { select: { slug: true, barcode: true, name: true } },
-            finish_good: { select: { slug: true, code: true, name: true } },
             item: { select: { id: true, sku: true, name: true, type: true } },
         },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
@@ -569,12 +541,9 @@ export const openQty = (item: Pick<ItemRow, "sent_qty" | "received_qty" | "retur
 export type ItemSums = { count: number; requested: Prisma.Decimal; prepared: Prisma.Decimal; sent: Prisma.Decimal; open: Prisma.Decimal };
 
 const mapItem = (item: ItemRow): ResponseStockTransferItemDTO => {
-    // S7c1: an ITEM line names the item master row; a LEGACY line keeps the old record shape (A30).
-    const ref = item.item
-        ? { id: item.item.id, sku: item.item.sku, name: item.item.name, type: item.item.type }
-        : item.raw_material
-        ? { slug: item.raw_material.slug, code: item.raw_material.barcode, name: item.raw_material.name }
-        : { slug: item.finish_good?.slug ?? "", code: item.finish_good?.code ?? null, name: item.finish_good?.name ?? "" };
+    // A line names the item master row. The identity CHECK guarantees it, so a line without one is a data error (BR34).
+    if (item.item === null) throw integrityError();
+    const ref = { id: item.item.id, sku: item.item.sku, name: item.item.name, type: item.item.type };
     return {
         id: item.id,
         stock_domain: item.stock_domain,

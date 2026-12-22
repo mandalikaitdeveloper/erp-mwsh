@@ -5,28 +5,36 @@ import { assertWarehouseNotFrozen } from "../../../lib/stock-lock.js";
 import * as countService from "../../../modules/application/warehouse/stock-opname/count/count.service.js";
 import * as decisionService from "../../../modules/application/warehouse/stock-opname/decision/decision.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
-import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, month, systemActor, type Person } from "./fixtures.js";
+import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, createPlanRow, type Person } from "./fixtures.js";
+import { newItem } from "../stock/stock.fixture.js";
 
-// S12b: the old FG/RM posting of a LEGACY opname is gone, so this file keeps the decisions that post nothing: the approver
-// rules, return, cancel, and the key check of S14. The ITEM post and approve have their own tests (item-opname.decision.test.ts).
-// A LEGACY opname that tries to post answers 409 (stock-opname.legacy-history.test.ts).
+// This file keeps the decisions that post nothing: the approver rules, return, cancel, and the key check of S14.
+// The ITEM post and approve have their own tests (item-opname.decision.test.ts).
 
 const PREFIX = "sode";
 const WH = "sode-wh-";
+const SKU = "sode-i-";
 const all: WarehouseScope = { all: true };
 const people = {} as Record<"pj" | "approver" | "other" | "both", Person>;
-// The opname lines of a LEGACY document hold `entity_id` without a foreign key, so these decision tests need no old FG row.
-const ids = { wh: "", wh2: "", f1: crypto.randomUUID(), f2: crypto.randomUUID(), f3: crypto.randomUUID() };
-const fgIds = () => [ids.f1, ids.f2, ids.f3];
+const ids = { wh: "", wh2: "", f1: "", f2: "", f3: "" };
+const itemIds = () => [ids.f1, ids.f2, ids.f3];
 
 async function clean() {
     await cleanupOpnames(WH);
 }
 
+async function cleanItems() {
+    await prisma.item.deleteMany({ where: { sku: { startsWith: SKU } } });
+}
+
 beforeAll(async () => {
     await cleanupRbacFixtures(PREFIX);
     await clean();
+    await cleanItems();
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
+    ids.f1 = await newItem("FG", `${SKU}1`, "SODE Item 1");
+    ids.f2 = await newItem("FG", `${SKU}2`, "SODE Item 2");
+    ids.f3 = await newItem("FG", `${SKU}3`, "SODE Item 3");
     ids.wh = (await prisma.warehouse.create({ data: { slug: `${WH}a`, name: "SODE A", type: ["FINISH_GOODS"] } })).id;
     ids.wh2 = (await prisma.warehouse.create({ data: { slug: `${WH}b`, name: "SODE B", type: ["FINISH_GOODS"] } })).id;
     people.pj = await createPerson(PREFIX, "pj", ["warehouse:read", PERM.read, PERM.write]);
@@ -39,18 +47,21 @@ afterEach(clean);
 
 afterAll(async () => {
     await clean();
+    await cleanItems();
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     await cleanupRbacFixtures(PREFIX);
 });
 
 type Row = [system: number, counted: number | null];
-type Seed = { status?: StockOpnameStatus; rows: Row[]; period?: string; tolerance?: number; pjId?: string; round?: number };
+type Seed = { status?: StockOpnameStatus; rows: Row[]; tolerance?: number; pjId?: string; round?: number };
 
-// A LEGACY opname with its items. No old ledger balance is seeded: the old ledger takes no posting (S12b).
-async function seed({ status = "COUNTED", rows, period = "2026-11", tolerance = 2, pjId = people.pj.id, round = 1 }: Seed) {
-    const row = await createPlanRow({ warehouseId: ids.wh, pjId, status, period, tolerance, countRound: round });
+// An ITEM opname with its lines. No balance is seeded: these tests post nothing.
+async function seed({ status = "COUNTED", rows, tolerance = 2, pjId = people.pj.id, round = 1 }: Seed) {
+    const row = await createPlanRow({ warehouseId: ids.wh, pjId, status, tolerance, countRound: round });
     await prisma.stockOpnameItem.createMany({
-        data: rows.map(([system, counted], index) => ({ stock_opname_id: row.id, entity_type: "FG" as const, entity_id: fgIds()[index]!, system_qty: system, counted_qty: counted })),
+        data: rows.map(([system, counted], index) => ({
+            stock_opname_id: row.id, stock_domain: "ITEM" as const, item_id: itemIds()[index]!, item_type: "FG" as const, system_qty: system, counted_qty: counted,
+        })),
     });
     return row;
 }
@@ -71,18 +82,8 @@ describe("post (BR17)", () => {
   });
 });
 
+// BR60: the PJ of an ITEM opname approves it with the approve key (item-opname.decision.test.ts). Only "Kembalikan" stays not-PJ (BR19).
 describe("approve (BR18, AB5)", () => {
-  test("the PJ never approves its own opname, with the approve key or as a system position (AC26)", async () => {
-    const row = await seed({ status: "WAITING_APPROVAL", rows: [[200, 195], [0, 0], [0, 0]], pjId: people.both.id });
-
-    await expect(decisionService.approve(row.slug, { idempotency_key: key() }, actorOf(people.both), all)).rejects.toMatchObject({ statusCode: 403 });
-    expect(await statusOf(row.id)).toBe("WAITING_APPROVAL");
-    await clean();
-    const systemPj = await seed({ status: "WAITING_APPROVAL", rows: [[200, 195], [0, 0], [0, 0]], pjId: systemActor.id });
-    await expect(decisionService.approve(systemPj.slug, { idempotency_key: key() }, systemActor, all)).rejects.toMatchObject({ statusCode: 403 });
-    expect(await statusOf(systemPj.id)).toBe("WAITING_APPROVAL");
-  });
-
   test("answers 403 without the approve key, 409 for another status, and 404 outside the scope", async () => {
     const counted = await seed({ rows: [[1, 1], [0, 0], [0, 0]] });
 
@@ -193,7 +194,7 @@ describe("cancel (BR5, BR23)", () => {
     const item = await prisma.stockOpnameItem.findFirstOrThrow({ where: { stock_opname_id: row.id } });
 
     await expect(decisionService.cancel(row.slug, { reason: "x" }, pj(), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
-    await expect(countService.saveCounts(row.slug, { items: [{ item_id: item.id, entity_type: "FG", counted_qty: 5 }] }, pj(), all)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(countService.saveCounts(row.slug, { items: [{ line_id: item.id, counted_qty: 5 }] }, pj(), all)).rejects.toMatchObject({ statusCode: 409 });
     const other = await createPlanRow({ warehouseId: ids.wh2, pjId: people.pj.id, status: "CANCELLED" });
     await expect(decisionService.cancel(other.slug, { reason: "x" }, pj(), all)).rejects.toMatchObject({ statusCode: 409 });
   });

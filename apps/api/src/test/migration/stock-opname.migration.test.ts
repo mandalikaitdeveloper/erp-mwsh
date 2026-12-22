@@ -21,9 +21,9 @@ async function insertOpname(warehouseId: string, status: string): Promise<string
     opnameSeq += 1;
     const id = crypto.randomUUID();
     await client.query(
-        `INSERT INTO stock_opnames (id, slug, document_number, warehouse_id, status, scheduled_on, stock_period,
-            tolerance_pct, pj_account_id, created_by_id, create_idempotency_key, create_request_hash, updated_at)
-         VALUES ($1, $2, $3, $4, $5::"StockOpnameStatus", '2026-12-01', '2026-12-01', 0, $6, $6, $7, 'hash', now())`,
+        `INSERT INTO stock_opnames (id, slug, document_number, warehouse_id, stock_domain, status, scheduled_on, stock_period,
+            tolerance_pct, pic_account_id, created_by_id, create_idempotency_key, create_request_hash, updated_at)
+         VALUES ($1, $2, $3, $4, 'LEGACY', $5::"StockOpnameStatus", '2026-12-01', '2026-12-01', 0, $6, $6, $7, 'hash', now())`,
         [id, `so-test-${opnameSeq}`, `SO-202612-${String(90000 + opnameSeq)}`, warehouseId, status, ids.account, crypto.randomUUID()],
     );
     return id;
