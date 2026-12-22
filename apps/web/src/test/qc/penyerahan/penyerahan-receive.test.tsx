@@ -165,3 +165,20 @@ it("AC49 Kepala QC takes a waiting document back, and the goods stay in Gudang Q
   fireEvent.click(dialog.getByRole("button", { name: "Batalkan Penyerahan" }));
   expect(await screen.findByText(/^Dibatalkan oleh kepala@example.com/)).toBeTruthy();
 });
+
+it("DS-O04: a refusal of the form, then one of the server, focuses its line after the form opens again", async () => {
+  await show({ items: LINES });
+  const { dialog, quantity, type, press } = open();
+  type("LOT-0014", "51");
+  dialog.getByRole("button", { name: "Terima" }).focus();
+  press("Terima");
+  await waitFor(() => expect(document.activeElement).toBe(quantity("LOT-0014")));
+  expect(receive).not.toHaveBeenCalled();
+
+  receive.mockRejectedValueOnce(new ApiClientError(422, "Periksa isian", { code: "VALIDATION_ERROR", details: [{ path: ["items", 1, "received_qty"], message: "Jumlah tidak sesuai" }] }));
+  type("LOT-0014", "50");
+  dialog.getByRole("button", { name: "Terima" }).focus();
+  press("Terima");
+  await dialog.findByText("Jumlah tidak sesuai");
+  await waitFor(() => expect(document.activeElement).toBe(quantity("LOT-0014")));
+});
