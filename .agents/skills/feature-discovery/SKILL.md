@@ -140,7 +140,7 @@ write `Ready: YYYY-MM-DD, <user | SA name>` in the `Ready` section. Set the PRD 
 - With screens: set `Next: SA`. `SA` still writes the `ui.md` requirements (`feature-design`
   step 6 part A). The SA hand-off comes after that.
 - Without screens: write the SA hand-off note now (self-review result, open questions for
-  `ARC`), and set `Next: ARC`.
+  `ARC`), and set `Next: ARC`. Then open the draft PR (`docs/team.md` → Hand-offs).
 - Team mode: the SA roster goes in the SA hand-off note (`SA executor`). The `SA` holder asks
   it at the start of this phase. `ARC` copies it into the plan.
 - Team mode, Standard and Full: at the SA → `ARC` boundary, ask the boundary question
