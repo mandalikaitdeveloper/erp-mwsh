@@ -148,5 +148,8 @@ Notes:
 | review-DESIGN | round 2 | codex:gpt-6.3-astra high | `b26035a00` → `7772b4887` | orca worker-start | REVISE at `b26035a00`: 1 high, 2 medium | `docs/reviews/2026-12-22-qc-hold-texts-design-r2.md` |
 | review-DESIGN | round 3 | codex:gpt-6.3-astra high | `bef35f24d` → `cf01c78d2` | orca worker-start | REVISE at `bef35f24d`: 0 high, 1 medium | `docs/reviews/2026-12-22-qc-hold-texts-plan-r1.md` |
 | review-PLAN | round 1 | codex:gpt-6.3-astra high | `bef35f24d` → `cf01c78d2` | orca worker-start | REVISE at `bef35f24d`: 2 high, 10 medium | `docs/reviews/2026-12-22-qc-hold-texts-plan-r1.md` |
-| review-DESIGN | round 4 | codex:gpt-6.3-astra high | `cf01c78d2` → next commit | orca worker-start | REVISE at `cf01c78d2`: 0 high, 1 medium | `docs/reviews/2026-12-22-qc-hold-texts-plan-r2.md` |
-| review-PLAN | round 2 | codex:gpt-6.3-astra high | `cf01c78d2` → next commit | orca worker-start | REVISE at `cf01c78d2`: 0 high, 5 medium | `docs/reviews/2026-12-22-qc-hold-texts-plan-r2.md` |
+| review-DESIGN | round 4 | codex:gpt-6.3-astra high | `cf01c78d2` → `79376d78d` | orca worker-start | REVISE at `cf01c78d2`: 0 high, 1 medium | `docs/reviews/2026-12-22-qc-hold-texts-plan-r2.md` |
+| review-PLAN | round 2 | codex:gpt-6.3-astra high | `cf01c78d2` → `79376d78d` | orca worker-start | REVISE at `cf01c78d2`: 0 high, 5 medium | `docs/reviews/2026-12-22-qc-hold-texts-plan-r2.md` |
+| review-DESIGN | round 5 | codex:gpt-6.3-astra high | `79376d78d` | orca worker-start | APPROVED at `79376d78d`: 0 high, 0 medium | `docs/reviews/2026-12-22-qc-hold-texts-plan-r3.md` |
+| review-PLAN | round 3 | codex:gpt-6.3-astra high | `79376d78d` | orca worker-start | APPROVED at `79376d78d`: 0 high, 0 medium | `docs/reviews/2026-12-22-qc-hold-texts-plan-r3.md` |
+| self-review ARC | T4 | claude:claude-opus-5-6 | `79376d78d` | – | – | Plan checklist and plan-checks greps passed; each endpoint has a consumer; every BR, AC, and AB maps to a task |
