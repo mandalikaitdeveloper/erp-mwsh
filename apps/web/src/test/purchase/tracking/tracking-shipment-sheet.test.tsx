@@ -1767,6 +1767,33 @@ describe("locked state after Terima Fisik (BR6, AC9)", () => {
         expect(screen.queryByText("Nomor internal")).toBeNull();
     });
 
+    // C3: a pre-receipt update sent SJ-A of 20/12/2026 and lost its answer; QC then received with an internal number.
+    // The locked number, date, and mark come from the received shipment; the pending body stays only for the resend.
+    test("AC95 a restored attempt sent before the receipt does not show its SJ number and date in the locked fields beside Nomor internal", () => {
+        const pending: HeldAttempt = {
+            ...makePendingShipmentAttempt(),
+            payload: { kind: "update", variables: { poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, sj_number: "SJ-A", sj_date: "2026-12-20" } } },
+        };
+        setShipment({ ...receivedFields(), sj_number: "SJ-2612-IMP-005", sj_date: "2026-12-22", sj_number_internal: true });
+        updateStatus = "uncertain";
+        updateError = new ApiOutcomeUnknownError("network", new TypeError("offline"));
+        const view = render(<SheetWithAttempt open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" attempt={pending} />);
+
+        expect(input("Nomor SJ").value).toBe("SJ-2612-IMP-005");
+        expect(input("Nomor SJ").disabled).toBe(true);
+        expect(input("Tanggal SJ").value).toBe("2026-12-22");
+        expect(screen.getByText("Nomor internal")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+        view.unmount();
+
+        // Before the receipt the same attempt shows what it sent, so a reopen never edits the payload of its key (DS-M07).
+        setShipment({ sj_number: null, sj_date: null });
+        render(<SheetWithAttempt open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" attempt={pending} />);
+        expect(input("Nomor SJ").value).toBe("SJ-A");
+        expect(input("Tanggal SJ").value).toBe("2026-12-20");
+        expect(screen.queryByText("Nomor internal")).toBeNull();
+    });
+
     test("AC9: a 409 SHIPMENT_ALREADY_RECEIVED from the server shows its message on the form", async () => {
         updateMutate.mockImplementationOnce((_variables, options) => options.onError?.(new ApiClientError(409, "Pengiriman sudah diterima. Item dikunci.", { success: false, code: "SHIPMENT_ALREADY_RECEIVED" })));
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);

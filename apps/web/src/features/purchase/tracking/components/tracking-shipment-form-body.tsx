@@ -138,12 +138,12 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
     // A restored sheet shows the pending payload. The saved shipment stays the base of the dirty check, so a form that
     // unlocks after a rejected resend still asks before it drops what the user entered.
     const baseValues = shipmentFormDefaults(base.shipment, base.detail.items, prefillItemSlug);
-    // The restored form holds the body and the chosen files of the pending attempt (a resend sends the same files).
+    // The restored form holds the body and files of the pending attempt; a received snapshot keeps its locked SJ data (AC95).
     const [restoredValues] = useState(() => {
         const command = restoredAttempt?.payload;
         if (command === undefined) return undefined;
         const { body, sj_files, packing_list_files } = command.variables;
-        return shipmentFormWithAttempt(baseValues, body, { sj_files, packing_list_files });
+        return shipmentFormWithAttempt(baseValues, body, { sj_files, packing_list_files }, received);
     });
     const form = useForm<ShipmentFormValues>({
         resolver,
