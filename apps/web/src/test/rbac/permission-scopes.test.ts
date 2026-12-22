@@ -116,10 +116,21 @@ describe("permission scope hierarchy", () => {
         // The release decision key of the final decision (BR36) sits in the Incoming scope by its prefix.
         expect(classifyPermission(permission("qc:incoming:release")).id).toBe("qc-incoming");
         expect(qcItems.map((item) => item.key)).toContain("qc:incoming:release");
-        expect(qcItems).toHaveLength(21);
+        // qc/category-scope BR1: the three category keys join the 21 keys above.
+        expect(qcItems).toHaveLength(24);
         const scopes = getPermissionScopes(qcItems);
-        expect(scopes.map((scope) => scope.id)).toEqual(["qc-incoming", "qc-issue", "qc-penyerahan", "qc-sampling-standard"]);
+        expect(scopes.map((scope) => scope.id).sort()).toEqual(["qc-category", "qc-incoming", "qc-issue", "qc-penyerahan", "qc-sampling-standard"]);
         expect(scopes.every((scope) => scope.module === "qc")).toBe(true);
+    });
+
+    test("AC1: the role editor lists group \"QC — Kategori PO\" with the three category keys", () => {
+        const keys = ["qc:category:fragrance:read", "qc:category:import:read", "qc:category:local:read"];
+        for (const key of keys) {
+            expect(classifyPermission(permission(key))).toMatchObject({ id: "qc-category", label: "QC — Kategori PO", breadcrumb: ["QC", "Kategori PO"] });
+        }
+        const scope = getPermissionScopes(getAllPermissions()).find((candidate) => candidate.id === "qc-category");
+        expect(scope?.label).toBe("QC — Kategori PO");
+        expect(scope?.items.map((item) => item.key).sort()).toEqual(keys);
     });
 
     test("two app items make two scopes named by the client, the access key first (AC49, AC25)", () => {

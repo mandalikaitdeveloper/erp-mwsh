@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { poPermission } from "@/features/purchase/po/po-permissions";
+import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import * as issueService from "@/features/qc/issue/issue.service";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
@@ -43,7 +44,7 @@ afterEach(() => {
 const without = (keys: string[], dropped: string): string[] => keys.filter((key) => key !== dropped);
 
 describe("Terima Fisik gate (qc:incoming:receive + category receive)", () => {
-  const keys = ["qc:incoming:read", "qc:incoming:receive", poPermission("LOCAL", "read"), poPermission("LOCAL", "receive")];
+  const keys = ["qc:incoming:read", "qc:incoming:receive", qcCategoryRead("LOCAL"), poPermission("LOCAL", "receive")];
   const awaiting = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
     ...wireIncoming, status: "AWAITING_RECEIPT", received_on: null, receipt: null, items: [wireIncomingItem({ lots: [] })], timeline: [], attachments: [],
   });

@@ -4,14 +4,14 @@ import { ApiClientError } from "@/lib/api";
 import { printHtmlInHost } from "@/lib/utils/print-host";
 import { errorAtom } from "@/shared/store";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { poPermission } from "@/features/purchase/po/po-permissions";
+import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 
 /** Both keys of every lot document (lot-release ui.md → Permission matrix). */
 export function useCanPrintLot(incoming: ResponseQCIncomingDTO): boolean {
   const { has } = usePermissions();
-  return has(PERMISSIONS.qc.incomingRead) && has(poPermission(incoming.po.category, "read"));
+  return has(PERMISSIONS.qc.incomingRead) && has(qcCategoryRead(incoming.po.category));
 }
 
 /** Prints one document of a lot in the print tab. Call `print` in the click, so the browser lets the tab open. */

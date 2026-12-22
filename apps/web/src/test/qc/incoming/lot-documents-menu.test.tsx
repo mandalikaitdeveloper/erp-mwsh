@@ -82,7 +82,7 @@ it("final-decision BR6 a released count has its Laporan Kuantitas, and a correct
   expect(await printMock.mock.calls[0]![0]()).toContain("Laporan Kuantitas");
 });
 
-const COUNT_GRANTS = ["qc:incoming:read", "qc:incoming:count", "purchase:po:local:read", "purchase:po:local:receive"];
+const COUNT_GRANTS = ["qc:incoming:read", "qc:incoming:count", "qc:category:local:read", "purchase:po:local:receive"];
 it.each([["with the count keys", COUNT_GRANTS, true], ["without qc:incoming:count", DECIDE_GRANTS, false]])("final-decision BR7 a count on HOLD has its BA, and the upload %s: %s", (_case, grants, uploads) => {
   show([], { grants, lot: { counted_at: null, hold_qty: 0, counts: [wireCount("c-1", { outcome: "HOLD", ba_number: "BAK-202612-00001" })] } });
   openMenu();
@@ -112,7 +112,7 @@ it("a reader without the PO category key, and a corrected receive, have no menu"
   expect(screen.queryByRole("button", { name: /^Dokumen/ })).toBeNull();
 });
 
-it.each([["without qc:incoming:decide", { grants: ["qc:incoming:read", "purchase:po:local:read"] }], ["while a save is uncertain", { locked: true }]])("FS01 %s only the BA and the report show", (_case, options) => {
+it.each([["without qc:incoming:decide", { grants: ["qc:incoming:read", "qc:category:local:read"] }], ["while a save is uncertain", { locked: true }]])("FS01 %s only the BA and the report show", (_case, options) => {
   show([wireHold()], options);
   openMenu();
   expect(items()).toEqual(["Unduh BA BAH-202612-00001", "Unduh Laporan Kualitas"]);

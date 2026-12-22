@@ -61,6 +61,7 @@ vi.mock("@/features/qc/incoming/use.incoming", async (importOriginal) => {
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { PERMISSIONS } from "@/shared/permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
+import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
@@ -149,7 +150,7 @@ describe("IncomingDetailPage Lampiran permission matrix", () => {
         incoming = arrival();
         heldPermissions.add(PERMISSIONS.qc.incomingCreate);
         heldPermissions.add(PERMISSIONS.qc.incomingRead);
-        heldPermissions.add(poPermission(incoming.po.category, "read"));
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
 
         renderDetail("Dokumen");
 
@@ -161,7 +162,7 @@ describe("IncomingDetailPage Lampiran permission matrix", () => {
     it("with the category read key but without the create key: Unduh shows, Tambah Lampiran and Hapus stay hidden", () => {
         incoming = arrival();
         heldPermissions.add(PERMISSIONS.qc.incomingRead);
-        heldPermissions.add(poPermission(incoming.po.category, "read"));
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
 
         renderDetail("Dokumen");
 
@@ -175,7 +176,7 @@ describe("IncomingDetailPage Lampiran permission matrix", () => {
 describe("IncomingDetailPage Lampiran write controls sit under <Can> (FS01)", () => {
     const grantAll = () => {
         heldPermissions.add(PERMISSIONS.qc.incomingCreate);
-        heldPermissions.add(poPermission(incoming.po.category, "read"));
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
     };
     const gateOf = (button: HTMLElement) => JSON.parse(button.closest("[data-can]")?.getAttribute("data-can") ?? "null") as { allOf?: string[] } | null;
 
@@ -185,7 +186,7 @@ describe("IncomingDetailPage Lampiran write controls sit under <Can> (FS01)", ()
 
         renderDetail("Dokumen");
 
-        const expected = [PERMISSIONS.qc.incomingCreate, poPermission(incoming.po.category, "read")];
+        const expected = [PERMISSIONS.qc.incomingCreate, qcCategoryRead(incoming.po.category)];
         expect(gateOf(screen.getByRole("button", { name: "Tambah Lampiran" }))?.allOf).toEqual(expected);
         expect(gateOf(screen.getByRole("button", { name: "Aksi lainnya Packing List SJ-001" }))?.allOf).toEqual(expected);
     });
@@ -212,11 +213,11 @@ describe("IncomingDetailPage Lampiran write controls sit under <Can> (FS01)", ()
 });
 
 /** Every key of a count (ui.md → Permission matrix). */
-const countKeys = () => [PERMISSIONS.qc.incomingCount, poPermission(incoming.po.category, "read"), poPermission(incoming.po.category, "receive")];
+const countKeys = () => [PERMISSIONS.qc.incomingCount, qcCategoryRead(incoming.po.category), poPermission(incoming.po.category, "receive")];
 const grantCount = (without?: string) => countKeys().filter((key) => key !== without).forEach((key) => heldPermissions.add(key));
 
 /** Every key of Terima Fisik (ui.md → Permission matrix). The server checks the same three. */
-const receiveKeys = () => [PERMISSIONS.qc.incomingReceive, poPermission(incoming.po.category, "read"), poPermission(incoming.po.category, "receive")];
+const receiveKeys = () => [PERMISSIONS.qc.incomingReceive, qcCategoryRead(incoming.po.category), poPermission(incoming.po.category, "receive")];
 
 describe("IncomingDetailPage Terima Fisik (FS01)", () => {
     it.each([0, 1, 2])("hides Terima Fisik without receive key %i", (missing) => {
@@ -236,7 +237,7 @@ describe("IncomingDetailPage Terima Fisik (FS01)", () => {
 });
 
 describe("IncomingDetailPage Cetak Penerimaan Barang (form FRM-QC-01)", () => {
-    const printKeys = () => [PERMISSIONS.qc.incomingRead, poPermission(incoming.po.category, "read")];
+    const printKeys = () => [PERMISSIONS.qc.incomingRead, qcCategoryRead(incoming.po.category)];
 
     it("prints the arrival of a received Incoming with both read keys", async () => {
         incoming = withLot(false);
@@ -303,7 +304,7 @@ describe("IncomingDetailPage count and decision actions", () => {
     it("shows Cek Kualitas with decide and PO category read keys", () => {
         incoming = withLot(true);
         heldPermissions.add(PERMISSIONS.qc.incomingDecide);
-        heldPermissions.add(poPermission(incoming.po.category, "read"));
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
         renderDetail();
         expect(screen.getByRole("button", { name: "Cek Kualitas" })).toBeDefined();
     });
@@ -312,6 +313,7 @@ describe("IncomingDetailPage count and decision actions", () => {
 describe("IncomingDetailPage correction dialogs", () => {
     const grantCorrection = () => {
         heldPermissions.add(PERMISSIONS.qc.incomingCorrect);
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
         heldPermissions.add(poPermission(incoming.po.category, "reverse"));
     };
 
@@ -356,15 +358,18 @@ describe("IncomingDetailPage correction dialogs", () => {
             }];
         }
         if (kind === "RECEIVE") grantCorrection();
-        else heldPermissions.add(PERMISSIONS.qc.incomingCorrect);
+        else {
+            heldPermissions.add(PERMISSIONS.qc.incomingCorrect);
+            heldPermissions.add(qcCategoryRead(incoming.po.category));
+        }
         renderDetail("Riwayat");
 
         const label = kind === "RECEIVE" ? "penerimaan lot LOT-001" : "keputusan lot LOT-001";
         const button = screen.getByRole("button", { name: new RegExp(`^Koreksi ${label}`) });
         const gate = JSON.parse(button.closest("[data-can]")?.getAttribute("data-can") ?? "null") as { allOf?: string[] } | null;
         expect(gate?.allOf).toEqual(kind === "RECEIVE"
-            ? [PERMISSIONS.qc.incomingCorrect, poPermission(incoming.po.category, "reverse")]
-            : [PERMISSIONS.qc.incomingCorrect]);
+            ? [PERMISSIONS.qc.incomingCorrect, qcCategoryRead(incoming.po.category), poPermission(incoming.po.category, "reverse")]
+            : [PERMISSIONS.qc.incomingCorrect, qcCategoryRead(incoming.po.category)]);
         fireEvent.click(button);
 
         expect(screen.getByRole("alertdialog", { name: "Koreksi Transaksi Lot" })).toBeDefined();
@@ -380,6 +385,8 @@ describe("IncomingDetailPage Batalkan Kedatangan keeps the reason dialog of toda
     it("starts with an empty reason on each open and closes after the cancel is saved", async () => {
         incoming = { ...arrival(), shipment: null };
         heldPermissions.add(PERMISSIONS.qc.incomingCancel);
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
+        heldPermissions.add(poPermission(incoming.po.category, "receive"));
         const cancel = vi.spyOn(incomingService, "cancel").mockResolvedValue(incoming);
         renderDetail();
         const dialog = () => within(screen.getByRole("alertdialog", { name: "Batalkan Kedatangan" }));
@@ -479,7 +486,7 @@ describe("Incoming detail navigation", () => {
         heldPermissions.add(PERMISSIONS.qc.incomingCount);
         heldPermissions.add(PERMISSIONS.qc.incomingDecide);
         heldPermissions.add(poPermission(incoming.po.category, "receive"));
-        heldPermissions.add(poPermission(incoming.po.category, "read"));
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
         renderDetail();
         const recorded = within(screen.getByRole("row", { name: /^LOT-001/ }));
         expect(recorded.getByText("10 KG")).toBeDefined();
@@ -498,7 +505,7 @@ describe("Incoming detail navigation", () => {
         const item = incoming.items![0]!;
         item.lots.push({ ...withLot(false).items![0]!.lots[0]!, slug: "lot-2", lot_code: "LOT-002" });
         heldPermissions.add(PERMISSIONS.qc.incomingDecide);
-        heldPermissions.add(poPermission(incoming.po.category, "read"));
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
         renderDetail();
         expect(screen.getByRole("heading", { name: "Cek kualitas tiap lot" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Cek Kualitas" })).toBeDefined();
@@ -562,6 +569,8 @@ describe("IncomingDetailPage linked to a shipment (AC14, AC24)", () => {
     it("keeps Batalkan for an incoming created before the release (no shipment) and shows no hint", () => {
         incoming = arrival();
         heldPermissions.add(PERMISSIONS.qc.incomingCancel);
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
+        heldPermissions.add(poPermission(incoming.po.category, "receive"));
         renderDetail();
         expect(screen.getByRole("button", { name: "Batalkan" })).toBeTruthy();
         expect(screen.queryByText(HINT)).toBeNull();
@@ -870,5 +879,86 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
         await waitFor(() => expect(screen.queryByText(uncertainTitle)).toBeNull());
         expect(issueButton().disabled).toBe(false);
         expect(toasts).toEqual([{ title: "Batch supplier tersimpan", message: "" }]);
+    });
+});
+
+// qc/category-scope AC10, AC11: a QC-only user (QC category key, no Purchase key) works the Incoming; the PO number is not a link.
+describe("IncomingDetailPage QC category scope (AC10, AC11)", () => {
+    const poLink = () => document.querySelector('a[data-to="/purchase/po/$slug"]');
+
+    it("AC11: with the QC category key and no Purchase key, Pratinjau and Unduh of the Packing List show", () => {
+        incoming = arrival();
+        heldPermissions.add(PERMISSIONS.qc.incomingRead);
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
+
+        renderDetail("Dokumen");
+
+        expect(screen.getByRole("button", { name: "Lihat Packing List SJ-001" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Unduh Packing List SJ-001" })).toBeDefined();
+    });
+
+    it("AC10: the PO number is plain text without the Purchase read key", () => {
+        incoming = arrival();
+        heldPermissions.add(PERMISSIONS.qc.incomingRead);
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
+
+        renderDetail();
+
+        expect(poLink()).toBeNull();
+        expect(screen.getByText(incoming.po.po_number ?? "—")).toBeDefined();
+    });
+
+    it("QC staff without the Purchase receive key sees no Batal", () => {
+        incoming = { ...arrival(), shipment: null };
+        heldPermissions.add(PERMISSIONS.qc.incomingRead);
+        heldPermissions.add(PERMISSIONS.qc.incomingCancel);
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
+
+        renderDetail();
+
+        expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
+    });
+
+    it("QC receiver with both keys sees Batal", () => {
+        incoming = { ...arrival(), shipment: null };
+        heldPermissions.add(PERMISSIONS.qc.incomingRead);
+        heldPermissions.add(PERMISSIONS.qc.incomingCancel);
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
+        heldPermissions.add(poPermission(incoming.po.category, "receive"));
+
+        renderDetail();
+
+        expect(screen.getByRole("button", { name: "Batalkan" })).toBeTruthy();
+    });
+
+    it("AC10: the PO number is a link with the Purchase read key", () => {
+        incoming = arrival();
+        heldPermissions.add(PERMISSIONS.qc.incomingRead);
+        heldPermissions.add(PERMISSIONS.purchase.localRead);
+
+        renderDetail();
+
+        expect(poLink()).not.toBeNull();
+    });
+
+    it("hides the Packing List preview and download with the Purchase read key only", () => {
+        incoming = arrival();
+        heldPermissions.add(PERMISSIONS.qc.incomingRead);
+        heldPermissions.add(PERMISSIONS.purchase.localRead);
+
+        renderDetail("Dokumen");
+
+        expect(screen.queryByRole("button", { name: "Lihat Packing List SJ-001" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Unduh Packing List SJ-001" })).toBeNull();
+    });
+
+    it("prints a lot with the QC category key and no Purchase key", () => {
+        incoming = withLot(false);
+        heldPermissions.add(PERMISSIONS.qc.incomingRead);
+        heldPermissions.add(qcCategoryRead(incoming.po.category));
+
+        renderDetail();
+
+        expect(screen.getByRole("button", { name: "Cetak Penerimaan Barang" })).toBeDefined();
     });
 });

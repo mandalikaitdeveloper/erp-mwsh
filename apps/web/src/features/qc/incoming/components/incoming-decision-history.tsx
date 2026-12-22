@@ -3,7 +3,7 @@ import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachme
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { poPermission } from "@/features/purchase/po/po-permissions";
+import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import { formatNumber } from "@/lib/utils";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
 import { ISSUE_STATUS, SAMPLE_PURPOSE } from "@/features/qc/components/qc-labels";
@@ -38,7 +38,7 @@ type DecisionHistoryProps = IncomingHistoryActions & {
 export function IncomingDecisionHistory({ lot, uom, incoming, ...actions }: DecisionHistoryProps) {
   const { has } = usePermissions();
   const [open, setOpen] = useState<Open | null>(null);
-  const canOpen = has(poPermission(incoming.po.category, "read"));
+  const canOpen = has(qcCategoryRead(incoming.po.category));
   return (
     <>
       {lot.decisions.map((decision) => (

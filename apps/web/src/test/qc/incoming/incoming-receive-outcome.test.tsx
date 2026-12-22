@@ -13,6 +13,7 @@ import { watchIncomingScope } from "@/features/qc/incoming/incoming-scope";
 import * as service from "@/features/qc/incoming/incoming.service";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { poPermission } from "@/features/purchase/po/po-permissions";
+import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
 import { wireIncoming, wireItemFields } from "../qc.fixtures";
 
@@ -25,7 +26,7 @@ vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefi
 vi.mock("@/components/ui/form/date-picker", () => import("@/test/purchase/tracking/date-picker.stub"));
 
 // Page-level harness: the real detail page, the real receive hook, and the real dialog. Only the service is mocked.
-const grants = ["qc:incoming:read", "qc:incoming:receive", poPermission("LOCAL", "read"), poPermission("LOCAL", "receive")];
+const grants = ["qc:incoming:read", "qc:incoming:receive", qcCategoryRead("LOCAL"), poPermission("LOCAL", "receive")];
 const uncertainTitle = "Status penyimpanan belum pasti";
 const savedStale = "Terima fisik tersimpan. Data terbaru gagal dimuat.";
 

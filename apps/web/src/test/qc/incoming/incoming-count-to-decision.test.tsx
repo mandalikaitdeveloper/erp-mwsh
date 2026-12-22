@@ -33,7 +33,7 @@ class ResizeObserverMock {
 vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 Element.prototype.scrollIntoView = vi.fn();
 
-const COUNT_KEYS = ["qc:incoming:read", "qc:incoming:count", "purchase:po:local:read", "purchase:po:local:receive"];
+const COUNT_KEYS = ["qc:incoming:read", "qc:incoming:count", "qc:category:local:read", "purchase:po:local:receive"];
 const counted = { version: 3, counted_at: "2026-10-17T11:00:00.000Z", hold_qty: 60,
   sampling_plan: { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "PCS", plan_key: "a".repeat(64) } };
 const before = countIncoming([countLot("a", 60)]);

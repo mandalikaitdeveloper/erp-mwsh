@@ -35,6 +35,7 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
         writeDescription: "Mencatat produksi dan pengiriman membutuhkan izin ini, izin baca PO Tracking, dan izin baca pada kategori PO terkait.",
     },
     { id: "qc-incoming", module: "qc", family: "incoming", label: "QC — Incoming", breadcrumb: ["QC", "Incoming"], prefixes: ["qc:incoming:"] },
+    { id: "qc-category", module: "qc", family: "category", label: "QC — Kategori PO", breadcrumb: ["QC", "Kategori PO"], prefixes: ["qc:category:"] },
     { id: "qc-issue", module: "qc", family: "issue", label: "QC — Goods Issue", breadcrumb: ["QC", "Goods Issue"], prefixes: ["qc:issue:"] },
     { id: "qc-penyerahan", module: "qc", family: "penyerahan", label: "QC — Penyerahan", breadcrumb: ["QC", "Penyerahan"], prefixes: ["qc:penyerahan:"] },
     { id: "qc-sampling-standard", module: "qc", family: "sampling-standard", label: "QC — Standar Sampling", breadcrumb: ["QC", "Standar Sampling"], prefixes: ["qc:sampling-standard:"] },
