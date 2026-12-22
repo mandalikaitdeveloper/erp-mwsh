@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useForm } from "react-hook-form";
 import { Form } from "@/components/ui/form/main";
@@ -80,8 +80,12 @@ describe("FG Builder Detail step: Wajib uji khusus (BR2, AC2, AC3)", () => {
 });
 
 describe("FG Builder: turning Rencanakan Pembelian off clears the flag (BR2, AC3)", () => {
-  function BothSteps() {
-    const form = useForm<FgBuilderFormValues>({ defaultValues: { plan_purchase: true, special_test_required: true, suppliers: [] } });
+  const SUPPLIER_ROW = {
+    supplier_slug: "pt-kaca-jaya", new_supplier: null, currency: "IDR", unit_price: "1000", min_buy: "", lead_time: "", is_preferred: true,
+  } as const;
+
+  function BothSteps({ suppliers = [] }: { suppliers?: FgBuilderFormValues["suppliers"] }) {
+    const form = useForm<FgBuilderFormValues>({ defaultValues: { plan_purchase: true, special_test_required: true, suppliers } });
     methods = form;
     return (
       <Form methods={form} onSubmit={form.handleSubmit(() => undefined)}>
@@ -99,6 +103,22 @@ describe("FG Builder: turning Rencanakan Pembelian off clears the flag (BR2, AC3
     expect(methods?.getValues("special_test_required")).toBe(false);
     fireEvent.click(screen.getByRole("checkbox", { name: "Rencanakan Pembelian" }));
 
+    expect(screen.getByRole("checkbox", { name: "Wajib uji khusus" }).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("clears the flag when the Matikan dialog confirms turning the setting off with supplier rows", async () => {
+    render(<BothSteps suppliers={[SUPPLIER_ROW]} />);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Rencanakan Pembelian" }));
+    // The rows hold, so the dialog asks first and nothing changes until it confirms.
+    expect(methods?.getValues("special_test_required")).toBe(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Matikan" }));
+
+    expect(methods?.getValues("plan_purchase")).toBe(false);
+    expect(methods?.getValues("special_test_required")).toBe(false);
+    // The modal dialog hides the page from the role queries until it closes.
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    fireEvent.click(screen.getByRole("checkbox", { name: "Rencanakan Pembelian" }));
     expect(screen.getByRole("checkbox", { name: "Wajib uji khusus" }).getAttribute("aria-checked")).toBe("false");
   });
 });
