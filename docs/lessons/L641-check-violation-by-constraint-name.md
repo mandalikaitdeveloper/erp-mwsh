@@ -1,4 +1,4 @@
-# L640 — A table CHECK violation has no constraint field under adapter-pg
+# L641 — A table CHECK violation has no constraint field under adapter-pg
 
 Date: 2026-12-22 · Area: database · Source: review · Status: active
 Keywords: prisma, check, 23514, adapter-pg, constraint, locale

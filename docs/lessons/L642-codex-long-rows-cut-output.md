@@ -1,4 +1,4 @@
-# L641 — Codex review answers BLOCKED when long table rows cut its tool output
+# L642 — Codex review answers BLOCKED when long table rows cut its tool output
 
 Date: 2026-12-22 · Area: review · Source: review · Status: active
 Keywords: codex, luna, blocked, diff, fold, table

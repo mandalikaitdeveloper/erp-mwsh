@@ -1,4 +1,4 @@
-# L642 — Sonnet workers used sed -i despite the Edit-only rule
+# L643 — Sonnet workers used sed -i despite the Edit-only rule
 
 Date: 2026-12-22 · Area: tooling · Source: execution · Status: active
 Keywords: sed, worker, sonnet, edit, transcript

@@ -1,4 +1,4 @@
-# L639 — zsh reads a colon after a variable as a modifier
+# L640 — zsh reads a colon after a variable as a modifier
 
 Date: 2026-12-22 · Area: shell · Source: execution · Status: active
 Keywords: zsh, push, refspec, modifier, colon
