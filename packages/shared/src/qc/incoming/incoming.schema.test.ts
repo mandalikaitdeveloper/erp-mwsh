@@ -1262,3 +1262,15 @@ describe("internal batch response fields are optional in the lock (L212, BR60)",
     expect(ResponseQCIncomingSchema.safeParse(detail({ batch_changes: [{ ...change, to_internal: "ya" }] })).success).toBe(false);
   });
 });
+
+describe("special_test_required on the Incoming lot (special-test-required api.md; H06)", () => {
+  const lotSchema = ResponseQCIncomingSchema.shape.items.unwrap().element.shape.lots.element;
+  test("a lot carries the optional boolean flag of its item", () => {
+    expect(lotSchema.parse({ ...lot, special_test_required: true }).special_test_required).toBe(true);
+    expect(lotSchema.parse({ ...lot, special_test_required: false }).special_test_required).toBe(false);
+    expect(lotSchema.safeParse({ ...lot, special_test_required: "ya" }).success).toBe(false);
+  });
+  test("H06: a lot stored before the change still parses without it", () => {
+    expect(lotSchema.parse(lot).special_test_required).toBeUndefined();
+  });
+});

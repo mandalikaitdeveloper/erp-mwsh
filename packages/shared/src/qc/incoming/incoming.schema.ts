@@ -611,6 +611,8 @@ const QCIncomingLotResponseSchema = z.object({
   special_test_blockers: z.array(QCSpecialTestBlockerSchema).optional(),
   // Additive (special-test BR22): the units of the posted special-test Goods Issues of the lot.
   special_sample_qty: RMStockBalanceQuantitySchema.optional(),
+  // Additive (special-test-required api.md): the flag "Wajib uji khusus" of the lot item. Absent in an answer stored before it.
+  special_test_required: z.boolean().optional(),
 });
 
 const QCIncomingItemResponseSchema = z.object({
