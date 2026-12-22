@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
+import { useSetAtom } from "jotai";
 import { PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
+import { errorAtom } from "@/shared/store";
 import { isLotBatchOpen } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { useQCRefusal } from "../../use.qc-command";
 import { useIncomingSupplierBatch, type SupplierBatchRecovery } from "../use.incoming-supplier-batch";
 import { IncomingBatchDialog } from "./incoming-batch-dialog";
 
@@ -72,6 +75,17 @@ export function IncomingBatchNotice({ batch, allowed, onReload, open = false, on
   );
 }
 
+/**
+ * The page shows a sure refusal that arrives while the dialog is closed, for example the answer of "Kirim Ulang" after a
+ * cancelled Incoming closed the dialog (AC99). Showing it ends the attempt, so the notice of an unknown result goes (FS12). Any
+ * other rejection, also a generic 422, keeps the attempt for a resend.
+ */
+function IncomingBatchRefusal({ batch }: { batch: SupplierBatchRecovery }) {
+  const setError = useSetAtom(errorAtom);
+  useQCRefusal(batch, (error) => setError({ message: error.message }));
+  return null;
+}
+
 type IncomingBatchPartProps = {
   batch: IncomingBatchPartState;
   /** The Incoming of the page, or undefined while the page hides it (403, 404). */
@@ -103,6 +117,8 @@ export function IncomingBatchPart({ batch, incoming, readAt, onReload }: Incomin
   return (
     <>
       <IncomingBatchNotice batch={batch} allowed={allowed} onReload={onReload} open={open} onOpen={() => setDialogOpen(true)} onClose={() => setDialogOpen(false)} />
+      {/* The dialog shows the refusals of its own saves at their fields; the page owner takes them only while it is closed. */}
+      {!open && <IncomingBatchRefusal batch={batch} />}
       {open && (
         <IncomingBatchDialog incoming={incoming} recovery={batch} onReload={onReload} canPreview={has(poPermission(incoming.po.category, "read"))}
           onClose={() => setDialogOpen(false)} />

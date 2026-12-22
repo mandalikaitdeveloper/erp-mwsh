@@ -1292,6 +1292,7 @@ describe("Ubah Terima Fisik: the real SJ number of an internal one (AC96–AC101
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     const { wrapper } = setupQueryClient();
     const store = signInWith(RECEIVE_GRANTS);
+    currentStore = store;
     const ui = (next: ResponseQCIncomingDTO) => <Provider store={store}><PartPage incoming={next} /></Provider>;
     const { rerender } = render(ui(incoming), { wrapper });
     return (next: ResponseQCIncomingDTO) => rerender(ui(next));
@@ -1335,5 +1336,54 @@ describe("Ubah Terima Fisik: the real SJ number of an internal one (AC96–AC101
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(save.mock.calls[1]?.[1]).toEqual({ sj: sjBody() });
     expect(save.mock.calls[1]?.[2]).toBe(save.mock.calls[0]?.[2]);
+  });
+
+  /** An unknown SJ-only result, closed, then a read that shows the Incoming cancelled; "Kirim Ulang" of the page waits on `answer`. */
+  const resendOnCancelled = async () => {
+    const lots = [wireBatchLot("lot-a", LOT_A)];
+    const refresh = renderPart(internalSj(lots));
+    let answer: (error: unknown) => void = () => undefined;
+    save.mockRejectedValueOnce(lost()).mockImplementationOnce(() => new Promise((_resolve, reject) => { answer = reject; }));
+    fireEvent.click(opener()!);
+    typeSj(REAL_SJ, "2026-12-21");
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+    fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    refresh(internalSj(lots, { status: "CANCELLED" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    // The cancelled Incoming closes the dialog at once (AC99); the resend still waits for its answer.
+    await waitFor(() => expect(currentStore?.get(errorAtom).message).toBe("Incoming sudah dibatalkan"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ubah Terima Fisik" })).toBeNull());
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    return (error: unknown) => act(async () => answer(error));
+  };
+
+  // C2: a sure refusal that arrives after the cancellation closed the dialog is shown by the page, and ends the attempt (FS12).
+  it("AC99 a QC_STATE_INVALID that answers the page resend after the dialog closed ends the attempt with its message", async () => {
+    const reject = await resendOnCancelled();
+
+    await reject(new ApiClientError(400, "Status Incoming tidak dapat diubah", { code: "QC_STATE_INVALID" }));
+
+    await waitFor(() => expect(currentStore?.get(errorAtom).message).toBe("Status Incoming tidak dapat diubah"));
+    expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Periksa Akses" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+  });
+
+  // C2: a generic 422 comes before the replay check, so the result stays unknown and the same attempt can go again (ui.md → Unknown result).
+  it("AC99 a generic 422 after the dialog closed keeps the same attempt with Kirim Ulang and its key", async () => {
+    const reject = await resendOnCancelled();
+
+    await reject(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR" }));
+
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Periksa Data" })).toBeDefined();
+    save.mockRejectedValueOnce(lost());
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(3));
+    expect(save.mock.calls[2]?.[1]).toEqual({ sj: sjBody() });
+    expect(save.mock.calls[2]?.[2]).toBe(save.mock.calls[0]?.[2]);
   });
 });
