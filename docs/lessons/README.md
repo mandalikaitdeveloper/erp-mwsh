@@ -662,3 +662,5 @@ Lesson ids on staging differ from main for these lessons:
 | L619 | 2026-12-22 | backend | After API code removes a branch, run the web typecheck before the CODE review. | TS6133, noUnusedParameters, web, tsc, rpc, unused, removal | active |
 | L620 | 2026-12-22 | tooling | Run test:migration after the API suite, never at the same time; rerun a hook timeout alone. | test:migration, parallel, timeout, hook, load, contention, verify | active |
 | L621 | 2026-12-22 | process | Before the plan approval, commit no probe-log row; keep it in the review record until approval. | plan-gate, probe, agent-transport-probes, design, planning-path | active |
+| L622 | 2026-12-22 | review | In a role sweep, report routes that reach a read apart from 404s with placeholder values. | sweep, role, grant, frozen, 404, placeholder, coverage, BR39 | active |
+| L623 | 2026-12-22 | tooling | Before a clone restore, run pg_restore -f /dev/null on the dump; any error means a cut file. | dump, pg_restore, clone, truncated, end | active |
