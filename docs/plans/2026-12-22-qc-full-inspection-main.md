@@ -247,3 +247,5 @@ unit of the item. The older defect (a destructive test of 13 PCS posts 13 BOX on
 | be | CODE review r1 | antigravity:gemini-4-neon-high | 61f76cc6b | `docs/reviews/2026-12-23-qc-full-inspection-main-code-be-r1.md` | 0 | REVISE: 1 high (A10 in a count correction with a Hold or Cek ulang), 2 low; all accepted |
 | both | hand-off FE and BE | ARC session | 9552a1622 (fe 453795d5e), 59be6dcc8 (be 2f2dcabb2) | merged without a conflict. No check ran on the merged tree | – | BE merged before its CODE review was APPROVED: r1 F1 (high) is open, and its fix is in work |
 | both | T23 to T28 | – | – | – | – | skipped by the user on 2026-12-23 ("skip test dan qa langsung push dan buat pr"): records, full verify, CODE review of the branch, QA report, QA final review |
+| be | CODE review r1 fixes | claude:claude-opus-5-6 | 743788543 (F1), f3f949790 (F2) | the two changed test files: 27 and 40 pass | 0 | RED 4 and 1. ARC read both changes. No typecheck, broad suite, or security update for them (user: skip the tests) |
+| be | CODE review r2 | antigravity:gemini-4-neon-high | f3f949790 | – | – | not run: the usage limit of Antigravity, until 2026-12-23 05:54 WIB |
