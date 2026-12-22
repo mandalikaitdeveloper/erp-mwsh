@@ -205,6 +205,7 @@ Lesson candidates for the close-out: the PostgreSQL version of a migration, and 
 | base check | T5 | claude:opus-5.6 | `58154a384` | `bun scripts/base-branch.ts --fetch --require` | 0 | `origin/staging` is still `92821e287`: no merge, no changed claim |
 | approval | T6 | claude:opus-5.6 | `58154a384` → `36a084356` | `git push`, `gh.ts pr create --draft` | 0 | Draft PR #1068 into `staging` |
 | contract | T7 | claude:opus-5.6 | `36a084356` → the commit with this row | RED: `bun test src/qc/incoming` 14 fail. GREEN: 315 pass. `packages/shared gate`; `check:parity`; `migrate deploy` and `status` on two databases | 0 | 3,259 shared tests pass, parity 0 errors, PostgreSQL 18.7 up to date. OPEN: the API and web type checks. They were stopped without a result, because the computer (8 GB) ran out of memory |
+| contract | T7, type checks | claude:opus-5.6 (second device) | `6f5e61336` → the commit with this row | `bun run --cwd apps/api typecheck:heap`; `bun run --cwd apps/api build`; `bun run --cwd apps/web typecheck:heap`; `migrate deploy` and `status` on two new databases | 0 | No type error in a caller, so the hand-off list is empty. PostgreSQL 18.6, 235 migrations, up to date. PRD row `contract-locked`. No lesson |
 
 ### Ledger: be
 
