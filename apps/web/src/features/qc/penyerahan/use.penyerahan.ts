@@ -87,11 +87,17 @@ export function usePenyerahanCreate() {
 }
 export type PenyerahanCreate = ReturnType<typeof usePenyerahanCreate>;
 
+type LotList = Awaited<ReturnType<typeof penyerahanService.listLots>>;
 const lotsKey = ({ tab: _tab, ...query }: ReadySearch) => qcPenyerahanKeys.lotList(query);
 
 /** "Unggah BA" of the list. The search is the one of the open tab; the history shows no HOLD. */
 export function usePenyerahanBaUpload(search: PenyerahanSearch) {
-  return useBaUploadPart({ refreshQueryKeys: search.tab === "ready" ? [lotsKey(search)] : [] });
+  const client = useQueryClient();
+  const key = search.tab === "ready" ? lotsKey(search) : null;
+  return useBaUploadPart({
+    refreshQueryKeys: key ? [key] : [],
+    shownVersion: (lotCode) => (key ? client.getQueryData<LotList>(key)?.items.find(({ lot_code }) => lot_code === lotCode)?.version : undefined),
+  });
 }
 
 export type ReceivePayload = Omit<RequestQCPenyerahanReceiveDTO, "idempotency_key">;

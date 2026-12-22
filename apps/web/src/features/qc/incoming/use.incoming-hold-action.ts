@@ -55,9 +55,9 @@ function presentHold(incoming: ResponseQCIncomingDTO | undefined, holdSlug: stri
 
 /**
  * "Isi Berita Acara" of the Incoming page (form-templates BR1, BR5). The page owns the opening and the attempt, so a lost answer
- * outlives the dialog and every opener (FS10, FS12, L472).
+ * outlives the dialog and every opener (FS10, FS12, L472). `detailShown`: a save behind a hidden detail names no HOLD in its toast.
  */
-export function useIncomingHoldAction(slug: string) {
+export function useIncomingHoldAction(slug: string, detailShown?: RefObject<boolean>) {
   const client = useQueryClient();
   const { scope } = useQCSession();
   const [shown, setShown] = useState(false);
@@ -67,7 +67,7 @@ export function useIncomingHoldAction(slug: string) {
     send: (target, { hold, ...body }, idempotency_key, isCurrent) =>
       (hold.owner === "COUNT" ? holdActionService.updateCountTexts : holdActionService.updateDecisionTexts)(target, hold.slug, { idempotency_key, ...body }, isCurrent),
     postReplayCodes: HOLD_ACTION_POST_REPLAY_CODES,
-    savedTitle: ({ hold }) => `Isi BA ${hold.ba_number} tersimpan`,
+    savedTitle: ({ hold }) => (detailShown?.current === false ? "Isi Berita Acara tersimpan" : `Isi BA ${hold.ba_number} tersimpan`),
     draftOf: () => null,
   });
   const { command } = recovery;

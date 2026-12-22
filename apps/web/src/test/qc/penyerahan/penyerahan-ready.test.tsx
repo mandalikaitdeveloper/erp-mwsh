@@ -253,6 +253,21 @@ it("AB7 a failed read of the list keeps the notice with its own Muat Ulang", asy
   await waitFor(() => expect(notice().queryByRole("button", { name: "Muat Ulang" })).toBeNull());
 });
 
+it("R2-3 AB7 a list that still has the refused version keeps Muat Ulang, and a lot that left the list needs none", async () => {
+  listLots.mockResolvedValue(lotPage([wireHoldLot()]));
+  uploadMock.mockRejectedValueOnce(stale());
+  openPage(QC_STAFF);
+  sendFiles(await openUpload(), "ba.pdf");
+  const notice = () => within(screen.getByText(NONE_STORED).closest<HTMLElement>('[role="alert"]')!);
+  await waitFor(() => expect(listLots).toHaveBeenCalledTimes(2));
+  const again = await notice().findByRole("button", { name: "Muat Ulang" });
+  expect((await uploadButton()).disabled).toBe(true);
+  listLots.mockResolvedValue(lotPage([]));
+  fireEvent.click(again);
+  expect(await screen.findByText("Belum ada lot untuk diserahkan.")).toBeTruthy();
+  await waitFor(() => expect(notice().queryByRole("button", { name: "Muat Ulang" })).toBeNull());
+});
+
 it("Lihat BA opens the signed files of the HOLD", async () => {
   listLots.mockResolvedValue(lotPage([wireHoldLot(1)]));
   incomingDetail.mockResolvedValue(heldIncoming([wireBaFile()]));

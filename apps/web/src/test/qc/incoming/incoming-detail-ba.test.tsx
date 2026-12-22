@@ -339,18 +339,18 @@ describe.each([
   {
     part: "Isi Berita Acara", dialogName: `Isi Berita Acara ${DECISION_BA}`, reopen: "Lihat Isi Berita Acara",
     spy: () => vi.spyOn(holdActionService, "updateDecisionTexts"), sendLabel: "Simpan", answer: () => qualityHeld(8, { hold_action: texts("Teks rahasia") }),
-    openItem: `Isi ${DECISION_BA}`, shows: "Teks rahasia", locked: "QC_HOLD_ACTION_LOCKED", toast: "Isi Berita Acara tidak tersimpan.",
+    openItem: `Isi ${DECISION_BA}`, shows: "Teks rahasia", locked: "QC_HOLD_ACTION_LOCKED", toast: "Isi Berita Acara tidak tersimpan.", hiddenToast: "Isi Berita Acara tersimpan",
     enter: (dialog: ReturnType<typeof within>) => fireEvent.change(dialog.getByLabelText("Kesimpulan"), { target: { value: "Teks rahasia" } }),
     has: (dialog: ReturnType<typeof within>) => dialog.queryByDisplayValue("Teks rahasia"),
   },
   {
     part: "Unggah BA", dialogName: `Unggah BA ${DECISION_BA}`, reopen: "Lihat Unggahan BA",
     spy: () => vi.spyOn(attachmentService, "upload"), sendLabel: "Unggah", answer: () => ResponseQCAttachmentSchema.parse({ ...wireBaFile(), owner_version: 8 }),
-    openItem: "Unggah BA", shows: "rahasia.pdf", locked: "QC_ATTACHMENT_LOCKED", toast: "BA tidak terunggah.",
+    openItem: "Unggah BA", shows: "rahasia.pdf", locked: "QC_ATTACHMENT_LOCKED", toast: "BA tidak terunggah.", hiddenToast: "BA terunggah",
     enter: (dialog: ReturnType<typeof within>) => fireEvent.change(dialog.getByLabelText("File BA bertanda tangan"), { target: { files: [new File(["%PDF"], "rahasia.pdf", { type: "application/pdf" })] } }),
     has: (dialog: ReturnType<typeof within>) => dialog.queryByText("rahasia.pdf"),
   },
-])("F3 $part while the page hides its detail (FS12, L472)", ({ dialogName, reopen, spy, sendLabel, answer, openItem, shows, locked, toast, enter, has }) => {
+])("F3 $part while the page hides its detail (FS12, L472)", ({ dialogName, reopen, spy, sendLabel, answer, openItem, shows, locked, toast, hiddenToast, enter, has }) => {
   const dialog = () => within(screen.getByRole("dialog", { name: dialogName }));
   const expectHidden = () => {
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -394,6 +394,56 @@ describe.each([
       },
     };
   }
+
+  /** The first send runs while an earlier read of the page answers 404. */
+  async function hideFirstSend() {
+    const sent = Promise.withResolvers<ReturnType<typeof answer>>();
+    const send = spy() as unknown as ReturnType<typeof vi.fn>; // reason: one mock type for both services
+    send.mockReturnValueOnce(sent.promise);
+    const p = page(qualityHeld(7));
+    await openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: openItem }));
+    enter(dialog());
+    const read = Promise.withResolvers<ResponseQCIncomingDTO>();
+    p.read.mockReturnValueOnce(read.promise);
+    const reading = p.readAgain();
+    fireEvent.click(dialog().getByRole("button", { name: sendLabel }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    p.read.mockRejectedValue(denied(404));
+    read.reject(denied(404));
+    await reading;
+    await waitFor(expectHidden);
+    return { ...p, send, sent };
+  }
+
+  it("R2-5 a first send behind a hidden detail shows the data-free status, and Periksa Akses reads without a second send", async () => {
+    const p = await hideFirstSend();
+    expect(screen.getByText(UNKNOWN)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    const reads = p.read.mock.calls.length;
+    click("Periksa Akses");
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(reads + 1));
+    expect(p.send).toHaveBeenCalledTimes(1);
+    await act(async () => p.sent.reject(new TypeError("Lost")));
+    expectHidden();
+    expect(screen.getByText(UNKNOWN)).toBeTruthy();
+  });
+
+  it("R2-5 R2-6 its success ends the status, and the toast names no Hold", async () => {
+    const p = await hideFirstSend();
+    await act(async () => p.sent.resolve(answer()));
+    await waitFor(() => expect(screen.queryByText(UNKNOWN)).toBeNull());
+    expect(p.store.get(notificationAtom)).toEqual({ title: hiddenToast, message: "" });
+    expectHidden();
+  });
+
+  it("R2-5 its refusal ends the status and says without data that nothing was saved", async () => {
+    const p = await hideFirstSend();
+    await act(async () => p.sent.reject(new ApiClientError(409, `${DECISION_BA} terkunci`, { code: locked })));
+    await waitFor(() => expect(p.store.get(errorAtom).message).toBe(toast));
+    expect(screen.queryByText(UNKNOWN)).toBeNull();
+    expectHidden();
+  });
 
   it.each([403, 404])("a terminal %i during the resend hides the dialog at once and shows the data-free status, and a lost resend opens again after the access", async (status) => {
     const p = await readAndResend();
@@ -441,6 +491,7 @@ describe.each([
     await p.deny(403);
     await p.accept();
     await waitFor(() => expect(screen.queryByText(UNKNOWN)).toBeNull());
+    expect(p.store.get(notificationAtom)?.title).toBe(hiddenToast);
     expect(screen.queryByRole("dialog")).toBeNull();
     await p.restore();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -535,5 +586,76 @@ describe("F4 Unggah BA after a refused version (AB7)", () => {
     p.read.mockResolvedValue(qualityHeld(8));
     fireEvent.click(follow.getByRole("button", { name: "Muat Ulang" }));
     await uploadAgain(follow, p.send);
+  });
+
+  it("R2-3 a read that still answers the refused version keeps Muat Ulang, until a read has the next version", async () => {
+    const p = await refuse(() => undefined);
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name: "Muat Ulang" })).toBeTruthy();
+    const follow = await expectNoOpening();
+    fireEvent.click(follow.getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(3));
+    expect(await follow.findByRole("button", { name: "Muat Ulang" })).toBeTruthy();
+    p.read.mockResolvedValue(qualityHeld(8));
+    fireEvent.click(follow.getByRole("button", { name: "Muat Ulang" }));
+    await uploadAgain(follow, p.send);
+  });
+
+  const OTHER_BA = "BAH-202612-00002";
+  const OTHER_SAVED = `BA ${OTHER_BA} tersimpan. Data terbaru gagal dimuat.`;
+  const twoLots = (version: number, other: number) => incomingWith([
+    wireLot("lot-hold", { version, quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields }),
+    wireLot("lot-other", { version: other, quality_status: "HOLD", decisions: [{ ...wireHold(), slug: "qcd-other", ba_number: OTHER_BA }], sampling_plan: planFields }),
+  ]);
+  async function choose(lot: string) {
+    fireEvent.keyDown(await screen.findByRole("button", { name: `Dokumen ${lot}` }), { key: "Enter" });
+    fireEvent.click(uploadItem());
+    fireEvent.change(screen.getByLabelText("File BA bertanda tangan"), { target: { files: [pdf()] } });
+    click("Unggah");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  }
+
+  it("R2-4 the refused choice of one lot and the stored file of another lot both show, and one read ends both retries", async () => {
+    const send = vi.spyOn(attachmentService, "upload").mockRejectedValueOnce(stale()).mockResolvedValueOnce(ResponseQCAttachmentSchema.parse({ ...wireBaFile(), owner_version: 5 }));
+    const p = page(twoLots(7, 4));
+    await screen.findByText("LOT-OTHER");
+    p.read.mockRejectedValue(temporary());
+    await choose("LOT-HOLD");
+    expect(await screen.findByRole("button", { name: "Muat Ulang" })).toBeTruthy();
+    await choose("LOT-OTHER");
+    expect(await screen.findByText(OTHER_SAVED)).toBeTruthy();
+    expect(screen.getByText(NONE_STORED)).toBeTruthy();
+
+    p.read.mockResolvedValue(twoLots(8, 5));
+    fireEvent.click(within(screen.getByText(OTHER_SAVED).closest<HTMLElement>('[role="alert"]')!).getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(screen.queryByText(OTHER_SAVED)).toBeNull());
+    expect(screen.getByText(NONE_STORED)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Muat Ulang" })).toBeNull());
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("R2-4 the order around: a stored file stays named when a later choice of another lot is refused", async () => {
+    vi.spyOn(attachmentService, "upload").mockResolvedValueOnce(ResponseQCAttachmentSchema.parse({ ...wireBaFile(), owner_version: 5 })).mockRejectedValueOnce(stale());
+    const p = page(twoLots(7, 4));
+    await screen.findByText("LOT-OTHER");
+    p.read.mockRejectedValue(temporary());
+    await choose("LOT-OTHER");
+    expect(await screen.findByText(OTHER_SAVED)).toBeTruthy();
+    await choose("LOT-HOLD");
+    expect(await screen.findByText(NONE_STORED)).toBeTruthy();
+    expect(screen.getByText(OTHER_SAVED)).toBeTruthy();
+  });
+
+  it("R2-4 one choice keeps one notice: its stored file is in the count of the refusal", async () => {
+    vi.spyOn(attachmentService, "upload").mockResolvedValueOnce(ResponseQCAttachmentSchema.parse({ ...wireBaFile(), owner_version: 8 })).mockRejectedValueOnce(stale());
+    const p = page(qualityHeld(7));
+    await openMenu();
+    fireEvent.click(uploadItem());
+    fireEvent.change(screen.getByLabelText("File BA bertanda tangan"), { target: { files: [pdf(), new File(["%PDF"], "hal-2.pdf", { type: "application/pdf" })] } });
+    p.read.mockRejectedValue(temporary());
+    click("Unggah");
+    expect(await screen.findByText(/^Data lot berubah\. 1 dari 2 file/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Muat Ulang" })).toBeTruthy();
+    expect(screen.queryByText(/tersimpan\. Data terbaru gagal dimuat/)).toBeNull();
   });
 });

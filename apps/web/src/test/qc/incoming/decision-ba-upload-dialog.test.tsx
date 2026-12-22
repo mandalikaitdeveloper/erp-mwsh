@@ -276,7 +276,7 @@ it("FQ08 a stored BA whose page read fails stays stored, and Muat Ulang reads th
   pick(pdf());
   send();
   await closed();
-  expect(await screen.findByText("BA tersimpan. Data terbaru gagal dimuat.")).toBeTruthy();
+  expect(await screen.findByText("BA BAH-202612-00001 tersimpan. Data terbaru gagal dimuat.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
   await waitFor(() => expect(screen.queryByText(/Data terbaru gagal dimuat/)).toBeNull());
   expect(readPage).toHaveBeenCalledTimes(3);
