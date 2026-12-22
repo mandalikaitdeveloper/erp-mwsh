@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { FieldPath } from "react-hook-form";
 import { ApiClientError } from "@/lib/api";
 import { applyQCIssues, keepRows, showQCApiError, syncRows, todayInJakarta } from "@/features/qc/qc-form";
-import { INTERNAL_SJ_MARK, formatSjChange, formatSjDate, formatSjNumberWithMark, sjLabel } from "@/features/qc/qc-format";
+import { INTERNAL_SJ_MARK, formatSjChange, formatSjNumberWithMark, sjLabel } from "@/features/qc/qc-format";
 
 type Values = { sj_number: string; rows: Array<{ qty: number | null; reason: string }> };
 
