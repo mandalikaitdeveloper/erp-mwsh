@@ -424,7 +424,7 @@ describe("list row item_previews (qc/incoming-item api.md, BR5, AC11, N5)", () =
   test("AC11: a preview keeps only slug and name, never item or lot properties", () => {
     const row = parseRow({
       ...incoming,
-      item_previews: [{ slug: "incoming-item-a", name: "RM A", po_item_slug: "poi-a", sj_qty: 100, lots: [lot] }],
+      item_previews: [{ slug: "incoming-item-a", name: "RM A", po_item_slug: "poi-a", delivery_note_qty: 100, lots: [lot] }],
     });
 
     expect(row?.item_previews).toEqual([{ slug: "incoming-item-a", name: "RM A" }]);

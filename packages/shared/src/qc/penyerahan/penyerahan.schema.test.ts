@@ -163,7 +163,7 @@ describe("responses", () => {
     };
     const item = (lot: Record<string, unknown>) => ({
       slug: "qchi-a", lot: { slug: "lot-a", lot_code: "LOT-0012", supplier_batch: "SJ-2612-IMP-001", ...lot }, incoming_slug: "qci-a",
-      po: { slug: "po-a", po_number: "PO-0012" }, rm, fg: null, qty: 982, received_qty: null,
+      po: { slug: "po-a", po_number: "PO-0012" }, ...itemFields, qty: 982, received_qty: null,
     });
 
     expect(ResponseQCPenyerahanSchema.parse({ ...document, items: [item({})] }).items?.[0]?.lot).not.toHaveProperty("supplier_batch_internal");

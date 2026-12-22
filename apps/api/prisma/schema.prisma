@@ -3663,7 +3663,7 @@ model QCIncomingItem {
   delivery_note_qty        Decimal            @db.Decimal(18, 2)
   allocated_qty            Decimal            @default(0) @db.Decimal(18, 2)
   received_qty             Decimal            @default(0) @db.Decimal(18, 2)
-  // receive-quantity-difference BR1: the reference the receive checked (sj_qty, else allocated_qty before its reset).
+  // receive-quantity-difference BR1: the reference the receive checked (delivery_note_qty, else allocated_qty before its reset).
   // Null before the receive and on rows from before this change. CHECK null or >= 0 in SQL.
   receive_reference_qty    Decimal?           @db.Decimal(18, 2)
   // Part B: item destination of a DIRECT arrival; both null or both set (CHECK in SQL). Null for old rows.
