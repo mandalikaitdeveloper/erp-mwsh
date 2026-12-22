@@ -136,6 +136,8 @@ export function useFullInspectionMovePart(slug: string) {
     target,
     /** A kept attempt opens its own lot, whatever the user chose (DS-M07). */
     open: (next?: MoveTarget) => {
+      // FS10: a new open without a kept attempt starts with a new key, also after a sure refusal.
+      if (!move.command.attempt) move.command.discard();
       if (!kept && next) setChosen(next);
       setOpen(true);
     },

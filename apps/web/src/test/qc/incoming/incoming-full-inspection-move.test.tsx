@@ -295,6 +295,86 @@ describe("the move of a Hold from the Incoming page (BR13)", () => {
   });
 });
 
+describe("F4 one key for each open dialog (FS10, FS12)", () => {
+  const refusal = () => new ApiClientError(400, "Status lot sudah berubah.", { code: "QC_STATE_INVALID" });
+  const REFUSED = "Status lot sudah berubah.";
+  const countLot = () => wireLot("lot-0012", { decisions: [], counted_at: null, packing_lines: [{ box_count: 40, box_content_qty: 25 }] });
+  /** Each write: its page, how it opens and sends, and its service. */
+  const writes = [
+    {
+      name: "the move", dialog: FOLLOW, lots: () => [heldCount()], open: async () => { openMove(COUNT); }, send: () => save(COUNT),
+      service: (p: Awaited<ReturnType<typeof openPage>>) => p.move,
+    },
+    {
+      name: "the count", dialog: "Cek Kuantitas", lots: () => [countLot()], open: async () => { click("Cek Kuantitas"); await draftRead(); }, send: () => click("Simpan"),
+      service: () => vi.spyOn(countService, "count"),
+    },
+    {
+      name: "the count correction", dialog: "Koreksi Hitung", lots: () => [heldCount()], open: async () => {
+        openTab(/Riwayat/);
+        fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-0012/ }));
+        fireEvent.change(screen.getByRole("textbox", { name: /^Alasan Koreksi/ }), { target: { value: "Salah baca" } });
+        fireEvent.click(screen.getByRole("radio", { name: "Release" }));
+      }, send: () => click("Simpan Koreksi"),
+      service: () => vi.spyOn(countService, "correctCount"),
+    },
+  ];
+  describe.each(writes)("$name", ({ dialog: title, lots, open: openIt, send, service }) => {
+    const shown = () => within(screen.getByRole("dialog", { name: title }));
+    async function start() {
+      const p = await openPage(incomingWith(lots()), WRITER);
+      const sent = service(p);
+      await openIt();
+      /** The key, and the rest of the body, of each send. */
+      const calls = () => sent.mock.calls.map((call) => { const { idempotency_key = call[2], ...body } = call[1] as Wire; return { key: idempotency_key, body }; });
+      return { sent, calls };
+    }
+    const shut = async () => {
+      fireEvent.click(shown().getAllByRole("button", { name: /^(Batal|Tutup)$/ })[0]!);
+      const question = screen.queryByRole("dialog", { name: "Buang perubahan?" });
+      if (question) fireEvent.click(within(question).getByRole("button", { name: /^Buang/ }));
+      await closed();
+    };
+
+    it("a retry in the same dialog keeps the key; a new open after the sure refusal takes a new one", async () => {
+      const { sent, calls } = await start();
+      sent.mockRejectedValue(refusal());
+      send();
+      await shown().findByText(REFUSED);
+      send();
+      await waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
+      await shown().findByText(REFUSED);
+      await shut();
+      await openIt();
+      send();
+      await waitFor(() => expect(sent).toHaveBeenCalledTimes(3));
+      const [first, retry, reopened] = calls();
+      expect(first!.key).toMatch(UUID);
+      expect(retry).toEqual(first);
+      expect(reopened!.body).toEqual(first!.body);
+      expect(reopened!.key).toMatch(UUID);
+      expect(reopened!.key).not.toBe(first!.key);
+    });
+
+    it("an unknown result keeps its key and its body through a close and a new open", async () => {
+      const { sent, calls } = await start();
+      sent.mockRejectedValueOnce(lost()).mockRejectedValueOnce(refusal());
+      send();
+      await shown().findByText(UNKNOWN);
+      fireEvent.click(shown().getAllByRole("button", { name: "Tutup" })[0]!);
+      await leaveUnknown();
+      await closed();
+      const back = screen.queryByRole("button", { name: "Lihat Pemindahan" });
+      if (back) {
+        fireEvent.click(back);
+        fireEvent.click(shown().getByRole("button", { name: "Kirim Ulang" }));
+      } else click("Kirim Ulang");
+      await waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
+      expect(calls()[1]).toEqual(calls()[0]);
+    });
+  });
+});
+
 describe("the page lock of the move (DS-M07, FS12)", () => {
   const second = heldQuality({}, {}, "lot-0013");
   const open = wireLot("lot-0014", { decisions: [], counted_at: null, sampling_plan: { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "KG", plan_key: "a".repeat(64) } });

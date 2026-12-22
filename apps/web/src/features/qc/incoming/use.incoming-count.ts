@@ -78,8 +78,12 @@ export function useIncomingCountPart(slug: string) {
     recovery,
     target,
     /** A kept attempt opens its own dialog, whatever the user chose (DS-M07). */
-    open: (chosen: CountTarget) => setTarget(!kept ? chosen : "correction_kind" in kept.body
-      ? { kind: "CORRECTION", sourceSlug: kept.body.source_event_slug, lotSlug: kept.lot.slug } : { kind: "COUNT" }),
+    open: (chosen: CountTarget) => {
+      // FS10: a new open without a kept attempt starts with a new key, also after a sure refusal.
+      if (!kept) recovery.command.discard();
+      setTarget(!kept ? chosen : "correction_kind" in kept.body
+        ? { kind: "CORRECTION", sourceSlug: kept.body.source_event_slug, lotSlug: kept.lot.slug } : { kind: "COUNT" });
+    },
     close: () => setTarget(null),
     /** Closes the dialog after a saved count of this lot. A correction only closes it. */
     finish: (lotSlug: string) => {
