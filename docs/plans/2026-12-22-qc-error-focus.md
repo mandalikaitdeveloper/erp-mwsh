@@ -67,6 +67,9 @@ its hand-off.
 | task | r2 fixes | claude:claude-opus-5-6 | `75d443b2b` → r2 fix commit | `test:ui` on `incoming-receive*` and attachment; web `typecheck` with an 8 GB heap | 0 | RED 1 failed; GREEN 172 passed; mutation of the new paths (L009) |
 | review-CODE | r3 | codex:gpt-6.3-astra high (Orca) | `a936dce1a` | delta of the r2 fixes | REVISE; 2 high (FT06, FQ03), r2 findings closed | `docs/reviews/2026-12-22-qc-error-focus-code-r3.md` |
 | task | r3 fixes | claude:claude-opus-5-6 | `a936dce1a` → r3 fix commit | `test:ui` on receive focus, receive dialog, attachment; web `typecheck` with an 8 GB heap | 0 | 14 and 143 passed; mutation result unchanged |
+| verify | T3 | claude:claude-opus-5-6 | `d3cca3f00` | web `check:conventions`, `check:arch`, `typecheck` (8 GB heap), `test:logic`; `check:security` | 0 | 0 error and 2 old warnings; 11 passed; tsc clean; 5422 passed; PASS (23 files). The full `test:ui` runs in CI |
+| self-review FE | – | claude:claude-opus-5-6 | `d3cca3f00` | `git diff origin/main..HEAD -- apps/web` | 0 | 14 app and test files, all in the plan scope plus the optional `onCloseAutoFocus` of the preview (r2 F2). No API, contract, or text change |
+| finish | – | user | `d3cca3f00` | push and PR to `main` | – | user, 2026-12-22: no round 4. The r3 fixes (props type name, test mock) have no review |
 
 ## Record
 
