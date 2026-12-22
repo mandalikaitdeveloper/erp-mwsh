@@ -71,12 +71,14 @@ No enum changes. The audit event uses `INCOMING_UPDATED` with its own `source_ty
 
 The locks of BR6 and BR8 are service rules under the lot lock (`flow.md`). The signed file rules use the same lock today.
 
-Reads: one statement gives the newest revision of every Hold of the Incoming, with one index read per Hold. The detail read adds one
-statement for the history (D09, D10, S22). It reads at most 20 rows per Hold through the unique index, newest revision first, then keeps
+Reads: only the detail reads the revisions. One statement gives the newest revision of every Hold of the Incoming, with one index read
+per Hold. One more statement gives the history (D09, D10, S22). It reads at most 20 rows per Hold through the unique index, newest revision first, then keeps
 the 20 newest per lot. The order is `changed_at`, then `revision`, then `id`. The row before each shown row comes from
-(owner, `revision - 1`), also when that row is outside the 20. A lot has few Holds, so the candidates stay bounded.
+(owner, `revision - 1`), also when that row is outside the 20. The candidates carry only their keys. The texts
+are read for the 20 shown rows and the rows before them.
 
-`changed_at` is the time after the lock, not the start of the transaction. For equal times of two Holds the order is fixed, but it is not
+`changed_at` is the time after the lock, not the start of the transaction. It is never earlier than the one of the revision before it, so
+a wrong clock of a host cannot change the order in one Hold. For equal times of two Holds the order is fixed, but it is not
 the order of the locks.
 
 Effect on tests: the Restrict FKs and the frozen trigger stop a row delete of `qc_decisions` and `qc_counts`. Every test reset that

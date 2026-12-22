@@ -37,8 +37,8 @@ Hold is the `received_qty` of its lot.
   changed text, `changed_by`, and `changed_at`.
 - `inspection_form`: the result of the lot for FRM-QC-02, or null when the form does not exist (BR13). Its values: `flow.md` → Results of
   the inspection form.
-- Only the detail read returns `hold_action_changes` and `inspection_form`. All three fields are optional in the schema: a stored result
-  from before this change has none, and a stored result never holds these two.
+- Only the detail read returns these three fields, so only an account with `qc:incoming:read` reads the texts. The answer of a write, its
+  replay, and its stored result have none of them. All three are optional in the schema.
 
 ## Error cases
 
