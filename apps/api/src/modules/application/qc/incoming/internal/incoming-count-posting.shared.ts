@@ -1,16 +1,18 @@
 import { Prisma, type QCCountOutcome } from "@prisma/client";
 import { RMStockNonnegativeQuantitySchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
 import {
+    QC_COUNT_MAX_WEIGHTS,
     findCountBoxIssues,
     findCountOutcomeIssue,
     isAboveTolerance,
     needsSurplusReason,
+    offersFullCount,
     resolveCountBoxLines,
     summarizeCountBoxes,
     type CountBoxLine,
     type CountSummary,
 } from "@erp/shared/qc/incoming/count-calculation";
-import { rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
+import { openFullInspection, rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { ValidationError } from "../../../../../lib/errors.js";
 import { notifyAccounts } from "../../../../../lib/notification.js";
@@ -24,6 +26,7 @@ import {
     insufficientBalance,
     lockLots,
     nextBaNumber,
+    nextCheckTime,
     purchaseCategoryOf,
     qcNotFound,
     recheckLimit,
@@ -61,6 +64,8 @@ type CorrectCountInput = CorrectionInput & {
 const SURPLUS_REASON_REQUIRED = "Alasan jumlah melebihi sisa PO wajib diisi";
 const RELEASE_REASON_REQUIRED = "Alasan release wajib diisi";
 const COUNTED_QTY_TOO_LARGE = "Hasil hitung melebihi 1.000.000.000";
+const FULL_COUNT_NOT_OFFERED = `Hitung 100% tidak tersedia: semua box sudah dibuka, atau lot KG lebih dari ${QC_COUNT_MAX_WEIGHTS} box`;
+const FULL_COUNT_REPLACEMENT = "Pengganti hasil Hitung 100% harus Hitung 100% juga: buka semua box";
 
 /** BR25: the user accepts a quantity above 110% of Jumlah diterima first. `details` holds both quantities for the question. */
 const confirmationRequired = (receivedQty: number, countedQty: number) => new ValidationError(
@@ -80,21 +85,27 @@ type CountPostingContext = {
     idempotency?: QCIdempotency | undefined;
 };
 
-/**
- * The stored lines and the quantity of one count, from the boxes that QC entered (lot-inspection BR1-BR21). Every field
- * rule that needs the lot or its PO item answers in one 422: the box rules, and the reason of a surplus above the PO
- * remainder (BR24). The coverage is read after the locks, without the own Selisih of the lot (plan N5). Only a Release moves
- * the surplus, so only a Release asks for its reason.
- */
-async function resolveCount(tx: QCClient, item: CountItemInput, lot: LockedLot): Promise<{ lines: CountBoxLine[]; summary: CountSummary }> {
+type ResolvedCount = { lines: CountBoxLine[]; summary: CountSummary };
+
+/** The stored lines and the quantity of one count, from the boxes that QC entered (lot-inspection BR1-BR21). */
+function resolveCount(item: CountItemInput, lot: LockedLot): ResolvedCount {
     const receivedQty = toQty(lot.received_qty);
-    const unit = (await readLotUnits(tx, [lot.id])).get(lot.id) ?? null;
     const lines = resolveCountBoxLines(item, receivedQty);
-    const summary = summarizeCountBoxes(lines, receivedQty);
-    const issues = findCountBoxIssues(item, { unit, received_qty: receivedQty });
+    return { lines, summary: summarizeCountBoxes(lines, receivedQty) };
+}
+
+/**
+ * Every field rule that needs the lot or its PO item answers in one 422: the box rules, and the reason of a surplus above the PO
+ * remainder (BR24). The coverage is read after the locks, without the own Selisih of the lot (plan N5). Only a Release moves
+ * the surplus, so only a Release asks for its reason. Then the offer of "Hitung 100%" (full-inspection BR4, A3).
+ */
+async function assertCountEntry(tx: QCClient, item: CountItemInput, lot: LockedLot, summary: CountSummary): Promise<void> {
+    const unit = (await readLotUnits(tx, [lot.id])).get(lot.id) ?? null;
+    const issues = findCountBoxIssues(item, { unit, received_qty: toQty(lot.received_qty) });
     // The same upper bound as every other RM quantity of a request, so a decision can take the whole lot.
     if (!RMStockNonnegativeQuantitySchema.safeParse(summary.counted_qty).success) issues.push({ path: ["box_lines"], message: COUNTED_QTY_TOO_LARGE });
-    const outcomeIssue = findCountOutcomeIssue(item.outcome, summary.difference_qty);
+    // A full count has no outcome to choose: it is the result (full-inspection BR8).
+    const outcomeIssue = findCountOutcomeIssue(item.full_count ? "RELEASED" : item.outcome, summary.difference_qty);
     if (outcomeIssue) issues.push(outcomeIssue);
     if (outcomeOf(item) === "RELEASED" && summary.difference_qty > 0 && !item.over_receipt_reason?.trim()) {
         const [coverage] = await loadSupplierCoverageForItems(tx, [lot.po_item_id]);
@@ -104,40 +115,87 @@ async function resolveCount(tx: QCClient, item: CountItemInput, lot: LockedLot):
     }
     const [first] = issues;
     if (first) throw new ValidationError(first.message, issues.map((issue) => ({ ...issue, path: ["count_items", 0, ...issue.path] })));
-    return { lines, summary };
+    if (item.full_inspection && !offersFullCount({ total_box_count: summary.total_box_count, opened_box_count: item.opened_box_count, unit })) {
+        throw new ValidationError(FULL_COUNT_NOT_OFFERED, [{ path: ["count_items", 0, "full_inspection"], message: FULL_COUNT_NOT_OFFERED }], 422, "QC_FULL_INSPECTION_NOT_OFFERED");
+    }
 }
 
 /** A count without a difference has no choice to make, so it is a Release (final-decision BR4). */
 const outcomeOf = (item: CountItemInput): QCCountOutcome => item.outcome ?? "RELEASED";
 
 /**
- * final-decision BR5, BR35: at most 3 Cek ulang per lot, and a Release with the quantity of an open HOLD needs its reason. Returns that
- * reason and the release key (BR36). The caller holds the lock of the lot, so a parallel check that committed first counts (I5).
+ * The active counts of a lot. `heldQty` is the counted quantity of its open HOLD, or null without one. `waits`: that HOLD ordered
+ * "Hitung 100%" (full-inspection BR5).
  */
-async function checkOutcome(tx: QCClient, item: CountItemInput, lot: LockedLot, countedQty: number, actor: QCActor): Promise<string | null> {
-    const outcome = outcomeOf(item);
+type CountHistory = { outcomes: QCCountOutcome[]; heldQty: number | null; waits: boolean };
+
+/** Reads the history of a lot. The caller holds the lock of the lot, so a parallel check that committed first counts (I5). */
+async function loadCountHistory(tx: QCClient, lotId: string): Promise<CountHistory> {
     const checks = await tx.qCCount.findMany({
-        where: { lot_id: lot.id, corrections: { none: {} } },
+        where: { lot_id: lotId, corrections: { none: {} } },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
-        select: { outcome: true, actual_qty: true },
+        select: { id: true, outcome: true, actual_qty: true },
     });
-    if (outcome === "RECHECK" && rechecksLeft(checks.map((check) => ({ result: check.outcome, reversed: false }))) === 0) throw recheckLimit(lot.lot_code);
+    const outcomes = checks.map((check) => check.outcome);
     const newest = checks.at(-1);
-    if (outcome !== "RELEASED" || newest?.outcome !== "HOLD" || toQty(newest.actual_qty) !== countedQty) return null;
-    assertPermission(actor, PERMISSIONS.qc.incomingRelease);
+    if (newest?.outcome !== "HOLD") return { outcomes, heldQty: null, waits: false };
+    const order = await tx.qCFullInspection.findUnique({ where: { count_id: newest.id }, select: { id: true } });
+    return { outcomes, heldQty: toQty(newest.actual_qty), waits: openFullInspection([{ outcome: newest.outcome, reversed: false, full_inspection: order }]) !== null };
+}
+
+/**
+ * The step of the lot accepts this count, before any rule about its boxes (full-inspection api.md → Cases while a HOLD is open, N7). A
+ * full count answers an open order. While the lot waits, the only other count is the Release of the held quantity, whose key
+ * `postCount` checks next. The caller holds the lock of the lot.
+ */
+async function assertCountAllowed(tx: QCClient, item: CountItemInput, lot: LockedLot, { heldQty, waits }: CountHistory, countedQty: number, actor: QCActor): Promise<void> {
+    if (item.full_count && !waits) {
+        // Without an order the count answers the HOLD itself, so the release key comes first, as for a sort result (BR9, AB6).
+        if (heldQty !== null) assertPermission(actor, PERMISSIONS.qc.incomingRelease);
+        throw stateInvalid(`Lot ${lot.lot_code} tidak menunggu hasil Hitung 100%`);
+    }
+    if (waits && !item.full_count && (outcomeOf(item) !== "RELEASED" || countedQty !== heldQty)) {
+        throw stateInvalid(`Lot ${lot.lot_code} menunggu hasil Hitung 100%. Isi hasil hitung dulu`);
+    }
+    if (countedQty > 0) return;
+    // A6, AC32: the BA of an open quality HOLD names goods that exist, and the lot cannot keep that status without a quantity.
+    const quality = await tx.qCDecision.findFirst({
+        where: { lot_id: lot.id, corrections: { none: {} } }, orderBy: [{ created_at: "desc" }, { id: "desc" }], select: { result: true, ba_number: true },
+    });
+    if (quality?.result === "HOLD") {
+        throw stateInvalid(`Lot ${lot.lot_code} masih HOLD di Cek Kualitas${quality.ba_number ? ` (${quality.ba_number})` : ""}, jadi hasil hitung tidak boleh 0. Koreksi Hold itu dulu`);
+    }
+}
+
+/**
+ * A Release with the quantity of an open HOLD needs the release key (final-decision BR36) and its reason (BR35). A full count needs
+ * neither, also when it confirms the held quantity (full-inspection BR9).
+ */
+const confirmsHold = (item: CountItemInput, { heldQty }: CountHistory, countedQty: number): boolean =>
+    outcomeOf(item) === "RELEASED" && !item.full_count && heldQty === countedQty;
+
+/** final-decision BR5, BR35: at most 3 Cek ulang per lot, and the reason of a Release that confirms the HOLD. Returns that reason. */
+function releaseReason(item: CountItemInput, lot: LockedLot, history: CountHistory, countedQty: number): string | null {
+    if (outcomeOf(item) === "RECHECK" && rechecksLeft(history.outcomes.map((result) => ({ result, reversed: false }))) === 0) throw recheckLimit(lot.lot_code);
+    if (!confirmsHold(item, history, countedQty)) return null;
     const reason = item.release_reason?.trim();
     if (!reason) throw new ValidationError(RELEASE_REASON_REQUIRED, [{ path: ["count_items", 0, "release_reason"], message: RELEASE_REASON_REQUIRED }]);
     return reason;
 }
 
-/** The count with its baris isi and baris temuan. The lines stay as they are after this write (BR13). */
+/**
+ * The count with its baris isi and baris temuan, and the order of "Hitung 100%" (full-inspection BR2). The lines stay as they are after
+ * this write (BR13).
+ */
 async function createCount(
     { tx, incoming, actor, occurredOn }: CountPostingContext,
     item: CountItemInput,
     lot: LockedLot,
-    { lines, summary }: { lines: readonly CountBoxLine[]; summary: CountSummary },
+    { lines, summary }: ResolvedCount,
     posting: { outcome: QCCountOutcome; delta: Prisma.Decimal; groupId: string | null; baNumber?: string; reason?: string | null },
 ): Promise<string> {
+    const { _max: newest } = await tx.qCCount.aggregate({ where: { lot_id: lot.id }, _max: { created_at: true } });
+    const author = { created_by: actor.email, created_by_id: actor.id, created_at: nextCheckTime(newest.created_at) };
     const { id } = await tx.qCCount.create({
         data: {
             slug: `qcc-${crypto.randomUUID()}`,
@@ -157,8 +215,9 @@ async function createCount(
             minimum_opened_box_count: summary.minimum_opened_box_count,
             posting_group_id: posting.groupId,
             occurred_on: occurredOn.date,
-            created_by: actor.email,
-            created_by_id: actor.id,
+            full_count: item.full_count ?? false,
+            ...author,
+            ...(item.full_inspection && { full_inspection: { create: { slug: `qcfi-${crypto.randomUUID()}`, at_check: true, ...author } } }),
         },
         select: { id: true },
     });
@@ -203,10 +262,15 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
     const { tx, incoming, po, actor, occurredOn, idempotency } = context;
     // A count needs the whole custody in HOLD; decisions, issues, and loans block it.
     if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan atau pengeluaran`);
-    const result = await resolveCount(tx, item, lot);
+    const result = resolveCount(item, lot);
     const { summary } = result;
+    const history = await loadCountHistory(tx, lot.id);
+    await assertCountAllowed(tx, item, lot, history, summary.counted_qty, actor);
+    // The key goes before the field rules, so a field error never hides the 403 (full-inspection api.md → Cases while a HOLD is open).
+    if (confirmsHold(item, history, summary.counted_qty)) assertPermission(actor, PERMISSIONS.qc.incomingRelease);
+    await assertCountEntry(tx, item, lot, summary);
     const outcome = outcomeOf(item);
-    const reason = await checkOutcome(tx, item, lot, summary.counted_qty, actor);
+    const reason = releaseReason(item, lot, history, summary.counted_qty);
     assertFgWholeQuantities(destinationKind(lot), [summary.counted_qty]);
     if (outcome !== "RELEASED") return postCheck(context, item, lot, result, outcome);
     const actual = new Prisma.Decimal(summary.counted_qty);
@@ -253,14 +317,14 @@ export async function postCount(context: CountPostingContext, item: CountItemInp
         source_id: countId,
         posting_group_id: postingGroupId,
         ...(idempotency && { idempotency }),
-        payload: { outcome, delta_qty: delta.toFixed(2), ...(posting && posting.fgs) },
+        payload: { outcome, delta_qty: delta.toFixed(2), ...(item.full_count && { full_count: true }), ...(posting && posting.fgs) },
     }]);
     return { countId, differenceQty: summary.difference_qty, coverageMoved: !coverageDelta.isZero() };
 }
 
 /** Stores a Cek ulang or a Hold of the quantity check. The lot keeps its quantity and waits for the next count. */
 async function postCheck(
-    context: CountPostingContext, item: CountItemInput, lot: LockedLot, result: Awaited<ReturnType<typeof resolveCount>>, outcome: "RECHECK" | "HOLD",
+    context: CountPostingContext, item: CountItemInput, lot: LockedLot, result: ResolvedCount, outcome: "RECHECK" | "HOLD",
 ): Promise<PostedCount> {
     const { tx, incoming, actor, idempotency, occurredOn } = context;
     // final-decision BR48, AC74: the number carries the date that the count stores.
@@ -271,12 +335,15 @@ async function postCheck(
     await writeAuditEvents(tx, [{
         event_type: "INCOMING_COUNTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, source_type: "QC_COUNT", source_id: countId,
         ...(idempotency && { idempotency }),
-        payload: { outcome, counted_qty: new Prisma.Decimal(result.summary.counted_qty).toFixed(2), ...(baNumber && { ba_number: baNumber }) },
+        payload: { outcome, counted_qty: new Prisma.Decimal(result.summary.counted_qty).toFixed(2), ...(baNumber && { ba_number: baNumber }), ...(item.full_inspection && { full_inspection: true }) },
     }]);
     return { countId, differenceQty: 0, coverageMoved: false };
 }
 
-/** Reverses the last count of a lot and, with a replacement (BR12), records the new count. Returns true when the coverage moved. */
+/**
+ * Reverses the last count of a lot and, with a replacement (BR12), records the new count. Returns true when the coverage moved. 403 without
+ * the release key when the count is a HOLD whose full count waits (full-inspection BR18).
+ */
 export async function correctCount({ tx, incoming, po, data, actor, occurredOn, idempotency }: CorrectionContext<CorrectCountInput>): Promise<boolean> {
     const count = await tx.qCCount.findFirst({
         where: { incoming_id: incoming.id, slug: data.source_event_slug },
@@ -299,11 +366,18 @@ export async function correctCount({ tx, incoming, po, data, actor, occurredOn, 
     const active = await tx.qCCount.findMany({
         where: { lot_id: lot.id, corrections: { none: {} } },
         orderBy: [{ created_at: "desc" }, { id: "desc" }],
-        select: { id: true, outcome: true },
+        select: { id: true, outcome: true, full_inspection: { select: { id: true } } },
     });
-    if (active[0]?.id !== count.id) throw stateInvalid("Hanya hitung terakhir lot yang dapat dikoreksi");
+    const [newest] = active;
+    if (newest?.id !== count.id) throw stateInvalid("Hanya hitung terakhir lot yang dapat dikoreksi");
     // Dependency guard before any ledger posting (R3-F6): decisions with stock, issues, loans, and a Penyerahan block the reversal.
     await assertCountCorrectable(tx, lot);
+    // full-inspection BR18, AB11: the reversal of this HOLD ends the open order of "Hitung 100%", so it needs the key of a Release (S14).
+    if (openFullInspection([{ ...newest, reversed: false }])) assertPermission(actor, PERMISSIONS.qc.incomingRelease);
+    // full-inspection BR8, AC26: only a full count replaces a full count, for every role. `postCount` checks its boxes.
+    if (count.full_count && replacement && !replacement[0].full_count) {
+        throw new ValidationError(FULL_COUNT_REPLACEMENT, [{ path: ["count_items", 0, "full_count"], message: FULL_COUNT_REPLACEMENT }]);
+    }
     if (count.delta_qty.gt(0) && lot.hold_qty.lt(count.delta_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
 
     // The HOLD balance reverses the count delta. The coverage reverses what the count posted: the same delta for a

@@ -5,7 +5,7 @@ import { postDirectStock, storedFgs } from "../../internal/direct-stock.shared.j
 import type { StoredFgs } from "../../internal/fg-pair.shared.js";
 import { destinationTargets, ledgerEntry, postGoodsIssueBatch } from "../../internal/goods-issue.shared.js";
 import { createRejectFollowups } from "../../../purchase/internal/reject-followup.shared.js";
-import { nextQcNumbers, toQty, writeAuditEvents, type BusinessDate, type LockedLot, type QCActor, type QCClient, type QCIdempotency } from "../../internal/qc.shared.js";
+import { nextCheckTime, nextQcNumbers, toQty, writeAuditEvents, type BusinessDate, type LockedLot, type QCActor, type QCClient, type QCIdempotency } from "../../internal/qc.shared.js";
 import { invalidQcWarehouse, type LockedPo } from "./incoming-arrival.shared.js";
 import { loadDecisionHistory, type DecisionPlanRow } from "./incoming-decision-rules.shared.js";
 import type { LockedIncoming } from "./incoming-lock.shared.js";
@@ -91,16 +91,6 @@ export type DecisionContext = {
 };
 
 /**
- * The time of a new check: now, but at least 1 ms after the newest check of the lot (full-inspection data.md → Data rules, N13). Two
- * checks of the same millisecond would have no sure order. The caller holds the lock of the lot. A corrected check counts too.
- */
-async function nextDecisionTime(tx: QCClient, lotId: string): Promise<Date> {
-    const { _max } = await tx.qCDecision.aggregate({ where: { lot_id: lotId }, _max: { created_at: true } });
-    const now = Date.now();
-    return new Date(_max.created_at === null ? now : Math.max(now, _max.created_at.getTime() + 1));
-}
-
-/**
  * Writes one decision of a locked lot: its stock, the row with its plan, the follow-up of a REJECT, the balances of the lot, and
  * the audit event with the key of the request. Returns the lot as it is after the write. The caller refreshes the Incoming.
  */
@@ -111,7 +101,8 @@ export async function storeDecision(tx: QCClient, context: DecisionContext, deci
     const fgs = postingGroupId && await postDecidedStock(tx, lot, decision.quantity, {
         period: occurredOn.period, posting_group_id: postingGroupId, actor: actor.email, reason: "QC quality decision",
     });
-    const author = { created_by: actor.email, created_by_id: actor.id, created_at: await nextDecisionTime(tx, lot.id) };
+    const { _max: newest } = await tx.qCDecision.aggregate({ where: { lot_id: lot.id }, _max: { created_at: true } });
+    const author = { created_by: actor.email, created_by_id: actor.id, created_at: nextCheckTime(newest.created_at) };
     const { id } = await tx.qCDecision.create({
         data: {
             slug: `qcd-${crypto.randomUUID()}`, incoming_id: incoming.id, lot_id: lot.id, result: decision.result, good_qty: good, reject_qty: reject,

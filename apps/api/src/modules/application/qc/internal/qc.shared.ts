@@ -400,6 +400,13 @@ export async function assertCountCorrectable(tx: QCClient, lot: LockedLot): Prom
     if (blocker || hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
 }
 
+/**
+ * The time of a new check: now, but at least 1 ms after `newest`, the newest check of the same kind and lot (full-inspection data.md →
+ * Data rules). Two checks of the same millisecond would have no sure order. The caller holds the lock of the lot. A corrected check
+ * counts too.
+ */
+export const nextCheckTime = (newest: Date | null): Date => new Date(Math.max(Date.now(), newest === null ? 0 : newest.getTime() + 1));
+
 type StatusLot = { counted_at: Date | null; hold_qty: Prisma.Decimal.Value; loan_outstanding_qty: Prisma.Decimal.Value; corrected: boolean };
 
 /**
