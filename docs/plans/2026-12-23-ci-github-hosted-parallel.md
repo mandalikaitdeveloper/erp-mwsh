@@ -51,11 +51,16 @@ its hand-off.
 | impl | T1 | claude:sonnet-5-5 | 9380ca071e → aacc522b1e | `bun run check:workflow`; `bun run test:scripts`; `bun run typecheck:scripts`; YAML parse with `Bun.YAML.parse`; `git grep -n -e erp-ci -e CI_RUNS_ON -e self-hosted .github` | 0 | workflow-check 0 error; 348 pass, 0 fail; YAML: all 9 jobs `ubuntu-24.04`, matrices api `[1,2,3]`, web `[1,2]`, gate 3 packages; grep empty; actionlint not installed |
 | impl | T2 | claude:sonnet-5-5 | aacc522b1e → 9541eed9fb | `git diff --check`; manual compare of `ci.md` with `sop-gate.yml` | 0 | runner, shards, timeouts, and cost note match the workflow |
 | self-review ARC | T1–T2 | claude:sonnet-5-5 | 9541eed9fb | scope: only `sop-gate.yml` and `ci.md`; no test code, test command, or path filter change; actions keep full SHA pins; 8 `setup-bun` uses kept | 0 | pass |
+| fix | C2-F1 | claude:claude-opus-5-5 | `8d7bc7acb2` → `c4c6b6b6db` | `bun run check:workflow`; `bun run test:scripts`; YAML parse of the `sop-gate` steps | 0 | 0 error; 348 pass, 0 fail; Prisma generate `if: matrix.package != '@erp/shared'`; ci.md Rules line: GitHub-hosted only (user, 2026-12-23) |
+| review | DESIGN r1 | codex:gpt-6-luna high (2 Orca slices) | `8d7bc7acb2` | `.agents/prompt-review.md` stage DESIGN | 0 | APPROVED; C2-F1 low, accepted for the shared leg, rejected for `test:setup` (fresh runner per shard); `docs/reviews/2026-12-23-ci-github-hosted-parallel-design-r1.md` |
+| review | DESIGN r2 | codex:gpt-6-luna high (2 Orca slices) | `c4c6b6b6db` | delta review | 0 | APPROVED; `docs/reviews/2026-12-23-ci-github-hosted-parallel-design-r2.md` |
+| finish | T3 | claude:claude-opus-5-5 | `c4c6b6b6db` | `check:bun`; `check-protected-branch --base staging`; `check:positions`; `check-commit-msg`; `check:plan-gate`; `check:golden`; `check:security`; `lessons.ts check`; `typecheck:scripts` | 0 | all exit 0; security PASS (3 files, 0 scope); lessons ok (647) |
+| self-review QA | T3 | claude:claude-opus-5-5 | `c4c6b6b6db` | review of the workflow diff against `origin/main` | 0 | every job `ubuntu-24.04`; shards reach the runners (`bun run` appends the flag, probe in /tmp); `ci-ok` logic unchanged |
 
 ## Record
 
-Fast: the verify output goes here.
+Verify: the finish ledger row; the PR run is the black box evidence (T3).
 
 QA report: n/a — CI-only change; the first PR run is the black box evidence (T3).
 
-Lessons: PENDING
+Lessons: none new — no mistake, blocked command, or accepted medium finding
