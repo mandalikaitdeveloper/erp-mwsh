@@ -6,16 +6,19 @@ Plan: docs/plans/2026-12-22-qc-hold-texts-and-inspection-form.md (T16)
 Position: BE (Orca worker, task `task_98cc767935d3`; this run is the `self-review BE`)
 Diff: `git diff 63743280d..397e83761 -- apps/api packages/shared`: contract T6 `52709ebf8`, T7 `1376fdc60`, T8 `aea05935d`; track T10 `003111d32`,
 T11 `d059d7948`, T12 `d095b52c1`, T13 `58b354fe8`, T14 `b50e31136`, T15 `397e83761`. The builder of the track wrote this review.
+Fix round: CODE review round 1 of `a9f5e020b` (task `task_2372a467c020`): F1 `8104ba888`, F3 `45588807d`, F4 `54239ca46`, F7 `f68421206`.
 
 Scope: apps/api (qc/incoming the two hold-action endpoints, the reads of the texts and of their history, the inspection form in the detail; qc/internal the lock rules of a HOLD; qc/attachment on those shared rules; app.ts `OMIT_BODY`; migration `20261222160000_qc_hold_actions`) and packages/shared/src/qc/incoming (request, params, response fields, inspection form calculation)
 Skill: backend-security-review
-Findings: 2 found, 0 open. Severity count: High 0, Medium 0, Low 2. SEC-01 (low, S03, AB8): rejected, not reachable. SEC-02 (low, S06): accepted risk, older than this branch, follow-up for the owner of the attachment module.
-Remediation: none needed in this track. No source changed after `397e83761`.
+Findings: 5 found, 0 open. Severity count: High 1, Medium 2, Low 2. SEC-03 (high, S05, API3), SEC-04 (medium, S22), and SEC-05 (medium, BR10)
+come from the CODE review (F1, F3, F4) and are fixed. SEC-01 (low, S03, AB8): rejected, not reachable. SEC-02 (low, S06): accepted risk, older than this branch, follow-up for the owner of the attachment module.
+Remediation: `8104ba888` (SEC-03), `45588807d` (SEC-04), `54239ca46` (SEC-05).
 Re-review:
-- `bun run --cwd apps/api test src/test/qc/ src/test/middleware/` on `397e83761`: 1972 pass, 0 fail, exit 0.
+- `bun run --cwd apps/api test src/test/qc/ src/test/middleware/` on `f68421206` (after the fix round): 2010 pass, 0 fail, exit 0.
+- `check:conventions` 0 error, 0 warn; `check:arch` 74 pass; `typecheck` of apps/api and apps/web exit 0, all on `f68421206`.
+- The next two lines are from before the fix round, which changed no migration and no file of packages/shared.
 - `bun test --serial src/test/migration/qc-hold-actions.migration.test.ts`: 14 pass, 0 fail, exit 0.
 - `bun run --cwd packages/shared gate`: 2784 pass, 0 fail, exit 0.
-- `bun run --cwd apps/api check:conventions` 0 error, 0 warn; `check:arch` 74 pass; `typecheck` of apps/api and apps/web exit 0.
 - Scan on `0f1f4bccb`: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (base `63743280d`; `git fetch`
   failed with no SSH key, so the present `origin/main` was used) → `security-quality: PASS (47 changed files, 1 security scope(s))`, exit 0.
 Status: PASS
@@ -29,7 +32,7 @@ Status rule: PASS means no high or medium finding is open, and every low finding
 - `qc/incoming`: 18 (13 in `incoming.route.ts`, 5 in `incoming.decision.route.ts`).
   - New: `PATCH /:slug/decisions/:decisionSlug/hold-action` with `qc:incoming:decide`, and `PATCH /:slug/counts/:countSlug/hold-action`
     with `qc:incoming:count`. The order is permission, `validate("param")`, the 2 MiB body limit, `validate("json")`, handler.
-  - Changed in its answer: `GET /:slug` (texts, history, inspection form). The writes of the Incoming answer the current texts only.
+  - Changed in its answer: `GET /:slug` (texts, history, inspection form). No write of the Incoming answers one of these fields.
 - `qc/attachment`: 3. The rules under the lock moved to `qc/internal/hold-lock.shared.ts` without a change of behavior.
 
 No `me/` route and no global lookup list is in scope.
@@ -49,6 +52,30 @@ No `me/` route and no global lookup list is in scope.
 - **Contract T6–T8.** The request is a strict object: revision, account, and time come from the server (S10). Each text has a bound of 2.000,
   refuses NUL, and is a required key. The six CHECKs, the insert guard, and the frozen guard hold I1–I6 also for a direct write.
   `buildInspectionForm` is a pure function on fields that the detail already returns, so it opens no new data to a reader.
+
+## 🔴 High, fixed
+
+1. **SEC-03 (F1) — the answer of a write gave the texts to an account without `qc:incoming:read` (S05, API3)**
+   Risk: a receiver could change a supplier batch and read every text of the Incoming. A replay did the same after the loss of the key.
+   Fix `8104ba888`: only the detail read, behind `qc:incoming:read`, loads and returns `hold_action`, `hold_action_changes`, and
+   `inspection_form`. The answer of a write, its replay, and its stored result have none of them. A write reads no revision for its answer.
+   Tests: `incoming.hold-action-answers.test.ts` runs each of the ten write services that answer an Incoming (13 cases) and reads the first
+   answer, the replay, and the stored result. `incoming.hold-action.routes.test.ts` F1 uses accounts without the read key.
+
+## 🟡 Medium, fixed
+
+1. **SEC-04 (F3) — the history read the texts of every candidate row (S22)**
+   Fix `45588807d`: the query ranks keys only and reads the texts of the 20 shown rows and of the rows before them. Test: 25 Holds with 100
+   revisions on one lot give 100 keys and 40 rows with texts in the executed plan. The fix of SEC-03 removes the texts from every stored result.
+2. **SEC-05 (F4) — a wrong clock of a host could change the order of the history (BR10)**
+   Fix `54239ca46`: `changed_at` is the later one of now and the time of the revision before it.
+
+## CODE review round 1, other findings
+
+- F7 (low): fixed with tests in `f68421206`. Each part of the hash has its own conflict case, and each case fails alone when its part leaves
+  the hash.
+- F2 (medium) and F5 (low): rejected. F6 (low): accepted risk. The orchestrator recorded the reasons in
+  `docs/reviews/2026-12-22-qc-hold-texts-code-be-r1.md`.
 
 ## 🟢 Low
 
@@ -73,7 +100,7 @@ No `me/` route and no global lookup list is in scope.
 ## Coverage (owasp.md)
 
 - Idempotency: not found. The scope is the operation and the account. The hash covers the Incoming, the kind and slug of the HOLD, the
-  version, and the trimmed texts. The key is on the audit event of the same transaction, with a unique constraint. Tests: replay after a
+  version, and the trimmed texts; one test per part (F7). The key is on the audit event of the same transaction, with a unique constraint. Tests: replay after a
   lock and a correction, conflict, another account, and two parallel sends (AB6). L222: the upload and the delete of `qc/attachment` keep
   their keys.
 - Race conditions: not found. The change locks the Incoming, then the lot, as the upload and every correction do. Then it reads the replay,
@@ -97,9 +124,10 @@ No `me/` route and no global lookup list is in scope.
 - A10 Exceptional conditions: not found. Every refusal is an `AppError` with a fixed Indonesian message and a code. A unique violation becomes
   a replay or 409. The client gets no database text.
 - API3 Object properties: not found. The detail adds the texts, the history (`changed_by` is the account email, as in the batch history), and
-  the inspection form. No account id, file key, or internal id. The readers of the Incoming already see the BA and its files.
-- API4 Resource consumption: not found. Body 2 MiB, four texts of 2.000, 20 changes per lot with at most 20 rows read per HOLD through the
-  unique index. The stored result of a write leaves out the history and the form. Known gap: no `statement_timeout` (S22).
+  the inspection form. No account id, file key, or internal id. The readers of the Incoming already see the BA and its files. SEC-03 is
+  fixed: a writer without `qc:incoming:read` gets none of these fields, also in a replay.
+- API4 Resource consumption: not found. Body 2 MiB, four texts of 2.000, 20 changes per lot with at most 20 keys read per HOLD through the
+  unique index, and texts for the shown changes only (SEC-04). The stored result of a write has no text, no history, and no form. Known gap: no `statement_timeout` (S22).
 - API9 Inventory: not found. Both endpoints are in `docs/modules/qc/form-templates/api.md`. The Postman request is a task of the records (T27).
 - API10 Third-party APIs: n/a, no outbound call.
 
