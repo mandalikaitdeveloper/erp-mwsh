@@ -95,7 +95,9 @@ function defectsOf({ qc_decision_id, reject_qty, lot }: FollowupSource): Respons
     const sample = lot.decisions.find((check) => check.id === decision.sample_decision_id);
     const before = lot.decisions.filter((check) =>
         check.created_at < decision.created_at && !check.corrections.some((correction) => correction.created_at < decision.created_at));
-    const checks = before.slice(before.map((check) => check.result).lastIndexOf("DECIDED") + 1);
+    const cut = before.map((check) => check.result).lastIndexOf("DECIDED");
+    // Older rows can share a millisecond, and then the id gives no real order. A check that reuses the sample of that DECIDED is newer than it.
+    const checks = before.filter((check, index) => index > cut || (check.sample_decision_id !== null && check.sample_decision_id === before[cut]?.id));
     const counted = new Set(carriedRechecks(before));
     const rechecked = checks.filter((check) => counted.has(check)).flatMap(rejectLinesOf);
     const own = rejectLinesOf(decision);

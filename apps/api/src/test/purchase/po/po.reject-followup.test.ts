@@ -269,6 +269,26 @@ describe("lot-inspection BR48: the baris cacat in the PO detail", () => {
         expect((await followupsOf(po.po_slug)).map((row) => row.qc_reason)).toEqual(["Tutup bocor", "Penyok"]);
     });
 
+    for (const order of ["before", "after"] as const) {
+        test(`a later check of the same millisecond as its DECIDED sample keeps its lines, with an id ${order} the id of the sample`, async () => {
+            const { po, incomingSlug } = await seedRejectScenario({ good: 300, reject: 0, defects: [defectItem(3, "Tutup bocor")] });
+            await decideLot(incomingSlug, { good: 267, reject: 10, defects: [] });
+            const { id: lotId } = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incomingSlug } }, select: { id: true } });
+            const [sample] = await decisionsOf(lotId);
+            // Only rows from before nextCheckTime can share a millisecond.
+            await prisma.qCDecision.create({ data: {
+                id: order === "before" ? "00000000-0000-4000-8000-000000000001" : "ffffffff-ffff-4fff-bfff-ffffffffffff",
+                slug: `qcd-${crypto.randomUUID()}`, incoming_id: sample!.incoming_id, lot_id: lotId, result: "RELEASED", good_qty: 0, reject_qty: 0,
+                sample_decision_id: sample!.id, occurred_on: sample!.occurred_on, created_at: sample!.created_at, created_by: sample!.created_by, created_by_id: sample!.created_by_id,
+                defects: { create: { position: 1, source: "SORTING", defect_qty: 7, reason: "Penyok" } },
+            } });
+
+            expect((await followupsOf(po.po_slug))[0]).toMatchObject({
+                reject_qty: 10, defects: [{ source: "SAMPLE", defect_qty: 3, reason: "Tutup bocor" }, { source: "SORTING", defect_qty: 7, reason: "Penyok" }],
+            });
+        });
+    }
+
     test("AB12: 401 without a token, 403 without the read key of the category, 404 for a photo of another PO or an unknown one", async () => {
         const first = await seedRejectScenario();
         const second = await seedRejectScenario();
