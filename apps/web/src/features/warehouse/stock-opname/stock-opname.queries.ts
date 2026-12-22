@@ -5,7 +5,7 @@ import type {
     QueryStockOpnameCorrectionDTO,
     QueryStockOpnameItemOptionDTO,
     QueryStockOpnameItemDTO,
-    QueryStockOpnamePjOptionDTO,
+    QueryStockOpnamePicOptionDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import * as stockOpnameService from "./stock-opname.service";
 
@@ -48,10 +48,10 @@ export const stockOpnameQueries = {
     },
     itemOptions: (slug: string, params: Partial<QueryStockOpnameItemOptionDTO> = {}) =>
         queryOptions({ queryKey: [STOCK_OPNAME_KEY, "item-options", slug, params], queryFn: () => stockOpnameService.itemOptions(slug, params), staleTime: 10_000 }),
-    pjOptions: (params: QueryStockOpnamePjOptionDTO) =>
+    picOptions: (params: QueryStockOpnamePicOptionDTO) =>
         queryOptions({
-            queryKey: [STOCK_OPNAME_KEY, "pj-options", params],
-            queryFn: () => stockOpnameService.pjOptions(params),
+            queryKey: [STOCK_OPNAME_KEY, "pic-options", params],
+            queryFn: () => stockOpnameService.picOptions(params),
             staleTime: 30_000,
         }),
 };

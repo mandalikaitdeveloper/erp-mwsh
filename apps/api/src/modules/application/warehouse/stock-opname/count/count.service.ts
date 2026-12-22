@@ -6,7 +6,7 @@ import { stockRequestHash } from "../../../../../lib/stock-lock.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { WarehouseScope } from "../../warehouse.shared.js";
 import {
-    ACTIVE_STATUSES, FG_WHOLE_MESSAGE, accountName, assertItemDomain, assertPj, idempotencyConflict, isActiveStatus,
+    ACTIVE_STATUSES, FG_WHOLE_MESSAGE, accountName, assertPic, idempotencyConflict, isActiveStatus,
     isFractionalFgCount, isOpnameWarehouseRole, isResultHidden, itemLineRowOf, jakartaToday, likeEscape, loadDetail, lockOpname,
     opnameNotFound, quantityText, scopedOpnameWhere, statusConflict, summarizeItems, toCorrectionResponse,
     toItemLineResponse, warehouseInvalid, type ItemLineRow, type OpnameActor, type OpnameClient,
@@ -73,7 +73,7 @@ async function snapshotItemLines(tx: Prisma.TransactionClient, opnameId: string,
 // The Warehouse lock waits for every posting that holds the share lock and blocks new ones until it commits:
 // a writer either committed before the snapshot (and is in it) or sees the active row at its freeze guard (AB3).
 // An ITEM opname takes the item snapshot at the cutoff `started_at`, with no month and no period check
-// (flow.md → Cutoff and snapshot). A LEGACY opname cannot start (S12b).
+// (flow.md → Cutoff and snapshot).
 // The cutoff is read after the Warehouse lock (BR58). A writer that committed before the lock is in the snapshot, and its
 // movement `created_at` is earlier than the cutoff. `now` is a test clock: it replaces the cutoff and the calendar day.
 export const start = async (slug: string, actor: OpnameActor, scope: WarehouseScope, now?: Date): Promise<ResponseStockOpnameDTO> => {
@@ -81,13 +81,11 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
     try {
         const id = await prisma.$transaction(async (tx) => {
             const opname = await lockOpname(tx, slug, scope);
-            assertPj(actor, opname);
+            assertPic(actor, opname);
             if (opname.status !== "PLANNED") throw statusConflict("Mulai hitung hanya untuk rencana yang belum dimulai");
             if (calendar.today < opname.scheduled_on.toISOString().slice(0, 10)) {
                 throw new ConflictError("Mulai hitung belum boleh sebelum tanggal jadwal", "STOCK_OPNAME_NOT_SCHEDULED");
             }
-            // S12b: the old FG/RM snapshot is gone. A LEGACY plan stays readable as history and cannot start.
-            if (opname.stock_domain !== "ITEM") throw statusConflict("Stock opname lama tidak dapat dimulai lagi");
             await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${opname.warehouse_id} FOR NO KEY UPDATE`;
             const cutoff = now ?? new Date();
             // Read after the lock: a Warehouse change that held it has committed.
@@ -115,12 +113,10 @@ export const start = async (slug: string, actor: OpnameActor, scope: WarehouseSc
     }
 };
 
-// The body is one union of a LEGACY and an ITEM branch (the contract keeps both until C3). Only an ITEM opname counts (S12b):
-// a LEGACY opname cannot start, so none is in a counting state, and a LEGACY row in the body is a 422.
+// The body is one union of a LEGACY and an ITEM branch (the contract keeps both until the drop job, BR38).
+// Only an ITEM row counts: a LEGACY row in the body is a 422.
 const countBodyMismatch = () =>
     new ValidationError("Body hitungan tidak sesuai dengan stock opname ini", [{ path: ["items"], message: "Body hitungan tidak sesuai" }]);
-
-const legacyOpnameRefused = () => statusConflict("Stock opname lama tidak dapat dihitung lagi");
 
 const isItemCounts = (data: RequestSaveStockOpnameCountsDTO): data is RequestSaveStockOpnameItemCountsDTO => data.items.every((row) => "line_id" in row);
 
@@ -251,11 +247,8 @@ export type SaveCountsOutcome = { result: ResponseStockOpnameDTO; replayed: bool
 export const saveCountsWithReplay = async (slug: string, data: RequestSaveStockOpnameCountsDTO, actor: OpnameActor, scope: WarehouseScope): Promise<SaveCountsOutcome> => {
     const saved = await prisma.$transaction(async (tx) => {
         const opname = await lockOpname(tx, slug, scope);
-        assertPj(actor, opname);
-        if (opname.stock_domain === "ITEM") {
-            return { id: opname.id, replayed: await saveItemCounts(tx, opname, data, actor) };
-        }
-        throw legacyOpnameRefused();
+        assertPic(actor, opname);
+        return { id: opname.id, replayed: await saveItemCounts(tx, opname, data, actor) };
     });
     return { result: await loadDetail(prisma, saved.id), replayed: saved.replayed };
 };
@@ -266,10 +259,9 @@ export const saveCounts = async (slug: string, data: RequestSaveStockOpnameCount
 
 // The template shows only a SKU and an empty count cell. RM items without a barcode stay on screen.
 export const countTemplate = async (slug: string, scope: WarehouseScope): Promise<CountTemplateFile> => {
-    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, document_number: true, stock_domain: true } });
+    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, document_number: true } });
     if (!opname) throw opnameNotFound();
     if (opname.status !== "COUNTING") throw statusConflict("Template hitungan hanya tersedia saat status Sedang dihitung");
-    if (opname.stock_domain !== "ITEM") throw legacyOpnameRefused();
     // BR64: the rows follow the group order of the item table. One statement reads them (D09).
     const skus = await prisma.$queryRaw<Array<{ sku: string }>>`
         SELECT i.sku
@@ -327,11 +319,10 @@ async function previewItemCounts(opnameId: string, parsed: ParsedCountRow[]): Pr
 // CSV preview: parses in memory and writes nothing (AC16). "Terapkan" sends the valid rows to saveCounts.
 export const previewCounts = async (slug: string, file: Buffer, actor: OpnameActor, scope: WarehouseScope): Promise<ResponseStockOpnameCountsPreviewDTO> => {
     if (file.length > COUNT_CSV_MAX_BYTES) throw new PayloadTooLargeError("Ukuran file melebihi 1 MB");
-    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, pj_account_id: true, stock_domain: true } });
+    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, pic_account_id: true } });
     if (!opname) throw opnameNotFound();
-    assertPj(actor, opname);
+    assertPic(actor, opname);
     if (opname.status !== "COUNTING") throw statusConflict("Unggah hitungan hanya saat status Sedang dihitung");
-    if (opname.stock_domain !== "ITEM") throw legacyOpnameRefused();
     return previewItemCounts(opname.id, parseCountCsv(file));
 };
 
@@ -364,9 +355,8 @@ async function finishItemLines(tx: OpnameClient, opname: LockedOpname, now: Date
 export const finish = async (slug: string, actor: OpnameActor, scope: WarehouseScope, now: Date = new Date()): Promise<ResponseStockOpnameDTO> => {
     const id = await prisma.$transaction(async (tx) => {
         const opname = await lockOpname(tx, slug, scope);
-        assertPj(actor, opname);
+        assertPic(actor, opname);
         if (opname.status !== "COUNTING") throw statusConflict("Selesai hitung hanya saat status Sedang dihitung");
-        if (opname.stock_domain !== "ITEM") throw legacyOpnameRefused();
         await finishItemLines(tx, opname, now);
         return opname.id;
     });
@@ -398,8 +388,7 @@ export const addItem = async (slug: string, data: RequestAddStockOpnameItemDTO, 
     try {
         return await prisma.$transaction(async (tx) => {
             const opname = await lockOpname(tx, slug, scope);
-            assertItemDomain(opname);
-            assertPj(actor, opname);
+            assertPic(actor, opname);
             // The replay is read before the status guard: a later status change must not hide the first result (S11, L232).
             const stored = await tx.stockOpnameItem.findUnique({ where: { add_idempotency_key: data.idempotency_key }, select: { id: true, stock_opname_id: true, add_request_hash: true } });
             if (stored) {
@@ -449,10 +438,9 @@ export const addItem = async (slug: string, data: RequestAddStockOpnameItemDTO, 
 export const itemOptions = async (slug: string, query: QueryStockOpnameItemOptionDTO, scope: WarehouseScope): Promise<ResponseStockOpnameItemOptionDTO[]> => {
     const opname = await prisma.stockOpname.findFirst({
         where: scopedOpnameWhere(slug, scope),
-        select: { id: true, warehouse_id: true, stock_domain: true, status: true, count_round: true, finished_at: true },
+        select: { id: true, warehouse_id: true, status: true, count_round: true, finished_at: true },
     });
     if (!opname) throw opnameNotFound();
-    assertItemDomain(opname);
     if (!isActiveStatus(opname.status)) throw statusConflict("Pilihan barang hanya tersedia saat stock opname berjalan");
     const hidden = isResultHidden(opname);
     const needle = query.search ? `%${likeEscape(query.search)}%` : null;
@@ -476,8 +464,7 @@ export const correct = async (slug: string, data: RequestStockOpnameCorrectionsD
     const requestHash = countsHash(slug, "opname-corrections", actor.id, data.reason, data.items);
     return prisma.$transaction(async (tx) => {
         const opname = await lockOpname(tx, slug, scope);
-        assertItemDomain(opname);
-        assertPj(actor, opname);
+        assertPic(actor, opname);
         // The replay is read before the status guard: a later status change must not hide the first result (S11, L232).
         await lockCorrectionKey(tx, data.idempotency_key);
         const replay = await findCorrectionReplay(tx, opname.id, data.idempotency_key, requestHash);
@@ -531,10 +518,9 @@ const requireItem = (item: { sku: string; name: string } | null): { sku: string;
 export const listCorrections = async (slug: string, query: QueryStockOpnameCorrectionDTO, scope: WarehouseScope): Promise<ResponseStockOpnameCorrectionListDTO> => {
     const opname = await prisma.stockOpname.findFirst({
         where: scopedOpnameWhere(slug, scope),
-        select: { id: true, stock_domain: true, status: true, count_round: true, finished_at: true },
+        select: { id: true, status: true, count_round: true, finished_at: true },
     });
     if (!opname) throw opnameNotFound();
-    assertItemDomain(opname);
     const { skip, take } = GetPagination(query.page, query.take);
     if (isResultHidden(opname)) return { items: [], total: 0, page: query.page, take, query };
     const where = { stock_opname_id: opname.id };

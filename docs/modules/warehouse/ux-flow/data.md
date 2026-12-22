@@ -23,7 +23,7 @@ writes two rows with the same priority to prove that tie-break (`apps/api/src/te
 | Field | Source |
 |---|---|
 | `supply_summary.*` (api.md C1) | `COUNT` grouped by Warehouse over `warehouse_supplies`, `outlet_warehouses` joined to not-deleted `outlets`, and `stock_transfers` (source or destination, open status); one grouped query per source for the page of Warehouses |
-| `next_steps` (api.md C4–C7) | transfer: status, `stock_transfer_events` (preparers), receipts, resolutions, line counters; opname: status, `scheduled_on`, `pj_account_id` |
+| `next_steps` (api.md C4–C7) | transfer: status, `stock_transfer_events` (preparers), receipts, resolutions, line counters; opname: status, `scheduled_on`, `pic_account_id` |
 | Peran Gudang (C9) | the Role `permissions` array; no column |
 
 ## Delete strategy

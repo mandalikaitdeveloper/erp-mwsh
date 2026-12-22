@@ -45,9 +45,9 @@ const seedDirectLot = async (input: { qty: number; ratio?: number }): Promise<Re
 };
 
 const freeze = (warehouseId: string) => prisma.stockOpname.create({ data: {
-    slug: `so-${crypto.randomUUID().slice(0, 8)}`, document_number: `SO-9998-${crypto.randomUUID().slice(0, 8)}`, warehouse_id: warehouseId, status: "COUNTING",
+    slug: `so-${crypto.randomUUID().slice(0, 8)}`, document_number: `SO-9998-${crypto.randomUUID().slice(0, 8)}`, warehouse_id: warehouseId, stock_domain: "LEGACY", status: "COUNTING",
     scheduled_on: new Date("2026-12-01T00:00:00.000Z"), stock_period: new Date("2026-12-01T00:00:00.000Z"), count_month: new Date("2026-12-01T00:00:00.000Z"), tolerance_pct: 0,
-    pj_account_id: TEST_SUPERADMIN_ID, created_by_id: TEST_SUPERADMIN_ID, create_idempotency_key: crypto.randomUUID(), create_request_hash: OPNAME_HASH,
+    pic_account_id: TEST_SUPERADMIN_ID, created_by_id: TEST_SUPERADMIN_ID, create_idempotency_key: crypto.randomUUID(), create_request_hash: OPNAME_HASH,
 } });
 
 describe("AC12: the release step moves a DIRECT lot back to Gudang QC in the item ledger (BR2)", () => {

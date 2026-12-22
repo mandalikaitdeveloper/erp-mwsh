@@ -8,6 +8,7 @@ import type { SkippedStock } from "./carried-stock.js";
 import { readCutoverMonth } from "./preconditions.js";
 import type { PlannedCounts } from "./report.js";
 import { loadSnapshot } from "./snapshot.js";
+import type { DeletedAttachment } from "./snapshot-history.js";
 
 /** Everything steps 2–3 of flow.md §2 find: the source snapshot, the identity map, the mapping rows, and the open blockers. */
 export type Plan = {
@@ -21,6 +22,8 @@ export type Plan = {
     planned: PlannedCounts;
     /** Carried balances of items in Trash: the script posts none of them (Q40). */
     stock_skipped_trash: SkippedStock[];
+    /** Deleted attachments of legacy condition documents: not copied, listed (S12f, ASSUMPTION A7). */
+    history_deleted_attachments: DeletedAttachment[];
 };
 
 /**
@@ -35,7 +38,7 @@ export async function readPlan(
     const month = await readCutoverMonth(tx);
     // The overlay is set before any SQL that reads a pair; the callers prepare it before the preconditions.
     const { overlay, refusals: overlayRefusals } = prepared ?? await prepareOverlay(tx, mapping.rows);
-    const { snapshot, counts, stock_skipped_trash } = await loadSnapshot(tx, month, overlay);
+    const { snapshot, counts, stock_skipped_trash, history_deleted_attachments } = await loadSnapshot(tx, month, overlay);
     const { applied, refusals: semantic } = resolveMapping(mapping.rows.filter((row) => !isOverlayKind(row.kind)), snapshot);
     const refusals = [...mapping.refusals, ...overlayRefusals, ...semantic].sort((a, b) => a.line - b.line);
     const blockers = collectBlockers(snapshot, applied);
@@ -46,5 +49,5 @@ export async function readPlan(
         items_fg: identity.items.filter((item) => item.type === "FG").length,
         items_rm: identity.items.filter((item) => item.type === "RM").length,
     };
-    return { month, snapshot, applied, overlay, identity, refusals, blockers, planned, stock_skipped_trash };
+    return { month, snapshot, applied, overlay, identity, refusals, blockers, planned, stock_skipped_trash, history_deleted_attachments };
 }

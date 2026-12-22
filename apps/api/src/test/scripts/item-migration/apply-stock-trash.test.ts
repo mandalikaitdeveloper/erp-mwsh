@@ -105,12 +105,11 @@ describe("the carried stock of an item in Trash (S12c-2 T28, Q40)", () => {
         expect(result.report.stock_skipped_trash).toEqual([{ sku: "A30-GOR", location_id: warehouse, stock_condition: "GOOD", qty: "50.00" }]);
     });
 
-    test("no blocker or refusal fires for a key that is skipped: negative, fractional, unknown location", async () => {
+    test("no blocker or refusal fires for a key that is skipped: negative, fractional", async () => {
         const { fg: gone, rm } = await seedPair("GONE-30", { deleted_at: TRASHED });
         const warehouse = await createWarehouse();
         await createFgStock(gone.id, warehouse, -4, await cutoverMonthDate());
         await createRmStock(rm.id, warehouse, 2.5, await cutoverMonthDate(), "HOLD");
-        await createFgStock(gone.id, `no-such-location-${crypto.randomUUID()}`, 1, await cutoverMonthDate());
 
         const dry = await runDryRun(prisma, { mapping: null });
         expect(dry.preconditionRefusals).toEqual([]);
@@ -119,7 +118,17 @@ describe("the carried stock of an item in Trash (S12c-2 T28, Q40)", () => {
 
         const result = await runApply(prisma, { mapping: null });
         expect(result.exitCode).toBe(0);
-        expect(result.report.stock_skipped_trash).toHaveLength(3);
+        expect(result.report.stock_skipped_trash).toHaveLength(2);
+    });
+
+    test("S12f: a snapshot row of an item in Trash at an unknown location still blocks, because BR31 copies every snapshot row", async () => {
+        const gone = await seedFg("GONE-30", { deleted_at: TRASHED });
+        await createFgStock(gone.id, `no-such-location-${crypto.randomUUID()}`, 1, await cutoverMonthDate());
+
+        const dry = await runDryRun(prisma, { mapping: null });
+
+        expect(dry.blockers.map((blocker) => blocker.kind)).toEqual(["HISTORY_LOCATION_UNKNOWN"]);
+        expect(dry.exitCode).toBe(1);
     });
 
     test("a live item still gets its blockers next to a skipped one", async () => {

@@ -19,6 +19,16 @@ export type KeyCollision = { table: string; sku: string; key: string };
 /** `item_categories.name` and `item_categories.slug` are VarChar(100). Legacy RM category names can hold 255. */
 export const ITEM_CATEGORY_NAME_MAX = 100;
 export type LongCategoryName = { source: "FG" | "RM"; name: string; length: number };
+/** S12f (data.md §9): two lines of one LEGACY opname or transfer (same condition) land on one item: an FG and its paired RM. */
+export type HistoryLineCollision = { kind: "OPNAME" | "TRANSFER"; document_number: string; sku: string };
+/** S12f: a paired RM quantity with decimals that becomes an FG quantity (a LEGACY opname line or a condition document). */
+export type HistoryFractional = { kind: "OPNAME" | "TRANSFER" | "CONDITION"; document_number: string; sku: string; qty: string };
+/** S12f: legacy history rows (count) at a location that is neither a Warehouse nor an outlet. */
+export type HistoryUnknownLocation = { source: "MOVEMENT" | "SNAPSHOT" | "CONDITION_DOCUMENT"; location_id: string; rows: number };
+/** S12f: a LEGACY transfer line of an unpaired RM in a condition other than GOOD (CHECK `stock_transfer_items_item_condition_check`). */
+export type HistoryTransferCondition = { document_number: string; sku: string; stock_condition: string };
+/** S12f: a legacy condition document that a CHECK of `item_stock_condition_documents` refuses (data.md §9, Q68). */
+export type HistoryConditionDocumentCheck = { reason: "RM_UNPAIRED" | "OUTLET_DIRECTION"; document_number: string; sku: string };
 /** An FG or unpaired RM that lacks a column `items` needs (NOT NULL columns, CHECK `items_type_fields_check`). */
 export type IncompleteItem = { type: "FG" | "RM"; label: string; missing: string[] };
 
@@ -43,6 +53,11 @@ export type LegacySnapshot = {
     stock_refused: RefusedStock[];
     /** A legacy category name over 100 characters after trim: `item_categories.name` holds 100 (BR3). */
     category_names_too_long: LongCategoryName[];
+    history_line_collisions: HistoryLineCollision[];
+    history_qty_fractional: HistoryFractional[];
+    history_location_unknown: HistoryUnknownLocation[];
+    history_transfer_condition: HistoryTransferCondition[];
+    history_condition_document_check: HistoryConditionDocumentCheck[];
 };
 
 /** The valid rows of the mapping file, keyed by the source they change. */
@@ -66,7 +81,9 @@ export type BlockerKind =
     | "SKU_COLLISION" | "SKU_MISSING" | "SKU_INVALID" | "FG_STATUS_PENDING"
     | "SUPPLIER_NO_PREFERRED" | "SUPPLIER_TOO_MANY" | "SUPPLIER_DUPLICATE" | "SUPPLIER_LEAD_TIME_INVALID"
     | "ISSUANCE_COLLISION" | "ISSUANCE_QTY_FRACTIONAL" | "STOCK_LOCATION_UNKNOWN" | "STOCK_QTY_FRACTIONAL" | "STOCK_CONDITION_REFUSED"
-    | "KEY_COLLISION" | "ITEM_INCOMPLETE" | "RECIPE_QTY_INVALID" | "CATEGORY_NAME_TOO_LONG";
+    | "KEY_COLLISION" | "ITEM_INCOMPLETE" | "RECIPE_QTY_INVALID" | "CATEGORY_NAME_TOO_LONG"
+    | "HISTORY_LINE_COLLISION" | "HISTORY_QTY_FRACTIONAL" | "HISTORY_LOCATION_UNKNOWN" | "HISTORY_TRANSFER_CONDITION"
+    | "HISTORY_CONDITION_DOCUMENT_CHECK";
 
 export type Blocker = {
     kind: BlockerKind;
@@ -79,7 +96,12 @@ export const BLOCKER_KIND_ORDER: readonly BlockerKind[] = [
     "SKU_COLLISION", "SKU_MISSING", "SKU_INVALID", "FG_STATUS_PENDING", "SUPPLIER_NO_PREFERRED", "SUPPLIER_TOO_MANY",
     "SUPPLIER_DUPLICATE", "SUPPLIER_LEAD_TIME_INVALID", "ISSUANCE_COLLISION", "ISSUANCE_QTY_FRACTIONAL", "STOCK_LOCATION_UNKNOWN",
     "STOCK_QTY_FRACTIONAL", "STOCK_CONDITION_REFUSED", "KEY_COLLISION", "ITEM_INCOMPLETE", "RECIPE_QTY_INVALID", "CATEGORY_NAME_TOO_LONG",
+    "HISTORY_LINE_COLLISION", "HISTORY_QTY_FRACTIONAL", "HISTORY_LOCATION_UNKNOWN", "HISTORY_TRANSFER_CONDITION",
+    "HISTORY_CONDITION_DOCUMENT_CHECK",
 ];
+
+const HISTORY_SOURCE_LABEL = { MOVEMENT: "pergerakan stok", SNAPSHOT: "snapshot bulanan", CONDITION_DOCUMENT: "dokumen kondisi" } as const;
+const DOCUMENT_KIND_LABEL = { OPNAME: "opname", TRANSFER: "transfer", CONDITION: "dokumen kondisi" } as const;
 
 const skuResolver = (item: PlannedItem): string => `SKU|${item.type}|${item.source_id}`;
 const statusResolver = (fgId: string): string => `STATUS|FG|${fgId}`;
@@ -133,6 +155,28 @@ export function collectBlockers(snapshot: LegacySnapshot, applied: AppliedMappin
         ...snapshot.incomplete_items.map((row): Blocker => ({
             kind: "ITEM_INCOMPLETE", resolvers: [],
             message: `${itemDescription(row.type, row.label)} belum lengkap untuk menjadi item: tanpa ${row.missing.join(", ")}`,
+        })),
+        ...snapshot.history_line_collisions.map((row): Blocker => ({
+            kind: "HISTORY_LINE_COLLISION", resolvers: [],
+            message: `Dua baris ${DOCUMENT_KIND_LABEL[row.kind]} ${sanitizeEcho(row.document_number)} menjadi satu item ${sanitizeEcho(row.sku)} (FG dan RM pasangannya), skrip tidak menjumlahkan (perbaiki di sistem lama)`,
+        })),
+        ...snapshot.history_qty_fractional.map((row): Blocker => ({
+            kind: "HISTORY_QTY_FRACTIONAL", resolvers: [],
+            message: `Jumlah RM pasangan di ${DOCUMENT_KIND_LABEL[row.kind]} ${sanitizeEcho(row.document_number)} item ${sanitizeEcho(row.sku)} bukan bilangan bulat: ${row.qty} (item FG butuh bilangan bulat; perbaiki di sistem lama)`,
+        })),
+        ...snapshot.history_location_unknown.map((row): Blocker => ({
+            kind: "HISTORY_LOCATION_UNKNOWN", resolvers: [],
+            message: `Riwayat ${HISTORY_SOURCE_LABEL[row.source]} di lokasi yang bukan Warehouse atau outlet: ${sanitizeEcho(row.location_id)} (${row.rows} baris; perbaiki di sistem lama)`,
+        })),
+        ...snapshot.history_transfer_condition.map((row): Blocker => ({
+            kind: "HISTORY_TRANSFER_CONDITION", resolvers: [],
+            message: `Baris transfer ${sanitizeEcho(row.document_number)} item RM ${sanitizeEcho(row.sku)} berkondisi ${row.stock_condition}: item RM hanya boleh GOOD (perbaiki di sistem lama)`,
+        })),
+        ...snapshot.history_condition_document_check.map((row): Blocker => ({
+            kind: "HISTORY_CONDITION_DOCUMENT_CHECK", resolvers: [],
+            message: row.reason === "RM_UNPAIRED"
+                ? `Dokumen kondisi ${sanitizeEcho(row.document_number)} memakai item RM ${sanitizeEcho(row.sku)} tanpa pasangan FG: dokumen kondisi item hanya untuk item FG (perbaiki di sistem lama)`
+                : `Dokumen kondisi ${sanitizeEcho(row.document_number)} item ${sanitizeEcho(row.sku)} di outlet bukan arah yang diizinkan (GOOD ke RETURN atau kebalikannya) (perbaiki di sistem lama)`,
         })),
     ];
     return blockers.sort((a, b) => BLOCKER_KIND_ORDER.indexOf(a.kind) - BLOCKER_KIND_ORDER.indexOf(b.kind) || a.message.localeCompare(b.message));

@@ -90,7 +90,7 @@ Batal @muted | Simpan @primary
 | Gudang | select of the actor's `STANDARD` Warehouses (`GET /api/app/warehouse` with the scope); disabled on edit | – | `warehouse:opname:write` | AC1, AC2 |
 | Tanggal jadwal | `scheduled_on` (date) | – | – | AC9 |
 | Periode stok | `stock_period`: radio "Bulan hitung" (the month of `scheduled_on`) or "Bulan berikutnya"; the label shows the month name | – | – | AC4, AC39 |
-| PJ SO | combobox of `pj_options` (`name`, `email`) | search → `GET /api/app/warehouse/stock-opname/pj-options?warehouse=<slug>` | `warehouse:opname:write` | AC3 |
+| PJ SO | combobox of the PIC options (`name`, `email`) | search → `GET /api/app/warehouse/stock-opname/pic-options?warehouse=<slug>` | `warehouse:opname:write` | AC3 |
 | Toleransi | `opname_tolerance_pct` of the Warehouse, read only; on edit the copied `tolerance_pct` | – | – | AC5 |
 | Simpan | – | create `POST /api/app/warehouse/stock-opname` with `idempotency_key` per dialog open; edit `PUT /api/app/warehouse/stock-opname/:slug`; 422 → field, 409 → error toast | `warehouse:opname:write` | AC3, AC4, AC6 |
 
@@ -246,7 +246,7 @@ lets the administrator untick one key of a level (AC33).
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped |
 |---|---|---|
-| plan create, edit | `warehouse_slug`, `scheduled_on`, `stock_period`, `pj_account_id`, `idempotency_key` (create) | 422 → field, 409 → toast |
+| plan create, edit | `warehouse_slug`, `scheduled_on`, `stock_period`, `pic_account_id`, `idempotency_key` (create) | 422 → field, 409 → toast |
 | post, approve (confirm dialogs) | `idempotency_key` | 409 → toast and reload |
 | counts | `items[]`: `item_id`, `entity_type`, `counted_qty` | 422 → row field |
 | return, cancel | `note` / `reason` | 422 → field |

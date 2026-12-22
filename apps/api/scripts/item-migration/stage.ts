@@ -29,6 +29,24 @@ export type StageContext = {
     itemMap: ItemMapEntry[];
     /** Stage 3 counts the source rows before it changes them; its control totals read them (table → rows with an old key). */
     keyRowsBefore: Map<string, number>;
+    /** The history stage (S12f) records what it read before it converted the LEGACY documents; its control totals read it. */
+    history?: HistoryBefore;
+};
+
+/** What the history stage reads before stages 6b–6f change the source (the source side of its control totals, BR35). */
+export type HistoryBefore = {
+    /** `live_balance_hash` before the stages (6a, AB8). */
+    balance_hash: string;
+    opname_ids: string[];
+    transfer_ids: string[];
+    condition_document_ids: string[];
+    opname_lines: number;
+    transfer_lines: number;
+    /** Live attachments of the legacy condition documents (the deleted ones are not copied). */
+    attachments: number;
+    opname_line_hash: string;
+    transfer_line_hash: string;
+    receipt_links: number;
 };
 
 /**

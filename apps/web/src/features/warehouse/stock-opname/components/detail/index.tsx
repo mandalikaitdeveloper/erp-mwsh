@@ -244,10 +244,10 @@ export function StockOpnameDetail({ slug }: Props) {
     );
     if (isLoading) return <StockOpnameDetailLoading />;
     if (isError || !opname) return <StockOpnameDetailNotFound />;
-    const isPjAccount = Boolean(user && opname.pj.id === user.id);
-    const isPjActor = isPjAccount || permissions.isSuperAdmin;
+    const isPicAccount = Boolean(user && opname.pic.id === user.id);
+    const isPicActor = isPicAccount || permissions.isSuperAdmin;
     const hasWrite = permissions.has(PERMISSIONS.warehouse.opnameWrite);
-    const canActAsPj = hasWrite && isPjActor;
+    const canActAsPic = hasWrite && isPicActor;
     const latestReturnDecision = [...opname.decisions]
         .reverse()
         .find((decision) => decision.type === "RETURN");
@@ -279,15 +279,15 @@ export function StockOpnameDetail({ slug }: Props) {
             </Link>
             <StockOpnameDetailHeader
                 opname={opname}
-                isPjActor={isPjActor}
+                isPicActor={isPicActor}
                 pendingAction={pendingAction}
                 onEditPlan={() => setActiveModal("edit")}
                 onCancelClick={() => setActiveModal("cancel")}
-                isPjAccount={isPjAccount}
+                isPicAccount={isPicAccount}
                 correctionMode={correctionMode}
                 onStartCorrection={() => setCorrectionMode(true)}
             />
-            <StockOpnameSteps opname={opname} hasUnsaved={hasUnsaved} pendingAction={pendingAction} onOpen={setActiveModal} isPjActor={isPjAccount} />
+            <StockOpnameSteps opname={opname} hasUnsaved={hasUnsaved} pendingAction={pendingAction} onOpen={setActiveModal} isPicActor={isPicAccount} />
             <StockOpnameDetailSummary
                 showReturnAlert={opname.status === "COUNTING"}
                 latestReturnDecision={latestReturnDecision}
@@ -312,11 +312,11 @@ export function StockOpnameDetail({ slug }: Props) {
                     showInitialCount={(corrections.data?.total ?? 0) > 0}
                     showEntityType={showEntityType}
                     showResults={showResults}
-                    canEditCount={(opname.status === "COUNTING" && canActAsPj) || correctionMode}
+                    canEditCount={(opname.status === "COUNTING" && canActAsPic) || correctionMode}
                     correctionMode={correctionMode}
                     countReadOnly={correctionLocked || actions.saveCounts.isPending || countUncertain || returnedSave.isSaving}
                     returnedRound={opname.stock_domain === "ITEM" && opname.count_round > 1 && opname.status === "COUNTING" && requiresCountReason}
-                    onOpenAdd={opname.stock_domain === "ITEM" && canActAsPj && ["COUNTING", "COUNTED", "WAITING_APPROVAL"].includes(opname.status) && !correctionMode ? () => setAddOpen(true) : undefined}
+                    onOpenAdd={opname.stock_domain === "ITEM" && canActAsPic && ["COUNTING", "COUNTED", "WAITING_APPROVAL"].includes(opname.status) && !correctionMode ? () => setAddOpen(true) : undefined}
                     canDownloadTemplate={opname.status === "COUNTING" && hasWrite}
                     search={itemState.search}
                     onSearchChange={itemState.setSearch}
@@ -339,7 +339,7 @@ export function StockOpnameDetail({ slug }: Props) {
             )}
             {correctionMode && <CorrectionModeBar slug={slug} slot={commandSlots.correction} drafts={drafts} reason={correctionReason} onReasonChange={setCorrectionReason} onLockChange={setCorrectionLocked} onErrors={setRowErrors} onCancel={leaveCorrectionMode} onClose={() => { setCorrectionHeld(true); setCorrectionMode(false); }} onSaved={() => { leaveCorrectionMode(); void refetch(); void itemsQuery.refetch(); }} />}
             {countUncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Kirim ulang untuk memastikan status." actionLabel="Periksa Data" disabled={returnedSave.isSaving} onAction={() => void returnedSave.checkData()} />}
-            {!correctionMode && opname.stock_domain === "ITEM" && opname.status === "COUNTING" && opname.count_round > 1 && canActAsPj && (requiresCountReason || countUncertain) && <CorrectionBar saveLabel="Simpan hitungan" count={Object.keys(drafts).length} reason={countReason} onReasonChange={setCountReason} saving={actions.saveCounts.isPending || returnedSave.isSaving} uncertain={countUncertain} onResend={() => void handleSaveCounts()} onSave={() => void handleSaveCounts()} onCancel={() => setDiscardCounts(true)} />}
+            {!correctionMode && opname.stock_domain === "ITEM" && opname.status === "COUNTING" && opname.count_round > 1 && canActAsPic && (requiresCountReason || countUncertain) && <CorrectionBar saveLabel="Simpan hitungan" count={Object.keys(drafts).length} reason={countReason} onReasonChange={setCountReason} saving={actions.saveCounts.isPending || returnedSave.isSaving} uncertain={countUncertain} onResend={() => void handleSaveCounts()} onSave={() => void handleSaveCounts()} onCancel={() => setDiscardCounts(true)} />}
             <ConfirmDialog open={discardCounts} onOpenChange={setDiscardCounts} title={countUncertain ? "Tutup tanpa memastikan status?" : "Buang perubahan?"} description={countUncertain ? "Periksa status opname sebelum mencoba lagi." : "Hitungan yang belum disimpan akan hilang."} confirmLabel={countUncertain ? "Tutup" : "Buang"} onConfirm={() => { if (!countUncertain) { setDrafts({}); setRowErrors({}); setCountReason(""); } }} />
             {opname.stock_domain === "ITEM" && showResults && corrections.isError && <Alert variant="destructive"><AlertTitle>Gagal memuat riwayat koreksi</AlertTitle><AlertDescription>Riwayat koreksi gagal dimuat. Coba lagi. <Button type="button" variant="outline" onClick={() => void corrections.refetch()}>Muat ulang</Button></AlertDescription></Alert>}
             {(corrections.isLoading || (corrections.data?.items && (corrections.data?.total ?? 0) > 0)) && <CorrectionHistory rows={corrections.data?.items ?? []} total={corrections.data?.total ?? 0} page={historyPage} isLoading={corrections.isLoading} onPageChange={setHistoryPage} />}

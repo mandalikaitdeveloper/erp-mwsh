@@ -37,6 +37,8 @@ export type IsdFixture = {
 // Movements and balances of the fixture items and outlets (children first), then the documents. The seeded stock goes too.
 export async function cleanupStockDocumentRows(): Promise<void> {
     await prisma.integrationStockDocument.deleteMany({ where: { client: { code: { startsWith: "it_isd" } } } });
+    // S12f: a history row restricts its item and outlet (AC55 test rows).
+    await prisma.itemStockHistoryMovement.deleteMany({ where: { OR: [{ item: { sku: { startsWith: "ISD-" } } }, { outlet: { slug: { startsWith: "isd-" } } }] } });
     await prisma.itemStockMovement.deleteMany({ where: { OR: [{ item: { sku: { startsWith: "ISD-" } } }, { outlet: { slug: { startsWith: "isd-" } } }] } });
     await prisma.itemStockBalance.deleteMany({ where: { OR: [{ item: { sku: { startsWith: "ISD-" } } }, { outlet: { slug: { startsWith: "isd-" } } }] } });
 }

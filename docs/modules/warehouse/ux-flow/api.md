@@ -66,8 +66,8 @@ priority 1 of that Outlet and the others keep their order after it (BR25).
 |---|---|
 | `code` | step code, from `flow.md` → Next steps (for example `APPROVE_SEND`) |
 | `label` | Indonesian label of the step, for example "Setujui kirim" |
-| `peran` | "Staf Gudang", "Kepala Gudang", or "PJ" (README A6) |
-| `pj_name` | the PJ name, only on an opname PJ step |
+| `role` | `staff`, `head`, or `pic`; the web shows "Staf Gudang", "Kepala Gudang", or "PJ" (README A6; S12f Q67 renamed `peran`) |
+| `pic_name` | the PJ name, only on an opname PJ step (S12f Q67 renamed `pj_name`) |
 | `warehouse` | `{ slug, name }` of the side of the step |
 | `can_act` | true when this actor can take the step now |
 | `reason` | `NO_PERMISSION`, `OUT_OF_SCOPE`, `ACTOR_RULE`, `NOT_YET` (opname before the scheduled date), or null when `can_act` |

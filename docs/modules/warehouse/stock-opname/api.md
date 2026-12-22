@@ -14,8 +14,8 @@ Terms used below:
 - **Scope**: the actor reads the Warehouse of the opname (`warehouse:read`, or the
   `warehouse:read:<slug>` key of that Warehouse, or a system position). Outside the scope the
   service answers 404 and the list leaves the row out (BR1, AB4).
-- **PJ**: the actor is the `pj_account_id` of the opname, or a system position (BR7).
-- **Not PJ**: the actor is not the `pj_account_id` of the opname. A system position counts as not
+- **PJ**: the actor is the `pic_account_id` of the opname, or a system position (BR7).
+- **Not PJ**: the actor is not the `pic_account_id` of the opname. A system position counts as not
   PJ only when it is not the PJ account (BR18).
 
 Every write body is a strict object: an unknown field such as `system_qty`, `status`, or
@@ -24,7 +24,7 @@ Every write body is a strict object: an unknown field such as `system_qty`, `sta
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
 | GET | `/` | List of opnames in the scope, paged (D10). Consumer: list | `warehouse:opname:read` | 200 | 401, 403, 422 | implemented |
-| GET | `/pj-options?warehouse=<slug>` | Accounts that can be PJ of that Warehouse (BR2), with search, at most 50. Consumer: Plan dialog | `warehouse:opname:write` | 200 | 401, 403, 404, 422 | implemented |
+| GET | `/pic-options?warehouse=<slug>` | Accounts that can be PJ of that Warehouse (BR2), with search, at most 50. Consumer: Plan dialog | `warehouse:opname:write` | 200 | 401, 403, 404, 422 | implemented |
 | POST | `/` | Create a plan; copies the Warehouse tolerance (BR4); idempotency key per dialog open | `warehouse:opname:write` | 201; 200 on a replay | 400, 401, 403, 404, 409, 422 | implemented |
 | PUT | `/:slug` | Edit date, period, or PJ while planned (BR5) | `warehouse:opname:write` | 200 | 401, 403, 404, 409, 422 | implemented |
 | GET | `/:slug` | Header, summary, and decisions. Blind fields are null during the first count (BR10) | `warehouse:opname:read` | 200 | 401, 403, 404 | implemented |
@@ -194,7 +194,7 @@ Rules for the whole API:
 | POST | `/api/app/warehouse/stock-opname/:slug/approve` | ITEM: the PJ may approve when the PJ also holds the approve key. LEGACY: the PJ may not approve | `warehouse:opname:approve` | 200 | implemented |
 | POST | `/api/app/warehouse/stock-opname/:slug/return` | Unchanged for both domains. The PJ may not return an opname | `warehouse:opname:approve`, not PJ | 200 | implemented |
 
-Unchanged routes: list `GET /`, `GET /:slug`, `GET /pj-options`, cancel, and the tolerance route.
+Unchanged routes: list `GET /`, `GET /:slug`, `GET /pic-options`, cancel, and the tolerance route.
 The list and the detail add only `stock_domain`. Cancel keeps its rules for both domains (flow.md).
 
 ### Request fields

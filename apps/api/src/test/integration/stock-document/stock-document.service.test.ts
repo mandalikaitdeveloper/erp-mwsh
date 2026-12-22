@@ -380,7 +380,28 @@ describe("postStockDocument — refusals (BR4, BR14, AB5, AB6)", () => {
         expect(await good(FG2)).toBe(SEED_QTY);
     });
 
-    test("AC20: a movement_id used by a document applied before S11 (old ledger) answers 422", async () => {
+    // S12f BR34: the key check reads the history rows (copies of the pre-cutover movements) and the item ledger, never the frozen table.
+    const createHistoryMovement = (id: number, key: string) => prisma.itemStockHistoryMovement.create({
+        data: {
+            id, item_id: item(FG1), item_type: "FG", source_type: "FG", outlet_id: fx.outletId, stock_condition: "GOOD", movement_type: "OUT",
+            qty: 1, qty_before: 1, qty_after: 0, reason: "sale", period_month: new Date("2026-11-01T00:00:00.000Z"), actor: `integration:${fx.client.code}`,
+            idempotency_scope: `integration:${fx.client.id}`, idempotency_key: key,
+        },
+    });
+
+    test("AC55: a movement_id that a history row holds answers 422 at lines.0.movement_id, in any case", async () => {
+        const reused = crypto.randomUUID();
+        await createHistoryMovement(990_001, reused);
+        const body = stockDocument({ lines: [stockLine(FG1, -1, reused.toUpperCase())] });
+
+        const error = await post(body).catch((err: unknown) => err);
+
+        expect(error).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR", details: [{ path: ["lines", 0, "movement_id"], message: "movement_id sudah dipakai dokumen lain" }] });
+        expect(await headersOf(body.document_id)).toBe(0);
+        expect(await good(FG1)).toBe(SEED_QTY);
+    });
+
+    test("BR34: a row of the frozen old ledger no longer blocks a movement_id", async () => {
         const reused = crypto.randomUUID();
         const oldEntityId = crypto.randomUUID();
         await createLegacyStockMovement({
@@ -389,10 +410,7 @@ describe("postStockDocument — refusals (BR4, BR14, AB5, AB6)", () => {
         });
         const body = stockDocument({ lines: [stockLine(FG1, -1, reused)] });
         try {
-            await expect(post(body)).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["lines", 0, "movement_id"] }] });
-
-            expect(await headersOf(body.document_id)).toBe(0);
-            expect(await good(FG1)).toBe(SEED_QTY);
+            expect((await post(body)).status).toBe("applied");
         } finally {
             await removeLegacyStockMovements(oldEntityId);
         }

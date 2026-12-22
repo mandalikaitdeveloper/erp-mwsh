@@ -136,7 +136,7 @@ function OpnameSection({ warehouse, opnamePage, onOpnamePageChange }: WarehouseO
                                             </TableCell>
                                             <TableCell>{formatOpnameDate(row.scheduled_on)}</TableCell>
                                             <TableCell>{row.stock_period ? formatYearMonthLabel(row.stock_period) : "–"}</TableCell>
-                                            <TableCell>{row.pj.name}</TableCell>
+                                            <TableCell>{row.pic.name}</TableCell>
                                             <TableCell>{row.posted_at ? formatOpnameDate(row.posted_at) : "–"}</TableCell>
                                         </TableRow>
                                     ))}

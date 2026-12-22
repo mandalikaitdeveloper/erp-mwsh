@@ -53,11 +53,11 @@ describe("stock-opname service transport (FQ07)", () => {
         const itemId = "22222222-2222-4222-8222-222222222222";
 
         await stockOpnameService.list({ page: 1, take: 25, status: "PLANNED", warehouse: "gfg-sby" });
-        await stockOpnameService.pjOptions({ warehouse: "gfg-sby", search: "budi" });
+        await stockOpnameService.picOptions({ warehouse: "gfg-sby", search: "budi" });
         await stockOpnameService.create({
             warehouse_slug: "gfg-sby",
             scheduled_on: "2026-11-28",
-            pj_account_id: "acc-1",
+            pic_account_id: "acc-1",
             idempotency_key: idempotencyKey,
         });
         await stockOpnameService.update("so-202611-00001", { scheduled_on: "2026-11-29" });
@@ -82,7 +82,7 @@ describe("stock-opname service transport (FQ07)", () => {
         expect(apiFetchMock.mock.calls).toHaveLength(15);
         expect(apiFetchMock.mock.calls.slice(0, 8)).toEqual([
             ["/warehouse/stock-opname", { searchParams: { page: 1, take: 25, status: "PLANNED", warehouse: "gfg-sby" } }],
-            ["/warehouse/stock-opname/pj-options", { searchParams: { warehouse: "gfg-sby", search: "budi" } }],
+            ["/warehouse/stock-opname/pic-options", { searchParams: { warehouse: "gfg-sby", search: "budi" } }],
             [
                 "/warehouse/stock-opname",
                 {
@@ -90,7 +90,7 @@ describe("stock-opname service transport (FQ07)", () => {
                     json: {
                         warehouse_slug: "gfg-sby",
                         scheduled_on: "2026-11-28",
-                        pj_account_id: "acc-1",
+                        pic_account_id: "acc-1",
                         idempotency_key: idempotencyKey,
                     },
                     isCurrent: undefined,
@@ -149,12 +149,12 @@ describe("stock-opname query factory", () => {
     it("nests every key under STOCK_OPNAME_KEY and configures infinite items with maxPages 10 and take 100", () => {
         const listOpts = stockOpnameQueries.list({ page: 1, take: 25 });
         const detailOpts = stockOpnameQueries.detail("so-1");
-        const pjOpts = stockOpnameQueries.pjOptions({ warehouse: "gfg-sby" });
+        const picOpts = stockOpnameQueries.picOptions({ warehouse: "gfg-sby" });
         const itemsOpts = stockOpnameQueries.items("so-1", { uncounted_only: true }, { staleTime: 0 });
 
         expect(listOpts.queryKey[0]).toBe(STOCK_OPNAME_KEY);
         expect(detailOpts.queryKey[0]).toBe(STOCK_OPNAME_KEY);
-        expect(pjOpts.queryKey[0]).toBe(STOCK_OPNAME_KEY);
+        expect(picOpts.queryKey[0]).toBe(STOCK_OPNAME_KEY);
         expect(itemsOpts.queryKey[0]).toBe(STOCK_OPNAME_KEY);
         expect(listOpts.staleTime).toBe(30_000);
         expect(itemsOpts.staleTime).toBe(0);
@@ -206,11 +206,11 @@ describe("stock-opname FE form schema and helpers", () => {
         expect(
             toUpdateStockOpnameRequest({
                 scheduled_on: "2026-11-28",
-                pj_account_id: "acc-1",
+                pic_account_id: "acc-1",
             }),
         ).toEqual({
             scheduled_on: "2026-11-28",
-            pj_account_id: "acc-1",
+            pic_account_id: "acc-1",
         });
     });
 });

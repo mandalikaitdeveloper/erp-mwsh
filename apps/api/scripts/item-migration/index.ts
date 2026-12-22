@@ -15,6 +15,7 @@ import type { Blocker } from "./blockers.js";
 import { formatAppliedOverlay, prepareOverlay } from "./pair-overlay.js";
 import { MAX_MAPPING_BYTES, parseMappingFile, sanitizeEcho, type MappingRefusal } from "./mapping-file.js";
 import { readPlan } from "./plan.js";
+import { formatDeletedAttachments } from "./snapshot-history.js";
 import { checkPreconditions, type Refusal } from "./preconditions.js";
 import { formatBlockers, formatCounts, formatMappingRefusals, formatPreconditionRefusals, type RunReport } from "./report.js";
 
@@ -52,7 +53,7 @@ export async function runDryRun(db: TransactionRunner, options: { mapping: Buffe
             };
         }
 
-        const { month, refusals, blockers, planned, identity, stock_skipped_trash, overlay } = await readPlan(tx, parsed, prepared);
+        const { month, refusals, blockers, planned, identity, stock_skipped_trash, history_deleted_attachments, overlay } = await readPlan(tx, parsed, prepared);
         // Q27: the KA unit conversions the apply run would create (read only; a problem refuses the apply run too).
         const anchorPlan = await planAnchorConversions(tx, identity, overlay.units);
 
@@ -61,12 +62,12 @@ export async function runDryRun(db: TransactionRunner, options: { mapping: Buffe
         if (blockers.length > 0) lines.push(...formatBlockers(blockers));
         const clean = refusals.length === 0 && blockers.length === 0 && anchorPlan.problems.length === 0;
         if (clean) lines.push("DRY RUN: tidak ada blocker. Tidak ada baris yang ditulis.");
-        lines.push(...formatAppliedOverlay(overlay), ...formatCounts(planned), ...formatSkippedTrashStock(stock_skipped_trash), ...formatAnchorPlan(anchorPlan));
+        lines.push(...formatAppliedOverlay(overlay), ...formatCounts(planned), ...formatSkippedTrashStock(stock_skipped_trash), ...formatDeletedAttachments(history_deleted_attachments), ...formatAnchorPlan(anchorPlan));
 
         return {
             exitCode: clean ? (0 as const) : (1 as const),
             lines, refusals, blockers, preconditionRefusals: [],
-            report: { mode: "DRY_RUN" as const, cutover_month: month, counts: planned, refusals: [], mapping_refusals: refusals, blockers, stock_skipped_trash },
+            report: { mode: "DRY_RUN" as const, cutover_month: month, counts: planned, refusals: [], mapping_refusals: refusals, blockers, stock_skipped_trash, history_deleted_attachments },
         };
     });
 }

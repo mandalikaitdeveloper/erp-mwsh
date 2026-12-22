@@ -17,9 +17,6 @@ import {
 // client; only the service imports config/prisma. The callers keep the lock order of N3: transfer row, scope, replay,
 // status and version, Warehouses FOR SHARE (sorted), items FOR UPDATE (sorted), then the balances (ledger).
 
-export const domainInvalid = (): ConflictError =>
-    new ConflictError("Dokumen stok lama tidak dapat diubah. Batalkan dokumen ini lalu buat transfer baru.", "STOCK_TRANSFER_DOMAIN_INVALID");
-
 /** BR71: a REJECT or RETURN line needs an FG item. HOLD never reaches here (the wire schema refuses it). */
 export const conditionInvalid = (): BadRequestError => new BadRequestError("Kondisi ini hanya untuk item FG", "STOCK_CONDITION_INVALID");
 

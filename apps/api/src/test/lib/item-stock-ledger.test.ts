@@ -21,9 +21,10 @@ import {
 import { createItem } from "../../modules/application/item/item.service.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { countingTx } from "../fixtures/counting-tx.js";
-import { cleanupOpnames, createItemOpnameRow, createPlanRow } from "../warehouse/stock-opname/fixtures.js";
+import { cleanupOpnames, createItemOpnameRow, createLegacyPlanRow } from "../warehouse/stock-opname/fixtures.js";
 import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
 import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
+
 
 // Item stock ledger (docs/modules/warehouse/item-stock-live/flow.md → Ledger, Lock order). Service-level
 // tests with real Postgres. One live balance row per item, Warehouse, and condition; no month key.
@@ -1299,7 +1300,7 @@ describe("S7c2: freeze of an active opname", () => {
     test("a LEGACY opname freezes the item ledger too (BR8: any domain)", async () => {
         await resetOpnames();
         const item = await newItem("RM");
-        await createPlanRow({ warehouseId: frozen.id, pjId: TEST_SUPERADMIN_ID, status: "COUNTING" });
+        await createLegacyPlanRow({ warehouseId: frozen.id, pjId: TEST_SUPERADMIN_ID, status: "COUNTING" });
 
         await expect(postAt(frozen.id, item, "RM", 2)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
 
@@ -1478,7 +1479,7 @@ describe("S7c2: opname entry point (postItemStockOpname)", () => {
         const item = await newItem("FG");
         await seed(item, "FG", 10);
         const otherActive = await opnameFor(otherWh.id, "COUNTING");
-        const legacy = await createPlanRow({ warehouseId: wh.id, pjId: TEST_SUPERADMIN_ID, status: "COUNTED" });
+        const legacy = await createLegacyPlanRow({ warehouseId: wh.id, pjId: TEST_SUPERADMIN_ID, status: "COUNTED" });
 
         await expect(postOpname(randomUUID(), [opnameEntry(item, "FG", -1)])).rejects.toMatchObject({ statusCode: 404 });
         await expect(postOpname(otherActive.id, [opnameEntry(item, "FG", -1)])).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });

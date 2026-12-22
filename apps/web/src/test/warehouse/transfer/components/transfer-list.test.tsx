@@ -65,6 +65,14 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("TransferList", () => {
+  it("marks no row with the Stok lama pill, whatever its stock_domain (AC59)", () => {
+    const row = transferRow({ stock_domain: "LEGACY" });
+    listMock.mockReturnValue({ data: { ...emptyData, total: 1, items: [row] }, isLoading: false, isFetching: false, isError: false });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByRole("link", { name: row.document_number })).toBeDefined();
+    expect(screen.queryByText("Stok lama")).toBeNull();
+  });
+
   it("shows status tabs with API counts", () => {
     listMock.mockReturnValueOnce({ data: { ...emptyData, total: 3, group_counts: { ...emptyData.group_counts, draft: 3, in_transit: 5 } }, isLoading: false, isFetching: false });
     renderList([PERMISSIONS.warehouse.transferRead]);
@@ -245,10 +253,6 @@ describe("TransferList", () => {
   });
 });
 
-describe("legacy transfer list", () => {
-  it("marks an old stock row", () => { listMock.mockReturnValue({ data: { ...emptyData, total: 1, items: [transferRow({ stock_domain: "LEGACY" })] }, isLoading: false, isFetching: false, isError: false }); renderList([PERMISSIONS.warehouse.transferRead]); expect(screen.getByText("Stok lama")).toBeDefined(); });
-});
-
 function transferRow(overrides: Record<string, unknown>) {
   return {
     slug: "trf-1", document_number: "TRF-0001", entity_type: "RM", status: "PENDING_SEND_APPROVAL", created_at: "2026-11-27T01:00:00.000Z",
@@ -258,7 +262,7 @@ function transferRow(overrides: Record<string, unknown>) {
 }
 
 function nextStep(label: string) {
-  return { code: "APPROVE_SEND", label, peran: "Kepala Gudang", warehouse: { slug: "gfg-sby", name: "Pusat SBY" }, can_act: true, reason: null };
+  return { code: "APPROVE_SEND", label, role: "head", warehouse: { slug: "gfg-sby", name: "Pusat SBY" }, can_act: true, reason: null };
 }
 
  it("shows a hold badge only on held transfers", () => { listMock.mockReturnValue({ data: { ...emptyData, total: 1, items: [transferRow({ held: true })] }, isLoading: false, isFetching: false }); renderList([PERMISSIONS.warehouse.transferRead]); expect(screen.getByText("Ditahan").className).toContain(transferHeldClasses); cleanup(); listMock.mockReturnValue({ data: { ...emptyData, total: 1, items: [transferRow({ held: false })] }, isLoading: false, isFetching: false }); renderList([PERMISSIONS.warehouse.transferRead]); expect(screen.queryByText("Ditahan")).toBeNull(); });

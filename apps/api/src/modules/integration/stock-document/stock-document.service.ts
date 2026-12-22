@@ -151,17 +151,18 @@ async function lockFgItems(tx: Prisma.TransactionClient, lines: StockDocumentLin
     if (issues.length > 0) throw invalid(issues);
 }
 
-// BR14: a nonzero line id is unique per client across the old and the item ledger. A race past this check ends in the ledger key lock
-// (IDEMPOTENCY_CONFLICT, mapped in applyStockDocument) or in P2002 (mapped in postStockDocument). The old ledger gets no new row after S11.
+// BR14: a nonzero line id is unique per client across the pre-cutover history rows and the item ledger (S12f BR34: the frozen
+// `stock_movements` table is not read). A race past this check ends in the ledger key lock (IDEMPOTENCY_CONFLICT, mapped in
+// applyStockDocument) or in P2002 (mapped in postStockDocument). The history table gets no new row.
 async function assertMovementIdsUnused(tx: Prisma.TransactionClient, scope: string, lines: StockDocumentLine[]): Promise<void> {
     const keys = lines.filter((line) => line.qty !== 0).map((line) => line.movement_id.toLowerCase());
     if (keys.length === 0) return;
-    const [oldRows, itemRows] = await Promise.all([
-        tx.stockMovement.findMany({ where: { idempotency_scope: scope, idempotency_key: { in: keys } }, select: { idempotency_key: true } }),
+    const [historyRows, itemRows] = await Promise.all([
+        tx.itemStockHistoryMovement.findMany({ where: { idempotency_scope: scope, idempotency_key: { in: keys } }, select: { idempotency_key: true } }),
         tx.itemStockMovement.findMany({ where: { idempotency_scope: scope, idempotency_key: { in: keys } }, select: { idempotency_key: true } }),
     ]);
     // PostgreSQL returns a uuid in lowercase; the line may use another case.
-    const usedKeys = new Set([...oldRows, ...itemRows].map((row) => row.idempotency_key));
+    const usedKeys = new Set([...historyRows, ...itemRows].map((row) => row.idempotency_key));
     const issues = lines.flatMap((line, index) =>
         line.qty !== 0 && usedKeys.has(line.movement_id.toLowerCase()) ? [movementIdReused(["lines", index, "movement_id"])] : []);
     if (issues.length > 0) throw invalid(issues);

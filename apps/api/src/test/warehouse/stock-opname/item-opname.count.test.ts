@@ -178,13 +178,6 @@ describe("ITEM count save (BR11, BR12, BR59)", () => {
         expect((await prisma.stockOpnameItem.findUniqueOrThrow({ where: { id: foreignLine.id } })).counted_qty).toBeNull();
     });
 
-    test("a LEGACY opname refuses every count save with 409 (S12b)", async () => {
-        const legacy = await createPlanRow({ warehouseId: (await newWarehouse({ slug: `${P}gfg-old`, name: "IOCT old", types: ["FINISH_GOODS"] })), pjId: pj.id, status: "COUNTING" });
-
-        await expect(countService.saveCounts(legacy.slug, { items: [{ line_id: crypto.randomUUID(), counted_qty: 1 }] }, actorOf(pj), all))
-            .rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
-    });
-
     test("refuses a save outside COUNTING with 409 and a non-PJ with 403", async () => {
         const { opname } = await finished([{ sku: "a", type: "FG", qty: 10 }], { a: 10 });
 
@@ -340,12 +333,10 @@ describe("ITEM corrections (BR59, AC115)", () => {
         expect(await correctionRows(opname.id)).toHaveLength(0);
     });
 
-    test("a LEGACY opname answers 409 STOCK_OPNAME_DOMAIN_INVALID, a non-PJ 403, and a Warehouse outside the scope 404", async () => {
+    test("a non-PJ answers 403 and a Warehouse outside the scope 404", async () => {
         const { opname } = await finished([{ sku: "a", type: "FG", qty: 10 }], { a: 8 }, 5);
-        const legacy = await createPlanRow({ warehouseId: ids.prd, pjId: pj.id, status: "COUNTED" });
         const body = { idempotency_key: key(), reason: "x", items: [{ line_id: (await lineOf(opname.id, "a")).id, counted_qty: 10 }] };
 
-        await expect(countService.correct(legacy.slug, body, actorOf(pj), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_DOMAIN_INVALID" });
         await expect(countService.correct(opname.slug, body, actorOf(other), all)).rejects.toMatchObject({ statusCode: 403 });
         await expect(countService.correct(opname.slug, body, actorOf(pj), { all: false, slugs: [PRD] })).rejects.toMatchObject({ statusCode: 404 });
     });
@@ -481,14 +472,12 @@ describe("ITEM add item (BR13; AC15, AC34)", () => {
         expect(added.item.counted_qty).toBe(1.25);
     });
 
-    test("refuses a status outside the count statuses with 409, a LEGACY opname with 409 DOMAIN_INVALID, a non-PJ with 403, and 404 outside the scope", async () => {
+    test("refuses a status outside the count statuses with 409, a non-PJ with 403, and 404 outside the scope", async () => {
         const opname = await started([{ sku: "a", type: "FG", qty: 10 }]);
         const extra = await newItem("RM", `${P}extra`, "IOCT EXTRA");
-        const legacy = await createPlanRow({ warehouseId: ids.prd, pjId: pj.id, status: "COUNTED" });
 
         await expect(countService.addItem(opname.slug, addBody(extra, 1), actorOf(other), all)).rejects.toMatchObject({ statusCode: 403 });
         await expect(countService.addItem(opname.slug, addBody(extra, 1), actorOf(pj), { all: false, slugs: [PRD] })).rejects.toMatchObject({ statusCode: 404 });
-        await expect(countService.addItem(legacy.slug, addBody(extra, 1), actorOf(pj), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_DOMAIN_INVALID" });
         for (const status of ["POSTED", "CANCELLED"] as const) {
             await prisma.stockOpname.update({ where: { id: opname.id }, data: { status } });
             await expect(countService.addItem(opname.slug, addBody(extra, 1), actorOf(pj), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
@@ -587,11 +576,9 @@ describe("ITEM item options (BR13)", () => {
         expect((await countService.itemOptions(hidden.slug, query({ search: P }), all)).map((option) => option.cutoff_good_qty)).toEqual([5, 0]);
     });
 
-    test("refuses a LEGACY opname with 409 DOMAIN_INVALID, a PLANNED or POSTED one with 409, and 404 outside the scope", async () => {
+    test("refuses a POSTED opname with 409 and answers 404 outside the scope", async () => {
         const opname = await seedOptions("COUNTED");
-        const legacy = await createPlanRow({ warehouseId: ids.prd, pjId: pj.id, status: "COUNTED" });
 
-        await expect(countService.itemOptions(legacy.slug, query(), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_DOMAIN_INVALID" });
         await expect(countService.itemOptions(opname.slug, query(), { all: false, slugs: [PRD] })).rejects.toMatchObject({ statusCode: 404 });
         await prisma.stockOpname.update({ where: { id: opname.id }, data: { status: "POSTED" } });
         await expect(countService.itemOptions(opname.slug, query(), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_STATUS_CONFLICT" });
@@ -626,11 +613,9 @@ describe("ITEM correction history (BR59)", () => {
         expect(await countService.listCorrections(opname.slug, page(), all)).toMatchObject({ total: 0, items: [] });
     });
 
-    test("refuses a LEGACY opname with 409 DOMAIN_INVALID and a Warehouse outside the scope with 404", async () => {
+    test("answers 404 for a Warehouse outside the scope", async () => {
         const { opname } = await finished([{ sku: "a", type: "FG", qty: 10 }], { a: 8 }, 5);
-        const legacy = await createPlanRow({ warehouseId: ids.prd, pjId: pj.id, status: "COUNTED" });
 
-        await expect(countService.listCorrections(legacy.slug, page(), all)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_OPNAME_DOMAIN_INVALID" });
         await expect(countService.listCorrections(opname.slug, page(), { all: false, slugs: [PRD] })).rejects.toMatchObject({ statusCode: 404 });
     });
 });
