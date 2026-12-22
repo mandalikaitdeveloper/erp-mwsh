@@ -29,7 +29,16 @@ Review fixes, round 3: the fixes R3-1 to R3-3 (2fa627ca6, 9cfaa2ffa) were checke
   A terminal answer hides the page through its present path, and each attempt stays (FS12). A 503, a photo failure, and a missing Hold
   start no read. Tests: the R3-1 cases of `incoming-detail-ba.test.tsx` and `penyerahan-ready.test.tsx`.
 - The detail read of a BA print has no retry, so one click sends one detail request. Test: R3-2 in `use.ba-hold-print.test.tsx`.
-- AB7: each refused lot keeps its own notice and its refused version until its next opening.
+- AB7: each refused lot keeps its own notice until its next opening. Round 4 keeps its refused version longer.
+Review fixes, round 4: the fixes R4-1 and R4-2 (d496375c3, af98b7852) were checked with the same checklist, no finding:
+- No new route, key, request field, HTML sink, or package.
+- FS01: a 403 or 404 of the detail read of a BA print marks the cached detail of the same scope as refused at once. It also stops an
+  earlier read of the page. The page hides the detail before its own read answers. A later 429 or 503 does not bring the detail back;
+  only a successful read does. Each attempt stays (FS12), and the same file opens again without a new send. Tests: the R4-1 cases of
+  `incoming-detail-ba.test.tsx`.
+- AB7: the highest refused version of each lot stays for the mounted session, apart from the notice. An older list cannot open the upload
+  on it, and "Muat Ulang" stays while a shown lot has that version. Tests: the R4-2 cases of `penyerahan-ready.test.tsx` and
+  `incoming-detail-ba.test.tsx`.
 Status: PASS
 
 ## Entry points reviewed
@@ -171,6 +180,14 @@ Entry points reviewed: 6
 
 - `bun run --cwd apps/web test:logic src/test/qc src/test/lib src/test/components` → exit 0 (92 files, 1426 tests passed).
 - `bun run --cwd apps/web test:ui src/test/qc`, two shards → exit 0 each (53 files, 1385 tests passed).
+- `bun run --cwd apps/web typecheck`, `check:conventions` (0 error, 3 warn), and `check:arch` → exit 0 each.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0, no hit.
+- Not run: the full `test:logic`, the full `test:ui`, and `build`.
+
+## Track checks of round 4 (on af98b7852)
+
+- `bun run --cwd apps/web test:logic src/test/qc src/test/lib src/test/components` → exit 0 (92 files, 1426 tests passed).
+- `bun run --cwd apps/web test:ui src/test/qc`, two shards → exit 0 each (53 files, 1393 tests passed).
 - `bun run --cwd apps/web typecheck`, `check:conventions` (0 error, 3 warn), and `check:arch` → exit 0 each.
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0, no hit.
 - Not run: the full `test:logic`, the full `test:ui`, and `build`.
