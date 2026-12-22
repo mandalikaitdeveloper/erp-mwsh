@@ -57,8 +57,8 @@ Read on `origin/main` `63743280d`. Development data: not read. CodeGraph: no ind
 - Affected: a corrected receipt leaves a quantity Hold not corrected, and the menu "Dokumen" hides (`lot-documents-menu.tsx:34`) → BR8.
 - Recommendation: append-only revisions with the command pattern of the supplier batch, one server result for the inspection form, and
   prints on the existing builder. No saved check gets an update path.
-- Affected: draft PR #1068 into `staging` builds a like feature on the item model, with other rules. Its code is not reused (user
-  2026-12-22, "buat ulang"). The later back-merge of `main` into `staging` meets it in the same files.
+- Affected: draft PR #1068 into `staging` built the same feature on the item model. The user had it closed and deleted on 2026-12-22. Its
+  code was not merged and is not reused ("buat ulang").
 - Affected: `feature/qc-full-sorting` prints its action in "Tindakan Perbaikan" of the same BA.
 - Practice: the correction of a nonconforming output (ISO 9001:2015 clause 8.7) is separate from the corrective action that removes its
   cause (clause 10.2). Secondary source: <https://www.isms.online/iso-9001/clause-8-7-control-of-nonconforming-outputs>.
@@ -70,7 +70,7 @@ Weak points (told to the user):
 - W1: the root cause is often unknown at the Hold. A required field would collect guesses → BR2, BR5.
 - W2: a text that changes after the signature makes ERP differ from the paper → BR6.
 - W3: while a Hold is ended, its signed BA file cannot be deleted, so its lock stays → BR6.
-- W4: #1068 and this change both build the feature. The back-merge conflict is accepted by the user (2026-12-22, option B).
+- W4: `staging` differs from `main` in the QC module, so the back-merge of this change needs work there (accepted by the user 2026-12-22).
 
 ## Actors and permissions
 
@@ -165,7 +165,7 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR24.
 | AB4 | Cross-scope write | An account without the PO category key, or the slug of a Hold of another Incoming | 403 or 404; nothing changes | BR9, S05 | API test | planned |
 | AB5 | Markup in a text | `<script>` in (a) a BA text, (b) a check note or a test name | (a) Both BA prints and the history show it as plain text, and the inspection form does not hold it. (b) The inspection form shows it as plain text | FS03 | FE logic test + FE UI test | planned |
 | AB6 | Double submit | The same change is sent twice, also after a lost answer, a later lock, or a later correction | One change; the second answer is the first result. An account that lost its PO category key gets 403 | S11, S05 | API test | planned |
-| AB7 | Stale signature | The texts change while another account has "Unggah BA" open, and the page refreshes | The upload is refused, no file is stored, and the dialog closes with its files. A new upload starts from a new opening and a new choice of files. A second change after that opening is refused again | BR6, D14 | API test + FE logic test | planned |
+| AB7 | Stale signature | The texts change while another account has "Unggah BA" open, and the page refreshes | The upload is refused, no file is stored, and the dialog closes with its files. Files stored before the refusal stay, and the page says how many. A new upload starts from a new opening and a new choice of files. A second change after that opening is refused again | BR6, D14 | API test + FE logic test | planned |
 | AB8 | Text in the logs | A change is sent, accepted, refused, or without a session | No request log and no activity log holds a text | S03, S26 | API test | planned |
 
 ## Coverage

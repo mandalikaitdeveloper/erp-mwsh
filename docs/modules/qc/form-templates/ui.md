@@ -81,10 +81,16 @@ Batal @muted | Simpan @primary
 | Lock warning | "Sesudah BA diunggah, isi Berita Acara (akar permasalahan, tindakan, kesimpulan) terkunci." above the files | – | as today | AC7 |
 | Unggah | sends the `version` of the lot from the moment the dialog opened; only its own stored files raise it | `POST` upload (existing) | as today | AB7 |
 
-After `STALE_VERSION` the dialog closes, its unsent files are dropped, and the page loads again. The notice of the page (an Alert, beside
-"Unduh BA") says "Data lot berubah, BA belum terunggah. Unduh BA terbaru dan cocokkan isinya dengan BA yang ditandatangani, lalu unggah
-lagi." It stays until the next opening. That opening takes the loaded version, and QC chooses the files again. A refresh behind an open
-dialog never changes the version. A resend after a lost answer stays the same request. ERP cannot check the paper itself.
+After `STALE_VERSION` the dialog closes, its unsent files are dropped, and the page loads again. An Alert in the places of today's upload
+notice (the page, and the Berita Acara part) names the BA number and stays until the next opening:
+
+- No file stored: "Data lot berubah, BA <number> belum terunggah. Unduh BA terbaru dan cocokkan isinya dengan BA yang ditandatangani,
+  lalu unggah lagi."
+- Some files stored: "Data lot berubah. <n> dari <m> file BA <number> terunggah. Periksa file yang tersimpan, lalu unggah sisanya dari
+  halaman Incoming." The page Penyerahan offers no upload once a file is stored, as today.
+
+The next opening takes the loaded version, and QC chooses the files again. A refresh behind an open dialog never changes the version. A
+resend after a lost answer stays the same request. ERP cannot check the paper itself.
 
 ### Menu "Dokumen" of a lot (existing, delta)
 

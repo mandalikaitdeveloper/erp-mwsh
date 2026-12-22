@@ -51,7 +51,6 @@ No enum changes. The audit event uses `INCOMING_UPDATED` with its own `source_ty
 | Reference element | Decision | Reason |
 |---|---|---|
 | `qc_lot_batch_changes` (migration of 2026-12-19) | the frozen guard and the account columns are copied; the old and new value pair is not | the revision before a row holds its old texts |
-| `qc_hold_actions` of draft PR #1068 (`staging`) | same table and column names, written new, with `conclusion` added | a later back-merge then has one model to choose, not two |
 
 ## Delete strategy (D11)
 

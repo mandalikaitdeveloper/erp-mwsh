@@ -92,9 +92,3 @@ undecided.
 ## Jobs and cross-module calls
 
 None.
-
-## Merge into `staging`
-
-Draft PR #1068 adds a table with the same name in migration `20261222100000_qc_hold_actions`. Only one of the two migrations can stay.
-The back-merge of `main` into `staging` keeps the one of `main`, because `main` is deployed first (user 2026-12-22: this session's
-version is the one that continues).

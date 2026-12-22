@@ -318,7 +318,8 @@ Catatan of the check (empty lines without one), the form statement, and the boxe
 Kepala Unit QC, and "Diketahui Oleh" without a role. The ERP fields (PO, Supplier, SJ, Lot, Batch, n and Ac/Re) stay in the identity
 block. No company name, logo, or form number prints (AGENTS.md → Project). The BA number is the stored `ba_number`: a new BA has
 `BA-QC-KUA-YY-MM-DD-NNN` (quality) or `BA-QC-KTS-YY-MM-DD-NNN` (quantity), an older BA keeps `BAH-` or `BAK-YYYYMM-NNNNN`
-(implemented, BR48, BR49). The print does not build or change the number.
+(implemented, BR48, BR49). The print does not build or change the number. Planned change: parts IV and V print the typed texts of the Hold
+([form-templates](../form-templates/ui.md)).
 
 ## Permission matrix (change 2026-12-19)
 
