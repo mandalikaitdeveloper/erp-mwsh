@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useForm } from "react-hook-form";
 import { Form } from "@/components/ui/form/main";
@@ -131,16 +131,24 @@ describe("FG Builder: turning Rencanakan Pembelian off clears the flag (BR2, AC3
 describe("FG Builder Review step: Wajib uji khusus (AC3)", () => {
   const review = (values: FgBuilderFormValues) =>
     render(<FgBuilderStepReview values={values} supplierKeys={[]} onEdit={vi.fn()} />);
+  // A review section is the card that holds the h3 of its title.
+  const section = (title: string) => {
+    const card = screen.getByRole("heading", { name: title }).parentElement?.parentElement;
+    if (!card) throw new Error(`No review section ${title}`);
+    return card;
+  };
 
-  it("lists Ya for a purchasable FG with the flag on", () => {
+  it("lists Ya in the Pembelian section for a purchasable FG with the flag on (Q7)", () => {
     review(reviewValues({ plan_purchase: true, special_test_required: true }));
 
-    expect(screen.getByText("Wajib uji khusus").nextElementSibling?.textContent).toBe("Ya");
+    expect(within(section("Pembelian")).getByText("Wajib uji khusus").nextElementSibling?.textContent).toBe("Ya");
+    expect(within(section("Detail")).queryByText("Wajib uji khusus")).toBeNull();
   });
 
-  it("lists Tidak while Rencanakan Pembelian is off, whatever the form value holds", () => {
+  it("lists Tidak while Rencanakan Pembelian is off, whatever the form value holds (Q7)", () => {
     review(reviewValues({ plan_purchase: false, special_test_required: true }));
 
-    expect(screen.getByText("Wajib uji khusus").nextElementSibling?.textContent).toBe("Tidak");
+    expect(within(section("Pembelian")).getByText("Wajib uji khusus").nextElementSibling?.textContent).toBe("Tidak");
+    expect(within(section("Detail")).queryByText("Wajib uji khusus")).toBeNull();
   });
 });
