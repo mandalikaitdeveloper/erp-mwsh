@@ -607,14 +607,16 @@ describe("special-test: the lot and the Hold follow-up after a destructive test"
   it("AC40 F15 F21 a Release from the follow-up sends no special test, so no Goods Issue is added and 987 stays", async () => {
     const p = page(releaser(), undefined, heldL1());
     // The answer and the next read: L1 released with 987 undecided, and the Release reuses the sample of the HOLD with its one Goods Issue.
-    // As the server stores it (incoming.decision.service.ts → storeDecision), the Release has no Jumlah cacat, no recommendation, and
-    // no SAMPLE line of its own. It carries the special tests of the sample that it references.
+    // As the API sends it (special-test api.md → Stored result, incoming.decision-view.test.ts T12), the Release has no Jumlah cacat,
+    // no recommendation, no SAMPLE line, and an empty special_tests: sample_decision_slug names the HOLD that owns the special tests.
+    // Before Keputusan Akhir good_qty is 0, so quality_status is null (decision-calculation.ts).
     const hold = check("qcd-hold", { result: "HOLD", ba_number: "BA-QC-KUA-26-12-21-001", held_qty: 987 });
     const release = check("qcd-release", {
-      result: "RELEASED", sample_decision_slug: "qcd-hold", deviation_reason: "Disetujui pembeli", sample_defect_qty: null, recommendation: null, defects: [],
+      result: "RELEASED", sample_decision_slug: "qcd-hold", deviation_reason: "Disetujui pembeli", sample_defect_qty: null, recommendation: null,
+      defects: [], special_tests: [],
     });
     const released = incomingWith([wireLot("lot-0012", {
-      version: 3, quality_status: "RELEASE", hold_qty: 987, special_sample_qty: 13, special_test_blockers: [], decisions: [hold, release],
+      version: 3, quality_status: null, hold_qty: 987, special_sample_qty: 13, special_test_blockers: [], decisions: [hold, release],
     })], { version: 9 });
     p.write.mockResolvedValue(released);
     p.read.mockResolvedValue(released);
@@ -629,7 +631,10 @@ describe("special-test: the lot and the Hold follow-up after a destructive test"
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Tindak Lanjut Hold" })).toBeNull());
     // The page goes on with Keputusan Akhir (BR14), which hides the lot table behind its dialog.
     const table = () => screen.getByRole("table", { name: "Perbandingan hitung Box Parfum 50 ml", hidden: true }).textContent;
-    await waitFor(() => expect(table()).toContain("RELEASEBelum diputuskan 987 Pcs"));
+    await waitFor(() => expect(p.read.mock.calls.length).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(table()).toContain("Belum diputuskan 987 Pcs"));
+    // No status before Keputusan Akhir: the lot shows no RELEASE label.
+    expect(table()).not.toContain("RELEASE");
     // One Goods Issue of 13 left for the test: a second one would show 26.
     expect(table()).toContain("Keluar untuk uji khusus 13 Pcs");
     // The refreshed Riwayat names that Goods Issue once: at the HOLD that took the sample, not again at the Release.
