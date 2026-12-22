@@ -65,7 +65,6 @@ export function FgBuilderStepReview({ values, forecast, recipe, loadedSuppliers,
     ["Ukuran", formatProductSize(values.size)],
     ["Gender", values.gender ? ITEM_GENDER_LABEL[values.gender] : "—"],
     ["Others", values.is_others ? "Ya" : "Tidak"],
-    ["Wajib uji khusus", planned && values.special_test_required === true ? "Ya" : "Tidak"],
     ["Status", values.status ? ITEM_STATUS_LABEL[values.status] : "—"],
     ["Deskripsi", values.description || "—"],
   ];
@@ -90,7 +89,10 @@ export function FgBuilderStepReview({ values, forecast, recipe, loadedSuppliers,
       )}
       <ReviewSection
         title="Pembelian"
-        rows={[["Rencanakan Pembelian", planned ? "Ya" : "Tidak"]]}
+        rows={[
+          ["Rencanakan Pembelian", planned ? "Ya" : "Tidak"],
+          ["Wajib uji khusus", planned && values.special_test_required === true ? "Ya" : "Tidak"],
+        ]}
         onEdit={() => onEdit("pembelian")}
       >
         {planned && <SupplierLines rows={rows} keys={supplierKeys} options={supplierOptions} />}
