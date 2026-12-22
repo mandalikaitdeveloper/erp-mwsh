@@ -10,6 +10,7 @@ import { ApiClientError } from "@/lib/api";
 import { usePageTitle } from "@/components/providers/page-title";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
+import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
@@ -74,15 +75,19 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const heldLots = new Set([...countHolds, ...qualityHolds]).size;
   const released = finalLots(incoming).length;
   const [tab, setTab] = useState("inspection");
-  // QC keys never grant Purchase category access: actions that touch the PO also need the category key (contract §5).
+  // The QC category key opens the QC data of the category. A QC key never grants Purchase access: the PO link needs the
+  // Purchase read key, and receive and reverse also need the Purchase key of the action (qc/category-scope BR3, BR6, BR7).
   const category = incoming.po.category;
-  const categoryRead = has(poPermission(category, "read"));
+  const qcCategory = qcCategoryRead(category);
+  const categoryRead = has(qcCategory);
+  const poRead = has(poPermission(category, "read"));
   const categoryReceive = has(poPermission(category, "receive"));
   const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
   const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryRead && categoryReceive;
+  // `categoryRead` above is the QC category key: receive needs it and the Purchase receive key (BR3).
   const canCancel = canCancelIncoming(incoming) && has(PERMISSIONS.qc.incomingCancel);
-  // The count and its correction show the PO, so the server also asks for the category read key (ui.md → Permission matrix).
-  const countKeys = [PERMISSIONS.qc.incomingCount, poPermission(category, "read"), poPermission(category, "receive")];
+  // The count and its correction need the QC category key and the Purchase receive key (ui.md → Permission matrix).
+  const countKeys = [PERMISSIONS.qc.incomingCount, qcCategory, poPermission(category, "receive")];
   const countAllowed = countKeys.every(has);
   // One unknown save at a time: the other writes of this Incoming wait for its result (ui.md → Uncertain save).
   const decisionUncertain = decision.recovery.command.attempt?.replay ?? false;
@@ -95,21 +100,21 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
   const attempted = decisionAttempt?.kind;
   const canDecide = decision.allowed && ((received && ready > 0) || attempted === "CHECK");
   const canFinish = decision.finalAllowed && ((received && released > 0) || attempted === "FINAL");
-  // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).
-  const attachmentWriteKeys = [PERMISSIONS.qc.incomingCreate, poPermission(category, "read")];
+  // Every attachment write also needs the QC category key (ui.md → Permission matrix). <Can> checks both keys (FS01).
+  const attachmentWriteKeys = [PERMISSIONS.qc.incomingCreate, qcCategory];
   const attachmentWritable = incoming.status !== "CANCELLED";
   // Goods Issue starts after the count (spec A3); the API rechecks the rule per lot.
   const canIssue = received && lots.some((lot) => lot.counted_at !== null) && has(PERMISSIONS.qc.issueWrite);
   const correctable = (kind: QCIncomingCorrectionKindDTO): boolean => {
     if (kind === "COUNT") return received && !otherThan(count.uncertain) && countAllowed;
-    return received && !locked && has(PERMISSIONS.qc.incomingCorrect) && (kind === "DECISION" || has(poPermission(category, "reverse")));
+    return received && !locked && has(PERMISSIONS.qc.incomingCorrect) && categoryRead && (kind === "DECISION" || has(poPermission(category, "reverse")));
   };
   const correctionPermissions = (kind: QCIncomingCorrectionKindDTO): PermissionKey[] =>
     kind === "COUNT"
       ? countKeys
       : kind === "DECISION"
-        ? [PERMISSIONS.qc.incomingCorrect]
-        : [PERMISSIONS.qc.incomingCorrect, poPermission(category, "reverse")];
+        ? [PERMISSIONS.qc.incomingCorrect, qcCategory]
+        : [PERMISSIONS.qc.incomingCorrect, qcCategory, poPermission(category, "reverse")];
 
   const attachments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
   const sjFiles = attachments.filter((attachment) => attachment.document_type === "DELIVERY_NOTE");
@@ -183,7 +188,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
               {formatSjNumber(incoming.delivery_note_number)} · {formatSjDate(incoming.delivery_note_date)}
             </QCField>
             <QCField label="PO">
-              {categoryRead ? (
+              {poRead ? (
                 <Link to="/purchase/po/$slug" params={{ slug: incoming.po.slug }} className="font-mono text-info hover:underline">
                   {incoming.po.po_number ?? incoming.po.slug}
                 </Link>
@@ -370,8 +375,8 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
   const error = <QCError message={detail.error instanceof ApiClientError && detail.error.status === 404
     ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
     onRetry={detail.error instanceof ApiClientError && detail.error.status === 404 ? undefined : () => void reload()} />;
-  const permissions = detail.data ? [PERMISSIONS.qc.incomingDecide, poPermission(detail.data.po.category, "read")] : [];
-  const finalPermissions = detail.data ? [PERMISSIONS.qc.incomingRelease, poPermission(detail.data.po.category, "read")] : [];
+  const permissions = detail.data ? [PERMISSIONS.qc.incomingDecide, qcCategoryRead(detail.data.po.category)] : [];
+  const finalPermissions = detail.data ? [PERMISSIONS.qc.incomingRelease, qcCategoryRead(detail.data.po.category)] : [];
   const decision: IncomingDecisionPart = {
     recovery, open: decisionOpen, lot: decisionLot, show: showDecision, permissions, allowed: !!detail.data && permissions.every(has),
     finalPermissions, finalAllowed: !!detail.data && finalPermissions.every(has),

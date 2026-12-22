@@ -30,6 +30,7 @@ import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-d
 import * as service from "@/features/qc/incoming/incoming.service";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { poPermission } from "@/features/purchase/po/po-permissions";
+import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import { signInWith } from "@/test/purchase/tracking/render-with-store";
 import { wireInternalBatchSuggestion, wireReceiveBatchIncoming } from "@/test/qc/qc.fixtures";
 import { deferred } from "./internal-batch.render";
@@ -61,7 +62,7 @@ describe("IncomingDetailPage: a session revision and the suggestion of 'Nomor ta
         const suggest = vi.spyOn(service, "internalBatchSuggestion")
             .mockReturnValueOnce(old.promise)
             .mockResolvedValueOnce(wireInternalBatchSuggestion("SJ-2612-IMP-003"));
-        const store = signInWith(["qc:incoming:receive", poPermission(incoming.po.category, "read"), poPermission(incoming.po.category, "receive")]);
+        const store = signInWith(["qc:incoming:receive", qcCategoryRead(incoming.po.category), poPermission(incoming.po.category, "receive")]);
         const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
         render(<IncomingDetailPage slug={incoming.slug} />, {
             wrapper: ({ children }) => <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>,

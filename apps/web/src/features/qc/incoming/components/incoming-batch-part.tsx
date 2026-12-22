@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
+import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { isLotBatchOpen } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
@@ -31,7 +32,7 @@ function useReceiveAllowed(incoming: ResponseQCIncomingDTO | undefined): boolean
   const { has } = usePermissions();
   if (!incoming) return false;
   const { category } = incoming.po;
-  return has(PERMISSIONS.qc.incomingReceive) && has(poPermission(category, "read")) && has(poPermission(category, "receive"));
+  return has(PERMISSIONS.qc.incomingReceive) && has(qcCategoryRead(category)) && has(poPermission(category, "receive"));
 }
 
 type IncomingBatchNoticeProps = {
@@ -103,7 +104,7 @@ export function IncomingBatchPart({ batch, incoming, readAt, onReload }: Incomin
     <>
       <IncomingBatchNotice batch={batch} allowed={allowed} onReload={onReload} open={open} onOpen={() => setDialogOpen(true)} onClose={() => setDialogOpen(false)} />
       {open && (
-        <IncomingBatchDialog incoming={incoming} recovery={batch} onReload={onReload} canPreview={has(poPermission(incoming.po.category, "read"))}
+        <IncomingBatchDialog incoming={incoming} recovery={batch} onReload={onReload} canPreview={has(qcCategoryRead(incoming.po.category))}
           onClose={() => setDialogOpen(false)} />
       )}
     </>

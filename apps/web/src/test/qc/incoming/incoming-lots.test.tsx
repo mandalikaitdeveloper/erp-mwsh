@@ -226,7 +226,7 @@ describe("Gudang QC on a lot (lot-release)", () => {
 });
 
 describe("Dokumen of a lot (D14)", () => {
-    const grants = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];
+    const grants = ["qc:incoming:read", "qc:incoming:decide", "qc:category:local:read"];
     const held = () => incomingWith([wireLot("lot-0012", { quality_status: "HOLD", decisions: [wireHold()] })]);
     const open = () => {
         fireEvent.keyDown(screen.getByRole("button", { name: "Dokumen LOT-0012" }), { key: "Enter" });
@@ -249,7 +249,7 @@ describe("Dokumen of a lot (D14)", () => {
 
 it("AC47 the history of a lot opens the photos of its cacat", () => {
     render(
-        <Provider store={signInWith(["qc:incoming:read", "purchase:po:local:read"])}>
+        <Provider store={signInWith(["qc:incoming:read", "qc:category:local:read"])}>
             <IncomingLotHistory incoming={incomingWith([wireLot("lot-0012", { decisions: [wireHold()] })])} correctable={() => false} correctionPermissions={() => []} onCorrect={() => undefined} />
         </Provider>, { wrapper: setupQueryClient().wrapper });
     expect(screen.getByRole("button", { name: "Lihat Foto 1: Tutup bocor" })).toBeTruthy();

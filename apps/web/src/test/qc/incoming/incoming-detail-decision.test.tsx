@@ -39,7 +39,7 @@ const key = "a".repeat(64);
 const changed = new ApiClientError(409, "Changed", { code: "SAMPLING_PLAN_CHANGED" });
 const temporary = new ApiClientError(503, "Unavailable");
 const refused = (status: number) => new ApiClientError(status, "Access", { code: "NOT_FOUND" });
-const grants = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];
+const grants = ["qc:incoming:read", "qc:incoming:decide", "qc:category:local:read"];
 const planWarning = "Lot atau rencana sampling berubah sejak dialog dibuka. Periksa data terbaru sebelum menyimpan.";
 const saved = "Keputusan tersimpan. Data terbaru gagal dimuat.";
 const uncertain = "Status penyimpanan belum pasti";
@@ -394,7 +394,7 @@ it.each(["account", "act-as", "grants", "returning grants", "batched returning g
   recording = true;
   act(() => {
     if (change === "act-as") store.set(actAsTokenAtom, "acting");
-    else store.set(currentUserAtom, change === "account" ? { ...user, id: "new" } : testUser([...grants, "purchase:po:import:read"]));
+    else store.set(currentUserAtom, change === "account" ? { ...user, id: "new" } : testUser([...grants, "qc:category:import:read"]));
     if (change === "batched returning grants") store.set(currentUserAtom, user);
   });
   if (change === "returning grants") act(() => store.set(currentUserAtom, user));
