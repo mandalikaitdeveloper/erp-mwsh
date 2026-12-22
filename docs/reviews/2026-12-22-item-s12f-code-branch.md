@@ -330,3 +330,18 @@ Summary: [Certain] Semua pemanggilan `assertRouteUsable` sesuai dengan signature
 
 Findings:
 - Tidak ada.
+
+## Round 5 (delta `1280a7018..b7c74241b`)
+
+- Cause: `POLICY.md` → Manual merge rule item 3 failed at the merge check. Lessons L618–L623, their index rows, and the QA report link in the plan changed after r4; they are not review records, QA report rows, or ledger rows.
+- Reviewer: `codex:gpt-6-luna` high, `cli` read-only, one delta slice (362 lines, this record excluded).
+- Result: **APPROVED**, no findings.
+- Integration check before merge: `staging` + PR #1036 + this branch in a temporary worktree (`docs/lessons/README.md` conflict, both sides kept). API gate exit 0; web gate exit 0; API suite 12672 pass, 0 fail; `test:ui` 5678 pass; lessons check ok; parity 0 error.
+
+### Reviewer reply
+
+Verdict: APPROVED
+Summary: **[Certain]** Enam baris lesson cocok dengan indeks dan punya guard serta bukti yang relevan; perubahan plan, laporan QA, dan review konsisten. Tidak ada perubahan kode.
+
+Findings:
+- None
