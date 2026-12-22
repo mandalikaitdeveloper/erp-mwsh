@@ -40,3 +40,4 @@ assumptions A7 and A8.
 | probe | reviewer | antigravity:gemini-4-neon-high (AGY 1.6.2, cli) | `0e5b81345` | `agy --mode plan --sandbox` write probe and shell probe | 0 | both auto-denied, no file left, `git status --short` empty |
 | discovery | merge order | user | – | – | – | "Sortir 100%" merges first; BR31 and AC55–AC57 added; AGY for every review (2026-12-23) |
 | review-DESIGN | r1 | antigravity:gemini-4-neon-high | `6ff7b8b31` | `agy --mode plan --sandbox` | REVISE, 0 high, 6 medium | `docs/reviews/2026-12-23-qc-no-destructive-test-design-r1.md`; all 9 accepted |
+| review-DESIGN | r2 | antigravity:gemini-4-neon-high | `7e21b0078` | `agy --mode plan --sandbox` | REVISE, 0 high, 1 medium | `docs/reviews/2026-12-23-qc-no-destructive-test-design-r2.md`; accepted |

@@ -149,9 +149,10 @@ Migration rules (BR29, AB15):
 
 - It runs in one transaction. Its first statement locks `qc_lots`, `qc_decision_special_tests`, `qc_issues`, and `qc_issue_items`, in this order, in
   `ACCESS EXCLUSIVE` mode. The order follows the services, which lock the lot first. No write comes between the guard and the removal.
-- It drops the triggers and functions, then restores `qc_lots_quality_status_check`, then drops the three columns. It uses no `CASCADE`.
 - The guard then counts destructive tests, Goods Issues with `special_test_id`, and lots with `special_sample_qty <> 0`. Any count above 0
   raises an error that names the three counts. Nothing changes.
+- Only after the guard passes, it drops the triggers and functions, and restores `qc_lots_quality_status_check`. Then it drops the unique
+  index, the foreign key, the other checks, and the three columns. It uses no `CASCADE`.
 - A reversed Goods Issue of a test also stops it. No migration step deletes or converts data.
 - It moves no stock and changes no other row.
 
