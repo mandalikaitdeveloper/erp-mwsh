@@ -206,6 +206,19 @@ describe.each([
     expect(screen.getByText("LOT-HOLD")).toBeTruthy();
     expect(screen.queryByText("Gagal memuat Incoming.")).toBeNull();
     expect(disabled(besideStep())).toBe(false);
+    expect(p.read).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([[403, "Gagal memuat Incoming."], [404, "Incoming tidak ditemukan atau tidak dapat diakses."]])("R3-1 a %i of the read of the print reads the page again, and the page hides its detail", async (status, message) => {
+    const p = await open();
+    p.read.mockRejectedValue(new ApiClientError(status, "Ditolak"));
+    await PRINTS["beside the step"]();
+    await expect(lastPrint()).rejects.toThrow("Ditolak");
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.queryByText("LOT-HOLD")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dokumen LOT-HOLD" })).toBeNull();
+    // The page, the print, and one read of the page after the refusal.
+    expect(p.read).toHaveBeenCalledTimes(3);
   });
 
   it("after a save whose refresh failed, the print has the saved texts", async () => {
@@ -234,6 +247,9 @@ describe.each([
     await PRINTS["beside the step"]();
     await expect(lastPrint()).rejects.toThrow("BA tidak ditemukan");
     await waitFor(() => expect(p.store.get(errorAtom).message).toBe("BA tidak ditemukan. Muat ulang halaman."));
+    // The read had an answer, so the access of the page did not end (R3-1).
+    expect(p.read).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("LOT-HOLD")).toBeTruthy();
   });
 
   it("a corrected Hold on the page prints from Dokumen", async () => {
@@ -241,6 +257,46 @@ describe.each([
     await openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: corrected }));
     expect(await lastPrint()).toContain(CANCELLED);
+  });
+});
+
+describe("R3-1 a print that fails on the Incoming page", () => {
+  const printBa = async () => fireEvent.click(await screen.findByRole("button", { name: `Unduh BA ${DECISION_BA}` }));
+
+  it.each([403, 404])("a %i of the photos keeps the page and reads nothing again", async (status) => {
+    const p = page(qualityHeld(7));
+    vi.mocked(decisionService.decisionPhotoLinks).mockRejectedValue(new ApiClientError(status, "Foto ditolak"));
+    await printBa();
+    await waitFor(() => expect(p.store.get(errorAtom)?.message).toBe("Foto ditolak"));
+    expect(p.read).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("LOT-HOLD")).toBeTruthy();
+  });
+
+  it("FS12 a refused read keeps an unknown upload, and it opens again with its file after the access", async () => {
+    const send = vi.spyOn(attachmentService, "upload").mockRejectedValueOnce(new TypeError("Lost"));
+    const p = page(qualityHeld(7));
+    await openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Unggah BA" }));
+    fireEvent.change(screen.getByLabelText("File BA bertanda tangan"), { target: { files: [new File(["%PDF"], "hal-1.pdf", { type: "application/pdf" })] } });
+    click("Unggah");
+    const dialog = within(screen.getByRole("dialog", { name: `Unggah BA ${DECISION_BA}` }));
+    await dialog.findByText(UNKNOWN);
+    fireEvent.click(dialog.getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    p.read.mockRejectedValue(new ApiClientError(403, "Ditolak"));
+    await printBa();
+    expect(await screen.findByRole("button", { name: "Periksa Akses" })).toBeTruthy();
+    expect(screen.getByText(UNKNOWN)).toBeTruthy();
+    expect(screen.queryByText("LOT-HOLD")).toBeNull();
+
+    p.read.mockResolvedValue(qualityHeld(7));
+    click("Periksa Akses");
+    await screen.findByText("LOT-HOLD");
+    click("Lihat Unggahan BA");
+    expect(within(screen.getByRole("dialog", { name: `Unggah BA ${DECISION_BA}` })).getByText("hal-1.pdf")).toBeTruthy();
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -130,6 +130,18 @@ it("BR8 Unduh BA of a Hold that was corrected after the list loaded prints DIBAT
   expect(await printMock.mock.calls[0]![0]()).toContain('aria-hidden="true">DIBATALKAN<');
 });
 
+// CODE review R3-1: a refused read of the Incoming can mean that the row is no longer for this account.
+it.each([[403, 2], [404, 2], [503, 1]])("R3-1 a %i of the read of Unduh BA prints nothing, and the list is read %i time(s)", async (status, reads) => {
+  listLots.mockResolvedValue(lotPage([wireHoldLot()]));
+  incomingDetail.mockRejectedValue(new ApiClientError(status, "Ditolak"));
+  printMock.mockImplementation(async (render: () => Promise<string>) => { await render(); });
+  const store = openPage(READER);
+  fireEvent.click(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: "Unduh BA LOT-0013" }));
+  await waitFor(() => expect(store.get(errorAtom)?.message).toBe("Ditolak"));
+  await waitFor(() => expect(listLots).toHaveBeenCalledTimes(reads));
+  expect(incomingDetail).toHaveBeenCalledTimes(1);
+});
+
 it("BR14 Laporan prints the result of the quality check of a lot on HOLD, and says when the count has none", async () => {
   listLots.mockResolvedValue(lotPage([wireHoldLot()]));
   incomingDetail.mockResolvedValue(heldIncoming());

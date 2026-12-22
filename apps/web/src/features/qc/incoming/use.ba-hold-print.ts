@@ -2,8 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { ApiClientError } from "@/lib/api";
+import { qcPenyerahanKeys } from "../penyerahan/penyerahan.queries";
 import { findLot } from "./incoming-ba-state";
-import { incomingQueries } from "./incoming.queries";
+import { terminalIncomingError } from "./incoming-errors";
+import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
 import { baHoldPhotoDecisionSlug, baHoldPhotoSlugs, renderBaHoldPrint, type BaHoldPrint } from "./prints/ba-hold-print";
 import { renderCountPrint } from "./prints/count-report-print";
 import { useActionLotPrint } from "./use.lot-print";
@@ -35,7 +37,8 @@ export function useBaHoldRender() {
 
 /**
  * "Unduh BA" of one HOLD, on the pages Incoming and Penyerahan (final-decision BR14). QC signs this paper, so each print reads the
- * Incoming in its click: the loaded detail can be older than a save or a correction (form-templates BR5, BR8).
+ * Incoming in its click: the loaded detail can be older than a save or a correction (form-templates BR5, BR8). A refused read (403, 404)
+ * can end the access of the page too, so the open page reads its own data again and hides what it may no longer show (FS01).
  */
 export function useActionBaPrint() {
   const client = useQueryClient();
@@ -43,9 +46,21 @@ export function useActionBaPrint() {
   const scope = useAuthScope();
   const { print, isPending } = useActionLotPrint();
   const renderBaHold = useBaHoldRender();
+  const readIncoming = async (slug: string) => {
+    try {
+      // No retry: the print tab hides this page, and a hidden page pauses each retry until the print tab gives up.
+      return await client.query({ ...incomingQueries.baPrint(slug, scope, () => authScopeFromStore(store)), retry: false });
+    } catch (error) {
+      if (terminalIncomingError(error)) {
+        void client.invalidateQueries({ queryKey: qcIncomingKeys.scopedDetail(slug, scope), exact: true });
+        void client.invalidateQueries({ queryKey: qcPenyerahanKeys.lots() });
+      }
+      throw error;
+    }
+  };
   const printBa = (incomingSlug: string, lotSlug: string, holdSlug: string) =>
     print(async () => {
-      const incoming = await client.query(incomingQueries.baPrint(incomingSlug, scope, () => authScopeFromStore(store)));
+      const incoming = await readIncoming(incomingSlug);
       const found = findLot(incoming, lotSlug);
       const count = found?.lot.counts.find(({ slug }) => slug === holdSlug);
       if (found && count) return renderCountPrint({ incoming, ...found, count });
