@@ -43,20 +43,22 @@ export function IncomingCountDialog({ incoming, initialLot, recovery, reload, on
   // The form lets a refused attempt go. Its lot can have left the Incoming, and then only this name is left (FS12).
   const refused = recovery.command.firstSendFailure ?? recovery.command.postReplayRejection;
   useEffect(() => {
-    if (refused) setRefusedLot(refused.attempt.payload.lot);
+    if (!refused) return;
+    setRefusedLot(refused.attempt.payload.lot);
+    // The new refusal replaces the message about an earlier lot.
+    setNotice(null);
   }, [refused?.key]);
 
   // The shown lot left the list: another user counted it, or the Incoming has it no more. The dialog starts again on the next lot.
   const firstOpen = open[0]?.slug;
   const listedLot = all.find((lot) => lot.slug === slug);
   const taken = shown || !listedLot ? null : `Lot ${listedLot.lot_code} sudah dihitung oleh pengguna lain. Isian lot itu tidak disimpan.`;
-  const gone = shown || listedLot || !refusedLot || refusedLot.slug !== slug ? null : `Lot ${refusedLot.lot_code} tidak ada lagi di daftar. Isian lot itu belum tersimpan.`;
+  const gone = shown || listedLot || !refusedLot || refusedLot.slug !== slug ? null : `Lot ${refusedLot.lot_code} tidak ada lagi di daftar. Isian lot itu belum tersimpan. Periksa daftar lot di halaman Incoming.`;
   useEffect(() => {
     if (shown) return;
-    if (gone) setNotice(gone);
-    if (firstOpen === undefined) return;
-    if (!gone) setNotice(taken);
-    setSlug(firstOpen);
+    // Without a next lot, the closing text shows the message.
+    setNotice(gone ?? taken);
+    if (firstOpen !== undefined) setSlug(firstOpen);
   }, [shown, firstOpen, taken, gone]);
 
   if (open.length === 0) {

@@ -383,7 +383,8 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
   });
 
   describe("FE-r3 F4 the refused lot is not in the Incoming any more (FS12, FF06, N12)", () => {
-    const GONE = "Lot A tidak ada lagi di daftar. Isian lot itu belum tersimpan.";
+    // FE-r4 F3: the form is gone, so the message names the next step.
+    const GONE = "Lot A tidak ada lagi di daftar. Isian lot itu belum tersimpan. Periksa daftar lot di halaman Incoming.";
     const withoutA = (others: Wire = {}) => countIncoming([countLot("b", 1_000, others)], "PCS", 4);
     /** Lot A loses its answer, the page loads the Incoming without it, and the resend is refused. */
     async function loseA(next: ReturnType<typeof withoutA>) {
@@ -433,6 +434,99 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
       await loseA(withoutA({ version: 3, counted_at: "2026-12-16T05:00:00.000Z" }));
       expect(dialogText()).toContain("Semua lot sudah dihitung.");
       expect(button("Simpan")).toBeNull();
+    });
+  });
+
+  describe("FE-r4 F1 another user counted the refused lot (FS12, FF06, N12)", () => {
+    const TAKEN_B = "Lot B sudah dihitung oleh pengguna lain. Isian lot itu tidak disimpan.";
+    const COUNTED: Wire = { version: 3, counted_at: "2026-12-16T05:00:00.000Z" };
+    const stale = () => new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" });
+    const onlyA = (a: Wire = {}, version = 3) => countIncoming([countLot("a", 1_000, a)], "PCS", version);
+    const release = () => {
+      box("40");
+      issue("2");
+      choose("Release");
+      click("Simpan");
+    };
+    /** No lot is left: the message of the refusal stands above the closing text. */
+    const closesWith = async (message: string) => {
+      await screen.findByText(message);
+      expect(dialogText().indexOf(message)).toBeLessThan(dialogText().indexOf("Semua lot sudah dihitung."));
+      expect(dialog().getAllByRole("alert").map(text)).toEqual([message]);
+      expect(button("Simpan")).toBeNull();
+    };
+
+    it("the last lot, a first send that is refused before the page loads the count", async () => {
+      count.mockRejectedValueOnce(stale());
+      const { show } = openCount(onlyA(), { kind: "COUNT" }, STAFF);
+      release();
+      await dialog().findByText(CHANGED);
+      show(onlyA(COUNTED, 4));
+      await closesWith(TAKEN);
+    });
+
+    it("the last lot, a first send that is refused after the page loaded the count", async () => {
+      let refuse: (error: unknown) => void = () => {};
+      count.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = reject; }));
+      const { show } = openCount(onlyA(), { kind: "COUNT" }, STAFF);
+      release();
+      await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
+      show(onlyA(COUNTED, 4));
+      expect(dialogText()).not.toContain(TAKEN);
+      refuse(stale());
+      await closesWith(TAKEN);
+    });
+
+    it("the last lot, a resend that is refused", async () => {
+      count.mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(stale());
+      const { show } = openCount(onlyA(), { kind: "COUNT" }, STAFF);
+      release();
+      await dialog().findByText(UNKNOWN);
+      show(onlyA(COUNTED, 4));
+      expect(dialogText()).not.toContain(TAKEN);
+      click("Kirim Ulang");
+      await closesWith(TAKEN);
+      expect(count).toHaveBeenCalledTimes(2);
+    });
+
+    it("the own save of the last lot never says that another user counted it", async () => {
+      const seen: string[] = [];
+      let save: () => void = () => {};
+      count.mockReturnValueOnce(new Promise((resolve) => { save = () => resolve(onlyA(COUNTED, 4)); }));
+      const { show } = openCount(onlyA(), { kind: "COUNT" }, STAFF);
+      release();
+      await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
+      const watch = new MutationObserver(() => seen.push(document.body.textContent ?? ""));
+      watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+      show(onlyA(COUNTED, 4));
+      save();
+      await closed();
+      watch.disconnect();
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.filter((shown) => shown.includes("oleh pengguna lain"))).toEqual([]);
+    });
+
+    it("two lots in a row: the message of lot B replaces the one of lot A", async () => {
+      const { refuse, show } = await sendA();
+      refuse();
+      await screen.findByText(TAKEN);
+      count.mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(stale());
+      release();
+      await dialog().findByText(UNKNOWN);
+      show(countIncoming([countLot("a", 1_000, COUNTED), countLot("b", 1_000, COUNTED)], "PCS", 5));
+      click("Kirim Ulang");
+      await closesWith(TAKEN_B);
+    });
+
+    it("a refusal of lot B that keeps its form ends the message of lot A", async () => {
+      const { refuse } = await sendA();
+      refuse();
+      await screen.findByText(TAKEN);
+      count.mockRejectedValueOnce(stale());
+      release();
+      await dialog().findByText(CHANGED);
+      expect(text(dialog().getByText(/· Bahan b/))).toBe("B · Bahan b");
+      expect(dialogText()).not.toContain(TAKEN);
     });
   });
 });

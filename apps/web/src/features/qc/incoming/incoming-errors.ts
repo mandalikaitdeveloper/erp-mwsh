@@ -9,10 +9,13 @@ export function terminalIncomingError(error: unknown) {
 export const COUNT_DATA_CHANGED_CODES: ReadonlySet<string> = new Set(["STALE_VERSION", "QC_LOT_ALREADY_COUNTED"]);
 export const countDataChangedMessage = "Data Incoming berubah. Periksa lagi isian Anda.";
 
-/** The message of a refused count for a dialog that shows no fields any more. The question above 110% ends with its form. */
+/** The same refusal of a "Koreksi Hitung" whose form is gone: it names the next step, because no entries are left to check. */
+const correctionNotSavedMessage = "Data Incoming berubah, jadi koreksi Anda belum tersimpan. Tutup dialog, lalu periksa Riwayat.";
+
+/** The message of a refused "Koreksi Hitung" for a dialog that shows no fields any more. The question above 110% ends with its form. */
 export function countRefusalMessage(error: ApiClientError): string {
   const code = apiErrorCode(error) ?? "";
-  if (COUNT_DATA_CHANGED_CODES.has(code) || code === "QC_COUNT_CONFIRMATION_REQUIRED") return countDataChangedMessage;
+  if (COUNT_DATA_CHANGED_CODES.has(code) || code === "QC_COUNT_CONFIRMATION_REQUIRED") return correctionNotSavedMessage;
   let message = error.message;
   showQCApiError(error, (_name, shown) => { message = shown.message ?? message; }, () => null);
   return message;

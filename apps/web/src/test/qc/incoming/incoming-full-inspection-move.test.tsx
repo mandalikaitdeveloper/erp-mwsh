@@ -562,7 +562,8 @@ describe("the permission matrix of the full inspection on the Incoming page (FS0
         showsRefusal();
       });
 
-      const CHANGED = "Data Incoming berubah. Periksa lagi isian Anda.";
+      // FE-r4 F3: the form is gone, so the message names the next step and no entries to check.
+      const CHANGED = "Data Incoming berubah, jadi koreksi Anda belum tersimpan. Tutup dialog, lalu periksa Riwayat.";
       /** FE-r3 F5: the message of the refusal stands above the text that stops the correction. */
       const showsRefusal = (message = CHANGED) => {
         const shown = screen.getByRole("dialog", { name: "Koreksi Hitung" }).textContent!;

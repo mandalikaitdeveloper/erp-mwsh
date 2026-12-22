@@ -153,4 +153,17 @@ describe("Koreksi Hitung", () => {
     expect(dialogText()).toContain("Hitung ini tidak tersedia atau sudah dikoreksi.");
     expect(dialog().queryByRole("button", { name: "Simpan Koreksi" })).toBeNull();
   });
+
+  it("FE-r4 F3 a refused correction whose count another user corrected says what to do, not to check the entries", async () => {
+    correctCount.mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" }));
+    const { show } = openCorrection();
+    type(REASON, "Salah baca");
+    choose("Release");
+    click("Simpan Koreksi");
+    await dialog().findByText("Data Incoming berubah. Periksa lagi isian Anda.");
+    show(incoming({ ...withLines, reversed: true }));
+    await waitFor(() => expect(dialogText()).toContain("Hitung ini tidak tersedia atau sudah dikoreksi."));
+    expect(dialog().getByRole("alert").textContent).toBe("Data Incoming berubah, jadi koreksi Anda belum tersimpan. Tutup dialog, lalu periksa Riwayat.");
+    expect(dialogText()).not.toContain("Periksa lagi isian Anda.");
+  });
 });
