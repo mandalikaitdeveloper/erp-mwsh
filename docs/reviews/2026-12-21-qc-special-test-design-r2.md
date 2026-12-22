@@ -102,8 +102,8 @@ Limitations: Tinjauan statis hanya pada delta dan referensi terkait. Sesuai tuga
 | F7 | accepted — ui.md States: `useCommandOutcome` for both commands, unknown outcome on 429 and network errors, definite refusals listed |
 | F8 | accepted — ui.md Standar: an archived chosen version clears the card choice; retry on a failed read; refresh of every card |
 | F9 | accepted — api.md: `special_default_slug` on the version detail; ui.md uses it for the first-mark confirmation |
-| F10 | accepted — the question of r1 was wrong (L624). User 2026-12-21: refuse only when `stock_place = DESTINATION`; BR12, AC39, api reason `DESTINATION` |
+| F10 | accepted — the question of r1 was wrong (L631). User 2026-12-21: refuse only when `stock_place = DESTINATION`; BR12, AC39, api reason `DESTINATION` |
 | F11 | accepted — AC45 and ui.md: buttons "Jadikan Default Uji Khusus" and "Batal" |
 | F12 | accepted — AC28, AC38, AC39: the UI shows the off control; the API test sends the request directly; BR12 runs before BR21 |
 
-Lessons written in the fix commit: L624 (r2 F10), L625 (r1 F1, F2, confirmed fixed by r2).
+Lessons written in the fix commit: L631 (r2 F10), L632 (r1 F1, F2, confirmed fixed by r2).

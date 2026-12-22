@@ -13,7 +13,7 @@ Summary: [Certain] Resolusi enam konflik pada c58940217 mempertahankan perubahan
 Findings:
 None
 
-Coverage: Saya memeriksa HEAD 59c5539ae, kedua induk, selisih terhadap simulasi, kedua baris ledger, impor dan deklarasi pengujian, keunikan BR/AC/AB, pemetaan L624–L626 ke L631–L633, catatan historis, serta SQL migrasi yang tetap identik.
+Coverage: Saya memeriksa HEAD 59c5539ae, kedua induk, selisih terhadap simulasi, kedua baris ledger, impor dan deklarasi pengujian, keunikan BR/AC/AB, pemetaan L598–L600 ke L605–L607, catatan historis, serta SQL migrasi yang tetap identik.
 Limitations: Saya hanya meninjau secara statis sehingga tidak memverifikasi kompilasi, hasil pengujian, atau kegagalan AC5 yang dikaitkan dengan Redis pada port 6379 di ledger.
 
 ## Disposition

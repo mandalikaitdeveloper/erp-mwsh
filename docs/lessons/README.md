@@ -24,16 +24,25 @@ Historical menu search review replies and ledger rows retain their original iden
 | L074 | L079 | Package script runtimes |
 | L075 | L080 | Command accessible labels |
 
-## QC special test identifier migration
+## QC Incoming and special test identifier migration
 
-The merge of PR #1027 into `feature/qc-special-test` preserved the PR #1027 identifiers L598–L604 and renumbered three special test lessons.
-Historical special test review records, plan rows, ledger rows, and the comment in migration `20261221152205_qc_special_test` retain their original identifiers.
+On `main`, PR #1027 used L598–L604, and PR #1037 renumbered its three special test lessons from L598–L600 to L605–L607.
+Staging already used L598–L607, so the staging back-merge moved the ten `main` lessons to L624–L633.
+Citations in the merged files use the current IDs.
+Two kinds of text keep the IDs that `main` had: the comment in migration `20261222090400_qc_special_test` (the SQL is byte-equal to `main`), and the sentences that record the first renumbering.
 
-| Historical special test ID | Current ID | Topic |
-|---|---|---|
-| L598 | L605 | Coverage rule is not the stock place |
-| L599 | L606 | New column names its trigger and CHECK |
-| L600 | L607 | Typecheck each fix commit |
+| Special test branch ID | `main` ID | Current ID | Topic |
+|---|---|---|---|
+| – | L598 | L624 | Read derives from a reset column |
+| – | L599 | L625 | Recipient change needs the UX gate |
+| – | L600 | L626 | Overflow target shows every row |
+| – | L601 | L627 | Track fork is the contract SHA |
+| – | L602 | L628 | Confirm question binds the seen versions |
+| – | L603 | L629 | Confirm dialog close while pending |
+| – | L604 | L630 | Worktree env.test deployment values |
+| L598 | L605 | L631 | Coverage rule is not the stock place |
+| L599 | L606 | L632 | New column names its trigger and CHECK |
+| L600 | L607 | L633 | Typecheck each fix commit |
 
 ## Index
 
@@ -686,3 +695,4 @@ Lesson ids on staging differ from main for these lessons:
 | L631 | 2026-12-21 | backend | Before a design question names where a lot's goods are, read its `stock_place`; `coverage_rule` says how the Incoming was created. | DIRECT, coverage_rule, stock_place, Gudang QC, lot, design, question | active |
 | L632 | 2026-12-21 | backend | For new columns or enum values, search table migrations for triggers and CHECKs. Document each required change in data.md. | migration, trigger, frozen, CHECK, event type, data.md | active |
 | L633 | 2026-12-22 | process | In multi-commit dispatches, run the app typecheck before each commit. Report its exit code for each commit. | worker, fix dispatch, commit, typecheck, sed, shell edit | active |
+| L634 | 2026-12-22 | process | Before a back-merge renumbers lesson ids, read the incoming ID migration section; map each historical id by its meaning. | back-merge, lesson, renumber, citation, historical, migration, id | active |

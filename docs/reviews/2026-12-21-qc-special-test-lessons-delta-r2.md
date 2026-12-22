@@ -13,7 +13,7 @@ Summary: [Certain] L1 and L2 are resolved, and all three rules retain their mean
 Findings:
 None
 
-Coverage: Reviewed bed29f5af and 0763be8eb through d1f1fc430 against the round 1 dispositions and the writing standard. L625 requires searching migrations for triggers and CHECKs and documenting each required change in data.md. L626 separates the typecheck before each commit from reporting each exit code. L624 remains unchanged in its Rule section. All three README entries match exactly. The rules contain 20, 19 and 17 words respectively. Each edited description meets the 25-word sentence limit. The diff from 79fa07a6a confirms only a QA report update, two new review records and four appended Ledger rows outside docs/lessons under POLICY.md item 3.
+Coverage: Reviewed bed29f5af and 0763be8eb through d1f1fc430 against the round 1 dispositions and the writing standard. L632 requires searching migrations for triggers and CHECKs and documenting each required change in data.md. L633 separates the typecheck before each commit from reporting each exit code. L631 remains unchanged in its Rule section. All three README entries match exactly. The rules contain 20, 19 and 17 words respectively. Each edited description meets the 25-word sentence limit. The diff from 79fa07a6a confirms only a QA report update, two new review records and four appended Ledger rows outside docs/lessons under POLICY.md item 3.
 Limitations: Read-only review without tests or gates.
 
 ## Dispositions
