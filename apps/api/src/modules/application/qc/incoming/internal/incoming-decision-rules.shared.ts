@@ -3,9 +3,12 @@ import {
     activeDecisions,
     decisionsBeforeRecheck,
     findQualityCheckIssues,
+    findRecheckIssues,
     findSampleDecision,
+    offersFullSort,
     QC_SPECIAL_SAMPLE_ABOVE_LOT_MESSAGE,
     samplesAboveUndecided,
+    startDecisionQuantities,
     type DecisionIssue,
     type DecisionLot,
     type DecisionPlan,
@@ -14,7 +17,7 @@ import {
     type QualityCheckEntry,
     type SpecialTestCheck,
 } from "@erp/shared/qc/incoming/decision-calculation";
-import { rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
+import { openFullInspection, rechecksLeft } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { ValidationError } from "../../../../../lib/errors.js";
 import { recheckLimit, samplingPlanChanged, stateInvalid, toQty, type LockedLot, type QCClient } from "../../internal/qc.shared.js";
 import { readLotUnits } from "../../internal/lot-unit.shared.js";
@@ -88,19 +91,44 @@ export function historyBeforeRecheck({ rows, decisions }: DecisionHistory): Deci
 }
 
 /**
- * The step of the lot accepts this check (final-decision BR12, BR13, BR34, AB3). `starts`: the check takes a new sample. An open HOLD
- * also takes a Release or the rejection of the lot without one. The caller holds the lock of the lot.
+ * full-inspection BR5, BR10: the lot waits for the result of "Sortir 100%". One statement, and none when the newest check is not a HOLD
+ * (D09). The caller holds the lock of the lot.
  */
-export function assertCheckAllowed(lot: LockedLot, history: DecisionHistory, result: QualityCheckEntry["result"], starts: boolean): void {
+export async function waitsForSort(tx: QCClient, { rows }: DecisionHistory): Promise<boolean> {
+    const newest = rows.at(-1);
+    if (newest?.result !== "HOLD") return false;
+    const order = await tx.qCFullInspection.findUnique({ where: { decision_id: newest.id }, select: { id: true } });
+    return openFullInspection([{ result: newest.result, reversed: false, full_inspection: order }]) !== null;
+}
+
+/**
+ * The step of the lot accepts this check (final-decision BR12, BR13, BR34, AB3). `starts`: the check takes a new sample, which a lot
+ * that `waits` for its sort result refuses (full-inspection BR10). An open HOLD also takes a Release or the rejection of the lot
+ * without one. The caller holds the lock of the lot.
+ */
+export function assertCheckAllowed(lot: LockedLot, history: DecisionHistory, result: QualityCheckEntry["result"], { starts, waits }: { starts: boolean; waits: boolean }): void {
     if (lot.hold_qty.lte(0)) throw stateInvalid(`Lot ${lot.lot_code} tidak punya jumlah yang belum diputuskan`);
     // BR28: the rejection of a lot moves its stock, so the quantity must be known first.
     if (result === "REJECT_LOT" && lot.counted_at === null) throw stateInvalid(`Selesaikan cek kuantitas lot ${lot.lot_code} dulu, lalu tolak seluruh lot`);
     const newest = history.decisions.at(-1)?.row;
     if (newest?.result === "RELEASED") throw stateInvalid(`Lot ${lot.lot_code} sudah di-release dan menunggu keputusan akhir`);
     if (newest?.result === "HOLD") {
+        if (starts && waits) throw stateInvalid(`Lot ${lot.lot_code} menunggu hasil Sortir 100%. Isi hasil sortir dulu`);
         if (!starts && (result === "HOLD" || result === "RECHECK")) throw stateInvalid(`Lot ${lot.lot_code} sudah HOLD. Mulai cek baru dari Tindak Lanjut Hold`);
     } else if (result === "REJECT_LOT") throw stateInvalid(`Seluruh lot ${lot.lot_code} hanya bisa ditolak sesudah HOLD`);
     if (result === "RECHECK" && rechecksLeft(history.rows.map((row) => ({ result: row.result, reversed: false }))) === 0) throw recheckLimit(lot.lot_code);
+}
+
+/**
+ * full-inspection BR5, BR6, A1, A6: a result needs an open order, a finished count, and units that the sample did not cover. The value
+ * of `checked_qty` is a rule of the check (`assertCheckRules`). The caller holds the lock of the lot.
+ */
+export function assertSortResultAllowed(lot: LockedLot, history: DecisionHistory, waits: boolean): void {
+    if (!waits) throw stateInvalid(`Lot ${lot.lot_code} tidak menunggu hasil Sortir 100%`);
+    if (lot.counted_at === null) throw stateInvalid(`Selesaikan cek kuantitas lot ${lot.lot_code} dulu, lalu isi hasil sortir`);
+    if (startDecisionQuantities(toDecisionLot(lot, history, null)).good_qty <= 0) {
+        throw stateInvalid(`Tidak ada sisa lot ${lot.lot_code} untuk disortir. Kepala QC memutuskan tanpa hasil`);
+    }
 }
 
 /**
@@ -257,11 +285,27 @@ const specialTestIssues = (tests: readonly SpecialTestCheck[]): DecisionIssue[] 
     : []));
 
 /**
- * Refuses a check that breaks a rule of the lot (final-decision BR9-BR12; special-test BR4, BR9). The paths name the fields of the
- * decision item.
+ * full-inspection BR4: "Sortir 100%" needs an own sample of a plan that is smaller than the quantity that this HOLD keeps.
+ * `sampleSize` is null for a check without one. 422 QC_FULL_INSPECTION_NOT_OFFERED at the choice.
  */
-export function assertCheckRules(entry: QualityCheckEntry, lot: DecisionLot): void {
-    const issues = [...findQualityCheckIssues(entry, lot), ...specialTestIssues(entry.special_tests ?? [])];
+export function assertFullSortOffered(sampleSize: number | null, heldQty: Prisma.Decimal): void {
+    if (offersFullSort(sampleSize, toQty(heldQty))) return;
+    const message = "Sortir 100% tidak tersedia: semua unit sudah diperiksa, atau lot tidak punya rencana sampling";
+    throw new ValidationError(message, [{ path: ["decision_items", 0, "full_inspection"], message }], 422, "QC_FULL_INSPECTION_NOT_OFFERED");
+}
+
+/**
+ * Refuses a check that breaks a rule of the lot (final-decision BR9-BR12; special-test BR4, BR9; full-inspection BR15, BR16).
+ * `newSample` is set when the check replaces an open HOLD. The rules run after the second replay lookup, never in the parse, so a
+ * request from before them still replays (plan N5). The paths name the fields of the decision item.
+ */
+export function assertCheckRules(entry: QualityCheckEntry, lot: DecisionLot, newSample?: { recheck_reason: string | undefined }): void {
+    const issues = [
+        ...findQualityCheckIssues(entry, lot),
+        ...findRecheckIssues(entry, lot),
+        ...(newSample && !newSample.recheck_reason?.trim() ? [{ path: ["recheck_reason"], message: "Alasan wajib diisi" }] : []),
+        ...specialTestIssues(entry.special_tests ?? []),
+    ];
     if (issues.length > 0) {
         throw new ValidationError("Data cek kualitas tidak valid", issues.map(({ path, message }) => ({ path: ["decision_items", 0, ...path], message })), 422);
     }

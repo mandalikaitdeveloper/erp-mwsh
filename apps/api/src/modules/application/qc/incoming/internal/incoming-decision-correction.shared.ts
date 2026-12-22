@@ -36,6 +36,11 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
         const newest = later.at(-1)!;
         throw downstreamExists(`Lot ${lot.lot_code} punya ${newest.ba_number ? `HOLD ${newest.ba_number}` : "pemeriksaan atau keputusan"} sesudah ini. Koreksi yang terbaru dulu`);
     }
+    // full-inspection A6, AC34: the check that is newest after this correction must not be a HOLD of a lot with nothing undecided.
+    const left = rows.filter((row) => row.id !== decision.id).at(-1);
+    if (left?.result === "HOLD" && lot.hold_qty.plus(decision.good_qty).plus(decision.reject_qty).lte(0)) {
+        throw stateInvalid(`Koreksi ini membuka lagi HOLD${left.ba_number ? ` ${left.ba_number}` : ""}, tetapi lot ${lot.lot_code} tidak punya jumlah yang belum diputuskan. Koreksi hitungnya dulu`);
+    }
     const returned = reversed({ good: decision.good_qty, reject: decision.reject_qty });
     // Only a final decision moved stock, so the correction of a check moves none (BR57).
     const postingGroupId = decision.result === "DECIDED" ? crypto.randomUUID() : null;

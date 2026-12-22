@@ -387,11 +387,17 @@ export async function assertUndecided(tx: QCClient, lot: LockedLot): Promise<voi
 
 /**
  * A quality check moves no stock, so it does not block the correction of the count (final-decision BR28). A decision that gave GOOD or
- * REJECT does. The caller holds the lot lock.
+ * REJECT does, and so does the result of "Sortir 100%": its checked quantity comes from the count (full-inspection A1, AC28). The
+ * caller holds the lot lock.
  */
 export async function assertCountCorrectable(tx: QCClient, lot: LockedLot): Promise<void> {
     await assertNotHandedOver(tx, lot);
-    if (hasDownstream(lot) || (await tx.qCDecision.count({ where: { lot_id: lot.id, result: "DECIDED", corrections: { none: {} } } })) > 0) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
+    const blocker = hasDownstream(lot) ? null : await tx.qCDecision.findFirst({
+        where: { lot_id: lot.id, corrections: { none: {} }, OR: [{ result: "DECIDED" }, { checked_qty: { not: null } }] },
+        orderBy: [{ created_at: "desc" }, { id: "desc" }], select: { result: true },
+    });
+    if (blocker?.result === "RELEASED") throw downstreamExists(`Lot ${lot.lot_code} sudah punya hasil Sortir 100%. Koreksi hasil sortir dulu`);
+    if (blocker || hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
 }
 
 type StatusLot = { counted_at: Date | null; hold_qty: Prisma.Decimal.Value; loan_outstanding_qty: Prisma.Decimal.Value; corrected: boolean };

@@ -16,7 +16,7 @@ import { statementsOf, traceStatements } from "../../fixtures/statements.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { countBody, countItem } from "./incoming.count-body.fixture.js";
-import { checkItem, decisionBody, defectItem, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
+import { checkItem, decisionBody, defectItem, destroyingTestItem, NEW_SAMPLE, recheckRow, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, seedSampledLot, THREE } from "./incoming.decision-lot.fixture.js";
 import { seedWarehouse } from "./incoming.direct.fixture.js";
 import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
@@ -27,7 +27,7 @@ import { cleanupPlanIncoming, countedLot, pcsItem, publishNamedVersion, seedPlan
 // special-test/README.md BR16, BR19, BR22, BR23; AC33, AC35, AC40, AC41, AC42; AB8, AB10; flow.md → Later decisions, corrections,
 // and reversals). L1 (README → Acceptance criteria): the counted PCS lot of 1.000, a DIRECT lot in Gudang QC. The visual default
 // "Umum AQL 4,0" (Level II) gives n 80, Ac 7 / Re 8; the Default Uji Khusus "Uji Khusus AQL 1,0" (Level S2) gives n 13, Ac 0 / Re 1.
-// AC25: Cek ulang with one destructive test of 13: 1.000 − 13 = 987 undecided, special balance 13.
+// AC25: Cek ulang with one visual issue and one destructive test of 13: 1.000 − 13 = 987 undecided, special balance 13.
 // AC32: Hold with visual 3 and the destructive test of 13 (Total Issue 1 ≥ Re 1): held 987.
 
 const observer = await connectTestClient();
@@ -72,8 +72,8 @@ const checkOf = async (seeded: SeededPlanIncoming, entry: CheckRow, tests?: (key
 const destructive = (key: string, row: Partial<SpecialTestItem> = {}, photo = 1): SpecialTestItem =>
     specialTestItem(key, { destructive: true, defects: [defectItem(1, "Bocor", [photo])], ...row });
 
-/** AC25 on lot 0: Cek ulang without a visual issue and one destructive test of 13 (Total Issue 1). */
-const saveAc25 = async (seeded: SeededPlanIncoming) => decide(seeded, await checkOf(seeded, { result: "RECHECK" }, (key) => [destructive(key)]));
+/** AC25 on lot 0: Cek ulang with one visual issue and one destructive test of 13 without an issue (full-inspection BR15). */
+const saveAc25 = async (seeded: SeededPlanIncoming) => decide(seeded, await checkOf(seeded, recheckRow(), (key) => [destroyingTestItem(key)]));
 /** AC32 on lot 0: Hold with the visual lines of 3 and the destructive test of 13 with its line of 1. */
 const saveAc32 = async (seeded: SeededPlanIncoming) => decide(seeded, await checkOf(seeded, { result: "HOLD", defects: THREE }, (key) => [destructive(key, {}, 3)]));
 /** The check after Cek ulang that releases lot 0 with no issue, so it waits for Keputusan Akhir. */
@@ -136,7 +136,7 @@ describe("T15 the next decisions after a destructive check (BR16, BR22)", () => 
         expect(row.special_plan).toMatchObject({ sample_size: 13, ac: 0 });
 
         // Mulai Cek 2: the new visual key, no visual issue, and the same destructive test with Total Issue 0.
-        await decide(seeded, await checkOf(seeded, { sampling_plan_key: row.sampling_plan!.plan_key! }, (key) => [destructive(key, { total_issue_qty: 0, defects: [] })]));
+        await decide(seeded, await checkOf(seeded, { ...NEW_SAMPLE, sampling_plan_key: row.sampling_plan!.plan_key! }, (key) => [destructive(key, { total_issue_qty: 0, defects: [] })]));
 
         const [, second] = await decisionsOf(seeded.lot_ids[0]!);
         expect(second).toMatchObject({ result: "RELEASED", sample_decision_id: null });
@@ -514,8 +514,8 @@ describe("T15 the Goods Issue reads name the lot and the special test (api.md �
         const list = (lot: string) => issueService.list(QueryQCIssueSchema.parse({ lot_slug: lot, take: 25 }), SYSTEM_ACTOR);
         const one = await statementsOf(() => list(seeded.lot_slugs[0]!));
         // Two more Goods Issues on the lot: the destructive tests of two checks after Cek ulang (1.000 − 3 × 13 = 961 undecided).
-        await decide(seeded, await checkOf(seeded, { result: "RECHECK" }, (key) => [destructive(key, { name: "Uji Retak" })]));
-        await decide(seeded, await checkOf(seeded, { result: "RECHECK" }, (key) => [destructive(key, { name: "Uji Tekan" })]));
+        await decide(seeded, await checkOf(seeded, recheckRow(), (key) => [destroyingTestItem(key, { name: "Uji Retak" })]));
+        await decide(seeded, await checkOf(seeded, recheckRow(), (key) => [destroyingTestItem(key, { name: "Uji Tekan" })]));
         const { row } = await lotOf(seeded);
 
         const { result, statements } = await traceStatements(() => list(seeded.lot_slugs[0]!));

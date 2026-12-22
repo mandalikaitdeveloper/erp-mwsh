@@ -43,6 +43,8 @@ export const decisionLotInclude = {
                 },
             },
             special_tests: { orderBy: { position: "asc" }, select: specialTestSelect },
+            // The order of "Sortir 100%" (full-inspection BR5, BR13): one statement for all decisions (D09).
+            full_inspection: { select: { at_check: true, reason: true, created_by: true, created_at: true } },
         },
     },
 } satisfies Prisma.QCLotInclude;
@@ -265,6 +267,9 @@ export function mapDecisionPart(lot: DecisionLotRow, unit: string | null, plans:
             sample_defect_qty: decision.defect_qty === null ? null : toQty(decision.defect_qty),
             recommendation: decision.recommendation,
             deviation_reason: decision.deviation_reason,
+            recheck_reason: decision.recheck_reason,
+            full_inspection: decision.full_inspection,
+            checked_qty: decision.checked_qty === null ? null : toQty(decision.checked_qty),
             sample_decision_slug: decision.sample_decision?.slug ?? null,
             ba_number: decision.ba_number,
             held_qty: decision.held_qty === null ? null : toQty(decision.held_qty),
