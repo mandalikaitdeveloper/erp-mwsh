@@ -19,8 +19,9 @@ type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type ReceivePayload = Parameters<ReturnType<typeof useIncomingReceive>["submit"]>[0];
 
 // Check the receipt date and items against the shared request schema.
+// The mark "Tidak ada nomor SJ" is in the check, because the internal number goes with it (BR64).
 export const ReceiveCheckSchema = RequestQCIncomingSchema
-  .pick({ received_on: true, items: true, internal_batch_number: true })
+  .pick({ received_on: true, items: true, internal_batch_number: true, sj_number_absent: true })
   .required({ received_on: true, items: true })
   .superRefine(validateQCIncomingRequest);
 
@@ -69,6 +70,7 @@ export const initialValues = (incoming: ResponseQCIncomingDTO): Values => ({
   absent: {},
   sj_number: incoming.sj_number ?? "",
   sj_date: incoming.sj_date ?? "",
+  sj_number_absent: false,
   sj_files: [],
   packing_list_files: [],
   destinations: storedDestinations(incoming.items ?? []),
@@ -89,6 +91,8 @@ export const attemptValues = (payload: ReceivePayload, incoming: ResponseQCIncom
     // The request sends no empty SJ field, and the stored value stays then.
     sj_number: payload.sj_number ?? incoming.sj_number ?? "",
     sj_date: payload.sj_date ?? incoming.sj_date ?? "",
+    // An uncertain save keeps the mark, so a reopen shows it and a resend sends the same body (ui.md → Terima ke Gudang QC).
+    sj_number_absent: payload.sj_number_absent === true,
     sj_files: [...(payload.sj_files ?? [])],
     packing_list_files: [...(payload.packing_list_files ?? [])],
     destinations: {

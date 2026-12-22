@@ -44,9 +44,9 @@ const markBoxWithoutBatch = () => {
     fireEvent.change(dialog().getByRole("spinbutton", { name: "Isi per Box BOX PARFUM" }), { target: { value: "25" } });
     fireEvent.click(dialog().getByRole("checkbox", { name: "Tidak ada batch BOX PARFUM" }));
 };
-const numberField = () => dialog().getByRole("textbox", { name: /^Nomor tanpa batch/ }) as HTMLInputElement;
+const numberField = () => dialog().getByRole("textbox", { name: /^Nomor internal/ }) as HTMLInputElement;
 
-describe("IncomingDetailPage: a session revision and the suggestion of 'Nomor tanpa batch'", () => {
+describe("IncomingDetailPage: a session revision and the suggestion of 'Nomor internal'", () => {
     beforeEach(() => {
         vi.setSystemTime(new Date("2026-12-21T03:00:00.000Z"));
         incoming = ResponseQCIncomingSchema.parse(wireReceiveBatchIncoming());
@@ -79,7 +79,7 @@ describe("IncomingDetailPage: a session revision and the suggestion of 'Nomor ta
         expect(suggest).toHaveBeenCalledTimes(1);
         openReceive();
         await act(async () => { await Promise.resolve(); });
-        expect(dialog().queryByRole("textbox", { name: /^Nomor tanpa batch/ })).toBeNull();
+        expect(dialog().queryByRole("textbox", { name: /^Nomor internal/ })).toBeNull();
         expect(suggest).toHaveBeenCalledTimes(1);
 
         markBoxWithoutBatch();

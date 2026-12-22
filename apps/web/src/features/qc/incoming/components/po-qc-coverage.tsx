@@ -6,7 +6,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useIncomingList } from "../use.incoming";
 import { INCOMING_STATUS } from "../../components/qc-labels";
-import { QCStatusBadge } from "../../components/qc-ui";
+import { QCSjText, QCStatusBadge } from "../../components/qc-ui";
 import { formatSjDate, formatSjNumber, qty } from "../../qc-format";
 
 const head = "border border-border bg-muted px-2 py-1.5 text-[9px] uppercase text-muted-foreground";
@@ -29,7 +29,9 @@ function PurchaseOrderIncomingList({ poSlug }: { poSlug: string }) {
               <Link to="/qc/incoming/$slug" params={{ slug: incoming.slug }} className="font-mono font-bold text-info hover:underline">
                 {incoming.incoming_number}
               </Link>{" "}
-              · {incoming.sj_number ? `SJ ${formatSjNumber(incoming.sj_number)} (${formatSjDate(incoming.sj_date)})` : "SJ belum diisi"} · terverifikasi {qty(incoming.summary.accepted_qty)}
+              · {incoming.sj_number
+                ? <QCSjText text={`SJ ${formatSjNumber(incoming.sj_number)} (${formatSjDate(incoming.sj_date)})`} internal={incoming.sj_number_internal} />
+                : "SJ belum diisi"} · terverifikasi {qty(incoming.summary.accepted_qty)}
               {incoming.summary.count_adjustment_qty !== 0 && <> · koreksi hitung {qty(incoming.summary.count_adjustment_qty)}</>}
             </span>
             <QCStatusBadge label={status.label} tone={status.tone} />

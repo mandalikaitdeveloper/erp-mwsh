@@ -2,7 +2,7 @@ import type { PrintDocumentField, PrintDocumentOptions, PrintDocumentSignature }
 import { formatQuantity } from "@/lib/utils";
 import { activeDecisions as countingDecisions } from "@erp/shared/qc/incoming/decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { formatBusinessDayAndDate, formatSjDate, formatSjNumber } from "../../qc-format";
+import { formatBusinessDayAndDate, formatSjDate, formatSjNumberWithMark } from "../../qc-format";
 import type { DecisionLotRow, IncomingLot } from "../incoming-decision-forms";
 
 /** The mark of an internal batch number (final-decision BR60): the goods came without a supplier batch. */
@@ -18,7 +18,7 @@ export type LotPrint = DecisionLotRow & { incoming: ResponseQCIncomingDTO };
 export const lotSourceFields = ({ incoming, item, lot }: LotPrint): PrintDocumentField[] => [
   { label: "Nomor PO", value: incoming.po.po_number },
   { label: "Supplier", value: incoming.supplier.name },
-  { label: "Surat Jalan", value: incoming.sj_number ? `${formatSjNumber(incoming.sj_number)} (${formatSjDate(incoming.sj_date)})` : null },
+  { label: "Surat Jalan", value: incoming.sj_number ? `${formatSjNumberWithMark(incoming.sj_number, incoming.sj_number_internal)} (${formatSjDate(incoming.sj_date)})` : null },
   { label: "Item", value: `${item.rm.code} ${item.rm.name}` },
   { label: "Lot", value: lot.lot_code },
   // I17 keeps the inner whitespace of a batch: the print keeps it too, so "B 1" and "B  1" stay apart (BR60).

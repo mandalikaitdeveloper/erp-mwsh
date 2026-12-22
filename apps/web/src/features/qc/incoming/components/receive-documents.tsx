@@ -1,13 +1,17 @@
 import { useState, type ComponentProps } from "react";
-import type { UseFormReturn } from "react-hook-form";
+import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
+import { receiveAbsentSjDate } from "../incoming-forms";
 import { ArrivalFileAreaField } from "./arrival-files";
+import { InternalSjBadge } from "./internal-batch-badge";
+import { INTERNAL_NUMBER_EMPTY_MESSAGE } from "./internal-batch-number";
 import type { ReceiveFormValues } from "./receive-item";
 import { formatSjDate, formatSjNumber } from "../../qc-format";
 import type { StoredSjField } from "./receive-stored-sj";
@@ -15,9 +19,15 @@ import type { StoredSjField } from "./receive-stored-sj";
 type FileField = "sj_files" | "packing_list_files";
 // The document check of Terima Fisik (final-decision BR24) stands in incoming-forms.ts → receiveDocumentProblems.
 
-/** The documents of Terima Fisik: a Packing List file and the SJ number, date, and file are required (final-decision BR24). */
-export function ReceiveDocuments({ form, stored, locked, onPreview, sjConflicts = {}, onUseServer }: {
+/**
+ * The documents of Terima Fisik: a Packing List file and the SJ number, date, and file are required (final-decision BR24).
+ * "Tidak ada nomor SJ" replaces the SJ inputs with the internal number and its date as text, and makes the file optional
+ * (BR63–BR66).
+ */
+export function ReceiveDocuments({ form, stored, locked, onPreview, sjConflicts = {}, onUseServer, sjMark }: {
   form: UseFormReturn<ReceiveFormValues>;
+  /** "Tidak ada nomor SJ" with the stored SJ date; undefined while the Incoming stores an SJ number (BR63, AC92). */
+  sjMark?: { storedSjDate: string | null } | undefined;
   /** The server value of each SJ field whose stored value changed after an edit of the warehouse (D12, AB28). */
   sjConflicts?: Partial<Record<StoredSjField, string>>;
   /** "Pakai data server": the field takes the server value, and its conflict ends. */
@@ -31,6 +41,7 @@ export function ReceiveDocuments({ form, stored, locked, onPreview, sjConflicts 
   const { errors } = form.formState;
   const sjFiles = form.watch("sj_files");
   const packingListFiles = form.watch("packing_list_files");
+  const sjAbsent = form.watch("sj_number_absent") && sjMark !== undefined;
   const packingLists = stored.filter((attachment) => attachment.document_type === "PACKING_LIST");
   const hasSjFile = stored.some((attachment) => attachment.document_type === "SURAT_JALAN");
   const others = stored.filter((attachment) => attachment.document_type !== "PACKING_LIST");
@@ -49,21 +60,72 @@ export function ReceiveDocuments({ form, stored, locked, onPreview, sjConflicts 
       </fieldset>
       <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
         <legend className="px-1 text-sm font-bold text-foreground">Surat Jalan</legend>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-1">
-            <InputForm name="sj_number" control={form.control} label="Nomor SJ" required maxLength={100} error={errors.sj_number} />
-            <ServerValue label="nomor SJ" value={sjConflicts.sj_number} text={formatSjNumber} onUse={() => onUseServer?.("sj_number")} />
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" required error={errors.sj_date} />
-            <ServerValue label="tanggal SJ" value={sjConflicts.sj_date} text={formatSjDate} onUse={() => onUseServer?.("sj_date")} />
-          </div>
-        </div>
+        {sjMark && <SjAbsentMark form={form} storedSjDate={sjMark.storedSjDate} />}
+        {sjAbsent
+          ? <AbsentSjText form={form} storedSjDate={sjMark?.storedSjDate ?? null} />
+          : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="flex min-w-0 flex-col gap-1">
+                <InputForm name="sj_number" control={form.control} label="Nomor SJ" required maxLength={100} error={errors.sj_number} />
+                <ServerValue label="nomor SJ" value={sjConflicts.sj_number} text={formatSjNumber} onUse={() => onUseServer?.("sj_number")} />
+              </div>
+              <div className="flex min-w-0 flex-col gap-1">
+                <DatePickerForm name="sj_date" control={form.control} label="Tanggal SJ" required error={errors.sj_date} />
+                <ServerValue label="tanggal SJ" value={sjConflicts.sj_date} text={formatSjDate} onUse={() => onUseServer?.("sj_date")} />
+              </div>
+            </div>
+          )}
         <StoredDocuments title="Dokumen tersimpan" documents={others} onPreview={onPreview} />
-        <UploadArea stored={hasSjFile} area="sj" title="Tambah file Surat Jalan" hint={hasSjFile ? "Halaman atau file lain" : "Wajib: PDF atau foto Surat Jalan"} files={sjFiles} otherFiles={packingListFiles}
+        <UploadArea stored={hasSjFile} area="sj" title="Tambah file Surat Jalan" files={sjFiles} otherFiles={packingListFiles}
+          hint={hasSjFile ? "Halaman atau file lain" : sjAbsent ? "Opsional: PDF atau foto Surat Jalan" : "Wajib: PDF atau foto Surat Jalan"}
           onChange={change("sj_files")} error={errors.sj_files?.message} disabled={locked} />
       </fieldset>
     </>
+  );
+}
+
+/**
+ * "Tidak ada nomor SJ" (BR63). A change empties the SJ number and puts the stored SJ date back, so an uncheck shows them as
+ * ui.md says, and clears the messages of the SJ fields and file.
+ */
+function SjAbsentMark({ form, storedSjDate }: { form: UseFormReturn<ReceiveFormValues>; storedSjDate: string | null }) {
+  return (
+    <Controller control={form.control} name="sj_number_absent" render={({ field }) => (
+      // The whole row is the label, so a tap anywhere on its 44 px toggles the box (lot-inspection ui.md → Accessibility).
+      <label htmlFor="sj_number_absent" className="flex cursor-pointer items-center gap-2 max-sm:min-h-11">
+        <Checkbox id="sj_number_absent" checked={field.value === true} onCheckedChange={(checked) => {
+          field.onChange(checked === true);
+          form.setValue("sj_number", "");
+          form.setValue("sj_date", storedSjDate ?? "");
+          form.clearErrors(["sj_number", "sj_date", "sj_files"]);
+        }} />
+        <span className="text-xs font-medium text-foreground">Tidak ada nomor SJ</span>
+      </label>
+    )} />
+  );
+}
+
+/**
+ * The SJ data of a receipt with "Tidak ada nomor SJ" as text (BR64, BR65): the value of "Nomor internal" with its mark, and the
+ * stored SJ date, else Tanggal terima.
+ */
+function AbsentSjText({ form, storedSjDate }: { form: UseFormReturn<ReceiveFormValues>; storedSjDate: string | null }) {
+  const [number, receivedOn] = useWatch({ control: form.control, name: ["internal_batch_number", "received_on"] });
+  return (
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Nomor SJ</span>
+        <div className="flex min-h-9 flex-wrap items-center gap-1.5 text-sm">
+          {number.trim() === ""
+            ? <span className="text-muted-foreground">{INTERNAL_NUMBER_EMPTY_MESSAGE}</span>
+            : <><strong className="whitespace-pre-wrap break-all">{number}</strong><InternalSjBadge /></>}
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Tanggal SJ</span>
+        <span className="flex min-h-9 items-center text-sm">{formatSjDate(receiveAbsentSjDate(storedSjDate, receivedOn))}</span>
+      </div>
+    </div>
   );
 }
 

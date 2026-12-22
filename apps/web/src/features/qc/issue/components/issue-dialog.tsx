@@ -148,7 +148,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug, create }: IssueD
 
   const incomingOptions = (candidates.data?.items ?? [])
     .filter((row) => row.status !== "CANCELLED" && row.status !== "AWAITING_RECEIPT")
-    .map((row) => ({ value: row.slug, label: `${row.incoming_number} · ${sjLabel(row.sj_number)}`, description: row.supplier.name }));
+    .map((row) => ({ value: row.slug, label: `${row.incoming_number} · ${sjLabel(row.sj_number, row.sj_number_internal)}`, description: row.supplier.name }));
 
   const submit = form.handleSubmit(async (input) => {
     const versions = new Map(lots.map((lot) => [lot.slug, lot.version]));

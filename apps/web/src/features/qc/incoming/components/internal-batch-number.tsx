@@ -8,7 +8,7 @@ import { InternalBatchBadge } from "./internal-batch-badge";
 export type InternalBatchSuggestionState = Pick<ReturnType<typeof useInternalBatchSuggestion>, "number" | "isSuccess" | "isError" | "isLoading" | "retry">;
 
 type InternalBatchNumberProps = {
-  /** The "Nomor tanpa batch" input of the caller: each dialog binds it to its own form and maps its own refusals. */
+  /** The "Nomor internal" input of the caller: each dialog binds it to its own form and maps its own refusals. */
   field: ReactNode;
   suggestion: InternalBatchSuggestionState;
   /** Terima Fisik: the hint stands beside the field from md. Ubah Terima Fisik keeps one column. */
@@ -16,9 +16,9 @@ type InternalBatchNumberProps = {
 };
 
 /**
- * "Nomor tanpa batch" of Terima Fisik and Ubah Terima Fisik (final-decision BR57, BR58, BR61): one field per Incoming, shown
- * while a line or a lot has "Tidak ada batch". It starts with the suggestion of the server; the warehouse may change it. A
- * failed read leaves the field to type in.
+ * "Nomor internal" of Terima Fisik and Ubah Terima Fisik (final-decision BR57, BR58, BR61, BR64): one field per Incoming, shown
+ * while a line or a lot has "Tidak ada batch", or while "Tidak ada nomor SJ" is checked. It starts with the suggestion of the
+ * server; the warehouse may change it. A failed read leaves the field to type in.
  */
 export function InternalBatchNumber({ field, suggestion, compact = false }: InternalBatchNumberProps) {
   return (
@@ -36,10 +36,13 @@ export function InternalBatchNumber({ field, suggestion, compact = false }: Inte
           </Button>
         </div>
       )}
-      {suggestion.isSuccess && suggestion.number === null && <p className="text-xs text-muted-foreground">Ketik nomor tanpa batch.</p>}
+      {suggestion.isSuccess && suggestion.number === null && <p className="text-xs text-muted-foreground">Ketik nomor internal.</p>}
     </div>
   );
 }
+
+/** The text of an empty "Nomor internal" where a line, a lot, or the Surat Jalan shows the number (ui.md). */
+export const INTERNAL_NUMBER_EMPTY_MESSAGE = "Nomor internal belum diisi";
 
 type InternalBatchTextProps = {
   /** The internal batch number of the Incoming, or "" while the field is empty. */
@@ -55,7 +58,7 @@ export function InternalBatchText({ number, compact = false }: InternalBatchText
       <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">Batch</span>
       <div className={cn("flex flex-wrap items-center gap-1.5 text-sm", compact && "min-h-9")}>
         {number.trim() === ""
-          ? <span className="text-muted-foreground">Nomor tanpa batch belum diisi</span>
+          ? <span className="text-muted-foreground">{INTERNAL_NUMBER_EMPTY_MESSAGE}</span>
           : (
             <>
               {/* I17 keeps inner spaces, so a run of spaces shows as typed (BR60). */}

@@ -64,7 +64,7 @@ import { poPermission } from "@/features/purchase/po/po-permissions";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
-import { formatAuditTime } from "@/features/qc/qc-format";
+import { formatAuditTime, formatSjDate } from "@/features/qc/qc-format";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { plainDecision, wireBatchIncoming, wireBatchLot, wireDecidedLot, wireIncoming } from "../qc.fixtures";
 import { leaveUnknown, setupQueryClient } from "../qc.render";
@@ -575,6 +575,47 @@ const LOT_B = "LOT-202612-00020";
 const batchIncoming = (lots: readonly Record<string, unknown>[]) => ResponseQCIncomingSchema.parse(wireBatchIncoming(lots));
 const grantReceive = () => receiveKeys().forEach((key) => heldPermissions.add(key));
 
+// The mark of an internal SJ number and its replacement in Riwayat (final-decision BR67, BR71, AC95, AC96).
+describe("IncomingDetailPage internal SJ number (AC95, AC96)", () => {
+    const surat = () => within(screen.getByText("Surat Jalan", { selector: "p" }).parentElement!);
+    const withSj = (fields: Record<string, unknown>): ResponseQCIncomingDTO => ({ ...withLot(false), sj_date: "2026-12-22", ...fields }) as ResponseQCIncomingDTO;
+
+    it("AC95 the Surat Jalan of SJ-2612-IMP-005 shows with Nomor internal", () => {
+        incoming = withSj({ sj_number: "SJ-2612-IMP-005", sj_number_internal: true });
+        renderDetail();
+        expect(surat().getByText(`SJ-2612-IMP-005 · ${formatSjDate("2026-12-22")}`)).toBeDefined();
+        expect(surat().getByText("Nomor internal")).toBeDefined();
+    });
+
+    it("AC95 SJ-01 shows no mark, also when it equals the internal number; the real number after a replacement shows none", () => {
+        incoming = withSj({ sj_number: "SJ-01", sj_number_internal: false, internal_batch_number: "SJ-01" });
+        const view = renderDetail();
+        expect(surat().getByText(`SJ-01 · ${formatSjDate("2026-12-22")}`)).toBeDefined();
+        expect(surat().queryByText("Nomor internal")).toBeNull();
+        view.unmount();
+
+        incoming = withSj({ sj_number: "SJ/XII/778", sj_date: "2026-12-21", sj_number_internal: false });
+        renderDetail();
+        expect(surat().getByText(`SJ/XII/778 · ${formatSjDate("2026-12-21")}`)).toBeDefined();
+        expect(surat().queryByText("Nomor internal")).toBeNull();
+    });
+
+    it("AC96 Riwayat shows SJ-2612-IMP-005 (22/12/2026) → SJ/XII/778 (21/12/2026) with the account and the time", () => {
+        const at = new Date("2026-12-23T02:00:00.000Z");
+        incoming = withSj({
+            sj_number: "SJ/XII/778", sj_date: "2026-12-21", sj_number_internal: false,
+            timeline: [{
+                slug: "ev-sj", event_type: "INCOMING_UPDATED", lot_slug: null, actor_email: "gudang@example.com", created_at: at,
+                sj_change: { from: "SJ-2612-IMP-005", from_date: "2026-12-22", to: "SJ/XII/778", to_date: "2026-12-21" },
+            }],
+        });
+        renderDetail("Riwayat");
+        // C11: the literal event of final-decision README.md:535, with the account and the time in Asia/Jakarta.
+        const row = within(screen.getByText("Nomor SJ SJ-2612-IMP-005 (22/12/2026) → SJ/XII/778 (21/12/2026)").closest("li")!);
+        expect(row.getByText("gudang@example.com · 23 Des 2026, 09.00 WIB")).toBeDefined();
+    });
+});
+
 describe("IncomingDetailPage Ubah Terima Fisik (AC51, AC55, AC56)", () => {
     it("AC51 the Lot / Batch cell shows Batch belum diisi for an open lot without a batch, and the batch of a lot with one", () => {
         incoming = batchIncoming([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-b", LOT_B, { supplier_batch: "B-2411" })]);
@@ -687,6 +728,8 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
     const body = { lots: [{ lot_slug: "lot-a", expected_supplier_batch: null, supplier_batch: "B-2412" }] };
     const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
     const uncertainTitle = "Status penyimpanan belum pasti";
+    // One notice for every save of the dialog: the SJ number, the batches, or both (T14).
+    const savedNotice = "Perubahan Terima Fisik tersimpan. Data terbaru gagal dimuat.";
 
     const pageView = (start = open) => {
         realDetail = true;
@@ -752,7 +795,7 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
         const { read, save } = pageView();
         save.mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
         await saveBatch();
-        const stale = "Batch sudah diubah. Muat ulang untuk melihat batch terbaru.";
+        const stale = "Data sudah diubah. Muat ulang untuk melihat data terbaru.";
         await batchDialog().findByText(stale);
 
         read.mockClear();
@@ -777,7 +820,7 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
         fireEvent.click(await screen.findByRole("button", { name: "Ubah Terima Fisik" }));
         fireEvent.change(fieldOf(LOT_A), { target: { value: "B-2413" } });
         fireEvent.click(batchDialog().getByRole("button", { name: "Simpan" }));
-        await batchDialog().findByText("Batch sudah diubah. Muat ulang untuk melihat batch terbaru.");
+        await batchDialog().findByText("Data sudah diubah. Muat ulang untuk melihat data terbaru.");
         read.mockClear();
         read.mockRejectedValue(new TypeError("Failed to fetch"));
         fireEvent.click(batchDialog().getByRole("button", { name: "Muat Ulang" }));
@@ -802,7 +845,7 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
         const { read, save } = pageView();
         save.mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
         await saveBatch();
-        const stale = "Batch sudah diubah. Muat ulang untuk melihat batch terbaru.";
+        const stale = "Data sudah diubah. Muat ulang untuk melihat data terbaru.";
         await batchDialog().findByText(stale);
 
         read.mockRejectedValue(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
@@ -825,7 +868,7 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
 
         await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ubah Terima Fisik" })).toBeNull());
         await waitFor(() => expect(toasts).toEqual([{ title: "Batch supplier tersimpan", message: "" }]));
-        expect(screen.queryByText("Batch supplier tersimpan. Data terbaru gagal dimuat.")).toBeNull();
+        expect(screen.queryByText(savedNotice)).toBeNull();
         expect(screen.queryByText(uncertainTitle)).toBeNull();
     });
 
@@ -836,14 +879,14 @@ describe("IncomingDetailPage Ubah Terima Fisik save outcome (FS12, N12)", () => 
         save.mockResolvedValueOnce(open);
         await saveBatch();
 
-        const notice = await screen.findByText("Batch supplier tersimpan. Data terbaru gagal dimuat.");
+        const notice = await screen.findByText(savedNotice);
         expect(within(notice.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Muat Ulang" })).toBeDefined();
         expect(toasts).toEqual([{ title: "Batch supplier tersimpan", message: "" }]);
 
         // A successful read ends the notice.
         read.mockResolvedValue(open);
         fireEvent.click(within(notice.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Muat Ulang" }));
-        await waitFor(() => expect(screen.queryByText("Batch supplier tersimpan. Data terbaru gagal dimuat.")).toBeNull());
+        await waitFor(() => expect(screen.queryByText(savedNotice)).toBeNull());
     });
 
     it("N12 a lost answer: Periksa Data finds no open lot, the button is gone, the Alert keeps Periksa Data and Kirim Ulang, other writes stay locked, and Kirim Ulang sends the first key and body until the result is sure", async () => {

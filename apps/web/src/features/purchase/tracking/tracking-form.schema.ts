@@ -374,9 +374,10 @@ type AttemptFiles = { sj_files?: readonly QCFileSelection[]; packing_list_files?
 /**
  * The form of a restored pending attempt: the defaults with the fields the attempt sent put on top, and the files it
  * sent in their areas. A restored sheet shows what a resend will send, and a form that unlocks after a rejected resend
- * keeps the user's edits.
+ * keeps the user's edits. `receivedSj`: the shipment of the defaults is received, so its SJ number and date are locked and
+ * stay those of that snapshot, beside its mark (final-decision BR67, AC95). The body still goes unchanged with a resend.
  */
-export function shipmentFormWithAttempt(defaults: ShipmentFormValues, body: AttemptBody, files: AttemptFiles = {}): ShipmentFormValues {
+export function shipmentFormWithAttempt(defaults: ShipmentFormValues, body: AttemptBody, files: AttemptFiles = {}, receivedSj = false): ShipmentFormValues {
     const values: ShipmentFormValues = { ...defaults };
     if (body.transport_method !== undefined) {
         const option = matchingTransportOption(body.transport_method);
@@ -386,8 +387,8 @@ export function shipmentFormWithAttempt(defaults: ShipmentFormValues, body: Atte
     }
     if (body.reference !== undefined) values.reference = body.reference ?? "";
     if (body.transit_days !== undefined) values.transit_days = body.transit_days === null ? "" : String(body.transit_days);
-    if (body.sj_number !== undefined) values.sj_number = body.sj_number ?? "";
-    if (body.sj_date !== undefined) values.sj_date = body.sj_date ?? "";
+    if (!receivedSj && body.sj_number !== undefined) values.sj_number = body.sj_number ?? "";
+    if (!receivedSj && body.sj_date !== undefined) values.sj_date = body.sj_date ?? "";
     if (body.destination_warehouse_slug !== undefined) values.destination_warehouse_slug = body.destination_warehouse_slug;
     if (body.note !== undefined) values.note = body.note;
     const allocations = body.items;

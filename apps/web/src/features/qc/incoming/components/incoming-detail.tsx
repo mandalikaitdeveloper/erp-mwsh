@@ -22,7 +22,7 @@ import { useIncomingDecisionRecovery } from "../use.incoming-decision-recovery";
 import { useQCSession } from "../../use.qc-session";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
-import { QCError, QCLoading, QCField, QCStatusBadge, QCTimeline } from "@/features/qc/components/qc-ui";
+import { QCError, QCLoading, QCField, QCSjText, QCStatusBadge, QCTimeline } from "@/features/qc/components/qc-ui";
 import { formatAuditTime, formatBusinessDate, formatSjDate, formatSjNumber } from "@/features/qc/qc-format";
 import { IncomingLotHistory, IncomingLots } from "./incoming-lots";
 import type { LotActions } from "./incoming-lot-work";
@@ -180,7 +180,7 @@ function IncomingDetailView({ incoming, listSearch, decision, count, receive, re
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <QCField label="Surat Jalan">
-              {formatSjNumber(incoming.sj_number)} · {formatSjDate(incoming.sj_date)}
+              <QCSjText text={`${formatSjNumber(incoming.sj_number)} · ${formatSjDate(incoming.sj_date)}`} internal={incoming.sj_number_internal} />
             </QCField>
             <QCField label="PO">
               {categoryRead ? (

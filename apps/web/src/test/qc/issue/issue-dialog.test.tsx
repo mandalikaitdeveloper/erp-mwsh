@@ -7,7 +7,7 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has
 vi.mock("@/features/qc/incoming/incoming.service", () => ({ list: vi.fn(), detail: vi.fn() }));
 vi.mock("@/features/qc/issue/issue.service", () => ({ create: vi.fn() }));
 
-import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingListSchema, ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { ApiClientError } from "@/lib/api";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import * as issueService from "@/features/qc/issue/issue.service";
@@ -18,7 +18,7 @@ import { getDefaultStore } from "jotai";
 import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { testUser } from "../../purchase/tracking/render-with-store";
-import { plainLot, wireIncoming } from "../qc.fixtures";
+import { plainLot, wireIncoming, wirePage } from "../qc.fixtures";
 import { leaveUnknown, setupQueryClient, stayUnknown } from "../qc.render";
 
 const counted = ResponseQCIncomingSchema.parse({
@@ -73,6 +73,30 @@ const openWith = async (incoming: typeof counted) => {
 };
 
 const postButton = () => screen.getByRole("button", { name: "Posting Pengeluaran" });
+
+// The Incoming choice names the SJ number with the mark of an internal one (final-decision BR67, AC95).
+describe("IssueDialog internal SJ number (AC95)", () => {
+    it("AC95 the choice of SJ-2612-IMP-005 has (Nomor internal); SJ-01 and a replaced number have none", async () => {
+        const row = (slug: string, code: string, fields: Record<string, unknown>) => ResponseQCIncomingSchema.parse({ ...counted, slug, incoming_number: code, ...fields });
+        const rows = [
+            row("inc-a", "QCI-A", { sj_number: "SJ-2612-IMP-005", sj_number_internal: true }),
+            row("inc-b", "QCI-B", { sj_number: "SJ-01", sj_number_internal: false, internal_batch_number: "SJ-01" }),
+            row("inc-c", "QCI-C", { sj_number: "SJ/XII/778", sj_number_internal: false }),
+        ];
+        vi.mocked(incomingService.list).mockResolvedValue(ResponseQCIncomingListSchema.parse({ ...wirePage(rows[0], {}), items: rows, total: 3 }));
+        const { wrapper } = setupQueryClient();
+        render(<IssueDialog open onOpenChange={vi.fn()} incomingSlug="" />, { wrapper });
+
+        // The choice waits for the list read: it is off while the read runs.
+        const choice = screen.getByRole<HTMLButtonElement>("combobox", { name: "Pilih Incoming" });
+        await waitFor(() => expect(choice.disabled).toBe(false));
+        fireEvent.click(choice);
+
+        expect(await screen.findByText("QCI-A · SJ SJ-2612-IMP-005 (Nomor internal)")).toBeTruthy();
+        expect(screen.getByText("QCI-B · SJ SJ-01")).toBeTruthy();
+        expect(screen.getByText("QCI-C · SJ SJ/XII/778")).toBeTruthy();
+    });
+});
 
 describe("IssueDialog", () => {
     // UIT D2: opened from the Incoming detail, the detail is already in the cache when the dialog opens.
