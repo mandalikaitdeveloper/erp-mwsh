@@ -48,6 +48,9 @@ Modules: [qc/final-decision](../modules/qc/final-decision/ui.md)
 | test fix Q1 | – | claude:claude-opus-5-6 | `3a141681d` → `b774150bb` | `bun run --cwd apps/api test:migration` on `postgres:16` | 1 → 0 | QA finding Q1 of qc-receive-quantity-difference (user 2026-12-22: fix it in PR #1027). RED 692 pass, 1 fail; GREEN 693 pass; L358 repeat, no new lesson |
 | review CODE r1 | T1 | codex:gpt-6.3-astra high | `f24795b17` | `codex exec -s read-only` | REVISE at `f24795b17`; 3 open medium | F1–F3 medium, F4–F5 low; `docs/reviews/2026-12-22-qc-receive-form-layout-code-branch-r1.md` |
 | fix CODE r1 | T1 | claude:claude-opus-5-6 | `f24795b17` → `dd2db3eaa` | `bun run --cwd apps/web test:ui src/test/qc`; `bun run --cwd apps/web check` | 0; 0 | RED 2 fail, GREEN; 1,125 QC UI tests. Deviation: `ui.md`, `DESIGN.md`, and a new test file are outside the T1 Files. The visual check of T1 is not done: no browser approval, issue #1043. No lesson |
+| review CODE r2 | T1 | codex:gpt-6.3-astra high | `2ad57a02f` | `codex exec -s read-only` | REVISE at `2ad57a02f`; 1 open medium | F1–F4 closed, F5 open low, F6 new; `docs/reviews/2026-12-22-qc-receive-form-layout-code-branch-r2.md` |
+| verify | T2 | claude:claude-opus-5-6 | `2ad57a02f` | `bun run --cwd apps/web test:logic`; `test:ui` (3 shards); verify-greps; `check:security` | 0; 0; 0; 0 | 5,306 logic tests; 4,767 UI tests; no grep hit; PASS |
+| fix CODE r2 | T1 | claude:claude-opus-5-6 | `2ad57a02f` → `c0c5d438c` | `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-receive-dialog.test.tsx` | 0 | F6: one class. RED 1 fail, GREEN. No lesson |
 
 ## Record
 
