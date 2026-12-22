@@ -11,7 +11,9 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/penyerahan/us
 Skill: frontend-security-review
 Findings: none (no high, medium, or low finding in apps/web). Route-side items are marked "verify after merge" below.
 Remediation: none needed
-Re-review: not needed, because no finding needed a fix. The scan output is pending: it reads committed refs only (L158).
+Re-review: not needed, because no finding needed a fix. `bun run check:security -- --base 63743280d7640829f851947529e5c608770386fb
+--head HEAD` on c1451580f → `security-quality: PASS (67 changed files, 1 security scope(s))`. The worker shell cannot fetch
+`origin/main` (no SSH key), so the base is the merge base with the present `origin/main` (63743280d).
 Status: PASS
 
 ## Entry points reviewed
