@@ -465,7 +465,7 @@ describe("PATCH /qc/incoming/:slug/supplier-batches with sj (BR71, AB36)", () =>
 
         await logActivityFor(auditIdentityOf(actor), "UPDATE", supplierBatchActivity(result, actor));
 
-        expect(await logsOf(ACT_AS_ACTOR_EMAIL, LONG_REAL_ACT_AS)).toEqual([`[act-as ${RECEIVER.email}] nomor internal ${LONG_NUMBER}->${LONG_REAL_ACT_AS};0`]);
+        expect(await logsOf(ACT_AS_ACTOR_EMAIL, LONG_REAL_ACT_AS)).toEqual([`[act-as ${RECEIVER.email}] SJ internal ${LONG_NUMBER}->${LONG_REAL_ACT_AS};0`]);
     });
 
     test("BR71, BE1-08: a combined save in act-as as a target of 25 characters keeps the label, both full numbers, and its lot count", async () => {
@@ -480,10 +480,39 @@ describe("PATCH /qc/incoming/:slug/supplier-batches with sj (BR71, AB36)", () =>
 
         expect(result.changed_lots).toBe(1);
         const logs = await logsOf(ACT_AS_ACTOR_EMAIL, LONG_REAL_COMBINED);
-        expect(logs).toEqual([`[act-as ${ACT_AS_TARGET_EMAIL}] nomor internal ${LONG_NUMBER}->${LONG_REAL_COMBINED};1`]);
+        expect(logs).toEqual([`[act-as ${ACT_AS_TARGET_EMAIL}] SJ internal ${LONG_NUMBER}->${LONG_REAL_COMBINED};1`]);
         expect(logs[0]!.length).toBeLessThanOrEqual(255);
         // An SJ-only change of the same numbers logs another text (S02).
         expect(supplierBatchActivity({ ...result, changed_lots: 0 }, actor)).not.toBe(supplierBatchActivity(result, actor));
+    });
+
+    test("BR71, S02: for act-as targets of 25, 27, and 100 characters with 1 and 100 changed lots, the stored log is never cut", async () => {
+        const seeded = await seedMarked(false, LONG_NUMBER);
+        const base = { ...RECEIVER, act: { id: TEST_SUPERADMIN_ID, email: ACT_AS_ACTOR_EMAIL, sid: crypto.randomUUID() } };
+        const result = await replace(seeded, bodyOf({ sj: { expected_sj_number: LONG_NUMBER, sj_number: LONG_REAL_ACT_AS } }), base);
+        const incomingNumber = result.incoming.incoming_number;
+        // Account emails allow 100 characters (user.schema.ts).
+        const targets = [ACT_AS_TARGET_EMAIL, "warehouse.team12@test.local", `${"w".repeat(89)}@test.local`];
+        const numbers = (lots: number) => `SJ internal ${LONG_NUMBER}->${LONG_REAL_ACT_AS};${lots}`;
+        const noNumbers = (lots: number) => `Replaced SJ (nomor internal) on ${incomingNumber}; ${lots} lot; numbers in Riwayat`;
+        const cases = targets.flatMap((target) => [1, 100].map((lots) => ({ target, lots })));
+
+        const stored: string[] = [];
+        for (const { target, lots } of cases) {
+            const actor = { ...base, email: target };
+            await logActivityFor(auditIdentityOf(actor), "UPDATE", supplierBatchActivity({ ...result, changed_lots: lots }, actor));
+            const row = await prisma.loggingActivity.findFirstOrThrow({ where: { email: ACT_AS_ACTOR_EMAIL }, orderBy: { id: "desc" }, select: { description: true } });
+            stored.push(row.description);
+        }
+
+        expect(targets.map((target) => target.length)).toEqual([25, 27, 100]);
+        expect(stored).toEqual(cases.map(({ target, lots }) => `[act-as ${target}] ${target.length < 100 ? numbers(lots) : noNumbers(lots)}`));
+        for (const [index, description] of stored.entries()) {
+            expect(description.length).toBeLessThanOrEqual(255);
+            expect(description.endsWith("...")).toBe(false);
+            expect(description).toContain(" internal");
+            expect(description).toMatch(new RegExp(`(;${cases[index]!.lots}| ${cases[index]!.lots} lot;)`));
+        }
     });
 
     const MALFORMED: ReadonlyArray<[string, Record<string, unknown>, Array<string | number>]> = [
