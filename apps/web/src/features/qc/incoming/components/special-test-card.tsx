@@ -9,7 +9,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { Label } from "@/components/ui/label";
 import { formatNumber } from "@/lib/utils";
 import { QCIconButton } from "@/features/qc/components/qc-icon-button";
-import { qty } from "../../qc-format";
+import { qty } from "@/features/qc/qc-format";
 import {
   blankDefectLine, blankSpecialTest, destructiveRefusal, readQuantity, type DecisionContext, type DecisionFormValues, type SpecialTestLine,
 } from "../incoming-decision-forms";

@@ -9,7 +9,7 @@ import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { QC_DOCUMENT_TYPE } from "@/features/qc/components/qc-labels";
 import { ArrivalFileAreaField } from "./arrival-files";
 import type { ReceiveFormValues } from "./receive-item";
-import { formatSjDate, formatSjNumber } from "../../qc-format";
+import { formatSjDate, formatSjNumber } from "@/features/qc/qc-format";
 import type { StoredSjField } from "./receive-stored-sj";
 
 type FileField = "sj_files" | "packing_list_files";

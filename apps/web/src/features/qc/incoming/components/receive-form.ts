@@ -10,7 +10,7 @@ import type { useIncomingReceive } from "../use.incoming";
 import {
   PACKING_LIST_REQUIRED_MESSAGE, blankReceiveItem, receiveItemsOfRequest, syncReceiveItems, type ReceiveItemLines, type ReceiveRowLines,
 } from "../incoming-forms";
-import { showQCApiError, todayInJakarta, type QCPathMapper } from "../../qc-form";
+import { showQCApiError, todayInJakarta, type QCPathMapper } from "@/features/qc/qc-form";
 import type { ReceiveFormValues as Values } from "./receive-item";
 
 // The form values, the request checks, and the error paths of Terima Fisik (IncomingReceiveDialog).
