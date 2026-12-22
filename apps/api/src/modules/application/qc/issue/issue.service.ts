@@ -32,8 +32,8 @@ import {
     qcRequestHash,
     qcScope,
     quantityMismatch,
-    readablePurchaseCategories,
-    readsEveryPurchaseCategory,
+    readableQcCategories,
+    readsEveryQcCategory,
     refreshIncomingStatuses,
     resolveBusinessDate,
     serverBusinessDate,
@@ -277,7 +277,7 @@ async function storeResult(tx: QCClient, idempotency: QCIdempotency, id: string)
     return result;
 }
 
-/** The stored first result returns only while the actor still holds the Purchase category read key of its lots. */
+/** The stored first result returns only while the actor still holds the QC category read key of its lots. */
 async function loadReplay(replay: QCReplay & { issue_id: string }, actor: QCActor): Promise<IssueResult> {
     const row = await prisma.qCIssue.findUnique({
         where: { id: replay.issue_id },
@@ -336,11 +336,11 @@ async function refreshIssueStatus(tx: QCClient, issue: LockedIssue): Promise<voi
 // ─── Read ────────────────────────────────────────────────────────────────────
 export const list = async (query: QueryQCIssueDTO, actor: QCActor): Promise<PaginatedResponse<ResponseQCIssueDTO, QueryQCIssueDTO>> => {
     const { skip, take } = GetPagination(query.page, query.take);
-    const categories = readablePurchaseCategories(actor);
+    const categories = readableQcCategories(actor);
     if (categories.length === 0) return { items: [], total: 0, page: query.page, take, query };
     const and: Prisma.QCIssueWhereInput[] = [itemIssueWhere];
     // ADR 0026 §3 (Q1): with every category readable the filter is a tautology, so skip it.
-    if (!readsEveryPurchaseCategory(categories)) {
+    if (!readsEveryQcCategory(categories)) {
         and.push({ items: { every: { lot: { incoming: { po: { supplier: supplierCategoryWhere(categories) } } } } } });
     }
     if (query.type) and.push({ type: query.type });

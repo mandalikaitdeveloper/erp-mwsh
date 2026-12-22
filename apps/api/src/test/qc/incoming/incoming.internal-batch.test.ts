@@ -270,7 +270,7 @@ describe("a taken internal batch number is refused (BR59)", () => {
 });
 
 describe("a receive and an Ubah Terima Fisik save race for one number (BR59, BR61; plan T12)", () => {
-    const IMPORT_RECEIVER = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importReceive];
+    const IMPORT_RECEIVER = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.categoryImportRead, PERMISSIONS.purchase.importReceive];
 
     test("AC81: a receive and a batch change of two Incomings with one number in parallel: one winner; the loser gets QC_INTERNAL_BATCH_TAKEN and changes nothing; its fresh suggestion is -002", async () => {
         // The head of the receipt month (BR58): SJ-2612-IMP- on 2026-12-21. Both Incomings receive today.

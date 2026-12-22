@@ -242,7 +242,7 @@ describe("POST /qc/penyerahan/:slug/receive", () => {
         const body = receiveBody(sent);
         const path = `/${sent.slug}/receive`;
         expect((await sendTo(path, body)).status).toBe(401);
-        const others = await token([P.penyerahanRead, P.penyerahanSubmit, P.penyerahanReverse, PERMISSIONS.purchase.localRead, PERMISSIONS.warehouse.read]);
+        const others = await token([P.penyerahanRead, P.penyerahanSubmit, P.penyerahanReverse, PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.warehouse.read]);
         expect((await sendTo(path, body, others)).status).toBe(403);
         const warehouse = await token([P.penyerahanRead, P.penyerahanReceive, buildWarehouseReadKey(lot.destination.slug)]);
         const [item] = body.items;

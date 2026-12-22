@@ -644,7 +644,7 @@ const withFirstItem = (
 ): DecideIncomingInput => ({ ...request, decision_items: request.decision_items.map((item, index) => (index === 0 ? edit(item) : item)) });
 
 /** Staff keys for a direct request. The PO of the fixture is LOCAL, so `purchase:local:read` is its category grant (S05). */
-const DECIDER = [PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead];
+const DECIDER = [PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.categoryLocalRead];
 const CHOOSER = [...DECIDER, PERMISSIONS.qc.incomingSamplingChoose];
 const STAFF = { id: TEST_STAFF_ID, email: "staff@test.local" };
 

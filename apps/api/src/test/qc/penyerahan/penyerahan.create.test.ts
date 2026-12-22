@@ -158,7 +158,7 @@ describe("a refused Penyerahan", () => {
     test("AB4: one lot of a category without its read key refuses the document", async () => {
         const local = await seedWaitingLot({ qty: 10, good: 10 });
         const imported = await seedWaitingLot({ qty: 10, good: 10, category: "IMPORT", beside: local });
-        const actor = staffActor([PERMISSIONS.qc.penyerahanSubmit, PERMISSIONS.purchase.localRead]);
+        const actor = staffActor([PERMISSIONS.qc.penyerahanSubmit, PERMISSIONS.qc.categoryLocalRead]);
         const before = await stateOf(local);
         expect(await refusal(penyerahanService.create(await handOverBody([{ lot: local, qty: 1 }, { lot: imported, qty: 1 }]), actor))).toMatchObject({ statusCode: 403 });
         await nothingSaved(local, before);
@@ -208,7 +208,7 @@ describe("parallel and repeated requests", () => {
         const lot = await seedWaitingLot({ qty: 10, good: 10 });
         const body = await handOverBody([{ lot, qty: 4 }]);
         const keys = [PERMISSIONS.qc.penyerahanRead, PERMISSIONS.qc.penyerahanSubmit];
-        await penyerahanService.create(body, staffActor([...keys, PERMISSIONS.purchase.localRead]));
+        await penyerahanService.create(body, staffActor([...keys, PERMISSIONS.qc.categoryLocalRead]));
         expect(await refusal(penyerahanService.create(body, staffActor(keys)))).toMatchObject({ statusCode: 403 });
     });
 });
@@ -217,8 +217,8 @@ describe("POST /qc/penyerahan", () => {
     const tokens = { reader: "", submitter: "" };
     beforeAll(async () => {
         const token = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: "staff@test.local" });
-        tokens.reader = await token([PERMISSIONS.qc.penyerahanRead, PERMISSIONS.purchase.localRead]);
-        tokens.submitter = await token([PERMISSIONS.qc.penyerahanRead, PERMISSIONS.qc.penyerahanSubmit, PERMISSIONS.purchase.localRead]);
+        tokens.reader = await token([PERMISSIONS.qc.penyerahanRead, PERMISSIONS.qc.categoryLocalRead]);
+        tokens.submitter = await token([PERMISSIONS.qc.penyerahanRead, PERMISSIONS.qc.penyerahanSubmit, PERMISSIONS.qc.categoryLocalRead]);
     });
     const send = (payload: object, bearer?: string) => app.request("/api/app/qc/penyerahan", {
         method: "POST", headers: { "content-type": "application/json", ...(bearer && { Authorization: `Bearer ${bearer}` }) }, body: JSON.stringify(payload),

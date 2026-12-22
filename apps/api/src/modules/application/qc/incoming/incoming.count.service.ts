@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import {
-    assertPurchaseCategory,
+    assertQcCategory,
     findQcReplay,
     lotAlreadyCounted,
     qcRequestHash,
@@ -68,7 +68,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
 
     return settleMutation(prisma, idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const po = await lockPurchaseOrder(tx, identity.po_id);
-        assertPurchaseCategory(actor, po, "receive");
+        assertQcCategory(actor, po, "receive");
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.incoming_id) return null;

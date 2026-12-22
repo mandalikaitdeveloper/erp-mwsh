@@ -18,7 +18,7 @@ import { jakartaDate, seedQcWarehouse, SYSTEM_ACTOR } from "./incoming.fixture.j
 // shipment-less incoming through the LEGACY create (L234).
 // The QC cancel no longer reopens a shipment: it refuses a linked incoming (incoming.shipment-guard.test.ts).
 const BASE = "/api/app/qc/incoming";
-const LOCAL_PURCHASE = [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive, PERMISSIONS.purchase.localReverse];
+const LOCAL_PURCHASE = [PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive, PERMISSIONS.purchase.localReverse];
 let creatorToken = "";
 
 beforeAll(async () => {

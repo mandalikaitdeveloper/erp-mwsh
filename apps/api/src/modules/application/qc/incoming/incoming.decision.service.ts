@@ -17,7 +17,7 @@ import { ValidationError } from "../../../../lib/errors.js";
 import { presignedFileLink } from "../../../../lib/file-link.js";
 import {
     assertPermission,
-    assertPurchaseCategory,
+    assertQcCategory,
     nextBaNumber,
     qcItemLineSelect,
     qcNotFound,
@@ -121,7 +121,7 @@ const samplingPlanLotsSelect = {
 export const samplingPlans = async (slug: string, query: QueryQCIncomingSamplingPlansDTO, actor: QCActor): Promise<ResponseQCIncomingSamplingPlansDTO> => {
     const incoming = await prisma.qCIncoming.findUnique({ where: { slug }, select: samplingPlanLotsSelect });
     if (!incoming) throw qcNotFound("Incoming QC tidak ditemukan");
-    assertPurchaseCategory(actor, incoming.po.supplier, "read");
+    assertQcCategory(actor, incoming.po.supplier, "read");
     const version = await readPublishedSamplingStandard(prisma, query.standard);
     const purpose = query.purpose ?? "VISUAL";
     // The visual answer stays the answer of today (H06): only a special one shows the mark.
@@ -148,7 +148,7 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
 export const defectPhotoLink = async (slug: string, photoSlug: string, actor: QCActor): Promise<ResponseQCDefectPhotoLinkDTO> => {
     const incoming = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, po: { select: { supplier: { select: { source: true, is_fragrance: true } } } } } });
     if (!incoming) throw qcNotFound("Incoming QC tidak ditemukan");
-    assertPurchaseCategory(actor, incoming.po.supplier, "read");
+    assertQcCategory(actor, incoming.po.supplier, "read");
     const photo = await prisma.qCDecisionDefectPhoto.findFirst({
         where: { slug: photoSlug, defect: { decision: { incoming_id: incoming.id } } },
         select: { file_key: true, original_name: true },
@@ -165,7 +165,7 @@ export const defectPhotoLink = async (slug: string, photoSlug: string, actor: QC
 export const decisionPhotoLinks = async (slug: string, decisionSlug: string, actor: QCActor): Promise<ResponseQCDecisionPhotoLinksDTO> => {
     const incoming = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, po: { select: { supplier: { select: { source: true, is_fragrance: true } } } } } });
     if (!incoming) throw qcNotFound("Incoming QC tidak ditemukan");
-    assertPurchaseCategory(actor, incoming.po.supplier, "read");
+    assertQcCategory(actor, incoming.po.supplier, "read");
     const decision = { slug: decisionSlug, incoming_id: incoming.id };
     const photos = await prisma.qCDecisionDefectPhoto.findMany({
         where: { defect: { decision } },
@@ -197,7 +197,7 @@ const decisionHash = (slug: string, data: DecideIncomingInput, item: DecisionIte
 async function assertDecisionCategory(poId: string, actor: QCActor): Promise<void> {
     const po = await prisma.purchaseOrder.findUnique({ where: { id: poId }, select: { supplier: { select: { is_fragrance: true, source: true } } } });
     if (!po) throw qcNotFound("PO tidak ditemukan");
-    assertPurchaseCategory(actor, po.supplier, "read");
+    assertQcCategory(actor, po.supplier, "read");
 }
 
 /**

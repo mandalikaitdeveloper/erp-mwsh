@@ -30,8 +30,11 @@ const P = PERMISSIONS.purchase;
 
 export const cleanupRejectFollowup = cleanupCoverage;
 
-/** The user who makes the QC decision. He holds the order key too, so only BR16 can refuse him. Real account id: routes need it. */
-export const DECIDER: RequestUser = { id: TEST_SUPERADMIN_ID, role: "staff", perms: [P.localRead, P.localOrder], email: "decider@test.local", is_system: false };
+/**
+ * The user who makes the QC decision. He holds the QC category key (the QC decision check, qc/category-scope BR2) and the order key
+ * too, so only BR16 can refuse him. Real account id: routes need it.
+ */
+export const DECIDER: RequestUser = { id: TEST_SUPERADMIN_ID, role: "staff", perms: [P.localRead, PERMISSIONS.qc.categoryLocalRead, P.localOrder], email: "decider@test.local", is_system: false };
 /** DECIDER with the QC correct key: a DECISION correction needs qc:incoming:correct in the service (BR15). Same account and email, so BR16 checks stay the same. */
 export const DECISION_CORRECTOR: RequestUser = { ...DECIDER, perms: [...DECIDER.perms, PERMISSIONS.qc.incomingCorrect] };
 /** A Purchasing user with the order key who did not decide. Real account id: routes need it. */
@@ -39,7 +42,8 @@ export const BUYER: RequestUser = { id: TEST_STAFF_ID, role: "staff", perms: [P.
 /** Service-level actors with fake ids (no route token). */
 export const BUYER_A: RequestUser = { id: "rf-buyer-a", role: "staff", perms: [P.localRead, P.localOrder], email: "rf-buyer-a@test.local", is_system: false };
 export const BUYER_B: RequestUser = { id: "rf-buyer-b", role: "staff", perms: [P.localRead, P.localOrder], email: "rf-buyer-b@test.local", is_system: false };
-export const QC_ONLY: RequestUser = { id: TEST_STAFF_ID, role: "staff", perms: [P.localRead], email: "qc-only@test.local", is_system: false };
+/** A QC user who reads the lot: the QC category key plus the Purchase read key (Role QC + Purchase read). No order key. */
+export const QC_ONLY: RequestUser = { id: TEST_STAFF_ID, role: "staff", perms: [P.localRead, PERMISSIONS.qc.categoryLocalRead], email: "qc-only@test.local", is_system: false };
 
 export type RejectScenario = {
     po: TrackingPoFixture;

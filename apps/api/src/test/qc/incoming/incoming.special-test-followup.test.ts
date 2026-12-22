@@ -276,12 +276,12 @@ describe("T15 a correction keeps the Goods Issue of the destroyed units (BR19)",
         const before = await everything(seeded);
 
         // qc:incoming:count passes the route gate (the BR15 union), so only the service check of qc:incoming:correct refuses this token.
-        const refused = await send(await staffToken([PERMISSIONS.qc.incomingCount, PERMISSIONS.purchase.localRead]), "POST", path, await correction());
+        const refused = await send(await staffToken([PERMISSIONS.qc.incomingCount, PERMISSIONS.qc.categoryLocalRead]), "POST", path, await correction());
         expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([403, "FORBIDDEN"]);
         expect(await prisma.qCIncomingCorrection.count()).toBe(0);
         expect(await everything(seeded)).toEqual(before);
 
-        const corrected = await send(await staffToken([PERMISSIONS.qc.incomingCorrect, PERMISSIONS.purchase.localRead]), "POST", path, await correction());
+        const corrected = await send(await staffToken([PERMISSIONS.qc.incomingCorrect, PERMISSIONS.qc.categoryLocalRead]), "POST", path, await correction());
 
         expect(corrected.status).toBe(201);
         expect(await prisma.qCIncomingCorrection.findFirstOrThrow({ where: { decision_id: check!.id } }))

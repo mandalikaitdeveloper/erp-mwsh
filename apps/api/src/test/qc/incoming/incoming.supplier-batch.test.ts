@@ -204,7 +204,7 @@ describe("refusals", () => {
 
     test("S05: an account without the PO category receive key answers 403 and changes nothing", async () => {
         const seeded = await seedOpen([[null]]);
-        const reader = staffActor([PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.localRead]);
+        const reader = staffActor([PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.categoryLocalRead]);
         await expectNothingChanged(seeded, () => expect(change(seeded, bodyOf(seeded, [{ lot: 0, expected: null, to: "B-2412" }]), reader))
             .rejects.toMatchObject({ statusCode: 403 }));
     });

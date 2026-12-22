@@ -14,7 +14,7 @@ beforeEach(cleanupPlanIncoming);
 afterEach(cleanupPlanIncoming);
 
 /** The keys of Terima Fisik (BR46): the receive key and the PO category read and receive keys of a LOCAL PO. */
-const RECEIVER_KEYS = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive];
+const RECEIVER_KEYS = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localReceive];
 
 const pathOf = (seeded: Pick<SeededPlanIncoming, "slug">) => `${BASE}/${seeded.slug}/supplier-batches`;
 type Line = Record<string, unknown>;
@@ -51,9 +51,9 @@ describe("PATCH /qc/incoming/:slug/supplier-batches: access (BR46, AC51, AB19)",
 
     test("AC51, AB19: 403 without qc:incoming:receive, without the PO category read key, and without the receive key; nothing changes", async () => {
         const seeded = await seedOpen();
-        const withoutReceiveKey = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCreate, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive]);
+        const withoutReceiveKey = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCreate, PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localReceive]);
         const withoutCategoryRead = await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.localReceive]);
-        const withoutCategoryReceive = await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReverse]);
+        const withoutCategoryReceive = await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localReverse]);
 
         const statuses = [];
         for (const t of [withoutReceiveKey, withoutCategoryRead, withoutCategoryReceive]) {
@@ -88,9 +88,9 @@ describe("PATCH /qc/incoming/:slug/supplier-batches: access (BR46, AC51, AB19)",
         const seeded = await seedOpen();
         const body = bodyOf(seeded);
         expect((await send(await token(RECEIVER_KEYS), "PATCH", pathOf(seeded), body)).status).toBe(200);
-        const lostReceiveKey = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive]);
+        const lostReceiveKey = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localReceive]);
         const lostCategoryRead = await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.localReceive]);
-        const lostCategoryReceive = await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.localRead]);
+        const lostCategoryReceive = await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.categoryLocalRead]);
 
         const statuses = [];
         for (const t of [lostReceiveKey, lostCategoryRead, lostCategoryReceive]) statuses.push((await send(t, "PATCH", pathOf(seeded), body)).status);
