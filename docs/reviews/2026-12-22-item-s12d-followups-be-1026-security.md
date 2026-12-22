@@ -4,7 +4,7 @@ Skill: backend-security-review
 Scope: apps/api (diff `ed3861075f..HEAD`: T7 `8486817402`, T8 `1bfaa8eb41`, T9 `16c0934244`, and the fixture edit of `purchase/po/reject-followup.fixture.ts`), plus the contract migration `20261222130100_qc_category_scope_keys`.
 Findings: 2 open, both low and neither a security hole (F1 style slip, F2 pre-existing message detail). No finding at S01, S05, S11, or S14 level. See "Findings" below.
 Remediation: F1 and F2 each have a proposed fix below. This launch does not fix them.
-Re-review: PENDING — the `check:security` run comes after this commit.
+Re-review: `bun run check:security -- --base ed3861075f --head HEAD` on `2894d0feba` → exit 1, `security-quality: FAIL (0 finding(s), 1 evidence error(s))`, error `Evidence must contain exact Status: PASS`. The only error is the open `Status: FAIL` line: the scan found no source finding. The continuation launch applies F1 (and decides F2), then sets `Status: PASS` and runs the scan again.
 Status: FAIL
 
 ## Backend Security Review — QC category scope keys (plan d, track be)
