@@ -206,6 +206,26 @@ describe("renderDocumentPrintHtml (document print: metadata, items, watermark, s
         expect(html).toContain('<span class="block-label">Tindakan Perbaikan</span><span class="block-blank"></span>');
     });
 
+    // form-templates N11: only a block that asks for it gets its label at the top. Every other document keeps its markup and its CSS.
+    test("longText puts the label of a text at the top and wraps a long word; a block without it, and an empty line, print as before", () => {
+        const lines = [{ label: "Akar <Masalah>", text: "Baris 1\nBaris <2>" }, { label: "Tindakan", text: null }];
+        const plain = renderDocumentPrintHtml({ ...base, blocks: [{ title: "IV", lines }] });
+        const long = renderDocumentPrintHtml({ ...base, blocks: [{ title: "IV", lines, longText: true }] });
+        const asBefore = '<p class="block-line"><span class="block-label">Akar &lt;Masalah&gt;</span><span class="block-text">Baris 1\nBaris &lt;2&gt;</span></p>';
+        const empty = '<p class="block-line"><span class="block-label">Tindakan</span><span class="block-blank"></span></p>';
+
+        expect(plain).toContain(asBefore + empty);
+        expect(plain).toContain(".block-line { display: flex; gap: 8px; align-items: flex-end; margin: 6px 0; min-height: 16px; }");
+        for (const html of [plain, renderDocumentPrintHtml(base)]) expect(html).not.toContain("long-text");
+
+        expect(long).toContain(asBefore.replace('"block-line"', '"block-line long-text"') + empty);
+        expect(long).toMatch(/\.long-text \{ align-items: flex-start; \}/);
+        expect(long).toMatch(/\.long-text \.block-text \{ overflow-wrap: anywhere; \}/);
+        // The rest of the page is the same document.
+        const rest = (html: string) => html.replace(/\n *\.long-text[^\n]*/g, "").replaceAll(" long-text", "");
+        expect(rest(long)).toBe(plain);
+    });
+
     // CODE review branch r2 F3 (I17): an opt-in field or column keeps every whitespace run of its value; the others collapse as before.
     test("keepSpaces prints its metadata value and its cells with white-space: pre-wrap, escaped; other values stay plain", () => {
         const html = renderDocumentPrintHtml({

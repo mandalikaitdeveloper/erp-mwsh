@@ -24,7 +24,7 @@ vi.mock("@tanstack/react-router", () => ({
 import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import * as penyerahanService from "@/features/qc/penyerahan/penyerahan.service";
-import { incomingWith, wireBaFile, wireHold, wireLot } from "../incoming/decision.fixtures";
+import { incomingWith, wireBaFile, wireCount, wireHold, wireLot } from "../incoming/decision.fixtures";
 import { lotPage, wireHoldLot, wireReadyLot } from "./penyerahan.fixtures";
 import { QC_STAFF, READER, block, onSearch, openPage, tableRow } from "./penyerahan.render";
 
@@ -102,6 +102,22 @@ it("AC13 Unduh BA prints the BA of the HOLD from its Incoming", async () => {
   expect(html).toContain("BAH-202612-00001");
   expect(html).toContain("Tutup bocor");
   expect(html).toContain('<img src="https://files.example.com/photo-1.jpg"');
+});
+
+// form-templates BR3, AC29: this page prints the same BA as the Incoming page, with its texts and the mark of a corrected receipt.
+it.each([
+  ["DECISION", "BAH-202612-00001", (hold_action: object) => ({ decisions: [{ ...wireHold(), hold_action }] })],
+  ["COUNT", "BAK-202612-00001", (hold_action: object) => ({ counts: [wireCount("c-1", { outcome: "HOLD", ba_number: "BAK-202612-00001", hold_action })] })],
+] as const)("Unduh BA of a %s Hold prints its texts and DIBATALKAN of a corrected receipt", async (owner, ba_number, checks) => {
+  listLots.mockResolvedValue(lotPage([wireHoldLot(0, { holds: [{ owner, slug: owner === "COUNT" ? "c-1" : "qcd-hold", ba_number, held_qty: 1000, ba_file_count: 0 }] })]));
+  const texts = { root_cause: "Segel box rusak", corrective_action: null, preventive_action: null, conclusion: "Barang diretur" };
+  const corrections = [{ slug: "k-1", kind: "RECEIVE", source_event_slug: "lot-0013", reason: "Salah", occurred_on: "2026-12-16", created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" }];
+  incomingDetail.mockResolvedValue(incomingWith([wireLot("lot-0013", { ...checks(texts), corrections })]));
+  openPage(READER);
+  fireEvent.click(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: /^Unduh BA/ }));
+  await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
+  const html = await printMock.mock.calls[0]![0]();
+  for (const text of [ba_number, "Segel box rusak", "Barang diretur", 'aria-hidden="true">DIBATALKAN<']) expect(html).toContain(text);
 });
 
 it("BR14 Laporan prints the result of the quality check of a lot on HOLD, and says when the count has none", async () => {

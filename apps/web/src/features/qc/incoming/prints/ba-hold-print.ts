@@ -70,7 +70,7 @@ function specialTitle({ name, sampling_plan: plan, defect_qty }: SpecialTest): s
 export function buildBaHoldDocument({ hold, photoLinks = new Map(), ...source }: BaHoldPrint): PrintDocumentOptions {
   const { plan, defectQty, tests, parts } = testParts({ hold, lot: source.lot });
   const { uom } = source.item.rm;
-  const form = baForm({ item: source.item, occurredOn: hold.occurred_on, heldQty: qty(hold.held_qty ?? 0, uom), note: hold.notes });
+  const form = baForm({ item: source.item, lot: source.lot, check: hold, heldQty: qty(hold.held_qty ?? 0, uom), note: hold.notes });
   const destroyed = destroyedQty(tests);
   const tableOf = ({ lines, test }: TestPart): PrintDocumentSection["rows"] => (lines.length > 0
     ? lines.map((defect, index) => ({ no: index + 1, reason: defect.reason, defect_qty: qty(defect.defect_qty, plan || test ? null : uom), photos: defect.photos.length }))
@@ -80,8 +80,6 @@ export function buildBaHoldDocument({ hold, photoLinks = new Map(), ...source }:
     ...form,
     rows: destroyed > 0 ? [...form.rows, { no: "", name: "Unit rusak karena uji", code: "", qty: qty(destroyed, uom) }] : form.rows,
     documentNumber: hold.ba_number ?? "—",
-    status: "HOLD",
-    watermark: hold.reversed ? "DIBATALKAN" : null,
     fields: [
       ...lotSourceFieldsWithoutItem(source),
       ...planFields(plan),
