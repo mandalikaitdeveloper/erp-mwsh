@@ -132,7 +132,10 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
 
   it("AC35 QC picks another warehouse; an FG warehouse is no choice without a paired FG (final-decision BR26)", async () => {
     openFinal(one());
-    fireEvent.click(await screen.findByRole("combobox", { name: /Gudang tujuan/ }));
+    // The select stays disabled while the warehouses load; a click before that opens nothing.
+    const destination = await screen.findByRole<HTMLButtonElement>("combobox", { name: /Gudang tujuan/ });
+    await waitFor(() => expect(destination.disabled).toBe(false));
+    fireEvent.click(destination);
     expect(await screen.findByRole("option", { name: "Gudang RM B" })).toBeTruthy();
     expect(screen.queryByRole("option", { name: "Gudang FG" })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: "Gudang RM B" }));
