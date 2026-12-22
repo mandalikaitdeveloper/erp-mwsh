@@ -233,6 +233,10 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
                 <TextareaForm name="description" control={form.control} label="Deskripsi" />
                 <InputForm name="min_stock" control={form.control} label="Min Stock" inputMode="decimal" />
                 {showOthers && <CheckboxForm name="is_others" control={form.control} label="Others" />}
+                <div className="flex flex-col gap-1">
+                  <CheckboxForm name="special_test_required" control={form.control} label="Wajib uji khusus" />
+                  <p className="text-xs text-muted-foreground">QC wajib mencatat uji khusus saat Cek Kualitas item ini.</p>
+                </div>
                 <ItemSupplierSection canEditSuppliers={canEditSuppliers} loadedSuppliers={loadedItem?.suppliers} />
               </fieldset>
               {formMessage && <p role="alert" className="text-sm text-destructive">{formMessage}</p>}

@@ -15,7 +15,8 @@ const FG_COLUMN_KEYS: Record<string, readonly ItemReportColumnKey[]> = {
   others: ["is_others"],
   forecast_group: ["forecast_group"],
   supplier: SUPPLIER_KEYS,
-  plan_purchase: ["plan_purchase"],
+  // BR4: the flag has no list column (ui.md A1). It rides with the purchase setting that makes an FG item hold it.
+  plan_purchase: ["plan_purchase", "special_test_required"],
   status: ["status"],
 };
 
@@ -26,7 +27,8 @@ const RM_COLUMN_KEYS: Record<string, readonly ItemReportColumnKey[]> = {
   category: ["category"],
   unit: ["unit"],
   min_stock: ["min_stock"],
-  others: ["is_others"],
+  // BR4: the flag has no list column (ui.md A1). It rides with Others, where the report keys list it.
+  others: ["is_others", "special_test_required"],
   supplier: SUPPLIER_KEYS,
   status: ["status"],
 };

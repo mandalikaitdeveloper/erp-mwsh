@@ -55,7 +55,23 @@ describe("toFgBuilderRequest (create)", () => {
       size: 30,
       gender: "WOMEN",
       is_others: false,
+      special_test_required: false,
     });
+  });
+
+  it("sends Wajib uji khusus as chosen while Rencanakan Pembelian is on (AC2)", () => {
+    const on = { ...createForm, plan_purchase: true, special_test_required: true, suppliers: [purchaseRow] };
+
+    expect(toFgBuilderRequest(on, true).special_test_required).toBe(true);
+    expect(toFgBuilderUpdateRequest(on, 3, true).special_test_required).toBe(true);
+  });
+
+  it("sends Wajib uji khusus false while Rencanakan Pembelian is off or unset (BR2, AC3)", () => {
+    const ticked = { ...createForm, special_test_required: true };
+
+    expect(toFgBuilderRequest({ ...ticked, plan_purchase: false }, true).special_test_required).toBe(false);
+    expect(toFgBuilderRequest(ticked, true).special_test_required).toBe(false);
+    expect(toFgBuilderUpdateRequest({ ...ticked, plan_purchase: false, suppliers: [] }, 3, true).special_test_required).toBe(false);
   });
 
   it("keeps the Others flag as chosen (AC2a)", () => {
@@ -74,6 +90,7 @@ describe("toFgBuilderRequest (create)", () => {
       size: 30,
       gender: "WOMEN",
       is_others: false,
+      special_test_required: false,
       plan_purchase: true,
       suppliers: [purchaseBody],
     });
@@ -95,6 +112,7 @@ describe("toFgBuilderUpdateRequest (edit)", () => {
       size: 30,
       gender: "WOMEN",
       is_others: false,
+      special_test_required: false,
       version: 3,
     });
   });
@@ -114,6 +132,7 @@ describe("toFgBuilderFormValues", () => {
       gender: undefined,
       is_others: false,
       plan_purchase: false,
+      special_test_required: false,
       suppliers: [],
     });
   });
@@ -131,8 +150,13 @@ describe("toFgBuilderFormValues", () => {
       gender: "WOMEN",
       is_others: false,
       plan_purchase: false,
+      special_test_required: false,
       suppliers: [],
     });
+  });
+
+  it("loads the stored Wajib uji khusus flag of a purchasable FG item (AC2)", () => {
+    expect(toFgBuilderFormValues({ ...savedItem, plan_purchase: true, special_test_required: true }).special_test_required).toBe(true);
   });
 
   it("loads the setting and the readable supplier rows of a saved FG item (AC5)", () => {
@@ -185,6 +209,7 @@ describe("toFgBuilderUpdateRequest purchase data (BR6, BR8)", () => {
       size: 30,
       gender: "WOMEN",
       is_others: false,
+      special_test_required: false,
       plan_purchase: false,
       suppliers: [],
       version: 3,
@@ -202,6 +227,7 @@ describe("toFgBuilderUpdateRequest purchase data (BR6, BR8)", () => {
       size: 30,
       gender: "WOMEN",
       is_others: false,
+      special_test_required: false,
       plan_purchase: true,
       version: 3,
     });
