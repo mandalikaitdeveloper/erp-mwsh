@@ -86,7 +86,7 @@ the lot when the check is saved.
 - Exists: every new Incoming is `DIRECT`: the arrival form is the only open create path (`incoming-arrival.shared.ts:374`; the `LEGACY`
   path is closed to clients, `incoming.service.ts:249`). `Terima Fisik` puts a new lot in Gudang QC as HOLD (`stock_place
   QC_WAREHOUSE`, `incoming.receive.service.ts:294`); older lots can have `stock_place DESTINATION`. A manual Goods Issue of a `DIRECT`
-  lot takes GOOD only (`goods-issue.shared.ts:158-165`); the destructive posting is an internal path (L598).
+  lot takes GOOD only (`goods-issue.shared.ts:158-165`); the destructive posting is an internal path (L605).
 - Exists: "Tolak seluruh lot" needs the whole accepted quantity undecided (`canRejectLot`, `decision-calculation.ts:131-139`), and the
   REJECT status needs `reject_qty = accepted_qty` (migration `20261216094251_qc_lot_quality/migration.sql:199-204`).
 - Exists: the outcome choice opens only with a visual Total Reject above 0 (`incoming-decision-forms.ts:209-213`,
@@ -322,7 +322,7 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 
 - Q: Destructive test before the count? → A: no; wait for Cek Kuantitas (user)
 - Q: Destructive test on a `DIRECT` lot? → A: refused; a non-destructive special test stays allowed (user). Corrected in r2: the question
-  said that a `DIRECT` lot has its goods in the destination warehouse, which is wrong for new lots (L598)
+  said that a `DIRECT` lot has its goods in the destination warehouse, which is wrong for new lots (L605)
 - Q (r2): refuse by `DIRECT` or by the stock place? → A: refuse only when the lot's stock is in the destination warehouse; every lot in
   Gudang QC, `DIRECT` included, can have a destructive test (user)
 - Q: Samples of all tests above the lot? → A: refused; pick another standard (user)

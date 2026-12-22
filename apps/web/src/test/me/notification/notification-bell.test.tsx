@@ -5,7 +5,8 @@ import { createStore } from "jotai/vanilla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-    canWrite: true,
+    // The permission keys of the token; `has` answers for the key it gets (receive-quantity-difference BR9).
+    keys: new Set<string>(["purchase:tracking:read"]),
     count: { data: { unread_count: 0 } as { unread_count: number } | undefined },
     list: {} as Record<string, unknown>,
     markRead: vi.fn(),
@@ -15,7 +16,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ has: () => state.canWrite }),
+    usePermissions: () => ({ has: (key: string) => state.keys.has(key) }),
 }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => state.navigate }));
 vi.mock("@/features/me/notification/use.notification", () => ({
@@ -26,7 +27,7 @@ vi.mock("@/features/me/notification/use.notification", () => ({
 
 import { actAsTokenAtom } from "@/features/auth/auth.store";
 import { NotificationBell } from "@/features/me/notification/components/notification-bell";
-import type { NotificationCountDifferenceDTO, ResponseNotificationDTO } from "@erp/shared/me/notification/notification.schema";
+import type { NotificationCountDifferenceDTO, NotificationReceiveDifferenceDTO, ResponseNotificationDTO } from "@erp/shared/me/notification/notification.schema";
 
 const MESSAGE = "Pembayaran tercatat, cek PO Tracking produksi";
 const row = (slug: string, read_at: Date | null): ResponseNotificationDTO => ({
@@ -57,6 +58,27 @@ const countRow = (slug: string, difference: Partial<NotificationCountDifferenceD
     created_at: new Date("2026-03-04T08:40:00.000Z"),
     read_at: null,
 });
+const RECEIVE_MESSAGE = "Selisih terima fisik QC";
+const receiveItem = (item_name: string, reference_qty: number, received_qty: number, extra: Partial<NotificationReceiveDifferenceDTO["items"][number]> = {}) => ({
+    item_name, unit: "kg", reference_qty, received_qty, difference_qty: received_qty - reference_qty, is_absent: false, ...extra,
+});
+const receiveRow = (slug: string, difference: Partial<NotificationReceiveDifferenceDTO> = {}): ResponseNotificationDTO => ({
+    slug,
+    type: "QC_RECEIVE_DIFFERENCE",
+    message: RECEIVE_MESSAGE,
+    po: { slug: `po-${slug}`, po_number: `PO-${slug}` },
+    payment: null,
+    count_difference: null,
+    receive_difference: {
+        shipment_slug: "ship-1",
+        transport_method: "Darat",
+        shipment_reference: "SH-01",
+        items: [receiveItem("BOTOL KACA 30 ML", 100, 125)],
+        ...difference,
+    },
+    created_at: new Date("2026-03-04T08:40:00.000Z"),
+    read_at: null,
+});
 const listOf = (items: ResponseNotificationDTO[], extra: Record<string, unknown> = {}) => ({
     data: { pages: [{ items, total: items.length, page: 1, take: 50 }] },
     isLoading: false,
@@ -79,18 +101,27 @@ function renderBell(actAs = false) {
 }
 
 beforeEach(() => {
-    state.canWrite = true;
+    state.keys = new Set(["purchase:tracking:read"]);
     state.count = { data: { unread_count: 0 } };
     state.list = listOf([]);
 });
 afterEach(() => vi.clearAllMocks());
 
 describe("NotificationBell button", () => {
-    it("renders nothing without purchase:tracking:write", () => {
-        state.canWrite = false;
+    it.each([
+        ["only purchase:tracking:write", ["purchase:tracking:write"]],
+        ["no key", []],
+    ])("BR9, AC21: renders nothing with %s", (_name, keys) => {
+        state.keys = new Set(keys);
         const { container } = renderBell();
         expect(container.textContent).toBe("");
         expect(screen.queryByRole("button", { name: /Notifikasi/ })).toBeNull();
+    });
+
+    it("BR9, AC21: renders the bell for purchase:tracking:read without purchase:tracking:write", () => {
+        state.keys = new Set(["purchase:tracking:read"]);
+        renderBell();
+        expect(screen.getByRole("button", { name: "Notifikasi" })).toBeTruthy();
     });
 
     it("has an aria-label and hides the badge at 0", () => {
@@ -262,5 +293,65 @@ describe("NotificationBell row of a count difference (lot-inspection BR34)", () 
             // A counted shipment has arrived: only the tab "Semua" lists it, so "Kembali ke daftar" finds it again.
             search: { tab: "all" },
         });
+    });
+});
+
+describe("NotificationBell row of a receive difference (receive-quantity-difference BR4, BR8)", () => {
+    const openBell = () => {
+        renderBell();
+        fireEvent.click(screen.getByRole("button", { name: "Notifikasi" }));
+    };
+    // FT08: the item lines are one text block, one line per item, so no element needs a key of its own.
+    const lines = () => {
+        const blocks = screen.getByRole("button", { name: new RegExp(RECEIVE_MESSAGE) }).querySelectorAll("[data-receive-items]");
+        expect(blocks).toHaveLength(1);
+        return blocks[0]!.textContent!.split("\n");
+    };
+
+    it("AC6: shows the PO, the transport, the shipment, and the item with its reference and received quantity", () => {
+        state.list = listOf([receiveRow("r")]);
+        openBell();
+        const button = screen.getByRole("button", { name: new RegExp(RECEIVE_MESSAGE) });
+        expect(button.textContent).toContain("PO-r · Darat · SH-01 · ");
+        expect(lines()).toEqual(["BOTOL KACA 30 ML 100 → 125 kg"]);
+        expect(button.textContent).not.toMatch(/Rp|null|undefined/);
+    });
+
+    it("AC7, AC15: a shortage line, and an absent item names the full shipment", () => {
+        state.list = listOf([receiveRow("r", { items: [receiveItem("BOTOL KACA 30 ML", 100, 80), receiveItem("TUTUP 24 MM", 100, 0, { unit: "Pcs", is_absent: true })] })]);
+        openBell();
+        expect(lines()).toEqual(["BOTOL KACA 30 ML 100 → 80 kg", "TUTUP 24 MM tidak datang (dikirim 100 Pcs)"]);
+    });
+
+    it("AC25, AC26: without a shipment there is no transport part, every item has its line, and the absent one names the allocation", () => {
+        state.list = listOf([receiveRow("r", {
+            shipment_slug: null, transport_method: null, shipment_reference: null,
+            items: [
+                receiveItem("BOTOL KACA 30 ML", 100, 125), receiveItem("TUTUP 24 MM", 100, 0, { unit: "Pcs", is_absent: true }),
+                receiveItem("LABEL 2", 1000, 900, { unit: "Pcs" }), receiveItem("STIKER", 500, 450, { unit: "Pcs" }),
+            ],
+        })]);
+        openBell();
+        const button = screen.getByRole("button", { name: new RegExp(RECEIVE_MESSAGE) });
+        expect(button.textContent).toContain("PO-r · ");
+        expect(button.textContent).not.toContain("Darat");
+        expect(lines()).toEqual([
+            "BOTOL KACA 30 ML 100 → 125 kg", "TUTUP 24 MM tidak datang (dialokasikan 100 Pcs)", "LABEL 2 1.000 → 900 Pcs", "STIKER 500 → 450 Pcs",
+        ]);
+    });
+
+    it("an item without a unit shows its quantities without a unit", () => {
+        state.list = listOf([receiveRow("r", { items: [receiveItem("BOTOL", 100, 125, { unit: null }), receiveItem("TUTUP", 10, 0, { unit: null, is_absent: true })] })]);
+        openBell();
+        expect(lines()).toEqual(["BOTOL 100 → 125", "TUTUP tidak datang (dikirim 10)"]);
+    });
+
+    it("AC14: a click marks the row read and opens the PO Delivery detail", () => {
+        state.list = listOf([receiveRow("r")]);
+        openBell();
+        fireEvent.click(screen.getByText(RECEIVE_MESSAGE));
+        expect(state.markRead).toHaveBeenCalledWith("r");
+        expect(state.navigate).toHaveBeenCalledTimes(1);
+        expect(state.navigate.mock.calls[0]?.[0]).toMatchObject({ to: "/purchase/delivery/$poSlug", params: { poSlug: "po-r" }, search: { tab: "all" } });
     });
 });

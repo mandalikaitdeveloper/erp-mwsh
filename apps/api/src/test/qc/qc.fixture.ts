@@ -64,8 +64,8 @@ export const cleanupQcRows = async (): Promise<void> => {
         // A later decision restricts the decision with its cacat sampel.
         await tx.qCDecision.deleteMany({ where: { sample_decision_id: { not: null } } });
         await tx.qCDecision.deleteMany();
-        // A count difference restricts its count (L290). The notifications of payments stay.
-        await tx.notification.deleteMany({ where: { count_id: { not: null } } });
+        // A count difference restricts its count (L290), and a receive difference its receipt. The notifications of payments stay.
+        await tx.notification.deleteMany({ where: { OR: [{ count_id: { not: null } }, { receipt_id: { not: null } }] } });
         await tx.qCCount.deleteMany();
         await tx.qCLot.deleteMany();
         await tx.qCIncomingItem.deleteMany();

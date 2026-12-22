@@ -1,4 +1,4 @@
-# L598 — A coverage rule is not a stock location; read `stock_place`
+# L605 — A coverage rule is not a stock location; read `stock_place`
 
 Date: 2026-12-21 · Area: backend · Source: review · Status: active
 Keywords: DIRECT, coverage_rule, stock_place, Gudang QC, lot, design, question, qc

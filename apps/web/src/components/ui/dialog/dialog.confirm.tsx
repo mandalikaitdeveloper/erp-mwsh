@@ -19,7 +19,8 @@ interface ConfirmDialogProps {
     description: string;
     confirmLabel?: string;
     cancelLabel?: string;
-    variant?: "destructive" | "default";
+    /** `success` for a save action (DS-B01), `destructive` for a delete. */
+    variant?: "destructive" | "default" | "success";
     isPending?: boolean;
     /** The confirm cannot be sent yet (a missing input); the label stays, unlike `isPending`. */
     confirmDisabled?: boolean;
@@ -78,7 +79,7 @@ export function ConfirmDialog({
                         {cancelLabel}
                     </Button>
                     <Button
-                        variant={variant === "destructive" ? "destructive" : "default"}
+                        variant={variant}
                         size="sm"
                         onClick={handleConfirm}
                         disabled={loading || isPending || confirmDisabled}

@@ -409,7 +409,7 @@ describe("AB7 the default is never archived, by direct SQL (BR9, BR10, D13)", ()
     });
 });
 
-// T10 of docs/plans/2026-12-21-qc-special-test.md (special-test BR6, AC13, D13, L599): the mark "Default Uji Khusus" sits on one
+// T10 of docs/plans/2026-12-21-qc-special-test.md (special-test BR6, AC13, D13, L606): the mark "Default Uji Khusus" sits on one
 // PUBLISHED version at most, may sit on the visual default too, and moves; the published guard lets the mark change and refuses
 // an archive of the marked version, also when the same statement clears the mark.
 describe("AC13 the Default Uji Khusus mark by direct SQL (special-test BR6, D13)", () => {

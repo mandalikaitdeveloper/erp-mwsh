@@ -1,4 +1,4 @@
-# L599 — A new column or event type on a guarded table names its trigger and CHECK
+# L606 — A new column or event type on a guarded table names its trigger and CHECK
 
 Date: 2026-12-21 · Area: backend · Source: review · Status: active
 Keywords: migration, trigger, frozen, CHECK, event type, sampling standard, design, data.md

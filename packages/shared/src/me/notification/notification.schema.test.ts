@@ -89,6 +89,48 @@ describe("response schemas", () => {
     expect(accepts({ type: "QC_COUNT_DIFFERENCE", payment: null, count_difference: null })).toBe(false);
   });
 
+  test("a receive row has only receive_difference and lists every differing item (receive-quantity-difference BR4, BR8)", () => {
+    const receive_difference = {
+      shipment_slug: "sh-01", transport_method: "Darat", shipment_reference: "SJ-01",
+      items: [
+        { item_name: "BAHAN A", unit: "kg", reference_qty: 100, received_qty: 125, difference_qty: 25, is_absent: false },
+        { item_name: "BAHAN B", unit: "kg", reference_qty: 50, received_qty: 0, difference_qty: -50, is_absent: true },
+      ],
+    };
+    const parsed = ResponseNotificationSchema.parse({ ...row, type: "QC_RECEIVE_DIFFERENCE", payment: null, count_difference: null, receive_difference });
+    expect(parsed.receive_difference).toEqual(receive_difference);
+    // An Incoming without a shipment has no shipment fields (BR1: "dialokasikan").
+    expect(ResponseNotificationSchema.safeParse({
+      ...row, type: "QC_RECEIVE_DIFFERENCE", payment: null, count_difference: null,
+      receive_difference: { ...receive_difference, shipment_slug: null, transport_method: null, shipment_reference: null },
+    }).success).toBe(true);
+    // A receive row names at least one item.
+    expect(ResponseNotificationSchema.safeParse({
+      ...row, type: "QC_RECEIVE_DIFFERENCE", payment: null, count_difference: null, receive_difference: { ...receive_difference, items: [] },
+    }).success).toBe(false);
+  });
+
+  test("receive_difference is optional for the older types, and only the receive type has it", () => {
+    const { payment } = row;
+    const count_difference = { transport_method: null, shipment_reference: null, item_name: "KARTU GARANSI", unit: "PCS", difference_qty: 60 };
+    const receive_difference = {
+      shipment_slug: null, transport_method: null, shipment_reference: null,
+      items: [{ item_name: "BAHAN A", unit: null, reference_qty: 100, received_qty: 80, difference_qty: -20, is_absent: false }],
+    };
+    const accepts = (value: object) => ResponseNotificationSchema.safeParse({ ...row, ...value }).success;
+
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment, count_difference: null })).toBe(true);
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment, count_difference: null, receive_difference: null })).toBe(true);
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment, count_difference: null, receive_difference })).toBe(false);
+    expect(accepts({ type: "QC_COUNT_DIFFERENCE", payment: null, count_difference, receive_difference: null })).toBe(true);
+    expect(accepts({ type: "QC_COUNT_DIFFERENCE", payment: null, count_difference, receive_difference })).toBe(false);
+    expect(accepts({ type: "QC_RECEIVE_DIFFERENCE", payment: null, count_difference: null, receive_difference })).toBe(true);
+    expect(accepts({ type: "QC_RECEIVE_DIFFERENCE", payment: null, count_difference: null })).toBe(false);
+    expect(accepts({ type: "QC_RECEIVE_DIFFERENCE", payment: null, count_difference: null, receive_difference: null })).toBe(false);
+    expect(accepts({ type: "QC_RECEIVE_DIFFERENCE", payment: null, count_difference, receive_difference })).toBe(false);
+    expect(accepts({ type: "QC_RECEIVE_DIFFERENCE", payment, count_difference: null, receive_difference })).toBe(false);
+  });
+
   test("row rejects an unknown type", () => {
     expect(ResponseNotificationSchema.safeParse({ ...row, type: "X" }).success).toBe(false);
   });
@@ -111,5 +153,9 @@ describe("NOTIFICATION_MESSAGE", () => {
 
   test("has the text of QC_COUNT_DIFFERENCE", () => {
     expect(NOTIFICATION_MESSAGE.QC_COUNT_DIFFERENCE).toBe("Selisih hitung QC");
+  });
+
+  test("has the text of QC_RECEIVE_DIFFERENCE", () => {
+    expect(NOTIFICATION_MESSAGE.QC_RECEIVE_DIFFERENCE).toBe("Selisih terima fisik QC");
   });
 });

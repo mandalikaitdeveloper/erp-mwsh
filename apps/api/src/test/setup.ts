@@ -62,6 +62,8 @@ export async function resetDatabase(): Promise<void> {
     await tx.qCIncoming.deleteMany();
   }, { timeout: 60_000 });
   await prisma.purchaseReceiptItem.deleteMany();
+  // A receive difference restricts its receipt (receive-quantity-difference, L144).
+  await prisma.notification.deleteMany({ where: { receipt_id: { not: null } } });
   await prisma.purchaseReceipt.deleteMany();
   await prisma.purchaseApprovalCorrection.deleteMany();
   await prisma.purchaseApproval.deleteMany();

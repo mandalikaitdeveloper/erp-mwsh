@@ -6,6 +6,7 @@ import { round2 } from "../../qc-form";
 import { countBoxText, releaseReason } from "../incoming-count-forms";
 import { CHECK_OUTCOME } from "../../components/qc-labels";
 import { activeBaFiles } from "../incoming-decision-forms";
+import { batchText } from "../prints/lot-document";
 import { IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";
 
 type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
@@ -64,10 +65,11 @@ export function IncomingCountHistory({ lot, uom, ...actions }: IncomingHistoryAc
         corrected={lot.corrections.some((correction) => correction.source_event_slug === lot.slug)}>
         Terima awal {qty(lot.received_qty, uom)}
       </IncomingHistoryRow>
-      {/* final-decision BR45: each change of the supplier batch, oldest first; a first batch comes from "-". I17 allows inner spaces. */}
+      {/* final-decision BR45: each change of the supplier batch, oldest first; a first batch comes from "-". I17 allows inner spaces.
+          An internal number carries "(Tanpa batch supplier)" (BR60, BR62). */}
       {(lot.batch_changes ?? []).map((change) => (
         <li key={change.slug} className="rounded-md bg-muted/40 px-3 py-2.5 text-xs whitespace-pre-wrap break-words">
-          Batch supplier {change.from ?? "-"} → {change.to} · {change.changed_by} · {formatAuditTime(change.changed_at)}
+          Batch supplier {change.from === null ? "-" : batchText(change.from, change.from_internal)} → {batchText(change.to, change.to_internal)} · {change.changed_by} · {formatAuditTime(change.changed_at)}
         </li>
       ))}
       {lot.counts.map((count) => (

@@ -2,14 +2,63 @@ import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { DataTable } from "@/components/ui/table/data";
-import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import type { ResponseQCIncomingListRowDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QCQty, QCStatusBadge } from "../../components/qc-ui";
 import { formatSjDate, formatSjNumber } from "../../qc-format";
 import { formatShipmentEta, incomingStatusView } from "../incoming-status";
 
-type Row = ResponseQCIncomingDTO;
+type Row = ResponseQCIncomingListRowDTO;
+type ItemPreview = NonNullable<Row["item_previews"]>[number];
 
 const num = (value: number, tone = "text-foreground") => <QCQty value={value} className={`block text-right text-sm font-bold ${tone}`} />;
+
+// qc/incoming-item BR2–BR4: three names in the row, all names in a popover. Keys are item slugs (FT08).
+const PREVIEW_COUNT = 3;
+const WRAP = "whitespace-normal [overflow-wrap:anywhere]";
+// N5: an empty name keeps its position and shows a dash.
+const itemName = (name: string) => name || "—";
+
+interface IncomingItemNamesProps {
+  incomingNumber: string;
+  items?: ItemPreview[];
+}
+
+function IncomingItemNames({ incomingNumber, items = [] }: IncomingItemNamesProps) {
+  if (items.length === 0) return <span data-testid="incoming-item-names" className="text-sm text-muted-foreground">—</span>;
+  const rest = items.length - PREVIEW_COUNT;
+  const title = `Semua item · ${incomingNumber}`;
+  return (
+    <div data-testid="incoming-item-names" className="flex w-48 max-w-48 flex-col items-start gap-0.5">
+      <ul className="flex w-full flex-col gap-0.5">
+        {items.slice(0, PREVIEW_COUNT).map((item) => (
+          <li key={item.slug} className={`text-sm leading-tight text-foreground ${WRAP}`}>{itemName(item.name)}</li>
+        ))}
+      </ul>
+      {rest > 0 && (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="link" size="sm" aria-label={`+${rest} lainnya, semua item ${incomingNumber}`}
+              className="h-auto p-0 text-xs text-muted-foreground pointer-coarse:min-h-11">
+              +{rest} lainnya
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent aria-label={title} align="start" collisionPadding={16}
+            className="flex max-h-[min(24rem,var(--radix-popover-content-available-height))] w-72 max-w-[calc(100vw-2rem)] flex-col gap-2 text-sm">
+            <h4 className={`font-semibold ${WRAP}`}>{title}</h4>
+            <div role="region" aria-label={`Daftar item ${incomingNumber}`} tabIndex={0}
+              className="min-h-0 overflow-y-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <ol className="list-decimal space-y-1 pl-5">
+                {items.map((item) => <li key={item.slug} className={WRAP}>{itemName(item.name)}</li>)}
+              </ol>
+            </div>
+          </PopoverContent>
+        </Popover>
+      )}
+    </div>
+  );
+}
 
 // Condition balances, Goods Issue, and supplier coverage stay in separate columns (spec §12).
 export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
@@ -54,6 +103,11 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
           <span className="text-[9px] text-muted-foreground">{row.original.supplier.code}</span>
         </div>
       ),
+    },
+    {
+      id: "items",
+      header: "Item",
+      cell: ({ row }) => <IncomingItemNames incomingNumber={row.original.incoming_number} items={row.original.item_previews} />,
     },
     {
       id: "warehouse",

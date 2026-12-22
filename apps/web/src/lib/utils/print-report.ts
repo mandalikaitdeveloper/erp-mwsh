@@ -279,12 +279,16 @@ export function renderCanonicalPrintHtml({
 export interface PrintDocumentField {
     label: string;
     value: string | number | null | undefined;
+    /** Keeps every space, tab, and line break of the value (white-space: pre-wrap), for a value whose whitespace counts. */
+    keepSpaces?: boolean;
 }
 
 export interface PrintDocumentColumn {
     key: string;
     label: string;
     align?: "left" | "right";
+    /** Keeps every space, tab, and line break of the cells (white-space: pre-wrap), for a value whose whitespace counts. */
+    keepSpaces?: boolean;
 }
 
 export interface PrintDocumentSignature {
@@ -409,12 +413,15 @@ export function renderDocumentPrintHtml({
     statement,
 }: PrintDocumentOptions): string {
     const printedAt = generatedAt.toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" });
-    const cellClass = (column: PrintDocumentColumn) => (column.align === "right" ? ' class="num"' : "");
+    const classOf = (names: string[]) => (names.length > 0 ? ` class="${names.join(" ")}"` : "");
+    const alignNames = (column: PrintDocumentColumn) => (column.align === "right" ? ["num"] : []);
+    // Only a cell keeps the whitespace of its value; the header is a fixed label.
+    const cellClass = (column: PrintDocumentColumn) => classOf([...alignNames(column), ...(column.keepSpaces ? ["keep-spaces"] : [])]);
     const meta = fields
-        .map((field) => `<div class="meta-row"><span class="meta-label">${escapeHtml(field.label)}</span><span class="meta-value">${escapeHtml(field.value ?? "—")}</span></div>`)
+        .map((field) => `<div class="meta-row"><span class="meta-label">${escapeHtml(field.label)}</span><span class="meta-value${field.keepSpaces ? " keep-spaces" : ""}">${escapeHtml(field.value ?? "—")}</span></div>`)
         .join("");
     const table = (section: Pick<PrintDocumentSection, "columns" | "rows"> & { title?: string }) => {
-        const thead = section.columns.map((column) => `<th${cellClass(column)}>${escapeHtml(column.label)}</th>`).join("");
+        const thead = section.columns.map((column) => `<th${classOf(alignNames(column))}>${escapeHtml(column.label)}</th>`).join("");
         const tbody = section.rows
             .map((row) => `<tr>${section.columns.map((column) => `<td${cellClass(column)}>${escapeHtml(row[column.key] ?? "—")}</td>`).join("")}</tr>`)
             .join("");
@@ -458,6 +465,7 @@ export function renderDocumentPrintHtml({
         tbody td { padding: 5px 8px; border: 1px solid #94a3b8; vertical-align: top; }
         tbody tr:nth-child(even) td { background: #f8fafc; }
         .num { text-align: right; font-variant-numeric: tabular-nums; }
+        .keep-spaces { white-space: pre-wrap; }
         .table-title { margin: 12px 0 4px; font-size: 11px; font-weight: 700; break-after: avoid; page-break-after: avoid; }
         .signature-area { margin-top: 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 24px; break-inside: avoid; page-break-inside: avoid; }
         .sig-box { text-align: center; }

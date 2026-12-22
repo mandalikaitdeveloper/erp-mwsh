@@ -155,7 +155,8 @@ export type ResponseQCPenyerahanLotDTO = z.infer<typeof ResponseQCPenyerahanLotS
 
 const QCPenyerahanItemResponseSchema = z.object({
   slug: z.string(),
-  lot: z.object({ slug: z.string(), lot_code: z.string(), supplier_batch: z.string().nullable() }),
+  // supplier_batch_internal is additive (final-decision BR60): true for the internal batch number ("Tanpa batch supplier").
+  lot: z.object({ slug: z.string(), lot_code: z.string(), supplier_batch: z.string().nullable(), supplier_batch_internal: z.boolean().optional() }),
   incoming_slug: z.string(),
   po: QCPenyerahanPurchaseOrderSchema,
   rm: QCRawMaterialReferenceSchema,

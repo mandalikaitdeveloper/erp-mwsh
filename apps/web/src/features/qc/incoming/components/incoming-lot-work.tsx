@@ -26,7 +26,10 @@ const checkBadge = (step: CheckStep, checks: readonly { reversed: boolean }[]): 
   return done > 0 ? { label: `Menunggu cek ke-${done + 1}`, tone: "info" } : { label: "Belum dicek", tone: "neutral" };
 };
 
-/** A ready lot without a supplier batch says so in place of its wait for the release (final-decision BR43, ui.md:47). */
+/**
+ * A ready lot without a supplier batch says so in place of its wait for the release (final-decision BR43, ui.md:47). An internal
+ * number is a batch (BR60): a marked lot has it in `supplier_batch`, so it never shows "Batch supplier belum diisi".
+ */
 const finalBadge = (step: ReturnType<typeof lotSteps>["final"], lot: Lot): Badge => {
   if (step === "DONE") return { label: "Selesai", tone: "success" };
   if (step !== "READY") return { label: "Menunggu kedua cek", tone: "neutral" };

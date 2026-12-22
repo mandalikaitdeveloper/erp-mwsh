@@ -238,7 +238,7 @@ const documentDetailSelect = {
             fg: { select: { code: true, name: true } },
             lot: {
                 select: {
-                    slug: true, lot_code: true, supplier_batch: true, ...handoverLotSource,
+                    slug: true, lot_code: true, supplier_batch: true, supplier_batch_internal: true, ...handoverLotSource,
                     // Who released the lot (final-decision BR39). At most one final decision of a lot is not corrected.
                     decisions: { where: { result: "DECIDED", corrections: { none: {} } }, select: { created_by_id: true } },
                 },
@@ -272,7 +272,8 @@ const toDocumentDetail = (row: DocumentDetailRow): ResponseQCPenyerahanDTO => ({
     ...toDocument(row),
     items: row.items.map(({ slug, qty, received_qty, fg, lot }) => ({
         slug,
-        lot: { slug: lot.slug, lot_code: lot.lot_code, supplier_batch: lot.supplier_batch },
+        // final-decision BR60: the mark of the internal batch number. The lot list ("Siap Diserahkan") shows no batch mark.
+        lot: { slug: lot.slug, lot_code: lot.lot_code, supplier_batch: lot.supplier_batch, supplier_batch_internal: lot.supplier_batch_internal },
         incoming_slug: lot.incoming.slug,
         po: { slug: lot.incoming.po.slug, po_number: lot.incoming.po.po_number },
         rm: rmReference(lot.incoming_item),

@@ -42,6 +42,17 @@ describe("Laporan Kualitas (BR9)", () => {
     expect(document.sections!.at(-1)).toMatchObject({ title: "Pengambilan sampel", rows: [{ number: "QCO-202612-00001", purpose: "Prodev", qty: "10 Pcs" }] });
   });
 
+  test("BR60 the Batch supplier field prints an internal number as SJ-2612-IMP-001 (Tanpa batch supplier), and a supplier batch as before", () => {
+    expect(values(sourceOf([accepted()], { supplier_batch: "SJ-2612-IMP-001", supplier_batch_internal: true }))).toMatchObject({ "Batch supplier": "SJ-2612-IMP-001 (Tanpa batch supplier)" });
+    expect(values(sourceOf([accepted()], { supplier_batch: "B-2413" }))).toMatchObject({ "Batch supplier": "B-2413" });
+  });
+
+  test("BR60 FS03 a supplier batch of <b>x</b> prints as text", () => {
+    const html = renderQualityReportPrint(sourceOf([accepted()], { supplier_batch: "<b>x</b>" }));
+    expect(html).not.toContain("<b>x</b>");
+    expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
+  });
+
   test("AB9 the second table escapes its title and text", () => {
     const html = renderQualityReportPrint(sourceOf([accepted({ defects: [wireDefect(1, 3, "<script>alert(1)</script>")] })]));
     expect(html).not.toContain("<script>alert(1)");

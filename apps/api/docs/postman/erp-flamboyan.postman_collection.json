@@ -6882,7 +6882,7 @@
                     }
                   ]
                 },
-                "description": "Own notifications, newest first. Rows of PO categories the token cannot read are left out (BR32)."
+                "description": "Own notifications, newest first. Rows of PO categories the token cannot read are left out (BR32). Types: PO_PAYMENT_RECORDED (payment), QC_COUNT_DIFFERENCE (count_difference), QC_RECEIVE_DIFFERENCE (receive_difference: shipment, and per differing item the reference, received, difference, and is_absent)."
               },
               "event": [
                 {
@@ -19346,7 +19346,7 @@
                     }
                   ]
                 },
-                "description": "Requires qc:incoming:read. Rows are limited to the Purchase categories that the actor can read. Query: search (prefix of incoming_number or sj_number), status, po_slug, qc_warehouse_slug, destination_warehouse_slug, date_from, date_to (sj_date), page, take, sortBy, sortOrder. 200 paginated list."
+                "description": "Requires qc:incoming:read. Rows are limited to the Purchase categories that the actor can read. Search matches Incoming, SJ or PO number prefixes. Filter by status, po_slug, qc_warehouse_slug, destination_warehouse_slug, date_from and date_to (SJ date). Use page, take, sortBy and sortOrder. The 200 page includes item_previews in detail order. Each entry has the Incoming item slug and display name. The list omits full item and lot records."
               },
               "event": [
                 {
@@ -19628,6 +19628,109 @@
               "response": []
             },
             {
+              "name": "Internal batch suggestion (Nomor tanpa batch)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/internal-batch-suggestion?received_on={{qc_today}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "internal-batch-suggestion"
+                  ],
+                  "query": [
+                    {
+                      "key": "received_on",
+                      "value": "{{qc_today}}",
+                      "description": "Tanggal terima of the form, YYYY-MM-DD. Required before the receipt; ignored after it (the stored receipt date counts) and when the Incoming stores its number."
+                    }
+                  ]
+                },
+                "description": "Final-decision BR57, BR58, AB30: the internal batch number of the Incoming for goods without a supplier batch. Answers { number, stored }. stored true: the Incoming already stores its internal number (set once, I19), and number is that value. stored false: number is the next suggestion SJ-YYMM-<IMP or LCL>-NNN, where YYMM comes from received_on (before the receipt) or the stored received_on (after it), IMP or LCL from the PO supplier source, and NNN is one more than the highest numeric suffix of the stored numbers with that prefix; number is null when the next value would pass 100 characters. The read reserves nothing: the receive or the batch change checks the number again (400 QC_INTERNAL_BATCH_TAKEN). Requires qc:incoming:receive and the PO category read and receive keys. 200; 403 without qc:incoming:receive or without the PO category read or receive key (AB30); 404 unknown Incoming; 422 VALIDATION_ERROR at received_on when it is missing before the receipt."
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Business date today in Asia/Jakarta (UTC+7).",
+                      "pm.collectionVariables.set(\"qc_today\", new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.eql(200));",
+                      "pm.test(\"Has number and stored\", () => pm.expect(pm.response.json().data).to.have.keys(\"number\", \"stored\"));"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "200 a new suggestion",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/internal-batch-suggestion?received_on={{qc_today}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "incoming",
+                        "{{qc_incoming_slug}}",
+                        "internal-batch-suggestion"
+                      ],
+                      "query": [
+                        {
+                          "key": "received_on",
+                          "value": "{{qc_today}}",
+                          "description": "Tanggal terima of the form, YYYY-MM-DD. Required before the receipt; ignored after it (the stored receipt date counts) and when the Incoming stores its number."
+                        }
+                      ]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"number\": \"SJ-2612-IMP-001\",\n    \"stored\": false\n  }\n}"
+                }
+              ]
+            },
+            {
               "name": "Receive QC Incoming (Terima Fisik)",
               "request": {
                 "method": "POST",
@@ -19652,7 +19755,7 @@
                     "receive"
                   ]
                 },
-                "description": "Terima Fisik: multipart/form-data with part payload (JSON, at most 128 KiB; sj_number, sj_date, and a sj_files part are required unless the incoming has them, else 400 QC_SJ_REQUIRED; items[] rows with received_qty, optional packing_lines (1-20 box lines of the Packing List; their total must equal received_qty, else 422), optional supplier_batch, optional destination_warehouse_slug to change the destination, BR14) 0-5 parts packing_list_files (Packing List), and 0-5 parts sj_files (Surat Jalan); PDF/JPEG/PNG/WebP, 50 MB each, 100 MB total. The incoming must hold at least one active Packing List file after the request (final-decision BR24). The receive posts HOLD in Gudang QC and lowers the PO Open at once (lot-release BR1). The destination of each item stays on its lot; a Penyerahan moves the GOOD there. An old COUNT incoming lowers the PO Open at its QC count. Requires qc:incoming:receive and the category receive key. 201 new, 200 replay; 400 QC_PACKING_LIST_REQUIRED, QC_STATE_INVALID, QC_QUANTITY_MISMATCH, STOCK_DATE_INVALID, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT (same key, other payload, files, or destinations), STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_NOT_ALLOWED. For an incoming from a shipment the receive also locks the shipment, refuses received_on before the shipment shipped_on with 422 at received_on, and sets the shipment ATA (arrived_on) to received_on (shipment-arrival BR15, BR16).",
+                "description": "Terima Fisik: multipart/form-data with part payload (JSON, at most 128 KiB; sj_number, sj_date, and a sj_files part are required unless the incoming has them, else 400 QC_SJ_REQUIRED; items[] rows with received_qty, optional packing_lines (1-20 box lines of the Packing List; their total must equal received_qty, else 422), optional supplier_batch, optional destination_warehouse_slug to change the destination, BR14; optional over_receipt_reason, required when the item total is above the reference; optional confirm_over_tolerance, required true on every batch row when the item total is above 110% of the reference (receive-quantity-difference BR1-BR3). The reference is the shipment quantity, or the allocation without a shipment) 0-5 parts packing_list_files (Packing List), and 0-5 parts sj_files (Surat Jalan), at most 5 files together (else 400 DOCUMENT_LIMIT_REACHED); PDF/JPEG/PNG/WebP, 50 MB each, 100 MB total. The incoming must hold at least one active Packing List file after the request (final-decision BR24). The receive posts HOLD in Gudang QC and lowers the PO Open at once (lot-release BR1). The destination of each item stays on its lot; a Penyerahan moves the GOOD there. An old COUNT incoming lowers the PO Open at its QC count. A saved receive with an item whose total differs from its reference, or an absent item, creates one QC_RECEIVE_DIFFERENCE notification per recipient (purchase:tracking:read and the category read key; receive-quantity-difference BR4, BR5); a replay creates none. Requires qc:incoming:receive and the PO category read and receive keys. 201 new, 200 replay; 400 QC_PACKING_LIST_REQUIRED, QC_STATE_INVALID, QC_QUANTITY_MISMATCH (no reference, or above the reference without a reason), STOCK_DATE_INVALID, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT (same key, other payload, files, or destinations), STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_NOT_ALLOWED, QC_FG_QTY_NOT_WHOLE (a fractional FG quantity), QC_RECEIVE_CONFIRMATION_REQUIRED (above 110% without the confirmation; details.items[] holds po_item_slug, reference_qty, received_qty). For an incoming from a shipment the receive also locks the shipment, refuses received_on before the shipment shipped_on with 422 at received_on, and sets the shipment ATA (arrived_on) to received_on (shipment-arrival BR15, BR16). Change 2026-12-21 (final-decision BR54-BR59): the web app sends one row per item and batch; rows of one item may repeat with other batches. A row may carry supplier_batch_absent: true (goods without a supplier batch; then no supplier_batch), at most one such row per item, and the root internal_batch_number (1-100 characters) is required exactly when a row is marked. A supplier_batch equal to internal_batch_number answers 422. At most 100 rows. 400 QC_INTERNAL_BATCH_TAKEN at internal_batch_number when another Incoming stores the number (read the suggestion again).",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
@@ -19703,7 +19806,65 @@
                   }
                 }
               ],
-              "response": []
+              "response": [
+                {
+                  "name": "400 QC_INTERNAL_BATCH_TAKEN: another Incoming stores the internal number",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/receive",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "incoming",
+                        "{{qc_incoming_slug}}",
+                        "receive"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "payload",
+                          "type": "text",
+                          "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"received_on\": \"{{qc_today}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"received_qty\": 10,\n      \"packing_lines\": [\n        {\n          \"box_count\": 2,\n          \"box_content_qty\": 5\n        }\n      ],\n      \"supplier_batch\": \"BATCH-A\",\n      \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\"\n    },\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"received_qty\": 5,\n      \"packing_lines\": [\n        {\n          \"box_count\": 1,\n          \"box_content_qty\": 5\n        }\n      ],\n      \"supplier_batch_absent\": true,\n      \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\",\n  \"internal_batch_number\": \"SJ-2612-IMP-001\"\n}"
+                        },
+                        {
+                          "key": "packing_list_files",
+                          "type": "file",
+                          "src": []
+                        },
+                        {
+                          "key": "sj_files",
+                          "type": "file",
+                          "src": []
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Nomor SJ-2612-IMP-001 sudah dipakai\",\n  \"code\": \"QC_INTERNAL_BATCH_TAKEN\",\n  \"details\": [\n    {\n      \"path\": [\n        \"internal_batch_number\"\n      ],\n      \"message\": \"Nomor SJ-2612-IMP-001 sudah dipakai\"\n    }\n  ],\n  \"requestId\": \"example-request-id\"\n}"
+                }
+              ]
             },
             {
               "name": "Change the supplier batch (Ubah Terima Fisik)",
@@ -19735,7 +19896,7 @@
                     "supplier-batches"
                   ]
                 },
-                "description": "Ubah Terima Fisik (final-decision BR41-BR47): changes only the supplier batch of open lots. JSON body, strict: idempotency_key and lots (1-200 lines with different lot_slug; each line has lot_slug, expected_supplier_batch = the batch that the dialog showed or null, and supplier_batch = 1-100 characters after trim, without NUL, never null, BR42). A quantity, box line, item, or Surat Jalan field answers 422 (AB16). The change raises no lot or Incoming version and adds one history row per changed lot (lots[].batch_changes of the detail). Requires qc:incoming:receive and the PO category read and receive keys (BR46). 200 the Incoming detail with replayed (also for a replay of the same key); 400 QC_STATE_INVALID (the lot is decided or rejected whole, BR44), QC_SUPPLIER_BATCH_DUPLICATE at lots[i].supplier_batch (two lots of one item with one batch, BR47), QC_SUPPLIER_BATCH_UNCHANGED at lots (no line changes); 404 a lot of another Incoming, or an unknown Incoming; 409 STALE_VERSION (the stored batch is not expected_supplier_batch), IDEMPOTENCY_CONFLICT (same key, other body); 413 body over 2 MiB; 422 VALIDATION_ERROR. The example follows \"Receive QC Incoming (Terima Fisik)\", which sets BATCH-A on the lot of qc_lot_slug; send the batch that the detail shows as expected_supplier_batch.",
+                "description": "Ubah Terima Fisik (final-decision BR41-BR47): changes only the supplier batch of open lots. JSON body, strict: idempotency_key and lots (1-200 lines with different lot_slug; each line has lot_slug, expected_supplier_batch = the batch that the dialog showed or null, and supplier_batch = 1-100 characters after trim, without NUL, never null, BR42). A quantity, box line, item, or Surat Jalan field answers 422 (AB16). The change raises no lot or Incoming version and adds one history row per changed lot (lots[].batch_changes of the detail). Requires qc:incoming:receive and the PO category read and receive keys (BR46). 200 the Incoming detail with replayed (also for a replay of the same key); 400 QC_STATE_INVALID (the lot is decided or rejected whole, BR44), QC_SUPPLIER_BATCH_DUPLICATE at lots[i].supplier_batch (two lots of one item with one batch, BR47), QC_SUPPLIER_BATCH_UNCHANGED at lots (no line changes); 404 a lot of another Incoming, or an unknown Incoming; 409 STALE_VERSION (the stored batch is not expected_supplier_batch), IDEMPOTENCY_CONFLICT (same key, other body); 413 body over 2 MiB; 422 VALIDATION_ERROR. The example follows \"Receive QC Incoming (Terima Fisik)\", which sets BATCH-A on the lot of qc_lot_slug; send the batch that the detail shows as expected_supplier_batch. Change 2026-12-21 (final-decision BR61, BR62): a line may carry supplier_batch_absent: true instead of supplier_batch. The mark fills only an open lot without a supplier batch: a lot with a supplier batch answers 400 QC_STATE_INVALID at the line, and a lot that already has the internal number changes nothing. The root internal_batch_number is required with a marked line when the Incoming stores no number (else 422); when it stores one, the field may be left out, and a sent value must equal it (else 400 QC_INTERNAL_BATCH_FIXED). The field without a marked line answers 422. A supplier_batch replaces the internal number of a lot, and the mark goes. 400 QC_INTERNAL_BATCH_TAKEN at internal_batch_number when another Incoming stores the number. QC_SUPPLIER_BATCH_DUPLICATE has three paths: lots[i].supplier_batch (two lots of one item with one batch, or a typed batch equal to the internal number), internal_batch_number (a first number equal to the supplier batch of a lot of the Incoming), and lots[i].supplier_batch_absent (the item already has a lot with the internal number).",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"lots\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_supplier_batch\": \"BATCH-A\",\n      \"supplier_batch\": \"B-2412\"\n    }\n  ]\n}",
@@ -19810,6 +19971,57 @@
                     }
                   ],
                   "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Item PO dan batch supplier tidak boleh duplikat\",\n  \"code\": \"QC_SUPPLIER_BATCH_DUPLICATE\",\n  \"details\": [\n    {\n      \"path\": [\n        \"lots\",\n        0,\n        \"supplier_batch\"\n      ],\n      \"message\": \"Item PO dan batch supplier tidak boleh duplikat\"\n    }\n  ],\n  \"requestId\": \"example-request-id\"\n}"
+                },
+                {
+                  "name": "400 QC_INTERNAL_BATCH_TAKEN: a marked line with a number of another Incoming",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/supplier-batches",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "incoming",
+                        "{{qc_incoming_slug}}",
+                        "supplier-batches"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"internal_batch_number\": \"SJ-2612-IMP-002\",\n  \"lots\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_supplier_batch\": null,\n      \"supplier_batch_absent\": true\n    }\n  ]\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Nomor SJ-2612-IMP-002 sudah dipakai\",\n  \"code\": \"QC_INTERNAL_BATCH_TAKEN\",\n  \"details\": [\n    {\n      \"path\": [\n        \"internal_batch_number\"\n      ],\n      \"message\": \"Nomor SJ-2612-IMP-002 sudah dipakai\"\n    }\n  ],\n  \"requestId\": \"example-request-id\"\n}"
                 }
               ]
             },

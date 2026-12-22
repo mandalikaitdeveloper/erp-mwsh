@@ -21,6 +21,9 @@ export const qcIncomingKeys = {
     [...qcIncomingKeys.scopedDetail(slug, scope), "defect-photos", photoSlug] as const,
   decisionPhotos: (slug: string, scope: string, decisionSlug: string) =>
     [...qcIncomingKeys.scopedDetail(slug, scope), "decision-photos", decisionSlug] as const,
+  // Under the scoped detail: a scope change reads again (AB30). The date part is null after the receipt (stored date).
+  internalBatchSuggestion: (slug: string, scope: string, receivedOn: string | undefined) =>
+    [...qcIncomingKeys.scopedDetail(slug, scope), "internal-batch-suggestion", receivedOn ?? null] as const,
   destinationWarehouses: () => [...qcIncomingKeys.all, "destination-warehouses"] as const,
 };
 
@@ -59,6 +62,14 @@ export const incomingQueries = {
       queryFn: ({ signal }) => scopedRead(scope, currentScope, signal, (isCurrent) => purpose === "VISUAL"
         ? incomingDecisionService.samplingPlans(slug, standard, isCurrent)
         : incomingDecisionService.samplingPlans(slug, standard, isCurrent, purpose)),
+    }),
+  // The suggestion reserves nothing and another Incoming can take it, so each dialog open reads it again (BR58, BR59).
+  internalBatchSuggestion: (slug: string, receivedOn: string | undefined, scope: string, currentScope: () => string) =>
+    queryOptions({
+      queryKey: qcIncomingKeys.internalBatchSuggestion(slug, scope, receivedOn),
+      queryFn: ({ signal }) =>
+        scopedRead(scope, currentScope, signal, (isCurrent) => incomingService.internalBatchSuggestion(slug, receivedOn, isCurrent)),
+      staleTime: 0,
     }),
   // The link ends after a few minutes, so each open reads a new one.
   defectPhoto: (slug: string, photoSlug: string, scope: string, currentScope: () => string) =>

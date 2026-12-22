@@ -63,6 +63,19 @@ it("AC58 the line shows the supplier batch of the final decision, B-2412, not th
   expect(screen.queryByText("B-2411")).toBeNull();
 });
 
+it("BR60 the Batch cell shows an internal number with Tanpa batch supplier, and a supplier batch without it", async () => {
+  await show({ items: [
+    wireLine({ received_qty: null, lot: { slug: "lot-0012", lot_code: "LOT-0012", supplier_batch: "SJ-2612-IMP-001", supplier_batch_internal: true } }),
+    wireLine({ slug: "qchi-2", received_qty: null, lot: { slug: "lot-0014", lot_code: "LOT-0014", supplier_batch: "B-2413", supplier_batch_internal: false } }),
+  ] });
+  const marked = within(screen.getByRole("row", { name: /LOT-0012/ }));
+  expect(marked.getByText("SJ-2612-IMP-001")).toBeTruthy();
+  expect(marked.getByText("Tanpa batch supplier")).toBeTruthy();
+  const plain = within(screen.getByRole("row", { name: /LOT-0014/ }));
+  expect(plain.getByText("B-2413")).toBeTruthy();
+  expect(plain.queryByText("Tanpa batch supplier")).toBeNull();
+});
+
 // BR1-S2-04: I17 allows inner spaces, and "B  1" and "B 1" are two batches of one item (BR47), as FE1-06 on the Incoming.
 it("AC58 the Batch cell keeps the inner spaces of the supplier batch", async () => {
   await show({ items: [wireLine({ received_qty: null, lot: { slug: "lot-0012", lot_code: "LOT-0012", supplier_batch: "B  1" } })] });

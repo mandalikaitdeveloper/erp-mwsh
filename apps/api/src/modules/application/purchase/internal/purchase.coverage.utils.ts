@@ -47,17 +47,23 @@ export function derivePurchaseOrderStatusFromCoverage(lines: ReadonlyArray<Suppl
     return "ORDERED";
 }
 
-// Over-receipt guard of the Purchase receipt (tolerance 10% of the remaining quantity, reason required above it).
+// Over-receipt check of the QC receive (receive-quantity-difference BR2, BR3): a reason above the reference, and a
+// confirmation above 110% of it. The tolerance no longer refuses a quantity on its own.
 export const OVER_RECEIPT_TOLERANCE = new Prisma.Decimal("0.10");
 
 export type OverReceiptCheck = "NO_REMAINING" | "WITHIN" | "REASON_REQUIRED" | "OVER_TOLERANCE" | "OVER_WITH_REASON";
 
-/** Classifies a positive incoming quantity against the remaining quantity of a PO item. */
+/**
+ * Classifies a positive incoming quantity against its reference. Order (api.md → Receive request): no reference, then a
+ * missing reason above the reference, then above 110% (the caller asks the confirmation). A confirmation never replaces
+ * the reason (AB2).
+ */
 export function classifyOverReceipt(remaining: Prisma.Decimal.Value, qty: Prisma.Decimal.Value, hasReason: boolean): OverReceiptCheck {
     const rest = new Prisma.Decimal(remaining);
     const value = new Prisma.Decimal(qty);
     if (rest.lte(0)) return "NO_REMAINING";
     if (value.lte(rest)) return "WITHIN";
+    if (!hasReason) return "REASON_REQUIRED";
     if (value.gt(rest.mul(OVER_RECEIPT_TOLERANCE.plus(1)))) return "OVER_TOLERANCE";
-    return hasReason ? "OVER_WITH_REASON" : "REASON_REQUIRED";
+    return "OVER_WITH_REASON";
 }

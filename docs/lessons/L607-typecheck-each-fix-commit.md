@@ -1,4 +1,4 @@
-# L600 — Each commit of a multi-commit fix dispatch passes the app typecheck
+# L607 — Each commit of a multi-commit fix dispatch passes the app typecheck
 
 Date: 2026-12-22 · Area: process · Source: incident · Status: active
 Keywords: worker, fix dispatch, commit, typecheck, sed, shell edit, orca, review loop

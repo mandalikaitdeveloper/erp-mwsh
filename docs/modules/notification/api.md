@@ -40,16 +40,20 @@ Order: `created_at` DESC, then `id` DESC (stable paging).
 | Field | Source |
 |---|---|
 | `slug`, `type`, `created_at`, `read_at` | `notifications` columns |
-| `message` | fixed text per `type`: `PO_PAYMENT_RECORDED` → "Pembayaran tercatat, cek PO Tracking produksi" (from `@erp/shared`, not stored) |
+| `message` | fixed text per `type` (`NOTIFICATION_MESSAGE` in `@erp/shared`, not stored): `PO_PAYMENT_RECORDED` → "Pembayaran tercatat, cek PO Tracking produksi"; `QC_COUNT_DIFFERENCE` → "Selisih hitung QC"; `QC_RECEIVE_DIFFERENCE` → "Selisih terima fisik QC" |
 | `po.slug`, `po.po_number` | `purchase_orders` through `po_id` |
-| `payment.amount`, `payment.currency` | `purchase_order_payments.amount` through `payment_id`; `purchase_orders.currency` |
+| `payment.amount`, `payment.currency` | `purchase_order_payments.amount` through `payment_id`; `purchase_orders.currency`. Null for the QC types |
+| `count_difference` | the count through `count_id`: transport, shipment reference, item, unit, and the Selisih (lot-inspection BR34). Null for the other types |
+| `receive_difference` | the QC receipt through `receipt_id`: shipment slug, transport, shipment reference, and per differing item the name, unit, reference, received quantity, difference, and `is_absent` ([receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR4, BR8). Null for the other types; optional in the schema, so a response from an older API still parses |
+
+Each row carries exactly the source of its `type`; the response schema refines this (`ResponseNotificationSchema`), and the database CHECK `notifications_source_check` backs it.
 
 The list response uses the standard paged shape: `items`, `total`, `page`, `take`. The count response is `{ unread_count }`.
 Mark read answers the row with `read_at` set. A repeat answers the same row with its first `read_at` (idempotent, no key).
 
 ## Write path
 
-No endpoint creates a notification. The payment record service writes them (`flow.md#fan-out`).
+No endpoint creates a notification. Three services write them through `notifyAccounts` (`apps/api/src/lib/notification.ts`): the payment record (`flow.md#fan-out`), the QC count with a Selisih (lot-inspection BR34), and the QC `Terima Fisik` with a difference ([receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR4). The two QC writers share the recipients of [receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR5 (`qcDifferenceRecipients`).
 
 ## Activity log
 
@@ -62,6 +66,8 @@ the row changed from unread to read; a repeat logs nothing.
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-12-11 | New query, param, and response schemas under `packages/shared/src/me/notification/`; enum `NotificationType` in `packages/shared/src/enums.ts` | no (new endpoints) | termin-tracking S4 plan |
+| 2026-12-16 | `NotificationType` + `QC_COUNT_DIFFERENCE`; response field `count_difference`; `payment` nullable | additive for the reader | lot-inspection plan |
+| 2026-12-21 | `NotificationType` + `QC_RECEIVE_DIFFERENCE`; optional response field `receive_difference` | no (additive, optional) | [2026-12-21-qc-receive-quantity-difference](../../plans/2026-12-21-qc-receive-quantity-difference.md) |
 
 ## Postman
 
