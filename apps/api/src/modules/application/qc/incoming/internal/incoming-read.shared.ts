@@ -41,7 +41,8 @@ const incomingHeaderInclude = {
 // The list row reads the header columns, the item quantity, and the lot balances of its summary; nothing else (ADR 0026 §3).
 // The items keep the detail order and their slugs for the item names of the row (qc/incoming-item BR1).
 export const incomingListSelect = {
-    slug: true, incoming_number: true, version: true, status: true, sj_number: true, sj_date: true, received_on: true, internal_batch_number: true,
+    slug: true, incoming_number: true, version: true, status: true, sj_number: true, sj_date: true, sj_number_internal: true, received_on: true,
+    internal_batch_number: true,
     coverage_rule: true, destination_kind: true, notes: true, cancel_reason: true, cancelled_by: true, cancelled_at: true,
     created_by: true, created_at: true, updated_at: true,
     ...incomingHeaderInclude,
@@ -165,6 +166,8 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
         supplier: { slug: row.po.supplier.slug, code: row.po.supplier.code, name: row.po.supplier.name },
         sj_number: row.sj_number,
         sj_date: row.sj_date ? dateOnly(row.sj_date) : null,
+        // BR67: the stored mark of an internal SJ number (I22); equal texts without it prove nothing.
+        sj_number_internal: row.sj_number_internal,
         received_on: row.received_on ? dateOnly(row.received_on) : null,
         // BR57: the internal batch number of the Incoming; null before one is set. A header field, so the list row equals the
         // detail (ADR 0026 §3).
