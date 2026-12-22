@@ -71,3 +71,34 @@ sequenceDiagram
 The Goods Issue posting is a call inside `qc` (`qc/internal/goods-issue.shared.ts`). The Purchasing REJECT follow-up
 (`purchase/internal/reject-followup.shared.ts`) reads the lines of a decision across modules; it filters them by test (BR13). It reads
 only; it calls no `qc` service.
+
+
+## Change 2026-12-22: no destructive test
+
+Status: planned ([plan](../../../plans/2026-12-22-qc-no-destructive-test.md)). This section replaces every part above that names a destructive test or its Goods Issue.
+
+```mermaid
+sequenceDiagram
+    actor U as QC staff
+    participant W as apps/web
+    participant A as apps/api
+    U->>W: fill Uji Visual and 1 to 3 special tests, Simpan
+    W->>A: POST /qc/incoming/:slug/decisions
+    A->>A: parse (the old tick is refused), permissions, hash, replay lookup, photo count, upload
+    A->>A: lock the PO, the Incoming, and the lot, with the second replay lookup
+    A->>A: compute every plan, check BR21, compute the recommendation
+    A->>A: insert the decision, the special tests, the lines, and the photos
+    A-->>W: 201, and no stock moved
+```
+
+| Event | Effect | Status |
+|---|---|---|
+| Save of a check, every outcome | No Goods Issue. The undecided quantity stays. A HOLD keeps the whole undecided quantity as `held_qty` | planned |
+| Hold, then Release or sorting without a new sample | The decision reuses the sample. The lines of the first check count once | planned |
+| Hold, then "Tolak seluruh lot" | REJECT is the whole accepted quantity | planned |
+| Keputusan Akhir | GOOD = undecided − REJECT − samples. REJECT holds the lines of every test. Destroyed units are a sample here (BR28) | planned |
+| Correction of a check | Follows the existing guard for every Goods Issue of the decision, without an exception | planned |
+| Reversal of a Goods Issue | Follows the existing guards, without the special-test guard | planned |
+
+The locks, the replay lookups, and the cleanup of uploaded photos stay as in "Check with special tests". The steps for BR12, the Goods
+Issue, and the match check go away.

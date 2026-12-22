@@ -146,7 +146,12 @@ Change 2026-12-22 (no destructive test):
 - Exists: the readers of the removed fields are the decision service, the correction, the reversal of a Goods Issue, the Purchasing REJECT
   follow-up, Riwayat, Laporan Kualitas, and the BA.
 - Exists: `staging` holds the same feature with a renumbered migration (`20261222090400_qc_special_test`). The port needs its own migration.
-- Not known yet: does production or staging hold a destructive test? The user runs a read-only count (Open questions).
+- Exists: the special test is not deployed. It runs only on local databases (user, 2026-12-23), so production and staging hold no
+  destructive test. The migration keeps its guard for a local database that has one.
+- Exists: the entries that the device keeps pass a strict card schema (`SpecialTestFormSchema`, `incoming-decision-form.schema.ts`). An
+  unknown field there drops the whole draft, visual entries included. BR30 therefore needs a step that removes the old tick first.
+- Exists: a stored result passes `ResponseQCIncomingSchema`, whose objects drop unknown fields. An answer stored with the old fields still replays.
+- Recommendation: remove the branch and keep the normal special-test path. It already gives the result of BR25–BR27.
 - Practice: SAP QM posts the destroyed quantity at the usage decision, not at the result entry
   ([SAP Help, sample destroyed](https://help.sap.com/saphelp_46c/helpdata/en/c6/f842ee4afa11d182b90000e829fbfe/content.htm)) `[Certain]`.
   The new way, a sample at Keputusan Akhir, follows this practice.
@@ -332,7 +337,7 @@ AC37, AC43, and AC45. The migration test covers AC54.
 | AB10 | Late reversal | A user reverses a destructive Goods Issue after Keputusan Akhir or `Penyerahan` to add units back | Refused; the lot, its batch, and downstream documents stay | BR23, S13 | API test | implemented |
 | AB11 | Claim inflation | The destructive lines reach the Purchasing REJECT follow-up | Only the lines that make up REJECT show | BR13 | API test | implemented |
 | AB13 | Forged tick | An old tab or a direct request sends the tick of a destructive test, to take units out of the lot | 422; no decision and no Goods Issue | BR30, S10 | API test | planned (docs/plans/2026-12-22-qc-no-destructive-test.md) |
-| AB14 | Double submit | The same check with a special test sent twice, or in parallel, with one `idempotency_key` | One decision; the replay gives the first answer, also for a check that was saved before this change | S11 | API test | planned (docs/plans/2026-12-22-qc-no-destructive-test.md) |
+| AB14 | Double submit | The same check with a special test sent twice, or in parallel, with one `idempotency_key` | One decision; the replay gives the first answer, also for a check without a special test that was saved before this change | S11 | API test | planned (docs/plans/2026-12-22-qc-no-destructive-test.md) |
 | AB15 | Data loss by the migration | The migration runs on a database with a destructive test | It fails before the first change; the data stays | BR29, D11 | migration test | planned (docs/plans/2026-12-22-qc-no-destructive-test.md) |
 
 ## SOP decisions
@@ -376,7 +381,7 @@ Change 2026-12-22 (no destructive test):
 | C2 | Actors, permissions, scope | Clear | no new key; the reversal of a destructive Goods Issue goes away |
 | C3 | Scope and non-goals | Clear | user 2026-12-22 |
 | C4 | Rules and examples | Clear | BR25–BR30, AC46–AC54 |
-| C5 | Data, lifecycle, delete strategy | Partial | BR29; the count on production and staging is open (Open questions) |
+| C5 | Data, lifecycle, delete strategy | Clear | BR29; not deployed, so no data on production or staging (user 2026-12-23) |
 | C6 | States and transitions | Clear | outcomes unchanged; "Tolak seluruh lot" without an exception (BR27) |
 | C7 | UX flow and list mode | Clear | the tick, its hints, and the destroyed-units lines go away; no new screen |
 | C8 | Edge, failure, and abuse cases | Clear | AC54, AB13–AB15 |
@@ -443,6 +448,11 @@ Change 2026-12-22 (no destructive test):
 - Q: Where are destroyed units recorded? → A: no stock leaves at Cek Kualitas; Keputusan Akhir records them as a sample, the existing feature
   (user, BR27, BR28)
 - Q: Does production or staging hold such data? → A: "Belum tahu, saya cek dulu"; the migration also gets a guard (user, BR29)
+- Q: Result of the count? → A (2026-12-23): "belum diterapkan saat ini masih jalan dilocalku aja". The feature is not deployed (user, BR29)
+- Q: BR25–BR30, A7, and A8 at the Ready stop, and the removal merges before "Sortir 100%"? → A (2026-12-23): "ya" (user)
+- Design note: the refusal of BR30 is a parse error, so it comes before the replay lookup. A resend from an old tab of a check that has a
+  special test answers 422, also when the first send was saved. AB14 covers saved checks without a special test, and new requests. No
+  such old tab exists outside local use
 - ASSUMPTION A7: a request with the old tick is refused, and an entry that the device kept opens without the tick (BR30)
 - ASSUMPTION A8: each test keeps its own units, and their sum stays at most the undecided quantity (BR21, W3)
 
@@ -459,10 +469,13 @@ SA hand-off (2026-12-21, Kujangga as SA): part A passed. Every user answer is in
 AC is testable; every screen has its Screen flow entry, `Elements` table, and a full permission matrix. Open for ARC: none. The same
 holder writes the ARC files in this session (all positions: Kujangga).
 
+Reopened: 2026-12-22, by the user, to remove the destructive test (BR25–BR30, AC46–AC54, AB13–AB15).
+Ready: 2026-12-23, Kujangga (SA), for the change 2026-12-22, with the assumptions A7 and A8, which the user accepted.
+
+SA hand-off (2026-12-23, Kujangga as SA): part A passed for the change. Open for ARC: none. The same holder writes the ARC files.
+
 ## Open questions
 
-Change 2026-12-22: one. Does production or staging hold a destructive test, a Goods Issue of a test, or a lot with `special_sample_qty` above 0?
-The user runs the read-only count. With data, BR29 changes: the old data stays visible, and only new destructive tests stop.
-A7 and A8 wait for the Ready stop.
+Change 2026-12-22: None. The feature is not deployed, and the user accepted A7 and A8 on 2026-12-23.
 
 Change 2026-12-21: None. The user accepted A1–A6 at the Ready stop on 2026-12-21.

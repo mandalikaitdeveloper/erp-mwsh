@@ -125,3 +125,33 @@ erDiagram
 - Before the migration: grep `qc_decision_defects`, `qc_issues`, `qc_lots`, and `qc_sampling_standards` in `scripts/`, seeds, and test
   fixtures (L137), and the test deletes of the new FK targets (L290). The new FKs are nullable; existing rows keep null, and
   `special_sample_qty` starts at 0 for every lot.
+
+
+## Change 2026-12-22: no destructive test
+
+Status: planned ([plan](../../../plans/2026-12-22-qc-no-destructive-test.md)). This section replaces every part above that names a destructive test, `qc_issues.special_test_id`,
+or `special_sample_qty`.
+
+| Approach | Cost | Risk | Reversible | Choice |
+|---|---|---|---|---|
+| A. A new migration that removes the objects | one migration | low: a guard stops it when data exists | by a new migration | chosen |
+| B. Edit the migration `20261221152205_qc_special_test` | none | high: it is on `main` and applied locally, so its checksum breaks | no | not chosen |
+
+| Object | Change |
+|---|---|
+| `qc_decision_special_tests` | Loses `destructive` and `qc_decision_special_tests_destructive_check` |
+| `qc_issues` | Loses `special_test_id`, its unique index, its composite foreign key, and `qc_issues_special_test_check` |
+| `qc_lots` | Loses `special_sample_qty` and `qc_lots_special_sample_qty_check`. `qc_lots_quality_status_check` gets its earlier text back: REJECT needs `reject_qty = accepted_qty` (`20261216094251_qc_lot_quality:199-204`) |
+| Triggers | The two "fixed" guards, the issue match, and the sample balance go away, with their functions |
+| Kept | The frozen guard, the published-standard guard, the name and plan checks, `qc_decision_defects.special_test_id`, and every object of the Default Uji Khusus |
+
+Migration rules (BR29, AB15):
+
+- It runs in one transaction. It first locks `qc_decision_special_tests`, `qc_issues`, `qc_issue_items`, and `qc_lots`, so no write comes between the
+  guard and the removal.
+- The guard then counts destructive tests, Goods Issues with `special_test_id`, and lots with `special_sample_qty <> 0`. Any count above 0
+  raises an error that names the three counts. Nothing changes.
+- A reversed Goods Issue of a test also stops it. No migration step deletes or converts data.
+- It moves no stock and changes no other row.
+
+The unique key `(id, decision_id)` of `qc_decision_special_tests` stays, because the foreign key of `qc_decision_defects` uses it.

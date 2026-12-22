@@ -162,3 +162,29 @@ The request hash (S11) adds `special_tests` only when the item has it, so an old
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-12-21 | New `set-special-default`; `is_special_default` on versions; `special_plan`, `special_test_blockers`, and `special_sample_qty` on lots; `special_default_slug` on the version detail; `lot_code`, `special_test`, and `reversal_blocked` on Goods Issue reads; `special_tests` in the decision item and the stored result; `special_test_position` on defect lines of the read model; `purpose` on `sampling-plans`; the outcome rule reads any test; special-test Goods Issues leave `samples` | no | [plan](../../../plans/2026-12-21-qc-special-test.md) |
+
+
+## Change 2026-12-22: no destructive test
+
+Status: planned ([plan](../../../plans/2026-12-22-qc-no-destructive-test.md)). This section replaces every part above that names a destructive test, `special_sample_qty`, or
+`special_test_blockers`. No endpoint and no permission key is added or removed.
+
+| Endpoint | Change | AC |
+|---|---|---|
+| `POST /api/app/qc/incoming/:slug/decisions` | A special test has no `destructive`. The strict object refuses the field, also with the value `false`: 422 `VALIDATION_ERROR`, before any upload or write. The check posts no Goods Issue | AC48, AB13 |
+| `GET /api/app/qc/incoming/:slug` | The lot loses `special_test_blockers` and `special_sample_qty`. A special test of a decision loses `destructive` and `issue` | AC49, AC51 |
+| Goods Issue list and detail of `qc/issue` | Lose `special_test` and `reversal_blocked`. `lot_code` stays | AC48 |
+| Goods Issue reversal of `qc/issue` | Loses 409 `QC_SPECIAL_SAMPLE_LOT_DECIDED`. Every other guard stays | – |
+| Purchasing REJECT follow-up reads | Return the lines and photos of every special test | AC52 |
+
+- Error codes that go away: `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED`, `QC_SPECIAL_SAMPLE_LOT_DECIDED`. `QC_SPECIAL_SAMPLE_ABOVE_LOT` stays (BR21).
+- REJECT rule (BR26): a visual line counts. A special-test line counts on the decision that took the sample. A later decision that
+  reuses the sample only refers to the line, so each line counts once.
+- `canRejectLot` and `lotQualityStatus` compare with the accepted quantity again.
+- The internal option `specialTestHold` and the skip of `assertNoFinalDecisionWaits` go away. A `DIRECT` lot issues GOOD only.
+- Stored results: the response objects drop unknown fields, so an answer stored with the old fields still replays.
+- Order of the checks: the refusal of the old tick is a parse error. It comes before the replay lookup (README → Clarifications).
+
+| Date | Change | Breaking (H06) | Plan |
+|---|---|---|---|
+| 2026-12-22 | Removes the request and response fields and the two error codes above | yes; accepted, because the feature is not deployed and both apps change in one release | [plan](../../../plans/2026-12-22-qc-no-destructive-test.md) |
