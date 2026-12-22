@@ -5,7 +5,8 @@ Modules: `-` (CI workflow)
 
 ## Brief
 
-- Goal: `bun test --shard` splits the files by count. In run 51142567783 the three `backend-integration` shards ran 973 s, 658 s, and 756 s of tests, so shard 1 sets the run time (17.5 minutes).
+- Goal: `bun test --shard` splits the files by count. In run 51142567783 the three `backend-integration` shards ran 973 s, 658 s, and 756 s of tests.
+  Shard 1 sets the run time (17.5 minutes).
 - Expected result: the shards split by measured file time. Each shard runs about one third of the test time, and the full run gets shorter. Billed minutes do not grow.
 - Non-goals: no change to the test code, `test:serial`, the shard count, or `frontend-ui` (its two shards took 9 and 11 minutes; Vitest has no time-based shard). The timings file is not refreshed by CI.
 
@@ -16,7 +17,8 @@ Modules: `-` (CI workflow)
 - N2: add the script `test:timings` to `apps/api/package.json`: the `test:serial` command plus `--timings=test-timings.json --update-timings`. It is the refresh command.
 - N3: the CI step becomes `bun run test:serial --shard=<n>/3 --timings=test-timings.json`.
 - N4: `docs/testing/ci.md` names the file, the refresh command, and when to refresh: when the slowest shard takes over 20% more than the fastest.
-- Expected gain [Guessing]: 2387 s of test time / 3 ≈ 800 s per shard, so the run drops from about 17.5 to about 14.5 minutes. Local times differ from CI times; only the ratios between files matter.
+- Expected gain [Guessing]: 2387 s of test time / 3 ≈ 800 s per shard. The run drops from about 17.5 to about 14.5 minutes.
+  Local times differ from CI times; only the ratios between files matter.
 
 ## Tasks
 

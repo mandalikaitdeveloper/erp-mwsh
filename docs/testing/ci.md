@@ -12,7 +12,8 @@ services. The GitHub runner uses service containers, because it has no host serv
 Every job runs on a GitHub-hosted runner (`ubuntu-24.04`). Three jobs split into parallel matrix
 legs, and each leg has its own runner:
 
-- `backend-integration`: 3 shards. Each shard has its own Postgres and Redis service. The shards split the test files by the per-file times in `apps/api/test-timings.json` (`--timings`).
+- `backend-integration`: 3 shards. Each shard has its own Postgres and Redis service.
+  The shards split the test files by the per-file times in `apps/api/test-timings.json` (`--timings`).
 - `frontend-ui`: 2 shards.
 - `sop-gate`: one leg per package (`@erp/api`, `@erp/web`, `@erp/shared`).
 
@@ -21,7 +22,11 @@ legs, and each leg has its own runner:
 ## Rules
 
 - Run every job on a GitHub-hosted runner. Do not add a self-hosted runner (user decision, 2026-12-23).
-- Refresh `apps/api/test-timings.json` with `bun run --cwd apps/api test:timings` on a `_test` database when the slowest `backend-integration` shard takes over 20% more than the fastest. A test file that is not in the file still runs.
+- Refresh `apps/api/test-timings.json` when the slowest `backend-integration` shard takes over 20% more than the fastest.
+  Run `bun run --cwd apps/api test:timings` on a `_test` database of your worktree.
+  Keep the new file only when the run reports 0 fail. A failed or timed-out file gets a wrong time.
+  A file that fails only in the full run: measure that file alone and replace only its entry. Record it in the plan.
+  A test file that is not in the timings file still runs.
 - The Bun version comes from root `package.json` → `packageManager`
   (`oven-sh/setup-bun` with `bun-version-file`). Every job installs with
   `bun install --frozen-lockfile`.
