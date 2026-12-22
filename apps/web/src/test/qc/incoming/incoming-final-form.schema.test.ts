@@ -11,8 +11,8 @@ const rowOf = (fields = {}, uom = "Pcs") =>
     finalLots(incomingWith([wireLot("lot-0012", { accepted_qty: 995, hold_qty: 995, decisions: [released], sampling_plan: planFields, ...fields })], { uom }))[0]!;
 
 const withSamples = (qc: string, prodev: string, more: FinalFormValues["samples"] = []): FinalFormValues => {
-    const [first, second] = blankFinalValues().samples;
-    return { notes: "", destination: "wh-rm", samples: [{ ...first!, qty: qc, purpose_detail: qc && " Uji segel " }, { ...second!, qty: prodev, purpose_detail: prodev && "Uji aroma" }, ...more] };
+    const [first] = blankFinalValues().samples;
+    return { notes: "", destination: "wh-rm", samples: [{ ...first!, qty: qc, purpose_detail: qc && " Uji segel " }, { ...blankSampleLine(), recipient_name: prodev && "Prodev", qty: prodev, purpose_detail: prodev && "Uji aroma" }, ...more] };
 };
 const errorsOf = (values: FinalFormValues, canSample = true, row = rowOf()) =>
     Object.fromEntries((finalFormSchema(row, canSample).safeParse(values).error?.issues ?? []).map((issue) => [issue.path.join("."), issue.message]));
@@ -34,7 +34,7 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
             notes: "Simpan sejuk",
             samples: [
                 { purpose: "SAMPLING", recipient_name: "QC", qty: 10, purpose_detail: "Uji segel" },
-                { purpose: "PRODEV", recipient_name: "Prodev", qty: 5, purpose_detail: "Uji aroma" },
+                { purpose: "OTHER", recipient_name: "Prodev", qty: 5, purpose_detail: "Uji aroma" },
             ],
         });
     });
@@ -96,6 +96,16 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
         expect(parseFinalDraft(values)).toEqual(values);
         expect(parseFinalDraft({ ...values, samples: [] })).toBeNull();
         expect(parseFinalDraft(null)).toBeNull();
+    });
+
+    test("BR16 only the QC line stands ready", () => {
+        expect(blankFinalValues().samples).toEqual([{ purpose: "SAMPLING", recipient_name: "QC", qty: "", purpose_detail: "" }]);
+    });
+
+    test("older entries lose an untouched Prodev line; a typed one becomes a line for Lainnya", () => {
+        const old = (qty: string, purpose_detail: string) => ({ ...blankFinalValues("wh-rm"), samples: [...blankFinalValues().samples, { purpose: "PRODEV", recipient_name: "Prodev", qty, purpose_detail }] });
+        expect(parseFinalDraft(old("", ""))).toEqual(blankFinalValues("wh-rm"));
+        expect(parseFinalDraft(old("5", "Uji aroma"))?.samples[1]).toEqual({ purpose: "OTHER", recipient_name: "Prodev", qty: "5", purpose_detail: "Uji aroma" });
     });
 });
 
