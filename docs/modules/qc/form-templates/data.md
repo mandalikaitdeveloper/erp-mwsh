@@ -67,13 +67,17 @@ No enum changes. The audit event uses `INCOMING_UPDATED` with its own `source_ty
 | I2 | The owner is a Hold | insert trigger. The result of a saved check never changes, so it needs no lock |
 | I3 | A text is null, or has a character that is not white space, and has at most 2.000 characters | CHECK per text and `VARCHAR(2000)` (BR11) |
 | I4 | The revisions of a Hold are 1, 2, 3 without a gap | the insert trigger refuses a number that is not the newest plus 1; the unique indexes refuse a parallel duplicate |
-| I5 | Revision 1 has at least one text | CHECK. A Hold without texts has no row |
+| I5 | Revision 1 has at least one text | CHECK. A never-edited Hold has no row. A later revision can clear all four texts, and the history shows it |
 | I6 | A row never changes and is never deleted | frozen trigger, as `qc_lot_batch_changes_frozen_guard` |
 
 The locks of BR6 and BR8 are service rules under the lot lock (`flow.md`). The signed file rules use the same lock today.
 
-Reads: one statement gives the newest revision of every Hold of the Incoming. The detail read adds one statement with the 20 newest rows
-per lot, each with the row before it of the same Hold. No read runs per lot or per Hold (D09, D10, S22).
+Reads: one statement gives the newest revision of every Hold of the Incoming, with one index read per Hold. The detail read adds one
+statement for the history (D09, D10, S22). It reads at most 20 rows per Hold through the unique index, newest revision first, then keeps
+the 20 newest per lot. The order is `changed_at`, then `revision`, then `id`. The row before each shown row comes from
+(owner, `revision - 1`), also when that row is outside the 20. A lot has few Holds, so the candidates stay bounded.
+
+`changed_at` is the time after the lock, not the start of the transaction, so the order of one lot follows the lock.
 
 Effect on tests: the Restrict FKs and the frozen trigger stop a row delete of `qc_decisions` and `qc_counts`. Every test reset that
 deletes these rows truncates `qc_hold_actions` first (L290).

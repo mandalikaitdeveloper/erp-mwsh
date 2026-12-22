@@ -26,7 +26,7 @@ flowchart LR
 | U3 | The page owns the dialog and its attempt, as it owns "Unggah BA" | DS-M07, FS12 | a lost answer outlives the dialog and both openers |
 | U4 | A click outside does not close the dialog. "Batal", Esc, and the close button close it without a question | DS-O05 (a dialog form has no guard) | up to 8.000 typed characters |
 | U5 | A field does not cut a long text. The save shows the message at the field | AC14, DS-O04 | a silent cut loses text of a QC document |
-| U6 | The inspection form is one item of the menu "Dokumen". The page Penyerahan does not change | DS-G04 | one place per lot document |
+| U6 | The inspection form is one item of the menu "Dokumen". The page Penyerahan gets no new action; it shares the dialog "Unggah BA" and the BA print | DS-G04 | one place per lot document |
 
 ## Elements
 
@@ -48,8 +48,8 @@ Tutup @muted | Release @primary
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Four texts, read-only | `hold_action` of the Hold. An empty text shows "Belum diisi". Line breaks stay | – | `qc:incoming:read` | AC2 |
-| Isi Berita Acara | shown while the Hold is not corrected, has no active signed BA file, and no save of the page has an unknown result | → dialog Isi Berita Acara | the keys of its "Simpan" | AC2, AC6 |
-| Lock note | "Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah. Hapus file itu dulu untuk mengubahnya." in place of the button | – | the keys of "Simpan" | AC6 |
+| Isi Berita Acara | shown while the Hold and the receipt are not corrected, the Hold has no active signed BA file, and no save of the page has an unknown result | → dialog Isi Berita Acara | the keys of its "Simpan" | AC2, AC6 |
+| Lock note | "Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah. Hapus semua file itu dulu untuk mengubahnya." The second sentence shows only while the files can be deleted (open Hold) in place of the button | – | the keys of "Simpan" | AC6 |
 | Unduh BA | the BA with the texts | print from the loaded detail | `qc:incoming:read` + PO category `read` | AC1–AC5 |
 
 ### Dialog Isi Berita Acara (new)
@@ -79,6 +79,11 @@ Batal @muted | Simpan @primary
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Lock warning | "Sesudah BA diunggah, isi Berita Acara (akar permasalahan, tindakan, kesimpulan) terkunci." above the files | – | as today | AC7 |
+| Unggah | sends the `version` of the lot from the moment the dialog opened; only its own stored files raise it | `POST` upload (existing) | as today | AB7 |
+
+After `STALE_VERSION` the page loads again, the files stay, and the message is "Data lot berubah. Unduh BA terbaru dan cocokkan isinya
+dengan BA yang ditandatangani, lalu unggah lagi." The next "Unggah" takes the version that loaded after the refusal. A refresh without a
+refusal never changes the version. ERP cannot check the paper itself.
 
 ### Menu "Dokumen" of a lot (existing, delta)
 
@@ -94,8 +99,9 @@ Cetak Label QC
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Isi `<ba_number>`, one per Hold, open or ended | shown under the conditions of "Isi Berita Acara"; hidden for a corrected Hold and for a Hold with an active signed file | → dialog Isi Berita Acara | the keys of its "Simpan" | AC8–AC10 |
-| Unduh Pemeriksaan Barang Datang | shown when the lot has an active count or quality check (`flow.md` → Results of the inspection form) | print from the loaded detail | `qc:incoming:read` + PO category `read` | AC15–AC17 |
+| Isi `<ba_number>`, one per Hold, open or ended | shown under the conditions of "Isi Berita Acara"; hidden for a corrected Hold or receipt, and for a Hold with an active signed file | → dialog Isi Berita Acara | the keys of its "Simpan" | AC8–AC10 |
+| Unduh Pemeriksaan Barang Datang | shown when the lot has `inspection_form` | print from the loaded detail | `qc:incoming:read` + PO category `read` | AC15–AC17 |
+| Unduh BA of a lot whose receipt was corrected | the BA of each Hold with "DIBATALKAN"; no other item | print | as today | AC29 |
 
 The menu shows when at least one item shows. A lot with only an active check now has the menu.
 
@@ -113,7 +119,7 @@ Both prints stay neutral grayscale (DS-P01). They hold no company name, logo, fo
 
 | Part | Content | AC |
 |---|---|---|
-| I to III | as today | – |
+| I to III | as today. The watermark "DIBATALKAN" shows for a corrected Hold and for a corrected receipt | AC29 |
 | IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan) | Akar Permasalahan, Tindakan Perbaikan, Tindakan Pencegahan, in this order. A long text wraps beside its label, the label stays at the top, and line breaks stay. An empty text is one ruled line | AC1, AC3 |
 | V. Kesimpulan | `conclusion`; without it the note of the check; without both, two ruled lines | AC4, AC5 |
 | Statement and signatures | as today | – |
@@ -133,19 +139,19 @@ Dibuat oleh | Disetujui oleh | Diverifikasi oleh @muted
 
 | Part | Content | AC |
 |---|---|---|
-| Identity | Tanggal Kedatangan (`received_on`), Tanggal Pemeriksaan (the day of the newest active check), and the lot source fields of the BA without the item. Jumlah Barang is the received quantity with the number of boxes. Box dibuka is the number of the last count | AC15 |
+| Identity | Tanggal Kedatangan (`received_on`), Tanggal Pemeriksaan (`inspected_on`), and the lot source fields of the BA without the item. Jumlah Barang is `received_qty` with the unit and, when known, "(<box_count> box)". Box dibuka is `opened_box_count`, else "—" | AC15 |
 | Table, one row | Kode Barang, Nama Barang, Jumlah, Uji Khusus, Uji Fisik/Visual, Status. One header row: the print has no grouped header | AC18–AC25 |
 | Jumlah | "Sesuai", "Kurang 200 Pcs", or "Lebih 20 Pcs"; a count on Hold adds "HOLD" on its own line | AC18, AC19, AC23 |
-| A test | "Lolos" or "Melebihi batas", then "Cacat 12, n 315, Ac 21 / Re 22". A special test starts with its name. Each test has its own lines | AC18, AC21, AC22, AC25 |
+| A test | "Lolos" or "Melebihi batas", then "Cacat 12, n 315, Ac 21 / Re 22". A special test starts with its name. Each test has its own lines. The numbers come from `inspection_form` (`flow.md`) | AC18, AC21, AC22, AC25 |
 | Status | one value. "RELEASE SEBAGIAN" and "ISSUE" add "Good <n>" and "Issue <n>" on their own lines | AC20, AC24 |
-| Catatan | one line per entry, in this order: "BA: <number>" of each active Hold, "Alasan release: <text>", "Catatan: <text>". Without an entry, two ruled lines | AC21, AC23 |
+| Catatan | one line per entry, in this order: "BA: <number>", "Alasan release: <text>", "Catatan: <text>", from the lists of `inspection_form`. The four BA texts are not on this form. Without an entry, two ruled lines | AC21, AC23 |
 | Signatures | Dibuat oleh, Disetujui oleh, Diverifikasi oleh. No role and no name | AC26 |
 
 ## Permission matrix
 
-Each column is an example role of the seed. The key decides. A role without the PO category grant is denied every row.
+Each column is an example set of keys, not a role of the seed. The key decides. Without the PO category grant every row is denied.
 
-| Action (permission) | RM warehouse staff | QC staff | Kepala QC | QC reader |
+| Action (permission) | Reader with PO category `receive` | QC staff | Kepala QC | QC reader |
 |---|---|---|---|---|
 | Read the texts and their history (`qc:incoming:read` + PO category `read`) | allow | allow | allow | allow |
 | Change the texts of a quality Hold (`qc:incoming:decide` + PO category `read`) | deny | allow | allow | deny |

@@ -7,10 +7,12 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 |---|---|---|---|---|---|---|
 | PATCH | `/api/app/qc/incoming/:slug/decisions/:decisionSlug/hold-action` | Replace the four texts of a quality Hold | `qc:incoming:decide`; the service checks the PO category `read` key | 200, also for a replay | 400, 401, 403, 404, 409, 413, 422 | planned |
 | PATCH | `/api/app/qc/incoming/:slug/counts/:countSlug/hold-action` | Replace the four texts of a quantity Hold | `qc:incoming:count`; the service checks the PO category `read` and `receive` keys | 200, also for a replay | 400, 401, 403, 404, 409, 413, 422 | planned |
-| GET | `/api/app/qc/incoming/:slug` (existing) | Adds `hold_action` to each count and decision, and `hold_action_changes` to each lot | as today | 200 | as today | planned |
+| GET | `/api/app/qc/incoming/:slug` (existing) | Adds `hold_action` to each count and decision, and `hold_action_changes` and `inspection_form` to each lot | as today | 200 | as today | planned |
 
 The signed BA upload, the check endpoints, and the correction endpoint keep their contract. The inspection form needs no endpoint: it
-prints from the detail.
+prints from the detail. Existing detail fields that the screens use: `items[].rm`, `lots[]` (`lot_code`, `version`, `received_qty`,
+`supplier_batch`, `supplier_batch_internal`, `corrections`), `counts[]` and `decisions[]` (`ba_number`, `ba_files`, `reversed`,
+`held_qty`), `po`, `supplier`, `sj_number`, `sj_date`, and `received_on`.
 
 ## Change request
 
@@ -20,13 +22,22 @@ prints from the detail.
 - A text has at most 2.000 characters after the trim, and no NUL character, because PostgreSQL refuses it.
 - The object is strict. The server sets the revision, the account, and the time (S10).
 - The answer is the Incoming with `replayed`, as for the supplier batch.
+- Replay (S11): the scope is the operation and the account. The hash covers the Incoming, the kind and slug of the Hold, the expected
+  version, and the trimmed texts. Both replay lookups check the PO category again and answer the first result at once, before the lock,
+  version, and correction rules. The first write alone writes the activity log.
+- The web client treats `STALE_VERSION`, `QC_STATE_INVALID`, `QC_HOLD_ACTION_LOCKED`, and `QC_HOLD_ACTION_UNCHANGED` as definite refusals
+  of a resend, because the server gives them only after its replay lookup.
 
 ## Response fields
 
-- `hold_action`: the current texts of a Hold, or null for a Hold without texts. A check that is not a Hold has null.
+- `hold_action`: the current texts of a Hold. It is null for a Hold that was never edited and for a check that is not a Hold. A Hold
+  whose texts were all cleared has the object with four nulls, and prints like a Hold without texts.
 - `hold_action_changes`: the 20 newest changes of the lot, oldest first. Each has a slug, the `ba_number`, the old and new value of each
-  changed text, `changed_by`, and `changed_at`. Only the detail read returns it.
-- Both are optional in the schema. A stored result from before this change has neither, and a stored result never holds the changes.
+  changed text, `changed_by`, and `changed_at`.
+- `inspection_form`: the result of the lot for FRM-QC-02, or null when the form does not exist (BR13). Its values: `flow.md` → Results of
+  the inspection form.
+- Only the detail read returns `hold_action_changes` and `inspection_form`. All three fields are optional in the schema: a stored result
+  from before this change has none, and a stored result never holds these two.
 
 ## Error cases
 
@@ -46,4 +57,4 @@ prints from the detail.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-22 | two endpoints, two optional response fields | no | not written yet |
+| 2026-12-22 | two endpoints, three optional response fields | no | not written yet |

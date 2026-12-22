@@ -20,7 +20,7 @@ in ERP, puts them in the parts of the paper form, and adds the inspection form a
 - Problem: the marks "√" and "x" of FRM-QC-02 do not show a lot on Hold, a part that failed, or a Release above the limit.
 - Who: QC staff (write the texts), Kepala QC (completes them and decides the lot), Purchasing (uses the BA for a supplier claim).
 - Outcome: QC types four texts per Hold, the BA prints them, and one click prints the inspection form of a lot.
-- Success signal: AC1–AC26 and AB1–AB6 pass.
+- Success signal: AC1–AC29 and AB1–AB8 pass.
 - Non-goals:
   - Company name, logo, form number, revision, or effective date in a print (user 2026-12-22, "ga dulu"; `AGENTS.md` → Project).
   - A supplier account that types its own answer.
@@ -47,6 +47,16 @@ Read on `origin/main` `63743280d`. Development data: not read. CodeGraph: no ind
 - Exists: `LotDocumentsMenu` lists the documents of a lot, with `qc:incoming:read` and the PO category `read` key (`use.lot-print.ts`).
 - Exists: the document print has one header row per table and three signature boxes per row (`apps/web/src/lib/utils/print-report.ts`).
 - Not found: a column, a field, or an endpoint for the four texts; an endpoint that changes a saved Hold; a print of FRM-QC-02.
+- Reuse: `storedReplay` and `settleMutation` (`apps/api/src/modules/application/qc/incoming/internal/incoming-lock.shared.ts:127`, `:145`),
+  `lockLotsWithIncomings`, `qcRequestHash`, `qcScope`, and `writeAuditEvents` (`qc/internal/qc.shared.ts`); `useLotCommandRecovery`
+  (`use.lot-command-recovery.ts:33`); `baForm` (`prints/lot-document.ts:52`), `renderDocumentPrintHtml` (`print-report.ts`);
+  `activeDecisions` and `summarizeLotDecisions` (`decision-calculation.ts:95`, `:131`).
+- Affected: the upload hook takes the newest loaded lot version at the send (`use.ba-upload.ts:82`), so a refresh behind an open dialog
+  hides a change. The page Penyerahan shares the hook and the BA print (`penyerahan/use.penyerahan.ts:36`, `:116`) → BR6.
+- Affected: the request log stores JSON bodies, except the paths of `OMIT_BODY` (`apps/api/src/app.ts:77`) → S03.
+- Affected: a corrected receipt leaves a quantity Hold not corrected, and the menu "Dokumen" hides (`lot-documents-menu.tsx:34`) → BR8.
+- Recommendation: append-only revisions with the command pattern of the supplier batch, one server result for the inspection form, and
+  prints on the existing builder. No saved check gets an update path.
 - Affected: draft PR #1068 into `staging` builds a like feature on the item model, with other rules. Its code is not reused (user
   2026-12-22, "buat ulang"). The later back-merge of `main` into `staging` meets it in the same files.
 - Affected: `feature/qc-full-sorting` prints its action in "Tindakan Perbaikan" of the same BA.
@@ -59,7 +69,7 @@ Weak points (told to the user):
 
 - W1: the root cause is often unknown at the Hold. A required field would collect guesses → BR2, BR5.
 - W2: a text that changes after the signature makes ERP differ from the paper → BR6.
-- W3: after the lot is decided, a signed BA file cannot be deleted, so its lock is permanent → BR6.
+- W3: while a Hold is ended, its signed BA file cannot be deleted, so its lock stays → BR6.
 - W4: #1068 and this change both build the feature. The back-merge conflict is accepted by the user (2026-12-22, option B).
 
 ## Actors and permissions
@@ -81,7 +91,7 @@ No new permission key. Every row also needs the PO category `read` key.
 | BR3 | Part IV of the BA prints Akar Permasalahan, Tindakan Perbaikan, and Tindakan Pencegahan, each on its own line. An empty text prints as an empty ruled line | FRM-QC-11 | print | planned |
 | BR4 | Part V of the BA is "Kesimpulan". It prints the text Kesimpulan. When that is empty, it prints the note of the check, and without a note two empty ruled lines | user 2026-12-22 (round 1) | print | planned |
 | BR5 | QC types and changes the texts in the Berita Acara section after the Hold is saved | user 2026-12-22 ("ya", staff and Kepala QC) | service, form | planned |
-| BR6 | The texts are locked while the Hold has an active signed BA file. The upload form says so before the upload | user 2026-12-22 ("oke") | service, form | planned |
+| BR6 | The texts are locked while the Hold has an active signed BA file. The upload form says so before the upload. An upload is refused when the lot changed after the upload form opened | user 2026-12-22 ("oke") | service, form | planned |
 | BR7 | The end of the Hold does not lock the texts. Without an active signed BA file they can change after the lot was decided | user 2026-12-22 (round 1) | service, form | planned |
 | BR8 | The texts of a corrected Hold, or of a Hold whose receipt was corrected, never change. Its BA has the watermark "DIBATALKAN" | the signed BA upload (`isClosedUnderLock`) | service, form | planned |
 | BR9 | A change of the texts needs the keys of the signed BA upload | `attachment.service.ts` `authorizeOwner`; user 2026-12-22 (staff and Kepala QC) | route, service | planned |
@@ -130,17 +140,20 @@ No new permission key. Every row also needs the PO category `read` key.
 | AC15 | BR12 | Given an item with two lots, when QC prints the form of one lot, then only that lot, its batch, and its numbers are on it | `/qc/incoming/$slug` | FE logic test |
 | AC16 | BR13, BR18, BR19 | Given a lot with a released count and no quality check, then the form prints with "Belum diperiksa" for both tests and Status "BELUM SELESAI" | `/qc/incoming/$slug` | FE logic test + FE UI test |
 | AC17 | BR13 | Given a received lot without a count and without a quality check, then the menu has no inspection form | `/qc/incoming/$slug` | FE UI test |
-| AC18 | BR14, BR16, BR18, BR19 | Given a lot of 52.000 with a count of 52.000, 12 issues in 315 units with Ac 21 / Re 22, no special test, and a final decision without a quality issue, then Jumlah shows "Sesuai", Uji Fisik/Visual shows "Lolos" and 12, Uji Khusus shows "-", and Status shows "RELEASE" | `/qc/incoming/$slug` | FE logic test + QA black box |
+| AC18 | BR14, BR16, BR18, BR19 | Given a lot of 52.000 with a count of 52.000, 12 issues in 315 units with Ac 21 / Re 22, no special test, and a final decision, then Jumlah shows "Sesuai", Uji Fisik/Visual shows "Lolos" and 12, Uji Khusus shows "-", and Status shows "RELEASE SEBAGIAN" with Good 51.988 and Issue 12. With 0 issues, Status shows "RELEASE" | `/qc/incoming/$slug` | FE logic test + QA black box |
 | AC19 | BR15, BR20 | Given 52.000 received, 51.800 counted, and no quality issue, after the final decision, then Jumlah shows "Kurang 200" and Status shows "RELEASE" | `/qc/incoming/$slug` | FE logic test |
 | AC20 | BR19, BR20 | Given 52.000 received and counted, and a final decision with a quality issue of 200, then Status shows "RELEASE SEBAGIAN" with Good 51.800 and Issue 200 | `/qc/incoming/$slug` | FE logic test |
-| AC21 | BR16, BR22 | Given 25 issues in 315 units with Re 22, released with the reason "Disetujui marketing", after the final decision without a quality issue, then the test shows "Melebihi batas" and 25, Status shows "RELEASE", and Catatan shows the reason | `/qc/incoming/$slug` | FE logic test |
+| AC21 | BR16, BR22 | Given 25 issues in 315 units with Re 22, released with the reason "Disetujui marketing", after the final decision, then the test shows "Melebihi batas" and 25, Status shows "RELEASE SEBAGIAN" with Issue 25, and Catatan shows the reason | `/qc/incoming/$slug` | FE logic test |
 | AC22 | BR16 | Given the special tests "Uji Bocor" (0 issues, n 13, Ac 0 / Re 1) and "Uji Dimensi" (1 issue, n 13, Ac 0 / Re 1), then Uji Khusus shows two lines: "Lolos" for the first and "Melebihi batas" for the second | `/qc/incoming/$slug` | FE logic test |
 | AC23 | BR15, BR19, BR22 | Given a count on Hold with 200 missing, then Jumlah shows "Kurang 200" and "HOLD", Status shows "HOLD", and Catatan shows the BA number | `/qc/incoming/$slug` | FE logic test |
-| AC24 | BR19, BR21 | Given both checks released and no final decision, then Status shows "MENUNGGU KEPUTUSAN RILIS". Given "Tolak seluruh lot", then Status shows "ISSUE", and the word "REJECT" is not on the print | `/qc/incoming/$slug` | FE logic test |
+| AC24 | BR19, BR21 | Given both checks released and no final decision, then Status shows "MENUNGGU KEPUTUSAN RILIS". Given a counted lot on a quality Hold, when Kepala QC chooses "Tolak seluruh lot", then Status shows "ISSUE", and the word "REJECT" is not on the print | `/qc/incoming/$slug` | FE logic test |
 | AC25 | BR17 | Given a KG lot without a sampling plan and 0 issues, then Uji Fisik/Visual shows "Diperiksa" and 0, without Ac and Re | `/qc/incoming/$slug` | FE logic test |
-| AC26 | BR23, BR24 | Given a lot whose only quality check was corrected, then the form shows "Belum diperiksa" for it, three signature boxes without a role, and Laporan Kuantitas prints as before | `/qc/incoming/$slug` | FE logic test |
+| AC26 | BR23, BR24 | Given a lot with a released count, whose only quality check was corrected, then the form shows "Belum diperiksa" for it, three signature boxes without a role, and Laporan Kuantitas prints as before | `/qc/incoming/$slug` | FE logic test |
+| AC27 | BR16, BR19 | Given an old lot that was decided without a stored sample, then Uji Fisik/Visual shows "Diperiksa" without numbers, Uji Khusus shows "-", and Status follows its Good and Issue | `/qc/incoming/$slug` | shared test |
+| AC28 | BR19 | Given 1.000 received and a released count of 0, then Jumlah shows "Kurang 1.000" and Status shows "ISSUE", with or without a quality check | `/qc/incoming/$slug` | shared test |
+| AC29 | BR8, BR13 | Given a quantity Hold whose receipt was corrected, then "Dokumen" offers only its BA with "DIBATALKAN", and no change of the texts and no inspection form | `/qc/incoming/$slug` | FE UI test |
 
-QA scope: report needed: black box AC1–AC26, white box BR1–BR24.
+QA scope: report needed: black box AC1–AC29, white box BR1–BR24.
 
 ## Abuse cases
 
@@ -150,8 +163,10 @@ QA scope: report needed: black box AC1–AC26, white box BR1–BR24.
 | AB2 | Race with the signature | A change of the texts runs in parallel with a signed BA upload | One order wins; no text changes after the file is active | BR6, D14 | API test, held lock | planned |
 | AB3 | Stale screen | Two accounts change the texts from the same version | The second is refused and must load again; no text is lost silently | D14 | API test | planned |
 | AB4 | Cross-scope write | An account without the PO category key, or the slug of a Hold of another Incoming | 403 or 404; nothing changes | BR9, S05 | API test | planned |
-| AB5 | Markup in a text | A text holds `<script>` | Both prints and the history show it as plain text | FS03 | FE logic test | planned |
-| AB6 | Double submit | The same change is sent twice, also after a lost answer | One change; the second answer is the first result | S11 | API test | planned |
+| AB5 | Markup in a text | A BA text, a check note, or a test name holds `<script>` | Both BA prints, the inspection form, and the history show it as plain text | FS03 | FE logic test + FE UI test | planned |
+| AB6 | Double submit | The same change is sent twice, also after a lost answer, a later lock, or a later correction | One change; the second answer is the first result. An account that lost its PO category key gets 403 | S11, S05 | API test | planned |
+| AB7 | Stale signature | The texts change while another account has "Unggah BA" open, and the page refreshes | The upload is refused with "Data lot berubah", and no file is stored | BR6, D14 | API test + FE logic test | planned |
+| AB8 | Text in the logs | A change is sent, accepted, refused, or without a session | No request log and no activity log holds a text | S03, S26 | API test | planned |
 
 ## Coverage
 
@@ -160,16 +175,16 @@ QA scope: report needed: black box AC1–AC26, white box BR1–BR24.
 | C1 | Problem and outcome | Clear | user 2026-12-22; both paper forms |
 | C2 | Actors, permissions, scope | Clear | user 2026-12-22; `attachment.service.ts` |
 | C3 | Scope and non-goals | Clear | user 2026-12-22 |
-| C4 | Rules and examples | Clear | BR1–BR24, AC1–AC26 |
+| C4 | Rules and examples | Clear | BR1–BR24, AC1–AC29 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR6–BR10; the texts and their history are never deleted |
 | C6 | States and transitions | Clear | BR6–BR8, BR19 |
 | C7 | UX flow and list mode | Clear | BR5, BR13; no list screen changes |
-| C8 | Edge, failure, and abuse cases | Clear | AB1–AB6 |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB8 |
 | C9 | Integrations and background work | N/A | no job, sheet, storage, or integration change |
 | C10 | Non-functional, privacy, compliance | Clear | BR10, BR11; no money or stock change |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; additive fields in `@erp/shared` `qc/incoming` |
 | C12 | Terminology | Clear | labels of FRM-QC-11 and FRM-QC-02; final-decision BR30 |
-| C13 | Completion signal | Clear | AC1–AC26, AB1–AB6 |
+| C13 | Completion signal | Clear | AC1–AC29, AB1–AB8 |
 
 ## Clarifications
 
@@ -193,18 +208,22 @@ QA scope: report needed: black box AC1–AC26, white box BR1–BR24.
 - ASSUMPTION A3: Laporan Kualitas and Laporan Kuantitas stay beside the new form → BR24
 - ASSUMPTION A4: the Hold form itself gets no new field; QC fills the texts in the Berita Acara section after the save → BR5
 - ASSUMPTION A5: Status says "ISSUE" where the proposal said "REJECT", because of final-decision BR30 → BR21
+- ASSUMPTION A6: a lot with a released count of 0 has no goods and no final decision. Its Status is "ISSUE" → BR19, AC28
+- Finding of the DESIGN review: ERP counts each visual defect as Issue, also below Re. So a lot with 12 defects in its sample prints
+  "RELEASE SEBAGIAN", not "RELEASE" (BR20 unchanged; AC18 and AC21 corrected). The user sees this in the start bundle
 
 ## SOP decisions
 
 | Rule | Decision | Reason |
 |---|---|---|
-| H06 | Two new endpoints and two optional response fields | stored results replay with the old shape |
+| H06 | Two new endpoints and three optional response fields | stored results replay with the old shape |
 | D11, S13 | The texts are append-only revisions, never updated or deleted | history of a posted QC document |
 | D12, D14 | The change takes the Incoming and lot locks and raises the lot version, as the signed BA upload | AB2, AB3 |
 | S05 | A missing PO category key answers 403, as the signed BA upload | BR9 |
 | S11 | Keyed command; a replay returns the first result | AB6 |
-| S02 | The activity log names the BA number, not the texts | the history holds the texts |
-| S22 | Only the detail read returns the history, 20 rows per lot | a stored result stays small |
+| S02, S03 | The activity log names the BA number, not the texts. `OMIT_BODY` gets both PATCH paths | the history holds the texts |
+| FA10 | The server computes the result of the inspection form | the client shows a business value, it does not compute one |
+| S22 | Only the detail read returns the history (20 rows per lot) and the form result | a stored result stays small |
 | A08 | The two lock rules of a Hold move to `qc/internal/` | two services use them |
 | J02 | No job | one short transaction |
 | DS-O05 | No unsaved-change question; a click outside does not close | ui.md U4 |
