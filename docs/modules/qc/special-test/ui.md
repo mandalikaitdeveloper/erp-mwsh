@@ -237,7 +237,9 @@ Jumlah | Keterangan | Tambah Foto | Tambah Keterangan
 | Riwayat | Decision line | The Goods Issue of a test and "Goods Issue uji khusus tetap keluar" go away | same | same | AC51 |
 | BA print | I. Data Barang | "Unit rusak karena uji" goes away. The held quantity is the undecided quantity | – | as today | AC51 |
 | Laporan Kualitas | Special test rows | The column "Unit rusak" and the Goods Issue status go away | – | as today | AC51 |
-| Goods Issue list, detail | Special test | The mark "Uji khusus", "Uji khusus merusak: <nama uji>", and the block "Lot sudah diputuskan" go away. The lot code of the list stays | as today | as today | AC48 |
+| Goods Issue list, detail | Special test | The mark "Uji khusus", "Uji khusus merusak: <nama uji>", and the block "Lot sudah diputuskan" go away. The lot code of the list and the block "Lot sudah disortir. Koreksi hasil sortir dulu." stay | as today | as today | AC48, AC57 |
+| Cek Kualitas | Sortir 100% | The warning about a destructive test goes away. "Alasan menahan lot" is required only when the recommendation is "Terima" | `POST /api/app/qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | AC55 |
+| Cek Kualitas (follow-up) | Pindahkan ke Sortir 100% | The warning and the required reason of a destructive test go away. The reason is optional | `POST /api/app/qc/incoming/:slug/full-inspections` | `qc:incoming:release` + PO category `read` | AC56 |
 | Purchasing REJECT follow-up | Lines and photos | Shows the lines of every special test with their photos | as today | as today | AC52 |
 
 States: the post-replay codes lose `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED` and `QC_SPECIAL_SAMPLE_LOT_DECIDED`. The outcome recovery of

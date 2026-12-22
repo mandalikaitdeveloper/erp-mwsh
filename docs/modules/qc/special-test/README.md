@@ -45,7 +45,7 @@ Change 2026-12-22 (no destructive test):
 - Who: QC staff and Kepala QC, and Purchasing, which reads the REJECT follow-up.
 - Outcome: a special test is an extra quality test with the rules of the visual test. Units that a test destroyed are recorded once, in
   Keputusan Akhir as a sample.
-- Success signal: AC46–AC54 pass.
+- Success signal: AC46–AC57 pass.
 - Non-goals: a change of the name, the plan, the photos, or the maximum of 3 tests; a shared sample between tests (BR21 stays); a new way to
   record destroyed units; a change of the Goods Issue screens for other purposes.
 - Affected data: `qc_decision_special_tests.destructive`, `qc_issues.special_test_id`, and `qc_lots.special_sample_qty` go away, with their
@@ -152,6 +152,12 @@ Change 2026-12-22 (no destructive test):
   unknown field there drops the whole draft, visual entries included. BR30 therefore needs a step that removes the old tick first.
 - Exists: a stored result passes `ResponseQCIncomingSchema`, whose objects drop unknown fields. An answer stored with the old fields still replays.
 - Recommendation: remove the branch and keep the normal special-test path. It already gives the result of BR25–BR27.
+- Exists on `feature/qc-full-inspection` ("Sortir 100%"), which merges to `main` first (user, 2026-12-23; read at `2f2dcabb2` and `453795d5e`):
+  - Shared: `destructiveTestAtRe`, its branch in `needsDeviationReason`, `SpecialTestCheck.destructive`, and the sample of a destructive test in `takenByRecheck`.
+  - API: the required reason of a move (`incoming.full-inspection.service.ts`), and the flag in `recheck-issue.shared.ts`.
+  - Web: `DestructiveSortWarning` and `sortMoveNeedsReason`.
+  - `reversal_blocked` gets the value `LOT_SORTED` for every Goods Issue from undecided units. It does not depend on a special test, so it stays.
+  - Its migration `20261222090500_qc_full_inspection` reads no column that this change removes.
 - Practice: SAP QM posts the destroyed quantity at the usage decision, not at the result entry
   ([SAP Help, sample destroyed](https://help.sap.com/saphelp_46c/helpdata/en/c6/f842ee4afa11d182b90000e829fbfe/content.htm)) `[Certain]`.
   The new way, a sample at Keputusan Akhir, follows this practice.
@@ -160,6 +166,7 @@ Weak points of this change (told to the user):
 
 - W1: ERP no longer forces QC to record destroyed units. If QC forgets the sample line in Keputusan Akhir, GOOD is too high by those units.
 - W2: a destroyed unit with a defect is in REJECT already. QC records only destroyed units without a defect as a sample, or the unit leaves twice.
+- W4: when a real test destroys its sample and fails, "Sortir 100%" no longer warns that a sort cannot check that characteristic. QC must know it.
 - W3: each test still takes its own units (BR21). On a small lot with a full visual inspection, no unit is left for a special test, so the save
   is refused.
 
@@ -246,6 +253,7 @@ Change 2026-12-22 (no destructive test):
 | BR28 | Units that a test destroyed are recorded in Keputusan Akhir as a sample (final-decision BR16) | user 2026-12-22 (existing feature, no new code) | form (existing) | planned (docs/plans/2026-12-22-qc-no-destructive-test.md) |
 | BR29 | The columns, constraints, and triggers of the destructive test leave the database. The migration stops without any change when a destructive test, a Goods Issue of a test, or a lot with `special_sample_qty` above 0 exists | user 2026-12-22 (remove down to the database; guard) | migration | planned (docs/plans/2026-12-22-qc-no-destructive-test.md) |
 | BR30 | A request that still sends the tick is refused, and nothing is saved. An entry that the device kept with the tick opens as a normal special test | ASSUMPTION A7 | contract, form | planned (docs/plans/2026-12-22-qc-no-destructive-test.md) |
+| BR31 | "Sortir 100%" treats every special test as the visual test. The warning of a destructive test, its required reason, and its destroyed units go away from the check, the move of a Hold, and "Cek ulang". The block "Lot sudah disortir" of a Goods Issue stays | user 2026-12-23 (remove the destructive parts of "Sortir 100%" too) | pure function, service, form | planned (docs/plans/2026-12-22-qc-no-destructive-test.md) |
 
 ## Acceptance criteria
 
@@ -314,10 +322,13 @@ Change 2026-12-22 (no destructive test), with the data above:
 | AC52 | BR26 | Given the lot of AC47 decided with REJECT 4, when Purchasing opens its REJECT follow-up, then it shows the 3 visual lines and the line of "Uji Bocor" with their photos | Purchasing follow-up | API test |
 | AC53 | BR28 | Given the lot of AC47 with 12 destroyed units without a defect, when Kepala QC adds a sample of 12 with the reason "Uji Bocor", then Total Good is 984 and one Goods Issue `SAMPLING` of 12 exists | Keputusan Akhir | API test (existing sample test, with a special test) |
 | AC54 | BR29 | Given a database without destructive data, when the migration runs, then the three columns are gone and every other special test stays the same. Given one destructive test, then the migration fails and changes nothing | - | migration test |
+| AC55 | BR31 | Given L1, visual issue lines of 3, and the special test "Uji Bocor" with an issue line of 1 at its Re 1, each line with a photo, when QC saves "Sortir 100%" without a reason, then it saves. No warning shows, no Goods Issue exists, the BA holds 1.000, and the rest to sort is 996 | Cek Kualitas | shared unit test, API test, FE UI test |
+| AC56 | BR31 | Given the plain Hold of AC49, when Kepala QC moves it to "Sortir 100%" without a reason, then the move saves, and no warning shows | Cek Kualitas (follow-up) | API test, FE UI test |
+| AC57 | BR31 | Given a lot with a Goods Issue that took undecided units and an active sort result, when a user with `qc:issue:reverse` opens that Goods Issue, then "Balik Pengeluaran" is off with "Lot sudah disortir. Koreksi hasil sortir dulu.", and a direct reversal is refused | Goods Issue detail | API test, FE UI test (existing) |
 
 QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 
-Change 2026-12-22 (no destructive test): report needed: black box AC46–AC53, white box BR25–BR30, plus the re-run of AC1–AC24, AC29, AC30, AC36,
+Change 2026-12-22 (no destructive test): report needed: black box AC46–AC53 and AC55–AC57, white box BR25–BR31, plus the re-run of AC1–AC24, AC29, AC30, AC36,
 AC37, AC43, and AC45. The migration test covers AC54.
 
 ## Abuse cases
@@ -380,7 +391,7 @@ Change 2026-12-22 (no destructive test):
 | C1 | Problem and outcome | Clear | user 2026-12-22 |
 | C2 | Actors, permissions, scope | Clear | no new key; the reversal of a destructive Goods Issue goes away |
 | C3 | Scope and non-goals | Clear | user 2026-12-22 |
-| C4 | Rules and examples | Clear | BR25–BR30, AC46–AC54 |
+| C4 | Rules and examples | Clear | BR25–BR31, AC46–AC57 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR29; not deployed, so no data on production or staging (user 2026-12-23) |
 | C6 | States and transitions | Clear | outcomes unchanged; "Tolak seluruh lot" without an exception (BR27) |
 | C7 | UX flow and list mode | Clear | the tick, its hints, and the destroyed-units lines go away; no new screen |
@@ -389,7 +400,7 @@ Change 2026-12-22 (no destructive test):
 | C10 | Non-functional, privacy, compliance | Clear | stock moves once, at Keputusan Akhir (BR27, BR28) |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; `@erp/shared` decision DTOs; `purchase` REJECT follow-up |
 | C12 | Terminology | Clear | the terms "Uji merusak sampel" and the REJECT part of "Uji Khusus" leave `docs/product-context.md` in a plan task |
-| C13 | Completion signal | Clear | AC46–AC54 |
+| C13 | Completion signal | Clear | AC46–AC57 |
 
 ## Clarifications
 
@@ -450,6 +461,8 @@ Change 2026-12-22 (no destructive test):
 - Q: Does production or staging hold such data? → A: "Belum tahu, saya cek dulu"; the migration also gets a guard (user, BR29)
 - Q: Result of the count? → A (2026-12-23): "belum diterapkan saat ini masih jalan dilocalku aja". The feature is not deployed (user, BR29)
 - Q: BR25–BR30, A7, and A8 at the Ready stop, and the removal merges before "Sortir 100%"? → A (2026-12-23): "ya" (user)
+- Q: Which change merges first, this removal or "Sortir 100%"? → A (2026-12-23): "Sortir 100%" first. This change then removes its
+  destructive parts too (user, BR31). This answer replaces the order of the "ya" above
 - Design note: the refusal of BR30 is a parse error, so it comes before the replay lookup. A resend from an old tab of a check that has a
   special test answers 422, also when the first send was saved. AB14 covers saved checks without a special test, and new requests. No
   such old tab exists outside local use
@@ -471,6 +484,7 @@ holder writes the ARC files in this session (all positions: Kujangga).
 
 Reopened: 2026-12-22, by the user, to remove the destructive test (BR25–BR30, AC46–AC54, AB13–AB15).
 Ready: 2026-12-23, Kujangga (SA), for the change 2026-12-22, with the assumptions A7 and A8, which the user accepted.
+Extended: 2026-12-23, by the user, with "Sortir 100%" (BR31, AC55–AC57).
 
 SA hand-off (2026-12-23, Kujangga as SA): part A passed for the change. Open for ARC: none. The same holder writes the ARC files.
 

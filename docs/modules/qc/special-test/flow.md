@@ -97,6 +97,7 @@ sequenceDiagram
 | Hold, then Release or sorting without a new sample | The decision reuses the sample. The lines of the first check count once | planned |
 | Hold, then "Tolak seluruh lot" | REJECT is the whole accepted quantity | planned |
 | Keputusan Akhir | GOOD = undecided − REJECT − samples. REJECT holds the lines of every test. Destroyed units are a sample here (BR28) | planned |
+| "Sortir 100%" from a check or a move | No Goods Issue and no extra reason. The rest to sort is the undecided quantity minus the issue lines of every test (BR31) | planned |
 | Correction of a check | Follows the existing guard for every Goods Issue of the decision, without an exception | planned |
 | Reversal of a Goods Issue | Follows the existing guards, without the special-test guard | planned |
 

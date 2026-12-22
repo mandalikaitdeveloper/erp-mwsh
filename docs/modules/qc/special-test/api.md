@@ -173,13 +173,15 @@ Status: planned ([plan](../../../plans/2026-12-22-qc-no-destructive-test.md)). T
 |---|---|---|
 | `POST /api/app/qc/incoming/:slug/decisions` | A special test has no `destructive`. The strict object refuses the field, also with the value `false`: 422 `VALIDATION_ERROR`, before any upload or write. The check posts no Goods Issue | AC48, AB13 |
 | `GET /api/app/qc/incoming/:slug` | The lot loses `special_test_blockers` and `special_sample_qty`. A special test of a decision loses `destructive` and `issue` | AC49, AC51 |
-| Goods Issue list and detail of `qc/issue` | Lose `special_test` and `reversal_blocked`. `lot_code` stays | AC48 |
-| Goods Issue reversal of `qc/issue` | Loses 409 `QC_SPECIAL_SAMPLE_LOT_DECIDED`. Every other guard stays | – |
+| Goods Issue list and detail of `qc/issue` | Lose `special_test`. `reversal_blocked` loses the value `LOT_DECIDED` and keeps `LOT_SORTED`. `lot_code` stays | AC48, AC57 |
+| `POST /api/app/qc/incoming/:slug/full-inspections` | `reason` is always optional. The order stores a reason that the request has | AC56 |
+| Goods Issue reversal of `qc/issue` | Loses 409 `QC_SPECIAL_SAMPLE_LOT_DECIDED`. Every other guard stays, `QC_LOT_SORTED` included | – |
 | Purchasing REJECT follow-up reads | Return the lines and photos of every special test | AC52 |
 
 - Error codes that go away: `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED`, `QC_SPECIAL_SAMPLE_LOT_DECIDED`. `QC_SPECIAL_SAMPLE_ABOVE_LOT` stays (BR21).
 - REJECT rule (BR26): a visual line counts. A special-test line counts on the decision that took the sample. A later decision that
   reuses the sample only refers to the line, so each line counts once.
+- "Cek ulang" takes the issue lines of every test out of the next check. No test takes its whole sample out (BR31).
 - `canRejectLot` and `lotQualityStatus` compare with the accepted quantity again.
 - The internal option `specialTestHold` and the skip of `assertNoFinalDecisionWaits` go away. A `DIRECT` lot issues GOOD only.
 - Stored results: the response objects drop unknown fields, so an answer stored with the old fields still replays.
