@@ -184,7 +184,9 @@ const FORM = "Unduh Pemeriksaan Barang Datang";
 
 describe("Unduh Pemeriksaan Barang Datang (form-templates BR12, BR13)", () => {
   it("AC16 a released count alone offers the form, and it goes to the print tab", async () => {
-    show([], { lot: inspected({ counts: [wireCount("c-1")] }) });
+    const lot = inspected({ counts: [wireCount("c-1")] });
+    vi.spyOn(incomingService, "detail").mockResolvedValue(incomingWith([wireLot("lot-0012", lot)]));
+    show([], { lot });
     openMenu();
     expect(items()).toEqual(["Unduh Laporan Kuantitas", FORM]);
     fireEvent.click(screen.getByRole("menuitem", { name: FORM }));
