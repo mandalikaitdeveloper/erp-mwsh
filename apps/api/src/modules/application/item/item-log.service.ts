@@ -16,6 +16,8 @@ const TRACKED_FIELDS = [
     "is_others",
     // BR15: the FG setting "Rencanakan Pembelian" is logged like the other fields.
     "plan_purchase",
+    // qc special-test-required BR3: the flag "Wajib uji khusus".
+    "special_test_required",
 ] as const;
 
 const valueOf = (item: ResponseItemDTO, field: (typeof TRACKED_FIELDS)[number]): string =>

@@ -60,7 +60,8 @@ export const bulkChangeItemPlanPurchase = async (
 
         const { count } = await tx.item.updateMany({
             where: { id: { in: input.ids }, type, deleted_at: null },
-            data: { plan_purchase: input.plan_purchase, version: { increment: 1 }, updated_by: actorEmail },
+            // qc special-test-required BR2: turning the setting off clears the flag in the same statement (the CHECK is the last guard).
+            data: { plan_purchase: input.plan_purchase, ...(input.plan_purchase ? {} : { special_test_required: false }), version: { increment: 1 }, updated_by: actorEmail },
         });
         return { count, skus: ofType.map((row) => row.sku).sort() };
     });
