@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
 import { ApiClientError } from "@/lib/api";
@@ -20,7 +20,7 @@ import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
 import { incomingWith, wireBaFile, wireCount, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 import { WithBaUpload } from "./ba-upload.render";
-import { DECIDE_GRANTS } from "./decision.render";
+import { DECIDE_GRANTS, RELEASE_GRANTS } from "./decision.render";
 
 function show(decisions: Record<string, unknown>[], { grants = DECIDE_GRANTS, locked = false, lot = {} }: { grants?: string[]; locked?: boolean; lot?: Record<string, unknown> } = {}) {
   const store = signInWith(grants);
@@ -39,7 +39,7 @@ afterEach(() => { vi.resetAllMocks(); });
 it("AC61 D14 a HOLD offers its BA and the upload, and the BA goes to the print tab", async () => {
   show([wireHold()]);
   openMenu();
-  expect(items()).toEqual(["Unduh BA BAH-202612-00001", "Unggah BA", "Unduh Laporan Kualitas"]);
+  expect(items()).toEqual(["Unduh BA BAH-202612-00001", "Isi BAH-202612-00001", "Unggah BA", "Unduh Laporan Kualitas"]);
   fireEvent.click(screen.getByRole("menuitem", { name: /^Unduh BA/ }));
   await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
   const html = await printMock.mock.calls[0]![0]();
@@ -86,7 +86,7 @@ const COUNT_GRANTS = ["qc:incoming:read", "qc:incoming:count", "purchase:po:loca
 it.each([["with the count keys", COUNT_GRANTS, true], ["without qc:incoming:count", DECIDE_GRANTS, false]])("final-decision BR7 a count on HOLD has its BA, and the upload %s: %s", (_case, grants, uploads) => {
   show([], { grants, lot: { counted_at: null, hold_qty: 0, counts: [wireCount("c-1", { outcome: "HOLD", ba_number: "BAK-202612-00001" })] } });
   openMenu();
-  expect(items()).toEqual(["Unduh BA Kuantitas BAK-202612-00001", ...(uploads ? ["Unggah BA Kuantitas"] : [])]);
+  expect(items()).toEqual(["Unduh BA Kuantitas BAK-202612-00001", ...(uploads ? ["Isi BAK-202612-00001", "Unggah BA Kuantitas"] : [])]);
 });
 
 it("BR10 the label dialog ends when the lot is no longer RELEASE", async () => {
@@ -107,8 +107,7 @@ it.each(["HOLD", "REJECT", null])("AC9 AC10 status %s without a quality check ha
 
 it("a reader without the PO category key, and a corrected receive, have no menu", () => {
   show([wireHold()], { grants: ["qc:incoming:read", "qc:incoming:decide"] });
-  const corrections = [{ slug: "c-1", kind: "RECEIVE", source_event_slug: "lot-0012", reason: "Salah", occurred_on: "2026-12-16", created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" }];
-  show([], { lot: { counted_at: null, hold_qty: 0, corrections } });
+  show([], { lot: { counted_at: null, hold_qty: 0, corrections: receiveCorrected } });
   expect(screen.queryByRole("button", { name: /^Dokumen/ })).toBeNull();
 });
 
@@ -116,6 +115,64 @@ it.each([["without qc:incoming:decide", { grants: ["qc:incoming:read", "purchase
   show([wireHold()], options);
   openMenu();
   expect(items()).toEqual(["Unduh BA BAH-202612-00001", "Unduh Laporan Kualitas"]);
+});
+
+const receiveCorrected = [{ slug: "c-1", kind: "RECEIVE", source_event_slug: "lot-0012", reason: "Salah", occurred_on: "2026-12-16", created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" }];
+const countHold = (fields: Record<string, unknown> = {}) => wireCount("c-1", { outcome: "HOLD", ba_number: "BAK-202612-00001", ...fields });
+const released = wireDecision("qcd-2", { good_qty: 1000 });
+const ENDED = { lot: { hold_qty: 0, quality_status: "RELEASE" } };
+const deleted = (slug: string) => ({ ...wireBaFile(slug), deleted_at: "2026-12-16T04:00:00.000Z" });
+
+describe("Isi Berita Acara (form-templates BR5 to BR8)", () => {
+  it("AC6 one signed file of two hides the change, and the last delete brings it back", () => {
+    const { update } = show([wireHold([wireBaFile("ba-1"), wireBaFile("ba-2")])]);
+    update([wireHold([deleted("ba-1"), wireBaFile("ba-2")])]);
+    openMenu();
+    expect(items()).not.toContain("Isi BAH-202612-00001");
+    update([wireHold([deleted("ba-1"), deleted("ba-2")])]);
+    expect(items()).toContain("Isi BAH-202612-00001");
+  });
+
+  it("AC8 BR7 an ended Hold without a signed file opens its stored texts", async () => {
+    show([{ ...wireHold(), hold_action: { root_cause: "Segel rusak", corrective_action: null, preventive_action: null, conclusion: null } }, released], ENDED);
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Isi BAH-202612-00001" }));
+    expect(await screen.findByRole("dialog", { name: "Isi Berita Acara BAH-202612-00001" })).toBeTruthy();
+    expect(screen.getByLabelText("Akar Permasalahan")).toHaveProperty("value", "Segel rusak");
+  });
+
+  it("AC9 an ended Hold with a signed file offers no change and no hint to delete", () => {
+    show([wireHold([wireBaFile()]), released], ENDED);
+    openMenu();
+    expect(items().filter((name) => name?.startsWith("Isi"))).toEqual([]);
+    expect(document.body.textContent).not.toContain("Hapus semua file");
+  });
+
+  it("AC10 a corrected Hold offers no change, and an ended quantity Hold does", () => {
+    show([{ ...wireHold(), reversed: true }], { grants: COUNT_GRANTS.concat("qc:incoming:decide"), lot: { counts: [countHold(), wireCount("c-2")] } });
+    openMenu();
+    expect(items().filter((name) => name?.startsWith("Isi"))).toEqual(["Isi BAK-202612-00001"]);
+  });
+
+  it("AC29 BR8 a corrected receipt leaves only the BA of each Hold, marked", () => {
+    show([wireHold()], { grants: COUNT_GRANTS.concat("qc:incoming:decide"), lot: { counted_at: null, hold_qty: 0, quality_status: "HOLD", counts: [countHold()], corrections: receiveCorrected } });
+    openMenu();
+    expect(items()).toEqual(["Unduh BA Kuantitas BAK-202612-00001 (Dibatalkan)", "Unduh BA BAH-202612-00001 (Dibatalkan)"]);
+  });
+
+  const READER = ["qc:incoming:read", "purchase:po:local:read"];
+  it.each([
+    ["a reader with PO category receive", [...READER, "purchase:po:local:receive"], []],
+    ["QC staff", [...COUNT_GRANTS, "qc:incoming:decide"], ["Isi BAK-202612-00001", "Isi BAH-202612-00001"]],
+    ["Kepala QC", [...COUNT_GRANTS, ...RELEASE_GRANTS], ["Isi BAK-202612-00001", "Isi BAH-202612-00001"]],
+    ["a QC reader", READER, []],
+    ["qc:incoming:count without PO category receive", [...READER, "qc:incoming:count"], []],
+  ])("FS01 the permission matrix: %s", (_who, grants, changes) => {
+    show([wireHold()], { grants, lot: { counted_at: null, hold_qty: 0, counts: [countHold()] } });
+    openMenu();
+    expect(items().filter((name) => name?.startsWith("Isi"))).toEqual(changes);
+    expect(items()).toEqual(expect.arrayContaining(["Unduh BA Kuantitas BAK-202612-00001", "Unduh BA BAH-202612-00001"]));
+  });
 });
 
 it("a refused upload keeps its message after the refresh ended the HOLD", async () => {

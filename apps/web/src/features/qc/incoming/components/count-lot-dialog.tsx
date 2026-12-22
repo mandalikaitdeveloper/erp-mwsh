@@ -29,6 +29,7 @@ import { CountConfirmDialog, type CountConfirmation } from "./count-confirm-dial
 import { CountColumnsField } from "./count-columns";
 import { CountHoldPanel } from "./count-hold-panel";
 import { CountWeights } from "./count-weights";
+import { useHoldAction } from "./hold-action-provider";
 import { countChecks } from "./lot-check-view";
 import { LotBaDialogs, type HoldDialog } from "./lot-ba-section";
 import { LotDraftNotice } from "./lot-draft-notice";
@@ -100,6 +101,9 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   });
   const guard = useLotDialogGuard({ dirty: isDirty && !waiting && !draft.kept, uncertain, busy, onClose });
   const upload = useBaUpload();
+  const holdAction = useHoldAction();
+  // An upload or a save of the BA texts with an unknown result can change the version of the lot, so the count waits (DS-M07).
+  const blocked = waiting || upload.uncertain || holdAction.uncertain;
   const { has } = usePermissions();
   const canRelease = has(PERMISSIONS.qc.incomingRelease);
   const [holdDialog, setHoldDialog] = useState<HoldDialog | null>(null);
@@ -212,7 +216,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
         description={following ? "Lot tetap di Gudang QC sampai ada keputusan. Pilih cek lagi atau release." : description}
         checks={countChecks(lot.checks, lot.unit)} currentTab={following && "Tindak Lanjut"}
         fact={<>{following ? "Ditahan" : `Cek ke-${lot.check_number} · Jumlah diterima`} <strong>{qty(lot.received_qty, lot.unit)}</strong></>}
-        onClose={guard.requestClose} methods={form} onSubmit={following && !canRelease ? (event) => event?.preventDefault() : save} locked={busy || uncertain} loading={waiting}
+        onClose={guard.requestClose} methods={form} onSubmit={blocked || (following && !canRelease) ? (event) => event?.preventDefault() : save} locked={busy || uncertain} loading={waiting}
         notice={<div ref={top} className="flex flex-col gap-3 empty:hidden">
           {uncertain && <CountStatusNotice canResend={command.canResend} busy={busy} reload={reload} />}
           {waiting && saved === "failed" && <CountSavedNotice reload={reload} />}
@@ -222,12 +226,12 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
         </div>}
         summary={waiting ? null : summary ? countResultText(lot.received_qty, summary.counted_qty, lot.unit) : "Good — · Issue —"}
         actions={following && !canRelease && !uncertain ? <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>
-          : <LotSaveActions saveLabel={following ? "Release" : saveLabel} busy={busy} waiting={waiting || upload.uncertain}
+          : <LotSaveActions saveLabel={following ? "Release" : saveLabel} busy={busy} waiting={blocked}
             uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={following !== undefined} />}
       >
         <div ref={body} className="flex min-w-0 flex-col gap-5">
           {following ? (
-            <CountHoldPanel form={form} lot={lot} {...following} canRelease={canRelease} disabled={busy || waiting || upload.uncertain} onOpen={setHoldDialog}
+            <CountHoldPanel form={form} lot={lot} {...following} canRelease={canRelease} disabled={busy || blocked} uncertain={uncertain} onOpen={setHoldDialog}
               onRecheck={() => form.reset({ ...nextCheckValues(lot), recheck: true })} />
           ) : (
             <>

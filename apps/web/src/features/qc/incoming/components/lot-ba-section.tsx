@@ -1,38 +1,72 @@
 import { useState } from "react";
-import { Download, Trash2, Upload } from "lucide-react";
+import { Download, FilePenLine, Trash2, Upload } from "lucide-react";
 import { QC_BA_MAX_ACTIVE, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
+import { QC_HOLD_ACTION_FIELDS, type ResponseQCHoldActionDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { Button } from "@/components/ui/button";
 import { QCIconButton } from "@/features/qc/components/qc-icon-button";
+import { cn } from "@/lib/utils";
 import { AttachmentDeleteDialog } from "../../attachment/components/attachment-delete-dialog";
 import { AttachmentPreviewDialog } from "../../attachment/components/attachment-preview-dialog";
 import { formatFileSize } from "../../attachment/qc-attachment-files";
 import type { BaHold } from "../incoming-decision-forms";
+import { HOLD_ACTION_LABEL } from "../incoming-hold-action-form.schema";
+import { useCanChangeHoldAction } from "../use.incoming-hold-action";
 import { BaUploadNotice, useBaUpload } from "./ba-upload-provider";
+import { HoldActionNotice, useHoldAction } from "./hold-action-provider";
 import { sectionTitle } from "./lot-fields";
 
 /** A dialog of the HOLD. It has its own form, so it stays outside the form of the check. */
 export type HoldDialog = { kind: "preview" | "delete"; file: ResponseQCAttachmentDTO };
 
 type LotBaSectionProps = {
+  /** An open HOLD: the follow-up shows no other one, so its signed files can always be deleted. */
   hold: BaHold;
+  /** The four texts of the HOLD. Null: never filled in. */
+  texts: ResponseQCHoldActionDTO | null | undefined;
+  category: ResponseQCIncomingDTO["po"]["category"];
   /** The signed files that were not deleted. */
   files: readonly ResponseQCAttachmentDTO[];
+  /** The save of this dialog has an unknown result, so the texts wait for it (DS-M07). */
+  uncertain: boolean;
   onOpen: (dialog: HoldDialog) => void;
   onPrint: () => void;
   printing: boolean;
 };
 
-/** The Berita Acara of a HOLD: its print and its signed files. A quantity HOLD and a quality HOLD share it. */
-export function LotBaSection({ hold, files, onOpen, onPrint, printing }: LotBaSectionProps) {
+/** The Berita Acara of a HOLD: its texts, its print, and its signed files. A quantity HOLD and a quality HOLD share it. */
+export function LotBaSection({ hold, texts, category, files, uncertain, onOpen, onPrint, printing }: LotBaSectionProps) {
   const upload = useBaUpload();
+  const holdAction = useHoldAction();
+  const canChange = useCanChangeHoldAction(category)(hold.owner);
+  // One unknown save at a time: each other write of this part waits for its result (DS-M07).
+  const waiting = upload.uncertain || holdAction.uncertain;
   return (
     <section aria-label="Berita Acara" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className={sectionTitle}>Berita Acara {hold.ba_number}</h3>
-        <Button type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={printing} onClick={onPrint}>
-          <Download className="size-3.5" aria-hidden /> Unduh BA
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {canChange && files.length === 0 && !waiting && !uncertain && (
+            <Button type="button" variant="outline" size="sm" className="max-sm:h-11" onClick={() => holdAction.open(hold, texts)}>
+              <FilePenLine className="size-3.5" aria-hidden /> Isi Berita Acara
+            </Button>
+          )}
+          <Button type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={printing} onClick={onPrint}>
+            <Download className="size-3.5" aria-hidden /> Unduh BA
+          </Button>
+        </div>
       </div>
+      <dl className="flex flex-col gap-2 rounded-md border border-border px-3 py-2">
+        {QC_HOLD_ACTION_FIELDS.map((field) => (
+          <div key={field}>
+            <dt className="text-xs text-muted-foreground">{HOLD_ACTION_LABEL[field]}</dt>
+            <dd className={cn("whitespace-pre-wrap break-words text-sm", !texts?.[field] && "text-muted-foreground")}>{texts?.[field] || "Belum diisi"}</dd>
+          </div>
+        ))}
+      </dl>
+      {canChange && files.length > 0 && (
+        <p className="text-xs text-muted-foreground">Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah. Hapus semua file itu dulu untuk mengubahnya.</p>
+      )}
+      <HoldActionNotice />
       <BaUploadNotice />
       {files.length === 0 ? <p className="text-sm text-warning">BA bertanda tangan belum ada. Lot tetap bisa dilanjutkan.</p> : (
         <ul aria-label="BA bertanda tangan" className="flex flex-col gap-1">
@@ -43,7 +77,7 @@ export function LotBaSection({ hold, files, onOpen, onPrint, printing }: LotBaSe
               </Button>
               <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                 {formatFileSize(file.size_bytes)}
-                <QCIconButton className="size-8" disabled={upload.uncertain} label={`Hapus ${file.original_name}`} onClick={() => onOpen({ kind: "delete", file })}>
+                <QCIconButton className="size-8" disabled={waiting} label={`Hapus ${file.original_name}`} onClick={() => onOpen({ kind: "delete", file })}>
                   <Trash2 className="size-4" aria-hidden />
                 </QCIconButton>
               </span>
@@ -51,7 +85,7 @@ export function LotBaSection({ hold, files, onOpen, onPrint, printing }: LotBaSe
           ))}
         </ul>
       )}
-      {files.length < QC_BA_MAX_ACTIVE && !upload.uncertain && (
+      {files.length < QC_BA_MAX_ACTIVE && !waiting && (
         <Button type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" onClick={() => upload.open(hold)}>
           <Upload className="size-3.5" aria-hidden /> Unggah BA
         </Button>

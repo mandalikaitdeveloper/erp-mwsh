@@ -17,6 +17,8 @@ type CountHoldPanelProps = {
   hold: NonNullable<CountLot["hold"]>;
   source: LotPrint;
   disabled: boolean;
+  /** The save of the follow-up has an unknown result (DS-M07). */
+  uncertain: boolean;
   /** The user holds the release key (final-decision BR36). */
   canRelease: boolean;
   onOpen: (dialog: HoldDialog) => void;
@@ -24,7 +26,7 @@ type CountHoldPanelProps = {
 };
 
 /** "Tindak Lanjut Hold" of Cek Kuantitas: the result of the HOLD, its BA, and the two ways on (final-decision BR34, BR35). */
-export function CountHoldPanel({ form, lot, hold, source, disabled, canRelease, onOpen, onRecheck }: CountHoldPanelProps) {
+export function CountHoldPanel({ form, lot, hold, source, disabled, uncertain, canRelease, onOpen, onRecheck }: CountHoldPanelProps) {
   const { print, isPending } = useActionLotPrint();
   return (
     <>
@@ -33,7 +35,7 @@ export function CountHoldPanel({ form, lot, hold, source, disabled, canRelease, 
         <AlertTitle>Kuantitas lot ditahan.</AlertTitle>
         <AlertDescription><p>{countResultText(hold.expected_qty, hold.actual_qty, lot.unit)}{hold.note && ` · ${hold.note}`}</p></AlertDescription>
       </Alert>
-      <LotBaSection hold={baCountHoldOf(source, hold)} files={activeBaFiles(hold)} onOpen={onOpen} printing={isPending}
+      <LotBaSection hold={baCountHoldOf(source, hold)} texts={hold.hold_action} category={source.incoming.po.category} files={activeBaFiles(hold)} uncertain={uncertain} onOpen={onOpen} printing={isPending}
         onPrint={() => void print(() => renderCountPrint({ ...source, count: hold }))} />
       <HoldRecheckCard checkNumber={lot.check_number} example="Pakai bila supplier sudah mengirim kekurangannya." disabled={disabled} onStart={onRecheck} />
       {!canRelease ? <ReleaseKeyNotice /> : <section aria-labelledby="hold-release" className="flex flex-col gap-3 rounded-md border border-border bg-muted/40 px-3 py-2.5">

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
 
-const { decideMock, uploadMock, removeMock, printMock, copyMock } = vi.hoisted(() => ({ decideMock: vi.fn(), uploadMock: vi.fn(), removeMock: vi.fn(), printMock: vi.fn(), copyMock: vi.fn() }));
+const { decideMock, textsMock, uploadMock, removeMock, printMock, copyMock } = vi.hoisted(() => ({ decideMock: vi.fn(), textsMock: vi.fn(), uploadMock: vi.fn(), removeMock: vi.fn(), printMock: vi.fn(), copyMock: vi.fn() }));
 vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
 vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => ({
   ...await original<typeof import("@/features/qc/incoming/incoming-decision.service")>(), decide: decideMock,
@@ -12,6 +12,7 @@ vi.mock("@/features/qc/incoming/incoming-decision.service", async (original) => 
   // The link of the one photo of wireHold: the BA prints exactly the photos of its decision (final-decision BR52).
   decisionPhotoLinks: vi.fn(async () => ({ photos: [{ slug: "photo-1", url: "https://files.example.com/photo-1.jpg", expires_at: new Date() }] })),
 }));
+vi.mock("@/features/qc/incoming/incoming-hold-action.service", () => ({ updateCountTexts: vi.fn(), updateDecisionTexts: textsMock }));
 // A Hold line needs a photo (final-decision BR50); jsdom cannot draw the copy.
 vi.mock("@/features/qc/incoming/defect-photo-copy", async (original) => ({
   ...await original<typeof import("@/features/qc/incoming/defect-photo-copy")>(), copyDefectPhoto: copyMock,
@@ -21,8 +22,9 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(), useBlocker: () => ({ status: "idle" }),
 }));
 
+import { leaveUnknown } from "../qc.render";
 import { incomingWith, livePlan, noPlan, planFields, PLAN_KEY, wireBaFile, wireDecision, wireHold, wireLot } from "./decision.fixtures";
-import { click, DECIDE_GRANTS, field, fillDefect, openDecision, pick, reload, total, type, typeTotal } from "./decision.render";
+import { click, DECIDE_GRANTS, field, fillDefect, openDecision, pick, RELEASE_GRANTS, reload, total, type, typeTotal } from "./decision.render";
 
 const SAVE = "Simpan";
 const NO_BA = "BA bertanda tangan belum ada. Lot tetap bisa dilanjutkan.";
@@ -250,6 +252,106 @@ describe("a lot on HOLD with its signed BA", () => {
   it("five files leave no Unggah BA", () => {
     openDecision(held([1, 2, 3, 4, 5].map((n) => wireBaFile(`ba-${n}`))));
     expect(screen.queryByRole("button", { name: "Unggah BA" })).toBeNull();
+  });
+});
+
+describe("Isi Berita Acara in the follow-up of a quality Hold (form-templates)", () => {
+  const LOCK = "Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah. Hapus semua file itu dulu untuk mengubahnya.";
+  const UNKNOWN = "Status penyimpanan belum pasti";
+  const withTexts = (hold_action: Record<string, string | null> | null, files: Record<string, unknown>[] = [], version = 3) =>
+    incomingWith([heldLot([], { version, decisions: [{ ...wireHold(files), hold_action }] })]);
+  const shownText = (label: string) => screen.getAllByRole("term").find((term) => term.textContent === label)?.nextElementSibling?.textContent;
+  const openTexts = () => { click("Isi Berita Acara"); return within(screen.getByRole("dialog", { name: "Isi Berita Acara BAH-202612-00001" })); };
+
+  it("AC2 shows the four texts with their line breaks, and opens them", () => {
+    openDecision(withTexts({ root_cause: "Segel rusak\nBox basah", corrective_action: null, preventive_action: null, conclusion: "Dirilis" }));
+    expect(["Akar Permasalahan", "Tindakan Perbaikan", "Tindakan Pencegahan", "Kesimpulan"].map(shownText)).toEqual(["Segel rusak\nBox basah", "Belum diisi", "Belum diisi", "Dirilis"]);
+    expect(screen.getByText(/Segel rusak/).className).toContain("whitespace-pre-wrap");
+    expect(openTexts().getByLabelText("Akar Permasalahan")).toHaveProperty("value", "Segel rusak\nBox basah");
+  });
+
+  it("AC6 a signed file locks the texts with its note, also one of two, and the last delete opens them", () => {
+    const removed = (slug: string) => ({ ...wireBaFile(slug), deleted_at: "2026-12-16T04:00:00.000Z" });
+    const { update } = openDecision(withTexts(null, [wireBaFile("ba-1"), wireBaFile("ba-2")]));
+    expect(screen.getByText(LOCK)).toBeTruthy();
+    update(withTexts(null, [removed("ba-1"), wireBaFile("ba-2")], 4));
+    expect(screen.getByText(LOCK)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Isi Berita Acara" })).toBeNull();
+    update(withTexts(null, [removed("ba-1"), removed("ba-2")], 5));
+    expect(screen.queryByText(LOCK)).toBeNull();
+    expect(screen.getByRole("button", { name: "Isi Berita Acara" })).toBeTruthy();
+  });
+
+  it.each([["a QC reader", ["qc:incoming:read", "purchase:po:local:read"], false], ["a reader with PO category receive", ["qc:incoming:read", "purchase:po:local:read", "purchase:po:local:receive"], false],
+    ["QC staff", DECIDE_GRANTS, true], ["Kepala QC", RELEASE_GRANTS, true]])("FS01 the permission matrix: %s reads the texts, and only the keys of Simpan change them", (_who, grants, allowed) => {
+    const { update } = openDecision(withTexts({ root_cause: "Segel rusak", corrective_action: null, preventive_action: null, conclusion: null }), grants);
+    expect(shownText("Akar Permasalahan")).toBe("Segel rusak");
+    expect(screen.getByRole("button", { name: "Unduh BA" })).toBeTruthy();
+    expect(Boolean(screen.queryByRole("button", { name: "Isi Berita Acara" }))).toBe(allowed);
+    update(withTexts(null, [wireBaFile()], 4));
+    expect(Boolean(screen.queryByText(LOCK))).toBe(allowed);
+  });
+
+  it("a saved text keeps the entries, and the Release sends the new version of the lot", async () => {
+    textsMock.mockResolvedValue(withTexts({ root_cause: "Segel rusak", corrective_action: null, preventive_action: null, conclusion: null }, [], 4));
+    const { update } = openDecision(withTexts(null));
+    pick("Release");
+    type(/^Alasan release/, "Disetujui pembeli");
+    const texts = openTexts();
+    fireEvent.change(texts.getByLabelText("Akar Permasalahan"), { target: { value: "Segel rusak" } });
+    fireEvent.click(texts.getByRole("button", { name: SAVE }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Isi Berita Acara/ })).toBeNull());
+    expect(textsMock.mock.calls[0]).toEqual(["inc-1", "qcd-hold", expect.objectContaining({ expected_lot_version: 3, root_cause: "Segel rusak" }), expect.any(Function)]);
+    update(withTexts({ root_cause: "Segel rusak", corrective_action: null, preventive_action: null, conclusion: null }, [], 4));
+    expect(shownText("Akar Permasalahan")).toBe("Segel rusak");
+    click(SAVE);
+    await waitFor(() => expect(item()).toMatchObject({ expected_lot_version: 4, result: "RELEASED", deviation_reason: "Disetujui pembeli" }));
+  });
+
+  it("DS-M07 while a text save is unknown every other save of the follow-up waits, also with Enter, and the original attempt opens again", async () => {
+    textsMock.mockRejectedValueOnce(new TypeError("Lost"));
+    const { update } = openDecision(withTexts(null));
+    pick("Release");
+    type(/^Alasan release/, "Disetujui pembeli");
+    const texts = openTexts();
+    fireEvent.change(texts.getByLabelText("Akar Permasalahan"), { target: { value: "Segel rusak" } });
+    fireEvent.click(texts.getByRole("button", { name: SAVE }));
+    await texts.findByText(UNKNOWN);
+    fireEvent.click(texts.getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+
+    const follow = within(await screen.findByRole("dialog", { name: "Tindak Lanjut Hold" }));
+    expect(follow.getByText(UNKNOWN)).toBeTruthy();
+    expect(follow.getByRole("button", { name: SAVE })).toHaveProperty("disabled", true);
+    expect(follow.getByRole("button", { name: "Mulai Cek 2" })).toHaveProperty("disabled", true);
+    expect(follow.queryByRole("button", { name: "Unggah BA" })).toBeNull();
+    expect(follow.queryByRole("button", { name: "Isi Berita Acara" })).toBeNull();
+    fireEvent.submit(screen.getByRole("dialog", { name: "Tindak Lanjut Hold" }).querySelector("form")!);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(decideMock).not.toHaveBeenCalled();
+    // Another account stored a file in the meantime.
+    update(withTexts(null, [wireBaFile()], 4));
+    expect(screen.getByRole("button", { name: "Hapus ba-1.pdf" })).toHaveProperty("disabled", true);
+
+    click("Lihat Isi Berita Acara");
+    const again = within(screen.getByRole("dialog", { name: "Isi Berita Acara BAH-202612-00001" }));
+    expect(again.getByLabelText("Akar Permasalahan")).toHaveProperty("value", "Segel rusak");
+    textsMock.mockResolvedValueOnce(withTexts(null, [], 4));
+    fireEvent.click(again.getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(screen.queryByText(UNKNOWN)).toBeNull());
+    expect(textsMock.mock.calls[1]!.slice(0, 3)).toEqual(textsMock.mock.calls[0]!.slice(0, 3));
+    expect(screen.getByRole("button", { name: SAVE })).toHaveProperty("disabled", false);
+  });
+
+  it("DS-M07 while the Release is unknown the texts offer no change", async () => {
+    decideMock.mockRejectedValueOnce(new TypeError("Lost"));
+    openDecision(withTexts(null));
+    pick("Release");
+    type(/^Alasan release/, "Disetujui pembeli");
+    click(SAVE);
+    await screen.findByText(UNKNOWN);
+    expect(shownText("Kesimpulan")).toBe("Belum diisi");
+    expect(screen.queryByRole("button", { name: "Isi Berita Acara" })).toBeNull();
   });
 });
 
