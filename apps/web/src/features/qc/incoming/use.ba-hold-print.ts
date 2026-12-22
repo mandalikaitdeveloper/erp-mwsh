@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { notifyManager, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { ApiClientError } from "@/lib/api";
@@ -36,9 +36,21 @@ export function useBaHoldRender() {
 }
 
 /**
+ * Ends the access to the cached detail after a refused read of it (FS01). A query with data keeps its error through each later fetch, so
+ * only a successful read shows the detail again. An earlier read stops, because its answer can be older than the refusal.
+ */
+function refuseDetail(client: QueryClient, slug: string, scope: string, error: ApiClientError) {
+  const target = { queryKey: qcIncomingKeys.scopedDetail(slug, scope), exact: true };
+  void client.cancelQueries(target);
+  client.getQueryCache().find(target)?.setState({ status: "error", error });
+  // After the notification of the refusal: a fast 429 or 503 would replace the refusal before the page has seen it.
+  notifyManager.schedule(() => void client.invalidateQueries(target));
+}
+
+/**
  * "Unduh BA" of one HOLD, on the pages Incoming and Penyerahan (final-decision BR14). QC signs this paper, so each print reads the
  * Incoming in its click: the loaded detail can be older than a save or a correction (form-templates BR5, BR8). A refused read (403, 404)
- * can end the access of the page too, so the open page reads its own data again and hides what it may no longer show (FS01).
+ * ends the access of the page too, so the page hides the detail at once and reads it again (FS01).
  */
 export function useActionBaPrint() {
   const client = useQueryClient();
@@ -51,8 +63,8 @@ export function useActionBaPrint() {
       // No retry: the print tab hides this page, and a hidden page pauses each retry until the print tab gives up.
       return await client.query({ ...incomingQueries.baPrint(slug, scope, () => authScopeFromStore(store)), retry: false });
     } catch (error) {
-      if (terminalIncomingError(error)) {
-        void client.invalidateQueries({ queryKey: qcIncomingKeys.scopedDetail(slug, scope), exact: true });
+      if (error instanceof ApiClientError && terminalIncomingError(error)) {
+        refuseDetail(client, slug, scope, error);
         void client.invalidateQueries({ queryKey: qcPenyerahanKeys.lots() });
       }
       throw error;

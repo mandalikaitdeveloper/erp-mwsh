@@ -61,6 +61,7 @@ function page(data: ResponseQCIncomingDTO) {
   const ui = <Provider store={store}><IncomingDetailPage slug="inc-1" /></Provider>;
   let view = render(ui, { wrapper });
   return { store, read, client,
+    leave: () => view.unmount(),
     /** Leaves the page and opens it again with the same cache. */
     comeBack: () => { view.unmount(); view = render(ui, { wrapper }); },
     readAgain: () => act(async () => {
@@ -218,7 +219,7 @@ describe.each([
     expect(screen.queryByText("LOT-HOLD")).toBeNull();
     expect(screen.queryByRole("button", { name: "Dokumen LOT-HOLD" })).toBeNull();
     // The page, the print, and one read of the page after the refusal.
-    expect(p.read).toHaveBeenCalledTimes(3);
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(3));
   });
 
   it("after a save whose refresh failed, the print has the saved texts", async () => {
@@ -272,7 +273,8 @@ describe("R3-1 a print that fails on the Incoming page", () => {
     expect(screen.getByText("LOT-HOLD")).toBeTruthy();
   });
 
-  it("FS12 a refused read keeps an unknown upload, and it opens again with its file after the access", async () => {
+  /** An upload with a lost answer, in a closed dialog. The recovery keeps the detail through a temporary failure. */
+  async function closedUnknownUpload() {
     const send = vi.spyOn(attachmentService, "upload").mockRejectedValueOnce(new TypeError("Lost"));
     const p = page(qualityHeld(7));
     await openMenu();
@@ -284,19 +286,102 @@ describe("R3-1 a print that fails on the Incoming page", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Tutup" }));
     await leaveUnknown();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-
-    p.read.mockRejectedValue(new ApiClientError(403, "Ditolak"));
-    await printBa();
-    expect(await screen.findByRole("button", { name: "Periksa Akses" })).toBeTruthy();
-    expect(screen.getByText(UNKNOWN)).toBeTruthy();
+    return { ...p, send };
+  }
+  const expectDenied = () => {
     expect(screen.queryByText("LOT-HOLD")).toBeNull();
-
-    p.read.mockResolvedValue(qualityHeld(7));
-    click("Periksa Akses");
+    expect(screen.queryByRole("button", { name: "Dokumen LOT-HOLD" })).toBeNull();
+    expect(screen.getByText(UNKNOWN)).toBeTruthy();
+  };
+  async function openAgainWithoutSend(send: Awaited<ReturnType<typeof closedUnknownUpload>>["send"]) {
     await screen.findByText("LOT-HOLD");
     click("Lihat Unggahan BA");
     expect(within(screen.getByRole("dialog", { name: `Unggah BA ${DECISION_BA}` })).getByText("hal-1.pdf")).toBeTruthy();
     expect(send).toHaveBeenCalledTimes(1);
+  }
+
+  it("FS12 a refused read keeps an unknown upload, and it opens again with its file after the access", async () => {
+    const p = await closedUnknownUpload();
+    p.read.mockRejectedValue(new ApiClientError(403, "Ditolak"));
+    await printBa();
+    expect(await screen.findByRole("button", { name: "Periksa Akses" })).toBeTruthy();
+    expectDenied();
+
+    p.read.mockResolvedValue(qualityHeld(7));
+    click("Periksa Akses");
+    await openAgainWithoutSend(p.send);
+  });
+
+  it.each([[403, 429], [404, 503]])("R4-1 a %i of the print hides the detail at once, and a %i of the page read does not bring it back", async (status, temporaryStatus) => {
+    const p = await closedUnknownUpload();
+    const late = Promise.withResolvers<ResponseQCIncomingDTO>();
+    p.read.mockRejectedValueOnce(new ApiClientError(status, "Ditolak")).mockReturnValueOnce(late.promise);
+    await printBa();
+    const access = await screen.findByRole("button", { name: "Periksa Akses" });
+    expectDenied();
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(3));
+    await act(async () => { late.reject(new ApiClientError(temporaryStatus, "Coba nanti")); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await waitFor(() => expect(disabled(access)).toBe(false));
+    expectDenied();
+
+    p.read.mockResolvedValue(qualityHeld(7));
+    fireEvent.click(access);
+    await openAgainWithoutSend(p.send);
+  });
+
+  it("R4-1 a page read that fails before the page has shown the refusal does not bring the detail back", async () => {
+    const p = await closedUnknownUpload();
+    p.read.mockRejectedValueOnce(new ApiClientError(403, "Ditolak")).mockRejectedValue(new ApiClientError(429, "Coba nanti"));
+    await printBa();
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(disabled(screen.getByRole("button", { name: "Periksa Akses" }))).toBe(false));
+    expectDenied();
+  });
+
+  it("R4-1 a page read from before the refusal does not bring the detail back", async () => {
+    const p = await closedUnknownUpload();
+    const early = Promise.withResolvers<ResponseQCIncomingDTO>();
+    const late = Promise.withResolvers<ResponseQCIncomingDTO>();
+    p.read.mockReturnValueOnce(early.promise).mockRejectedValueOnce(new ApiClientError(403, "Ditolak")).mockReturnValueOnce(late.promise);
+    // Without act: the read stays open over the next steps.
+    const reading = p.client.refetchQueries({ queryKey: qcIncomingKeys.details() });
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(2));
+    // The earlier read answers right after the refusal, before the next read of the page starts.
+    const stop = p.client.getQueryCache().subscribe((event) => { if (event.type === "updated" && event.action.type === "setState") early.resolve(qualityHeld(7)); });
+    await printBa();
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(4));
+    stop();
+    await screen.findByRole("button", { name: "Periksa Akses" });
+    expectDenied();
+    await act(async () => late.resolve(qualityHeld(7)));
+    await reading;
+    await openAgainWithoutSend(p.send);
+  });
+
+  it("R4-1 a 404 of the print with a successful page read shows the detail", async () => {
+    const p = page(qualityHeld(7));
+    await screen.findByText("LOT-HOLD");
+    p.read.mockRejectedValueOnce(new ApiClientError(404, "Ditolak"));
+    await printBa();
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(3));
+    expect(await screen.findByText("LOT-HOLD")).toBeTruthy();
+    expect(screen.queryByText("Incoming tidak ditemukan atau tidak dapat diakses.")).toBeNull();
+  });
+
+  it("R4-1 a refusal that arrives after the user left the page hides the cached detail on the return, until a read succeeds", async () => {
+    const p = page(qualityHeld(7));
+    await screen.findByText("LOT-HOLD");
+    const print = Promise.withResolvers<ResponseQCIncomingDTO>();
+    const late = Promise.withResolvers<ResponseQCIncomingDTO>();
+    p.read.mockReturnValueOnce(print.promise).mockReturnValue(late.promise);
+    await printBa();
+    await waitFor(() => expect(p.read).toHaveBeenCalledTimes(2));
+    p.leave();
+    await act(async () => print.reject(new ApiClientError(403, "Ditolak")));
+    p.comeBack();
+    expect(screen.queryByText("LOT-HOLD")).toBeNull();
+    await act(async () => late.resolve(qualityHeld(7)));
+    expect(await screen.findByText("LOT-HOLD")).toBeTruthy();
   });
 });
 
