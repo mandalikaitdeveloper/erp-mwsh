@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { baHoldPhotoSlugs, buildBaHoldDocument, renderBaHoldPrint } from "@/features/qc/incoming/prints/ba-hold-print";
+import { lotSourceFields } from "@/features/qc/incoming/prints/lot-document";
 import { incomingWith, planFields, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
 
 function printOf(lotFields: Record<string, unknown>, fields = {}) {
@@ -181,5 +182,16 @@ describe("BA HOLD print with special tests (special-test BR18)", () => {
     const html = renderBaHoldPrint(l1([hold({ special_tests: [bocor({ name: "<img src=x onerror=alert(1)>" })] })]));
     expect(html).not.toContain("<img src=x");
     expect(html).toContain("Uji Khusus — &lt;img src=x onerror=alert(1)&gt;");
+  });
+});
+
+// The lot documents print the mark of an internal SJ number (final-decision BR67, AC95).
+describe("an internal SJ number on the lot documents", () => {
+  const suratJalan = (fields: Record<string, unknown>) => lotSourceFields(printOf({}, fields)).find(({ label }) => label === "Surat Jalan")?.value;
+
+  test("AC95 the Surat Jalan field has (Nomor internal) for an internal number, none for SJ-01, none after a replacement", () => {
+    expect(suratJalan({ sj_number: "SJ-2612-IMP-005", sj_date: "2026-12-22", sj_number_internal: true })).toBe("SJ-2612-IMP-005 (Nomor internal) (22 Des 2026)");
+    expect(suratJalan({ sj_number: "SJ-01", sj_number_internal: false, internal_batch_number: "SJ-01" })).toBe("SJ-01 (16 Okt 2026)");
+    expect(suratJalan({ sj_number: "SJ/XII/778", sj_date: "2026-12-21", sj_number_internal: false })).toBe("SJ/XII/778 (21 Des 2026)");
   });
 });

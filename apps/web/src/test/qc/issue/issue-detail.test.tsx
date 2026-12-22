@@ -58,6 +58,31 @@ describe("IssueDetailPage correction history", () => {
   });
 });
 
+// The lot of a Goods Issue names the SJ number with the mark of an internal one (final-decision BR67, AC95).
+describe("IssueDetailPage internal SJ number (AC95)", () => {
+  const issueWithSj = (lot: Record<string, unknown>) => ResponseQCIssueSchema.parse({
+    ...wireIssue, timeline: [], attachments: [], items: [{ ...wireIssue.items[0]!, lot: { ...wireIssue.items[0]!.lot, ...lot } }],
+  });
+
+  it("AC95 SJ-2612-IMP-005 shows with Nomor internal", async () => {
+    detail.mockResolvedValue(issueWithSj({ sj_number: "SJ-2612-IMP-005", sj_number_internal: true }));
+    renderPage();
+    const line = within((await screen.findByText(/SJ SJ-2612-IMP-005/)).parentElement!);
+    expect(line.getByText("Nomor internal")).toBeTruthy();
+  });
+
+  it("AC95 SJ-01 and a replaced number show without the mark", async () => {
+    detail.mockResolvedValue(issueWithSj({ sj_number: "SJ-01", sj_number_internal: false }));
+    const view = renderPage();
+    expect(within((await screen.findByText(/SJ SJ-01/)).parentElement!).queryByText("Nomor internal")).toBeNull();
+    view.unmount();
+
+    detail.mockResolvedValue(issueWithSj({ sj_number: "SJ/XII/778", sj_number_internal: false }));
+    renderPage();
+    expect(within((await screen.findByText(/SJ SJ\/XII\/778/)).parentElement!).queryByText("Nomor internal")).toBeNull();
+  });
+});
+
 describe("IssueDetailPage purpose and condition", () => {
   it("shows Prodev, and Belum diputuskan for an undecided source (lot-inspection AC64, BR50)", async () => {
     detail.mockResolvedValue(ResponseQCIssueSchema.parse({

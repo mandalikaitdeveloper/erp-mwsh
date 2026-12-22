@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { FieldPath } from "react-hook-form";
 import { ApiClientError } from "@/lib/api";
 import { applyQCIssues, keepRows, showQCApiError, syncRows, todayInJakarta } from "@/features/qc/qc-form";
-import { INTERNAL_SJ_MARK, formatSjNumberWithMark, sjLabel } from "@/features/qc/qc-format";
+import { INTERNAL_SJ_MARK, formatSjChange, formatSjDate, formatSjNumberWithMark, sjLabel } from "@/features/qc/qc-format";
 
 type Values = { sj_number: string; rows: Array<{ qty: number | null; reason: string }> };
 
@@ -116,5 +116,10 @@ describe("internal SJ number mark (qc-format)", () => {
     expect(sjLabel("SJ-2612-IMP-005", true)).toBe("SJ SJ-2612-IMP-005 (Nomor internal)");
     expect(sjLabel("SJ-01")).toBe("SJ SJ-01");
     expect(sjLabel(null, true)).toBe("Tanpa nomor SJ");
+  });
+
+  test("AC96 the Riwayat row of a replacement names the old and the new number with their dates", () => {
+    expect(formatSjChange({ from: "SJ-2612-IMP-005", from_date: "2026-12-22", to: "SJ/XII/778", to_date: "2026-12-21" }))
+      .toBe(`Nomor SJ SJ-2612-IMP-005 (${formatSjDate("2026-12-22")}) → SJ/XII/778 (${formatSjDate("2026-12-21")})`);
   });
 });

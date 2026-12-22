@@ -375,7 +375,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
                             {itemsError && <p role="alert" className="text-sm text-destructive">{itemsError}</p>}
                         </section>
 
-                        <TrackingShipmentDocuments form={form} category={detail.category} saved={liveShipment} warehouses={warehouses} locked={received} disabled={locked} />
+                        <TrackingShipmentDocuments form={form} category={detail.category} saved={liveShipment} warehouses={warehouses} locked={received} disabled={locked} sjNumberInternal={base.shipment?.sj_number_internal === true} />
 
                         <TextareaForm
                             control={form.control}
