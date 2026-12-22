@@ -32,7 +32,7 @@ export const QC_INCOMING_KEYS = [
     PERMISSIONS.qc.incomingCancel,
 ];
 // The QC category key opens the QC reads; the Purchase read key stays for the Purchase tracking calls that the fixtures make.
-export const LOCAL_PURCHASE_KEYS = [PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localRead,PERMISSIONS.purchase.localReceive, PERMISSIONS.purchase.localReverse];
+export const LOCAL_PURCHASE_KEYS = [PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive, PERMISSIONS.purchase.localReverse];
 
 export type QcContext = {
     po: OrderedPoFixture;

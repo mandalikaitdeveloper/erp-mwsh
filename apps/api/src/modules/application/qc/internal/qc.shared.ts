@@ -86,7 +86,7 @@ export const readableQcCategories = (actor: QCActor): PurchaseOrderCategoryDTO[]
     (Object.keys(CATEGORY_PERMISSIONS) as PurchaseOrderCategoryDTO[]).filter((category) => holdsPermission(actor, CATEGORY_PERMISSIONS[category].read));
 
 /** True when the actor reads every PO category, so a category filter on a list matches every row. */
-export const readsEveryQcCategory =(categories: readonly PurchaseOrderCategoryDTO[]): boolean =>
+export const readsEveryQcCategory = (categories: readonly PurchaseOrderCategoryDTO[]): boolean =>
     PurchaseOrderCategory.every((category) => categories.includes(category));
 
 export const supplierCategoryWhere = (categories: readonly PurchaseOrderCategoryDTO[]): Prisma.SupplierWhereInput => ({

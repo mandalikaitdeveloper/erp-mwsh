@@ -24,7 +24,7 @@ import { currentTestPeriod } from "../../purchase/receipt/receipt.fixtures.js";
 export const SYSTEM_ACTOR: RequestUser = { id: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], email: "qc-system@test.local", is_system: true };
 /** Non-system staff with the given permission keys (403 fixtures must never be is_system). */
 export const staffActor = (perms: string[], id = TEST_STAFF_ID, email = "qc-staff@test.local"): RequestUser => ({ id, role: "staff", perms, email, is_system: false });
-export const LOCAL_PURCHASE_KEYS = [PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localRead,PERMISSIONS.purchase.localReceive, PERMISSIONS.purchase.localReverse];
+export const LOCAL_PURCHASE_KEYS = [PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive, PERMISSIONS.purchase.localReverse];
 export const jakartaToday = todayIso;
 
 export type IssueLot = {
