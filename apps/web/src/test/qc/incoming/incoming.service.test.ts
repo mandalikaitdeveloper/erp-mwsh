@@ -221,13 +221,20 @@ describe("incomingService receive (multipart)", () => {
         apiFetchMock.mockResolvedValueOnce(wireIncoming);
         const { sj_number: _number, sj_date: _date, ...withoutSj } = receiveWithFiles;
         const body = { ...withoutSj, sj_number_absent: true as const, internal_batch_number: "SJ-2612-IMP-005" };
+        const packingList = sjFile("sel-2", "pl-1.pdf");
+        const isCurrent = () => true;
 
-        await incomingService.receive("inc-1", { ...body, packing_list_files: [sjFile("sel-2", "pl-1.pdf")] });
+        await incomingService.receive("inc-1", { ...body, packing_list_files: [packingList] }, isCurrent);
 
-        expect(apiFetchMock.mock.calls).toHaveLength(1);
+        // C10: the exact call: the receive route, POST, the lost-answer option of FS12, the session check, and the form data.
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/qc/incoming/inc-1/receive", { method: "POST", formData: expect.any(FormData), throwOnUnknownOutcome: true, isCurrent }],
+        ]);
         const form = apiFetchMock.mock.calls[0]?.[1]?.formData as FormData;
         expect([...form.keys()]).toEqual(["payload", "packing_list_files"]);
         expect(JSON.parse(form.get("payload") as string)).toEqual(body);
+        expect(form.getAll("packing_list_files")).toHaveLength(1);
+        expect(form.get("packing_list_files")).toBe(packingList.file);
     });
 
     it("AC7: throws ApiClientError(502) when the multipart response fails the shared schema", async () => {
