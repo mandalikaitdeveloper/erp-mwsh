@@ -59,42 +59,49 @@ type HistoryRow = ResponseQCHoldActionDTO & { [Field in QCHoldActionFieldDTO as 
 };
 
 /**
- * BR10: the 20 newest changes of each lot over all its HOLDs, in one statement (D09, D10, S22). It reads at most 20 rows per HOLD
- * through the unique index, then keeps 20 per lot by time, revision, and id. The old texts of a change are the revision before it,
- * also when that revision is not shown.
+ * BR10: the 20 newest changes of each lot over all its HOLDs, in one statement (D09, D10, S22). It ranks only keys: at most 20 per HOLD
+ * through the unique index, then 20 per lot by time, revision, and id. Then it reads the texts of the shown rows. The old texts of a
+ * change are the revision before it, also when that revision is not shown.
  */
 export async function loadHoldActionHistory(client: QCClient, holds: readonly LotHold[]): Promise<HoldActionHistory> {
     const history = new Map<string, ResponseQCHoldActionChangeDTO[]>();
     if (holds.length === 0) return history;
     const rows = await client.$queryRaw<HistoryRow[]>`
-        WITH recent AS (
-            SELECT hold.id AS hold_id, hold.lot_id, hold.ba_number, action.*,
-                   ROW_NUMBER() OVER (PARTITION BY hold.lot_id ORDER BY action.changed_at DESC, action.revision DESC, action.id DESC) AS newest
+        WITH ranked AS (
+            SELECT hold.id AS hold_id, hold.lot_id, hold.ba_number, candidate.id, candidate.revision,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY hold.lot_id ORDER BY candidate.changed_at DESC, candidate.revision DESC, candidate.id DESC
+                   ) AS newest
             FROM unnest(
                 ${holds.map((hold) => hold.id)}::uuid[], ${holds.map((hold) => hold.lot_id)}::uuid[], ${holds.map((hold) => hold.ba_number)}::text[]
             ) AS hold(id, lot_id, ba_number)
             CROSS JOIN LATERAL (
-                (SELECT d.id, d.slug, d.revision, d.root_cause, d.corrective_action, d.preventive_action, d.conclusion, d.changed_by, d.changed_at
+                (SELECT d.id, d.revision, d.changed_at
                  FROM qc_hold_actions AS d WHERE d.decision_id = hold.id ORDER BY d.revision DESC LIMIT ${HOLD_ACTION_HISTORY_LIMIT})
                 UNION ALL
-                (SELECT c.id, c.slug, c.revision, c.root_cause, c.corrective_action, c.preventive_action, c.conclusion, c.changed_by, c.changed_at
+                (SELECT c.id, c.revision, c.changed_at
                  FROM qc_hold_actions AS c WHERE c.count_id = hold.id ORDER BY c.revision DESC LIMIT ${HOLD_ACTION_HISTORY_LIMIT})
-            ) AS action
+            ) AS candidate
         )
-        SELECT recent.lot_id, recent.ba_number, recent.slug, recent.changed_by, recent.changed_at,
-               recent.root_cause, recent.corrective_action, recent.preventive_action, recent.conclusion,
+        SELECT shown.lot_id, shown.ba_number, action.slug, action.changed_by, action.changed_at,
+               action.root_cause, action.corrective_action, action.preventive_action, action.conclusion,
                before.root_cause AS old_root_cause, before.corrective_action AS old_corrective_action,
                before.preventive_action AS old_preventive_action, before.conclusion AS old_conclusion
-        FROM recent
+        FROM ranked AS shown
+        -- The LIMIT keeps one index read per shown row; without it the planner can read every row for a hash join.
+        CROSS JOIN LATERAL (
+            SELECT a.slug, a.changed_by, a.changed_at, a.root_cause, a.corrective_action, a.preventive_action, a.conclusion
+            FROM qc_hold_actions AS a WHERE a.id = shown.id LIMIT 1
+        ) AS action
         LEFT JOIN LATERAL (
             (SELECT d.root_cause, d.corrective_action, d.preventive_action, d.conclusion
-             FROM qc_hold_actions AS d WHERE d.decision_id = recent.hold_id AND d.revision = recent.revision - 1 LIMIT 1)
+             FROM qc_hold_actions AS d WHERE d.decision_id = shown.hold_id AND d.revision = shown.revision - 1 LIMIT 1)
             UNION ALL
             (SELECT c.root_cause, c.corrective_action, c.preventive_action, c.conclusion
-             FROM qc_hold_actions AS c WHERE c.count_id = recent.hold_id AND c.revision = recent.revision - 1 LIMIT 1)
+             FROM qc_hold_actions AS c WHERE c.count_id = shown.hold_id AND c.revision = shown.revision - 1 LIMIT 1)
         ) AS before ON TRUE
-        WHERE recent.newest <= ${HOLD_ACTION_HISTORY_LIMIT}
-        ORDER BY recent.lot_id, recent.newest DESC
+        WHERE shown.newest <= ${HOLD_ACTION_HISTORY_LIMIT}
+        ORDER BY shown.lot_id, shown.newest DESC
     `;
     for (const row of rows) {
         const change = toChange(row);

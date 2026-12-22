@@ -203,42 +203,73 @@ describe("the cost of the reads (D09, D10, S22)", () => {
     test.each(["decision", "count"] as const)("the database reads 20 of the 30 rows of a %s HOLD for the history, and one for its current texts", async (kind) => {
         const seeded = await seedLots(1);
         await seedHoldRevisions(await holdOf(seeded, kind), revisionsOf(kind, 30, (revision) => ({ changed_at: at(revision) })));
-        const query = spyOn(Client.prototype, "query");
-        query.mockClear();
-        let sent: Array<{ text: string; values: unknown[] }>;
-        try {
-            await detailOf(seeded);
-            sent = query.mock.calls.flatMap(([statement]) => {
-                const config = statement as unknown as { text?: string; values?: unknown[] };
-                return config.text?.includes(HISTORY_TABLE) ? [{ text: config.text, values: config.values ?? [] }] : [];
-            });
-        } finally {
-            query.mockRestore();
+
+        const scans = await Promise.all((await textStatementsOf(seeded)).map(scansOf));
+
+        // Each scan of a HOLD goes through a unique index of one owner kind. A read of the whole HOLD would show 30 rows. The history
+        // reads the texts of its shown rows by their id.
+        const indexes = ["qc_hold_actions_count_id_revision_key", "qc_hold_actions_decision_id_revision_key"];
+        expect(scans.map((found) => [...new Set(found.map((scan) => scan.index))].sort())).toEqual([indexes, [...indexes, "qc_hold_actions_pkey"]]);
+        expect(scans.map((found) => Math.max(...found.map((scan) => scan.rows)))).toEqual([1, 20]);
+    });
+
+    test.each(["decision", "count"] as const)("F3: with 25 %s HOLDs on one lot the history is the newest 20 of 100 changes, and only those rows and the ones before them give their texts", async (kind) => {
+        const seeded = await seedLots(1);
+        const holds: SeededHold[] = [];
+        // Revision r of HOLD h is at r * 100 + h, so the newest 20 changes are revision 4 of the HOLDs 5 to 24.
+        for (let hold = 0; hold < 25; hold += 1) {
+            holds.push(await holdOf(seeded, kind, 0, hold));
+            await seedHoldRevisions(holds[hold]!, revisionsOf(`H${hold}`, 4, (revision) => ({ changed_at: at(revision * 100 + hold) })));
         }
 
-        const scans = await Promise.all(sent.map(scansOf));
+        const [lot] = await lotsOf(seeded);
+        const [, history] = await Promise.all((await textStatementsOf(seeded)).map(scansOf));
 
-        // Each scan goes through a unique index of one owner kind. A read of the whole HOLD would show 30 rows.
-        const indexes = ["qc_hold_actions_count_id_revision_key", "qc_hold_actions_decision_id_revision_key"];
-        for (const found of scans) expect([...new Set(found.map((scan) => scan.index))].sort()).toEqual(indexes);
-        expect(scans.map((found) => Math.max(...found.map((scan) => scan.rows)))).toEqual([1, 20]);
+        const shown = Array.from({ length: 20 }, (_value, index) => index + 5);
+        expect(rootCauses(lot!.hold_action_changes)).toEqual(shown.map((hold) => [`H${hold}-3`, `H${hold}-4`]));
+        expect(lot!.hold_action_changes!.map((change) => change.ba_number)).toEqual(shown.map((hold) => holds[hold]!.ba_number));
+        const read = (scans: typeof history) => scans!.reduce((sum, scan) => sum + scan.rows * scan.loops, 0);
+        // 100 keys, then the texts of 20 shown rows and of the 20 rows before them.
+        expect(read(history!.filter((scan) => !scan.texts))).toBe(100);
+        expect(read(history!.filter((scan) => scan.texts))).toBe(40);
     });
 });
 
+/** The statements on the text revisions that one detail read sends, with their values: the current texts, then the history. */
+async function textStatementsOf(seeded: SeededPlanIncoming): Promise<Array<{ text: string; values: unknown[] }>> {
+    const query = spyOn(Client.prototype, "query");
+    query.mockClear();
+    try {
+        await detailOf(seeded);
+        return query.mock.calls.flatMap(([statement]) => {
+            const config = statement as unknown as { text?: string; values?: unknown[] };
+            return config.text?.includes(HISTORY_TABLE) ? [{ text: config.text, values: config.values ?? [] }] : [];
+        });
+    } finally {
+        query.mockRestore();
+    }
+}
+
 type PlanNode = {
-    "Node Type": string; "Relation Name"?: string; "Index Name"?: string; "Actual Rows": number; "Rows Removed by Filter"?: number; Plans?: PlanNode[];
+    "Node Type": string; "Relation Name"?: string; "Index Name"?: string; "Actual Rows": number; "Actual Loops": number; "Rows Removed by Filter"?: number;
+    Output?: string[]; Plans?: PlanNode[];
 };
-/** The scans of qc_hold_actions in the executed plan of one statement: the index and the rows that one loop read. */
-async function scansOf({ text, values }: { text: string; values: unknown[] }): Promise<Array<{ index: string | undefined; rows: number }>> {
+/** `rows` is what one loop read. `texts` says that the scan gives a text to the rest of the plan, so PostgreSQL carries it on. */
+type HistoryScan = { index: string | undefined; rows: number; loops: number; texts: boolean };
+/** The scans of qc_hold_actions in the executed plan of one statement. */
+async function scansOf({ text, values }: { text: string; values: unknown[] }): Promise<HistoryScan[]> {
     const client = await connectTestClient();
     try {
         // The table is tiny here, so the planner would read all of it. A large table takes the index.
         await client.query("SET enable_seqscan = off");
         await client.query("SET enable_bitmapscan = off");
-        const { rows } = await client.query<{ "QUERY PLAN": Array<{ Plan: PlanNode }> }>({ text: `EXPLAIN (ANALYZE, FORMAT JSON) ${text}`, values });
+        const { rows } = await client.query<{ "QUERY PLAN": Array<{ Plan: PlanNode }> }>({ text: `EXPLAIN (ANALYZE, VERBOSE, FORMAT JSON) ${text}`, values });
         const nodes = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(nodes)];
         return rows[0]!["QUERY PLAN"].flatMap(({ Plan }) => nodes(Plan)).filter((node) => node["Relation Name"] === HISTORY_TABLE)
-            .map((node) => ({ index: node["Index Name"], rows: node["Actual Rows"] + (node["Rows Removed by Filter"] ?? 0) }));
+            .map((node) => ({
+                index: node["Index Name"], rows: node["Actual Rows"] + (node["Rows Removed by Filter"] ?? 0), loops: node["Actual Loops"],
+                texts: node.Output?.some((column) => column.endsWith(".root_cause")) ?? false,
+            }));
     } finally {
         await client.end();
     }
