@@ -69,7 +69,7 @@ export function ArrivalFileAreaField({ area, title, hint, files, otherFiles = []
               <FileUp className="size-4 shrink-0" aria-hidden />
               {hint}
             </p>
-            <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => inputRef.current?.click()}>
+            <Button type="button" size="sm" variant="outline" disabled={disabled} data-field-error={message ? "" : undefined} onClick={() => inputRef.current?.click()}>
               Pilih file<span className="sr-only"> {title}</span>
             </Button>
           </div>

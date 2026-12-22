@@ -18,10 +18,10 @@ Urgent: the user chose `main` as the base of this change and accepted the port t
 
 ## Design
 
-- Rule: `docs/DESIGN.md` DS-O04. `Terima Fisik` focuses only a box-line error (`incoming-receive-dialog.tsx`, `lineProblems`).
+- Rule: `docs/DESIGN.md` DS-O04. `Terima Fisik` focuses no error: its `shouldFocus` of a box line runs while the fieldset is disabled (`incoming-receive-dialog.tsx`, `lineProblems`).
 - N1: Add the hook `use.focus-first-error.ts` in `features/qc/`. It takes the form body and `locked`, and returns `focusFirstError`.
 - N2: The hook focuses in an effect, after the render that shows the error and enables the fields (L590). `locked` delays it.
-- N3: The target is the first `[aria-invalid=true]:not(:disabled)` or `[data-field-error]`, else `[data-form-error]`, as in Cek Kualitas.
+- N3: The target is the first enabled `[aria-invalid=true]`, `[data-field-error]`, or `SelectForm` trigger with an error text, else `[data-form-error]`. The shared `SelectForm` sets no `aria-invalid` and stays unchanged.
 - N4: "Pilih file" of `ArrivalFileAreaField` gets `data-field-error` while its area has a message. The hidden file input takes no focus.
 - N5: In `Terima Fisik`, the hook replaces `shouldFocus` of the box lines, so a document error above them comes first.
 - N6: The focus of a taken "Nomor tanpa batch" and of the 110% question stays as it is (final-decision BR59).
@@ -32,7 +32,7 @@ Urgent: the user chose `main` as the base of this change and accepted the port t
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | fe | FE | form | `apps/web/src/features/qc/use.focus-first-error.ts`, `apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx`, `apps/web/src/features/qc/incoming/components/arrival-files.tsx`, `apps/web/src/test/qc/incoming/incoming-receive-dialog.test.tsx` | `frontend-forms`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-receive-dialog.test.tsx && bun run --cwd apps/web typecheck` (fails first): empty Packing List, SJ number, SJ date, SJ file, box line, and a server refusal, each with `toBe` on the exact element (L583) | – |
+| T1 | fe | FE | form | `apps/web/src/features/qc/use.focus-first-error.ts`, `apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx`, `apps/web/src/features/qc/incoming/components/arrival-files.tsx`, `apps/web/src/test/qc/incoming/incoming-receive-focus.test.tsx` | `frontend-forms`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-receive && bun run --cwd apps/web typecheck` (fails first): empty Packing List, SJ number, SJ date, SJ file, box line, and a server refusal, each with `toBe` on the exact element (L583) | – |
 | T2 | fe | FE | form | `apps/web/src/features/qc/issue/components/`, `apps/web/src/features/qc/components/qc-reason-dialog.tsx`, `apps/web/src/features/qc/penyerahan/components/receive-dialog.tsx`, `apps/web/src/features/qc/penyerahan/components/reverse-dialog.tsx`, `apps/web/src/features/qc/attachment/components/`, `apps/web/src/test/qc/` | `frontend-forms`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/qc/issue src/test/qc/components src/test/qc/penyerahan src/test/qc/attachment && bun run --cwd apps/web typecheck` (fails first): one form refusal and one server refusal per dialog | T1 |
 | T3 | fe | FE | self-review | `docs/reviews/2026-12-22-qc-error-focus-fe-security.md`, `docs/plans/2026-12-22-qc-error-focus.md` | `frontend-security-review`, `frontend-verify` | `bun run --cwd apps/web gate && bun run check:security`; CI runs the full `test:ui`; self-review FE and hand-off to the user | T2 |
 
