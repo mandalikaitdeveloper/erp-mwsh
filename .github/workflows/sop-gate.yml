@@ -242,7 +242,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-24.04
-    # test:serial runs each file in its own module registry (--isolate); 3 shards split the files.
+    # test:serial runs each file in its own module registry (--isolate); 3 shards split the files by the committed per-file times (apps/api/test-timings.json).
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -302,7 +302,7 @@ jobs:
         working-directory: apps/api
 
       - name: Backend integration tests
-        run: bun run test:serial --shard=${{ matrix.shard }}/3
+        run: bun run test:serial --shard=${{ matrix.shard }}/3 --timings=test-timings.json
         working-directory: apps/api
 
   frontend-ui:
