@@ -159,8 +159,11 @@ QA scope: report needed (joint QA of the branch): black box AC1–AC13, white bo
   summary (`apps/api/src/modules/application/item/import/import.controller.ts:34`), so a cleared flag there has no per-item
   entry (accepted).
 - The FG Builder clears the flag in the form when Rencanakan Pembelian turns off (BR2): both the switch and the confirm "Matikan".
-- The CSV export column rides with the FG `Rencanakan Pembelian` column and the RM `Others` column
-  (`apps/web/src/features/item/components/item-report-keys.ts`), so it is in the export and the print when that column shows.
+- The flag has no list column (ASSUMPTION A1). Its report key follows a host column of the list
+  (`apps/web/src/features/item/components/item-report-keys.ts`):
+  - FG list: the column `plan_purchase` (Rencanakan Pembelian) maps to the keys `plan_purchase`, `special_test_required`.
+  - RM list: the column `others` (Others) maps to the keys `is_others`, `special_test_required`.
+  The CSV export and the print hold `SPECIAL TEST REQUIRED` when the host column shows.
 
 ## Ready
 
