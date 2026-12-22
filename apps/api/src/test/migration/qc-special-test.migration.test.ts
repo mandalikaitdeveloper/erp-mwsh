@@ -19,7 +19,7 @@ import {
 // schemas that hold the tables as they were before them, as qc-sampling-standard.migration.test.ts and
 // qc-lot-batch-changes.migration.test.ts do. The sampling tables come from their own four migrations (their types, guards, and
 // event states CHECK); qc_lots, qc_issues, qc_issue_items, and qc_decision_defects are copies of the migrated tables minus the
-// objects of 20261221152205. Public tables are only read. Every fixture value is a bind parameter of the `sql` tag, and a run
+// objects of 20261222090400. Public tables are only read. Every fixture value is a bind parameter of the `sql` tag, and a run
 // that crashed is cleaned by the first statement.
 // - Main schema: old rows before the change prove the data migration and the order of the two folders. Each AB12 case then runs
 //   on the migrated schema and is refused at the commit, by the name of its deferred rule (special-test data.md -> Data rules).
@@ -281,18 +281,18 @@ const guard = (rule: string) => ({ phase: "statement", code: "23514", constraint
 type LotQuantities = { accepted?: number; good?: number; hold?: number; reject?: number; issued?: number; special?: number; status?: "HOLD" | "REJECT" | "RELEASE" | null };
 /** One lot as the old table holds it: special_sample_qty is not named, so the insert runs before and after the change. */
 const lotInsert = (id: string, q: LotQuantities): Statement => sql`
-    INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id",
+    INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "item_id", "item_type", "qc_warehouse_id",
       "receipt_item_id", "received_qty", "accepted_qty", "good_qty", "hold_qty", "reject_qty", "issued_permanent_qty",
       "quality_status", "stock_place", "updated_at")
-    VALUES (${id}, ${`lot-${id}`}, ${`LOT-${id}`}, ${INCOMING}, ${INCOMING_ITEM}, 'poi', 'rm', ${WAREHOUSE}, ${`ri-${id}`},
+    VALUES (${id}, ${`lot-${id}`}, ${`LOT-${id}`}, ${INCOMING}, ${INCOMING_ITEM}, 'poi', 'itm', 'RM', ${WAREHOUSE}, ${`ri-${id}`},
             ${q.accepted ?? LOT_QTY}, ${q.accepted ?? LOT_QTY}, ${q.good ?? 0}, ${q.hold ?? 0}, ${q.reject ?? 0}, ${q.issued ?? 0},
             ${q.status ?? null}, 'QC_WAREHOUSE', '2026-12-21')`;
 /** AB12: a lot inserted as REJECT 987 with special_sample_qty 13, and no Goods Issue behind it. */
 const forgedLotInsert = (id: string): Statement => sql`
-    INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id",
+    INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "item_id", "item_type", "qc_warehouse_id",
       "receipt_item_id", "received_qty", "accepted_qty", "reject_qty", "issued_permanent_qty", "special_sample_qty",
       "quality_status", "stock_place", "updated_at")
-    VALUES (${id}, ${`lot-${id}`}, ${`LOT-${id}`}, ${INCOMING}, ${INCOMING_ITEM}, 'poi', 'rm', ${WAREHOUSE}, ${`ri-${id}`},
+    VALUES (${id}, ${`lot-${id}`}, ${`LOT-${id}`}, ${INCOMING}, ${INCOMING_ITEM}, 'poi', 'itm', 'RM', ${WAREHOUSE}, ${`ri-${id}`},
             ${LOT_QTY}, ${LOT_QTY}, ${HELD}, ${DESTROYED}, ${DESTROYED}, 'REJECT', 'QC_WAREHOUSE', '2026-12-21')`;
 const lotSet = (id: string, q: Required<Pick<LotQuantities, "hold" | "issued" | "special" | "status">> & Pick<LotQuantities, "reject">): Statement => sql`
     UPDATE "qc_lots" SET "hold_qty" = ${q.hold}, "reject_qty" = ${q.reject ?? 0}, "issued_permanent_qty" = ${q.issued},
@@ -368,7 +368,7 @@ async function lotState(db: Client, lot: string) {
 
 // ─── Before the change ──────────────────────────────────────────────────────────────────────────────
 
-describe("20261221152204 and 20261221152205 on the schema before the change", () => {
+describe("20261222090300 and 20261222090400 on the schema before the change", () => {
     test("the scratch schema starts before the change: no special test table, no special_sample_qty, no SPECIAL_DEFAULT_SET", () => {
         expect(factsBefore).toEqual({
             special_tests_table: false,

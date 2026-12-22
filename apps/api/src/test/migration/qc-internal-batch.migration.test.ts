@@ -30,25 +30,25 @@ type Statement = string | QueryConfig<unknown[]>;
 const insertIncoming = (id: string, number?: string): Statement => number === undefined
     ? sql`
         INSERT INTO "qc_incomings" ("id", "slug", "incoming_number", "po_id", "qc_warehouse_id", "destination_warehouse_id",
-          "sj_number", "sj_date", "sj_document_required", "created_by", "created_by_id", "updated_at")
+          "delivery_note_number", "delivery_note_date", "delivery_note_document_required", "created_by", "created_by_id", "updated_at")
         VALUES (${id}, ${`qci-${id}`}, ${`QCI-${id.slice(-2)}`}, 'po', 'wh-qc', 'wh-rm', ${`SJ-${id.slice(-2)}`}, '2026-12-01', false,
           'a@test.local', 'actor-1', '2026-12-01')`
     : sql`
         INSERT INTO "qc_incomings" ("id", "slug", "incoming_number", "po_id", "qc_warehouse_id", "destination_warehouse_id",
-          "sj_number", "sj_date", "sj_document_required", "created_by", "created_by_id", "updated_at", "internal_batch_number")
+          "delivery_note_number", "delivery_note_date", "delivery_note_document_required", "created_by", "created_by_id", "updated_at", "internal_batch_number")
         VALUES (${id}, ${`qci-${id}`}, ${`QCI-${id.slice(-2)}`}, 'po', 'wh-qc', 'wh-rm', ${`SJ-${id.slice(-2)}`}, '2026-12-01', false,
           'a@test.local', 'actor-1', '2026-12-01', ${number})`;
 /** One open lot (hold_qty above 0). After the migration, `marked` sets supplier_batch_internal. */
 const insertLot = (id: string, incoming: string, item: string, batch: string | null, marked?: boolean): Statement => marked === undefined
     ? sql`
-        INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id",
+        INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "item_id", "item_type", "qc_warehouse_id",
           "supplier_batch", "receipt_item_id", "received_qty", "accepted_qty", "hold_qty", "stock_place", "updated_at")
-        VALUES (${id}, ${`lot-${id}`}, ${`LOT-${id.slice(-2)}`}, ${incoming}, ${item}, 'poi', 'rm', 'wh-qc', ${batch}, ${`ri-${id}`}, 100, 100,
+        VALUES (${id}, ${`lot-${id}`}, ${`LOT-${id.slice(-2)}`}, ${incoming}, ${item}, 'poi', 'itm', 'RM', 'wh-qc', ${batch}, ${`ri-${id}`}, 100, 100,
           100, 'QC_WAREHOUSE', '2026-12-01')`
     : sql`
-        INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id",
+        INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "item_id", "item_type", "qc_warehouse_id",
           "supplier_batch", "receipt_item_id", "received_qty", "accepted_qty", "hold_qty", "stock_place", "updated_at", "supplier_batch_internal")
-        VALUES (${id}, ${`lot-${id}`}, ${`LOT-${id.slice(-2)}`}, ${incoming}, ${item}, 'poi', 'rm', 'wh-qc', ${batch}, ${`ri-${id}`}, 100, 100,
+        VALUES (${id}, ${`lot-${id}`}, ${`LOT-${id.slice(-2)}`}, ${incoming}, ${item}, 'poi', 'itm', 'RM', 'wh-qc', ${batch}, ${`ri-${id}`}, 100, 100,
           100, 'QC_WAREHOUSE', '2026-12-01', ${marked})`;
 const insertChange = (lot: string, old: string | null, next: string, marks?: { old: boolean; next: boolean }): Statement => marks === undefined
     ? sql`

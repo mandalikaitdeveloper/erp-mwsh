@@ -176,13 +176,13 @@ describe("20261211190100_notifications", () => {
   });
 });
 
-// receive-quantity-difference T13 (N5): the real 20261221120100 migration.sql runs on a scratch schema that holds
+// receive-quantity-difference T13 (N5): the real 20261222090100 migration.sql runs on a scratch schema that holds
 // notifications, qc_incoming_items, and purchase_receipts as they were before it, with one old payment and one old count
-// row, as qc-lot-count.migration.test.ts does. The enum value of 20261221120000 is a public type and exists already.
-describe("20261221120100_qc_receive_notification", () => {
+// row, as qc-lot-count.migration.test.ts does. The enum value of 20261222090000 is a public type and exists already.
+describe("20261222090100_qc_receive_notification", () => {
   const SCHEMA = "test_qc_receive_notification";
-  const TYPE_MIGRATION = new URL("../../../prisma/migrations/20261221120000_qc_receive_notification_type/migration.sql", import.meta.url);
-  const MIGRATION = new URL("../../../prisma/migrations/20261221120100_qc_receive_notification/migration.sql", import.meta.url);
+  const TYPE_MIGRATION = new URL("../../../prisma/migrations/20261222090000_qc_receive_notification_type/migration.sql", import.meta.url);
+  const MIGRATION = new URL("../../../prisma/migrations/20261222090100_qc_receive_notification/migration.sql", import.meta.url);
   const RECEIPT = "7a1d2c3b-0000-4000-8000-0000000000a1";
   const OTHER_PO_RECEIPT = "7a1d2c3b-0000-4000-8000-0000000000a2";
   const scratch = new Client({ connectionString: env.DATABASE_URL });
@@ -299,8 +299,8 @@ describe("20261221120100_qc_receive_notification", () => {
 
   it("BR1: receive_reference_qty takes null and 0 and refuses -1", async () => {
     const item = (value: string): string => `
-      INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "rm_id", "sj_qty", "updated_at", "receive_reference_qty")
-      VALUES (gen_random_uuid(), 'qii-${value}', gen_random_uuid(), 'po', 'poi', 'rm', 10, now(), ${value})`;
+      INSERT INTO "qc_incoming_items" ("id", "slug", "incoming_id", "po_id", "po_item_id", "item_id", "item_type", "delivery_note_qty", "updated_at", "receive_reference_qty")
+      VALUES (gen_random_uuid(), 'qii-${value}', gen_random_uuid(), 'po', 'poi', 'itm', 'RM', 10, now(), ${value})`;
     expect(await refusalOf(item("NULL"))).toBeNull();
     expect(await refusalOf(item("0"))).toBeNull();
     expect(await refusalOf(item("-1"))).toEqual(check("qc_incoming_items_receive_reference_qty_check"));
