@@ -19,16 +19,17 @@ function firstError(form: HTMLElement): HTMLElement | "wait" | null {
  * `data-field-error`. The form sets `shouldFocusError: false`, so react-hook-form does not move the focus again.
  *
  * Put the returned ref on any element of the form, and call the function after the errors are set. The focus moves in an effect
- * after the render that shows them. `locked` holds it while the fields are disabled, because they take no focus then (L590).
+ * after the render that shows them. `locked` holds it while the fields are disabled, because they take no focus then (L590), and
+ * while another dialog holds the focus. A form that stays mounted passes `open`: a waiting request ends with the dialog.
  */
-export function useFocusFirstError<T extends HTMLElement>(locked = false): [within: RefObject<T | null>, focusFirstError: () => void] {
+export function useFocusFirstError<T extends HTMLElement>(locked = false, open = true): [within: RefObject<T | null>, focusFirstError: () => void] {
   const within = useRef<T>(null);
   const [requests, setRequests] = useState(0);
   const handled = useRef(0);
   // No dependency list: a waiting request looks again after each render. A closed dialog has no form, so its request ends.
   useEffect(() => {
     if (requests === handled.current) return;
-    const form = within.current?.closest("form");
+    const form = open ? within.current?.closest("form") : null;
     if (form) {
       const target = locked ? "wait" : firstError(form);
       if (target === "wait") return;

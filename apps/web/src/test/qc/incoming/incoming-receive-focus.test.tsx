@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { ApiClientError } from "@/lib/api";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { IncomingReceiveDialog } from "@/features/qc/incoming/components/incoming-receive-dialog";
+import * as attachmentService from "@/features/qc/attachment/attachment.service";
 import * as service from "@/features/qc/incoming/incoming.service";
 import { useIncomingReceive, useIncomingReceiveSlot } from "@/features/qc/incoming/use.incoming";
 import { wireIncoming } from "@/test/qc/qc.fixtures";
@@ -31,9 +32,9 @@ const incomingOf = (fields: Record<string, unknown> = {}): ResponseQCIncomingDTO
 
 let receiveMock: MockInstance<typeof service.receive>;
 
-function Host({ incoming }: { incoming: ResponseQCIncomingDTO }) {
+function Host({ incoming, open = true }: { incoming: ResponseQCIncomingDTO; open?: boolean }) {
   const receive = useIncomingReceive(incoming.slug, useIncomingReceiveSlot());
-  return <IncomingReceiveDialog open onOpenChange={vi.fn()} incoming={incoming} receive={receive} reload={async () => true} />;
+  return <IncomingReceiveDialog open={open} onOpenChange={vi.fn()} incoming={incoming} receive={receive} reload={async () => true} canPreview />;
 }
 const show = (fields?: Record<string, unknown>) => render(<Host incoming={incomingOf(fields)} />, { wrapper: setupQueryClient().wrapper });
 const dialog = () => within(screen.getByRole("dialog"));
@@ -144,6 +145,59 @@ describe("Terima Fisik: a refusal of the server focuses its first field (DS-O04)
     load([{ slug: "gudang-rm-a", name: "Gudang RM A", kind: "RM" }]);
     await waitFor(() => expect(select().matches(":disabled")).toBe(false));
     await focused(select);
+  });
+
+  it("the select waits for an open file preview, and takes the focus after the preview closes", async () => {
+    let load: (list: Awaited<ReturnType<typeof service.destinationWarehouses>>) => void = () => undefined;
+    vi.mocked(service.destinationWarehouses).mockReturnValue(new Promise((resolve) => { load = resolve; }));
+    vi.spyOn(attachmentService, "download").mockReturnValue(new Promise(() => undefined));
+    refuse(422, "Gudang tidak boleh dipilih", { code: "QC_DESTINATION_NOT_ALLOWED", details: [{ path: ["items", 0, "destination_warehouse_slug"], message: "Gudang tidak boleh dipilih" }] });
+    show({ coverage_rule: "DIRECT" });
+    enterBoxes();
+    save();
+    expect(await dialog().findByText("Gudang tidak boleh dipilih")).toBeDefined();
+    const opener = dialog().getByRole("button", { name: /pl-1/ });
+    opener.focus();
+    fireEvent.click(opener);
+    const preview = await screen.findByRole("dialog", { name: "Pratinjau Lampiran" });
+    load([{ slug: "gudang-rm-a", name: "Gudang RM A", kind: "RM" }]);
+    const select = () => screen.getByRole("combobox", { name: /Gudang sesudah QC Bahan A/, hidden: true });
+    await waitFor(() => expect(select().matches(":disabled")).toBe(false));
+    expect(preview.contains(document.activeElement)).toBe(true);
+    fireEvent.click(within(preview).getByRole("button", { name: "Tutup" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Pratinjau Lampiran" })).toBeNull());
+    await focused(select);
+    // Radix gives the focus back in a timer after the unmount; the select must still hold it then.
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    expect(document.activeElement).toBe(select());
+  });
+
+  it("a request that still waits ends with the dialog, also while its exit animation runs", async () => {
+    // The exit animation of the browser: the form stays in the page after the close.
+    const computed = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo);
+      return new Proxy(style, { get: (target, key) => {
+        if (key === "animationName") return element.getAttribute("data-state") === "closed" ? "exit" : "enter";
+        const value: unknown = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      } });
+    });
+    let load: (list: Awaited<ReturnType<typeof service.destinationWarehouses>>) => void = () => undefined;
+    vi.mocked(service.destinationWarehouses).mockReturnValue(new Promise((resolve) => { load = resolve; }));
+    refuse(422, "Gudang tidak boleh dipilih", { code: "QC_DESTINATION_NOT_ALLOWED", details: [{ path: ["items", 0, "destination_warehouse_slug"], message: "Gudang tidak boleh dipilih" }] });
+    const incoming = incomingOf({ coverage_rule: "DIRECT" });
+    const view = render(<Host incoming={incoming} />, { wrapper: setupQueryClient().wrapper });
+    enterBoxes();
+    save();
+    expect(await dialog().findByText("Gudang tidak boleh dipilih")).toBeDefined();
+    view.rerender(<Host incoming={incoming} open={false} />);
+    const select = () => screen.getByRole("combobox", { name: /Gudang sesudah QC Bahan A/, hidden: true });
+    const closing = select();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    load([{ slug: "gudang-rm-a", name: "Gudang RM A", kind: "RM" }]);
+    await waitFor(() => expect(closing.matches(":disabled")).toBe(false));
+    expect(focus.mock.contexts).not.toContain(closing);
   });
 
   it("a refusal after the 110% question focuses its field, not the button that opened the question", async () => {

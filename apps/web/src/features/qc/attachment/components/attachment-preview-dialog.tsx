@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { useSetAtom } from "jotai";
 import { Download, ExternalLink } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -18,12 +18,14 @@ export function AttachmentPreviewDialog({
   attachment,
   ownerType,
   ownerSlug,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   attachment: ResponseQCAttachmentDTO;
   ownerType: QCAttachmentOwnerTypeDTO;
   ownerSlug: string;
+  onCloseAutoFocus?: ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
 }) {
   const download = useAttachmentDownload(ownerType, ownerSlug);
   const setError = useSetAtom(errorAtom);
@@ -88,7 +90,7 @@ export function AttachmentPreviewDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] w-full flex-col overflow-hidden sm:max-w-4xl max-sm:fixed max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none">
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus} className="flex max-h-[90vh] w-full flex-col overflow-hidden sm:max-w-4xl max-sm:fixed max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none">
         <DialogHeader className="shrink-0 text-left">
           <DialogTitle>Pratinjau Lampiran</DialogTitle>
           <DialogDescription>
