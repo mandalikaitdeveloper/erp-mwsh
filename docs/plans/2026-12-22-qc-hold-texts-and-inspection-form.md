@@ -200,4 +200,6 @@ Notes:
 | launch | probe | agy:gemini-4-neon-high (AGY 1.6.2) | `e2e462d44` | orca worker-start | 0 | Pass. A review launch before this probe was stopped without a verdict, because the last pass was of AGY 1.6.1 |
 | review-CODE branch | round 2 | agy:gemini-4-neon-high | `e2e462d44` | orca worker-start | APPROVED at `e2e462d44`: 0 high, 0 medium, 1 low | `docs/reviews/2026-12-22-qc-hold-texts-code-branch-r2.md`; the low finding is a Postman field |
 | final verify | – | claude:claude-opus-5-6 | `e2e462d44` | backend-verify; frontend checks; test:migration; check:security | 0 | API 11,068 pass; shared 2,785 pass; logic 5,522 pass; UI 5,081 pass; build 0; security PASS (126 files). The migration tests ran twice: beside the UI tests two set-up steps timed out (exit 1); alone 743 pass, 3 skip, 0 fail |
-| self-review QA | T31 | claude:claude-opus-5-6 | `7df38d89b` | – | – | QA report written: BB1–BB41, WB1–WB26, each PASS; browser check not run |
+| self-review QA | T31 | claude:claude-opus-5-6 | `7df38d89b` | – | – | QA report written: BB1–BB44, WB1–WB26, each PASS; browser check not run |
+| review-CODE delta | scope: fix-only | agy:gemini-4-neon-high | `e2e462d44` → `1d0209134` | orca worker-start | APPROVED at `1d0209134` | `docs/reviews/2026-12-22-qc-hold-texts-qa-r1.md` |
+| review-QA | round 1 | agy:gemini-4-neon-high | `1d0209134` | orca worker-start | REVISE at `1d0209134`: 0 high, 4 medium, 2 low, all about citations of the report | `docs/reviews/2026-12-22-qc-hold-texts-qa-r1.md` |
