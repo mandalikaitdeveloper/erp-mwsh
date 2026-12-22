@@ -73,17 +73,22 @@ Modules: -
 | self-review BE | T1 | claude:opus-5-5 | 5b54e2309 | backend-testing checklist: no test skipped or weakened, guard test can fail, scope 3 files | 0 | pass |
 | probe | T2 | claude:opus-5-5 | 3460ef1bc + H5 (scratch) | full `bun run test:serial` without `--isolate` | 1 | 12612 pass, 44 fail (3 issuance-report 50k, 41 tracking); H5 rejected |
 | wip | T2, T3 | claude:opus-5-5 | 7a5bfc99e | `ARCH_ONLY=1 NODE_ENV=test bun test src/test/conventions/s3-spy-restore.test.ts` | 0 | RED on 7a5bfc99e listed the 14 files; 1/0 after the restores |
+| verify | T2–T4 | claude:opus-5-5 | e378bf2de (code) / 99d30d089 | full `bun run --cwd apps/api test:serial` | 0 | 12658 pass, 0 fail, 813 files, 1214 s; later commits change only `.github/workflows/`, docs, and review records |
+| verify | T4 | claude:opus-5-5 | 99d30d089 | `bun run check:workflow`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | 0 | workflow-check 0 error; gate 0 error, 1 warn (R007 outside the diff), arch 128/0, tsc 0 |
+| review | T2–T4 | codex:gpt-6-luna high | 99d30d089 | CODE r2 (`codex exec -s read-only`, `CODEX_HOME=$HOME/.codex`) | 0 | APPROVED, no findings ([r2](../reviews/2026-12-22-bugfix-test-serial-isolate-code-branch-r2.md)) |
+| self-review BE | T2–T4 | claude:opus-5-5 | 99d30d089 | backend-testing checklist: no test skipped or weakened; the guard test can fail (red on 7a5bfc99e); scope is test files, CI limit, CI doc | 0 | pass |
+| finish | – | claude:opus-5-5 | f4c289b7b | protected-branch, positions, commit-msg, plan-gate, golden, check:bun, parity, check:security, lessons check | 0 | all exit 0; base `origin/staging` 3460ef1bc |
 
 ## Record
 
 Bug: CI `backend-integration` (`bun run test:serial`) red on `staging` after #1030: `src/test/lib/s3.test.ts:60,69,78,86` and `src/test/user/user.service.test.ts:308`.
 Root cause: `test:serial` ran all files in one process without `--isolate`; the `s3Lib` spies of `fakeS3Storage()` (`src/test/qc/incoming/incoming.fixture.ts:94-97`) survive past the first importer and leak into later files. #1030 moved fixture users ahead of `lib/s3.test.ts` in CI order — evidence: ledger repro rows (110-file CI order 4 fail; 4-file set 5 fail; control 0).
-Fix: `--isolate` in `test:serial` (`apps/api/package.json`) and in `serialTestArguments` (`apps/api/scripts/test-parallel.ts`) (5b54e2309).
+Fix: `--isolate` in `test:serial` (`apps/api/package.json`) and in `serialTestArguments` (`apps/api/scripts/test-parallel.ts`) (5b54e2309); spy restores in 13 test files and `term-document.fixture.ts`, own `presignUrl` spy in `sign-off.item-key.test.ts`, guard `conventions/s3-spy-restore.test.ts` (5293f6d51); `backend-integration` limit 45 → 75 minutes (99d30d089). User decision (a), 2026-12-22.
 Test: `run mode from argv > builds the serial command…` and `> the package test:serial script isolates each file, as CI runs it` — failed before, pass after; 4-file repro 5 fail → 96/0.
-Verification: `scripts/test-parallel.test.ts` 27/0; apps/api typecheck 0 errors; probes with `--isolate` on the CI order (2180/0, 112 files) and all 60 fixture users (1102/0); `check:security` PASS. Final gate: see the branch-finish ledger row.
+Verification: `scripts/test-parallel.test.ts` 27/0; 4-file repro 96/0; guard test red on 7a5bfc99e (14 files), green after; full `bun run --cwd apps/api test:serial` on e378bf2de (code equal to the head): 12658 pass, 0 fail, 813 files, 1214 s locally; `bun run --cwd apps/api gate` exit 0 (0 error, 1 warn R007 in `item-forecast.service.ts`, outside this diff); `check:security` PASS (26 changed files, 0 security scopes); `check-parity --strict` 0 error; plan-gate, golden, commit-msg, positions, protected-branch exit 0.
 Security: none — checked: test runner flags only; no production source, route, permission, or data path changed; `check:security` PASS.
-Review: [CODE r1](../reviews/2026-12-21-bugfix-test-serial-isolate-code-branch-r1.md) APPROVED.
-Related risks: per-file preload reset makes the CI serial run slower; module-level spies without restore stay in other test files (harmless under `--isolate`).
+Review: [CODE r1](../reviews/2026-12-21-bugfix-test-serial-isolate-code-branch-r1.md) APPROVED (T1); [CODE r2](../reviews/2026-12-22-bugfix-test-serial-isolate-code-branch-r2.md) APPROVED (T2–T4, 99d30d089).
+Related risks: the isolated serial run is slower (20 minutes locally; CI reached 45 minutes at 771 of 809 files, so the limit is 75); the guard test matches direct `spyOn(s3Lib` and `spyOn(S3Client.prototype` calls only, not an alias (review r2).
 Lessons: L617
 Fold due: 56 active lessons
 
