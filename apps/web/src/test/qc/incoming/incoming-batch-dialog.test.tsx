@@ -1102,6 +1102,18 @@ describe("Ubah Terima Fisik: the real SJ number of an internal one (AC96–AC101
 
     await screen.findByText("Dialog tertutup");
     expect(sentBodies()).toEqual([{ sj: sjBody() }]);
+
+    // C8: the refreshed data of AC100 keeps the batch and its badge, and the SJ part is the real number as text.
+    update(replaced([internalLot("lot-a", LOT_A)]));
+    await reopen();
+    const box = lotGroup(LOT_A).getByRole("checkbox", { name: `Tidak ada batch ${LOT_A}` });
+    expect(box.getAttribute("aria-checked")).toBe("true");
+    expect(lotGroup(LOT_A).getByText(INTERNAL_SJ)).toBeDefined();
+    expect(lotGroup(LOT_A).getByText("Tanpa batch supplier")).toBeDefined();
+    const reference = within(dialog().getByRole("region", { name: "Dokumen" }));
+    expect(reference.getByText(new RegExp(`${REAL_SJ} · ${formatSjDate("2026-12-21")}`))).toBeDefined();
+    expect(reference.queryByText("Nomor internal")).toBeNull();
+    expect(dialog().queryByRole("textbox", { name: /^Nomor SJ asli/ })).toBeNull();
   });
 
   it("AC97 a number without a date, a date without a number, the internal number, and 23/12/2026 are each refused at the field, and nothing is sent", async () => {
@@ -1178,16 +1190,18 @@ describe("Ubah Terima Fisik: the real SJ number of an internal one (AC96–AC101
     expect(sentBodies()).toEqual([{ sj: sjBody() }]);
   });
 
-  it("AC101 the real SJ number, its date, and the batch B-2411 go in one request", async () => {
+  // C8: from the checked lot of AC90, which holds the internal number; the uncheck sends that number as the expected batch.
+  it("AC101 the real SJ number, its date, and the batch B-2411 of the unchecked AC90 lot go in one request", async () => {
     save.mockResolvedValue(replaced([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2411" })]));
-    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+    openDialog(internalSj([internalLot("lot-a", LOT_A)]));
 
     typeSj(REAL_SJ, "2026-12-21");
+    fireEvent.click(lotGroup(LOT_A).getByRole("checkbox", { name: `Tidak ada batch ${LOT_A}` }));
     typeBatch(LOT_A, "B-2411");
     fireEvent.click(saveButton());
 
     await screen.findByText("Dialog tertutup");
-    expect(sentBodies()).toEqual([{ sj: sjBody(), lots: [{ lot_slug: "lot-a", expected_supplier_batch: null, supplier_batch: "B-2411" }] }]);
+    expect(sentBodies()).toEqual([{ sj: sjBody(), lots: [{ lot_slug: "lot-a", expected_supplier_batch: INTERNAL_SJ, supplier_batch: "B-2411" }] }]);
   });
 
   it("Batal with only a typed SJ number asks Buang perubahan?", async () => {

@@ -253,15 +253,21 @@ describe("Nomor SJ asli in Ubah Terima Fisik (BR68, BR69)", () => {
     expect(sjIssues(sj("SJ/XII/778", RECEIVED_ON))).toEqual([]);
   });
 
-  it("AC100 an SJ-only change sends sj, trimmed, and no lots", () => {
-    expect(toSupplierBatchCommand({ lots: [line("lot-a", "B-2411", "B-2411")], sj: sj(" SJ/XII/778 ", "2026-12-21") }, null)).toEqual({ sj: sj("SJ/XII/778", "2026-12-21") });
+  // C8: both cases start from the lot of AC90, which holds the internal number and starts checked.
+  const internalRow = (overrides: Record<string, unknown> = {}) => ({
+    lot_slug: "lot-a", expected_supplier_batch: INTERNAL, supplier_batch: "", supplier_batch_absent: true, supplier_batch_internal: true, ...overrides,
   });
 
-  it("AC101 the SJ number, its date, and a batch go in one command; empty SJ inputs send no sj", () => {
-    expect(toSupplierBatchCommand({ lots: [line("lot-a", null, "B-2411")], sj: sj("SJ/XII/778", "2026-12-21") }, null)).toEqual({
-      sj: sj("SJ/XII/778", "2026-12-21"), lots: [line("lot-a", null, "B-2411")],
-    });
-    expect(toSupplierBatchCommand({ lots: [line("lot-a", null, "B-2411")], sj: sj("", "") }, null)).toEqual({ lots: [line("lot-a", null, "B-2411")] });
+  it("AC100 an SJ-only change sends sj, trimmed, and no lots: the checked lot of AC90 stays as it is", () => {
+    expect(toSupplierBatchCommand({ lots: [internalRow()], sj: sj(" SJ/XII/778 ", "2026-12-21") }, INTERNAL)).toEqual({ sj: sj("SJ/XII/778", "2026-12-21") });
+  });
+
+  it("AC101 the SJ number, its date, and the batch of the unchecked lot of AC90 go in one command, with the internal batch as expected; empty SJ inputs send no sj", () => {
+    const unchecked = internalRow({ supplier_batch_absent: false, supplier_batch: " B-2411 " });
+    const lots = [line("lot-a", INTERNAL, "B-2411")];
+
+    expect(toSupplierBatchCommand({ lots: [unchecked], sj: sj("SJ/XII/778", "2026-12-21") }, INTERNAL)).toEqual({ sj: sj("SJ/XII/778", "2026-12-21"), lots });
+    expect(toSupplierBatchCommand({ lots: [unchecked], sj: sj("", "") }, INTERNAL)).toEqual({ lots });
   });
 
   it("a fresh read keeps the SJ entry while the number is internal, and drops it after a replacement elsewhere", () => {
