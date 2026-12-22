@@ -22,3 +22,6 @@ None yet. Follow-up for the next lessons fold: add the line to `.agents/skills/f
 ## Evidence
 
 Review `docs/reviews/2026-12-04-qc-sampling-standard-design-r1.md` finding F10. The fix is the row "Keputusan Kualitas dialog (touched)" in `docs/modules/qc/sampling-standard/ui.md`.
+
+Repeated on 2026-12-22 in a plan mini, which has no design step: `docs/reviews/2026-12-22-qc-error-focus-code-r1.md`, A-F1 and B-F1.
+A plan that edits a dialog needs the same search.

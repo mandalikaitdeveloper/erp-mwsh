@@ -75,10 +75,13 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     expect(screen.getByText(`Total Good ${good} · Total Issue ${issue}`)).toBeTruthy();
   });
 
-  it("AC16 samples for QC, Prodev, and one more lower Total Good, and only the samples and the warehouse are sent", async () => {
+  it("AC16 samples for QC and two added lines lower Total Good, and only the samples and the warehouse are sent", async () => {
     const { onOpenChange } = await openFinal(one());
     fill("Sampel QC", "8", "Uji segel");
-    fill("Sampel Prodev", "5", "Uji aroma");
+    click("Tambah Pengambilan");
+    expect(document.activeElement).toBe(field("Jumlah", group("Pengambilan 2")));
+    expect(group("Pengambilan 2").getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual(["OTHER", "SAMPLING"]);
+    fill("Pengambilan 2", "5", "Uji aroma", "Prodev");
     click("Tambah Pengambilan");
     expect(document.activeElement).toBe(field("Jumlah", group("Pengambilan 3")));
     fill("Pengambilan 3", "2", "Foto katalog", "Marketing");
@@ -92,7 +95,7 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
       expected_version: 3, lot_slug: "lot-0012", expected_lot_version: 3, idempotency_key: expect.any(String), destination_warehouse_slug: "wh-rm",
       samples: [
         { purpose: "SAMPLING", recipient_name: "QC", qty: 8, purpose_detail: "Uji segel" },
-        { purpose: "PRODEV", recipient_name: "Prodev", qty: 5, purpose_detail: "Uji aroma" },
+        { purpose: "OTHER", recipient_name: "Prodev", qty: 5, purpose_detail: "Uji aroma" },
         { purpose: "OTHER", recipient_name: "Marketing", qty: 2, purpose_detail: "Foto katalog" },
       ],
     });
@@ -117,13 +120,13 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     expect(decideFinalMock).not.toHaveBeenCalled();
   });
 
-  it("a line for QC or Prodev cannot go away; an added one can, and ten lines are the most", async () => {
+  it("the line for QC cannot go away; an added one can, and ten lines are the most", async () => {
     await openFinal(one());
     expect(screen.queryByRole("button", { name: /^Hapus/ })).toBeNull();
     click("Tambah Pengambilan");
-    click("Hapus pengambilan 3");
+    click("Hapus pengambilan 2");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tambah Pengambilan" }));
-    for (let index = 0; index < 8; index += 1) click("Tambah Pengambilan");
+    for (let index = 0; index < 9; index += 1) click("Tambah Pengambilan");
     expect(screen.getByRole("button", { name: "Tambah Pengambilan" }).hasAttribute("disabled")).toBe(true);
   });
 
@@ -388,10 +391,11 @@ describe("refused and lost saves", () => {
 
   it("a sample that the server refuses shows at the line that QC typed", async () => {
     await openFinal(one());
-    fill("Sampel Prodev", "5", "Uji aroma");
+    click("Tambah Pengambilan");
+    fill("Pengambilan 2", "5", "Uji aroma", "Prodev");
     decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Invalid", { code: "VALIDATION_ERROR", details: [{ path: ["samples", 0, "qty"], message: "Jumlah tidak cocok" }] }));
     click(SAVE);
-    expect(await group("Sampel Prodev").findByText("Jumlah tidak cocok")).toBeTruthy();
+    expect(await group("Pengambilan 2").findByText("Jumlah tidak cocok")).toBeTruthy();
   });
 
   it("a lost answer locks the form, survives a close, and 'Kirim Ulang' sends the same body and key (DS-M07)", async () => {
@@ -440,7 +444,7 @@ describe("Keputusan Akhir after special tests (special-test BR13, BR17)", () => 
     expect(screen.getByText("984 Pcs dikirim ke Gudang RM")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/uji khusus/i);
     const samples = within(screen.getByRole("region", { name: "Pengambilan barang" })).getAllByRole("group").map((entry) => entry.getAttribute("aria-label"));
-    expect(samples).toEqual(["Sampel QC", "Sampel Prodev"]);
+    expect(samples).toEqual(["Sampel QC"]);
     click(SAVE);
     await waitFor(() => expect(sent()).toEqual({ expected_version: 3, lot_slug: "lot-0012", expected_lot_version: 3, idempotency_key: expect.any(String), destination_warehouse_slug: "wh-rm" }));
   });

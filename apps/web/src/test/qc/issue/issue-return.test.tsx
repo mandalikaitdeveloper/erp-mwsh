@@ -38,6 +38,8 @@ type Dialog = Awaited<ReturnType<typeof openReturn>>;
 const quantities = (dialog: Dialog) => dialog.getAllByLabelText<HTMLInputElement>("Jumlah");
 const type = (input: HTMLInputElement, value: string) => fireEvent.change(input, { target: { value } });
 const save = (dialog: Dialog) => fireEvent.click(dialog.getByRole("button", { name: "Simpan Pengembalian" }));
+// Radix focuses the first quantity at the open, so a focus check starts from the button.
+const focusSave = (dialog: Dialog) => dialog.getByRole("button", { name: "Simpan Pengembalian" }).focus();
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -147,4 +149,22 @@ it("a stored return whose page read fails stays stored, and Muat Ulang reads the
   fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
   await waitFor(() => expect(screen.queryByText(/Data terbaru gagal dimuat/)).toBeNull());
   expect(recordReturn).toHaveBeenCalledTimes(1);
+});
+
+it("DS-O04: a refusal of the form, then one of the server, focuses its quantity after the form opens again", async () => {
+  const dialog = await openReturn();
+  type(quantities(dialog)[0]!, "-1");
+  focusSave(dialog);
+  save(dialog);
+  await waitFor(() => expect(quantities(dialog)[0]!.getAttribute("aria-invalid")).toBe("true"));
+  await waitFor(() => expect(document.activeElement).toBe(quantities(dialog)[0]));
+  expect(recordReturn).not.toHaveBeenCalled();
+
+  recordReturn.mockRejectedValueOnce(new ApiClientError(422, "Periksa isian", { code: "VALIDATION_ERROR", details: [{ path: "event_items.0.qty", message: "Melebihi sisa pinjaman" }] }));
+  type(quantities(dialog)[0]!, "");
+  type(quantities(dialog)[1]!, "4");
+  focusSave(dialog);
+  save(dialog);
+  await dialog.findByText("Melebihi sisa pinjaman");
+  await waitFor(() => expect(document.activeElement).toBe(quantities(dialog)[1]));
 });
