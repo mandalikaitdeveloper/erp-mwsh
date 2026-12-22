@@ -157,3 +157,34 @@ Batch change (`PATCH /qc/incoming/:slug/supplier-batches`): the steps of "Change
   the number answers `QC_SUPPLIER_BATCH_DUPLICATE` at `lots[i].supplier_batch_absent` (ASSUMPTION 4).
 - The request hash adds the number and each line mark only when present (api.md → Replay).
 
+## SJ number of goods without a Surat Jalan (BR63–BR71)
+
+planned (docs/plans/2026-12-22-qc-auto-sj.md).
+
+```mermaid
+stateDiagram-v2
+  [*] --> Empty: Tandai Tiba without an SJ number
+  [*] --> Real: Tandai Tiba with an SJ number
+  Empty --> Real: Terima Fisik with an SJ number
+  Empty --> Internal: Terima Fisik, Tidak ada nomor SJ
+  Internal --> Real: Ubah Terima Fisik, once
+  Real --> [*]
+```
+
+Receive: the steps of "Internal batch number" stay. After the version checks and before the number check, the service refuses the mark on an
+Incoming that stores an SJ number. After `storeInternalBatch`, the final SJ number and date follow api.md. The count of `SURAT_JALAN` files
+runs only without the mark. One update writes the number, the date, and `sj_document_required`, as today.
+
+Replacement, in the transaction of "Change the supplier batch", after its step 2 (Incoming lock, replay look-up, keys, status):
+
+1. The checks of api.md run in their order, on the locked row. `lockIncoming` returns `sj_number`; the internal number comes from the read
+   of step 2. The Incoming lock is the guard: two replacements wait for each other, and the second one answers 409 (AB35).
+2. Without `lots`, steps 3 to 7 do not run and no lot is locked. With `lots`, they run as today.
+3. One update writes `sj_number` and `sj_date`. It touches no lot and not `internal_batch_number` (BR70, I19).
+4. The keyed audit event stays one per request, with `lots: []` when only the SJ number changed. A second `INCOMING_UPDATED` event without a
+   key, with `source_type` `QC_SJ_NUMBER` and the payload `from`, `from_date`, `to`, `to_date`, is the history of BR71. The timeline reads it.
+   An Incoming has at most one, so the stored answers do not grow (S22).
+5. The activity log entry of the handler names the old and the new number.
+
+PO Tracking changes the SJ number only before the receipt, so it never meets an internal number (`internal/incoming-arrival.shared.ts:437`).
+The title of a file that the receive stored keeps the internal number after a replacement.
