@@ -340,6 +340,10 @@ Roles are table-driven. The columns name the usual grants; an account with both 
 - DS-F04: the dialog "Ubah Terima Fisik" holds one batch field per open lot, as the `Terima Fisik` dialog that it mirrors
   (DS-F03). An object page would give a second layout of the same receipt. The records task adds it to `docs/DESIGN.md` → Known
   Deviations, beside the QC dialogs that keep line items.
+- DS-L07, DS-O01 (change 2026-12-22): a box line of the `Terima Fisik` dialog does not use one column. It has two columns below
+  768px and one row from `md`, as the wireframe of "Terima Fisik dialog (change 2026-12-21)" shows. One column gave five full-width
+  rows per box line. The user approved it in the [layout plan](../../../plans/2026-12-22-qc-receive-form-layout.md). Labels stay
+  above the fields, and the DOM order stays the keyboard order.
 
 ## Entries that stay (BR21)
 

@@ -14,7 +14,7 @@ Modules: [qc/final-decision](../modules/qc/final-decision/ui.md)
 - Widen `IncomingReceiveDialog` to `sm:max-w-4xl` (`incoming-receive-dialog.tsx`) so one box line fits horizontally on desktop without crowding.
 - In `ReceiveBoxLines` (`receive-item.tsx`), replace the single-column vertical stack with a responsive grid: 2 columns on mobile (`Jumlah Box` and `Isi per Box` side by side, `Batch` full width, `Tidak ada batch` opposite `= Total` and delete), and one 5-column row on `md:` (`Jumlah Box`, `Isi per Box`, `Batch`, `Tidak ada batch`, `= Total` + delete), following `CountBoxLines` (`count-box-lines.tsx:75`) and `ui.md:118-120`.
 - In `ReceiveItem` (`receive-item.tsx`), place `Jumlah dikirim supplier` and `Masuk ke <gudang>` on one wrapping metadata row beside `Item ini tidak datang`, preserving `Masuk ke` as its own element for tests.
-- In `InternalBatchNumber` and `InternalBatchText` (`internal-batch-number.tsx`), tighten padding, constrain input width on desktop (`md:max-w-sm`), and align read-only internal batch text with input height (`min-h-9`).
+- In `InternalBatchNumber` and `InternalBatchText` (`internal-batch-number.tsx`), tighten padding, constrain input width on desktop (`md:max-w-xs`), and align read-only internal batch text with input height (`min-h-9`).
 - Note: `Terima Fisik` is an existing `DS-F04` wide line-item dialog; keeping all labels above inputs (`DS-O01`), touch targets on mobile (`DS-L07`), and semantic tokens (`DS-C01`).
 - Coverage: Clear — presentation-only layout refactor of one feature folder; zero behavior or rule changes.
 
@@ -32,8 +32,8 @@ Modules: [qc/final-decision](../modules/qc/final-decision/ui.md)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
 - Main executor: agy:neon
-- Code reviewer: none
-- Review cap: n/a
+- Code reviewer: codex:gpt-6.3-astra, effort high (user, 2026-12-22; `POLICY.md` → Manual merge rule 3 has no exemption for a refactor)
+- Review cap: 2
 - Finish: stop before push
 - Team mode: team
 - Positions: SA=n/a; ARC=Kujangga; BE=n/a; FE=Kujangga; QA=n/a
