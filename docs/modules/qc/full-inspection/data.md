@@ -92,7 +92,7 @@ row today.
 I5 gives one active result per order: after a result, the newest check is not a HOLD. After its correction, the HOLD is the newest again.
 
 The service alone guarantees the rest, under the lot lock: `checked_qty` equals the rest at the save, `recheck_reason` is present when a new
-sample replaces a HOLD, a "Cek ulang" has a `deviation_reason` (BR15), BR4, A5, and A6. The reason of a "Cek ulang" is like the reason of a Release
+sample replaces a HOLD, a "Cek ulang" has a `deviation_reason` (BR15), BR4, A5, A6, A10, and the refusal of AC43. The reason of a "Cek ulang" is like the reason of a Release
 at or above Re, which has no database guard today. Older rows have none, and the application drops it until this change, so a guard in the first
 migration would refuse every "Cek ulang" before the new code runs.
 

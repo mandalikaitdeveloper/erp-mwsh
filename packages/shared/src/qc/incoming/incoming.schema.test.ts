@@ -1225,7 +1225,7 @@ describe("full inspection in a read (full-inspection api.md → Response fields,
     const old = { ...lot.decisions[0], good_qty: 0, reject_qty: 0, reason: null, sample_defect_qty: 20, recommendation: "HOLD" };
     const parsed = lotSchema.parse({
       ...lot, received_qty: 1_000, accepted_qty: 1_000,
-      counts: [{ ...lot.counts[0], matches_delivery_note: true, expected_qty: 1_000, previous_qty: 1_000, actual_qty: 1_000, delta_qty: 0, reason: null, note: null }],
+      counts: [{ ...lot.counts[0], matches_sj: true, expected_qty: 1_000, previous_qty: 1_000, actual_qty: 1_000, delta_qty: 0, reason: null, note: null }],
       decisions: [{ ...old, slug: "decision-r", result: "RECHECK" }, { ...old, slug: "decision-h", result: "HOLD", ba_number: "KUA-202612-00001", held_qty: 1_000 }],
     });
     expect(parsed.decisions.map((row) => [row.result, row.deviation_reason, row.ba_number])).toEqual([["RECHECK", null, null], ["HOLD", null, "KUA-202612-00001"]]);
