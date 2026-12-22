@@ -13,9 +13,11 @@ Scope: black box AC1–AC29, AB1–AB8, and the states of `ui.md`; white box BR1
   this test passed; nobody did the steps by hand.
 - Database: `flamboyan_qcht_contract_test` and its worker clones; test Redis `127.0.0.1:6380`. Never the production database.
 - Accounts per role: each route test builds a token with an exact key set. No password, token, or cookie is in this report.
-- **Browser check: not run.** It needs a yes of the user, and the user has not answered. The layout on paper and the focus in a real
-  browser are therefore not proved. The user saw print samples of both forms before the start bundle; they came from the design, not from
-  this code.
+- **Browser check: not run.** It needs a yes of the user, and the user has not answered. The focus and the click path in a real
+  browser are therefore not proved.
+- Layout on paper: on 2026-12-22 the orchestrator printed five samples to PDF with headless Chrome from the print builders of `fe09de54a`
+  (two BA) and `7619454ec` (three inspection forms), with sample data, and read each one. The files were opened for the user, who gave no
+  verdict on them. The later change of the signature text has only its automated test.
 - Checks on `e2e462d44`:
   - `backend-verify` (bun, prisma, migrate, conventions, arch, typecheck, shared, test, parity): exit 0. API 11,068 pass, 0 fail; shared
     2,785 pass, 0 fail. This run had an empty `PURCHASE_FRAGRANCE_PO_PREFIX` in `.env.test` and a temporary Redis on 6379: two tests
