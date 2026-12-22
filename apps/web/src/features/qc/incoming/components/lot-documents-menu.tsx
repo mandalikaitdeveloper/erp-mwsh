@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { ChevronDown, FileCheck, FilePenLine, FileText, Tag, Upload } from "lucide-react";
+import { ChevronDown, ClipboardCheck, FileCheck, FilePenLine, FileText, Tag, Upload } from "lucide-react";
 import { QC_BA_MAX_ACTIVE } from "@erp/shared/qc/attachment/attachment.schema";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -9,6 +9,7 @@ import { poPermission } from "@/features/purchase/po/po-permissions";
 import { isReceiptCorrected, openCountHold } from "../incoming-count-forms";
 import { activeBaFiles, baCountHoldOf, baHoldOf, decisionContext, type BaHold } from "../incoming-decision-forms";
 import { renderCountPrint } from "../prints/count-report-print";
+import { renderInspectionFormPrint } from "../prints/inspection-form-print";
 import type { LotPrint } from "../prints/lot-document";
 import { renderQualityReportPrint } from "../prints/quality-report-print";
 import { useBaHoldRender } from "../use.ba-hold-print";
@@ -51,7 +52,9 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
   const counted = corrected ? undefined : lot.counts.filter((count) => count.outcome === "RELEASED" && !count.reversed).at(-1);
   const countHolds = lot.counts.filter((count) => count.outcome === "HOLD");
   const holds = lot.decisions.filter((decision) => decision.result === "HOLD");
-  if (!counted && !released && countHolds.length + holds.length === 0) return null;
+  // form-templates BR13: the server gives the form once a check has a result, and none for a corrected receipt.
+  const form = lot.inspection_form;
+  if (!counted && !released && !form && countHolds.length + holds.length === 0) return null;
   return (
     <>
       <DropdownMenu>
@@ -81,6 +84,7 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
           ))}
           {hold && canUpload && <DropdownMenuItem onSelect={() => upload.open(baHoldOf({ item, lot }, hold))}><Upload aria-hidden /> Unggah BA</DropdownMenuItem>}
           {(released || hold) && <DropdownMenuItem disabled={isPending} onSelect={() => void print(() => renderQualityReportPrint(source))}><FileCheck aria-hidden /> Unduh Laporan Kualitas</DropdownMenuItem>}
+          {form && <DropdownMenuItem disabled={isPending} onSelect={() => void print(() => renderInspectionFormPrint({ ...source, form }))}><ClipboardCheck aria-hidden /> Unduh Pemeriksaan Barang Datang</DropdownMenuItem>}
           {released && <DropdownMenuItem onSelect={() => setLabels(true)}><Tag aria-hidden /> Cetak Label QC</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
+import { buildInspectionForm } from "@erp/shared/qc/incoming/inspection-form-calculation";
 import { ApiClientError } from "@/lib/api";
 
 const { printMock, uploadMock } = vi.hoisted(() => ({ printMock: vi.fn(), uploadMock: vi.fn() }));
@@ -18,7 +19,7 @@ import { LotDocumentsMenu } from "@/features/qc/incoming/components/lot-document
 import { errorAtom } from "@/shared/store";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
-import { incomingWith, wireBaFile, wireCount, wireDecision, wireHold, wireLot } from "./decision.fixtures";
+import { incomingWith, planFields, wireBaFile, wireCount, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 import { WithBaUpload } from "./ba-upload.render";
 import { DECIDE_GRANTS, RELEASE_GRANTS } from "./decision.render";
 
@@ -172,6 +173,62 @@ describe("Isi Berita Acara (form-templates BR5 to BR8)", () => {
     openMenu();
     expect(items().filter((name) => name?.startsWith("Isi"))).toEqual(changes);
     expect(items()).toEqual(expect.arrayContaining(["Unduh BA Kuantitas BAK-202612-00001", "Unduh BA BAH-202612-00001"]));
+  });
+});
+
+/** The lot as the detail read sends it: the server adds the inspection form of its checks (form-templates BR13). */
+const inspected = (lot: Record<string, unknown>) => ({ ...lot, inspection_form: buildInspectionForm(incomingWith([wireLot("lot-0012", lot)]).items![0]!.lots[0]!) });
+const FORM = "Unduh Pemeriksaan Barang Datang";
+
+describe("Unduh Pemeriksaan Barang Datang (form-templates BR12, BR13)", () => {
+  it("AC16 a released count alone offers the form, and it goes to the print tab", async () => {
+    show([], { lot: inspected({ counts: [wireCount("c-1")] }) });
+    openMenu();
+    expect(items()).toEqual(["Unduh Laporan Kuantitas", FORM]);
+    fireEvent.click(screen.getByRole("menuitem", { name: FORM }));
+    await waitFor(() => expect(printMock).toHaveBeenCalledTimes(1));
+    const html = await printMock.mock.calls[0]![0]();
+    for (const text of ["<h1>Pemeriksaan Barang Datang</h1>", "LOT-0012", "Kurang 2 Pcs", "Belum diperiksa", "BELUM SELESAI"]) expect(html).toContain(text);
+  });
+
+  it("AC17 a received lot without a check has no menu", () => {
+    show([], { lot: inspected({ counted_at: null }) });
+    expect(screen.queryByRole("button", { name: /^Dokumen/ })).toBeNull();
+  });
+
+  it("a released quality check alone has a menu with only the form", () => {
+    const decisions = [wireDecision("qcd-1", { result: "RELEASED", sample_defect_qty: 0, sampling_plan: planFields })];
+    show(decisions, { lot: inspected({ counted_at: null, decisions }) });
+    openMenu();
+    expect(items()).toEqual([FORM]);
+  });
+
+  it("stands between the Laporan Kualitas and the label, also while a save is uncertain", () => {
+    const decisions = [wireDecision("qcd-1", { good_qty: 997, reject_qty: 3 })];
+    show(decisions, { locked: true, lot: inspected({ hold_qty: 0, quality_status: "RELEASE", counts: [wireCount("c-1")], decisions }) });
+    openMenu();
+    expect(items()).toEqual(["Unduh Laporan Kuantitas", "Unduh Laporan Kualitas", FORM, "Cetak Label QC"]);
+  });
+
+  it("AC29 a corrected receipt has no form", () => {
+    show([], { grants: COUNT_GRANTS, lot: inspected({ counted_at: null, hold_qty: 0, counts: [countHold()], corrections: receiveCorrected }) });
+    openMenu();
+    expect(items()).toEqual(["Unduh BA Kuantitas BAK-202612-00001 (Dibatalkan)"]);
+  });
+
+  const READER = ["qc:incoming:read", "purchase:po:local:read"];
+  it.each([
+    ["a reader with PO category receive", [...READER, "purchase:po:local:receive"]], ["QC staff", [...COUNT_GRANTS, "qc:incoming:decide"]],
+    ["Kepala QC", [...COUNT_GRANTS, ...RELEASE_GRANTS]], ["a QC reader", READER],
+  ])("FS01 the permission matrix: %s prints the BA and the form", (_who, grants) => {
+    show([wireHold()], { grants, lot: inspected({ decisions: [wireHold()] }) });
+    openMenu();
+    expect(items()).toEqual(expect.arrayContaining(["Unduh BA BAH-202612-00001", FORM]));
+  });
+
+  it.each([["the PO category key", ["qc:incoming:read"]], ["qc:incoming:read", ["purchase:po:local:read"]]])("FS01 without %s there is no print", (_key, grants) => {
+    show([wireHold()], { grants, lot: inspected({ decisions: [wireHold()] }) });
+    expect(screen.queryByRole("button", { name: /^Dokumen/ })).toBeNull();
   });
 });
 
