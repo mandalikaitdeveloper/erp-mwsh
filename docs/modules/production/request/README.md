@@ -457,4 +457,5 @@ For `ARC`:
 - **The time per size** (BR48) can stand beside the overfill of P0b. A size outside the six has no time.
 - **`docs/product-context.md`** says that a production order does not exist and is not planned. Update it before the code.
 - **The keys** and their dependency: `production:request:write` and `:accept` need `:read`.
+- **The module index.** `docs/modules/README.md` belongs to `ARC` (`docs/team.md`). Add the link to this file in the `production` row.
 - **The count of BR45** beside the counts of `GET /api/app/warehouse/my-tasks/count`.
