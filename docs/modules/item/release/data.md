@@ -178,23 +178,34 @@ issuance channel code. Legacy keys leave `packages/shared/src/rbac/permissions.t
 
 ## 7. Contract migration (S12d, BR17)
 
+Rewritten 2026-12-22 (S12d update, README Q69, Q70) for the schema after S12f. S12f BR32 converted every LEGACY stock
+opname and transfer in place and set their old keys to NULL (§9 → Legacy documents), so the Q21 exception is gone.
+
 One migration, in this order:
-1. A `DO` block counts the rows with `item_id` NULL in each ADR 0029 table (LEGACY lines of `stock_opname_items` and
-   `stock_transfer_items` excluded, Q21) and raises an exception when any count is above zero. Nothing else runs.
-2. Drop the CHECKs that name an old key (`*_owner_check`, `*_identity_check`, the pair and anchor CHECKs listed in
-   README → Codebase findings).
-3. Drop the old FK constraints and the unique keys and indexes on the old keys.
-4. Drop the old key columns, which the script left empty (Q22): `fg_id`, `rm_id`, `raw_material_id` (dual-key tables only), `anchor_rm_id`,
-   `reference_fg_id`. `stock_transfer_items` and `stock_opname_items` keep `fg_id`, `rm_id`, `entity_type`, `entity_id`,
-   and their identity CHECKs: their LEGACY lines still use them (Q21).
-5. Set `item_id` and `item_type` NOT NULL and drop the `*_item_pair_check` CHECKs, except on `stock_transfer_items` and
-   `stock_opname_items` (Q21).
+1. A `DO` block refuses the run and changes nothing when any of these counts is above zero: rows with `item_id` NULL in
+   each ADR 0029 table; rows of `stock_opnames`, `stock_opname_items`, `stock_transfers`, and `stock_transfer_items` with
+   `stock_domain` LEGACY; rows of a dual-key table where an old key column is not NULL (Q22: the script left them empty,
+   BR32 cleared the converted lines). The exception names the table and the count (AC28, AC70).
+2. Drop the CHECKs that name an old key: `*_owner_check`, `*_identity_check`, `*_item_pair_check`, and the pair and
+   anchor CHECKs of README → Codebase findings. On `stock_opname_items` and `stock_transfer_items` this includes the
+   identity CHECKs that allowed LEGACY lines.
+3. Drop the old FK constraints, and the unique keys and indexes on the old keys.
+4. Drop the old key columns of every dual-key table: `fg_id`, `rm_id`, `raw_material_id`, `anchor_rm_id`,
+   `reference_fg_id`; on `stock_opname_items` also `entity_type` and `entity_id` (AC68).
+5. Set `item_id` and `item_type` NOT NULL on every ADR 0029 table, `stock_opname_items` and `stock_transfer_items` included.
 6. Drop the triggers `fg_rm_pair_invariant_rm` and `fg_rm_pair_invariant_fg`, the function
    `fg_rm_pair_invariant_check()`, the column `raw_materials.paired_fg_id` with its unique index, and the column
    `finish_goods.count_fg_stock_in_rm_planning`.
 
-The legacy tables themselves stay (section 5). `@erp/shared` and the readers drop the old-row filter
-(`item_id IS NOT NULL`) in the same sub-slice.
+Stays (Q70, BR38; AC69): the legacy tables of §5, the two backup tables outside Prisma
+(`fg_recipe_items_bak_20261123_shr`, `finish_good_forecast_params_bak_20261208`), the `stock_domain` columns with the
+enum value LEGACY, and `purchase_receipt_items.stock_movement_id` with its FK to the frozen `stock_movements`. A separate
+job with its own written sign-off drops them.
+
+In the same sub-slice, the readers and `@erp/shared` drop the old-row filter (`item_id: { not: null }`, `item_id IS NOT NULL`;
+35 API files on `staging` `92821e287`), and the Prisma models lose the dropped fields. The exact column, constraint, and
+index inventory is the first task of the S12d plan: it reads `information_schema` and `pg_constraint` of a database at the
+S12d base, because S12b–S12f changed constraints after this design.
 
 ## 8. Intended differences of S12
 
