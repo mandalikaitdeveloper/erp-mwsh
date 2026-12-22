@@ -100,15 +100,15 @@ unit of the item. The older defect (a destructive test of 13 PCS posts 13 BOX on
 - Plan approved: PENDING
 - Execution mode: PENDING
 - Base and release path: `main` (user 2026-12-22)
-- Transport: PENDING
-- Orchestrator: PENDING
+- Transport: orca (Orca 1.4.314, user 2026-12-22)
+- Orchestrator: this session, claude:claude-opus-5-6 (user 2026-12-22)
 - Doc author: this session, claude:claude-opus-5-6
-- Doc reviewer: PENDING (first plan: codex:gpt-6.3-astra, effort high)
-- Main executor (contract): PENDING
-- Parallel executors: PENDING
-- Code reviewer: PENDING
-- Review cap: PENDING (first plan: 5)
-- Finish: stop before push
+- Doc reviewer: codex:gpt-6.3-astra, effort high (user 2026-12-22)
+- Main executor (contract): this session, claude:claude-opus-5-6 (user 2026-12-22)
+- Parallel executors: `be = Claude Opus; fe = Claude Opus`, Orca workers, one worktree per track (user 2026-12-22)
+- Code reviewer: codex:gpt-6.3-astra, effort high (user 2026-12-22)
+- Review cap: 5 (user 2026-12-22)
+- Finish: stop before push (user 2026-12-22)
 - GitHub tracking: no (user 2026-12-22, first plan)
 - Team mode: team
 - Positions: SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga

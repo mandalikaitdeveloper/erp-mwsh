@@ -247,15 +247,15 @@ QA scope: report needed: black box AC1–AC45 and AB1–AB12, white box BR1–BR
 - Q: Is "Sortir 100%" refused when the unit of the PO line differs from the unit of the item? → A: yes (user). On `main` the case does not exist,
   because a PO line has no unit. The back-merge to `staging` adds the refusal of the choice and of the move
 - Q: Does the form open after its draft is read? → A: yes (user, BR20)
-- ASSUMPTION A8: the marker of BR19 is the stored reason. Before this change the application dropped the reason of a "Cek ulang", so an older one
+- A8, confirmed by the user on 2026-12-22: the marker of BR19 is the stored reason. Before this change the application dropped the reason of a "Cek ulang", so an older one
   has none and does not count (BR17). No column and no data migration is needed
-- ASSUMPTION A9: the plan of the check after a "Cek ulang" uses the lot quantity minus the issues set apart. Without this, a full inspection of a
+- A9, confirmed by the user on 2026-12-22: the plan of the check after a "Cek ulang" uses the lot quantity minus the issues set apart. Without this, a full inspection of a
   small lot would ask for more units than are left
 
 ## Ready
 
 Ready: 2026-12-22, user (asked for the design and the plan after BR1–BR18 and A1–A4 were shown). The user answered A5–A7 on the same day.
-Ready again: 2026-12-22, user ("ya" to the three decisions). A8 and A9 go to the user in the start bundle.
+Ready again: 2026-12-22, user ("ya" to the three decisions). The user confirmed A8 and A9 on the same day.
 
 SA hand-off note: every BR has an AC, every rule that refuses has a negative AC or AB, and every Elements row names its data. No open
 question for ARC. Next: ARC (Kujangga).
