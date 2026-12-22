@@ -13,7 +13,7 @@ import {
 } from "../../../../modules/application/warehouse/stock/import/queue/item-stock-import.worker.js";
 import { ConflictError } from "../../../../lib/errors.js";
 import { TEST_SUPERADMIN_ID } from "../../../setup.js";
-import { cleanupOpnames, createItemOpnameRow, createPlanRow } from "../../stock-opname/fixtures.js";
+import { cleanupOpnames, createItemOpnameRow, createLegacyPlanRow } from "../../stock-opname/fixtures.js";
 import { cleanupItemStock } from "../stock.fixture.js";
 import {
     clearImportRedis,
@@ -85,7 +85,7 @@ describe("import preview and execute under a freeze (AB5)", () => {
     });
 
     test("an active LEGACY opname freezes the preview too", async () => {
-        await createPlanRow({ warehouseId, pjId: TEST_SUPERADMIN_ID, status: "COUNTING" });
+        await createLegacyPlanRow({ warehouseId, pjId: TEST_SUPERADMIN_ID, status: "COUNTING" });
 
         await expect(previewFg()).rejects.toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
     });

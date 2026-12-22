@@ -6,7 +6,7 @@ import { adjust } from "../../../modules/application/warehouse/stock/stock.servi
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
 import { ensureQcWarehouse, QC_WAREHOUSE_SLUG } from "../../fixtures/qc-warehouse.js";
-import { cleanupOpnames, createItemOpnameRow, createPlanRow } from "../stock-opname/fixtures.js";
+import { cleanupOpnames, createItemOpnameRow, createLegacyPlanRow } from "../stock-opname/fixtures.js";
 import { cleanupItemStock, newItem, newWarehouse, postStock, trashItem } from "./stock.fixture.js";
 
 // Service tests of the adjust posting (docs/modules/warehouse/item-stock/api.md → Adjust body, BR2–BR5, BR9, BR27;
@@ -478,7 +478,7 @@ describe("item stock adjust: freeze of an active opname (AC9, BR8)", () => {
 
     test("a LEGACY opname freezes the item adjust too", async () => {
         const itemId = await freshItem("FG");
-        await createPlanRow({ warehouseId: await warehouseId(FG_WH), pjId: TEST_SUPERADMIN_ID, status: "COUNTING" });
+        await createLegacyPlanRow({ warehouseId: await warehouseId(FG_WH), pjId: TEST_SUPERADMIN_ID, status: "COUNTING" });
 
         await expect(adjust("FG", input(itemId, { location_slug: FG_WH }), actor)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
 

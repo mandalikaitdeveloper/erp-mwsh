@@ -136,6 +136,16 @@ export async function createPlanRow(options: PlanRowOptions) {
     });
 }
 
+/**
+ * A LEGACY header with its stock period and count month (S12f: `createPlanRow` builds ITEM headers). No LEGACY document exists
+ * after the script; tests that prove a guard for any domain or a refusal of the LEGACY domain build one with this helper.
+ */
+export async function createLegacyPlanRow(options: { warehouseId: string; pjId: string; status: StockOpnameStatus }) {
+    const row = await createPlanRow(options);
+    const firstOfMonth = month("2026-11");
+    return prisma.stockOpname.update({ where: { id: row.id }, data: { stock_domain: "LEGACY", stock_period: firstOfMonth, count_month: firstOfMonth } });
+}
+
 export type ItemOpnameLineOptions = {
     itemId: string;
     itemType: ItemType;
