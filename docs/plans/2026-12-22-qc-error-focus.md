@@ -38,12 +38,12 @@ Urgent: the user chose `main` as the base of this change and accepted the port t
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-22 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
-- Code reviewer: PENDING
+- Main executor: claude:claude-opus-5-6 (this session; user, 2026-12-22)
+- Code reviewer: codex:gpt-6.3-astra, effort high (user, 2026-12-22)
 - Review cap: 2
 - Finish: stop before push
 - Team mode: team
