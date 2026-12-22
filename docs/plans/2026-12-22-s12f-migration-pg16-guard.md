@@ -59,6 +59,8 @@ Modules: [item](../modules/item/README.md)
 | self-review QA | T3 | claude:opus-5-5 | d0f32d695 | QA checklist (Bug tier, `QA report: n/a`) | – | no endpoint, screen, or form change; CI on `postgres:16` is the remaining proof |
 | CI | T3 | GitHub Actions | 63259200e | PR #1058 run 51023253169 | 1 | `backend-integration` green (migrations applied on postgres:16); `backend-migration` 1248 pass, 1 fail: the pre-18 test expected `pre18_pj_required`, which PostgreSQL 16 does not store; L639 updated |
 | fix CI | T1 | claude:sonnet | 63259200e → b2b7cf658 | `NODE_ENV=test bun test --serial ./src/test/migration/item-s12f.migration.test.ts`; API typecheck | 0 | 15 pass, 0 fail; typecheck exit 0; the expectation is version-aware and `attnotnull` is asserted |
+| review r3 | T2 | codex:gpt-6-luna medium | 899afe2c6 | `codex exec -s read-only` | 0 | APPROVED: `docs/reviews/2026-12-22-s12f-migration-pg16-guard-code-branch-r3.md` |
+| verify | T3 | claude:opus-5-5 | 899afe2c6 | `bun run --cwd apps/api test:migration`; `check:security`; `check-parity --strict` | 0 | 1249 pass, 0 fail; `security-quality: PASS (7 changed files, 0 security scope(s))`; parity 0 error. The API suite, arch, conventions, and web results of d0f32d695 are reused: since then only the migration test file, docs, and lessons changed |
 
 ## Record` → Security; no production source under `apps/api/src/`, so no evidence file |
 | self-review BE | T2 | claude:opus-5-5 | 4a6019dd1 | backend-security-review + backend-database D01 | – | the fix is at the root cause; only line 12 changed; the 3 sibling tests are version-aware |
@@ -71,7 +73,7 @@ Fix: a `DO $$ IF EXISTS (pg_constraint ...)` guard around the rename, as in `202
 Test: "AB9: the rename SQL runs when stock_opnames has no stock_opnames_pj_account_id_not_null constraint (PostgreSQL before 18)" — failed before with the CI error text, passes after (ledger RED, GREEN).
 Verification: item-s12f file 15/15; `test:migration` 1249 pass, 0 fail; API typecheck exit 0. Full `backend-verify` at d0f32d695: all green except `migrate`, skipped because the shared development database is 22 migrations behind (the own test database is up to date). Local Postgres is 18.4 only; the PR CI on `postgres:16` is the proof for 16.
 Security: none — checked: the migration has only RENAME statements and one catalog read with constant names (no dynamic SQL, no data change, no DROP or ADD); the test change creates a scratch schema in a rolled-back transaction; no route, permission, secret, or production source under `apps/api/src/`.
-Review: `docs/reviews/2026-12-22-s12f-migration-pg16-guard-code-branch-r1.md` (REVISE, F1 rejected with evidence), `...-code-branch-r2.md` (APPROVED at d0f32d695)
+Review: `docs/reviews/2026-12-22-s12f-migration-pg16-guard-code-branch-r1.md` (REVISE, F1 rejected with evidence), `...-code-branch-r2.md` (APPROVED at d0f32d695), `...-code-branch-r3.md` (APPROVED at 899afe2c6, after the CI fix b2b7cf658)
 Related risks: the edit changes the checksum of an applied migration. `prisma migrate status` and `migrate deploy` ignore it (probe ledger row). `prisma migrate dev` on a developer database that applied the old file reports a modified migration.
 
 QA report: n/a — Bug tier, no endpoint, screen, or form change (`docs/qa/README.md`)
