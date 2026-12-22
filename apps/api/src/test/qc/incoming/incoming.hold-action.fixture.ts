@@ -44,7 +44,7 @@ const checksOf = async (lot: Lot, kind: HoldKind) => {
 };
 
 /** 40 box @ 25 with one box of 23: 998 against 1.000, so the count can be held. */
-const count = async (lot: Lot, outcome: "HOLD" | "RELEASED") => {
+const count = async (lot: Lot, outcome: "HOLD" | "RECHECK" | "RELEASED") => {
     const { view, row } = await readLot(lot);
     const entry = boxEntry(row, {
         box_lines: [{ box_content_qty: 25, box_count: 40, has_remainder_box: false }], opened_box_count: 8,
@@ -55,12 +55,14 @@ const count = async (lot: Lot, outcome: "HOLD" | "RELEASED") => {
     }]), SYSTEM_ACTOR);
 };
 
-/** A lot with one open HOLD of the kind, without texts and without a signed file. */
-export const seedHeldLot = async (kind: HoldKind) => {
+/** A lot with one open HOLD of the kind, without texts and without a signed file. `recheck` saves a "Cek ulang" before the HOLD. */
+export const seedHeldLot = async (kind: HoldKind, { recheck = false } = {}) => {
     const lot = await seedReceivedLot();
+    if (recheck && kind === "count") await count(lot, "RECHECK");
+    if (recheck && kind === "decision") await decide(lot, await requestOf(lot, { result: "RECHECK", total_reject_qty: 3, defects: THREE }));
     if (kind === "count") await count(lot, "HOLD");
     else await decide(lot, await requestOf(lot, { result: "HOLD", total_reject_qty: 3, defects: THREE, deviation_reason: "Perlu sortir" }));
-    const [hold] = await checksOf(lot, kind);
+    const hold = (await checksOf(lot, kind)).at(-1);
     return { ...lot, kind, hold: { slug: hold!.slug, ba_number: hold!.ba_number! } };
 };
 
