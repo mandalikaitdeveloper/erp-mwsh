@@ -23,19 +23,19 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | fe | FE | merge, test port | merge of `origin/main` `0369fc96a`; `apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx`, `apps/web/src/test/qc/incoming/incoming-receive-focus.test.tsx` | `frontend-testing` | `rg -n '^(<<<<<<<\|>>>>>>>)' apps docs` empty; `cd apps/web && bunx vitest run src/test/qc` green; AC58 `rg` empty; web `tsc` exit 0 | – |
+| T1 | fe | FE | merge, test port | merge of `origin/main` `0369fc96a`; `apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx`, `apps/web/src/test/qc/incoming/incoming-receive-focus.test.tsx` | `frontend-testing` | `git diff --check HEAD^1` reports no conflict marker; `cd apps/web && bunx vitest run src/test/qc` green; AC58 `rg` empty; web `tsc` exit 0 | – |
 | T2 | docs | ARC | lessons | `docs/lessons/README.md`, `docs/lessons/L646-*.md`, `docs/lessons/L647-*.md`, `apps/web/src/features/qc/use.focus-first-error.ts`, `.agents/skills/feature-plan/SKILL.md` | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` exit 0; `rg -n 'L60[89]' apps/web/src/features/qc .agents` shows only staging ids | T1 |
 | T3 | fe | QA | verify, gates | evidence `docs/reviews/2026-12-23-back-merge-qc-error-focus-prodev-sample-fe-security.md`, this plan | `frontend-verify` | `frontend-verify` Definition of done all green; CODE review by Codex APPROVED | T2 |
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-23 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
-- Transport: inline
-- Main executor: PENDING
+- Transport: inline, in an Orca worker session of the Main executor (orca `worker-start`, L277)
+- Main executor: claude:claude-sonnet-5-5 (user, Plan stop)
 - Code reviewer: codex:gpt-6-luna medium, parallel slices
 - Review cap: 5
-- Finish: stop before push
+- Finish: push + draft PR + CI check (user, Plan stop)
 - Team mode: team
 - Positions: SA=n/a; ARC=Mikael Aditya N; BE=n/a; FE=Mikael Aditya N; QA=Mikael Aditya N
 
