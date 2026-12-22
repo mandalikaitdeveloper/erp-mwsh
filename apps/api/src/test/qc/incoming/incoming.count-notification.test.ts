@@ -40,6 +40,8 @@ const boxes = (box_count: number, over_receipt_reason?: string): Entry => ({
     box_lines: [{ box_count, box_content_qty: 30, has_remainder_box: false }], opened_box_count: 9, ...(over_receipt_reason && { over_receipt_reason }),
 });
 const SURPLUS = boxes(62, "Supplier mengirim lebih");
+/** 1.792 of 1.800 PCS. */
+const SHORT: Entry = { box_lines: [{ box_count: 56, box_content_qty: 32, has_remainder_box: false }], opened_box_count: 9 };
 
 const actorOf = (seeded: Seeded, act?: Seeded): RequestUser => ({
     id: seeded.id, role: "staff", perms: [...KEYS, "purchase:po:local:receive", "qc:incoming:count"], is_system: false, email: seeded.email,
@@ -130,11 +132,13 @@ describe("one notification per recipient for a count with a Selisih", () => {
         expect(await recipientsOf(po.po_id)).toEqual([]);
     });
 
-    test.each(["RECHECK", "HOLD"] as const)("receive-quantity-difference AC22: a %s count with a Selisih creates none", async (outcome) => {
+    test.each([["RECHECK", "short"], ["HOLD", "short"], ["RECHECK", "surplus"], ["HOLD", "surplus"]] as const)("receive-quantity-difference AC22: a %s count with a %s Selisih creates none", async (outcome, side) => {
         const { po, slug } = await receivedUdara();
 
-        await count(slug, { ...SURPLUS, outcome });
+        await count(slug, { ...(side === "short" ? SHORT : SURPLUS), outcome });
 
+        const stored = await prisma.qCCount.findFirstOrThrow({ where: { lot: { incoming: { slug } } }, select: { outcome: true, actual_qty: true } });
+        expect([stored.outcome, stored.actual_qty.toNumber()]).toEqual([outcome, side === "short" ? 1792 : 1860]);
         expect(await recipientsOf(po.po_id)).toEqual([]);
     });
 });
@@ -143,7 +147,7 @@ describe("receive-quantity-difference AC10 (BR5, BR7): a short Release count tel
     test("a lot received 1.800 PCS and counted 1.792 PCS gives the reader exactly one count row with -8", async () => {
         const { po, slug } = await receivedUdara();
 
-        await count(slug, { box_lines: [{ box_count: 56, box_content_qty: 32, has_remainder_box: false }], opened_box_count: 9 });
+        await count(slug, SHORT);
 
         const rows = await prisma.notification.findMany({ where: { po_id: po.po_id, account_id: accounts.reader.id }, select: { type: true } });
         expect(rows).toEqual([{ type: "QC_COUNT_DIFFERENCE" }]);

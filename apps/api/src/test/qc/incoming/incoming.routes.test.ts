@@ -337,6 +337,21 @@ describe("POST /qc/incoming/:slug/receive with a quantity difference", () => {
         expect(await receiptCount()).toBe(0);
     });
 
+    test("BR2: two confirmed batches of 60 and 65 need the reason on both rows", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+        const batch = (received_qty: number, supplier_batch: string, reason?: string) =>
+            itemA(received_qty, { supplier_batch, confirm_over_tolerance: true, ...(reason && { over_receipt_reason: reason }) });
+
+        for (const rows of [[batch(60, "B-1", REASON), batch(65, "B-2")], [batch(60, "B-1"), batch(65, "B-2", REASON)]]) {
+            const refused = await sendReceive(tokens.local, path, receiveBody(rows));
+            expect(refused.status).toBe(400);
+            expect(((await refused.json()) as ErrorBody).code).toBe("QC_QUANTITY_MISMATCH");
+        }
+        expect(await receiptCount()).toBe(0);
+        expect(await prisma.stockMovement.count({ where: { entity_id: ctx.po.rm_ids[0]! } })).toBe(0);
+        expect(await prisma.notification.count({ where: { po_id: ctx.po.po_id } })).toBe(0);
+    });
+
     test("AC17: two batches of 60 and 65 need the confirmation on both rows", async () => {
         const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
         const batch = (received_qty: number, supplier_batch: string, confirm: boolean) =>
@@ -403,12 +418,24 @@ describe("POST /qc/incoming/:slug/receive with a quantity difference", () => {
     test("AC18: a key saved with the confirmation answers 409 for the same request without it", async () => {
         const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
         const key = crypto.randomUUID();
+        const recipient = await seedRecipientAccount("qc-route-ntf", "r1", ["purchase:tracking:read", "purchase:po:local:read"], { user: "active" });
+        try {
+            const effects = async () => [
+                await receiptCount(),
+                await prisma.stockMovement.count({ where: { entity_id: ctx.po.rm_ids[0]! } }),
+                await prisma.notification.count({ where: { account_id: recipient.id, type: "QC_RECEIVE_DIFFERENCE" } }),
+            ];
+            expect((await sendReceive(tokens.local, path, receiveBody([itemA(125, { over_receipt_reason: REASON, confirm_over_tolerance: true })], key))).status).toBe(201);
+            expect(await effects()).toEqual([1, 1, 1]);
 
-        expect((await sendReceive(tokens.local, path, receiveBody([itemA(125, { over_receipt_reason: REASON, confirm_over_tolerance: true })], key))).status).toBe(201);
-        const conflict = await sendReceive(tokens.local, path, receiveBody([itemA(125, { over_receipt_reason: REASON })], key));
+            const conflict = await sendReceive(tokens.local, path, receiveBody([itemA(125, { over_receipt_reason: REASON })], key));
 
-        expect(conflict.status).toBe(409);
-        expect(await receiptCount()).toBe(1);
+            expect(conflict.status).toBe(409);
+            expect(((await conflict.json()) as ErrorBody).code).toBe("IDEMPOTENCY_CONFLICT");
+            expect(await effects()).toEqual([1, 1, 1]);
+        } finally {
+            await cleanupRecipientAccounts("qc-route-ntf");
+        }
     });
 
     test("AC12, AB1, N10: a serial replay answers 201 then 200 with the same receipt and replayed; two parallel requests give one effect", async () => {

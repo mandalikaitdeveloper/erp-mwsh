@@ -286,7 +286,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         // BR26: each item compares with the quantity of its own shipment, never with the PO remainder. A surplus of another
         // shipment does not refuse these goods. An Incoming without a shipment compares with its allocation.
         // receive-quantity-difference BR1-BR3: any quantity saves; above the reference it needs a reason, and above 110% every
-        // batch row of the PO item needs the confirmation. One 422 lists every item without it, before the first write.
+        // batch row of the PO item needs the confirmation. One 422 lists every item without it, before the receipt.
         const referenceOf = (item: (typeof incomingItems)[number]) => (shipment ? item.sj_qty : item.allocated_qty);
         const unconfirmed: Array<{ po_item_slug: string; reference_qty: number; received_qty: number }> = [];
         for (const item of incomingItems) {
