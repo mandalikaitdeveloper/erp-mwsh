@@ -84,7 +84,7 @@ type IncomingBatchDialogProps = {
   recovery: SupplierBatchRecovery;
   /** "Periksa Data" and "Muat Ulang": reads the Incoming again and tells whether the read succeeded. */
   onReload: () => Promise<boolean>;
-  /** The Purchase category read key: a preview needs the download right. */
+  /** The QC category read key: a preview needs the download right. */
   canPreview: boolean;
   onClose: () => void;
 };
