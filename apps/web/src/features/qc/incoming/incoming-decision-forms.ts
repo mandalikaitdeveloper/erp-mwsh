@@ -58,7 +58,13 @@ export type BaHold = {
 /** A new photo, or a stored photo of a corrected decision of the same lot (AB11). */
 export type DefectPhoto = QCFileSelection | { slug: string; original_name: string };
 /** A baris reject as the user types it. The numbers stay text: an Indonesian number is read at the save. */
-export type DefectLine = { defect_qty: string; reason: string; photos: DefectPhoto[] };
+export type DefectLine = {
+  defect_qty: string;
+  reason: string;
+  photos: DefectPhoto[];
+  /** The form started with this line of another check, so QC checks it again (full-inspection BR20). It stays in the form. */
+  copied?: true | undefined;
+};
 /**
  * A special test card as the user types it (special-test BR2–BR4). The names are those of the shared item (FF03); the numbers
  * stay text. The plan key is no entry: it comes from the plan that the card shows.
@@ -275,6 +281,7 @@ export function startDecisionValues(lot: IncomingLot, recheck = false, withoutRe
       reason: defect.reason,
       // Only the photos of a corrected check can be used again (AB11). Those of a HOLD stay with that check.
       photos: before?.reversed ? defect.photos.map(({ slug, original_name }) => ({ slug, original_name })) : [],
+      copied: true,
     })),
     result: "", full_inspection: false, checked_qty: "", recheck_reason: "", without_result: withoutResult, deviation_reason: "", notes: "", standard: "", standard_reason: "", recheck,
     has_special_tests: false, special_tests: [],

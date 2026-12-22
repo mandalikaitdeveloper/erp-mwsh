@@ -6,14 +6,16 @@ Plan: docs/plans/2026-12-22-qc-full-inspection-main.md (T21)
 Position: FE (self-review, team mode; holder Kujangga). The CODE review by another model family is still due.
 Diff reviewed: `git diff 87439ca0d..8e1707240 -- apps/web` (T15 1dcbc94ab, T16 277278a4d, T17 303d52ebb, T18 640f001f6, T19 0c4ba605a,
 T20 8e1707240). 86 files, 42 source files.
-Delta reviewed: `git diff 18570b918..b36a5daa7 -- apps/web`, the fixes of the CODE review round 1. 14 files, 7 source files. See section 11.
+Delta reviewed: `git diff 18570b918..b36a5daa7 -- apps/web`, the fixes of the CODE review round 1. 14 files, 8 source files. See section 11.
+Delta reviewed: `git diff 453795d5e..ed4854dda -- apps/web`, the focus of a refused save and F1 of the CODE review round 2. 16 files, 9 source files. See section 12.
 
 Scope: apps/web/src/features/qc (incoming, issue, components, use.qc-draft.ts)
 Skill: frontend-security-review
 Findings: 0 (0 high, 0 medium, 0 low)
-Remediation: none needed. The fixes of F1 to F5 of the CODE review are in 2513b0a23, 370797739, 618b338c9, and b36a5daa7.
+Remediation: none needed. The fixes of F1 to F5 of the CODE review are in 2513b0a23, 370797739, 618b338c9, and b36a5daa7. The fix of F1 of round 2 is in ed4854dda.
 Re-review: 2026-12-23, `bun run check:security -- --base 63743280d7640829f851947529e5c608770386fb --head HEAD` on the commit of this file → `security-quality: PASS (140 changed files, 1 security scope(s))`.
 Re-review: 2026-12-23, the delta 18570b918..HEAD after the CODE review fixes, `bun run check:security -- --base 0369fc96a --head HEAD` on the commit of this file → `security-quality: PASS (141 changed files, 1 security scope(s))`.
+Re-review: 2026-12-23, the delta 453795d5e..HEAD (focus of a refused save, r2 F1), `bun run check:security -- --base 0369fc96a --head HEAD` on the commit of this file → `security-quality: PASS (145 changed files, 1 security scope(s))`.
 Status: PASS
 
 The review of the first build (`feature/qc-full-sorting-fe`) was an input only. Its F1 was checked again on this code, see section 8.
@@ -122,6 +124,17 @@ Entry points reviewed: 7
 - Tests: `incoming-sent-lot.test.tsx`; `incoming-full-inspection-move.test.tsx` → "F4 one key for each open dialog"; `incoming-decision-base.test.tsx`
   → "a form that starts again after another check …".
 
+### 12. Delta after the CODE review round 2 (453795d5e..ed4854dda)
+
+- 18b18f85b: the count, quality, final, and batch dialogs move the focus of a refused save in an effect after the render of the errors. The
+  focus reads the DOM of its own form only. It sends nothing and changes no value.
+- The lock of the fields, the idempotency key, and the kept attempt did not change (FS10, FS12). The question above 110% still sends the
+  checked request only after its own "Simpan".
+- ed4854dda: a line that the form copied from another check has the form-only mark `copied`. The draft on the device keeps it, and Zod parses it.
+  The converter builds each line field by field, so the mark is in no request. Test: `incoming-decision-form.schema.test.ts` → "AB11 a corrected
+  first check …".
+- Authorization, tokens, transport, env, rendering, redirects, uploads, and dependencies: no added line.
+
 ### Coverage (owasp.md)
 
 - Idempotency: found and checked. One key per attempt on the outcome layer; a lost answer keeps the key and the body (FS10, FS12).
@@ -157,4 +170,6 @@ Entry points reviewed: 7
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0, `no hit (6a-6i, 7597 added line(s))`.
 - On b36a5daa7: `test:logic src/test/qc` → exit 0, 1262 passed. `test:ui` with the same paths → exit 0, 1509 passed. `typecheck` → exit 0.
   `check:conventions` → exit 0, 0 error, 2 warn. `check:arch` → exit 0, 11 passed. `verify-greps.ts --include-ui` → exit 0, no hit.
+- On ed4854dda: `test:logic src/test/qc` → exit 0, 1262 passed. `test:ui src/test/qc/incoming` → exit 0, 1088 passed. `typecheck` → exit 0.
+  `check:conventions` → exit 0, 0 error, 2 warn. `check:arch` and `verify-greps.ts` did not run on this commit.
 - Not run: the web suites outside QC, `build`, and any browser check.

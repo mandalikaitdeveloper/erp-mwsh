@@ -28,6 +28,7 @@ import * as incomingCountService from "@/features/qc/incoming/incoming-count.ser
 import { wireCount } from "./decision.fixtures";
 import { choose, click, countIncoming, countLot, dialog, dialogText, field, openCount, openedBoxCount, text, type } from "./render-count-dialog";
 import { leaveUnknown } from "../qc.render";
+import { clickWithFocus, RENDER_ORDERS, rendersAfterTimers } from "../render-order";
 
 type Wire = Record<string, unknown>;
 const RESULT = "Hasil Hitung 100%";
@@ -274,6 +275,58 @@ describe("FE-r1 F12 the focus of a refused save (FU05, DS-A02)", () => {
     click("Simpan");
     await waitFor(() => expect(text(document.activeElement?.parentElement ?? null)).toBe("Hitung 100%"));
     expect(count).not.toHaveBeenCalled();
+  });
+
+  it.each(RENDER_ORDERS)("%s: the first error in reading order gets the focus", async (_name, order) => {
+    await openCount(fresh(), { kind: "COUNT" }, STAFF);
+    box("40");
+    issue("2");
+    order();
+    clickWithFocus(button("Simpan")!);
+    await dialog().findByText("Pilih cek ulang, hold, atau release");
+    await waitFor(() => expect(document.activeElement).toBe(dialog().getByRole("radio", { name: "Cek ulang" })));
+    type("Jumlah Box Fisik", "");
+    clickWithFocus(button("Simpan")!);
+    await waitFor(() => expect(document.activeElement).toBe(field("Jumlah Box Fisik")));
+    expect(count).not.toHaveBeenCalled();
+  });
+
+  it("a slow computer: a refusal of the server without a field gives the focus to its message", async () => {
+    count.mockRejectedValueOnce(new ApiClientError(409, "Stok opname berjalan", { code: "STOCK_OPNAME_ACTIVE" }));
+    await openCount(fresh(), { kind: "COUNT" }, STAFF);
+    box("40");
+    rendersAfterTimers();
+    clickWithFocus(button("Simpan")!);
+    const message = await dialog().findByText("Stok opname berjalan");
+    await waitFor(() => expect(document.activeElement).toBe(message));
+  });
+});
+
+describe("the question above 110% gives the focus back before a refusal takes it (DS-O04)", () => {
+  const QUESTION = "Simpan 1.125 PCS?";
+  /** 45 boxes of 25 on a lot of 1.000: 1.125 is above 110%. */
+  const askAbove = async () => {
+    const view = await openCount(fresh(), { kind: "COUNT" }, KEPALA);
+    box("45");
+    choose("Release");
+    clickWithFocus(button("Simpan")!);
+    await screen.findByRole("dialog", { name: QUESTION });
+    return view;
+  };
+
+  it("another version of the lot ends the question, and its message gets the focus", async () => {
+    const { show } = await askAbove();
+    show(lot([], 3));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: QUESTION })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText(CHANGED)));
+  });
+
+  it("a refusal of the confirmed count gets the focus at its message", async () => {
+    count.mockRejectedValueOnce(new ApiClientError(409, "Stok opname berjalan", { code: "STOCK_OPNAME_ACTIVE" }));
+    await askAbove();
+    clickWithFocus(within(screen.getByRole("dialog", { name: QUESTION })).getByRole("button", { name: "Simpan" }));
+    const message = await screen.findByText("Stok opname berjalan");
+    await waitFor(() => expect(document.activeElement).toBe(message));
   });
 });
 

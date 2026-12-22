@@ -12,6 +12,7 @@ import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.sch
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { showQCApiError } from "../../qc-form";
 import { formatSjDate, formatSjNumber, qty } from "../../qc-format";
+import { useFocusFirstError } from "../../use.focus-first-error";
 import { useQCRefusal } from "../../use.qc-command";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCFormError, QCStatusBadge } from "../../components/qc-ui";
@@ -133,10 +134,11 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   // QC_INTERNAL_BATCH_TAKEN: the field takes the focus once the form is open again (BR59).
   const [focusNumber, setFocusNumber] = useState(false);
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
-  const body = useRef<HTMLDivElement>(null);
   const startRequest = useQCDialogSession(true);
   const busy = form.formState.isSubmitting || command.isSaving;
   const locked = busy || uncertain || reading;
+  // DS-O04: a refusal waits until the fields are open again.
+  const [body, focusFirstError] = useFocusFirstError<HTMLDivElement>(locked || held);
   const close = () => {
     setStale(false);
     onClose();
@@ -189,11 +191,6 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
     });
     return () => subscription.unsubscribe();
   }, [form]);
-
-  // The error text needs one render before its field can be found (DS-O04).
-  const focusFirstError = () => {
-    setTimeout(() => body.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(), 0);
-  };
 
   // A server refusal shows once at its field; 409 STALE_VERSION has its own Alert (ui.md → Simpan). Each sure refusal ends
   // the attempt, so the rows match the latest read again: a lot that closed while the attempt was kept is text now.

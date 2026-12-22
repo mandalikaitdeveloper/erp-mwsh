@@ -114,17 +114,18 @@ describe("a form that starts again after another check takes no copy of a correc
     hasNoCopy();
   });
 
-  it("the entries after that empty start stay as QC typed them, without the note of a copy", async () => {
+  // "Lecet" is also the reason of the corrected check, and QC typed it here.
+  it.each(["Penyok", "Lecet"])("the entries after that empty start stay as QC typed them, without the note of a copy: %s", async (reason) => {
     await leaveFive();
     await open(corrected());
     typeTotal("1");
-    await fillDefect(1, "1", "Penyok");
+    await fillDefect(1, "1", reason);
     expect(screen.queryByText(COPIED)).toBeNull();
     cleanup();
     await open(corrected());
     expect(screen.getByText(RESTORED)).toBeTruthy();
     expect(total().value).toBe("1");
-    expect(field(/^Keterangan/).value).toBe("Penyok");
+    expect(field(/^Keterangan/).value).toBe(reason);
     expect(screen.queryByText(COPIED)).toBeNull();
   });
 
@@ -136,6 +137,33 @@ describe("a form that starts again after another check takes no copy of a correc
     click("Tampilkan Rencana Terbaru");
     await settled();
     hasNoCopy();
+    typeTotal("1");
+    await fillDefect(1, "1", "Lecet");
+    expect(screen.queryByText(COPIED)).toBeNull();
+  });
+
+  it("AB11 the note of a plain correction comes back with its draft, and goes away with the last copied line", async () => {
+    await open(corrected());
+    typeTotal("4");
+    expect(screen.getByText(COPIED)).toBeTruthy();
+    cleanup();
+    await open(corrected());
+    expect(screen.getByText(RESTORED)).toBeTruthy();
+    expect(total().value).toBe("4");
+    expect(screen.getByText(COPIED)).toBeTruthy();
+    click("Hapus issue 1");
+    expect(screen.queryByText(COPIED)).toBeNull();
+    // A new line with the reason of the removed one is no copy.
+    await fillDefect(1, "4", "Lecet");
+    expect(screen.queryByText(COPIED)).toBeNull();
+  });
+
+  it("Cek lagi starts with the lines of its HOLD and names that check", async () => {
+    const held = { ...wireHold([]), sampling_plan: planFields, defects: [wireDefect(1, 3, "Lecet")] };
+    await open(incomingWith([wireLot("lot-0012", { version: 3, quality_status: "HOLD", decisions: [held], sampling_plan: livePlan })]));
+    click("Mulai Cek 2");
+    expect(field(/^Keterangan/).value).toBe("Lecet");
+    expect(screen.getByText("Diisi dari Cek 1. Periksa lagi.")).toBeTruthy();
   });
 
   it("AB11 a plain correction without a refused draft starts with the lines and the photos of the corrected check", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
@@ -7,6 +7,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QCFormError } from "../../components/qc-ui";
 import { qty } from "../../qc-format";
+import { useFocusFirstError } from "../../use.focus-first-error";
 import { baHoldOf, canRecheck, defectSum, savesSortResult, sortResultBlocker, type DecisionLotRow } from "../incoming-decision-forms";
 import { decisionReloadMessage } from "../incoming-errors";
 import { useIncomingDecisionForm, type DecisionDraft } from "../use.incoming-decision-form";
@@ -77,7 +78,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   // "Putuskan tanpa hasil" drops the typed result, also the entries that a close keeps, so it asks first (DS-M03).
   const [droppingResult, setDroppingResult] = useState(false);
-  const entries = useRef<HTMLDivElement>(null);
+  const [entries, focusFirstError] = useFocusFirstError<HTMLDivElement>(busy || uncertain);
 
   const picks = canChoose && context?.stage === "FIRST" && standard.defaultStandard !== null;
   const pickerOpen = picks && (values.standard !== "" || pickerFor === row?.lot.slug);
@@ -93,12 +94,10 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
   const save = () => { if (!baUncertain && !unbalanced && (warning || !waiting)) void decision.save(); };
 
   // DS-O04: the first field with an error gets the focus, else the message of the form. A disabled control takes no focus, so
-  // the line message that names it (data-field-error) takes its place, in document order.
-  useEffect(() => {
-    if (decision.refusals === 0) return;
-    (entries.current?.querySelector<HTMLElement>("[aria-invalid=true]:not(:disabled), [data-field-error]")
-      ?? entries.current?.querySelector<HTMLElement>("[data-form-error]"))?.focus();
-  }, [decision.refusals]);
+  // the line message that names it (data-field-error) takes its place, in document order. A layout effect, so the focus moves in the same turn as the render of the errors.
+  useLayoutEffect(() => {
+    if (decision.refusals > 0) focusFirstError();
+  }, [decision.refusals, focusFirstError]);
 
   const rootError = form.formState.errors.root?.message;
   // special-test BR21: the samples of all tests above the undecided quantity. The notice sits above "Simpan", which stays on (DS-O04).

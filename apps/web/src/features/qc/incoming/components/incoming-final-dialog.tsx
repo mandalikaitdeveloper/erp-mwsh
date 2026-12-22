@@ -11,6 +11,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { QCFormError } from "../../components/qc-ui";
 import { showQCApiError } from "../../qc-form";
 import { qty } from "../../qc-format";
+import { useFocusFirstError } from "../../use.focus-first-error";
 import { useQCRefusal } from "../../use.qc-command";
 import { useQCDraft } from "../../use.qc-draft";
 import { finalLots, type DecisionLotRow } from "../incoming-decision-forms";
@@ -111,14 +112,18 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   const { has } = usePermissions();
   // Each sample is a Goods Issue, so it needs the key of that screen too (final-decision BR16).
   const canSample = has(PERMISSIONS.qc.issueWrite);
-  const body = useRef<HTMLDivElement>(null);
   const batchAlert = useRef<HTMLDivElement>(null);
   // BR43: the lot needs its supplier batch; a server refusal counts until the next successful read (OpenFinalDialog).
   const batchMissing = lot.supplier_batch === null || batchRefused;
   const stored = lot.destination_warehouse ?? item.destination_warehouse ?? incoming.destination_warehouse;
   const form = useForm<FinalFormValues>({ defaultValues: blankFinalValues(stored?.slug), resolver: zodResolver(finalFormSchema(row, canSample)), shouldFocusError: false });
   const values = form.watch();
-  const { isDirty, errors } = form.formState;
+  const { isDirty, errors, isSubmitting } = form.formState;
+  // DS-O04. react-hook-form shows the errors of a refused save when the submit ends, so the focus waits for that too.
+  const [body, focusFirstError] = useFocusFirstError<HTMLDivElement>(busy || uncertain || isSubmitting);
+  // Each refusal for a missing batch moves the focus to its Alert, after the render that shows it.
+  const [batchRefusals, setBatchRefusals] = useState(0);
+  useEffect(() => { if (batchRefusals > 0) batchAlert.current?.focus(); }, [batchRefusals]);
   const draft = useQCDraft<FinalFormValues>({
     form: "final", lot: lot.slug, values, dirty: isDirty, paused: uncertain, sending: busy, parse: parseFinalDraft,
     onRestore: (entries) => form.reset(entries, { keepDefaultValues: true }),
@@ -130,10 +135,6 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
     if (sent) form.reset(sent.values, { keepDefaultValues: true });
   }, []);
 
-  // The error text needs one render before its field can be found (DS-O04).
-  const focusFirstError = () => {
-    setTimeout(() => (body.current?.querySelector<HTMLElement>("[aria-invalid=true]") ?? body.current?.querySelector<HTMLElement>("[data-form-error]"))?.focus(), 0);
-  };
   useQCRefusal({ command }, (error) => {
     draft.resume();
     if (terminalIncomingError(error)) {
@@ -146,7 +147,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
       // A sure refusal (N11): the entries stay, the page reloads the lot, and its other writes stay open.
       onBatchRefused();
       void onReadBatch();
-      setTimeout(() => batchAlert.current?.focus(), 0);
+      setBatchRefusals((count) => count + 1);
       return;
     }
     if (apiErrorCode(error) === "STALE_VERSION") form.setError("root", { type: "server", message: "Data Incoming berubah. Periksa lagi isian Anda." });

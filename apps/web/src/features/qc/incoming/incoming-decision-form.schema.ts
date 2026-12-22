@@ -25,6 +25,7 @@ const DefectLineSchema = z.object({
   defect_qty: z.string(),
   reason: z.string(),
   photos: z.array(DefectPhotoSchema).max(QC_DECISION_MAX_PHOTOS_PER_DEFECT, `Paling banyak ${QC_DECISION_MAX_PHOTOS_PER_DEFECT} foto per baris.`),
+  copied: z.literal(true).optional(),
 });
 
 /**

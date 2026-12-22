@@ -93,6 +93,8 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
   // BR43: a server refusal of the batch holds for the detail read that it refused. The batch write raises no lot version
   // (api.md), so the next successful read decides from its own batch.
   const [batchRefused, setBatchRefused] = useState<{ lot: string; readAt: number } | null>(null);
+  // DS-O04: the focus goes to the Alert after the render that shows it.
+  useEffect(() => { if (batchRefused) batchAlert.current?.focus(); }, [batchRefused]);
   const choiceRun = useRef(0);
 
   const rows = confirmed && isHeldLot(confirmed) ? all.filter(({ lot }) => lot.slug === confirmed.lot.slug) : waitingRows;
@@ -491,7 +493,6 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
       // A sure refusal (N11): the entries stay, the page reloads the lot, and the other choices stay open.
       setBatchRefused({ lot: row.lot.slug, readAt });
       void refreshPlans(onRefused());
-      setTimeout(() => batchAlert.current?.focus(), 0);
       return;
     }
     if (isDecisionPlanFieldError(error)) form.setError("root", { type: "server", message: decisionReloadMessage });

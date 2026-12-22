@@ -150,8 +150,7 @@ type CheckDefectLinesProps = DecisionFormOnly & {
 export function CheckDefectLines({ form, values, context, lot, onPreparing, onOpenPhoto }: CheckDefectLinesProps) {
   if (!showsDefects(values, context)) return null;
   // A form that started empty has a corrected check too, but no line of it (full-inspection BR20).
-  const start = startingCheck(lot, values.recheck);
-  const before = start?.defects.some(({ reason }) => values.defects.some((line) => line.reason === reason)) ? start : undefined;
+  const before = values.defects.some((line) => line.copied) ? startingCheck(lot, values.recheck) : undefined;
   const sum = defectSum(values, context);
   return (
     <DecisionDefectLines form={form} whole={context.lot.plan !== null} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto}
