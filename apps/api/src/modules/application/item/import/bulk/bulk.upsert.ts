@@ -151,7 +151,7 @@ export const bulkUpsertItemBatch = async (
 
     // S2B step 3: the setting and the supplier rows of the locked items. Read only when a row needs them (a SUPPLIER
     // cell, or PLAN PURCHASE `FALSE`), so a file without purchase cells keeps its statement count (D09, N4).
-    const needsStored = unique.some((item) => item.record.purchase || item.record.plan_purchase === false);
+    const needsStored = unique.some((item) => item.record.purchase || item.record.plan_purchase === false || item.record.special_test_required === true);
     const stored = needsStored
         ? await readStoredPurchases(tx, locked.map((item) => item.id))
         : new Map<string, StoredItemPurchase>();
@@ -253,6 +253,7 @@ export const bulkUpsertItemBatch = async (
         minStocks: list.map((item) => item.record.min_stock),
         others: list.map((item) => item.record.is_others),
         planPurchases: list.map((item) => item.record.plan_purchase ?? null),
+        specialTests: list.map((item) => item.record.special_test_required ?? null),
     });
 
     // 4. One insert. A SKU that a parallel writer took after the lock is not returned: a row error, not a lost write.
@@ -261,10 +262,12 @@ export const bulkUpsertItemBatch = async (
     if (toCreate.length > 0) {
         const c = columns(toCreate);
         const inserted = await tx.$queryRaw<Array<{ sku: string }>>`
-            INSERT INTO items (id, sku, type, name, category_id, unit_id, status, size_id, gender, min_stock, is_others, plan_purchase, version, updated_by, created_at, updated_at)
-            SELECT t.id, t.sku, ${type}::"ItemType", t.name, t.category_id, t.unit_id, t.status::"ItemStatus", t.size_id, t.gender::"GENDER", t.min_stock, COALESCE(t.is_others, false), COALESCE(t.plan_purchase, false), 1, ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
-            FROM unnest(${c.ids}::text[], ${c.skus}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[], ${c.planPurchases}::boolean[])
-                AS t(id, sku, name, category_id, unit_id, status, size_id, gender, min_stock, is_others, plan_purchase)
+            INSERT INTO items (id, sku, type, name, category_id, unit_id, status, size_id, gender, min_stock, is_others, plan_purchase, special_test_required, version, updated_by, created_at, updated_at)
+            SELECT t.id, t.sku, ${type}::"ItemType", t.name, t.category_id, t.unit_id, t.status::"ItemStatus", t.size_id, t.gender::"GENDER", t.min_stock, COALESCE(t.is_others, false), COALESCE(t.plan_purchase, false),
+                CASE WHEN ${type}::"ItemType" = 'FG' AND NOT COALESCE(t.plan_purchase, false) THEN false ELSE COALESCE(t.special_test_required, false) END,
+                1, ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
+            FROM unnest(${c.ids}::text[], ${c.skus}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[], ${c.planPurchases}::boolean[], ${c.specialTests}::boolean[])
+                AS t(id, sku, name, category_id, unit_id, status, size_id, gender, min_stock, is_others, plan_purchase, special_test_required)
             ON CONFLICT (sku) DO NOTHING
             RETURNING sku`;
         const insertedSkus = new Set(inserted.map((row) => row.sku));
@@ -290,9 +293,11 @@ export const bulkUpsertItemBatch = async (
                 size_id = t.size_id, gender = t.gender::"GENDER",
                 min_stock = t.min_stock, is_others = COALESCE(t.is_others, i.is_others),
                 plan_purchase = COALESCE(t.plan_purchase, i.plan_purchase),
+                -- qc special-test-required N2: the flag follows the setting of the same row, or the CHECK refuses the batch.
+                special_test_required = CASE WHEN i.type = 'FG' AND NOT COALESCE(t.plan_purchase, i.plan_purchase) THEN false ELSE COALESCE(t.special_test_required, i.special_test_required) END,
                 deleted_at = NULL, version = i.version + 1, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
-            FROM unnest(${c.ids}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[], ${c.planPurchases}::boolean[])
-                AS t(id, name, category_id, unit_id, status, size_id, gender, min_stock, is_others, plan_purchase)
+            FROM unnest(${c.ids}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[], ${c.planPurchases}::boolean[], ${c.specialTests}::boolean[])
+                AS t(id, name, category_id, unit_id, status, size_id, gender, min_stock, is_others, plan_purchase, special_test_required)
             WHERE i.id = t.id`;
         updated = toUpdate.length - restored;
     }
