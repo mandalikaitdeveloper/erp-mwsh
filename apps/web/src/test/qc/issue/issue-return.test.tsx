@@ -123,6 +123,18 @@ describe("a return into a sorted lot (full-inspection AB8)", () => {
   });
 });
 
+// full-inspection A10 (ui.md → Goods Issue detail): the refusal shows its text in the dialog, and the entries stay.
+it("full-inspection AC46: a refused return shows its text in the dialog", async () => {
+  const refusal = "Koreksi Cek ulang dulu";
+  recordReturn.mockRejectedValueOnce(new ApiClientError(400, refusal, { code: "QC_STATE_INVALID" }));
+  const dialog = await openReturn();
+  type(quantities(dialog)[1]!, "4");
+  save(dialog);
+  expect(await dialog.findByText(refusal)).toBeTruthy();
+  expect(quantities(dialog)[1]!.value).toBe("4");
+  expect(quantities(dialog)[1]!.closest("fieldset")?.disabled).toBe(false);
+});
+
 it("a stored return whose page read fails stays stored, and Muat Ulang reads the document", async () => {
   recordReturn.mockResolvedValueOnce(issueOf([line(1, 3), line(2)], 2));
   const dialog = await openReturn();

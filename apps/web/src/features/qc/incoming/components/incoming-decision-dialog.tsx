@@ -18,7 +18,7 @@ import { useBaUpload } from "./ba-upload-provider";
 import { DecisionHoldPanel } from "./decision-hold-panel";
 import { HoldRecheckCard, ReleaseKeyNotice } from "./hold-recheck-card";
 import { IncomingDefectPhotoDialog, type ShownDefectPhoto } from "./defect-photo-dialog";
-import { DecisionLotForm, DecisionPlanCard, decisionSummary, RecheckReasonInput } from "./incoming-decision-lot";
+import { DecisionLotForm, DecisionPlanCard, decisionSummary, EarlierIssues, RecheckReasonInput } from "./incoming-decision-lot";
 import { DecisionStandardField } from "./incoming-decision-standard";
 import { DecisionPlanAlert, DecisionStatusNotice } from "./incoming-decision-status";
 import { useStandardSearch } from "./incoming-sampling-standard-combobox";
@@ -147,6 +147,7 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
           {!row && <p className="text-sm text-muted-foreground">Tidak ada lot yang menunggu cek kualitas.</p>}
           {row && context && (
             <>
+              <EarlierIssues context={context} />
               {onHold && <DecisionHoldPanel context={context} row={row} onOpen={setHoldDialog} onOpenPhoto={setPhoto} printing={printing}
                 onPrint={(hold) => void print(() => renderBaHold({ incoming, item: row.item, lot: row.lot, hold }))}
                 notice={decision.batchMissing && !closedHold && !uncertain && (

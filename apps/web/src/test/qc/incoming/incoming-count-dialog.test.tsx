@@ -8,6 +8,7 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn() }));
 
 import { ApiClientError } from "@/lib/api";
 import * as incomingCountService from "@/features/qc/incoming/incoming-count.service";
+import { draftRead } from "../draft-read";
 import { wireCount } from "./decision.fixtures";
 import { choose, click, column, countIncoming, countLot, dialog, dialogText, field, goodRows, openCount, openedBoxCount, pick, text, type } from "./render-count-dialog";
 
@@ -485,6 +486,7 @@ describe("Cek Kuantitas: several lots (AC16, BR15)", () => {
     pick(dialog().getByRole("combobox", { name: "Lot 1 dari 2" }), /Bahan b/);
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Buang perubahan?" })).getByRole("button", { name: "Buang" }));
     await waitFor(() => expect(dialogText()).toContain("Jumlah diterima 600 PCS"));
+    await draftRead();
     expect(field("Isi per Box")).toHaveProperty("value", "");
   });
 
@@ -494,6 +496,7 @@ describe("Cek Kuantitas: several lots (AC16, BR15)", () => {
     show(countIncoming([counted("a", 9_000), countLot("b", 600)], "PCS", 4));
     await waitFor(() => expect(dialogText()).toContain("Lot A sudah dihitung oleh pengguna lain."));
     expect(dialogText()).toContain("Jumlah diterima 600 PCS");
+    await draftRead();
     expect(field("Isi per Box")).toHaveProperty("value", "");
   });
 

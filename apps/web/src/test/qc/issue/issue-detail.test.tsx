@@ -444,3 +444,29 @@ describe("Balik with its dialog closed and a fresh open (CODE review fe r1)", ()
     expect(screen.getAllByText(/Uji khusus merusak: Uji Bocor/)).toHaveLength(1);
   });
 });
+
+// full-inspection BR19 (A10): the reversal of a loan return takes units out of the lot, so it follows the limit of a Goods Issue.
+describe("Balik Pengembalian (full-inspection AC46)", () => {
+  const returned = (fields: Record<string, unknown> = {}) => ({ slug: "ret-1", qty: 1, occurred_on: "2026-12-21", notes: null, created_by: "qc@example.com", created_at: "2026-12-21T03:00:00.000Z", reversed: false, ...fields });
+  const loan = (event = returned()) => ResponseQCIssueSchema.parse({
+    ...wireIssue, version: 2, summary: { issued_qty: 995, returned_qty: 1, settled_qty: 0, outstanding_qty: 994, item_count: 1 },
+    items: [{ ...wireIssue.items[0]!, source_condition: "HOLD", issued_qty: 995, returned_qty: 1, outstanding_qty: 994, returns: [event] }], corrections: [], timeline: [], attachments: [],
+  });
+
+  it("the refusal shows its text in the dialog and keeps the reason, and the reversal at the limit closes it", async () => {
+    const refusal = "Koreksi Cek ulang dulu";
+    detail.mockResolvedValue(loan());
+    const reverseReturn = vi.mocked(issueService.reverseReturn);
+    reverseReturn.mockRejectedValueOnce(new ApiClientError(400, refusal, { code: "QC_STATE_INVALID" })).mockResolvedValueOnce(loan(returned({ reversed: true })));
+    renderPage(REVERSER);
+    fireEvent.click(await screen.findByRole("button", { name: /^Balik pengembalian lot/ }));
+    const question = within(screen.getByRole("alertdialog", { name: "Balik Pengembalian" }));
+    fireEvent.change(question.getByRole("textbox"), { target: { value: "Salah catat" } });
+    fireEvent.click(question.getByRole("button", { name: "Balik" }));
+    expect(await question.findByText(refusal)).toBeTruthy();
+    expect(question.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Salah catat");
+    fireEvent.click(question.getByRole("button", { name: "Balik" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(reverseReturn.mock.calls.map(([slug, event]) => [slug, event])).toEqual([["iss-1", "ret-1"], ["iss-1", "ret-1"]]);
+  });
+});

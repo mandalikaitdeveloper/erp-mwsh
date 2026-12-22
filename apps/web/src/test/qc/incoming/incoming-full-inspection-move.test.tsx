@@ -435,6 +435,32 @@ describe("a correction on the Incoming page (BR17)", () => {
   });
 });
 
+// BR19: a "Cek ulang" with 5 issues before the HOLD sets 5 of the 1.000 units apart.
+describe("a HOLD after a Cek ulang (BR19)", () => {
+  const recheck = wireDecision("qcd-1", {
+    result: "RECHECK", sample_defect_qty: 5, recommendation: "ACCEPT", deviation_reason: "Salah ambil sampel", sampling_plan: planFields, defects: [wireDefect(1, 5, "Tutup retak")],
+  });
+  const heldAfter = (sample_size: number) => heldQuality({}, { decisions: [recheck, { ...wireHold(), sampling_plan: { ...planFields, lot_qty: 995, sample_size } }] });
+
+  it.each([[995, false], [994, true]])("AC48 a sample of %i of the 995 units offers the move: %s", async (sample, offered) => {
+    await openPage(incomingWith([heldAfter(sample)]));
+    expect(opener(SORT) !== null).toBe(offered);
+  });
+
+  it("AC44 the correction of a check that would leave 5 or less shows why, and keeps the reason", async () => {
+    const refusal = "Sisa lot harus lebih dari 5 untuk issue Cek ulang. Periksa Goods Issue dan Cek Kuantitas lot ini";
+    await openPage(incomingWith([heldAfter(80)]), CORRECTOR);
+    vi.spyOn(incomingService, "correct").mockRejectedValueOnce(new ApiClientError(400, refusal, { code: "QC_STATE_INVALID" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Riwayat/ }), { button: 0 });
+    fireEvent.click(screen.getAllByRole("button", { name: /^Koreksi keputusan lot LOT-0012/ }).at(-1)!);
+    const question = within(await screen.findByRole("alertdialog", { name: "Koreksi Transaksi Lot" }));
+    fireEvent.change(question.getByRole("textbox", { name: /^Alasan/ }), { target: { value: "Salah hitung" } });
+    fireEvent.click(question.getByRole("button", { name: "Simpan Koreksi" }));
+    expect(await question.findByText(refusal)).toBeTruthy();
+    expect(question.getByRole<HTMLTextAreaElement>("textbox", { name: /^Alasan/ }).value).toBe("Salah hitung");
+  });
+});
+
 // ui.md → Permission matrix. LOT-A has no check yet, LOT-B waits for both results, LOT-C has a plain HOLD of both checks.
 describe("the permission matrix of the full inspection on the Incoming page (FS01, FQ04)", () => {
   const QUALITY = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];

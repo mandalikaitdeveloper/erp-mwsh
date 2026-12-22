@@ -135,6 +135,42 @@ describe("the choice Hitung 100% of Cek Kuantitas", () => {
   });
 });
 
+// full-inspection BR19 (A10): the 5 units of a "Cek ulang" of Cek Kualitas stay in the lot, so the count must leave more than them.
+describe("AC44 the refusal Koreksi Cek ulang dulu", () => {
+  const RECHECK_FIRST = "Koreksi Cek ulang dulu";
+  const refused = () => new ApiClientError(400, RECHECK_FIRST, { code: "QC_STATE_INVALID" });
+
+  it("a count of 5 shows it above Simpan, and keeps the entries", async () => {
+    count.mockRejectedValueOnce(refused());
+    await openStaff(countIncoming([countLot("a", 1_000)]));
+    type("Isi per Box", "5");
+    type("Jumlah Box Fisik", "1");
+    choose("Release");
+    click("Simpan");
+    const alert = await dialog().findByRole("alert");
+    expect(text(alert)).toBe(RECHECK_FIRST);
+    expect(alert.compareDocumentPosition(button("Simpan")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(field("Jumlah Box Fisik")).toHaveProperty("value", "1");
+    expect(button("Kirim Ulang")).toBeNull();
+  });
+
+  it("the reversal of a count shows it above Simpan Koreksi, and keeps the reason", async () => {
+    correctCount.mockRejectedValueOnce(refused());
+    await openCount(
+      countIncoming([countLot("a", 1_000, { version: 4, counted_at: "2026-12-16T04:00:00.000Z", counts: [wireCount("c-1", { reason: "Dipakai segera" })] })]),
+      { kind: "CORRECTION", sourceSlug: "c-1", lotSlug: "a" }, STAFF,
+    );
+    choose("Release");
+    type("Alasan Koreksi", "Salah baca");
+    click("Simpan Koreksi");
+    const alert = await dialog().findByRole("alert");
+    expect(text(alert)).toBe(RECHECK_FIRST);
+    expect(alert.compareDocumentPosition(button("Simpan Koreksi")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(field("Alasan Koreksi")).toHaveProperty("value", "Salah baca");
+    expect(button("Kirim Ulang")).toBeNull();
+  });
+});
+
 describe("the dialog Hasil Hitung 100%", () => {
   it("AC10, AC11 opens the count form at once with all 40 boxes, the issues of the Hold, and no choice", async () => {
     await openResult();

@@ -1,10 +1,11 @@
 import { Fragment, useState, type ReactNode } from "react";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
+import { carriedRechecks, rejectDefects, sumDefects } from "@erp/shared/qc/incoming/decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
-import { formatNumber } from "@/lib/utils";
+import { formatNumber, formatQuantity } from "@/lib/utils";
 import { AttachmentPreviewDialog } from "../../attachment/components/attachment-preview-dialog";
 import { ISSUE_STATUS, SAMPLE_PURPOSE } from "../../components/qc-labels";
 import { QCStatusBadge } from "../../components/qc-ui";
@@ -40,12 +41,13 @@ export function IncomingDecisionHistory({ lot, uom, incoming, ...actions }: Deci
   const { has } = usePermissions();
   const [open, setOpen] = useState<Open | null>(null);
   const canOpen = has(poPermission(incoming.po.category, "read"));
+  const carried = new Set(carriedRechecks(lot.decisions));
   return (
     <>
       {lot.decisions.map((decision) => (
         <IncomingHistoryRow key={decision.slug} {...actions} corrected={decision.reversed}
           target={{ kind: "DECISION", sourceSlug: decision.slug, label: `keputusan lot ${lot.lot_code} ${formatAuditTime(decision.created_at)}` }}>
-          <DecisionFacts decision={decision} uom={uom} />
+          <DecisionFacts decision={decision} uom={uom} counts={carried.has(decision)} />
           <DecisionDefects decision={decision} uom={uom} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
           <DecisionSpecialTests decision={decision} uom={uom} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
           {decision.reversed && <KeptSpecialIssues decision={decision} uom={uom} />}
@@ -86,13 +88,16 @@ function DecisionResult({ decision, uom }: DecisionFactsProps) {
 /** The typed reason of a "Cek ulang" has its own name, apart from "Alasan cek lagi" (full-inspection AC31). */
 export const typedReasonLabel = ({ result }: Pick<Decision, "result">): string => (result === "RECHECK" ? "Alasan cek ulang" : "Alasan");
 
-function DecisionFacts({ decision, uom }: DecisionFactsProps) {
+/** `counts`: a "Cek ulang" whose issues stay in REJECT (full-inspection BR19). */
+function DecisionFacts({ decision, uom, counts }: DecisionFactsProps & { counts: boolean }) {
+  const kept = counts ? sumDefects(rejectDefects(decision)) : 0;
   const { sampling_plan: plan, recommendation, deviation_reason: typed } = decision;
   const defects = decision.sample_defect_qty;
   const moved = moveText(decision.full_inspection, "QUALITY");
   return (
     <>
       <DecisionResult decision={decision} uom={uom} />
+      {kept > 0 && <> · {formatQuantity(kept)} issue tetap dihitung</>}
       {defects !== null && <> · {plan ? `${formatNumber(defects)} issue dari ${formatNumber(plan.sample_size)} unit` : `${qty(defects, uom)} issue`}</>}
       {recommendation && <> · Rekomendasi {recommendation === "HOLD" ? "HOLD" : "Terima"}</>}
       {decision.recheck_reason && <> · Alasan cek lagi: {decision.recheck_reason}</>}

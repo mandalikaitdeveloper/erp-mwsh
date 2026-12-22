@@ -73,6 +73,47 @@ describe("Laporan Kualitas (BR9)", () => {
     });
   });
 
+  // full-inspection BR19: 5 issues in the "Cek ulang" of Cek 1, then a check with 0 and a final decision with REJECT 5.
+  describe("the issues of a Cek ulang (full-inspection BR19)", () => {
+    const recheck = (fields = {}) => wireDecision("qcd-1", {
+      result: "RECHECK", sample_defect_qty: 5, recommendation: "ACCEPT", deviation_reason: "Salah ambil sampel", sampling_plan: planFields,
+      defects: [wireDefect(1, 3, "Tutup retak"), wireDefect(2, 2, "Label miring")], ...fields,
+    });
+    const check = wireDecision("qcd-2", { result: "RELEASED", sample_defect_qty: 0, recommendation: "ACCEPT", sampling_plan: planFields });
+    const final = (good_qty: number, reject_qty: number) => wireDecision("qcd-3", { good_qty, reject_qty, sample_decision_slug: "qcd-2", sampling_plan: planFields });
+    const sections = (source: ReturnType<typeof sourceOf>) => buildQualityReportDocument(source).sections!.map(({ title, rows }) => [title, rows.map(({ source: found, reason, defect_qty, photos }) => [found, reason, defect_qty, photos])]);
+
+    test("AC42 the report lists the 5 issues of the Cek ulang with their reasons", () => {
+      const source = sourceOf([recheck(), check, final(995, 5)]);
+      expect(sections(source)).toEqual([["Issue · Cek ulang 16 Des 2026", [["Sampel", "Tutup retak", "3", 1], ["Sampel", "Label miring", "2", 1]]]]);
+      expect(values(source)).toMatchObject({ GOOD: "995 Pcs", ISSUE: "5 Pcs", "Issue sampel": "0 dari 80 unit" });
+      const html = renderQualityReportPrint(source);
+      for (const text of ["Issue · Cek ulang 16 Des 2026", "Tutup retak", "Label miring"]) expect(html).toContain(text);
+    });
+
+    test("an open Hold after a Cek ulang lists both, from the oldest to the newest", () => {
+      const source = sourceOf([recheck(), wireHold()], { hold_qty: 1000, quality_status: "HOLD" });
+      expect(sections(source).map(([title]) => title)).toEqual(["Issue · Cek ulang 16 Des 2026", "Issue · HOLD 16 Des 2026"]);
+    });
+
+    test("the line of a destructive test is no issue that counts, so it stays out", () => {
+      const bocor = {
+        position: 1, name: "Uji Bocor", destructive: true, sampling_plan: { ...planFields, sample_size: 13, ac: 1, re: 2, was_default: true, chosen_reason: null },
+        defect_qty: 1, recommendation: "ACCEPT", issue: { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" },
+      };
+      const source = sourceOf([recheck({ special_tests: [bocor], defects: [wireDefect(1, 5, "Tutup retak"), { ...wireDefect(2, 1, "Bocor di segel"), special_test_position: 1 }] }), check, final(982, 5)]);
+      expect(sections(source).find(([title]) => title !== "Uji khusus")).toEqual(["Issue · Cek ulang 16 Des 2026", [["Sampel", "Tutup retak", "5", 1]]]);
+    });
+
+    test.each([
+      ["AC41 without a reason", [recheck({ deviation_reason: null }), check, final(1000, 0)]],
+      ["AC40 that a corrector reversed", [recheck({ reversed: true }), check, final(1000, 0)]],
+      ["AC39 before a Hold that Cek lagi replaced", [recheck(), wireHold(), check, final(1000, 0)]],
+    ])("a Cek ulang %s stays out", (_name, decisions) => {
+      expect(sections(sourceOf(decisions))).toEqual([]);
+    });
+  });
+
   test("a corrected decision and a reversed sample stay out", () => {
     const source = sourceOf([accepted({ reversed: true, good_qty: 500, reject_qty: 500 }), accepted({ slug: "qcd-2", samples: [sample, { ...sample, issue_slug: "i-2", issue_number: "QCO-202612-00002", reversed: true }] })]);
     const document = buildQualityReportDocument(source);

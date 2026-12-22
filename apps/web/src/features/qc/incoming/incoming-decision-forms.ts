@@ -1,7 +1,8 @@
 import type { FieldPath } from "react-hook-form";
 import {
   activeDecisions, canRejectLot, decisionsBeforeRecheck, destructiveTestAtRe, entryRecommendation, findRecheckIssues, findSampleDecision, hasOpenHold,
-  needsDeviationReason, offersFullSort, specialTestsAtRe, startDecisionQuantities, type DecisionLot, type LotDecision, type QualityCheckEntry, type SpecialTestCheck,
+  needsDeviationReason, offersFullSort, quantityToCheck, recheckIssues, specialTestsAtRe, startDecisionQuantities,
+  type DecisionLot, type LotDecision, type QualityCheckEntry, type SpecialTestCheck,
 } from "@erp/shared/qc/incoming/decision-calculation";
 import { lotSteps, openFullInspection, rechecksLeft, type LotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
@@ -143,6 +144,7 @@ export type DecisionContext = {
   full_sort: { offered: boolean; order: LotDecisionResponse["full_inspection"] | null };
 };
 
+/** What the shared rules read of a check. */
 const toLotDecision = (decision: LotDecisionResponse): LotDecision & { response: LotDecisionResponse } => ({
   response: decision,
   result: decision.result,
@@ -196,6 +198,10 @@ export const canRecheck = ({ lot }: DecisionLotRow): boolean => beforeRecheck(lo
 const sampleSizeOf = (plan: LotDecisionResponse["sampling_plan"] | QCSamplingPlanDTO | undefined): number | null =>
   (plan && "sample_size" in plan ? plan.sample_size : null);
 
+/** The issues of the "Cek ulang" that still count (full-inspection BR19). The rule reads the whole history, corrected checks included. */
+const recheckIssuesOf = ({ decisions }: IncomingLot) =>
+  recheckIssues(decisions.map((decision) => ({ ...toLotDecision(decision), reversed: decision.reversed, deviation_reason: decision.deviation_reason })));
+
 /**
  * `recheck`: the new check of a held lot, which starts without its HOLD (final-decision BR34). `specialPlans`: the plan of each
  * special test card, by card (special-test BR5).
@@ -212,6 +218,8 @@ export function decisionContext(
   const packed = (lot.packing_lines ?? []).reduce((sum, line) => sum + line.box_count, 0);
   const count = lot.counts.filter((entry) => !entry.reversed && entry.outcome === "RELEASED").at(-1);
   const stage: DecisionStage = hold ? "HOLD" : first ? "LATER" : "FIRST";
+  // full-inspection BR19: "Cek lagi" checks replaced goods, so no earlier issue counts.
+  const issues = before ? { carried_issue_qty: 0, waiting_issue_qty: 0 } : recheckIssuesOf(lot);
   const samplePlan = plan && "sample_size" in plan ? { sample_size: plan.sample_size, ac: plan.ac } : null;
   const order = hold ? openFullInspection(lot.decisions) : null;
   // full-inspection BR4: a HOLD moves only with its own sample. A later check reuses the first sample, so it offers no sort.
@@ -223,6 +231,7 @@ export function decisionContext(
       undecided_qty: lot.hold_qty,
       // special-test BR22: the reject and status rules leave the destroyed units out.
       special_sample_qty: lot.special_sample_qty,
+      ...issues,
       decisions,
       plan: samplePlan,
     },
@@ -235,7 +244,7 @@ export function decisionContext(
     opened_boxes: lot.counted_at === null && packed > 0 ? openedBoxes(packed, 0) : count?.opened_box_count ?? null,
     special: { offered: stage === "FIRST" && samplePlan !== null, plans: specialPlans, blockers: lot.special_test_blockers ?? [] },
     replaces_hold: before !== null,
-    full_sort: { offered: order === null && offersFullSort(ownSample, lot.hold_qty), order },
+    full_sort: { offered: order === null && offersFullSort(ownSample, quantityToCheck({ undecided_qty: lot.hold_qty, ...issues })), order },
   };
 }
 

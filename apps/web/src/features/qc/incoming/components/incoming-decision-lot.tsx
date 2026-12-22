@@ -79,9 +79,16 @@ export function DecisionPlanCard({ plan, context, isDefault, changed, loading, c
   );
 }
 
+/** full-inspection BR19: the issues of each earlier "Cek ulang" that this check does not see. */
+export function EarlierIssues({ context: { lot } }: { context: DecisionContext }) {
+  const waiting = lot.waiting_issue_qty ?? 0;
+  if (waiting <= 0) return null;
+  return <p className="text-sm font-semibold tabular-nums text-foreground">{formatQuantity(waiting)} issue dari cek sebelumnya tetap dihitung</p>;
+}
+
 const CHECK_HINT: Record<DecisionFormValues["result"], string> = {
   "": "Ada issue. Pilih kelanjutan lot ini.",
-  RECHECK: "Pemeriksaan ini tersimpan di riwayat, lalu lot diperiksa lagi.",
+  RECHECK: "Pisahkan barang issue. Issue cek ini tetap dihitung.",
   RELEASED: "Cek kualitas selesai. Sesudah kedua cek selesai, lot menunggu keputusan rilis Kepala QC.",
   HOLD: "Cek selesai dan lot ditahan di Gudang QC. Berita Acara bisa langsung diunduh.",
   REJECT_LOT: "",
