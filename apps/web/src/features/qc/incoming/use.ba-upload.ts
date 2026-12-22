@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { apiErrorCode } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import * as attachmentService from "../attachment/attachment.service";
 import { defaultQCAttachmentTitle } from "../attachment/qc-attachment-files";
@@ -17,28 +17,32 @@ import { qcIncomingKeys } from "./incoming.queries";
 /** One file of one HOLD. `selection_id` names the file choice, because the key layer cannot read a File (FS10). */
 type BaUploadPayload = { owner: BaHold["owner"]; hold: string; selection_id: string; file: File; title: string; expected_version: number };
 
-/** The files of one open "Unggah BA". `sent` counts the ones that are stored; `version` follows them. */
+/**
+ * The files of one open "Unggah BA". `sent` counts the ones that are stored. `version` is the lot version of the opening, and only
+ * the own stored files raise it: a refresh behind the dialog must not hide a change of the BA (form-templates BR6, AB7).
+ */
 export type BaUploadSession = { hold: BaHold; files: QCFileSelection[]; sent: number; version: number };
 export type BaUploadProblem = { file?: string; message: string };
+/** A choice of files that ended because the lot changed. It counts only this choice: another account can store files too. */
+export type BaUploadRefused = { ba_number: string; stored: number; total: number };
 
 type BaUploadOptions = {
   /** The exact reads of the page that show the files of a HOLD. */
   refreshQueryKeys: readonly QueryKey[];
-  /** The lot version of the HOLD in the fresh data of the page, if the page still has it. */
-  readVersion: (client: QueryClient, holdSlug: string) => number | undefined;
 };
 
 /**
  * "Unggah BA" (BR52), one request per file. The page owns the files and the attempt, so a lost answer outlives the dialog
  * and every opener (FS10, FS12, L472).
  */
-export function useBaUploadPart({ refreshQueryKeys, readVersion }: BaUploadOptions) {
+export function useBaUploadPart({ refreshQueryKeys }: BaUploadOptions) {
   const client = useQueryClient();
   const notify = useSetAtom(notificationAtom);
   const startRequest = useQCDialogSession(true);
   const [shown, setShown] = useState(false);
   const [session, setSession] = useState<BaUploadSession | null>(null);
   const [problem, setProblem] = useState<BaUploadProblem | null>(null);
+  const [refused, setRefused] = useState<BaUploadRefused | null>(null);
   const [busy, setBusy] = useState(false);
   // The loop over the files reads the session between two requests, before the next render.
   const current = useRef<BaUploadSession | null>(null);
@@ -65,8 +69,17 @@ export function useBaUploadPart({ refreshQueryKeys, readVersion }: BaUploadOptio
   const { command, uncertain } = upload;
 
   useQCRefusal(upload, (error, { selection_id }) => {
-    // Only a refusal of the file itself belongs to its row; the rest is about the HOLD (ui.md → Forms).
-    setProblem({ file: [400, 413, 422].includes(error.status) ? selection_id : undefined, message: error.message });
+    const now = current.current;
+    if (now && apiErrorCode(error) === "STALE_VERSION") {
+      // The signed paper can differ from the changed texts, so QC checks it and chooses the files again in a new opening (AB7).
+      setRefused({ ba_number: now.hold.ba_number, stored: now.sent, total: now.sent + now.files.length });
+      setProblem(null);
+      setShown(false);
+      update(null);
+    } else {
+      // Only a refusal of the file itself belongs to its row; the rest is about the HOLD (ui.md → Forms).
+      setProblem({ file: [400, 413, 422].includes(error.status) ? selection_id : undefined, message: error.message });
+    }
     if (error.status === 409) for (const queryKey of [qcIncomingKeys.details(), qcPenyerahanKeys.lots()]) void client.invalidateQueries({ queryKey });
   });
 
@@ -79,11 +92,10 @@ export function useBaUploadPart({ refreshQueryKeys, readVersion }: BaUploadOptio
     try {
       for (let now = current.current, again = first === "resend"; now && now.files.length > 0; now = current.current, again = false) {
         const { id, file } = now.files[0]!;
-        const expected_version = Math.max(now.version, readVersion(client, now.hold.slug) ?? 0);
         const result = again ? await command.resend()
-          : await command.submit({ owner: now.hold.owner, hold: now.hold.slug, selection_id: id, file, title: defaultQCAttachmentTitle(file.name) || "Berita Acara", expected_version });
+          : await command.submit({ owner: now.hold.owner, hold: now.hold.slug, selection_id: id, file, title: defaultQCAttachmentTitle(file.name) || "Berita Acara", expected_version: now.version });
         if (!result.sent || !isCurrent()) return;
-        update({ ...now, files: now.files.slice(1), sent: now.sent + 1, version: result.response.owner_version ?? expected_version + 1 });
+        update({ ...now, files: now.files.slice(1), sent: now.sent + 1, version: result.response.owner_version ?? now.version + 1 });
       }
       if (current.current) notify({ title: `BA ${current.current.hold.ba_number} terunggah`, message: "" });
       setShown(false);
@@ -106,6 +118,8 @@ export function useBaUploadPart({ refreshQueryKeys, readVersion }: BaUploadOptio
     shown,
     session,
     problem,
+    /** The lot changed after the last opening. The notice stays until the next opening. */
+    refused,
     busy,
     setProblem,
     /** Opens the files of a HOLD. An upload with an unknown result opens instead, whatever HOLD the user chose (DS-M07). */
@@ -113,6 +127,7 @@ export function useBaUploadPart({ refreshQueryKeys, readVersion }: BaUploadOptio
       if (!command.attempt) {
         update({ hold, files: [], sent: 0, version: hold.lot_version });
         setProblem(null);
+        setRefused(null);
       }
       setShown(true);
     },
@@ -131,15 +146,8 @@ export function useBaUploadPart({ refreshQueryKeys, readVersion }: BaUploadOptio
 }
 export type BaUpload = ReturnType<typeof useBaUploadPart>;
 
-const versionOfHold = (incoming: ResponseQCIncomingDTO | undefined, holdSlug: string): number | undefined =>
-  incoming?.items?.flatMap((item) => item.lots).find((lot) => [...lot.decisions, ...lot.counts].some(({ slug }) => slug === holdSlug))?.version;
-
 /** "Unggah BA" of the Incoming page: from "Dokumen" of a lot, and from its check dialogs. */
 export function useIncomingBaUpload(slug: string): BaUpload {
   const { scope } = useQCSession();
-  const queryKey = qcIncomingKeys.scopedDetail(slug, scope);
-  return useBaUploadPart({
-    refreshQueryKeys: [queryKey],
-    readVersion: (client, holdSlug) => versionOfHold(client.getQueryData<ResponseQCIncomingDTO>(queryKey), holdSlug),
-  });
+  return useBaUploadPart({ refreshQueryKeys: [qcIncomingKeys.scopedDetail(slug, scope)] });
 }

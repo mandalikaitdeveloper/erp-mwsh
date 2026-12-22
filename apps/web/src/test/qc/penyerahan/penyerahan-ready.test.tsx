@@ -151,6 +151,48 @@ it("AC13 Unggah BA sends the file with the version of the lot, and the list read
   expect(within(row).queryByRole("button", { name: /Unggah BA/ })).toBeNull();
 });
 
+const openUpload = async () => {
+  fireEvent.click(within((await tableRow(/LOT-0013/)).row).getByRole("button", { name: "Unggah BA LOT-0013" }));
+  return within(screen.getByRole("dialog", { name: "Unggah BA BAH-202612-00001" }));
+};
+const sendFiles = (dialog: Awaited<ReturnType<typeof openUpload>>, ...names: string[]) => {
+  fireEvent.change(dialog.getByLabelText("File BA bertanda tangan"), { target: { files: names.map((name) => new File(["%PDF"], name, { type: "application/pdf" })) } });
+  fireEvent.click(dialog.getByRole("button", { name: "Unggah" }));
+};
+const stale = () => new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" });
+const NONE_STORED = "Data lot berubah. Tidak ada file dari pilihan ini yang terunggah untuk BA BAH-202612-00001. Periksa file yang sudah tersimpan dan cocokkan BA terbaru dengan BA yang ditandatangani, lalu unggah file yang belum ada.";
+const SOME_STORED = "Data lot berubah. 1 dari 2 file pilihan ini terunggah untuk BA BAH-202612-00001. Periksa file yang tersimpan, lalu unggah sisanya dari halaman Incoming.";
+
+it("AC7 Unggah BA says before the upload that it locks the texts", async () => {
+  listLots.mockResolvedValue(lotPage([wireHoldLot()]));
+  openPage(QC_STAFF);
+  expect((await openUpload()).getByText("Sesudah BA diunggah, isi Berita Acara (akar permasalahan, tindakan, kesimpulan) terkunci.")).toBeTruthy();
+});
+
+it("AB7 another account stored a file first: the first file is refused, and the notice does not say that the BA has no file", async () => {
+  listLots.mockResolvedValueOnce(lotPage([wireHoldLot()])).mockResolvedValue(lotPage([wireHoldLot(1, { version: 3 })]));
+  uploadMock.mockRejectedValueOnce(stale());
+  openPage(QC_STAFF);
+  sendFiles(await openUpload(), "ba.pdf");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("alert").textContent).toBe(NONE_STORED);
+  // The list loads again and offers the stored file, and no second upload.
+  await waitFor(async () => expect((await tableRow(/LOT-0013/)).values.Aksi).toContain("Lihat BA"));
+  expect(screen.queryByRole("button", { name: /^Unggah BA/ })).toBeNull();
+  expect(screen.getByRole("alert").textContent).toBe(NONE_STORED);
+});
+
+it("AB7 the notice stays when the lot left the list, and it counts the stored files of this choice", async () => {
+  listLots.mockResolvedValueOnce(lotPage([wireHoldLot()])).mockResolvedValue(lotPage([]));
+  uploadMock.mockResolvedValueOnce({ slug: "ba-1", owner_version: 3 }).mockRejectedValueOnce(stale());
+  openPage(QC_STAFF);
+  sendFiles(await openUpload(), "hal-1.pdf", "hal-2.pdf");
+  expect(await screen.findByText("Belum ada lot untuk diserahkan.")).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(SOME_STORED));
+  expect(uploadMock.mock.calls.map((call) => call[2].expected_version)).toEqual([2, 3]);
+});
+
 it("Lihat BA opens the signed files of the HOLD", async () => {
   listLots.mockResolvedValue(lotPage([wireHoldLot(1)]));
   incomingDetail.mockResolvedValue(heldIncoming([wireBaFile()]));

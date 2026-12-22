@@ -4,7 +4,7 @@ import {
   QC_PENYERAHAN_MAX_LOTS_READ,
   type QueryQCPenyerahanDTO, type QueryQCPenyerahanLotDTO, type RequestQCPenyerahanDTO, type RequestQCPenyerahanReceiveDTO,
   type RequestQCPenyerahanReverseDTO,
-  type ResponseQCPenyerahanDTO, type ResponseQCPenyerahanLotDTO, type ResponseQCPenyerahanLotListDTO,
+  type ResponseQCPenyerahanDTO, type ResponseQCPenyerahanLotDTO,
 } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { ApiClientError } from "@/lib/api";
@@ -112,12 +112,7 @@ const lotsKey = ({ tab: _tab, ...query }: ReadySearch) => qcPenyerahanKeys.lotLi
 
 /** "Unggah BA" of the list. The search is the one of the open tab; the history shows no HOLD. */
 export function usePenyerahanBaUpload(search: PenyerahanSearch) {
-  const shown = search.tab === "ready" ? [lotsKey(search)] : [];
-  return useBaUploadPart({
-    refreshQueryKeys: shown,
-    readVersion: (client, holdSlug) =>
-      shown.flatMap((queryKey) => client.getQueryData<ResponseQCPenyerahanLotListDTO>(queryKey)?.items ?? []).find(({ holds }) => holds.some(({ slug }) => slug === holdSlug))?.version,
-  });
+  return useBaUploadPart({ refreshQueryKeys: search.tab === "ready" ? [lotsKey(search)] : [] });
 }
 
 export type ReceivePayload = Omit<RequestQCPenyerahanReceiveDTO, "idempotency_key">;

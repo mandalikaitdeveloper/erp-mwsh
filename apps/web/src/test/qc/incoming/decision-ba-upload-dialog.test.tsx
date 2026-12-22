@@ -180,17 +180,53 @@ it("Escape gives the focus back to the opener", async () => {
   await waitFor(() => expect(document.activeElement).toBe(opener));
 });
 
-it("a refused version takes the fresh one with a new key", async () => {
-  uploadMock.mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" })).mockResolvedValueOnce(stored(8));
-  const { update } = open();
+const stale = () => new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" });
+const NONE_STORED = "Data lot berubah. Tidak ada file dari pilihan ini yang terunggah untuk BA BAH-202612-00001. Periksa file yang sudah tersimpan dan cocokkan BA terbaru dengan BA yang ditandatangani, lalu unggah file yang belum ada.";
+const SOME_STORED = "Data lot berubah. 1 dari 2 file pilihan ini terunggah untuk BA BAH-202612-00001. Periksa file yang tersimpan, lalu unggah sisanya dari halaman Incoming.";
+const reopen = () => fireEvent.click(screen.getByRole("button", { name: "Buka LOT-0012" }));
+
+it("AC7 says before the upload that it locks the texts", () => {
+  open();
+  expect(within(screen.getByRole("dialog")).getByText("Sesudah BA diunggah, isi Berita Acara (akar permasalahan, tindakan, kesimpulan) terkunci.")).toBeTruthy();
+});
+
+// file_count 1: a HOLD with an older file. Another account can also have stored one, so the notice counts only this choice.
+it.each([0, 1])("AB7 a refused version closes the dialog and drops its files, and the next opening takes the fresh one with a new key (%i older files)", async (file_count) => {
+  uploadMock.mockRejectedValueOnce(stale()).mockResolvedValueOnce(stored(8));
+  const { client, update } = open({ file_count });
+  const invalidate = vi.spyOn(client, "invalidateQueries");
   pick(pdf());
   send();
-  await screen.findByRole("alert");
-  update({ lot_version: 7 });
+  await closed();
+  expect(screen.getByRole("alert").textContent).toBe(NONE_STORED);
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: qcIncomingKeys.details() });
+
+  // The page loads again: another account stored a file. The notice stays until the next opening.
+  update({ lot_version: 7, file_count: file_count + 1 });
+  expect(screen.getByRole("alert").textContent).toBe(NONE_STORED);
+  reopen();
+  expect(screen.queryByText(NONE_STORED)).toBeNull();
+  expect(screen.queryByRole("list", { name: "File BA" })).toBeNull();
+  expect(screen.getByText(`${file_count + 1} dari 5 file`)).toBeTruthy();
+  pick(pdf());
   send();
   await closed();
   expect(sent(1).expected_version).toBe(7);
   expect(sent(1).idempotency_key).not.toBe(sent(0).idempotency_key);
+  expect(screen.queryByText(/Data lot berubah/)).toBeNull();
+});
+
+it("AB7 a refusal of the second file says how many files of this choice are stored", async () => {
+  uploadMock.mockResolvedValueOnce(stored(4)).mockRejectedValueOnce(stale());
+  open();
+  pick(pdf("hal-1.pdf"), pdf("hal-2.pdf"));
+  send();
+  await closed();
+  expect(screen.getByText(SOME_STORED)).toBeTruthy();
+  expect(screen.queryByText(NONE_STORED)).toBeNull();
+  // This page has no read to refresh, so the refresh of the stored file failed. The one Alert has its action too.
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(within(screen.getByRole("alert")).getByRole("button", { name: "Muat Ulang" })).toBeTruthy();
 });
 
 it("FF06 a double click sends one request, and the dialog stays open while it runs", async () => {
