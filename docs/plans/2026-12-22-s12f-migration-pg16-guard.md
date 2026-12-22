@@ -47,8 +47,23 @@ Modules: [item](../modules/item/README.md)
 | reproduce | T1 | claude:opus-5-5 | 92821e287 (scratch) | `bun test --serial ./src/test/migration/item-s12f.migration.test.ts` | 1 | 14 pass, 1 fail: `constraint "stock_opnames_pj_account_id_not_null" ... does not exist` |
 | probe fix | T1 | claude:opus-5-5 | 92821e287 (scratch) | same | 0 | 15 pass after guard and version-aware tests |
 | probe checksum | T1 | claude:opus-5-5 | 92821e287 (scratch) | `prisma migrate status`, `migrate deploy` on a database with the old file | 0 | "Database schema is up to date!", "No pending migrations to apply." |
+| RED | T1 | claude:sonnet | 6c26df45b → (uncommitted) | `NODE_ENV=test bun test --serial ./src/test/migration/item-s12f.migration.test.ts` | 1 | 14 pass, 1 fail: AB9 pre-18 case, `constraint "stock_opnames_pj_account_id_not_null" ... does not exist` |
+| GREEN | T1 | claude:sonnet | 6c26df45b → 4a6019dd1 | same | 0 | 15 pass, 0 fail |
+| test:migration | T1 | claude:sonnet | 4a6019dd1 | `bun run --cwd apps/api test:migration` | 0 | 1249 pass, 0 fail, 99 files |
+| typecheck | T1 | claude:opus-5-5 | 4a6019dd1 | `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api` | 0 | exit captured by the coordinator (the executor's capture was empty) |
+| security | T2 | claude:opus-5-5 | 4a6019dd1 | `backend-security-review` checklist on the diff | – | no finding; see `## Record` → Security; no production source under `apps/api/src/`, so no evidence file |
+| self-review BE | T2 | claude:opus-5-5 | 4a6019dd1 | backend-security-review + backend-database D01 | – | the fix is at the root cause; only line 12 changed; the 3 sibling tests are version-aware |
 
 ## Record
+
+Bug: `staging` CI `backend-integration` and `backend-migration` fail on `postgres:16`: `P3018`, `42704`, `constraint "stock_opnames_pj_account_id_not_null" for table "stock_opnames" does not exist` at migration `20261221150100_item_s12f_english_names`.
+Root cause: line 12 of that migration renamed the named NOT NULL constraint without a guard; only PostgreSQL 18 creates that name — evidence: CI job logs of runs 50985176441 and 51013191395, CI image `postgres:16` (`.github/workflows/sop-gate.yml:250`, `:327`), local server 18.4.
+Fix: a `DO $$ IF EXISTS (pg_constraint ...)` guard around the rename, as in `20261221100200_qc_delivery_note_names/migration.sql:21-37`. AC66, AB9, and the RENAME-only test are version-aware (4a6019dd1).
+Test: "AB9: the rename SQL runs when stock_opnames has no stock_opnames_pj_account_id_not_null constraint (PostgreSQL before 18)" — failed before with the CI error text, passes after (ledger RED, GREEN).
+Verification: item-s12f file 15/15; `test:migration` 1249 pass, 0 fail; API typecheck exit 0. The full gate follows in `branch-finish` §2. Local Postgres is 18.4 only; the PR CI on `postgres:16` is the proof for 16.
+Security: none — checked: the migration has only RENAME statements and one catalog read with constant names (no dynamic SQL, no data change, no DROP or ADD); the test change creates a scratch schema in a rolled-back transaction; no route, permission, secret, or production source under `apps/api/src/`.
+Review: PENDING
+Related risks: the edit changes the checksum of an applied migration. `prisma migrate status` and `migrate deploy` ignore it (probe ledger row). `prisma migrate dev` on a developer database that applied the old file reports a modified migration.
 
 QA report: n/a — Bug tier, no endpoint, screen, or form change (`docs/qa/README.md`)
 
