@@ -16,7 +16,7 @@ const DETAIL_MAX = 500;
 
 type FinalSamplesProps = { form: UseFormReturn<FinalFormValues>; uom: string | null };
 
-/** Card 2 of "Keputusan Akhir": QC and Prodev stand ready, and QC adds other lines (final-decision BR16). */
+/** Card 2 of "Keputusan Akhir": the line of QC stands ready, and QC adds other lines (final-decision BR16). */
 export function FinalSamples({ form, uom }: FinalSamplesProps) {
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "samples" });
   const add = useRef<HTMLButtonElement>(null);
@@ -35,7 +35,7 @@ export function FinalSamples({ form, uom }: FinalSamplesProps) {
               {fixed ? <p className="text-sm font-semibold">{name}</p> : (
                 <Controller control={form.control} name={`samples.${index}.purpose`} render={({ field: purpose }) => (
                   <RadioGroup aria-label={`Untuk ${name.toLowerCase()}`} value={purpose.value} onValueChange={purpose.onChange} className="flex flex-wrap items-center gap-4">
-                    {(["OTHER", "SAMPLING", "PRODEV"] as const).map((value) => (
+                    {(["OTHER", "SAMPLING"] as const).map((value) => (
                       <div key={value} className="flex items-center gap-2 max-sm:min-h-11">
                         <RadioGroupItem id={`${field.id}-${value}`} value={value} />
                         <Label htmlFor={`${field.id}-${value}`} className="text-sm font-medium">{SAMPLE_PURPOSE[value]}</Label>
