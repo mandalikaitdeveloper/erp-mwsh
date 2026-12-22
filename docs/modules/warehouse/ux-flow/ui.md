@@ -283,7 +283,7 @@ Setujui @primary | Tolak @muted
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Stepper | `status`, `send_approval_required` (A4: "dilewati" when false), the step of a cancel from `timeline[]` (no dates; fe security F5) | read → `GET /api/app/warehouse/transfer/:slug` | any transfer key | AC23 |
-| Card Menunggu, one line per open step | `next_steps[]`: `label`, `peran` ("Staf Gudang" or "Kepala Gudang", A6), `warehouse.name`, `can_act`, `reason` | same read | same | AC23, AC24 |
+| Card Menunggu, one line per open step | `next_steps[]`: `label`, `role` (shown as "Staf Gudang" or "Kepala Gudang", A6), `warehouse.name`, `can_act`, `reason` | same read | same | AC23, AC24 |
 | Step buttons | shown when `can_act` is true; same endpoints as today | existing `POST /api/app/warehouse/transfer/:slug/<action>` | the key of the step | AC24 |
 | Reason line | shown when `can_act` is false: "Anda tidak punya izin <langkah>.", "Gudang <nama> di luar akses Anda.", or "Anda ikut menyiapkan transfer ini. Persetujuan kirim dilakukan oleh pengguna lain." | – | – | AC23 |
 
@@ -307,7 +307,7 @@ SO-202611-00001 | Pusat SBY | Menunggu approval | Setujui atau kembalikan | 27 N
 | Tab Perlu Tindakan Saya (count) | `view_counts.my_tasks` | `GET /api/app/warehouse/stock-opname?view=my_tasks` | `warehouse:opname:read` | AC26, AC27 |
 | Column Langkah Berikutnya | `next_steps[].label` | same read | same | AC26 |
 | Detail stepper | `status`, the decision history | `GET /api/app/warehouse/stock-opname/:slug` | `warehouse:opname:read` | AC28 |
-| Detail card Menunggu | `next_steps[]`: `label`, `peran` ("PJ: <nama>" for a PJ step, else "Kepala Gudang"), `warehouse.name`, `can_act`, `reason` | same read | same | AC28 |
+| Detail card Menunggu | `next_steps[]`: `label`, `role` and `pic_name` (shown as "PJ: <nama>" for a PJ step, else "Kepala Gudang"), `warehouse.name`, `can_act`, `reason` | same read | same | AC28 |
 
 ### Menu badge (slice 2)
 

@@ -10181,7 +10181,7 @@
               "response": []
             },
             {
-              "name": "PJ Options",
+              "name": "PIC Options",
               "request": {
                 "method": "GET",
                 "header": [
@@ -10191,7 +10191,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/stock-opname/pj-options?warehouse={{warehouse_slug}}",
+                  "raw": "{{base_url}}/api/app/warehouse/stock-opname/pic-options?warehouse={{warehouse_slug}}",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -10200,7 +10200,7 @@
                     "app",
                     "warehouse",
                     "stock-opname",
-                    "pj-options"
+                    "pic-options"
                   ],
                   "query": [
                     {
@@ -10240,7 +10240,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"warehouse_slug\": \"{{warehouse_slug}}\",\n  \"scheduled_on\": \"2026-11-28\",\n  \"pj_account_id\": \"{{account_id}}\",\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                  "raw": "{\n  \"warehouse_slug\": \"{{warehouse_slug}}\",\n  \"scheduled_on\": \"2026-11-28\",\n  \"pic_account_id\": \"{{account_id}}\",\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                 },
                 "description": "warehouse:opname:write. 201. Copies the Warehouse tolerance (BR4). S11 idempotency key."
               }
@@ -10274,7 +10274,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"scheduled_on\": \"2026-11-29\",\n  \"stock_period\": \"2026-11\",\n  \"pj_account_id\": \"{{account_id}}\"\n}"
+                  "raw": "{\n  \"scheduled_on\": \"2026-11-29\",\n  \"stock_period\": \"2026-11\",\n  \"pic_account_id\": \"{{account_id}}\"\n}"
                 },
                 "description": "warehouse:opname:write. PLANNED only (BR5)."
               }
