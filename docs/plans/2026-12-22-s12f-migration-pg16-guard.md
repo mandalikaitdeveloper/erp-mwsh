@@ -51,7 +51,14 @@ Modules: [item](../modules/item/README.md)
 | GREEN | T1 | claude:sonnet | 6c26df45b → 4a6019dd1 | same | 0 | 15 pass, 0 fail |
 | test:migration | T1 | claude:sonnet | 4a6019dd1 | `bun run --cwd apps/api test:migration` | 0 | 1249 pass, 0 fail, 99 files |
 | typecheck | T1 | claude:opus-5-5 | 4a6019dd1 | `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api` | 0 | exit captured by the coordinator (the executor's capture was empty) |
-| security | T2 | claude:opus-5-5 | 4a6019dd1 | `backend-security-review` checklist on the diff | – | no finding; see `## Record` → Security; no production source under `apps/api/src/`, so no evidence file |
+| security | T2 | claude:opus-5-5 | 4a6019dd1 | `backend-security-review` checklist on the diff | – | no finding; see `
+| review r1 | T2 | codex:gpt-6-luna medium | 9504f962b | `codex exec -s read-only` | 0 | REVISE, F1 rejected with a probe: `docs/reviews/2026-12-22-s12f-migration-pg16-guard-code-branch-r1.md`; no lesson (reviewer assumption) |
+| review r2 | T2 | codex:gpt-6-luna medium | d0f32d695 | `codex exec -s read-only` | 0 | APPROVED: `docs/reviews/2026-12-22-s12f-migration-pg16-guard-code-branch-r2.md` |
+| verify | T3 | claude:opus-5-5 | d0f32d695 | `bun .agents/skills/backend-verify/scripts/backend-verify.ts` | 1 | step migrate failed: the shared development database `flamboyan` is 22 migrations behind `staging` (environment, not this change; not touched); L639 for the incident |
+| verify | T3 | claude:opus-5-5 | d0f32d695 | same with `--skip migrate`; `prisma migrate status` on `flamboyan_pg16guard_test` | 0 | bun, prisma, conventions, arch, typecheck, shared (3227 pass), test (12960 pass, 0 fail), parity, web, security (`security-quality: PASS (4 changed files, 0 security scope(s))`) all green; test database "up to date" |
+| self-review QA | T3 | claude:opus-5-5 | d0f32d695 | QA checklist (Bug tier, `QA report: n/a`) | – | no endpoint, screen, or form change; CI on `postgres:16` is the remaining proof |
+
+## Record` → Security; no production source under `apps/api/src/`, so no evidence file |
 | self-review BE | T2 | claude:opus-5-5 | 4a6019dd1 | backend-security-review + backend-database D01 | – | the fix is at the root cause; only line 12 changed; the 3 sibling tests are version-aware |
 
 ## Record
@@ -60,11 +67,11 @@ Bug: `staging` CI `backend-integration` and `backend-migration` fail on `postgre
 Root cause: line 12 of that migration renamed the named NOT NULL constraint without a guard; only PostgreSQL 18 creates that name — evidence: CI job logs of runs 50985176441 and 51013191395, CI image `postgres:16` (`.github/workflows/sop-gate.yml:250`, `:327`), local server 18.4.
 Fix: a `DO $$ IF EXISTS (pg_constraint ...)` guard around the rename, as in `20261221100200_qc_delivery_note_names/migration.sql:21-37`. AC66, AB9, and the RENAME-only test are version-aware (4a6019dd1).
 Test: "AB9: the rename SQL runs when stock_opnames has no stock_opnames_pj_account_id_not_null constraint (PostgreSQL before 18)" — failed before with the CI error text, passes after (ledger RED, GREEN).
-Verification: item-s12f file 15/15; `test:migration` 1249 pass, 0 fail; API typecheck exit 0. The full gate follows in `branch-finish` §2. Local Postgres is 18.4 only; the PR CI on `postgres:16` is the proof for 16.
+Verification: item-s12f file 15/15; `test:migration` 1249 pass, 0 fail; API typecheck exit 0. Full `backend-verify` at d0f32d695: all green except `migrate`, skipped because the shared development database is 22 migrations behind (the own test database is up to date). Local Postgres is 18.4 only; the PR CI on `postgres:16` is the proof for 16.
 Security: none — checked: the migration has only RENAME statements and one catalog read with constant names (no dynamic SQL, no data change, no DROP or ADD); the test change creates a scratch schema in a rolled-back transaction; no route, permission, secret, or production source under `apps/api/src/`.
-Review: PENDING
+Review: `docs/reviews/2026-12-22-s12f-migration-pg16-guard-code-branch-r1.md` (REVISE, F1 rejected with evidence), `...-code-branch-r2.md` (APPROVED at d0f32d695)
 Related risks: the edit changes the checksum of an applied migration. `prisma migrate status` and `migrate deploy` ignore it (probe ledger row). `prisma migrate dev` on a developer database that applied the old file reports a modified migration.
 
 QA report: n/a — Bug tier, no endpoint, screen, or form change (`docs/qa/README.md`)
 
-Lessons: PENDING
+Lessons: L639

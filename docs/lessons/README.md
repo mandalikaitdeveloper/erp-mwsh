@@ -700,3 +700,4 @@ Lesson ids on staging differ from main for these lessons:
 | L636 | 2026-12-22 | process | Before live QA on a resetDatabase seed, add a users profile row for the login account; GET /api/app/me needs it. | live-qa, seed, resetDatabase, profile, users, api-app-me, 401 | active |
 | L637 | 2026-12-22 | backend | Give an afterAll hook that drops a database the same timeout as the beforeAll hook that creates it. | afterAll, timeout, drop-database, replay, test-migration, hook | active |
 | L638 | 2026-12-22 | process | Before a rule says who opens or marks a PR, check the PR author rule of check-positions.ts. | pr, draft, author, positions, qa, team, hand-off | active |
+| L639 | 2026-12-22 | database | Guard every SQL statement on a named NOT NULL constraint with IF EXISTS; CI runs postgres:16, which has none. | PostgreSQL 18, postgres 16, NOT NULL, not_null, RENAME CONSTRAINT, P3018, 42704, migration, CI | active |
