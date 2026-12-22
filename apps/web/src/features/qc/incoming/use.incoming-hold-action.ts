@@ -55,6 +55,8 @@ export function useIncomingHoldAction(slug: string) {
   const { scope } = useQCSession();
   const [shown, setShown] = useState(false);
   const [session, setSession] = useState<HoldActionSession | null>(null);
+  // The lot version that each saved HOLD reached. The detail of the page shows the texts from before the save until its read answers.
+  const [savedVersions, setSavedVersions] = useState<Readonly<Record<string, number>>>({});
   const recovery = useLotCommandRecovery<HoldActionCommand>({
     slug,
     send: (target, { hold, ...body }, idempotency_key, isCurrent) =>
@@ -83,6 +85,11 @@ export function useIncomingHoldAction(slug: string) {
   async function finish(sending: Promise<CommandOutcomeResult<ResponseQCIncomingDTO>>) {
     const result = await sending.catch(() => null);
     if (!result?.sent) return;
+    if (session) {
+      const { hold, stored } = session;
+      const version = storedOf(result.response, hold.slug)?.version ?? stored.version + 1;
+      setSavedVersions((now) => ({ ...now, [hold.slug]: version }));
+    }
     setShown(false);
     setSession(null);
   }
@@ -97,6 +104,8 @@ export function useIncomingHoldAction(slug: string) {
     pending: recovery.pending || shown,
     shown,
     session,
+    /** The page shows this HOLD from before its saved texts, so its BA waits for a fresh read: the old texts must not be signed (BR5). */
+    awaitsRead: (holdSlug: string, lotVersion: number): boolean => lotVersion < (savedVersions[holdSlug] ?? 0),
     /** Opens the texts of a HOLD. A save with an unknown result opens instead, whatever HOLD the user chose (DS-M07). */
     open: (hold: BaHold, texts: ResponseQCHoldActionDTO | null | undefined) => {
       if (!command.attempt) {

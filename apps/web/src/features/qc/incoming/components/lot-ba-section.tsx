@@ -50,7 +50,7 @@ export function LotBaSection({ hold, texts, category, files, uncertain, onOpen, 
               <FilePenLine className="size-3.5" aria-hidden /> Isi Berita Acara
             </Button>
           )}
-          <Button type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={printing} onClick={onPrint}>
+          <Button type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={printing || holdAction.awaitsRead(hold.slug, hold.lot_version)} onClick={onPrint}>
             <Download className="size-3.5" aria-hidden /> Unduh BA
           </Button>
         </div>
