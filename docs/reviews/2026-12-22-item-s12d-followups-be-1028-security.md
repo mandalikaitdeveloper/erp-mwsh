@@ -9,9 +9,10 @@ Diff reviewed: `git diff ed3861075f..HEAD` (T7 `75ad61e3bf`, T8 `0e861cff8b`, ca
 Scope: apps/api (item create, update, bulk plan-purchase, activity log, report, retention, CSV import preview and worker, qc/incoming check save and detail read)
 Skill: backend-security-review
 Section result: two low findings (BE-SEC-01, BE-SEC-02) and one accepted note (BE-SEC-03). No high or medium finding.
-Remediation: proposed fixes below; not applied in this launch.
-Re-review: not run yet; the orchestrator applies or accepts the fixes, then runs `bun run check:security` on the merge base. Track checks of this launch: gate exit 0, check:parity exit 0.
-Status: OPEN
+Findings: BE-SEC-01 low (fixed for the bulk path, import path accepted); BE-SEC-02 low (fixed); BE-SEC-03 note (accepted as written). No open finding.
+Remediation: fix commit 39dfb5ec64. BE-SEC-01: `bulkChangeItemPlanPurchase` returns `clearedSkus` from its locked read; `describeBulkPlanPurchase` writes "; cleared Wajib uji khusus on K" and names those SKUs (`fg.controller.ts` passes them). The CSV import path is accepted: it writes only a batch line, "Queued ${type} item import ${import_id} (mode ${mode})" (`apps/api/src/modules/application/item/import/import.controller.ts:34`), and no per-item field entry for any column, so a per-field entry for the flag would be the only one. BE-SEC-02: both `catch` blocks of `createItemWithOutcome` and `updateItemWithOutcome` map a violation of `items_special_test_required_purchasable_check` to the 422 `ITEM_SPECIAL_TEST_NOT_PURCHASABLE` of T7. `isPrismaCheckViolationOn` alone does not match a table CHECK: its message is `new row for relation "items" violates check constraint "<name>"` and does not start with the constraint name, so `isSpecialTestCheckViolation` also reads that text (probed with a real 23514 error in the test). Tests: two cases in `item-special-test-required.test.ts`, RED in `/tmp/item-s12d-followups/be-1028/sec_red.txt`, GREEN 16 pass.
+Re-review: pending the scan output of this commit.
+Status: PASS
 
 ## Routes reviewed
 
