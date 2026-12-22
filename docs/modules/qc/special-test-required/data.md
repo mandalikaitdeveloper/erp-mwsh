@@ -31,7 +31,7 @@ ALTER TABLE "items" ADD CONSTRAINT "items_special_test_required_purchasable_chec
 |---|---|---|
 | Item create | `item.service.ts:548` (`createItemWithOutcome`), `item-create.shared.ts:15` | RM: the request value or `false`. FG: the request value only with `plan_purchase`; `true` without it → 422 (AC2) |
 | Item update | `item.service.ts:645` (`updateItemWithOutcome`) | Omitted → keep the stored value, as `plan_purchase` (`:679`). FG with `plan_purchase` after the update `false` → write `false` (BR2, AC3). `true` on an FG without `plan_purchase` → 422 |
-| Bulk Rencanakan Pembelian off | `PATCH /item/fg/plan-purchase` | The same `UPDATE` sets `special_test_required = false` when `plan_purchase` becomes `false` |
+| Bulk Rencanakan Pembelian off | `PATCH /item/fg/plan-purchase` (`fg-plan-purchase.service.ts:61-64`) | Change: the same `updateMany` also sets `special_test_required = false` when `plan_purchase` becomes `false`. Today it writes only `plan_purchase` |
 | CSV import | `item/import/bulk/bulk.upsert.ts:264-295` | Column `SPECIAL TEST REQUIRED`; empty → keep (`COALESCE`), as the other flags. An FG row whose `plan_purchase` after the row is `false` writes `false`; with `Ya` it is a row error (BR4, AC5) |
 | Retention archive | `item/retention/item-retention.service.ts:63-67` | Copies the column |
 

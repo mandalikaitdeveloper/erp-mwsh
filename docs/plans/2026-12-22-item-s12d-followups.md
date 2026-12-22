@@ -112,3 +112,5 @@ Shared by plans a–d (plans b, c, d point here).
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-5 | `2071f8c0e`, `82eef69be` | SA checklists (feature-discovery §4, feature-design part A) | pass | from the SA hand-off notes: release README (S12d update), plan b Discovery, qc/special-test-required README, qc/category-scope README; every BR has an AC with a negative case; ui.md for c and d with decisions, elements, and matrices |
+| SA fix | review r1 | claude:claude-opus-5-5 | `504e0ec51` → SA commit | README AC3 (special-test-required: bulk action), release AC70 (one case per stock line table) | done | `docs/reviews/2026-12-22-item-s12d-followups-plan-r1.md` (S1b-F1, S3-F1) |
+| review-PLAN | r1 | codex:gpt-6-luna medium (orca, 5 slices + 3 reruns) | `504e0ec51` | DESIGN+PLAN slices S1a, S1b, S2, S3, S4, S5 | REVISE; 2 high + 5 medium: 3 accepted, 4 rejected with evidence | `docs/reviews/2026-12-22-item-s12d-followups-plan-r1.md` |
