@@ -122,4 +122,4 @@ unit of the item. The older defect (a destructive test of 13 PCS posts 13 BOX on
 | Track | Task | Agent | Commits | Verification | Exit | Notes |
 |---|---|---|---|---|---|---|
 | docs | self-review SA | claude:claude-opus-5-6 | – | BR19 → AC36–AC44, AC46, AC48, AB12; BR20 → AC45, AC47; refusals AC43, AC44, AC46, AC48 | 0 | The copy of the issue lines (final-decision BR32) would count units twice; BR19 replaces it for Cek Kualitas |
-| docs | review-DESIGN r1 | codex:gpt-6.3-astra (high) | 8e324418e | Orca worker, detached review worktree | REVISE | 6 high, 3 medium, 1 low, all accepted; `docs/reviews/2026-12-22-qc-full-inspection-main-design-r1.md` |
+| docs | review-DESIGN r1 | codex:gpt-6.3-astra (high) | 8e324418e | Orca worker, detached review worktree | REVISE | 5 high, 4 medium, 1 low, all accepted; `docs/reviews/2026-12-22-qc-full-inspection-main-design-r1.md` |
