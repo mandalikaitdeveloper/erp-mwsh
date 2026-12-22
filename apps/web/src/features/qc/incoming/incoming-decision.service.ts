@@ -3,6 +3,7 @@ import { isSafeFileUrl } from "@/lib/file-url";
 import { isPrintableImage } from "@/lib/utils/print-report";
 import {
   ResponseQCIncomingSamplingPlansSchema,
+  type QCSamplingPlanPurposeDTO,
   type ResponseQCIncomingDTO,
   type ResponseQCIncomingSamplingPlansDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
@@ -20,10 +21,16 @@ import { INCOMING_INVALID, incomingPath, parseIncoming } from "./incoming-reques
 import { parseQCResponse } from "./qc-response";
 
 // The plan of each decidable lot from one PUBLISHED version that the user chose (sampling-standard-simplify BR12).
-export const samplingPlans = async (slug: string, standard: string, isCurrent: () => boolean): Promise<ResponseQCIncomingSamplingPlansDTO> =>
+// Without a purpose the server reads VISUAL; SPECIAL builds the special plan key (special-test BR5).
+export const samplingPlans = async (
+  slug: string,
+  standard: string,
+  isCurrent: () => boolean,
+  purpose?: QCSamplingPlanPurposeDTO,
+): Promise<ResponseQCIncomingSamplingPlansDTO> =>
   parseQCResponse(
     ResponseQCIncomingSamplingPlansSchema,
-    await apiFetch<unknown>(incomingPath(slug, "sampling-plans"), { searchParams: { standard }, isCurrent }),
+    await apiFetch<unknown>(incomingPath(slug, "sampling-plans"), { searchParams: purpose ? { standard, purpose } : { standard }, isCurrent }),
     INCOMING_INVALID,
   );
 

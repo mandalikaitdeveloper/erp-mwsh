@@ -1,10 +1,13 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import type { Client } from "pg";
 import prisma from "../../config/prisma.js";
+import { cleanupTracking } from "../purchase/tracking/tracking.fixture.js";
 import { resetDatabase } from "../setup.js";
 import { cleanupItemIncoming } from "./incoming/incoming.item-cleanup.fixture.js";
 import { cleanupPlanIncoming, seedPlanIncoming } from "./incoming/incoming.sampling-plan.fixture.js";
-import { cleanupQcRows } from "./qc.fixture.js";
+import { cleanupQcCoverageWarehouses, cleanupQcRows, seedDestructiveSpecialTests, specialTestRows } from "./qc.fixture.js";
 import { seedItemQcContext, shipToQc } from "./qc-item.fixture.js";
+import { commitSamplingGraph, connectTestClient, seedDecisionFixture, validPlan } from "./sampling-standard/sampling-standard.fixture.js";
 
 // SF4: the deferred trigger qc_arrival_delivery_note_document refuses a commit that leaves an arrival with
 // delivery_note_document_required = true and no active Surat Jalan file. resetDatabase must delete the QC rows in one transaction.
@@ -81,5 +84,61 @@ describe("test resets with a supplier batch change", () => {
 
         expect(await prisma.qCLotBatchChange.count()).toBe(0);
         expect(await prisma.qCLot.count()).toBe(0);
+    });
+});
+
+// T10 of docs/plans/2026-12-21-qc-special-test.md (N6, L290): a special test is frozen (S13), restricts its decision and its
+// version, and qc_issues and qc_decision_defects reference it. PostgreSQL truncates it only together with every table that
+// references it, so both test resets hold it and the Goods Issue chain in one TRUNCATE. A row delete of a special-test
+// item would also queue the deferred balance check of its lot. The seed commits two destructive tests: one Goods Issue
+// POSTED, one REVERSED (special-test BR11, BR23).
+describe("test resets with two destructive special tests (special-test N6)", () => {
+    let client: Client;
+    // seedDecisionFixture holds one lot and one decision; the sampling graph adds the version that the tests name.
+    const SEEDED = {
+        special_tests: 2, posted_issues: 1, reversed_issues: 1, issue_items: 2, lots: 1, lots_with_special_samples: 1, decisions: 1,
+    };
+    const EMPTY = {
+        special_tests: 0, posted_issues: 0, reversed_issues: 0, issue_items: 0, lots: 0, lots_with_special_samples: 0, decisions: 0,
+    };
+
+    const seedSpecialTests = async (): Promise<void> => {
+        const fixture = await seedDecisionFixture();
+        const standard = await commitSamplingGraph(client, fixture.decision_id);
+        await seedDestructiveSpecialTests(fixture, validPlan(standard.id));
+    };
+
+    beforeAll(async () => {
+        client = await connectTestClient();
+    });
+
+    afterAll(async () => {
+        await client.end();
+    });
+
+    afterEach(async () => {
+        await cleanupQcRows();
+        await cleanupTracking();
+        await cleanupQcCoverageWarehouses();
+    });
+
+    test("cleanupQcRows removes both special tests, the POSTED and the REVERSED Goods Issue, their items, and the lot", async () => {
+        await seedSpecialTests();
+        expect(await specialTestRows()).toEqual(SEEDED);
+
+        await cleanupQcRows();
+
+        expect(await specialTestRows()).toEqual(EMPTY);
+        expect(await prisma.qCSamplingStandard.count()).toBe(0);
+    });
+
+    test("resetDatabase removes both special tests, the POSTED and the REVERSED Goods Issue, their items, and the lot", async () => {
+        await seedSpecialTests();
+        expect(await specialTestRows()).toEqual(SEEDED);
+
+        await resetDatabase();
+
+        expect(await specialTestRows()).toEqual(EMPTY);
+        expect(await prisma.qCSamplingStandard.count()).toBe(0);
     });
 });

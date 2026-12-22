@@ -10,5 +10,8 @@ export const ResponseQCDecisionDefectSchema = z.object({
   defect_qty: z.number().finite().positive(),
   reason: z.string(),
   photos: z.array(z.object({ slug: z.string(), position: z.number().int().positive(), original_name: z.string() })),
+  // Additive (special-test N10): the position of the special test of this line; null is a line of the visual test. Absent in a
+  // result stored before the change.
+  special_test_position: z.number().int().min(1).max(3).nullable().optional(),
 });
 export type ResponseQCDecisionDefectDTO = z.infer<typeof ResponseQCDecisionDefectSchema>;

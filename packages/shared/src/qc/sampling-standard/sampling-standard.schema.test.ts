@@ -15,6 +15,7 @@ import {
   RequestQCSamplingStandardSaveLegacySchema,
   RequestQCSamplingStandardSaveSchema,
   RequestQCSamplingStandardSetDefaultSchema,
+  RequestQCSamplingStandardSetSpecialDefaultSchema,
   ResponseQCSamplingIsoMatrixSchema,
   ResponseQCSamplingStandardListItemSchema,
   ResponseQCSamplingStandardListSchema,
@@ -68,7 +69,11 @@ const issueMessages = (result: z.ZodSafeParseResult<unknown>): string[] =>
 describe("enums (BR7, S17)", () => {
   test("T4 a version is DRAFT, PUBLISHED, or ARCHIVED; the events add DEFAULT_SET, ARCHIVED, RESTORED", () => {
     expect(QCSamplingStandardStatus).toEqual(["DRAFT", "PUBLISHED", "ARCHIVED"]);
-    expect(QCSamplingStandardEventType).toEqual(["CREATED", "UPDATED", "PUBLISHED", "DELETED", "DEFAULT_SET", "ARCHIVED", "RESTORED"]);
+    expect(QCSamplingStandardEventType).toEqual(["CREATED", "UPDATED", "PUBLISHED", "DELETED", "DEFAULT_SET", "ARCHIVED", "RESTORED", "SPECIAL_DEFAULT_SET"]);
+  });
+
+  test("special-test T6 (N7): the event list adds SPECIAL_DEFAULT_SET, in the order of the Prisma enum", () => {
+    expect(QCSamplingStandardEventType.at(-1)).toBe("SPECIAL_DEFAULT_SET");
   });
 });
 
@@ -261,6 +266,7 @@ describe("write inputs", () => {
     ["set-default", RequestQCSamplingStandardSetDefaultSchema],
     ["archive", RequestQCSamplingStandardArchiveSchema],
     ["restore", RequestQCSamplingStandardRestoreSchema],
+    ["set-special-default (special-test BR6)", RequestQCSamplingStandardSetSpecialDefaultSchema],
   ] as const)("T4 %s body: expected_version and a UUID idempotency_key, nothing else (S11, D12)", (_name, schema) => {
     expect(schema.safeParse({ expected_version: 3, idempotency_key: KEY }).success).toBe(true);
     expect(schema.safeParse({ expected_version: 0, idempotency_key: KEY }).success).toBe(false);
@@ -268,6 +274,7 @@ describe("write inputs", () => {
     expect(schema.safeParse({ expected_version: 3 }).success).toBe(false);
     expect(schema.safeParse({ expected_version: 3, idempotency_key: "not-a-uuid" }).success).toBe(false);
     expect(schema.safeParse({ expected_version: 3, idempotency_key: KEY, is_default: true }).success).toBe(false);
+    expect(schema.safeParse({ expected_version: 3, idempotency_key: KEY, is_special_default: true }).success).toBe(false);
   });
 });
 
@@ -329,6 +336,18 @@ describe("response shapes", () => {
     expect(ResponseQCSamplingStandardSchema.safeParse({ ...draft, iso_based: false, aql: 3, ranges: [{ lot_min: 2, lot_max: null, cells: [legacy] }] }).success).toBe(true);
     const { is_corrected: _mark, ...withoutMark } = corrected;
     expect(detail([withoutMark]).success).toBe(false);
+  });
+
+  test("special-test T6 (BR6, H06): is_special_default and special_default_slug are optional; an older answer still parses", () => {
+    expect(ResponseQCSamplingStandardListItemSchema.parse({ ...draft, is_special_default: true }).is_special_default).toBe(true);
+    expect(ResponseQCSamplingStandardListItemSchema.safeParse({ ...draft, is_special_default: "yes" }).success).toBe(false);
+    const older = ResponseQCSamplingStandardSchema.parse({ ...draft, ranges: [] });
+    expect(older.is_special_default).toBeUndefined();
+    expect(older.special_default_slug).toBeUndefined();
+    const marked = ResponseQCSamplingStandardSchema.parse({ ...draft, ranges: [], is_special_default: false, special_default_slug: "sampling-standard-v2" });
+    expect(marked.special_default_slug).toBe("sampling-standard-v2");
+    expect(ResponseQCSamplingStandardSchema.parse({ ...draft, ranges: [], special_default_slug: null }).special_default_slug).toBeNull();
+    expect(ResponseQCSamplingStandardSchema.safeParse({ ...draft, ranges: [], special_default_slug: 7 }).success).toBe(false);
   });
 
   test("T4 iso-matrix answer: the 15 ISO ranges of one AQL value, n, Ac, and Re per cell", () => {

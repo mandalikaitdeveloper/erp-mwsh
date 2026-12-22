@@ -84,8 +84,7 @@ Nomor SJ * | Tanggal SJ *
 File SJ tersimpan: sj-0123.pdf (lihat) @muted
 [ Tambah file Surat Jalan ] (wajib jika belum ada file SJ) @muted
 Item, jumlah diterima, batch @table
-Catatan
-Batal | Terima @primary
+Batal | Terima ke Gudang QC @primary
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -171,7 +170,7 @@ modes.
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
 | `Tandai Tiba` | `arrived_on`, `qc_warehouse_slug`, `sj_number` (optional), `sj_date` (optional), `notes`, files with `Jenis` | 422 → fields; `QC_ARRIVAL_DOCUMENT_REQUIRED` and file codes → document area | implemented |
-| `Terima Fisik` | `received_on`, `sj_number`, `sj_date`, `notes`, `items`, new SJ files | 422 → fields; `QC_SJ_DOCUMENT_REQUIRED` → SJ file; SJ date code → `sj_date`; file codes → SJ file | implemented |
+| `Terima Fisik` | `received_on`, `sj_number`, `sj_date`, `items`, new SJ files | 422 → fields; `QC_SJ_DOCUMENT_REQUIRED` → SJ file; SJ date code → `sj_date`; file codes → SJ file | implemented |
 
 ## States
 

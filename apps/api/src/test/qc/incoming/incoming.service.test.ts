@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { Pool } from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverage, loadSupplierCoverageForItems } from "../../../lib/purchase-coverage/coverage.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import * as incomingRead from "../../../modules/application/qc/incoming/internal/incoming-read.shared.js";
 import { QueryQCIncomingSchema } from "../../../modules/application/qc/incoming/incoming.schema.js";
 import { seedItemTrackingPo } from "../../purchase/tracking/tracking.fixture.js";
-import { receiveAtQc, seedItemQcContext, shipToQc } from "../qc-item.fixture.js";
+import { receiveAtQc, seedItemQcContext, shipToQc, type ItemQcContext } from "../qc-item.fixture.js";
 import { countBody, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
 import { cleanupItemIncoming } from "./incoming.item-cleanup.fixture.js";
 import {
@@ -169,11 +173,192 @@ describe("QC Incoming list rows (ADR 0026 §3: the list read stays equal to the 
         });
         expect(row(cancelled.slug).summary).toMatchObject({ delivery_note_qty: 20, received_qty: 0, hold_qty: 0, lot_count: 0, supplier_open_qty: 100 });
         for (const item of list.items) {
-            // The list row is the detail without the detail-only fields.
+            // The list row is the detail without the detail-only fields, plus the item names in detail order (qc/incoming-item BR1).
             const { items, timeline, attachments, ...rest } = await incomingService.detail(item.slug, SYSTEM_ACTOR);
             expect(items).toBeDefined();
-            expect(item).toEqual(rest);
+            const { item_previews, ...summary } = item;
+            expect(summary).toEqual(rest);
+            expect(item_previews).toEqual(items!.map((line) => ({ slug: line.slug, name: line.item.name })));
             expect(item).not.toHaveProperty("items");
+        }
+    });
+});
+
+// Back-merge T6: main named the items by the PO line snapshot (`rm_name_snapshot`) with the RM name as the fallback. On staging the
+// list reads `items.name` through `purchase_order_items.item_id`, the same name as the detail (BR3); there is no snapshot fallback.
+// The Incomings come from the shipment save (`shipToQc`, 60 per line unless a case says more); the LEGACY create is gone.
+describe("QC Incoming list item names (qc/incoming-item BR1, BR5, BR6)", () => {
+    const listQuery = (query: Record<string, unknown> = {}) => QueryQCIncomingSchema.parse({ take: 500, ...query });
+    const nameItems = async (ctx: ItemQcContext, names: readonly string[]) => {
+        for (const [index, name] of names.entries()) {
+            await prisma.item.update({ where: { id: ctx.po.item_ids[index]! }, data: { name } });
+        }
+    };
+    /** An Incoming of every PO line (60 each) from the shipment save. */
+    const shipAll = (ctx: ItemQcContext) => shipToQc(ctx, ctx.po.po_item_slugs.map(() => 60));
+    const rowOf = async (slug: string, actor = SYSTEM_ACTOR) =>
+        (await incomingService.list(listQuery(), actor)).items.find((item) => item.slug === slug);
+
+    test("AC1: a PO subset shows each arrived item once, whatever its lot count, and the total counts Incoming records", async () => {
+        const ctx = await seedItemQcContext({ ordered: [100, 100, 100] });
+        await nameItems(ctx, ["Item A", "Item B", "Item C"]);
+        const itemB = ctx.po.po_item_slugs[1]!;
+        const created = await shipToQc(ctx, [0, 40, 0]);
+        const received = (await incomingService.receive(created.slug, {
+            expected_version: created.version, expected_po_version: created.po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: itemB, received_qty: 20, supplier_batch: "LOT-1" }, { po_item_slug: itemB, received_qty: 20, supplier_batch: "LOT-2" }],
+        }, SYSTEM_ACTOR)).incoming;
+        expect(received.items).toHaveLength(1);
+        expect(received.items![0]!.lots).toHaveLength(2);
+
+        const list = await incomingService.list(listQuery(), SYSTEM_ACTOR);
+
+        expect(list.total).toBe(1);
+        expect(list.items[0]!.item_previews).toEqual([{ slug: received.items![0]!.slug, name: "Item B" }]);
+        expect(list.items[0]!.summary).toMatchObject({ delivery_note_qty: 40, received_qty: 40, lot_count: 2 });
+    });
+
+    test("BR1: names follow the detail order of the Incoming items, created time first and the id for ties", async () => {
+        const ctx = await seedItemQcContext({ ordered: [100, 100, 100] });
+        await nameItems(ctx, ["Item A", "Item B", "Item C"]);
+        const created = await shipAll(ctx);
+        const itemOf = (index: number) => created.items!.find((item) => item.po_item_slug === ctx.po.po_item_slugs[index])!;
+        const at = (seconds: number) => new Date(Date.UTC(2026, 11, 1, 0, 0, seconds));
+        await prisma.qCIncomingItem.update({ where: { slug: itemOf(0).slug }, data: { created_at: at(3) } });
+        await prisma.qCIncomingItem.update({ where: { slug: itemOf(1).slug }, data: { created_at: at(1) } });
+        await prisma.qCIncomingItem.update({ where: { slug: itemOf(2).slug }, data: { created_at: at(2) } });
+
+        const timed = await rowOf(created.slug);
+
+        expect(timed!.item_previews!.map((item) => item.name)).toEqual(["Item B", "Item C", "Item A"]);
+        await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: created.slug } }, data: { created_at: at(5) } });
+        const byId = await prisma.qCIncomingItem.findMany({ where: { incoming: { slug: created.slug } }, orderBy: { id: "asc" }, select: { slug: true } });
+        const tied = await rowOf(created.slug);
+        expect(tied!.item_previews!.map((item) => item.slug)).toEqual(byId.map((item) => item.slug));
+        const detail = await incomingService.detail(created.slug, SYSTEM_ACTOR);
+        expect(tied!.item_previews).toEqual(detail.items!.map((item) => ({ slug: item.slug, name: item.item.name })));
+    });
+
+    // Back-merge T6 (BR3): main's AC2 "the PO snapshot wins over a renamed RM" becomes "a renamed item: the list shows the same name as
+    // the detail", also for a deleted item. Main's empty-name case has no item form: items.name is required.
+    test("AC2, N5: a renamed item, also a deleted one, shows its new name in the list, the same name as the detail", async () => {
+        const ctx = await seedItemQcContext({ ordered: [100, 100] });
+        await nameItems(ctx, ["Nama lama", "Nama lama"]);
+        const created = await shipAll(ctx);
+        await prisma.item.update({ where: { id: ctx.po.item_ids[0]! }, data: { name: "Nama item baru" } });
+        await prisma.item.update({ where: { id: ctx.po.item_ids[1]! }, data: { name: "Nama item terhapus", deleted_at: new Date() } });
+
+        const row = await rowOf(created.slug);
+        const detail = await incomingService.detail(created.slug, SYSTEM_ACTOR);
+
+        const nameOf = (index: number) => row!.item_previews!.find((item) =>
+            item.slug === detail.items!.find((line) => line.po_item_slug === ctx.po.po_item_slugs[index])!.slug)!.name;
+        expect([nameOf(0), nameOf(1)]).toEqual(["Nama item baru", "Nama item terhapus"]);
+        expect(row!.item_previews).toEqual(detail.items!.map((item) => ({ slug: item.slug, name: item.item.name })));
+        for (const preview of row!.item_previews!) expect(Object.keys(preview).sort()).toEqual(["name", "slug"]);
+    });
+
+    test("equal names stay separate items with their own slugs", async () => {
+        const ctx = await seedItemQcContext({ ordered: [100, 100] });
+        await nameItems(ctx, ["Botol 30 ml", "Botol 30 ml"]);
+        const created = await shipAll(ctx);
+
+        const row = await rowOf(created.slug);
+
+        expect(row!.item_previews!.map((item) => item.name)).toEqual(["Botol 30 ml", "Botol 30 ml"]);
+        expect(new Set(row!.item_previews!.map((item) => item.slug))).toEqual(new Set(created.items!.map((item) => item.slug)));
+    });
+
+    test("AC10, AB4: a local-only reader filtering by an import PO gets no row and no name; the unfiltered page holds none of its items", async () => {
+        const imported = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
+        await nameItems(imported, ["Barang impor rahasia"]);
+        const importIncoming = await shipAll(imported);
+        const local = await seedItemQcContext({ ordered: [100], base: imported });
+        const localIncoming = await shipAll(local);
+        const localOnly = staffActor([...QC_INCOMING_KEYS, ...LOCAL_PURCHASE_KEYS]);
+
+        const filtered = await incomingService.list(listQuery({ po_slug: imported.po.po_slug }), localOnly);
+        const page = await incomingService.list(listQuery(), localOnly);
+
+        expect({ items: filtered.items, total: filtered.total }).toEqual({ items: [], total: 0 });
+        expect(page.items.map((item) => item.slug)).toEqual([localIncoming.slug]);
+        const shown = page.items.flatMap((item) => item.item_previews ?? []);
+        expect(shown.map((item) => item.slug)).not.toContain(importIncoming.items![0]!.slug);
+        expect(shown.map((item) => item.name)).not.toContain("Barang impor rahasia");
+    });
+
+    test("AC12: a search for an item name matches nothing; AC13: a PO number prefix with a status finds the row, its names, and its detail", async () => {
+        const ctx = await seedItemQcContext({ ordered: [100] });
+        await nameItems(ctx, ["Minyak Melati"]);
+        const created = await shipAll(ctx);
+        const poNumber = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ctx.po.po_slug }, select: { po_number: true } })).po_number!;
+
+        const byName = await incomingService.list(listQuery({ search: "Minyak Melati" }), SYSTEM_ACTOR);
+        const byPo = await incomingService.list(listQuery({ search: poNumber.slice(0, poNumber.length - 2), status: "AWAITING_RECEIPT" }), SYSTEM_ACTOR);
+
+        expect({ items: byName.items, total: byName.total }).toEqual({ items: [], total: 0 });
+        expect(byPo.items.map((item) => item.slug)).toEqual([created.slug]);
+        expect(byPo.items[0]!.item_previews).toEqual([{ slug: created.items![0]!.slug, name: "Minyak Melati" }]);
+        expect((await incomingService.detail(byPo.items[0]!.slug, SYSTEM_ACTOR)).incoming_number).toBe(byPo.items[0]!.incoming_number);
+    });
+
+    test("an empty page answers no rows; a row without items maps to an empty name list", async () => {
+        const empty = await incomingService.list(listQuery({ search: "TIDAK-ADA" }), SYSTEM_ACTOR);
+        expect({ items: empty.items, total: empty.total }).toEqual({ items: [], total: 0 });
+
+        const ctx = await seedItemQcContext({ ordered: [100] });
+        const created = await shipAll(ctx);
+        const [row] = await prisma.qCIncoming.findMany({ where: { slug: created.slug }, select: incomingRead.incomingListSelect });
+
+        expect(incomingRead.mapIncomingListRow({ ...row!, items: [] }, new Map(), new Map()).item_previews).toEqual([]);
+    });
+
+    test("N1: a PO item without a resolved name is an internal error, never a silently skipped item", async () => {
+        const ctx = await seedItemQcContext({ ordered: [100, 100] });
+        const created = await shipAll(ctx);
+        const [row] = await prisma.qCIncoming.findMany({ where: { slug: created.slug }, select: incomingRead.incomingListSelect });
+        const partial = new Map([[row!.items[0]!.po_item_id, "Hanya satu"]]);
+
+        expect(() => incomingRead.mapIncomingListRow(row!, new Map(), partial)).toThrow(/display name/);
+        expect(() => incomingRead.mapIncomingListRow(row!, new Map(), new Map())).toThrow(/display name/);
+    });
+
+    test("N4, D09: one page runs the coverage and one name statement with one array bind, for one item or many rows of many items", async () => {
+        const single = await seedItemQcContext({ ordered: [100] });
+        const one = await shipAll(single);
+        const many: string[] = [];
+        for (let index = 0; index < 3; index++) {
+            const ctx = await seedItemQcContext({ ordered: [100, 100, 100], base: single });
+            many.push((await shipAll(ctx)).slug);
+        }
+        const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+        const logged = new PrismaClient({ adapter: new PrismaPg(pool), log: [{ emit: "event", level: "query" }] });
+        const statements: Array<{ query: string; params: string }> = [];
+        logged.$on("query", (event) => { statements.push({ query: event.query, params: event.params }); });
+        try {
+            const run = async (slugs: string[]) => {
+                const rows = await prisma.qCIncoming.findMany({ where: { slug: { in: slugs } }, select: incomingRead.incomingListSelect });
+                statements.length = 0;
+                const projected = await incomingRead.projectIncomingList(logged, rows);
+                return { projected, statements: [...statements] };
+            };
+
+            const small = await run([one.slug]);
+            const large = await run(many);
+            const none = await run([]);
+
+            expect(small.projected[0]!.item_previews).toHaveLength(1);
+            expect(large.projected.flatMap((row) => row.item_previews ?? [])).toHaveLength(9);
+            expect(large.statements.length).toBe(small.statements.length);
+            expect(small.statements).toHaveLength(2);
+            // Back-merge T6: the name read joins the items of the PO lines (main read rm_name_snapshot and raw_materials).
+            const nameReads = large.statements.filter((statement) => statement.query.includes("JOIN items"));
+            expect(nameReads).toHaveLength(1);
+            expect((JSON.parse(nameReads[0]!.params) as unknown[]).length).toBe(1);
+            expect(none).toEqual({ projected: [], statements: [] });
+        } finally {
+            await logged.$disconnect();
+            await pool.end();
         }
     });
 });

@@ -17,6 +17,7 @@ import {
   QCIncomingStatusEnumSchema,
   QCInspectionLevelEnumSchema,
   QCIssuePurposeEnumSchema,
+  QCIssueStatusEnumSchema,
   QCLotQualityStatusEnumSchema,
   QCLotStockPlaceEnumSchema,
 } from "../../enums.js";
@@ -168,6 +169,8 @@ export const QCSamplingPlanApplicableSchema = z.object({
     ...samplingPlanStandardFields,
     // Additive: true when the version is the default now.
     is_default: z.boolean().optional(),
+    // Additive (special-test BR5, BR6): true when the version holds the mark "Default Uji Khusus" now.
+    is_special_default: z.boolean().optional(),
   }),
   plan_key: QCSamplingPlanKeySchema,
 });
@@ -212,6 +215,37 @@ export type QCSamplingPlanStoredDTO = z.infer<typeof QCSamplingPlanStoredSchema>
 export const QCSamplingPlanSchema = z.union([QCSamplingPlanLiveSchema, QCSamplingPlanStoredSchema]);
 export type QCSamplingPlanDTO = z.infer<typeof QCSamplingPlanSchema>;
 
+// ─── Special test (Uji Khusus) reads (docs/modules/qc/special-test/api.md) ────────
+// The purpose of a plan read: VISUAL is the plan of today; SPECIAL builds the special plan key (BR5, api.md → Plan key).
+export const QCSamplingPlanPurpose = ["VISUAL", "SPECIAL"] as const;
+export const QCSamplingPlanPurposeSchema = z.enum(QCSamplingPlanPurpose, { error: "Tujuan rencana sampling tidak valid" });
+export type QCSamplingPlanPurposeDTO = z.infer<typeof QCSamplingPlanPurposeSchema>;
+
+// Why a lot refuses "Uji merusak sampel" now (BR12): no count yet, or the stock is in the destination warehouse. A full-inspection
+// plan is a third reason that the card reads from its own plan.
+export const QCSpecialTestBlocker = ["NOT_COUNTED", "DESTINATION"] as const;
+export const QCSpecialTestBlockerSchema = z.enum(QCSpecialTestBlocker);
+export type QCSpecialTestBlockerDTO = z.infer<typeof QCSpecialTestBlockerSchema>;
+
+// One stored special test of a decision (api.md → Stored result and read model). The plan is the stored snapshot of the test
+// (BR20); a destructive test names its Goods Issue, a test that is not destructive has null.
+export const ResponseQCDecisionSpecialTestSchema = z.object({
+  position: z.number().int().min(1).max(3),
+  name: z.string(),
+  destructive: z.boolean(),
+  sampling_plan: QCSamplingPlanStoredSchema,
+  // Jumlah cacat of this test: a whole number (BR4).
+  defect_qty: z.number().int().nonnegative(),
+  recommendation: QCDecisionRecommendationEnumSchema,
+  issue: z.object({
+    slug: z.string(),
+    issue_number: z.string(),
+    qty: RMStockBalanceQuantitySchema,
+    status: QCIssueStatusEnumSchema,
+  }).nullable(),
+});
+export type ResponseQCDecisionSpecialTestDTO = z.infer<typeof ResponseQCDecisionSpecialTestSchema>;
+
 // ─── Boxes of the Packing List ────────────────────────────────────────────────
 // Limits of the box lines of the receive and of the count. The count starts from the lines of the receive (final-decision BR23).
 export const QC_COUNT_MAX_BOX_LINES = 20;
@@ -236,7 +270,12 @@ export const QCIncomingItemInputSchema = z.strictObject({
   delivery_note_qty: RMStockQuantitySchema.optional(),
   received_qty: RMStockQuantitySchema.optional(),
   over_receipt_reason: StockReasonSchema.optional(),
+  // receive-quantity-difference BR3: the user accepted a total above 110% of the reference of this row's PO item. Every
+  // batch row of that PO item carries it. Ignored at or below 110%. Optional, so an old request keeps its hash (S11).
+  confirm_over_tolerance: z.boolean().optional(),
   supplier_batch: QCSupplierBatchSchema.optional(),
+  // "Tidak ada batch" (final-decision BR56): the row becomes a lot with the internal batch number of the request. Never with supplier_batch.
+  supplier_batch_absent: z.literal(true).optional(),
   // Part B (BR14): QC may change the destination of a receive row; without it the arrival destination stays.
   destination_warehouse_slug: StockSlugSchema.optional(),
   // The receive form always sends them. Optional, so a request from before this field keeps its answer (S11).
@@ -259,6 +298,8 @@ export const RequestQCIncomingSchema = z.strictObject({
   destination_warehouse_slug: StockSlugSchema.optional(),
   // Business date of the physical receipt: sets receipt_date and the stock period.
   received_on: StockBusinessDateSchema.optional(),
+  // One per Incoming, for the rows with supplier_batch_absent (final-decision BR57). The text rules of a supplier batch apply.
+  internal_batch_number: QCSupplierBatchSchema.optional(),
   notes: StockNotesSchema.optional(),
   reason: StockReasonSchema.optional(),
   items: z.array(QCIncomingItemInputSchema).min(1, "Minimal 1 item").max(100, "Maksimal 100 item").optional(),
@@ -267,15 +308,40 @@ export const RequestQCIncomingSchema = z.strictObject({
 });
 export type RequestQCIncomingDTO = z.input<typeof RequestQCIncomingSchema>;
 
+// ─── Error details: QC_RECEIVE_CONFIRMATION_REQUIRED (receive-quantity-difference BR3, api.md → Errors) ──
+// The 422 of a receive above 110% lists each PO item with its reference and the received total. The client reads it with
+// safeParse to ask the question again; any other shape is an ordinary refusal.
+export const QCReceiveConfirmationDetailsSchema = z.object({
+  items: z
+    .array(z.object({ po_item_slug: z.string().min(1), reference_qty: z.number().nonnegative(), received_qty: z.number().nonnegative() }))
+    .min(1)
+    .max(100),
+});
+export type QCReceiveConfirmationDetailsDTO = z.infer<typeof QCReceiveConfirmationDetailsSchema>;
+
 type QCIncomingRequestRules = {
   items?: ReadonlyArray<{
     po_item_slug: string;
     supplier_batch?: string | undefined;
+    supplier_batch_absent?: true | undefined;
     received_qty?: number | undefined;
     packing_lines?: readonly QCPackingLineDTO[] | undefined;
   }> | undefined;
+  internal_batch_number?: string | undefined;
   correction_kind?: string | undefined;
   source_event_slug?: string | undefined;
+};
+
+// The field messages of the internal batch number (final-decision BR56, BR57, ASSUMPTION 3; ui.md wording).
+export const QC_BATCH_OR_ABSENT_MESSAGE = "Pilih salah satu: batch supplier atau Tidak ada batch";
+export const QC_INTERNAL_BATCH_REQUIRED_MESSAGE = "Nomor tanpa batch wajib diisi";
+export const QC_INTERNAL_BATCH_UNUSED_MESSAGE = "Nomor tanpa batch hanya untuk baris Tidak ada batch";
+export const QC_BATCH_EQUALS_INTERNAL_MESSAGE = "Batch sama dengan nomor tanpa batch";
+
+/** The row kind of the duplicate key: a supplier batch, no batch, or the internal batch number (final-decision BR54, BR56). */
+const receiveRowKey = (item: { po_item_slug: string; supplier_batch?: string | undefined; supplier_batch_absent?: true | undefined }): string => {
+  if (item.supplier_batch !== undefined) return JSON.stringify([item.po_item_slug, "BATCH", item.supplier_batch]);
+  return JSON.stringify([item.po_item_slug, item.supplier_batch_absent ? "INTERNAL" : "NONE", ""]);
 };
 
 export const QC_PACKING_TOTAL_MESSAGE = "Jumlah diterima harus sama dengan total isi box";
@@ -287,13 +353,27 @@ export const matchesPackingTotal = (item: { received_qty?: number | undefined; p
 export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.RefinementCtx): void {
   const seen = new Set<string>();
   value.items?.forEach((item, index) => {
-    const key = `${item.po_item_slug}\u0000${item.supplier_batch ?? ""}`;
+    if (item.supplier_batch !== undefined && item.supplier_batch_absent) {
+      ctx.addIssue({ code: "custom", path: ["items", index], message: QC_BATCH_OR_ABSENT_MESSAGE });
+    }
+    const key = receiveRowKey(item);
     if (seen.has(key)) ctx.addIssue({ code: "custom", path: ["items", index], message: "Item PO dan batch supplier tidak boleh duplikat" });
     seen.add(key);
+    if (value.internal_batch_number !== undefined && item.supplier_batch === value.internal_batch_number) {
+      ctx.addIssue({ code: "custom", path: ["items", index, "supplier_batch"], message: QC_BATCH_EQUALS_INTERNAL_MESSAGE });
+    }
     if (!matchesPackingTotal(item)) {
       ctx.addIssue({ code: "custom", path: ["items", index, "packing_lines"], message: QC_PACKING_TOTAL_MESSAGE });
     }
   });
+
+  const hasAbsentRow = value.items?.some((item) => item.supplier_batch_absent) ?? false;
+  if (hasAbsentRow && value.internal_batch_number === undefined) {
+    ctx.addIssue({ code: "custom", path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_REQUIRED_MESSAGE });
+  }
+  if (!hasAbsentRow && value.internal_batch_number !== undefined) {
+    ctx.addIssue({ code: "custom", path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_UNUSED_MESSAGE });
+  }
 
   if ((value.correction_kind === undefined) !== (value.source_event_slug === undefined)) {
     ctx.addIssue({ code: "custom", path: ["source_event_slug"], message: "Koreksi wajib menyebut jenis dan event sumber" });
@@ -310,13 +390,18 @@ export const QCSupplierBatchLotInputSchema = z.strictObject({
   lot_slug: refuseNulCharacter(StockSlugSchema),
   // The batch that the dialog showed; null for a lot without a batch. Another stored value answers 409 STALE_VERSION (AB18).
   expected_supplier_batch: refuseNulCharacter(z.string().max(QC_SUPPLIER_BATCH_MAX_LENGTH, SUPPLIER_BATCH_MAX_MESSAGE)).nullable(),
-  // Never null: the dialog cannot remove a batch (BR42).
-  supplier_batch: QCSupplierBatchSchema,
+  // Never null: the dialog cannot remove a batch (BR42). A line has exactly this field or supplier_batch_absent (BR61, BR62).
+  supplier_batch: QCSupplierBatchSchema.optional(),
+  // "Tidak ada batch" on an open lot without a batch: the lot takes the internal batch number of its Incoming (BR61).
+  supplier_batch_absent: z.literal(true).optional(),
 });
 export type QCSupplierBatchLotInputDTO = z.input<typeof QCSupplierBatchLotInputSchema>;
 
+// The line object stays strict and unrefined, because the web form extends it; the array checks the line rule.
 export const RequestQCIncomingSupplierBatchSchema = z.strictObject({
   idempotency_key: QCIdempotencyKeySchema,
+  // The first internal batch number of the Incoming, or its stored one (api.md → Supplier batch request, BR57).
+  internal_batch_number: QCSupplierBatchSchema.optional(),
   lots: z
     .array(QCSupplierBatchLotInputSchema)
     .min(1, "Minimal 1 lot")
@@ -324,12 +409,29 @@ export const RequestQCIncomingSupplierBatchSchema = z.strictObject({
     .superRefine((lots, ctx) => {
       const seen = new Set<string>();
       lots.forEach((line, index) => {
+        if ((line.supplier_batch === undefined) === (line.supplier_batch_absent === undefined)) {
+          ctx.addIssue({ code: "custom", path: [index], message: QC_BATCH_OR_ABSENT_MESSAGE });
+        }
         if (seen.has(line.lot_slug)) ctx.addIssue({ code: "custom", path: [index, "lot_slug"], message: "Lot tidak boleh duplikat" });
         seen.add(line.lot_slug);
       });
     }),
 });
 export type RequestQCIncomingSupplierBatchDTO = z.input<typeof RequestQCIncomingSupplierBatchSchema>;
+
+/**
+ * Cross-field rule of the batch change: the number needs a marked line. Zod rejects .omit() on a refined object, and the web form
+ * omits the key, so the route applies .superRefine(validateQCSupplierBatchRequest). A marked line without a number is a server
+ * check, because the Incoming may have a stored number (api.md → Supplier batch request).
+ */
+export function validateQCSupplierBatchRequest(
+  value: { internal_batch_number?: string | undefined; lots: ReadonlyArray<{ supplier_batch_absent?: true | undefined }> },
+  ctx: z.RefinementCtx,
+): void {
+  if (value.internal_batch_number !== undefined && !value.lots.some((line) => line.supplier_batch_absent)) {
+    ctx.addIssue({ code: "custom", path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_UNUSED_MESSAGE });
+  }
+}
 
 // ─── Arrival document limits ─────────────────────────────────────────────────
 // The multipart create of POST /qc/incoming is withdrawn. The shipment save of Purchase Tracking
@@ -433,6 +535,8 @@ const QCIncomingDecisionResponseSchema = z.object({
     qty: RMStockBalanceQuantitySchema,
     reversed: z.boolean(),
   })),
+  // Additive (special-test BR2): the special tests of this decision, by position. Absent in a result stored before the change.
+  special_tests: z.array(ResponseQCDecisionSpecialTestSchema).optional(),
 });
 
 const QCIncomingCorrectionResponseSchema = z.object({
@@ -450,6 +554,9 @@ export const ResponseQCLotBatchChangeSchema = z.object({
   slug: z.string(),
   from: z.string().nullable(),
   to: z.string(),
+  // Additive (BR60, BR62): true when from or to is the internal batch number of the Incoming. Absent in an answer stored before them.
+  from_internal: z.boolean().optional(),
+  to_internal: z.boolean().optional(),
   changed_by: z.string(),
   changed_at: zDate,
 });
@@ -461,6 +568,8 @@ const QCIncomingLotResponseSchema = z.object({
   lot_code: z.string(),
   version: QCVersionSchema,
   supplier_batch: z.string().nullable(),
+  // Additive (BR60): true when supplier_batch is the internal batch number of the Incoming ("Tanpa batch supplier").
+  supplier_batch_internal: z.boolean().optional(),
   receipt_item_slug: z.string(),
   received_qty: RMStockBalanceQuantitySchema,
   accepted_qty: RMStockBalanceQuantitySchema,
@@ -495,6 +604,13 @@ const QCIncomingLotResponseSchema = z.object({
   packing_lines: z.array(QCPackingLineSchema).optional(),
   // Additive (final-decision BR45): the 20 newest batch changes of the lot, oldest first. Absent in an answer stored before them.
   batch_changes: z.array(ResponseQCLotBatchChangeSchema).optional(),
+  // Additive (special-test BR5, BR6): the plan of the Default Uji Khusus for a decidable lot with a plan, or null when no version
+  // holds the mark. Absent on a lot without a plan and in an answer stored before the change.
+  special_plan: QCSamplingPlanApplicableSchema.nullable().optional(),
+  // Additive (special-test BR12): why "Uji merusak sampel" is refused now; empty when nothing blocks it.
+  special_test_blockers: z.array(QCSpecialTestBlockerSchema).optional(),
+  // Additive (special-test BR22): the units of the posted special-test Goods Issues of the lot.
+  special_sample_qty: RMStockBalanceQuantitySchema.optional(),
 });
 
 const QCIncomingItemResponseSchema = z.object({
@@ -549,6 +665,8 @@ export const ResponseQCIncomingSchema = z.object({
   delivery_note_number: z.string().nullable(),
   delivery_note_date: StockBusinessDateSchema.nullable(),
   received_on: StockBusinessDateSchema.nullable(),
+  // Additive (final-decision BR57): the internal batch number of the Incoming; null before one is set, absent in an older answer.
+  internal_batch_number: z.string().nullable().optional(),
   qc_warehouse: QCWarehouseReferenceSchema,
   // Null for an incoming created by an old arrival; a new arrival takes the destination of its shipment.
   destination_warehouse: QCWarehouseReferenceSchema.nullable(),
@@ -604,9 +722,17 @@ export const QueryQCIncomingSchema = withListWindow(z.object({
 }));
 export type QueryQCIncomingDTO = z.infer<typeof QueryQCIncomingSchema>;
 
+// ─── Response: list row (qc/incoming-item api.md, BR5, N5) ───────────────────
+// Additive: the ordered Incoming item slug and display name pairs. Optional for older servers.
+// A name may be empty when the PO snapshot and the item name are both empty. Never full items or lots.
+export const ResponseQCIncomingListRowSchema = ResponseQCIncomingSchema.extend({
+  item_previews: z.array(z.object({ slug: z.string(), name: z.string() })).optional(),
+});
+export type ResponseQCIncomingListRowDTO = z.infer<typeof ResponseQCIncomingListRowSchema>;
+
 // ─── Response: Paginated list wrapper (shared BE↔FE contract) ────────────────
-// The list endpoint returns PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>.
-export const ResponseQCIncomingListSchema = zPaginated(ResponseQCIncomingSchema, QueryQCIncomingSchema);
+// The list endpoint returns PaginatedResponse<ResponseQCIncomingListRowDTO, QueryQCIncomingDTO>.
+export const ResponseQCIncomingListSchema = zPaginated(ResponseQCIncomingListRowSchema, QueryQCIncomingSchema);
 export type ResponseQCIncomingListDTO = z.infer<typeof ResponseQCIncomingListSchema>;
 
 // Hono decodes the path, so an encoded NUL reaches the schema; refuse it here instead of a 500 at the read (BR1-S1-01).
@@ -615,11 +741,28 @@ export const ParamQCIncomingSchema = z.object({
 });
 export type ParamQCIncomingDTO = z.infer<typeof ParamQCIncomingSchema>;
 
+// ─── Internal batch number suggestion (final-decision api.md → Suggestion read, BR58) ──
+// GET /api/app/qc/incoming/:slug/internal-batch-suggestion?received_on=: reads, reserves nothing. Before the receipt the service
+// needs received_on; after it, the stored received_on of the Incoming gives the month.
+export const QCInternalBatchSuggestionQuerySchema = z.object({
+  received_on: StockBusinessDateSchema.optional(),
+});
+export type QCInternalBatchSuggestionQueryDTO = z.infer<typeof QCInternalBatchSuggestionQuerySchema>;
+
+// number is null when the next number would pass 100 characters; stored is true when the Incoming already has its number.
+export const ResponseQCInternalBatchSuggestionSchema = z.object({
+  number: z.string().nullable(),
+  stored: z.boolean(),
+});
+export type ResponseQCInternalBatchSuggestionDTO = z.infer<typeof ResponseQCInternalBatchSuggestionSchema>;
+
 // ─── Sampling plans of a chosen version (sampling-standard-simplify api.md, BR12) ──
 // GET /api/app/qc/incoming/:slug/sampling-plans?standard=<slug>: the live plan of each decidable lot from one
 // PUBLISHED version. It needs qc:incoming:sampling-choose.
 export const QueryQCIncomingSamplingPlansSchema = z.object({
   standard: StockSlugSchema,
+  // Additive (special-test BR5): absent is VISUAL, the plan of today.
+  purpose: QCSamplingPlanPurposeSchema.optional(),
 });
 export type QueryQCIncomingSamplingPlansDTO = z.infer<typeof QueryQCIncomingSamplingPlansSchema>;
 
@@ -629,6 +772,8 @@ export const ResponseQCIncomingSamplingPlansSchema = z.object({
     version_number: z.number().int().positive(),
     name: z.string(),
     is_default: z.boolean(),
+    // Additive (special-test BR6): the version holds the mark "Default Uji Khusus" now.
+    is_special_default: z.boolean().optional(),
   }),
   // One row per decidable lot. A plan of the chosen version is always live (row 2 to 6), never stored.
   lots: z.array(z.object({

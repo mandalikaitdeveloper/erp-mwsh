@@ -206,6 +206,24 @@ describe("renderDocumentPrintHtml (document print: metadata, items, watermark, s
         expect(html).toContain('<span class="block-label">Tindakan Perbaikan</span><span class="block-blank"></span>');
     });
 
+    // CODE review branch r2 F3 (I17): an opt-in field or column keeps every whitespace run of its value; the others collapse as before.
+    test("keepSpaces prints its metadata value and its cells with white-space: pre-wrap, escaped; other values stay plain", () => {
+        const html = renderDocumentPrintHtml({
+            ...base,
+            fields: [{ label: "Batch", value: "B\t 1 <b>", keepSpaces: true }, { label: "Supplier", value: "PT  Pemasok" }],
+            columns: [{ key: "batch", label: "Batch", keepSpaces: true }, { key: "qty", label: "Jumlah", align: "right" as const, keepSpaces: true }, { key: "rm", label: "Material" }],
+            rows: [{ batch: "B\n 1", qty: 80, rm: "Alkohol  A" }],
+        });
+        expect(html).toMatch(/\.keep-spaces \{ white-space: pre-wrap; \}/);
+        expect(html).toContain('<span class="meta-value keep-spaces">B\t 1 &lt;b&gt;</span>');
+        expect(html).toContain('<span class="meta-value">PT  Pemasok</span>');
+        expect(html).toContain("<th>Batch</th>");
+        expect(html).toContain('<td class="keep-spaces">B\n 1</td>');
+        expect(html).toContain('<td class="num keep-spaces">80</td>');
+        expect(html).toContain("<td>Alkohol  A</td>");
+        expect(renderDocumentPrintHtml(base)).not.toContain('class="keep-spaces"');
+    });
+
     test("a document without photos prints two empty paste boxes; an unsafe photo address prints none", () => {
         const empty = renderDocumentPrintHtml({ ...base, photos: { title: "Dokumentasi", items: [] } });
         expect(empty.match(/class="photo-paste"/g)).toHaveLength(2);

@@ -19,9 +19,9 @@ vi.mock("@/features/auth/use.auth", () => ({
     useActionAuth: () => ({ logout: { mutate: vi.fn(), isPending: false } }),
 }));
 vi.mock("@/features/me/use.me", () => ({ useMe: () => ({ data: undefined }) }));
-const bell = vi.hoisted(() => ({ canTrackWrite: false }));
+const bell = vi.hoisted(() => ({ keys: new Set<string>() }));
 vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ hasAny: () => false, has: () => bell.canTrackWrite }),
+    usePermissions: () => ({ hasAny: () => false, has: (key: string) => bell.keys.has(key) }),
 }));
 // The bell has its own tests (src/test/me/notification); here only its presence in the topbar matters.
 vi.mock("@/features/me/notification/use.notification", () => ({
@@ -39,14 +39,15 @@ vi.mock("@/components/layout/sidebar", () => ({ Sidebar: () => <div>Sidebar</div
 // The act-as banner has its own test (src/test/me/act-as/act-as-banner.test.tsx); this test is about the shell navigation.
 vi.mock("@/features/me/act-as/components/act-as-banner", () => ({ ActAsBanner: () => null }));
 
-beforeEach(() => { localStorage.clear(); bell.canTrackWrite = false; });
+beforeEach(() => { localStorage.clear(); bell.keys = new Set(); });
 
 describe("topbar notification bell", () => {
-    it("renders the bell for a holder of purchase:tracking:write only", () => {
+    it("BR9, AC21: renders the bell for a holder of purchase:tracking:read, not for tracking:write alone", () => {
+        bell.keys = new Set(["purchase:tracking:write"]);
         const view = render(<Topbar />);
         expect(screen.queryByRole("button", { name: "Notifikasi" })).toBeNull();
         view.unmount();
-        bell.canTrackWrite = true;
+        bell.keys = new Set(["purchase:tracking:read"]);
         render(<Topbar />);
         expect(screen.getByRole("button", { name: "Notifikasi" })).toBeTruthy();
     });

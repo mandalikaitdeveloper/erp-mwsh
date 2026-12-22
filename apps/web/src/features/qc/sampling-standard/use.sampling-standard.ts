@@ -25,7 +25,7 @@ type Save = Omit<RequestQCSamplingStandardSaveDTO, "idempotency_key">;
 // Publish, set default, archive, and restore share one body: the row version (D12).
 type Transition = Omit<RequestQCSamplingStandardPublishDTO, "idempotency_key">;
 type Delete = Omit<QueryQCSamplingStandardDeleteDTO, "idempotency_key">;
-type TransitionKind = "publish" | "set-default" | "archive" | "restore";
+type TransitionKind = "publish" | "set-default" | "set-special-default" | "archive" | "restore";
 type Command =
     | { kind: "create"; body: Create }
     | { kind: "save"; body: Save }
@@ -41,7 +41,9 @@ const postReplayCodes: Record<Command["kind"], readonly string[]> = {
     publish: [...found, "SAMPLING_STANDARD_PUBLISHED", "SAMPLING_STANDARD_INCOMPLETE"],
     delete: [...found, "SAMPLING_STANDARD_PUBLISHED"],
     "set-default": [...found, "SAMPLING_STANDARD_NOT_PUBLISHED"],
-    archive: [...found, "SAMPLING_STANDARD_NOT_PUBLISHED", "SAMPLING_STANDARD_IS_DEFAULT"],
+    // special-test ui.md → Lost answer of "Jadikan Default Uji Khusus": the same codes as set-default.
+    "set-special-default": [...found, "SAMPLING_STANDARD_NOT_PUBLISHED"],
+    archive: [...found, "SAMPLING_STANDARD_NOT_PUBLISHED", "SAMPLING_STANDARD_IS_DEFAULT", "SAMPLING_STANDARD_IS_SPECIAL_DEFAULT"],
     restore: [...found, "SAMPLING_STANDARD_NOT_ARCHIVED"],
 };
 // BR20: the event of the first send is from before this change, so the server cannot replay it. The first send may have
@@ -105,6 +107,7 @@ function execute(command: Command, idempotency_key: string, isCurrent: () => boo
         case "publish": return service.publish(slug, { ...command.body, idempotency_key }, isCurrent);
         case "delete": return service.remove(slug, { ...command.query, idempotency_key }, isCurrent);
         case "set-default": return service.setDefault(slug, { ...command.body, idempotency_key }, isCurrent);
+        case "set-special-default": return service.setSpecialDefault(slug, { ...command.body, idempotency_key }, isCurrent);
         case "archive": return service.archive(slug, { ...command.body, idempotency_key }, isCurrent);
         case "restore": return service.restore(slug, { ...command.body, idempotency_key }, isCurrent);
     }
@@ -133,8 +136,9 @@ function useStandardWrite(
         onCommit: () => {
             void client.invalidateQueries({ queryKey: keys.all, type: "all", refetchType: "none" });
             // A publish (the first sets the default) and a default move change the default version, so the cached
-            // "Rencana Sampling" of an Incoming detail is stale (BR11).
-            if (kind === "publish" || kind === "set-default") {
+            // "Rencana Sampling" of an Incoming detail is stale (BR11). A move of "Default Uji Khusus" changes the special
+            // plan and its key (special-test BR5). The plans of a chosen version live under the detail key.
+            if (kind === "publish" || kind === "set-default" || kind === "set-special-default") {
                 void client.invalidateQueries({ queryKey: qcIncomingKeys.details(), type: "all", refetchType: "none" });
             }
         },
@@ -175,6 +179,11 @@ export function useActionSamplingStandardPublish(options: VersionOptions) {
 
 export function useActionSamplingStandardSetDefault(options: VersionOptions) {
     return useStandardTransition("set-default", options);
+}
+
+/** "Jadikan Default Uji Khusus". A success reads the detail again, so the page shows the current mark (special-test ui.md). */
+export function useActionSamplingStandardSetSpecialDefault(options: VersionOptions) {
+    return useStandardTransition("set-special-default", options);
 }
 
 export function useActionSamplingStandardArchive(options: VersionOptions) {

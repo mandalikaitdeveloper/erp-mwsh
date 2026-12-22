@@ -1,14 +1,21 @@
+import { createHash } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingListSchema, ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { legacyStockMovement } from "../../fixtures/legacy-rows.js";
 import * as s3Lib from "../../../lib/s3.js";
+import { cleanupRecipientAccounts, seedRecipientAccount } from "../../purchase/po/payment/payment.fixture.js";
 import { attachReceiveDocuments } from "../qc.fixture.js";
 import { seedItemQcContext, shipToQc, type ItemQcContext } from "../qc-item.fixture.js";
 import { cleanupItemIncoming } from "./incoming.item-cleanup.fixture.js";
 import { jakartaDate, LOCAL_PURCHASE_KEYS, pdfFile, QC_INCOMING_KEYS } from "./incoming.fixture.js";
 import { auth, BASE, DELIVERY_NOTE_FIELDS, receivedIncoming, receiveForm, receivePayload, routeTokens, send, sendReceive, token } from "./incoming.routes.fixture.js";
+import { receiveRequest, seedDirectScenario } from "./incoming.direct.fixture.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { qcRequestHash } from "../../../modules/application/qc/internal/qc.shared.js";
+import { TEST_SUPERADMIN_ID } from "../../setup.js";
 // One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
 afterAll(() => mock.restore());
 
@@ -86,6 +93,32 @@ describe("GET, PATCH, and cancel /qc/incoming", () => {
         expect((await app.request(`${BASE}/${created.slug}`, { headers: auth(tokens.none) })).status).toBe(403);
         expect((await app.request(`${BASE}/qci-unknown`, { headers: auth(tokens.local) })).status).toBe(404);
         expect((await app.request(`${BASE}?take=501`, { headers: auth(tokens.local) })).status).toBe(422);
+    });
+
+    test("qc/incoming-item AC11, AB1, AB2: the list answers item names and no full items or lots; 401 anonymous, 403 without the read key", async () => {
+        // Back-merge T6: the list names the item of the PO line (items.name, the name of the detail); there is no RM name snapshot.
+        await prisma.item.update({ where: { id: ctx.po.item_ids[0]! }, data: { name: "Kemasan Uji" } });
+        const created = await shipToQc(ctx, 60);
+        const path = `${BASE}?po_slug=${ctx.po.po_slug}`;
+
+        expect((await app.request(path)).status).toBe(401);
+        expect((await app.request(path, { headers: auth(tokens.none) })).status).toBe(403);
+        const res = await app.request(path, { headers: auth(tokens.readOnly) });
+
+        expect(res.status).toBe(200);
+        const body = await res.json() as { data: unknown };
+        const parsed = ResponseQCIncomingListSchema.safeParse(body.data);
+        expect(parsed.success).toBe(true);
+        const [row] = parsed.data!.items;
+        expect(row!.item_previews).toEqual([{ slug: created.items![0]!.slug, name: "Kemasan Uji" }]);
+        const raw = (body.data as { items: Array<Record<string, unknown>> }).items[0]!;
+        expect(raw).not.toHaveProperty("items");
+        expect(raw).not.toHaveProperty("timeline");
+        expect(raw).not.toHaveProperty("attachments");
+        for (const preview of raw["item_previews"] as Array<Record<string, unknown>>) expect(Object.keys(preview).sort()).toEqual(["name", "slug"]);
+        const byNumber = await app.request(`${BASE}?search=${created.incoming_number}`, { headers: auth(tokens.readOnly) });
+        expect(((await byNumber.json()) as { data: { items: Array<{ slug: string }> } }).data.items.map((item) => item.slug)).toEqual([created.slug]);
+        expect((await app.request(`${BASE}?page=0`, { headers: auth(tokens.readOnly) })).status).toBe(422);
     });
 
     test("list take: 500 is accepted, 501 is 422, and no take answers 25 (ADR 0026)", async () => {
@@ -267,6 +300,258 @@ describe("POST /qc/incoming/:slug/receive", () => {
         expect((await wrongType.json() as { code?: string }).code).toBe("DOCUMENT_FILE_INVALID");
         const stored = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: created.slug }, select: { status: true } });
         expect(stored.status).toBe("AWAITING_RECEIPT");
+    });
+});
+
+// receive-quantity-difference BR1-BR3, BR6: the reference of an Incoming with a shipment is its SJ quantity (100 here).
+// Back-merge T6: main made a LEGACY Incoming (reference = allocation 100); on staging every Incoming comes from the shipment save, so
+// the reference is the SJ quantity of the shipment (also 100). The allocation reference is in incoming.receive-notification.test.ts
+// and me/notification/notification.routes.test.ts (AC20, AC25). The stock of a receive is on the item ledger (back-merge BR2).
+describe("POST /qc/incoming/:slug/receive with a quantity difference", () => {
+    type ErrorBody = { code?: string; message?: string; details?: { items?: unknown[] } };
+    type Versions = { version: number; po: { version: number } };
+    const REASON = "Supplier kirim lebih";
+    /** The versions of the last Incoming of `incomingOf100`: the shipment save moves the PO version, so they are read, not 1. */
+    let current: Versions = { version: 1, po: { version: 1 } };
+    const incomingOf100 = async (target: ItemQcContext = ctx) => {
+        const incoming = await shipToQc(target, target.po.po_item_slugs.map((_slug, index) => (index === 0 ? 100 : 50)));
+        current = { version: incoming.version, po: { version: incoming.po.version } };
+        return incoming;
+    };
+    const receiveBody = (rows: Array<Record<string, unknown>>, idempotency_key: string = crypto.randomUUID(), versions: Versions = current) => ({
+        expected_version: versions.version, expected_po_version: versions.po.version, idempotency_key, received_on: jakartaDate(), items: rows,
+    });
+    const itemA = (received_qty: number, extra: Record<string, unknown> = {}) => ({ po_item_slug: ctx.po.po_item_slugs[0], received_qty, ...extra });
+    const receiptCount = () => prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } });
+    /** The item ledger movements of the receive of item A (the receipt rows link them). */
+    const receiveMovements = () => prisma.itemStockMovement.count({ where: { item_id: ctx.po.item_ids[0]!, purchase_receipt_item: { isNot: null } } });
+
+    test("AC2, AC5: 105 without a reason answers 400 with the reason message; 110 with a reason and no confirmation saves", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+
+        const refused = await sendReceive(tokens.local, path, receiveBody([itemA(105)]));
+        expect(refused.status).toBe(400);
+        expect(await refused.json() as ErrorBody).toMatchObject({ code: "QC_QUANTITY_MISMATCH", message: `Alasan kelebihan terima wajib diisi untuk item PO ${ctx.po.po_item_slugs[0]}` });
+        expect(await receiptCount()).toBe(0);
+
+        expect((await sendReceive(tokens.local, path, receiveBody([itemA(110, { over_receipt_reason: REASON })]))).status).toBe(201);
+    });
+
+    test("AC3: 80 without a reason saves 80", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+
+        expect((await sendReceive(tokens.local, path, receiveBody([itemA(80)]))).status).toBe(201);
+
+        expect((await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { po_id: ctx.po.po_id } })).qty.toNumber()).toBe(80);
+    });
+
+    test("AC4, AC1: 125 with a reason answers 422 with both quantities and writes nothing; with the confirmation it saves 125 HOLD", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+
+        const refused = await sendReceive(tokens.local, path, receiveBody([itemA(125, { over_receipt_reason: REASON })]));
+        expect(refused.status).toBe(422);
+        expect(await refused.json() as ErrorBody).toMatchObject({
+            code: "QC_RECEIVE_CONFIRMATION_REQUIRED", message: "Jumlah diterima lebih dari 110% jumlah dikirim. Konfirmasi dulu, lalu simpan lagi.",
+            details: { items: [{ po_item_slug: ctx.po.po_item_slugs[0], reference_qty: 100, received_qty: 125 }] },
+        });
+        expect(await receiptCount()).toBe(0);
+
+        const saved = await sendReceive(tokens.local, path, receiveBody([itemA(125, { over_receipt_reason: REASON, confirm_over_tolerance: true })]));
+        expect(saved.status).toBe(201);
+        const lot = await prisma.qCLot.findFirstOrThrow({ where: { po_item_id: ctx.po.po_item_ids[0]! }, select: { received_qty: true, hold_qty: true } });
+        expect([lot.received_qty.toNumber(), lot.hold_qty.toNumber()]).toEqual([125, 125]);
+    });
+
+    test("AB2: the confirmation never replaces the reason, with or without the flag", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+
+        for (const extra of [{ confirm_over_tolerance: true }, {}]) {
+            const refused = await sendReceive(tokens.local, path, receiveBody([itemA(125, extra)]));
+            expect(refused.status).toBe(400);
+            expect(((await refused.json()) as ErrorBody).code).toBe("QC_QUANTITY_MISMATCH");
+        }
+        expect(await receiptCount()).toBe(0);
+    });
+
+    test("BR2: two confirmed batches of 60 and 65 need the reason on both rows", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+        const batch = (received_qty: number, supplier_batch: string, reason?: string) =>
+            itemA(received_qty, { supplier_batch, confirm_over_tolerance: true, ...(reason && { over_receipt_reason: reason }) });
+
+        for (const rows of [[batch(60, "B-1", REASON), batch(65, "B-2")], [batch(60, "B-1"), batch(65, "B-2", REASON)]]) {
+            const refused = await sendReceive(tokens.local, path, receiveBody(rows));
+            expect(refused.status).toBe(400);
+            expect(((await refused.json()) as ErrorBody).code).toBe("QC_QUANTITY_MISMATCH");
+        }
+        expect(await receiptCount()).toBe(0);
+        expect(await prisma.itemStockMovement.count({ where: { item_id: ctx.po.item_ids[0]! } })).toBe(0);
+        expect(await prisma.notification.count({ where: { po_id: ctx.po.po_id } })).toBe(0);
+    });
+
+    test("AC17: two batches of 60 and 65 need the confirmation on both rows", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+        const batch = (received_qty: number, supplier_batch: string, confirm: boolean) =>
+            itemA(received_qty, { supplier_batch, over_receipt_reason: REASON, ...(confirm && { confirm_over_tolerance: true }) });
+
+        const refused = await sendReceive(tokens.local, path, receiveBody([batch(60, "B-1", true), batch(65, "B-2", false)]));
+        expect(refused.status).toBe(422);
+        expect(((await refused.json()) as ErrorBody).code).toBe("QC_RECEIVE_CONFIRMATION_REQUIRED");
+        expect(await receiptCount()).toBe(0);
+
+        expect((await sendReceive(tokens.local, path, receiveBody([batch(60, "B-1", true), batch(65, "B-2", true)]))).status).toBe(201);
+    });
+
+    test("AC27: two items above 110% without confirmations answer one 422 that lists both", async () => {
+        await cleanupItemIncoming();
+        ctx = await seedItemQcContext({ ordered: [100, 50] });
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+
+        const refused = await sendReceive(tokens.local, path, receiveBody([
+            itemA(125, { over_receipt_reason: REASON }), { po_item_slug: ctx.po.po_item_slugs[1], received_qty: 60, over_receipt_reason: REASON },
+        ]));
+
+        expect(refused.status).toBe(422);
+        // The order of the Incoming items is not part of AC27; both items are listed once.
+        const listed = ((await refused.json()) as ErrorBody).details?.items as Array<{ po_item_slug: string }> | undefined;
+        expect(listed).toHaveLength(2);
+        expect(listed).toEqual(expect.arrayContaining([
+            { po_item_slug: ctx.po.po_item_slugs[0], reference_qty: 100, received_qty: 125 },
+            { po_item_slug: ctx.po.po_item_slugs[1], reference_qty: 50, received_qty: 60 },
+        ]));
+        expect(await receiptCount()).toBe(0);
+    });
+
+    test("AC18, N2: a key keeps its old hash without the flag or with false, and another confirmation answers 409", async () => {
+        const slug = (await incomingOf100()).slug;
+        const path = `${BASE}/${slug}/receive`;
+        const key = crypto.randomUUID();
+        // The request of an old client: no confirm_over_tolerance, so its hash is the hash of the code before this change.
+        const old = receiveBody([itemA(110, { over_receipt_reason: REASON })], key);
+        // N2: the request hash of the code before T10, from a hand-written payload, not from the changed item helper.
+        // sendReceive adds DELIVERY_NOTE_FIELDS, one Surat Jalan PDF ("sj"), and one Packing List PDF; their hash part is unchanged by T10.
+        // Back-merge T6: the staging hash names the delivery note part with the BR4 names (`delivery_note_*`, kind DELIVERY_NOTE).
+        const pdf = (name: string, variant: string) => {
+            const bytes = Buffer.from(`%PDF-1.7\n1 0 obj\n<<>>\nendobj\n${variant}`);
+            return { original_name: name, mime_type: "application/pdf", size_bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+        };
+        const beforeT10 = qcRequestHash({
+            slug, expected_version: current.version, expected_po_version: current.po.version, received_on: old.received_on, notes: null,
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: "110.00", over_receipt_reason: REASON, supplier_batch: null }],
+            delivery_note_number: DELIVERY_NOTE_FIELDS.delivery_note_number, delivery_note_date: DELIVERY_NOTE_FIELDS.delivery_note_date,
+            delivery_note_files: [{ kind: "DELIVERY_NOTE", ...pdf("sj.pdf", "sj") }, { kind: "PACKING_LIST", ...pdf("sj.pdf", "") }],
+        });
+
+        expect((await sendReceive(tokens.local, path, old)).status).toBe(201);
+        const event = await prisma.qCAuditEvent.findFirstOrThrow({ where: { idempotency_key: key }, select: { request_hash: true } });
+        expect(event.request_hash).toBe(beforeT10);
+        expect((await sendReceive(tokens.local, path, old)).status).toBe(200);
+        expect((await sendReceive(tokens.local, path, receiveBody([itemA(110, { over_receipt_reason: REASON, confirm_over_tolerance: false })], key))).status).toBe(200);
+        const conflict = await sendReceive(tokens.local, path, receiveBody([itemA(110, { over_receipt_reason: REASON, confirm_over_tolerance: true })], key));
+        expect(conflict.status).toBe(409);
+        expect(((await conflict.json()) as ErrorBody).code).toBe("IDEMPOTENCY_CONFLICT");
+        expect(await receiptCount()).toBe(1);
+    });
+
+    test("AC18: a key saved with the confirmation answers 409 for the same request without it", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+        const key = crypto.randomUUID();
+        const recipient = await seedRecipientAccount("qc-route-ntf", "r1", ["purchase:tracking:read", "purchase:po:local:read"], { user: "active" });
+        try {
+            const effects = async () => [
+                await receiptCount(),
+                await receiveMovements(),
+                await prisma.notification.count({ where: { account_id: recipient.id, type: "QC_RECEIVE_DIFFERENCE" } }),
+            ];
+            expect((await sendReceive(tokens.local, path, receiveBody([itemA(125, { over_receipt_reason: REASON, confirm_over_tolerance: true })], key))).status).toBe(201);
+            expect(await effects()).toEqual([1, 1, 1]);
+
+            const conflict = await sendReceive(tokens.local, path, receiveBody([itemA(125, { over_receipt_reason: REASON })], key));
+
+            expect(conflict.status).toBe(409);
+            expect(((await conflict.json()) as ErrorBody).code).toBe("IDEMPOTENCY_CONFLICT");
+            expect(await effects()).toEqual([1, 1, 1]);
+        } finally {
+            await cleanupRecipientAccounts("qc-route-ntf");
+        }
+    });
+
+    test("AC12, AB1, N10: a serial replay answers 201 then 200 with the same receipt and replayed; two parallel requests give one effect", async () => {
+        const recipient = await seedRecipientAccount("qc-route-ntf", "r1", ["purchase:tracking:read", "purchase:po:local:read"], { user: "active" });
+        try {
+            const effects = async () => [
+                await receiptCount(),
+                await receiveMovements(),
+                await prisma.notification.count({ where: { account_id: recipient.id, type: "QC_RECEIVE_DIFFERENCE" } }),
+            ];
+            type ReceiveBody = { data: { receipt?: { slug: string } | null; replayed: boolean } };
+            const serialPath = `${BASE}/${(await incomingOf100()).slug}/receive`;
+            // AC6: 125 against 100 with the reason and the confirmation.
+            const serial = receiveBody([itemA(125, { over_receipt_reason: REASON, confirm_over_tolerance: true })]);
+
+            const first = await sendReceive(tokens.local, serialPath, serial);
+            const second = await sendReceive(tokens.local, serialPath, serial);
+
+            expect([first.status, second.status]).toEqual([201, 200]);
+            const [firstBody, secondBody] = [await first.json() as ReceiveBody, await second.json() as ReceiveBody];
+            expect([firstBody.data.replayed, secondBody.data.replayed]).toEqual([false, true]);
+            expect(firstBody.data.receipt?.slug).toEqual(expect.any(String));
+            expect(secondBody.data.receipt?.slug).toBe(firstBody.data.receipt?.slug);
+            expect(await effects()).toEqual([1, 1, 1]);
+
+            await cleanupItemIncoming();
+            ctx = await seedItemQcContext({ ordered: [100] });
+            const parallelPath = `${BASE}/${(await incomingOf100()).slug}/receive`;
+            const parallel = receiveBody([itemA(80)]);
+            const answers = await Promise.all([1, 2].map(() => sendReceive(tokens.local, parallelPath, parallel)));
+
+            expect(answers.map((answer) => answer.status).sort()).toEqual([200, 201]);
+            expect(await effects()).toEqual([1, 1, 1]);
+        } finally {
+            await cleanupItemIncoming();
+            await cleanupRecipientAccounts("qc-route-ntf");
+        }
+    });
+
+    test("AC24: a quantity above 1.000.000.000 is refused by the schema (the FG whole-number rule: incoming.direct-receive.test.ts)", async () => {
+        const path = `${BASE}/${(await incomingOf100()).slug}/receive`;
+
+        const refused = await sendReceive(tokens.local, path, receiveBody([itemA(1_000_000_001, { over_receipt_reason: REASON, confirm_over_tolerance: true })]));
+
+        expect(refused.status).toBe(422);
+        expect(((await refused.json()) as ErrorBody).code).toBe("VALIDATION_ERROR");
+        expect(await receiptCount()).toBe(0);
+    });
+
+    // Back-merge T6: main's code QC_FG_QTY_NOT_WHOLE does not exist on staging. The same FG whole-number rule answers
+    // QC_ITEM_UNIT_QTY_INVALID (the item type decides, BR15; service case in incoming.direct-receive.test.ts).
+    test("AC24: an FG row of 12,5 Pcs answers 422 QC_ITEM_UNIT_QTY_INVALID with no receipt and no stock posting", async () => {
+        const s = await seedDirectScenario();
+        const stockMovementsBefore = await legacyStockMovement.count();
+
+        const refused = await sendReceive(tokens.local, `${BASE}/${s.incoming.slug}/receive`, receiveRequest(s, [{ index: 0, qty: 60 }, { index: 1, qty: 12.5 }]));
+
+        expect(refused.status).toBe(422);
+        expect(((await refused.json()) as ErrorBody).code).toBe("QC_ITEM_UNIT_QTY_INVALID");
+        expect(await prisma.purchaseReceipt.count({ where: { po_id: s.po.po_id } })).toBe(0);
+        expect(await prisma.itemStockMovement.count({ where: { item_id: { in: s.itemIds } } })).toBe(0);
+        expect(await legacyStockMovement.count()).toBe(stockMovementsBefore);
+    });
+
+    test("T08: one idempotency key of two actors saves two receives (the key scope is per actor)", async () => {
+        const key = crypto.randomUUID();
+        const first = await incomingOf100();
+        const firstPath = `${BASE}/${first.slug}/receive`;
+        const other = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "staff", perms: [...QC_INCOMING_KEYS, ...LOCAL_PURCHASE_KEYS], is_system: false, email: "superadmin@test.local" });
+        const otherCtx = await seedItemQcContext({ ordered: [100], base: ctx });
+        const second = await incomingOf100(otherCtx);
+
+        const answers = [
+            await sendReceive(tokens.local, firstPath, receiveBody([itemA(100)], key, first)),
+            await sendReceive(other, `${BASE}/${second.slug}/receive`, receiveBody([{ po_item_slug: otherCtx.po.po_item_slugs[0], received_qty: 100 }], key, second)),
+        ];
+
+        expect(answers.map((answer) => answer.status)).toEqual([201, 201]);
+        expect(await prisma.purchaseReceipt.count({ where: { po_id: { in: [ctx.po.po_id, otherCtx.po.po_id] } } })).toBe(2);
     });
 });
 

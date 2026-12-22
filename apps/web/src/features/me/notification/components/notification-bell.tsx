@@ -15,10 +15,10 @@ import { NotificationList } from "./notification-list";
 
 const BADGE_MAX = 99;
 
-/** Topbar bell for holders of `purchase:tracking:write` (UX only; the API is the authority, BR32). */
+/** Topbar bell for holders of `purchase:tracking:read` (receive-quantity-difference BR9; UX only, the API is the authority, BR32). */
 export function NotificationBell() {
     const { has } = usePermissions();
-    if (!has(PERMISSIONS.purchase.trackingWrite)) return null;
+    if (!has(PERMISSIONS.purchase.trackingRead)) return null;
     return <NotificationBellButton />;
 }
 
@@ -34,9 +34,9 @@ function NotificationBellButton() {
     const select = (row: ResponseNotificationDTO) => {
         if (row.read_at === null && !isActAs) markRead.mutate(row.slug);
         setOpen(false);
-        // A count difference opens the shipments of the PO (lot-inspection D11); a payment opens its production.
-        // A counted shipment has arrived, so the way back is the tab "Semua".
-        if (row.type === "QC_COUNT_DIFFERENCE") {
+        // A count or receive difference opens the shipments of the PO (lot-inspection D11, receive-quantity-difference AC14);
+        // a payment opens its production. A counted or received shipment has arrived, so the way back is the tab "Semua".
+        if (row.type === "QC_COUNT_DIFFERENCE" || row.type === "QC_RECEIVE_DIFFERENCE") {
             void navigate({ to: "/purchase/delivery/$poSlug", params: { poSlug: row.po.slug }, search: { tab: "all" } });
             return;
         }

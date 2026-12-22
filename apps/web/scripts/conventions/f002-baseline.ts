@@ -2,7 +2,8 @@
 // `useForm*` or `useAction*` (F002, FD10).
 // Entry format: "<path under apps/web>#<hook name>". A stale entry fails the check: delete it when the
 // hook is renamed or removed. Never add a new entry; name a new hook `useForm*` or `useAction*`.
-// The first 9 entries are the QC hooks that wrap `useQCMutation` (9 handover hooks left with the handover, 2026-12-14). The rest are the direct `useMutation` hooks
+// The first 8 entries are the QC hooks that wrap `useQCMutation` (9 handover hooks left with the handover, 2026-12-14; `useIssueReverse`
+// left with the QC special test back-merge, 2026-12-22: main replaced it with `useIssueReverseCommand`). The rest are the direct `useMutation` hooks
 // (T8; the plan expected nine, the checker finds 24). Renaming is a non-goal of the stock refactor.
 export const F002_BASELINE: ReadonlySet<string> = new Set([
     "src/features/qc/attachment/use.attachment.ts#useAttachmentUpload",
@@ -11,7 +12,6 @@ export const F002_BASELINE: ReadonlySet<string> = new Set([
     "src/features/qc/incoming/use.incoming.ts#useIncomingCorrect",
     "src/features/qc/incoming/use.incoming.ts#useIncomingCancel",
     "src/features/qc/issue/use.issue.ts#useIssueSettle",
-    "src/features/qc/issue/use.issue.ts#useIssueReverse",
     "src/features/qc/issue/use.issue.ts#useIssueReverseReturn",
     "src/features/qc/issue/use.issue.ts#useIssueReverseSettlement",
     // Direct useMutation hooks:

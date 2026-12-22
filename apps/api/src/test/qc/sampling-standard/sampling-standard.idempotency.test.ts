@@ -525,7 +525,8 @@ describe("T11.19 events (S14)", () => {
 
 // ─── Plan 2026-12-09 T9 (N7): idempotency of set default, archive, restore; BR20 ─
 
-type Transition = "setDefault" | "archive" | "restore";
+// Plan 2026-12-21 T11: "Jadikan Default Uji Khusus" (special-test BR6) is the fourth transition, with the body of set default.
+type Transition = "setDefault" | "archive" | "restore" | "setSpecialDefault";
 type TransitionInput = { expected_version: number; idempotency_key: string };
 const transitionInput = (version: { version: number }, key = newKey()): TransitionInput => ({ expected_version: version.version, idempotency_key: key });
 const transitionOf = (action: Transition) => (slug: string, input: TransitionInput, actor: QCActor) => service[action](slug, input, actor);
@@ -545,11 +546,17 @@ const EFFECTS: Record<Transition, { event: string; state: (version: ResponseQCSa
     setDefault: { event: "DEFAULT_SET", state: (version) => [version.status, version.is_default] },
     archive: { event: "ARCHIVED", state: (version) => [version.status, version.is_default] },
     restore: { event: "RESTORED", state: (version) => [version.status, version.is_default] },
+    setSpecialDefault: { event: "SPECIAL_DEFAULT_SET", state: (version) => [version.status, version.is_special_default === true] },
 };
-const EXPECTED_STATE: Record<Transition, [string, boolean]> = { setDefault: ["PUBLISHED", true], archive: ["ARCHIVED", false], restore: ["PUBLISHED", false] };
+const EXPECTED_STATE: Record<Transition, [string, boolean]> = {
+    setDefault: ["PUBLISHED", true],
+    archive: ["ARCHIVED", false],
+    restore: ["PUBLISHED", false],
+    setSpecialDefault: ["PUBLISHED", true],
+};
 const eventsOfType = (type: string) => countOf(sql`SELECT count(*)::int AS "total" FROM "qc_sampling_standard_events" WHERE "event_type"::text = ${type}`);
 
-for (const action of ["setDefault", "archive", "restore"] as const) {
+for (const action of ["setDefault", "archive", "restore", "setSpecialDefault"] as const) {
     const write = transitionOf(action);
 
     describe(`T9 ${action}: idempotency (AB9, S11, T08)`, () => {
@@ -612,6 +619,51 @@ for (const action of ["setDefault", "archive", "restore"] as const) {
         });
     });
 }
+
+describe("T11 setSpecialDefault: the replay lookup runs before the state guards (special-test BR6, S11, L232)", () => {
+    test("T11 a mark, then another session moves the mark on: the resend returns the first result with replayed true, not 409 STALE_VERSION", async () => {
+        const target = await transitionTarget("setSpecialDefault");
+        const other = await service.detail((await commitTemplateVersion(observer, 3)).slug);
+        const input = transitionInput(target);
+        const first = await service.setSpecialDefault(target.slug, input, MANAGER);
+        await service.setSpecialDefault(other.slug, transitionInput(other), OTHER_MANAGER);
+
+        const resend = await service.setSpecialDefault(target.slug, input, MANAGER);
+
+        expect(resend).toEqual({ ...first, replayed: true });
+        expect(await eventsOfKey(input.idempotency_key)).toBe(1);
+        expect((await service.detail(other.slug)).is_special_default).toBe(true);
+    });
+
+    test("T11 after the replay lookup finds no event, a new key with the old row version answers 409 STALE_VERSION; nothing stored", async () => {
+        const target = await transitionTarget("setSpecialDefault");
+        await service.setSpecialDefault(target.slug, transitionInput(target), MANAGER);
+        const before = await samplingState(observer);
+
+        await expect(service.setSpecialDefault(target.slug, transitionInput(target), MANAGER)).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+
+        expect(await samplingState(observer)).toBe(before);
+    });
+
+    test("T11 the stored event and the replay answer are the first answer; the event holds the request hash of slug and row version", async () => {
+        const target = await transitionTarget("setSpecialDefault");
+        const input = transitionInput(target);
+
+        const first = await service.setSpecialDefault(target.slug, input, MANAGER);
+
+        const event = await eventOfKey(input.idempotency_key);
+        expect(event).toMatchObject({
+            event_type: "SPECIAL_DEFAULT_SET",
+            standard_slug: target.slug,
+            actor_id: MANAGER.id,
+            actor_email: MANAGER.email,
+            idempotency_scope: qcScope("QC_SAMPLING_STANDARD_SET_SPECIAL_DEFAULT", MANAGER.id),
+            request_hash: qcRequestHash({ slug: target.slug, expected_version: target.version }),
+            result: answerOf(first),
+            after_state: stateOf(first),
+        });
+    });
+});
 
 describe("T9 a resend of a write from before the deploy is not replayed (AC32, AC33, BR20)", () => {
     const REPLAY_UNAVAILABLE = { statusCode: 409, code: "IDEMPOTENCY_REPLAY_UNAVAILABLE" };

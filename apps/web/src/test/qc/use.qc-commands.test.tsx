@@ -21,7 +21,10 @@ import { invalidatedKeys, keySet, RM_STOCK_KEYS } from "./qc.render";
 // FQ08 for each QC write that a page owns through useQCCommand. The lot writes have their own file (use.lot-command-recovery).
 type Command = Pick<QCCommand<object, unknown>, "command" | "uncertain" | "saved" | "clearSaved" | "pending">;
 type Case = { name: string; hook: () => Command; send: ReturnType<typeof vi.fn>; target: string[]; body: object; toast: string; read: QueryKey | null; keys: QueryKey[] };
-const LOTS = ["qc.penyerahan", "lots"], DOCUMENTS = ["qc.penyerahan", "list"], INCOMING = ["qc.incoming"], PO = ["purchase-po"], ISSUES = ["qc.issue", "list"];
+const LOTS = ["qc.penyerahan", "lots"], DOCUMENTS = ["qc.penyerahan", "list"], INCOMING = ["qc.incoming"], PO = ["purchase-po"];
+const ISSUES = ["qc.issue", "list"];
+// A Goods Issue movement changes the undecided rest of its lot, so every Goods Issue detail goes stale (special-test BR23).
+const ISSUE_DETAILS = ["qc.issue", "detail"];
 const items = [{ issue_item_slug: "iss-item-1", qty: 2, expected_lot_version: 2 }];
 const as = (hook: () => unknown) => hook as () => Command;
 const mock = (fn: unknown) => fn as ReturnType<typeof vi.fn>;
@@ -37,11 +40,11 @@ const CASES: Case[] = [
   },
   {
     name: "Catat Pengeluaran", hook: as(useIssueCreate), send: mock(issueService.create), target: [], read: null, toast: "Goods Issue QCG-1 tersimpan",
-    body: { type: "LOAN", items: [{ lot_slug: "lot-1", qty: 1 }] }, keys: [ISSUES, INCOMING, PO],
+    body: { type: "LOAN", items: [{ lot_slug: "lot-1", qty: 1 }] }, keys: [ISSUES, ISSUE_DETAILS, INCOMING, PO],
   },
   {
     name: "Catat Pengembalian", hook: as(() => useIssueReturn("iss-1")), send: mock(issueService.recordReturn), target: ["iss-1"], read: ["qc.issue", "detail", "iss-1"],
-    toast: "Pengembalian QCG-1 tersimpan", body: { expected_version: 1, event_items: items }, keys: [ISSUES, INCOMING, PO],
+    toast: "Pengembalian QCG-1 tersimpan", body: { expected_version: 1, event_items: items }, keys: [ISSUES, ISSUE_DETAILS, INCOMING, PO],
   },
 ];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

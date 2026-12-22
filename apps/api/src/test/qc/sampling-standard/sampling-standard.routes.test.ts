@@ -120,7 +120,8 @@ const deleteRequest = (draft: ResponseQCSamplingStandardDTO, query: Record<strin
     return { method: "DELETE", path: `${BASE}/${draft.slug}?${search.toString()}` };
 };
 // "Jadikan Default", "Arsipkan", and "Pulihkan" (BR9, BR10): the row version and a key, as publish.
-type Transition = "set-default" | "archive" | "restore";
+// Plan 2026-12-21 T11: "Jadikan Default Uji Khusus" (special-test BR6) has the same body.
+type Transition = "set-default" | "archive" | "restore" | "set-special-default";
 const transitionRequest = (action: Transition, version: ResponseQCSamplingStandardDTO, overrides: Record<string, unknown> = {}): WriteRequest =>
     ({ method: "POST", path: `${BASE}/${version.slug}/${action}`, body: { expected_version: version.version, idempotency_key: newKey(), ...overrides } });
 const isoMatrixPath = (aql: string): string => `${BASE}/iso-matrix?aql=${aql}`;
@@ -162,7 +163,7 @@ const seedArchived = async (): Promise<ResponseQCSamplingStandardDTO> => {
     return service.detail(published.slug);
 };
 
-// The ten endpoints of api.md, each with its key (BR15), the version it needs, and a request that its key passes.
+// The ten endpoints of api.md and set-special-default of special-test/api.md, each with its key (BR15), the version it needs, and a request that its key passes.
 type Needs = "none" | "draft" | "published" | "archived";
 type RouteCase = {
     endpoint: string;
@@ -194,8 +195,15 @@ const ROUTES: RouteCase[] = [
     { endpoint: "POST set-default", key: "publish", needs: "published", status: 200, request: (target) => transitionRequest("set-default", withTarget(target)) },
     { endpoint: "POST archive", key: "publish", needs: "published", status: 200, request: (target) => transitionRequest("archive", withTarget(target)) },
     { endpoint: "POST restore", key: "publish", needs: "archived", status: 200, request: (target) => transitionRequest("restore", withTarget(target)) },
+    {
+        endpoint: "POST set-special-default",
+        key: "publish",
+        needs: "published",
+        status: 200,
+        request: (target) => transitionRequest("set-special-default", withTarget(target)),
+    },
 ];
-/** The seven writes of api.md, and the ISO matrix that only the edit form reads: none of them takes `read` (AC21). */
+/** The eight writes (special-test/api.md adds one), and the ISO matrix that only the edit form reads: none of them takes `read` (AC21). */
 const NOT_READ_ROUTES = ROUTES.filter((row) => row.key !== "read");
 
 // ─── T13.1 401 ───────────────────────────────────────────────────────────────
@@ -421,6 +429,11 @@ describe("T13.5 413 PAYLOAD_TOO_LARGE before the validation (AB9, S06)", () => {
         { endpoint: "POST set-default", needs: "published", request: (target) => transitionRequest("set-default", withTarget(target), invalidPadded) },
         { endpoint: "POST archive", needs: "published", request: (target) => transitionRequest("archive", withTarget(target), invalidPadded) },
         { endpoint: "POST restore", needs: "archived", request: (target) => transitionRequest("restore", withTarget(target), invalidPadded) },
+        {
+            endpoint: "POST set-special-default",
+            needs: "published",
+            request: (target) => transitionRequest("set-special-default", withTarget(target), invalidPadded),
+        },
     ];
 
     for (const row of OVERSIZED) {
@@ -450,6 +463,7 @@ describe("T13.6 404 on an unknown slug", () => {
         { endpoint: "POST set-default", request: (draft) => transitionRequest("set-default", unknownOf(draft)) },
         { endpoint: "POST archive", request: (draft) => transitionRequest("archive", unknownOf(draft)) },
         { endpoint: "POST restore", request: (draft) => transitionRequest("restore", unknownOf(draft)) },
+        { endpoint: "POST set-special-default", request: (draft) => transitionRequest("set-special-default", unknownOf(draft)) },
     ];
 
     for (const row of UNKNOWN_SLUG) {
@@ -559,6 +573,7 @@ const ACTIVITY_CASES: ActivityCase[] = [
         { action: "set-default", seed: seedPublished },
         { action: "archive", seed: seedPublished },
         { action: "restore", seed: seedArchived },
+        { action: "set-special-default", seed: seedPublished },
     ] as const).map(({ action, seed }): ActivityCase => ({
         write: action,
         activity: "UPDATE",
@@ -769,6 +784,7 @@ describe("T13.10 every success answer parses with its shared response schema", (
         { action: "set-default", seed: seedPublished },
         { action: "archive", seed: seedPublished },
         { action: "restore", seed: seedArchived },
+        { action: "set-special-default", seed: seedPublished },
     ] as const) {
         test(`T10 POST ${action} parses with ResponseQCSamplingStandardSchema`, async () => {
             const res = await send(transitionRequest(action, await seed()), tokens.manager);
@@ -1148,5 +1164,178 @@ describe("T10 the old request shapes of create and save through the route (BR20,
 
         expect(res.status).toBe(403);
         expect((await errorOf(res)).code).toBe("FORBIDDEN");
+    });
+});
+
+// ─── Plan 2026-12-21 T11: POST /:slug/set-special-default (special-test BR6, AC11 to AC14) ─
+
+describe("T11 the mark \"Default Uji Khusus\" through the route (special-test AC11 to AC14)", () => {
+    const specialRequest = (version: ResponseQCSamplingStandardDTO, overrides: Record<string, unknown> = {}): WriteRequest =>
+        transitionRequest("set-special-default", version, overrides);
+    const markSpecialDirect = (slug: string) => observer.query(sql`UPDATE "qc_sampling_standards" SET "is_special_default" = true WHERE "slug" = ${slug}`);
+    const specialEvents = async (): Promise<Array<{ standard_slug: string; actor_email: string }>> => {
+        const { rows } = await observer.query<{ standard_slug: string; actor_email: string }>(sql`
+            SELECT "standard_slug", "actor_email" FROM "qc_sampling_standard_events" WHERE "event_type" = 'SPECIAL_DEFAULT_SET' ORDER BY "id"`);
+        return rows;
+    };
+    /** README AC11: "Umum AQL 4,0" is the visual default; "Uji Khusus AQL 1,0" holds the mark; "Kritis AQL 0,65" is PUBLISHED. */
+    const seedCase = async () => {
+        await commitTemplateVersion(observer, 1, { name: "Umum AQL 4,0" });
+        const ujiKhusus = await commitTemplateVersion(observer, 2, { name: "Uji Khusus AQL 1,0" });
+        const kritis = await commitTemplateVersion(observer, 3, { name: "Kritis AQL 0,65" });
+        await markSpecialDirect(ujiKhusus.slug);
+        return { ujiKhusus: await service.detail(ujiKhusus.slug), kritis: await service.detail(kritis.slug) };
+    };
+
+    test("T11 AC11 a publisher marks Kritis AQL 0,65: 200, it holds the mark and Uji Khusus AQL 1,0 loses it; one SPECIAL_DEFAULT_SET event; one activity log row", async () => {
+        const { ujiKhusus, kritis } = await seedCase();
+        const activityBefore = await activityRows();
+
+        const res = await send(specialRequest(kritis), tokens.only.publish);
+
+        expect(res.status).toBe(200);
+        expect(await detailOf(res)).toMatchObject({ slug: kritis.slug, is_special_default: true, version: kritis.version + 1, replayed: false });
+        expect((await service.detail(kritis.slug)).special_default_slug).toBe(kritis.slug);
+        expect((await service.detail(ujiKhusus.slug)).is_special_default).toBe(false);
+        expect(await specialEvents()).toEqual([{ standard_slug: kritis.slug, actor_email: "qc-sampling-route-only-publish@test.local" }]);
+        const added = (await activityRows()).slice(activityBefore.length);
+        expect(added).toHaveLength(1);
+        expect(added[0]).toMatchObject({ activity: "UPDATE" });
+        expect(added[0]!.description).toContain(kritis.slug);
+    });
+
+    test("T11 AC12 a user without qc:sampling-standard:publish gets 403 FORBIDDEN; without a token 401; the mark stays on Uji Khusus AQL 1,0", async () => {
+        const { ujiKhusus, kritis } = await seedCase();
+        const before = await state();
+
+        const forbidden = await send(specialRequest(kritis), tokens.allBut.publish);
+        const anonymous = await send(specialRequest(kritis));
+
+        expect(forbidden.status).toBe(403);
+        expect((await errorOf(forbidden)).code).toBe("FORBIDDEN");
+        expect(anonymous.status).toBe(401);
+        expect((await errorOf(anonymous)).code).toBe("UNAUTHORIZED");
+        expect(await state()).toBe(before);
+        expect((await service.detail(kritis.slug)).special_default_slug).toBe(ujiKhusus.slug);
+    });
+
+    test("T11 an unknown slug answers 404 SAMPLING_STANDARD_NOT_FOUND; nothing stored", async () => {
+        const { kritis } = await seedCase();
+        const before = await state();
+
+        const res = await send(specialRequest({ ...kritis, slug: `qcs-unknown-${crypto.randomUUID()}` }), tokens.manager);
+
+        expect(res.status).toBe(404);
+        expect((await errorOf(res)).code).toBe("SAMPLING_STANDARD_NOT_FOUND");
+        expect(await state()).toBe(before);
+    });
+
+    for (const row of [
+        { clause: "a missing expected_version", body: { expected_version: undefined }, path: ["expected_version"] },
+        { clause: "an idempotency_key that is not a UUID", body: { idempotency_key: "not-a-uuid" }, path: ["idempotency_key"] },
+        { clause: "an unknown field", body: { is_special_default: true }, path: null },
+    ]) {
+        test(`T11 ${row.clause} answers 422 VALIDATION_ERROR; nothing stored`, async () => {
+            const { kritis } = await seedCase();
+            const before = await state();
+
+            const res = await send(specialRequest(kritis, row.body), tokens.manager);
+
+            expect(res.status).toBe(422);
+            const body = await errorOf(res);
+            expect(body.code).toBe("VALIDATION_ERROR");
+            if (row.path) expect(body.details?.map((issue) => issue.path)).toContainEqual(row.path);
+            expect(await state()).toBe(before);
+        });
+    }
+
+    test("T11 AC13 a publisher archives Uji Khusus AQL 1,0 while it holds the mark: 409 SAMPLING_STANDARD_IS_SPECIAL_DEFAULT; nothing stored", async () => {
+        const { ujiKhusus } = await seedCase();
+        const before = await state();
+
+        const res = await send(transitionRequest("archive", ujiKhusus), tokens.manager);
+
+        expect(res.status).toBe(409);
+        expect((await errorOf(res)).code).toBe("SAMPLING_STANDARD_IS_SPECIAL_DEFAULT");
+        expect(await state()).toBe(before);
+    });
+
+    test("T11 BR6 a publisher archives the version with both marks: 409 SAMPLING_STANDARD_IS_DEFAULT first (review be r1 B4); nothing stored", async () => {
+        const umum = await commitTemplateVersion(observer, 1, { name: "Umum AQL 4,0" });
+        expect((await send(specialRequest(await service.detail(umum.slug)), tokens.manager)).status).toBe(200);
+        const both = await service.detail(umum.slug);
+        expect([both.is_default, both.is_special_default]).toEqual([true, true]);
+        const before = await state();
+
+        const res = await send(transitionRequest("archive", both), tokens.manager);
+
+        expect(res.status).toBe(409);
+        expect((await errorOf(res)).code).toBe("SAMPLING_STANDARD_IS_DEFAULT");
+        expect(await state()).toBe(before);
+    });
+
+    test("T11 AC14 a publisher marks a draft version: 409 SAMPLING_STANDARD_NOT_PUBLISHED; nothing stored", async () => {
+        await seedCase();
+        const draft = await seedDraft();
+        const before = await state();
+
+        const res = await send(specialRequest(draft), tokens.manager);
+
+        expect(res.status).toBe(409);
+        expect((await errorOf(res)).code).toBe("SAMPLING_STANDARD_NOT_PUBLISHED");
+        expect(await state()).toBe(before);
+    });
+
+    test("T11 a resend with the same key answers 200 with replayed true and the first result; one event", async () => {
+        const { kritis } = await seedCase();
+        const request = specialRequest(kritis);
+        const first = await detailOf(await send(request, tokens.manager));
+
+        const res = await send(request, tokens.manager);
+
+        expect(res.status).toBe(200);
+        expect(await detailOf(res)).toEqual({ ...first, replayed: true });
+        expect(await specialEvents()).toHaveLength(1);
+    });
+
+    test("T11 the same key with another body answers 409 IDEMPOTENCY_CONFLICT; nothing stored", async () => {
+        const { kritis } = await seedCase();
+        const request = specialRequest(kritis);
+        expect((await send(request, tokens.manager)).status).toBe(200);
+        const before = await state();
+
+        const res = await send({ ...request, body: { ...(request.body as object), expected_version: kritis.version + 7 } }, tokens.manager);
+
+        expect(res.status).toBe(409);
+        expect((await errorOf(res)).code).toBe("IDEMPOTENCY_CONFLICT");
+        expect(await state()).toBe(before);
+    });
+
+    test("T11 the same key from another actor runs as its own command: it meets the changed row (409 STALE_VERSION), not the first result", async () => {
+        const { kritis } = await seedCase();
+        const request = specialRequest(kritis);
+        expect((await send(request, tokens.manager)).status).toBe(200);
+        // Every other token of this file has the account TEST_STAFF_ID; the scope of a key is the account (S11).
+        const otherActor = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "staff", perms: [P.samplingStandardPublish], is_system: false, email: "qc-sampling-route-other-actor@test.local" });
+
+        const res = await send(request, otherActor);
+
+        expect(res.status).toBe(409);
+        expect((await errorOf(res)).code).toBe("STALE_VERSION");
+        expect(await specialEvents()).toHaveLength(1);
+    });
+
+    test("T11 GET detail gives special_default_slug and GET list gives is_special_default on each row", async () => {
+        const { ujiKhusus, kritis } = await seedCase();
+
+        const detail = await detailOf(await read(`${BASE}/${kritis.slug}`, tokens.reader));
+        const listRes = await read(BASE, tokens.reader);
+
+        expect(detail).toMatchObject({ special_default_slug: ujiKhusus.slug, is_special_default: false });
+        expect(listRes.status).toBe(200);
+        const list = ResponseQCSamplingStandardListSchema.parse(await dataOf(listRes));
+        expect(list.items.map((item) => [item.slug, item.is_special_default])).toContainEqual([ujiKhusus.slug, true]);
+        expect(list.items.filter((item) => item.is_special_default)).toHaveLength(1);
+        expect(list.items.every((item) => typeof item.is_special_default === "boolean")).toBe(true);
     });
 });

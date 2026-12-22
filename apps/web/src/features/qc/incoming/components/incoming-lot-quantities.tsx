@@ -10,6 +10,7 @@ import { round2 } from "@/features/qc/qc-form";
 import { HoldBaButton } from "./hold-ba-button";
 import { IncomingLotWork, type LotActions } from "./incoming-lot-work";
 import { IncomingSamplingPlan } from "./incoming-sampling-plan";
+import { InternalBatchBadge } from "./internal-batch-badge";
 import { LotDocumentsMenu } from "./lot-documents-menu";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
@@ -70,8 +71,13 @@ export function IncomingLotQuantities({ incoming, item, locked, actions }: { inc
             <TableRow className="border-b-0 hover:bg-transparent max-md:grid max-md:grid-cols-2 max-md:pt-2">
               <TableCell className="whitespace-normal break-words max-md:col-span-2">
                 <strong>{lot.lot_code}</strong>
-                {lot.supplier_batch ? <span className="block whitespace-pre-wrap text-xs text-muted-foreground">Batch {lot.supplier_batch}</span>
-                  : isLotBatchOpen(lot) && <span className="block text-xs text-muted-foreground">Batch belum diisi</span>}
+                {/* An internal number has the muted mark beside it (final-decision BR60). */}
+                {lot.supplier_batch ? (
+                  <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="whitespace-pre-wrap">Batch {lot.supplier_batch}</span>
+                    {lot.supplier_batch_internal === true && <InternalBatchBadge />}
+                  </span>
+                ) : isLotBatchOpen(lot) && <span className="block text-xs text-muted-foreground">Batch belum diisi</span>}
                 <LotPlace lot={lot} qcWarehouse={incoming.qc_warehouse.name} />
                 {/* BR39: the lot good_qty is its remaining GOOD at Gudang QC; the Penyerahan takes it from there (AC49, AC65). */}
                 {lot.decisions.some((decision) => !decision.reversed) && (
@@ -91,6 +97,8 @@ export function IncomingLotQuantities({ incoming, item, locked, actions }: { inc
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Hasil hitung</span>
                 {counted === null ? "—" : <QCItemQty row={item} value={counted} />}
+                {/* special-test BR11, BR22: the destroyed units left the lot, so its undecided quantity is lower than the count. */}
+                {lot.special_sample_qty ? <span className="block text-xs tabular-nums text-muted-foreground">Keluar untuk uji khusus {qcQty(item, lot.special_sample_qty)}</span> : null}
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Selisih</span>

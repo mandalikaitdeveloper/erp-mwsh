@@ -1,4 +1,5 @@
 import { Prisma, type QCDecisionResult } from "@prisma/client";
+import { rejectDefects, sumDefects } from "@erp/shared/qc/incoming/decision-calculation";
 import type { ResponsePurchaseRejectFollowupDTO } from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
 import type { ResponseQCDecisionDefectDTO } from "@erp/shared/qc/incoming/decision-defect.schema";
 import { ConflictError } from "../../../../lib/errors.js";
@@ -58,39 +59,56 @@ export async function refreshPurchaseOrderCoverage(
     return { status, version: po.version + 1 };
 }
 
-const followupDefects = { orderBy: { position: "asc" }, select: decisionDefectSelect } satisfies Prisma.QCDecision$defectsArgs;
-
-const followupSample = {
-    result: true, defects: followupDefects,
-    // A corrected check stays: a VOIDED follow-up keeps the lines that it had.
-    later_decisions: { where: { result: { not: "RECHECK" } }, orderBy: [{ created_at: "asc" }, { id: "asc" }], select: { result: true, created_at: true, corrections: { select: { created_at: true } }, defects: followupDefects } },
+/** The lines of a decision with what special-test BR13 reads: its own Jumlah cacat (null: it reuses a sample) and its tests. */
+const followupLines = {
+    defect_qty: true,
+    defects: { orderBy: { position: "asc" }, select: decisionDefectSelect },
+    special_tests: { select: { position: true, destructive: true } },
 } satisfies Prisma.QCDecisionSelect;
 
-type FollowupDecision = {
+const followupSample = {
+    result: true, ...followupLines,
+    // A corrected check stays: a VOIDED follow-up keeps the lines that it had.
+    later_decisions: { where: { result: { not: "RECHECK" } }, orderBy: [{ created_at: "asc" }, { id: "asc" }], select: { result: true, created_at: true, corrections: { select: { created_at: true } }, ...followupLines } },
+} satisfies Prisma.QCDecisionSelect;
+
+type DecisionLines = { defect_qty: Prisma.Decimal | null; defects: DefectRows; special_tests: Array<{ position: number; destructive: boolean }> };
+type FollowupDecision = DecisionLines & {
     reject_qty: Prisma.Decimal;
     created_at: Date;
-    defects: DefectRows;
-    sample_decision: { result: QCDecisionResult; defects: DefectRows; later_decisions: Array<{ result: QCDecisionResult; created_at: Date; corrections: Array<{ created_at: Date }>; defects: DefectRows }> } | null;
+    sample_decision: (DecisionLines & { result: QCDecisionResult; later_decisions: Array<DecisionLines & { result: QCDecisionResult; created_at: Date; corrections: Array<{ created_at: Date }> }> }) | null;
 };
+
+/**
+ * The lines of one decision that make up REJECT (special-test BR13, AB11): the shared rule of the REJECT count. A line of a destructive
+ * test never reaches Purchasing, nor does its photo. `rejectDefects` filters, so it returns the same line objects.
+ */
+function rejectLinesOf(decision: DecisionLines): ResponseQCDecisionDefectDTO[] {
+    const lines = toDecisionDefects(decision.defects);
+    const counted = new Set(rejectDefects({ sample_defect_qty: decision.defect_qty?.toNumber() ?? null, defects: lines, special_tests: decision.special_tests }));
+    return lines.filter((line) => counted.has(line));
+}
 
 /**
  * The baris cacat that a REJECT covers (lot-inspection BR47, BR48). The cacat sampel of the first decision stand before the own
  * lines of a later decision in two cases. A HOLD makes no follow-up of its own. And sorted lines below the REJECT mean that the
  * cacat sampel cover the rest. A final decision has no own lines: its cacat sortir stand on the checks before it that were
- * active at that moment, back to the decision before (final-decision BR13). The lines get one series of positions.
+ * active at that moment, back to the decision before (final-decision BR13). Each decision gives only its lines of special-test BR13.
+ * The lines get one series of positions.
  */
-function defectsOf({ reject_qty, created_at, defects, sample_decision: sample }: FollowupDecision): ResponseQCDecisionDefectDTO[] {
+function defectsOf(decision: FollowupDecision): ResponseQCDecisionDefectDTO[] {
+    const { reject_qty, created_at, sample_decision: sample } = decision;
     const before = sample?.later_decisions
-        .filter((decision) => decision.created_at < created_at && !decision.corrections.some((correction) => correction.created_at < created_at)) ?? [];
-    const checks = before.slice(before.map((decision) => decision.result).lastIndexOf("DECIDED") + 1);
-    const sorted = defects.length > 0 ? defects : checks.flatMap((check) => check.defects);
-    const covered = sorted.reduce((sum, defect) => sum.plus(defect.defect_qty), new Prisma.Decimal(0));
-    const isSampleShown = sample?.result === "HOLD" || covered.lt(reject_qty);
-    return toDecisionDefects([...(isSampleShown ? sample?.defects ?? [] : []), ...sorted]).map((defect, index) => ({ ...defect, position: index + 1 }));
+        .filter((later) => later.created_at < created_at && !later.corrections.some((correction) => correction.created_at < created_at)) ?? [];
+    const checks = before.slice(before.map((later) => later.result).lastIndexOf("DECIDED") + 1);
+    const own = rejectLinesOf(decision);
+    const sorted = own.length > 0 ? own : checks.flatMap(rejectLinesOf);
+    const isSampleShown = sample?.result === "HOLD" || new Prisma.Decimal(sumDefects(sorted)).lt(reject_qty);
+    return [...(isSampleShown && sample ? rejectLinesOf(sample) : []), ...sorted].map((defect, index) => ({ ...defect, position: index + 1 }));
 }
 
 const followupDecision = {
-    reason: true, reject_qty: true, created_at: true, created_by_id: true, defects: followupDefects, sample_decision: { select: followupSample },
+    reason: true, reject_qty: true, created_at: true, created_by_id: true, ...followupLines, sample_decision: { select: followupSample },
 } satisfies Prisma.QCDecisionSelect;
 
 /** The photo link accepts only a photo of a line that a follow-up of the PO shows (lot-inspection AB12). */

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { TEST_STAFF_ID } from "../../setup.js";
 import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { QueryQCIssueSchema } from "../../../modules/application/qc/issue/issue.schema.js";
@@ -438,7 +441,9 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
             created_at: stamp, created_by: "qc-system@test.local", custodian_location: "Lab R&D", due_date: addDays(7),
             issue_number: expect.stringMatching(/^QCG-\d{6}-\d{5}$/), notes: null, occurred_on: jakartaToday(), purpose: "SAMPLING", purpose_detail: null,
             qc_warehouse: { name: text, slug: text }, reason: null, recipient_name: "Lab QC", reverse_reason: null, reversed_at: null, reversed_by: null,
-            slug, updated_at: stamp, ...overrides,
+            slug, updated_at: stamp,
+            // special-test api.md → Goods Issue list: the one lot of the items, and no special test for a manual Goods Issue.
+            lot_code: expect.stringMatching(/^LOT-\d{6}-\d{5}$/), special_test: null, ...overrides,
         });
         const summary = (issued_qty: number, returned_qty: number, settled_qty: number, outstanding_qty: number, item_count: number) => ({ issued_qty, returned_qty, settled_qty, outstanding_qty, item_count });
         const expectedRows = [
@@ -471,6 +476,8 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         const detailA = await issueService.detail(loanA.slug, SYSTEM_ACTOR);
         expect({ ...detailA, items: [...detailA.items!].sort((left, right) => left.source_condition.localeCompare(right.source_condition)) }).toEqual(pinned({
             ...expectedRows[1],
+            // special-test BR23: only a Goods Issue of a special test can be blocked.
+            reversal_blocked: null,
             items: [
                 { issued_qty: 8, item_unit_qty: 8, lot: lotView, outstanding_qty: 4, returned_qty: 4, returns: [event({ notes: null, qty: 4 })], settled_qty: 0, settlements: [], slug: text, source_condition: "GOOD" },
                 { issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 1, returned_qty: 0, returns: [], settled_qty: 1, settlements: [event({ qty: 1, reason: "Habis dipakai" })], slug: text, source_condition: "HOLD" },
@@ -482,6 +489,7 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         // Detail B: a reversed return keeps the event flagged and adds a RETURN correction; outstanding is back to 6.
         expect(await issueService.detail(loanB.slug, SYSTEM_ACTOR)).toEqual(pinned({
             ...expectedRows[2],
+            reversal_blocked: null,
             items: [{ issued_qty: 6, item_unit_qty: 6, lot: lotView, outstanding_qty: 6, returned_qty: 0, returns: [event({ notes: null, qty: 2, reversed: true })], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
             corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "RETURN", occurred_on: jakartaToday(), reason: "Salah", slug: text, source_event_slug: text }],
             timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_RETURNED", lot.lot_slug), timelineEntry("ISSUE_RETURN_REVERSED", lot.lot_slug)],
@@ -490,6 +498,7 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         // Detail D: a reversed issue keeps issued 2, shows outstanding 0, and adds an ISSUE correction.
         expect(await issueService.detail(reversedD.slug, SYSTEM_ACTOR)).toEqual(pinned({
             ...expectedRows[4],
+            reversal_blocked: null,
             items: [{ issued_qty: 2, item_unit_qty: 2, lot: lotView, outstanding_qty: 0, returned_qty: 0, returns: [], settled_qty: 0, settlements: [], slug: text, source_condition: "HOLD" }],
             corrections: [{ created_at: stamp, created_by: "qc-system@test.local", kind: "ISSUE", occurred_on: jakartaToday(), reason: "Salah catat", slug: text, source_event_slug: null }],
             timeline: [timelineEntry("ISSUE_POSTED", null), timelineEntry("ISSUE_REVERSED", null)],
@@ -537,5 +546,47 @@ describe("Goods Issue list category scope (ADR 0026 §3, Q1)", () => {
         const visible = await issueService.list(query, staffActor(ALL_READ_KEYS));
         expect(visible.items.map((item) => item.slug).sort()).toEqual([mixed, pureLocal].sort());
         expect(visible.total).toBe(2);
+        // special-test api.md → Goods Issue list: an issue of two lots has no single lot code.
+        expect(visible.items.find((item) => item.slug === mixed)?.lot_code).toBeNull();
+        expect(visible.items.find((item) => item.slug === pureLocal)?.lot_code).toMatch(/^LOT-/);
+    });
+});
+
+// special-test plan N3 (T14): `specialTestHold` is an option of the internal posting of a quality check only. The Goods Issue route
+// and the Goods Issue service never take it, so a DIRECT lot in Gudang QC still issues GOOD only (A4).
+// Back-merge T6: the lot is an item lot (`IssueLot`); `issueInput` is async on staging.
+describe("special-test N3: a manual Goods Issue never takes the internal specialTestHold option", () => {
+    const seedDirectLotInQc = async (): Promise<IssueLot> => {
+        const lot = await seedCountedLot({ qty: 20 });
+        await prisma.qCIncoming.update({ where: { slug: lot.incoming_slug }, data: { coverage_rule: "DIRECT" } });
+        await prisma.qCLot.update({ where: { id: lot.lot_id }, data: { stock_place: "QC_WAREHOUSE" } });
+        return lot;
+    };
+
+    test("the Goods Issue route refuses a body with specialTestHold (strict object) and posts nothing", async () => {
+        const lot = await seedDirectLotInQc();
+        const before = await lotState(lot.lot_slug);
+        const token = await encryptAccess({
+            sub: TEST_STAFF_ID, role: "staff", perms: [PERMISSIONS.qc.issueRead, PERMISSIONS.qc.issueWrite, ...LOCAL_PURCHASE_KEYS], is_system: false, email: "staff@test.local",
+        });
+
+        const res = await app.request("/api/app/qc/issue", {
+            method: "POST", headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+            body: JSON.stringify({ ...(await issueInput(lot, { type: "CONSUMPTION", qty: 1, version: before.version })), specialTestHold: true }),
+        });
+
+        expect(res.status).toBe(422);
+        expect(await res.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+        expect(await lotState(lot.lot_slug)).toEqual(before);
+        expect(await prisma.qCIssue.count({ where: { items: { some: { lot_id: lot.lot_id } } } })).toBe(0);
+    });
+
+    test("the Goods Issue service ignores a specialTestHold field: a HOLD issue of a DIRECT lot in Gudang QC is refused", async () => {
+        const lot = await seedDirectLotInQc();
+        const before = await lotState(lot.lot_slug);
+        const input = { ...(await issueInput(lot, { type: "CONSUMPTION", qty: 1, version: before.version })), specialTestHold: true };
+
+        await expect(issueService.create(input, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "QC_ISSUE_CONDITION_INVALID" });
+        expect(await lotState(lot.lot_slug)).toEqual(before);
     });
 });

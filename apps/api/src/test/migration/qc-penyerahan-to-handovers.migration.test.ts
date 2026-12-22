@@ -21,9 +21,10 @@ beforeAll(async () => {
     replay = await createReplayDatabase("pyr", BEFORE);
     client = replay.client;
 }, 120_000);
+// DROP DATABASE of the replay can take longer than the 5 s hook default right after a parallel API suite.
 afterAll(async () => {
     await replay.drop();
-});
+}, 120_000);
 
 type Row = Record<string, unknown>;
 const insert = (table: string, over: Row): Promise<void> => insertRow(client, table, over);

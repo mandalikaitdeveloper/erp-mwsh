@@ -4,12 +4,20 @@ import prisma from "../../../config/prisma.js";
 import { isPrismaForeignKeyError } from "../../../lib/prisma-errors.js";
 import { cleanupTracking } from "../../purchase/tracking/tracking.fixture.js";
 import { resetDatabase, TEST_STAFF_ID } from "../../setup.js";
-import { cleanupQcCoverageWarehouses, cleanupQcRows, seedCountBoxes, seedCountNotification } from "../qc.fixture.js";
+import {
+    cleanupQcCoverageWarehouses,
+    cleanupQcRows,
+    seedCountBoxes,
+    seedCountNotification,
+    seedDestructiveSpecialTests,
+    specialTestRows,
+} from "../qc.fixture.js";
 import {
     commitSamplingGraph,
     connectTestClient,
     seedDecisionFixture,
     sql,
+    validPlan,
     type DecisionFixture,
 } from "./sampling-standard.fixture.js";
 
@@ -179,6 +187,47 @@ describe("T9.15 cleanupQcRows()", () => {
 
         expect(await samplingCounts()).toEqual(EMPTY);
     });
+});
+
+// T10 of docs/plans/2026-12-21-qc-special-test.md (N6, L290, L462): the graph adds two destructive special tests of its decision,
+// one Goods Issue POSTED and one REVERSED. A special test restricts its version and its decision, so both resets truncate it
+// with the Goods Issue chain inside their transaction: a reset that fails after that truncate keeps every row.
+describe("T10 resets of a graph with two destructive special tests", () => {
+    const SPECIAL_SEEDED = {
+        special_tests: 2, posted_issues: 1, reversed_issues: 1, issue_items: 2, lots: 1, lots_with_special_samples: 1, decisions: 1,
+    };
+    const SPECIAL_EMPTY = {
+        special_tests: 0, posted_issues: 0, reversed_issues: 0, issue_items: 0, lots: 0, lots_with_special_samples: 0, decisions: 0,
+    };
+    const resets = [
+        { name: "resetDatabase()", reset: resetDatabase },
+        { name: "cleanupQcRows()", reset: cleanupQcRows },
+    ];
+
+    for (const { name, reset } of resets) {
+        test(`T10 ${name} that fails after the truncate keeps both special tests and their Goods Issues; without the failure it empties them`, async () => {
+            const { fixture, standardId } = await seedGraph();
+            await seedDestructiveSpecialTests(fixture, validPlan(standardId));
+            expect(await specialTestRows()).toEqual(SPECIAL_SEEDED);
+            await addRefusingTrigger();
+
+            let failure: unknown;
+            try {
+                failure = await failureOf(reset());
+            } finally {
+                await dropRefusingTrigger();
+            }
+
+            expect(String(failure)).toContain("qcs_reset_probe");
+            expect(await specialTestRows()).toEqual(SPECIAL_SEEDED);
+            expect(await graphRows(fixture, standardId)).toEqual(GRAPH_ROWS);
+
+            await reset();
+
+            expect(await specialTestRows()).toEqual(SPECIAL_EMPTY);
+            expect(await samplingCounts()).toEqual(EMPTY);
+        });
+    }
 });
 
 // docs/plans/2026-12-16-qc-lot-quantity.md N11: the rows of a count from boxes refuse a delete and restrict their count.

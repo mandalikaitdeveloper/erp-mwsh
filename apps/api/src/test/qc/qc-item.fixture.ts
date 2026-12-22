@@ -32,6 +32,9 @@ const createWarehouse = async (label: string, type: WarehouseType): Promise<Fixt
     });
 };
 
+/** One warehouse of this fixture without a main mark (for example the destination of a final decision); `cleanupQcItemFixture` removes it. */
+export const seedFixtureWarehouse = (label: string, type: WarehouseType): Promise<FixtureWarehouse> => createWarehouse(label, type);
+
 /**
  * The warehouses of the AC12 example: W1 (main RM), F1 (main FG), W2 (RM, not main), F2 (FG, not main), and the live QC
  * Warehouse Q. Two items of one request then share W1 as the shipment destination.
@@ -109,9 +112,14 @@ export const shipItemPo = async (po: ItemTrackingPoFixture, input: ItemShipmentI
 /** The shape the part 2 suites read from a context: the item PO, the QC Warehouse Q, and the main RM Warehouse W1 as the destination. */
 export type ItemQcContext = { po: ItemTrackingPoFixture; qcWarehouse: FixtureWarehouse; destination: FixtureWarehouse; warehouses: MainWarehouses };
 
-/** An issued item PO (one line per quantity, ratio 1 in the item unit unless `lines` says more) and the main Warehouses of the AC12 example. */
-export const seedItemQcContext = async (input: { ordered?: number[]; category?: "LOCAL" | "IMPORT" | "FRAGRANCE"; lines?: Array<{ unit: string; ratio: number; item_unit?: string } | undefined> } = {}): Promise<ItemQcContext> => {
-    const warehouses = await seedMainWarehouses();
+/**
+ * An issued item PO (one line per quantity, ratio 1 in the item unit unless `lines` says more) and the main Warehouses of the AC12 example.
+ * `base` keeps the Warehouses of an earlier context, so two contexts can ship in any order (a new context moves the main marks).
+ */
+export const seedItemQcContext = async (input: {
+    ordered?: number[]; category?: "LOCAL" | "IMPORT" | "FRAGRANCE"; lines?: Array<{ unit: string; ratio: number; item_unit?: string } | undefined>; base?: ItemQcContext;
+} = {}): Promise<ItemQcContext> => {
+    const warehouses = input.base?.warehouses ?? await seedMainWarehouses();
     const po = await seedItemTrackingPo({
         quantities: input.ordered ?? [100],
         ...(input.category && { category: input.category }),
@@ -238,6 +246,18 @@ export const seedAwaitingItemIncoming = async (input: { unlinked?: boolean } = {
     if (input.unlinked) await prisma.qCIncoming.update({ where: { slug: created.slug }, data: { tracking_shipment_id: null } });
     const incoming = await incomingService.detail(created.slug, SYSTEM_ACTOR);
     return { ctx, incoming, slug: incoming.slug, version: incoming.version, initialSj: incoming.attachments![0]!.slug };
+};
+
+/**
+ * An Incoming without a shipment (the LEGACY Incoming of the older suites; the create service is gone on staging): the shipment link
+ * is cut, so the receive compares each item with its allocation (the shipped quantity, BR26). `deliveryNote` sets the SJ quantity of
+ * single items by PO item id; the other items keep the shipped quantity.
+ */
+export const unlinkFromShipment = async (incomingSlug: string, deliveryNote: Array<{ po_item_id: string; qty: number }> = []): Promise<void> => {
+    const incoming = await prisma.qCIncoming.update({ where: { slug: incomingSlug }, data: { tracking_shipment_id: null }, select: { id: true } });
+    for (const row of deliveryNote) {
+        await prisma.qCIncomingItem.updateMany({ where: { incoming_id: incoming.id, po_item_id: row.po_item_id }, data: { delivery_note_qty: row.qty } });
+    }
 };
 
 /** Removes the warehouses of this fixture, marks first. A warehouse that a row still holds stays (its slug is random). */

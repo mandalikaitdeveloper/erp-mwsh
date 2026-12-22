@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadMoreStatus } from "@/components/ui/table/load-more-status";
 import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentinel";
-import { cn, formatSignedQuantity, formatWib } from "@/lib/utils";
+import { cn, formatQuantity, formatQuantityWithUnit, formatSignedQuantity, formatWib } from "@/lib/utils";
 import { formatCurrencyAmount } from "@/lib/utils/currency";
-import type { ResponseNotificationDTO } from "@erp/shared/me/notification/notification.schema";
+import type { NotificationReceiveDifferenceDTO, ResponseNotificationDTO } from "@erp/shared/me/notification/notification.schema";
 import { useNotificationList } from "../use.notification";
 
 interface NotificationListProps {
@@ -14,15 +14,28 @@ interface NotificationListProps {
 }
 
 /** The second line of a row. A payment shows its amount; a count difference shows its transport and item, and no amount (lot-inspection BR34). */
-function detailOf({ po, payment, count_difference: difference, created_at }: ResponseNotificationDTO): string {
+function detailOf({ po, payment, count_difference: difference, receive_difference: received, created_at }: ResponseNotificationDTO): string {
     const parts = [
         po.po_number ?? "-",
         payment && formatCurrencyAmount(payment.amount, payment.currency),
         difference?.transport_method,
+        received?.transport_method,
+        received?.shipment_reference,
         difference && `${difference.item_name} ${formatSignedQuantity(difference.difference_qty, difference.unit)}`,
         formatWib(created_at),
     ];
     return parts.filter(Boolean).join(" · ");
+}
+
+/**
+ * One line per differing item of a receive (receive-quantity-difference BR4, BR8): "<item> 100 → 125 kg", or
+ * "<item> tidak datang (dikirim 100 kg)". Without a shipment the reference is the allocation ("dialokasikan").
+ */
+function receiveLinesOf({ shipment_slug, items }: NotificationReceiveDifferenceDTO): string[] {
+    const basis = shipment_slug === null ? "dialokasikan" : "dikirim";
+    return items.map((item) => (item.is_absent
+        ? `${item.item_name} tidak datang (${basis} ${formatQuantityWithUnit(item.reference_qty, item.unit)})`
+        : `${item.item_name} ${formatQuantity(item.reference_qty)} → ${formatQuantityWithUnit(item.received_qty, item.unit)}`));
 }
 
 /** Popover body: loading, error, empty, and the infinite list (ui.md → Popover Notifikasi). */
@@ -102,6 +115,12 @@ export function NotificationList({ onSelect }: NotificationListProps) {
                                     <span className="text-xs font-normal text-muted-foreground">
                                         {detailOf(row)}
                                     </span>
+                                    {/* One text block, one line per item: the lines need no key of their own (FT08). */}
+                                    {row.receive_difference && (
+                                        <span data-receive-items className="whitespace-pre-line text-xs font-normal text-muted-foreground">
+                                            {receiveLinesOf(row.receive_difference).join("\n")}
+                                        </span>
+                                    )}
                                 </span>
                             </Button>
                         </li>

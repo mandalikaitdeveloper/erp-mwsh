@@ -149,7 +149,7 @@ describe("incoming mutation hooks", () => {
             hook: () => useIncomingCorrect("inc-1"),
             vars: { expected_version: 3, expected_po_version: 5, correction_kind: "RECEIVE" as const, source_event_slug: "rcv-1", reason: "Salah terima" },
             service: incomingService.correct,
-            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ...RM_STOCK_KEYS, ...FG_STOCK_KEYS],
+            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ["qc.issue"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS],
         },
         {
             name: "useIncomingCancel",
@@ -192,7 +192,8 @@ describe("incoming idempotency and conflicts", () => {
         expect(calls[1]?.[1]).toEqual(calls[0]?.[1]);
     });
 
-    it.each(["QC_DESTINATION_NOT_ALLOWED", "WAREHOUSE_STOCK_ROLE_INVALID"])("BRB-F1: a resend rejected with %s is a confirmed failure that unlocks the receive", async (code) => {
+    // receive-quantity-difference AC19: the confirmation question comes after the replay check, so its 422 on a resend did not commit.
+    it.each(["QC_DESTINATION_NOT_ALLOWED", "WAREHOUSE_STOCK_ROLE_INVALID", "QC_RECEIVE_CONFIRMATION_REQUIRED"])("BRB-F1, AC19: a resend rejected with %s is a confirmed failure that unlocks the receive", async (code) => {
         const { wrapper } = setupQueryClient();
         const { result } = renderHook(() => {
             const slot = useIncomingReceiveSlot();
