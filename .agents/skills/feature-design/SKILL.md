@@ -41,8 +41,8 @@ parts.
 `## Ready` section (self-review result, open questions for `ARC`). In the same commit, `SA`
 sets the PRD row to `Next: ARC` (status stays `ready`). The note also holds the SA roster
 (`SA executor`). Then `SA` asks the boundary question when it also holds `ARC`
-(`docs/team.md` → Position boundary). `ARC` finds the module with
-`bun run team:queue --position ARC`.
+(`docs/team.md` → Position boundary). `SA` pushes the branch and opens the draft PR (`docs/team.md` → Hand-offs).
+`ARC` finds the module with `bun run team:queue --position ARC` or the draft PR.
 
 ## Steps
 
