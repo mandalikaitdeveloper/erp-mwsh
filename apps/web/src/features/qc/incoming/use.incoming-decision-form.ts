@@ -24,7 +24,7 @@ import { useDecisionRefresh } from "./use.incoming-decision-refresh";
 /** "stay": the same lot, for its next check. "final": "Keputusan Akhir". "close": the dialog closes. */
 type AfterSave = "stay" | "final" | "close";
 /**
- * The entries of the last sent save. The dialog shows them again while the answer of that save is unknown (DS-M07). `reads` are the
+ * The entries of the last sent save. A reopened dialog shows them until the answer of that save is shown (DS-M07, FS12). `reads` are the
  * VISUAL plans of the chosen versions, `specialReads` the SPECIAL plans of the versions that the special test cards chose.
  */
 export type DecisionDraft = { row: DecisionLotRow; values: DecisionFormValues; reads: VersionReads; specialReads: VersionReads; after: AfterSave };

@@ -43,11 +43,11 @@ type IncomingDecisionDialogProps = DecisionRecovery & {
   incoming: ResponseQCIncomingDTO;
 };
 
-/** "Cek Kualitas": one lot per view (ui.md → D1, D2, D12). It stays mounted, so an unknown save can show its entries again. */
+/** "Cek Kualitas": one lot per view (ui.md → D1, D2, D12). It stays mounted, so a sent save without a shown answer can show its entries again. */
 export function IncomingDecisionDialog({ open, onOpenChange, onFinal, incoming, initialLot, ...recovery }: IncomingDecisionDialogProps) {
   const [draft, setDraft] = useState<DecisionDraft | null>(null);
   if (!open) return null;
-  return <OpenDecisionDialog incoming={incoming} initialLot={initialLot} recovery={recovery} draft={recovery.command.attempt?.replay ? draft : null} onDraft={setDraft}
+  return <OpenDecisionDialog incoming={incoming} initialLot={initialLot} recovery={recovery} draft={recovery.command.attempt ? draft : null} onDraft={setDraft}
     onClose={() => onOpenChange(false)} onFinal={onFinal} />;
 }
 
