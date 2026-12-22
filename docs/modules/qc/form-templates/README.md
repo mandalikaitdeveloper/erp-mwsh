@@ -1,6 +1,6 @@
 # QC form templates (Berita Acara texts and the inspection form)
 
-Status: planned (plan not written yet)
+Status: planned ([docs/plans/2026-12-22-qc-hold-texts-and-inspection-form.md](../../../plans/2026-12-22-qc-hold-texts-and-inspection-form.md))
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, contract `packages/shared/src/qc/incoming/`, frontend `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/qc/incoming`
 Plans: none yet
@@ -208,9 +208,9 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR24.
 - ASSUMPTION A3: Laporan Kualitas and Laporan Kuantitas stay beside the new form → BR24
 - ASSUMPTION A4: the Hold form itself gets no new field; QC fills the texts in the Berita Acara section after the save → BR5
 - ASSUMPTION A5: Status says "ISSUE" where the proposal said "REJECT", because of final-decision BR30 → BR21
-- ASSUMPTION A6: a lot with a released count of 0 has no goods and no final decision. Its Status is "ISSUE" → BR19, AC28
+- Q: Status of a lot with a released count of 0 (A6)? → A: "ISSUE" (user, start bundle) → BR19, AC28
 - Finding of the DESIGN review: ERP counts each visual defect as Issue, also below Re. So a lot with 12 defects in its sample prints
-  "RELEASE SEBAGIAN", not "RELEASE" (BR20 unchanged; AC18 and AC21 corrected). The user sees this in the start bundle
+  "RELEASE SEBAGIAN", not "RELEASE" (BR20 unchanged; AC18 and AC21 corrected). Confirmed by the user in the start bundle
 
 ## SOP decisions
 

@@ -114,7 +114,8 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Start bundle: approved by the user on 2026-12-22 ("Setuju, jalan penuh"): module docs and plan at `202cc9818`
+- Execution mode: 1 (Full execution; user 2026-12-22)
 - Transport: orca
 - Orchestrator: this session, claude:claude-opus-5-6
 - Doc author: this session, claude:claude-opus-5-6
@@ -131,13 +132,19 @@ Notes:
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `63743280d`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3, after the approval)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+
+  | Owner | Worktree / branch | Dev database | Test database | `REDIS_DB` (test Redis 6380) | API port | Command scope |
+  |---|---|---|---|---|---|---|
+  | contract (ARC) | `tuskfish` / `feature/qc-ba-template` | `flamboyan_qcht_contract` | `flamboyan_qcht_contract_test` | 7 | 3161 | T6–T8, records T27 |
+  | be (BE) | `tuskfish-be` / `feature/qc-ba-template-be` | `flamboyan_qcht_be` | `flamboyan_qcht_be_test` | 8 | 3171 | T10–T16 scoped tests; the O7 baseline reuses it after the track settles |
+  | fe (FE) | `tuskfish-fe` / `feature/qc-ba-template-fe` | – | – | – | – | Vitest logic and UI only |
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #92
+- Issues: contract #1070, be #1071, fe #1072, docs #1073, qa #1074
+- Branch cleanup: ask after merge (repo setting off, `POLICY.md`)
 
 ## Ledger
 
