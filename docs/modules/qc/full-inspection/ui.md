@@ -138,11 +138,18 @@ The count form of today with "Jumlah box dibuka" at all boxes and the text "Semu
 |---|---|---|---|---|
 | Lines of the reject follow-up | also the issues of a "Cek ulang" that counts, with reason and photo | the PO detail and the photo link of today | as today | AC42 |
 
+### Goods Issue form (delta)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Lines with Kondisi HOLD | a refusal of A10 shows its text above "Simpan" | the existing create endpoint | as today | AC46 |
+
 ### Goods Issue detail (delta)
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Balik Pengeluaran | off with "Lot sudah disortir. Koreksi hasil sortir dulu." when `reversal_blocked` is `LOT_SORTED`. `LOT_DECIDED` keeps its text and goes first | the existing reversal endpoint | `qc:issue:reverse` | AC23 |
+| Balik Pengembalian | a refusal of A10 shows its text in the dialog | the existing reversal endpoint of a return | as today | AC46 |
 | Pengembalian of a loan | a refusal shows the same text in the dialog | the existing return endpoint | as today | AB8 |
 
 ## Permission matrix
@@ -180,9 +187,11 @@ No new list.
 - Loading and a lost answer work as in the check dialogs of today (DS-M07).
 - Draft (BR20): Cek Kuantitas, Cek Kualitas, and Keputusan Akhir show their loading state until the draft of the lot is read. They write no draft
   before that. A read that fails opens an empty form with a message. "Buang" keeps its meaning of today: it drops entries that no storage keeps.
-- A quality draft stores the slug of the newest check of the lot that is not corrected, and its action: check, "Cek lagi", or sort result. When one of
-  them differs, the form starts empty with "Draf dari cek sebelumnya tidak dipakai.", and the old draft is removed at the first new entry. A draft
-  from before this change has no slug. It is restored only on a lot without an issue of BR19.
+- The entries of a quality form name their base: the slug of the newest check of the lot that is not corrected (an explicit null for the first check),
+  and the action: check, "Cek lagi", or sort result. The draft stores the base. The form compares it at each restore, and each time it takes a new
+  version of the lot, "Tampilkan Rencana Terbaru" included. When it differs, the form starts empty with "Isian dari cek sebelumnya tidak dipakai.",
+  and the old draft is removed at the first new entry. A save with an uncertain result keeps its own payload and is not compared.
+- A quality draft from before this change has no base. It is restored only on a lot without any quality check, corrected ones included.
 - A draft of the earlier form without the new fields still opens. The new fields get their empty values.
 - A tab from before the release cannot read the new `reversal_blocked` value and has no "Alasan cek lagi" field. It shows the error of today, and only a full page reload helps.
   The old code cannot show a new message, so the release notice of the maintenance window tells users to reload. Drafts stay after it.

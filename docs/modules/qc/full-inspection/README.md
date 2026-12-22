@@ -70,6 +70,14 @@ Read on `origin/main` 63743280d, and anchored to it again on 2026-12-22. "Run" m
   form, and the lot, but not the check. So a draft of Cek 1 opens in Cek 2.
 - Exists: a PO line has no unit of its own (`apps/api/prisma/schema.prisma:1976`, `PurchaseOrderItem`), so a lot has one unit. On `staging`
   a PO line has `unit_id`.
+- Affected callers of BR19. Those marked * read only the active decisions, so they need the whole history of the lot:
+  the plans of a chosen version * (`incoming.decision.service.ts:133-140`), the plan of the detail * (`incoming-decision-view.shared.ts:103-109`),
+  the plan of the save * (`incoming-decision-rules.shared.ts:228`), the final decision * (`incoming.final-decision.service.ts:94-102`), and the
+  Laporan Kualitas * (`apps/web/src/features/qc/incoming/prints/quality-report-print.ts:76-80`, `:121-123`).
+- Affected callers of BR20: the restore of a draft (`apps/web/src/features/qc/incoming/use.incoming-decision-form.ts:158-160`) and `acceptPlans`
+  (`:385-429`), which keeps the entries when the form takes a new version of the lot.
+- Follow-up, older than this change: the correction of a decision and the reversal of a loan return use `useQCMutation`
+  (`apps/web/src/features/qc/incoming/qc-mutation.ts:47`), which has no uncertain state (FS12).
 - Affected: branch `feature/qc-ba-template` changes the same BA.
 - Practice: a lot that is not accepted may be scrapped, sorted, reworked, re-evaluated, or held. The responsible authority decides.
   All parties are notified at once. ISO 2859-1:1999 §7.2 and §7.6, read in the identical IS 2500 (Part 1):2000
@@ -117,7 +125,7 @@ also need the category `receive` key, as today (`incoming.count.service.ts`, `in
 | BR17 | A check that exists keeps its result, reason, and BA | S13 | service, DB constraint | planned |
 | BR18 | While "Hitung 100%" waits for its result, a correction of its held count also needs the release key, with or without a replacement. It applies to a choice of staff and to a move by Kepala QC. The correction of a finished full count and of a plain Hold stays as today | user 2026-12-22; S14 | service, page | planned |
 | BR19 | The issues of a "Cek ulang" of Cek Kualitas stay in REJECT. QC sets those units apart, and the next check samples the rest. The issues of all checks add up. The issues of a destructive test stay out, as today (special-test BR13). The next form starts without issue lines. A "Cek ulang" that a corrector reversed does not count. "Cek lagi" replaces the Hold and every "Cek ulang" before it, because the supplier replaced or repaired the goods. "Cek ulang" of Cek Kuantitas stays as it is (A2) | user 2026-12-22 ("ya"); replaces final-decision BR32 for Cek Kualitas | shared calculation, service, form, print | planned |
-| BR20 | The forms Cek Kuantitas, Cek Kualitas, and Keputusan Akhir open after the draft of the lot is read. Until then a form takes no entry and writes no draft. A quality draft belongs to one check: when the lot has a newer check, the draft is not restored, and the form says so | user 2026-12-22 ("ya"); web review r4 F2 | form | planned |
+| BR20 | The forms Cek Kuantitas, Cek Kualitas, and Keputusan Akhir open after the draft of the lot is read. Until then a form takes no entry and writes no draft. The entries of a quality form belong to one check. When the lot has another newest check, a stored draft is not restored, an open form starts empty, and the form says so | user 2026-12-22 ("ya"); web review r4 F2 | form | planned |
 
 ## Acceptance criteria
 
@@ -169,10 +177,10 @@ count is 1.000 unless a row says another number. No Goods Issue or final sample 
 | AC41 | BR19, BR17 | Given a "Cek ulang" of 20 issues from before this change, when the lot opens, then REJECT stays without the 20 | Incoming detail | shared test, API test |
 | AC42 | BR19 | Given AC36 on a COUNT incoming, with a photo at the 5 issues, after the final decision, then the Purchasing follow-up and the Laporan Kualitas list the 5 issues with their reasons, and Purchasing can open their photos | PO detail, print | API test, FE print test |
 | AC43 | BR19 | Given a lot without a plan and a rest of 10, when QC saves "Cek ulang" with 10 issues, then it is refused, because nothing is left to check | Cek Kualitas | shared test, API test |
-| AC44 | BR19 | Given a "Cek ulang" of 5 issues on a lot without a finished count, when staff count 5 or less, then it is refused with "Koreksi Cek ulang dulu", and nothing is stored. The same refusal applies when a count reversal without a valid replacement, or the correction of a quality check, would leave 5 or less | Cek Kuantitas, Incoming detail | API test |
+| AC44 | BR19 | Given a "Cek ulang" of 5 issues on a lot without a finished count, when staff count 5 or less, then it is refused with "Koreksi Cek ulang dulu", and nothing is stored. The same refusal applies when a count reversal without a valid replacement, or the correction of a quality check, would leave 5 or less. After the count is corrected to a higher number, the same quality correction is saved | Cek Kuantitas, Incoming detail | API test |
 | AC45 | BR20 | Given a stored draft whose read is not finished, then each of the three forms shows its loading state and takes no entry. A close or a change of lot at that moment leaves the draft as it was. After the read, the draft shows, and "Mulai dari awal" removes it. When the read fails, the form opens empty with a message | Cek Kualitas, Cek Kuantitas, Keputusan Akhir | FE logic test, FE UI test |
-| AC46 | BR19 (A10) | Given a counted lot of 1.000 and a "Cek ulang" of 5, when a user issues 995 from HOLD, then it is refused. 994 is saved. The reversal of a loan return follows the same limit | Goods Issue | API test |
-| AC47 | BR20, BR19 | Given a draft with 5 issues on device A, when device B saves them as "Cek ulang" and device A opens Cek 2, then the form is empty and shows "Draf dari cek sebelumnya tidak dipakai." | Cek Kualitas | FE logic test, FE UI test |
+| AC46 | BR19 (A10) | Given a counted lot of 1.000 and a "Cek ulang" of 5, when a user issues 995 from HOLD, then it is refused. 994 is saved. The reversal of a loan return follows the same limit. After a final decision that posted the 5 to REJECT, the limit is gone | Goods Issue | API test |
+| AC47 | BR20, BR19 | Given a draft with 5 issues on device A, when device B saves them as "Cek ulang" and device A opens Cek 2, then the form is empty and shows "Isian dari cek sebelumnya tidak dipakai." The same happens when the form of device A stays open, its save gets 409, and it takes the new version | Cek Kualitas | FE logic test, FE UI test |
 | AC48 | BR4, BR19 | Given 5 issues and "Cek ulang", when Cek 2 examines all 995 units, then "Sortir 100%" does not show, and the choice and the move are refused | Cek Kualitas, Tindak Lanjut Hold | shared test, API test, FE UI test |
 
 QA scope: report needed: black box AC1–AC48 and AB1–AB12, white box BR1–BR20.

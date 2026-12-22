@@ -113,15 +113,20 @@ The carried issue is derived and never stored. It is the sum of the REJECT lines
 
 | Value | Change |
 |---|---|
-| `startDecisionQuantities` | the open issue adds the carried issue, so REJECT and the rest to sort both read it |
+| `startDecisionQuantities` | the covered issue adds the carried issue, and the posted REJECT leaves it, as for every other line. So REJECT and the rest to sort both read it, also after a `DECIDED` |
 | Lot quantity of a live plan | with a carried issue above 0: the undecided quantity after the count, or the received quantity before it, minus the carried issue (A9). The units of a destructive test already left the undecided quantity, so they count once. Without a carried issue: as today |
 | Bound of Total Issue and of the samples | the undecided quantity minus the carried issue |
 | BR4 for quality, a choice or a move | the visual sample of the check against the undecided quantity minus the carried issue |
 | Undecided quantity | no change. A "Cek ulang" still moves no stock |
 
-The carried issue depends on the action:
+The **waiting issue** is the part of the carried issue from the checks that are newer than the newest `DECIDED` that is not corrected. A final
+decision posts its REJECT, so nothing waits after it. When that decision is corrected, its stock comes back, and the issue waits again. The plan, the
+bounds, BR4, and A10 use the waiting issue. Only `startDecisionQuantities` uses the whole carried issue. In the table above, read "carried" as
+"waiting" in each row after the first.
 
-| Action | Carried issue |
+The value depends on the action:
+
+| Action | Issues that count |
 |---|---|
 | Next check after a "Cek ulang"; a new HOLD; the sort, the move, and the Release of an open HOLD; Keputusan Akhir | every "Cek ulang" that the three conditions keep |
 | "Cek lagi" of an open HOLD: its live plan, bounds, and rules | 0, because this check replaces the HOLD and every "Cek ulang" before it |
@@ -132,7 +137,7 @@ earlier "Cek ulang" count again, because the value is derived.
 
 ### Units that stay in the lot (A10)
 
-While the carried issue is above 0, every write that lowers the undecided quantity must leave more than it. The check runs under the lot lock.
+While the waiting issue is above 0, every write that lowers the undecided quantity must leave more than it. The check runs under the lot lock.
 
 | Write | Quantity to compare |
 |---|---|
@@ -141,9 +146,9 @@ While the carried issue is above 0, every write that lowers the undecided quanti
 | Count, full count, or replacement | the balance after the count |
 | Count reversal without a replacement | the balance after the reversal |
 | Count reversal with a replacement | only the final balance, so a valid replacement passes |
-| Correction of a quality check | the present balance against the carried issue of the checks that are left |
+| Correction of a quality check | the present balance against the waiting issue of the checks that are left. The refusal asks for a higher count first, because the older "Cek ulang" cannot be corrected before the newer checks |
 
-The destructive test of the next check is not in this table: the bound of the samples already keeps the carried issue. The final decision and "Tolak
+The destructive test of the next check is not in this table: the bound of the samples already keeps the waiting issue. The final decision and "Tolak
 seluruh lot" end the lot, so they are free too. All these writes lock the lot row, and each reads the checks after that lock. So a "Cek ulang" and a
 Goods Issue at once give one valid order, and the second one reads the first.
 
