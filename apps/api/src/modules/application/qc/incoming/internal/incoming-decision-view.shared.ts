@@ -29,6 +29,8 @@ const specialTestSelect = {
 
 export const decisionLotInclude = {
     incoming: { select: { coverage_rule: true } },
+    // special-test-required api.md: the flag of the lot item, in the same read (D09).
+    item: { select: { special_test_required: true } },
     decisions: {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         include: {
@@ -52,7 +54,7 @@ type DecisionLotRow = Prisma.QCLotGetPayload<{ include: typeof decisionLotInclud
 type DecisionPart = Pick<
     NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number],
     | "decisions" | "sampling_plan" | "quality_status" | "stock_place" | "available_qty" | "handed_over_qty" | "total_box_count"
-    | "special_plan" | "special_test_blockers" | "special_sample_qty"
+    | "special_plan" | "special_test_blockers" | "special_sample_qty" | "special_test_required"
 >;
 type DecisionRow = DecisionLotRow["decisions"][number];
 type SpecialTestRow = DecisionRow["special_tests"][number];
@@ -291,6 +293,7 @@ export function mapDecisionPart(lot: DecisionLotRow, line: QcItemLine, plans: Sa
         ...(live && plan?.state === "APPLICABLE" && plans.special !== undefined && specialPlanFields(lot, live, plans.special)),
         // special-test BR22: the units of the posted special-test Goods Issues of the lot.
         special_sample_qty: toQty(lot.special_sample_qty),
+        special_test_required: lot.item?.special_test_required ?? false,
         quality_status: lot.quality_status,
         stock_place: lot.stock_place,
         // lot-release BR12, BR14: only GOOD in Gudang QC can go to a warehouse, and an open HOLD stops it.
