@@ -48,8 +48,8 @@ export function BaUploadNotice() {
     return <QCCommandNotice command={upload.command} subject="unggahan BA" onCheck={() => void upload.check()} open={{ label: "Lihat Unggahan BA", onClick: upload.reopen }} />;
   }
   if (upload.refused) {
-    // One strip: the failed refresh of an own stored file adds its action here.
-    const reload = upload.saved === "failed" ? { actionLabel: "Muat Ulang", onAction: () => void upload.check() } : {};
+    // One strip: a failed read after the refusal, also after an own stored file, adds its action here.
+    const reload = upload.refused.read === "failed" ? { actionLabel: "Muat Ulang", onAction: () => void upload.readRefused() } : {};
     return <MutationOutcomeNotice description={refusedText(upload.refused)} {...reload} />;
   }
   return upload.saved === "failed" ? <QCSavedNotice what="BA" onReload={() => void upload.check()} /> : null;

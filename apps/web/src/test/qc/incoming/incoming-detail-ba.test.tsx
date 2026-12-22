@@ -367,3 +367,70 @@ it("F3 a temporary read failure keeps the open Unggah BA with its files", async 
   expect(within(screen.getByRole("dialog", { name: `Unggah BA ${DECISION_BA}` })).getByText("hal-1.pdf")).toBeTruthy();
   expect(screen.getByText("LOT-HOLD")).toBeTruthy();
 });
+
+describe("F4 Unggah BA after a refused version (AB7)", () => {
+  const NONE_STORED = /^Data lot berubah\. Tidak ada file dari pilihan ini yang terunggah/;
+  const pdf = () => new File(["%PDF"], "hal-1.pdf", { type: "application/pdf" });
+  const uploadItem = () => screen.getByRole("menuitem", { name: "Unggah BA" });
+  const versions = (send: { mock: { calls: unknown[][] } }) => send.mock.calls.map((call) => (call[2] as { expected_version: number }).expected_version);
+
+  /** Sends one file at version 7. The server refuses it, and the page reads the lot again. */
+  async function refuse(prepareRead: (read: ReturnType<typeof page>["read"]) => void) {
+    const send = vi.spyOn(attachmentService, "upload").mockRejectedValueOnce(stale());
+    const p = page(qualityHeld(7));
+    await openMenu();
+    fireEvent.click(uploadItem());
+    fireEvent.change(screen.getByLabelText("File BA bertanda tangan"), { target: { files: [pdf()] } });
+    prepareRead(p.read);
+    click("Unggah");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText(NONE_STORED)).toBeTruthy();
+    return { ...p, send };
+  }
+  /** Tries each opener of the page on the refused version. */
+  async function expectNoOpening() {
+    await openMenu();
+    expect(disabled(uploadItem())).toBe(true);
+    fireEvent.click(uploadItem());
+    await closeMenu();
+    click("Tindak Lanjut Hold");
+    const follow = within(screen.getByRole("dialog", { name: "Tindak Lanjut Hold" }));
+    expect(disabled(follow.getByRole("button", { name: "Unggah BA" }))).toBe(true);
+    fireEvent.click(follow.getByRole("button", { name: "Unggah BA" }));
+    expect(screen.queryByRole("dialog", { name: `Unggah BA ${DECISION_BA}` })).toBeNull();
+    expect(follow.getByText(NONE_STORED)).toBeTruthy();
+    return follow;
+  }
+  async function uploadAgain(follow: ReturnType<typeof within>, send: Awaited<ReturnType<typeof refuse>>["send"]) {
+    await waitFor(() => expect(disabled(follow.getByRole("button", { name: "Unggah BA" }))).toBe(false));
+    expect(follow.getByText(NONE_STORED)).toBeTruthy();
+    expect(follow.queryByRole("button", { name: "Muat Ulang" })).toBeNull();
+    fireEvent.click(follow.getByRole("button", { name: "Unggah BA" }));
+    fireEvent.change(screen.getByLabelText("File BA bertanda tangan"), { target: { files: [pdf()] } });
+    send.mockResolvedValueOnce(ResponseQCAttachmentSchema.parse({ ...wireBaFile(), owner_version: 9 }));
+    click("Unggah");
+    await waitFor(() => expect(versions(send)).toEqual([7, 8]));
+  }
+
+  it("while the read runs no opening starts on the refused version, and the next one sends the fresh version", async () => {
+    const late = Promise.withResolvers<ResponseQCIncomingDTO>();
+    const p = await refuse((read) => read.mockReturnValue(late.promise));
+    const follow = await expectNoOpening();
+    p.read.mockResolvedValue(qualityHeld(8));
+    await act(async () => late.resolve(qualityHeld(8)));
+    await uploadAgain(follow, p.send);
+  });
+
+  it("a failed read keeps the lots and the notice, and Muat Ulang reads again", async () => {
+    const p = await refuse((read) => read.mockRejectedValue(temporary()));
+    expect(await screen.findByRole("button", { name: "Muat Ulang" })).toBeTruthy();
+    expect(screen.getByText("LOT-HOLD")).toBeTruthy();
+    const follow = await expectNoOpening();
+    fireEvent.click(follow.getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(disabled(follow.getByRole("button", { name: "Muat Ulang" }))).toBe(false));
+    expect(follow.getByText(NONE_STORED)).toBeTruthy();
+    p.read.mockResolvedValue(qualityHeld(8));
+    fireEvent.click(follow.getByRole("button", { name: "Muat Ulang" }));
+    await uploadAgain(follow, p.send);
+  });
+});

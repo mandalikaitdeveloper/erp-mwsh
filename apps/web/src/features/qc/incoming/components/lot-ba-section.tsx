@@ -91,7 +91,7 @@ export function LotBaSection({ hold, state, texts, category, files, uncertain, o
         </ul>
       )}
       {open && files.length < QC_BA_MAX_ACTIVE && !waiting && (
-        <Button type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" onClick={() => upload.open(hold)}>
+        <Button type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" disabled={upload.awaitsRead(hold)} onClick={() => upload.open(hold)}>
           <Upload className="size-3.5" aria-hidden /> Unggah BA
         </Button>
       )}

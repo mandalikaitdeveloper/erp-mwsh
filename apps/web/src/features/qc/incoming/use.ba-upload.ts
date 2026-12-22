@@ -23,8 +23,11 @@ type BaUploadPayload = { owner: BaHold["owner"]; hold: string; selection_id: str
  */
 export type BaUploadSession = { hold: BaHold; files: QCFileSelection[]; sent: number; version: number };
 export type BaUploadProblem = { file?: string; message: string };
-/** A choice of files that ended because the lot changed. It counts only this choice: another account can store files too. */
-export type BaUploadRefused = { ba_number: string; stored: number; total: number };
+/**
+ * A choice of files that ended because the lot changed. It counts only this choice: another account can store files too. `read` is the
+ * read of the page after the refusal.
+ */
+export type BaUploadRefused = { ba_number: string; lot_code: string; stored: number; total: number; read: "running" | "failed" | "done" };
 
 type BaUploadOptions = {
   /** The exact reads of the page that show the files of a HOLD. */
@@ -43,6 +46,8 @@ export function useBaUploadPart({ refreshQueryKeys }: BaUploadOptions) {
   const [session, setSession] = useState<BaUploadSession | null>(null);
   const [problem, setProblem] = useState<BaUploadProblem | null>(null);
   const [refused, setRefused] = useState<BaUploadRefused | null>(null);
+  // The newest version of each lot that the server refused. A version never goes back, so an opening on it can only be refused again.
+  const [refusedVersions, setRefusedVersions] = useState<Readonly<Record<string, number>>>({});
   const [busy, setBusy] = useState(false);
   // The loop over the files reads the session between two requests, before the next render.
   const current = useRef<BaUploadSession | null>(null);
@@ -68,18 +73,33 @@ export function useBaUploadPart({ refreshQueryKeys }: BaUploadOptions) {
   });
   const { command, uncertain } = upload;
 
-  useQCRefusal(upload, (error, { selection_id }) => {
+  const awaitsRead = ({ lot_code, lot_version }: Pick<BaHold, "lot_code" | "lot_version">): boolean => lot_version <= (refusedVersions[lot_code] ?? -1);
+
+  /** Reads the lot again after its version was refused. The notice stays, and a failed read offers the next one. */
+  async function readRefused() {
+    const mark = (read: BaUploadRefused["read"]) => setRefused((now) => now && { ...now, read });
+    mark("running");
+    const fresh = await command.checkData();
+    if (fresh) upload.clearSaved();
+    mark(fresh ? "done" : "failed");
+  }
+
+  useQCRefusal(upload, (error, { selection_id, expected_version }) => {
     const now = current.current;
     if (now && apiErrorCode(error) === "STALE_VERSION") {
+      const { ba_number, lot_code } = now.hold;
       // The signed paper can differ from the changed texts, so QC checks it and chooses the files again in a new opening (AB7).
-      setRefused({ ba_number: now.hold.ba_number, stored: now.sent, total: now.sent + now.files.length });
+      setRefused({ ba_number, lot_code, stored: now.sent, total: now.sent + now.files.length, read: "running" });
+      setRefusedVersions((versions) => ({ ...versions, [lot_code]: expected_version }));
       setProblem(null);
       setShown(false);
       update(null);
-    } else {
-      // Only a refusal of the file itself belongs to its row; the rest is about the HOLD (ui.md → Forms).
-      setProblem({ file: [400, 413, 422].includes(error.status) ? selection_id : undefined, message: error.message });
+      for (const queryKey of [qcIncomingKeys.details(), qcPenyerahanKeys.lots()]) void client.invalidateQueries({ queryKey, refetchType: "none" });
+      void readRefused();
+      return;
     }
+    // Only a refusal of the file itself belongs to its row; the rest is about the HOLD (ui.md → Forms).
+    setProblem({ file: [400, 413, 422].includes(error.status) ? selection_id : undefined, message: error.message });
     if (error.status === 409) for (const queryKey of [qcIncomingKeys.details(), qcPenyerahanKeys.lots()]) void client.invalidateQueries({ queryKey });
   });
 
@@ -111,24 +131,32 @@ export function useBaUploadPart({ refreshQueryKeys }: BaUploadOptions) {
   return {
     command,
     uncertain,
-    /** The page keeps its data through a failed read while this is true, also while the dialog holds chosen files. */
-    pending: upload.pending || shown,
+    /** The page keeps its data through a failed read while this is true, also while the dialog holds chosen files and after a refused version. */
+    pending: upload.pending || shown || (refused !== null && refused.read !== "done"),
     saved: upload.saved,
-    clearSaved: upload.clearSaved,
+    clearSaved: () => {
+      upload.clearSaved();
+      setRefused((now) => (now?.read === "failed" ? { ...now, read: "done" } : now));
+    },
     check: upload.check,
     shown,
     session,
     problem,
     /** The lot changed after the last opening. The notice stays until the next opening. */
     refused,
+    readRefused,
+    /** The page shows the lot in a version that the server refused, so an opening waits for a fresh read (AB7). */
+    awaitsRead,
     busy,
     setProblem,
     /** Opens the files of a HOLD. An upload with an unknown result opens instead, whatever HOLD the user chose (DS-M07). */
     open: (hold: BaHold) => {
       if (!command.attempt) {
+        if (awaitsRead(hold)) return;
         update({ hold, files: [], sent: 0, version: hold.lot_version });
         setProblem(null);
-        setRefused(null);
+        // A newer version of the same lot answers the notice. An opening of another lot does not, while the page is not read again.
+        setRefused((now) => (now && now.lot_code !== hold.lot_code && now.read !== "done" ? now : null));
       }
       setShown(true);
     },

@@ -198,12 +198,16 @@ it.each([0, 1])("AB7 a refused version closes the dialog and drops its files, an
   pick(pdf());
   send();
   await closed();
-  expect(screen.getByRole("alert").textContent).toBe(NONE_STORED);
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: qcIncomingKeys.details() });
+  expect(screen.getByText(NONE_STORED)).toBeTruthy();
+  // The page reads its own data itself, so the notice knows the result. Here it has none, so the notice offers the read.
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: qcIncomingKeys.details(), refetchType: "none" });
+  expect(within(await screen.findByRole("alert")).getByRole("button", { name: "Muat Ulang" })).toBeTruthy();
+  reopen();
+  expect(screen.queryByRole("dialog")).toBeNull();
 
   // The page loads again: another account stored a file. The notice stays until the next opening.
   update({ lot_version: 7, file_count: file_count + 1 });
-  expect(screen.getByRole("alert").textContent).toBe(NONE_STORED);
+  expect(screen.getByText(NONE_STORED)).toBeTruthy();
   reopen();
   expect(screen.queryByText(NONE_STORED)).toBeNull();
   expect(screen.queryByRole("list", { name: "File BA" })).toBeNull();

@@ -219,6 +219,40 @@ it("AB7 the notice stays when the lot left the list, and it counts the stored fi
   expect(uploadMock.mock.calls.map((call) => call[2].expected_version)).toEqual([2, 3]);
 });
 
+const uploadButton = async () => within((await tableRow(/LOT-0013/)).row).getByRole<HTMLButtonElement>("button", { name: "Unggah BA LOT-0013" });
+
+// CODE review F4.
+it("AB7 while the list reads again no opening starts on the refused version, and the next one sends the fresh version", async () => {
+  const late = Promise.withResolvers<ReturnType<typeof lotPage>>();
+  listLots.mockResolvedValueOnce(lotPage([wireHoldLot()])).mockReturnValue(late.promise);
+  uploadMock.mockRejectedValueOnce(stale()).mockResolvedValue({ slug: "ba-1", owner_version: 4 });
+  openPage(QC_STAFF);
+  sendFiles(await openUpload(), "ba.pdf");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect((await uploadButton()).disabled).toBe(true);
+  fireEvent.click(await uploadButton());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByText(NONE_STORED)).toBeTruthy();
+
+  late.resolve(lotPage([wireHoldLot(0, { version: 3 })]));
+  await waitFor(async () => expect((await uploadButton()).disabled).toBe(false));
+  sendFiles(await openUpload(), "ba.pdf");
+  await waitFor(() => expect(uploadMock.mock.calls.map((call) => call[2].expected_version)).toEqual([2, 3]));
+});
+
+it("AB7 a failed read of the list keeps the notice with its own Muat Ulang", async () => {
+  listLots.mockResolvedValueOnce(lotPage([wireHoldLot()])).mockRejectedValue(new ApiClientError(503, "x"));
+  uploadMock.mockRejectedValueOnce(stale());
+  openPage(QC_STAFF);
+  sendFiles(await openUpload(), "ba.pdf");
+  expect(await screen.findByText("Gagal memuat daftar lot.")).toBeTruthy();
+  const notice = () => within(screen.getByText(NONE_STORED).closest<HTMLElement>('[role="alert"]')!);
+  listLots.mockResolvedValue(lotPage([wireHoldLot(0, { version: 3 })]));
+  fireEvent.click(await notice().findByRole("button", { name: "Muat Ulang" }));
+  await waitFor(async () => expect((await uploadButton()).disabled).toBe(false));
+  await waitFor(() => expect(notice().queryByRole("button", { name: "Muat Ulang" })).toBeNull());
+});
+
 it("Lihat BA opens the signed files of the HOLD", async () => {
   listLots.mockResolvedValue(lotPage([wireHoldLot(1)]));
   incomingDetail.mockResolvedValue(heldIncoming([wireBaFile()]));

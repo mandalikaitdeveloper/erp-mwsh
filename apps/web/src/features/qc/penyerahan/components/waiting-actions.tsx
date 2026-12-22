@@ -69,7 +69,7 @@ function HoldBaActions({ row, hold, named }: { row: ResponseQCPenyerahanLotDTO; 
         </Button>
       )}
       {!uploaded && has(UPLOAD_KEY[hold.owner]) && (
-        <Button type="button" variant="outline" size="sm" className={action} aria-label={`Unggah ${ba} ${row.lot_code}`} onClick={() => upload.open(baHoldOfRow(row, hold))}>
+        <Button type="button" variant="outline" size="sm" className={action} disabled={upload.awaitsRead(baHoldOfRow(row, hold))} aria-label={`Unggah ${ba} ${row.lot_code}`} onClick={() => upload.open(baHoldOfRow(row, hold))}>
           <Upload className="size-3.5" aria-hidden /> Unggah {ba}
         </Button>
       )}

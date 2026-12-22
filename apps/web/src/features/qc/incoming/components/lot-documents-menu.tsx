@@ -48,6 +48,7 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
   const cancelled = (held: { reversed: boolean }) => (held.reversed || corrected) && " (Dibatalkan)";
   const canUpload = !locked && has(PERMISSIONS.qc.incomingDecide) && activeBaFiles(hold).length < QC_BA_MAX_ACTIVE;
   const canUploadCount = !locked && [PERMISSIONS.qc.incomingCount, poPermission(incoming.po.category, "receive")].every(has) && activeBaFiles(countHold).length < QC_BA_MAX_ACTIVE;
+  const uploadWaits = upload.awaitsRead({ lot_code: lot.lot_code, lot_version: lot.version });
   const released = !corrected && lot.quality_status === "RELEASE";
   const counted = corrected ? undefined : lot.counts.filter((count) => count.outcome === "RELEASED" && !count.reversed).at(-1);
   const countHolds = lot.counts.filter((count) => count.outcome === "HOLD");
@@ -73,7 +74,7 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
               {changesTexts("COUNT", count) && <DropdownMenuItem onSelect={() => holdAction.open(baCountHoldOf({ item, lot }, count), count.hold_action)}><FilePenLine aria-hidden /> Isi {count.ba_number}</DropdownMenuItem>}
             </Fragment>
           ))}
-          {countHold && canUploadCount && <DropdownMenuItem onSelect={() => upload.open(baCountHoldOf({ item, lot }, countHold))}><Upload aria-hidden /> Unggah BA Kuantitas</DropdownMenuItem>}
+          {countHold && canUploadCount && <DropdownMenuItem disabled={uploadWaits} onSelect={() => upload.open(baCountHoldOf({ item, lot }, countHold))}><Upload aria-hidden /> Unggah BA Kuantitas</DropdownMenuItem>}
           {holds.map((decision) => (
             <Fragment key={decision.slug}>
               <DropdownMenuItem disabled={isPending || holdAction.awaitsRead(decision.slug, lot.version)} onSelect={() => void print(() => renderBaHold({ ...source, hold: decision }))}>
@@ -82,7 +83,7 @@ export function LotDocumentsMenu({ incoming, item, lot, locked = false }: LotDoc
               {changesTexts("DECISION", decision) && <DropdownMenuItem onSelect={() => holdAction.open(baHoldOf({ item, lot }, decision), decision.hold_action)}><FilePenLine aria-hidden /> Isi {decision.ba_number}</DropdownMenuItem>}
             </Fragment>
           ))}
-          {hold && canUpload && <DropdownMenuItem onSelect={() => upload.open(baHoldOf({ item, lot }, hold))}><Upload aria-hidden /> Unggah BA</DropdownMenuItem>}
+          {hold && canUpload && <DropdownMenuItem disabled={uploadWaits} onSelect={() => upload.open(baHoldOf({ item, lot }, hold))}><Upload aria-hidden /> Unggah BA</DropdownMenuItem>}
           {(released || hold) && <DropdownMenuItem disabled={isPending} onSelect={() => void print(() => renderQualityReportPrint(source))}><FileCheck aria-hidden /> Unduh Laporan Kualitas</DropdownMenuItem>}
           {form && <DropdownMenuItem disabled={isPending} onSelect={() => void print(() => renderInspectionFormPrint({ ...source, form }))}><ClipboardCheck aria-hidden /> Unduh Pemeriksaan Barang Datang</DropdownMenuItem>}
           {released && <DropdownMenuItem onSelect={() => setLabels(true)}><Tag aria-hidden /> Cetak Label QC</DropdownMenuItem>}

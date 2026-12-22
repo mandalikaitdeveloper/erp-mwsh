@@ -48,6 +48,7 @@ beforeEach(() => { uploadMock.mockReset(); });
 describe.each(PAGES)("Unggah BA on $name (AB7)", ({ hook, load }) => {
   function mount() {
     const { wrapper, client, store } = signedIn();
+    client.setDefaultOptions({ queries: { retry: false } });
     load(client, store, 7);
     const { result } = renderHook(hook, { wrapper });
     return {
@@ -87,6 +88,23 @@ describe.each(PAGES)("Unggah BA on $name (AB7)", ({ hook, load }) => {
     expect(versions()).toEqual([7, 8]);
     expect(bodies()[1].idempotency_key).not.toBe(bodies()[0].idempotency_key);
     expect(page.upload()).toMatchObject({ shown: false, session: null, refused: { stored: 0, total: 1 } });
+  });
+
+  // CODE review F4. The page of this test has no server read, so its read after the refusal fails.
+  it("after a failed read no opening takes the refused version, and another lot opens without ending the notice", async () => {
+    const page = mount();
+    page.choose(7, "a.pdf");
+    uploadMock.mockRejectedValueOnce(refusal("STALE_VERSION"));
+    await page.run("send", 1);
+    await waitFor(() => expect(page.upload().refused?.read).toBe("failed"));
+    page.choose(7, "a.pdf");
+    expect(page.upload()).toMatchObject({ shown: false, session: null, pending: true, refused: { total: 1 } });
+
+    act(() => page.upload().open({ ...hold(7), slug: "qcd-other", lot_code: "LOT-0014" }));
+    expect(page.upload()).toMatchObject({ shown: true, session: { version: 7 }, refused: { lot_code: "LOT-0013" } });
+    act(() => page.upload().close());
+    page.choose(8, "a.pdf");
+    expect(page.upload()).toMatchObject({ shown: true, refused: null });
   });
 
   it("only an own stored file raises the version, and the refusal of the second file counts the first", async () => {
