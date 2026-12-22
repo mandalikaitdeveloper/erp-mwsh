@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { useInternalBatchSuggestion } from "../use.incoming";
 import { InternalBatchBadge } from "./internal-batch-badge";
 
@@ -10,6 +11,8 @@ type InternalBatchNumberProps = {
   /** The "Nomor tanpa batch" input of the caller: each dialog binds it to its own form and maps its own refusals. */
   field: ReactNode;
   suggestion: InternalBatchSuggestionState;
+  /** Terima Fisik: the hint stands beside the field from md. Ubah Terima Fisik keeps one column. */
+  compact?: boolean;
 };
 
 /**
@@ -17,12 +20,12 @@ type InternalBatchNumberProps = {
  * while a line or a lot has "Tidak ada batch". It starts with the suggestion of the server; the warehouse may change it. A
  * failed read leaves the field to type in.
  */
-export function InternalBatchNumber({ field, suggestion }: InternalBatchNumberProps) {
+export function InternalBatchNumber({ field, suggestion, compact = false }: InternalBatchNumberProps) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-border bg-muted/20 p-2.5 sm:p-3">
-      <div className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-3">
-        <div className="w-full md:max-w-xs md:shrink-0">{field}</div>
-        <p className="text-xs text-muted-foreground md:pt-6">Saran dari sistem; boleh diubah. Nomor tidak boleh sama dengan Incoming lain.</p>
+    <div className={cn("flex flex-col gap-1.5 rounded-md border border-border p-3", compact && "bg-muted/20 max-sm:p-2.5")}>
+      <div className={cn("flex flex-col gap-1.5", compact && "md:flex-row md:items-start md:gap-3")}>
+        <div className={cn("w-full", compact && "md:max-w-xs md:shrink-0")}>{field}</div>
+        <p className={cn("text-xs text-muted-foreground", compact && "md:pt-6")}>Saran dari sistem; boleh diubah. Nomor tidak boleh sama dengan Incoming lain.</p>
       </div>
       {suggestion.isLoading && <p role="status" className="text-xs text-muted-foreground">Memuat saran nomor...</p>}
       {suggestion.isError && (
@@ -41,14 +44,16 @@ export function InternalBatchNumber({ field, suggestion }: InternalBatchNumberPr
 type InternalBatchTextProps = {
   /** The internal batch number of the Incoming, or "" while the field is empty. */
   number: string;
+  /** Terima Fisik: the text has the height of the inputs in its row. */
+  compact?: boolean;
 };
 
 /** The batch of a line or lot with "Tidak ada batch": the internal number with "Tanpa batch supplier" (BR60), or a hint while it is empty. */
-export function InternalBatchText({ number }: InternalBatchTextProps) {
+export function InternalBatchText({ number, compact = false }: InternalBatchTextProps) {
   return (
     <div className="flex flex-col gap-1.5">
       <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">Batch</span>
-      <div className="flex min-h-9 flex-wrap items-center gap-1.5 text-sm">
+      <div className={cn("flex flex-wrap items-center gap-1.5 text-sm", compact && "min-h-9")}>
         {number.trim() === ""
           ? <span className="text-muted-foreground">Nomor tanpa batch belum diisi</span>
           : (

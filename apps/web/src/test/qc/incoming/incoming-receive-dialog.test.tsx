@@ -1492,6 +1492,8 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
 
   // User-approved layout (2026-12-22-qc-receive-form-layout, CountBoxLines pattern, ui.md:118-120):
   // compact 2-column grid on mobile and one horizontal row from md, preserving DOM and keyboard order.
+  // CODE review r1 F1 and F2: below 640px the mark and the total have their own rows, the batch keeps 10rem from md, and a long
+  // total wraps. jsdom has no layout, so the classes are the check.
   it("a marked and an unmarked line with a delete button use the responsive row grid, in the order of the form", async () => {
     mount();
     fillLine("BOX PARFUM", 1, "10", "25", "B-1");
@@ -1505,12 +1507,20 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
       expect(group.className.split(" ")).toEqual(expect.arrayContaining([
         "grid",
         "grid-cols-2",
-        "md:grid-cols-[5.5rem_8rem_minmax(0,1fr)_auto_auto]",
+        "md:grid-cols-[5.5rem_8rem_minmax(10rem,1fr)_auto_auto]",
       ]));
+      const mark = lineOf("BOX PARFUM", line).getByRole("checkbox", { name: `Tidak ada batch BOX PARFUM${place(line)}` });
+      expect(mark.parentElement?.className.split(" ")).toEqual(expect.arrayContaining(["col-span-2", "sm:col-span-1"]));
+      expect(remove.parentElement?.className.split(" ")).toEqual(expect.arrayContaining(["col-span-2", "sm:col-span-1"]));
+      expect(lineOf("BOX PARFUM", line).getByText(/^= /).className).not.toContain("whitespace-nowrap");
       const order = [
         lineOf("BOX PARFUM", line).getByRole("spinbutton", { name: `Jumlah Box BOX PARFUM${place(line)}` }),
         lineOf("BOX PARFUM", line).getByRole("spinbutton", { name: `Isi per Box BOX PARFUM${place(line)}` }),
-        lineOf("BOX PARFUM", line).getByRole("checkbox", { name: `Tidak ada batch BOX PARFUM${place(line)}` }),
+        line === 1
+          ? lineOf("BOX PARFUM", line).getByRole("textbox", { name: "Batch supplier BOX PARFUM" })
+          : lineOf("BOX PARFUM", line).getByText("Tanpa batch supplier"),
+        mark,
+        lineOf("BOX PARFUM", line).getByText(/^= /),
         remove,
       ];
       for (const [before, after] of order.slice(0, -1).map((element, index) => [element, order[index + 1]!] as const)) {

@@ -46,7 +46,7 @@ type LineBatchProps = { form: Form; path: LinePath; label: string; number: strin
 /** The batch of a line (BR54), or the internal batch number of the receipt for a line with "Tidak ada batch" (BR56). */
 function LineBatch({ form, path, label, number }: LineBatchProps) {
   const absent = useWatch({ control: form.control, name: `${path}.supplier_batch_absent` });
-  if (absent) return <InternalBatchText number={number} />;
+  if (absent) return <InternalBatchText compact number={number} />;
   return <InputForm name={`${path}.supplier_batch`} control={form.control} label="Batch supplier" aria-label={`Batch supplier ${label}`} onChange={() => ownRestLine(form, path)} />;
 }
 
@@ -56,7 +56,7 @@ type LineAbsentBatchProps = { form: Form; path: LinePath; id: string; label: str
 function LineAbsentBatch({ form, path, id, label }: LineAbsentBatchProps) {
   return (
     <Controller control={form.control} name={`${path}.supplier_batch_absent`} render={({ field }) => (
-      <div className="flex items-center gap-2 max-sm:min-h-11 md:mt-5 md:h-9">
+      <div className="col-span-2 flex items-center gap-2 max-sm:min-h-11 sm:col-span-1 md:mt-5 md:h-9">
         <Checkbox id={id} checked={field.value === true} aria-label={`Tidak ada batch ${label}`} onCheckedChange={(checked) => {
           field.onChange(checked === true);
           ownRestLine(form, path);
@@ -108,10 +108,10 @@ function ReceiveBoxLines({ form, index, name, unit, sentQty, basis }: ReceiveBox
         const path = `items.${index}.lines.${line}` as const;
         const box = lines[line];
         const total = box ? receivedQuantity([box]) : 0;
-        // Responsive line-item row (CountBoxLines pattern, ui.md:118-120): compact 2-column group on mobile, single horizontal row from md.
+        // Two columns below md, one row from md (ui.md → Known deviations). Below sm the mark and the total have their own rows. A long total wraps.
         return (
           <div key={field.id} role="group" aria-label={`Baris box ${line + 1} ${name}`}
-            className="grid grid-cols-2 items-start gap-x-2.5 gap-y-2 border-b border-border pb-2.5 last:border-b-0 last:pb-0 md:grid-cols-[5.5rem_8rem_minmax(0,1fr)_auto_auto]">
+            className="grid grid-cols-2 items-start gap-x-2.5 gap-y-2 border-b border-border pb-2.5 last:border-b-0 last:pb-0 md:grid-cols-[5.5rem_8rem_minmax(10rem,1fr)_auto_auto]">
             <InputForm name={`${path}.box_count`} control={form.control} type="number" step="1" min="0" blankNumberValue={null} required
               className="tabular-nums" onChange={() => suggest(line, "box_count")} label="Jumlah Box" aria-label={`Jumlah Box ${label}`} />
             <InputForm name={`${path}.box_content_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} required
@@ -120,8 +120,8 @@ function ReceiveBoxLines({ form, index, name, unit, sentQty, basis }: ReceiveBox
               <LineBatch form={form} path={path} label={label} number={number} />
             </div>
             <LineAbsentBatch form={form} path={path} id={`absent-batch-${field.id}`} label={label} />
-            <div className="flex items-center justify-end gap-1 md:mt-5 md:h-9">
-              <p className="whitespace-nowrap text-right text-sm font-semibold tabular-nums text-foreground md:min-w-24">= {total === 0 ? "—" : qty(total, unit)}</p>
+            <div className="col-span-2 flex min-w-0 items-center justify-between gap-1 sm:col-span-1 sm:justify-end md:mt-5 md:min-h-9">
+              <p className="min-w-0 text-sm font-semibold tabular-nums text-foreground sm:text-right md:min-w-24">= {total === 0 ? "—" : qty(total, unit)}</p>
               {fields.length > 1 && (
                 <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 max-sm:size-11" aria-label={`Hapus baris box ${line + 1} ${name}`} onClick={() => remove(line)}>
                   <Trash2 className="size-4" aria-hidden />

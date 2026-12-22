@@ -309,7 +309,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming, receive, r
             <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-3.5 border-0 p-0">
               <DatePickerForm name="received_on" control={form.control} label="Tanggal terima fisik" required error={errors.received_on} />
               <ReceiveDocuments form={form} stored={storedDocuments} locked={locked} onPreview={canPreview ? setPreviewing : undefined} sjConflicts={storedSj.conflicts} onUseServer={storedSj.takeServer} />
-              {marked && <InternalBatchNumber suggestion={suggestion}
+              {marked && <InternalBatchNumber compact suggestion={suggestion}
                 field={<InputForm name="internal_batch_number" control={form.control} label="Nomor tanpa batch" required autoComplete="off"
                   onChange={suggestion.markEdited} />} />}
               <div className="flex flex-col gap-3">
