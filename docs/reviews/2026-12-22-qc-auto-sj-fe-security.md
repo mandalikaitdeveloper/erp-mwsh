@@ -4,7 +4,7 @@ Scope: apps/web/src/features/qc, apps/web/src/features/purchase/tracking, apps/w
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: on the track head `cb33a7d68` after CODE review r1: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` → exit 0 (check:conventions 0 error and 2 existing warnings, check:arch with 4 files and 11 tests, tsc --noEmit, then 526 files and 5454 tests passed); `bun run --cwd apps/web test:ui` (the whole suite, the date picker is shared) → exit 0 (397 files, 4926 tests passed); `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0 ("no hit (6a-6i, 1928 added line(s))"). `bun run check:security` runs in orchestrator O7 after the commit
+Re-review: on the CODE review r2 fixes C14 and C15 over `867348324`: the error id of `DatePickerForm` comes from `React.useId` and the clear button of "Tanggal SJ asli" is 44 px on a phone; no new input, request, or permission path. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` → exit 0 (check:conventions 0 error and 2 existing warnings, check:arch with 4 files and 11 tests, tsc --noEmit, then 526 files and 5454 tests passed); `bun run --cwd apps/web test:ui src/test/qc src/test/purchase src/test/components` → exit 0 (164 files, 2841 tests passed); `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → exit 0 ("no hit (6a-6i, 1964 added line(s))"). `bun run check:security` runs in orchestrator O7 after the commit
 Status: PASS
 
 ## Frontend Security Review — QC automatic SJ number

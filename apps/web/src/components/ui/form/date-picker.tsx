@@ -155,13 +155,13 @@ export function DatePickerForm<
     onClear,
     isDateDisabled,
 }: DatePickerFormProps<TFieldValues, TName>) {
+    // The error text describes the trigger (DS-O04, FU05). useId keeps two same-name pickers apart.
+    const errorId = `${React.useId()}-error`;
     return (
         <Controller
             name={name}
             control={control}
             render={({ field }) => {
-                // The error text describes the trigger, as in InputForm (DS-O04, FU05).
-                const errorId = `${name}-error`;
                 return (
                 <div className={cn("flex flex-col gap-1.5 w-full", className)}>
                     {label && (
