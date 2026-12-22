@@ -6,6 +6,7 @@ import type { DecideIncomingInput } from "../../../modules/application/qc/incomi
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import type { QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { attachReceiveDocuments } from "../qc.fixture.js";
 import { defectItem, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { decisionsOf, requestOf, seedSampledLot } from "./incoming.decision-lot.fixture.js";
@@ -96,6 +97,20 @@ export const invalidAt = (...fields: string[]) => ({ statusCode: 422, code: "VAL
 export const STATE_INVALID = { statusCode: 400, code: "QC_STATE_INVALID" };
 export const FORBIDDEN = { statusCode: 403, code: "FORBIDDEN" };
 export const STALE = { statusCode: 409, code: "STALE_VERSION" };
+
+const outcome = (call: Promise<unknown>) => call.then(() => "saved", (error: { code?: string }) => error.code ?? String(error));
+/** Runs the two requests behind the held Incoming row, in the given order: "saved" or the code of each one. */
+export const inOrder = async (seeded: { id: string }, first: () => Promise<unknown>, second: () => Promise<unknown>): Promise<string[]> => {
+    const holder = await holdLock(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ${seeded.id}::uuid FOR UPDATE`;
+    });
+    const winner = outcome(first());
+    await waitForLockWaiters(1);
+    const loser = outcome(second());
+    await waitForLockWaiters(2);
+    await holder.release();
+    return Promise.all([winner, loser]);
+};
 
 /** Everything that a refused request must leave as it was. */
 export const savedStateOf = async (seeded: SeededPlanIncoming) => ({

@@ -286,12 +286,12 @@ const specialTestIssues = (tests: readonly SpecialTestCheck[]): DecisionIssue[] 
 
 /**
  * full-inspection BR4: "Sortir 100%" needs an own sample of a plan that is smaller than the quantity that this HOLD keeps.
- * `sampleSize` is null for a check without one. 422 QC_FULL_INSPECTION_NOT_OFFERED at the choice.
+ * `sampleSize` is null for a check without one. 422 QC_FULL_INSPECTION_NOT_OFFERED at `path`, the field of the choice or of the move.
  */
-export function assertFullSortOffered(sampleSize: number | null, heldQty: Prisma.Decimal): void {
+export function assertFullSortOffered(sampleSize: number | null, heldQty: Prisma.Decimal, path: Array<string | number>): void {
     if (offersFullSort(sampleSize, toQty(heldQty))) return;
     const message = "Sortir 100% tidak tersedia: semua unit sudah diperiksa, atau lot tidak punya rencana sampling";
-    throw new ValidationError(message, [{ path: ["decision_items", 0, "full_inspection"], message }], 422, "QC_FULL_INSPECTION_NOT_OFFERED");
+    throw new ValidationError(message, [{ path, message }], 422, "QC_FULL_INSPECTION_NOT_OFFERED");
 }
 
 /**

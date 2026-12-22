@@ -7,6 +7,7 @@ import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import type { CountIncomingInput } from "../../../modules/application/qc/incoming/incoming.count.service.js";
+import { moveToFullInspection } from "../../../modules/application/qc/incoming/incoming.full-inspection.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { qcRequestHash, type QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
@@ -15,10 +16,10 @@ import { boxEntry, countBody, fortyBoxes, weighedBoxes } from "./incoming.count-
 import { correctDecisionOf, decide, requestOf, THREE } from "./incoming.decision-lot.fixture.js";
 import { receiveInDirectFlow, seedDirectScenario } from "./incoming.direct.fixture.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
-import { FORBIDDEN, refusalOf, seedReceivedLots, STALE, STATE_INVALID, type ReceivedLots } from "./incoming.full-inspection.fixture.js";
+import { FORBIDDEN, inOrder, refusalOf, seedReceivedLots, STALE, STATE_INVALID, type ReceivedLots } from "./incoming.full-inspection.fixture.js";
 import { BASE, send, token } from "./incoming.routes.fixture.js";
 
-// T10 of docs/plans/2026-12-22-qc-full-inspection-main.md: the choice "Hitung 100%" of Cek Kuantitas, the full count, and its
+// T10 and T11 of docs/plans/2026-12-22-qc-full-inspection-main.md: the choice "Hitung 100%" of Cek Kuantitas, the full count, and its
 // correction (docs/modules/qc/full-inspection/README.md BR1, BR2, BR4, BR8–BR10, A3, A6; api.md → Cases while a HOLD is open; notes N7,
 // N11, N13, N17, N18 of the first plan). The lot has 1.000 pcs in 40 boxes of 25: a check opens 8 of them, and a full count opens all 40.
 // The correction of a HOLD whose full count waits needs the release key (BR18, AC35, AB11, N20).
@@ -366,14 +367,24 @@ describe("the correction of a full count (BR8, S13)", () => {
 });
 
 describe("the correction of a HOLD whose full count waits needs the release key (BR18, S14, N20)", () => {
+    const moveRequest = async (seeded: Seeded) => {
+        const { view, row } = await read(seeded);
+        return { expected_version: view.version, idempotency_key: crypto.randomUUID(), lot_slug: row.slug, expected_lot_version: row.version, check: "COUNT" as const };
+    };
     const seedHold = async (): Promise<Seeded> => {
         const seeded = await seedLot();
         await count(seeded, HOLD);
         return seeded;
     };
+    /** A plain HOLD of staff that Kepala QC moved to "Hitung 100%". */
+    const seedMoved = async (): Promise<Seeded> => {
+        const seeded = await seedHold();
+        await moveToFullInspection(seeded.slug, await moveRequest(seeded), KEPALA_QC);
+        return seeded;
+    };
     const activeCounts = async (seeded: Seeded) => (await read(seeded)).row.counts.filter((row) => !row.reversed);
 
-    for (const { origin, seed, at_check } of [{ origin: "a choice of staff", seed: seedOrder, at_check: true }] as const) {
+    for (const { origin, seed, at_check } of [{ origin: "a choice of staff", seed: seedOrder, at_check: true }, { origin: "a move by Kepala QC", seed: seedMoved, at_check: false }]) {
         test(`AC35, AB11: ${origin}: staff get 403 without and with each replacement, and nothing is stored`, async () => {
             const seeded = await seed();
             const replacements = [undefined, fortyBoxes(998), RELEASE_HELD, fortyBoxes(1000), fortyBoxes(995), HOLD, { ...HOLD, outcome: "RECHECK" as const }, ORDER, fullCount(998)];
@@ -429,13 +440,13 @@ describe("the correction of a HOLD whose full count waits needs the release key 
     });
 
     test("staff still correct a full count and a Release without a result; the order that opens again needs the key", async () => {
-        const seeded = await seedOrder();
+        const seeded = await seedMoved();
         await count(seeded, fullCount(995));
         await correct(seeded, fullCount(996));
         await correct(seeded);
         await count(seeded, RELEASE_HELD, KEPALA_QC);
         await correct(seeded);
-        expect(await activeCounts(seeded)).toMatchObject([{ outcome: "HOLD", full_inspection: { at_check: true } }]);
+        expect(await activeCounts(seeded)).toMatchObject([{ outcome: "HOLD", full_inspection: { at_check: false } }]);
         await expectRefused(seeded, [() => correct(seeded), () => correct(seeded, fortyBoxes(998))], FORBIDDEN);
     });
 
@@ -453,24 +464,57 @@ describe("the correction of a HOLD whose full count waits needs the release key 
         await expectRefused(seeded, [correctHeld], STATE_INVALID);
     });
 
-    test("S11: a resend of Kepala QC returns the first result after the key is gone", async () => {
-        const seeded = await seedOrder();
-        const release = await correctionFor(seeded, fortyBoxes(998));
-        const first = await incomingService.correct(seeded.slug, release, KEPALA_QC);
-        const before = await savedStateOf(seeded);
+    test("S11: a resend returns the first result: of Kepala QC after the key is gone, and of staff after a move of the new HOLD", async () => {
+        const ordered = await seedOrder();
+        const release = await correctionFor(ordered, fortyBoxes(998));
+        const plain = await seedHold();
+        const newHold = await correctionFor(plain, HOLD);
+        const first = [await incomingService.correct(ordered.slug, release, KEPALA_QC), await incomingService.correct(plain.slug, newHold, STAFF)];
+        await moveToFullInspection(plain.slug, await moveRequest(plain), KEPALA_QC);
+        const before = [await savedStateOf(ordered), await savedStateOf(plain)];
 
-        expect(await incomingService.correct(seeded.slug, release, STAFF)).toEqual({ incoming: first.incoming, replayed: true });
+        const again = [await incomingService.correct(ordered.slug, release, STAFF), await incomingService.correct(plain.slug, newHold, STAFF)];
 
-        expect(first.replayed).toBe(false);
-        expect(await savedStateOf(seeded)).toEqual(before);
+        expect(first.map((answer) => answer.replayed)).toEqual([false, false]);
+        expect(again).toEqual(first.map(({ incoming }) => ({ incoming, replayed: true })));
+        expect([await savedStateOf(ordered), await savedStateOf(plain)]).toEqual(before);
     });
 
     test("T07: ten parallel sends of one correction by Kepala QC have one effect", async () => {
-        const seeded = await seedOrder();
+        const seeded = await seedMoved();
         const request = await correctionFor(seeded, fortyBoxes(998));
         const answers = await Promise.all(Array.from({ length: 10 }, () => incomingService.correct(seeded.slug, request, KEPALA_QC)));
         expect(answers.filter((answer) => !answer.replayed)).toHaveLength(1);
         expect(await savedStateOf(seeded)).toMatchObject({ accepted: 998, hold: 998, open: 2, counts: 2, orders: 1, corrections: 1 });
+    });
+
+    test("T07, D14: the move first: the correction of staff gets STALE_VERSION, and 403 with the new versions", async () => {
+        for (const entry of [undefined, fortyBoxes(998)]) {
+            const seeded = await seedHold();
+            const [order, correction] = [await moveRequest(seeded), await correctionFor(seeded, entry)];
+
+            const answers = await inOrder(
+                { id: seeded.id }, () => moveToFullInspection(seeded.slug, order, KEPALA_QC), () => incomingService.correct(seeded.slug, correction, STAFF),
+            );
+
+            expect(answers).toEqual(["saved", "STALE_VERSION"]);
+            expect(await activeCounts(seeded)).toMatchObject([{ outcome: "HOLD", full_inspection: { at_check: false } }]);
+            await expectRefused(seeded, [() => correct(seeded, entry)], FORBIDDEN);
+        }
+    });
+
+    test("T07, D14: the correction of staff first: the move gets STALE_VERSION, and no order is stored", async () => {
+        for (const entry of [undefined, fortyBoxes(998)]) {
+            const seeded = await seedHold();
+            const [order, correction] = [await moveRequest(seeded), await correctionFor(seeded, entry)];
+
+            const answers = await inOrder(
+                { id: seeded.id }, () => incomingService.correct(seeded.slug, correction, STAFF), () => moveToFullInspection(seeded.slug, order, KEPALA_QC),
+            );
+
+            expect(answers).toEqual(["saved", "STALE_VERSION"]);
+            expect(await prisma.qCFullInspection.count({ where: { count: { lot_id: seeded.lot_ids[0]! } } })).toBe(0);
+        }
     });
 });
 

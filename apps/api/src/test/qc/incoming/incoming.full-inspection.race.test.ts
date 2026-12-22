@@ -4,12 +4,11 @@ import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
-import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { decisionsOf, requestOf } from "./incoming.decision-lot.fixture.js";
 import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
-    KEPALA_QC, save, saveDestructiveSort, seedDirectLot, seedDirectSpecialLot, seedOlderLots, sendAs, SORT, sortResult, STAFF,
+    inOrder, KEPALA_QC, save, saveDestructiveSort, seedDirectLot, seedDirectSpecialLot, seedOlderLots, sendAs, SORT, sortResult, STAFF,
 } from "./incoming.full-inspection.fixture.js";
 import { cleanupPlanIncoming, decisionStateOf, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
@@ -28,19 +27,6 @@ beforeEach(cleanupPlanIncoming);
 afterEach(cleanupPlanIncoming);
 
 const REVERSER = staffActor([PERMISSIONS.qc.issueReverse, ...LOCAL_PURCHASE_KEYS]);
-const outcome = (call: Promise<unknown>) => call.then(() => "saved", (error: { code?: string }) => error.code ?? String(error));
-/** Runs the two requests behind the held Incoming row, in the given order. */
-const inOrder = async (seeded: SeededPlanIncoming, first: () => Promise<unknown>, second: () => Promise<unknown>): Promise<string[]> => {
-    const holder = await holdLock(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ${seeded.id}::uuid FOR UPDATE`;
-    });
-    const winner = outcome(first());
-    await waitForLockWaiters(1);
-    const loser = outcome(second());
-    await waitForLockWaiters(2);
-    await holder.release();
-    return Promise.all([winner, loser]);
-};
 const resultsOf = async (seeded: SeededPlanIncoming) => (await decisionsOf(seeded.lot_ids[0]!)).filter((row) => row.checked_qty !== null).length;
 const lotVersion = async (seeded: SeededPlanIncoming) => (await prisma.qCLot.findUniqueOrThrow({ where: { id: seeded.lot_ids[0]! } })).version;
 

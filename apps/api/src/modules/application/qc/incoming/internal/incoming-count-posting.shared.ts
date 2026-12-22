@@ -115,9 +115,18 @@ async function assertCountEntry(tx: QCClient, item: CountItemInput, lot: LockedL
     }
     const [first] = issues;
     if (first) throw new ValidationError(first.message, issues.map((issue) => ({ ...issue, path: ["count_items", 0, ...issue.path] })));
-    if (item.full_inspection && !offersFullCount({ total_box_count: summary.total_box_count, opened_box_count: item.opened_box_count, unit })) {
-        throw new ValidationError(FULL_COUNT_NOT_OFFERED, [{ path: ["count_items", 0, "full_inspection"], message: FULL_COUNT_NOT_OFFERED }], 422, "QC_FULL_INSPECTION_NOT_OFFERED");
+    if (item.full_inspection) {
+        assertFullCountOffered({ total_box_count: summary.total_box_count, opened_box_count: item.opened_box_count, unit }, ["count_items", 0, "full_inspection"]);
     }
+}
+
+/**
+ * full-inspection BR4, A3: "Hitung 100%" needs a box that the count did not open, and a KG lot has at most 500 boxes. 422
+ * QC_FULL_INSPECTION_NOT_OFFERED at `path`, the field of the choice or of the move.
+ */
+export function assertFullCountOffered(count: Parameters<typeof offersFullCount>[0], path: Array<string | number>): void {
+    if (offersFullCount(count)) return;
+    throw new ValidationError(FULL_COUNT_NOT_OFFERED, [{ path, message: FULL_COUNT_NOT_OFFERED }], 422, "QC_FULL_INSPECTION_NOT_OFFERED");
 }
 
 /** A count without a difference has no choice to make, so it is a Release (final-decision BR4). */

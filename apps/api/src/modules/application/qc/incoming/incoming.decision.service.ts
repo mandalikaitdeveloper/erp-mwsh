@@ -300,7 +300,7 @@ async function checkLot(tx: QCClient, { identity, data, item, stored, actor, ide
     const destroyedQty = destroyed.reduce((total, test) => total.plus(test.qty), ZERO);
     // A HOLD keeps the undecided quantity without the units that this check destroys.
     const heldQty = lot.hold_qty.minus(destroyedQty);
-    if (item.full_inspection) assertFullSortOffered(history.sample === undefined ? plan?.sample_size ?? null : null, heldQty);
+    if (item.full_inspection) assertFullSortOffered(history.sample === undefined ? plan?.sample_size ?? null : null, heldQty, ["decision_items", 0, "full_inspection"]);
     assertCheckRules(entry, decisionLot, restarted && { recheck_reason: item.recheck_reason });
 
     const occurredOn = serverBusinessDate();
