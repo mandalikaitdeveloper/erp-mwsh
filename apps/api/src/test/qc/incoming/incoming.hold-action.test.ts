@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import type { HoldActionInput } from "../../../modules/application/qc/incoming/incoming.hold-action.service.js";
-import { seedHold } from "../qc.fixture.js";
+import { seedHold, seedHoldRevisions } from "../qc.fixture.js";
 import { cleanupQcIncoming, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
-    change, correct, endHold, FOUR_TEXTS, HOLD_KINDS, lotVersion, NO_TEXTS, readLot, removeFile, revisionsOf, rowsOf, seedHeldLot, send, stockOf, textsOf,
+    change, correct, endHold, FOUR_TEXTS, HOLD_KINDS, holdRow, lotVersion, NO_TEXTS, readLot, removeFile, revisionsOf, rowsOf, seedHeldLot, send, stockOf, textsOf,
     upload, type HeldLot,
 } from "./incoming.hold-action.fixture.js";
 
@@ -67,6 +67,23 @@ describe.each([...HOLD_KINDS])("the texts of a %s HOLD", (kind) => {
             expect(new Date(changed_at).getTime()).toBeGreaterThanOrEqual(started);
             expect(new Date(changed_at).getTime()).toBeLessThanOrEqual(Date.now());
         }
+    });
+
+    test("F4: a change after a revision with a time in the future gets that time, so the history keeps the order of the revisions", async () => {
+        const lot = await seedHeldLot(kind);
+        const { id } = await holdRow(lot);
+        // The clock of another host was one hour ahead.
+        const future = new Date(Date.now() + 3_600_000);
+        await seedHoldRevisions({ kind, id }, [{ revision: 1, root_cause: "A", changed_at: future }]);
+
+        await change(lot, { root_cause: "B" });
+        await change(lot, { root_cause: "C" });
+
+        expect((await revisionsOf(lot)).map((row) => [row.revision, row.changed_at])).toEqual([[1, future], [2, future], [3, future]]);
+        const { row } = await readLot(lot);
+        expect(row.hold_action_changes!.map((shown) => shown.changes)).toEqual([
+            [{ field: "root_cause", from: null, to: "A" }], [{ field: "root_cause", from: "A", to: "B" }], [{ field: "root_cause", from: "B", to: "C" }],
+        ]);
     });
 
     test("the audit event names its source, the revision, and the lot; it holds the result, and the page timeline leaves it out", async () => {

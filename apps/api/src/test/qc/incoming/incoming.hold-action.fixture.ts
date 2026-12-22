@@ -1,7 +1,7 @@
 import prisma from "../../../config/prisma.js";
 import type { RequestUser } from "../../../types/index.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
-import { changeHoldAction, type HoldActionInput } from "../../../modules/application/qc/incoming/incoming.hold-action.service.js";
+import { changeHoldAction, type HoldActionInput, type HoldActionTarget } from "../../../modules/application/qc/incoming/incoming.hold-action.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { attachReceiveDocuments, type HoldKind } from "../qc.fixture.js";
 import { boxEntry, countBody } from "./incoming.count-body.fixture.js";
@@ -101,7 +101,7 @@ export const FOUR_TEXTS = { root_cause: "Segel box rusak", corrective_action: "S
 /** A change with a new key on the current lot version. An absent text is null. */
 export const textsOf = async (lot: HeldLot, over: Partial<HoldActionInput> = {}): Promise<HoldActionInput> =>
     ({ ...NO_TEXTS, idempotency_key: crypto.randomUUID(), expected_lot_version: await lotVersion(lot), ...over });
-export const send = (lot: HeldLot, input: HoldActionInput, actor: RequestUser = SYSTEM_ACTOR, target: { slug?: string; hold_slug?: string } = {}) =>
+export const send = (lot: HeldLot, input: HoldActionInput, actor: RequestUser = SYSTEM_ACTOR, target: Partial<HoldActionTarget> = {}) =>
     changeHoldAction({ slug: lot.slug, type: OWNER_TYPES[lot.kind], hold_slug: lot.hold.slug, ...target }, input, actor);
 export const change = async (lot: HeldLot, over: Partial<HoldActionInput> = {}) => send(lot, await textsOf(lot, over));
 
@@ -115,6 +115,11 @@ export const removeFile = async (lot: HeldLot, file: string) => attachmentServic
     expected_version: await lotVersion(lot), idempotency_key: crypto.randomUUID(), reason: "Salah file",
 }, SYSTEM_ACTOR);
 
+/** The id of the HOLD row, for a revision that a test writes itself. */
+export const holdRow = (lot: HeldLot): Promise<{ id: string }> => {
+    const query = { where: { slug: lot.hold.slug }, select: { id: true } };
+    return lot.kind === "decision" ? prisma.qCDecision.findUniqueOrThrow(query) : prisma.qCCount.findUniqueOrThrow(query);
+};
 const ownerOf = (lot: HeldLot) => (lot.kind === "decision" ? { decision: { slug: lot.hold.slug } } : { count: { slug: lot.hold.slug } });
 export const revisionsOf = (lot: HeldLot) => prisma.qCHoldAction.findMany({ where: ownerOf(lot), orderBy: { revision: "asc" } });
 export const activeFiles = (lot: HeldLot) => prisma.qCAttachment.count({ where: { ...ownerOf(lot), deleted_at: null } });

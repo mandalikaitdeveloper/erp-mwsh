@@ -104,8 +104,9 @@ async function saveTexts(
     const saved = await tx.qCHoldAction.create({
         data: {
             slug: `qcha-${crypto.randomUUID()}`, ...owner, revision: (current?.revision ?? 0) + 1, ...textsOf(data),
-            // The time after the lock. The column has no default (data.md → Reads).
-            changed_by: actor.email, changed_by_id: actor.id, changed_at: new Date(),
+            // The time after the lock, and never earlier than the revision before it, so a wrong clock of a host cannot change the
+            // order in one HOLD. The column has no default (data.md → Reads).
+            changed_by: actor.email, changed_by_id: actor.id, changed_at: new Date(Math.max(Date.now(), current?.changed_at.getTime() ?? 0)),
         },
         select: { id: true, revision: true },
     });
