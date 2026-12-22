@@ -51,6 +51,8 @@ Modules: [qc/final-decision](../modules/qc/final-decision/ui.md)
 | review CODE r2 | T1 | codex:gpt-6.3-astra high | `2ad57a02f` | `codex exec -s read-only` | REVISE at `2ad57a02f`; 1 open medium | F1–F4 closed, F5 open low, F6 new; `docs/reviews/2026-12-22-qc-receive-form-layout-code-branch-r2.md` |
 | verify | T2 | claude:claude-opus-5-6 | `2ad57a02f` | `bun run --cwd apps/web test:logic`; `test:ui` (3 shards); verify-greps; `check:security` | 0; 0; 0; 0 | 5,306 logic tests; 4,767 UI tests; no grep hit; PASS |
 | fix CODE r2 | T1 | claude:claude-opus-5-6 | `2ad57a02f` → `c0c5d438c` | `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-receive-dialog.test.tsx` | 0 | F6: one class. RED 1 fail, GREEN. No lesson |
+| review CODE r3 (fix-only) | T1 | codex:gpt-6.3-astra high | `27fbc64bb` | `codex exec -s read-only` | APPROVED at `27fbc64bb`; 0 open high or medium | F7 low, accepted; `docs/reviews/2026-12-22-qc-receive-form-layout-code-branch-r3.md` |
+| verify | T2 | claude:claude-opus-5-6 | `27fbc64bb` | `bun run --cwd apps/web check`; `test:logic`; `test:ui` (3 shards); verify-greps; `check-parity --strict`; `check:security` | 0; 0; 0; 0; 0; 0 | 11 architecture, 5,306 logic, and 4,767 UI tests; PASS, 220 changed files |
 
 ## Record
 
