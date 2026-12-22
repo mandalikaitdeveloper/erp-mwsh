@@ -1,6 +1,6 @@
 # QC category scope keys — API
 
-Status: designed (branch `feature/item-s12d-followups`, plan d). Rules: [README](README.md). Screens: [ui.md](ui.md).
+Status: implemented (branch `feature/item-s12d-followups`, plan d). Rules: [README](README.md). Screens: [ui.md](ui.md).
 No new endpoint, no request or response field change. The change is which permission key each QC check reads (H06: the
 wire stays the same; a 403 moves from one key to another).
 

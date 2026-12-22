@@ -20,6 +20,8 @@ optional in the response schemas, and no existing response object gains a field 
 | GET | existing Goods Issue list and detail of `qc/issue` | The list rows add `lot_code` and `special_test` (`name`, or null); the detail adds `special_test` and `reversal_blocked` (`LOT_DECIDED` or null). One batched query per page; no per-row read. Consumer: the Goods Issue list and detail | as today | 200 | as today | implemented |
 | GET | existing Purchasing REJECT follow-up reads (`purchase`) | Return only the lines and photos that make up REJECT (BR13). Consumer: the follow-up screen | as today | 200 | as today | implemented |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 No endpoint changes for Keputusan Akhir (`POST /qc/incoming/:slug/final-decisions`): it shows no line for the destroyed units
 (BR17), and its GOOD already excludes them through the undecided quantity.
 
@@ -156,6 +158,8 @@ The request hash (S11) adds `special_tests` only when the item has it, so an old
 | 422 | `QC_DEFECT_PHOTO_LIMIT` | Changed: more than 5 photos in the visual test or in one special test, before any upload (BR10, AC23) | implemented |
 | 422 | `QC_HOLD_PHOTO_REQUIRED` | Existing, plus: a `HOLD` line of a special test without a photo (AC24) | implemented |
 | 422 | `VALIDATION_ERROR` | More than 3 tests, an empty array, an empty or duplicate name, a reason without a slug, a missing `total_issue_qty`, a value above n unit, a line that is not a whole number above 0, a line sum that differs, an unknown field (AC4, AC5, AC6, AC7, AC8, AC9, AB1) | implemented |
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 ## Contract changes
 

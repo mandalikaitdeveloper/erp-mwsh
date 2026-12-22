@@ -42,6 +42,8 @@ Entry per role:
 | `/qc/sampling-standard/$slug` | One version: display, and edit of the draft | `qc:sampling-standard:read` | edit, delete (`write`); publish, set default, archive, restore (`publish`) | implemented |
 | `/qc/incoming/$slug` (existing) | Plan per lot, version choice in "Keputusan Kualitas" | `qc:incoming:read` + PO category grant | decide (`qc:incoming:decide`); choose a version (`qc:incoming:sampling-choose`) | implemented |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 In this file `read`, `write`, and `publish` mean `qc:sampling-standard:read`, `:write`, and
 `:publish`.
 
@@ -146,6 +148,8 @@ LOT-0012 · Sampel 80 pcs · Ac 2 / Re 3 · Ubah standar
 | Plan refresh | the plan and `plan_key` of each decidable lot for the chosen version | `GET /api/app/qc/incoming/:slug/sampling-plans?standard` | `qc:incoming:sampling-choose` + `qc:incoming:read` + PO category grant | AC14 |
 | Simpan | per decided lot: `sampling_plan_key`; for a lot with a plan and a non-default choice also `sampling_standard_slug` and `sampling_reason` | `POST /api/app/qc/incoming/:slug/decisions` (existing) | `qc:incoming:decide` (+ `qc:incoming:sampling-choose` for a choice) + PO category grant | AC14–AC20, AC29 |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 ## Permission matrix
 
 "Kepala QC" holds `read`, `write`, `publish`, `qc:incoming:decide`, and
@@ -159,6 +163,8 @@ LOT-0012 · Sampel 80 pcs · Ac 2 / Re 3 · Ubah standar
 | See the plan of a lot (`qc:incoming:read` + PO category grant) | deny | deny | allow | allow | allow |
 | Decide a lot with the default version (`qc:incoming:decide`) | deny | deny | allow | allow | allow |
 | Choose another version per lot (`qc:incoming:sampling-choose`) | deny | deny | deny | allow | allow |
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 "QC staff without the choose key" holds `qc:incoming:read` and `qc:incoming:decide` only; after
 the migration it also holds `read` (BR16).

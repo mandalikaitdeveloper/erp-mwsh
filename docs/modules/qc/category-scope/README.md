@@ -1,6 +1,6 @@
 # QC category scope keys (QC without Purchase Order access)
 
-Status: discovery (branch `feature/item-s12d-followups`, plan d of 4, tier Full)
+Status: implemented (branch `feature/item-s12d-followups`, plan d of 4, tier Full; [plan](../../../plans/2026-12-22-qc-category-scope.md))
 Owner modules: backend `apps/api/src/modules/application/qc/`; contract `packages/shared/src/rbac/`; frontend `apps/web/src/features/qc/`; migration `apps/api/prisma/migrations/`
 Base path: `/api/app/qc`
 Plans: pending (`feature-plan`)
@@ -77,10 +77,10 @@ keeps the category isolation (AB5) without access to the Purchase Order module.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| QC staff | Read Incoming, lots, files, Goods Issue, Penyerahan of category X | `qc:*:read` + `qc:category:<x>:read` | PO category X | planned |
-| QC staff | Save a check, upload a file, Goods Issue, Penyerahan of category X | the QC action key + `qc:category:<x>:read` | PO category X | planned |
-| QC receiver | Receive, count, cancel, correct a receipt of category X | the QC action key + `qc:category:<x>:read` + `purchase:po:<x>:receive` or `:reverse` | PO category X | planned |
-| Administrator | Grant the new keys in the role editor | `rbac` keys | all | planned |
+| QC staff | Read Incoming, lots, files, Goods Issue, Penyerahan of category X | `qc:*:read` + `qc:category:<x>:read` | PO category X | implemented |
+| QC staff | Save a check, upload a file, Goods Issue, Penyerahan of category X | the QC action key + `qc:category:<x>:read` | PO category X | implemented |
+| QC receiver | Receive, count, cancel, correct a receipt of category X | the QC action key + `qc:category:<x>:read` + `purchase:po:<x>:receive` or `:reverse` | PO category X | implemented |
+| Administrator | Grant the new keys in the role editor | `rbac` keys | all | implemented |
 
 ## Scope
 
@@ -98,13 +98,13 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | `@erp/shared` adds `qc:category:fragrance:read`, `qc:category:import:read`, and `qc:category:local:read` in the group "QC — Kategori PO". They depend on no other key. | Issue #1026 option 1; user 2026-12-22 | `@erp/shared` | planned |
-| BR2 | Every QC category check that requires `purchase:po:<category>:read` today requires `qc:category:<category>:read` instead: lists, details, downloads, sampling plans, photos, checks, final decisions, DECISION corrections, attachment writes, Goods Issue, and Penyerahan. | User 2026-12-22 | QC services | planned |
-| BR3 | A QC receive or reverse path requires `qc:category:<category>:read` and the Purchase receive or reverse key of the category. | User 2026-12-22 (R1) | QC services | planned |
-| BR4 | A QC list returns only the rows of the categories whose QC key the actor holds. Without any QC category key, the list is empty. | AB5; `incoming.service.ts:77-80` | QC services | planned |
-| BR5 | A data migration adds `qc:category:<category>:read` to each role that holds `purchase:po:<category>:read` and at least one `qc:` key. It removes no key. A second run changes nothing. | User 2026-12-22 | migration | planned |
-| BR6 | The Incoming detail shows the PO number as a link only when the actor holds `purchase:po:<category>:read` of that PO; otherwise as plain text. | Issue #1026 AC4 | web | planned |
-| BR7 | The QC web gates (file preview and download, lot print, decision history, receive permissions) use `qc:category:<category>:read` where they use the Purchase read key today. | User 2026-12-22 | web | planned |
+| BR1 | `@erp/shared` adds `qc:category:fragrance:read`, `qc:category:import:read`, and `qc:category:local:read` in the group "QC — Kategori PO". They depend on no other key. | Issue #1026 option 1; user 2026-12-22 | `@erp/shared` | implemented |
+| BR2 | Every QC category check that requires `purchase:po:<category>:read` today requires `qc:category:<category>:read` instead: lists, details, downloads, sampling plans, photos, checks, final decisions, DECISION corrections, attachment writes, Goods Issue, and Penyerahan. | User 2026-12-22 | QC services | implemented |
+| BR3 | A QC receive or reverse path requires `qc:category:<category>:read` and the Purchase receive or reverse key of the category. | User 2026-12-22 (R1) | QC services | implemented |
+| BR4 | A QC list returns only the rows of the categories whose QC key the actor holds. Without any QC category key, the list is empty. | AB5; `incoming.service.ts:77-80` | QC services | implemented |
+| BR5 | A data migration adds `qc:category:<category>:read` to each role that holds `purchase:po:<category>:read` and at least one `qc:` key. It removes no key. A second run changes nothing. | User 2026-12-22 | migration | implemented |
+| BR6 | The Incoming detail shows the PO number as a link only when the actor holds `purchase:po:<category>:read` of that PO; otherwise as plain text. | Issue #1026 AC4 | web | implemented |
+| BR7 | The QC web gates (file preview and download, lot print, decision history, receive permissions) use `qc:category:<category>:read` where they use the Purchase read key today. | User 2026-12-22 | web | implemented |
 | BR8 | `GET /purchase/po/:slug` and the Purchase screens keep their rule: a user without a Purchase category key gets 403. | `purchase/po/po.route.ts:101` | Purchase route | unchanged |
 | BR9 | The Penyerahan warehouse-receiver bypass (`penyerahan.service.ts:292`) and the quantity-difference notification recipients stay as they are. | Findings | QC services | unchanged |
 
@@ -131,10 +131,10 @@ QA scope: report needed (joint QA of the branch): black box AC1–AC12, white bo
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Cross-category read | A user with only `qc:category:fragrance:read` requests a Local Incoming id, file, or Goods Issue | 403 or 404; not in the list | BR2, BR4, S05 | API test | planned |
-| AB2 | Price leak through QC | A QC-only user calls the Purchase Order detail | 403 | BR8 | API test | planned |
-| AB3 | Over-grant | The migration gives the QC key to a Purchasing-only role | Not granted (AC9) | BR5 | migration test | planned |
-| AB4 | Replay across scope | A user replays an idempotent QC write after losing the QC category key | 403 on replay (`incoming-lock.shared.ts:113-119`) | BR2 | API test | planned |
+| AB1 | Cross-category read | A user with only `qc:category:fragrance:read` requests a Local Incoming id, file, or Goods Issue | 403 or 404; not in the list | BR2, BR4, S05 | API test | implemented |
+| AB2 | Price leak through QC | A QC-only user calls the Purchase Order detail | 403 | BR8 | API test | implemented |
+| AB3 | Over-grant | The migration gives the QC key to a Purchasing-only role | Not granted (AC9) | BR5 | migration test | implemented |
+| AB4 | Replay across scope | A user replays an idempotent QC write after losing the QC category key | 403 on replay (`incoming-lock.shared.ts:113-119`) | BR2 | API test | implemented |
 
 ## Coverage
 
@@ -167,6 +167,12 @@ QA scope: report needed (joint QA of the branch): black box AC1–AC12, white bo
   (`permission-dependencies.ts:130`). QC receivers keep Purchase Order access. → A: Accept the risk (user). Recorded as R1.
 - R1 (accepted risk): a QC role with a Purchase receive or reverse key keeps Purchase Order read access through the
   dependency. QC roles without those keys lose it. A follow-up can add QC-owned receive keys.
+
+### Session 2026-12-22 (build)
+
+- The "Batal" button of the Incoming detail needs `qc:incoming:cancel`, the QC category read key, and the Purchase
+  receive key, as the server cancel does (ui.md → Permission matrix). The 403 messages still name the missing key
+  (pre-existing, accepted as risk F2).
 
 ## Ready
 

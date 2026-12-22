@@ -23,9 +23,9 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/qc/incoming`, `/qc/incoming/$slug` | Incoming list and detail | `qc:incoming:read` + `qc:category:<category>:read` | as today; file preview and download, lot print, history use the QC category key | planned (gate change) |
-| `/qc/issue`, `/qc/penyerahan` | Goods Issue and Penyerahan | QC read key + `qc:category:<category>:read` | as today | planned (server scope only) |
-| Role editor (existing) | Grant keys to a role | `rbac` keys | tick the three new keys | planned (new group) |
+| `/qc/incoming`, `/qc/incoming/$slug` | Incoming list and detail | `qc:incoming:read` + `qc:category:<category>:read` | as today; file preview and download, lot print, history use the QC category key | implemented (gate change) |
+| `/qc/issue`, `/qc/penyerahan` | Goods Issue and Penyerahan | QC read key + `qc:category:<category>:read` | as today | implemented (server scope only) |
+| Role editor (existing) | Grant keys to a role | `rbac` keys | tick the three new keys | implemented (new group) |
 
 ## Screen design decisions (frontend-design, 2026-12-22)
 

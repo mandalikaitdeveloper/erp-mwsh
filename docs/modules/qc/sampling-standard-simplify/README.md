@@ -79,6 +79,8 @@ other settings.
 | QC staff, Kepala QC | Pick a version other than the default per lot at a decision | `qc:incoming:sampling-choose` (new) | PO category grant, as the decision | implemented |
 | QC staff | Decide a lot with the default version | `qc:incoming:decide` (existing) | PO category grant | implemented |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 `qc:sampling-standard:manage` is removed. A system position passes every permission check. Do
 not use it to show a 403 or a hidden control.
 
@@ -191,6 +193,8 @@ QA scope: report needed: black box AC1–AC33, white box BR1–BR20.
 | AB9 | Lost answer resend | The answer of "Jadikan Default", "Arsipkan", or "Pulihkan" is lost and the client sends again | The first result; no second effect | S11 | API test (held lock) | implemented |
 | AB10 | Changed history | A direct update or delete of an event row or a stored plan | The database refuses it | S13, S17 | existing API test | implemented |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 ## Approach
 
 One approach: keep the versioned master and its guards, add a name, a default mark, and an
@@ -213,6 +217,8 @@ ranges, so the range editing of the old screen goes away (BR4, BR5: only cells a
 | D10, FD04 | The list stays paged. The version picker of "Keputusan Kualitas" searches the published versions by name on the server, one list window per search, page by page. With a search, the exact name match comes first, so every version is reachable (CODE fe r1 F10) | `api.md`, `ui.md` |
 | T13 | Golden fixture for the ISO table: AQL 4,0 equals the built-in template; the AQL 1,0 cells of AC2 | BR4 |
 | DS-M07, FS12 | The three new writes use the shared outcome layer | `ui.md` |
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 ## Coverage
 

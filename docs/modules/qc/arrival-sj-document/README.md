@@ -106,6 +106,8 @@ No new permission key.
 | QC staff | Read and download the files | `qc:incoming:read` and the Purchase category read key of the PO | all | implemented (key) |
 | QC staff with the create key | Also add a file, before and after the receive | `qc:incoming:create` and the Purchase category read key of the PO | all | implemented (key) |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 A system position passes every permission check. Do not use it to show a 403 or a hidden
 control.
 
@@ -178,6 +180,8 @@ form and an endpoint change).
 | AB4 | Delete after receive | A delete request sent while the receive commits | The delete is refused when the receive commits first | D12, S13 | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` | implemented |
 | AB5 | Cross-category read | An actor without the Purchase category key of the PO downloads the file | 404 or 403 as the attachment service does now | S05 | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` | implemented |
 | AB6 | Disguised file | An executable renamed to `.pdf` | Refused by the content type check of the existing service | S (uploads) | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` | implemented |
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 ## SOP decisions
 

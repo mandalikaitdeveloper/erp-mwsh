@@ -72,6 +72,8 @@ Exists:
 - One `AttachmentList` serves the owners INCOMING, ISSUE, and HANDOVER.
 - Allowed file types: PDF, JPEG, PNG, WebP (`QC_ATTACHMENT_MIME_TYPES`).
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 Reuse: `buildCountItems`, `buildDecisionItems`, `holdAfterDecision` (`incoming-forms.ts`),
 `QCQty`, `qty` (`qc-ui.tsx`), `Dialog`, `CheckboxForm`, `InputForm`, `Button`, `presignUrl`
 (`apps/api/src/lib/s3.ts:34`).
@@ -105,6 +107,8 @@ No new permission key. No permission changes.
 | QC staff | Correct a count (Koreksi Hitung) | `qc:incoming:count` and the Purchase category receive key of the PO (BR15; change 2) | PO category grant | implemented |
 | QC staff | Correct a receipt or a decision | `qc:incoming:correct`; a receipt correction also needs the Purchase category reverse key | PO category grant | implemented (key) |
 | Reader | View and download a QC attachment | the owner read key (`qc:incoming:read`, `qc:issue:read`, or `qc:handover:read`) and the Purchase category read key of every PO behind the owner (`attachment.service.ts:78-82`) | PO category grant | implemented (key) |
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
 control.
@@ -149,6 +153,8 @@ Out of scope:
 | BR17 | The lot history labels a correction in Indonesian: "Koreksi penerimaan", "Koreksi hitung", "Koreksi keputusan" | user 2026-11-23 (QA finding Q6) | page | implemented |
 | BR11 | The download route takes `disposition` = `inline` (default) or `attachment`. The signed URL carries that disposition | user 2026-11-23; MDN | route, service | implemented |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 ## Acceptance criteria
 
 | ID | Rule | Given / when / then | Screen | Covered by |
@@ -177,6 +183,8 @@ Out of scope:
 | AC22 | BR11 | Given a reader, when a client sends `disposition=download`, then the API returns 422 `VALIDATION_ERROR` | - | API test |
 | AC23 | BR10 | Given an INCOMING reader without the Purchase category read key, when the user opens the detail, then neither "Lihat" nor "Unduh" shows; a direct download call for any owner type gets 403 | `/qc/incoming/$slug` | FE UI test (existing gate) |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 | AC24 | BR12 | Given a lot counted 27 (received 30, no decision), when the user opens `Koreksi` on that count, chooses "Ada Selisih" with Kurang 2 and a reason, and saves, then one request reverses the 27 and records 28; HOLD becomes 28 and the lot stays counted | `/qc/incoming/$slug` | API test + FE UI test + QA black box |
 | AC25 | BR12 | Given the same lot, when the user chooses "Sesuai Diterima" in `Koreksi`, then the new count is 30 with delta 0 against the reference | `/qc/incoming/$slug` | API test + FE logic test |
 | AC26 | BR12 | Given a Koreksi Hitung whose new count is above the PO remainder without an over-receipt reason, when it is saved, then the API refuses it and neither the reversal nor the new count is recorded (HOLD and coverage unchanged) | `/qc/incoming/$slug` | API test |
@@ -203,6 +211,8 @@ QA scope: report needed: black box AC1–AC33, white box BR1–BR17.
 | AB9 | Changed replacement on a replayed key | A client resends a Koreksi Hitung with the same `idempotency_key` but another replacement quantity | 409 `IDEMPOTENCY_CONFLICT`; the replacement is part of the request hash | S11 | API test | planned |
 | AB8 | Half correction | The replacement count fails a guard after the reversal step | One transaction: the reversal is rolled back; HOLD and coverage unchanged | BR12, D14 | API test | planned |
 | AB6 | Cross-scope file | A reader without the owner key or a PO category read key requests a download | 403 as today (owner rules, `attachment.service.ts:78-82`) | S09 | existing attachment route tests | implemented |
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 ## SOP decisions
 
@@ -268,6 +278,8 @@ Ready: 2026-11-23, user — the Definition of Ready holds (`feature-discovery` s
   key, because their response DTOs carry no PO category. The API refuses with 403, and the web app
   shows the error message. Pre-existing before this change; closing it needs a contract change
   (fe security finding 1, `docs/reviews/2026-11-23-qc-count-decision-ux-fe-security.md`).
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 ## Open questions
 

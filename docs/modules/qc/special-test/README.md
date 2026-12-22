@@ -132,8 +132,12 @@ the lot when the check is saved.
 | Corrector | Correct a check (the destructive Goods Issue stays) | `qc:incoming:correct` (existing, `incoming.service.ts:418`) | PO category grant | implemented |
 | Goods Issue reverser | Reverse a destructive Goods Issue while the lot is undecided (BR23) | `qc:issue:reverse` (existing, `issue.route.ts:47`) | as the Goods Issue reversal today | implemented |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 No new permission key. A missing PO category grant answers 403 `FORBIDDEN`, as the decision today (`qc.shared.ts:75-79`). A system
 position passes every permission check. Do not use it to show a 403 or a hidden control.
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 ## Scope
 
@@ -261,6 +265,8 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 | AB10 | Late reversal | A user reverses a destructive Goods Issue after Keputusan Akhir or `Penyerahan` to add units back | Refused; the lot, its batch, and downstream documents stay | BR23, S13 | API test | implemented |
 | AB11 | Claim inflation | The destructive lines reach the Purchasing REJECT follow-up | Only the lines that make up REJECT show | BR13 | API test | implemented |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 ## SOP decisions
 
 | Rule | Decision | Reason |
@@ -275,6 +281,8 @@ QA scope: report needed: black box AC1–AC45, white box BR1–BR24.
 | S19 | Photo counts are checked before any upload | AB5 |
 | DS-F04 | Cek Kualitas stays a dialog with stacked sections (known deviation) | user 2026-12-21; lot-inspection DEC21 |
 | DS-M03 | The first "Jadikan Default Uji Khusus" asks a confirmation; a move of the mark does not | BR6 |
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 ## Coverage
 

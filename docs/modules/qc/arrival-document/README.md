@@ -123,6 +123,8 @@ Open PO that excludes the received but not counted quantity.
 | Warehouse (QC) | `Terima Fisik` with the SJ number, the SJ date, and the SJ file | `qc:incoming:receive` (unchanged; the SJ file goes with the receive request, Q3) | PO category receive grant (unchanged) | implemented |
 | Planner | Read the RM Recommendation and Discontinue | forecast read keys (unchanged) | all | implemented |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 No new permission key. A system position passes every permission check.
 
 ## Scope

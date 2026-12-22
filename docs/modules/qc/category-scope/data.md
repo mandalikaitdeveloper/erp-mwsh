@@ -1,6 +1,6 @@
 # QC category scope keys — data
 
-Status: designed (branch `feature/item-s12d-followups`, plan d). Rules: [README](README.md) BR5.
+Status: implemented (branch `feature/item-s12d-followups`, plan d). Rules: [README](README.md) BR5.
 
 No table and no column. Role keys live in `roles.permissions String[]` (`apps/api/prisma/schema.prisma:242-258`).
 

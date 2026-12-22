@@ -1,6 +1,6 @@
 # QC category scope keys — flow
 
-Status: designed (branch `feature/item-s12d-followups`, plan d). Rules: [README](README.md). Contract: [api.md](api.md).
+Status: implemented (branch `feature/item-s12d-followups`, plan d). Rules: [README](README.md). Contract: [api.md](api.md).
 
 ## Check per request
 

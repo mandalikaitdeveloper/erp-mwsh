@@ -400,6 +400,8 @@ and "Laut" 7.200. The tables name a screen as `/qc/incoming/$slug` (Incoming) or
 | AC54 | BR48 | Given the decision of AC44, when Purchasing opens the PO detail, then "Tindak Lanjut REJECT" shows 2 "Tutup bocor" and 1 "Cetakan miring", and each photo opens | PO detail | API test + FE UI test |
 | AC55 | BR26, BR28 | Given a PO of 1.900 with Udara 1.800 and Laut 100, and Udara counted as 1.920 with a typed reason, then the PO is complete. When the warehouse receives Laut 100, then it is saved without a reason, and the item shows "Ada kelebihan" | Incoming, Delivery | API test |
 
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
+
 | AC56 | BR47 | Given the HOLD of AC45 with its BA uploaded, when QC saves REJECT 9 and later REJECT 991 for the rest, then both are saved without cacat sortir, because the whole lot is rejected | Incoming | API test |
 | AC57 | BR5, BR16, BR18 | Given a `KG` lot of 10 with Isi per box 25 and one box, when QC opens it and enters 9,9 as box sisa, then T is 0,15, the counted quantity is 10, and the Selisih is 0 | Incoming | calculation test + API test |
 | AC58 | BR24 | Given a PO item of 1.000 with 800 received and 200 closed as missing in the old flow, when a count has a surplus of 10, then a typed reason is required | Incoming | API test |
@@ -436,6 +438,8 @@ QA scope: report needed: black box AC1–AC67, white box BR1–BR57.
 | AB15 | Skipped HOLD | A direct request saves GOOD or REJECT at 9 of 80 without a HOLD | Refused; the server computes the recommendation | S10, BR39 | API test | implemented |
 | AB16 | Sample above GOOD | A decision with samples and a Goods Issue of the same lot run at the same time | Their sum never goes above GOOD; one is refused | D12–D14, BR55 | API test | implemented |
 | AB17 | BA deleted after the end | A request deletes the BA after the sort | Refused | BR53, S13 | API test | implemented |
+
+Changed by qc/category-scope (2026-12-22): the QC check reads `qc:category:<category>:read`.
 
 ## SOP decisions
 
