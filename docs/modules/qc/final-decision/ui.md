@@ -269,7 +269,7 @@ Dari Packing List saat Terima Fisik. @muted
 Jumlah box berbeda @muted
 Jumlah box dibuka: 8 box (√40 + 1 = 8 box, dibulatkan ke atas) @card
 Good: 7 box | Total good lot 998 Pcs | Jumlah Box | Isi per Box 25 Pcs | Box isi lebih @card
-Issue: 1 box | 2 Pcs | Jumlah Box | Issue per Box | Tambah Issue @card
+Issue: 1 box | Jumlah isi 23 Pcs | Selisih lot −2 Pcs | Jumlah Box | Isi Aktual per Box | Selisih −2 Pcs | Tambah Issue @card
 Good 998 · Issue 2
 Ulangi Pengecekan | Hold | Release @success | Tutup @muted
 ```
@@ -279,8 +279,8 @@ Ulangi Pengecekan | Hold | Release @success | Tutup @muted
 | Tab per cek | from the second check: "Cek 1 · Cek ulang", "Cek 2 · Sekarang". The last tab of a follow-up is "Tindak Lanjut". An earlier tab is read-only, and its only button is "Kembali ke Cek 2". Cek Kualitas has the same tabs | – | same as the dialog | AC37 |
 | Total Pcs | the total of the boxes, and the boxes of Terima Fisik as text. A lot without box lines shows empty fields | "Jumlah box berbeda" opens the fields, with the boxes of the Packing List above them; then Tambah Isi Lain, remove | `qc:incoming:count` + PO category keys | AC28, AC29, AC31 |
 | Jumlah box dibuka | text: the number and its formula, or "Naik dari 6 box karena 8 box tidak sesuai" | – | `qc:incoming:count` + PO category keys | AC1, AC30 |
-| Good | Jumlah box of the opened boxes, Total good lot, and how that total is made. Jumlah Box is a field: it shows the opened boxes without an issue, and another number moves the difference to Issue (BR31). Rows "Box isi lebih": Jumlah Box, Lebih per Box | Box isi lebih, remove | same | AC2, AC40 |
-| Issue | Jumlah box, Jumlah isi. Rows: Jumlah Box, Issue per Box. An empty row is ignored. A lot in KG has no rows | Tambah Issue, remove | same | AC2 |
+| Good | Jumlah box of the opened boxes, Total good lot, and how that total is made. Jumlah Box is a field: it shows the opened boxes without an issue, and another number moves the difference to Issue (BR31). Rows "Box isi lebih": Jumlah Box, Isi Aktual per Box, and the Selisih of the row (BR72). Contents of Isi per Box or less: "Isi harus lebih dari 25" | Box isi lebih, remove | same | AC2, AC40 |
+| Issue | Jumlah box, Jumlah isi (what these boxes hold), Selisih lot. Rows: Jumlah Box, Isi Aktual per Box, and the Selisih of the row (BR72). Contents of Isi per Box or more: "Isi harus kurang dari 25. Isi lebih dicatat di Box isi lebih." An empty row is ignored. A lot in KG has no rows | Tambah Issue, remove | same | AC2 |
 | Ulangi Pengecekan, Hold, Release | replace "Simpan" from the first entry in Issue, and with every difference. "Ulangi Pengecekan" shows no count, and it is off when no recheck is left | `POST /qc/incoming/:slug/counts` with the outcome | same | AC3–AC6 |
 | Simpan | a count without a difference | `POST /qc/incoming/:slug/counts` | same | AC3, AC5 |
 

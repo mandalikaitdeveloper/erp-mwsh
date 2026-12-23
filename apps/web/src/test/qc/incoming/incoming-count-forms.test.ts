@@ -41,7 +41,7 @@ describe("countColumns", () => {
       { box_content_qty: 25, normal_box_count: 18, remainder_qty: 10, findings: [found(1, 24.7, -0.3), found(1, 24.9, 0)] },
       { box_content_qty: 50, normal_box_count: 0, remainder_qty: null, findings: [found(2, 48, -4), found(1, 51, 1)] },
     ], -3.3)).toEqual({
-      good_boxes: 20, reject_boxes: 3, box_difference_qty: 0, good_rows: [
+      good_boxes: 20, reject_boxes: 3, reject_content_qty: 120.7, box_difference_qty: 0, good_rows: [
         { box_count: 18, content_qty: 25, quantity: 450 }, { box_count: 1, content_qty: 24.7, quantity: 24.7 }, { box_count: 1, content_qty: 10, quantity: 10 },
         { box_count: 2, content_qty: 48, quantity: 96 }, { box_count: 1, content_qty: 51, quantity: 51 },
       ],
