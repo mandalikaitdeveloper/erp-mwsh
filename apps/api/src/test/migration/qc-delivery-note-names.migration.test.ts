@@ -66,7 +66,7 @@ async function serverHasNamedNotNull(db: Client): Promise<boolean> {
 }
 
 /** Every name that the migration creates (BR15). The named NOT NULL constraints exist on PostgreSQL 18 and later only. */
-async function expectedNewNames(db: Client): Promise<string[]> {
+async function expectedNewNames(db: Client, allMigrations = false): Promise<string[]> {
     const names = [
         "column qc_counts.matches_delivery_note",
         "column qc_incoming_items.delivery_note_qty",
@@ -90,6 +90,16 @@ async function expectedNewNames(db: Client): Promise<string[]> {
             "constraint qc_incoming_items_delivery_note_qty_not_null",
             "constraint qc_incomings_delivery_note_document_required_not_null",
         );
+    }
+    // 20261222230000_qc_internal_sj (main #1079) adds its objects with the delivery note names (BR5). Only the full database has them.
+    if (allMigrations) {
+        names.push(
+            "column qc_incomings.delivery_note_number_internal",
+            "constraint qc_incomings_internal_delivery_note_check",
+            "function qc_incomings_delivery_note_guard",
+            "trigger qc_incomings_delivery_note_guard",
+        );
+        if (await serverHasNamedNotNull(db)) names.push("constraint qc_incomings_delivery_note_number_internal_not_null");
     }
     return names.sort();
 }
@@ -126,7 +136,7 @@ describe("AC13 / BR15: the catalog", () => {
 
     test("the migrated test database (every migration) is clean in the same way", async () => {
         expect(await catalog(realClient, OLD, true)).toEqual([]);
-        expect(await catalog(realClient, NEW, false)).toEqual(await expectedNewNames(realClient));
+        expect(await catalog(realClient, NEW, false)).toEqual(await expectedNewNames(realClient, true));
     });
 });
 
