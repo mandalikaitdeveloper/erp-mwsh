@@ -204,7 +204,7 @@ implemented (docs/plans/2026-12-22-qc-auto-sj.md). "Tidak ada nomor SJ" stands i
 Surat Jalan @primary
 [x] Tidak ada nomor SJ
 Nomor SJ: SJ-2612-IMP-005 · Nomor internal | Tanggal SJ: 22/12/2026
-Tambah File Surat Jalan (opsional) @muted
+Tambah File Surat Jalan · Wajib: PDF atau foto Surat Jalan @muted
 Tanggal terima * 22/12/2026
 Nomor internal * [SJ-2612-IMP-005] @primary
 Saran dari sistem; boleh diubah. Nomor tidak boleh sama dengan Incoming lain. @muted
@@ -215,7 +215,7 @@ Terima ke Gudang QC @success | Batal @muted
 |---|---|---|---|---|
 | Tidak ada nomor SJ | checkbox, shown only while `sj_number` of the Incoming is null. Checked: the inputs Nomor SJ and Tanggal SJ go. Unchecked: they come back empty, or with the stored date. A stored number that arrives while the dialog is open removes the checkbox and its value | sent as `sj_number_absent` | `qc:incoming:receive` + PO category `read` and `receive` | AC89, AC92 |
 | Nomor SJ, Tanggal SJ (checked) | text: the value of "Nomor internal" with the badge "Nomor internal", or "Nomor internal belum diisi" while it is empty; the stored `sj_date`, else Tanggal terima. A changed Tanggal terima changes the text | – | same | AC89, AC94 |
-| File Surat Jalan (checked) | the upload area stays, without the required mark. The Packing List stays required: "File Packing List wajib diunggah" | Pilih file, sent as `sj_files` | same | AC89, AC91 |
+| File Surat Jalan (checked) | the upload area stays required while no Surat Jalan file is stored: "File Surat Jalan wajib diunggah". The Packing List stays required too: "File Packing List wajib diunggah" | Pilih file, sent as `sj_files` | same | AC89, AC91, AC102 |
 | Nomor internal | the one field "Nomor tanpa batch" of the change 2026-12-21, with its suggestion, its read states, and its refusals. It shows while "Tidak ada nomor SJ" or a "Tidak ada batch" is checked. Its label becomes "Nomor internal" in both dialogs, so the messages say "Nomor internal wajib diisi", "Ketik nomor internal.", "Nomor internal belum diisi", and "Batch sama dengan nomor internal". The badge of a batch stays "Tanpa batch supplier" | `GET /qc/incoming/:slug/internal-batch-suggestion` | same | AC90, AC93 |
 | Terima ke Gudang QC | adds `sj_number_absent` and `internal_batch_number`, and sends no `sj_number` and no `sj_date` with the mark. A refusal at `sj_number_absent` reads the Incoming again and shows the stored number. An uncertain save keeps the mark, so a reopen shows it and a resend sends the same body. Only "Tutup" in "Tutup tanpa memastikan status?" ends the attempt (DS-M07). | `POST /qc/incoming/:slug/receive` | same | AC89, AC93 |
 

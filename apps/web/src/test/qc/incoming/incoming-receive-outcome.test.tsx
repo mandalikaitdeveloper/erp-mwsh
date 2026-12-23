@@ -382,7 +382,10 @@ describe("AB28: a sure 409 STALE_VERSION keeps the receive dialog through its de
 
 // final-decision BR63–BR66 (change 2026-12-22): an uncertain save keeps the mark "Tidak ada nomor SJ" (ui.md → Terima ke Gudang QC).
 describe("Tidak ada nomor SJ through an uncertain save", () => {
-  const withoutSj = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({ ...awaitingReceipt(), sj_number: null, sj_date: null });
+  const withoutSj = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
+    ...awaitingReceipt(), sj_number: null, sj_date: null,
+    attachments: [storedPackingList, { ...storedPackingList, slug: "att-sj", document_type: "SURAT_JALAN" }],
+  });
   const sjMark = () => dialog().getByRole("checkbox", { name: "Tidak ada nomor SJ" });
 
   it("a lost answer keeps the checked mark read-only, and Kirim Ulang sends the same key and body with sj_number_absent", async () => {

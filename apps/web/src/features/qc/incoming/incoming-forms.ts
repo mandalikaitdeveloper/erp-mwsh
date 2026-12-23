@@ -45,16 +45,17 @@ type ReceiveDocumentValues = { packing_list_files: readonly unknown[]; sj_number
 
 /**
  * final-decision BR24: a Packing List file and the SJ number, date, and file are required. A stored file counts. With "Tidak ada
- * nomor SJ" only the Packing List stays required: the number is the internal one, and the server sets the date (BR64–BR66).
+ * nomor SJ" both files stay required: the number is the internal one, and the server sets the date (BR64–BR66).
  */
 export const receiveDocumentProblems = (values: ReceiveDocumentValues, incoming: Pick<ResponseQCIncomingDTO, "sj_number">, stored: { packingList: boolean; sj: boolean }): ReceiveDocumentProblem[] => {
   const problems: ReceiveDocumentProblem[] = [];
   if (!stored.packingList && values.packing_list_files.length === 0) problems.push({ field: "packing_list_files", message: PACKING_LIST_REQUIRED_MESSAGE });
-  if (values.sj_number_absent === true) return problems;
-  if (values.sj_number.trim() === "") {
-    problems.push({ field: "sj_number", message: incoming.sj_number ? `Nomor SJ sudah tersimpan (${incoming.sj_number}) dan tidak bisa dikosongkan` : "Nomor SJ wajib diisi" });
+  if (values.sj_number_absent !== true) {
+    if (values.sj_number.trim() === "") {
+      problems.push({ field: "sj_number", message: incoming.sj_number ? `Nomor SJ sudah tersimpan (${incoming.sj_number}) dan tidak bisa dikosongkan` : "Nomor SJ wajib diisi" });
+    }
+    if (!values.sj_date) problems.push({ field: "sj_date", message: "Tanggal SJ wajib diisi" });
   }
-  if (!values.sj_date) problems.push({ field: "sj_date", message: "Tanggal SJ wajib diisi" });
   if (!stored.sj && values.sj_files.length === 0) problems.push({ field: "sj_files", message: "File Surat Jalan wajib diunggah" });
   return problems;
 };
