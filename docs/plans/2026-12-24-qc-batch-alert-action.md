@@ -36,7 +36,7 @@ Modules: [qc/final-decision](../modules/qc/final-decision/ui.md)
 - Main executor: claude:claude-opus-5-6
 - Code reviewer: codex:gpt-6-luna high
 - Review cap: 5
-- Finish: stop before push
+- Finish: push + PR; the user skipped the remaining local checks (2026-12-24)
 - Team mode: team
 - Positions: SA=n/a; ARC=Kujangga; BE=n/a; FE=Kujangga; QA=Kujangga
 
@@ -44,9 +44,18 @@ Modules: [qc/final-decision](../modules/qc/final-decision/ui.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1, T2 | claude:claude-opus-5-6 | `d64882e09` → this commit | `bun run --cwd apps/web test:ui src/test/qc/incoming` | 0 | RED 4 fail, 1 pass; GREEN 5 pass; 47 files, 1,345 tests pass |
+| self-review FE | T1 | claude:claude-opus-5-6 | this commit | `check:security` | – | `docs/reviews/2026-12-24-qc-batch-alert-action-fe-security.md` |
+| skipped | T3 | – | – | typecheck, `check:arch`, conventions, `test:logic`, full `test:ui` | – | Not completed locally: stopped at the user's request; CI runs them. CODE review not run |
 
 ## Record
 
-QA report: PENDING
+Bug: "Muat Ulang" in the batch Alert gives no way to fill the batch.
+Root cause: the Alert only read the Incoming again (`supplier-batch-alert.tsx`), as `ui.md` specified.
+Fix: with the receive keys the Alert opens "Ubah Terima Fisik".
+Test: `incoming-batch-alert-action.test.tsx` failed before and passes after.
+Review: not run.
 
-Lessons: PENDING
+QA report: n/a — Bug tier
+
+Lessons: none — a product decision about the action of the Alert
