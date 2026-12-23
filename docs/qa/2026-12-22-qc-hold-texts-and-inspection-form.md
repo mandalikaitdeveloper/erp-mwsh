@@ -2,10 +2,10 @@
 
 Date: 2026-12-23 · Branch: `feature/qc-ba-template` · Plan: [2026-12-22-qc-hold-texts-and-inspection-form](../plans/2026-12-22-qc-hold-texts-and-inspection-form.md)
 Modules: [qc/form-templates](../modules/qc/form-templates/README.md)
-Head commit: `7df38d89b` (code equal to `e2e462d44`; after it only the Postman collection and docs changed) · Base: `0369fc96a` · Team mode: team · QA holder: Kujangga
+Head commit: `43655bc87` (the merge of PR #1077, full inspection, is in it) · Base: `8037fb5a6` · Team mode: team · QA holder: Kujangga
 Result: PENDING (integration of full inspection) · Sign-off: pending
 
-Scope: black box AC1–AC29, AB1–AB8, and the states of `ui.md`; white box BR1–BR24.
+Scope: black box AC1–AC29, AB1–AB8, and the states of `ui.md`; white box BR1–BR24, and the integration with [qc/full-inspection](../modules/qc/full-inspection/README.md) (BB45 to BB49, WB27, WB28).
 
 ## Environment
 
@@ -13,20 +13,19 @@ Scope: black box AC1–AC29, AB1–AB8, and the states of `ui.md`; white box BR1
   this test passed; nobody did the steps by hand.
 - Database: `flamboyan_qcht_contract_test` and its worker clones; test Redis `127.0.0.1:6380`. Never the production database.
 - Accounts per role: each route test builds a token with an exact key set. No password, token, or cookie is in this report.
-- **Browser check: not run.** It needs a yes of the user, and the user has not answered. The focus and the click path in a real
+- **Browser check: not run.** The user decided it on 2026-12-23 ("gausah"). The focus and the click path in a real
   browser are therefore not proved.
 - Layout on paper: on 2026-12-22 the orchestrator printed five samples to PDF with headless Chrome from the print builders of `fe09de54a`
   (two BA) and `7619454ec` (three inspection forms), with sample data, and read each one. The files were opened for the user, who gave no
   verdict on them. The later change of the signature text has only its automated test.
-- Checks on `e2e462d44`:
-  - `backend-verify` (bun, prisma, migrate, conventions, arch, typecheck, shared, test, parity): exit 0. API 11,068 pass, 0 fail; shared
-    2,785 pass, 0 fail. This run had an empty `PURCHASE_FRAGRANCE_PO_PREFIX` in `.env.test` and a temporary Redis on 6379: two tests
+- Checks on `43655bc87`, the code after the merge of main. The run on `e2e462d44`, before the merge, is in the plan ledger ("final verify").
+  - `test:migration`, run alone: exit 0; 829 pass, 3 skip, 0 fail.
+  - `backend-verify` (bun, prisma, migrate, conventions, arch, typecheck, shared, test, parity): exit 0. API 11,297 pass, 0 fail; shared
+    2,832 pass, 0 fail. This run had an empty `PURCHASE_FRAGRANCE_PO_PREFIX` in `.env.test` and a temporary Redis on 6379: two tests
     outside this change need them.
-  - `test:migration`: the first run, beside the UI tests, gave exit 1: two set-up steps timed out (`notifications-index-plans`, and
-    "Purchase hardening"), in files outside this change. The full rerun alone gave exit 0: 743 pass, 3 skip, 0 fail.
-  - `turbo run typecheck` for the API and the web app: exit 0. Web `check`: exit 0 (0 error, 3 warn; arch 11 pass).
-  - Web `test:logic`: 5,522 pass, 0 fail. Web `test:ui`: 5,081 pass, 0 fail. Web `build`: exit 0. `verify-greps`: no hit.
-  - `check:security` against the fetched `origin/main`: exit 0, PASS (126 changed files, 2 scopes).
+  - `turbo run typecheck` for the API and the web app: exit 0. Web `check`: exit 0 (0 error, 2 warn; arch 11 pass).
+  - Web `test:logic`: 5,744 pass, 0 fail. Web `test:ui`: 5,383 pass, 0 fail. Web `build`: exit 0. `verify-greps`: no hit.
+  - `check:security` against the fetched `origin/main`: exit 0, PASS (134 changed files, 2 scopes).
   - Not run: `check:audit` (no dependency change).
 
 ## Black box
@@ -77,6 +76,11 @@ Scope: black box AC1–AC29, AB1–AB8, and the states of `ui.md`; white box BR1
 | BB39 | AB7 | negative | Upload a signed BA from a page of the release before this one: Hold with texts, Hold without texts | 409 with the reload message and no file; stored as before | as expected in the tests | PASS | `apps/api/src/test/qc/attachment/attachment.opening-version.test.ts:40`; `apps/api/src/test/qc/attachment/attachment.opening-version.test.ts:55`; `apps/api/src/test/qc/attachment/attachment.opening-version.test.ts:91` |
 | BB40 | AC18, AC24 | state | Print FRM-QC-02 after a final decision whose page refresh is slow, or failed with 503 | the print has the decision | as expected in the tests | PASS | `apps/web/src/test/qc/incoming/incoming-detail-ba.test.tsx:436`; `apps/web/src/test/qc/incoming/incoming-detail-ba.test.tsx:446` |
 | BB41 | ui.md States | state | Focus after a refused or unchanged save of the BA texts | on the message or the first invalid field | as expected in the tests | PASS | `apps/web/src/test/qc/incoming/hold-action-dialog.test.tsx:395`; `apps/web/src/test/qc/incoming/hold-action-dialog.test.tsx:409` |
+| BB45 | BR3, full-inspection BR12 | main | Print the BA of a Hold with a full inspection: no typed text, a typed Tindakan Perbaikan, a move by Kepala QC | the chosen action; the typed text; an empty line | as expected in the tests | PASS | `apps/web/src/test/qc/incoming/ba-hold-print.test.ts:271`; `apps/web/src/test/qc/incoming/ba-hold-print.test.ts:264`; `apps/web/src/test/qc/incoming/ba-hold-print.test.ts:288` |
+| BB46 | BR5–BR8 | state | A Hold that waits for its sort or full count, and after its result: print, change the texts, upload | the print reads in its click; texts and upload work while it waits; the ended Hold takes no file | as expected in the tests | PASS | `apps/web/src/test/qc/incoming/incoming-full-inspection-ba.test.tsx:138`; `apps/web/src/test/qc/incoming/incoming-full-inspection-ba.test.tsx:150`; `apps/web/src/test/qc/incoming/incoming-full-inspection-ba.test.tsx:173` |
+| BB47 | ui.md States | negative | A save of the BA texts is unknown while a full inspection can be saved, and the other way | the other save waits, also with Enter | as expected in the tests | PASS | `apps/web/src/test/qc/incoming/incoming-full-inspection-ba.test.tsx:219`; `apps/web/src/test/qc/incoming/incoming-full-inspection-ba.test.tsx:227`; `apps/web/src/test/qc/incoming/incoming-full-inspection-ba.test.tsx:276` |
+| BB48 | BR19, BR20, BR22 | main | Print FRM-QC-02 of a lot with Sortir 100% and with Hitung 100%, before and after the result and the final decision | HOLD with the BA number; MENUNGGU KEPUTUSAN RILIS; Good and Issue of the final decision | as expected in the tests | PASS | `apps/api/src/test/qc/incoming/incoming.inspection-form-full.test.ts:62`; `apps/api/src/test/qc/incoming/incoming.inspection-form-full.test.ts:80`; `apps/api/src/test/qc/incoming/incoming.inspection-form-full.test.ts:101`; `apps/api/src/test/qc/incoming/incoming.inspection-form-full.test.ts:131` |
+| BB49 | BR16, BR20 | main | Print FRM-QC-02 of a lot with issues of a Cek ulang and of a sort | the test shows its own sample; Issue has the issues of all checks | as expected in the tests | PASS | `apps/api/src/test/qc/incoming/incoming.inspection-form-full.test.ts:115`; `apps/api/src/test/qc/incoming/incoming.inspection-form-full.test.ts:151`; `apps/api/src/test/qc/incoming/incoming.inspection-form-full.test.ts:170` |
 
 ## White box
 
@@ -108,6 +112,8 @@ Scope: black box AC1–AC29, AB1–AB8, and the states of `ui.md`; white box BR1
 | WB24 | BR24 | `packages/shared/src/qc/incoming/inspection-form-calculation.ts:107` | corrected count, corrected check, newer sample | `packages/shared/src/qc/incoming/inspection-form-calculation.test.ts:102`; `apps/api/src/test/qc/incoming/incoming.inspection-form.test.ts:207`; `apps/web/src/test/qc/incoming/inspection-form-print.test.ts:126` | PASS | |
 | WB25 | BR6, AB7 | `apps/api/src/modules/application/qc/attachment/attachment.service.ts:262` | marker absent or present; texts, cleared texts, or none; replay before the check; another owner type | `apps/api/src/test/qc/attachment/attachment.opening-version.test.ts:40`; `apps/api/src/test/qc/attachment/attachment.opening-version.test.ts:66`; `apps/api/src/test/qc/attachment/attachment.opening-version.test.ts:109`; `apps/api/src/test/qc/attachment/attachment.opening-version.test.ts:55`; `apps/api/src/test/qc/attachment/attachment.opening-version.test.ts:78`; `apps/api/src/test/qc/attachment/attachment.opening-version.test.ts:91` | PASS | the stored object is removed after the refusal |
 | WB26 | BR13, BR19 | `apps/web/src/features/qc/incoming/use.ba-hold-print.ts:95` | fresh detail with a form, without a form, and a refused read | `apps/web/src/test/qc/incoming/incoming-detail-ba.test.tsx:436`; `apps/web/src/test/qc/incoming/incoming-detail-ba.test.tsx:446`; `apps/web/src/test/qc/incoming/incoming-detail-ba.test.tsx:453`; `apps/web/src/test/qc/incoming/incoming-detail-ba.test.tsx:467`; `apps/web/src/test/qc/incoming/incoming-detail-ba.test.tsx:477` | PASS | shares the read of the BA print |
+| WB27 | BR3 | `apps/web/src/features/qc/incoming/prints/lot-document.ts:67` | typed text, action of the check, neither | `apps/web/src/test/qc/incoming/ba-hold-print.test.ts:284`; `apps/web/src/test/qc/incoming/ba-hold-print.test.ts:271` | PASS | |
+| WB28 | BR9 | `apps/api/src/modules/application/qc/incoming/incoming.full-inspection.service.ts:49` | the move, a sort result, and a full count: answer, replay, and stored result without the texts | `apps/api/src/test/qc/incoming/incoming.hold-action-answers.test.ts:152`; `apps/api/src/test/qc/incoming/incoming.hold-action-answers.test.ts:180` | PASS | |
 
 ## Security review
 
@@ -117,8 +123,9 @@ Scope: black box AC1–AC29, AB1–AB8, and the states of `ui.md`; white box BR1
 | fe | `docs/reviews/2026-12-22-qc-hold-texts-fe-security.md` | 0 | PASS |
 
 CODE review of the whole branch (another model family): round 1 `codex:gpt-6.3-astra`, REVISE at `35bb84997`; round 2
-`agy:gemini-4-neon-high`, APPROVED at `e2e462d44`, record `docs/reviews/2026-12-22-qc-hold-texts-code-branch-r2.md`. Codex reached its
-usage limit, so the roster fallback did round 2.
+`agy:gemini-4-neon-high`, APPROVED at `e2e462d44`; round 3 `agy:gemini-4-neon-high` on the integration of full inspection, APPROVED at
+`43655bc87`, record `docs/reviews/2026-12-22-qc-hold-texts-code-branch-r3.md`. Codex reached its usage limit, so the roster fallback did
+rounds 2 and 3.
 
 ## Findings
 
@@ -133,4 +140,4 @@ usage limit, so the roster fallback did round 2.
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Kujangga (QA, by the QA session claude:claude-opus-5-6), 2026-12-23. The browser check stays open for the user.
+QA sign-off: pending.
