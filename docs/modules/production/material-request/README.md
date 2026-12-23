@@ -56,7 +56,7 @@ Read on 2026-12-23 at `staging` = `e9bac3b90`. The workbook (DECEMBER 2026) is l
 | 22 | `FO-ROM` | 1,163 | 1,500 | 300 | 1,200 |
 | 22 | `FO-UNS` | 180 | 1,000 | 700 | 300 |
 
-- **A fixed rounding is not enough.** The need rounded up to 500 ml is below "asked − returned" for 3 of these 10 (`FO-HOL`, `FO-GOR`, `FO-ONL`). In the whole month, 56 of 80 oil lines are multiples of 500. [Certain]
+- **A fixed rounding is not enough.** Only 2 of these 10 requests (`FO-SIG` and `FO-ROM`) equal the need rounded up to the next 500 ml. The other 8 are 500 to 2,000 ml higher. The need rounded up to 500 ml is below "asked − returned" for 3 of these 10 (`FO-HOL`, `FO-GOR`, `FO-ONL`). In the whole month, 56 of 80 oil lines are multiples of 500. [Certain]
 - **Oil goes back.** A sheet rule says that the oil at GP must be 0. 74 of 80 oil lines have a return of the same oil with the same date. 5 more returns carry a date without a request. The month asked 998,541 ml and returned 85,206 ml (8.5%). [Certain]
 - **The leftover gives the use.** On 21 December the recorded use of the four oils is exactly "asked − returned". On 22 December the returns were typed, and no use was recorded yet. So the team measures the leftover first and calculates the use from it. [Likely]
 - **Production can use less than the recipe.** `FO-NO1` needed 21,654 on 21 December. 3,000 of 23,000 came back, and the use was 20,000. [Certain]
@@ -155,7 +155,7 @@ In scope:
 Out of scope:
 
 - A general request between any two Warehouses. It stays in release 2 of the transfer.
-- The use of materials (P3), the finished quantity, and the leftover mix (P4).
+- The use of materials and the finished quantity (P3), and the leftover mix (P4).
 - The purchase of materials that GM lacks. The Forecast and the Purchase modules own it.
 - The return of packaging to GM. The workbook has none in December.
 
@@ -359,7 +359,7 @@ Correction of 2026-12-23: Q4 used `A10M-HOL` as the example of a shortage at GM 
 
 They do not block the design. The answers are data or a hint for the user, not rules.
 
-- **OQ1 (production team).** How much extra oil does the team need above the recipe? 500 ml steps explain most lines, but not `FO-HOL` (2,972 → 5,000) and `FO-SED` (210 → 1,000).
+- **OQ1 (production team).** How much extra oil does the team need above the recipe? The team adds a margin on top of the rounding. Only 2 of the 10 requests of 21 and 22 December equal the need rounded up to 500 ml. For example, `FO-HOL` needed 2,972, and the team asked 5,000.
 - **OQ2 (production team).** What is the Kelipatan permintaan of each item? Workbook findings has the steps 36, 378, 308, and 16, and 500 ml for most oil. An empty value works too.
 
 ## Changes to P1
