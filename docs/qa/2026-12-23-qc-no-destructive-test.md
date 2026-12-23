@@ -2,7 +2,7 @@
 
 Date: 2026-12-23 · Branch: `hotfix/qc-no-destructive-test` · Plan: [2026-12-22-qc-no-destructive-test](../plans/2026-12-22-qc-no-destructive-test.md)
 Modules: [qc/special-test](../modules/qc/special-test/README.md), [qc/full-inspection](../modules/qc/full-inspection/README.md)
-Head commit: `27e978b90` (the last commit that changes `apps/` or `packages/`; it holds `main` with PR #1078) · Base: `c7995607e` · Team mode: team · QA holder: Kujangga
+Head commit: `34df8bebe` (the last commit that changes `apps/` or `packages/`; it holds `main` with PR #1078 and PR #1079) · Base: `e113537ce` · Team mode: team · QA holder: Kujangga
 Result: PASS · Sign-off: 2026-12-23
 
 ## Environment
@@ -11,23 +11,23 @@ Result: PASS · Sign-off: 2026-12-23
   So the look of the screens and the printed layout are not checked. The content is proved by the UI and print tests.
 - Databases: `flamboyan_qcnd_full_test` with its clones `_w1` to `_w4`, and `flamboyan_qcnd_mig_test`, on `127.0.0.1:5432`. Never the production database.
 - Accounts: each route test builds a token with an exact key set. This report holds no password, token, or cookie.
-- Full run on `27e978b90`, every command exit 0:
+- Full run on `34df8bebe`, every command exit 0:
 
 | Command | Result |
 |---|---|
-| `bun run --cwd apps/api test` | 11269 pass, 0 fail |
-| `bun run --cwd apps/api test:migration` | 869 pass, 3 skip, 0 fail |
-| `bun run --cwd packages/shared gate` | 2832 pass, 0 fail |
+| `bun run --cwd apps/api test` | 11340 pass, 0 fail |
+| `bun run --cwd apps/api test:migration` | 887 pass, 3 skip, 0 fail |
+| `bun run --cwd packages/shared gate` | 2858 pass, 0 fail |
 | `bun run --cwd apps/api gate` | conventions 0 error; arch 74 pass; type check |
-| `bun run --cwd apps/web gate` | conventions 0 error, 2 warn; arch 11 pass; logic 5733 pass; type check |
-| `bun run --cwd apps/web test:ui` | 5381 pass |
+| `bun run --cwd apps/web gate` | conventions 0 error, 3 warn; arch 11 pass; logic 5765 pass; type check |
+| `bun run --cwd apps/web test:ui` | 5445 pass |
 | `bun run --cwd apps/web build` | built |
 | `bun scripts/check-parity.ts --strict`, `bun run check:bun`, `bun run check:workflow` | 0 error |
-| `bun run check:security` | PASS (129 changed files, 2 security scopes) |
+| `bun run check:security` | PASS (131 changed files, 2 security scopes) |
 | `verify-greps.ts --include-ui` | no hit |
 
 - An earlier run on `8a740f7df` had 9 API fails from local settings (plan ledger, row `baseline`). They pass here with corrected settings and a temporary Redis on 6379.
-- The rows were first run on `6919fa684`. They passed again on `27e978b90`, after the merge of `main`.
+- The rows were first run on `6919fa684`. They passed again on `27e978b90` and `34df8bebe`, after each merge of `main`.
 - Not run: `check:audit`, because no dependency changed.
 
 Evidence paths: `api:` = `apps/api/src/test/qc/`, `po:` = `apps/api/src/test/purchase/po/`, `mig:` = `apps/api/src/test/migration/`,
@@ -84,10 +84,10 @@ AC25–AC28, AC31–AC35, AC38–AC42, and AC44 are removed rules, so they have 
 | be | `docs/reviews/2026-12-23-qc-no-destructive-test-be-security.md` | 0 | PASS |
 | fe | `docs/reviews/2026-12-23-qc-no-destructive-test-fe-security.md` | 0 | PASS |
 
-Both files hold a re-review up to `27e978b90`, with the migration, the contract removal, and the merge of PR #1078.
+Both files hold a re-review up to `27e978b90`, with the migration, the contract removal, and the merge of PR #1078. The merge of PR #1079 changed no source line of this branch; the CODE review r5 covers it.
 
 CODE review: `antigravity:gemini-4-neon-high` for fe r1, be r1 and r2, and branch r1 (APPROVED at `8a740f7df`).
-`codex:gpt-6-luna` for branch r2, r3, and r4 (APPROVED at `6919fa684`, `7d0cf658c`, and `27e978b90`, no findings). Records: `docs/reviews/2026-12-23-qc-no-destructive-test-code-*.md`.
+`codex:gpt-6-luna` for branch r2 to r5 (APPROVED at `6919fa684`, `7d0cf658c`, `27e978b90`, and `34df8bebe`, no findings). Records: `docs/reviews/2026-12-23-qc-no-destructive-test-code-*.md`.
 
 ## Findings
 
@@ -104,6 +104,6 @@ CODE review: `antigravity:gemini-4-neon-high` for fe r1, be r1 and r2, and branc
 - [x] Every BB and WB row is PASS.
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
-- [x] The CODE review covers `27e978b90`, and the QA final review r3 is APPROVED (`docs/reviews/2026-12-23-qc-no-destructive-test-qa-r3.md`).
+- [x] The CODE review covers `34df8bebe` (r5, with the QA rows as a delta), and the QA final review r3 is APPROVED (`docs/reviews/2026-12-23-qc-no-destructive-test-qa-r3.md`).
 
-QA sign-off: 2026-12-23, by the session of the QA holder Kujangga (claude-opus-5-6), on code head `27e978b90`.
+QA sign-off: 2026-12-23, by the session of the QA holder Kujangga (claude-opus-5-6), on code head `34df8bebe`.

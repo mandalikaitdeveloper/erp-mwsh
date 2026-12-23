@@ -194,3 +194,6 @@ Notes:
 | review-CODE branch | r4 | codex:gpt-6-luna (high, two slices) | `27e978b90` | ctx_4653e08d9fa1, ctx_c9ffc9c7653b | APPROVED, 0 findings | `docs/reviews/2026-12-23-qc-no-destructive-test-code-branch-r4.md` |
 | verify (final) | – | claude:claude-opus-5-6 | `27e978b90` | every suite and gate of the QA report | 0 | API 11269, migration 869, shared 2832, web logic 5733, web UI 5381 pass; 0 fail; `check:security` PASS (129 files, 2 scopes) |
 | review-QA | r3 | codex:gpt-6-luna (high) | `1dd0fa41e` | ctx_8fde85ac7326 | APPROVED, 0 findings | `docs/reviews/2026-12-23-qc-no-destructive-test-qa-r3.md`; QA sign-off given |
+| integration | main `e113537ce` | claude:claude-opus-5-6 | `a6f18c4d2` → `34df8bebe` | merge of PR #1079, recomputed per file with the base `c7995607e` | – | conflicts only in docs; Git had dropped SJ text of two docs, restored from `main` |
+| review-CODE branch | r5 | codex:gpt-6-luna (high) | `34df8bebe` | ctx_0b39e963b5ec | APPROVED, 0 findings | `docs/reviews/2026-12-23-qc-no-destructive-test-code-branch-r5.md` |
+| verify (final) | – | claude:claude-opus-5-6 | `34df8bebe` | every suite and gate of the QA report | 0 | API 11340, migration 887, shared 2858, web logic 5765, web UI 5445 pass; 0 fail; `check:security` PASS (131 files, 2 scopes); the user said push and open the PR |
