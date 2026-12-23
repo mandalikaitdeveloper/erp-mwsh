@@ -56,7 +56,7 @@ Read on 2026-12-22 and 2026-12-23 at `staging` = `6330c09eb`. The workbook is li
 - The time per size is 480 minutes divided by the daily capacity of the size, plus 10% allowance. For 2 ml: 28,800 ÷ 9,000 × 1.1 = 3.52 seconds (`DB` tab). [Certain]
 - **Changes.** The sheet has the rule "no change after entry". Still, `PP120E-DAY` of 17 December has an empty quantity and the note "reschedule tutup baru acc jam 12.00". It stands on 22 December with 100. [Certain] The reason is the approval of a new cap. [Likely]
 - **One SKU for two goods.** The recipes of `A10M-CHA`, `A10M-GOR`, `A10M-HOL`, `A10M-HOL-EX`, `A10M-NO1`, and `A10M-ONL` use an empty atomizer with the same SKU as the finished product. `A10M-HOL` 500 on 21 December used 525 empty atomizers `A10M-HOL`. [Certain]
-- **Finished quantity.** Of 30 finished requests, 23 match the plan. `PP120E-ONL-D` made 849 of 1,000. The real quantity belongs to P4. [Certain]
+- **Finished quantity.** Of 30 finished requests, 23 match the plan. `PP120E-ONL-D` made 849 of 1,000. The real quantity belongs to P3. [Certain]
 - **Archive.** The team reuses the six `DAY` tabs and keeps a PDF or a screenshot of each day. It does not print them, as far as the user knows (2026-12-23). [Likely]
 - The tab `PRE-PLAN` holds old dates and `#REF!`. It is not in use. [Likely]
 
@@ -68,7 +68,8 @@ Read on 2026-12-22 and 2026-12-23 at `staging` = `6330c09eb`. The workbook is li
 | `JADWAL PRODUKSI` (requests of the week) and the planned minutes | P1 |
 | "LIST SHOPPING" (oil and other materials to ask from GM) | P2 |
 | Materials issued and used | P3 |
-| Good and rejected quantity, leftover mix | P4 |
+| Good, rework, and rejected quantity | P3 |
+| Leftover mix | P4 |
 | Return of rework goods to stock | rework part of P12 |
 | Capacity settings | P5, after go-live |
 
@@ -174,7 +175,8 @@ Out of scope:
 - **A print of the day.** The PDF of today is an archive, because the `DAY` tabs are reused. ERP keeps each request with its history, and "Jadwal" opens each past week. A list for the picking of materials belongs to P2 or P3.
 - **The material request to GM, and rounding to full packs.** P2.
 - **The issue of materials, and a replacement outside the recipe with its BA.** P3 (Q5).
-- **The finished and rejected quantity, and the stock of leftover mix.** P4.
+- **The good, rework, and rejected quantity.** P3.
+- **The stock of leftover mix.** P4.
 - **The stock of the goods that a rework repairs.** The rework part of P12.
 - **A capacity limit.** P5.
 - **A forecast that creates requests.** The user types each request.
