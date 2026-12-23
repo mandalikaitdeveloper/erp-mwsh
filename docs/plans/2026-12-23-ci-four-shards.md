@@ -1,0 +1,50 @@
+# Plan: run backend-integration in 4 shards
+
+Date: 2026-12-23 · Branch: `chore/ci-four-shards` (flow §2.0) · Tier: Fast · Job: chore
+Modules: `-` (CI workflow)
+
+## Brief
+
+- Goal: `backend-integration` is the slowest SOP Gate job. Its slowest of 3 shards sets the run time (17.5 to 21.8 minutes in four runs).
+- Expected result: 4 shards of about 600 s of tests each, so the slowest shard and the run get shorter.
+- Non-goals: no time-based split. PR #1082 measured it and was closed: runner speed varies about ±30%, more than the split gains. No change to `frontend-ui`, the tests, or `test:serial`.
+
+## Design
+
+- N1: `backend-integration` matrix `shard: [1, 2, 3, 4]`; the step runs `bun run test:serial --shard=<n>/4`.
+- N2: `docs/testing/ci.md` says 4 shards and records the #1082 result in one Rules line, so nobody retries it blindly.
+- N3: carry the L640 guard commit of the closed #1082 branch (`b522837231`: `branch-finish` §5 braced refspec, L640 evidence).
+- Cost [Guessing]: one more leg adds about 2 minutes of setup and about 10 billed minutes per full run. Expected run time 13–15 minutes.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | ci | ARC | workflow, docs | `.github/workflows/sop-gate.yml`, `docs/testing/ci.md`, `.agents/skills/branch-finish/SKILL.md`, `docs/lessons/L640-zsh-colon-after-variable.md` | `backend-verify` | `bun run check:workflow`, `bun run test:scripts`, `bun run typecheck:scripts`, `lessons.ts check` exit 0; YAML parse shows `shard` 1–4 | – |
+| T2 | ci | QA | review, CI run | this plan, `docs/reviews/2026-12-23-ci-four-shards-design-r<n>.md` | `branch-finish` | Codex DESIGN review APPROVED; on the PR run the 4 shards sum to 13025 tests and `ci-ok` is green; wall time recorded | T1 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline
+- Main executor: PENDING
+- Code reviewer: PENDING
+- Review cap: 2
+- Finish: PENDING
+- Team mode: team
+- Positions: SA=n/a; ARC=Mikael Aditya N; BE=n/a; FE=n/a; QA=Mikael Aditya N
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+QA report: n/a — CI-only change; the PR run is the black box evidence (T2).
+
+Lessons: PENDING
