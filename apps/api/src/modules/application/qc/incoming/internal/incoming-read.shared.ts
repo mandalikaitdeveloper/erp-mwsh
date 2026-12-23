@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { buildInspectionForm } from "@erp/shared/qc/incoming/inspection-form-calculation";
 import { loadSupplierCoverageForItems, toItemQuantities, type SupplierCoverageRow } from "../../../purchase/internal/purchase.coverage.shared.js";
 import { dateOnly, purchaseCategoryOf, qcNotFound, sumDecimal, toQcAttachment, toQty, type QCClient } from "../../internal/qc.shared.js";
 import { lastHandoverDestination, lastHandoverSelect } from "../../internal/handover.shared.js";
@@ -11,6 +12,14 @@ import {
     type KnownActiveStandard,
     type SamplingPlanSource,
 } from "./incoming-decision-view.shared.js";
+import {
+    HOLD_ACTION_SOURCE,
+    holdsOf,
+    loadCurrentHoldActions,
+    loadHoldActionHistory,
+    type CurrentHoldActions,
+    type HoldActionHistory,
+} from "./incoming-hold-action.shared.js";
 import { shipmentOverdueDays } from "./incoming-shipment-list.shared.js";
 import { QCTimelineSjChangeSchema, type ResponseQCIncomingDTO, type ResponseQCIncomingListRowDTO } from "../incoming.schema.js";
 
@@ -97,10 +106,11 @@ const incomingInclude = {
             decision: { select: { slug: true, lot_id: true } },
         },
     },
-    // The batch changes have their own history on the lot, so the timeline and the stored answers do not grow with them (S22).
-    // A plain `not` would also drop the events without a source type.
+    // The batch changes and the text changes have their own history on the lot, so the timeline and the stored answers do not grow
+    // with them (S22; form-templates plan N9).
+    // A plain `notIn` would also drop the events without a source type.
     audit_events: {
-        where: { OR: [{ source_type: null }, { source_type: { not: SUPPLIER_BATCH_SOURCE } }] },
+        where: { OR: [{ source_type: null }, { source_type: { notIn: [SUPPLIER_BATCH_SOURCE, HOLD_ACTION_SOURCE] } }] },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         // The payloads hold the stored answers, so the read leaves them out; withSjChanges reads the one of a replacement.
         select: { slug: true, event_type: true, source_type: true, actor_email: true, created_at: true, lot: { select: { slug: true } } },
@@ -214,9 +224,18 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
     };
 }
 
-function mapIncoming(
-    row: IncomingRow, coverageByItem: Map<string, SupplierCoverageRow>, plans: SamplingPlanSource, history: BatchHistory,
-): ResponseQCIncomingDTO {
+/**
+ * What the projection of one Incoming reads next to its rows. `holdTexts` comes with the detail read only, and with it each lot gets the
+ * texts of its HOLDs, their history, and its inspection form.
+ */
+type IncomingSources = {
+    coverageByItem: Map<string, SupplierCoverageRow>;
+    plans: SamplingPlanSource;
+    history: BatchHistory;
+    holdTexts?: { current: CurrentHoldActions; history: HoldActionHistory };
+};
+
+function mapIncoming(row: IncomingRow, { coverageByItem, plans, history, holdTexts }: IncomingSources): ResponseQCIncomingDTO {
     const allLots = row.items.flatMap((item) => item.lots);
     const sourceSlug = (correction: IncomingRow["corrections"][number]) =>
         correction.kind === "RECEIVE"
@@ -224,7 +243,7 @@ function mapIncoming(
             : correction.kind === "COUNT" ? correction.count?.slug ?? "" : correction.decision?.slug ?? "";
     const correctionLotId = (correction: IncomingRow["corrections"][number]) =>
         correction.lot?.id ?? correction.count?.lot_id ?? correction.decision?.lot_id ?? null;
-    const mapLot = (lot: LotRow, unit: string | null) => ({
+    const mapLotState = (lot: LotRow, unit: string | null) => ({
         slug: lot.slug,
         lot_code: lot.lot_code,
         version: lot.version,
@@ -262,9 +281,16 @@ function mapIncoming(
             created_by: correction.created_by,
             created_at: correction.created_at,
         })),
-        ...mapCountPart({ lot, coverage: coverageByItem.get(lot.po_item_id) }),
-        ...mapDecisionPart(lot, unit, plans),
+        ...mapCountPart({ lot, coverage: coverageByItem.get(lot.po_item_id), holdActions: holdTexts?.current }),
+        ...mapDecisionPart(lot, unit, plans, holdTexts?.current),
     });
+    const mapLot = (lot: LotRow, unit: string | null) => {
+        const state = mapLotState(lot, unit);
+        // form-templates api.md → Response fields: the answer of a write has no text and no form, because its writer can lack
+        // qc:incoming:read, and so its stored result does not grow with them (S05, S22).
+        // The form reads the mapped lot: its counts and decisions are from the oldest to the newest.
+        return holdTexts ? { ...state, hold_action_changes: holdTexts.history.get(lot.id) ?? [], inspection_form: buildInspectionForm(state) } : state;
+    };
 
     return {
         ...mapIncomingSummary(row, coverageByItem),
@@ -364,19 +390,21 @@ export function mapIncomingListRow(
 
 /** The list rows of one page: one coverage and one name statement, whatever the row and item count (data.md → Page cost). */
 export async function projectIncomingList(client: QCClient, rows: readonly IncomingListRow[]): Promise<ResponseQCIncomingListRowDTO[]> {
-    // In sequence, like projectIncoming: a transaction client runs one statement at a time.
+    // In sequence, like sourcesOf: a transaction client runs one statement at a time.
     const coverage = await coverageFor(client, rows);
     const names = await loadPoItemNames(client, poItemIdsOf(rows));
     return rows.map((row) => mapIncomingListRow(row, coverage, names));
 }
 
-/** The detail answer of one loaded Incoming: its coverage, its sampling plans, its batch history, then the projection. */
-export async function projectIncoming(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<ResponseQCIncomingDTO> {
-    const lots = row.items.flatMap((item) => item.lots);
-    const coverage = await coverageFor(client, [row]);
+const lotsOf = (row: IncomingRow): LotRow[] => row.items.flatMap((item) => item.lots);
+
+/** The sources of every answer: the coverage, the sampling plans, and the batch history. */
+async function sourcesOf(client: QCClient, row: IncomingRow, known?: KnownActiveStandard): Promise<IncomingSources> {
+    const lots = lotsOf(row);
+    // In sequence: a transaction client runs one statement at a time.
+    const coverageByItem = await coverageFor(client, [row]);
     const plans = await samplingPlanSourceFor(client, lots, known);
-    const view = mapIncoming(row, coverage, plans, await loadBatchHistory(client, lots.map((lot) => lot.id)));
-    return withSjChanges(client, row, view);
+    return { coverageByItem, plans, history: await loadBatchHistory(client, lots.map((lot) => lot.id)) };
 }
 
 /**
@@ -397,8 +425,21 @@ async function withSjChanges(client: QCClient, row: IncomingRow, view: ResponseQ
     };
 }
 
+/** The detail answer of one loaded Incoming. Only it has the texts, their history, and the inspection form (form-templates api.md → Response fields). */
+export async function projectIncoming(client: QCClient, row: IncomingRow): Promise<ResponseQCIncomingDTO> {
+    const sources = await sourcesOf(client, row);
+    const holds = holdsOf(lotsOf(row));
+    const current = await loadCurrentHoldActions(client, holds);
+    const view = mapIncoming(row, { ...sources, holdTexts: { current, history: await loadHoldActionHistory(client, holds) } });
+    return withSjChanges(client, row, view);
+}
+
+/**
+ * The answer of a write, which is also its stored first result: the detail without the fields that only the detail read returns.
+ * The timeline of a write answer keeps `sj_change`, so the answer of a replacement shows it (BR71).
+ */
 export async function loadIncoming(client: QCClient, id: string, known?: KnownActiveStandard): Promise<ResponseQCIncomingDTO> {
     const [row] = await loadIncomingRows(client, { id });
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
-    return projectIncoming(client, row, known);
+    return withSjChanges(client, row, mapIncoming(row, await sourcesOf(client, row, known)));
 }

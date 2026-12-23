@@ -3547,6 +3547,8 @@ model QCCount {
   notifications      Notification[]
   // Signed BA files of a HOLD.
   attachments        QCAttachment[]
+  // The revisions of the BA texts of a HOLD (form-templates BR1).
+  hold_actions       QCHoldAction[]
   // The order of "Hitung 100%" on a HOLD.
   full_inspection    QCFullInspection?
 
@@ -3642,6 +3644,8 @@ model QCDecision {
   // Signed BA files of a HOLD (BR52), and the Goods Issues of "Permintaan Sampel" (BR55).
   attachments     QCAttachment[]
   issues          QCIssue[]
+  // The revisions of the BA texts of a HOLD (form-templates BR1).
+  hold_actions    QCHoldAction[]
   // The order of "Sortir 100%" on a HOLD.
   full_inspection QCFullInspection?
 
@@ -3655,6 +3659,36 @@ model QCDecision {
   @@index([incoming_id, created_at])
   @@index([sample_decision_id])
   @@map("qc_decisions")
+}
+
+// One revision of the four Berita Acara texts of one HOLD (form-templates BR1, BR10). The newest revision is the current state.
+// History: never updated or deleted (form-templates I6, D11). changed_by and changed_by_id are a snapshot of the account at the change.
+// SQL only (migration): the CHECKs qc_hold_actions_owner_check (I1), one per text (I3), and qc_hold_actions_first_revision_check (I5),
+// and the triggers qc_hold_actions_insert_guard (I2, I4) and qc_hold_actions_frozen_guard (I6).
+model QCHoldAction {
+  id                String   @id @default(uuid()) @db.Uuid
+  slug              String   @unique(map: "qc_hold_actions_slug_key") @db.VarChar(255)
+  // Exactly one owner: the quality HOLD or the quantity HOLD (I1).
+  decision_id       String?  @db.Uuid
+  count_id          String?  @db.Uuid
+  // 1, 2, 3 without a gap per HOLD (I4).
+  revision          Int
+  root_cause        String?  @db.VarChar(2000)
+  corrective_action String?  @db.VarChar(2000)
+  preventive_action String?  @db.VarChar(2000)
+  conclusion        String?  @db.VarChar(2000)
+  changed_by        String   @db.VarChar(100)
+  changed_by_id     String   @db.VarChar(36)
+  // The time after the lot lock. It has no default, because now() is the start of the transaction.
+  changed_at        DateTime
+
+  decision QCDecision? @relation(fields: [decision_id], references: [id], onDelete: Restrict)
+  count    QCCount?    @relation(fields: [count_id], references: [id], onDelete: Restrict)
+
+  // Both unique indexes also serve the newest revision per HOLD.
+  @@unique([decision_id, revision], map: "qc_hold_actions_decision_id_revision_key")
+  @@unique([count_id, revision], map: "qc_hold_actions_count_id_revision_key")
+  @@map("qc_hold_actions")
 }
 
 // The order of a full inspection on a HOLD: "Hitung 100%" of a count, "Sortir 100%" of a decision

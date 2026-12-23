@@ -24,6 +24,8 @@ export const qcIncomingKeys = {
   // Under the scoped detail: a scope change reads again (AB30). The date part is null after the receipt (stored date).
   internalBatchSuggestion: (slug: string, scope: string, receivedOn: string | undefined) =>
     [...qcIncomingKeys.scopedDetail(slug, scope), "internal-batch-suggestion", receivedOn ?? null] as const,
+  // Under the scoped detail, and new for each print.
+  signedPrint: (slug: string, scope: string) => [...qcIncomingKeys.scopedDetail(slug, scope), "signed-print", crypto.randomUUID()] as const,
   destinationWarehouses: () => [...qcIncomingKeys.all, "destination-warehouses"] as const,
 };
 
@@ -54,6 +56,18 @@ export const incomingQueries = {
     queryOptions({
       queryKey: qcIncomingKeys.scopedDetail(slug, scope),
       queryFn: ({ signal }) => scopedRead(scope, currentScope, signal, (isCurrent) => incomingService.detail(slug, isCurrent)),
+    }),
+  /**
+   * The detail for one print that QC signs: a BA or the inspection form. It is not the read of the page: a print never joins a read from
+   * before a save, a refresh of the page that cancels its own read gives no print the older detail, and a failed print does not hide the
+   * page (form-templates BR5).
+   */
+  signedPrint: (slug: string, scope: string, currentScope: () => string) =>
+    queryOptions({
+      queryKey: qcIncomingKeys.signedPrint(slug, scope),
+      queryFn: ({ signal }) => scopedRead(scope, currentScope, signal, (isCurrent) => incomingService.detail(slug, isCurrent)),
+      staleTime: 0,
+      gcTime: 0,
     }),
   samplingPlans: (slug: string, standard: string, scope: string, currentScope: () => string, purpose: QCSamplingPlanPurposeDTO = "VISUAL") =>
     queryOptions({

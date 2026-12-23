@@ -237,7 +237,7 @@ describe("Dokumen of a lot (D14)", () => {
         const work = screen.getByRole("row", { name: /^(?!LOT-0012).*LOT-0012/ });
         expect(within(work).getByRole("list", { name: "Pekerjaan LOT-0012" })).toBeTruthy();
         expect(within(work).getByRole("button", { name: "Dokumen LOT-0012" })).toBeTruthy();
-        expect(open()).toEqual(["Unduh BA BAH-202612-00001", "Unggah BA", "Unduh Laporan Kualitas"]);
+        expect(open()).toEqual(["Unduh BA BAH-202612-00001", "Isi BAH-202612-00001", "Unggah BA", "Unduh Laporan Kualitas"]);
     });
 
     it("offers no upload while a save of the Incoming is uncertain", () => {

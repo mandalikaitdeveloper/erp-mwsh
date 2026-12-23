@@ -1,4 +1,4 @@
-# L612 — Wait until a loading select is enabled before the click
+# L616 — Wait until a loading select is enabled before the click
 
 Date: 2026-12-22 · Area: frontend · Source: verify · Status: active
 Keywords: flaky, SelectForm, isLoading, disabled, combobox, findByRole, waitFor, CI, vitest

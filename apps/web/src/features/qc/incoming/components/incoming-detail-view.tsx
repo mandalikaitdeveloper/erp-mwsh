@@ -35,6 +35,7 @@ import { IssueCreateNotice, IssueDialog } from "@/features/qc/issue/components/i
 import type { IssueCreate } from "@/features/qc/issue/use.issue";
 import { BaUploadNotice, useBaUpload } from "./ba-upload-provider";
 import { FullInspectionMoveDialog, FullInspectionMoveNotice, moveActionOf, type FullInspectionMovePart } from "./full-inspection-move-card";
+import { HoldActionNotice, useHoldAction } from "./hold-action-provider";
 import { IncomingBatchOpener, type IncomingBatchPartState } from "./incoming-batch-part";
 
 type Dialog = "receive" | "cancel" | "attach" | "issue" | "sj" | null;
@@ -82,8 +83,9 @@ export function IncomingDetailView({ incoming, listSearch, decision, count, rece
   // One unknown save at a time: the other writes of this Incoming wait for its result (ui.md → Uncertain save).
   const decisionUncertain = decision.recovery.command.attempt?.replay ?? false;
   const upload = useBaUpload();
+  const holdAction = useHoldAction();
   // An open command keeps its own button, because that button opens its attempt again.
-  const locked = count.uncertain || decisionUncertain || upload.uncertain || issue.uncertain || batch.uncertain || move.move.uncertain;
+  const locked = count.uncertain || decisionUncertain || upload.uncertain || holdAction.uncertain || issue.uncertain || batch.uncertain || move.move.uncertain;
   const otherThan = (own: boolean) => locked && !own;
   const canCount = received && uncounted > 0 && countAllowed;
   const decisionAttempt = decision.recovery.command.attempt?.payload;
@@ -122,7 +124,7 @@ export function IncomingDetailView({ incoming, listSearch, decision, count, rece
   // The automatic open checks what the manual buttons check: no other dialog, and no other write with an unknown result.
   useAfterLastCount(count, incoming, (lotSlug) => {
     const isReady = finalLots(incoming).some(({ lot }) => lot.slug === lotSlug);
-    const free = dialog === null && correction === null && move.target === null && !batch.dialogOpen && !locked;
+    const free = dialog === null && correction === null && move.target === null && !batch.dialogOpen && !holdAction.shown && !locked;
     if (canFinish && isReady && free) decision.show("FINAL", lotSlug);
   });
 
@@ -159,6 +161,7 @@ export function IncomingDetailView({ incoming, listSearch, decision, count, rece
       <IncomingReceiveNotice receive={receive} onReload={reload} open={dialog === "receive"} />
       <IncomingCountNotice count={count} allowed={countAllowed} reload={reload} />
       {(canDecide || canFinish) && <IncomingDecisionNotice decision={decision} />}
+      <HoldActionNotice />
       <BaUploadNotice />
       <FullInspectionMoveNotice part={move} onOpen={() => move.open()} onCheck={() => void move.move.check()} />
       {issue.uncertain && dialog !== "issue" && <IssueCreateNotice create={issue} onOpen={() => setDialog("issue")} />}

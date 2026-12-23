@@ -8,8 +8,9 @@ import { CHECK_OUTCOME } from "../../components/qc-labels";
 import { PERMISSIONS } from "@/shared/permissions";
 import { activeBaFiles } from "../incoming-decision-forms";
 import { checkAction, moveText } from "../full-inspection-text";
+import { HOLD_ACTION_LABEL } from "../incoming-hold-action-form.schema";
 import { batchText } from "../prints/lot-document";
-import { IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";
+import { IncomingChangeRow, IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";
 
 type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
 type Count = Lot["counts"][number];
@@ -64,7 +65,7 @@ function CountLine({ count, uom }: { count: Count; uom: string | null }) {
   );
 }
 
-/** The receipt and the counts of one lot, as rows of its history. */
+/** The receipt, the batch changes, the counts, and the changes of the Berita Acara texts of one lot, as rows of its history. */
 export function IncomingCountHistory({ lot, uom, ...actions }: IncomingHistoryActions & { lot: Lot; uom: string | null }) {
   return (
     <>
@@ -75,9 +76,9 @@ export function IncomingCountHistory({ lot, uom, ...actions }: IncomingHistoryAc
       {/* final-decision BR45: each change of the supplier batch, oldest first; a first batch comes from "-". I17 allows inner spaces.
           An internal number carries "(Tanpa batch supplier)" (BR60, BR62). */}
       {(lot.batch_changes ?? []).map((change) => (
-        <li key={change.slug} className="rounded-md bg-muted/40 px-3 py-2.5 text-xs whitespace-pre-wrap break-words">
+        <IncomingChangeRow key={change.slug}>
           Batch supplier {change.from === null ? "-" : batchText(change.from, change.from_internal)} → {batchText(change.to, change.to_internal)} · {change.changed_by} · {formatAuditTime(change.changed_at)}
-        </li>
+        </IncomingChangeRow>
       ))}
       {lot.counts.map((count) => (
         <IncomingHistoryRow key={count.slug} {...actions} corrected={count.reversed}
@@ -85,6 +86,16 @@ export function IncomingCountHistory({ lot, uom, ...actions }: IncomingHistoryAc
           target={{ kind: "COUNT", sourceSlug: count.slug, lotSlug: lot.slug, label: `hitung lot ${lot.lot_code} ${formatAuditTime(count.created_at)}` }}>
           <CountLine count={count} uom={uom} />
         </IncomingHistoryRow>
+      ))}
+      {/* form-templates BR10: the server sends the 20 newest changes of the lot, oldest first. "-" is an empty text. */}
+      {(lot.hold_action_changes ?? []).map((change) => (
+        <IncomingChangeRow key={change.slug}>
+          <span className="block">Isi BA {change.ba_number}</span>
+          {change.changes.map(({ field, from, to }) => (
+            <span key={field} className="block">{HOLD_ACTION_LABEL[field]}: {from ?? "-"} → {to ?? "-"}</span>
+          ))}
+          <span className="block">{change.changed_by} · {formatAuditTime(change.changed_at)}</span>
+        </IncomingChangeRow>
       ))}
     </>
   );

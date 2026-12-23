@@ -1,4 +1,4 @@
-# L610 — Put the label before a long value in an activity log text
+# L614 — Put the label before a long value in an activity log text
 
 Date: 2026-12-22 · Area: backend · Source: review · Status: active
 Keywords: logActivity, activity-log, 255, truncate, act-as, prefix, label, description
