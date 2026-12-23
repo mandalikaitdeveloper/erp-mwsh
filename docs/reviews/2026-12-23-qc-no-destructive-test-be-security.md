@@ -11,7 +11,8 @@ Scope: apps/api (qc/incoming: the check with special tests, the move to "Sortir 
 Skill: backend-security-review
 Findings: none. Severity count: High 0, Medium 0, Low 0. The low findings BE-SEC-02 to BE-SEC-05 of `2026-12-22-qc-full-inspection-main-be-security.md` are outside this diff and stay follow-ups.
 Remediation: none needed.
-Re-review: the source is the source of `f5f0cde7d`; this record adds no code. The scan result is below.
+Re-review: the source is the source of `f5f0cde7d`; this record adds no code.
+`bun run check:security -- --base 8037fb5a6 --head HEAD` on `9eaad92f1`: exit 0, `security-quality: PASS (55 changed files, 1 security scope(s))`.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open. This change removes paths. It adds no route, key, field, query, or job.
