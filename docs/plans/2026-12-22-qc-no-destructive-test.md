@@ -156,3 +156,5 @@ Notes:
 | probe | worker | claude:claude-opus-5-5 (orca) | `8f40213e1` | worker probe | 0 | pass, `docs/testing/agent-transport-probes.md` |
 | contract | T4 | claude:claude-opus-5-5 (orca, ctx_f8e0a71fb829) | `297320218` → `d268f70d5` | `packages/shared gate`; API and web type check | 0 | 2766 pass; six RED → GREEN groups, three mutations. 4 web logic tests are red and belong to T12 (3) and T13 (1) |
 | be | T7 | claude:claude-opus-5-5 (orca, ctx_dbee33bbdcf5) | `c1f2f05ea` → `bc37d66f9` | scoped QC Incoming tests; `apps/api gate`; web type check | tests 1, others 0 | 1601 pass, 1 red that belongs to T8 (AC36); 8 RED → GREEN cases, three mutations |
+| fe | T12 | claude:claude-opus-5-5 (orca, ctx_ee4713acf0ea) | `c1f2f05ea` → `2e94403ef` | see T13 | 0 | AC58 draft and dialog cases RED → GREEN; mutations M1 and M2 |
+| fe | T13 | claude:claude-opus-5-5 (orca, ctx_ee4713acf0ea) | `2e94403ef` → `7bd3686f6` | web gate; `test:logic src/test/qc`; `test:ui src/test/qc src/test/purchase/po`; verify-greps | 0 | 1254 logic and 2414 UI tests pass; each row of `ui.md` → Change 2026-12-22 is checked. AC52 has no web mutation: the API owns its rule (T9) |
