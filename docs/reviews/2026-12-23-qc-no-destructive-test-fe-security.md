@@ -6,6 +6,7 @@ Findings: none
 Remediation: none needed
 Re-review: bun run check:security -- --base 8037fb5a6 (merge base of origin/main and HEAD) --head HEAD → security-quality: PASS (58 changed files, 1 security scope(s))
 Re-review: after CODE review r1 F1–F4 (type, test, prop, and comment cleanup; no new request, storage, or rendering) → security-quality: PASS (61 changed files, 1 security scope(s))
+Re-review: `6c895bf32..7d0cf658c` for apps/web (`8a740f7df`, `6919fa684`, `7d0cf658c`; section below), findings none → `bun run check:security -- --base 8037fb5a6 --head HEAD` on `7d0cf658c`: exit 0, security-quality: PASS (122 changed files, 2 security scope(s))
 Status: PASS
 
 ## Frontend Security Review — remove "Uji merusak sampel" (T14, plan 2026-12-22-qc-no-destructive-test)
@@ -38,9 +39,10 @@ None.
   own body again" pass. The decide and reverse commands keep their key lifecycle.
 - Race conditions: not found — `expected_version` and `expected_lot_version` are sent as before. The backend owns the lot lock.
 - N+1: not found — no API call added. No call per row or in a loop (FD06). The hook tests assert exact call lists (FQ07).
-- A01 Access control / API1 / API5 / API7: not found — no guard, `<Can>`, or sidebar entry changed. "Balik" is now on for an answer
-  with `LOT_DECIDED`, but this is UX only. The backend refusal and the lot lock are the boundary. Verify after merge: T8 refuses only
-  `LOT_SORTED` and keeps stock integrity.
+- A01 Access control / API1 / API5 / API7: not found — no guard, `<Can>`, or sidebar entry changed. "Balik" is on unless the answer
+  says `LOT_SORTED`; this is UX only. The backend refusal and the lot lock are the boundary. Verified after merge: the API refuses only
+  `LOT_SORTED` and keeps stock integrity (be record, late reversal). Since `8a740f7df` the contract knows only `LOT_SORTED`, so an answer
+  with `LOT_DECIDED` fails the parse.
 - A02 Misconfiguration / API8: n/a — no config, env, or header change.
 - A03 Supply chain: n/a — no dependency change.
 - A04 Cryptography: n/a — no token, cookie, or storage change.
@@ -50,9 +52,8 @@ None.
   the totals (FD09).
 - A07 Authentication / API2: n/a — no auth flow touched.
 - A08 Data integrity: not found — `parseDecisionDraft` reads the browser draft as `unknown`. It removes only the key `destructive` from
-  each card (own keys copied with `Object.fromEntries`, so no prototype write), then runs the strict Zod parse (FT03). The request
-  sends `destructive: false` as a constant. The UI has no way to send `true`, and the backend writes its own constant (N2).
-  Verify after merge: T7.
+  each card (own keys copied with `Object.fromEntries`, so no prototype write), then runs the strict Zod parse (FT03). Since `8a740f7df`
+  the request sends no tick, and the API refuses one with 422 (AB13); the API writes no tick either.
 - A09 Logging and alerting: n/a — no logging added.
 - A10 Exceptional conditions: not found — the move card maps every refusal to a card message (`showQCApiError(..., () => null)`).
   The post-replay lists lose `QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED` and `QC_SPECIAL_SAMPLE_LOT_DECIDED`. If an older server still sends
@@ -70,3 +71,44 @@ None.
 - Rendering: no `dangerouslySetInnerHTML`; the print builders escape every interpolated value (FS03 tests pass).
 - Uploads and downloads: unchanged; the defect photos keep their existing upload path.
 - Dependencies: no package change, so `bun run check:audit` is not needed.
+
+## Re-review of 6c895bf32..7d0cf658c
+
+Reviewer: claude:claude-opus-5-5 (ARC, Orca task `task_d7f49871f0c1`, QA finding Q2). This model built the three commits.
+Commits for apps/web after the fe track:
+
+- `8a740f7df`: `toSpecialTest` sends no `destructive`; the card schema drops the `omit` key; `ISSUE_REVERSAL_BLOCKED` is keyed by
+  `QCIssueReversalBlockedDTO` (only `LOT_SORTED`), and `issue-detail.tsx` loses its narrowing; the tests follow.
+- `6919fa684`: `specialTestField` (`incoming-decision-forms.ts:588`) maps the bare card path to Standar only for
+  `QC_SPECIAL_DEFAULT_MISSING`; any other refusal there is the form message (F2).
+- `7d0cf658c`: one UI test (Q3), no source change.
+
+The added lines have no `apiFetch`, `localStorage`, `sessionStorage`, `navigate(`, `window.location`, `dangerouslySetInnerHTML`,
+`import.meta.env`, `console.`, `eval`, or `new Function`. No route, guard, `<Can>`, sidebar entry, or permission key changed.
+
+Checked:
+
+- **Request** [Certain, read and run]. The card request holds the name, the plan key, the chosen version and its reason, Total Issue,
+  and the lines; no tick and no quantity (AB1). The move request holds the versions, the key, the lot, and the check; no reason. The
+  idempotency key lifecycle of both commands is unchanged (FS10, FS12).
+- **Draft parse of the old tick** [Certain, read and run]. `parseDecisionDraft` and `withoutTick` (`incoming-decision-form.schema.ts:74`)
+  are unchanged. A kept card with the tick, true or false, opens without it and saves without it (AC58 tests).
+- **Error mapping of F2** [Certain, read and run]. The 422 `Unrecognized key: "destructive"` at `decision_items.0.special_tests.0` maps
+  to no field, so `showQCApiError` puts it in the root error. `QCFormError` (`qc-ui.tsx:39`) renders it as React text, not HTML. The
+  Q3 test proves the form message, no error under Standar, the open dialog, and every entry. A mutation back to Standar fails it.
+  `QC_SPECIAL_DEFAULT_MISSING` still reaches Standar. `QC_SPECIAL_TEST_NOT_ALLOWED` and `QC_SPECIAL_SAMPLE_ABOVE_LOT` keep the notice
+  above "Simpan". `SAMPLING_PLAN_CHANGED` has no path and keeps "Tampilkan Rencana Terbaru".
+- **No value echoed unsafely** [Certain, read]. The message names a key that the browser sent. It reaches the page as text only, and
+  no log, URL, or storage holds it (FS03, FS06, FS11).
+- **Reversal text** [Certain, read]. `ISSUE_REVERSAL_BLOCKED[issue.reversal_blocked]` reads a value that the strict enum parse already
+  allows, so no unknown key reaches the lookup.
+
+Findings: none. Severity count: High 0, Medium 0, Low 0.
+Coverage changes against the first review: A01 and A08 as corrected above; A03 n/a (no package change); every other line unchanged.
+
+Checks of this re-review (head `7d0cf658c`):
+
+- `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-special-test.test.tsx`: 43 pass, exit 0. The mutation run failed the
+  Q3 test (exit 1), and the code was restored.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: exit 0 (arch 11, logic 5625 pass).
+- `bun run check:security -- --base 8037fb5a6 --head HEAD` on `7d0cf658c`: exit 0, `security-quality: PASS (122 changed files, 2 security scope(s))`.
