@@ -17,7 +17,7 @@ export type QCActor = Pick<RequestUser, "id" | "email" | "perms" | "is_system" |
 
 // ─── Errors (contract §12) ───────────────────────────────────────────────────
 export const qcNotFound = (message = "Dokumen QC tidak ditemukan") => new NotFoundError(message, "QC_DOCUMENT_NOT_FOUND");
-export const staleVersion = () => new ConflictError("Versi dokumen sudah berubah, muat ulang data", "STALE_VERSION");
+export const staleVersion = (message = "Versi dokumen sudah berubah, muat ulang data") => new ConflictError(message, "STALE_VERSION");
 // A count names a lot with an active count. The user corrects the last count first (BR7).
 export const lotAlreadyCounted = (lotCode: string) =>
     new ConflictError(`Lot ${lotCode} sudah dihitung. Koreksi hitung terakhir untuk menghitung ulang.`, "QC_LOT_ALREADY_COUNTED");

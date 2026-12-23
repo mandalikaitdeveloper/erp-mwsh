@@ -2,8 +2,12 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { IncomingCountHistory } from "@/features/qc/incoming/components/incoming-count-history";
+import { IncomingLotHistory } from "@/features/qc/incoming/components/incoming-lots";
 import { countChecks } from "@/features/qc/incoming/components/lot-check-view";
+import { formatAuditTime } from "@/features/qc/qc-format";
+import { incomingWith, wireCount, wireHold, wireLot } from "./decision.fixtures";
 import { countIncoming, countLot, text } from "./render-count-dialog";
+import { signedIn } from "./render-incoming-hook";
 
 const finding = (position: number, content_qty: number, effect_qty: number, extra: Record<string, unknown> = {}) => ({
   position, box_count: 1, content_qty, tolerance_qty: null, is_remainder_box: false, effect_qty, is_strong_shortage: false, ...extra,
@@ -119,5 +123,78 @@ describe("Riwayat, count line", () => {
     expect(row).toContain("8.990 PCS · qc@example.com");
     expect(row).toContain("Catatan: Kurang satu karung");
     expect(row).not.toMatch(/selisih|box fisik|box dibuka|777/);
+  });
+});
+
+// form-templates BR10 (ui.md → Tab "Riwayat"): one row per change of the Berita Acara texts of the lot, in the order of the server.
+describe("Riwayat, changes of the Berita Acara texts (form-templates BR10)", () => {
+  type Text = { field: string; from: string | null; to: string | null };
+  const change = (number: number, changes: Text[], fields: Record<string, unknown> = {}) => ({
+    slug: `change-${number}`, ba_number: "BAH-202612-00001", changes, changed_by: "qc@example.com", changed_at: new Date(Date.UTC(2026, 11, 16, 3, number)).toISOString(), ...fields,
+  });
+  const timeOf = (number: number) => formatAuditTime(new Date(Date.UTC(2026, 11, 16, 3, number)));
+  const lotIncoming = (hold_action_changes: unknown[] | undefined) => incomingWith([wireLot("lot-0012", {
+    counts: [wireCount("c-1", { outcome: "HOLD", ba_number: "BAK-202612-00001" })], decisions: [wireHold()], hold_action_changes,
+  })]);
+  const show = (hold_action_changes: unknown[] | undefined, grants = ["qc:incoming:read", "purchase:po:local:read"]) =>
+    render(<IncomingLotHistory incoming={lotIncoming(hold_action_changes)} correctable={() => false} correctionPermissions={() => []} onCorrect={() => undefined} />, signedIn(grants));
+  const rows = () => screen.queryAllByRole("listitem").filter((row) => text(row).startsWith("Isi BA")).map(text);
+
+  it("AC13 shows the old text A, the new text B, the account, and the time", () => {
+    show([change(1, [{ field: "root_cause", from: "A", to: "B" }])]);
+    expect(rows()).toEqual([`Isi BA BAH-202612-00001Akar Permasalahan: A → Bqc@example.com · ${timeOf(1)}`]);
+  });
+
+  it("shows each changed text of one change with its label, and - for a text that was empty or was cleared", () => {
+    show([change(1, [
+      { field: "root_cause", from: null, to: "Segel box rusak" }, { field: "corrective_action", from: "Sortir ulang", to: null },
+      { field: "preventive_action", from: null, to: "Ganti lakban" }, { field: "conclusion", from: "Menunggu", to: "Barang diretur" },
+    ])]);
+    for (const line of [
+      "Akar Permasalahan: - → Segel box rusak", "Tindakan Perbaikan: Sortir ulang → -", "Tindakan Pencegahan: - → Ganti lakban", "Kesimpulan: Menunggu → Barang diretur",
+    ]) expect(screen.getByText(line)).toBeDefined();
+  });
+
+  it("names the BA of each change when the lot has two Holds", () => {
+    show([
+      change(1, [{ field: "conclusion", from: null, to: "Kurang" }], { ba_number: "BAK-202612-00001" }),
+      change(2, [{ field: "conclusion", from: null, to: "Bocor" }], { changed_by: "kepala@example.com" }),
+    ]);
+    expect(rows()).toEqual([
+      `Isi BA BAK-202612-00001Kesimpulan: - → Kurangqc@example.com · ${timeOf(1)}`,
+      `Isi BA BAH-202612-00001Kesimpulan: - → Bocorkepala@example.com · ${timeOf(2)}`,
+    ]);
+  });
+
+  it("shows the 20 changes of the server, oldest first", () => {
+    show(Array.from({ length: 20 }, (_value, index) => change(index + 1, [{ field: "root_cause", from: `Teks ${index}`, to: `Teks ${index + 1}` }])));
+    expect(rows()).toEqual(Array.from({ length: 20 }, (_value, index) =>
+      `Isi BA BAH-202612-00001Akar Permasalahan: Teks ${index} → Teks ${index + 1}qc@example.com · ${timeOf(index + 1)}`));
+  });
+
+  it("shows no row without a change, and for an answer without the field", () => {
+    const { unmount } = show([]);
+    expect(rows()).toEqual([]);
+    unmount();
+    show(undefined);
+    expect(rows()).toEqual([]);
+  });
+
+  // ui.md → Permission matrix, row "Read the texts and their history": every column reads it, also without a key to change it.
+  it.each([
+    ["a reader with the PO category receive", ["qc:incoming:read", "purchase:po:local:read", "purchase:po:local:receive"]],
+    ["QC staff", ["qc:incoming:read", "qc:incoming:count", "qc:incoming:decide", "purchase:po:local:read", "purchase:po:local:receive"]],
+    ["Kepala QC", ["qc:incoming:read", "qc:incoming:count", "qc:incoming:decide", "qc:incoming:release", "purchase:po:local:read", "purchase:po:local:receive"]],
+    ["a QC reader", ["qc:incoming:read", "purchase:po:local:read"]],
+  ])("shows the changes to %s", (_reader, grants) => {
+    show([change(1, [{ field: "root_cause", from: "A", to: "B" }])], grants);
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("AB5 a shows <script> of a text as plain text, and keeps its line breaks", () => {
+    show([change(1, [{ field: "root_cause", from: "<script>alert(1)</script>", to: "Baris 1\nBaris 2" }])]);
+    const line = screen.getByText("Akar Permasalahan: <script>alert(1)</script> → Baris 1\nBaris 2", { normalizer: (value) => value });
+    expect(line.querySelector("script")).toBeNull();
+    expect(line.closest("li")?.className).toContain("whitespace-pre-wrap");
   });
 });

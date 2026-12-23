@@ -47,6 +47,7 @@ import {
   QCSpecialTestBlocker,
   validateQCIncomingRequest,
   type ResponseQCIncomingListRowDTO,
+  type ResponseQCInspectionFormDTO,
 } from "./incoming.schema.js";
 import { ResponseQCDecisionDefectSchema } from "./decision-defect.schema.js";
 
@@ -924,6 +925,66 @@ describe("lots[].batch_changes (api.md → GET /qc/incoming/:slug, BR45)", () =>
     expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, to: null }] }).success).toBe(false);
     expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, changed_by: undefined }] }).success).toBe(false);
     expect(lotSchema.safeParse({ ...lot, batch_changes: [{ ...first, changed_at: "kemarin" }] }).success).toBe(false);
+  });
+});
+
+// form-templates T6 (docs/modules/qc/form-templates/api.md → Response fields; H06, L212).
+describe("BA texts and inspection form in the Incoming read (form-templates BR1, BR10, BR12)", () => {
+  const lotSchema = ResponseQCIncomingSchema.shape.items.unwrap().element.shape.lots.element;
+  const texts = { root_cause: "Segel box rusak\nLakban lepas", corrective_action: "Sortir ulang", preventive_action: null, conclusion: null };
+  const change = {
+    slug: "qcha-1", ba_number: "BA-QC-KUA-26-12-22-001",
+    changes: [{ field: "root_cause", from: null, to: "A" }, { field: "conclusion", from: "B", to: null }],
+    changed_by: "qc@test.local", changed_at: "2026-12-22T02:00:00.000Z",
+  };
+  const form: ResponseQCInspectionFormDTO = {
+    quantity: { result: "SHORT", difference_qty: 200, is_hold: true },
+    visual_test: { result: "PASSED", defect_qty: 12, sample_size: 315, ac: 21, re: 22 },
+    special_tests: [{ name: "Uji Dimensi", result: "ABOVE_LIMIT", defect_qty: 1, sample_size: 13, ac: 0, re: 1 }],
+    status: "PARTIAL_RELEASE", good_qty: 51_988, issue_qty: 12,
+    inspected_on: "2026-12-22", box_count: 52, opened_box_count: 9,
+    ba_numbers: ["BA-QC-KUA-26-12-22-001"], release_reasons: ["Disetujui marketing"], notes: ["Kurang 200"],
+  };
+
+  test("a result stored before the three fields still parses, without them", () => {
+    const parsed = lotSchema.parse(lot);
+    expect(parsed).not.toHaveProperty("hold_action_changes");
+    expect(parsed).not.toHaveProperty("inspection_form");
+    expect(parsed.counts[0]).not.toHaveProperty("hold_action");
+    expect(parsed.decisions[0]).not.toHaveProperty("hold_action");
+  });
+
+  test("a count and a decision carry the current texts, four nulls after a clear, or null", () => {
+    const cleared = { root_cause: null, corrective_action: null, preventive_action: null, conclusion: null };
+    for (const hold_action of [texts, cleared, null]) {
+      const parsed = lotSchema.parse({ ...lot, counts: [{ ...lot.counts[0], hold_action }], decisions: [{ ...lot.decisions[0], hold_action }] });
+      expect(parsed.counts[0]?.hold_action).toEqual(hold_action);
+      expect(parsed.decisions[0]?.hold_action).toEqual(hold_action);
+    }
+    const { conclusion: _missing, ...partial } = texts;
+    expect(lotSchema.safeParse({ ...lot, counts: [{ ...lot.counts[0], hold_action: partial }] }).success).toBe(false);
+  });
+
+  test("a lot carries its changes, each with the old and new value of the changed texts", () => {
+    const parsed = lotSchema.parse({ ...lot, hold_action_changes: [change] }).hold_action_changes?.[0];
+    expect(parsed?.changes).toEqual([{ field: "root_cause", from: null, to: "A" }, { field: "conclusion", from: "B", to: null }]);
+    expect(parsed?.changed_at).toBeInstanceOf(Date);
+    expect(lotSchema.safeParse({ ...lot, hold_action_changes: [{ ...change, changes: [] }] }).success).toBe(false);
+    expect(lotSchema.safeParse({ ...lot, hold_action_changes: [{ ...change, changes: [{ field: "notes", from: null, to: "A" }] }] }).success).toBe(false);
+  });
+
+  test("a lot carries the inspection form, or null when the form does not exist (BR13)", () => {
+    expect(lotSchema.parse({ ...lot, inspection_form: form }).inspection_form).toEqual(form);
+    expect(lotSchema.parse({ ...lot, inspection_form: null }).inspection_form).toBeNull();
+  });
+
+  test("the form holds the states without a result (BR17, BR18) and refuses a word of another state", () => {
+    const parse = (extra: Record<string, unknown>) => lotSchema.safeParse({ ...lot, inspection_form: { ...form, ...extra } }).success;
+    expect(parse({ quantity: null, visual_test: null, special_tests: null, status: "INCOMPLETE", good_qty: null, issue_qty: null })).toBe(true);
+    expect(parse({ visual_test: { result: "CHECKED", defect_qty: 0 }, special_tests: [] })).toBe(true);
+    expect(parse({ visual_test: { result: "CHECKED", defect_qty: null }, box_count: null, opened_box_count: null })).toBe(true);
+    expect(parse({ visual_test: { result: "PASSED", defect_qty: 12 } })).toBe(false);
+    expect(parse({ status: "REJECT" })).toBe(false);
   });
 });
 

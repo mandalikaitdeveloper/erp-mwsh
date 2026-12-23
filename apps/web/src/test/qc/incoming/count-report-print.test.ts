@@ -38,7 +38,6 @@ describe("the documents of Cek Kuantitas (final-decision BR6, BR7)", () => {
       title: "II. Hasil Temuan", rows: [{ no: 1, kind: "Box isi", boxes: "1", content: "25 Pcs", good: "23 Pcs", reject: "2 Pcs", more: null }],
     })]);
     expect(document.photos).toEqual({ title: "III. Dokumentasi", items: [] });
-    expect(document.blocks?.[1]).toEqual({ title: "V. Akar Masalah dan Kesimpulan", lines: [{ text: "Box 3 kurang 2" }] });
     expect(values(data)).not.toHaveProperty("Rincian selisih");
     expect(values(data)).not.toHaveProperty("Item");
     expect(values(data)).toMatchObject({ Lot: "LOT-0012", "Jumlah diterima": "1.000 Pcs", Good: "998 Pcs" });
@@ -52,7 +51,7 @@ describe("the documents of Cek Kuantitas (final-decision BR6, BR7)", () => {
     const held = (fields: Record<string, unknown> = {}) => ({ outcome: "HOLD", ba_number: "KTS-202612-00001", full_inspection: order, ...fields });
     const full = (fields: Record<string, unknown> = {}) => wireCount("c-2", { actual_qty: 995, delta_qty: -5, opened_box_count: 40, minimum_opened_box_count: 8, full_count: true, ...fields });
     const actions = (data: ReturnType<typeof printOf>) => buildCountDocument(data).blocks?.[0]?.lines;
-    const COUNT = [{ label: "Tindakan Perbaikan", text: "Hitung 100%" }, { label: "Tindakan Pencegahan", text: null }];
+    const COUNT = [{ label: "Akar Permasalahan", text: null }, { label: "Tindakan Perbaikan", text: "Hitung 100%" }, { label: "Tindakan Pencegahan", text: null }];
 
     test("AC10 the Laporan Kuantitas of the result names the full count and a shortage of 5, not 7", () => {
       const data = printOf(held(), { accepted_qty: 995, counts: [wireCount("c-1", held()), full()] });
@@ -94,6 +93,14 @@ describe("the documents of Cek Kuantitas (final-decision BR6, BR7)", () => {
     const data = printOf({ note: "Box 3 kurang 2" });
     expect(buildCountDocument(data).orientation).toBeUndefined();
     expect(values(data)).toMatchObject({ "Rincian selisih": "Box 3 kurang 2" });
+  });
+
+  test("the Laporan Kuantitas holds no text part and gets no watermark from a corrected receipt; only its own correction marks it (form-templates BR24)", () => {
+    const corrections = [{ slug: "k-1", kind: "RECEIVE", source_event_slug: "lot-0012", reason: "Salah", occurred_on: "2026-12-16", created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" }];
+    expect(buildCountDocument(printOf({}, { corrections }))).toMatchObject({ title: "Laporan Kuantitas", watermark: null });
+    expect(buildCountDocument(printOf({ reversed: true }))).toMatchObject({ title: "Laporan Kuantitas", watermark: "DIBATALKAN" });
+    expect(buildCountDocument(printOf()).blocks).toBeUndefined();
+    expect(renderCountPrint(printOf())).not.toContain("Tanda tangan untuk");
   });
 
   test("a count from before the count by boxes prints without boxes", () => {

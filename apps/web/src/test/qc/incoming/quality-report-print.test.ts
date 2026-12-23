@@ -14,6 +14,11 @@ const accepted = (fields = {}) => wireDecision("qcd-1", {
 });
 
 describe("Laporan Kualitas (BR9)", () => {
+  test("prints no document line at its signatures (form-templates N11)", () => {
+    expect(renderQualityReportPrint(sourceOf([accepted()]))).not.toContain("Tanda tangan untuk");
+  });
+
+
   test("AC9 shows 3 of 80, GOOD 997, ISSUE 3, and each baris cacat", () => {
     // GOOD of the lot falls with a Goods Issue; the report keeps what was decided.
     const source = sourceOf([accepted()], { good_qty: 982, reject_qty: 3, permanent_issue_qty: 15 });

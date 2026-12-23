@@ -121,11 +121,10 @@ export function countBoxText(lines: readonly { box_content_qty: number; box_coun
   return `${formatQuantity(lines.reduce((sum, line) => sum + line.box_count, 0))} box fisik (${parts.join(", ")})`;
 }
 
-export const isCountableLot = (lot: {
-  slug: string;
-  counted_at: Date | null;
-  corrections: readonly { kind: string; source_event_slug: string }[];
-}): boolean =>
-  lot.counted_at === null && !lot.corrections.some((correction) =>
-    correction.kind === "RECEIVE" && correction.source_event_slug === lot.slug,
-  );
+type CorrectableLot = { slug: string; corrections: readonly { kind: string; source_event_slug: string }[] };
+
+/** The receipt of the lot was corrected: nothing is left to check, and its Holds keep only their BA (form-templates BR8). */
+export const isReceiptCorrected = (lot: CorrectableLot): boolean =>
+  lot.corrections.some((correction) => correction.kind === "RECEIVE" && correction.source_event_slug === lot.slug);
+
+export const isCountableLot = (lot: CorrectableLot & { counted_at: Date | null }): boolean => lot.counted_at === null && !isReceiptCorrected(lot);

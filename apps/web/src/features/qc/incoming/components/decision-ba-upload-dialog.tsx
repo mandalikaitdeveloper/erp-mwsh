@@ -54,6 +54,7 @@ export function DecisionBaUploadDialog({ upload, session }: DecisionBaUploadDial
           <div className="flex flex-col gap-3">
             {uncertain && <QCCommandNotice command={command} subject="unggahan BA" onCheck={() => void upload.check()} />}
             <p className="text-xs text-muted-foreground">BA yang sudah ditandatangani. PDF, JPEG, PNG, atau WebP, maks. 10 MB per file.</p>
+            <p className="text-xs text-warning">Sesudah BA diunggah, isi Berita Acara (akar permasalahan, tindakan, kesimpulan) terkunci.</p>
             {files.length > 0 && (
               <ul aria-label="File BA" className="flex flex-col gap-1">
                 {files.map(({ id, file }) => (

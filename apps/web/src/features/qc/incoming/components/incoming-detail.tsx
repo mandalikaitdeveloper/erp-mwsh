@@ -16,8 +16,10 @@ import { IncomingDecisionDialogs, type IncomingDecisionPart } from "./incoming-d
 import { DecisionStatusNotice } from "./incoming-decision-status";
 import { useIssueCreate } from "@/features/qc/issue/use.issue";
 import { useIncomingBaUpload } from "../use.ba-upload";
+import { useIncomingHoldAction } from "../use.incoming-hold-action";
 import { BaUploadProvider } from "./ba-upload-provider";
 import { FullInspectionMoveNotice, useFullInspectionMovePart } from "./full-inspection-move-card";
+import { HoldActionProvider } from "./hold-action-provider";
 import { IncomingBatchPart, useIncomingBatchPart } from "./incoming-batch-part";
 import { IncomingDetailView } from "./incoming-detail-view";
 
@@ -35,29 +37,40 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
   const receive = useIncomingReceivePart(slug);
   // The count attempt lives on this page for the same reason (L472).
   const count = useIncomingCountPart(slug);
-  const upload = useIncomingBaUpload(slug);
+  const detailShown = useRef(true);
+  const upload = useIncomingBaUpload(slug, detailShown);
+  const holdAction = useIncomingHoldAction(slug, detailShown);
   const issue = useIssueCreate();
   const batch = useIncomingBatchPart(slug);
   const move = useFullInspectionMovePart(slug);
   const { detail, command, decision: recovery, decisionOpen, decisionLot, showDecision, hideDetail, showDetail, saved, reload } = useIncomingDecisionRecovery(slug, {
-    pending: Boolean(receive.pending || count.recovery.pending || upload.pending || issue.pending || batch.pending || move.pending),
+    pending: Boolean(receive.pending || count.recovery.pending || upload.pending || holdAction.pending || issue.pending || batch.pending || move.pending),
     onReloaded: (incoming) => {
       count.recovery.clearSaved();
       move.move.clearSaved();
       upload.clearSaved();
+      holdAction.clearSaved();
       receive.onReloaded(incoming);
     },
   });
+  // A late answer reads it: its toast names no HOLD while the page hides the detail (FS12).
+  detailShown.current = showDetail;
   useEffect(() => {
     if (!hideDetail) return;
     receive.clear();
     count.recovery.clearSaved();
     count.close();
-    upload.clearSaved();
-    upload.close();
     move.move.clearSaved();
     move.close();
   }, [hideDetail]);
+  // A running send keeps its opening, so each one closes again after its answer (L472). The providers hide them until then.
+  useEffect(() => {
+    if (!hideDetail) return;
+    upload.clearSaved();
+    upload.close();
+    holdAction.clearSaved();
+    holdAction.close();
+  }, [hideDetail, upload.busy, upload.saved, holdAction.command.isSaving, holdAction.saved]);
   const error = <QCError message={detail.error instanceof ApiClientError && detail.error.status === 404
     ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."}
     onRetry={detail.error instanceof ApiClientError && detail.error.status === 404 ? undefined : () => void reload()} />;
@@ -77,7 +90,8 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
         actionLabel="Muat Ulang" onAction={() => void reload()} disabled={detail.isFetching} />}
       <IncomingDetailView incoming={detail.data} listSearch={listSearch} decision={decision} count={count} receive={receive} move={move} reload={reload} issue={issue} batch={batch} work={work} />
     </>;
-  } else if (hideDetail && count.uncertain) {
+  } else if (hideDetail && (count.uncertain || upload.uncertain || upload.busy || holdAction.uncertain || holdAction.command.isSaving)) {
+    // A send that still runs has no known result either. The status says nothing about the lot, and the page can only read its access again.
     content = <CountStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
   } else if (hideDetail && command.attempt?.replay) {
     content = <DecisionStatusNotice canResend={false} busy={detail.isFetching} reload={reload} />;
@@ -86,7 +100,8 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
   } else {
     content = detail.isLoading ? <QCLoading /> : error;
   }
-  return <BaUploadProvider upload={upload}><IncomingBatchPart batch={batch} incoming={showDetail ? detail.data : undefined} readAt={detail.dataUpdatedAt} onReload={reload} />{content}
+  return <BaUploadProvider upload={upload} visible={showDetail}><HoldActionProvider holdAction={holdAction} visible={showDetail}>
+    <IncomingBatchPart batch={batch} incoming={showDetail ? detail.data : undefined} readAt={detail.dataUpdatedAt} onReload={reload} />{content}
     {detail.data && <IncomingDecisionDialogs decision={decision} incoming={detail.data} visible={showDetail} />}
-  </BaUploadProvider>;
+  </HoldActionProvider></BaUploadProvider>;
 }
