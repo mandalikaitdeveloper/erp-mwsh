@@ -40,7 +40,7 @@ const UNKNOWN = "Status penyimpanan belum pasti";
 const ENDED = "Lot ini tidak bisa dipindahkan lagi. Periksa status terbarunya di halaman Incoming.";
 
 /** The release key requires both check keys, but not the category `receive` key (ui.md → Permission matrix). */
-const KEPALA = ["qc:incoming:read", "qc:incoming:count", "qc:incoming:decide", "qc:incoming:release", "purchase:po:local:read"];
+const KEPALA = ["qc:incoming:read", "qc:incoming:count", "qc:incoming:decide", "qc:incoming:release", "qc:category:local:read"];
 const RECEIVE = "purchase:po:local:receive";
 const STAFF = [...KEPALA.filter((key) => key !== "qc:incoming:release"), RECEIVE];
 const WRITER = [...KEPALA, RECEIVE, "qc:issue:write", "qc:incoming:create", "qc:incoming:correct", "qc:incoming:receive"];
@@ -150,7 +150,7 @@ describe("the move of a Hold from the Incoming page (BR13)", () => {
     expect([opener(COUNT), opener(SORT)]).toEqual([null, null]);
     expect(screen.getAllByRole("button", { name: FOLLOW })).toHaveLength(2);
     document.body.innerHTML = "";
-    await openPage(incoming, KEPALA.filter((key) => key !== "purchase:po:local:read"));
+    await openPage(incoming, KEPALA.filter((key) => key !== "qc:category:local:read"));
     expect([opener(COUNT), opener(SORT)]).toEqual([null, null]);
   });
 
@@ -467,7 +467,7 @@ describe("the page lock of the move (DS-M07, FS12)", () => {
   });
 });
 
-const CORRECTOR = ["qc:incoming:read", "qc:incoming:correct", "purchase:po:local:read"];
+const CORRECTOR = ["qc:incoming:read", "qc:incoming:correct", "qc:category:local:read"];
 const steps = (lot = "LOT-0012") => within(screen.getByRole("list", { name: `Pekerjaan ${lot}` })).getAllByRole("listitem");
 
 describe("a correction on the Incoming page (BR17)", () => {
@@ -543,8 +543,8 @@ describe("a HOLD after a Cek ulang (BR19)", () => {
 
 // ui.md → Permission matrix. LOT-A has no check yet, LOT-B waits for both results, LOT-C has a plain HOLD of both checks.
 describe("the permission matrix of the full inspection on the Incoming page (FS01, FQ04)", () => {
-  const QUALITY = ["qc:incoming:read", "qc:incoming:decide", "purchase:po:local:read"];
-  const QUANTITY = ["qc:incoming:read", "qc:incoming:count", "purchase:po:local:read", RECEIVE];
+  const QUALITY = ["qc:incoming:read", "qc:incoming:decide", "qc:category:local:read"];
+  const QUANTITY = ["qc:incoming:read", "qc:incoming:count", "qc:category:local:read", RECEIVE];
   const waits = { ...order, at_check: true };
   const lots = () => incomingWith([
     wireLot("lot-a", { counted_at: null }),

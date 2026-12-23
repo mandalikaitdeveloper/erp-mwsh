@@ -22,7 +22,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
 }));
 
-const RECEIVE_GRANTS = ["qc:incoming:read", "qc:incoming:receive", "purchase:po:local:read", "purchase:po:local:receive"];
+const RECEIVE_GRANTS = ["qc:incoming:read", "qc:incoming:receive", "qc:category:local:read", "purchase:po:local:receive"];
 const LOT_A = "LOT-202612-00019";
 const INTERNAL_SJ = "SJ-2612-IMP-005";
 const REAL_SJ = "SJ/XII/778";

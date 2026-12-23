@@ -32,7 +32,7 @@ import { incomingWith, planFields, wireBaFile, wireCount, wireDecision, wireHold
 
 // The Berita Acara of a HOLD on the whole Incoming page: the detail read of the page, its texts, its prints, and its upload. The inspection
 // form is here too, because its print reads the detail as the BA print does.
-const GRANTS = ["qc:incoming:read", "qc:incoming:decide", "qc:incoming:count", "qc:incoming:release","purchase:po:local:read", "purchase:po:local:receive"];
+const GRANTS = ["qc:incoming:read", "qc:incoming:decide", "qc:incoming:count", "qc:incoming:release","qc:category:local:read", "purchase:po:local:receive"];
 const DECISION_BA = "BAH-202612-00001";
 const COUNT_BA = "BAK-202612-00001";
 const SAVED = "Isi BA tersimpan. Data terbaru gagal dimuat.";

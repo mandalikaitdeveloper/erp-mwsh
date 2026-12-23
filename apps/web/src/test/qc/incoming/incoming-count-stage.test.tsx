@@ -36,7 +36,7 @@ const FOLLOW = "Tindak Lanjut Hold";
 const UNKNOWN = "Status penyimpanan belum pasti";
 const RESTORED = "Isian terakhir dipulihkan.";
 const CHANGED = "Data Incoming berubah. Periksa lagi isian Anda.";
-const STAFF = ["qc:incoming:read", "qc:incoming:count", "purchase:po:local:read", "purchase:po:local:receive"];
+const STAFF = ["qc:incoming:read", "qc:incoming:count", "qc:category:local:read", "purchase:po:local:receive"];
 const KEPALA = [...STAFF, "qc:incoming:release"];
 
 const count = vi.mocked(incomingCountService.count);

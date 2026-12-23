@@ -56,8 +56,8 @@ afterEach(() => {
 });
 
 describe("a lot of a flagged item (BR5, AC6)", () => {
-  it("AC6 shows Ada uji khusus on and locked, with the hint, and the first card open", () => {
-    openDecision(lot({ special_test_required: true }), GRANTS);
+  it("AC6 shows Ada uji khusus on and locked, with the hint, and the first card open", async () => {
+    await openDecision(lot({ special_test_required: true }), GRANTS);
 
     expect(tick().getAttribute("aria-checked")).toBe("true");
     expect(tick().hasAttribute("disabled")).toBe(true);
@@ -65,8 +65,8 @@ describe("a lot of a flagged item (BR5, AC6)", () => {
     expect(screen.getByRole("group", { name: "Uji Khusus 1" })).toBeTruthy();
   });
 
-  it("AC6 hides Keluarkan on the last card, and shows it on both cards once a second card is added", () => {
-    openDecision(lot({ special_test_required: true }), GRANTS);
+  it("AC6 hides Keluarkan on the last card, and shows it on both cards once a second card is added", async () => {
+    await openDecision(lot({ special_test_required: true }), GRANTS);
     expect(screen.queryByRole("button", { name: "Keluarkan uji khusus 1" })).toBeNull();
 
     click("Tambah Uji Khusus");
@@ -75,8 +75,8 @@ describe("a lot of a flagged item (BR5, AC6)", () => {
     expect(screen.getByRole("button", { name: "Keluarkan uji khusus 2" })).toBeTruthy();
   });
 
-  it("BR7 a flagged lot without a plan offers no special test and no lock", () => {
-    openDecision(lot({ special_test_required: true, sampling_plan: { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "KG", plan_key: SPECIAL_KEY } }), GRANTS);
+  it("BR7 a flagged lot without a plan offers no special test and no lock", async () => {
+    await openDecision(lot({ special_test_required: true, sampling_plan: { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "KG", plan_key: SPECIAL_KEY } }), GRANTS);
 
     expect(screen.queryByRole("checkbox", { name: "Ada uji khusus" })).toBeNull();
     expect(screen.queryByText(HINT)).toBeNull();
@@ -84,8 +84,8 @@ describe("a lot of a flagged item (BR5, AC6)", () => {
 });
 
 describe("a lot of an unflagged item (BR10, AC13)", () => {
-  it("AC13 keeps the tick off and free, with no hint and no card", () => {
-    openDecision(lot(), GRANTS);
+  it("AC13 keeps the tick off and free, with no hint and no card", async () => {
+    await openDecision(lot(), GRANTS);
 
     expect(tick().getAttribute("aria-checked")).toBe("false");
     expect(tick().hasAttribute("disabled")).toBe(false);
@@ -96,7 +96,7 @@ describe("a lot of an unflagged item (BR10, AC13)", () => {
 
 describe("the flag changes after the dialog opened (BR9, AC7, AC12)", () => {
   it("AC12 a 422 QC_SPECIAL_TEST_REQUIRED shows the server message above Simpan and reloads the detail", async () => {
-    openDecision(lot(), GRANTS);
+    await openDecision(lot(), GRANTS);
     typeTotal("0");
     decideMock.mockRejectedValueOnce(new ApiClientError(422, REFUSAL, {
       code: "QC_SPECIAL_TEST_REQUIRED", details: [{ path: ["decision_items", 0, "special_tests"], message: REFUSAL }],

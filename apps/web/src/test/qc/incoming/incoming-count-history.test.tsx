@@ -136,7 +136,7 @@ describe("Riwayat, changes of the Berita Acara texts (form-templates BR10)", () 
   const lotIncoming = (hold_action_changes: unknown[] | undefined) => incomingWith([wireLot("lot-0012", {
     counts: [wireCount("c-1", { outcome: "HOLD", ba_number: "BAK-202612-00001" })], decisions: [wireHold()], hold_action_changes,
   })]);
-  const show = (hold_action_changes: unknown[] | undefined, grants = ["qc:incoming:read", "purchase:po:local:read"]) =>
+  const show = (hold_action_changes: unknown[] | undefined, grants = ["qc:incoming:read", "qc:category:local:read"]) =>
     render(<IncomingLotHistory incoming={lotIncoming(hold_action_changes)} correctable={() => false} correctionPermissions={() => []} onCorrect={() => undefined} />, signedIn(grants));
   const rows = () => screen.queryAllByRole("listitem").filter((row) => text(row).startsWith("Isi BA")).map(text);
 
@@ -182,10 +182,10 @@ describe("Riwayat, changes of the Berita Acara texts (form-templates BR10)", () 
 
   // ui.md → Permission matrix, row "Read the texts and their history": every column reads it, also without a key to change it.
   it.each([
-    ["a reader with the PO category receive", ["qc:incoming:read", "purchase:po:local:read", "purchase:po:local:receive"]],
-    ["QC staff", ["qc:incoming:read", "qc:incoming:count", "qc:incoming:decide", "purchase:po:local:read", "purchase:po:local:receive"]],
-    ["Kepala QC", ["qc:incoming:read", "qc:incoming:count", "qc:incoming:decide", "qc:incoming:release", "purchase:po:local:read", "purchase:po:local:receive"]],
-    ["a QC reader", ["qc:incoming:read", "purchase:po:local:read"]],
+    ["a reader with the PO category receive", ["qc:incoming:read", "qc:category:local:read", "purchase:po:local:receive"]],
+    ["QC staff", ["qc:incoming:read", "qc:incoming:count", "qc:incoming:decide", "qc:category:local:read", "purchase:po:local:receive"]],
+    ["Kepala QC", ["qc:incoming:read", "qc:incoming:count", "qc:incoming:decide", "qc:incoming:release", "qc:category:local:read", "purchase:po:local:receive"]],
+    ["a QC reader", ["qc:incoming:read", "qc:category:local:read"]],
   ])("shows the changes to %s", (_reader, grants) => {
     show([change(1, [{ field: "root_cause", from: "A", to: "B" }])], grants);
     expect(rows()).toHaveLength(1);

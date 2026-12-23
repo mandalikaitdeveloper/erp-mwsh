@@ -38,7 +38,7 @@ import { incomingWith, planFields, wireCount, wireDecision, wireHold, wireLot } 
 import { fillDefect, pick, type, typeTotal } from "./decision.render";
 
 type Wire = Record<string, unknown>;
-const GRANTS = ["qc:incoming:read", "qc:incoming:decide", "qc:incoming:count", "qc:incoming:release", "purchase:po:local:read", "purchase:po:local:receive"];
+const GRANTS = ["qc:incoming:read", "qc:incoming:decide", "qc:incoming:count", "qc:incoming:release", "qc:category:local:read", "purchase:po:local:receive"];
 const UNKNOWN = "Status penyimpanan belum pasti";
 const WITHOUT = "Putuskan tanpa hasil";
 const FOLLOW = "Tindak Lanjut Hold";

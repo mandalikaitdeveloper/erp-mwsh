@@ -162,7 +162,7 @@ describe("Riwayat of a Cek ulang (BR19)", () => {
   function history(decisions: Wire[]) {
     const incoming = lot(decisions);
     render(
-      <Provider store={signInWith(["qc:incoming:read", "purchase:po:local:read"])}>
+      <Provider store={signInWith(["qc:incoming:read", "qc:category:local:read"])}>
         <ul>
           <IncomingDecisionHistory lot={incoming.items![0]!.lots[0]!} uom="Pcs" incoming={incoming} correctable={() => false} correctionPermissions={() => []} onCorrect={vi.fn()} />
         </ul>

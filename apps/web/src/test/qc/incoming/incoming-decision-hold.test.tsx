@@ -286,7 +286,7 @@ describe("Isi Berita Acara in the follow-up of a quality Hold (form-templates)",
     expect(screen.getByRole("button", { name: "Isi Berita Acara" })).toBeTruthy();
   });
 
-  it.each([["a QC reader", ["qc:incoming:read", "purchase:po:local:read"], false], ["a reader with PO category receive", ["qc:incoming:read", "purchase:po:local:read", "purchase:po:local:receive"], false],
+  it.each([["a QC reader", ["qc:incoming:read", "qc:category:local:read"], false], ["a reader with PO category receive", ["qc:incoming:read", "qc:category:local:read", "purchase:po:local:receive"], false],
     ["QC staff", DECIDE_GRANTS, true], ["Kepala QC", RELEASE_GRANTS, true]])("FS01 the permission matrix: %s reads the texts, and only the keys of Simpan change them", async (_who, grants, allowed) => {
     const { update } = await openDecision(withTexts({ root_cause: "Segel rusak", corrective_action: null, preventive_action: null, conclusion: null }), grants);
     expect(shownText("Akar Permasalahan")).toBe("Segel rusak");

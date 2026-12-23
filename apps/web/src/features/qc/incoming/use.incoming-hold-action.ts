@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ResponseQCHoldActionDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
+import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import type { CommandOutcomeResult } from "@/hooks/use-command-outcome";
 import { apiErrorCode, type ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -157,7 +158,7 @@ export type IncomingHoldAction = ReturnType<typeof useIncomingHoldAction>;
 /** Whether the user holds the keys of "Simpan" for a HOLD of the given check (form-templates ui.md → Permission matrix). */
 export function useCanChangeHoldAction(category: ResponseQCIncomingDTO["po"]["category"]): (owner: BaHold["owner"]) => boolean {
   const { has } = usePermissions();
-  return (owner) => has(poPermission(category, "read")) && (owner === "COUNT"
+  return (owner) => has(qcCategoryRead(category)) && (owner === "COUNT"
     ? has(PERMISSIONS.qc.incomingCount) && has(poPermission(category, "receive"))
     : has(PERMISSIONS.qc.incomingDecide));
 }

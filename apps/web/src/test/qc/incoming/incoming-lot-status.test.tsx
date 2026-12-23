@@ -103,7 +103,7 @@ describe("a lot that waits for its full inspection (full-inspection BR5)", () =>
     const starts = { count: vi.fn(), quality: vi.fn(), final: vi.fn() };
     const actions: LotActions = Object.fromEntries(Object.entries(starts).filter(([step]) => step !== without).map(([step, start]) => [step, { start, disabled: false }]));
     render(
-      <Provider store={signInWith(["qc:incoming:read", "purchase:po:local:read"])}>
+      <Provider store={signInWith(["qc:incoming:read", "qc:category:local:read"])}>
         <WithBaUpload><IncomingLotQuantities incoming={incoming} item={incoming.items![0]!} locked={false} actions={actions} /></WithBaUpload>
       </Provider>, { wrapper: setupQueryClient().wrapper });
     const steps = within(screen.getByRole("list", { name: "Pekerjaan LOT-0012" })).getAllByRole("listitem");

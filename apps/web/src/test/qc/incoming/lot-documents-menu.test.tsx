@@ -163,7 +163,7 @@ describe("Isi Berita Acara (form-templates BR5 to BR8)", () => {
     expect(items()).toEqual(["Unduh BA Kuantitas BAK-202612-00001 (Dibatalkan)", "Unduh BA BAH-202612-00001 (Dibatalkan)"]);
   });
 
-  const READER = ["qc:incoming:read", "purchase:po:local:read"];
+  const READER = ["qc:incoming:read", "qc:category:local:read"];
   it.each([
     ["a reader with PO category receive", [...READER, "purchase:po:local:receive"], []],
     ["QC staff", [...COUNT_GRANTS, "qc:incoming:decide"], ["Isi BAK-202612-00001", "Isi BAH-202612-00001"]],
@@ -220,7 +220,7 @@ describe("Unduh Pemeriksaan Barang Datang (form-templates BR12, BR13)", () => {
     expect(items()).toEqual(["Unduh BA Kuantitas BAK-202612-00001 (Dibatalkan)"]);
   });
 
-  const READER = ["qc:incoming:read", "purchase:po:local:read"];
+  const READER = ["qc:incoming:read", "qc:category:local:read"];
   it.each([
     ["a reader with PO category receive", [...READER, "purchase:po:local:receive"]], ["QC staff", [...COUNT_GRANTS, "qc:incoming:decide"]],
     ["Kepala QC", [...COUNT_GRANTS, ...RELEASE_GRANTS]], ["a QC reader", READER],
@@ -230,7 +230,7 @@ describe("Unduh Pemeriksaan Barang Datang (form-templates BR12, BR13)", () => {
     expect(items()).toEqual(expect.arrayContaining(["Unduh BA BAH-202612-00001", FORM]));
   });
 
-  it.each([["the PO category key", ["qc:incoming:read"]], ["qc:incoming:read", ["purchase:po:local:read"]]])("FS01 without %s there is no print", (_key, grants) => {
+  it.each([["the PO category key", ["qc:incoming:read"]], ["qc:incoming:read", ["qc:category:local:read"]]])("FS01 without %s there is no print", (_key, grants) => {
     show([wireHold()], { grants, lot: inspected({ decisions: [wireHold()] }) });
     expect(screen.queryByRole("button", { name: /^Dokumen/ })).toBeNull();
   });

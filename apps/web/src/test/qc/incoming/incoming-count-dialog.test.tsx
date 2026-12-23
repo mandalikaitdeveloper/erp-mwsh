@@ -334,7 +334,7 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
   });
 
   it("BR36 without the release key the follow-up of a Hold has no Release, and Cek 2 with the same result neither", async () => {
-    await openCount(countIncoming([countLot("a", 1_000, held())]), { kind: "COUNT" }, ["qc:incoming:read", "qc:incoming:count", "purchase:po:local:read", "purchase:po:local:receive"]);
+    await openCount(countIncoming([countLot("a", 1_000, held())]), { kind: "COUNT" }, ["qc:incoming:read", "qc:incoming:count", "qc:category:local:read", "purchase:po:local:receive"]);
     expect(dialog().getByText("Menunggu keputusan rilis.")).toBeTruthy();
     expect(dialog().queryByRole("button", { name: "Release" })).toBeNull();
     click("Mulai Cek 2");
@@ -354,13 +354,13 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
     await waitFor(() => expect(sentItem()).toMatchObject({ outcome: "HOLD", findings: [{ box_count: 1, content_qty: 24 }] }));
   });
 
-  const CHANGE = ["qc:incoming:read", "qc:incoming:count", "purchase:po:local:read", "purchase:po:local:receive"];
+  const CHANGE = ["qc:incoming:read", "qc:incoming:count", "qc:category:local:read", "purchase:po:local:receive"];
   const LOCK = "Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah. Hapus semua file itu dulu untuk mengubahnya.";
   const heldWith = (hold_action: object | null, files: object[] = []) =>
     countIncoming([countLot("a", 1_000, { version: 3, counts: [wireCount("c-1", { outcome: "HOLD", ba_number: "BAK-202612-00001", ba_files: files, hold_action })] })]);
 
   it.each([["a reader with PO category receive", CHANGE.filter((key) => key !== "qc:incoming:count"), false], ["QC staff", CHANGE, true], ["Kepala QC", [...CHANGE, "qc:incoming:release"], true],
-    ["a QC reader", ["qc:incoming:read", "purchase:po:local:read"], false], ["qc:incoming:count without PO category receive", CHANGE.slice(0, 3), false]],
+    ["a QC reader", ["qc:incoming:read", "qc:category:local:read"], false], ["qc:incoming:count without PO category receive", CHANGE.slice(0, 3), false]],
   )("form-templates FS01 %s reads the texts of a quantity Hold, and only the keys of Simpan change them", async (_who, grants, allowed) => {
     const { show } = await openCount(heldWith({ root_cause: "Segel rusak", corrective_action: null, preventive_action: null, conclusion: null }), { kind: "COUNT" }, grants);
     expect(dialogText()).toContain("Akar PermasalahanSegel rusakTindakan PerbaikanBelum diisi");

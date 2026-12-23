@@ -29,7 +29,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 vi.mock("@/components/ui/form/date-picker", () => import("@/test/purchase/tracking/date-picker.stub"));
 
 // "Ubah Terima Fisik" with the page state around it: the real attempt hook; only the service is spied (FQ03).
-const RECEIVE_GRANTS = ["qc:incoming:read", "qc:incoming:receive", "purchase:po:local:read", "purchase:po:local:receive"];
+const RECEIVE_GRANTS = ["qc:incoming:read", "qc:incoming:receive", "purchase:po:local:read", "qc:category:local:read", "purchase:po:local:receive"];
 const LOT_A = "LOT-202612-00019";
 const LOT_B = "LOT-202612-00020";
 const LOT_C = "LOT-202612-00021";

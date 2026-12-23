@@ -9,8 +9,8 @@ import { apiErrorCode } from "@/lib/api";
 import { formatQuantity } from "@/lib/utils";
 import { errorAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
+import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { poPermission } from "@/features/purchase/po/po-permissions";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
@@ -273,7 +273,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   const preview = canPreview ? setPreviewing : undefined;
   const { errors } = form.formState;
   // "Tambah Lampiran" of the page takes the file of the real SJ number (BR68).
-  const canUpload = has(PERMISSIONS.qc.incomingCreate) && has(poPermission(incoming.po.category, "read"));
+  const canUpload = has(PERMISSIONS.qc.incomingCreate) && has(qcCategoryRead(incoming.po.category));
   return (
     <>
       <LotDialogFrame

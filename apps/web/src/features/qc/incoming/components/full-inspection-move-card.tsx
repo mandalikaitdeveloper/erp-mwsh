@@ -14,8 +14,8 @@ import { QCCommandNotice, QCSavedNotice } from "@/features/qc/components/qc-comm
 import { QCDialogHeader, QCFormError } from "@/features/qc/components/qc-ui";
 import { showQCApiError } from "@/features/qc/qc-form";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
-import { poPermission } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
+import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import { countLots, openCountHold } from "../incoming-count-forms";
 import { decisionContext, openDecisionHold, sortMoveNeedsReason, type DecisionLotRow } from "../incoming-decision-forms";
 import { fullInspectionErrorPath } from "../incoming-errors";
@@ -72,7 +72,7 @@ export function FullInspectionMoveCard({ incoming, row: { lot }, move, disabled,
     send();
   };
   return (
-    <Can allOf={[PERMISSIONS.qc.incomingRelease, poPermission(incoming.po.category, "read")]}>
+    <Can allOf={[PERMISSIONS.qc.incomingRelease, qcCategoryRead(incoming.po.category)]}>
       <section aria-labelledby={id} className="flex flex-col gap-3 rounded-md border border-border bg-muted/40 px-3 py-2.5">
         <div>
           <h3 id={id} className="text-sm font-semibold text-foreground">{label}</h3>
