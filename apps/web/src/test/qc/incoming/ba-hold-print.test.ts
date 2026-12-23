@@ -220,18 +220,18 @@ describe("BA HOLD print with special tests (special-test BR18)", () => {
 // form-templates BR3, BR4 (ui.md → Prints → Berita Acara), on the printed HTML of both BA kinds.
 describe.each([
   {
-    kind: "quality Hold", number: "BAH-202612-00001",
+    kind: "quality Hold", number: "BAH-202612-00001", action: "Sortir 100%",
     print: (fields: Record<string, unknown>, note: string | null, lot: Record<string, unknown>) =>
       renderBaHoldPrint(printOf({ decisions: [{ ...wireHold(), notes: note, ...fields }], ...lot })),
   },
   {
-    kind: "quantity Hold", number: "BAK-202612-00001",
+    kind: "quantity Hold", number: "BAK-202612-00001", action: "Hitung 100%",
     print: (fields: Record<string, unknown>, note: string | null, lot: Record<string, unknown>) => {
       const data = printOf({ counts: [wireCount("c-1", { outcome: "HOLD", ba_number: "BAK-202612-00001", note, ...fields })], ...lot });
       return renderCountPrint({ ...data, count: data.lot.counts[0]! });
     },
   },
-])("the texts on the BA of a $kind (form-templates BR3, BR4)", ({ number, print }) => {
+])("the texts on the BA of a $kind (form-templates BR3, BR4)", ({ number, action, print }) => {
   const texts = { root_cause: "Segel box rusak", corrective_action: "Sortir ulang", preventive_action: "Ganti lakban", conclusion: null };
   const cleared = { root_cause: null, corrective_action: null, preventive_action: null, conclusion: null };
   const html = ({ note = null, lot = {}, ...fields }: { note?: string | null; lot?: Record<string, unknown> } & Record<string, unknown> = {}) => print(fields, note, lot);
@@ -260,6 +260,37 @@ describe.each([
     "AC3 AC5 a Hold %s and without a note prints three empty ruled lines in IV and two in V", (_case, fields) => {
       expect(parts(html(fields))).toEqual({ [IV]: EMPTY_IV, [V]: [[undefined, null], [undefined, null]] });
     });
+
+  // full-inspection BR12: a typed "Tindakan Perbaikan" prints in place of the action that QC chose in the check.
+  describe("the action of the full inspection", () => {
+    const order = (fields = {}) => ({ at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z", ...fields });
+    const chosen = { full_inspection: order() };
+    const moved = { full_inspection: order({ at_check: false, reason: "Visual juga buruk", created_by: "kepala@example.com" }) };
+    const ACTION_IV = [["Akar Permasalahan", null], ["Tindakan Perbaikan", action], ["Tindakan Pencegahan", null]];
+
+    test.each([["never edited", {}], ["with four cleared texts", { hold_action: cleared }]])("BR12 a Hold %s prints the action at Tindakan Perbaikan only, and part V stays ours", (_case, fields) => {
+      expect(parts(html({ ...chosen, ...fields }))).toEqual({ [IV]: ACTION_IV, [V]: [[undefined, null], [undefined, null]] });
+      expect(parts(html({ ...chosen, ...fields, note: "Menunggu supplier" }))).toEqual({ [IV]: ACTION_IV, [V]: [[undefined, "Menunggu supplier"]] });
+    });
+
+    test("BR12 a typed Tindakan Perbaikan prints in place of the action", () => {
+      const printed = html({ ...chosen, hold_action: { ...texts, conclusion: "Barang diretur" } });
+      expect(parts(printed)).toEqual({
+        [IV]: [["Akar Permasalahan", "Segel box rusak"], ["Tindakan Perbaikan", "Sortir ulang"], ["Tindakan Pencegahan", "Ganti lakban"]], [V]: [[undefined, "Barang diretur"]],
+      });
+      expect(printed).not.toContain(action);
+    });
+
+    test("BR12 the other typed texts keep the action, and it returns after QC cleared Tindakan Perbaikan", () => {
+      expect(parts(html({ ...chosen, hold_action: { ...texts, corrective_action: null } }))[IV]).toEqual([["Akar Permasalahan", "Segel box rusak"], ["Tindakan Perbaikan", action], ["Tindakan Pencegahan", "Ganti lakban"]]);
+    });
+
+    test("BR12 a move by Kepala QC prints no action, with and without typed texts", () => {
+      expect(html(moved)).toBe(html());
+      expect(html({ ...moved, hold_action: cleared })).toBe(html());
+      expect(html({ ...moved, hold_action: texts })).toBe(html({ hold_action: texts }));
+    });
+  });
 
   test("AC4 part V shows the note while the Kesimpulan is empty, and only the Kesimpulan after QC typed one", () => {
     expect(parts(html({ note: "Menunggu supplier" }))[V]).toEqual([[undefined, "Menunggu supplier"]]);
