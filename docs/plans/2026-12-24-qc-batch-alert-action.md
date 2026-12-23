@@ -46,7 +46,9 @@ Modules: [qc/final-decision](../modules/qc/final-decision/ui.md)
 |---|---|---|---|---|---|---|
 | build | T1, T2 | claude:claude-opus-5-6 | `d64882e09` → this commit | `bun run --cwd apps/web test:ui src/test/qc/incoming` | 0 | RED 4 fail, 1 pass; GREEN 5 pass; 47 files, 1,345 tests pass |
 | self-review FE | T1 | claude:claude-opus-5-6 | this commit | `check:security` | – | `docs/reviews/2026-12-24-qc-batch-alert-action-fe-security.md` |
-| skipped | T3 | – | – | typecheck, `check:arch`, conventions, `test:logic`, full `test:ui` | – | Not completed locally: stopped at the user's request; CI runs them. CODE review not run |
+| skipped | T3 | – | – | typecheck, `check:arch`, conventions, `test:logic`, full `test:ui` | – | Not completed locally: stopped at the user's request; CI runs them |
+| CI | T1, T2 | GitHub Actions | `2fc3808f1` | PR #1087 checks | 0 | `sop-gate`, `frontend-ui`, `SECURITY QUALITY`, `workflow`, `positions` pass |
+| review CODE r1 | T3 | codex:gpt-6-luna high | `2fc3808f1` | `codex exec -s read-only` | APPROVED; 0 findings | `docs/reviews/2026-12-24-qc-batch-alert-action-code-branch-r1.md` |
 
 ## Record
 
@@ -54,7 +56,7 @@ Bug: "Muat Ulang" in the batch Alert gives no way to fill the batch.
 Root cause: the Alert only read the Incoming again (`supplier-batch-alert.tsx`), as `ui.md` specified.
 Fix: with the receive keys the Alert opens "Ubah Terima Fisik".
 Test: `incoming-batch-alert-action.test.tsx` failed before and passes after.
-Review: not run.
+Review: `docs/reviews/2026-12-24-qc-batch-alert-action-code-branch-r1.md`, APPROVED.
 
 QA report: n/a — Bug tier
 
