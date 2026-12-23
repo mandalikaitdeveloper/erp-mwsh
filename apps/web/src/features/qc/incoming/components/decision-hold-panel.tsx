@@ -1,26 +1,30 @@
 import type { ReactNode } from "react";
 import { OctagonAlert } from "lucide-react";
+import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatNumber } from "@/lib/utils";
-import { activeBaFiles, baHoldOf, holdSample, type DecisionContext, type DecisionLotRow } from "../incoming-decision-forms";
+import type { PresentQualityHold } from "../incoming-ba-state";
+import { activeBaFiles, baHoldOf, holdSample, type DecisionContext } from "../incoming-decision-forms";
 import { StoredDefectLines } from "./decision-defect-lines";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
 import { isVisualDefect, StoredSpecialTests } from "./incoming-decision-history";
 import { LotBaSection, type HoldDialog } from "./lot-ba-section";
 
 type DecisionHoldPanelProps = {
+  incoming: ResponseQCIncomingDTO;
   context: DecisionContext;
-  row: DecisionLotRow;
+  /** The HOLD of the BA in the present detail. The rest of the panel belongs to the entries. */
+  ba: PresentQualityHold | undefined;
+  /** The save of the follow-up has an unknown result (DS-M07). */
+  uncertain: boolean;
   onOpen: (dialog: HoldDialog) => void;
-  onPrint: (hold: NonNullable<DecisionContext["hold"]>) => void;
-  printing: boolean;
   onOpenPhoto: (photo: ShownDefectPhoto) => void;
   /** What the follow-up still waits for, such as the supplier batch of "Tolak seluruh lot" (ui.md → Batch gate). */
   notice?: ReactNode;
 };
 
 /** A lot that the quality check holds (D12): why it is held, and its BA. The form below it decides the lot (BR53). */
-export function DecisionHoldPanel({ context, row, onOpen, onPrint, printing, onOpenPhoto, notice }: DecisionHoldPanelProps) {
+export function DecisionHoldPanel({ incoming, context, ba, uncertain, onOpen, onOpenPhoto, notice }: DecisionHoldPanelProps) {
   const { hold, first } = context;
   if (!hold) return null;
   const { plan, defectQty, defects } = holdSample(hold, first);
@@ -39,7 +43,8 @@ export function DecisionHoldPanel({ context, row, onOpen, onPrint, printing, onO
       </Alert>
       <StoredDefectLines title={plan ? "Issue sampel" : "Issue"} defects={defects.filter(isVisualDefect)} uom={plan ? null : context.uom} onOpenPhoto={onOpenPhoto} />
       <StoredSpecialTests decision={tested} onOpenPhoto={onOpenPhoto} />
-      <LotBaSection hold={baHoldOf(row, hold)} files={activeBaFiles(hold)} onOpen={onOpen} printing={printing} onPrint={() => onPrint(hold)} />
+      {ba && <LotBaSection incoming={incoming} lotSlug={ba.lot.slug} hold={baHoldOf(ba, ba.hold)} state={ba.state} texts={ba.hold.hold_action} files={activeBaFiles(ba.hold)}
+        uncertain={uncertain} onOpen={onOpen} />}
     </>
   );
 }

@@ -11,7 +11,10 @@ import {
     fullInspectionRows,
     seedSpecialTests,
     seedFullInspectionOrders,
+    seedHold,
+    seedHoldRevisions,
     specialTestRows,
+    type HoldKind,
 } from "./qc.fixture.js";
 import { commitSamplingGraph, connectTestClient, seedDecisionFixture, validPlan } from "./sampling-standard/sampling-standard.fixture.js";
 
@@ -91,6 +94,35 @@ describe("test resets with a supplier batch change", () => {
 
         expect(await prisma.qCLotBatchChange.count()).toBe(0);
         expect(await prisma.qCLot.count()).toBe(0);
+    });
+});
+
+// T10 of docs/plans/2026-12-22-qc-hold-texts-and-inspection-form.md (N2, L290): a revision of the Berita Acara texts restricts its
+// quality HOLD or quantity HOLD, and its frozen guard refuses a row delete (form-templates I6). One case per owner kind, so a reset
+// that clears only one of the two foreign keys fails.
+describe.each(["decision", "count"] as const)("test resets with a text revision of a %s HOLD (form-templates N2)", (kind) => {
+    const seedHoldWithTexts = async (owner: HoldKind): Promise<void> => {
+        const seeded = await seedPlanIncoming([{ lots: [{ received: "10" }] }]);
+        const [lotId] = seeded.lot_ids;
+        if (lotId === undefined) throw new Error("seedHoldWithTexts: seedPlanIncoming gave no lot");
+        const hold = await seedHold(owner, { incoming_id: seeded.id, lot_id: lotId });
+        await seedHoldRevisions(hold, [{ revision: 1, root_cause: "Segel box rusak", changed_at: new Date() }]);
+    };
+    const rows = async () => ({
+        revisions: await prisma.qCHoldAction.count(), checks: await prisma.qCDecision.count() + await prisma.qCCount.count(), lots: await prisma.qCLot.count(),
+    });
+
+    afterEach(async () => {
+        await cleanupPlanIncoming();
+    });
+
+    test.each([["cleanupQcRows", cleanupQcRows], ["resetDatabase", resetDatabase]] as const)("%s leaves no revision, no check, and no lot", async (_name, reset) => {
+        await seedHoldWithTexts(kind);
+        expect(await rows()).toEqual({ revisions: 1, checks: 1, lots: 1 });
+
+        await reset();
+
+        expect(await rows()).toEqual({ revisions: 0, checks: 0, lots: 0 });
     });
 });
 

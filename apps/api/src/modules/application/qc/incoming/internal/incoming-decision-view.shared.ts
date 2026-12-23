@@ -5,6 +5,7 @@ import { dateOnly, sumDecimal, toQcAttachment, toQty, type QCClient } from "../.
 import { waitingIssueOf } from "../../internal/recheck-issue.shared.js";
 import { computeSamplingPlan, type SamplingPlanLot, type SamplingPlanStandard } from "../../internal/sampling-plan.calc.utils.js";
 import { readStoredSamplingPlans, samplingStandardInclude, toSamplingPlanStandard, type SamplingStandardRow } from "../../internal/sampling-standard.shared.js";
+import type { CurrentHoldActions } from "./incoming-hold-action.shared.js";
 import type {
     QCSamplingPlanDTO,
     QCSamplingPlanStoredDTO,
@@ -238,8 +239,8 @@ const toSpecialTest = (row: SpecialTestRow, versions: SamplingPlanSource["versio
     };
 };
 
-/** The decision fields of one lot in the detail, with its sampling plan. `unit` is the unit of the plan. */
-export function mapDecisionPart(lot: DecisionLotRow, unit: string | null, plans: SamplingPlanSource): DecisionPart {
+/** The decision fields of one lot in the detail, with its sampling plan. `unit` is the unit of the plan. Only the detail read has `holdActions`. */
+export function mapDecisionPart(lot: DecisionLotRow, unit: string | null, plans: SamplingPlanSource, holdActions: CurrentHoldActions | undefined): DecisionPart {
     const { live, stored } = lotPlanBasis(lot, unit, plans);
     const plan = live ? computeSamplingPlan(live, plans.standard) : stored;
     return {
@@ -266,6 +267,7 @@ export function mapDecisionPart(lot: DecisionLotRow, unit: string | null, plans:
             ba_number: decision.ba_number,
             held_qty: decision.held_qty === null ? null : toQty(decision.held_qty),
             ba_files: decision.attachments.map((file) => toQcAttachment(file)),
+            ...(holdActions && { hold_action: holdActions.get(decision.id) ?? null }),
             samples: decision.issues.map((issue) => ({
                 issue_slug: issue.slug, issue_number: issue.issue_number, purpose: issue.purpose, recipient_name: issue.recipient_name,
                 purpose_detail: issue.purpose_detail, qty: toQty(sumDecimal(issue.items, (item) => item.issued_qty)), reversed: issue.status === "REVERSED",

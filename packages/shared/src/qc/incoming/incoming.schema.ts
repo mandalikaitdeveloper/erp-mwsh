@@ -458,6 +458,30 @@ export const ResponseQCCountBoxLineSchema = z.object({
 });
 export type ResponseQCCountBoxLineDTO = z.infer<typeof ResponseQCCountBoxLineSchema>;
 
+// ─── Berita Acara texts of a HOLD (docs/modules/qc/form-templates/api.md → Response fields) ──
+export const QC_HOLD_ACTION_FIELDS = ["root_cause", "corrective_action", "preventive_action", "conclusion"] as const;
+export const QCHoldActionFieldSchema = z.enum(QC_HOLD_ACTION_FIELDS);
+export type QCHoldActionFieldDTO = z.infer<typeof QCHoldActionFieldSchema>;
+
+// The current texts of a HOLD (BR1). A HOLD whose texts were all cleared has four nulls.
+export const ResponseQCHoldActionSchema = z.object({
+  root_cause: z.string().nullable(),
+  corrective_action: z.string().nullable(),
+  preventive_action: z.string().nullable(),
+  conclusion: z.string().nullable(),
+});
+export type ResponseQCHoldActionDTO = z.infer<typeof ResponseQCHoldActionSchema>;
+
+// One change of the texts of one HOLD (BR10): the old and the new value of each text that changed.
+export const ResponseQCHoldActionChangeSchema = z.object({
+  slug: z.string(),
+  ba_number: z.string(),
+  changes: z.array(z.object({ field: QCHoldActionFieldSchema, from: z.string().nullable(), to: z.string().nullable() })).min(1),
+  changed_by: z.string(),
+  changed_at: zDate,
+});
+export type ResponseQCHoldActionChangeDTO = z.infer<typeof ResponseQCHoldActionChangeSchema>;
+
 // The order of "Sortir 100%" or "Hitung 100%" on a HOLD (docs/modules/qc/full-inspection/api.md → Response fields).
 export const ResponseQCFullInspectionSchema = z.object({
   // True when QC chose it in the check; false for a move by Kepala QC.
@@ -492,6 +516,8 @@ const QCIncomingCountResponseSchema = z.object({
   outcome: QCCountOutcomeEnumSchema,
   ba_number: z.string().nullable(),
   ba_files: z.array(ResponseQCAttachmentSchema),
+  // Additive (form-templates BR1): null for a HOLD that was never edited and for another outcome. Absent in a result stored before it.
+  hold_action: ResponseQCHoldActionSchema.nullable().optional(),
   // Additive (full-inspection BR2, BR8): the order of a HOLD, or null; full_count is true for a full count. Absent in an older answer.
   full_inspection: ResponseQCFullInspectionSchema.nullable().optional(),
   full_count: z.boolean().optional(),
@@ -534,6 +560,8 @@ const QCIncomingDecisionResponseSchema = z.object({
   })),
   // Additive (special-test BR2): the special tests of this decision, by position. Absent in a result stored before the change.
   special_tests: z.array(ResponseQCDecisionSpecialTestSchema).optional(),
+  // Additive (form-templates BR1): null for a HOLD that was never edited and for another result. Absent in a result stored before it.
+  hold_action: ResponseQCHoldActionSchema.nullable().optional(),
   // Additive (full-inspection BR2, BR6, BR16): the order of a HOLD, the checked quantity of a sort result, and the reason of a new
   // check after a HOLD. Each is null when it does not apply, and absent in an older answer.
   full_inspection: ResponseQCFullInspectionSchema.nullable().optional(),
@@ -563,6 +591,52 @@ export const ResponseQCLotBatchChangeSchema = z.object({
   changed_at: zDate,
 });
 export type ResponseQCLotBatchChangeDTO = z.infer<typeof ResponseQCLotBatchChangeSchema>;
+
+// ─── Inspection form "Pemeriksaan Barang Datang" (form-templates flow.md → Results of the inspection form) ──
+// The server computes the values, and the print only formats them (FA10). The words of the paper form are in the print.
+
+// Jumlah: the count against the received quantity (BR15).
+export const QCInspectionQuantityResult = ["MATCH", "SHORT", "OVER"] as const;
+export const QCInspectionQuantityResultSchema = z.enum(QCInspectionQuantityResult);
+export type QCInspectionQuantityResultDTO = z.infer<typeof QCInspectionQuantityResultSchema>;
+
+// Status (BR19): the first condition that applies.
+export const QCInspectionStatus = ["ISSUE", "PARTIAL_RELEASE", "RELEASE", "HOLD", "WAITING_FINAL_DECISION", "INCOMPLETE"] as const;
+export const QCInspectionStatusSchema = z.enum(QCInspectionStatus);
+export type QCInspectionStatusDTO = z.infer<typeof QCInspectionStatusSchema>;
+
+// A test with its stored plan (BR16): PASSED is below Re, ABOVE_LIMIT is at or above Re.
+const InspectionPlannedTestSchema = z.object({
+  result: z.enum(["PASSED", "ABOVE_LIMIT"]),
+  defect_qty: RMStockBalanceQuantitySchema,
+  sample_size: z.number().int().positive(),
+  ac: z.number().int().nonnegative(),
+  re: z.number().int().positive(),
+});
+
+export const ResponseQCInspectionFormSchema = z.object({
+  // Null: no active count result ("Belum diperiksa"). is_hold: the count is on HOLD.
+  quantity: z.object({ result: QCInspectionQuantityResultSchema, difference_qty: RMStockBalanceQuantitySchema, is_hold: z.boolean() }).nullable(),
+  // Null: no active quality check. CHECKED has no plan (BR17); its defect_qty is null for a lot from before the stored sample.
+  visual_test: z.discriminatedUnion("result", [
+    InspectionPlannedTestSchema,
+    z.object({ result: z.literal("CHECKED"), defect_qty: RMStockBalanceQuantitySchema.nullable() }),
+  ]).nullable(),
+  // Null: no active quality check. Empty: the check has no special test (BR18).
+  special_tests: z.array(InspectionPlannedTestSchema.extend({ name: z.string() })).nullable(),
+  status: QCInspectionStatusSchema,
+  // Sums of the final decisions of a decided lot; null for every other lot (BR20). The print shows them for PARTIAL_RELEASE and ISSUE.
+  good_qty: RMStockBalanceQuantitySchema.nullable(),
+  issue_qty: RMStockBalanceQuantitySchema.nullable(),
+  inspected_on: StockBusinessDateSchema,
+  box_count: z.number().int().nonnegative().nullable(),
+  opened_box_count: z.number().int().nonnegative().nullable(),
+  // Catatan (BR22), each list in its print order.
+  ba_numbers: z.array(z.string()),
+  release_reasons: z.array(z.string()),
+  notes: z.array(z.string()),
+});
+export type ResponseQCInspectionFormDTO = z.infer<typeof ResponseQCInspectionFormSchema>;
 
 // QC custody of one lot: good + hold + reject + permanent issue + outstanding loan + handed over = accepted.
 const QCIncomingLotResponseSchema = z.object({
@@ -611,6 +685,10 @@ const QCIncomingLotResponseSchema = z.object({
   // Additive (special-test BR5, BR6): the plan of the Default Uji Khusus for a decidable lot with a plan, or null when no version
   // holds the mark. Absent on a lot without a plan and in an answer stored before the change.
   special_plan: QCSamplingPlanApplicableSchema.nullable().optional(),
+  // Additive, detail read only (form-templates BR10): the 20 newest changes of the Berita Acara texts of the lot, oldest first.
+  hold_action_changes: z.array(ResponseQCHoldActionChangeSchema).optional(),
+  // Additive, detail read only (form-templates BR12, BR13): null when the lot has no inspection form.
+  inspection_form: ResponseQCInspectionFormSchema.nullable().optional(),
 });
 
 const QCIncomingItemResponseSchema = z.object({

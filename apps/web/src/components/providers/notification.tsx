@@ -9,7 +9,8 @@ export function NotificationToastProvider() {
     const notification = useAtomValue(notificationAtom);
 
     useEffect(() => {
-        if (!notification?.message) return;
+        // A message is optional: a save can tell everything in its title (DS-M01).
+        if (!notification.title && !notification.message) return;
 
         toast.success(notification.title, {
             duration: 4000,

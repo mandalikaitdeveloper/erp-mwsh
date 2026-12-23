@@ -33,6 +33,7 @@ import { CountConfirmDialog, type CountConfirmation } from "./count-confirm-dial
 import { CountColumnsField } from "./count-columns";
 import { CountHoldPanel } from "./count-hold-panel";
 import { CountWeights } from "./count-weights";
+import { useHoldAction } from "./hold-action-provider";
 import { countChecks } from "./lot-check-view";
 import { LotBaDialogs, type HoldDialog } from "./lot-ba-section";
 import { LotDraftMessage, LotDraftNotice } from "./lot-draft-notice";
@@ -116,6 +117,9 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   const opening = draft.opening && !locked;
   const guard = useLotDialogGuard({ dirty: isDirty && !waiting && !draft.kept, uncertain, busy, onClose });
   const upload = useBaUpload();
+  const holdAction = useHoldAction();
+  // An upload or a save of the BA texts with an unknown result can change the version of the lot, so the count waits (DS-M07).
+  const blocked = waiting || upload.uncertain || holdAction.uncertain;
   const { has } = usePermissions();
   const canRelease = has(PERMISSIONS.qc.incomingRelease);
   const [holdDialog, setHoldDialog] = useState<HoldDialog | null>(null);
@@ -260,7 +264,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   // A kept choice that these boxes no longer offer is no choice (full-inspection BR4).
   const outcomeHint = picksFullCount ? (reading.offersFullCount ? FULL_COUNT_HINT : OUTCOME_HINT[""]) : OUTCOME_HINT[values.outcome];
   const withoutResult = resulting && canRelease && (
-    <Button type="button" variant="outline" size="sm" disabled={busy || waiting || opening || upload.uncertain} onClick={() => (isDirty ? setDroppingResult(true) : decideWithoutResult())}>
+    <Button type="button" variant="outline" size="sm" disabled={busy || blocked || opening} onClick={() => (isDirty ? setDroppingResult(true) : decideWithoutResult())}>
       Putuskan tanpa hasil
     </Button>
   );
@@ -276,7 +280,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
         description={view.description}
         checks={countChecks(lot.checks, lot.unit)} currentTab={view.tab}
         fact={<>{following || resulting ? "Ditahan" : `Cek ke-${lot.check_number} · Jumlah diterima`} <strong>{qty(lot.received_qty, lot.unit)}</strong></>}
-        onClose={guard.requestClose} methods={form} onSubmit={opening || (following && !canRelease) ? (event) => event?.preventDefault() : save} locked={busy || uncertain} loading={waiting} opening={opening}
+        onClose={guard.requestClose} methods={form} onSubmit={opening || blocked || (following && !canRelease) ? (event) => event?.preventDefault() : save} locked={busy || uncertain} loading={waiting} opening={opening}
         notice={<div className="flex flex-col gap-3 empty:hidden">
           {uncertain && <CountStatusNotice canResend={command.canResend} busy={busy} reload={reload} />}
           {waiting && saved === "failed" && <CountSavedNotice reload={reload} />}
@@ -287,12 +291,12 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
         </div>}
         summary={waiting || opening ? null : summary ? countResultText(lot.received_qty, summary.counted_qty, lot.unit) : "Good — · Issue —"}
         actions={following && !canRelease && !uncertain ? <Button type="button" variant="outline" size="sm" onClick={guard.requestClose}>Tutup</Button>
-          : <LotSaveActions saveLabel={following ? "Release" : saveLabel} busy={busy} waiting={waiting || opening || upload.uncertain}
+          : <LotSaveActions saveLabel={following ? "Release" : saveLabel} busy={busy} waiting={blocked || opening}
             uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept={following !== undefined} alternative={withoutResult} />}
       >
         <div ref={body} className="flex min-w-0 flex-col gap-5">
           {following ? (
-            <CountHoldPanel form={form} lot={lot} {...following} canRelease={canRelease} disabled={busy || waiting || upload.uncertain} onOpen={setHoldDialog}
+            <CountHoldPanel form={form} lot={lot} {...following} canRelease={canRelease} disabled={busy || blocked} uncertain={uncertain} onOpen={setHoldDialog}
               onRecheck={() => form.reset(startedOn(lot, { ...nextCheckValues(lot), recheck: true }))} />
           ) : (
             <>

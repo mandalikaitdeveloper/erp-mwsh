@@ -20026,6 +20026,120 @@
               ]
             },
             {
+              "name": "Fill the Berita Acara texts of a quality Hold (Isi Berita Acara)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions/{{qc_decision_slug}}/hold-action",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "decisions",
+                    "{{qc_decision_slug}}",
+                    "hold-action"
+                  ]
+                },
+                "description": "Isi Berita Acara of a quality Hold (form-templates BR1-BR11). JSON body, strict: idempotency_key, expected_lot_version, and the four texts root_cause, corrective_action, preventive_action, conclusion. Each text key is required and can be null; at most 2000 characters after trim, without NUL. A missing key answers 422. The answer is the Incoming with replayed; the texts are only in the detail read. The change adds one revision and raises the lot version, so send Detail QC Incoming again before the next change: it sets qc_lot_version. Requires qc:incoming:decide and the PO category read key (BR9). 200 also for a replay of the same key; 400 QC_STATE_INVALID (the Hold or its receipt was corrected), QC_HOLD_ACTION_UNCHANGED; 403 FORBIDDEN; 404 QC_DOCUMENT_NOT_FOUND; 409 STALE_VERSION, QC_HOLD_ACTION_LOCKED (an active signed BA file), IDEMPOTENCY_CONFLICT; 413 above 2 MB; 422 VALIDATION_ERROR.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_lot_version\": {{qc_lot_version}},\n  \"root_cause\": \"Segel box rusak\",\n  \"corrective_action\": \"Barang dipisah dan disortir\",\n  \"preventive_action\": null,\n  \"conclusion\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.eql(200));",
+                      "pm.test(\"Answers the Incoming detail\", () => pm.expect(pm.response.json().data.slug).to.eql(pm.collectionVariables.get(\"qc_incoming_slug\")));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Fill the Berita Acara texts of a quantity Hold (Isi Berita Acara)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/counts/{{qc_count_slug}}/hold-action",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "counts",
+                    "{{qc_count_slug}}",
+                    "hold-action"
+                  ]
+                },
+                "description": "Isi Berita Acara of a quantity Hold (form-templates BR1-BR11). JSON body, strict: idempotency_key, expected_lot_version, and the four texts root_cause, corrective_action, preventive_action, conclusion. Each text key is required and can be null; at most 2000 characters after trim, without NUL. A missing key answers 422. The answer is the Incoming with replayed; the texts are only in the detail read. The change adds one revision and raises the lot version, so send Detail QC Incoming again before the next change: it sets qc_lot_version. Requires qc:incoming:count and the PO category read and receive keys (BR9). 200 also for a replay of the same key; 400 QC_STATE_INVALID (the Hold or its receipt was corrected), QC_HOLD_ACTION_UNCHANGED; 403 FORBIDDEN; 404 QC_DOCUMENT_NOT_FOUND; 409 STALE_VERSION, QC_HOLD_ACTION_LOCKED (an active signed BA file), IDEMPOTENCY_CONFLICT; 413 above 2 MB; 422 VALIDATION_ERROR.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_lot_version\": {{qc_lot_version}},\n  \"root_cause\": \"Segel box rusak\",\n  \"corrective_action\": \"Barang dipisah dan disortir\",\n  \"preventive_action\": null,\n  \"conclusion\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.eql(200));",
+                      "pm.test(\"Answers the Incoming detail\", () => pm.expect(pm.response.json().data.slug).to.eql(pm.collectionVariables.get(\"qc_incoming_slug\")));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
               "name": "Record QC counts",
               "request": {
                 "method": "POST",
@@ -21726,7 +21840,7 @@
                     "{{qc_decision_slug}}"
                   ]
                 },
-                "description": "Upload one PDF/JPEG/PNG/WebP file (at most 10 MB, at most 5 active) to the HOLD {{qc_decision_slug}} (lot-inspection BR52). expected_version and owner_version are the version of the lot. Requires qc:incoming:decide and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 when the decision is no HOLD; 409 QC_ATTACHMENT_LOCKED (a corrected HOLD), STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
+                "description": "keeps_opening_version = true is needed on a HOLD with saved Berita Acara texts; without it: 409 STALE_VERSION. Upload one PDF/JPEG/PNG/WebP file (at most 10 MB, at most 5 active) to the HOLD {{qc_decision_slug}} (lot-inspection BR52). expected_version and owner_version are the version of the lot. Requires qc:incoming:decide and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 when the decision is no HOLD; 409 QC_ATTACHMENT_LOCKED (a corrected HOLD), STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
@@ -21753,6 +21867,11 @@
                     {
                       "key": "idempotency_key",
                       "value": "{{$guid}}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "keeps_opening_version",
+                      "value": "true",
                       "type": "text"
                     }
                   ]
@@ -21799,7 +21918,7 @@
                     "{{qc_count_slug}}"
                   ]
                 },
-                "description": "Upload one PDF/JPEG/PNG/WebP file (at most 10 MB, at most 5 active) to the HOLD {{qc_count_slug}} (final-decision BR7). expected_version and owner_version are the version of the lot. Requires qc:incoming:count and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 when the count is no HOLD; 409 QC_ATTACHMENT_LOCKED (a corrected HOLD), STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
+                "description": "keeps_opening_version = true is needed on a HOLD with saved Berita Acara texts; without it: 409 STALE_VERSION. Upload one PDF/JPEG/PNG/WebP file (at most 10 MB, at most 5 active) to the HOLD {{qc_count_slug}} (final-decision BR7). expected_version and owner_version are the version of the lot. Requires qc:incoming:count and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 when the count is no HOLD; 409 QC_ATTACHMENT_LOCKED (a corrected HOLD), STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
@@ -21826,6 +21945,11 @@
                     {
                       "key": "idempotency_key",
                       "value": "{{$guid}}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "keeps_opening_version",
+                      "value": "true",
                       "type": "text"
                     }
                   ]
