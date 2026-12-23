@@ -5,7 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The Berita Acara of a HOLD with a full inspection on the real Incoming page: its prints and its texts (docs/modules/qc/form-templates
-// BR5-BR8; full-inspection BR5, BR10, BR12). Only the services are fakes.
+// BR5-BR8; full-inspection BR5, BR10, BR12), and one unknown save at a time between the two features (DS-M07). Only the services are fakes.
 
 const { printMock } = vi.hoisted(() => ({ printMock: vi.fn() }));
 vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: printMock }));
@@ -26,23 +26,26 @@ vi.mock("@/lib/draft-store", () => ({
 }));
 
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
+import * as attachmentService from "@/features/qc/attachment/attachment.service";
 import * as countService from "@/features/qc/incoming/incoming-count.service";
 import * as decisionService from "@/features/qc/incoming/incoming-decision.service";
 import * as holdActionService from "@/features/qc/incoming/incoming-hold-action.service";
 import * as service from "@/features/qc/incoming/incoming.service";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { draftRead } from "../draft-read";
-import { setupQueryClient } from "../qc.render";
+import { leaveUnknown, setupQueryClient } from "../qc.render";
 import { incomingWith, planFields, wireCount, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 import { fillDefect, pick, type, typeTotal } from "./decision.render";
 
 type Wire = Record<string, unknown>;
 const GRANTS = ["qc:incoming:read", "qc:incoming:decide", "qc:incoming:count", "qc:incoming:release", "purchase:po:local:read", "purchase:po:local:receive"];
+const UNKNOWN = "Status penyimpanan belum pasti";
 const WITHOUT = "Putuskan tanpa hasil";
 const FOLLOW = "Tindak Lanjut Hold";
 const texts = (conclusion: string) => ({ root_cause: null, corrective_action: null, preventive_action: null, conclusion });
 const order = { at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" };
 const packing_lines = [{ box_content_qty: 25, box_count: 40 }];
+const lost = () => new TypeError("Lost");
 
 const quality = (slug: string, hold: Wire = {}, rest: Wire[] = [], fields: Wire = {}) =>
   wireLot(slug, { version: 3, quality_status: "HOLD", decisions: [{ ...wireHold(), slug: `hold-${slug}`, ba_number: `KUA-${slug}`, ...hold }, ...rest], ...fields });
@@ -52,9 +55,19 @@ const quantity = (slug: string, hold: Wire = {}, rest: Wire[] = [], fields: Wire
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const dialog = (name: string | RegExp) => within(screen.getByRole("dialog", { name }));
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+const off = (element: HTMLElement) => element.matches(":disabled") || element.hasAttribute("data-disabled");
+/** Enter in a field submits the form of the open dialog. */
+const enter = async () => {
+  fireEvent.submit(screen.getByRole("dialog").querySelector("form")!);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+};
 const openMenu = async (lot = "LOT-A") => {
   fireEvent.keyDown(await screen.findByRole("button", { name: `Dokumen ${lot}` }), { key: "Enter" });
   return screen.getAllByRole("menuitem").map((item) => item.textContent!.trim());
+};
+const closeMenu = async () => {
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 };
 const choose = (name: string) => fireEvent.click(screen.getByRole("menuitem", { name }));
 /** The buttons of a step name the lot in their description, so the first one belongs to the first lot. */
@@ -170,5 +183,113 @@ describe.each([QUALITY, QUANTITY])("the BA of a Hold with $check (form-templates
     await openMenu();
     choose(kind.print);
     expect(await lastPrint()).toContain(kind.check);
+  });
+});
+
+describe.each([QUALITY, QUANTITY])("DS-M07 one unknown save at a time with $check", (kind) => {
+  const { ba, held, fresh, result } = kind;
+  const waiting = (slug: string) => held(slug, { full_inspection: order });
+  /** The texts of LOT-A lose their answer in the follow-up, which stays open. Without `ordered`, the Hold is a plain one. */
+  async function loseTexts(ordered = false) {
+    kind.saveTexts().mockRejectedValue(lost());
+    const send = kind.saveCheck();
+    const read = await page([ordered ? waiting("lot-a") : held("lot-a")]);
+    await start(ordered ? "Isi Hasil" : FOLLOW);
+    if (ordered) click(WITHOUT);
+    fireEvent.click(dialog(FOLLOW).getByRole("button", { name: "Isi Berita Acara" }));
+    const form = dialog(`Isi Berita Acara ${ba}`);
+    fireEvent.change(form.getByLabelText("Kesimpulan"), { target: { value: "Barang disortir" } });
+    fireEvent.click(form.getByRole("button", { name: "Simpan" }));
+    await form.findByText(UNKNOWN);
+    fireEvent.click(form.getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await screen.findByRole("dialog", { name: FOLLOW });
+    /** Another account changed the lot, and "Periksa Data" reads it. The texts are still unknown. */
+    const change = async (lot: Wire, name: string, shows?: string) => {
+      read.mockResolvedValue(incomingWith([lot], { version: 4 }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Periksa Data" }));
+      if (shows) fireEvent.click(await screen.findByRole("button", { name: shows }));
+      await screen.findByRole("dialog", { name });
+      await draftRead();
+      expect(screen.getByText(UNKNOWN)).toBeTruthy();
+    };
+    return { send, change };
+  }
+
+  it("while the texts are unknown the Release without a result waits, also with Enter", async () => {
+    const { send } = await loseTexts(true);
+    await kind.fillRelease();
+    expect(off(screen.getByRole("button", { name: kind.release }))).toBe(true);
+    await enter();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("while the texts are unknown and another account moves the Hold, the result and Putuskan tanpa hasil wait, also with Enter", async () => {
+    const { send, change } = await loseTexts();
+    await change(held("lot-a", { full_inspection: { ...order, at_check: false } }, [], { version: 4 }), result);
+    await kind.fillResult();
+    expect(off(screen.getByRole("button", { name: "Simpan" }))).toBe(true);
+    expect(off(screen.getByRole("button", { name: WITHOUT }))).toBe(true);
+    await enter();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("while the texts are unknown and another account corrects the Hold, the choice of the next check waits, also with Enter", async () => {
+    const { send, change } = await loseTexts();
+    await change(held("lot-a", { reversed: true }, [], { version: 4, quality_status: null }), kind.step, kind.shows);
+    await kind.fillChoice();
+    expect(off(screen.getByRole("button", { name: "Simpan" }))).toBe(true);
+    await enter();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("while the texts are unknown the page opens no result and no move", async () => {
+    kind.saveTexts().mockRejectedValue(lost());
+    const move = vi.spyOn(service, "orderFullInspection");
+    await page([waiting("lot-a"), held("lot-b")]);
+    await openMenu();
+    choose(`Isi ${ba}`);
+    const form = dialog(`Isi Berita Acara ${ba}`);
+    fireEvent.change(form.getByLabelText("Kesimpulan"), { target: { value: "Barang disortir" } });
+    fireEvent.click(form.getByRole("button", { name: "Simpan" }));
+    await form.findByText(UNKNOWN);
+    fireEvent.click(form.getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await closed();
+    for (const name of ["Isi Hasil", FOLLOW, `Pindahkan ke ${kind.check}`]) {
+      expect(off(screen.getByRole("button", { name }))).toBe(true);
+      click(name);
+    }
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(move).not.toHaveBeenCalled();
+  });
+
+  /** Each new save of the full inspection on LOT-A, up to its lost answer. */
+  const SAVES: Record<string, { lots: () => Wire[]; send: () => Promise<void> }> = {
+    "the result": { lots: () => [waiting("lot-a")], send: async () => { await start("Isi Hasil"); await kind.fillResult(); click("Simpan"); } },
+    "the Release without a result": {
+      lots: () => [waiting("lot-a")], send: async () => { await start("Isi Hasil"); click(WITHOUT); await kind.fillRelease(); click(kind.release); },
+    },
+    "the choice on another lot": { lots: () => [held("lot-a"), fresh], send: async () => { await start(kind.step); await kind.fillChoice(); click("Simpan"); } },
+    "the move": { lots: () => [held("lot-a")], send: async () => { click(`Pindahkan ke ${kind.check}`); fireEvent.click(dialog(FOLLOW).getByRole("button", { name: `Pindahkan ke ${kind.check}` })); } },
+  };
+  it.each(Object.keys(SAVES))("while %s is unknown the BA texts offer no change, in the dialog and in Dokumen", async (name) => {
+    kind.saveCheck().mockRejectedValue(lost());
+    vi.spyOn(service, "orderFullInspection").mockRejectedValue(lost());
+    const [upload, save] = [vi.spyOn(attachmentService, "upload"), kind.saveTexts()];
+    const { lots, send } = SAVES[name]!;
+    await page(lots());
+    expect(await openMenu()).toContain(`Isi ${ba}`);
+    await closeMenu();
+    await send();
+    await screen.findByText(UNKNOWN);
+    expect(screen.queryByRole("button", { name: "Isi Berita Acara" })).toBeNull();
+    fireEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Tutup" })[0]!);
+    await leaveUnknown();
+    await closed();
+    const items = await openMenu();
+    expect(items).toContain(kind.print);
+    for (const absent of [`Isi ${ba}`, kind.upload]) expect(items).not.toContain(absent);
+    expect([upload, save].map((spy) => spy.mock.calls.length)).toEqual([0, 0]);
   });
 });

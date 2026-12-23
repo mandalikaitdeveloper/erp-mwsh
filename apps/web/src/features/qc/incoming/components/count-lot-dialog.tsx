@@ -264,7 +264,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   // A kept choice that these boxes no longer offer is no choice (full-inspection BR4).
   const outcomeHint = picksFullCount ? (reading.offersFullCount ? FULL_COUNT_HINT : OUTCOME_HINT[""]) : OUTCOME_HINT[values.outcome];
   const withoutResult = resulting && canRelease && (
-    <Button type="button" variant="outline" size="sm" disabled={busy || waiting || opening || upload.uncertain} onClick={() => (isDirty ? setDroppingResult(true) : decideWithoutResult())}>
+    <Button type="button" variant="outline" size="sm" disabled={busy || blocked || opening} onClick={() => (isDirty ? setDroppingResult(true) : decideWithoutResult())}>
       Putuskan tanpa hasil
     </Button>
   );
