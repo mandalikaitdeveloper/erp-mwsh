@@ -2,7 +2,7 @@
 
 Date: 2026-12-23 · Branch: `hotfix/qc-no-destructive-test` · Plan: [2026-12-22-qc-no-destructive-test](../plans/2026-12-22-qc-no-destructive-test.md)
 Modules: [qc/special-test](../modules/qc/special-test/README.md), [qc/full-inspection](../modules/qc/full-inspection/README.md)
-Head commit: `7d0cf658c` (the last commit that changes `apps/` or `packages/`; it adds one web test to `6919fa684`) · Base: `8037fb5a6` · Team mode: team · QA holder: Kujangga
+Head commit: `27e978b90` (the last commit that changes `apps/` or `packages/`; it holds `main` with PR #1078) · Base: `c7995607e` · Team mode: team · QA holder: Kujangga
 Result: PASS · Sign-off: see the last section
 
 ## Environment
@@ -11,22 +11,23 @@ Result: PASS · Sign-off: see the last section
   So the look of the screens and the printed layout are not checked. The content is proved by the UI and print tests.
 - Databases: `flamboyan_qcnd_full_test` with its clones `_w1` to `_w4`, and `flamboyan_qcnd_mig_test`, on `127.0.0.1:5432`. Never the production database.
 - Accounts: each route test builds a token with an exact key set. This report holds no password, token, or cookie.
-- Full run on `6919fa684`, every command exit 0. On `7d0cf658c` the web suites and `check:security` ran again, exit 0; no source changed between them:
+- Full run on `27e978b90`, every command exit 0:
 
 | Command | Result |
 |---|---|
-| `bun run --cwd apps/api test` | 11103 pass, 0 fail |
-| `bun run --cwd apps/api test:migration` | 855 pass, 3 skip, 0 fail |
-| `bun run --cwd packages/shared gate` | 2767 pass, 0 fail |
+| `bun run --cwd apps/api test` | 11269 pass, 0 fail |
+| `bun run --cwd apps/api test:migration` | 869 pass, 3 skip, 0 fail |
+| `bun run --cwd packages/shared gate` | 2832 pass, 0 fail |
 | `bun run --cwd apps/api gate` | conventions 0 error; arch 74 pass; type check |
-| `bun run --cwd apps/web gate` | conventions 0 error, 2 warn; arch 11 pass; logic 5625 pass; type check |
-| `bun run --cwd apps/web test:ui` | 5164 pass; 5165 on `7d0cf658c` |
+| `bun run --cwd apps/web gate` | conventions 0 error, 2 warn; arch 11 pass; logic 5733 pass; type check |
+| `bun run --cwd apps/web test:ui` | 5381 pass |
 | `bun run --cwd apps/web build` | built |
 | `bun scripts/check-parity.ts --strict`, `bun run check:bun`, `bun run check:workflow` | 0 error |
-| `bun run check:security` | PASS (120 changed files, 2 security scopes); 122 or more files on later commits |
+| `bun run check:security` | PASS (129 changed files, 2 security scopes) |
 | `verify-greps.ts --include-ui` | no hit |
 
 - An earlier run on `8a740f7df` had 9 API fails from local settings (plan ledger, row `baseline`). They pass here with corrected settings and a temporary Redis on 6379.
+- The rows were first run on `6919fa684`. They passed again on `27e978b90`, after the merge of `main`.
 - Not run: `check:audit`, because no dependency changed.
 
 Evidence paths: `api:` = `apps/api/src/test/qc/`, `po:` = `apps/api/src/test/purchase/po/`, `mig:` = `apps/api/src/test/migration/`,
@@ -61,6 +62,7 @@ AC25–AC28, AC31–AC35, AC38–AC42, and AC44 are removed rules, so they have 
 | BB21 | AC58, AB13 | state, negative | Open a kept entry with the old tick; send `destructive` true and false | Every entry is back and it saves; 422 with nothing saved and no file stored; the web shows a form message | as expected | PASS | web:incoming/incoming-special-test.test.tsx → AC58; api:incoming/incoming.special-test.routes.test.ts → AC58, AB13; web:incoming/incoming-special-test.test.tsx → AB13 (the visible form message); web:incoming/incoming-decision-form.schema.test.ts → AB13 |
 | BB22 | AB1 | negative | Send `destroyed_qty` or a Goods Issue line | 422 at the field | as expected | PASS | api:incoming/incoming.special-test.routes.test.ts → AB1 |
 | BB23 | AB14 | race | Send one check twice, and ten times in parallel; replay a check saved before this change | One decision; the replay gives the first answer; another body answers 409 | as expected | PASS | api:incoming/incoming.special-test-issue.test.ts → AB14 (4 cases); api:incoming/incoming.special-test.race.test.ts → AB14; api:incoming/incoming.decision-view.test.ts → AB14, H06 |
+| BB24 | AC22 of form-templates, AC55 | regression | Print the inspection form of a lot with a special test, sorted with 20 more issues; print the BA with its four texts | Every special test with its result; Good 976, Issue 24; the four texts; no destroyed unit | as expected | PASS | api:incoming/incoming.inspection-form-full.test.ts → "a sort that finds more issues than Re allows keeps the visual and the special results of the own sample"; shared:incoming/inspection-form-calculation.test.ts → AC22; web:incoming/inspection-form-print.test.ts; web:incoming/ba-hold-print.test.ts |
 
 ## White box
 
@@ -82,10 +84,10 @@ AC25–AC28, AC31–AC35, AC38–AC42, and AC44 are removed rules, so they have 
 | be | `docs/reviews/2026-12-23-qc-no-destructive-test-be-security.md` | 0 | PASS |
 | fe | `docs/reviews/2026-12-23-qc-no-destructive-test-fe-security.md` | 0 | PASS |
 
-Both files hold a re-review up to `7d0cf658c`, with the migration and the contract removal.
+Both files hold a re-review up to `27e978b90`, with the migration, the contract removal, and the merge of PR #1078.
 
 CODE review: `antigravity:gemini-4-neon-high` for fe r1, be r1 and r2, and branch r1 (APPROVED at `8a740f7df`).
-`codex:gpt-6-luna` for branch r2 (APPROVED at `6919fa684`, no findings). Records: `docs/reviews/2026-12-23-qc-no-destructive-test-code-*.md`.
+`codex:gpt-6-luna` for branch r2, r3, and r4 (APPROVED at `6919fa684`, `7d0cf658c`, and `27e978b90`, no findings). Records: `docs/reviews/2026-12-23-qc-no-destructive-test-code-*.md`.
 
 ## Findings
 
@@ -103,4 +105,4 @@ CODE review: `antigravity:gemini-4-neon-high` for fe r1, be r1 and r2, and branc
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: given after the QA final review r2 and the CODE review of `7d0cf658c` are APPROVED.
+QA sign-off: given after the QA final review r3 of this report is APPROVED.
