@@ -162,3 +162,5 @@ Notes:
 | self-review FE | – | claude:claude-opus-5-5 | `32810b088` | frontend security checklist | 0 | same evidence file |
 | review-CODE fe | r1 | antigravity:gemini-4-neon-high | `32810b088` | `agy --mode plan --sandbox` | APPROVED, 4 low | `docs/reviews/2026-12-23-qc-no-destructive-test-code-fe-r1.md`; all 4 accepted |
 | fe | CODE r1 fixes | claude:claude-opus-5-5 (orca, ctx_0455549278f2) | `32810b088` → `da68b1feb` | web gate; `test:ui src/test/qc`; verify-greps; `check:security` | 0 | 5624 and 1520 pass; F1–F4 fixed. The web track is settled |
+| be | T8 | claude:claude-opus-5-5 (orca, ctx_7a3cc62090db) | `bc37d66f9` → `8e4968902` | `test src/test/qc/` | 0 | 1792 pass; the mutations catch AC57 and the RELEASE restore in the raw SQL |
+| be | T9 | claude:claude-opus-5-5 (orca, ctx_7a3cc62090db) | `8e4968902` → `f5f0cde7d` | `test src/test/purchase/po/`; `apps/api gate`; web type check | 0 | 1214 pass; the mutation catches AC52 |
