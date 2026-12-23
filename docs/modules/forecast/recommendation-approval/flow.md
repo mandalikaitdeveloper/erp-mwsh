@@ -34,10 +34,14 @@ WO above 0: the read shows DRAFT, but the active APPROVER row still holds the un
 the EXCLUSIVE unit lock (submit, approve, reject, revise, confirm empty) first ends such a row with `EMPTY_ENDED`
 in its own transaction, then goes on. So DRAFT always continues to submit and approve (AC20c).
 
-The **lifecycle id** of a unit is the id of its active row by stage, or, when no row is active, the id of its latest row
-(above). It is null when the unit has no sign-off row. The unit read returns it. In a WAITING_APPROVAL unit it is the
-active MAKER row. In an APPROVED or CONFIRMED_EMPTY unit it is the active APPROVER row. After a reject, a revise, or
-`EMPTY_ENDED` it is the latest row by `seq`. The three actions that name the unit state carry it as follows
+The **lifecycle id** of a unit is the id of its active APPROVER row if it has one, else of its active MAKER row if it has
+one, else (no row is active) of its latest row (above). It is null when the unit has no sign-off row. The unit read
+returns it. In a WAITING_APPROVAL unit it is the active MAKER row. In an APPROVED or CONFIRMED_EMPTY unit it is the
+active APPROVER row. A DRAFT unit with a stale empty confirmation (the recovery above) still has the active APPROVER row,
+so its lifecycle id is the id of that confirmation row. The recovery ends this row with `EMPTY_ENDED`, and then no row is
+active and the latest row by `seq` is the same row, so the id does not change before and after the recovery (R35,
+AC16l). After a reject, a revise, or `EMPTY_ENDED` it is the latest row by `seq`. The three actions that name the unit
+state carry it as follows
 ([Replay](#replay-and-idempotency), A22): submit, confirm empty, and an `EMPTY` entry carry `lifecycle_id`. Approve and
 reject carry `maker_sign_off_id`, which must be the active MAKER row. Revise carries `approver_sign_off_id`, which must
 be the active APPROVER row.
@@ -69,7 +73,7 @@ and the write share one transaction (D12, D14). Every request lists unit keys wi
 | Approve, entry `SIGNED` (BR7–BR12) | WAITING_APPROVAL, `maker_sign_off_id` equal to the active MAKER row, and the request fingerprint = the unit fingerprint now = the MAKER fingerprint | An active APPROVER row (`maker_sign_off_id`, maker fingerprint), WO approval, Draft POs, allocations | APPROVED |
 | Approve, entry `EMPTY` (BR8, BR14) | DRAFT or REVISION_REQUIRED, no WO above 0, `lifecycle_id` equal, the request fingerprint = the empty fingerprint now, all `EMPTY` entries in one month | Same as confirm empty | CONFIRMED_EMPTY |
 | Reject (BR13) | WAITING_APPROVAL, `maker_sign_off_id` equal, the request fingerprint = the unit fingerprint now (not the MAKER fingerprint) | Ends the MAKER row: `REJECTED`, `end_note` | REVISION_REQUIRED |
-| Revise (BR15, BR16) | APPROVED, `approver_sign_off_id` equal, every linked PO line has open quantity 0 ([Revise](#revise-and-the-open-quantity-check)) | Ends the MAKER and the APPROVER row: `REVISED`. Sets the WOs of the unit to DRAFT and clears their approval columns | REVISION_REQUIRED |
+| Revise (BR15, BR16) | APPROVED, `approver_sign_off_id` equal, every linked PO line has open quantity 0 ([Revise](#revise-and-the-open-quantity-check)) | Ends the MAKER and the APPROVER row: `REVISED`. Sets the APPROVED WOs of the unit to DRAFT, clears their approval columns, and writes one `RESET` change row for each WO that it changed (a DRAFT WO gets none, R37) | REVISION_REQUIRED |
 | Confirm empty (BR14) | DRAFT or REVISION_REQUIRED, no WO above 0, `lifecycle_id` equal, all units in one month | An active APPROVER row with `is_empty_confirmation` and the empty fingerprint | CONFIRMED_EMPTY |
 | WO write with quantity above 0 in a CONFIRMED_EMPTY unit (BR14b) | CONFIRMED_EMPTY | Ends the APPROVER row (`EMPTY_ENDED`) with a conditional update `WHERE id = ? AND ended_at IS NULL` in the WO write transaction. A writer that finds 0 updated rows goes on: another writer ended it (S1-F7) | DRAFT |
 | WO, Priority, or group-move write (BR3) | DRAFT, REVISION_REQUIRED, or CONFIRMED_EMPTY | The WO row, a change row | no stage change |
@@ -93,32 +97,38 @@ signed request (submit, approve, reject, confirm empty, revise) has two guards t
    the key, the hash of the request (`hashRequest` of the canonical body: units sorted, grouping, reason), and the first
    result in `recommendation_action_requests`, in the transaction of the action. The scope is
    `recommendation:<action>:<actor id>` (T08).
-2. **The lifecycle id.** Each unit entry carries the id that the client read: `lifecycle_id` (submit, confirm empty,
-   an `EMPTY` entry), `maker_sign_off_id` (approve `SIGNED`, reject), or `approver_sign_off_id` (revise). It must equal
-   the current lifecycle id of the unit ([Stage computation](#stage-computation)).
+2. **The id of the entry.** Each unit entry carries the id that the client read: `lifecycle_id` (submit, confirm empty,
+   an `EMPTY` entry), `maker_sign_off_id` (approve `SIGNED`, reject), or `approver_sign_off_id` (revise). The expected
+   row differs by action. The table of [the id check](#the-id-check) is the only rule: it does not say that every id
+   equals the lifecycle id of the unit (R34).
 
-**Order of checks (S1-R2-F5, R14).** The key check comes before every bound check and every state check. The server runs
-these steps in this order. The first that matches decides.
+**Order of checks (S1-R2-F5, R14, R31, R34).** The key check comes before every bound check and every state check. The
+bound that reads the database runs only on the data that the server read under the unit locks, so a writer between a
+first read and the locks cannot slip past it (S1-R4-F2). The per-unit checks have one order for every action: the stage
+first, then the id, then the content. The server runs these steps in this order. The first that matches decides.
 
 | # | Check | Answer |
 |---|---|---|
 | 0 | Structure and access: the body schema, the body size (413), the permission, and act-as | 400, 413, 401, 403. No business state is read |
 | 1 | A row with this scope and key exists, and its hash equals the hash of this request | The stored first result with `replayed: true` and status 200. Nothing else runs: no bound check (the 2000-WO cap included), no stage check, no lifecycle check, no write, no second activity log row (AC16i, AC46) |
 | 2 | A row with this scope and key exists with another hash | 409 `IDEMPOTENCY_CONFLICT`. Nothing changes (AC16d) |
-| 3 | The bounds that depend on the database: the WO total of a request of several units | 422 `RECOMMENDATION_BATCH_TOO_LARGE`. Nothing is stored |
-| 4 | The unit locks, then check 1 and 2 again (a parallel first request of the same key may have committed while this one waited) | The same answers as 1 and 2 |
-| 5 | The id of an entry is not the expected one ([below](#the-id-check)) | 409 `SIGN_OFF_STALE` for a single unit, or the cause `SIGN_OFF_STALE` for a unit in a multi-unit request. Nothing is stored for that unit (AC16b, AC16f, AB8, AB12) |
-| 6 | The stage, the fingerprint, and the other classification checks. An approve whose MAKER id is the one that the active APPROVER row approved gets `ALREADY_APPROVED` here, before the stage check (AC16j) | The result of the action, or the cause of the skipped unit |
+| 3 | The unit locks ([Lock order](#lock-order)). No bound that reads the database runs before them | – |
+| 4 | Check 1 and 2 again (a parallel first request of the same key may have committed while this one waited). Then, on the data read under the locks, the bound that depends on the database: the WO total of a request of several units | The same answers as 1 and 2, or 422 `RECOMMENDATION_BATCH_TOO_LARGE`. Nothing is stored (AC54b) |
+| 5 | The stage of each unit. An approve entry `SIGNED` whose MAKER id is the one that the active APPROVER row approved gets `ALREADY_APPROVED` first. Otherwise a stage that the action does not accept gives `WRONG_STAGE` with `current_stage` (AC9, AC16j) | 409 `RECOMMENDATION_WRONG_STAGE` for a single unit, or the cause `WRONG_STAGE` for a unit in a multi-unit request. `ALREADY_APPROVED` is a 200 result (AC60). Nothing is stored for that unit |
+| 6 | The id of an entry is not the expected one ([below](#the-id-check)) | 409 `SIGN_OFF_STALE` for a single unit, or the cause `SIGN_OFF_STALE` for a unit in a multi-unit request. Nothing is stored for that unit (AC16b, AC16f, AB8, AB12) |
+| 7 | The fingerprint and the other classification checks (period, supplier, rate) | The result of the action, or the cause of the skipped unit |
 
 Check 1 and 2 read the key row without a lock, and the unique index judges the rare race. The server stores the first
 result for every success status (200 for reject, confirm empty, revise, and approve, and 201 for submit), in the same
 transaction as the writes (R14, S1-R3-F4). A replay of a 201 answers 200 with the stored result. A 4xx or 5xx rolls back
 with no key row, so the retry with the same key runs the action again. Two parallel first requests with one key meet at
 the unit lock: the second reads the row of the first (check 4). If they do not share a unit, the unique index of the key
-makes the second commit fail with P2002, and the service reads the stored row (data.md).
+makes the second commit fail with P2002, and the service reads the stored row (data.md). The stale empty confirmation
+recovery ([Stage computation](#stage-computation)) runs with the locks of check 3, before check 5.
 
 <a id="the-id-check"></a>
-**The id check (check 5, R15).** Each action compares the id of the entry with one expected row:
+**The id check (check 6, R15, R34).** It runs after the stage check (check 5). Each action compares the id of the entry
+with one expected row:
 
 | Action | Id in the entry | Expected row | A different id gives |
 |---|---|---|---|
@@ -128,22 +138,26 @@ makes the second commit fail with P2002, and the service reads the stored row (d
 
 The expected row of approve and reject is the active MAKER row, not the lifecycle id of the unit. In the stage APPROVED
 the active APPROVER row is the lifecycle id, but the MAKER row is still active (stage row 2). So a new key with the
-MAKER id of the approved cycle passes check 5, and check 6 then finds the active APPROVER row that names it: the cause is
-`ALREADY_APPROVED` (S1-R3-F6, S2-R3-F2). A reject with the same id gets `WRONG_STAGE` (the unit is APPROVED). A MAKER id of an
-earlier cycle (it ended by reject or revise) is not the active MAKER row, so check 5 answers `SIGN_OFF_STALE` (AC16b,
-AC16j).
+MAKER id of the approved cycle meets the active APPROVER row that names it at check 5: the cause is
+`ALREADY_APPROVED` (S1-R3-F6, S2-R3-F2). A reject with the same id gets `WRONG_STAGE` (the unit is APPROVED). The unit
+read at check 5 decides first, so a stale screen that sends a DRAFT unit as a ready entry gets `WRONG_STAGE`, not
+`SIGN_OFF_STALE` (AC9). A MAKER id of an earlier cycle (it ended by reject or revise) meets a unit that is
+WAITING_APPROVAL again and is not the active MAKER row, so check 6 answers `SIGN_OFF_STALE` (AC16b, AC16j). When the unit
+is APPROVED again by a later cycle, check 5 answers `WRONG_STAGE` (AC16j).
 
 **What the stored result holds.** The full response of the first run: the result of each unit, the counts, and the
 slugs of the Draft POs that the run created (`draft_po_slugs`). A later delete of a Draft PO does not change it
 (S2-R2-F1, AC16c). A skipped unit stays skipped in the stored result. After Purchase or the supplier master fixes the cause, the user opens the dialog again
 and sends a new key, so the unit gets approved then (AC16e). The result is bounded: at most 200 units, and the slugs
-of at most 2000 WOs.
+of the Draft POs of the request, which hold at most one line per WO (a request of several units has at most 2000 WOs,
+and one unit has no WO bound, R18).
 
 **A new key for an approved unit.** A new request (another key) for a level-1 sign-off that the active APPROVER row
-already approved answers the cause `ALREADY_APPROVED` with the slugs that exist now (check 6). It counts in
+already approved answers the cause `ALREADY_APPROVED` with the slugs that exist now (check 5). It counts in
 `already_approved_count` and adds no Draft PO. The partial unique index on `maker_sign_off_id` still stops a second set
-(data.md). Checks 1 and 5 never let a new key approve a unit again after revise and a new submit: the MAKER id of the old
-cycle is not the active MAKER row, so the answer is `SIGN_OFF_STALE`.
+(data.md). Checks 5 and 6 never let a new key approve a unit again after revise and a new submit: the MAKER id of the old
+cycle is not the active MAKER row (`SIGN_OFF_STALE` while the unit is WAITING_APPROVAL, `WRONG_STAGE` once it is
+APPROVED again).
 
 After a lost response, the screen shows the uncertain-outcome state of DS-M07, and "Kirim Ulang" sends the same body
 with the same key ([ui.md](ui.md)). A new dialog open makes a new key.
@@ -217,7 +231,7 @@ that takes a lock out of this order.
 | Draft PO create | 1, 2 SHARED, 3, 5, 7 (existing) | The allocation gate |
 | Draft PO replace | 1, 2 SHARED, 3, 4, 5, 7 | See below. Lock 3 is the supplier of the draft and the supplier of the request |
 | Draft PO delete | 1, 2 SHARED, 3, 4, 7 | See below |
-| Preview | none | A read. The approve checks again under its locks. A preview never promises a result |
+| Preview | none | A read. The approve checks again under its locks, the 2000-WO bound included. A preview never promises a result |
 
 **Replace and delete (S2-F16).** Today a replace takes unit locks only for the WOs in its request
 (`po.service.ts:1806`), and a delete takes the PO lock first (`deleted-draft.service.ts:125`) with no unit lock. Both
@@ -231,8 +245,8 @@ lock matches the order of `createDraft`.
 and corrections. The plan task "writer audit" lists every writer with CodeGraph and puts each under the PO row lock.
 The audit is complete when a CodeGraph query for every writer of `purchase_orders`, `purchase_order_items`, and
 `po_work_order_allocations` returns only the files of this list, and each one takes the PO row lock before it writes.
-The known writers: `po.service.ts` (create, replace, cancel; the cancel converts the allocation cancel with the line
-ratio, A24, BR29), `amend/amend.service.ts`,
+The known writers: `po.service.ts` (create, replace, cancel; the cancel keeps the running cancel total in the line unit
+and derives the item-unit value with the line ratio, A24, BR29, R28), `amend/amend.service.ts`,
 `deleted-draft/deleted-draft.service.ts`, `purchase/internal/purchase-order-lines.shared.ts`,
 `purchase/tracking/tracking.service.ts`, `qc/incoming/internal/incoming-count-posting.shared.ts:401-435` (count
 correction) <!-- verify: the list is complete only after the audit -->. A race test runs revise against a receipt and
@@ -247,29 +261,34 @@ unit stays REVISION_REQUIRED, and Purchase sees the reopened line as before.
 Approve and preview run the same classification code. The preview stops before the writes. The approve classifies
 after the locks and then writes only the units that can be written, in one transaction.
 
-1. **Structure, then the key, then the bounds** ([order of checks](#replay-and-idempotency), R14, R18). First the checks
-   that need no business state: the body is at most 64 KiB (413 `PAYLOAD_TOO_LARGE`), at most 200 units (400), the units
-   have no duplicates (400), and the `EMPTY` entries are in one month (400, BR14). Months of the `SIGNED` entries: any.
-   The entry kinds are described in [api.md](api.md#approve-body). Then read the key row. A stored row with the same hash
-   returns the stored first result at once. Only then the bound that reads the database runs: a request of several units
-   holds at most 2000 WOs, else 422 `RECOMMENDATION_BATCH_TOO_LARGE`. A request of one unit has no WO bound, so one large
-   unit always has a way through (S4-R2-F4, A15, AC54). The bound is a total over the `SIGNED` and `EMPTY` entries.
-2. **Lock** as above. Run the key check again under the locks (check 4). Read every unit of the request in batch:
-   flow, stage, the latest row, the active rows, the WOs, the items, the supplier links, and the reserved quantities. All
-   reads are set-based over the whole request, and every `IN` list runs in chunks of 1000 ids (R18).
+1. **Structure, then the key** ([order of checks](#replay-and-idempotency), R14, R31). First the checks that need no
+   business state: the body is at most 64 KiB (413 `PAYLOAD_TOO_LARGE`), at most 200 units (400), the units have no
+   duplicates (400), and the `EMPTY` entries are in one month (400, BR14). Months of the `SIGNED` entries: any. The entry
+   kinds are described in [api.md](api.md#approve-body). Then read the key row. A stored row with the same hash returns
+   the stored first result at once. No bound that reads the database runs here: the WO bound runs in step 2, on the
+   locked data.
+2. **Lock, key again, bound, read.** Take the locks as above. Run the key check again under the locks (check 4). Read
+   every unit of the request in batch: flow, stage, the latest row, the active rows, the WOs, the items, the supplier
+   links, and the reserved quantities. All reads are set-based over the whole request, and every `IN` list runs in chunks
+   of 1000 ids (R18). Then check the bound on these rows: a request of several units holds at most 2000 WOs in total over
+   the `SIGNED` and `EMPTY` entries, else 422 `RECOMMENDATION_BATCH_TOO_LARGE` and the transaction stores nothing
+   (AC54b). A request of one unit has no WO bound, so one large unit always has a way through (S4-R2-F4, A15, AC54). The
+   preview runs without locks and reports the same bound on its own read: the approve decides again.
 3. **Classify each unit.** The kind of the entry decides the branch. The `EMPTY` branch runs before any check of a level-1 sign-off
-   (S1-R2-F6). The first failing check sets the `cause`:
+   (S1-R2-F6). The first failing check sets the `cause`. The order is the same for every action: the stage, then the id,
+   then the content (R34):
    1. `LEGACY`: the unit is of the old flow.
    2. Entry `EMPTY`:
       1. The unit has a WO above 0: `NOT_EMPTY`.
-      2. The `lifecycle_id` is not the current one: `SIGN_OFF_STALE`.
-      3. The stage is not DRAFT or REVISION_REQUIRED (after the stale-empty recovery): `WRONG_STAGE`, with the current stage.
+      2. The stage is not DRAFT or REVISION_REQUIRED (after the stale-empty recovery): `WRONG_STAGE`, with the current stage.
+      3. The `lifecycle_id` is not the current one: `SIGN_OFF_STALE`.
       4. The fingerprint differs from the empty fingerprint now: `SIGN_OFF_STALE`.
       The unit is then classified as an empty confirmation and goes to step 6.4. It has no lines, no suppliers, and no rate.
    3. Entry `SIGNED`:
-      1. The active MAKER row has another id than the request, or no MAKER row is active: `SIGN_OFF_STALE`.
-      2. The active APPROVER row names the request id as its `maker_sign_off_id` (a new key for an approved sign-off): `ALREADY_APPROVED`.
+      1. The active APPROVER row names the request id as its `maker_sign_off_id` (a new key for an approved sign-off): `ALREADY_APPROVED`.
          Otherwise the stage is not WAITING_APPROVAL: `WRONG_STAGE`, with the current stage.
+      2. The active MAKER row has another id than the request: `SIGN_OFF_STALE`. (In the stage WAITING_APPROVAL the
+         MAKER row is always active.)
       3. The request fingerprint, the fingerprint now, and the MAKER fingerprint are not all equal: `SIGN_OFF_STALE`.
       4. The period of a WO is finalized: `RM_PERIOD_FINALIZED` (`rm-work-order.shared.ts:77`, `candidates.service.ts:224`).
       5. An item with quantity above 0 has no or two preferred suppliers of its route category: `SUPPLIER_MISSING`
@@ -290,7 +309,7 @@ after the locks and then writes only the units that can be written, in one trans
    in chunks of at most 1000 rows, the `UPDATE ... FROM (VALUES ...)` included. The number of queries is then
    ceil(rows / 1000) per statement. It depends on the row count only, never on the number of units or of Draft POs. A
    chunk of 1000 rows stays under the parameter limit of PostgreSQL (65535) because no statement binds more than 20
-   parameters a row. One unit of 2500 WOs runs each batch statement in 3 chunks (AC54).
+   parameters a row. One unit of 2500 WOs runs a statement of 2500 rows (the WO update, the change rows, the lines, the allocations) in 3 chunks, and a statement of 25 rows (the Draft POs) in 1 chunk (AC54, R33).
    1. The APPROVER rows (one `createMany`: the maker row id, the maker fingerprint; at most 200 rows). `findApproverSnapshot` and
       `findApprovalRateSnapshot` run once per request, not once per WO. The allocation needs the row ids.
    2. **The batch WO approval.** The WOs of the passing `SIGNED` entries **with quantity above 0** only (BR7). A WO with
@@ -320,8 +339,8 @@ after the locks and then writes only the units that can be written, in one trans
    for the success status of the action (200 for approve).
 
 **Bounds that keep one transaction small (S2-R2-F4, R18).** One line comes from one WO, and one WO gives at most one line
-per approve (BR11). So Draft POs ≤ lines ≤ WOs. A request of several units has at most 2000 WOs, so at most 2000 lines
-and 2000 Draft POs, and at most 2 chunks per statement. A single unit has no WO bound (the 413 of review r2 is not
+per approve (BR11). So Draft POs ≤ lines ≤ WOs. A request of several units has at most 2000 WOs (counted on the data
+under the locks, step 2), so at most 2000 lines and 2000 Draft POs, and at most 2 chunks per statement. A single unit has no WO bound (the 413 of review r2 is not
 used: a unit that a user cannot split must have a way through). The chunk size fixes each statement size, and the
 number of queries is ceil(rows / 1000) for each statement, so a unit of 10 000 WOs runs 10 chunks of each batch
 statement in one transaction, and a request never loops over a row with a query. The slot rule of D2 (one item once per
@@ -369,8 +388,9 @@ allocation, so it never blocks (AC22).
 The WO floor does not depend on receipts: it is the sum of (allocated − cancelled) of the allocations of that WO
 (BR16). The service never splits a received quantity over WOs, so no pro rata exists (Q35).
 
-On success the revise ends the two sign-off rows, sets the WOs of the unit to DRAFT (clearing the approval snapshot),
-writes a `RESET` change row for each, and keeps every allocation. The next approve approves every WO with quantity above 0 again, so a WO
+On success the revise ends the two sign-off rows, sets the APPROVED WOs of the unit to DRAFT (clearing the approval
+snapshot), writes a `RESET` change row for each of these WOs only, and keeps every allocation. A WO that is already
+DRAFT (a quantity 0 WO that no approve touched, AC7b) is not changed and gets no row (AC23k). The next approve approves every WO with quantity above 0 again, so a WO
 whose quantity did not change gets a new snapshot (AC23d). The next approve creates lines for WO quantity above the
 kept allocated quantity. A WO that stays at its old quantity gets a line for the cancelled quantity again (A8).
 
@@ -398,6 +418,9 @@ Forecast RM routes `POST /workorder/:item_id/approve` and `PUT` and `DELETE` `/w
 200 with the boxes of unfinished legacy units only, omits a new-flow unit and a finished legacy unit, and returns an
 empty list when none is left (AC27e). It never answers 409. The unit read of a legacy unit adds `legacy_finished`, so the
 screen hides the old actions of a finished unit (AC59). The keys stay as they are ([api.md](api.md#legacy-endpoints)).
+The read `GET candidates/<category>` is a read of totals, not a per-unit action, so it never answers 409, and the retirement
+chore keeps it (R36). It answers 403 to a token that holds only old candidate keys when the category has no unfinished
+legacy unit, and 200 with the totals to a holder of `forecast:rm:submit` or `forecast:rm:approve` (AC28d).
 
 **Mixing the two flows (S2-F10, BR28).**
 
@@ -440,24 +463,37 @@ cancel of a PO line (`po.service.ts:1634-1700`) takes the allocation cancel `can
 compares it with `allocated_qty` and adds it to `cancelled_qty` without a conversion. The user decided to fix this on
 this branch (Q40, BR29, D9). The change has five parts:
 
-1. **The API (S2-R2-F3, R5).** The cancel multiplies each allocation `cancel_qty` by the ratio of the line (`n / d`, 1 for
-   a line without a ratio).
-2. The compare `cancelled + converted > allocated` and the stored `cancelled_qty` use the converted value, rounded to 2
+1. **The running total (R28).** Each allocation keeps `cancelled_line_qty`, the running total of its cancels in the line
+   unit ([data.md](data.md#data-rules)). The cancel does not convert and round each cancel on its own: that would add a
+   rounding error at every cancel. It adds the allocation `cancel_qty` to `cancelled_line_qty` first.
+2. **The conversion.** The cancel converts the new total with the exact helpers of `@erp/shared/lib/unit-ratio`
+   (`quantityInItemUnit`, `compareRatio`, 1 for a line without a ratio). It rejects the cancel when the exact converted
+   total is above `allocated_qty` (a compare of two exact ratios, never of rounded values). Otherwise it stores
+   `cancelled_line_qty` = the new total and `cancelled_qty` = the converted total rounded half up to 2 decimals. When
+   the total equals the line equivalent of the allocation, `cancelled_qty` is `allocated_qty`. The rounding of one
+   step never feeds the next step, and a rounded value never exceeds `allocated_qty` because `allocated_qty` has 2
    decimals.
 3. `assertCancellationDistribution` keeps comparing the sums in the line unit (the item `cancel_qty` is in the line
    unit too).
 4. **The web dialog.** The cancel dialog (`cancel-dialog.tsx:54-69`) takes `active_qty` of an allocation in the item
    unit. It converts it to the line unit (`active_qty × d / n`) before `distributeAllocationFirst` fills the buckets, so
    the bucket and the remainder are in one unit. The response `active_qty` stays in the item unit.
-5. **The data repair.** Migration C converts every stored allocation `cancelled_qty` once (`cancelled_qty × n / d`,
-   [data.md](data.md#migration-notes)). It runs before the new API starts, so no stored value is converted twice, and the
-   new writer stores converted values only. It raises when a repaired value would exceed `allocated_qty`. It stores the
-   old and the new value in `po_allocation_cancel_repairs`.
+5. **The data repair.** Migration C repairs every stored allocation `cancelled_qty` once ([data.md](data.md#migration-notes)).
+   The old writer stored each cancel as sent, so the stored value is the old running total in the line unit: migration B
+   copies it to `cancelled_line_qty`, and C derives `cancelled_qty` from it by the rule of part 2. It runs before the new
+   API starts, so no stored value is converted twice, and the new writer keeps both columns together. It raises when a
+   repaired value would exceed `allocated_qty`. It stores the old and the new value in `po_allocation_cancel_repairs`,
+   which holds no FK, so a later delete of the allocation is never blocked (R30).
 
-Example: an allocation of 200 PCS on a line of 2 ROLL, ratio 100 PCS per ROLL. A cancel of 1 ROLL stores 100 PCS, and a
-second cancel of 1 ROLL stores 200 PCS in total (AC23f). The old writer stored 1 and then 101. The floor of BR16 is then
-100 PCS after the first cancel. The revise check reads the PO line open quantity in the line unit, and the floor
-reads the allocation in the item unit, so each check uses one unit.
+Example 1: an allocation of 200 PCS on a line of 2 ROLL, ratio 100 PCS per ROLL. A cancel of 1 ROLL stores
+`cancelled_line_qty` 1 and `cancelled_qty` 100 PCS, and a second cancel of 1 ROLL stores 2 and 200 PCS (AC23f). The old
+writer stored 1 and then 2, a ROLL count in a PCS column. The floor of BR16 is 100 PCS after the first cancel. The revise
+check reads the PO line open quantity in the line unit, and the floor reads the allocation in the item unit, so each
+check uses one unit.
+
+Example 2, a fractional ratio: an allocation of 2.00 kg on a line of 3 ROLL, ratio 2/3 kg per ROLL. Three cancels of 1
+ROLL store the running totals 1, 2, 3 and `cancelled_qty` 0.67, 1.33, 2.00 (the exact values 0.666…, 1.333…, 2). The
+third cancel passes. A rounding of each cancel would store 0.67, 1.34, 2.01, and the third would fail (AC23j).
 
 ## Cross-module calls
 
