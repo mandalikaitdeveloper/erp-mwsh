@@ -57,6 +57,19 @@ checklist, no finding:
   `incoming-detail-ba.test.tsx`.
 - B4 and B5 change the focus and a fixed message of "Isi Berita Acara". No data and no request changed. Tests: the B4 and B5 cases of
   `hold-action-dialog.test.tsx`.
+Integration of `main` (`8037fb5a6`, full inspection), on `8f3c08d29`: the merged code was checked with the same checklist, no finding is
+open. This is a self-review of the builder. The file `2026-12-22-qc-full-inspection-main-fe-security.md` keeps the evidence of that feature.
+- No new route, key, request field, HTML sink, or package comes from the integration.
+- FS12, DS-M07: "Putuskan tanpa hasil" of the count did not wait while a save of the BA texts was unknown. It opened a form and sent
+  nothing, so this was no security finding. `8f3c08d29` fixes it. Tests in `incoming-full-inspection-ba.test.tsx` cover both directions:
+  the choice, the move, both results, and the Release without a result wait, also with Enter; an unknown one of them hides the texts.
+- FS01: each BA print of a Hold that waits for its full inspection reads the detail in its click. No print renders a BA from the
+  loaded detail. With a print from the cache, six tests fail.
+- FS03 (AB5): the action on the BA is a constant of the client. It takes the place of an empty text in the same escaped line.
+- Checks: `test:logic src/test/qc src/test/lib src/test/components` 1651 pass; `test:ui src/test/qc` 1735 pass; `apps/web check` 0 error,
+  2 warn; `check-parity --strict` 0 error. Exit 0 each. Not run: the full `test:logic`, the full `test:ui`, and `build`.
+- Scan of the integration: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (base `8037fb5a6`)
+  → `security-quality: PASS (134 changed files, 2 security scope(s))`, exit 0.
 Status: PASS
 
 ## Entry points reviewed

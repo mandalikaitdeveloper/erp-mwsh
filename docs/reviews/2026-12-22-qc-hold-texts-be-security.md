@@ -25,6 +25,10 @@ Re-review:
 - `bun run --cwd packages/shared gate`: 2784 pass, 0 fail, exit 0.
 - Scan on `cbe6f545f`: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (base `63743280d`; no
   `git fetch`, because this shell has no SSH key, so the present `origin/main` was used) → `security-quality: PASS (48 changed files, 1 security scope(s))`, exit 0.
+- Integration of `main` (`8037fb5a6`, full inspection), on `8f3c08d29`: the same checklist on the merged code, no new finding. See
+  "Integration of full inspection" below.
+- Scan of the integration: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (base `8037fb5a6`)
+  → `security-quality: PASS (134 changed files, 2 security scope(s))`, exit 0.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open, and every low finding has a disposition.
@@ -56,6 +60,26 @@ No `me/` route and no global lookup list is in scope.
 - **Contract T6–T8.** The request is a strict object: revision, account, and time come from the server (S10). Each text has a bound of 2.000,
   refuses NUL, and is a required key. The six CHECKs, the insert guard, and the frozen guard hold I1–I6 also for a direct write.
   `buildInspectionForm` is a pure function on fields that the detail already returns, so it opens no new data to a reader.
+
+## Integration of full inspection (merge `6b41259d8`, tests `c3bcf36f3` and `f7d2949f5`)
+
+The builder of the integration wrote this part. It covers only what the two features do together. The security file of full inspection,
+`2026-12-22-qc-full-inspection-main-be-security.md`, stays the evidence for its own rules and its five low findings.
+
+- Routes: `qc/incoming` now has 19. `POST /:slug/full-inspections` comes from `main` with `qc:incoming:release` first (BSEC001), the param
+  check, the 2 MiB limit, and the strict body. The merge changed no key and no order of a middleware.
+- API3, SEC-03: every write of full inspection answers and stores through `loadIncoming`, which adds no text, no history, and no form. New
+  tests cover both moves, both results, and the correction of a sort result, each with its replay and its stored result. When
+  `loadIncoming` answers as the detail read, 15 tests fail, and all five new cases are among them.
+- Races (D14): the move locks PO, Incoming, lot. The texts lock Incoming, lot. Both take the shared locks in the same order, and each
+  raises the version of the lot. So a command that read the lot before the other one gets 409 `STALE_VERSION`.
+- Integrity (S13): the move and both results change no row of the texts. A test proves that the detail keeps the texts through both.
+- Inspection form: the calculation did not change. Tests on real rows prove the sample, the status HOLD, the last count, and the issues
+  with a full sort, a full count, and a "Cek ulang". The form opens no field that the detail did not already return.
+- Test reset: one TRUNCATE list holds `qc_hold_actions` and `qc_full_inspections`. Both reset tests stay.
+- N/A: no new dependency, environment value, job, outbound call, or upload path comes from the integration.
+- Checks: `apps/api test src/test/qc/` 1986 pass, 0 fail; `test:migration` 829 pass, 3 skip, 0 fail; `apps/api gate` 0 error, 0 warn, 74 arch
+  tests pass; `packages/shared gate` 2832 pass, 0 fail; `check-parity --strict` 0 error. Exit 0 each.
 
 ## 🔴 High, fixed
 
