@@ -51,6 +51,7 @@ const StoredLotSchema = z.looseObject({ counts: z.array(StoredCountSchema), deci
  * names, every value kept (S11: the replay is the first result). A key of the new name that is also present wins.
  */
 const LEGACY_KEYS: Readonly<Record<string, string>> = {
+    sj_number_internal: "delivery_note_number_internal",
     sj_number: "delivery_note_number",
     sj_date: "delivery_note_date",
     sj_document_required: "delivery_note_document_required",

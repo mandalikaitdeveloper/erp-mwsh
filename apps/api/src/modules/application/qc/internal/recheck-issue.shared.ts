@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { recheckIssues, type LotCheck } from "@erp/shared/qc/incoming/decision-calculation";
-import { stateInvalid, toQty, type LockedLot, type QCClient } from "./qc.shared.js";
+import { stateInvalid, toQty, type LockedItemLot, type QCClient } from "./qc.shared.js";
 
 // The issues of a "Cek ulang" of Cek Kualitas that stay in REJECT (docs/modules/qc/full-inspection/README.md BR19, A10). The rule is
 // `recheckIssues` of @erp/shared; this file reads its input and keeps the waiting units in the lot.
@@ -54,7 +54,7 @@ const QUANTITY = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
  * A10, AC44, AC46: a write that lowers the undecided quantity must leave more than the waiting issue. `left` is the undecided quantity
  * after the write. The caller holds the locks of the lots and has written nothing yet. 400 QC_STATE_INVALID.
  */
-export async function assertWaitingIssuesRemain(tx: QCClient, changes: ReadonlyArray<{ lot: Pick<LockedLot, "id" | "lot_code">; left: Prisma.Decimal }>): Promise<void> {
+export async function assertWaitingIssuesRemain(tx: QCClient, changes: ReadonlyArray<{ lot: Pick<LockedItemLot, "id" | "lot_code">; left: Prisma.Decimal }>): Promise<void> {
     const waiting = await readWaitingIssues(tx, changes.map(({ lot }) => lot.id));
     for (const { lot, left } of changes) {
         const issueQty = waiting.get(lot.id);

@@ -10,7 +10,7 @@ import {
     stateInvalid,
     toQty,
     writeAuditEvents,
-    type LockedLot,
+    type LockedItemLot,
     type QCActor,
     type QCClient,
     type QCIdempotency,
@@ -86,7 +86,7 @@ async function orderFullInspection(
  * undecided quantity without the waiting issues of a "Cek ulang" (AC48). A HOLD of the rest of a lot copies the plan of the first sample, so the plan alone does not show an own sample. Only
  * a destructive test at its Re makes the reason required.
  */
-async function sortableHold(tx: QCClient, lot: LockedLot, typedReason: string | undefined): Promise<MovedHold> {
+async function sortableHold(tx: QCClient, lot: LockedItemLot, typedReason: string | undefined): Promise<MovedHold> {
     const history = await loadDecisionHistory(tx, lot.id);
     const hold = history.rows.at(-1);
     if (hold?.result !== "HOLD") throw stateInvalid(`Lot ${lot.lot_code} tidak HOLD di Cek Kualitas`);
@@ -102,7 +102,7 @@ async function sortableHold(tx: QCClient, lot: LockedLot, typedReason: string | 
 }
 
 /** The quantity HOLD that can move to "Hitung 100%" (BR4, A3): the newest count that is not corrected. No rule asks for a reason. */
-async function countableHold(tx: QCClient, lot: LockedLot): Promise<MovedHold> {
+async function countableHold(tx: QCClient, lot: LockedItemLot): Promise<MovedHold> {
     const hold = await tx.qCCount.findFirst({
         where: { lot_id: lot.id, corrections: { none: {} } },
         orderBy: [{ created_at: "desc" }, { id: "desc" }],

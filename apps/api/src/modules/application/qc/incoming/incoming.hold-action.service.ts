@@ -3,9 +3,9 @@ import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
 import { countActiveHoldFiles, holdOwnerFk, isCorrectedHold, type HoldRef } from "../internal/hold-lock.shared.js";
 import {
-    assertPurchaseCategory,
+    assertQcCategory,
     findQcReplay,
-    lockLotsWithIncomings,
+    lockItemLotsWithIncomings,
     qcNotFound,
     qcRequestHash,
     qcScope,
@@ -81,7 +81,7 @@ async function saveTexts(
     tx: QCClient, { hold, data, access, idempotency }: { hold: Hold; data: HoldActionInput; access: ReplayAccess; idempotency: QCIdempotency },
 ): Promise<Outcome> {
     const { actor } = access;
-    const [lot] = await lockLotsWithIncomings(tx, [hold.lot_id]);
+    const [lot] = await lockItemLotsWithIncomings(tx, [hold.lot_id]);
     if (!lot) throw qcNotFound("Lot tidak ditemukan");
     // A concurrent identical request that committed first makes a replay, not a refusal (L232).
     const concurrent = await findQcReplay(tx, idempotency);
@@ -89,7 +89,7 @@ async function saveTexts(
     const { po } = await tx.qCIncoming.findUniqueOrThrow({
         where: { id: hold.incoming_id }, select: { po: { select: { supplier: { select: { is_fragrance: true, source: true } } } } },
     });
-    assertPurchaseCategory(actor, po.supplier, access.action);
+    assertQcCategory(actor, po.supplier, access.action);
     if (await isCorrectedHold(tx, hold)) throw stateInvalid("HOLD atau penerimaan lot sudah dikoreksi. Isi Berita Acara tidak dapat diubah.");
     if (await countActiveHoldFiles(tx, hold) > 0) {
         throw new ConflictError("Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah", "QC_HOLD_ACTION_LOCKED");

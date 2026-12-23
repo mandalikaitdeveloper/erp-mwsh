@@ -88,7 +88,7 @@ type CountPostingContext = {
 type ResolvedCount = { lines: CountBoxLine[]; summary: CountSummary };
 
 /** The stored lines and the quantity of one count, from the boxes that QC entered (lot-inspection BR1-BR21). */
-function resolveCount(item: CountItemInput, lot: LockedLot): ResolvedCount {
+function resolveCount(item: CountItemInput, lot: LockedItemLot): ResolvedCount {
     const receivedQty = toQty(lot.received_qty);
     const lines = resolveCountBoxLines(item, receivedQty);
     return { lines, summary: summarizeCountBoxes(lines, receivedQty) };
@@ -158,7 +158,7 @@ async function loadCountHistory(tx: QCClient, lotId: string): Promise<CountHisto
  * `postCount` checks next. A count that posts its quantity keeps the waiting issues of a "Cek ulang" in the lot (A10). The caller holds the
  * lock of the lot.
  */
-async function assertCountAllowed(tx: QCClient, item: CountItemInput, lot: LockedLot, { heldQty, waits }: CountHistory, countedQty: number, actor: QCActor): Promise<void> {
+async function assertCountAllowed(tx: QCClient, item: CountItemInput, lot: LockedItemLot, { heldQty, waits }: CountHistory, countedQty: number, actor: QCActor): Promise<void> {
     if (item.full_count && !waits) {
         // Without an order the count answers the HOLD itself, so the release key comes first, as for a sort result (BR9, AB6).
         if (heldQty !== null) assertPermission(actor, PERMISSIONS.qc.incomingRelease);
@@ -173,7 +173,7 @@ async function assertCountAllowed(tx: QCClient, item: CountItemInput, lot: Locke
 }
 
 /** A6, AC32: the BA of an open quality HOLD names goods that exist, and the lot cannot keep that status with a count of 0. */
-async function assertNoQualityHold(tx: QCClient, lot: LockedLot): Promise<void> {
+async function assertNoQualityHold(tx: QCClient, lot: LockedItemLot): Promise<void> {
     const quality = await tx.qCDecision.findFirst({
         where: { lot_id: lot.id, corrections: { none: {} } }, orderBy: [{ created_at: "desc" }, { id: "desc" }], select: { result: true, ba_number: true },
     });
@@ -190,7 +190,7 @@ const confirmsHold = (item: CountItemInput, { heldQty }: CountHistory, countedQt
     outcomeOf(item) === "RELEASED" && !item.full_count && heldQty === countedQty;
 
 /** final-decision BR5, BR35: at most 3 Cek ulang per lot, and the reason of a Release that confirms the HOLD. Returns that reason. */
-function releaseReason(item: CountItemInput, lot: LockedLot, history: CountHistory, countedQty: number): string | null {
+function releaseReason(item: CountItemInput, lot: LockedItemLot, history: CountHistory, countedQty: number): string | null {
     if (outcomeOf(item) === "RECHECK" && rechecksLeft(history.outcomes.map((result) => ({ result, reversed: false }))) === 0) throw recheckLimit(lot.lot_code);
     if (!confirmsHold(item, history, countedQty)) return null;
     const reason = item.release_reason?.trim();

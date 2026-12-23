@@ -125,7 +125,7 @@ export function assertCheckAllowed(lot: LockedItemLot, history: DecisionHistory,
  * full-inspection BR5, BR6, A1, A6: a result needs an open order, a finished count, and units that the sample did not cover. The value
  * of `checked_qty` is a rule of the check (`assertCheckRules`). The caller holds the lock of the lot.
  */
-export function assertSortResultAllowed(lot: LockedLot, history: DecisionHistory, waits: boolean): void {
+export function assertSortResultAllowed(lot: LockedItemLot, history: DecisionHistory, waits: boolean): void {
     if (!waits) throw stateInvalid(`Lot ${lot.lot_code} tidak menunggu hasil Sortir 100%`);
     if (lot.counted_at === null) throw stateInvalid(`Selesaikan cek kuantitas lot ${lot.lot_code} dulu, lalu isi hasil sortir`);
     if (startDecisionQuantities(toDecisionLot(lot, history, null)).good_qty <= 0) {
