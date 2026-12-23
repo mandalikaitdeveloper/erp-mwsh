@@ -175,14 +175,21 @@ a WO with allocations may change, down to the allocated quantity that is still h
 | Discontinue save | the stage gate | The same below-allocated rule and the same gate |
 | Priority write | new | Gate: DRAFT, REVISION_REQUIRED, CONFIRMED_EMPTY. Every WO id must belong to the unit named in the request, checked after the lock, with its version (AB7) |
 | Planning group move (`item.service.ts:688-757`, a preferred supplier or planning field change) | no WO gate | See the steps below. This adds an edge from `item/` to `forecast/internal/sign-off/` (A14, E8) |
+| Supplier `source` change, delete, or restore (`suppliers/supplier.service.ts` and `suppliers/fragrance/fragrance.service.ts`: `update`, `softDelete`, `restore`) | no WO gate | The same steps below, for every item that prefers the supplier (PD1, AC40e, AC40f). This adds an edge from `suppliers/` to `forecast/internal/sign-off/` (A14, E9). The planning group reads only non-deleted suppliers (`rm-planning.item-scope.shared.ts:87-109`), so a delete and a restore can move WOs. The purge of a trashed supplier moves none |
 
-**Planning group move, in steps (S1-R2-F2, S1-R2-F3, R16).** A group change of an item moves its General WOs of every
+**Planning group move, in steps (S1-R2-F2, S1-R2-F3, R16, PD1).** A group change of an item moves its General WOs of every
 month, so it touches many units. The unit locks come before the item row lock, as the group save of Settings does.
+One shared helper in `forecast/internal/sign-off/` runs these steps for both writers: the item save and the supplier
+write. A supplier write changes the group of every item that prefers the supplier. It takes the domain lock
+`SUPPLIER_CATEGORY` first (its service takes it today), then the unit locks, then the supplier row lock, then the item row
+locks in ascending id. A write that moves no WO (the group stays, or no WO exists) is never refused.
 
 1. Read, without a lock, the planning group of the item now and the new one, and the set of months in which the item has
-   a WO. The affected units are the origin and the destination unit of each of those months.
-2. Take the unit locks of all affected units (EXCLUSIVE, ascending key). Then take the item row lock.
-3. Read the planning group and the set of months of the item again. When the group or the set differs from step 1, the
+   a WO. The affected units are the origin and the destination unit of each of those months. For a supplier write, read
+   the items that prefer the supplier, and do this for each of them.
+2. Take the unit locks of all affected units (EXCLUSIVE, ascending key, one set-based query). Then take the supplier row
+   lock (supplier write only), then the item row locks.
+3. Read the planning group and the set of months of the item again (for a supplier write: the item set too). When the group or the set differs from step 1, the
    lock set is not complete: roll back and answer 409 `RECOMMENDATION_LOCK_SET_CHANGED` (the user repeats the save). A WO
    of a month that the first read did not see can have been created and submitted in between (AC40c). The month set is
    read after the item lock, and a General WO writer holds that lock until its commit, so every committed WO is seen.
@@ -227,7 +234,7 @@ that takes a lock out of this order.
 | Reject and confirm empty | 2, 7 (confirm empty) | The stage and the WO count |
 | Revise | 2 (one unit), 3 and 4 `FOR SHARE` for the POs linked to the unit, 7 | The open quantity of each linked line. Receipts and cancels take the PO row, so they wait for the read |
 | Priority and WO writers | 2 SHARED, 5 (General WO writer), 7 | The writer gate stage |
-| Planning group move | 2 EXCLUSIVE (every affected unit), then 5 (the item row). A read of the group and the month set after the item lock; a change answers 409 `RECOMMENDATION_LOCK_SET_CHANGED` | The stages of all affected units, the WOs that the move may carry, and the empty confirmation ([WO writer guards](#wo-writer-guards)). The General WO writer takes 2 SHARED, then 5, then 7, and reads the group again after 5 |
+| Planning group move (item save, supplier `source` change, delete, or restore; PD1) | 1 (the supplier write already takes it, the item save takes it when it changes the preferred supplier), 2 EXCLUSIVE (every affected unit, one set-based query), 3 (the supplier row, supplier write only), then 5 (the item rows). A read of the group, the item set, and the month set after the item lock; a change answers 409 `RECOMMENDATION_LOCK_SET_CHANGED` | The stages of all affected units, the WOs that the move may carry, and the empty confirmation ([WO writer guards](#wo-writer-guards)). The General WO writer takes 2 SHARED, then 5, then 7, and reads the group again after 5 |
 | Draft PO create | 1, 2 SHARED, 3, 5, 7 (existing) | The allocation gate |
 | Draft PO replace | 1, 2 SHARED, 3, 4, 5, 7 | See below. Lock 3 is the supplier of the draft and the supplier of the request |
 | Draft PO delete | 1, 2 SHARED, 3, 4, 7 | See below |
@@ -239,7 +246,9 @@ change: they read the WO ids of the existing allocations of the PO without a loc
 old and the new WOs, then lock the supplier (lock 3, ascending id) and the PO (lock 4, supplier first as
 `lockPurchaseOrder` does), then read the allocations again. When the second read holds a WO outside the
 locked units, the transaction rolls back and answers 409 `STALE_PURCHASE_ORDER_VERSION`. The unit lock before the PO
-lock matches the order of `createDraft`.
+lock matches the order of `createDraft`. The unit locks of one transaction come from one set-based query in ascending key
+(`recommendation-stage.shared.ts:90-94` runs one advisory query per unit today), so two transactions with
+overlapping unit sets cannot lock in opposite order (plan review r1, PD2).
 
 **Writers of the data that revise reads (S3-F7).** Revise reads PO status, allocations, cancelled quantity, receipts,
 and corrections. The plan task "writer audit" lists every writer with CodeGraph and puts each under the PO row lock.
@@ -524,6 +533,7 @@ cancellable in the line unit although `active_qty` is 0.
 | `forecast/recommendation/` | purchase tables | Draft POs per WO, open quantity, deleted drafts | Prisma reads in the service. No import from `purchase/` |
 | WO writers of `forecast/rm`, `prodev`, `forecast/discontinue` | `forecast/internal/sign-off/` | Gate, the BR14b end of an empty confirmation | `WRITER_GATE` (edge E1 for Prodev) |
 | `item/` | `forecast/internal/sign-off/` | The planning group move gate (A14) | edge E8, new |
+| `suppliers/` | `forecast/internal/sign-off/` | The same gate for a supplier `source` change, delete, or restore (A14, PD1) | edge E9, new |
 | `purchase/po/` delete and detail | `forecast/internal/sign-off/` | Reason rule BR17, `source_units`, the `DRAFT_PO_DELETED` event rows | edge E2 |
 | `purchase/po/approval/` | `recommendation_unit_events` | The `PO_ALLOCATED` event row at the commercial approval | Prisma write in the same transaction. No import from `forecast/` |
 | every signed endpoint | `lib/idempotency.ts` | `hashRequest`, `assertSameRequest` for the action request rows | existing primitive |
