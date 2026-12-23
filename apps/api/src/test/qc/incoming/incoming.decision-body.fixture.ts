@@ -22,17 +22,14 @@ export const defectItem = (defect_qty: number, reason = "Kemasan rusak", positio
 });
 
 /**
- * One special test (special-test api.md → Special test item) on the given special plan key: "Uji Bocor", not destructive, and
- * without `total_issue_qty` its Total Issue is the sum of its lines.
+ * One special test (special-test api.md → Special test item) on the given special plan key: "Uji Bocor", and without
+ * `total_issue_qty` its Total Issue is the sum of its lines. The request keeps `destructive: false` until T16 of
+ * docs/plans/2026-12-22-qc-no-destructive-test.md removes the field.
  */
 export const specialTestItem = (sampling_plan_key: string, row: Partial<SpecialTestItem> = {}): SpecialTestItem => ({
     name: "Uji Bocor", destructive: false, sampling_plan_key,
     total_issue_qty: (row.defects ?? []).reduce((total, defect) => total + defect.defect_qty, 0), ...row,
 });
-
-/** "Uji merusak sampel" with 0 issues: it destroys its units and stays below its Re, so it allows every end of the check. */
-export const destroyingTestItem = (sampling_plan_key: string, row: Partial<SpecialTestItem> = {}): SpecialTestItem =>
-    specialTestItem(sampling_plan_key, { destructive: true, ...row });
 
 /** A Cek ulang needs a reason and stays below every Re (full-inspection BR15). Without `defects` it has one visual issue. */
 export const recheckRow = (row: CheckRow = {}): CheckRow => ({ result: "RECHECK", deviation_reason: "Sampel salah ambil", defects: [defectItem(1, "Penyok", [1])], ...row });

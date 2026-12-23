@@ -11,7 +11,7 @@ import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { seedCountedLot } from "../qc-flow.fixture.js";
 import { connectTestClient, type StandardRow } from "../sampling-standard/sampling-standard.fixture.js";
 import {
-    checkItem, decisionBody, decisionForm, defectItem, destroyingTestItem, recheckRow, RELEASE_WITH_REASON, sendDecision, specialTestItem, type CheckRow, type SpecialTestItem,
+    checkItem, decisionBody, decisionForm, defectItem, recheckRow, RELEASE_WITH_REASON, sendDecision, specialTestItem, type CheckRow, type SpecialTestItem,
 } from "./incoming.decision-body.fixture.js";
 import { seedSampledLot } from "./incoming.decision-lot.fixture.js";
 import { LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, SYSTEM_ACTOR } from "./incoming.fixture.js";
@@ -121,23 +121,22 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: the parse (B
         expect(await prisma.qCIssue.count()).toBe(0);
     });
 
-    test("AC26, AB1: destroyed_qty or a Goods Issue line on the valid AC25 payload are refused at the field; without them it posts the Goods Issue of 13", async () => {
+    test("AB1: destroyed_qty or a Goods Issue line on a valid Cek ulang with a special test are refused at the field; without them it saves and posts no Goods Issue", async () => {
         const { seeded, path } = await seedL1();
         const t = await decider();
-        // AC25: Cek ulang with one visual issue and the destructive "Uji Bocor" without an issue (full-inspection BR15).
-        const ac25 = () => specialCheckOf(seeded, recheckRow(), (key) => [destroyingTestItem(key)]);
+        // Cek ulang with one visual issue and "Uji Bocor" without an issue (full-inspection BR15).
+        const recheck = () => specialCheckOf(seeded, recheckRow(), (key) => [specialTestItem(key)]);
         const before = await savedStateOf(seeded);
 
         for (const [name, value] of [["destroyed_qty", 13], ["issue_lines", [{ qty: 13, source_condition: "HOLD" }]]] as const) {
             const extra = (item: Record<string, unknown>) => ({ ...item, special_tests: (item.special_tests as Array<Record<string, unknown>>).map((test) => ({ ...test, [name]: value })) });
-            expect(await answerOf(await sendRaw(t, path, await ac25(), extra)))
+            expect(await answerOf(await sendRaw(t, path, await recheck(), extra)))
                 .toEqual({ status: 422, code: "VALIDATION_ERROR", details: [[["decision_items", 0, "special_tests", 0], `Unrecognized key: "${name}"`]] });
         }
         expect(await savedStateOf(seeded)).toEqual(before);
 
-        expect((await sendDecision(t, path, await ac25())).status).toBe(201);
-        const issues = await prisma.qCIssue.findMany({ include: { items: { select: { source_condition: true, issued_qty: true } } } });
-        expect(issues.map((issue) => issue.items.map((item) => [item.source_condition, Number(item.issued_qty)]))).toEqual([[["HOLD", 13]]]);
+        expect((await sendDecision(t, path, await recheck())).status).toBe(201);
+        expect(await prisma.qCIssue.count()).toBe(0);
     });
 });
 
@@ -162,23 +161,22 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: who may send
             .toEqual([{ name: "Uji Pecah", sample_size: 20, ac: 0, standard_id: kritis.id, chosen_reason: "Botol kaca baru" }]);
     });
 
-    // QA final r1 Q3: the narrowest token that BR11 allows. Without release, correct, count, or any qc:issue key, an extra key check on
+    // QA final r1 Q3: the narrowest token of a check. Without release, correct, count, or any qc:issue key, an extra key check on
     // the save of Cek ulang answers 403 here.
-    test("AC25, AC27, BR11: a token with only qc:incoming:decide and the PO category read saves AC25 with 201: one Goods Issue of 13 and 987 undecided", async () => {
+    test("AC48: a token with only qc:incoming:decide and the PO category read saves a Cek ulang with a special test with 201: no Goods Issue and 1.000 undecided", async () => {
         const { seeded, path } = await seedL1();
         const t = await token([PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead]);
-        const ac25 = await specialCheckOf(seeded, recheckRow(), (key) => [destroyingTestItem(key)]);
+        const recheck = await specialCheckOf(seeded, recheckRow(), (key) => [specialTestItem(key)]);
 
-        const saved = await sendDecision(t, path, ac25);
+        const saved = await sendDecision(t, path, recheck);
 
         expect(saved.status).toBe(201);
-        const issues = await prisma.qCIssue.findMany({ include: { items: { select: { lot_id: true, source_condition: true, issued_qty: true } } } });
-        expect(issues.map((issue) => [issue.type, issue.purpose, issue.status, issue.created_by])).toEqual([["CONSUMPTION", "SAMPLING", "POSTED", "staff@test.local"]]);
-        expect(issues[0]!.items.map((item) => [item.lot_id, item.source_condition, Number(item.issued_qty)])).toEqual([[seeded.lot_ids[0]!, "HOLD", 13]]);
+        expect(await prisma.qCDecision.findMany({ where: { lot_id: seeded.lot_ids[0]! }, select: { result: true, created_by: true } })).toEqual([{ result: "RECHECK", created_by: "staff@test.local" }]);
+        expect(await prisma.qCIssue.count()).toBe(0);
         const lot = await prisma.qCLot.findUniqueOrThrow({ where: { id: seeded.lot_ids[0]! } });
-        expect([Number(lot.hold_qty), Number(lot.issued_permanent_qty), Number(lot.special_sample_qty), lot.quality_status]).toEqual([987, 13, 13, null]);
+        expect([Number(lot.hold_qty), Number(lot.issued_permanent_qty), lot.quality_status]).toEqual([1000, 0, null]);
         const hold = await prisma.rMStock.findMany({ where: { rm_id: seeded.rm_ids[0]!, location_id: seeded.qc_warehouse_id, stock_condition: "HOLD" } });
-        expect(hold.reduce((total, row) => total + Number(row.qty), 0)).toBe(987);
+        expect(hold.reduce((total, row) => total + Number(row.qty), 0)).toBe(1000);
     });
 
     // review be r2 B10: each PO category check refuses on its own. The first runs before a file is stored, the second under the PO lock.

@@ -8,7 +8,7 @@ import { connectTestClient } from "../sampling-standard/sampling-standard.fixtur
 import { decisionsOf, requestOf } from "./incoming.decision-lot.fixture.js";
 import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
-    inOrder, KEPALA_QC, save, saveDestructiveSort, seedDirectLot, seedDirectSpecialLot, seedOlderLots, sendAs, SORT, sortResult, STAFF,
+    inOrder, KEPALA_QC, save, seedDirectLot, seedOlderLots, sendAs, SORT, sortResult, STAFF,
 } from "./incoming.full-inspection.fixture.js";
 import { cleanupPlanIncoming, decisionStateOf, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
@@ -33,14 +33,18 @@ const lotVersion = async (seeded: SeededPlanIncoming) => (await prisma.qCLot.fin
 type Rival = { name: string; /** The code of the rival after the result. */ loses: string; seed: () => Promise<{ seeded: SeededPlanIncoming; checked: number; rival: () => Promise<unknown> }> };
 const rivals: Rival[] = [
     {
-        name: "the reversal of a destructive Goods Issue",
+        name: "the reversal of a Goods Issue from HOLD",
         loses: "QC_LOT_SORTED",
         seed: async () => {
-            const seeded = await seedDirectSpecialLot(observer);
-            await saveDestructiveSort(seeded);
-            const issue = await prisma.qCIssue.findFirstOrThrow();
+            await seedDirectLot(observer);
+            const seeded = await seedOlderLots();
+            const { issue } = await issueService.create({
+                type: "CONSUMPTION", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", reason: "Sampel uji", idempotency_key: crypto.randomUUID(),
+                items: [{ lot_slug: seeded.lot_slugs[0]!, expected_lot_version: await lotVersion(seeded), source_condition: "HOLD", qty: 10 }],
+            }, SYSTEM_ACTOR);
+            await save(seeded, SORT, STAFF);
             const body = { expected_version: issue.version, idempotency_key: crypto.randomUUID(), reason: "Salah uji" };
-            return { seeded, checked: 984, rival: () => issueService.reverse(issue.slug, body, REVERSER) };
+            return { seeded, checked: 981, rival: () => issueService.reverse(issue.slug, body, REVERSER) };
         },
     },
     {

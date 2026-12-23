@@ -6,9 +6,10 @@ import { moveToFullInspection } from "../../../modules/application/qc/incoming/i
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { loadDecisionHistory, toDecisionLot } from "../../../modules/application/qc/incoming/internal/incoming-decision-rules.shared.js";
 import * as qcShared from "../../../modules/application/qc/internal/qc.shared.js";
+import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
 import { statementsOf } from "../../fixtures/statements.js";
 import { connectTestClient, templateRanges, withCell } from "../sampling-standard/sampling-standard.fixture.js";
-import { destroyingTestItem, NEW_SAMPLE, recheckRow, specialTestItem, type CheckRow } from "./incoming.decision-body.fixture.js";
+import { defectItem, NEW_SAMPLE, recheckRow, specialTestItem, type CheckRow } from "./incoming.decision-body.fixture.js";
 import { finalRequestOf, finish } from "./incoming.decision-lot.fixture.js";
 import { SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
@@ -123,12 +124,19 @@ describe("the issues of a Cek ulang stay in REJECT (BR19)", () => {
         expect(await decidedOf(seeded)).toEqual([982, 18]);
     });
 
-    test("the issues of a destructive test stay out, and its destroyed units leave the lot once", async () => {
-        const seeded = await seedDirectSpecialLot(observer);
+    test("special-test N9: a Cek ulang with 3 visual issues and 1 of a special test below its Re leaves out 4 units, not the n of the test; Keputusan Akhir proposes REJECT 4", async () => {
+        const seeded = await seedLot();
+        // The visual default "Umum AQL 4,0" also holds the mark, so the special test has n 80, Ac 7 / Re 8.
+        const umum = await prisma.qCSamplingStandard.findFirstOrThrow({ where: { is_default: true }, select: { slug: true } });
+        const { version } = await samplingStandardService.detail(umum.slug);
+        await samplingStandardService.setSpecialDefault(umum.slug, { expected_version: version, idempotency_key: crypto.randomUUID() }, SYSTEM_ACTOR);
         const key = (await plansOf(seeded)).special[1];
-        await save(seeded, { ...RECHECK(5), special_tests: [destroyingTestItem(key)] }, STAFF);
-        expect(await proposalOf(seeded)).toEqual([982, 5]);
-        expect((await plansOf(seeded)).visual[0]).toBe(982);
+
+        await save(seeded, { ...RECHECK(3), special_tests: [specialTestItem(key, { defects: [defectItem(1, "Bocor", [2])] })] }, STAFF);
+
+        expect(await proposalOf(seeded)).toEqual([996, 4]);
+        expect((await plansOf(seeded)).visual[0]).toBe(996);
+        expect(await prisma.qCIssue.count()).toBe(0);
     });
 });
 
