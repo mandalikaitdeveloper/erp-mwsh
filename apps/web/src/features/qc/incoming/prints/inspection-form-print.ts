@@ -58,7 +58,7 @@ function remarkLines({ ba_numbers, release_reasons, notes }: ResponseQCInspectio
 
 /** "Pemeriksaan Barang Datang": the checks of one lot in the layout of form FRM-QC-02 (form-templates BR12, ui.md → Prints). */
 export function buildInspectionFormDocument({ form, ...source }: InspectionFormPrint): PrintDocumentOptions {
-  const { incoming, item: { rm }, lot } = source;
+  const { incoming, item, lot } = source;
   return {
     title: "Pemeriksaan Barang Datang",
     orientation: "portrait",
@@ -68,7 +68,7 @@ export function buildInspectionFormDocument({ form, ...source }: InspectionFormP
       { label: "Tanggal Kedatangan", value: formatBusinessDate(incoming.received_on) },
       { label: "Tanggal Pemeriksaan", value: formatBusinessDate(form.inspected_on) },
       ...lotSourceFieldsWithoutItem(source),
-      { label: "Jumlah Barang", value: `${qty(lot.received_qty, rm.uom)}${form.box_count === null ? "" : ` (${formatQuantity(form.box_count)} box)`}` },
+      { label: "Jumlah Barang", value: `${qty(lot.received_qty, item.unit.name)}${form.box_count === null ? "" : ` (${formatQuantity(form.box_count)} box)`}` },
       { label: "Box dibuka", value: form.opened_box_count === null ? null : formatQuantity(form.opened_box_count) },
     ],
     columns: [
@@ -76,8 +76,8 @@ export function buildInspectionFormDocument({ form, ...source }: InspectionFormP
       { key: "special", label: "Uji Khusus", keepSpaces: true }, { key: "visual", label: "Uji Fisik/Visual", keepSpaces: true }, { key: "status", label: "Status", keepSpaces: true },
     ],
     rows: [{
-      code: rm.code, name: rm.name, quantity: cell(quantityLines(form, rm.uom)), special: cell(specialLines(form)),
-      visual: cell(visualLines(form, rm.uom)), status: cell(statusLines(form, rm.uom)),
+      code: item.item.sku, name: item.item.name, quantity: cell(quantityLines(form, item.unit.name)), special: cell(specialLines(form)),
+      visual: cell(visualLines(form, item.unit.name)), status: cell(statusLines(form, item.unit.name)),
     }],
     blocks: [{ title: "Catatan", lines: remarkLines(form), longText: true }],
     signatures: ["Dibuat oleh", "Disetujui oleh", "Diverifikasi oleh"].map((title) => signatureBox(title, "")),

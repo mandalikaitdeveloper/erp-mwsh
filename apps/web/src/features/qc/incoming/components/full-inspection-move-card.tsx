@@ -108,7 +108,7 @@ const sentMove = ({ command }: MoveCardProps["move"], lotSlug: string, check: QC
 
 /** The quality HOLD that can move to "Sortir 100%": not when the lot refuses it (full-inspection BR4) or waits for its result. */
 function sortableHold({ item, lot }: DecisionLotRow) {
-  const { hold, full_sort } = decisionContext(lot, item.rm.uom, lot.sampling_plan);
+  const { hold, full_sort } = decisionContext(lot, item.unit.name, lot.sampling_plan);
   return full_sort.offered ? hold : undefined;
 }
 
@@ -224,7 +224,7 @@ function OpenMoveDialog({ incoming, part: { move, close }, locked, row, target: 
     <>
       <Dialog open onOpenChange={(open) => { if (!open) requestClose(); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md" onCloseAutoFocus={returnFocus}>
-          <QCDialogHeader icon={ListChecks} title="Tindak Lanjut Hold" description={`${CHECK_NAME[check]} · ${lot.lot_code} · ${item.rm.name}`} />
+          <QCDialogHeader icon={ListChecks} title="Tindak Lanjut Hold" description={`${CHECK_NAME[check]} · ${lot.lot_code} · ${item.item.name}`} />
           {/* A refusal can end the offer, for example after a move of another user. */}
           {!offered && <p role="status" className="text-sm text-foreground">{replaced ? HOLD_REPLACED : MOVE_ENDED}</p>}
           {offered && (check === "QUALITY" ? <SortMoveCard {...card} /> : <FullInspectionMoveCard {...card} check="COUNT" />)}

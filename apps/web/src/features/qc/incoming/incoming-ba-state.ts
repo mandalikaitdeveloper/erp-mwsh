@@ -31,5 +31,5 @@ export function presentQualityHold(incoming: ResponseQCIncomingDTO, lotSlug: str
   const hold = found?.lot.decisions.find(({ slug }) => slug === holdSlug);
   if (!found || !hold) return undefined;
   const { item, lot } = found;
-  return { item, lot, hold, state: baStateOf(lot, hold, decisionContext(lot, item.rm.uom, lot.sampling_plan).hold?.slug === holdSlug) };
+  return { item, lot, hold, state: baStateOf(lot, hold, decisionContext(lot, item.unit.name, lot.sampling_plan).hold?.slug === holdSlug) };
 }

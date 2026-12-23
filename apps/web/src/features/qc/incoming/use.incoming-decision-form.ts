@@ -127,7 +127,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
 
   const defaultStandard = decisionDefaultStandard([row?.lot.sampling_plan]);
   // A chosen version belongs to a new sample. The follow-up and the sort result of a HOLD read, restore, and check none.
-  const takesSample = row !== null && decisionContext(row.lot, row.item.rm.uom, row.lot.sampling_plan, values.recheck).stage === "FIRST";
+  const takesSample = row !== null && decisionContext(row.lot, row.item.unit.name, row.lot.sampling_plan, values.recheck).stage === "FIRST";
   const standardSlug = takesSample ? values.standard : "";
   const { plan, chosen } = row ? decisionLotPlan(row.lot.sampling_plan, standardSlug, reads, row.lot.slug) : { plan: undefined, chosen: false };
   const specialDefault = row?.lot.special_plan;
@@ -263,7 +263,7 @@ export function useIncomingDecisionForm({ incoming, recovery, canChoose, draft, 
     // BR1, BR16: the restored values decide the stage (a restored Cek 2 of a HOLD) and the tick, not the values before the reset. The
     // cards that these values send read now; hidden cards read nothing until a handler shows them (`confirmKept`).
     const shownRow = followedLive(kept.recheck) ?? confirmed;
-    const shownContext = shownRow && decisionContext(shownRow.lot, shownRow.item.rm.uom, shownRow.lot.sampling_plan, kept.recheck);
+    const shownContext = shownRow && decisionContext(shownRow.lot, shownRow.item.unit.name, shownRow.lot.sampling_plan, kept.recheck);
     form.reset(kept, { keepDefaultValues: true });
     renewCards(restored.length);
     if (!canChoose) return;

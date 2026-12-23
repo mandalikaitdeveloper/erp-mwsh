@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError } from "@/lib/api";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { poPermission } from "@/features/purchase/po/po-permissions";
+import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QueryQCIncomingSchema, type QueryQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCountPart } from "../use.incoming-count";

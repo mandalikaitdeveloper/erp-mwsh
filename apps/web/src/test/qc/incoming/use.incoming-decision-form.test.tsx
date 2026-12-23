@@ -696,20 +696,20 @@ describe("special-test: the save", () => {
 describe("special-test-required: the flag of the lot item", () => {
   const REFUSAL = "Item ini wajib uji khusus. Tambahkan minimal satu uji khusus.";
 
-  it("AC6 starts a flagged lot with the tick on and one blank card", () => {
-    const { result } = mountFirst(waiting({ special_test_required: true }));
+  it("AC6 starts a flagged lot with the tick on and one blank card", async () => {
+    const { result } = await mountFirst(waiting({ special_test_required: true }));
 
     expect(result.current.context?.special.required).toBe(true);
     expect(result.current.form.getValues("has_special_tests")).toBe(true);
     expect(result.current.form.getValues("special_tests")).toEqual([blankSpecialTest()]);
   });
 
-  it("BR10 starts an unflagged lot, and a flagged lot without a plan, with the tick off and no card", () => {
-    const plain = mountFirst(waiting());
+  it("BR10 starts an unflagged lot, and a flagged lot without a plan, with the tick off and no card", async () => {
+    const plain = await mountFirst(waiting());
     expect(plain.result.current.form.getValues("has_special_tests")).toBe(false);
     expect(plain.result.current.form.getValues("special_tests")).toEqual([]);
 
-    const unplanned = mountFirst(waiting({ special_test_required: true, sampling_plan: { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "KG", plan_key: "a".repeat(64) } }));
+    const unplanned = await mountFirst(waiting({ special_test_required: true, sampling_plan: { state: "NOT_APPLICABLE", reason: "UNIT_NOT_PCS", unit: "KG", plan_key: "a".repeat(64) } }));
     expect(unplanned.result.current.form.getValues("has_special_tests")).toBe(false);
     expect(unplanned.result.current.form.getValues("special_tests")).toEqual([]);
   });
@@ -718,7 +718,7 @@ describe("special-test-required: the flag of the lot item", () => {
     decideMock.mockRejectedValueOnce(new ApiClientError(422, REFUSAL, {
       code: "QC_SPECIAL_TEST_REQUIRED", details: [{ path: ["decision_items", 0, "special_tests"], message: REFUSAL }],
     }));
-    const { result } = mountFirst(waiting());
+    const { result } = await mountFirst(waiting());
     enter(result, { total_reject_qty: "0" });
 
     await act(async () => { await result.current.save(); });
