@@ -42,6 +42,8 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:claude-sonnet-5-5 | 0197f70b77 → 29b018628e | check:workflow; test:scripts; typecheck:scripts; lessons.ts check; git diff --check | 0 | YAML matrix shard [1,2,3,4]; step run /4; no stale /3 in .github or docs/testing |
+| self-review ARC | T1 | claude:claude-sonnet-5-5 | 29b018628e → 29b018628e | git diff --check; git grep stale shard count | 0 | no deviation from plan; L640 cherry-pick kept |
 
 ## Record
 
