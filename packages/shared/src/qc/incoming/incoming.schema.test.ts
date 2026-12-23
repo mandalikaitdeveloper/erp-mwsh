@@ -1500,7 +1500,7 @@ describe("delivery_note_number_internal and sj_change in the reads (BR67, BR71, 
   const reference = {
     slug: "lot-a", lot_code: "LOT-202612-0001", supplier_batch: "B-2411", version: 1,
     incoming_slug: "incoming-a", incoming_number: "QCI-202612-0001", po_slug: "po-a", po_number: "PO-202612-0001",
-    delivery_note_number: "SJ-2612-IMP-005", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+    delivery_note_number: "SJ-2612-IMP-005", ...lotItemFields,
     qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: null,
   };
   const event = { slug: "event-a", event_type: "INCOMING_UPDATED", lot_slug: null, actor_email: "gudang@test.local", created_at: "2026-12-23T02:00:00.000Z" };

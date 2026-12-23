@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { StockSlugSchema } from "../../inventory/stock-condition/stock-condition.schema.js";
+import { StockSlugSchema } from "../../warehouse/stock/stock-condition.schema.js";
 import { QCIdempotencyKeySchema, QCVersionSchema, refuseNulCharacter } from "./incoming.schema.js";
 
 // The four Berita Acara texts of a HOLD (docs/modules/qc/form-templates/api.md → Change request). The current texts and their
