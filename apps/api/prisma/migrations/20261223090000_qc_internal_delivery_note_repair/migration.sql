@@ -19,7 +19,7 @@ BEGIN
              AND tgrelid = '"qc_incomings"'::regclass AND NOT tgisinternal) THEN
     ALTER TRIGGER "qc_incomings_sj_guard" ON "qc_incomings" RENAME TO "qc_incomings_delivery_note_guard";
   END IF;
-  IF EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'qc_incomings_sj_guard' AND pronamespace = 'public'::regnamespace) THEN
+  IF EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'qc_incomings_sj_guard' AND pronamespace = current_schema()::regnamespace) THEN
     ALTER FUNCTION "qc_incomings_sj_guard"() RENAME TO "qc_incomings_delivery_note_guard";
   END IF;
 END
