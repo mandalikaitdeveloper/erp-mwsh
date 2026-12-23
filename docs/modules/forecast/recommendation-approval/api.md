@@ -181,7 +181,7 @@ Additive only (H06), except the rows marked yes. No endpoint is renamed, so ther
 
 | Endpoint | Change | Breaking |
 |---|---|---|
-| `GET /api/app/forecast/rm`, `GET /api/app/prodev/projections/:id/recommendation`, `GET /api/app/forecast/discontinue/materials` | Each row adds `work_order_priority`. Each list adds the query `priority` | no |
+| `GET /api/app/forecast/rm`, `GET /api/app/prodev/projections/:id/recommendation`, `GET /api/app/forecast/discontinue/materials` | Each row adds `work_order_priority` and `has_allocation` (true when the WO holds an allocation with `allocated_qty` above `cancelled_qty`, BR16, AC52). Each list adds the query `priority` | no |
 | Work Order save and reset (General), Prodev upsert and discard, Prodev corrections, Discontinue save | The writer gate admits DRAFT, REVISION_REQUIRED, and CONFIRMED_EMPTY units of the new flow and refuses the other two with 409 `RECOMMENDATION_LOCKED`. The allocation guard becomes the below-allocated rule: 422 `WORK_ORDER_BELOW_ALLOCATED` ([flow.md](flow.md#wo-writer-guards)). A save with quantity above 0 in a CONFIRMED_EMPTY unit ends the confirmation (BR14b) | no |
 | Item save that moves the planning group (`item.service.ts:688-757`) | Refused with 409 `RECOMMENDATION_LOCKED` when the origin or the destination unit is WAITING_APPROVAL or APPROVED (A14) | no |
 | Maker and approver sign and revoke of wo-signature (`.../sign-off`, `.../sign-off/approver`, and the Prodev copies), and the `approvers` read of Kandidat WO | 409 `RECOMMENDATION_FLOW_UNIT` for a unit of the new flow, 409 `RECOMMENDATION_LEGACY_CLOSED` for a finished legacy unit ([Legacy endpoints](#legacy-endpoints)). The `approvers` read omits these units | no |
