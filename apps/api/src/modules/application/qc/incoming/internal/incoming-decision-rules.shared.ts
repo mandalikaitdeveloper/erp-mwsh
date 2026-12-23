@@ -50,7 +50,7 @@ type StoredCheck = LotCheck & { row: DecisionRow };
 type LineTest = { decision_id: string; position: number };
 
 /**
- * The special tests that the lines of the decisions name (special-test N10, BR13): their decision and position. One
+ * The special tests that the lines of the decisions name (special-test N10, BR26): their decision and position. One
  * statement, and none when no line belongs to a special test (D09): a nested relation read would send it for every history read.
  * A test without a line changes no rule, so it needs no row here.
  */

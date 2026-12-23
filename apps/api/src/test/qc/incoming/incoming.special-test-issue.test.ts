@@ -6,11 +6,12 @@ import type { DecideIncomingInput } from "../../../modules/application/qc/incomi
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as qcShared from "../../../modules/application/qc/internal/qc.shared.js";
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
+import { traceStatements } from "../../fixtures/statements.js";
 import { connectTestClient, type StandardRow } from "../sampling-standard/sampling-standard.fixture.js";
 import { checkItem, decisionBody, defectItem, recheckRow, RELEASE_WITH_REASON, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { seedSampledLot, THREE } from "./incoming.decision-lot.fixture.js";
 import { LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
-import { cleanupPlanIncoming, publishNamedVersion, wireOf } from "./incoming.sampling-plan.fixture.js";
+import { cleanupPlanIncoming, decisionStateOf, publishNamedVersion, wireOf } from "./incoming.sampling-plan.fixture.js";
 
 // docs/plans/2026-12-22-qc-no-destructive-test.md T7: a quality check with a special test posts no Goods Issue and moves no stock
 // (docs/modules/qc/special-test/README.md BR25, BR27; AC48, AB14; plan N2). L1 (README → Acceptance criteria): the counted PCS lot of
@@ -71,6 +72,8 @@ const refusalOf = async (call: Promise<unknown>) => {
     return { statusCode, code };
 };
 
+const insertInto = (table: string): RegExp => new RegExp(`INSERT\\s+INTO\\s+(?:"public"\\.)?"?${table}"?(?!\\w)`);
+
 const lotQuantities = async (lotId: string) => {
     const lot = await prisma.qCLot.findUniqueOrThrow({ where: { id: lotId } });
     return { hold: Number(lot.hold_qty), issued: Number(lot.issued_permanent_qty), status: lot.quality_status };
@@ -118,6 +121,32 @@ describe("a check with a special test posts no Goods Issue (BR27, plan N2)", () 
 
         expect(await prisma.qCIssue.count()).toBe(0);
         expect(await lotQuantities(seeded.lot_ids[0]!)).toEqual({ hold: 1000, issued: 0, status: null });
+    });
+
+    test("flow.md → Failure: a refusal after the writes of a Hold rolls back the decision, its BA number, the tests, the lines, the lot, and the audit", async () => {
+        const seeded = await seedL1();
+        // An old photo that no corrected decision of this lot holds. createDefects refuses it after the decision and its tests are written.
+        const unknownPhoto = { defect_qty: 1, reason: "Bocor", photos: [{ photo_slug: `qdp-${crypto.randomUUID()}` }] };
+        const request = await specialCheckOf(seeded, { result: "HOLD", defects: [defectItem(1, "Penyok", [1])] }, (key) => [specialTestItem(key, { defects: [unknownPhoto] })]);
+        const savedState = async () => ({
+            ...(await decisionStateOf(seeded)),
+            special_tests: await prisma.qCDecisionSpecialTest.count(),
+            lines: await prisma.qCDecisionDefect.count(),
+            lot: await lotQuantities(seeded.lot_ids[0]!),
+        });
+        const before = await savedState();
+
+        const { result: refused, statements } = await traceStatements(() => refusalOf(decideAs(seeded, request)));
+
+        expect(refused).toEqual({ statusCode: 422, code: "QC_DEFECT_PHOTO_INVALID" });
+        // The decision and its test were written before the refusal, so only the rollback removes them.
+        const decisionInsert = statements.findIndex((text) => insertInto("qc_decisions").test(text));
+        expect(decisionInsert).toBeGreaterThan(-1);
+        expect(statements.findIndex((text) => insertInto("qc_decision_special_tests").test(text))).toBeGreaterThan(decisionInsert);
+        expect(statements.slice(decisionInsert)).toContain("ROLLBACK");
+        expect(await savedState()).toEqual(before);
+        expect(await prisma.qCDecision.count({ where: { ba_number: { not: null } } })).toBe(0);
+        expect(await holdBalance(seeded)).toBe(1000);
     });
 });
 

@@ -19,7 +19,7 @@ import {
 } from "../incoming/incoming.full-inspection.fixture.js";
 import { cleanupPlanIncoming, countedLot, type SeededPlanIncoming } from "../incoming/incoming.sampling-plan.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
-import { statementsOf } from "../../fixtures/statements.js";
+import { statementsOf, traceStatements } from "../../fixtures/statements.js";
 
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
@@ -733,5 +733,24 @@ describe("the Goods Issue of a lot with a result of Sortir 100% (full-inspection
         }
         expect([await blockedOf(one), await blockedOf(three)]).toEqual(["LOT_SORTED", "LOT_SORTED"]);
         expect([await statements(one), await statements(three)]).toEqual([count, count]);
+    });
+
+    test("D09: the list of one Goods Issue and of three sends the same number of statements, gives each row its lot_code, and reads no special test", async () => {
+        const seeded = await olderLots(3);
+        const list = () => issueService.list(QueryQCIssueSchema.parse({ take: 25 }), SYSTEM_ACTOR);
+        await issueOf(seeded, "CONSUMPTION", 5, { lots: [0] });
+        const one = await traceStatements(list);
+        await issueOf(seeded, "CONSUMPTION", 5, { lots: [1] });
+        await issueOf(seeded, "LOAN", 5, { lots: [2] });
+
+        const three = await traceStatements(list);
+
+        expect([one.result.items.length, three.result.items.length]).toEqual([1, 3]);
+        expect(three.statements.length).toBe(one.statements.length);
+        expect([...one.statements, ...three.statements].filter((text) => text.includes("qc_decision_special_tests"))).toEqual([]);
+        const codes = await prisma.qCLot.findMany({ where: { id: { in: seeded.lot_ids } }, select: { id: true, lot_code: true } });
+        const codeOf = (lot: number) => codes.find((row) => row.id === seeded.lot_ids[lot])!.lot_code;
+        // Newest first.
+        expect(three.result.items.map((item) => [item.type, item.lot_code])).toEqual([["LOAN", codeOf(2)], ["CONSUMPTION", codeOf(1)], ["CONSUMPTION", codeOf(0)]]);
     });
 });
