@@ -4,7 +4,7 @@ import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import { isLotBatchOpen } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { QCItemQty, qcItemUnitText } from "@/features/qc/components/qc-item-display";
+import { QCItemQty, qcItemUnitText, qcQty } from "@/features/qc/components/qc-item-display";
 import { QCStatusBadge } from "@/features/qc/components/qc-ui";
 import { round2 } from "@/features/qc/qc-form";
 import { HoldBaButton } from "./hold-ba-button";
