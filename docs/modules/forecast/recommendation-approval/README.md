@@ -1,6 +1,6 @@
 # Forecast — Recommendation approval and automatic Draft PO
 
-Status: designed (design 2026-12-24, DESIGN review pending)
+Status: designed (design 2026-12-24, DESIGN review r1 fixes applied, r2 pending)
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/` and `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/forecast/` and `packages/shared/src/purchase/`, frontend `apps/web/src/features/forecast/rm/` and `apps/web/src/features/purchase/`
 Base path: `/api/app/forecast/rm` and `/api/app/purchase`
