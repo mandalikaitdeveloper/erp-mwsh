@@ -32,7 +32,7 @@ It also needs the WO helpers of `forecast/rm/internal/rm-work-order.shared.ts`, 
 - The quantity edit of a WO keeps its existing key `forecast:rm:workorder-write`
   (`packages/shared/src/rbac/permissions.ts:87`). README Actors lists `forecast:rm:submit` for the quantity
   edit. The design keeps the existing key so that no existing endpoint changes its key. A PPIC role holds both keys.
-  README gap G1 (see the report).
+  README ASSUMPTION A4.
 - The six keys `purchase:po:<category>:candidate-approve` and `:candidate-correction` stay in the registry
   until the last old-flow unit ends. They are removed by a later change (README Actors: "retire after the cutover").
 - Cross-track item: the `fe` track adds both keys to `SCOPE_DEFINITIONS` of
@@ -106,7 +106,7 @@ Additive only (H06). No endpoint is renamed, so there is no field to keep or dro
 | Maker and approver sign and revoke of wo-signature (`.../sign-off`, `.../sign-off/approver`) | 409 `RECOMMENDATION_FLOW_UNIT` for a unit of the new flow | no |
 | Candidates WO approve (single and bulk), correction save and delete, add-to-draft | 409 `RECOMMENDATION_FLOW_UNIT` for a WO of a new-flow unit (BR21, AC28). A bulk row fails with the same code | yes for a deployed web build: `PurchaseRmCandidateBulkApproveCode` gains the code. Deploy the API and the web together (as wo-signature H06) |
 | Draft create, draft replace, supplier compare draft | An allocation of a new-flow WO that the PO does not hold yet, or a higher `allocated_qty`, answers 409 `RECOMMENDATION_FLOW_UNIT`. A replace that keeps an existing allocation unchanged passes | no |
-| `GET /api/app/purchase/po/candidates/<category>` and its `approvers` read | The key set becomes any of `forecast:rm:submit`, `forecast:rm:approve`, `purchase:po:<category>:candidate-approve`, `purchase:po:<category>:candidate-correction`. A holder of only `purchase:po:<category>:read` answers 403 (AC28b). A holder of an old key sees old-flow units only; a forecast key sees every unit, read only. README gap G2 (A3, see [flow.md](flow.md#sop-decisions)) | yes for a role that holds only the read key: the tab disappears (README BR21, Q27) |
+| `GET /api/app/purchase/po/candidates/<category>` and its `approvers` read | The key set becomes any of `forecast:rm:submit`, `forecast:rm:approve`, `purchase:po:<category>:candidate-approve`, `purchase:po:<category>:candidate-correction`. A holder of only `purchase:po:<category>:read` answers 403 (AC28b). A holder of an old key sees old-flow units only; a forecast key sees every unit, read only. README ASSUMPTION A3 | yes for a role that holds only the read key: the tab disappears (README BR21, Q27) |
 | `DELETE /api/app/purchase/po/:slug` (`deleted-draft.route.ts:17`) | `reason` becomes required when the draft holds a line with a Recommendation allocation. Answer 400 without it (BR17, AC24). The request schema is unchanged (`po.schema.ts:278-281`); the service checks it. The detail response adds `has_recommendation_lines` | no |
 | `GET /api/app/purchase/po/:slug` | Each line adds `source_units[]` (unit label, WO ids) and `priority` (BR11, BR22) | no |
 | PO writers that run S4-1 BR11 (`assertNoActivePoLineForItem`, `po.service.ts:1330`) | Lines that hold a Recommendation allocation are outside the check (BR26, AC33, AC34) | no |

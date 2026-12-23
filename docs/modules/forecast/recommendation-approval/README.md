@@ -1,6 +1,7 @@
 # Forecast — Recommendation approval and automatic Draft PO
 
-Status: ready (discovery 2026-12-24)
+Status: designed (design 2026-12-24, DESIGN review pending)
+Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/` and `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/forecast/` and `packages/shared/src/purchase/`, frontend `apps/web/src/features/forecast/rm/` and `apps/web/src/features/purchase/`
 Base path: `/api/app/forecast/rm` and `/api/app/purchase`
 Plans: PENDING (`feature-plan` after design)
@@ -141,10 +142,11 @@ Out of scope:
 | BR20 | Cutover: a unit with an active sign-off at the release time finishes in the old flow (WO approval and "Tambah ke PO"). Every other unit uses this flow. The release time is stored once. | user 2026-12-24 (Q10); wo-signature BR30 precedent | migration + service | planned |
 | BR21 | The Kandidat WO page shows purchase totals only, for `forecast:rm:submit` or `forecast:rm:approve`. It has no WO approval, no correction, and no "Tambah ke PO" for units of this flow. Purchase keys no longer open it. | user 2026-12-24 (Q7, Q26, Q27) | route + UI | planned |
 | BR21b | The Prodev self-approval rule (the creator or the last updater never approves a Prodev WO) is replaced by the two signatures of BR6 and BR7 for new units. | user 2026-12-24 (Q28); `candidates.service.ts:240` | service | planned |
-| BR22 | The unit detail shows the level-1 and level-2 signatures, the activity history, and the Draft POs per WO. The PO detail shows the source unit of each line. | user 2026-12-24 (Q22) | API + UI | planned |
+| BR22 | The unit panel on the Recommendation screen (RM per group, Prodev tab, Discontinue) shows the level-1 and level-2 signatures, the activity history, and the Draft POs per WO. There is no separate unit page. The PO detail shows the source unit of each line. | user 2026-12-24 (Q22, Q30) | API + UI | planned |
 | BR23 | The print shows "Dibuat Oleh" = level-1 signature, "Diketahui Oleh" = level-2 signature or empty confirmation, and the box "( Direktur / CSCO )" without a signer. | user 2026-12-24 (Q15) | UI | planned |
-| BR24 | Every blocked state shows its cause, its owner, and its action, as request §11.1. The row "Priority belum ditentukan" does not apply (BR2). A disabled button always shows its reason. | request §11, §15 UI/UX; user Q8 | UI | planned |
+| BR24 | Every blocked state shows its cause, its owner, and its action, as request §11.1, on the Recommendation screen and in the month approval panel. The row "Priority belum ditentukan" does not apply (BR2). A disabled button always shows its reason. | request §11, §15 UI/UX; user Q8 | UI | planned |
 | BR25 | Every write writes the activity log with the actor, the time, the change, the reason when there is one, and the document reference (request §14). | S02; request §14 | controller | planned |
+| BR26 | Rule change of S4-1 BR11 (one active PO per item per month, `docs/modules/purchase/po-qc-items/README.md` BR11) for Recommendation lines only. A PO line that holds a WO allocation from this flow is outside that check: the check ignores such a line when it looks for another PO that holds the item, and the approve transaction does not run it. Every other PO line keeps BR11. Double buying stays blocked by the WO allocation cap (BR11, BR12). | user 2026-12-24 (Q29); `po.service.ts:1330` | service | planned |
 
 ## Acceptance criteria
 
@@ -183,12 +185,14 @@ Out of scope:
 | AC28b | BR21 | Given a token with only `purchase:po:local:read`, when it opens Kandidat WO, then 403 | Kandidat WO | route test |
 | AC28c | BR1, BR21b | Given a Prodev Projection unit for January 2027 submitted by PPIC, when Manager SC approves it, then its WOs are APPROVED and Draft POs exist, also when the Manager SC last updated a WO | Recommendation Prodev | service test |
 | AC28 | BR21 | Given a unit of this flow, when Purchase calls the WO approve or "Tambah ke PO" endpoint for its WO, then 409 and nothing changes | Kandidat WO | route test |
-| AC29 | BR22 | Given an APPROVED unit with 2 Draft POs, when PPIC opens the detail, then each WO shows its PO number and supplier | Recommendation detail | UI test |
+| AC29 | BR22 | Given an APPROVED unit with 2 Draft POs, when PPIC opens the unit panel, then each WO shows its PO number and supplier | Recommendation | UI test |
 | AC30 | BR23 | Given an APPROVED unit, when the print opens, then "Dibuat Oleh" shows the PPIC signature, "Diketahui Oleh" shows the Manager SC signature, and "( Direktur / CSCO )" has no signer | Print | visual |
 | AC31 | BR24 | Given a WAITING_APPROVAL unit, when PPIC opens it, then the screen shows "Menunggu Approval Manager Supply Chain" and no enabled edit action | Recommendation | UI test |
 | AC32 | BR25 | Given any submit, approve, reject, confirm, revision, or draft delete, when it succeeds, then one activity log row has the actor, time, change, and reference | - | route test |
+| AC33 | BR26 | Given an active PO of January 2027 that holds item X and does not come from a Recommendation, when Manager SC approves a unit with a WO of X, then a new Draft PO line for X is created and the old PO is unchanged | Recommendation | service test |
+| AC34 | BR26 | Given a Draft PO line of item X from a Recommendation, when Purchase saves another PO of the same month with item X, then the save succeeds; with an active PO that holds X and is not from a Recommendation, then 422 as before | - | service test |
 
-QA scope: black box AC1–AC32, white box BR1–BR25.
+QA scope: black box AC1–AC34, white box BR1–BR26.
 
 ## Abuse cases
 
@@ -208,16 +212,16 @@ QA scope: black box AC1–AC32, white box BR1–BR25.
 | C1 | Problem and outcome | Clear | request §1; user 2026-12-24 |
 | C2 | Actors, permissions, scope | Clear | Q19, Q26, Q27; ASSUMPTION A2 (Prodev keys) |
 | C3 | Scope and non-goals | Clear | Q2, Q6, Q28 (Prodev in scope) |
-| C4 | Rules and examples | Clear | BR1–BR25 with AC1–AC32 and AC23b |
+| C4 | Rules and examples | Clear | BR1–BR26 with AC1–AC34 and AC23b |
 | C5 | Data, lifecycle, delete strategy | Clear | sign-off history kept; draft delete with audit (Q16) |
 | C6 | States and transitions | Clear | BR4, BR14, BR14b (Q24, Q25) |
-| C7 | UX flow and list mode | Clear | detail page (Q22); ASSUMPTION A1: list mode asked in `feature-design` (`AGENTS.md` → Open decisions) |
+| C7 | UX flow and list mode | Clear | unit panel on the existing Recommendation screens (Q22, Q30); no new list screen, so no list mode decision (Q31) |
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB6; BR12 |
 | C9 | Integrations and background work | N/A | no queue: generate is synchronous (Q5) |
 | C10 | Non-functional, privacy, compliance | Clear | per month: 4 groups + Discontinue + one unit per open Prodev Projection (BR1); audit BR25 |
 | C11 | Impact on modules and the contract | Clear | Codebase findings |
 | C12 | Terminology | Clear | "Priority", "Manager Supply Chain", "Confirmed Empty" come from the user request; `feature-design` adds them to `docs/product-context.md` |
-| C13 | Completion signal | Clear | AC1–AC32 |
+| C13 | Completion signal | Clear | AC1–AC34 |
 
 ## Clarifications
 
@@ -244,7 +248,7 @@ QA scope: black box AC1–AC32, white box BR1–BR25.
 - Q19: RBAC keys? → A: `forecast:rm:submit` and `forecast:rm:approve`; candidate keys retire after the cutover; `finalize` keeps the period lock (user)
 - Q20: When does a revision open for an ordered PO? → A: when every allocation has no open quantity; the new quantity is not below the received quantity; a new draft only for the difference (user)
 - Q21: Revision while the PO is `PENDING_APPROVAL`? → A: correction request back to Draft, then delete (user)
-- Q22: Where is the trace Recommendation → WO → PO? → A: the unit detail page; the PO detail shows the source unit (user)
+- Q22: Where is the trace Recommendation → WO → PO? → A: the unit panel on the existing Recommendation screen (changed 2026-12-24 from "unit detail page", see Q30); the PO detail shows the source unit (user)
 - Q23 (replaced by Q28): How do Prodev WOs reach a PO? → A: the old flow stays for Prodev: WO approval and "Tambah ke PO" on Kandidat WO, `candidate-approve` kept for Prodev only (user)
 - Q24: Does an empty unit need the PPIC submit? → A: no; it goes straight to the Manager SC confirmation (user)
 - Q25: A CONFIRMED_EMPTY unit gets a WO with quantity > 0? → A: the confirmation ends, the unit is DRAFT again (user)
@@ -252,11 +256,32 @@ QA scope: black box AC1–AC32, white box BR1–BR25.
 - Q27: Kandidat WO access for Purchase? → A: remove it; Purchase does not need the WO candidates after the simplification (user)
 - Q28: How do Prodev WOs reach a PO? → A: Prodev joins this flow: PPIC submit, Manager SC approve, automatic Draft PO; Q23 is replaced (user)
 - ASSUMPTION A2: a Prodev unit uses `forecast:rm:submit` and `forecast:rm:approve`; `prodev:manage` keeps the Projection management only.
-- ASSUMPTION A1: the list mode (paged or infinite) of each list screen is asked in `feature-design` and recorded in `ui.md`.
+- A1 (closed 2026-12-24, was an ASSUMPTION): no new list screen exists, so the list loading decision of `AGENTS.md` → Open decisions does not apply. The existing Recommendation tables keep their paged mode (take 25). See Q31.
+
+### Session 2026-12-24 (design, user)
+
+- Q29: Does the one-active-PO-per-item-per-month rule (S4-1 BR11) apply to Draft PO lines made by the approve? → A: no. Recommendation lines are outside the check; other lines keep it (BR26). Reason: the rule keys on the `po_date` month, so January and February units approved in one calendar month would collide.
+- Q30: Is there a new page or menu entry for the unit list and the unit detail? → A: no ("gausah halaman baru, kan bisa di halaman rekomendasi"). The level-1 and level-2 actions, the bulk actions, the grouping choice, the blocking indicators, and the unit trace live on the existing Recommendation screens (RM per group, Prodev tab, Discontinue).
+- Q31: List loading mode of the new screens? → A: not applicable; no new list screen. The existing tables keep paged mode, take 25.
+
+### Design assumptions (ARC, 2026-12-24)
+
+These gaps came up while the design turned the BR rows into API, data, and flow. Each one is a design choice. The start bundle confirms or changes them.
+
+- ASSUMPTION A3: the candidates read key set is any of `forecast:rm:submit`, `forecast:rm:approve`, and the old purchase candidate keys. This satisfies AC27 (old-flow units stay reachable for Purchase) and AC28b (a read-only purchase key gets 403). An old key shows old-flow units only.
+- ASSUMPTION A4: the quantity edit of a WO keeps the existing key `forecast:rm:workorder-write`. The Actors section lists `forecast:rm:submit` for it. A PPIC role holds both keys.
+- ASSUMPTION A5: BR11 gives one allocation per line. When one draft holds the same item and unit from two WOs (for example General and Prodev), the design makes one line with two allocations. The line Priority is PRIORITY if any of its WOs is PRIORITY. In Separate grouping a draft holds one Priority only.
+- ASSUMPTION A6: `po_date` of an approve draft is `addToPoDefaultDate(WO month)` when every WO of the draft has one month, otherwise the business today.
+- ASSUMPTION A7: the service does not track the received quantity per allocation. BR15, BR16, and AC23b use the received quantity of the PO line, split over its allocations pro rata to the allocation share.
+- ASSUMPTION A8: BR16 recreates the quantity that Purchase cancelled when the WO stays at its old quantity. PPIC lowers the WO to avoid it.
+- ASSUMPTION A9: the Manager SC is `created_by` of the Draft POs of an approve. This can touch the separation of duties of the PO approval. The plan checks it.
+- ASSUMPTION A10: Revise is refused under act-as, as submit, approve, reject, and confirm empty (an extension of BR19).
+- ASSUMPTION A11: no request has an `idempotency_key`. The active-row and allocation unique indexes judge a repeat (S11, see `flow.md` → Replay and idempotency).
+- ASSUMPTION A12: the owner of each blocking cause in `ui.md` is a design choice, because the text of request §11.1 is not in the repository.
 
 ## Ready
 
-Ready: 2026-12-24, user (SA = mikaeladityan.99@gmail.com holder). The Definition of Ready holds: every category is Clear or N/A; ASSUMPTION A1 and A2 go to the start bundle.
+Ready: 2026-12-24, user (SA = mikaeladityan.99@gmail.com holder). The Definition of Ready holds: every category is Clear or N/A; ASSUMPTION A2 and A3–A12 (design assumptions of ARC) go to the start bundle. A1 is closed.
 
 SA hand-off: screens exist, so `Next: SA` writes the `ui.md` requirements (`feature-design` step 6 part A), then `ARC`.
 Run shape: pipeline through `orchestrator`, this session is the orchestrator only; doc and code work run in Orca worktrees (user 2026-12-24).
