@@ -97,7 +97,7 @@ Ask per production day and per Warehouse, over all accepted requests of that day
 ## Weak points of the request
 
 1. **W1. "Just use a transfer" does not fit as it is.** The roadmap proposed it. The transfer refuses a maker without access to GM, has no production day, and needs two approvals by default. Q4 removes one more gap: nobody asks above the stock of GM.
-2. **W2. The daily return of oil changes P1.** P1 gives free stock at GP to the next accepted request at once (P1 BR30). No other document can take it (P1 BR43). So the oil could never go back. BR25 needs a change of P1 ("Changes to P1").
+2. **W2. The daily return of oil changed P1.** P1 gave free stock at GP to the next accepted request at once (P1 BR30), and no other document could take it (P1 BR43). So the oil could never go back. P1 BR54 now keeps oil with its production day ("Changes to P1").
 3. **W3. No document can return oil to GM.** Supply BR12 refuses a route into a main Warehouse. BR26 needs an exception.
 4. **W4. A return can take oil that a production still needs.** The team returns oil before it records the use, so ERP cannot refuse reserved oil (BR27). ERP names the production requests that lose oil, and the user confirms.
 5. **W5. A shortage at GM has no document for Purchasing.** By Q4, it shows on the production request only. The staff of GM do not see it.
@@ -121,7 +121,7 @@ Ask per production day and per Warehouse, over all accepted requests of that day
 | Kelipatan permintaan | The step to which the proposal of an item is rounded up, for example 36 PCS |
 | Di luar kebutuhan | The mark of a line whose item has no Kekurangan on that day |
 | Kembali setiap hari | The mark of a category whose items go back to GM each day, today "Fragrance Oil" |
-| Sisa bibit | What GP received of a daily-return item for a production day, minus its recorded use (P3) and its returns |
+| Sisa bibit | What GP received of a daily-return item for a production day, minus its recorded use (P3) and its returns. An opname at GP can change it (P1 BR55) |
 | Dalam proses | The asked quantity that is not yet at GP: it waits for the send, or it is on its way, open differences included. What is not sent, lost, sent back, or cancelled does not count |
 | Tambahan | A later material request for the same GP, source, and production day. It stands inside the first request |
 | Dalam perjalanan | Goods that one Warehouse has sent and the other has not received |
@@ -186,7 +186,7 @@ Out of scope:
 | BR21 | A missing quantity stays "Dalam perjalanan", and the document shows "Ada Selisih". It ends with a later receipt, a return to the sender that the sender confirms, or a loss. Each of them takes at most the free difference. A return or loss that is withdrawn, or a loss that is refused, makes its quantity free again and moves no stock | user 2026-12-23 (Q3); transfer BR12, BR15, BR16, AC36 | service | planned |
 | BR22 | A loss needs a reason and the approval of another person, who did not record the loss and did not count the goods | transfer BR17; user 2026-12-23 (A7) | service | planned |
 | BR23 | A document is "Selesai" when each line has no open difference. A finished or cancelled document does not change | transfer BR18; S13 | service | planned |
-| BR24 | Received stock at GP goes to the accepted production requests by the Urutan stok. This does not hold for a daily-return item | P1 BR30 | service | planned |
+| BR24 | Received stock at GP goes to the accepted production requests by the Urutan stok. For a daily-return item, this holds only inside its production day (BR25) | P1 BR30, BR54 | service | planned |
 | BR25 | A daily-return item at GP serves only the accepted production requests of the production day for which it was asked. It is never reserved for another day | user 2026-12-23 (Q2, A10) | service | planned |
 | BR26 | The staff of GP sends the Sisa bibit back to GM with a return. A return has one GP and one production day. It holds daily-return items only | user 2026-12-23 (Q2) | service | planned |
 | BR27 | The returned quantity of an item is above 0 and at most its Sisa bibit. It can take oil that a production request of that day has reserved. The page first names each request that loses oil, with the quantity. The last request in the Urutan stok loses first | user 2026-12-23 (Q2); workbook (leftover before use); P1 BR53 | service, form | planned |
@@ -364,14 +364,15 @@ They do not block the design. The answers are data or a hint for the user, not r
 
 ## Changes to P1
 
-Q2 changes these parts of P1. The P1 document is not changed yet.
+Q2 changed P1. The change is on `feature/production-request` since 2026-12-23, approved by the user (P1 Q17). P1 and this file now say the same.
 
-- **P1 BR19, BR29, and BR30.** For a daily-return item, a production request reserves only the stock that was asked for its own production day (BR25). The Urutan stok then holds inside one day only.
-- **P1 BR24.** The form of BR10 shows the maker the Tersedia of GM without access to GM.
+- **P1 BR54 (new).** A daily-return item at GP serves only the production requests of the day for which it was asked (BR25). The Urutan stok of such an item holds inside that day. P1 BR19 and BR30 point to it.
+- **P1 BR24.** The form of BR10 is an exception: it shows the maker the Tersedia of GM.
 - **P1 BR34.** A production request with a new date releases its daily-return items. The new day needs its own material request.
-- **P1 BR42.** An opname that lowers a daily-return item takes from the requests of that day only.
+- **P1 BR42, BR55 (new).** An opname counts the oil of all days together. A decrease takes the free oil first, then the last request in the Urutan stok. An increase counts for the day of the opname. The user has not confirmed this rule yet (P1 A19).
 - **P1 BR43.** A return of BR27 is the one document that can take reserved stock, for a daily-return item only.
-- **P1 examples.** AC33, AC38, AC40, AC41, AC45, AC47, AC59, AC60, and AC63 move `FO-GOR` between two days. They need another item or one day. W2 has the same example.
+- **P1 examples.** AC33, AC34, AC38, AC40, AC45, AC47, AC59, AC62, and AC63 no longer move oil between two days. AC64 to AC68 are new.
+- **Effect (P1 W11).** "Bisa dibuat sekarang" of a production request is 0 until its oil arrives at GP.
 
 ## For `ARC`
 
@@ -380,7 +381,7 @@ Q2 changes these parts of P1. The P1 document is not changed yet.
 - **Approvals.** The approval switches of the transfer are global. BR17 needs a condition for production deliveries.
 - **Return route.** Supply BR12 refuses GOOD stock into a main Warehouse. BR26 needs an exception for this document only.
 - **Oil per day.** The stock balance has no production day. The lines of the material requests, the returns, and the use (P3) can give the Sisa bibit per day.
-- **Oil without a day.** Opening stock of oil at GP belongs to no material request. The count of the go-live must be 0, or it needs a first return.
+- **Oil without a day.** Opening stock of oil at GP belongs to no material request. By P1 BR55 it counts for the day of its posting. So it must be 0 at the go-live, or go back on that day.
 - **P3.** The team measures the leftover and calculates the use from it. P3 should propose the use of an oil as received minus returned. The `SA` decides this in P3.
 - **Kelipatan permintaan.** An item can have a unit conversion (unit-conversion BR7). Decide if the Kelipatan reads a unit of it or is a field of its own.
 - **Release order.** P1, P2, P3, P4, and the rework part of P12 go live together.
@@ -392,7 +393,7 @@ Ready: 2026-12-23, Epheyy (SA) — the Definition of Ready holds (`feature-disco
 
 SA hand-off (2026-12-23, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 38 rules, 43 examples, and 10 abuse cases. AC42, AC43, and two sentences of BR21 came after the Ready. They repeat how the transfer settles a difference today. Each user answer (Q1–Q10) is in the docs. Each example with a screen stands in the `Elements` table of that screen. The permission matrix has no empty cell. The repo check scripts and the design board did not run, because Bun is not installed here.
-- **Risk 1, P1 contradicts this file.** P1 still gives leftover oil to the next day. BR25 needs the changes in "Changes to P1". The user has not approved them yet. Do not build the stock order of P1 before that.
+- **Risk 1, P1 and P2 share the oil rule.** P1 BR54 reads the mark of BR29 and the receipts and returns of this file. Build these parts together, or test P1 BR54 with their data.
 - **Risk 2, the go-live.** P2 goes live only together with P1, P3, P4, and the rework part of P12.
 - **Risk 3, the marks and routes.** GP needs a supply route from both main Warehouses. Without a mark or a route, nobody can save a request (BR2).
 - **Risk 4, the count at the receipt.** BR17 removes the second approval, so the count of GP is the only check. D3 keeps the fields empty for this reason.
