@@ -15,6 +15,8 @@ Re-review: the source is the source of `f5f0cde7d`; this record adds no code.
 `bun run check:security -- --base 8037fb5a6 --head HEAD` on `9eaad92f1`: exit 0, `security-quality: PASS (55 changed files, 1 security scope(s))`.
 Re-review: `f5f0cde7d..7d0cf658c` (`39aabe483`, `6af2f08bd` with migration `20261223090000_qc_no_destructive_test`, `8a740f7df`, `6919fa684`; section below). Findings: none.
 `bun run check:security -- --base 8037fb5a6 --head HEAD` on `7d0cf658c`: exit 0, `security-quality: PASS (122 changed files, 2 security scope(s))`.
+Re-review: `7d0cf658c..27e978b90`, the merge `9fd2981bc` of PR #1078 (form templates) and the fix `27e978b90` (section below). Findings: none.
+`bun run check:security -- --base c7995607e --head HEAD` on `27e978b90`: exit 0, `security-quality: PASS (129 changed files, 2 security scope(s))`.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open. This change removes paths. It adds no route, key, field, query, or job.
@@ -168,3 +170,36 @@ Checks of this re-review (head `7d0cf658c`):
   src/test/migration/qc-special-test.migration.test.ts`: 76 pass, 0 fail, exit 0.
 - `bun run check:security -- --base 8037fb5a6 --head HEAD` on `7d0cf658c`: exit 0, `security-quality: PASS (122 changed files, 2 security scope(s))`.
 - Earlier runs on `6919fa684` (task `task_fa9edac87390`): shared, API, and web gates exit 0.
+
+## Re-review of 7d0cf658c..27e978b90
+
+Reviewer: claude:claude-opus-5-5 (ARC, Orca task `task_5fd887b481ad`). This model made the merge and the fix.
+Scope: the integration only. PR #1078 itself has its own evidence on main: `docs/reviews/2026-12-22-qc-hold-texts-be-security.md` and
+`docs/reviews/2026-12-22-qc-hold-texts-fe-security.md`.
+
+Commits:
+
+- `9fd2981bc`: `git merge --no-ff origin/main` (`c7995607e`). Two of the four resolved source conflicts are on this side.
+  - `incoming-decision-view.shared.ts`: against our parent `560160baf`, it adds main's `hold_action` of a decision, read only with
+    `holdActions` of the detail. Against main, it drops the filter on `qc_issues.special_test_id`, so `samples` lists every Goods Issue
+    of the decision; the column no longer exists, and no Goods Issue names a special test.
+  - `incoming.schema.ts`: against our parent, it adds main's `hold_action_changes` and `inspection_form` of a lot. Against main, it drops
+    `special_test_blockers` and `special_sample_qty`.
+- `27e978b90`: `inspection-form-calculation.ts` types a special test without `destructive`. The form reads only the name, Jumlah cacat,
+  and plan of each test, so its answer does not change. One API test of the form uses the sort of AC55 (Good 976, Issue 24).
+
+Checked:
+
+- **Form-templates routes and checks** [Certain, read]. No route file, `incoming.hold-action.service.ts`, `incoming-hold-action.shared.ts`,
+  or `hold-lock.shared.ts` differs from main (`git diff c7995607e 27e978b90`). The BA text writes keep `requirePerm` first:
+  `PATCH /:slug/decisions/:decisionSlug/hold-action` with `qc.incomingDecide`, and `PATCH /:slug/counts/:countSlug/hold-action` with
+  `qc.incomingCount` (`incoming.route.ts:159-173`). Their scope, version, and idempotency checks are main's code, unchanged. The reads
+  come only through the detail and its existing read key.
+- **No removed field returns in an answer** [Certain, read and run]. `ResponseQCInspectionFormSchema.special_tests` holds the planned
+  result and the name only. The new decision field `hold_action` and the lot fields `hold_action_changes` and `inspection_form` hold no
+  removed name. The lot schema has no `special_test_blockers` or `special_sample_qty`. `incoming.decision-view.test.ts` and
+  `incoming.sampling-plan.test.ts` still assert their absence (QC suite on `27e978b90`: 3172 pass, task `task_e020fa7adc8f`).
+- **Migrations** [Certain, run]. `20261222160000_qc_hold_actions` sorts before `20261223090000_qc_no_destructive_test`; neither SQL file
+  changed. The folder scan of the removal migration test accepts the folder between them; the 17 QC migration tests passed (306, exit 0).
+
+Findings: none. Severity count: High 0, Medium 0, Low 0.

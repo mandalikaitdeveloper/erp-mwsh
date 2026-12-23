@@ -7,6 +7,7 @@ Remediation: none needed
 Re-review: bun run check:security -- --base 8037fb5a6 (merge base of origin/main and HEAD) --head HEAD → security-quality: PASS (58 changed files, 1 security scope(s))
 Re-review: after CODE review r1 F1–F4 (type, test, prop, and comment cleanup; no new request, storage, or rendering) → security-quality: PASS (61 changed files, 1 security scope(s))
 Re-review: `6c895bf32..7d0cf658c` for apps/web (`8a740f7df`, `6919fa684`, `7d0cf658c`; section below), findings none → `bun run check:security -- --base 8037fb5a6 --head HEAD` on `7d0cf658c`: exit 0, security-quality: PASS (122 changed files, 2 security scope(s))
+Re-review: `7d0cf658c..27e978b90` for apps/web, the merge `9fd2981bc` of PR #1078 (form templates) and the fix `27e978b90` (section below), findings none → `bun run check:security -- --base c7995607e --head HEAD` on `27e978b90`: exit 0, `security-quality: PASS (129 changed files, 2 security scope(s))`
 Status: PASS
 
 ## Frontend Security Review — remove "Uji merusak sampel" (T14, plan 2026-12-22-qc-no-destructive-test)
@@ -112,3 +113,36 @@ Checks of this re-review (head `7d0cf658c`):
   Q3 test (exit 1), and the code was restored.
 - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: exit 0 (arch 11, logic 5625 pass).
 - `bun run check:security -- --base 8037fb5a6 --head HEAD` on `7d0cf658c`: exit 0, `security-quality: PASS (122 changed files, 2 security scope(s))`.
+
+## Re-review of 7d0cf658c..27e978b90
+
+Reviewer: claude:claude-opus-5-5 (ARC, Orca task `task_5fd887b481ad`). This model made the merge and the fix.
+Scope: the integration only. PR #1078 itself has its own evidence on main: `docs/reviews/2026-12-22-qc-hold-texts-fe-security.md` and
+`docs/reviews/2026-12-22-qc-hold-texts-be-security.md`.
+
+Commits:
+
+- `9fd2981bc`: two of the four resolved source conflicts are on this side.
+  - `decision-hold-panel.tsx`: against our parent `560160baf`, it takes main's props (`incoming`, `ba`, `uncertain`) and main's
+    `LotBaSection` call with the BA texts. Against main, it drops `sortMoveNeedsReason`, the warning of a destructive sort, and the
+    `uom` prop of `StoredSpecialTests`.
+  - `ba-hold-print.ts`: against our parent, it takes main's `baForm({ item, lot, check, ... })`. Against main, it drops `destroyedQty`
+    and its row "Unit rusak karena uji".
+- `27e978b90`: test fixtures only for apps/web (`inspection-form-print.test.ts` loses `destructive` and `issue`).
+
+No added line in apps/web has `apiFetch`, `localStorage`, `sessionStorage`, `navigate(`, `window.location`, `dangerouslySetInnerHTML`,
+`import.meta.env`, `console.`, `eval`, or `new Function`. No route, guard, `<Can>`, sidebar entry, or permission key changed against
+main or against our parent.
+
+Checked:
+
+- **BA write gates** [Certain, read]. `LotBaSection` and the BA text dialog are main's code, unchanged. The writes go to the PATCH
+  hold-action routes, which keep `requirePerm` (`qc.incomingDecide`, `qc.incomingCount`) and the version and key checks of main.
+- **Escaping in both prints** [Certain, read and run]. Both prints render through `renderDocumentPrintHtml`. It escapes section titles
+  (`print-report.ts:439`) and the text of part IV (`print-report.ts:396-397`). Tests: the BA texts `ba-hold-print.test.ts:301` (AB5 a), the
+  special-test name in the BA `ba-hold-print.test.ts:205`, and the special-test name, note, and reason in the inspection form
+  `inspection-form-print.test.ts:195` (AB5 b). Web `test:ui src/test/qc` on this content: 1733 pass, exit 0 (task `task_e020fa7adc8f`).
+- **No removed field shown** [Certain, read]. The BA print has no destroyed-unit row; the inspection form shows each special test with
+  its name and result only (form-templates BR16-BR18).
+
+Findings: none. Severity count: High 0, Medium 0, Low 0.
