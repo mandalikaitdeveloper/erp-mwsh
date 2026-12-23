@@ -123,11 +123,14 @@ Notes:
 - GitHub tracking: `no`
 - Team mode: `team`
 - Positions: `SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga`
-- Base commit: `0369fc96a` (`origin/main`)
+- Base commit: `8037fb5a6` (`origin/main` with "Sortir 100%", merged in `8f40213e1`)
 - QA report: `docs/qa/2026-12-23-qc-no-destructive-test.md`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Environment per track (Postgres `127.0.0.1:55441`; development Redis 56390, test Redis 6380):
+  - contract: `flamboyan_qcnd_contract` (Redis 2), `flamboyan_qcnd_contract_test` (Redis 7), API 3201, Vite 3202
+  - be: `flamboyan_qcnd_be` (Redis 8), `flamboyan_qcnd_be_test` (Redis 9), API 3211, Vite 3212
+  - fe: Vitest only
 
 ## Ledger
 
@@ -149,3 +152,5 @@ Notes:
 | review-PLAN | r1 | claude:claude-sonnet-5-6 | `8b5bc8354` | `claude -p --tools "Read,Grep,Glob"`, effort high | REVISE, 1 high, 3 medium | `docs/reviews/2026-12-23-qc-no-destructive-test-plan-r1.md`; all 9 accepted, F1 with another fix |
 | review-PLAN | r2 | claude:claude-sonnet-5-6 | `18291698d` | `claude -p --tools "Read,Grep,Glob"`, effort high | APPROVED, 3 low | `docs/reviews/2026-12-23-qc-no-destructive-test-plan-r2.md`; all 3 fixed |
 | start bundle | – | user | `dbe70eca1` | – | – | "1": design and plan approved, mode 1 = Full execution (2026-12-23). T4 waits for `feature/qc-full-inspection` on `main` |
+| merge | – | claude:claude-opus-5-6 | `4159156e2` → `8f40213e1` | `git merge origin/main` | 0 | PR #1077 merged; one conflict in `docs/prd/README.md`; the search of N8 finds no file without an owner |
+| probe | worker | claude:claude-opus-5-5 (orca) | `8f40213e1` | worker probe | 0 | pass, `docs/testing/agent-transport-probes.md` |
