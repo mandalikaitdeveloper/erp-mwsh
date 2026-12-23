@@ -98,12 +98,6 @@ export const withTest = async (seeded: SeededPlanIncoming, entry: CheckRow, row:
 export const AT_RE: Partial<SpecialTestItem> = { defects: [defectItem(1, "Tutup lepas", [2])] };
 /** special-test AC55: "Sortir 100%" with 3 visual issues and 1 at the Re of a special test of 13, without a reason: 996 are left to sort. */
 export const saveSortWithTest = async (seeded: SeededPlanIncoming) => save(seeded, await withTest(seeded, { ...SORT, ...issues(3) }, AT_RE), STAFF);
-/**
- * The old payload of "Sortir 100%" with the tick "Uji merusak sampel" and a reason. Only qc/issue/issue.service.test.ts still
- * calls it: T8 of docs/plans/2026-12-22-qc-no-destructive-test.md removes those calls, and then this fixture.
- */
-export const saveDestructiveSort = async (seeded: SeededPlanIncoming) =>
-    save(seeded, { ...(await withTest(seeded, { ...SORT, ...issues(3) }, { ...AT_RE, destructive: true })), deviation_reason: "Uji bakar gagal" }, STAFF);
 
 export const refusalOf = async (call: Promise<unknown>) => {
     const error = await call.then(() => null, (reason: unknown) => reason);

@@ -93,7 +93,7 @@ describe("GET and event routes /qc/issue", () => {
         expect(await stateOf()).toEqual(before);
     });
 
-    test("special-test api.md: the list row gives lot_code and special_test, the detail adds reversal_blocked; 401 on both reads", async () => {
+    test("special-test api.md: the list row gives lot_code and no special_test, the detail adds reversal_blocked; 401 on both reads", async () => {
         const { data } = await (await send(tokens.staff, BASE, loanBody())).json() as IssueBody;
         const lotCode = (await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lotId }, select: { lot_code: true } })).lot_code;
 
@@ -103,10 +103,10 @@ describe("GET and event routes /qc/issue", () => {
         expect([list.status, detail.status]).toEqual([200, 200]);
         const [row] = ((await list.json()) as { data: { items: Array<Record<string, unknown>> } }).data.items;
         expect(ResponseQCIssueSchema.safeParse(row).success).toBe(true);
-        expect([row?.lot_code, row?.special_test, row && "reversal_blocked" in row]).toEqual([lotCode, null, false]);
+        expect([row?.lot_code, row && "special_test" in row, row && "reversal_blocked" in row]).toEqual([lotCode, false, false]);
         const read = ((await detail.json()) as { data: Record<string, unknown> }).data;
         expect(ResponseQCIssueSchema.safeParse(read).success).toBe(true);
-        expect([read.lot_code, read.special_test, read.reversal_blocked]).toEqual([lotCode, null, null]);
+        expect([read.lot_code, "special_test" in read, read.reversal_blocked]).toEqual([lotCode, false, null]);
         expect((await app.request(`${BASE}?lot_slug=${lot.lotSlug}`)).status).toBe(401);
         expect((await app.request(`${BASE}/${data.slug}`)).status).toBe(401);
     });

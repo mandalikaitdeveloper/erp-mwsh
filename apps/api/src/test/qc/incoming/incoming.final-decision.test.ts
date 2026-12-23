@@ -503,20 +503,43 @@ test("the route, AC53, E01: a lot without a batch answers a 422 ValidationError 
     expect(await everything(lot)).toEqual(before);
 });
 
-// T16 of docs/plans/2026-12-21-qc-special-test.md (docs/modules/qc/special-test/README.md BR13, BR17, BR20; AC30, AC31, AC36) on L1:
-// the counted PCS lot of 1.000 (received 1.000), a DIRECT lot in Gudang QC. The visual default "Umum AQL 4,0" gives n 80, Ac 7 / Re 8;
-// the Default Uji Khusus "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1; "Kritis AQL 0,65" gives n 20, Ac 0 / Re 1.
-describe("special tests in Keputusan Akhir (special-test BR13, BR17, BR20)", () => {
-    /** Keputusan Akhir as it opens: the summary of the lot without samples, from the locked lot and its decisions. */
-    const openFinalDecision = (lotId: string) => prisma.$transaction(async (tx) => {
+// T16 of docs/plans/2026-12-21-qc-special-test.md and T8 of docs/plans/2026-12-22-qc-no-destructive-test.md
+// (docs/modules/qc/special-test/README.md BR20, BR26, BR28; AC30, AC36, AC47, AC53) on L1: the counted PCS lot of 1.000 (received
+// 1.000), a DIRECT lot in Gudang QC. The visual default "Umum AQL 4,0" gives n 80, Ac 7 / Re 8; the Default Uji Khusus "Uji Khusus
+// AQL 1,0" gives n 13, Ac 0 / Re 1; "Kritis AQL 0,65" gives n 20, Ac 0 / Re 1.
+describe("special tests in Keputusan Akhir (special-test BR20, BR26, BR28)", () => {
+    /** Keputusan Akhir from the locked lot and its decisions, with the samples that Kepala QC adds (none: as it opens). */
+    const openFinalDecision = (lotId: string, samples: number[] = []) => prisma.$transaction(async (tx) => {
         const [lot] = await lockLots(tx, [lotId]);
-        return summarizeFinalDecision({ received_qty: toQty(lot!.received_qty), lot: toDecisionLot(lot!, await loadDecisionHistory(tx, lot!.id), null), samples: [] });
+        return summarizeFinalDecision({ received_qty: toQty(lot!.received_qty), lot: toDecisionLot(lot!, await loadDecisionHistory(tx, lot!.id), null), samples });
     });
     const quantitiesOf = (decision: { good_qty: unknown; reject_qty: unknown }) => [Number(decision.good_qty), Number(decision.reject_qty)];
     const lastDecisionOf = async (lot: { lot_ids: string[] }) => (await decisionsOf(lot.lot_ids[0]!)).at(-1)!;
 
-    test("AC30: visual baris issue 3 and a non-destructive special test with baris issue 2, released with a reason: Issue Kualitas is 5", async () => {
-        // REJECT = 3 visual + 2 of the non-destructive test = 5 (BR13). Nothing left the lot: Good = 1.000 − 5 = 995. Count 1.000 = SJ.
+    test("AC47, AC53: visual lines of 3 and 'Uji Bocor' with a line of 1 give Issue Kualitas 4 and Good 996; a sample of 12 'Uji Bocor' leaves Total Good 984 and one Goods Issue SAMPLING of 12", async () => {
+        // The check moves no stock (BR27). REJECT = 3 visual + 1 of the special test = 4 (BR26), so Good = 1.000 − 4 = 996.
+        const lot = await seedSpecialTestLot(observer);
+        await decide(lot, await specialCheckOf(lot, { deviation_reason: "Disetujui kepala QC", defects: VISUAL_THREE }, (key) => [
+            specialTestItem(key, { name: "Uji Bocor", defects: [defectItem(1, "Bocor", [4])] }),
+        ]));
+        expect(await prisma.qCIssue.count()).toBe(0);
+        expect(await openFinalDecision(lot.lot_ids[0]!)).toMatchObject({ good_qty: 996, reject_quantity_qty: 0, reject_quality_qty: 4, total_good_qty: 996 });
+
+        // BR28: the 12 units that the test destroyed without a defect are a sample of Keputusan Akhir.
+        const sample: Sample = { purpose: "SAMPLING", recipient_name: "Lab QC", qty: 12, purpose_detail: "Uji Bocor" };
+        expect(await openFinalDecision(lot.lot_ids[0]!, [sample.qty])).toMatchObject({ good_qty: 996, reject_quality_qty: 4, total_good_qty: 984 });
+        await finish(lot, await finalRequestOf(lot, { samples: [sample] }));
+
+        const final = await lastDecisionOf(lot);
+        expect(quantitiesOf(final)).toEqual([996, 4]);
+        expect((await issuesOf(final.id)).map((issue) => [issue.purpose, issue.purpose_detail, Number(issue.items[0]!.issued_qty), issue.items[0]!.source_condition]))
+            .toEqual([["SAMPLING", "Uji Bocor", 12, "GOOD"]]);
+        expect(await prisma.qCIssue.count()).toBe(1);
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 984, reject: 4, hold: 0, issued: 12 });
+    });
+
+    test("AC30: visual baris issue 3 and a special test with baris issue 2, released with a reason: Issue Kualitas is 5", async () => {
+        // REJECT = 3 visual + 2 of the special test = 5 (BR26). Nothing left the lot: Good = 1.000 − 5 = 995. Count 1.000 = SJ.
         const lot = await seedSpecialTestLot(observer);
         await decide(lot, await specialCheckOf(lot, { deviation_reason: "Disetujui kepala QC", defects: VISUAL_THREE }, (key) => [
             specialTestItem(key, { name: "Uji Tekan", defects: [defectItem(2, "Retak", [4])] }),
@@ -547,7 +570,7 @@ describe("special tests in Keputusan Akhir (special-test BR13, BR17, BR20)", () 
         const after = await riwayat();
         expect(after).toEqual(before);
         expect(after[0]).toMatchObject([{
-            name: "Uji Pecah", destructive: false, defect_qty: 0, recommendation: "ACCEPT",
+            name: "Uji Pecah", defect_qty: 0, recommendation: "ACCEPT",
             sampling_plan: { standard: { slug: kritis.slug, name: "Kritis AQL 0,65" }, level: "S2", sample_size: 20, ac: 0, re: 1, was_default: false, chosen_reason: "Botol kaca baru" },
         }]);
         expect(await prisma.qCSamplingStandard.findUniqueOrThrow({ where: { slug: kritis.slug }, select: { status: true, is_special_default: true } })).toEqual({ status: "ARCHIVED", is_special_default: false });
