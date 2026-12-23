@@ -123,8 +123,8 @@ describe("Uji Fisik/Visual and Uji Khusus (BR16–BR18)", () => {
 
   test("AC22: each special test has its own plan and line", () => {
     const special_tests = [
-      { name: "Uji Bocor", position: 1, destructive: false, defect_qty: 0, sampling_plan: SMALL_PLAN },
-      { name: "Uji Dimensi", position: 2, destructive: true, defect_qty: 1, sampling_plan: SMALL_PLAN },
+      { name: "Uji Bocor", position: 1, defect_qty: 0, sampling_plan: SMALL_PLAN },
+      { name: "Uji Dimensi", position: 2, defect_qty: 1, sampling_plan: SMALL_PLAN },
     ];
 
     expect(formOf({ decisions: [checkOf("HOLD", 0, { special_tests })] })).toMatchObject({
@@ -144,7 +144,7 @@ describe("Uji Fisik/Visual and Uji Khusus (BR16–BR18)", () => {
   });
 
   test("a later decision reuses the sample of the Hold", () => {
-    const special_tests = [{ name: "Uji Bocor", position: 1, destructive: false, defect_qty: 0, sampling_plan: SMALL_PLAN }];
+    const special_tests = [{ name: "Uji Bocor", position: 1, defect_qty: 0, sampling_plan: SMALL_PLAN }];
     const form = formOf({ decisions: [
       checkOf("HOLD", 25, { special_tests, ba_number: "BA-2" }),
       decisionOf("RELEASED", { sample_decision_slug: "qcd-hold", sampling_plan: PLAN, special_tests: [], deviation_reason: "Disetujui marketing" }),
