@@ -30,6 +30,7 @@ Modules (from main): [qc/full-inspection](../modules/qc/full-inspection/README.m
 - Probe 2026-12-23: a byte change to an applied migration file does not stop `prisma migrate deploy` ("No pending migrations to apply", exit 0), and `migrate status` says "up to date". Prisma 7 does not compare the checksum of an applied migration in these two commands.
 - Release path in production: the database ran `20261222230000_qc_internal_sj` with the old names. At release, `20261221100200_qc_delivery_note_names` renames `sj_number` and `sj_date`. Postgres moves the CHECK and the trigger column list with the rename (they store column numbers). The plpgsql body of `qc_incomings_sj_guard()` is text: it still reads `NEW."sj_number"` and fails at the next update. The names `sj_number_internal`, `qc_incomings_internal_sj_check`, and `qc_incomings_sj_guard` also stay, and the AC58 catalog check (1) refuses any name with `sj_`.
 - Precedent for a state-aware migration: `20261221100200_qc_delivery_note_names` renames a constraint only `IF EXISTS` (5 `DO $$` blocks), then runs `ALTER FUNCTION … RENAME` and `CREATE OR REPLACE FUNCTION` with the new body.
+- Stored first results (S11): staging replays an answer stored with `sj_*` keys through `LEGACY_KEYS` (`qc/incoming/internal/incoming-stored-result.shared.ts`). Production stores answers of #1079 with the new key `sj_number_internal`; the map does not name it yet.
 - Old names in main's added lines (`apps`, `packages`): 531 lines with `sj_`, `SURAT_JALAN`, or `matches_sj`. New wire fields: `sj_number_internal` (purchase tracking shipment, QC incoming) and `sj_number_absent` (receive request). Both contain `sj_number`, so the AC58 `rg` matches them.
 - RM model in main's added lines: 13. 7 are API tests (`incoming.full-inspection*`, `incoming.hold-action.fixture.ts`, `incoming.internal-sj.receive.test.ts`, `qc-full-inspection.migration.test.ts`). 5 are web production files (`full-inspection-move-card.tsx`, `lot-documents-menu.tsx`, `incoming-ba-state.ts`, `incoming-count-forms.ts`, `use.incoming-decision-form.ts`). API production code has none.
 - Stock posting: main's added lines name no `postStockEntries` or `stock-ledger` (0 lines). Staging QC posts on the item ledger.
@@ -49,7 +50,7 @@ Modules (from main): [qc/full-inspection](../modules/qc/full-inspection/README.m
 |---|---|---|
 | BR1 | Main wins for #1077, #1078, and #1079. Their behavior, contract shape, screens, and prints stay as on `e113537ce`. Staging adapts them only for BR2–BR6 and for what staging-only checks demand. | User 2026-12-22; #1049 BR1 |
 | BR2 | Every read and write of the three PRs uses items (`item_id`, `items.name`, the item unit), never `raw_materials` or `rm_id`. Every stock posting stays on the item ledger. | Item master fresh start; #1049 BR2, BR3 |
-| BR3 | Code and contract use the #995 port BR15 names. `sj_number`, `sj_date`, `sj_document_required`, `sj_qty`, `matches_sj`, and `SURAT_JALAN` become `delivery_note_number`, `delivery_note_date`, `delivery_note_document_required`, `delivery_note_qty`, `matches_delivery_note`, and `DELIVERY_NOTE`. Names that contain one of them follow: `sj_number_internal` → `delivery_note_number_internal`, `sj_number_absent` → `delivery_note_number_absent`. Names outside the list stay: the part `sj_files`, the error codes `QC_SJ_*`, local `SJ_*` constants, the value prefix `SJ-`, and the Indonesian UI text ("Surat Jalan", "SJ"). | #1049 BR4; S12f BR36, AC58 |
+| BR3 | Code and contract use the #995 port BR15 names. `sj_number`, `sj_date`, `sj_document_required`, `sj_qty`, `matches_sj`, and `SURAT_JALAN` become `delivery_note_number`, `delivery_note_date`, `delivery_note_document_required`, `delivery_note_qty`, `matches_delivery_note`, and `DELIVERY_NOTE`. Names that contain one of them follow: `sj_number_internal` → `delivery_note_number_internal`, `sj_number_absent` → `delivery_note_number_absent`. Names outside the list stay: the part `sj_files`, the error codes `QC_SJ_*`, local `SJ_*` constants, the value prefix `SJ-`, and the Indonesian UI text ("Surat Jalan", "SJ"). A first result that production stored with an old key (S11) replays under the new name: `LEGACY_KEYS` of `incoming-stored-result.shared.ts` gains `sj_number_internal` → `delivery_note_number_internal`. | #1049 BR4; S12f BR36, AC58; data.md §10 exception (S11) |
 | BR4 | `20261222090500_qc_full_inspection` and `20261222160000_qc_hold_actions` keep their main folder names and stay byte-equal to main. | User 2026-12-23 (deployed); L138 |
 | BR5 | `20261222230000_qc_internal_sj` keeps its main folder name. Its staging SQL creates the BR3 names on the renamed columns: column `delivery_note_number_internal`, CHECK `qc_incomings_internal_delivery_note_check`, function and trigger `qc_incomings_delivery_note_guard`. The rules of the CHECK and the guard stay as main has them. | User 2026-12-23; probe (Prisma 7 ignores the checksum of an applied file) |
 | BR6 | A new migration after the staging newest repairs a database that ran main's `20261222230000_qc_internal_sj` (production). When the old names exist, it renames the column, the CHECK, the function, and the trigger to the BR5 names. It always replaces the function body with the BR5 body. On a database that ran the BR5 file, it changes nothing in effect. | `20261221100200` precedent; L138 |
@@ -69,6 +70,7 @@ Modules (from main): [qc/full-inspection](../modules/qc/full-inspection/README.m
 | AC7 | BR6 | Given a database at the `staging` base with the production state of the internal SJ objects (column `sj_number_internal`, CHECK `qc_incomings_internal_sj_check` on the renamed columns, function `qc_incomings_sj_guard()` with main's body, its trigger), when the repair migration runs, then the catalog has the BR5 names and no name with `sj_` on `qc_incomings`, and the guard refuses a second replacement of an internal SJ number. | migration test |
 | AC8 | BR6 | Given a database that ran the BR5 file, when the repair migration runs, then it exits without an error, and the catalog and the guard behavior are unchanged. | migration test |
 | AC9 | BR7 | Given the merged branch, when `lessons.ts check` runs, then it passes, and no lesson id exists twice. | `lessons.ts check` |
+| AC11 | BR3 | Given a receive answer that production stored under main with `sj_number: "SJ-2612-IMP-005"` and `sj_number_internal: true`, when the same idempotency key replays after the release, then the answer shows `delivery_note_number: "SJ-2612-IMP-005"` and `delivery_note_number_internal: true`. | API test (`incoming-stored-result.shared.test.ts`) |
 | AC10 | BR8 | Given the merged branch, when the full API suite, `test:ui`, and `test:migration` run, then each passes, the S12f and #1049 tests included. | verify |
 
 ### Abuse cases
@@ -86,7 +88,7 @@ Modules (from main): [qc/full-inspection](../modules/qc/full-inspection/README.m
 | C1 Problem and outcome | Clear | User 2026-12-23 |
 | C2 Actors, permissions, scope | Clear | No new key; main keys |
 | C3 Scope and non-goals | Clear | Problem and impact |
-| C4 Rules and examples | Clear | BR1–BR8, AC1–AC10 |
+| C4 Rules and examples | Clear | BR1–BR8, AC1–AC11 |
 | C5 Data, lifecycle, delete strategy | Clear | BR4–BR6; no delete path added |
 | C6 States and transitions | Clear | Main module docs (BR1) |
 | C7 UX flow and list mode | Clear | Main screens win (BR1); no new list screen |
@@ -95,7 +97,7 @@ Modules (from main): [qc/full-inspection](../modules/qc/full-inspection/README.m
 | C10 Non-functional, privacy, compliance | Clear | Production repair (BR6) |
 | C11 Impact on modules and the contract | Clear | Codebase findings |
 | C12 Terminology | Clear | S12f names (BR3) |
-| C13 Completion signal | Clear | AC1–AC10 |
+| C13 Completion signal | Clear | AC1–AC11 |
 | Migration names | Clear | Q1 (user 2026-12-23) |
 
 ### Clarifications
@@ -107,4 +109,148 @@ Modules (from main): [qc/full-inspection](../modules/qc/full-inspection/README.m
 
 ### Ready
 
-Ready: PENDING (user).
+Ready: 2026-12-23, Mikael (user, Ready stop after `23fd6e5c9`). Next: ARC (no new screen; design delta and plan in this file).
+
+## Design
+
+Session scope: `module` (qc, with the purchase tracking hunks of #1079). No open design choice: BR1 (main wins), the #1049 port, and Q1 answer each one, so no question batch.
+
+### Approach
+
+One merge commit of `origin/main` `e113537ce`, then port commits on top. Every conflict takes the staging file and applies main's hunk of `git diff 0369fc96a e113537ce -- <file>` onto it. Staging already holds main at `0369fc96a` ported to items and to the BR3 names. A hunk that names the RM model or an old name gets the staging equivalent in the same resolution (BR2, BR3). One inline track: the conflicts sit in one module, so a contract fork buys nothing.
+
+### Conflict resolution per layer (72 paths, `/tmp/qc-back-merge-1077-1079/conflicts.txt`)
+
+| Layer | Paths | Rule |
+|---|---|---|
+| `apps/api/prisma/schema.prisma` | 1 | Staging file + main's new models and fields. `sj_number_internal` → `delivery_note_number_internal` (BR3). No RM relation. |
+| `apps/api/src/modules` | 17 | Staging file + main hunk. RM reads become item reads. Stock writes keep the staging item ledger calls. The constraint name `qc_incomings_sj_guard` in error mapping becomes `qc_incomings_delivery_note_guard` (BR5). |
+| `apps/api/src/test` | 10 | Staging file + main cases, on the staging item fixtures (`qc.fixture.ts`, `incoming.fixture.ts`) and BR3 names. |
+| `packages/shared/src` | 3 | Staging file + main hunk with BR3 names. |
+| `apps/web/src` | 36 | Staging file + main hunk. `.rm` reads become the staging item fields (`item.name`, the item unit); BR3 names. |
+| Docs and Postman | 5 | `docs/lessons/README.md`: both row sets, main ids renumbered (BR7). `docs/modules/qc/final-decision/data.md`, `docs/prd/README.md`, `docs/testing/agent-transport-probes.md`: both sides kept. Postman: staging collection + main's new and changed requests with BR3 names. |
+
+Files that merge without a conflict still get the BR2 and BR3 port: every file of `git diff --name-only 0369fc96a e113537ce` is in scope of the `rg` checks of AC3 and AC4.
+
+### Migrations (BR4–BR6)
+
+| Folder | Source | Staging content |
+|---|---|---|
+| `20261222090500_qc_full_inspection` | main | byte-equal to `e113537ce` (BR4) |
+| `20261222160000_qc_hold_actions` | main | byte-equal to `e113537ce` (BR4) |
+| `20261222230000_qc_internal_sj` | main name | main's SQL with BR5 names: `delivery_note_number`, `delivery_note_date`, `delivery_note_number_internal`, `qc_incomings_internal_delivery_note_check`, `qc_incomings_delivery_note_guard` (function, trigger, and the `CONSTRAINT` value of its `RAISE`). Same rules, same messages apart from the names. A header comment says why the file differs from main |
+| `20261223090000_qc_internal_delivery_note_repair` | new | BR6, below |
+
+The repair migration (BR6), one transaction:
+
+1. In a `DO $$` block, each step runs only when its old object exists (catalog read, as `20261221100200`):
+   - `ALTER TABLE "qc_incomings" RENAME COLUMN "sj_number_internal" TO "delivery_note_number_internal"`;
+   - `RENAME CONSTRAINT "qc_incomings_internal_sj_check" TO "qc_incomings_internal_delivery_note_check"`;
+   - `ALTER TRIGGER "qc_incomings_sj_guard" ON "qc_incomings" RENAME TO "qc_incomings_delivery_note_guard"`;
+   - `ALTER FUNCTION "qc_incomings_sj_guard"() RENAME TO "qc_incomings_delivery_note_guard"`.
+2. `CREATE OR REPLACE FUNCTION "qc_incomings_delivery_note_guard"()` with the BR5 body, unconditionally.
+
+Postgres keeps the CHECK expression and the trigger column list (`UPDATE OF`, `WHEN`) by column number, so the renames of `20261221100200` and of step 1 carry them. Only the plpgsql body is text; step 2 replaces it.
+
+Order after T2 (the last 5 folders before `migration_lock.toml`): `20261222130000_item_special_test_required`, `20261222130100_qc_category_scope_keys`, `20261222160000_qc_hold_actions`, `20261222230000_qc_internal_sj`, `20261223090000_qc_internal_delivery_note_repair`. `20261222090500_qc_full_inspection` sorts between `20261222090400_qc_special_test` and `20261222130000`. On a fresh database it runs before the two staging folders of 2026-12-22 13:00; it touches only `qc_counts`, `qc_decisions`, and its own table, so the order is safe (the probe of Codebase findings applied it after them; AC6 proves the fresh order).
+
+Release path (production, for the PR text and the release runbook): the database already ran the three main folders. At release, `migrate deploy` applies the pending staging folders in name order, `20261221100200_qc_delivery_note_names` first among them, and `20261223090000` last. The reconciliation of the #1049 renamed folders (`20261222090000`–`090400`) is the work of `docs/release-qc-migration-rename`, not of this branch.
+
+### Contract and permissions
+
+No new permission key. Main's three new routes keep main's `requirePerm` and their 401/403 tests. Wire field names follow BR3 (`delivery_note_number_internal`, `delivery_note_number_absent`); the responses are additive for staging clients.
+
+### SOP decisions
+
+| Choice | Rule |
+|---|---|
+| Main folder names kept; two files byte-equal | L138, user Q1 |
+| Internal SJ file edited in staging, repaired by a state-aware migration | D13; `20261221100200` precedent |
+| Stock posting stays on the item ledger | #1049 BR2, D09 |
+| No new frozen-table reader | S12f BR34 (`frozen-legacy-tables.arch.test.ts`) |
+| Each changed endpoint keeps its 401/403 tests from main | T07 |
+| Lesson ids renumbered at the merge | L616, L118 |
+
+## Change brief
+
+- Merge `origin/main` `e113537ce` (#1077, #1078, #1079) into this branch. Main's QC behavior wins (BR1). Every read, write, and stock posting uses items (BR2). Code and contract use the BR3 names.
+- Keep the main migration folders. Two stay byte-equal (BR4). `20261222230000_qc_internal_sj` gets the BR5 names. The new `20261223090000_qc_internal_delivery_note_repair` repairs production at release (BR6). Renumber main lessons `L610`–`L616` to `L648`–`L654` (BR7).
+- Design: `## Design` above. Module docs come from main with the merge: `docs/modules/qc/{full-inspection,form-templates}/`, `docs/modules/qc/final-decision/`, `docs/modules/qc/special-test/README.md`. T14 ports their old names.
+- Non-goals: no behavior beyond the three PRs, no change to `main`, no deploy, no reconciliation of the #1049 folders.
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | – (discovery done) | Ready stop passed (`23fd6e5c9`) | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T0–T4, T14–T15 | Start bundle approved; merge commit; contract SHA; records | BE, FE (Mikael Aditya N); after T15: QA |
+| BE | Mikael Aditya N | T5–T10 | `be` rows in the ledger, API suite and typecheck green, security evidence, CODE track review APPROVED | ARC (records) |
+| FE | Mikael Aditya N | T11–T13 | `fe` rows in the ledger, web gate and `test:ui` green, security evidence, CODE track review APPROVED | ARC (records) |
+| QA | Mikael Aditya N | T16–T19 | CODE branch review APPROVED, QA report PASS, sign-off | User (end stop) |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T0 | docs | ARC | docs | this plan (Execution Context: approval, mode, base commit) | `feature-plan` | – | Commit `docs(plan): back-merge QC full inspection, BA texts, internal SJ approved` exists before T1; `bun scripts/base-branch.ts --fetch --require` exits 0; `git merge-base --is-ancestor origin/staging HEAD` exits 0 (when not, merge `origin/staging` first and record it, L487); the dev database `flamboyan_qcbm3` is at the base head: `migrate status` up to date | T3 |
+| T1 | contract | ARC | merge | merge commit of `e113537ce`: the 72 paths of Design → Conflict resolution per layer; the T1 rows of N2 as main has them, with renumbered lesson citations; `docs/lessons/L610`–`L616` renamed to `L648`–`L654` with their index rows and every citation (BR7) | `backend-dev-flow`, `frontend-dev-flow`, `lessons-learned` | A08 | `git diff --name-only --diff-filter=U` prints nothing; `rg -n -e '^<<<<<<< ' -e '^>>>>>>> ' apps packages docs` finds nothing (positive control: the same `rg` on `/tmp/qc-back-merge-1077-1079/marker.txt`, a file with one `<<<<<<< x` line, prints it); `rg -n -e 'L61[0-6]' <the main files of N2>` shows only renumbered ids or staging ids that the line already had (positive control: `rg -c L648 docs/lessons/README.md`); `bun .agents/skills/lessons-learned/scripts/lessons.ts check` ok (AC9); the resolution rule per path in the ledger. Typecheck may stay red until T5 and T11; T2 records the caller list | T0 |
+| T2 | contract | ARC | migration, shared contract | `apps/api/prisma/migrations/20261222230000_qc_internal_sj/migration.sql` (BR5), `apps/api/prisma/migrations/20261223090000_qc_internal_delivery_note_repair/migration.sql` (new, BR6), `apps/api/prisma/schema.prisma` (BR3 names, no RM relation), `packages/shared/src/qc/**`, `packages/shared/src/purchase/tracking/**`, their `.schema.test.ts` | `backend-database`, `backend-endpoint` | D01, D13, H01, H06 | `cmp` of `20261222090500` and `20261222160000` with `git show e113537ce:<path>` (AC6); from `apps/api`: `env DATABASE_URL=<dev> bunx prisma migrate deploy` on the dev database at the base head applies exactly the 4 folders of Design → Migrations in order (AC6), `migrate status` up to date, the same deploy on an empty database `flamboyan_qcbm3_empty` (AC6, drop it after), `bunx prisma generate`, the same deploy on the test URL; `bun run --cwd packages/shared gate`; `rg -n -e sj_number -e sj_date -e sj_qty -e sj_document_required -e matches_sj -e SURAT_JALAN packages/shared/src apps/api/prisma/schema.prisma` finds nothing (positive control: `rg -c delivery_note_number packages/shared/src`); `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` caller list (file, errors, owner task) in the ledger (L566) | T1 |
+| T3 | contract | ARC | self-review | – | `feature-plan` | – | Ledger rows `self-review SA` and `self-review ARC` (plan checklist, plan-checks greps) before the start bundle | – |
+| T4 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA (the T2 commit) and the T2 caller list in the ledger; next BE and FE (Mikael Aditya N). ARC stops | T2 |
+| T5 | be | BE | service, endpoint | `apps/api/src/modules/application/qc/**`, `apps/api/src/modules/application/purchase/tracking/**` (main hunks on items, BR2, BR3; the list is `git diff --name-only 0369fc96a e113537ce -- apps/api/src/modules apps/api/src/lib`); `qc/incoming/internal/incoming-stored-result.shared.ts` (`LEGACY_KEYS`, AC11) | `backend-endpoint`, `backend-database`, `backend-testing` | A01, A08, D03, D09, S11, T07 | `rg -n -e rm_id -e rawMaterial -e raw_materials` on the T5 files finds no line that `origin/staging` does not have (AC3); `rg -n qc_incomings_sj_guard apps/api/src` finds nothing (positive control: `rg -c qc_incomings_delivery_note_guard apps/api/src`); `bun run --cwd apps/api typecheck` exit 0 for `src/modules`; `bun run --cwd apps/api check:conventions` exit 0 | T4 |
+| T6 | be | BE | tests | main's test changes under `apps/api/src/test/` outside `migration/` (46 paths of N2), on the staging item fixtures and BR3 names | `backend-testing` | T07, T08, T09 | Every main test file of N2 under `apps/api/src/test/` outside `migration/` is ported or mapped in the ledger (AC1); `bun run --cwd apps/api test src/test/qc/ src/test/purchase/tracking/` green; AC5 (internal SJ receive), AC11 (`incoming-stored-result.shared.test.ts`, fails first without the new key), and AB1–AB3 cases present and green | T5 |
+| T7 | be | BE | tests | `apps/api/src/test/migration/{qc-full-inspection,qc-hold-actions,qc-internal-sj}.migration.test.ts` (item fixtures, BR5 names); a new `qc-internal-delivery-note-repair.migration.test.ts` (AC7, AC8) | `backend-database`, `backend-testing` | D13 | AC7 and AC8 fail first (no repair folder), then green; `bun run --cwd apps/api test:migration` green (AC6–AC8), alone, after the API suite (L620); typecheck clean | T6 |
+| T8 | be | BE | tests | `apps/api/src/test/arch/**` only when a main file adds a frozen-table read (AC3) | `backend-testing` | A08 | `bun run --cwd apps/api test src/test/arch/` (AC3); the AC58 `rg` of `docs/modules/item/release/README.md` AC58 finds nothing (AC4; positive control: the same `rg` on `origin/main` finds files) | T7 |
+| T9 | be | BE | self-review | – | `backend-security-review` | – | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; `bun run --cwd apps/api test` (AC10); security evidence `docs/reviews/2026-12-23-back-merge-qc-full-inspection-ba-sj-be-security.md`; ledger row `self-review BE` | T8 |
+| T10 | be | BE | hand-off | – | none (hand-off) | – | CODE track review (codex:gpt-6-luna medium, parallel slices) APPROVED; next ARC. BE stops | T9 |
+| T11 | fe | FE | ui, api-client | the 36 web conflict paths and every main web change of N2 (174 paths): `.rm` reads → item fields, BR3 names; their tests under `apps/web/src/test/**` | `frontend-dev-flow`, `frontend-api-client`, `frontend-testing` | FA02, F002, FT02, DS-N01 | `bun run --cwd apps/web test:logic src/test/qc src/test/purchase` and `test:ui src/test/qc src/test/purchase` green (AC2); `rg -n -e sj_number -e sj_date -e sj_qty -e matches_sj -e SURAT_JALAN apps/web/src` finds nothing (positive control: `rg -c delivery_note_number apps/web/src/features/qc`); `rg -n -e '\.rm\b' -e '\.rm\?' apps/web/src/features/qc` finds no line that `origin/staging` does not have | T4 |
+| T12 | fe | FE | self-review | – | `frontend-security-review` | – | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `bun run --cwd apps/web build`; security evidence `docs/reviews/2026-12-23-back-merge-qc-full-inspection-ba-sj-fe-security.md`; ledger row `self-review FE` | T11 |
+| T13 | fe | FE | hand-off | – | none (hand-off) | – | CODE track review APPROVED; next ARC. FE stops | T12 |
+| T14 | docs | ARC | docs | `docs/modules/qc/{full-inspection,form-templates,final-decision}/*.md`, `docs/modules/qc/special-test/README.md` (BR3 names, BR5 object names), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (BR3 names) | `module-documentation` | – | `rg -n -e sj_number -e sj_date -e sj_qty -e matches_sj -e RawMaterial docs/modules/qc/full-inspection docs/modules/qc/form-templates` finds nothing (positive control: `rg -c delivery_note docs/modules/qc/final-decision`); `bun run --cwd apps/api postman:validate`; `bun scripts/check-parity.ts --strict`; committed before the CODE branch review | T10, T13 |
+| T15 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; rollout note in the PR draft (Design → Migrations → Release path); next QA. ARC stops | T14 |
+| T16 | qa | QA | black box | `docs/qa/2026-12-23-back-merge-qc-full-inspection-ba-sj.md` → Black box | `backend-testing`, `frontend-testing` | – | One BB row per AC1–AC11 and AB1–AB3 with its test or command and result; every row PASS | T15 |
+| T17 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR8 with `path:line` and its test; security evidence PASS; CODE branch review APPROVED | T15 |
+| T18 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA` | T16, T17 |
+| T19 | qa | QA | hand-off | same file → Sign-off | none (hand-off) | – | QA sign-off; `branch-finish`; finish as the user chooses at the end stop | T18 |
+
+- N2: path map of `git diff --name-only 0369fc96a e113537ce` (385 paths, counted 2026-12-23, `/tmp/qc-back-merge-1077-1079/main-paths.txt`): `apps/api/prisma/` 4 and `packages/shared/` 23 → T2; `apps/api/src/` outside `test/` 31 → T5; `apps/api/src/test/` outside `migration/` 46 → T6; `apps/api/src/test/migration/` 3 → T7; `apps/web/` 174 → T11; `docs/modules/`, `docs/prd/` 18 and `apps/api/docs/` 1 → T14; `docs/lessons/` 8 and the other docs (plans 4, QA report 1, review records 70, `docs/product-context.md`, `docs/testing/agent-transport-probes.md`) → T1.
+- N1: T1 and T2 run in one worker session; the T1 merge commit may keep a red typecheck, and T2 records the callers.
+
+## Ownership
+
+| Track | May write | Owner |
+|---|---|---|
+| contract | everything in T1 (merge commit only); then `apps/api/prisma/**`, `packages/shared/src/**` | ARC |
+| be | `apps/api/src/**` | BE |
+| fe | `apps/web/**` | FE |
+| docs | `docs/modules/**`, `docs/prd/README.md`, `apps/api/docs/postman/**`, the plan ledger | ARC |
+| qa | `docs/qa/2026-12-23-back-merge-qc-full-inspection-ba-sj.md`, `docs/reviews/*qa*` | QA |
+
+## Execution Context
+
+- Plan approved: PENDING (start bundle)
+- Execution mode: PENDING (start bundle)
+- Transport: inline, in an Orca worker session of the Main executor (orca `worker-start`, L277)
+- Orchestrator: claude:claude-opus-5-5 (this session: dispatch, review loops, finish)
+- Doc author: claude:claude-opus-5-5 (this session; SA and ARC)
+- Doc reviewer: codex:gpt-6-luna, effort medium
+- Main executor (contract, be, fe, docs, qa tasks): claude:claude-sonnet-5-5 (user 2026-12-23)
+- Code reviewer: codex:gpt-6-luna, effort medium, parallel slices
+- Review cap: 5
+- Finish: asked at the end stop (user 2026-12-23)
+- GitHub tracking: no
+- Team mode: team
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
+- QA report: docs/qa/2026-12-23-back-merge-qc-full-inspection-ba-sj.md (AC1–AC11, AB1–AB3, BR1–BR8)
+- Base commit: ee020374b (origin/staging, checked 2026-12-23)
+- Contract SHA: PENDING (T2)
+- Environment: worktree `/Users/mandalika/Documents/Mandalika/ERP-FLAMBOYAN-qc-bm-1077-1079`; dev database `flamboyan_qcbm3` (Redis 6383 DB 15); test database `flamboyan_qcbm3_test` (Redis 6383 DB 14; parallel workers on 6380); API port 3013
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before its hand-off.
+
+| Step | Task | Agent | Commit | Command | Exit | Result |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 (inline) | `23fd6e5c9` | `feature-discovery` Definition of Ready | 0 | Every category Clear or N/A; BR1–BR8 each with an AC; Q1 answered; 0 ASSUMPTION. Pass |
+| self-review ARC | T3 | claude:claude-opus-5-5 (inline) | (plan commit) | `feature-plan` checklist, plan-checks greps | 0 | Every task has Owner, skill, rules, Verification; groups in hand-off order with self-review and hand-off rows; QA group complete; N2 maps all 385 main paths; the contract task holds no `apps/api/src` path; BR1–BR8 and AC1–AC11 each map to a task. Greps: the renamed fields `sj_number_internal`, `sj_number_absent` and the guard name reach 56 main files, all under T2, T5, T6, T7, T11, or T14; `LEGACY_KEYS` (S11) got AC11; no test outside `src/test/migration/` lists `qc_incomings` constraint names. Pass |
