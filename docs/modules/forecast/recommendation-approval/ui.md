@@ -23,16 +23,18 @@ keep that panel.
 |---|---|---|
 | Floorplan of the three screens | Unchanged: list report (RM per group, Discontinue tab) and object page tab (Prodev tab) | DS-F01. The change adds regions, not a floorplan |
 | Where the unit trace lives | A "unit panel" region below the table, in the place of the old signature panel. It holds the stage, the blocking strip, the totals, the three signature boxes, the actions, and two tabs ("Draft PO per WO", "Riwayat") | README Q22 and Q30: no new page |
-| Month approval (cross-unit) | A side panel (`Sheet`, from the right) opened by the header button "Persetujuan Bulan". Floorplan inside: worklist with tabs and counts, no filter row | DS-F02 (worklist), DS-F04 (a dialog holds decisions, not a table of rows). BR8 and BR9 need many units at once |
+| Month approval (cross-unit) | A side panel (`Sheet`, from the right) opened by the header button "Persetujuan Bulan". Floorplan inside: worklist with tabs and counts and one filter: "Bulan", a multi-select of up to 12 months (default: the read month of the screen). The selection stays when the months change | DS-F02 (worklist), DS-F04 (a dialog holds decisions, not a table of rows). BR8 and BR9 need many units of one or several months at once (Q37) |
 | Decision confirmations | `Dialog`: Ajukan, Mulai Revisi, Setujui, Tolak, Konfirmasi Kosong, and the bulk result | DS-F04: a dialog is for decisions and confirmations |
 | Priority edit | A menu item "Atur Priority" in the row menu and in the selection menu "Aksi". It saves at once. No field, no dialog | A routine, reversible change (DS-M03). The Work Order dialog is not touched, so its Known Deviations (DS-F04, DS-M07 in `docs/DESIGN.md`) stay as they are (L510) |
-| Primary action | One per page. It lives in the unit panel: "Ajukan" (PPIC) or "Setujui" (Manager SC, `success`). They never show together for one unit, because they belong to different stages | DS-B01, DS-B03 |
+| Primary action | One per page, by screen and stage. In the stages DRAFT and REVISION_REQUIRED the edit buttons of the screen are the primary action where they exist: "Buat Draft WO" on the Prodev tab and "Simpan Work Order" on Discontinue. So "Ajukan" is `outline` on those two screens, and `default` on the RM screen (its edit is the row dialog). In WAITING_APPROVAL and APPROVED the edit buttons are not rendered, and "Setujui" (`success`) is the only primary action. "Ajukan" and "Setujui" never show together for one unit | DS-B01, DS-B03. Hierarchy of the existing actions: S4-F21 |
+| Old controls by `flow` | For `flow = RECOMMENDATION` the screens hide the per-WO "Setujui" and "Koreksi" of `recommendation-work-order-panel.tsx:129-172` and the old bulk approval of `planning-toolbar.tsx:23`. The lock helper `isUnitLocked` (`components/signature/unit-stage.ts:13`) knows the new stages: a unit is locked in WAITING_APPROVAL and APPROVED. The old hint "batalkan tanda tangan" is replaced by "Tunggu keputusan Manager SC" or "Mulai Revisi dulu". Legacy units keep the old controls and hints | BR21, BR3, AC31 |
+| Route guard of the tab "Kebutuhan WO" | The tab has its own guard: any of `forecast:rm:submit`, `forecast:rm:approve`, or an old candidate key for a legacy unit. Its category picker lists the three categories (fragrance, local, import), not the purchase read categories. The purchase guard (`requirePurchaseOrderListCategory`, `po-capability-guard.tsx:120-134`) stays for the other tabs and the detail. A user without a purchase read key opens `/purchase/po` on this tab only | BR21; S3-F10, S4-F2: `features/purchase/po/components/index.tsx:83-89` derives the category from the purchase read key |
 | Header button "Persetujuan Bulan" | `outline`, header right, for `forecast:rm:approve` | DS-B02: a page action that does not finish the task sits in the header |
 | Messages | One `Alert` strip in the unit panel for the blocking state. Success is a toast. A bulk run with skipped or failed units opens a result dialog | DS-M01, DS-M02, `frontend-design` → actions-and-messages |
-| Uncertain outcome | The new write dialogs (Ajukan, Setujui, Tolak, Konfirmasi Kosong, Mulai Revisi) adopt DS-M07: the dialog stays open and "Kirim Ulang" replays the same request. A replay is safe (BR12, [flow.md](flow.md#replay-and-idempotency)) | DS-M07 |
+| Uncertain outcome | The new write dialogs (Ajukan, Setujui, Tolak, Konfirmasi Kosong, Mulai Revisi) adopt DS-M07: the dialog stays open and "Kirim Ulang" sends the same request again, with the same sign-off ids. A repeat of a request that already succeeded answers 200 with `replayed: true` and the stored result, so the dialog closes with the success toast. A request that is out of date answers 409 with the current stage, and the dialog shows it (BR12, [flow.md](flow.md#replay-and-idempotency)). After a success, the hooks invalidate the queries of the unit panel, the three Recommendation lists, the Sheet, and the PO list and detail. When the refetch fails after the commit, the screen shows the `Alert` "Tersimpan, tetapi data gagal dimuat ulang" with "Coba Lagi" | DS-M07, FD05 |
 | Draft delete dialog | Touched by BR17. It adopts DS-M07 and the reason field. A 404 after "Kirim Ulang" reads as "Draft sudah dihapus" | L510: a touched write dialog adopts the rows of Known Deviations |
 | Old-flow units | The panel reads `flow` from the unit response. `LEGACY` renders the old signature panel of wo-signature unchanged. `RECOMMENDATION` renders the unit panel of this file | BR20 |
-| List mode | Not applicable: no new list screen (README Q31). The existing tables keep paged mode, take 25 | `AGENTS.md` → Open decisions |
+| List mode | Not applicable: no new list screen (README Q31). The existing tables keep their paged mode and their own page size | `AGENTS.md` → Open decisions |
 | Panel sub-tables | "Draft PO per WO", "Riwayat", and the Sheet table are sections of an existing screen. They keep `page` in component state, not in the URL | DS-G01 covers list screens; the screen URL already holds the page of its main table |
 | UI text | Indonesian, with the verbs of DS-W01: "Ajukan" for the approval flow, "Setujui", "Tolak" | DS-W01, DS-W04 |
 
@@ -84,7 +86,7 @@ open from the unit panel (one unit) or from the Sheet (many units).
 | `/forecast/rm?group=…` (`app/(application)/forecast/rm.tsx`) | RM Recommendation of one group; the unit is the group and the read month | `forecast:rm:read` | Priority, submit, revise (`forecast:rm:submit`); approve, reject, confirm empty, month approval (`forecast:rm:approve`) | planned |
 | `/prodev/$id`, tab `rekomendasi` | Prodev Recommendation of one Projection; the unit is the Projection and the month "Periode WO" | `prodev:read` | same keys as above (README A2) | planned |
 | `/forecast/discontinue`, tab `material` | Discontinue Recommendation of one month | `forecast:rm:read` | same keys as above | planned |
-| `/purchase/po` tab `wo` ("Kebutuhan WO", the Kandidat WO page) | Purchase totals, read only for new-flow units | `forecast:rm:submit` or `forecast:rm:approve`; the old keys of BR21 for old-flow units | none for new-flow units | planned |
+| `/purchase/po` tab `wo` ("Kebutuhan WO", the Kandidat WO page) | Purchase totals, read only for new-flow units | `forecast:rm:submit` or `forecast:rm:approve`; the old candidate keys for legacy units while BR27 holds | none for new-flow units | planned |
 | `/purchase/po/$slug` | PO detail: the source unit of each line, and the draft delete | `purchase:po:<category>:read` | Hapus Draft (`purchase:po:<category>:delete`) | planned |
 
 ## Elements
@@ -114,13 +116,13 @@ Table @table
 | "Dibuat Oleh" box | `maker`: `signer_name`, `signature_url`, `signed_at`. No row: "Belum ditandatangani" | read → same endpoint | read key | AC6, AC30 |
 | "Diketahui Oleh" box | `approver`: `signer_name`, `signature_url`, `signed_at`, and `is_empty_confirmation`; none: the caption "( Head Dept / Manager )" | read → same endpoint | read key | AC7, AC19, AC30 |
 | "Disetujui Oleh" box | the fixed text "( Direktur / CSCO )", no signer (BR23) | – | read key | AC30 |
-| Ajukan (primary, `default`) | shown when `stage` is Draf or Perlu Revisi and the unit has a WO with quantity above 0; disabled with the strip cause while `blockers` holds a submit blocker | → Ajukan dialog | `forecast:rm:submit` | AC5, AC6 |
+| Ajukan (`default` on the RM screen, `outline` on Prodev and Discontinue) | shown when `stage` is Draf or Perlu Revisi and the unit has a WO with quantity above 0; disabled with the strip cause while `blockers` holds a submit blocker | → Ajukan dialog | `forecast:rm:submit` | AC5, AC6 |
 | Setujui (primary, `success`) | shown when `stage` is Menunggu Approval | → Setujui dialog | `forecast:rm:approve` | AC7 |
 | Tolak (`destructive` outline) | shown when `stage` is Menunggu Approval | → Tolak dialog | `forecast:rm:approve` | AC17 |
 | Konfirmasi Kosong (`outline`) | shown when `empty` is true and the unit is not confirmed | → Konfirmasi Kosong dialog | `forecast:rm:approve` | AC19, AC20a |
 | Mulai Revisi (`outline`) | shown when `stage` is Disetujui | → Mulai Revisi dialog | `forecast:rm:submit` | AC21, AC22 |
-| Tab "Draft PO per WO" | per WO: item (SKU and name), `quantity`, `priority`, `po_number` (link) or "Draft", `supplier_name`, `po_status`, `allocated_qty` | read → `GET /api/app/forecast/recommendation/unit/draft-pos?kind&key&month&year&page&take` | read key | AC29 |
-| Tab "Riwayat" | `occurred_at`, `event`, `actor_name`, `note` (reason) | read → `GET /api/app/forecast/recommendation/unit/history?kind&key&month&year&page&take` | read key | AC17, AC32 |
+| Tab "Draft PO per WO" | per WO: item (SKU and name), `quantity`, `priority` (the snapshot of the allocation), `po_number` or the label "Draft (belum bernomor)" when it is null, `supplier_name`, `po_status`, `allocated_qty`. The cell is a link to `/purchase/po/$po_slug` when the user holds `purchase:po:<category>:read`; otherwise plain text | read → `GET /api/app/forecast/recommendation/unit/draft-pos?kind&key&month&year&page&take` | read key | AC29 |
+| Tab "Riwayat" | `occurred_at`, `event` (the list of [api.md](api.md#history-events): sign-off events, WO changes, "Draft PO dibuat", "Draft PO dihapus"), `actor_name`, `note` (reason), the document reference (PO number or slug) | read → `GET /api/app/forecast/recommendation/unit/history?kind&key&month&year&page&take` | read key | AC17, AC32, AC41 |
 
 A failed signature image shows the name and time without the image (pattern of
 `features/me/signature/use.signature.ts:51-78`). The stage `Draf` with `empty = true` shows the strip
@@ -138,7 +140,8 @@ Floorplan: the existing list report. Changes only: one column, one filter, two m
 | Selection menu "Aksi" → "Atur Priority" | the selected rows that have a WO, at most 500 | same endpoint | `forecast:rm:submit` | AC3 |
 
 The two menu items are disabled with the reason "Rekomendasi sudah diajukan" when the unit stage is not
-Draf or Perlu Revisi (AC4, DS-G05). The row checkbox is never disabled.
+Draf, Perlu Revisi, or Kosong Terkonfirmasi (AC4, DS-G05). The row checkbox is never disabled. The request names
+the unit and the WO rows of that unit only (AB7).
 
 ### Ajukan dialog
 
@@ -147,7 +150,7 @@ dialog of wo-signature.
 
 ```wireframe
 Ajukan Rekomendasi FFO Januari 2027? @primary
-Your signature preview | or Alert: Anda belum punya TTD. Hanya nama dan waktu yang tersimpan. Unggah di Profil.
+Pratinjau tanda tangan Anda | or Alert: Anda belum punya TTD. Hanya nama dan waktu yang tersimpan. Unggah di Profil.
 WO tidak bisa diubah sampai Manager SC memutuskan.
 Batal @muted | Ajukan @primary
 ```
@@ -168,18 +171,25 @@ Floorplan: decision dialog. It opens from the unit panel (one unit) or from the 
 
 ```wireframe
 Setujui 3 unit Rekomendasi? @primary
+Bulan | Januari 2027, Februari 2027
 3 unit, 24 WO. Draft PO dibuat otomatis. 1 unit dilewati: Belum diajukan PPIC.
-Pengelompokan | ( ) Gabung per supplier: 2 Draft PO | ( ) Pisah per supplier dan Priority: 3 Draft PO
+Pengelompokan | ( ) Gabung per supplier dan mata uang: 2 Draft PO | ( ) Pisah per supplier, mata uang, dan Priority: 3 Draft PO
+[ ] Konfirmasi juga 2 unit kosong
 Info qty di bawah minimum beli: 2 item
 Batal @muted | Setujui (3) @primary
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Summary | `unit_count`, `work_order_count`, `skipped[]` (unit, cause) | read → `POST /api/app/purchase/po/recommendation-approval/preview` | `forecast:rm:approve` | AC9 |
-| Grouping choice (`RadioGroup`, DS-O02) | `merge_po_count`, `separate_po_count`. Shown only when the two counts differ; no default is selected | – | `forecast:rm:approve` | AC10, AC11, AC12 |
+| Filter "Bulan" (multi-select, up to 12 months) | the months of the units of the action. Default: the months of the selected units. A change re-reads the ready units of the chosen months and runs the preview again. For "Setujui Semua yang Siap" the dialog takes the first 200 ready units and says: "Hanya 200 unit pertama diproses. Ulangi untuk sisanya." | read → `GET /api/app/forecast/recommendation/units?months` | `forecast:rm:approve` | AC42, AC43 |
+| Summary | `unit_count`, `work_order_count`, `skipped[]` (unit, cause, each with owner and action) | read → `POST /api/app/purchase/po/recommendation-approval/preview` | `forecast:rm:approve` | AC9 |
+| Grouping choice (`RadioGroup`, DS-O02) | `merge_po_count`, `separate_po_count`. Shown only when the two counts differ; no default is selected. Until a choice is made, "Setujui" is disabled with the reason "Pilih pengelompokan" | – | `forecast:rm:approve` | AC10, AC10b, AC11, AC12 |
+| Checkbox "Konfirmasi juga n unit kosong" | `empty_unit_count`. Shown when the units hold empty units. Disabled with the reason "Hanya untuk satu bulan" when the months are more than one (BR14). Unchecked by default | – | `forecast:rm:approve` | AC9, AC44 |
 | MOQ info list | per line: item, `quantity`, `min_buy`, only when `quantity` < `min_buy`; information only | read → the preview endpoint | `forecast:rm:approve` | AC14 |
-| Setujui (n) (`success`) | the units with their `fingerprint`, and `grouping` | `POST /api/app/purchase/po/recommendation-approval/approve` | `forecast:rm:approve` | AC7, AC8, AC9, AC16 |
+| Setujui (n) (`success`) | the units with their `fingerprint` and `maker_sign_off_id`, `grouping`, `include_empty` | `POST /api/app/purchase/po/recommendation-approval/approve` | `forecast:rm:approve` | AC7, AC8, AC9, AC16, AC16b |
+
+When the approve answers 409 `RECOMMENDATION_GROUPING_REQUIRED` (the counts changed after the preview), the dialog
+shows the new counts and the choice again. A chosen grouping is followed even when the preview counts moved.
 
 Messages. Success: toast "3 unit disetujui, 2 Draft PO dibuat" (it adds "n unit kosong dikonfirmasi"
 when the run confirmed empty units). A run with skipped or failed units opens the "Hasil" dialog after
@@ -193,8 +203,8 @@ Floorplan: message dialog (DS: a bulk action with mixed results shows the rows a
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Counts | `approved_count`, `confirmed_empty_count`, `draft_po_count`, `skipped_count` | – | – | AC9 |
-| Rows | per unit: label, `result` (Disetujui, Kosong dikonfirmasi, Dilewati, Ditolak), `cause` | – | – | AC9 |
+| Counts | `approved_count`, `already_approved_count`, `confirmed_empty_count`, `draft_po_count`, `skipped_count` | – | – | AC9 |
+| Rows | per unit: label, `result` (Disetujui, Sudah disetujui, Kosong dikonfirmasi, Dilewati, Ditolak), `cause` with its owner and action from the blocking table | – | – | AC9 |
 | Draft PO links | `draft_po_slugs` per unit (also for a unit that an earlier call approved) | link → `/purchase/po/$slug` | `purchase:po:<category>:read` | AC16 |
 | Tutup | – | closes | – | – |
 
@@ -212,7 +222,7 @@ Batal @muted | Tolak @danger
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Alasan (`TextareaForm`, required mark from the wrapper) | `reason`, 1–500 characters. One reason for all selected units (BR13) | – | `forecast:rm:approve` | AC18 |
-| Tolak (`destructive`) | the units and `reason` | `POST /api/app/forecast/recommendation/reject` | `forecast:rm:approve` | AC17, AC18 |
+| Tolak (`destructive`) | the units with their `fingerprint` and `maker_sign_off_id` (read with the unit, not typed), and `reason` | `POST /api/app/forecast/recommendation/reject` | `forecast:rm:approve` | AC17, AC18 |
 
 Messages. Success: toast "Rekomendasi FFO Januari 2027 ditolak. Menunggu revisi PPIC". The unit shows
 "Perlu Revisi" and the strip shows the reason, the owner PPIC, and the action "Ubah, lalu ajukan ulang".
@@ -223,7 +233,7 @@ Floorplan: confirmation dialog with the signature preview. The text names the ef
 
 ```wireframe
 Konfirmasi 15 unit kosong Januari 2027? @primary
-Your signature preview
+Pratinjau tanda tangan Anda
 Tidak ada Draft PO yang dibuat.
 Batal @muted | Konfirmasi Kosong @primary
 ```
@@ -247,22 +257,23 @@ Batal @muted | Mulai Revisi @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Mulai Revisi | the unit | `POST /api/app/forecast/recommendation/revise` | `forecast:rm:submit` | AC21, AC22 |
+| Mulai Revisi | the unit and its `approver_sign_off_id` | `POST /api/app/forecast/recommendation/revise` | `forecast:rm:submit` | AC21, AC22 |
 | Blocking PO list (shown on 409) | `blocking_pos[]`: `po_number` or "Draft", `supplier_name`, `status`, `open_qty` | – | – | AC21 |
 
 409 text: "Revisi belum bisa dimulai. PO berikut masih punya qty terbuka." The list tells the owner
 (Purchase) and the action per status: Draft → "hapus draft dengan alasan"; Pending Approval → "minta
 koreksi, lalu hapus draft"; Ordered or Partially Received → "batalkan qty PO". The footer shows only
-"Tutup". The edit of a WO below its received quantity answers 422 "Qty tidak boleh di bawah qty yang
-sudah diterima (60)" at the quantity field of the existing Work Order dialog (AC23b).
+"Tutup". The edit of a WO below the quantity that stays allocated answers 422 "Qty tidak boleh di bawah qty yang
+sudah dialokasikan (60)" at the quantity field of the existing Work Order dialog (AC23b). After the revision starts,
+every WO of the unit is a draft again, and the unit shows "Perlu Revisi" until PPIC submits it again (AC23d).
 
 ### Persetujuan Bulan (Sheet)
 
-Floorplan: worklist in a side panel. Header: title, month picker (`MonthPicker`, default the read
-month of the screen). Tabs with counts: "Semua", "Siap", "Kosong", "Belum Siap", "Selesai". No filter row.
+Floorplan: worklist in a side panel. Header: title and the filter "Bulan" (multi-select, up to 12 months,
+default the read month of the screen). Tabs with counts: "Semua", "Siap", "Kosong", "Belum Siap", "Selesai".
 
 ```wireframe
-Persetujuan Rekomendasi — Januari 2027 | Tutup @muted
+Persetujuan Rekomendasi | Bulan: Januari 2027, Februari 2027 | Tutup @muted
 Semua (9) | Siap (3) | Kosong (2) | Belum Siap (3) | Selesai (1)
 2 dipilih | Konfirmasi Kosong (0) @muted | Tolak (2) @danger | Setujui Semua yang Siap (3) @muted
 Table @table
@@ -271,18 +282,19 @@ Tutup @muted | Setujui (2) @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table row | `label` (first column, bold: group, "Prodev: <Projection>", "Discontinue"), `stage` pill, `work_order_count`, `priority_count`, `non_priority_count`, `blockers[]` (first cause), `maker` name and time, `draft_po_count` | read → `GET /api/app/forecast/recommendation/units?month&year` | `forecast:rm:approve` | AC9, AC19 |
-| Row menu "Buka" | – | goes to the screen of the unit | read key of that screen | – |
+| Table row | `label` (first column, bold: group, "Prodev: <Projection>", "Discontinue", with the month), `stage` pill, `work_order_count`, `priority_count`, `non_priority_count`, `blockers[]`, `maker` name and time, `draft_po_count`. The cell "Penghambat" shows the first cause and a badge "+n". The badge opens a `Popover` with every cause: cause, owner, and action | read → `GET /api/app/forecast/recommendation/units?months` | `forecast:rm:approve` | AC9, AC19 |
+| Row menu "Buka" | – | goes to the screen of the unit. Shown only when the user holds the read key of that screen (`forecast:rm:read` or `prodev:read`) | read key of that screen | – |
 | Tab counts | counts by tab | read → same endpoint | `forecast:rm:approve` | AC9 |
 | Setujui (n) | selected units in Menunggu Approval | → Setujui dialog | `forecast:rm:approve` | AC7, AC9 |
-| Setujui Semua yang Siap (m) | every unit of the tab "Siap", whatever the selection | → Setujui dialog | `forecast:rm:approve` | AC9 |
+| Setujui Semua yang Siap (m) | the first 200 units of the tab "Siap" of the chosen months, whatever the selection | → Setujui dialog | `forecast:rm:approve` | AC9, AC43 |
 | Tolak (n) | selected units in Menunggu Approval | → Tolak dialog | `forecast:rm:approve` | AC17 |
-| Konfirmasi Kosong (k) | selected units with `empty = true` and not confirmed | → Konfirmasi Kosong dialog | `forecast:rm:approve` | AC19 |
+| Konfirmasi Kosong (k) | selected units with `empty = true` and not confirmed. One month only | → Konfirmasi Kosong dialog | `forecast:rm:approve` | AC19, AC20e |
 
-A bulk button is disabled when no selected row qualifies. A partial run warns first with the counts:
-"1 dari 3 unit dilewati" (DS-G05). The table loads the whole month: 4 groups, Discontinue, and one row
-per open Prodev Projection (README C10). A Projection that the user cannot read (`prodev:read`) is
-not in the response.
+A bulk button is disabled when no selected row qualifies, and a line under the toolbar says why: "Pilih unit yang
+menunggu approval", "Konfirmasi Kosong hanya untuk satu bulan", or "Tidak ada unit siap" (DS-G05). A partial run
+warns first with the counts: "1 dari 3 unit dilewati". The table loads the units of the chosen months: 4 groups,
+Discontinue, and one row per open Prodev Projection (README C10), at most 200 rows (`truncated` shows the line "Hanya
+200 unit pertama. Persempit bulan."). An approve holder sees every Projection (A13).
 
 ### Kandidat WO tab (Purchase totals, read only)
 
@@ -292,11 +304,12 @@ actions "Setujui WO", "Koreksi", and "Tambah ke PO" disappear for these units (B
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Info strip | "Halaman ini hanya menampilkan total pembelian. Persetujuan ada di Rekomendasi." | – | – | AC28 |
-| Rows and totals (existing card) | the existing candidate fields | read → `GET /api/app/purchase/po/candidates/<category>` | `forecast:rm:submit` or `forecast:rm:approve`; for old-flow units the old keys | AC28b |
-| Actions for old-flow units | as wo-signature | existing endpoints | old keys | AC27 |
+| Rows and totals | per item and month for units of this flow: the APPROVED WO quantity, the allocated quantity (allocated − cancelled), and the remaining quantity. A fully allocated WO stays in the totals (A19). Legacy units keep the existing candidate fields | read → `GET /api/app/purchase/po/candidates/<category>` | `forecast:rm:submit` or `forecast:rm:approve`; for legacy units the old candidate keys while BR27 holds | AC28b |
+| Actions for legacy units | as wo-signature | existing endpoints | old candidate keys | AC27, AC27c |
 
-The route guard and the sidebar rule of the existing tab add the two forecast keys as "any of". A
-holder of only a read key `purchase:po:<category>:read` sees no tab (AC28b).
+The tab has its own route guard and its own category picker ([Screen design decisions](#screen-design-decisions)).
+A holder of only a read key `purchase:po:<category>:read` sees no tab (AC28b). When BR27 closes the legacy flow, the
+old keys no longer open the tab.
 
 ### PO detail and Hapus Draft
 
@@ -304,7 +317,7 @@ Floorplan: object page (unchanged). The line table adds the column "Sumber".
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Column "Sumber" | per line: `source_units[]` (unit label), the WO count | read → the existing `GET /api/app/purchase/po/:slug` (additive field) | `purchase:po:<category>:read` | AC29 |
+| Column "Sumber" | per line: `source_units[]` (unit label) and the line `priority`, from the PO-level map `recommendation_lines` keyed by the line slug (the line schema is strict) | read → the existing `GET /api/app/purchase/po/:slug` (additive field) | `purchase:po:<category>:read` | AC15c, AC29 |
 | Hapus Draft dialog, field "Alasan" | `reason`. Required when `has_recommendation_lines` is true; optional otherwise | `DELETE /api/app/purchase/po/:slug` | `purchase:po:<category>:delete` | AC22, AC24 |
 
 Messages. 400 without a reason: the field message "Alasan penghapusan wajib diisi" and the draft stays.
@@ -314,7 +327,10 @@ Messages. 400 without a reason: the field message "Alasan penghapusan wajib diis
 The unit print shows three boxes in one row (DS-P01): "Dibuat Oleh" = the level-1 signature, "Diketahui
 Oleh" = the level-2 signature or the empty confirmation, and "Disetujui Oleh" with the text "( Direktur /
 CSCO )" and no signer (BR23). The print host waits for the images before `print()`. The image rules of
-wo-signature ui.md → Print stay (`https:` URL only, the note for a partial table).
+wo-signature ui.md → Print stay (`https:` URL only, the note for a partial table). The button "Print PDF" of the RM
+screen (`features/forecast/rm/components/index.tsx:222`) is disabled today when the table has no rows. For a unit in
+the stage Kosong Terkonfirmasi it stays enabled: the print shows the three boxes and the text "Rekomendasi kosong
+dikonfirmasi" in the place of the table (BR14, BR23).
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
@@ -323,52 +339,68 @@ wo-signature ui.md → Print stay (`https:` URL only, the note for a partial tab
 ## Blocking indicators (BR24)
 
 Each row is one cause. The strip shows the cause, the owner, and the action. A disabled button
-shows the same cause. The owners follow the actors of README. The text of request §11.1 is not in
-the repository, so each owner is a design choice (`<!-- verify -->`).
+shows the same cause. The owner follows request §10 (the status owner) and §13 (the responsibility). The
+column "Source" says where the row comes from: **§11.1** is a row of the request matrix with its indicator, **§10** is
+a status owner, and **design** is a cause that the request does not list. A design owner is a choice that the start
+bundle confirms (A12). The role names are those of README → Actors. "Admin Forecast" is the holder of
+`forecast:rm:finalize`. "Admin Kurs" is the holder of `master:exchange_rate:refresh`.
 
-| Cause (text on screen) | Blocks | Owner | Action (text on screen) |
-|---|---|---|---|
-| "RM-005 — Supplier belum tersedia" (an item with no or two active preferred suppliers) | Ajukan | Purchase | "Atur supplier utama item" |
-| "Isi berubah setelah diajukan" (the unit content changed after level 1, flow.md → A8) | Setujui | PPIC | "Ajukan ulang" |
-| "Menunggu Approval Manager Supply Chain" | edit, Ajukan | Manager SC | "Setujui atau Tolak" |
-| "Belum diajukan PPIC" | Setujui | PPIC | "Ajukan" |
-| "Perlu konfirmasi kosong — Manager SC" | Ajukan | Manager SC | "Konfirmasi Kosong" |
-| "Perlu revisi: <reason>" | Setujui | PPIC | "Ubah, lalu ajukan ulang" |
-| "Periode sudah di-finalize" | Setujui | Forecast admin | "Buka periode (Unfinalize)" |
-| "Kurs belum tersedia" (a non-IDR supplier and no valid rate snapshot) | Setujui | Admin kurs | "Perbarui kurs" |
-| "Draft PO masih terbuka: DPO-001 — Supplier A" | Mulai Revisi | Purchase | "Hapus draft dengan alasan" |
-| "PO menunggu persetujuan: PO-0012" | Mulai Revisi | Purchase | "Minta koreksi, lalu hapus draft" |
-| "PO berjalan: PO-0012, qty terbuka 40" | Mulai Revisi | Purchase | "Batalkan qty PO" |
+| Cause (text on screen) | Indicator (request) | Blocks | Owner | Action (text on screen) | Source |
+|---|---|---|---|---|---|
+| "RM-005 — Supplier belum tersedia" (an item with no or two active preferred suppliers). It blocks Setujui too, because the supplier can change after Ajukan | Missing Supplier | Ajukan, Setujui | Purchase | "Atur supplier utama item" | §11.1 for the cause and the action. The owner is a design choice |
+| "Belum diajukan PPIC" | Waiting Signature | Setujui | PPIC | "Ajukan" | §11.1, §13 |
+| "Menunggu Approval Manager Supply Chain" | Waiting Approval | edit, Ajukan | Manager SC | "Setujui atau Tolak" | §11.1, §10 |
+| "Perlu konfirmasi kosong — Manager SC" | Confirmation Required | Ajukan | Manager SC | "Konfirmasi Kosong" | §11.1, §10 |
+| "Pengelompokan belum dipilih" | Action Required | Setujui (n) | Manager SC | "Pilih Gabung atau Pisah" | §11.1, §13 |
+| "Perlu revisi: <reason>" | Revision Required | Setujui | PPIC | "Ubah, lalu ajukan ulang" | §11.1, §10 |
+| "Draft PO sudah dibuat: DPO-001" (shown on an APPROVED unit, information) | PO Generated | – | Purchase | "Lihat Draft PO" | §11.1, §10 |
+| "Draft PO masih terbuka: DPO-001 — Supplier A" | Revision Blocked | Mulai Revisi | Purchase | "Hapus draft dengan alasan" | §11.1, §13 |
+| "PO menunggu persetujuan: PO-0012" | Revision Blocked | Mulai Revisi | Purchase | "Minta koreksi, lalu hapus draft" | §11.1 (BR18) |
+| "PO berjalan: PO-0012, qty terbuka 40" | Revision Blocked | Mulai Revisi | Purchase | "Batalkan qty PO" | §11.1 (BR17) |
+| "Anda tidak punya akses" | Access Restricted | every action | Admin RBAC | "Hubungi pihak berwenang" | §11.1. The owner is a design choice |
+| "Isi berubah setelah diajukan" (the unit content changed after level 1, so the fingerprint differs) | – | Setujui | Manager SC | "Tolak, lalu PPIC mengajukan ulang". The button "Tolak" works with the new fingerprint of a reload | design |
+| "Periode sudah di-finalize" | – | Setujui | Admin Forecast | "Buka periode (Unfinalize)" | design |
+| "Kurs belum tersedia" (a non-IDR supplier and no valid rate snapshot) | – | Setujui | Admin Kurs | "Perbarui kurs" | design |
+
+Rows of the request matrix that do not apply: "Quantity belum lengkap" (a WO always has a quantity; an empty unit is the
+"Perlu konfirmasi kosong" row), "Priority belum ditentukan" (BR2, the default is Non-Priority), and "Generate Draft PO
+gagal" (the approve is synchronous and stores nothing on a failure, Q5).
 
 ## Permission matrix
 
 Roles come from README → Actors and permissions. "Both" is one account with both keys (BR19).
+"Admin Forecast" holds `forecast:rm:finalize`. "Admin Kurs" holds `master:exchange_rate:refresh`.
 Every cell is `allow` or `deny`. A system position passes every check and is not listed. Any
-submit, revise, approve, reject, or confirm under act-as is `deny` for every role (BR19).
+submit, approve, reject, or confirm under act-as is `deny` for every role. Revise under act-as follows the key (Q39).
 
-| Action (permission) | PPIC | Manager SC | Both | Purchase | Reader |
-|---|---|---|---|---|---|
-| see the unit panel, Priority column, and print (`forecast:rm:read` or `prodev:read`) | allow | allow | allow | deny | allow |
-| set Priority, edit quantity (`forecast:rm:submit` and `forecast:rm:workorder-write`) | allow | deny | allow | deny | deny |
-| submit (Ajukan) and Mulai Revisi (`forecast:rm:submit`) | allow | deny | allow | deny | deny |
-| approve, reject, confirm empty (`forecast:rm:approve`) | deny | allow | allow | deny | deny |
-| open "Persetujuan Bulan" (`forecast:rm:approve`) | deny | allow | allow | deny | deny |
-| see the Kandidat WO totals (`forecast:rm:submit` or `forecast:rm:approve`) | allow | allow | allow | deny | deny |
-| work on a Draft PO, see "Sumber" (`purchase:po:<category>:*`) | deny | deny | deny | allow | deny |
-| delete a Draft PO with a reason (`purchase:po:<category>:delete`) | deny | deny | deny | allow | deny |
-| any submit, revise, approve, reject, or confirm under act-as | deny | deny | deny | deny | deny |
+| Action (permission) | PPIC | Manager SC | Both | Purchase | Reader | Admin Forecast | Admin Kurs |
+|---|---|---|---|---|---|---|---|
+| see the unit panel, Priority column, and print (`forecast:rm:read` or `prodev:read`) | allow | allow | allow | deny | allow | deny | deny |
+| set Priority (`forecast:rm:submit`) | allow | deny | allow | deny | deny | deny | deny |
+| edit quantity: General and Discontinue (`forecast:rm:workorder-write`) | allow | deny | allow | deny | deny | deny | deny |
+| edit quantity and discard: Prodev WO (`prodev:manage`) | allow | deny | allow | deny | deny | deny | deny |
+| submit (Ajukan) and Mulai Revisi (`forecast:rm:submit`) | allow | deny | allow | deny | deny | deny | deny |
+| approve, reject, confirm empty (`forecast:rm:approve`) | deny | allow | allow | deny | deny | deny | deny |
+| open "Persetujuan Bulan" (`forecast:rm:approve`) | deny | allow | allow | deny | deny | deny | deny |
+| see the Kandidat WO totals (`forecast:rm:submit` or `forecast:rm:approve`) | allow | allow | allow | deny | deny | deny | deny |
+| approve, correct, "Tambah ke PO" for a legacy unit (old candidate keys, BR27) | deny | deny | deny | allow | deny | deny | deny |
+| work on a Draft PO, see "Sumber" (`purchase:po:<category>:*`) | deny | deny | deny | allow | deny | deny | deny |
+| delete a Draft PO with a reason (`purchase:po:<category>:delete`) | deny | deny | deny | allow | deny | deny | deny |
+| open the period again (`forecast:rm:finalize`) | deny | deny | deny | deny | deny | allow | deny |
+| update the exchange rate (`master:exchange_rate:refresh`) | deny | deny | deny | deny | deny | deny | allow |
+| any submit, approve, reject, or confirm under act-as | deny | deny | deny | deny | deny | deny | deny |
 
-A reader sees the Prodev panel only with `prodev:read`. A role with several keys gets the union.
-The Purchase cells of the Kandidat WO row are `deny` for new-flow units. A Purchase holder of an
-old key (`candidate-approve` or `candidate-correction`) still reaches the tab for old-flow units
-until the cutover units end (README BR20, AC27; [api.md](api.md#keys)).
-The PPIC role holds `forecast:rm:workorder-write` (existing key) for the quantity edit. README
-Actors lists only `forecast:rm:submit`; see [api.md](api.md#keys).
+A reader sees the Prodev panel only with `prodev:read`. An approve or submit holder opens the units of every scope (A13).
+A role with several keys gets the union. The Purchase cells of the Kandidat WO row are `deny` for new-flow units.
+A Purchase holder of an old candidate key reaches the tab for legacy units while BR27 holds (README BR27, AC27,
+AC27c; [api.md](api.md#keys)). Keys are granted to roles in the RBAC editor, not by the seed.
 
 ## List loading mode
 
 Not applicable. No new list screen exists (README Q31, Q30). The tables of the three screens keep
-their paged mode, take 25 (`features/forecast/rm/components/index.tsx:291-292`).
+their paged mode and their own page size: take 25 on the RM screen (`features/forecast/rm/components/index.tsx:291-292`)
+and take 20 on Discontinue (`features/forecast/discontinue/components/material-tab.tsx:136`, `discontinue.schema.ts:25`).
+The Prodev tab keeps its current size. No default changes.
 
 ## List state in the URL (FD04)
 
@@ -382,12 +414,12 @@ All other params stay as today. The Sheet month, the Sheet tab, and the panel ta
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Tolak | `reason` | 400 or 422 → field `reason`; 409 fingerprint → per unit in the result | planned |
+| Tolak | `reason` (the units, fingerprints, and sign-off ids come from the read) | 400 or 422 → field `reason`; 409 fingerprint or sign-off id → per unit in the result | planned |
 | Hapus Draft | `reason`, `expected_version` | 400 → field `reason`; 409 stale version → toast and reload | planned |
-| Setujui | `grouping` (`MERGE` or `SEPARATE`), the units | 409 fingerprint → per unit; 422 → per unit cause | planned |
+| Setujui | `grouping` (`MERGE` or `SEPARATE`), `include_empty`, the units | 409 stale sign-off → per unit; 409 grouping required → show the choice; 422 → per unit cause | planned |
 
-No write dialog sends an `idempotency_key`. The state of the unit makes a repeated request safe
-([flow.md](flow.md#replay-and-idempotency)).
+No write dialog sends an `idempotency_key`. Each request carries the sign-off id that the screen read, and the
+state of the unit makes a repeated request safe ([flow.md](flow.md#replay-and-idempotency)).
 
 ## States
 
@@ -396,6 +428,6 @@ No write dialog sends an `idempotency_key`. The state of the unit makes a repeat
 | Unit panel | skeleton of the boxes | a unit without WO: the strip "Perlu konfirmasi kosong — Manager SC" | `Alert` "Rekomendasi tidak dapat dimuat" with "Coba Lagi" | the clicked button only |
 | Tab "Draft PO per WO" | skeleton rows | "Belum ada Draft PO" and the text "Draft PO dibuat saat Manager SC menyetujui" | row-level `Alert` with "Coba Lagi" | – |
 | Tab "Riwayat" | skeleton rows | "Belum ada riwayat" | `Alert` with "Coba Lagi" | – |
-| Sheet | skeleton rows | per tab: "Tidak ada unit siap", "Tidak ada unit kosong", "Tidak ada unit belum siap", "Belum ada unit selesai" | `Alert` "Daftar unit tidak dapat dimuat" with "Coba Lagi" | the confirm button of the open dialog |
+| Sheet | skeleton rows | per tab: "Tidak ada unit siap", "Tidak ada unit kosong", "Tidak ada unit belum siap", "Belum ada unit selesai" | `Alert` "Daftar unit tidak dapat dimuat" with "Coba Lagi"; the line "Hanya 200 unit pertama. Persempit bulan." when `truncated` | the confirm button of the open dialog |
 | Dialogs | the preview of Setujui: skeleton of the summary | – | see the messages of each dialog | the footer button, "Menyimpan..." |
 | Kandidat WO tab | the existing skeleton | the existing empty text | the existing error | – |
