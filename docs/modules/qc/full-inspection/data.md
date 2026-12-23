@@ -76,7 +76,7 @@ batch does. The order row holds the account, time, and reason that the history s
 
 | ID | Invariant | Rule | Database guard |
 |---|---|---|---|
-| I1 | An order has exactly one owner, and a reason is not blank. An order of a check has no own reason: `deviation_reason` of the check holds it | BR13, BR14 | CHECK |
+| I1 | An order has exactly one owner, and a reason is not blank. An order of a check has no own reason: `deviation_reason` of the check holds it | BR13 | CHECK |
 | I2 | The owner of an order is a HOLD, and for quality a HOLD with its own sample. An order never changes | BR2, BR4, BR13 | insert trigger; frozen trigger |
 | I3 | A full count is `RELEASED`. It has box lines, and its opened box count is not null and is their sum | BR8 | CHECK; one shared deferred check, with a trigger on the insert into `qc_counts` and one on the insert into `qc_count_box_lines`, because lines come after the header. No path adds a line later. The check then refuses a line with boxes, and a line of 0 boxes changes no quantity |
 | I4 | `checked_qty` is above 0 and only on a `RELEASED` check with a `sample_decision_id` | BR6 | CHECK, without NaN |
@@ -96,12 +96,13 @@ sample replaces a HOLD, a "Cek ulang" has a `deviation_reason` (BR15), BR4, A5, 
 at or above Re, which has no database guard today. Older rows have none, and the application drops it until this change, so a guard in the first
 migration would refuse every "Cek ulang" before the new code runs.
 
-Reasons: `deviation_reason` holds the reason against the plan, of a "Cek ulang", and of a destructive test at Re, also when the plan recommends
-HOLD. `recheck_reason` holds only the reason of "Cek lagi". The order row holds the reason of a move.
+Reasons: `deviation_reason` holds the reason against the plan, and of a "Cek ulang".
+`recheck_reason` holds only the reason of "Cek lagi". A move takes no reason, so the order row stores null; an older row keeps its reason
+(special-test BR31).
 
 The checked quantity equals the rest only at the save, under the lot lock. The database cannot compare it later, because the rest changes
-with the final decision. The rest is `startDecisionQuantities(lot).good_qty`: destroyed units already left the undecided quantity, and each
-issue that makes REJECT counts once.
+with the final decision. The rest is `startDecisionQuantities(lot).good_qty`: each issue that makes REJECT counts once, the
+issues of every special test included.
 
 ### Issues of a "Cek ulang" (BR19)
 
@@ -114,7 +115,7 @@ The carried issue is derived and never stored. It is the sum of the REJECT lines
 | Value | Change |
 |---|---|
 | `startDecisionQuantities` | the covered issue adds the carried issue, and the posted REJECT leaves it, as for every other line. So REJECT and the rest to sort both read it, also after a `DECIDED` |
-| Lot quantity of a live plan | with a carried issue above 0: the undecided quantity after the count, or the received quantity before it, minus the carried issue (A9). The units of a destructive test already left the undecided quantity, so they count once. Without a carried issue: as today |
+| Lot quantity of a live plan | with a carried issue above 0: the undecided quantity after the count, or the received quantity before it, minus the carried issue (A9). Without a carried issue: as today |
 | Bound of Total Issue and of the samples | the undecided quantity minus the carried issue |
 | BR4 for quality, a choice or a move | the visual sample of the check against the undecided quantity minus the carried issue |
 | Undecided quantity | no change. A "Cek ulang" still moves no stock |
@@ -148,8 +149,8 @@ While the waiting issue is above 0, every write that lowers the undecided quanti
 | Count reversal with a replacement | only the final balance, so a valid replacement passes |
 | Correction of a quality check | the present balance against the waiting issue of the checks that are left. The older "Cek ulang" cannot be corrected before the newer checks, so the refusal names the number that must be left and the documents to check. More units come back only when the facts allow it: a loan returns, a wrong Goods Issue is reversed, or a wrong count is corrected. After a real consumption the correction stays refused |
 
-The destructive test of the next check is not in this table: the bound of the samples already keeps the waiting issue. The final decision and "Tolak
-seluruh lot" end the lot, so they are free too. All these writes lock the lot row, and each reads the checks after that lock. So a "Cek ulang" and a
+The final decision and "Tolak
+seluruh lot" end the lot, so they are not in this table. All these writes lock the lot row, and each reads the checks after that lock. So a "Cek ulang" and a
 Goods Issue at once give one valid order, and the second one reads the first.
 
 ### Lines for Purchasing

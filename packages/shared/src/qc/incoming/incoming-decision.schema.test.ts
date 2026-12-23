@@ -113,7 +113,7 @@ describe("special tests of a check (special-test BR2–BR4, BR24)", () => {
   const PLAN_KEY = "b".repeat(64);
   const specialLine = { defect_qty: 1, reason: "Bocor", photos: [] };
   const special = (patch: Record<string, unknown> = {}): Record<string, unknown> => ({
-    name: "Uji Bocor", destructive: false, sampling_plan_key: PLAN_KEY, total_issue_qty: 0, defects: [], ...patch,
+    name: "Uji Bocor", sampling_plan_key: PLAN_KEY, total_issue_qty: 0, defects: [], ...patch,
   });
   const withTests = (tests: unknown, patch: Record<string, unknown> = {}): Record<string, unknown> =>
     ({ ...item, total_reject_qty: 0, defects: [], special_tests: tests, ...patch });
@@ -198,7 +198,13 @@ describe("special tests of a check (special-test BR2–BR4, BR24)", () => {
     for (const reason of ["   ", "x".repeat(501), "Botol\u0000kaca"]) {
       expect(itemPaths(withTests([special({ sampling_standard_slug: "std", sampling_reason: reason })]))).toEqual(["special_tests.0.sampling_reason"]);
     }
-    expect(itemPaths(withTests([special({ destructive: "ya" })]))).toEqual(["special_tests.0.destructive"]);
+  });
+
+  test("AC58, AB13: the old tick destructive, true or false, is an unknown key of the test (BR30, S10)", () => {
+    for (const destructive of [true, false]) {
+      expect(itemPaths(withTests([special({ destructive })]))).toEqual(["special_tests.0"]);
+      expect(messages(withTests([special({ destructive })]))).toEqual(['Unrecognized key: "destructive"']);
+    }
   });
 
   test("AB1: a test object is strict; a destroyed quantity or a Goods Issue line is refused (S10)", () => {
@@ -367,7 +373,7 @@ describe("full inspection fields of a check (full-inspection BR2, BR6, BR9, BR16
   test("AB10: a sort result takes no new sample", () => {
     const parsed = QCDecisionItemInputSchema.safeParse({ ...result, sampling_plan_key: PLAN_KEY });
     expect(paths(parsed).filter((path) => path !== "sampling_plan_key")).toEqual(["checked_qty"]);
-    const tests = [{ name: "Uji A", destructive: false, sampling_plan_key: PLAN_KEY, total_issue_qty: 0 }];
+    const tests = [{ name: "Uji A", sampling_plan_key: PLAN_KEY, total_issue_qty: 0 }];
     expect(itemPaths({ ...result, special_tests: tests }).filter((path) => !path.endsWith("sampling_plan_key"))).toEqual(["checked_qty"]);
   });
 
@@ -387,11 +393,11 @@ describe("RequestQCIncomingFullInspectionSchema (full-inspection BR13, S10, S11)
   const move = { expected_version: 3, idempotency_key: KEY, lot_slug: "lot-a", expected_lot_version: 2, check: "QUALITY" };
   const movePaths = (value: unknown) => paths(RequestQCIncomingFullInspectionSchema.safeParse(value));
 
-  test("names the check, with or without a reason", () => {
+  test("names the check; a reason is an unknown key, also a blank one (special-test BR31)", () => {
     expect(movePaths(move)).toEqual([]);
-    expect(RequestQCIncomingFullInspectionSchema.parse({ ...move, check: "COUNT", reason: " Diminta produksi " }).reason).toBe("Diminta produksi");
+    expect(movePaths({ ...move, check: "COUNT" })).toEqual([]);
     expect(movePaths({ ...move, check: "SORT" })).toEqual(["check"]);
-    for (const reason of ["", " ", "x".repeat(501), "a\u0000b"]) expect(movePaths({ ...move, reason })).toEqual(["reason"]);
+    for (const reason of ["Diminta produksi", "", "a\u0000b"]) expect(movePaths({ ...move, reason })).toEqual([""]);
   });
 
   test("needs both versions and the key, and refuses a value that the server computes", () => {

@@ -156,9 +156,8 @@ const QCIssueCorrectionResponseSchema = z.object({
   created_at: zDate,
 });
 
-// special-test BR23: a Goods Issue of a special test is not reversed once its lot has a final decision or "Tolak seluruh lot".
 // full-inspection A5: a Goods Issue that gives units back to the undecided quantity is not reversed while a sort result is active.
-export const QCIssueReversalBlocked = ["LOT_DECIDED", "LOT_SORTED"] as const;
+export const QCIssueReversalBlocked = ["LOT_SORTED"] as const;
 export const QCIssueReversalBlockedSchema = z.enum(QCIssueReversalBlocked);
 export type QCIssueReversalBlockedDTO = z.infer<typeof QCIssueReversalBlockedSchema>;
 
@@ -197,9 +196,7 @@ export const ResponseQCIssueSchema = z.object({
   attachments: z.array(ResponseQCAttachmentSchema).optional(),
   // Additive (special-test, Goods Issue list): the lot code of the items; null when the items hold more than one lot.
   lot_code: z.string().nullable().optional(),
-  // Additive (special-test BR11): the special test whose destroyed units this Goods Issue posts; null for any other Goods Issue.
-  special_test: z.object({ name: z.string() }).nullable().optional(),
-  // Additive (special-test BR23, detail): why "Balik" is refused now; null when nothing blocks it. The server checks it again.
+  // Additive (full-inspection A5, detail): why "Balik" is refused now; null when nothing blocks it. The server checks it again.
   reversal_blocked: QCIssueReversalBlockedSchema.nullable().optional(),
   // Mutation responses: true when an idempotent replay returns the first result.
   replayed: z.boolean().optional(),

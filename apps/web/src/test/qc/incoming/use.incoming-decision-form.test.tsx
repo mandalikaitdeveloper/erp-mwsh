@@ -281,7 +281,7 @@ const readOf = (slug: string, purpose: "VISUAL" | "SPECIAL" = "VISUAL") =>
 const card = (fields: Partial<SpecialTestLine> = {}): SpecialTestLine => ({ ...blankSpecialTest(), name: "Uji Bocor", total_issue_qty: "0", ...fields });
 /** A counted lot in Gudang QC that waits for its first check. */
 const waiting = (lot: Record<string, unknown> = {}) =>
-  incomingWith([wireLot("lot-0012", { special_plan: specialPlan, special_test_blockers: [], special_sample_qty: 0, ...lot })]);
+  incomingWith([wireLot("lot-0012", { special_plan: specialPlan, ...lot })]);
 
 const onDraft = vi.fn();
 function useFirstCheck(incoming: ResponseQCIncomingDTO) {
@@ -628,9 +628,9 @@ describe("full-inspection: the save of the first check", () => {
 describe("special-test: the save", () => {
   it("sends the cards, and the draft of the sent save keeps the special tests and their reads", async () => {
     samplingPlansMock.mockImplementation(async (_slug: string, standard: string, _isCurrent: unknown, purpose?: "SPECIAL") => readOf(standard, purpose ?? "VISUAL"));
-    decideMock.mockResolvedValue({ ...waiting({ hold_qty: 987, special_sample_qty: 13 }), version: 4 });
+    decideMock.mockResolvedValue({ ...waiting(), version: 4 });
     const { result } = await mountFirst(waiting());
-    enter(result, { total_reject_qty: "0", has_special_tests: true, special_tests: [card({ destructive: true }), card({ name: "Uji Tekan" })] });
+    enter(result, { total_reject_qty: "0", has_special_tests: true, special_tests: [card(), card({ name: "Uji Tekan" })] });
     await pick(result, 1, "kritis");
     act(() => result.current.form.setValue("special_tests.1.sampling_reason", "Botol kaca baru"));
     await waitFor(() => expect(result.current.waiting).toBe(false));
@@ -638,8 +638,8 @@ describe("special-test: the save", () => {
     await act(async () => { await result.current.save(); });
     await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
     expect(item().special_tests).toEqual([
-      { name: "Uji Bocor", destructive: true, sampling_plan_key: SPECIAL_KEY, total_issue_qty: 0 },
-      { name: "Uji Tekan", destructive: false, sampling_plan_key: planOf("kritis", "SPECIAL").plan_key, sampling_standard_slug: "kritis", sampling_reason: "Botol kaca baru", total_issue_qty: 0 },
+      { name: "Uji Bocor", sampling_plan_key: SPECIAL_KEY, total_issue_qty: 0 },
+      { name: "Uji Tekan", sampling_plan_key: planOf("kritis", "SPECIAL").plan_key, sampling_standard_slug: "kritis", sampling_reason: "Botol kaca baru", total_issue_qty: 0 },
     ]);
     const [{ values, specialReads }] = onDraft.mock.calls[0]!;
     expect(values).toMatchObject({ has_special_tests: true, special_tests: result.current.form.getValues("special_tests") });

@@ -13,7 +13,6 @@ import {
     type DecisionIssue,
     type DecisionLot,
     type DecisionPlan,
-    type DecisionSpecialTest,
     type LotCheck,
     type QualityCheckEntry,
     type SpecialTestCheck,
@@ -48,17 +47,17 @@ export type DecisionHistory = {
 };
 type StoredCheck = LotCheck & { row: DecisionRow };
 
-type LineTest = DecisionSpecialTest & { decision_id: string };
+type LineTest = { decision_id: string; position: number };
 
 /**
- * The special tests that the lines of the decisions name (special-test N10, BR13): their position and destructive flag. One
+ * The special tests that the lines of the decisions name (special-test N10, BR26): their decision and position. One
  * statement, and none when no line belongs to a special test (D09): a nested relation read would send it for every history read.
  * A test without a line changes no rule, so it needs no row here.
  */
 async function readLineTests(tx: QCClient, rows: readonly DecisionRow[]): Promise<Map<string, LineTest>> {
     const ids = [...new Set(rows.flatMap((row) => row.defects.flatMap((defect) => (defect.special_test_id === null ? [] : [defect.special_test_id]))))];
     if (ids.length === 0) return new Map();
-    const tests = await tx.qCDecisionSpecialTest.findMany({ where: { id: { in: ids } }, select: { id: true, decision_id: true, position: true, destructive: true } });
+    const tests = await tx.qCDecisionSpecialTest.findMany({ where: { id: { in: ids } }, select: { id: true, decision_id: true, position: true } });
     return new Map(tests.map(({ id, ...test }) => [id, test]));
 }
 
@@ -143,9 +142,9 @@ export function assertLotBatch(lot: Pick<LockedLot, "lot_code" | "supplier_batch
     );
 }
 
-/** What the calculation rules read from the locked lot. The posted special-test Goods Issues are out of the whole (special-test BR22). */
+/** What the calculation rules read from the locked lot. */
 export const toDecisionLot = (lot: LockedLot, history: DecisionHistory, plan: DecisionPlanRow | null): DecisionLot =>
-    ({ lot_qty: toQty(lot.accepted_qty), undecided_qty: toQty(lot.hold_qty), special_sample_qty: toQty(lot.special_sample_qty), ...history.issues, decisions: history.decisions, plan });
+    ({ lot_qty: toQty(lot.accepted_qty), undecided_qty: toQty(lot.hold_qty), ...history.issues, decisions: history.decisions, plan });
 
 /** The plan of a decision: what the rules read, and the row that it stores. Null for a lot without a plan (BR42). */
 export type DecisionPlanRow = Omit<Prisma.QCDecisionSamplingPlanCreateManyInput, "decision_id">;

@@ -318,7 +318,7 @@ export function useIncomingReceive(slug: string, slot: IncomingReceiveSlot, onRe
 export function useIncomingCorrect(slug: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.correct>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
-    // Every Goods Issue detail too: a corrected decision or receipt changes whether the lot of a special test sample is decided (BR23).
+    // Every Goods Issue detail too: a corrected sort result changes whether its lot blocks a reversal (full-inspection AC23, LOT_SORTED).
     invalidates: () => [...incomingOwnKeys(slug), ...INCOMING_PURCHASE_KEYS, qcIssueKeys.all],
     alsoInvalidate: (client) => Promise.all([invalidateAllRMStockCaches(client), invalidateAllFGStockCaches(client)]),
     reloads: () => incomingOwnKeys(slug),
@@ -328,8 +328,8 @@ export function useIncomingCorrect(slug: string) {
 /** One move of a HOLD to "Sortir 100%" or "Hitung 100%" (full-inspection BR13). `lot_code` names the toast and stays out of the request. */
 export type FullInspectionCommand = { lot_code: string; body: Omit<RequestQCIncomingFullInspectionDTO, "idempotency_key"> };
 
-// Refusals that the server gives only after its replay check (FS12, L305; full-inspection api.md → Lost answers). A missing reason
-// (422 VALIDATION_ERROR) can come before that check, so it is not listed.
+// Refusals that the server gives only after its replay check (FS12, L305; full-inspection api.md → Lost answers). A 422
+// VALIDATION_ERROR can come before that check, so it is not listed.
 export const FULL_INSPECTION_POST_REPLAY_CODES = ["STALE_VERSION", "QC_STATE_INVALID", "QC_FULL_INSPECTION_NOT_OFFERED"] as const;
 
 /**

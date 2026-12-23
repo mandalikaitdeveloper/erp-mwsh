@@ -3,10 +3,9 @@ import { InputForm } from "@/components/ui/form/input";
 import { formatNumber } from "@/lib/utils";
 import { qty } from "@/features/qc/qc-format";
 import {
-  checkedQuantity, holdSample, sortMoveNeedsReason, sortResultBlocker, type DecisionContext, type DecisionFormValues, type IncomingLot,
+  checkedQuantity, holdSample, sortResultBlocker, type DecisionContext, type DecisionFormValues, type IncomingLot,
 } from "../incoming-decision-forms";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
-import { DestructiveSortWarning } from "./full-inspection-move-card";
 import { Amount, CARD, CheckDefectLines, NotesInput, shownGood, Sign, TotalIssueInput } from "./incoming-decision-lot";
 import { touchField } from "./lot-fields";
 
@@ -33,7 +32,6 @@ export function SortResultForm({ form, values, context, lot, onPreparing, onOpen
           {`Sampel: ${formatNumber(defectQty)} issue dari ${formatNumber(plan.sample_size)} unit.${counted ? ` Sisa yang disortir: ${qty(checkedQuantity(context), uom)}` : ""}`}
         </p>
       )}
-      {sortMoveNeedsReason(hold) && <DestructiveSortWarning />}
       {blocker !== null ? <p role="status" className="rounded-md border border-warning/40 px-3 py-2.5 text-sm">{blocker}</p> : (
         <>
           <section role="group" aria-labelledby="sort-result" className={CARD}>

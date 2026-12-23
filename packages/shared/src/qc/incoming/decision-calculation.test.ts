@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  activeDecisions, decisionsBeforeRecheck, destructiveTestAtRe, entryRecommendation, findQualityCheckIssues, findRecheckIssues, hasOpenHold, lotQualityStatus, needsDeviationReason, offersFullSort,
+  activeDecisions, decisionsBeforeRecheck, entryRecommendation, findQualityCheckIssues, findRecheckIssues, hasOpenHold, lotQualityStatus, needsDeviationReason, offersFullSort,
   QC_SPECIAL_SAMPLE_ABOVE_LOT_MESSAGE, recommendDecision, samplesAboveUndecided, specialTestsAtRe, startDecisionQuantities, sumDefects,
   summarizeLotDecisions, type DecisionDefectInput, type DecisionLot, type LotDecision, type QualityCheckEntry,
   quantityToCheck, recheckIssues, type LotCheck,
@@ -154,14 +154,14 @@ describe("open HOLD and quality status (BR50, BR53, lot-release BR6)", () => {
   });
 });
 
-// special-test: docs/modules/qc/special-test/README.md (BR9, BR13, BR14, BR21, BR22). L1 is 1.000 PCS, counted, with the visual
+// special-test: docs/modules/qc/special-test/README.md (BR9, BR21, BR26). L1 is 1.000 PCS, counted, with the visual
 // plan "Umum AQL 4,0" (n 80, Ac 7 / Re 8) and the Default Uji Khusus "Uji Khusus AQL 1,0" (n 13, Ac 0 / Re 1).
-describe("special tests (special-test BR9, BR13, BR14, BR21, BR22)", () => {
+describe("special tests (special-test BR9, BR21, BR26)", () => {
   const SPECIAL_PLAN = { sample_size: 13, ac: 0 };
   const visual = (...quantities: number[]): DecisionDefectInput[] => sample(...quantities);
   const ofTest = (position: number, ...quantities: number[]): DecisionDefectInput[] =>
     quantities.map((defect_qty) => ({ source: "SAMPLE", defect_qty, special_test_position: position }));
-  const withTests = (decision: LotDecision, tests: { position: number; destructive: boolean }[]): LotDecision => ({ ...decision, special_tests: tests });
+  const withTests = (decision: LotDecision, tests: LotDecision["special_tests"]): LotDecision => ({ ...decision, special_tests: tests });
   const specialCheck = (total_issue_qty: number, plan = SPECIAL_PLAN) => ({ total_issue_qty, plan });
 
   test("AC19: visual Jumlah cacat 3 (Ac 7) and a special test with Jumlah cacat 1 (Ac 0) recommend HOLD and name the test", () => {
@@ -188,50 +188,29 @@ describe("special tests (special-test BR9, BR13, BR14, BR21, BR22)", () => {
     expect(entryRecommendation(lotOf(100, [], null), 0, [specialCheck(1)])).toBeNull();
   });
 
-  test("AC30: visual baris issue 3 and a non-destructive test with baris issue 2 give REJECT 5 after a Release", () => {
-    const released = withTests(first(0, 0, [...visual(3), ...ofTest(1, 2)]), [{ position: 1, destructive: false }]);
+  test("AC30: visual baris issue 3 and a special test with baris issue 2 give REJECT 5 after a Release", () => {
+    const released = withTests(first(0, 0, [...visual(3), ...ofTest(1, 2)]), [{ position: 1 }]);
     const lot = lotOf(1_000, [{ ...released, result: "RELEASED" }]);
 
     expect(startDecisionQuantities(lot)).toEqual({ good_qty: 995, reject_qty: 5 });
   });
 
-  test("AC31, AC32: a destructive test of 13 pcs with baris issue 1 is out of REJECT, and the sorting base is 984", () => {
-    const decision = withTests(first(0, 0, [...visual(3), ...ofTest(1, 1)], "HOLD"), [{ position: 1, destructive: true }]);
-    // 1.000 − 13 destroyed = 987 undecided; REJECT = the visual 3; base = 987 − 3 = 984.
-    const lot: DecisionLot = { lot_qty: 1_000, undecided_qty: 987, special_sample_qty: 13, decisions: [{ ...decision, result: "RELEASED" }], plan: PLAN };
+  test("AC47 (BR26): visual issue lines of 3 and the line of 1 of \"Uji Bocor\", saved as Release, give Issue Kualitas 4 and Good 996", () => {
+    const released = withTests(first(0, 0, [...visual(3), ...ofTest(1, 1)], "HOLD"), [{ position: 1 }]);
+    const lot = lotOf(1_000, [{ ...released, result: "RELEASED" }]);
 
-    expect(startDecisionQuantities(lot)).toEqual({ good_qty: 984, reject_qty: 3 });
-    expect(startDecisionQuantities({ ...lot, decisions: [hold(decision)] })).toEqual({ good_qty: 984, reject_qty: 3 });
+    expect(startDecisionQuantities(lot)).toEqual({ good_qty: 996, reject_qty: 4 });
+    expect(summarizeLotDecisions(lot.decisions).covered_defect_qty).toBe(4);
   });
 
-  test("BR13: the lines of a later decision that reuses the sample are references, counted once on the sample owner", () => {
-    const owner = withTests(first(0, 0, [...visual(3), ...ofTest(1, 2)], "HOLD"), [{ position: 1, destructive: false }]);
-    const reference = withTests(later(0, 0, [...ofTest(1, 2), ...sorting(4)]), [{ position: 1, destructive: false }]);
+  test("BR26: the lines of a later decision that reuses the sample are references, counted once on the sample owner", () => {
+    const owner = withTests(first(0, 0, [...visual(3), ...ofTest(1, 2)], "HOLD"), [{ position: 1 }]);
+    const reference = withTests(later(0, 0, [...ofTest(1, 2), ...sorting(4)]), [{ position: 1 }]);
     // Owner: 3 visual + 2 special; the later decision adds its 4 sortir lines only.
     const lot = lotOf(1_000, [hold(owner), { ...reference, result: "RELEASED" }]);
 
     expect(startDecisionQuantities(lot)).toEqual({ good_qty: 991, reject_qty: 9 });
     expect(summarizeLotDecisions(lot.decisions).covered_defect_qty).toBe(9);
-  });
-
-  test("AC41: after 13 destroyed units, Tolak seluruh lot rejects the 987 left and the lot status is REJECT (987 + 13 = 1.000)", () => {
-    const held = hold(withTests(first(0, 0, [...visual(3), ...ofTest(1, 1)], "HOLD"), [{ position: 1, destructive: true }]));
-    const lot: DecisionLot = { lot_qty: 1_000, undecided_qty: 987, special_sample_qty: 13, decisions: [held], plan: PLAN };
-
-    expect(issuePaths(check("REJECT_LOT"), lot)).toEqual([]);
-    expect(lotQualityStatus(1_000, [held, later(0, 987)], 13)).toBe("REJECT");
-    // Without the special balance the rule stays as today: 987 is not the whole lot.
-    expect(issuePaths(check("REJECT_LOT"), { ...lot, special_sample_qty: undefined })).toContain("result");
-    expect(lotQualityStatus(1_000, [held, later(0, 987)])).toBeNull();
-  });
-
-  test("AC41 after AC35: the corrected Cek ulang keeps its 13 destroyed units, and a new HOLD still compares with 1.000 − 13", () => {
-    const newHold = hold(first(0, 0, visual(9), "HOLD"));
-    const lot: DecisionLot = { lot_qty: 1_000, undecided_qty: 987, special_sample_qty: 13, decisions: [newHold], plan: PLAN };
-
-    expect(issuePaths(check("REJECT_LOT"), lot)).toEqual([]);
-    // 12 more units left by another Goods Issue: 975 is not the whole rest of 987.
-    expect(issuePaths(check("REJECT_LOT"), { ...lot, undecided_qty: 975 })).toContain("result");
   });
 
   test("AC29 (BR21): on a counted lot of 30, the visual 13 and two special tests of 13 (39) are refused; one special test (26) passes", () => {
@@ -245,7 +224,7 @@ describe("special tests (special-test BR9, BR13, BR14, BR21, BR22)", () => {
   });
 });
 
-describe("full inspection of the quality check (full-inspection BR3, BR4, BR6, BR7, BR14)", () => {
+describe("full inspection of the quality check (full-inspection BR3, BR4, BR6, BR7; special-test BR31)", () => {
   const visual3 = { total_issue_qty: 0, plan: { sample_size: 13, ac: 0 } };
   const sort = (checked_qty: number, issues: number): QualityCheckEntry =>
     ({ result: "RELEASED", total_reject_qty: issues, defects: issues > 0 ? [{ defect_qty: issues }] : [], checked_qty });
@@ -273,15 +252,15 @@ describe("full inspection of the quality check (full-inspection BR3, BR4, BR6, B
     expect(startDecisionQuantities(after(held, 150))).toEqual({ good_qty: 830, reject_qty: 170 });
   });
 
-  test("AC24: 987 undecided after 13 destroyed units, minus 3 issues, leaves 984 to sort", () => {
-    const held: DecisionLot = {
-      lot_qty: 1_000, undecided_qty: 987, special_sample_qty: 13, plan: PLAN,
-      decisions: [{
-        ...hold(first(0, 0, [...sample(3), { source: "SAMPLE", defect_qty: 1, special_test_position: 1 }], "HOLD")), special_tests: [{ position: 1, destructive: true }],
-      }],
-    };
-    expect(findQualityCheckIssues(sort(984, 0), held)).toEqual([]);
-    expect(issuePaths(sort(987, 0), held)).toEqual(["checked_qty"]);
+  test("special-test AC55 (BR31): with visual issues 3 and \"Uji Bocor\" at its Re 1, Sortir 100% needs no reason, and 996 are left to sort", () => {
+    const order: QualityCheckEntry = { ...check("HOLD", [3]), special_tests: [{ ...visual3, total_issue_qty: 1 }], full_inspection: true };
+    expect(needsDeviationReason(order, lotOf(1_000))).toBe(false);
+    expect(issuePaths(order, lotOf(1_000))).toEqual([]);
+    const lines = [...sample(3), { source: "SAMPLE" as const, defect_qty: 1, special_test_position: 1 }];
+    const held = lotOf(1_000, [{ ...hold(first(0, 0, lines, "HOLD")), special_tests: [{ position: 1 }] }]);
+    expect(startDecisionQuantities(held)).toEqual({ good_qty: 996, reject_qty: 4 });
+    expect(findQualityCheckIssues(sort(996, 0), held)).toEqual([]);
+    expect(issuePaths(sort(997, 0), held)).toEqual(["checked_qty"]);
   });
 
   test("a rest with decimals is exact (D07)", () => {
@@ -294,18 +273,6 @@ describe("full inspection of the quality check (full-inspection BR3, BR4, BR6, B
     expect(issuePaths({ ...check("HOLD", [3]), full_inspection: true }, lotOf(1_000))).toEqual(["deviation_reason"]);
     expect(issuePaths({ ...check("HOLD", [3], "Cacat kritis"), full_inspection: true }, lotOf(1_000))).toEqual([]);
     expect(issuePaths({ ...check("HOLD", [9]), full_inspection: true }, lotOf(1_000))).toEqual([]);
-  });
-
-  test("AC17 (BR14): a destructive test at its Re needs a reason for Sortir 100%, and not for a plain Hold", () => {
-    const failed = { ...visual3, total_issue_qty: 1 };
-    const held = (destructive: boolean, full_inspection?: boolean): QualityCheckEntry =>
-      ({ ...check("HOLD", [3]), special_tests: [{ ...failed, destructive }], ...(full_inspection && { full_inspection }) });
-    expect(destructiveTestAtRe([{ ...failed, destructive: true }])).toBe(true);
-    expect(destructiveTestAtRe([{ ...failed, destructive: false }, { ...visual3, destructive: true }, failed])).toBe(false);
-    expect(issuePaths(held(true, true), lotOf(1_000))).toEqual(["deviation_reason"]);
-    expect(issuePaths({ ...held(true, true), deviation_reason: "Sortir visual saja" }, lotOf(1_000))).toEqual([]);
-    expect(issuePaths(held(false, true), lotOf(1_000))).toEqual([]);
-    expect(issuePaths(held(true), lotOf(1_000))).toEqual([]);
   });
 
   test("AC29 (BR4): no offer without a plan or an own sample, or when the sample is the whole rest", () => {
@@ -332,11 +299,9 @@ describe("Cek ulang of the quality check (full-inspection BR15)", () => {
     expect(recheckPaths(check("RECHECK", [3], "  "))).toEqual(["deviation_reason"]);
   });
 
-  test("a special test at its Re refuses it, destructive or not", () => {
-    for (const destructive of [true, false]) {
-      const tests = [{ total_issue_qty: 1, plan: { sample_size: 13, ac: 0 }, destructive }];
-      expect(recheckPaths({ ...check("RECHECK", [], "Salah catat"), special_tests: tests })).toEqual(["result"]);
-    }
+  test("a special test at its Re refuses it", () => {
+    const tests = [{ total_issue_qty: 1, plan: { sample_size: 13, ac: 0 } }];
+    expect(recheckPaths({ ...check("RECHECK", [], "Salah catat"), special_tests: tests })).toEqual(["result"]);
   });
 
   test("a lot without a plan has no Re, so only the reason is needed", () => {
@@ -412,12 +377,25 @@ describe("issues of a Cek ulang stay in REJECT (full-inspection BR19)", () => {
     expect(startDecisionQuantities(lotAfter([recheck(7), recheck(6), recheck(5), checkOf("RELEASED", 0)], 1_000))).toEqual({ good_qty: 982, reject_qty: 18 });
   });
 
-  test("the issues of a destructive test stay out; those of another special test count (special-test BR13)", () => {
+  test("the issues of every special test count (special-test BR26)", () => {
     const tested = recheck(0, {
       defects: [...sample(1), { source: "SAMPLE", defect_qty: 2, special_test_position: 1 }, { source: "SAMPLE", defect_qty: 4, special_test_position: 2 }],
-      special_tests: [{ position: 1, destructive: true }, { position: 2, destructive: false }],
+      special_tests: [{ position: 1 }, { position: 2 }],
     });
-    expect(recheckIssues([tested]).carried_issue_qty).toBe(5);
+    expect(recheckIssues([tested])).toEqual({ carried_issue_qty: 7, waiting_issue_qty: 7 });
+  });
+
+  test("special-test N9 (BR31): a Cek ulang with visual issues 3 and a special-test issue 1 sets 4 units apart, not the n of the test", () => {
+    // Before the next check: the special test (n 7, Ac 1) is below its Re, so QC saves the Cek ulang with a reason.
+    const small = lotOf(10, [], { sample_size: 5, ac: 9 });
+    const uji = { total_issue_qty: 1, plan: { sample_size: 7, ac: 1 } };
+    // Boundary: 3 + 1 is below the 10 to check, and 3 + 7 is not.
+    expect(findRecheckIssues({ ...check("RECHECK", [3], REASON), special_tests: [uji] }, small)).toEqual([]);
+    // The stored Cek ulang: the next check leaves out 4 units, and Keputusan Akhir proposes REJECT 4.
+    const lines = [...sample(3), { source: "SAMPLE" as const, defect_qty: 1, special_test_position: 1 }];
+    const checks = [recheck(0, { defects: lines, special_tests: [{ position: 1 }] }), checkOf("RELEASED", 0)];
+    expect(quantityToCheck(lotAfter(checks.slice(0, 1), 1_000))).toBe(996);
+    expect(startDecisionQuantities(lotAfter(checks, 1_000))).toEqual({ good_qty: 996, reject_qty: 4 });
   });
 
   test("a posted final decision takes the waiting issues, not the carried ones; its correction makes them wait again", () => {
@@ -453,11 +431,10 @@ describe("issues of a Cek ulang stay in REJECT (full-inspection BR19)", () => {
     const second = lotAfter([recheck(5)], 10, null);
     expect(findRecheckIssues(again(5), second)).toEqual(nothingLeft);
     expect(findRecheckIssues(again(4), second)).toEqual([]);
-    // The issues of a special test count, and a destructive test takes its whole sample out of the lot.
+    // The issues of a special test count; its sample does not.
     const small = lotOf(10, [], { sample_size: 5, ac: 9 });
     const plan = { sample_size: 5, ac: 9 };
     expect(findRecheckIssues(again(5, [{ total_issue_qty: 5, plan }]), small)).toEqual(nothingLeft);
-    expect(findRecheckIssues(again(5, [{ total_issue_qty: 0, plan, destructive: true }]), small)).toEqual(nothingLeft);
-    expect(findRecheckIssues(again(4, [{ total_issue_qty: 0, plan, destructive: true }]), small)).toEqual([]);
+    expect(findRecheckIssues(again(5, [{ total_issue_qty: 4, plan }]), small)).toEqual([]);
   });
 });

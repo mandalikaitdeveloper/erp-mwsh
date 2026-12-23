@@ -64,6 +64,8 @@ Add each new run here first. Then update the skill row. The active model recomme
 | 2026-12-21 | AGY 1.6.1 (Orca 1.4.314) | orca | reviewer | gemini-4-neon-high | this repo | **fail**: `worker-start --agent agy` gave `agent_unconfigured`, as on 2026-12-09 |
 | 2026-12-22 | Claude 2.1.355 (Orca 1.4.314) | orca | worker | claude-opus-5-6 | this repo (throwaway branch) | **pass**: two commits, Postgres and Redis reachable, no file left; worktree removed |
 | 2026-12-23 | AGY 1.6.2 (Orca 1.4.314) | orca | reviewer | gemini-4-neon-high | this repo (detached review worktree `tuskfish-review`) | **pass**: antigravity agent, SHA `e2e462d44`, five read commands exit 0, clean before and after, `worker_done` (ctx_f3464d5b1131). The spec forbade writes, so a refused write was not tested: Orca has no sandbox flag |
+| 2026-12-23 | AGY 1.6.2 | cli | reviewer | gemini-4-neon-high | this repo (detached worktree `loach-review`) | **pass** with `--mode plan --sandbox`: a write probe and a shell probe were auto-denied, no file left. One denied MCP call also ends the run without a reply, so the spec must forbid MCP tools |
+| 2026-12-23 | Claude 2.1.355 (Orca 1.4.314) | orca | worker | claude-opus-5-5 | this repo (throwaway branch `chore/qcnd-probe-worker`) | **pass**: Bun 1.4.5, Postgres on 55441 and test Redis on 6380 reachable, two commits, clean status, `worker_done` (ctx_bb7b8444ac7b) |
 
 Known machine facts (2026-11-20): Claude 2.1.311, Codex 0.169.0, AGY 1.5.12, OpenCode 2.0.27,
 Orca 1.4.265, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow

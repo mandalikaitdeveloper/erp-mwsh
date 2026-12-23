@@ -23,7 +23,7 @@ type Command = Pick<QCCommand<object, unknown>, "command" | "uncertain" | "saved
 type Case = { name: string; hook: () => Command; send: ReturnType<typeof vi.fn>; target: string[]; body: object; toast: string; read: QueryKey | null; keys: QueryKey[] };
 const LOTS = ["qc.penyerahan", "lots"], DOCUMENTS = ["qc.penyerahan", "list"], INCOMING = ["qc.incoming"], PO = ["purchase-po"];
 const ISSUES = ["qc.issue", "list"];
-// A Goods Issue movement changes the undecided rest of its lot, so every Goods Issue detail goes stale (special-test BR23).
+// A Goods Issue movement changes the undecided rest of its lot, so every Goods Issue detail goes stale (full-inspection AC23).
 const ISSUE_DETAILS = ["qc.issue", "detail"];
 const items = [{ issue_item_slug: "iss-item-1", qty: 2, expected_lot_version: 2 }];
 const as = (hook: () => unknown) => hook as () => Command;

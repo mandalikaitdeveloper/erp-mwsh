@@ -9,7 +9,6 @@ import type { CurrentHoldActions } from "./incoming-hold-action.shared.js";
 import type {
     QCSamplingPlanDTO,
     QCSamplingPlanStoredDTO,
-    QCSpecialTestBlockerDTO,
     ResponseQCDecisionSpecialTestDTO,
     ResponseQCIncomingDTO,
 } from "../incoming.schema.js";
@@ -19,11 +18,10 @@ import type {
 
 /**
  * One stored special test with its plan snapshot (special-test BR20). The label of its version comes from one read for all tests
- * (readSpecialTestVersions), and its Goods Issue from the Goods Issues of its decision: a nested relation read would send its
- * statement also for a detail without any special test (D09).
+ * (readSpecialTestVersions): a nested relation read would send its statement also for a detail without any special test (D09).
  */
 const specialTestSelect = {
-    id: true, position: true, name: true, destructive: true, defect_qty: true, recommendation: true, standard_id: true,
+    id: true, position: true, name: true, defect_qty: true, recommendation: true, standard_id: true,
     level: true, lot_min: true, lot_max: true, lot_qty: true, cell_sample_size: true, cell_ac: true, sample_size: true, ac: true,
     full_inspection_reason: true, was_default: true, chosen_reason: true,
 } satisfies Prisma.QCDecisionSpecialTestSelect;
@@ -40,7 +38,7 @@ export const decisionLotInclude = {
             issues: {
                 orderBy: { issue_number: "asc" },
                 select: {
-                    slug: true, issue_number: true, purpose: true, recipient_name: true, purpose_detail: true, status: true, special_test_id: true,
+                    slug: true, issue_number: true, purpose: true, recipient_name: true, purpose_detail: true, status: true,
                     items: { select: { issued_qty: true } },
                 },
             },
@@ -55,11 +53,10 @@ type DecisionLotRow = Prisma.QCLotGetPayload<{ include: typeof decisionLotInclud
 type DecisionPart = Pick<
     NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number],
     | "decisions" | "sampling_plan" | "quality_status" | "stock_place" | "available_qty" | "handed_over_qty" | "total_box_count"
-    | "special_plan" | "special_test_blockers" | "special_sample_qty"
+    | "special_plan"
 >;
 type DecisionRow = DecisionLotRow["decisions"][number];
 type SpecialTestRow = DecisionRow["special_tests"][number];
-type IssueRow = DecisionRow["issues"][number];
 
 // ─── Sampling plan ───────────────────────────────────────────────────────────
 type SampleSource = { defect_qty: Prisma.Decimal | null; sample_decision_id: string | null };
@@ -75,7 +72,7 @@ const sampledQuantity = (lot: { accepted_qty: Prisma.Decimal; hold_qty: Prisma.D
 /**
  * The lot quantity of a live plan: the received quantity before the count (BR8), and the sampled quantity after it. The detail, the
  * plans of a chosen version, and the save all ask this function, so their keys match. The waiting issues of a "Cek ulang" are set apart
- * from the undecided quantity, which the destroyed units already left (full-inspection A9). "Cek lagi" passes 0.
+ * from the undecided quantity (full-inspection A9). "Cek lagi" passes 0.
  */
 export const planQuantity = (
     lot: { counted_at: Date | null; received_qty: Prisma.Decimal; accepted_qty: Prisma.Decimal; hold_qty: Prisma.Decimal }, active: readonly SampleSource[], waitingQty: number,
@@ -118,21 +115,15 @@ function lotPlanBasis(lot: DecisionLotRow, unit: string | null, source: Sampling
     return { live: { unit, ...planQuantity(lot, active, restarted ? 0 : waitingIssueOf(lot.decisions)) } };
 }
 
-/** special-test BR12: why "Uji merusak sampel" is refused now. A full-inspection plan is a third reason that the card reads from its plan. */
-const specialTestBlockers = (lot: Pick<DecisionLotRow, "counted_at" | "stock_place">): QCSpecialTestBlockerDTO[] => [
-    ...(lot.counted_at === null ? (["NOT_COUNTED"] as const) : []),
-    ...(lot.stock_place === "DESTINATION" ? (["DESTINATION"] as const) : []),
-];
-
 /**
- * special-test BR5, BR7, BR8, BR12: a lot that can take a new sample with a plan (a live APPLICABLE plan) gets the plan of the
- * Default Uji Khusus, or null when no version holds the mark, and the blockers of "Uji merusak sampel". The special plan reads
- * the lot quantity of the visual plan, so the save computes the same key (plan N5). Other lots get neither field.
+ * special-test BR5, BR7, BR8: a lot that can take a new sample with a plan (a live APPLICABLE plan) gets the plan of the Default Uji
+ * Khusus, or null when no version holds the mark. The special plan reads the lot quantity of the visual plan, so the save computes the
+ * same key (plan N5). Other lots get no special plan.
  */
-function specialPlanFields(lot: DecisionLotRow, live: SamplingPlanLot, special: SamplingPlanStandard | null): Pick<DecisionPart, "special_plan" | "special_test_blockers"> {
+function specialPlanFields(live: SamplingPlanLot, special: SamplingPlanStandard | null): Pick<DecisionPart, "special_plan"> {
     const plan = special === null ? null : computeSamplingPlan(live, special, "SPECIAL");
     // The visual plan of the same input is APPLICABLE and a version exists, so the special plan is APPLICABLE too.
-    return { special_plan: plan?.state === "APPLICABLE" ? plan : null, special_test_blockers: specialTestBlockers(lot) };
+    return { special_plan: plan?.state === "APPLICABLE" ? plan : null };
 }
 
 /** The optional `sampling_plan` field of a lot or a decision: absent when there is no plan (api.md → state table). */
@@ -161,7 +152,7 @@ async function readDefaultStandards(client: QCClient): Promise<{ active: ActiveS
 
 /**
  * The default version that the request already read in its transaction; the answer build then reads it no second time (T15.17).
- * `special` is the version with the mark "Default Uji Khusus" of that read. Without it the answer has no special plan and no blockers.
+ * `special` is the version with the mark "Default Uji Khusus" of that read. Without it the answer has no special plan.
  */
 export type KnownActiveStandard = { active: ActiveStandard; special?: ActiveStandard };
 
@@ -218,15 +209,13 @@ const versionOf = (row: SpecialTestRow, versions: SamplingPlanSource["versions"]
 
 /**
  * One stored special test (special-test api.md → Stored result and read model, BR20): its plan in the form of a stored plan
- * (never provisional, no key), its Jumlah cacat and recommendation, and the Goods Issue of a destructive test, also a reversed one.
+ * (never provisional, no key), its Jumlah cacat, and its recommendation.
  */
-const toSpecialTest = (row: SpecialTestRow, issues: readonly IssueRow[], versions: SamplingPlanSource["versions"]): ResponseQCDecisionSpecialTestDTO => {
-    const issue = row.destructive ? issues.find((candidate) => candidate.special_test_id === row.id) : undefined;
+const toSpecialTest = (row: SpecialTestRow, versions: SamplingPlanSource["versions"]): ResponseQCDecisionSpecialTestDTO => {
     const { slug, version_number, document_code, revision, name } = versionOf(row, versions);
     return {
         position: row.position,
         name: row.name,
-        destructive: row.destructive,
         sampling_plan: {
             state: "APPLICABLE",
             standard: { slug, version_number, document_code, revision, name },
@@ -247,9 +236,6 @@ const toSpecialTest = (row: SpecialTestRow, issues: readonly IssueRow[], version
         },
         defect_qty: toQty(row.defect_qty),
         recommendation: row.recommendation,
-        issue: issue
-            ? { slug: issue.slug, issue_number: issue.issue_number, qty: toQty(sumDecimal(issue.items, (item) => item.issued_qty)), status: issue.status }
-            : null,
     };
 };
 
@@ -282,17 +268,14 @@ export function mapDecisionPart(lot: DecisionLotRow, unit: string | null, plans:
             held_qty: decision.held_qty === null ? null : toQty(decision.held_qty),
             ba_files: decision.attachments.map((file) => toQcAttachment(file)),
             ...(holdActions && { hold_action: holdActions.get(decision.id) ?? null }),
-            // special-test api.md → Stored result and read model: the Goods Issue of a special test shows only under its test.
-            samples: decision.issues.filter((issue) => issue.special_test_id === null).map((issue) => ({
+            samples: decision.issues.map((issue) => ({
                 issue_slug: issue.slug, issue_number: issue.issue_number, purpose: issue.purpose, recipient_name: issue.recipient_name,
                 purpose_detail: issue.purpose_detail, qty: toQty(sumDecimal(issue.items, (item) => item.issued_qty)), reversed: issue.status === "REVERSED",
             })),
-            special_tests: decision.special_tests.map((test) => toSpecialTest(test, decision.issues, plans.versions)),
+            special_tests: decision.special_tests.map((test) => toSpecialTest(test, plans.versions)),
         })),
         ...samplingPlanField(plan),
-        ...(live && plan?.state === "APPLICABLE" && plans.special !== undefined && specialPlanFields(lot, live, plans.special)),
-        // special-test BR22: the units of the posted special-test Goods Issues of the lot.
-        special_sample_qty: toQty(lot.special_sample_qty),
+        ...(live && plan?.state === "APPLICABLE" && plans.special !== undefined && specialPlanFields(live, plans.special)),
         quality_status: lot.quality_status,
         stock_place: lot.stock_place,
         // lot-release BR12, BR14: only GOOD in Gudang QC can go to a warehouse, and an open HOLD stops it.

@@ -35,8 +35,8 @@ refused, and nothing changes (A6). The count is corrected first.
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| Checking → Waiting | key of the check | an issue; BR3, BR4, BR14 | HOLD row, BA number, order row, audit event, activity log. A destructive test posts its Goods Issue once, as today | planned |
-| Held → Waiting | `qc:incoming:release` | open HOLD without an order; BR4, BR14 | order row, audit event, activity log, lot version + 1, Incoming version + 1. No BA and no Goods Issue | planned |
+| Checking → Waiting | key of the check | an issue; BR3, BR4 | HOLD row, BA number, order row, audit event, activity log. No Goods Issue | planned |
+| Held → Waiting | `qc:incoming:release` | open HOLD without an order; BR4 | order row, audit event, activity log, lot version + 1, Incoming version + 1. No BA and no Goods Issue | planned |
 | Waiting → Done, sort result | `qc:incoming:decide` | count finished; `checked_qty` is the rest | RELEASED row with the sort lines. No stock movement | planned |
 | Waiting → Done, full count | `qc:incoming:count` + receive | all boxes opened; not 0 while a quality HOLD is open (A6) | the RELEASED count of today: quantity, stock, coverage, and the Purchasing notice | planned |
 | Waiting → Done, no result | `qc:incoming:release`; count: + receive | typed reason | as today | planned |

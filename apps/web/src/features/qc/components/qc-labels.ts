@@ -101,9 +101,9 @@ export const FULL_INSPECTION_WAIT: Record<QCFullInspectionCheckDTO, StatusLabel>
   QUALITY: { label: "Menunggu sortir", tone: "warning" },
 };
 
-// Why the server refuses the reversal of a Goods Issue. It sends one value, and LOT_DECIDED goes first (full-inspection A5).
+// Why the server refuses the reversal of a Goods Issue (full-inspection A5). A decided lot blocks no reversal (special-test AC57), so
+// only an active sort result has a text.
 export const ISSUE_REVERSAL_BLOCKED: Record<QCIssueReversalBlockedDTO, string> = {
-  LOT_DECIDED: "Lot sudah diputuskan",
   LOT_SORTED: "Lot sudah disortir. Koreksi hasil sortir dulu.",
 };
 

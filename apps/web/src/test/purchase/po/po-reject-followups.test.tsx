@@ -15,9 +15,8 @@ vi.mock("@/features/purchase/po/use.po-reject-followup", () => ({
 
 import { PoRejectFollowups } from "@/features/purchase/po/components/po-reject-followups";
 
-// special-test AC44 (lot of AC31): visual baris issue 3 (three lines of 1 Pcs) and the destructive "Uji Bocor" with baris issue 1.
-// The lot is decided with REJECT 3. The follow-up read returns only the lines that make up REJECT (BR13): the destructive line
-// "Bocor di segel" and its photo never reach the screen.
+// special-test AC52 (lot of AC47): visual baris issue 3 (three lines of 1 Pcs) and "Uji Bocor" with baris issue 1. The lot is decided
+// with REJECT 4. The follow-up read returns the lines that make up REJECT, and the line of every special test counts (BR26).
 const line = (position: number, reason: string, special_test_position: number | null = null) => ({
     position, source: "SAMPLE", defect_qty: 1, reason, special_test_position,
     photos: [{ slug: `photo-${position}`, position: 1, original_name: `foto-${position}.jpg` }],
@@ -50,20 +49,21 @@ beforeEach(() => {
     photoLink.mockReturnValue({ data: { url: "https://files.example.com/a.jpg" }, isError: false, isFetching: false, refetch: vi.fn() });
 });
 
-describe("special-test REJECT follow-up (AC44, BR13)", () => {
-    test("AC44 shows the 3 visual lines of REJECT 3 with their photos, and not the line of the destructive test", () => {
-        view(followup(VISUAL, 3));
-        expect(screen.getByRole("cell", { name: "3 Pcs" })).toBeTruthy();
-        expect(lines()).toEqual(["1 PcsTutup retakCacat sampelFoto 1", "1 PcsLabel miringCacat sampelFoto 1", "1 PcsCetakan cacatCacat sampelFoto 1"]);
+describe("special-test REJECT follow-up (AC52, BR26)", () => {
+    test("AC52 shows the 3 visual lines and the line of Uji Bocor of REJECT 4 with their photos", () => {
+        view(followup([...VISUAL, line(4, "Bocor di segel", 1)], 4));
+        expect(screen.getByRole("cell", { name: "4 Pcs" })).toBeTruthy();
+        expect(lines()).toEqual([
+            "1 PcsTutup retakCacat sampelFoto 1", "1 PcsLabel miringCacat sampelFoto 1", "1 PcsCetakan cacatCacat sampelFoto 1", "1 PcsBocor di segelCacat sampelFoto 1",
+        ]);
         expect(screen.getAllByRole("button", { name: /^Lihat Foto/ }).map((button) => button.getAttribute("aria-label")))
-            .toEqual(["Lihat Foto 1: Tutup retak", "Lihat Foto 1: Label miring", "Lihat Foto 1: Cetakan cacat"]);
-        expect(screen.queryByText("Bocor di segel")).toBeNull();
+            .toEqual(["Lihat Foto 1: Tutup retak", "Lihat Foto 1: Label miring", "Lihat Foto 1: Cetakan cacat", "Lihat Foto 1: Bocor di segel"]);
 
-        fireEvent.click(screen.getByRole("button", { name: "Lihat Foto 1: Cetakan cacat" }));
-        expect(photoLink).toHaveBeenLastCalledWith("po-a", "photo-3");
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Foto 1: Bocor di segel" }));
+        expect(photoLink).toHaveBeenLastCalledWith("po-a", "photo-4");
     });
 
-    test("a line of a non-destructive special test makes up REJECT, so it shows with its photo (AC30 lot: 3 + 2 = REJECT 5)", () => {
+    test("a line of a special test makes up REJECT, so it shows with its photo (AC30 lot: 3 + 2 = REJECT 5)", () => {
         view(followup([...VISUAL, { ...line(4, "Segel lepas", 1), defect_qty: 2 }], 5));
         expect(lines()).toHaveLength(4);
         expect(lines()[3]).toBe("2 PcsSegel lepasCacat sampelFoto 1");

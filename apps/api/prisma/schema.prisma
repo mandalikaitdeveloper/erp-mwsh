@@ -3427,9 +3427,6 @@ model QCLot {
   issued_permanent_qty     Decimal   @default(0) @db.Decimal(18, 2)
   loan_outstanding_qty     Decimal   @default(0) @db.Decimal(18, 2)
   handed_over_qty          Decimal   @default(0) @db.Decimal(18, 2)
-  // Posted (not REVERSED) special-test Goods Issues of the lot, written with each posting and reversal (special-test BR22).
-  // SQL only (migration): special_sample_qty >= 0, the REJECT branch of qc_lots_quality_status_check, and the deferred balance trigger.
-  special_sample_qty       Decimal   @default(0) @db.Decimal(18, 2)
   counted_at               DateTime?
   // Written by each decision and each correction under the lot lock (lot-inspection BR50).
   // SQL only (migration): the CHECKs qc_lots_quality_status_check and qc_lots_stock_place_check.
@@ -3845,16 +3842,11 @@ model QCIssue {
   created_by_id      String         @db.VarChar(36)
   // The decision that made this sample (lot-inspection BR55); null for an issue from the Goods Issue screen.
   decision_id        String?        @db.Uuid
-  // The destructive special test whose destroyed units this issue posts (special-test BR11); one issue per test.
-  // SQL only (migration): the CHECK that ties it to decision_id, purpose SAMPLING, and type CONSUMPTION, and the deferred match triggers.
-  special_test_id    String?        @unique @db.Uuid
   created_at         DateTime       @default(now())
   updated_at         DateTime       @updatedAt
 
-  qc_warehouse Warehouse              @relation(fields: [qc_warehouse_id], references: [id], onDelete: Restrict)
-  decision     QCDecision?            @relation(fields: [decision_id], references: [id], onDelete: Restrict)
-  // Composite key: the test belongs to the decision of this issue.
-  special_test QCDecisionSpecialTest? @relation(fields: [special_test_id, decision_id], references: [id, decision_id], onDelete: Restrict, map: "qc_issues_special_test_fkey")
+  qc_warehouse Warehouse           @relation(fields: [qc_warehouse_id], references: [id], onDelete: Restrict)
+  decision     QCDecision?         @relation(fields: [decision_id], references: [id], onDelete: Restrict)
   items        QCIssueItem[]
   corrections  QCIssueCorrection[]
   attachments  QCAttachment[]
@@ -4253,7 +4245,7 @@ model QCDecisionSamplingPlan {
 // One special test (Uji Khusus) of one quality decision (special-test BR2, BR3, BR5). Frozen as QCDecisionSamplingPlan: a trigger
 // refuses update and delete (BR20, S13). The plan snapshot has the columns and types of qc_decision_sampling_plans.
 // SQL only (migration): the expression index on (decision_id, lower(btrim(name))) (BR3), the CHECKs of position, name, defect_qty,
-// destructive, and the plan, the frozen and published-standard triggers, and the deferred Goods Issue match triggers (D13).
+// and the plan, and the frozen and published-standard triggers.
 model QCDecisionSpecialTest {
   id                     String                   @id @default(uuid()) @db.Uuid
   decision_id            String                   @db.Uuid
@@ -4261,8 +4253,6 @@ model QCDecisionSpecialTest {
   position               Int
   // Typed name, unique in its decision without case and outer spaces (BR3).
   name                   String                   @db.VarChar(100)
-  // "Uji merusak sampel": one Goods Issue of n unit from HOLD; never with a full inspection (BR11, BR12).
-  destructive            Boolean
   // Jumlah cacat of this test: a whole number from 0 to sample_size (BR4).
   defect_qty             Decimal                  @db.Decimal(18, 2)
   recommendation         QCDecisionRecommendation
@@ -4286,12 +4276,9 @@ model QCDecisionSpecialTest {
   standard QCSamplingStandard @relation(fields: [standard_id], references: [id], onDelete: Restrict)
   // The baris issue of this test.
   defects  QCDecisionDefect[]
-  // The Goods Issue of the destroyed units of a destructive test (BR11). A list for Prisma only: the composite FK is not a
-  // one-to-one key, and the unique qc_issues.special_test_id keeps at most one row.
-  issues   QCIssue[]
 
   @@unique([decision_id, position])
-  // Target of the composite FKs of qc_decision_defects and qc_issues: a line or a Goods Issue stays on the decision of its test.
+  // Target of the composite FK of qc_decision_defects: a line stays on the decision of its test.
   @@unique([id, decision_id])
   @@index([standard_id])
   @@map("qc_decision_special_tests")

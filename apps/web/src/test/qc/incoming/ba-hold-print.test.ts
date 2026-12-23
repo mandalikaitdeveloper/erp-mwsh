@@ -141,25 +141,24 @@ describe("BA HOLD print (BR51, form FRM-QC-11)", () => {
   });
 });
 
-// special-test BR18 (ui.md → BA print): the HOLD of AC32 on lot L1 of 1.000 Pcs. Visual baris issue 3 and the destructive "Uji Bocor"
-// (Uji Khusus AQL 1,0: 13 pcs, Ac 0 / Re 1) with baris issue 1, each with a photo. The test destroyed 13, so 1.000 − 13 = 987 is held.
+// special-test BR18, BR25 (ui.md → BA print): the HOLD of AC49 on lot L1 of 1.000 Pcs. Visual baris issue 3 and "Uji Bocor"
+// (Uji Khusus AQL 1,0: 13 pcs, Ac 0 / Re 1) with baris issue 1, each with a photo. The check posts no Goods Issue, so 1.000 is held.
 describe("BA HOLD print with special tests (special-test BR18)", () => {
   const ujiKhusus = { ...planFields, standard: { slug: "uji-khusus", version_number: 3, document_code: "STD", revision: "01", name: "Uji Khusus AQL 1,0" },
     level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1, was_default: true, chosen_reason: null };
-  const bocor = (fields = {}) => ({
-    position: 1, name: "Uji Bocor", destructive: true, sampling_plan: ujiKhusus, defect_qty: 1, recommendation: "HOLD",
-    issue: { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" }, ...fields,
-  });
+  const bocor = (fields = {}) => ({ position: 1, name: "Uji Bocor", sampling_plan: ujiKhusus, defect_qty: 1, recommendation: "HOLD", ...fields });
+  // An answer that still carries the old flag and its Goods Issue (H06): the BA reads neither.
+  const oldFlag = { destructive: true, issue: { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" } };
   const hold = (fields = {}) => ({
-    ...wireHold(), sample_defect_qty: 3, held_qty: 987,
+    ...wireHold(), sample_defect_qty: 3, held_qty: 1000,
     defects: [wireDefect(1, 3, "Tutup retak"), { ...wireDefect(2, 1, "Bocor di segel"), special_test_position: 1 }], special_tests: [bocor()], ...fields,
   });
-  const l1 = (decisions: Record<string, unknown>[], fields = {}) => printOf({ hold_qty: 987, special_sample_qty: 13, quality_status: "HOLD", decisions, ...fields });
+  const l1 = (decisions: Record<string, unknown>[], fields = {}) => printOf({ hold_qty: 1000, quality_status: "HOLD", decisions, ...fields });
 
-  test("AC34 holds 987, names Unit rusak karena uji 13 Pcs, and has one table and the photos per test", () => {
-    const data = l1([hold()]);
+  test.each([["a stored test", {}], ["an answer with the old flag", oldFlag]])("AC51 %s: holds the 1.000 undecided, names no unit that a test destroyed, and has one table and the photos per test", (_, stored) => {
+    const data = l1([hold({ special_tests: [bocor(stored)] })]);
     const document = buildBaHoldDocument({ ...data, photoLinks: links });
-    expect(document.rows).toEqual([{ no: 1, name: "Box Parfum 50 ml", code: "RM01", qty: "987 Pcs" }, { no: "", name: "Unit rusak karena uji", code: "", qty: "13 Pcs" }]);
+    expect(document.rows).toEqual([{ no: 1, name: "Box Parfum 50 ml", code: "RM01", qty: "1.000 Pcs" }]);
     expect(values(data)).toMatchObject({ "Unit diperiksa (n)": "80", "Ac / Re": "7 / 8", "Jumlah cacat": "3 dari 80 unit" });
     expect(document.sections).toEqual([
       expect.objectContaining({ title: "II. Hasil Temuan — Uji Visual", rows: [{ no: 1, reason: "Tutup retak", defect_qty: "3", photos: 1 }] }),
@@ -174,20 +173,13 @@ describe("BA HOLD print with special tests (special-test BR18)", () => {
     ]);
     expect(baHoldPhotoSlugs(data)).toEqual(["photo-1", "photo-2"]);
     const html = renderBaHoldPrint(data);
-    expect(html).toContain("Unit rusak karena uji");
+    expect(html).not.toContain("Unit rusak");
     expect(html).toContain("Uji Khusus — Uji Bocor");
   });
 
-  test("AC41 after Tolak seluruh lot the BA of the HOLD still names Unit rusak karena uji 13 Pcs", () => {
-    const rejected = wireDecision("qcd-2", { result: "DECIDED", reject_qty: 987, sample_decision_slug: "qcd-hold", sampling_plan: planFields });
-    const data = l1([hold(), rejected], { hold_qty: 0, reject_qty: 987, quality_status: "REJECT" });
-    expect(buildBaHoldDocument(data).rows).toContainEqual({ no: "", name: "Unit rusak karena uji", code: "", qty: "13 Pcs" });
-  });
-
-  test("a reversed Goods Issue and a test that is not destructive destroy nothing: no Unit rusak row, the tables stay", () => {
-    const reversed = bocor({ issue: { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "REVERSED" } });
-    const aroma = bocor({ position: 2, name: "Uji Aroma", destructive: false, defect_qty: 0, recommendation: "ACCEPT", issue: null });
-    const document = buildBaHoldDocument(l1([hold({ special_tests: [reversed, aroma] })], { special_sample_qty: 0 }));
+  test("a test without a baris issue says Tidak ada cacat, and each test keeps its own table", () => {
+    const aroma = bocor({ position: 2, name: "Uji Aroma", defect_qty: 0, recommendation: "ACCEPT" });
+    const document = buildBaHoldDocument(l1([hold({ special_tests: [bocor(), aroma] })]));
     expect(document.rows).toHaveLength(1);
     expect(document.sections?.map(({ title }) => title)).toEqual([
       "II. Hasil Temuan — Uji Visual",

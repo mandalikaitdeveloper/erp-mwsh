@@ -1,14 +1,11 @@
 import { useId, useState } from "react";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { ListChecks } from "lucide-react";
 import { useForm } from "react-hook-form";
 import type { QCFullInspectionCheckDTO } from "@erp/shared/enums";
-import { RequestQCIncomingFullInspectionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { InputForm } from "@/components/ui/form/input";
 import { LeaveUnknownSave, useLeaveUnknownSave } from "@/features/qc/components/leave-unknown-save";
 import { QCCommandNotice, QCSavedNotice } from "@/features/qc/components/qc-command-notice";
 import { QCDialogHeader, QCFormError } from "@/features/qc/components/qc-ui";
@@ -17,22 +14,13 @@ import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { countLots, openCountHold } from "../incoming-count-forms";
-import { decisionContext, openDecisionHold, sortMoveNeedsReason, type DecisionLotRow } from "../incoming-decision-forms";
-import { fullInspectionErrorPath } from "../incoming-errors";
+import { decisionContext, openDecisionHold, type DecisionLotRow } from "../incoming-decision-forms";
 import { useIncomingFullInspection, type FullInspectionCommand } from "../use.incoming";
 import type { LotCommandRecovery } from "../use.lot-command-recovery";
 import { useReturnFocusToPage } from "../use.return-focus";
-import { touchField } from "./lot-fields";
 
-const REASON_MAX = 500;
-const MoveReasonSchema = RequestQCIncomingFullInspectionSchema.pick({ reason: true }).required();
 const MOVE_LABEL: Record<QCFullInspectionCheckDTO, string> = { COUNT: "Pindahkan ke Hitung 100%", QUALITY: "Pindahkan ke Sortir 100%" };
 const CHECK_NAME: Record<QCFullInspectionCheckDTO, string> = { COUNT: "Cek Kuantitas", QUALITY: "Cek Kualitas" };
-
-/** special-test BR15, full-inspection BR14: a sort cannot check what a destructive test found. */
-export function DestructiveSortWarning() {
-  return <p role="note" className="rounded-md border border-warning/40 px-3 py-2.5 text-sm">Uji khusus merusak sampel: sortir tidak bisa memeriksa karakteristik ini.</p>;
-}
 
 type MoveCardProps = {
   incoming: ResponseQCIncomingDTO;
@@ -46,30 +34,25 @@ type MoveCardProps = {
 
 /**
  * Kepala QC moves an open HOLD to a full inspection (full-inspection BR13). The owner mounts it only while the lot offers the move (BR4).
- * It is no `<form>`, so it can sit inside the form of a lot dialog. `needsReason`: BR14.
+ * It is no `<form>`, so it can sit inside the form of a lot dialog. The move has no field: every refusal is a message of the card
+ * (special-test BR31).
  */
-export function FullInspectionMoveCard({ incoming, row: { lot }, move, disabled, onMoved, check, needsReason = false }: MoveCardProps & { check: QCFullInspectionCheckDTO; needsReason?: boolean }) {
+export function FullInspectionMoveCard({ incoming, row: { lot }, move, disabled, onMoved, check }: MoveCardProps & { check: QCFullInspectionCheckDTO }) {
   const id = useId();
   const { command, uncertain } = move;
-  const form = useForm({ resolver: zodResolver(MoveReasonSchema), defaultValues: { reason: command.attempt?.payload.body.reason ?? "" } });
+  const form = useForm();
   const busy = command.isSaving;
   const label = MOVE_LABEL[check];
   useQCRefusal(move, (error) => {
-    // Without the field, a missing reason is a message of the card.
-    showQCApiError(error, form.setError, (path) => (needsReason ? fullInspectionErrorPath(path) : null));
-    // The entries stay, and the Incoming loads again (ui.md → States).
+    showQCApiError(error, form.setError, () => null);
+    // The Incoming loads again (ui.md → States).
     if (error.status === 409) void move.check();
   });
 
   const finish = (sending: ReturnType<typeof command.resend>) => void sending.then(({ sent }) => { if (sent) onMoved(); }, () => undefined);
-  const send = (reason?: string) => finish(command.submit({
-    lot_code: lot.lot_code,
-    body: { expected_version: incoming.version, lot_slug: lot.slug, expected_lot_version: lot.version, check, ...(reason !== undefined && { reason }) },
-  }));
   const save = () => {
-    if (needsReason) { void form.handleSubmit(({ reason }) => send(reason))(); return; }
     form.clearErrors();
-    send();
+    finish(command.submit({ lot_code: lot.lot_code, body: { expected_version: incoming.version, lot_slug: lot.slug, expected_lot_version: lot.version, check } }));
   };
   return (
     <Can allOf={[PERMISSIONS.qc.incomingRelease, poPermission(incoming.po.category, "read")]}>
@@ -79,14 +62,6 @@ export function FullInspectionMoveCard({ incoming, row: { lot }, move, disabled,
           <p className="text-xs text-muted-foreground">Berita Acara lama tetap berlaku.</p>
         </div>
         {uncertain && <QCCommandNotice command={command} subject="pemindahan" onCheck={() => void move.check()} />}
-        {needsReason && (
-          <>
-            <DestructiveSortWarning />
-            <fieldset disabled={uncertain || busy} className="min-w-0">
-              <InputForm name="reason" control={form.control} label="Alasan" required maxLength={REASON_MAX} autoComplete="off" className={touchField} />
-            </fieldset>
-          </>
-        )}
         <QCFormError message={form.formState.errors.root?.message} />
         {uncertain
           ? command.canResend && <Button type="button" size="sm" className="w-fit max-sm:h-11" disabled={busy} onClick={() => finish(command.resend())}>Kirim Ulang</Button>
@@ -117,7 +92,7 @@ export function SortMoveCard(props: MoveCardProps) {
   const sent = sentMove(props.move, props.row.lot.slug, "QUALITY");
   const hold = sortableHold(props.row);
   if (!sent && !hold) return null;
-  return <FullInspectionMoveCard {...props} check="QUALITY" needsReason={sent ? sent.reason !== undefined : hold !== undefined && sortMoveNeedsReason(hold)} />;
+  return <FullInspectionMoveCard {...props} check="QUALITY" />;
 }
 
 /** `holdSlug`: the HOLD that the user chose to move. Another HOLD of the same lot needs a new choice (full-inspection BR13). */

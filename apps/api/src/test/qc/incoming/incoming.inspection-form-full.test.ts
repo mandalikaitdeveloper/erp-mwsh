@@ -8,7 +8,7 @@ import { NEW_SAMPLE, recheckRow, type CheckRow } from "./incoming.decision-body.
 import { finalRequestOf, finish } from "./incoming.decision-lot.fixture.js";
 import { SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
-    correctNewest, issues, KEPALA_QC, lotRowOf, newSample, PLAIN_HOLD, save, saveDestructiveSort, seedDirectSpecialLot, seedReceivedLots, SORT, sortResult, STAFF,
+    correctNewest, issues, KEPALA_QC, lotRowOf, newSample, PLAIN_HOLD, save, saveSortWithTest, seedDirectSpecialLot, seedReceivedLots, SORT, sortResult, STAFF,
 } from "./incoming.full-inspection.fixture.js";
 import { cleanupPlanIncoming, publishNamedVersion, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
@@ -114,18 +114,18 @@ describe("a lot that waits for its full inspection prints HOLD, and its result d
 
     test("a sort that finds more issues than Re allows keeps the visual and the special results of the own sample", async () => {
         const seeded = await seedDirectSpecialLot(observer);
-        await saveDestructiveSort(seeded);
+        await saveSortWithTest(seeded);
         const sample = {
             visual_test: { result: "PASSED", defect_qty: 3, ...PLAN },
             special_tests: [{ name: "Uji Bakar", result: "ABOVE_LIMIT", defect_qty: 1, sample_size: 13, ac: 0, re: 1 }],
         };
         expect(await formOf(seeded)).toMatchObject({ ...sample, status: "HOLD" });
 
-        await save(seeded, sortResult(984, 20), STAFF);
+        await save(seeded, sortResult(996, 20), STAFF);
         expect(await formOf(seeded)).toMatchObject({ ...sample, status: "WAITING_FINAL_DECISION" });
 
-        // The 13 destroyed units left the lot at the check: 987 - 3 - 20 (special-test BR13, BR17).
-        expect(await decidedFormOf(seeded)).toMatchObject({ ...sample, status: "PARTIAL_RELEASE", good_qty: 964, issue_qty: 23 });
+        // The issues of the sample are set apart: 1.000 - 3 - 1 - 20 (special-test BR26, BR31, AC55).
+        expect(await decidedFormOf(seeded)).toMatchObject({ ...sample, status: "PARTIAL_RELEASE", good_qty: 976, issue_qty: 24 });
     });
 
     test("a corrected sort result: the lot waits again and prints HOLD", async () => {

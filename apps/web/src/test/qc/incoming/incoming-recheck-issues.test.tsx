@@ -170,10 +170,10 @@ describe("Riwayat of a Cek ulang (BR19)", () => {
     return screen.getAllByRole("listitem").map((row) => row.textContent ?? "");
   }
   const COUNTS = /\d+ issue tetap dihitung/;
-  /** "Uji Bocor" destroys its sample, so its issue stays out (special-test BR13). */
+  /** "Uji Bocor" counts as the visual test, so its issue counts too (special-test BR26). */
   const bocor = {
-    position: 1, name: "Uji Bocor", destructive: true, sampling_plan: { ...planFields, sample_size: 13, ac: 1, re: 2, was_default: true, chosen_reason: null },
-    defect_qty: 1, recommendation: "ACCEPT", issue: { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" },
+    position: 1, name: "Uji Bocor", sampling_plan: { ...planFields, sample_size: 13, ac: 1, re: 2, was_default: true, chosen_reason: null },
+    defect_qty: 1, recommendation: "ACCEPT",
   };
 
   it("AC36 the line says that its 5 issues still count, and the next check has no such text", () => {
@@ -182,9 +182,9 @@ describe("Riwayat of a Cek ulang (BR19)", () => {
     expect(second).not.toMatch(COUNTS);
   });
 
-  it("the issue of a destructive test stays out of the number", () => {
+  it("special-test BR26 the issue of a special test counts in the number, as a visual issue", () => {
     const [row] = history([recheck(5, "qcd-1", { special_tests: [bocor], defects: [wireDefect(1, 5, "Tutup retak"), { ...wireDefect(2, 1, "Bocor di segel"), special_test_position: 1 }] })]);
-    expect(row).toContain("5 issue tetap dihitung");
+    expect(row).toContain("6 issue tetap dihitung");
   });
 
   it.each([

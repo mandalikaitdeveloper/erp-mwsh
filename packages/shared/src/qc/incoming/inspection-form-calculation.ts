@@ -9,7 +9,7 @@ type LotResponse = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][n
 type CountResponse = LotResponse["counts"][number];
 type DecisionResponse = LotResponse["decisions"][number];
 type Plan = Pick<QCSamplingPlanStoredDTO, "sample_size" | "ac" | "re">;
-type SpecialTest = { name: string; position: number; destructive: boolean; defect_qty: number; sampling_plan: Plan };
+type SpecialTest = { name: string; position: number; defect_qty: number; sampling_plan: Plan };
 
 type FormCount = Pick<CountResponse, "outcome" | "reversed" | "actual_qty" | "occurred_on" | "reason" | "note" | "ba_number" | "opened_box_count">
   & { box_lines: readonly { box_count: number }[] };

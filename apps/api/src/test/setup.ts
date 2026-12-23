@@ -31,10 +31,9 @@ export async function resetDatabase(): Promise<void> {
     // a row delete (final-decision I14). A revision of the BA texts does the same with its decision or count (form-templates I6).
     // A special test is frozen and restricts its decision and its version (special-test S13).
     // An order of a full inspection is frozen and restricts its count or decision (full-inspection I2).
-    // PostgreSQL truncates a referenced table only with every table that references it in the same command, so the Goods Issue
-    // chain joins: qc_issues and qc_decision_defects reference the special tests, and the items, corrections, attachments, and
-    // audit events reference qc_issues; returns and settlements reference the items (pg_constraint, special-test plan N6).
-    // A row delete of a special-test item would also queue the deferred balance check of its lot.
+    // PostgreSQL truncates a referenced table only with every table that references it in the same command: qc_decision_defects
+    // reference the special tests, and the items, corrections, attachments, and audit events reference qc_issues; returns and
+    // settlements reference the items (pg_constraint, special-test plan N6).
     // TRUNCATE fires no row trigger and rolls back with this transaction. It runs first: attachments and audit events
     // restrict their handovers, and every truncated row goes before the decision and lot deletes.
     await tx.$executeRaw`

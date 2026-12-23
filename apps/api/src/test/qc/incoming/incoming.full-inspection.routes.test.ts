@@ -13,11 +13,11 @@ import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { boxEntry, countBody, fortyBoxes, weighedBoxes } from "./incoming.count-body.fixture.js";
-import { defectItem, NEW_SAMPLE, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
+import { NEW_SAMPLE, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { requestOf } from "./incoming.decision-lot.fixture.js";
 import { LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
-    correctNewest, DESTRUCTIVE_AT_RE, inOrder, issues, newSample, PLAIN_HOLD, save, seedDirectLot, seedDirectSpecialLot, seedReceivedLots, sendAs, sortResult, STAFF, withTest,
+    AT_RE, correctNewest, inOrder, issues, newSample, PLAIN_HOLD, save, seedDirectLot, seedDirectSpecialLot, seedReceivedLots, sendAs, sortResult, STAFF, withTest,
 } from "./incoming.full-inspection.fixture.js";
 import { auth, BASE, OVER_JSON_LIMIT, send, token } from "./incoming.routes.fixture.js";
 import { cleanupPlanIncoming, countedLot, pcsItem, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
@@ -121,7 +121,7 @@ const stateOf = async (seeded: Seeded) => ({
     ...(await checksOf(seeded)),
     orders: (await ordersOf(seeded)).length,
     versions: await versionsOf(seeded),
-    lots: await prisma.qCLot.findMany({ where: { incoming_id: seeded.id }, select: { hold_qty: true, good_qty: true, reject_qty: true, special_sample_qty: true, quality_status: true, counted_at: true } }),
+    lots: await prisma.qCLot.findMany({ where: { incoming_id: seeded.id }, select: { hold_qty: true, good_qty: true, reject_qty: true, quality_status: true, counted_at: true } }),
     issues: await prisma.qCIssue.count(),
     movements: await prisma.stockMovement.count({ where: { entity_type: "RM", entity_id: { in: seeded.rm_ids } } }),
     events: await prisma.qCAuditEvent.count({ where: { incoming_id: seeded.id } }),
@@ -135,7 +135,6 @@ const expectRefused = async (seeded: Seeded, bodies: readonly Body[], answer: Pa
 };
 const STATE_INVALID = { status: 400, code: "QC_STATE_INVALID" };
 const NOT_OFFERED = { status: 422, code: "QC_FULL_INSPECTION_NOT_OFFERED", paths: [["check"]] };
-const REASON_REQUIRED = { status: 422, code: "VALIDATION_ERROR", paths: [["reason"]] };
 const FORBIDDEN = { status: 403, code: "FORBIDDEN" };
 
 describe("POST /qc/incoming/:slug/full-inspections: access (S01, S05, AB5)", () => {
@@ -261,7 +260,7 @@ describe("the move is not offered (BR4, AC29, A3)", () => {
         await save(seeded, { result: "HOLD", defects: [], deviation_reason: "Cetakan pudar" });
         // The HOLD keeps the plan of the first sample (80), which is below the 400 that are left.
         expect((await checksOf(seeded)).decisions.at(-1)).toMatchObject({ result: "HOLD", defect_qty: null, sampling_plan: { sample_size: 80 } });
-        await expectRefused(seeded, [await bodyOf(seeded, "QUALITY"), await bodyOf(seeded, "QUALITY", { reason: "Sortir saja" })], NOT_OFFERED);
+        await expectRefused(seeded, [await bodyOf(seeded, "QUALITY")], NOT_OFFERED);
     });
 
     test("a HOLD without a plan, and a HOLD whose sample covered the lot, are refused", async () => {
@@ -291,52 +290,31 @@ describe("the move is not offered (BR4, AC29, A3)", () => {
     });
 });
 
-describe("the reason of the move (BR14)", () => {
-    test("a destructive test at its Re needs a reason; with it the order stores the reason, and no second Goods Issue posts", async () => {
-        const seeded = await seedHeldTest(DESTRUCTIVE_AT_RE);
+describe("the move needs no reason (special-test BR31; plan 2026-12-22-qc-no-destructive-test N2)", () => {
+    test("special-test AC56: the plain Hold of AC49 moves to Sortir 100% without a reason; no Goods Issue posts and the HOLD stays", async () => {
+        const seeded = await seedHeldTest(AT_RE);
         const before = await stateOf(seeded);
-        expect(before.issues).toBe(1);
-        await expectRefused(seeded, [await bodyOf(seeded, "QUALITY"), await bodyOf(seeded, "QUALITY", { reason: "   " })], REASON_REQUIRED);
 
-        const answer = await move(seeded, "QUALITY", { reason: "  Uji bakar gagal, sortir tutup  " });
+        const answer = await move(seeded, "QUALITY");
 
         expect(answer.status).toBe(201);
-        expect(await ordersOf(seeded)).toMatchObject([{ at_check: false, reason: "Uji bakar gagal, sortir tutup" }]);
-        expect(incomingOf(answer).items![0]!.lots[0]!.decisions[0]!.full_inspection).toMatchObject({ reason: "Uji bakar gagal, sortir tutup" });
+        expect(await ordersOf(seeded)).toMatchObject([{ at_check: false, reason: null }]);
         const after = await stateOf(seeded);
-        expect([after.issues, after.movements, after.lots, after.decisions]).toEqual([before.issues, before.movements, before.lots, before.decisions]);
+        expect([after.issues, after.movements, after.lots, after.decisions]).toEqual([0, before.movements, before.lots, before.decisions]);
     });
 
-    const NOT_REQUIRED: ReadonlyArray<[string, Partial<SpecialTestItem>]> = [
-        ["a destructive test below its Re", { destructive: true }],
-        ["a test at its Re that destroys nothing", { defects: [defectItem(1, "Tutup lepas", [2])] }],
-    ];
-    for (const [name, row] of NOT_REQUIRED) {
-        test(`${name} needs no reason, and a sent reason is stored`, async () => {
-            const seeded = await seedHeldTest(row);
-            const answer = await move(seeded, "QUALITY", { reason: "  Supplier minta sortir  " });
-            expect(answer.status).toBe(201);
-            expect(await ordersOf(seeded)).toMatchObject([{ at_check: false, reason: "Supplier minta sortir" }]);
-            expect(incomingOf(answer).items![0]!.lots[0]!.decisions[0]!).toMatchObject({ full_inspection: { reason: "Supplier minta sortir" } });
+    for (const { check, seed } of [{ check: "QUALITY", seed: () => seedHeldTest(AT_RE) }, { check: "COUNT", seed: () => seedHeldCount() }] as const) {
+        test(`${check}: a reason that an older screen still sends is refused at the request, also a blank one; nothing changes`, async () => {
+            const seeded = await seed();
+            const withReason = (reason: string) => bodyOf(seeded, check, { reason });
+            await expectRefused(seeded, [await withReason("  Supplier minta sortir  "), await withReason("")], { status: 422, code: "VALIDATION_ERROR", paths: [[]] });
+            expect(await ordersOf(seeded)).toEqual([]);
         });
     }
-
-    test("a move without a reason passes when no rule asks for it, also for a test below its Re", async () => {
-        const seeded = await seedHeldTest({ destructive: true });
-        expect((await move(seeded, "QUALITY")).status).toBe(201);
-    });
-
-    test("a count move needs no reason, and a sent reason is stored", async () => {
-        const seeded = await seedHeldCount();
-        const answer = await move(seeded, "COUNT", { reason: "  Supplier minta hitung ulang  " });
-        expect(answer.status).toBe(201);
-        expect(await ordersOf(seeded)).toMatchObject([{ at_check: false, reason: "Supplier minta hitung ulang" }]);
-        expect(incomingOf(answer).items![0]!.lots[0]!.counts[0]!).toMatchObject({ reason: null, full_inspection: { reason: "Supplier minta hitung ulang" } });
-    });
 });
 
 describe("the request (H02, S06)", () => {
-    test("422 for an unknown check, a hidden field, a NUL, a long reason, and a missing key; nothing changes", async () => {
+    test("422 for an unknown check, a hidden field, a NUL, and a missing key; nothing changes", async () => {
         const seeded = await seedHeldQuality();
         const body = await bodyOf(seeded, "QUALITY");
         const { idempotency_key: _key, ...withoutKey } = body;
@@ -345,8 +323,6 @@ describe("the request (H02, S06)", () => {
             [{ ...body, at_check: true }, [[]]],
             [{ ...body, ba_number: "BA-QC-KUA-1" }, [[]]],
             [{ ...body, lot_slug: "lot\u0000" }, [["lot_slug"]]],
-            [{ ...body, reason: "a\u0000b" }, [["reason"]]],
-            [{ ...body, reason: "x".repeat(501) }, [["reason"]]],
             [withoutKey, [["idempotency_key"]]],
         ];
         for (const [invalid, paths] of cases) await expectRefused(seeded, [invalid], { status: 422, code: "VALIDATION_ERROR", paths });
@@ -424,12 +400,12 @@ describe("replay, versions, and races (S11, D14, T08, N17)", () => {
         });
     }
 
-    test("the same key with another check, reason, version, or lot gets 409 IDEMPOTENCY_CONFLICT", async () => {
+    test("the same key with another check, version, or lot gets 409 IDEMPOTENCY_CONFLICT", async () => {
         const seeded = await seedHeldQuality();
         const body = await bodyOf(seeded, "QUALITY");
         expect((await post(seeded, body)).status).toBe(201);
         const changes: Body[] = [
-            { check: "COUNT" }, { reason: "Alasan lain" }, { expected_version: Number(body.expected_version) + 1 },
+            { check: "COUNT" }, { expected_version: Number(body.expected_version) + 1 },
             { expected_lot_version: Number(body.expected_lot_version) + 1 }, { lot_slug: "lot-other" },
         ];
         await expectRefused(seeded, changes.map((change) => ({ ...body, ...change })), { status: 409, code: "IDEMPOTENCY_CONFLICT" });
