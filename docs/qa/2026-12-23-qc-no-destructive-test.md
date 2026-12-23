@@ -3,7 +3,7 @@
 Date: 2026-12-23 · Branch: `hotfix/qc-no-destructive-test` · Plan: [2026-12-22-qc-no-destructive-test](../plans/2026-12-22-qc-no-destructive-test.md)
 Modules: [qc/special-test](../modules/qc/special-test/README.md), [qc/full-inspection](../modules/qc/full-inspection/README.md)
 Head commit: `27e978b90` (the last commit that changes `apps/` or `packages/`; it holds `main` with PR #1078) · Base: `c7995607e` · Team mode: team · QA holder: Kujangga
-Result: PASS · Sign-off: see the last section
+Result: PASS · Sign-off: 2026-12-23
 
 ## Environment
 
@@ -104,5 +104,6 @@ CODE review: `antigravity:gemini-4-neon-high` for fe r1, be r1 and r2, and branc
 - [x] Every BB and WB row is PASS.
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
+- [x] The CODE review covers `27e978b90`, and the QA final review r3 is APPROVED (`docs/reviews/2026-12-23-qc-no-destructive-test-qa-r3.md`).
 
-QA sign-off: given after the QA final review r3 of this report is APPROVED.
+QA sign-off: 2026-12-23, by the session of the QA holder Kujangga (claude-opus-5-6), on code head `27e978b90`.
