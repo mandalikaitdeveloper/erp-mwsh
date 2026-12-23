@@ -133,6 +133,7 @@ Notes:
   - contract: `flamboyan_qcnd_contract` (Redis 2), `flamboyan_qcnd_contract_test` (Redis 7), API 3201, Vite 3202
   - be: `flamboyan_qcnd_be` (Redis 8), `flamboyan_qcnd_be_test` (Redis 9), API 3211, Vite 3212
   - fe: Vitest only
+  - full suites: `flamboyan_qcnd_full_test` (test Redis 1–4) and `flamboyan_qcnd_mig_test` on `127.0.0.1:5432`, because the guards accept only that port
 
 ## Ledger
 
@@ -172,3 +173,4 @@ Notes:
 | be | CODE r1 fixes | claude:claude-opus-5-5 (orca, ctx_bda0e04a5a20) | `33f62abfc` → `39aabe483` | `test src/test/qc/issue src/test/qc/incoming/incoming.special-test`; `apps/api gate`; `check:security` | 0 | 104 pass; list statement test and a rollback test of flow.md → Failure added, each with a mutation |
 | review-CODE be | r2 | antigravity:gemini-4-neon-high | `39aabe483` | `agy --mode plan --sandbox` | APPROVED, 0 findings | `docs/reviews/2026-12-23-qc-no-destructive-test-code-be-r2.md`; F1 and F3 withdrawn. Both tracks merged with `--no-ff` |
 | contract | T16 phase A | claude:claude-opus-5-5 (orca, ctx_37e8c35e2c2d) | `d85b63f62` → uncommitted | `prisma validate`; the new migration test | 0; 1 | RED: the migration does not exist. 40 cases pass with the draft; 6 mutations are caught. The orchestrator wrote `20261223090000_qc_no_destructive_test` (sha256 `91994944…`) |
+| contract | T16 phase B | claude:claude-opus-5-5 (orca, ctx_26b84754376f) | `64cbeb3df` → `6af2f08bd`, `8a740f7df` | shared, API, web gates; serial `src/test/qc src/test/purchase/po`; web `test:ui src/test/qc`; `check-parity --strict`; `test:migration` | 0; `test:migration` 1 | 3009 and 1519 pass; AC58 and AB13 go from 201 to 422; `test:migration` 770 pass, 6 refuse the port 55441. The orchestrator reruns it on port 5432 |
