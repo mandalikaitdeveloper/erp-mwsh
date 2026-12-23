@@ -1173,6 +1173,36 @@ describe("Ubah Terima Fisik: the real SJ number of an internal one (AC96–AC101
     expect(save).toHaveBeenCalledTimes(2);
   });
 
+  // DS-O04 after the merge of the full inspection: the focus on the first error reaches the SJ inputs, which come first on the screen.
+  it("an empty Nomor SJ asli with a date puts the focus on the number, before a refused batch below it", async () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+    fireEvent.change(sjDateField(), { target: { value: "2026-12-21" } });
+    typeBatch(LOT_A, "B".repeat(101));
+    batchField(LOT_A).focus();
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(numberError()).toBe("Nomor SJ wajib diisi"));
+    expect(batchField(LOT_A).getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(sjNumberField()));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("the refusal QC_SJ_NUMBER_INTERNAL of the server puts the focus on Nomor SJ asli", async () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+    save.mockRejectedValueOnce(new ApiClientError(400, "Nomor sama dengan nomor internal", {
+      code: "QC_SJ_NUMBER_INTERNAL", details: [{ path: "sj.sj_number", message: "Nomor sama dengan nomor internal" }],
+    }));
+    typeSj(REAL_SJ, "2026-12-21");
+    batchField(LOT_A).focus();
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(numberError()).toBe("Nomor sama dengan nomor internal"));
+    await waitFor(() => expect(document.activeElement).toBe(sjNumberField()));
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
   it("AC98 a real SJ number shows as text without the mark and without SJ inputs, with the hint of the batch", () => {
     const view = openDialog(replaced([wireBatchLot("lot-a", LOT_A)]));
 
