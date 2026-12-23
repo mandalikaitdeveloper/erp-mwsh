@@ -224,11 +224,12 @@ export const QCSpecialTestBlockerSchema = z.enum(QCSpecialTestBlocker);
 export type QCSpecialTestBlockerDTO = z.infer<typeof QCSpecialTestBlockerSchema>;
 
 // One stored special test of a decision (api.md → Stored result and read model). The plan is the stored snapshot of the test
-// (BR20); a destructive test names its Goods Issue, a test that is not destructive has null.
+// (BR20). A special test follows the rules of the visual test (BR25). `destructive` and `issue` are optional, so an answer that
+// still carries them parses (H06).
 export const ResponseQCDecisionSpecialTestSchema = z.object({
   position: z.number().int().min(1).max(3),
   name: z.string(),
-  destructive: z.boolean(),
+  destructive: z.boolean().optional(),
   sampling_plan: QCSamplingPlanStoredSchema,
   // Jumlah cacat of this test: a whole number (BR4).
   defect_qty: z.number().int().nonnegative(),
@@ -238,7 +239,7 @@ export const ResponseQCDecisionSpecialTestSchema = z.object({
     issue_number: z.string(),
     qty: RMStockBalanceQuantitySchema,
     status: QCIssueStatusEnumSchema,
-  }).nullable(),
+  }).nullable().optional(),
 });
 export type ResponseQCDecisionSpecialTestDTO = z.infer<typeof ResponseQCDecisionSpecialTestSchema>;
 

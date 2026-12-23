@@ -941,10 +941,9 @@ describe("special tests in the Incoming read (special-test BR2, BR5, BR12, BR22;
   const { plan_key: _key, ...storedSpecialPlan } = specialPlan;
   const decisionRow = lot.decisions[0]!;
   const specialTest = {
-    position: 1, name: "Uji Bocor", destructive: true,
+    position: 1, name: "Uji Bocor",
     sampling_plan: { ...storedSpecialPlan, was_default: true, chosen_reason: null },
     defect_qty: 1, recommendation: "HOLD",
-    issue: { slug: "qc-issue-a", issue_number: "QCG-202612-0001", qty: 13, status: "POSTED" },
   };
 
   test("AC2: a lot carries special_plan (the Default Uji Khusus plan), or null without a mark", () => {
@@ -964,13 +963,18 @@ describe("special tests in the Incoming read (special-test BR2, BR5, BR12, BR22;
     expect(lotSchema.safeParse({ ...lot, special_sample_qty: -1 }).success).toBe(false);
   });
 
-  test("a decision carries its special tests with the stored plan, Jumlah cacat, the recommendation, and the Goods Issue", () => {
-    const parsed = decisionSchema.parse({ ...decisionRow, special_tests: [specialTest, { ...specialTest, position: 2, name: "Uji Tarik", destructive: false, issue: null, defect_qty: 0, recommendation: "ACCEPT" }] });
-    expect(parsed.special_tests?.map((test) => [test.position, test.name, test.issue?.qty ?? null])).toEqual([[1, "Uji Bocor", 13], [2, "Uji Tarik", null]]);
+  test("a decision carries its special tests with the stored plan, Jumlah cacat, and the recommendation (special-test BR25)", () => {
+    const parsed = decisionSchema.parse({ ...decisionRow, special_tests: [specialTest, { ...specialTest, position: 2, name: "Uji Tarik", defect_qty: 0, recommendation: "ACCEPT" }] });
+    expect(parsed.special_tests?.map((test) => [test.position, test.name, test.defect_qty, test.recommendation])).toEqual([[1, "Uji Bocor", 1, "HOLD"], [2, "Uji Tarik", 0, "ACCEPT"]]);
     expect(ResponseQCDecisionSpecialTestSchema.safeParse({ ...specialTest, sampling_plan: specialPlan }).success).toBe(false);
     expect(ResponseQCDecisionSpecialTestSchema.safeParse({ ...specialTest, position: 4 }).success).toBe(false);
     expect(ResponseQCDecisionSpecialTestSchema.safeParse({ ...specialTest, defect_qty: 1.5 }).success).toBe(false);
-    expect(ResponseQCDecisionSpecialTestSchema.safeParse({ ...specialTest, issue: { ...specialTest.issue, status: "LOST" } }).success).toBe(false);
+  });
+
+  test("H06: a special test stored with the old tick and its Goods Issue still parses", () => {
+    const issue = { slug: "qc-issue-a", issue_number: "QCG-202612-0001", qty: 13, status: "POSTED" };
+    expect(ResponseQCDecisionSpecialTestSchema.parse({ ...specialTest, destructive: true, issue }).defect_qty).toBe(1);
+    expect(ResponseQCDecisionSpecialTestSchema.parse({ ...specialTest, destructive: false, issue: null }).name).toBe("Uji Bocor");
   });
 
   test("N10: a defect line names its special test position; a visual line has null", () => {

@@ -11,7 +11,7 @@ export type DecisionDefectInput = {
 };
 /** Re is always Ac + 1, so the rules read Ac only. */
 export type DecisionPlan = { sample_size: number; ac: number };
-/** A stored special test of a decision: what the REJECT rule reads (special-test BR13). */
+/** A stored special test of a decision, as the API reads it. The REJECT rule reads only `position` (special-test BR26). */
 export type DecisionSpecialTest = { position: number; destructive: boolean };
 /** A special test of a new check with its own plan (special-test BR5, BR9, BR21). */
 export type SpecialTestCheck = { total_issue_qty: number; plan: DecisionPlan; destructive?: boolean | undefined };
@@ -27,8 +27,8 @@ export type LotDecision = {
   uses_earlier_sample: boolean;
   recommendation: QCDecisionRecommendationDTO | null;
   defects: readonly DecisionDefectInput[];
-  /** The special tests of the decision, by position. Absent: none. */
-  special_tests?: readonly DecisionSpecialTest[] | undefined;
+  /** The special tests of the decision, by position. Absent: none. The rules ignore `destructive`, so a read without it fits. */
+  special_tests?: readonly { position: number; destructive?: boolean | undefined }[] | undefined;
 };
 /** One stored check of a lot, also a corrected one and a "Cek ulang": what the carried issue reads (full-inspection BR19). */
 export type LotCheck = LotDecision & { reversed?: boolean | undefined; deviation_reason: string | null };
@@ -84,7 +84,7 @@ export function specialTestsAtRe(specialTests: readonly SpecialTestCheck[]): num
   return specialTests.flatMap((test, index) => (test.total_issue_qty > test.plan.ac ? [index + 1] : []));
 }
 
-/** full-inspection BR14: a sort cannot check a characteristic that only a destructive test shows. */
+/** The special tests flagged `destructive` at their Re. No rule of this file reads it (special-test BR31). */
 export function destructiveTestAtRe(specialTests: readonly SpecialTestCheck[]): boolean {
   return specialTestsAtRe(specialTests.filter((test) => test.destructive)).length > 0;
 }
@@ -144,13 +144,11 @@ export function decisionsBeforeRecheck<T extends SampleRow>(active: readonly T[]
 const isFromBeforeRelease = (decision: LotDecision): boolean => decision.sample_defect_qty === null && !decision.uses_earlier_sample;
 
 /**
- * special-test BR13: the lines that make up REJECT. A visual line counts. A special-test line counts only on the decision that took
- * the sample, and only when its test is not destructive; a later decision that reuses the sample only refers to those lines.
+ * special-test BR26: the lines that make up REJECT. A visual line counts. A line of a special test counts only on the decision that
+ * took the sample; a later decision that reuses the sample only refers to those lines.
  */
 export function rejectDefects(decision: Pick<LotDecision, "sample_defect_qty" | "defects" | "special_tests">): DecisionDefectInput[] {
-  const counted = new Set(decision.sample_defect_qty === null
-    ? []
-    : (decision.special_tests ?? []).filter((test) => !test.destructive).map((test) => test.position));
+  const counted = new Set(decision.sample_defect_qty === null ? [] : (decision.special_tests ?? []).map((test) => test.position));
   return decision.defects.filter((defect) => {
     const position = defect.special_test_position ?? null;
     return position === null || counted.has(position);
@@ -215,14 +213,13 @@ export function startDecisionQuantities(lot: DecisionLot): { good_qty: number; r
 
 /**
  * A choice against the sampling plan (final-decision BR12): a Release at or above Re or after a HOLD (BR35), a HOLD below Re, or the
- * rejection of a lot that the plan accepts. A sort result needs none (full-inspection BR7). "Sortir 100%" with a destructive test at
- * its Re needs one (full-inspection BR14).
+ * rejection of a lot that the plan accepts. A sort result needs none (full-inspection BR7). "Sortir 100%" follows the Hold rule for every
+ * special test (special-test BR31).
  */
 export function needsDeviationReason(
   entry: Pick<QualityCheckEntry, "result" | "total_reject_qty" | "special_tests" | "full_inspection" | "checked_qty">, lot: DecisionLot,
 ): boolean {
   if (entry.checked_qty !== undefined) return false;
-  if (entry.full_inspection && destructiveTestAtRe(entry.special_tests ?? [])) return true;
   const recommendation = entryRecommendation(lot, entry.total_reject_qty, entry.special_tests);
   if (entry.result === "HOLD") return findSampleDecision(lot.decisions) !== undefined || recommendation !== "HOLD";
   if (entry.result === "RELEASED") return recommendation === "HOLD" || hasOpenHold(lot.decisions);
@@ -244,9 +241,9 @@ export const canRejectLot = (lot: DecisionLot): boolean =>
 
 const REASON_REQUIRED: DecisionIssue = { path: ["deviation_reason"], message: "Alasan wajib diisi" };
 
-/** The units that a "Cek ulang" takes out of the next check: its issues, and the sample of each destructive test (full-inspection BR19). */
+/** The units that a "Cek ulang" takes out of the next check: the issues of every test (full-inspection BR19, special-test BR31). */
 const takenByRecheck = (entry: QualityCheckEntry): bigint =>
-  sumHundredths([entry.total_reject_qty, ...(entry.special_tests ?? []).map((test) => (test.destructive ? test.plan.sample_size : test.total_issue_qty))]);
+  sumHundredths([entry.total_reject_qty, ...(entry.special_tests ?? []).map((test) => test.total_issue_qty)]);
 
 /**
  * full-inspection BR15: a new sample must not replace a result at or above Re, and a "Cek ulang" below Re needs a reason.
