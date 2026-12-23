@@ -17,6 +17,7 @@ import { seedSpecialTestLot, specialCheckOf, VISUAL_THREE } from "../../purchase
 import { defectItem, specialTestItem } from "./incoming.decision-body.fixture.js";
 import { decide, decisionsOf, finalRequestOf, finish, issuePaths, requestOf, THREE } from "./incoming.decision-lot.fixture.js";
 import { jakartaDate, LOCAL_PURCHASE_KEYS, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { lotState as slugLotState } from "../qc-item.fixture.js";
 import { cleanupPlanIncoming, countedLot, decisionStateOf, pcsItem, publishNamedVersion, seedPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
 // The final decision of a lot on items (final-decision BR15-BR20, AC16-AC21, AC24, AB1-AB6; design BR2, BR9, BR13): the samples, the stock,
@@ -405,7 +406,7 @@ describe("special tests in Keputusan Akhir (special-test BR20, BR26, BR28)", () 
         expect((await issuesOf(final.id)).map((issue) => [issue.purpose, issue.purpose_detail, Number(issue.items[0]!.issued_qty), issue.items[0]!.source_condition]))
             .toEqual([["SAMPLING", "Uji Bocor", 12, "GOOD"]]);
         expect(await prisma.qCIssue.count()).toBe(1);
-        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 984, reject: 4, hold: 0, issued: 12 });
+        expect(await slugLotState(lot.lot_slugs[0]!)).toMatchObject({ good: 984, reject: 4, hold: 0, issued: 12 });
     });
 
     test("AC30: visual baris issue 3 and a special test with baris issue 2, released with a reason: Issue Kualitas is 5", async () => {

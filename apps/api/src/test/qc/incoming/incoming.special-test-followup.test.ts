@@ -7,7 +7,7 @@ import * as s3Lib from "../../../lib/s3.js";
 import type { DecideIncomingInput } from "../../../modules/application/qc/incoming/incoming.decision.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { loadDecisionHistory, toDecisionLot } from "../../../modules/application/qc/incoming/internal/incoming-decision-rules.shared.js";
-import { lockLots } from "../../../modules/application/qc/internal/qc.shared.js";
+import { lockItemLots } from "../../../modules/application/qc/internal/qc.shared.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
 import { traceStatements } from "../../fixtures/statements.js";
@@ -88,7 +88,7 @@ const holdBalance = async (seeded: SeededPlanIncoming): Promise<number> => {
 };
 /** The base of "Hasil sortir" of lot 0 as the follow-up opens it: Diperiksa (good_qty) and the open issue (reject_qty), BR26. */
 const sortingBaseOf = (seeded: SeededPlanIncoming) => prisma.$transaction(async (tx) => {
-    const [lot] = await lockLots(tx, [seeded.lot_ids[0]!]);
+    const [lot] = await lockItemLots(tx, [seeded.lot_ids[0]!]);
     return startDecisionQuantities(toDecisionLot(lot!, await loadDecisionHistory(tx, lot!.id), null));
 });
 /** The decision rows of lot 0 that the detail shows, oldest first (Riwayat). */
