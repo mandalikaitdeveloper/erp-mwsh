@@ -310,13 +310,13 @@ Of the 67 recipes in both that were produced this month, 35 differ. They cover 2
 
 **Decision (user, 2026-12-22):** load a merged list. It starts from the December BOM. It keeps the ERP value where December use agrees with the ERP. The production team confirms the open lines before the load. Where the team answered, its answer decides.
 
-The production team answered the open lines on 2026-12-22. The merged list has 284 recipes and 1,480 lines: 231 recipes are final, 50 wait for one answer, and 3 are discontinued. V2E-NO2 and V2P-NO2 never existed, so the list does not have them.
+The production team answered the open lines on 2026-12-22. The merged list has 284 recipes and 1,480 lines: 231 recipes are final, 50 wait for one answer, and 3 are discontinued. Since 2026-12-23, 22 of the final recipes are in doubt again (see "Head sprayer" below). V2E-NO2 and V2P-NO2 never existed, so the list does not have them.
 
 Neither source is correct everywhere:
 
 | Pattern | ERP | December BOM | December use | Merged list | Status |
 |---|---|---|---|---|---|
-| Obsolete 110 ml lines (23 recipes) | Has PB15-HS, HS-GMFK or HS-SMFK, and 2 TRANS | Removed | 0 of PB15-HS, HS-GMFK, and HS-SMFK, for 7,967 units | December BOM | final |
+| Obsolete 110 ml lines (23 recipes) | Has PB15-HS, HS-GMFK or HS-SMFK, and 2 TRANS | Removed | 0 of PB15-HS, HS-GMFK, and HS-SMFK, for 7,967 units | December BOM | final, except the head sprayer parts of 22 recipes (see below) |
 | Size switch off on vials (11) | Oil for 1 ml, not 2 ml | Correct | - | December BOM | final |
 | New recipes (33) | Missing, PP120E-ONL-D included (952 new, 1,838 reworked) | Present | - | December BOM, with the answers below | final, except the lines below |
 | Liquid ratio (7) | V2P-MRF adds up to 1.1, V2E-REM has no oil | Adds up to 1 | - | V2P-MRF 0.45. DW110E-SWE and DW110E-FEE 0.35. The others as in the BOM | final |
@@ -333,10 +333,11 @@ Neither source is correct everywhere:
 
 - **Discontinued:** A10M-MOR, A10M-ICO, and PP120P-CHA. DW110E-FEE stops after one last run before February. Their recipes stay in the list, because Forecast Discontinue reads them. Their FG status in the ERP must be DISCONTINUE.
 
-Two more points:
+Three more points:
 
 - **Unit of shrink wrap.** The ERP recipes have SHR-HB, SHR-10, and SHR-15 at 1 ROLL per unit, on 68 lines. The sheet counts pieces.
-- **Planning today.** While the ERP uses these recipes, it plans PB15-HS, HS-GMFK, and TRANS for 110 ml products that do not use them.
+- **Planning today.** While the ERP uses these recipes, it plans PB15-HS, HS-GMFK, and TRANS for 110 ml products. The December BOM does not have them on these products. Do not change these recipes before the answer on the head sprayer.
+- **Head sprayer, open since 2026-12-23.** In December, the sheet moved 12,500 PB15-HS and 13,000 HS-GMFK to Gudang Produksi. The recorded use of both is 0. The merged list removed PB15-HS from 22 recipes of 110 ml, and HS-GMFK from 20 of them. The production team must say what these parts are for. The answer changes recipe data only, not a rule.
 
 ## Weak points of the request
 
@@ -964,9 +965,9 @@ P0b Ready: 2026-12-22, Epheyy (SA) — the Definition of Ready holds (`feature-d
 P0b SA hand-off (2026-12-22, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** 22 rules, each with one example or more. 26 examples and 6 abuse cases. Every coverage category is Clear or N/A. Every element on the screens names its data.
 - **What changes for existing code:** BR58 changes the factor of BR8 for every reader of the recipe. P0b reverses the non-goal "alternate BOM" for components. The FG Builder must keep the alternate sets (BR74).
-- **Not blocking the design:** The production team answered most recipe lines. 50 of 284 recipes still wait for one answer. The answers decide the data load only.
+- **Not blocking the design:** The production team answered most recipe lines. 50 of 284 recipes still wait for one answer. 22 more are in doubt since 2026-12-23, because of the head sprayer. The answers decide the data load only.
 - **First value in doubt:** the overfill of 10 ml and 2 ml in BR57. The oil issued for 10 ml orders has no overfill, and two 2 ml orders took more than planned. The production team confirms both before the migration. The rule does not change.
-- **Check now:** the exported recipes still hold PB15-HS and HS-GMFK for 110 ml products. December used none of them. If purchase planning reads these recipes today, it plans parts that nobody uses.
+- **Check now:** the exported recipes still hold PB15-HS and HS-GMFK for 110 ml products. December recorded no use of them, but the sheet moved 25,500 of these parts to Gudang Produksi. If purchase planning reads these recipes today, it plans parts that production may not need. The production team must answer first.
 - **Open for `ARC`:** where the overfill and the sets are stored, the import columns, how Forecast Discontinue treats a component that is only in an alternate, and the switch of BR70 while a Warehouse is frozen by a stock opname. The tier of the job is also open.
 
 F1 Ready: 2026-12-07, user — the Definition of Ready holds (`feature-discovery` step 7). Tier: Full (user confirmed weak point 14). The ASSUMPTION rows A-F1-1 to A-F1-4 apply. Next: SA (`ui.md` delta of F1), then ARC.
