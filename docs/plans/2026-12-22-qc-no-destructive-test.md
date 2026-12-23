@@ -62,7 +62,7 @@ Dependencies on other branches:
 Notes:
 
 - N1: The lock removes no name, so both apps still compile (L212, L246). The response fields `destructive` and `issue` of a stored test become
-  optional, and so does `destructive` of `DecisionSpecialTest`. The request stays as it is until T16: a default or optional request field breaks
+  optional, and so does the flag of `LotDecision.special_tests`. `DecisionSpecialTest.destructive` stays required until T16, because `toLotCheck` reads it. The request stays as it is until T16: a default or optional request field breaks
   the resolver type of the web form. `rejectDefects` counts the lines of every special test on the decision that took the sample.
   `needsDeviationReason` and `takenByRecheck` ignore the flag. The unused names leave in T16.
   Trial on `8b5bc8354`, without "Sortir 100%" (2026-12-23): both type checks pass. Red tests: AC31 and AC32 in shared (T4), and AC31 in
@@ -125,8 +125,8 @@ Notes:
 - Positions: `SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga`
 - Base commit: `8037fb5a6` (`origin/main` with "Sortir 100%", merged in `8f40213e1`)
 - QA report: `docs/qa/2026-12-23-qc-no-destructive-test.md`
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `d268f70d5`
+- Fork SHA (track worktrees start here): the commit that records this line, directly after the contract SHA
 - Environment per track (Postgres `127.0.0.1:55441`; development Redis 56390, test Redis 6380):
   - contract: `flamboyan_qcnd_contract` (Redis 2), `flamboyan_qcnd_contract_test` (Redis 7), API 3201, Vite 3202
   - be: `flamboyan_qcnd_be` (Redis 8), `flamboyan_qcnd_be_test` (Redis 9), API 3211, Vite 3212
@@ -154,3 +154,4 @@ Notes:
 | start bundle | – | user | `dbe70eca1` | – | – | "1": design and plan approved, mode 1 = Full execution (2026-12-23). T4 waits for `feature/qc-full-inspection` on `main` |
 | merge | – | claude:claude-opus-5-6 | `4159156e2` → `8f40213e1` | `git merge origin/main` | 0 | PR #1077 merged; one conflict in `docs/prd/README.md`; the search of N8 finds no file without an owner |
 | probe | worker | claude:claude-opus-5-5 (orca) | `8f40213e1` | worker probe | 0 | pass, `docs/testing/agent-transport-probes.md` |
+| contract | T4 | claude:claude-opus-5-5 (orca, ctx_f8e0a71fb829) | `297320218` → `d268f70d5` | `packages/shared gate`; API and web type check | 0 | 2766 pass; six RED → GREEN groups, three mutations. 4 web logic tests are red and belong to T12 (3) and T13 (1) |
