@@ -44,9 +44,13 @@ its hand-off.
 |---|---|---|---|---|---|---|
 | build | T1 | claude:claude-sonnet-5-5 | 0197f70b77 → 29b018628e | check:workflow; test:scripts; typecheck:scripts; lessons.ts check; git diff --check | 0 | YAML matrix shard [1,2,3,4]; step run /4; no stale /3 in .github or docs/testing |
 | self-review ARC | T1 | claude:claude-sonnet-5-5 | 29b018628e → 29b018628e | git diff --check; git grep stale shard count | 0 | no deviation from plan; L640 cherry-pick kept |
+| fix | T1 | claude:claude-opus-5-5 | `c1e3975b61` → `d5e9619bce` | `git diff --check` | 0 | cost note in `ci.md` now holds the measured 76–92 billed minutes per full run |
+| review | DESIGN r1 | codex:gpt-6-luna medium (1 Orca slice) | `d5e9619bce` | `.agents/prompt-review.md` stage DESIGN | 0 | APPROVED; `docs/reviews/2026-12-23-ci-four-shards-design-r1.md` |
+| finish | T2 | claude:claude-opus-5-5 | `d5e9619bce` | `check-protected-branch --base staging`; `check:positions`; `check-commit-msg`; `check:plan-gate`; `check:golden`; `check:security`; `check:bun`; `check:workflow`; `test:scripts`; `typecheck:scripts`; `lessons.ts check` | 0 | all exit 0; security PASS (5 files, 0 scope) |
+| self-review QA | T2 | claude:claude-opus-5-5 | `d5e9619bce` | YAML parse of `backend-integration` | 0 | matrix `shard` 1–4; step `--shard=n/4`; `ci-ok` unchanged |
 
 ## Record
 
 QA report: n/a — CI-only change; the PR run is the black box evidence (T2).
 
-Lessons: PENDING
+Lessons: L640 (repeat recorded, guard added in `branch-finish` §5)
