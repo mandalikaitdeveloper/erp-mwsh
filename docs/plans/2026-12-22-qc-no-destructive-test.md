@@ -160,3 +160,4 @@ Notes:
 | fe | T13 | claude:claude-opus-5-5 (orca, ctx_ee4713acf0ea) | `2e94403ef` → `7bd3686f6` | web gate; `test:logic src/test/qc`; `test:ui src/test/qc src/test/purchase/po`; verify-greps | 0 | 1254 logic and 2414 UI tests pass; each row of `ui.md` → Change 2026-12-22 is checked. AC52 has no web mutation: the API owns its rule (T9) |
 | fe | T14, dead code | claude:claude-opus-5-5 (orca, ctx_7264c2b16e14) | `7bd3686f6` → `32810b088` | web gate; QC logic and UI tests; `check:security` | 0 | `docs/reviews/2026-12-23-qc-no-destructive-test-fe-security.md` PASS, no finding; `fullInspectionErrorPath` removed |
 | self-review FE | – | claude:claude-opus-5-5 | `32810b088` | frontend security checklist | 0 | same evidence file |
+| review-CODE fe | r1 | antigravity:gemini-4-neon-high | `32810b088` | `agy --mode plan --sandbox` | APPROVED, 4 low | `docs/reviews/2026-12-23-qc-no-destructive-test-code-fe-r1.md`; all 4 accepted |
