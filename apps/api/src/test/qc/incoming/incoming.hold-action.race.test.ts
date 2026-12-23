@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
@@ -19,6 +19,10 @@ beforeEach(async () => {
     del.mockClear();
 });
 afterEach(cleanupItemAndPlanIncoming);
+afterAll(() => {
+    put.mockRestore();
+    del.mockRestore();
+});
 
 const LOCKED = { status: "rejected", reason: { statusCode: 409, code: "QC_HOLD_ACTION_LOCKED" } };
 const CLOSED = { status: "rejected", reason: { statusCode: 400, code: "QC_STATE_INVALID" } };
