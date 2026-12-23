@@ -17,7 +17,12 @@ export function QCForm(props: ComponentProps<typeof BaseForm>) {
   return <NoValidateForm {...props} noValidate />;
 }
 
-export function QCDialogHeader({ icon: Icon, title, description }: { icon: LucideIcon; title: string; description: string }) {
+export function QCDialogHeader({ icon: Icon, title, description }: {
+  icon: LucideIcon;
+  title: string;
+  /** Without it, the dialog shows its own `DialogDescription`. */
+  description?: string | undefined;
+}) {
   return (
     <DialogHeader className="flex flex-row items-center gap-3 pr-6 text-left">
       <div className="rounded-md bg-primary/10 p-2.5">
@@ -25,7 +30,7 @@ export function QCDialogHeader({ icon: Icon, title, description }: { icon: Lucid
       </div>
       <div className="min-w-0">
         <DialogTitle className="break-words text-base font-bold text-foreground">{title}</DialogTitle>
-        <DialogDescription className="text-[11px] text-muted-foreground">{description}</DialogDescription>
+        {description !== undefined && <DialogDescription className="text-[11px] text-muted-foreground">{description}</DialogDescription>}
       </div>
     </DialogHeader>
   );

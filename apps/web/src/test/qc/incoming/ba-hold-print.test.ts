@@ -48,6 +48,47 @@ describe("BA HOLD print (BR51, form FRM-QC-11)", () => {
     expect(empty.blocks?.[1]?.lines).toEqual([{ text: null }, { text: null }]);
   });
 
+  // full-inspection BR12: the action of the check goes on its line. Nothing after the check changes the BA (A7).
+  describe("Tindakan Perbaikan of Sortir 100% (full-inspection AC15, AC16)", () => {
+    const order = { at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" };
+    const ordered = (fields = {}) => ({ ...wireHold(), full_inspection: order, ...fields });
+    const sorted = (fields = {}) => wireDecision("qcd-2", {
+      result: "RELEASED", checked_qty: 991, sample_decision_slug: "qcd-hold", sampling_plan: planFields, defects: [wireDefect(1, 91, "Penyok", "SORTING")], ...fields,
+    });
+    const actions = (data: ReturnType<typeof printOf>) => buildBaHoldDocument(data).blocks?.[0]?.lines;
+    const SORT = [{ label: "Tindakan Perbaikan", text: "Sortir 100%" }, { label: "Tindakan Pencegahan", text: null }];
+
+    test("AC15 the choice of the check fills the line, and only that line of the BA changes", () => {
+      const data = printOf({ decisions: [ordered()] });
+      expect(actions(data)).toEqual(SORT);
+      const [action, ...rest] = buildBaHoldDocument(data).blocks!;
+      const [, ...plainRest] = buildBaHoldDocument(printOf({ decisions: [wireHold()] })).blocks!;
+      expect(action!.title).toBe("IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan)");
+      expect(rest).toEqual(plainRest);
+      expect(renderBaHoldPrint(data)).toContain("Sortir 100%");
+    });
+
+    test.each([
+      ["the result", [ordered(), sorted()]],
+      ["the correction of the result", [ordered(), sorted({ reversed: true })]],
+      ["the final decision", [ordered(), sorted(), wireDecision("qcd-3", { good_qty: 900, reject_qty: 100, sample_decision_slug: "qcd-hold", sampling_plan: planFields })]],
+      ["its own correction", [ordered({ reversed: true })]],
+    ])("AC15 after %s the BA keeps the action, the held 1.000, and the 9 issues", (_name, decisions) => {
+      const data = printOf({ decisions });
+      const document = buildBaHoldDocument(data);
+      expect(document.blocks?.[0]?.lines).toEqual(SORT);
+      expect(document.rows).toMatchObject([{ qty: "1.000 Pcs" }]);
+      expect(document.sections?.[0]?.rows).toMatchObject([{ reason: "Tutup bocor", defect_qty: "9" }]);
+      expect(values(data)).toMatchObject({ "Jumlah cacat": "9 dari 80 unit" });
+    });
+
+    test("AC16 a move leaves the BA as it was: its lines stay empty and its number stays", () => {
+      const moved = printOf({ decisions: [ordered({ full_inspection: { ...order, at_check: false, reason: "Visual juga buruk", created_by: "kepala@example.com" } })] });
+      expect(buildBaHoldDocument(moved)).toEqual(buildBaHoldDocument(printOf({ decisions: [wireHold()] })));
+      expect(renderBaHoldPrint(moved)).not.toMatch(/Sortir 100%|Visual juga buruk/);
+    });
+  });
+
   test("baHoldPhotoSlugs lists the photos that the BA prints", () => {
     const data = printOf({ decisions: [{ ...wireHold(), defects: [wireDefect(1, 6, "Tutup bocor"), wireDefect(2, 3, "Cetakan miring")] }] });
     expect(baHoldPhotoSlugs(data)).toEqual(["photo-1", "photo-2"]);

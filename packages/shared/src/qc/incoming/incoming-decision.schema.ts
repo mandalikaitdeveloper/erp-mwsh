@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { zDate } from "../../lib/boundary.js";
-import { QCIssuePurposeEnumSchema, QCQualityCheckResultEnumSchema, type QCQualityCheckResultDTO } from "../../enums.js";
+import { QCFullInspectionCheckEnumSchema, QCIssuePurposeEnumSchema, QCQualityCheckResultEnumSchema, type QCQualityCheckResultDTO } from "../../enums.js";
 import {
   RMStockNonnegativeQuantitySchema,
   RMStockQuantitySchema,
@@ -121,6 +121,12 @@ export const QCDecisionItemFieldsSchema = z.strictObject({
     .min(1, "Tambahkan minimal satu uji khusus")
     .max(QC_DECISION_MAX_SPECIAL_TESTS, "Paling banyak 3 uji khusus")
     .optional(),
+  // "Sortir 100%" (full-inspection BR2): a HOLD that orders the sort of the rest.
+  full_inspection: z.literal(true, { error: "Pilihan sortir 100% tidak valid" }).optional(),
+  // "Jumlah diperiksa" (full-inspection BR6): present only on a sort result. The server compares it with the rest of the lot.
+  checked_qty: RMStockQuantitySchema.optional(),
+  // Why a new sample replaces an open HOLD (full-inspection BR16). The server knows when it is required.
+  recheck_reason: DecisionReasonSchema.optional(),
 });
 export type QCDecisionItemFieldsDTO = z.input<typeof QCDecisionItemFieldsSchema>;
 
@@ -161,6 +167,12 @@ export function validateQCDecisionItem(value: z.output<typeof QCDecisionItemFiel
     const message = defectSumMessage(total, defects.map((defect) => defect.defect_qty));
     if (message) addIssue(["defects"], message);
     if (!qcDecisionHasIssue(value) && value.result !== "RELEASED") addIssue(["result"], "Tanpa issue, lot hanya bisa di-release");
+  }
+
+  if (value.full_inspection && value.result !== "HOLD") addIssue(["full_inspection"], "Sortir 100% hanya untuk Hold");
+  if (value.checked_qty !== undefined) {
+    if (value.result !== "RELEASED") addIssue(["checked_qty"], "Jumlah diperiksa hanya untuk hasil sortir");
+    else if (value.sampling_plan_key !== undefined || specialTests.length > 0) addIssue(["checked_qty"], "Hasil sortir tidak memakai sampel baru");
   }
 
   // special-test BR3, BR4, BR7, per test. The name is already trimmed; the database compares lower(btrim(name)).
@@ -249,3 +261,15 @@ export const RequestQCIncomingFinalDecisionSchema = z.strictObject({
   notes: refuseNulCharacter(StockNotesSchema).optional(),
 });
 export type RequestQCIncomingFinalDecisionDTO = z.input<typeof RequestQCIncomingFinalDecisionSchema>;
+
+// POST /api/app/qc/incoming/:slug/full-inspections (full-inspection BR13): Kepala QC moves an open HOLD to "Sortir 100%" or
+// "Hitung 100%". The server knows when the reason is required (BR14).
+export const RequestQCIncomingFullInspectionSchema = z.strictObject({
+  expected_version: QCVersionSchema,
+  idempotency_key: QCIdempotencyKeySchema,
+  lot_slug: refuseNulCharacter(StockSlugSchema),
+  expected_lot_version: QCVersionSchema,
+  check: QCFullInspectionCheckEnumSchema,
+  reason: DecisionReasonSchema.optional(),
+});
+export type RequestQCIncomingFullInspectionDTO = z.input<typeof RequestQCIncomingFullInspectionSchema>;

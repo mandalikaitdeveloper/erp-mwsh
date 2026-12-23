@@ -1,7 +1,9 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import type { Client } from "pg";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
+import * as s3Lib from "../../../lib/s3.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
@@ -14,6 +16,13 @@ import { seedLotInCategory } from "../qc-category.fixture.js";
 import { lotState, receiveAndCount, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 import { recordSplit, splitBody } from "../incoming/incoming.split-decision.fixture.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { finalRequestOf, finish } from "../incoming/incoming.decision-lot.fixture.js";
+import {
+    correctNewest, save, saveDestructiveSort, savedStateOf, seedDirectLot, seedDirectSpecialLot, seedOlderLots, SORT, sortResult, STAFF,
+} from "../incoming/incoming.full-inspection.fixture.js";
+import { cleanupPlanIncoming, countedLot, type SeededPlanIncoming } from "../incoming/incoming.sampling-plan.fixture.js";
+import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
+import { statementsOf } from "../../fixtures/statements.js";
 
 beforeEach(cleanupQcIncoming);
 afterEach(cleanupQcIncoming);
@@ -601,5 +610,189 @@ describe("special-test N3: a manual Goods Issue never takes the internal special
 
         await expect(issueService.create(input, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "QC_ISSUE_CONDITION_INVALID" });
         expect(await lotState(lot.lotSlug)).toEqual(before);
+    });
+});
+
+// T9 of docs/plans/2026-12-22-qc-full-inspection-main.md: units that nobody sorted never come back into the undecided quantity while a
+// result of "Sortir 100%" is active (docs/modules/qc/full-inspection/README.md A5; plan N6).
+describe("the Goods Issue of a lot with a result of Sortir 100% (full-inspection A5)", () => {
+    let observer: Client;
+    const spies = [spyOn(s3Lib, "putObject"), spyOn(s3Lib, "deleteObject")];
+    beforeAll(async () => {
+        observer = await connectTestClient();
+    });
+    beforeEach(() => {
+        for (const spy of spies) spy.mockImplementation(async () => {});
+    });
+    // It runs before the cleanup of the file, so no QC row of these tests is left for it.
+    afterEach(cleanupPlanIncoming);
+    afterAll(async () => {
+        for (const spy of spies) spy.mockRestore();
+        await observer.end();
+    });
+
+    const reversalBody = (version: number) => ({ expected_version: version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" });
+    const LOT_SORTED = { statusCode: 409, code: "QC_LOT_SORTED" };
+    const REVERSER = staffActor([PERMISSIONS.qc.issueReverse, ...LOCAL_PURCHASE_KEYS]);
+    const versionOf = async (seeded: SeededPlanIncoming, lot = 0) => (await prisma.qCLot.findUniqueOrThrow({ where: { id: seeded.lot_ids[lot]! } })).version;
+    /** One Goods Issue of `qty` from `condition` of each named lot. */
+    const issueOf = async (seeded: SeededPlanIncoming, type: "CONSUMPTION" | "LOAN", qty: number, { lots = [0], condition = "HOLD" as "GOOD" | "HOLD" } = {}) => (await issueService.create({
+        type, purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", idempotency_key: crypto.randomUUID(),
+        ...(type === "CONSUMPTION" ? { reason: "Sampel uji" } : { custodian_location: "Lab R&D", due_date: jakartaDate(7) }),
+        items: await Promise.all(lots.map(async (lot) => ({ lot_slug: seeded.lot_slugs[lot]!, expected_lot_version: await versionOf(seeded, lot), source_condition: condition, qty }))),
+    }, SYSTEM_ACTOR)).issue;
+    /** The return of `qty` on the lines of the named lots, with the present lot versions. */
+    const returnOf = async (seeded: SeededPlanIncoming, issue: { slug: string; version: number }, qty: number, lots = [0]) => {
+        const { items } = await issueService.detail(issue.slug, SYSTEM_ACTOR);
+        return {
+            expected_version: issue.version, idempotency_key: crypto.randomUUID(),
+            event_items: await Promise.all(lots.map(async (lot) => ({
+                issue_item_slug: items!.find((item) => item.lot.slug === seeded.lot_slugs[lot])!.slug, qty, expected_lot_version: await versionOf(seeded, lot),
+            }))),
+        };
+    };
+    const blockedOf = async (issue: { slug: string }) => (await issueService.detail(issue.slug, SYSTEM_ACTOR)).reversal_blocked;
+    const olderLots = async (lots = 1) => {
+        await seedDirectLot(observer);
+        return seedOlderLots(...Array.from({ length: lots }, () => countedLot("1000")));
+    };
+
+    test("AC23: after a destructive test of 13 and the result, the reversal by a user with qc:issue:reverse is refused; after the correction of the result it posts", async () => {
+        const seeded = await seedDirectSpecialLot(observer);
+        await saveDestructiveSort(seeded);
+        const issue = await prisma.qCIssue.findFirstOrThrow();
+        expect(await blockedOf(issue)).toBeNull();
+        await save(seeded, sortResult(984), STAFF);
+        expect(await blockedOf(issue)).toBe("LOT_SORTED");
+        const before = await savedStateOf(seeded);
+
+        await expect(issueService.reverse(issue.slug, reversalBody(issue.version), REVERSER)).rejects.toMatchObject(LOT_SORTED);
+        expect(await savedStateOf(seeded)).toEqual(before);
+
+        await correctNewest(seeded);
+        expect(await blockedOf(issue)).toBeNull();
+        const { issue: reversed } = await issueService.reverse(issue.slug, reversalBody(issue.version), REVERSER);
+        expect(reversed).toMatchObject({ status: "REVERSED", reversal_blocked: null });
+        expect(await lotState(seeded.lot_slugs[0]!)).toMatchObject({ hold: 1000, issued: 0 });
+    });
+
+    test("LOT_DECIDED goes first for a destructive Goods Issue after the final decision", async () => {
+        const seeded = await seedDirectSpecialLot(observer);
+        await saveDestructiveSort(seeded);
+        await save(seeded, sortResult(984), STAFF);
+        await finish(seeded, await finalRequestOf(seeded));
+        const issue = await prisma.qCIssue.findFirstOrThrow();
+
+        expect(await blockedOf(issue)).toBe("LOT_DECIDED");
+        await expect(issueService.reverse(issue.slug, reversalBody(issue.version), REVERSER)).rejects.toMatchObject({ statusCode: 409, code: "QC_SPECIAL_SAMPLE_LOT_DECIDED" });
+    });
+
+    test("AB8: an ordinary Goods Issue from HOLD cannot be reversed after the result, also after the final decision; without the result it can", async () => {
+        const seeded = await olderLots();
+        const [kept, back] = [await issueOf(seeded, "CONSUMPTION", 5), await issueOf(seeded, "CONSUMPTION", 5)];
+        await save(seeded, SORT, STAFF);
+        // The HOLD alone blocks nothing.
+        expect(await blockedOf(back)).toBeNull();
+        await issueService.reverse(back.slug, reversalBody(back.version), SYSTEM_ACTOR);
+        await save(seeded, sortResult(986), STAFF);
+
+        const refused = async () => {
+            const before = await savedStateOf(seeded);
+            expect(await blockedOf(kept)).toBe("LOT_SORTED");
+            await expect(issueService.reverse(kept.slug, reversalBody(kept.version), SYSTEM_ACTOR)).rejects.toMatchObject(LOT_SORTED);
+            expect(await savedStateOf(seeded)).toEqual(before);
+        };
+        await refused();
+        await finish(seeded, await finalRequestOf(seeded));
+        await refused();
+        // A reversed Goods Issue has nothing to block.
+        expect(await blockedOf(back)).toBeNull();
+    });
+
+    test("AB8: a loan of an older lot cannot return or be reversed after the result; it can settle, and it returns after the correction", async () => {
+        const seeded = await olderLots();
+        const loan = await issueOf(seeded, "LOAN", 10);
+        await save(seeded, SORT, STAFF);
+        const stale = await returnOf(seeded, loan, 4);
+        await save(seeded, sortResult(981), STAFF);
+        const before = await savedStateOf(seeded);
+
+        await expect(issueService.recordReturns(loan.slug, await returnOf(seeded, loan, 4), SYSTEM_ACTOR)).rejects.toMatchObject(LOT_SORTED);
+        // The version of the lot goes first.
+        await expect(issueService.recordReturns(loan.slug, stale, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+        await expect(issueService.reverse(loan.slug, reversalBody(loan.version), SYSTEM_ACTOR)).rejects.toMatchObject(LOT_SORTED);
+        expect(await blockedOf(loan)).toBe("LOT_SORTED");
+        expect(await savedStateOf(seeded)).toEqual(before);
+
+        // A settlement and its reversal put nothing into the undecided quantity.
+        const settled = (await issueService.recordSettlements(loan.slug, { ...await returnOf(seeded, loan, 6), reason: "Habis" }, SYSTEM_ACTOR)).issue;
+        const reopened = (await issueService.reverseSettlement(loan.slug, settled.items![0]!.settlements[0]!.slug, reversalBody(settled.version), SYSTEM_ACTOR)).issue;
+        await correctNewest(seeded);
+        await issueService.recordReturns(loan.slug, await returnOf(seeded, reopened, 4), SYSTEM_ACTOR);
+        expect(await lotState(seeded.lot_slugs[0]!)).toMatchObject({ hold: 994, loan: 6 });
+    });
+
+    test("the detail and the reversal give the same answer for a loan that has a return", async () => {
+        const seeded = await olderLots();
+        const loan = await issueOf(seeded, "LOAN", 10);
+        const { issue } = await issueService.recordReturns(loan.slug, await returnOf(seeded, loan, 4), SYSTEM_ACTOR);
+        await save(seeded, SORT, STAFF);
+        await save(seeded, sortResult(985), STAFF);
+
+        expect(await blockedOf(issue)).toBe("LOT_SORTED");
+        await expect(issueService.reverse(issue.slug, reversalBody(issue.version), SYSTEM_ACTOR)).rejects.toMatchObject(LOT_SORTED);
+    });
+
+    test("only the lots of the lines that move count: the line of another lot returns, and both lines together are refused", async () => {
+        const seeded = await olderLots(2);
+        const loan = await issueOf(seeded, "LOAN", 10, { lots: [0, 1] });
+        await save(seeded, SORT, STAFF);
+        await save(seeded, sortResult(981), STAFF);
+        const before = await savedStateOf(seeded);
+        await expect(issueService.recordReturns(loan.slug, await returnOf(seeded, loan, 4, [1, 0]), SYSTEM_ACTOR)).rejects.toMatchObject(LOT_SORTED);
+        await expect(issueService.reverse(loan.slug, reversalBody(loan.version), SYSTEM_ACTOR)).rejects.toMatchObject(LOT_SORTED);
+        expect(await savedStateOf(seeded)).toEqual(before);
+
+        await issueService.recordReturns(loan.slug, await returnOf(seeded, loan, 4, [1]), SYSTEM_ACTOR);
+        expect(await lotState(seeded.lot_slugs[1]!)).toMatchObject({ hold: 994, loan: 6 });
+    });
+
+    test("units that come back as GOOD stay allowed: a loan of a DIRECT lot and the reversal of a GOOD Goods Issue", async () => {
+        const seeded = await seedDirectLot(observer);
+        await prisma.qCLot.update({ where: { id: seeded.lot_ids[0]! }, data: { destination_warehouse_id: null } });
+        await save(seeded, SORT, STAFF);
+        await save(seeded, sortResult(991), STAFF);
+        await finish(seeded, await finalRequestOf(seeded));
+        const good = { condition: "GOOD" as const };
+        const [consumed, loan] = [await issueOf(seeded, "CONSUMPTION", 5, good), await issueOf(seeded, "LOAN", 10, good)];
+        expect([await blockedOf(consumed), await blockedOf(loan)]).toEqual([null, null]);
+
+        await issueService.reverse(consumed.slug, reversalBody(consumed.version), SYSTEM_ACTOR);
+        await issueService.recordReturns(loan.slug, await returnOf(seeded, loan, 10), SYSTEM_ACTOR);
+        expect(await lotState(seeded.lot_slugs[0]!)).toMatchObject({ good: 991, hold: 0, loan: 0, issued: 0 });
+    });
+
+    test("D09: the detail of one line and of three lines, with and without a result, sends the same number of statements", async () => {
+        const seeded = await olderLots(3);
+        const [one, three] = [await issueOf(seeded, "CONSUMPTION", 5), await issueOf(seeded, "CONSUMPTION", 5, { lots: [0, 1, 2] })];
+        const statements = (issue: { slug: string }) => statementsOf(() => issueService.detail(issue.slug, SYSTEM_ACTOR));
+        const count = await statements(one);
+        expect(await statements(three)).toBe(count);
+        for (const lot of [0, 1, 2]) {
+            await save(seeded, SORT, STAFF, lot);
+            await save(seeded, sortResult(lot === 0 ? 981 : 986), STAFF, lot);
+        }
+        expect([await blockedOf(one), await blockedOf(three)]).toEqual(["LOT_SORTED", "LOT_SORTED"]);
+        expect([await statements(one), await statements(three)]).toEqual([count, count]);
+    });
+
+    test("D09: the detail of a destructive Goods Issue has a fixed number of statements before and after the result", async () => {
+        const seeded = await seedDirectSpecialLot(observer);
+        await saveDestructiveSort(seeded);
+        const issue = await prisma.qCIssue.findFirstOrThrow();
+        const statements = () => statementsOf(() => issueService.detail(issue.slug, SYSTEM_ACTOR));
+        const before = await statements();
+        await save(seeded, sortResult(984), STAFF);
+        expect(await statements()).toBe(before);
     });
 });

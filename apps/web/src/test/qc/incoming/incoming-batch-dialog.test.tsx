@@ -19,6 +19,7 @@ import { formatSjDate } from "@/features/qc/qc-format";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { wireBatchIncoming, wireBatchLot, wireDecidedLot, wireInternalBatchSuggestion } from "../qc.fixtures";
 import { leaveUnknown, setupQueryClient } from "../qc.render";
+import { clickWithFocus, RENDER_ORDERS } from "../render-order";
 import { UUID } from "./render-incoming-hook";
 
 vi.mock("@tanstack/react-router", async (original) => ({
@@ -588,6 +589,14 @@ describe("Ubah Terima Fisik: focus", () => {
     openDialog(incomingWith([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]));
     typeBatch(LOT_D, "B".repeat(101));
     fireEvent.click(saveButton());
+    await waitFor(() => expect(document.activeElement).toBe(batchField(LOT_D)));
+  });
+
+  it.each(RENDER_ORDERS)("%s: a local refusal moves the focus to the first invalid field", async (_name, order) => {
+    openDialog(incomingWith([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]));
+    typeBatch(LOT_D, "B".repeat(101));
+    order();
+    clickWithFocus(saveButton());
     await waitFor(() => expect(document.activeElement).toBe(batchField(LOT_D)));
   });
 

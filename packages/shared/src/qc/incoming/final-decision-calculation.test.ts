@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { DecisionLot, LotDecision } from "./decision-calculation.js";
-import { isLotBatchOpen, lotSteps, openRechecks, rechecksLeft, summarizeFinalDecision } from "./final-decision-calculation.js";
+import { isLotBatchOpen, lotSteps, openFullInspection, openRechecks, rechecksLeft, summarizeFinalDecision } from "./final-decision-calculation.js";
 
 // The numbers are the examples of docs/modules/qc/final-decision/README.md (AC2–AC24), computed by hand.
 const PLAN = { sample_size: 80, ac: 7 };
@@ -118,5 +118,32 @@ describe("isLotBatchOpen (data.md I15, BR44)", () => {
     const partlyDecided = { counted_at: new Date(), hold_qty: 400, counts: [], decisions: [{ result: "DECIDED" as const, reversed: false }] };
     expect(isLotBatchOpen(partlyDecided)).toBe(true);
     expect(lotSteps(partlyDecided).final).not.toBe("DONE");
+  });
+});
+
+describe("openFullInspection: the order that waits for a result (full-inspection BR5, BR17)", () => {
+  const order = { at_check: true };
+  const decision = (result: "HOLD" | "RECHECK" | "RELEASED" | "DECIDED", full_inspection: typeof order | null = null, reversed = false) => ({ result, full_inspection, reversed });
+  const count = (outcome: "HOLD" | "RECHECK" | "RELEASED", full_inspection: typeof order | null = null, reversed = false) => ({ outcome, full_inspection, reversed });
+
+  test("a HOLD with an order waits; a plain HOLD, a Cek ulang, and no check do not", () => {
+    expect(openFullInspection([decision("RECHECK"), decision("HOLD", order)])).toBe(order);
+    expect(openFullInspection([count("HOLD", order)])).toBe(order);
+    expect(openFullInspection([decision("HOLD")])).toBeNull();
+    // An answer stored before this change has no field.
+    expect(openFullInspection([{ result: "HOLD", reversed: false }])).toBeNull();
+    expect(openFullInspection([decision("RECHECK")])).toBeNull();
+    expect(openFullInspection([])).toBeNull();
+  });
+
+  test("a result closes it, and its correction opens it again (AC27)", () => {
+    expect(openFullInspection([decision("HOLD", order), decision("RELEASED")])).toBeNull();
+    expect(openFullInspection([decision("HOLD", order), decision("RELEASED", null, true)])).toBe(order);
+    expect(openFullInspection([count("HOLD", order), count("RELEASED")])).toBeNull();
+    expect(openFullInspection([count("HOLD", order), count("RELEASED", null, true), count("RELEASED")])).toBeNull();
+  });
+
+  test("AC33: after the correction of the newer HOLD, the lot is on the plain HOLD again", () => {
+    expect(openFullInspection([decision("HOLD"), decision("HOLD", order, true)])).toBeNull();
   });
 });

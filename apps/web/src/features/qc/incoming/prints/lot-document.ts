@@ -48,9 +48,10 @@ export const activeDecisions = (lot: IncomingLot) => countingDecisions(lot.decis
  * The parts of form FRM-QC-11 that both Berita Acara share: the sentence with the day, I Data Barang, IV and V, the
  * statement, and the signatures. The third box has no printed role, as on the paper form. The Catatan of the check is
  * "Akar Masalah dan Kesimpulan" (user decision 2026-12-19); without one, two empty lines are left to fill in by hand.
+ * `action` is the full inspection that QC chose in the check; without one the line is left to fill in by hand (full-inspection BR12).
  */
-export function baForm({ item, occurredOn, heldQty, note }: {
-  item: LotPrint["item"]; occurredOn: string; heldQty: string; note: string | null;
+export function baForm({ item, occurredOn, heldQty, note, action }: {
+  item: LotPrint["item"]; occurredOn: string; heldQty: string; note: string | null; action: string | null;
 }): Pick<PrintDocumentOptions, "title" | "orientation" | "intro" | "tableTitle" | "columns" | "rows" | "blocks" | "statement" | "signatures"> {
   const { day, date } = formatBusinessDayAndDate(occurredOn);
   return {
@@ -61,7 +62,7 @@ export function baForm({ item, occurredOn, heldQty, note }: {
     columns: [{ key: "no", label: "No" }, { key: "name", label: "Nama Barang" }, { key: "code", label: "Kode Barang" }, { key: "qty", label: "Jumlah", align: "right" }],
     rows: [{ no: 1, name: item.rm.name, code: item.rm.code, qty: heldQty }],
     blocks: [
-      { title: "IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan)", lines: [{ label: "Tindakan Perbaikan", text: null }, { label: "Tindakan Pencegahan", text: null }] },
+      { title: "IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan)", lines: [{ label: "Tindakan Perbaikan", text: action }, { label: "Tindakan Pencegahan", text: null }] },
       { title: "V. Akar Masalah dan Kesimpulan", lines: note?.trim() ? [{ text: note }] : [{ text: null }, { text: null }] },
     ],
     statement: "Demikian Berita Acara ini dibuat dengan sebenar-benarnya untuk dapat dipergunakan sebagaimana mestinya.",

@@ -23,8 +23,8 @@ const STRONG = "Kurang lebih dari 2 kali toleransi. Timbang ulang box ini.";
 const weightFields = () => dialog().queryAllByRole("textbox", { name: /^Berat Bersih Box/ });
 
 /** 20 box @ 25 KG, with one weight per opened box. */
-const weigh = (weights: string[], received = 500, uom = "KG") => {
-  openCount(countIncoming([countLot("a", received)], uom));
+const weigh = async (weights: string[], received = 500, uom = "KG") => {
+  await openCount(countIncoming([countLot("a", received)], uom));
   type("Isi per Box", "25");
   type("Jumlah Box Fisik", "20");
   weights.forEach((weight, index) => type(`Berat Bersih Box ${index + 1}`, weight));
@@ -38,7 +38,7 @@ beforeEach(() => {
 
 describe("Cek Kuantitas in KG: the weight of each opened box", () => {
   it("shows one required field per opened box instead of the findings (AC17)", async () => {
-    openCount(countIncoming([countLot("a", 500)], "KG"));
+    await openCount(countIncoming([countLot("a", 500)], "KG"));
     expect(dialogText()).toContain("Isi jumlah box dulu untuk memasukkan berat.");
     expect(dialog().queryByRole("button", { name: "Tambah Issue" })).toBeNull();
     type("Isi per Box", "25");
@@ -52,16 +52,16 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
     expect(count).not.toHaveBeenCalled();
   });
 
-  it.each(["PCS", "ML"])("a lot in %s shows the findings and no weight (AC17)", (uom) => {
-    openCount(countIncoming([countLot("a", 500)], uom));
+  it.each(["PCS", "ML"])("a lot in %s shows the findings and no weight (AC17)", async (uom) => {
+    await openCount(countIncoming([countLot("a", 500)], uom));
     type("Isi per Box", "25");
     type("Jumlah Box Fisik", "20");
     expect(weightFields()).toHaveLength(0);
     expect(dialog().getByRole("button", { name: "Tambah Issue" })).toBeDefined();
   });
 
-  it("keeps the typed weights when the number of opened boxes changes", () => {
-    weigh(["24,9", "25", "25", "25", "25", "25"]);
+  it("keeps the typed weights when the number of opened boxes changes", async () => {
+    await weigh(["24,9", "25", "25", "25", "25", "25"]);
     type("Jumlah Box Fisik", "");
     expect(weightFields()).toHaveLength(0);
     type("Jumlah Box Fisik", "36");
@@ -73,19 +73,19 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
     { rule: "within T counts as 'Isi per Box' (AC19)", weight: "24,75", result: "Good 500 KG · Issue 0 KG" },
     { rule: "below T counts as weighed (AC20)", weight: "24,70", result: "Good 499,7 KG · Issue 0,3 KG" },
     { rule: "above T counts as weighed (AC20)", weight: "25,40", result: "Good 500,4 KG · Lebih 0,4 KG" },
-  ])("a weight $rule", ({ weight, result }) => {
-    weigh(sixWith(weight));
+  ])("a weight $rule", async ({ weight, result }) => {
+    await weigh(sixWith(weight));
     expect(dialogText()).toContain(result);
   });
 
-  it("shows a box outside T as a issue box, and a box within T as a normal box", () => {
-    weigh(["24,70", "24,75", "25", "25", "25", "25"]);
+  it("shows a box outside T as a issue box, and a box within T as a normal box", async () => {
+    await weigh(["24,70", "24,75", "25", "25", "25", "25"]);
     expect(goodRows()).toEqual(["19 box @ 25 KG = 475 KG", "1 box @ 24,7 KG = 24,7 KG"]);
     expect(column("Issue")).toEqual(["1 box", "0,3 KG"]);
   });
 
   it("one box that holds only the remainder compares its weight with the box sisa (AC57)", async () => {
-    openCount(countIncoming([countLot("a", 10)], "KG"));
+    await openCount(countIncoming([countLot("a", 10)], "KG"));
     type("Isi per Box", "25");
     type("Jumlah Box Fisik", "1");
     expect(weightFields()).toHaveLength(1);
@@ -102,8 +102,8 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
     });
   });
 
-  it("a shortage above 2 × T shows the strong warning at its field only (AC21)", () => {
-    weigh(sixWith("24,40"));
+  it("a shortage above 2 × T shows the strong warning at its field only (AC21)", async () => {
+    await weigh(sixWith("24,40"));
     expect(dialogText()).toContain("Good 499,4 KG");
     expect(text(within(dialog().getByRole("group", { name: "Box dibuka 1" })).getByRole("status"))).toBe(STRONG);
     expect(dialog().getAllByText(STRONG)).toHaveLength(1);
@@ -114,14 +114,14 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
     expect(dialog().queryByText(STRONG)).toBeNull();
   });
 
-  it("a low average shows a warning and does not change the counted quantity (AC22)", () => {
-    weigh(["24,80", "24,80", "24,90", "25,00", "25,00", "24,80"]);
+  it("a low average shows a warning and does not change the counted quantity (AC22)", async () => {
+    await weigh(["24,80", "24,80", "24,90", "25,00", "25,00", "24,80"]);
     expect(dialogText()).toContain("Rata-rata berat 24,88 KG, di bawah isi per box 25 KG.");
     expect(dialogText()).toContain("Good 500 KG · Issue 0 KG");
   });
 
   it("sends the weights of the opened boxes", async () => {
-    weigh(sixWith("24,70"));
+    await weigh(sixWith("24,70"));
     choose("Release");
     click("Simpan");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));
@@ -134,13 +134,13 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
 describe("'Jenis box' (A11)", () => {
   const kind = (place: number) => within(dialog().getByRole("group", { name: `Box dibuka ${place}` })).queryByRole("combobox", { name: "Jenis box" });
 
-  it("stays hidden while every box is of one kind", () => {
-    weigh(sixWith("25"));
+  it("stays hidden while every box is of one kind", async () => {
+    await weigh(sixWith("25"));
     expect(kind(1)).toBeNull();
   });
 
   it("starts as a full box; the box sisa compares with its own contents after the choice", async () => {
-    weigh([], 490);
+    await weigh([], 490);
     for (let place = 1; place <= 6; place++) type(`Berat Bersih Box ${place}`, place === 6 ? "15" : "25");
     expect(text(kind(6))).toBe("Box isi 25 KG");
     expect(dialog().getAllByText(STRONG)).toHaveLength(1);
@@ -154,7 +154,7 @@ describe("'Jenis box' (A11)", () => {
   });
 
   it("a second box sisa shows its error at the choice and takes the focus; another choice clears it", async () => {
-    weigh([], 490);
+    await weigh([], 490);
     for (let place = 1; place <= 6; place++) type(`Berat Bersih Box ${place}`, place >= 5 ? "15" : "25");
     pick(kind(5)!, "Box sisa 15 KG");
     pick(kind(6)!, "Box sisa 15 KG");
@@ -171,7 +171,7 @@ describe("'Jenis box' (A11)", () => {
   });
 
   it("asks again for a weight whose baris isi was removed, and blocks the save until then", async () => {
-    weigh(["25", "20"], 600);
+    await weigh(["25", "20"], 600);
     click("Tambah Isi Lain");
     type("Isi per Box baris 2", "20");
     type("Jumlah Box Fisik baris 2", "5");

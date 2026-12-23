@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { countBoxText, countColumns, countLots, countResultText, isCountableLot, openedBoxFormula } from "@/features/qc/incoming/incoming-count-forms";
+import { correctionNeedsRelease, countBoxText, countColumns, countLots, countResultText, isCountableLot, openedBoxFormula } from "@/features/qc/incoming/incoming-count-forms";
 import { formatSignedQuantity } from "@/lib/utils";
-import { incomingWith, wireCount, wireLot } from "./decision.fixtures";
+import { incomingWith, lotOf, wireCount, wireLot } from "./decision.fixtures";
 
 describe("isCountableLot", () => {
   const lot = {
@@ -101,5 +101,45 @@ describe("final-decision: Good, Issue, the box formula, and the checks of a lot"
     expect(lotsOf([count("c-1", "HOLD"), count("c-2", "RELEASED")], "c-2")[0]).toMatchObject({ held_qty: 998, hold: undefined });
     expect(lotsOf([count("c-1", "RELEASED")], "c-1")[0]).toMatchObject({ held_qty: undefined });
     expect(lotsOf([count("c-1", "RECHECK", { reversed: true })])[0]).toMatchObject({ check_number: 1, rechecks_left: 3 });
+  });
+
+  test("full-inspection BR8: a full count shows that every box is opened", () => {
+    expect(openedBoxFormula(40, 40, 40)).toBe("Semua box dibuka: 40 box");
+  });
+
+  const order = { at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" };
+
+  test("full-inspection: a HOLD with an order waits for its full count, and a plain HOLD can move to one (BR5, BR13, AC29)", () => {
+    expect(lotsOf([])[0]).toMatchObject({ full_count: false, can_order_full_count: false });
+    expect(lotsOf([count("c-1", "HOLD")])[0]).toMatchObject({ full_count: false, can_order_full_count: true });
+    expect(lotsOf([count("c-1", "HOLD", { opened_box_count: 40 })])[0]).toMatchObject({ full_count: false, can_order_full_count: false });
+    expect(lotsOf([count("c-1", "HOLD", { full_inspection: order })])[0]).toMatchObject({ full_count: true, can_order_full_count: false, hold: { slug: "c-1" } });
+    expect(lotsOf([count("c-1", "HOLD", { full_inspection: order, reversed: true })])[0]).toMatchObject({ full_count: false, can_order_full_count: false });
+  });
+
+  test("full-inspection AC26: the replacement is a full count for a full count, and when the correction opens an order again", () => {
+    const held = count("c-1", "HOLD", { full_inspection: order });
+    expect(lotsOf([held, count("c-2", "RELEASED", { full_count: true, opened_box_count: 40 })], "c-2")[0]).toMatchObject({ full_count: true, hold: undefined, can_order_full_count: false });
+    // FE-r1 F5: the Release without a result answered the order, so its correction makes the lot wait for the full count again.
+    expect(lotsOf([held, count("c-2", "RELEASED")], "c-2")[0]).toMatchObject({ full_count: true, hold: undefined, can_order_full_count: false });
+    expect(lotsOf([count("c-1", "HOLD"), count("c-2", "RELEASED")], "c-2")[0]).toMatchObject({ full_count: false });
+    expect(lotsOf([count("c-1", "HOLD", { full_inspection: order, reversed: true }), count("c-2", "RELEASED")], "c-2")[0]).toMatchObject({ full_count: false });
+  });
+
+  test("full-inspection BR18: only the newest active count that waits for its full count needs the release key to be corrected", () => {
+    /** The slugs of the counts whose correction needs the key. */
+    const guarded = (counts: ReturnType<typeof count>[]) => {
+      const lot = lotOf({ counted_at: null, counts });
+      return lot.counts.filter((entry) => correctionNeedsRelease(lot, entry)).map((entry) => entry.slug);
+    };
+    const held = count("c-1", "HOLD", { full_inspection: order });
+    expect(guarded([held])).toEqual(["c-1"]);
+    expect(guarded([count("c-0", "RECHECK"), { ...held, full_inspection: { ...order, at_check: false } }])).toEqual(["c-1"]);
+    expect(guarded([count("c-1", "HOLD")])).toEqual([]);
+    expect(guarded([held, count("c-2", "RELEASED", { full_count: true })])).toEqual([]);
+    expect(guarded([held, count("c-2", "RELEASED")])).toEqual([]);
+    // The correction of the result opens the order again.
+    expect(guarded([held, count("c-2", "RELEASED", { reversed: true })])).toEqual(["c-1"]);
+    expect(guarded([{ ...held, reversed: true }, count("c-2", "HOLD")])).toEqual([]);
   });
 });

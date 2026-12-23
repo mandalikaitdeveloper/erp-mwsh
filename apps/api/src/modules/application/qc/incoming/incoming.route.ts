@@ -13,6 +13,7 @@ import {
     QueryQCIncomingSchema,
     RequestQCIncomingCountCorrectionSchema,
     RequestQCIncomingCountSchema,
+    RequestQCIncomingFullInspectionSchema,
     RequestQCIncomingSchema,
     RequestQCIncomingSupplierBatchSchema,
     validateQCIncomingRequest,
@@ -24,6 +25,7 @@ import {
     countHandler,
     createHandler,
     detailHandler,
+    fullInspectionHandler,
     internalBatchSuggestionHandler,
     listDestinationWarehousesHandler,
     listHandler,
@@ -127,6 +129,16 @@ incomingRoute.post(
     incomingBodyLimit,
     validate("json", RequestQCIncomingCountSchema),
     countHandler,
+);
+// full-inspection BR13, AB5: only Kepala QC, or another holder of the release key, moves a HOLD. The service checks the PO category read
+// key and never asks for receive (AC16). The strict body refuses every value that the server computes (S10).
+incomingRoute.post(
+    "/:slug/full-inspections",
+    requirePerm(PERMISSIONS.qc.incomingRelease),
+    validate("param", ParamQCIncomingSchema),
+    incomingBodyLimit,
+    validate("json", RequestQCIncomingFullInspectionSchema),
+    fullInspectionHandler,
 );
 incomingRoute.post(
     "/:slug/corrections",

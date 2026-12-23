@@ -6,8 +6,9 @@ import { cn, formatNumber, formatQuantity } from "@/lib/utils";
 import { samplingPlanReason } from "../../components/qc-labels";
 import { qty } from "../../qc-format";
 import {
-  asksDeviationReason, blankDefectLine, checkedGood, checkedQuantity, defectSum, entryResult, hasDecisionIssue, readQuantity, recommendsSpecialTests,
-  rejectsLot, shownRecommendation, showsDefects, specialTestsOnHold, startingCheck, type DecisionContext, type DecisionFormValues, type IncomingLot,
+  asksDeviationReason, blankDefectLine, checkedGood, checkedQuantity, defectSum, entryResult, hasDecisionIssue, readQuantity, recheckRefusal, recommendsSpecialTests,
+  rejectsLot, savesSortResult, shownRecommendation, showsDefects, sortMissesDestructiveTest, specialTestsOnHold, startingCheck,
+  type DecisionContext, type DecisionFormValues, type IncomingLot,
 } from "../incoming-decision-forms";
 import { samplingVersionName } from "../incoming-decision-plans";
 import type { IncomingDecisionForm } from "../use.incoming-decision-form";
@@ -15,6 +16,7 @@ import { DecisionDefectLines, StoredDefectLines } from "./decision-defect-lines"
 import { DecisionRecommendation } from "./decision-recommendation";
 import { isVisualDefect, StoredSpecialTests } from "./incoming-decision-history";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
+import { DestructiveSortWarning } from "./full-inspection-move-card";
 import { touchField } from "./lot-fields";
 import { checkOutcomes, LotOutcomeField } from "./lot-outcome-field";
 
@@ -77,19 +79,27 @@ export function DecisionPlanCard({ plan, context, isDefault, changed, loading, c
   );
 }
 
+/** full-inspection BR19: the issues of each earlier "Cek ulang" that this check does not see. */
+export function EarlierIssues({ context: { lot } }: { context: DecisionContext }) {
+  const waiting = lot.waiting_issue_qty ?? 0;
+  if (waiting <= 0) return null;
+  return <p className="text-sm font-semibold tabular-nums text-foreground">{formatQuantity(waiting)} issue dari cek sebelumnya tetap dihitung</p>;
+}
+
 const CHECK_HINT: Record<DecisionFormValues["result"], string> = {
   "": "Ada issue. Pilih kelanjutan lot ini.",
-  RECHECK: "Pemeriksaan ini tersimpan di riwayat, lalu lot diperiksa lagi.",
+  RECHECK: "Pisahkan barang issue. Issue cek ini tetap dihitung.",
   RELEASED: "Cek kualitas selesai. Sesudah kedua cek selesai, lot menunggu keputusan rilis Kepala QC.",
   HOLD: "Cek selesai dan lot ditahan di Gudang QC. Berita Acara bisa langsung diunduh.",
   REJECT_LOT: "",
 };
+const FULL_SORT_HINT = "Sisa lot disortir semua. Lot ditahan dan Berita Acara dibuat.";
 const HOLD_HINT: Record<DecisionFormValues["result"], string> = {
   "": "", RECHECK: "", HOLD: "",
   RELEASED: "Lot diterima tanpa cek lagi. Isi total issue hasil sortir hanya bila ada tambahan issue.",
   REJECT_LOT: "Semua barang yang belum diputuskan menjadi ISSUE. Tidak ada yang dikirim ke gudang tujuan.",
 };
-const REASON_LABEL = { RECHECK: "Alasan", RELEASED: "Alasan release di atas batas", HOLD: "Alasan menahan lot", REJECT_LOT: "Alasan menolak lot" } as const;
+const REASON_LABEL = { RECHECK: "Alasan cek ulang", RELEASED: "Alasan release di atas batas", HOLD: "Alasan menahan lot", REJECT_LOT: "Alasan menolak lot" } as const;
 
 type AmountProps = { id: string; label: string; htmlFor?: string; children: ReactNode };
 
@@ -104,13 +114,59 @@ export function Amount({ id, label, htmlFor, children }: AmountProps) {
 }
 export const Sign = ({ children }: { children: string }) => <span aria-hidden className="mt-5 flex h-9 items-center text-sm text-muted-foreground max-sm:h-11">{children}</span>;
 
-type DecisionLotFormProps = {
-  form: UseFormReturn<DecisionFormValues>;
+type DecisionFormOnly = { form: UseFormReturn<DecisionFormValues> };
+
+/** Total Issue of a check or of a sort result. */
+export function TotalIssueInput({ form, context, label }: DecisionFormOnly & { context: DecisionContext; label: string }) {
+  return (
+    <InputForm name="total_reject_qty" control={form.control} label={label} required
+      inputMode={context.lot.plan ? "numeric" : "decimal"} autoComplete="off" className={touchField}
+      suffix={context.uom && <span className="text-xs text-muted-foreground">{context.uom}</span>}
+      onChange={(event) => {
+        // The first line opens by itself (final-decision BR10).
+        if (readQuantity(event.target.value) > 0 && form.getValues("defects").length === 0) form.setValue("defects", [blankDefectLine()]);
+      }} />
+  );
+}
+
+export function NotesInput({ form }: DecisionFormOnly) {
+  return <InputForm name="notes" control={form.control} label="Catatan (opsional)" maxLength={NOTES_MAX} autoComplete="off" className={touchField} />;
+}
+
+/** "Alasan cek lagi" of a new check that replaces an open HOLD (full-inspection BR16). */
+export function RecheckReasonInput({ form }: DecisionFormOnly) {
+  return <InputForm name="recheck_reason" control={form.control} label="Alasan cek lagi" required maxLength={REASON_MAX} autoComplete="off" className={touchField} />;
+}
+
+type CheckDefectLinesProps = DecisionFormOnly & {
   values: DecisionFormValues;
   context: DecisionContext;
   lot: IncomingLot;
   onPreparing: (change: 1 | -1) => void;
   onOpenPhoto: (photo: ShownDefectPhoto) => void;
+};
+
+/** The baris issue below a Total Issue above 0, with their sum (final-decision BR10, BR11). */
+export function CheckDefectLines({ form, values, context, lot, onPreparing, onOpenPhoto }: CheckDefectLinesProps) {
+  if (!showsDefects(values, context)) return null;
+  // A form that started empty has a corrected check too, but no line of it (full-inspection BR20).
+  const before = values.defects.some((line) => line.copied) ? startingCheck(lot, values.recheck) : undefined;
+  const sum = defectSum(values, context);
+  return (
+    <DecisionDefectLines form={form} whole={context.lot.plan !== null} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto}
+      hint={<>
+        Satu pcs dicatat satu kali. Jumlah semua baris harus sama dengan total issue.
+        {before && <span className="block font-semibold text-foreground">Diisi dari {before.reversed ? "pemeriksaan yang dikoreksi" : `Cek ${context.check_number - 1}`}. Periksa lagi.</span>}
+      </>}>
+      {/* The region stays mounted, so a screen reader hears each change. */}
+      <p aria-live="polite" className={cn("text-sm font-semibold tabular-nums", sum?.matches === false && "text-destructive")}>
+        {sum?.text}{sum?.matches === false && ". Samakan dulu untuk menyimpan."}
+      </p>
+    </DecisionDefectLines>
+  );
+}
+
+type DecisionLotFormProps = CheckDefectLinesProps & {
   /** "Tolak seluruh lot" waits for the supplier batch of the lot (final-decision BR43). */
   rejectOff?: boolean;
   /** "Ada uji khusus" and its cards, between the visual lines and Rekomendasi (special-test ui.md → Region order). */
@@ -128,16 +184,20 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
   const result = entryResult(values, context);
   const asksTotal = !held || values.result === "RELEASED";
   const rejected = readQuantity(values.total_reject_qty);
-  const before = startingCheck(lot, values.recheck);
-  const sum = defectSum(values, context);
   const good = checkedGood(values, context);
-  const outcome = (
-    <LotOutcomeField form={form} name="result" title={held ? "Putuskan tanpa cek lagi" : "Kelanjutan lot"} hint={held && !rejectable
-      ? `Semua sisa lot issue? Isi ${qty(startDecisionQuantities(context.lot).good_qty, context.uom)} pada Total Issue Hasil Sortir.`
-      : (held ? HOLD_HINT : CHECK_HINT)[values.result]}
-      options={held
-        ? [{ value: "RELEASED", label: "Release" }, ...(rejectable ? [{ value: "REJECT_LOT" as const, label: "Tolak seluruh lot", disabled: rejectOff }] : [])]
-        : checkOutcomes(context.rechecks_left)} />
+  // full-inspection BR15: a Cek ulang without a recheck left is off for that reason alone.
+  const refusal = context.rechecks_left > 0 ? recheckRefusal(values, context) : null;
+  const picksSort = values.result === "HOLD" && values.full_inspection;
+  // A kept choice that the lot no longer offers is no choice (full-inspection BR4).
+  const checkHint = picksSort ? (context.full_sort.offered ? FULL_SORT_HINT : CHECK_HINT[""]) : CHECK_HINT[values.result];
+  const outcome = held ? (
+    <LotOutcomeField form={form} name="result" title="Putuskan tanpa cek lagi" hint={rejectable ? HOLD_HINT[values.result]
+      : `Semua sisa lot issue? Isi ${qty(startDecisionQuantities(context.lot).good_qty, context.uom)} pada Total Issue Hasil Sortir.`}
+      options={[{ value: "RELEASED", label: "Release" }, ...(rejectable ? [{ value: "REJECT_LOT", label: "Tolak seluruh lot", disabled: rejectOff }] : [])]} />
+  ) : (
+    <LotOutcomeField form={form} name="result" title="Kelanjutan lot" hint={checkHint} note={refusal}
+      fullInspection={{ chosen: values.full_inspection, onChange: (chosen) => form.setValue("full_inspection", chosen) }}
+      options={checkOutcomes(context.rechecks_left, true, { fullInspection: context.full_sort.offered ? "Sortir 100%" : undefined, recheckRefused: refusal !== null })} />
   );
   return (
     <>
@@ -160,55 +220,43 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
           <div className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] items-start gap-x-3">
             <Amount id="checked-quantity" label="Diperiksa">{qty(checkedQuantity(context), context.uom)}</Amount>
             <Sign>−</Sign>
-            <InputForm name="total_reject_qty" control={form.control} label={stage === "FIRST" ? "Total Issue" : "Total Issue Hasil Sortir"} required
-              inputMode={whole ? "numeric" : "decimal"} autoComplete="off" className={touchField}
-              suffix={context.uom && <span className="text-xs text-muted-foreground">{context.uom}</span>}
-              onChange={(event) => {
-                // The first line opens by itself (final-decision BR10).
-                if (readQuantity(event.target.value) > 0 && form.getValues("defects").length === 0) form.setValue("defects", [blankDefectLine()]);
-              }} />
+            <TotalIssueInput form={form} context={context} label={stage === "FIRST" ? "Total Issue" : "Total Issue Hasil Sortir"} />
             <Sign>=</Sign>
             <Amount id="checked-good" label="Good" htmlFor="total_reject_qty">{good === null ? "—" : qty(good, context.uom)}</Amount>
           </div>
         </section>
       )}
-      {showsDefects(values, context) && (
-        <DecisionDefectLines form={form} whole={whole} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto}
-          hint={<>
-            Satu pcs dicatat satu kali. Jumlah semua baris harus sama dengan total issue.
-            {before && <span className="block font-semibold text-foreground">Diisi dari {before.reversed ? "pemeriksaan yang dikoreksi" : `Cek ${context.check_number - 1}`}. Periksa lagi.</span>}
-          </>}>
-          {/* The region stays mounted, so a screen reader hears each change. */}
-          <p aria-live="polite" className={cn("text-sm font-semibold tabular-nums", sum?.matches === false && "text-destructive")}>
-            {sum?.text}{sum?.matches === false && ". Samakan dulu untuk menyimpan."}
-          </p>
-        </DecisionDefectLines>
-      )}
+      <CheckDefectLines form={form} values={values} context={context} lot={lot} onPreparing={onPreparing} onOpenPhoto={onOpenPhoto} />
       {special}
       {!held && <DecisionRecommendation recommendation={shownRecommendation(values, context)} plan={context.lot.plan}
         defectQty={stage === "FIRST" ? rejected : first?.sample_defect_qty ?? 0}
         hasSpecialTests={recommendsSpecialTests(values, context)} specialTests={specialTestsOnHold(values, context)} />}
       {/* special-test BR24: an issue in the visual test or in any special test opens the choice. */}
       {!held && hasDecisionIssue(values, context) && outcome}
+      {sortMissesDestructiveTest(values, context) && <DestructiveSortWarning />}
       {asksDeviationReason(values, context) && result && (
         <InputForm name="deviation_reason" control={form.control} label={held && result === "RELEASED" ? "Alasan release" : REASON_LABEL[result]} required maxLength={REASON_MAX} autoComplete="off" className={touchField} />
       )}
-      {(!held || values.result !== "") && (
-        <InputForm name="notes" control={form.control} label="Catatan (opsional)" maxLength={NOTES_MAX} autoComplete="off" className={touchField} />
-      )}
+      {(!held || values.result !== "") && <NotesInput form={form} />}
     </>
   );
 }
 
+/** Good of the entries. A sort result has none until its checked quantity is the whole rest (full-inspection BR6). */
+export const shownGood = (values: DecisionFormValues, context: DecisionContext): number | null =>
+  savesSortResult(values, context) && readQuantity(values.checked_qty) !== checkedQuantity(context) ? null : checkedGood(values, context);
+
 /** The result of the entries in the footer (D7). */
 export function decisionSummary(values: DecisionFormValues, context: DecisionContext): string {
-  if (context.stage === "HOLD" && values.result === "") return "";
+  const sorted = savesSortResult(values, context);
+  if (context.stage === "HOLD" && !sorted && values.result === "") return "";
   if (rejectsLot(values, context)) return `ISSUE ${qty(context.lot.undecided_qty, context.uom)}`;
-  const good = checkedGood(values, context);
-  if (good === null) return "Total issue belum diisi";
+  const good = shownGood(values, context);
+  // The fields of a sort result show what is missing.
+  if (good === null) return sorted ? "" : "Total issue belum diisi";
   const typed = readQuantity(values.total_reject_qty);
-  // After a HOLD the rejects of its sample count too, so Good and Reject add up to the lot (final-decision BR13).
+  // After a HOLD the rejects before the sort count too: its sample and each earlier "Cek ulang" (final-decision BR13, full-inspection BR19).
   const sampled = context.stage === "FIRST" ? 0 : startDecisionQuantities(context.lot).reject_qty;
-  const parts = sampled > 0 ? ` (${formatQuantity(sampled)} sampel + ${formatQuantity(typed)} sortir)` : "";
+  const parts = sampled > 0 ? ` (${formatQuantity(sampled)} sebelum sortir + ${formatQuantity(typed)} sortir)` : "";
   return `Good ${formatQuantity(good)} · Issue ${qty(sampled + typed, context.uom)}${parts}`;
 }

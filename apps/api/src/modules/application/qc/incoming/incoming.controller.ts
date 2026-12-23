@@ -10,6 +10,7 @@ import { filesOf, readMultipartPayload } from "./internal/incoming-multipart.sha
 import { RECEIVE_MAX_PAYLOAD_BYTES, ReceiveIncomingPayloadSchema } from "./internal/incoming-receive.shared.js";
 import type { ParamQCIncomingDTO, QCInternalBatchSuggestionQueryDTO, QueryQCIncomingDTO, ResponseQCIncomingDTO } from "./incoming.schema.js";
 import * as incomingCountService from "./incoming.count.service.js";
+import * as incomingFullInspectionService from "./incoming.full-inspection.service.js";
 import * as incomingReceiveService from "./incoming.receive.service.js";
 import * as incomingService from "./incoming.service.js";
 import * as incomingSupplierBatchService from "./incoming.supplier-batch.service.js";
@@ -120,6 +121,16 @@ export const countHandler = async (c: QCContext) => {
     const { incoming, replayed } = await incomingCountService.recordCounts(slug, body, c.get("user"));
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
     await logActivity(c, "CREATE", `Counted QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.count_items.length} lot`);
+    return sendSuccess(c, { ...incoming, replayed }, 201);
+};
+
+// The move of an open HOLD to "Sortir 100%" or "Hitung 100%" (full-inspection BR13): it creates the order, so the first save is 201.
+export const fullInspectionHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
+    const body = getValidated<incomingFullInspectionService.FullInspectionInput>(c, "json");
+    const { incoming, replayed } = await incomingFullInspectionService.moveToFullInspection(slug, body, c.get("user"));
+    if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
+    await logActivity(c, "CREATE", `Moved a HOLD of QC Incoming ${incoming.incoming_number} (${incoming.slug}) to a full inspection: ${body.check} of lot ${withoutControlChars(body.lot_slug)}`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
 };
 

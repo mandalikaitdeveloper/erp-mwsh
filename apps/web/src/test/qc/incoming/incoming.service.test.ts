@@ -6,6 +6,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 import { apiFetch, ApiClientError } from "@/lib/api";
+import { RequestQCIncomingFullInspectionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import { fullInspectionErrorPath } from "@/features/qc/incoming/incoming-errors";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { KEY_1, wireIncoming, wirePage } from "../qc.fixtures";
 
@@ -340,6 +342,41 @@ describe("incomingService supplier batches (final-decision api.md → Supplier b
         apiFetchMock.mockRejectedValueOnce(refusal);
 
         await expect(incomingService.updateSupplierBatches("inc-1", batchBody, KEY_1, () => true)).rejects.toBe(refusal);
+    });
+});
+
+describe("incomingService move of a HOLD to a full inspection (full-inspection BR13)", () => {
+    const quality: Parameters<typeof incomingService.orderFullInspection>[1] = { expected_version: 3, lot_slug: "lot-1", expected_lot_version: 2, check: "QUALITY", reason: "Visual juga buruk" };
+    const { reason: _reason, ...withoutReason } = quality;
+    const count: typeof quality = { ...withoutReason, check: "COUNT" };
+
+    it.each([{ name: "Sortir 100% with a reason", body: quality }, { name: "Hitung 100% without a reason", body: count }])(
+        "POSTs $name once to the encoded full-inspections path with the key, isCurrent, and throwOnUnknownOutcome, and parses the detail", async ({ body }) => {
+            apiFetchMock.mockResolvedValueOnce(wireIncoming);
+            const isCurrent = () => true;
+
+            const res = await incomingService.orderFullInspection("inc/1", body, KEY_1, isCurrent);
+
+            expect(apiFetchMock.mock.calls).toEqual([[
+                "/qc/incoming/inc%2F1/full-inspections", { method: "POST", json: { idempotency_key: KEY_1, ...body }, isCurrent, throwOnUnknownOutcome: true },
+            ]]);
+            expect(RequestQCIncomingFullInspectionSchema.safeParse(apiFetchMock.mock.calls[0]![1]!.json).success).toBe(true);
+            expect(res.updated_at).toBeInstanceOf(Date);
+        });
+
+    it("throws ApiClientError(502) when the response fails the shared schema, and passes a refusal on", async () => {
+        apiFetchMock.mockResolvedValueOnce({ ...wireIncoming, status: "UNKNOWN" });
+        await expect(incomingService.orderFullInspection("inc-1", quality, KEY_1, () => true)).rejects.toMatchObject({ status: 502 });
+
+        const refusal = new ApiClientError(422, "Lot ini tidak bisa disortir 100%", { code: "QC_FULL_INSPECTION_NOT_OFFERED" });
+        apiFetchMock.mockRejectedValueOnce(refusal);
+        await expect(incomingService.orderFullInspection("inc-1", quality, KEY_1, () => true)).rejects.toBe(refusal);
+    });
+});
+
+describe("fullInspectionErrorPath (full-inspection ui.md → Forms)", () => {
+    it.each([["reason", "reason"], ["lot_slug", null], ["check", null], ["", null]])("maps %j to %j: only the reason has a field in the dialog", (path, field) => {
+        expect(fullInspectionErrorPath(path)).toBe(field);
     });
 });
 
