@@ -170,3 +170,4 @@ Notes:
 | self-review BE | – | claude:claude-opus-5-5 | `33f62abfc` | backend security checklist | 0 | same evidence file |
 | review-CODE be | r1 | antigravity:gemini-4-neon-high | `f5f0cde7d`, `d268f70d5` | `agy --mode plan --sandbox` | REVISE, 2 medium, 3 low | `docs/reviews/2026-12-23-qc-no-destructive-test-code-be-r1.md`; F2, F4, F5 accepted; F1, F3 rejected with evidence |
 | be | CODE r1 fixes | claude:claude-opus-5-5 (orca, ctx_bda0e04a5a20) | `33f62abfc` → `39aabe483` | `test src/test/qc/issue src/test/qc/incoming/incoming.special-test`; `apps/api gate`; `check:security` | 0 | 104 pass; list statement test and a rollback test of flow.md → Failure added, each with a mutation |
+| review-CODE be | r2 | antigravity:gemini-4-neon-high | `39aabe483` | `agy --mode plan --sandbox` | APPROVED, 0 findings | `docs/reviews/2026-12-23-qc-no-destructive-test-code-be-r2.md`; F1 and F3 withdrawn. Both tracks merged with `--no-ff` |
