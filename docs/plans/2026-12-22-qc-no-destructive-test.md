@@ -158,3 +158,5 @@ Notes:
 | be | T7 | claude:claude-opus-5-5 (orca, ctx_dbee33bbdcf5) | `c1f2f05ea` → `bc37d66f9` | scoped QC Incoming tests; `apps/api gate`; web type check | tests 1, others 0 | 1601 pass, 1 red that belongs to T8 (AC36); 8 RED → GREEN cases, three mutations |
 | fe | T12 | claude:claude-opus-5-5 (orca, ctx_ee4713acf0ea) | `c1f2f05ea` → `2e94403ef` | see T13 | 0 | AC58 draft and dialog cases RED → GREEN; mutations M1 and M2 |
 | fe | T13 | claude:claude-opus-5-5 (orca, ctx_ee4713acf0ea) | `2e94403ef` → `7bd3686f6` | web gate; `test:logic src/test/qc`; `test:ui src/test/qc src/test/purchase/po`; verify-greps | 0 | 1254 logic and 2414 UI tests pass; each row of `ui.md` → Change 2026-12-22 is checked. AC52 has no web mutation: the API owns its rule (T9) |
+| fe | T14, dead code | claude:claude-opus-5-5 (orca, ctx_7264c2b16e14) | `7bd3686f6` → `32810b088` | web gate; QC logic and UI tests; `check:security` | 0 | `docs/reviews/2026-12-23-qc-no-destructive-test-fe-security.md` PASS, no finding; `fullInspectionErrorPath` removed |
+| self-review FE | – | claude:claude-opus-5-5 | `32810b088` | frontend security checklist | 0 | same evidence file |
