@@ -7,7 +7,6 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 import { apiFetch, ApiClientError } from "@/lib/api";
 import { RequestQCIncomingFullInspectionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
-import { fullInspectionErrorPath } from "@/features/qc/incoming/incoming-errors";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { KEY_1, wireIncoming, wirePage } from "../qc.fixtures";
 
@@ -300,11 +299,10 @@ describe("incomingService supplier batches (final-decision api.md → Supplier b
 });
 
 describe("incomingService move of a HOLD to a full inspection (full-inspection BR13)", () => {
-    const quality: Parameters<typeof incomingService.orderFullInspection>[1] = { expected_version: 3, lot_slug: "lot-1", expected_lot_version: 2, check: "QUALITY", reason: "Visual juga buruk" };
-    const { reason: _reason, ...withoutReason } = quality;
-    const count: typeof quality = { ...withoutReason, check: "COUNT" };
+    const quality: Parameters<typeof incomingService.orderFullInspection>[1] = { expected_version: 3, lot_slug: "lot-1", expected_lot_version: 2, check: "QUALITY" };
+    const count: typeof quality = { ...quality, check: "COUNT" };
 
-    it.each([{ name: "Sortir 100% with a reason", body: quality }, { name: "Hitung 100% without a reason", body: count }])(
+    it.each([{ name: "Sortir 100%", body: quality }, { name: "Hitung 100%", body: count }])(
         "POSTs $name once to the encoded full-inspections path with the key, isCurrent, and throwOnUnknownOutcome, and parses the detail", async ({ body }) => {
             apiFetchMock.mockResolvedValueOnce(wireIncoming);
             const isCurrent = () => true;
@@ -325,12 +323,6 @@ describe("incomingService move of a HOLD to a full inspection (full-inspection B
         const refusal = new ApiClientError(422, "Lot ini tidak bisa disortir 100%", { code: "QC_FULL_INSPECTION_NOT_OFFERED" });
         apiFetchMock.mockRejectedValueOnce(refusal);
         await expect(incomingService.orderFullInspection("inc-1", quality, KEY_1, () => true)).rejects.toBe(refusal);
-    });
-});
-
-describe("fullInspectionErrorPath (full-inspection ui.md → Forms)", () => {
-    it.each([["reason", "reason"], ["lot_slug", null], ["check", null], ["", null]])("maps %j to %j: only the reason has a field in the dialog", (path, field) => {
-        expect(fullInspectionErrorPath(path)).toBe(field);
     });
 });
 

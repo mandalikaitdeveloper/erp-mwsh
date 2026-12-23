@@ -154,4 +154,9 @@ describe("a lot that waits for its full inspection (full-inspection BR5)", () =>
     expect(buttons(1)).toEqual(["Tindak Lanjut Hold", "Unduh BA"]);
     expect(within(steps[1]!).getByRole("button", { name: "Unduh BA BAH-202612-00001" })).toBeTruthy();
   });
+
+  it("special-test BR25 the count names no units out for a special test, also when the answer still carries them (H06)", () => {
+    showLot({ special_sample_qty: 13 });
+    expect(screen.queryByText(/uji khusus/i)).toBeNull();
+  });
 });

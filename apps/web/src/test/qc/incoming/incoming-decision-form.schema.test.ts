@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { decisionFormSchema, parseDecisionDraft, SpecialTestFormSchema } from "@/features/qc/incoming/incoming-decision-form.schema";
 import {
     asksDeviationReason, blankSpecialTest, canRecheck, checkedGood, DECISION_PAYLOAD_TOO_LARGE, decisionContext, decisionPathMapper, decisionPayloadTooLarge, defectSum,
-    destructiveRefusal, entryResult, recheckRefusal, shownRecommendation, sortMissesDestructiveTest, sortMoveNeedsReason, sortResultBlocker,
+    entryResult, recheckRefusal, shownRecommendation, sortResultBlocker,
     specialTestsOnHold, startDecisionValues, toDecisionCommand,
     type CheckCommand, type DecisionFormValues, type DefectLine, type DefectPhoto, type SpecialTestLine,
 } from "@/features/qc/incoming/incoming-decision-forms";
@@ -289,7 +289,7 @@ const special = (fields: Partial<SpecialTestLine> = {}): SpecialTestLine => ({ .
 
 /** A lot of L1 with its special plan, and the entries of one case with special tests. */
 function specialFormOf(lotFields: Parameters<typeof lotOf>[0] = {}, values: Partial<DecisionFormValues> = {}) {
-    const lot = lotOf({ special_plan: specialPlan, special_test_blockers: [], special_sample_qty: 0, ...lotFields });
+    const lot = lotOf({ special_plan: specialPlan, ...lotFields });
     const entered: DecisionFormValues = { ...startDecisionValues(lot), total_reject_qty: "0", ...values };
     const plans = entered.special_tests.map((test) => specialTestPlan(lot.special_plan, test.sampling_standard_slug, specialReads, lot.slug));
     const context = decisionContext(lot, "Pcs", lot.sampling_plan, false, plans);
@@ -304,10 +304,10 @@ const ticked = (...special_tests: SpecialTestLine[]): Partial<DecisionFormValues
 const released = { result: "RELEASED", deviation_reason: "Disetujui Kepala QC" } as const;
 
 describe("special-test: the entries and the request", () => {
-    test("the card schema extends the shared item: it keeps the strict object, so a quantity of the destroyed units is no field (AB1)", () => {
+    test("BR25 the card schema extends the shared item: it keeps the strict object, so a sample quantity (AB1) and the old tick are no field", () => {
         expect(SpecialTestFormSchema.safeParse(special()).success).toBe(true);
         expect(SpecialTestFormSchema.safeParse({ ...special(), sample_qty: 13 }).success).toBe(false);
-        expect(SpecialTestFormSchema.safeParse({ ...special(), destructive: "ya" }).error?.issues[0]?.message).toBe("Pilih apakah uji merusak sampel");
+        expect(SpecialTestFormSchema.safeParse({ ...special(), destructive: false }).success).toBe(false);
     });
 
     test("BR1 without the tick the cards of the draft are not sent (AC37)", () => {
@@ -317,18 +317,18 @@ describe("special-test: the entries and the request", () => {
         expect(form.result).toBe("RELEASED");
     });
 
-    test("AB1 the request sends each card without a quantity or a Goods Issue line; its photos follow the visual photos", () => {
+    test("AB1 BR25 the request sends each card without a quantity, and `destructive` as the constant false; its photos follow the visual photos", () => {
         const visual = photo("visual.jpg");
         const bocor = photo("bocor.jpg");
         const form = specialFormOf({}, {
             total_reject_qty: "3", defects: [line("3", "Tutup bocor", [visual])], ...released,
-            ...ticked(special({ name: " Uji Bocor ", destructive: true, total_issue_qty: "1", defects: [line("1", " Bocor di tutup ", [bocor])] })),
+            ...ticked(special({ name: " Uji Bocor ", total_issue_qty: "1", defects: [line("1", " Bocor di tutup ", [bocor])] })),
         });
         expect(form.errors).toEqual({});
         const { photos, decision_items: [item] } = form.command();
         expect(photos).toEqual([visual, bocor]);
         expect(item.special_tests).toEqual([{
-            name: "Uji Bocor", destructive: true, sampling_plan_key: SPECIAL_KEY, total_issue_qty: 1,
+            name: "Uji Bocor", destructive: false, sampling_plan_key: SPECIAL_KEY, total_issue_qty: 1,
             defects: [{ defect_qty: 1, reason: "Bocor di tutup", photos: [{ file_position: 2 }] }],
         }]);
         expect(Object.keys(item.special_tests![0]!).sort()).toEqual(["defects", "destructive", "name", "sampling_plan_key", "total_issue_qty"]);
@@ -407,7 +407,7 @@ describe("special-test: the entries and the request", () => {
     });
 
     test("C2 BR21 a first check without a special test still fits its visual sample: 12 undecided with n 13 is refused, 13 saves", () => {
-        // Cek ulang, then a destructive test of 13 and a manual Goods Issue of 5 leave 12 of a lot of 30 (CODE review branch r1 C2).
+        // Cek ulang, then manual Goods Issues of 18 leave 12 of a lot of 30 (CODE review branch r1 C2).
         const lot = (hold_qty: number) => ({ accepted_qty: 30, received_qty: 30, hold_qty, sampling_plan: { ...livePlan, lot_qty: 30, lot_min: 26, lot_max: 50, cell_sample_size: 13, sample_size: 13, ac: 1, re: 2 } });
         expect(specialFormOf(lot(12), { has_special_tests: false, special_tests: [] }).errors).toEqual({ special_tests: "Jumlah sampel semua uji melebihi sisa lot" });
         expect(specialFormOf(lot(13), { has_special_tests: false, special_tests: [] }).errors).toEqual({});
@@ -435,32 +435,6 @@ describe("special-test: the entries and the request", () => {
     });
 });
 
-describe("special-test: the tick Uji merusak sampel (BR12)", () => {
-    test.each([
-        ["AC38 a lot that is not counted yet", { counted_at: null, special_test_blockers: ["NOT_COUNTED"] }, "Selesaikan Cek Kuantitas dulu"],
-        ["AC39 an older lot whose stock is in the destination warehouse", { stock_place: "DESTINATION", special_test_blockers: ["DESTINATION"] }, "Uji merusak tidak bisa dipakai: stok lot sudah di gudang tujuan"],
-        ["AC28 a lot of 10 whose special plan is a full inspection of 10", {
-            accepted_qty: 10, received_qty: 10, hold_qty: 10, sampling_plan: { ...livePlan, lot_qty: 10, sample_size: 10, full_inspection: "LOT_NOT_ABOVE_SAMPLE" },
-            special_plan: { ...specialPlan, lot_qty: 10, sample_size: 10, full_inspection: "LOT_NOT_ABOVE_SAMPLE" },
-        }, "Uji merusak tidak bisa dipakai pada pemeriksaan penuh"],
-    ] as const)("%s: the tick is off with its reason, and a ticked draft is refused at the tick", (_case, lotFields, reason) => {
-        const form = specialFormOf(lotFields, ticked(special({ destructive: true })));
-        expect(destructiveRefusal(form.context, 0)).toBe(reason);
-        expect(form.errors).toMatchObject({ "special_tests.0.destructive": reason });
-        expect(destructiveRefusal(specialFormOf(lotFields, ticked(special())).context, 0)).toBe(reason);
-    });
-
-    test("AC39 a non-destructive test on the lot in the destination warehouse saves", () => {
-        expect(specialFormOf({ stock_place: "DESTINATION", special_test_blockers: ["DESTINATION"] }, ticked(special())).errors).toEqual({});
-    });
-
-    test("AC39 a DIRECT lot in Gudang QC has no blocker: a destructive test saves", () => {
-        const form = specialFormOf({ special_test_blockers: [] }, ticked(special({ destructive: true })));
-        expect(destructiveRefusal(form.context, 0)).toBeNull();
-        expect(form.errors).toEqual({});
-    });
-});
-
 describe("special-test: the outcome and the recommendation from the shared rules", () => {
     test("AC19 visual Jumlah cacat 3 and a special test with Jumlah cacat 1: HOLD, and it names the test", () => {
         // Visual 3 ≤ Ac 7 is Terima; the special test 1 > Ac 0 reaches its Re 1.
@@ -483,11 +457,8 @@ describe("special-test: the outcome and the recommendation from the shared rules
         const open = specialFormOf({}, issue);
         expect(open.result).toBeUndefined();
         expect(open.errors).toEqual({ result: "Pilih cek ulang, release, atau hold" });
-        // full-inspection AC18: a special test at its Re refuses a new sample too, destructive or not.
-        for (const destructive of [false, true]) {
-            const atRe = ticked(special({ destructive, total_issue_qty: "1", defects: [line("1")] }));
-            expect(specialFormOf({}, { ...atRe, result: "RECHECK", deviation_reason: "Lampu kurang terang" }).errors).toEqual({ result: AT_RE });
-        }
+        // full-inspection AC18: a special test at its Re refuses a new sample too.
+        expect(specialFormOf({}, { ...issue, result: "RECHECK", deviation_reason: "Lampu kurang terang" }).errors).toEqual({ result: AT_RE });
         expect(specialFormOf({}, { ...issue, result: "HOLD" }).errors).toEqual({});
         expect(specialFormOf({}, { ...issue, result: "RELEASED" }).errors).toEqual({ deviation_reason: "Alasan wajib diisi" });
         const explained = specialFormOf({}, { ...issue, ...released });
@@ -495,13 +466,13 @@ describe("special-test: the outcome and the recommendation from the shared rules
         expect(explained.command().decision_items[0]).toMatchObject({ result: "RELEASED", total_reject_qty: 0, deviation_reason: "Disetujui Kepala QC" });
     });
 
-    test("BR22 AC41 Tolak seluruh lot of the HOLD compares 987 with 1.000 − 13", () => {
+    test("AC50 BR27 Tolak seluruh lot of the Hold of AC49 rejects the 1.000 undecided, as for a visual Hold", () => {
         const holdOf = wireDecision("qcd-hold", {
-            result: "HOLD", sample_defect_qty: 3, recommendation: "HOLD", ba_number: "BAH-202612-00001", held_qty: 987, sampling_plan: planFields,
+            result: "HOLD", sample_defect_qty: 3, recommendation: "HOLD", ba_number: "BAH-202612-00001", held_qty: 1000, sampling_plan: planFields,
             defects: [wireDefect(1, 3, "Tutup bocor"), { ...wireDefect(2, 1, "Bocor"), special_test_position: 1 }],
-            special_tests: [{ position: 1, name: "Uji Bocor", destructive: true, sampling_plan: planFields, defect_qty: 1, recommendation: "HOLD", issue: null }],
+            special_tests: [{ position: 1, name: "Uji Bocor", sampling_plan: planFields, defect_qty: 1, recommendation: "HOLD" }],
         });
-        const form = specialFormOf({ hold_qty: 987, special_sample_qty: 13, quality_status: "HOLD", decisions: [holdOf] }, { result: "REJECT_LOT", deviation_reason: "Bocor" });
+        const form = specialFormOf({ hold_qty: 1000, quality_status: "HOLD", decisions: [holdOf] }, { result: "REJECT_LOT", deviation_reason: "Bocor" });
         expect(form.context.stage).toBe("HOLD");
         expect(form.errors).toEqual({});
         expect(form.command().decision_items[0]).toEqual({ lot_slug: "lot-0012", expected_lot_version: 2, result: "REJECT_LOT" });
@@ -510,18 +481,33 @@ describe("special-test: the outcome and the recommendation from the shared rules
 
 describe("special-test: drafts, start values, and field paths", () => {
     test("the draft keeps the special tests with their photos; a draft from before the change gets no special test", () => {
-        const { entered } = specialFormOf({}, ticked(special({ destructive: true, sampling_standard_slug: "kritis", sampling_reason: "Botol", total_issue_qty: "1", defects: [line("1")] })));
+        const { entered } = specialFormOf({}, ticked(special({ sampling_standard_slug: "kritis", sampling_reason: "Botol", total_issue_qty: "1", defects: [line("1")] })));
         expect(parseDecisionDraft(entered)).toEqual(entered);
         const { has_special_tests: _tick, special_tests: _tests, ...before } = entered;
         expect(parseDecisionDraft(before)).toEqual({ ...before, has_special_tests: false, special_tests: [] });
         expect(parseDecisionDraft({ ...entered, special_tests: [{ ...special(), total_issue_qty: 1 }] })).toBeNull();
     });
 
-    // A check with mixed lines: the visual line 3 and the line 1 of its destructive test "Uji Bocor".
+    test.each([true, false])("AC58 BR30 a kept draft whose card has the old tick %s opens with every visual and special-test entry, without the tick, and saves", (tick) => {
+        const { entered } = specialFormOf({}, {
+            total_reject_qty: "3", defects: [line("3", "Tutup retak")], result: "HOLD",
+            ...ticked(special({ total_issue_qty: "1", defects: [line("1", "Bocor di segel")] })),
+        });
+        const kept = { ...entered, special_tests: entered.special_tests.map((card) => ({ ...card, destructive: tick })) };
+        const restored = parseDecisionDraft(kept);
+        expect(restored).toEqual(entered);
+        const form = specialFormOf({}, restored!);
+        expect(form.errors).toEqual({});
+        expect(form.command().decision_items[0]).toMatchObject({
+            result: "HOLD", total_reject_qty: 3, special_tests: [{ name: "Uji Bocor", destructive: false, total_issue_qty: 1, defects: [{ defect_qty: 1, reason: "Bocor di segel" }] }],
+        });
+    });
+
+    // A check with mixed lines: the visual line 3 and the line 1 of its special test "Uji Bocor".
     const mixed = (slug: string, fields: Record<string, unknown>) => wireDecision(slug, {
         sample_defect_qty: 3, sampling_plan: planFields,
         defects: [{ ...wireDefect(1, 3, "Tutup bocor"), special_test_position: null }, { ...wireDefect(2, 1, "Bocor"), special_test_position: 1 }],
-        special_tests: [{ position: 1, name: "Uji Bocor", destructive: true, sampling_plan: planFields, defect_qty: 1, recommendation: "HOLD", issue: null }],
+        special_tests: [{ position: 1, name: "Uji Bocor", sampling_plan: planFields, defect_qty: 1, recommendation: "HOLD" }],
         ...fields,
     });
     const visualOnly = (photos: unknown[]) => ({
@@ -549,7 +535,8 @@ describe("special-test: drafts, start values, and field paths", () => {
             ...ticked(special(), special({ name: "Uji Tekan", total_issue_qty: "2", defects: [line("1", "b", [photo(), photo()]), line("1")] })),
         });
         expect(mapPath("decision_items.0.special_tests.1.name")).toBe("special_tests.1.name");
-        expect(mapPath("decision_items.0.special_tests.1.destructive")).toBe("special_tests.1.destructive");
+        // BR25: the card has no tick, so a refusal of the old field is a form message.
+        expect(mapPath("decision_items.0.special_tests.1.destructive")).toBeNull();
         expect(mapPath("decision_items.0.special_tests.1")).toBe("special_tests.1.sampling_standard_slug");
         expect(mapPath("decision_items.0.special_tests.1.sampling_plan_key")).toBe("special_tests.1.sampling_standard_slug");
         expect(mapPath("decision_items.0.special_tests.1.sampling_reason")).toBe("special_tests.1.sampling_reason");
@@ -611,19 +598,13 @@ describe("full-inspection: the choice Sortir 100% (BR1–BR4, BR14)", () => {
         expect(explained.command().decision_items[0]).toMatchObject({ result: "HOLD", full_inspection: true, deviation_reason: "Banyak lecet" });
     });
 
-    test("AC17 a destructive test at its Re needs a reason and shows the warning; another test and a plain Hold do not", () => {
-        const at = (destructive: boolean, choice: Partial<DecisionFormValues>) =>
-            specialFormOf({}, { ...choice, ...ticked(special({ destructive, total_issue_qty: "1", defects: [line("1")] })) });
-        const refused = at(true, sort);
-        expect(refused.errors).toEqual({ deviation_reason: REASON_REQUIRED });
-        expect(sortMissesDestructiveTest(refused.entered, refused.context)).toBe(true);
-        const explained = at(true, { ...sort, deviation_reason: "Visual juga buruk" });
-        expect(explained.errors).toEqual({});
-        expect(explained.command().decision_items[0]).toMatchObject({ full_inspection: true, deviation_reason: "Visual juga buruk" });
-        for (const other of [at(false, sort), at(true, { result: "HOLD" })]) {
-            expect(other.errors).toEqual({});
-            expect(sortMissesDestructiveTest(other.entered, other.context)).toBe(false);
-        }
+    test("AC55 BR31 visual 3 and Uji Bocor with 1 at its Re 1: Sortir 100% saves without a reason, as a Hold", () => {
+        const form = specialFormOf({}, { ...sort, total_reject_qty: "3", defects: [line("3")], ...ticked(special({ total_issue_qty: "1", defects: [line("1")] })) });
+        expect(asksDeviationReason(form.entered, form.context)).toBe(false);
+        expect(form.errors).toEqual({});
+        const item = form.command().decision_items[0];
+        expect(item).toMatchObject({ result: "HOLD", full_inspection: true, total_reject_qty: 3, special_tests: [{ name: "Uji Bocor", destructive: false, total_issue_qty: 1 }] });
+        expect(item).not.toHaveProperty("deviation_reason");
     });
 
     test("BR4 a lot without a plan, a sample equal to the lot, and a check that reuses an earlier sample do not offer the sort", () => {
@@ -731,15 +712,15 @@ describe("full-inspection: the result of the sort (BR6, BR7, BR9, BR10)", () => 
             .toEqual({ total_reject_qty: "Total issue melebihi jumlah lot yang belum ditolak" });
     });
 
-    test("AC24 after a destructive test of 13 with 3 visual issues the rest is 984", () => {
-        const destructive = {
-            ...wireHold([]), full_inspection: order, sample_defect_qty: 3, held_qty: 987, deviation_reason: "Tetap disortir",
+    test("AC55 BR26 after 3 visual issues and 1 issue of Uji Bocor the rest to sort is 1.000 − 4 = 996", () => {
+        const tested = {
+            ...wireHold([]), full_inspection: order, sample_defect_qty: 3, held_qty: 1000,
             defects: [wireDefect(1, 3, "Tutup bocor"), { ...wireDefect(2, 1, "Bocor"), special_test_position: 1 }],
-            special_tests: [{ position: 1, name: "Uji Bocor", destructive: true, sampling_plan: planFields, defect_qty: 1, recommendation: "HOLD", issue: null }],
+            special_tests: [{ position: 1, name: "Uji Bocor", sampling_plan: planFields, defect_qty: 1, recommendation: "HOLD" }],
         };
-        const lot = { ...waitsForSort, decisions: [destructive], hold_qty: 987, special_sample_qty: 13 };
-        expect(formOf(lot, { checked_qty: "984", total_reject_qty: "0" }).errors).toEqual({});
-        expect(formOf(lot, { checked_qty: "987", total_reject_qty: "0" }).errors).toEqual({ checked_qty: "Jumlah diperiksa harus 984" });
+        const lot = { ...waitsForSort, decisions: [tested], hold_qty: 1000 };
+        expect(formOf(lot, { checked_qty: "996", total_reject_qty: "0" }).errors).toEqual({});
+        expect(formOf(lot, { checked_qty: "997", total_reject_qty: "0" }).errors).toEqual({ checked_qty: "Jumlah diperiksa harus 996" });
     });
 
     test("the result waits for the count, and AC30 nothing is left to sort", () => {
@@ -788,15 +769,6 @@ describe("full-inspection: the move, the draft, and the field paths", () => {
         const rest = { ...wireHold([]), sample_defect_qty: null, sample_decision_slug: "qcd-1", defects: [], sampling_plan: undefined, held_qty: 400 };
         expect(offered({ good_qty: 600, hold_qty: 400, decisions: [first, rest] })).toBe(false);
         expect(offered({ decisions: [{ ...wireHold([]), sampling_plan: undefined }], sampling_plan: noPlan })).toBe(false);
-    });
-
-    test("BR14 the move needs a reason only when a destructive test of the HOLD is at its Re", () => {
-        const tested = (destructive: boolean, defect_qty: number) => formOf({ quality_status: "HOLD", decisions: [{
-            ...wireHold([]), special_tests: [{ position: 1, name: "Uji Bocor", destructive, sampling_plan: { ...planFields, sample_size: 13, ac: 0, re: 1 }, defect_qty, recommendation: "HOLD", issue: null }],
-        }] }).context.hold!;
-        expect(sortMoveNeedsReason(tested(true, 1))).toBe(true);
-        expect(sortMoveNeedsReason(tested(true, 0))).toBe(false);
-        expect(sortMoveNeedsReason(tested(false, 1))).toBe(false);
     });
 
     test("a draft from before this change opens with empty new fields; a new draft keeps them", () => {

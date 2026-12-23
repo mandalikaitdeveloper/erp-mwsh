@@ -1,6 +1,6 @@
 import type { FieldPath } from "react-hook-form";
 import {
-  activeDecisions, canRejectLot, decisionsBeforeRecheck, destructiveTestAtRe, entryRecommendation, findRecheckIssues, findSampleDecision, hasOpenHold,
+  activeDecisions, canRejectLot, decisionsBeforeRecheck, entryRecommendation, findRecheckIssues, findSampleDecision, hasOpenHold,
   needsDeviationReason, offersFullSort, quantityToCheck, recheckIssues, specialTestsAtRe, startDecisionQuantities,
   type DecisionLot, type LotDecision, type QualityCheckEntry, type SpecialTestCheck,
 } from "@erp/shared/qc/incoming/decision-calculation";
@@ -10,7 +10,7 @@ import {
   defectSumMessage, QC_DECISION_MAX_PAYLOAD_BYTES, qcDecisionHasIssue, type QCDecisionDefectInputDTO, type QCDecisionItemInputDTO, type QCSpecialTestFieldsDTO,
   type RequestQCIncomingDecisionDTO, type RequestQCIncomingFinalDecisionDTO,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
-import type { QCSamplingPlanDTO, QCSpecialTestBlockerDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCSamplingPlanDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { QCDecisionRecommendationDTO, QCQualityCheckResultDTO } from "@erp/shared/enums";
 import { formatQuantity } from "@/lib/utils";
 import { optionalText, round2 } from "../qc-form";
@@ -67,12 +67,10 @@ export type DefectLine = {
 };
 /**
  * A special test card as the user types it (special-test BR2–BR4). The names are those of the shared item (FF03); the numbers
- * stay text. The plan key is no entry: it comes from the plan that the card shows.
+ * stay text. The plan key is no entry: it comes from the plan that the card shows. The card follows the visual test (BR25).
  */
 export type SpecialTestLine = {
   name: string;
-  /** "Uji merusak sampel" (BR11). */
-  destructive: boolean;
   /** The chosen version; "" is the Default Uji Khusus (BR7). */
   sampling_standard_slug: string;
   sampling_reason: string;
@@ -116,7 +114,7 @@ export type DecisionBase = { newest: string | null; kept: string | null };
 
 export const blankDefectLine = (): DefectLine => ({ defect_qty: "", reason: "", photos: [] });
 export const blankSpecialTest = (): SpecialTestLine => ({
-  name: "", destructive: false, sampling_standard_slug: "", sampling_reason: "", total_issue_qty: "", defects: [],
+  name: "", sampling_standard_slug: "", sampling_reason: "", total_issue_qty: "", defects: [],
 });
 
 /** FIRST checks the sample. LATER sorts the rest of a lot that has a first decision (BR44). HOLD is the follow-up of an open HOLD (BR53). */
@@ -136,11 +134,8 @@ export type DecisionContext = {
   counted: boolean;
   /** The sample comes from the opened boxes (final-decision BR8): those of the count, or of the Packing List before it. */
   opened_boxes: number | null;
-  /**
-   * special-test: `offered` is a first check of a lot with a plan (BR8, BR16). `plans` is the plan that each card shows, by card.
-   * `blockers` say why the lot refuses "Uji merusak sampel" now (BR12).
-   */
-  special: { offered: boolean; plans: readonly SpecialTestPlan[]; blockers: readonly QCSpecialTestBlockerDTO[] };
+  /** special-test: `offered` is a first check of a lot with a plan (BR8, BR16). `plans` is the plan that each card shows, by card. */
+  special: { offered: boolean; plans: readonly SpecialTestPlan[] };
   /** The new sample of this check replaces an open HOLD ("Cek lagi"), so it needs its reason (full-inspection BR16). */
   replaces_hold: boolean;
   /**
@@ -160,8 +155,8 @@ const toLotDecision = (decision: LotDecisionResponse): LotDecision & { response:
   uses_earlier_sample: Boolean(decision.sample_decision_slug),
   recommendation: decision.recommendation,
   defects: decision.defects,
-  // special-test BR13: the destructive tests of the sample decision do not count to REJECT.
-  special_tests: decision.special_tests?.map(({ position, destructive }) => ({ position, destructive })),
+  // special-test BR26: the lines of every special test of the sample decision count to REJECT.
+  special_tests: decision.special_tests?.map(({ position }) => ({ position })),
 });
 
 /** The signed BA files of a HOLD that were not deleted (BR52). */
@@ -235,8 +230,6 @@ export function decisionContext(
     lot: {
       lot_qty: lot.accepted_qty,
       undecided_qty: lot.hold_qty,
-      // special-test BR22: the reject and status rules leave the destroyed units out.
-      special_sample_qty: lot.special_sample_qty,
       ...issues,
       decisions,
       plan: samplePlan,
@@ -248,7 +241,7 @@ export function decisionContext(
     rechecks_left: rechecksLeft(lot.decisions),
     counted: lot.counted_at !== null,
     opened_boxes: lot.counted_at === null && packed > 0 ? openedBoxes(packed, 0) : count?.opened_box_count ?? null,
-    special: { offered: stage === "FIRST" && samplePlan !== null, plans: specialPlans, blockers: lot.special_test_blockers ?? [] },
+    special: { offered: stage === "FIRST" && samplePlan !== null, plans: specialPlans },
     replaces_hold: before !== null,
     full_sort: { offered: order === null && offersFullSort(ownSample, quantityToCheck({ undecided_qty: lot.hold_qty, ...issues })), order },
   };
@@ -397,7 +390,7 @@ function specialCards(values: DecisionFormValues, context: DecisionContext): Spe
   return sentSpecialTests(values, context).flatMap((test, index) => {
     const plan = context.special.plans[index]?.plan;
     return plan ? [{ position: index + 1, test, check: {
-      total_issue_qty: readQuantity(test.total_issue_qty), plan: { sample_size: plan.sample_size, ac: plan.ac }, destructive: test.destructive,
+      total_issue_qty: readQuantity(test.total_issue_qty), plan: { sample_size: plan.sample_size, ac: plan.ac },
     } }] : [];
   });
 }
@@ -419,7 +412,7 @@ export function specialTestsOnHold(values: DecisionFormValues, context: Decision
 
 /** The stored special tests of a check as the shared rules read them, on their stored plans (BR20). */
 const storedChecks = (tests: LotDecisionResponse["special_tests"] = []): SpecialTestCheck[] => tests.map((test) => ({
-  total_issue_qty: test.defect_qty, plan: { sample_size: test.sampling_plan.sample_size, ac: test.sampling_plan.ac }, destructive: test.destructive,
+  total_issue_qty: test.defect_qty, plan: { sample_size: test.sampling_plan.sample_size, ac: test.sampling_plan.ac },
 }));
 
 /** The stored special tests of the first sample at or above their Re, by the shared rule (BR9). */
@@ -433,22 +426,6 @@ function storedSpecialTestsOnHold(first: LotDecisionResponse | undefined): Speci
 /** The recommendation reads special tests: the sent cards, or on a later check the stored tests of the first sample (BR9, BR16). */
 export const recommendsSpecialTests = (values: DecisionFormValues, context: DecisionContext): boolean =>
   (context.stage === "LATER" ? context.first?.special_tests ?? [] : sentSpecialTests(values, context)).length > 0;
-
-const DESTRUCTIVE_REFUSALS: Record<QCSpecialTestBlockerDTO, string> = {
-  NOT_COUNTED: "Selesaikan Cek Kuantitas dulu",
-  DESTINATION: "Uji merusak tidak bisa dipakai: stok lot sudah di gudang tujuan",
-};
-const FULL_INSPECTION_REFUSAL = "Uji merusak tidak bisa dipakai pada pemeriksaan penuh";
-
-/**
- * BR12: why the card `index` cannot tick "Uji merusak sampel", or null. The lot gives its blockers in the order of the server; the
- * plan of the card gives the full inspection. The server checks them again under the lot lock.
- */
-export function destructiveRefusal(context: DecisionContext, index: number): string | null {
-  const blocker = context.special.blockers[0];
-  if (blocker) return DESTRUCTIVE_REFUSALS[blocker];
-  return context.special.plans[index]?.plan?.full_inspection ? FULL_INSPECTION_REFUSAL : null;
-}
 
 /** BR11: both numbers, and whether they match. Null while the lines do not count, or while a number is unreadable. */
 export function defectSum(values: DecisionFormValues, context: DecisionContext): { matches: boolean; text: string } | null {
@@ -491,12 +468,6 @@ export const decisionEntry = (values: DecisionFormValues, context: DecisionConte
 /** full-inspection BR15: why "Cek ulang" is off for these numbers, also before QC chooses it. Null below Re of every test. */
 export const recheckRefusal = (values: DecisionFormValues, context: DecisionContext): string | null =>
   findRecheckIssues(entryFor(values, context, "RECHECK"), context.lot).find(({ path }) => path[0] === "result")?.message ?? null;
-
-/** full-inspection BR14: "Sortir 100%" is chosen while a destructive test is at its Re, so the form shows the warning. */
-export const sortMissesDestructiveTest = (values: DecisionFormValues, context: DecisionContext): boolean =>
-  sendsFullSort(values, context) && destructiveTestAtRe(specialTestChecks(values, context));
-/** full-inspection BR14: the move of this HOLD to a sort shows the same warning and needs a reason. */
-export const sortMoveNeedsReason = (hold: LotDecisionResponse): boolean => destructiveTestAtRe(storedChecks(hold.special_tests));
 
 /** What the numbers of the sample recommend. Null before QC typed a Total Reject, and without a plan. */
 export const shownRecommendation = (values: DecisionFormValues, context: DecisionContext): QCDecisionRecommendationDTO | null =>
@@ -544,10 +515,13 @@ const isNewPhoto = (photo: DefectPhoto): photo is QCFileSelection => "file" in p
 
 type PhotoInput = QCDecisionDefectInputDTO["photos"] extends (infer Photo)[] | undefined ? Photo : never;
 
-/** One card of the request. It never names a quantity of the destroyed units: the server posts n unit of the plan (AB1). */
+/**
+ * One card of the request. It never names a sample quantity: the plan gives n unit (AB1). The card has no tick (BR25), so `destructive`
+ * is the constant false until the contract drops the field (plan N4).
+ */
 function toSpecialTest(test: SpecialTestLine, shown: SpecialTestPlan | undefined, photoOf: (photo: DefectPhoto) => PhotoInput): QCSpecialTestFieldsDTO {
   const body: QCSpecialTestFieldsDTO = {
-    name: test.name.trim(), destructive: test.destructive, sampling_plan_key: shown?.plan?.plan_key ?? "", total_issue_qty: readQuantity(test.total_issue_qty),
+    name: test.name.trim(), destructive: false, sampling_plan_key: shown?.plan?.plan_key ?? "", total_issue_qty: readQuantity(test.total_issue_qty),
   };
   if (test.sampling_standard_slug) {
     body.sampling_standard_slug = test.sampling_standard_slug;
@@ -614,7 +588,7 @@ function specialTestField(path: string, tests: readonly SpecialTestLine[], code:
   switch (field) {
     // QC_SPECIAL_DEFAULT_MISSING names the card, and a plan key is the plan of the chosen version (BR5, BR7).
     case undefined: case "sampling_standard_slug": case "sampling_plan_key": return `special_tests.${index}.sampling_standard_slug`;
-    case "name": case "destructive": case "sampling_reason": case "total_issue_qty": return `special_tests.${index}.${field}`;
+    case "name": case "sampling_reason": case "total_issue_qty": return `special_tests.${index}.${field}`;
     case "defects": {
       // The photo limit of the test shows in its photo part (ui.md → Forms). The message of all lines together shows at the number
       // that they must add up to, as for the visual test.

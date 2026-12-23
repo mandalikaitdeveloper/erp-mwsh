@@ -44,7 +44,6 @@ const SAVE = "Simpan";
 const SORT = "Sortir 100%";
 const WITHOUT = "Putuskan tanpa hasil";
 const HINT = "Sisa lot disortir semua. Lot ditahan dan Berita Acara dibuat.";
-const WARNING = "Uji khusus merusak sampel: sortir tidak bisa memeriksa karakteristik ini.";
 const AT_RE = "Issue sudah mencapai batas tolak. Sampel baru tidak boleh menggantikannya.";
 const REQUIRED = "Alasan wajib diisi";
 const CHECKED = /^Jumlah diperiksa/;
@@ -55,21 +54,22 @@ const specialFields = {
   ...planFields, standard: { slug: "uji-khusus", version_number: 3, document_code: "STD", revision: "01", name: "Uji Khusus AQL 1,0" },
   level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1,
 };
-const special = { special_plan: { ...livePlan, ...specialFields, is_special_default: true, plan_key: "c".repeat(64) }, special_test_blockers: [], special_sample_qty: 0 };
-/** The stored destructive test "Uji Bocor" with 1 failure of 13, at its Re. */
+const special = { special_plan: { ...livePlan, ...specialFields, is_special_default: true, plan_key: "c".repeat(64) } };
+/**
+ * The stored special test "Uji Bocor" with 1 failure of 13, at its Re. The answer still carries the old flag, which parses (H06): a
+ * special test follows the visual test whatever the flag says (special-test BR25, BR31).
+ */
 const bocor = {
   position: 1, name: "Uji Bocor", destructive: true, sampling_plan: { ...specialFields, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD",
-  issue: { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" },
 };
 
 const lot = (fields: Wire = {}) => incomingWith([wireLot("lot-0012", fields)]);
 const held = (hold: Wire = {}, fields: Wire = {}) => lot({ version: 3, quality_status: "HOLD", decisions: [{ ...wireHold(), ...hold }], ...fields });
 const ordered = (hold: Wire = {}, fields: Wire = {}) => held({ full_inspection: order, ...hold }, fields);
-/** AC24: 3 visual issues and the failed destructive test. Its 13 unit left the lot, so 987 are held. */
+/** AC55: 3 visual issues and the failed special test. No stock left the lot, so 1.000 are held. */
 const bocorHold = {
-  sample_defect_qty: 3, held_qty: 987, defects: [wireDefect(1, 3, "Tutup retak"), { ...wireDefect(2, 1, "Bocor di segel"), special_test_position: 1 }], special_tests: [bocor],
+  sample_defect_qty: 3, held_qty: 1000, defects: [wireDefect(1, 3, "Tutup retak"), { ...wireDefect(2, 1, "Bocor di segel"), special_test_position: 1 }], special_tests: [bocor],
 };
-const bocorLot = { hold_qty: 987, special_sample_qty: 13 };
 
 const item = (call = 0) => decideMock.mock.calls[call]![1].decision_items[0];
 const radio = (name: string) => screen.getByRole<HTMLButtonElement>("radio", { name });
@@ -87,11 +87,10 @@ async function issues(count: number, photo?: string) {
   await fillDefect(1, String(count), "Tutup bocor", photo);
 }
 /** "Uji Bocor" as the first card, with its failure. */
-async function failedDestructiveTest() {
+async function failedSpecialTest() {
   fireEvent.click(screen.getByRole("checkbox", { name: "Ada uji khusus" }));
   const card = within(screen.getByRole("group", { name: "Uji Khusus 1" }));
   fireEvent.change(card.getByRole("textbox", { name: /^Nama uji/ }), { target: { value: "Uji Bocor" } });
-  fireEvent.click(card.getByRole("checkbox", { name: /^Uji merusak sampel/ }));
   fireEvent.change(card.getByRole("textbox", { name: /^Total Issue/ }), { target: { value: "1" } });
   const entry = within(card.getByRole("group", { name: "Issue 1 (Uji Khusus 1)" }));
   fireEvent.change(entry.getByRole("textbox", { name: /^Jumlah/ }), { target: { value: "1" } });
@@ -167,19 +166,17 @@ describe("the choice Sortir 100% of Cek Kualitas", () => {
     expect(radios()).toEqual(["Cek ulang", "Hold", "Release"]);
   });
 
-  it("AC17 a destructive test at its Re shows the warning and needs a reason", async () => {
+  it("AC55 BR31 visual 3 and Uji Bocor at its Re save Sortir 100% without a reason and without a warning", async () => {
     await openDecision(lot(special), DECIDE_GRANTS);
     await issues(3, "tutup.jpg");
-    await failedDestructiveTest();
-    pick("Hold");
-    expect(screen.queryByText(WARNING)).toBeNull();
+    await failedSpecialTest();
     pick(SORT);
-    summary(WARNING);
+    summary(HINT);
+    expect(screen.queryByText(/sortir tidak bisa memeriksa/)).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /^Alasan/ })).toBeNull();
     click(SAVE);
-    await refusedAt(/^Alasan menahan lot/, REQUIRED);
-    type(/^Alasan menahan lot/, "Visual juga buruk");
-    click(SAVE);
-    await waitFor(() => expect(item()).toMatchObject({ result: "HOLD", full_inspection: true, deviation_reason: "Visual juga buruk", special_tests: [{ destructive: true, total_issue_qty: 1 }] }));
+    await waitFor(() => expect(item()).toMatchObject({ result: "HOLD", full_inspection: true, total_reject_qty: 3, special_tests: [{ destructive: false, total_issue_qty: 1 }] }));
+    expect(item()).not.toHaveProperty("deviation_reason");
   });
 });
 
@@ -277,14 +274,14 @@ describe("the dialog Hasil Sortir 100%", () => {
     summary("Good 830 · Issue 170 Pcs (20 sebelum sortir + 150 sortir)");
   });
 
-  it("AC24 after a destructive test of 13 the rest to sort is 984, with the warning", async () => {
-    await openResult(ordered(bocorHold, bocorLot));
-    summary("Ditahan 987 Pcs");
-    summary("Sampel: 3 issue dari 80 unit. Sisa yang disortir: 984 Pcs");
-    summary(WARNING);
-    await result("984", "0");
+  it("AC55 BR26 after 3 visual issues and 1 issue of Uji Bocor the rest to sort is 996, without a warning", async () => {
+    await openResult(ordered(bocorHold));
+    summary("Ditahan 1.000 Pcs");
+    summary("Sampel: 3 issue dari 80 unit. Sisa yang disortir: 996 Pcs");
+    expect(screen.queryByText(/sortir tidak bisa memeriksa/)).toBeNull();
+    await result("996", "0");
     click(SAVE);
-    await waitFor(() => expect(item()).toMatchObject({ result: "RELEASED", checked_qty: 984, total_reject_qty: 0 }));
+    await waitFor(() => expect(item()).toMatchObject({ result: "RELEASED", checked_qty: 996, total_reject_qty: 0 }));
     expect(item()).not.toHaveProperty("special_tests");
   });
 
@@ -462,13 +459,13 @@ describe("the card Pindahkan ke Sortir 100% (BR13)", () => {
     render(<Provider store={signInWith(grants)}><Page incoming={incoming} blocked={blocked} /></Provider>, { wrapper });
   }
   const button = () => screen.queryByRole<HTMLButtonElement>("button", { name: MOVE });
-  const sent = (reason?: string) => ["inc-1", { expected_version: held().version, lot_slug: "lot-0012", expected_lot_version: 3, check: "QUALITY", ...(reason && { reason }) }, expect.any(String), expect.any(Function)];
+  const sent = () => ["inc-1", { expected_version: held().version, lot_slug: "lot-0012", expected_lot_version: 3, check: "QUALITY" }, expect.any(String), expect.any(Function)];
   beforeEach(() => { moveMock.mockResolvedValue({ ...ordered(), version: 9 }); });
 
   it("Kepala QC moves the Hold with one click, and the old BA stays", async () => {
     openCard(held());
     summary("Berita Acara lama tetap berlaku.");
-    expect(screen.queryByText(WARNING)).toBeNull();
+    expect(screen.queryByText(/sortir tidak bisa memeriksa/)).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.click(button()!);
     await waitFor(() => expect(onMoved).toHaveBeenCalledTimes(1));
@@ -498,17 +495,14 @@ describe("the card Pindahkan ke Sortir 100% (BR13)", () => {
     expect(button()).toBeNull();
   });
 
-  it("BR14 a destructive test at its Re shows the warning and needs a reason", async () => {
-    openCard(held(bocorHold, bocorLot));
-    summary(WARNING);
+  it("AC56 BR31 the Hold of a special test at its Re moves with one click: no warning and no reason", async () => {
+    openCard(held(bocorHold));
+    summary("Berita Acara lama tetap berlaku.");
+    expect(screen.queryByText(/sortir tidak bisa memeriksa/)).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.click(button()!);
-    expect(await screen.findByText(REQUIRED)).toBeTruthy();
-    expect(field(/^Alasan/).getAttribute("aria-invalid")).toBe("true");
-    expect(document.activeElement).toBe(field(/^Alasan/));
-    expect(moveMock).not.toHaveBeenCalled();
-    type(/^Alasan/, "Visual juga buruk");
-    fireEvent.click(button()!);
-    await waitFor(() => expect(moveMock.mock.calls).toEqual([sent("Visual juga buruk")]));
+    await waitFor(() => expect(onMoved).toHaveBeenCalledTimes(1));
+    expect(moveMock.mock.calls).toEqual([sent()]);
   });
 
   it("a refusal shows in the card, and a 409 reads the Incoming again", async () => {
@@ -522,20 +516,18 @@ describe("the card Pindahkan ke Sortir 100% (BR13)", () => {
     expect(button()!.disabled).toBe(false);
   });
 
-  it("a reason that only the server asks for shows as a message of the card", async () => {
+  it("a detail that the card has no field for shows as a message of the card", async () => {
     moveMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: "reason", message: REQUIRED }] }));
     openCard(held());
     fireEvent.click(button()!);
     expect((await screen.findByText(REQUIRED)).getAttribute("role")).toBe("alert");
   });
 
-  it("DS-M07 a lost answer keeps the reason read-only, and Kirim Ulang sends the same move", async () => {
+  it("DS-M07 a lost answer hides the move, and Kirim Ulang sends the same move", async () => {
     moveMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")));
-    openCard(held(bocorHold, bocorLot));
-    type(/^Alasan/, "Visual juga buruk");
+    openCard(held(bocorHold));
     fireEvent.click(button()!);
     expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
-    expect(field(/^Alasan/).matches(":disabled")).toBe(true);
     expect(button()).toBeNull();
     click("Kirim Ulang");
     await waitFor(() => expect(onMoved).toHaveBeenCalledTimes(1));
