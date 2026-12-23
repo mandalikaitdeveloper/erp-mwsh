@@ -12,11 +12,19 @@ erDiagram
     RECOMMENDATION_SIGN_OFF ||--o| RECOMMENDATION_SIGN_OFF : "approver row names its maker row"
     RECOMMENDATION_SIGN_OFF ||--o{ RECOMMENDATION_UNIT_EVENT : "approver row is the source"
     RM_WORK_ORDER ||--o{ PO_WORK_ORDER_ALLOCATION : "is allocated"
+    PO_WORK_ORDER_ALLOCATION ||--o{ PO_ALLOCATION_CANCEL_REPAIR : "repair audit"
     PO_WORK_ORDER_ALLOCATION }o--|| PURCHASE_ORDER_ITEM : "fills"
     PRODEV_PROJECTION ||--o{ RECOMMENDATION_SIGN_OFF : "unit"
     PRODEV_PROJECTION ||--o{ RECOMMENDATION_LEGACY_UNIT : "unit"
+    PO_ALLOCATION_CANCEL_REPAIR {
+        string id PK
+        string allocation_id FK
+        decimal old_cancelled_qty
+        decimal new_cancelled_qty
+    }
     RECOMMENDATION_SIGN_OFF {
         string id PK
+        int seq
         string scope
         int month
         int year
@@ -67,14 +75,16 @@ erDiagram
 
 | Prisma model (table) | Change | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `RecommendationSignOff` (`recommendation_sign_offs`) | New columns: `end_note varchar(500)` null, `is_empty_confirmation boolean` NOT NULL default `false`, `maker_sign_off_id` (self FK, Restrict, null). The APPROVER row of a non-empty approve names the MAKER row it approves. New `end_reason` values (see Enums) | The three partial unique active-row indexes stay. New partial unique `(maker_sign_off_id) WHERE maker_sign_off_id IS NOT NULL`: a level-1 sign-off is approved once. New CHECKs in Data rules | `@@index([maker_sign_off_id])` | planned |
+| `RecommendationSignOff` (`recommendation_sign_offs`) | New columns: `seq bigint` NOT NULL (the monotonic order of the rows of a unit, see below), `end_note varchar(500)` null, `is_empty_confirmation boolean` NOT NULL default `false`, `maker_sign_off_id` (self FK, Restrict, null). The APPROVER row of a non-empty approve names the MAKER row it approves. New `end_reason` values (see Enums) | The three partial unique active-row indexes stay. Unique `(seq)`. New partial unique `(maker_sign_off_id) WHERE maker_sign_off_id IS NOT NULL`: a level-1 sign-off is approved once. New CHECKs in Data rules | `@@index([maker_sign_off_id])`, `@@index([scope, year, month, seq])` | planned |
 | `RecommendationLegacyUnit` (`recommendation_legacy_units`) | New. The frozen set of units that finish in the old flow (BR20) | Three partial unique indexes by scope shape. FK `prodev_projection_id` Restrict. CHECKs `scope_shape`, `month`, `year` | the unique indexes | planned |
-| `RecommendationActionRequest` (`recommendation_action_requests`) | New. One row per signed request: `idempotency_scope varchar(100)` (`recommendation:<action>:<actor id>`), `idempotency_key uuid`, `request_hash varchar(64)`, `result jsonb`, `created_at`. The row is written in the transaction of the action, with the first 200 result (BR12, A22) | Unique `(idempotency_scope, idempotency_key)`. The same key with another hash answers 409 in the service (`assertSameRequest`) | the unique index | planned |
-| `RecommendationUnitEvent` (`recommendation_unit_events`) | New. One append-only row per lifecycle event that no other row holds with a unit identity (A25). Columns: the unit shape of the sign-off (`scope`, `planning_group`, `prodev_projection_id`, `month`, `year`), `event_type`, `occurred_at`, `actor_email varchar(100)`, `sign_off_id` (FK to the APPROVER row, Restrict, null for a move), `po_slug`, `po_number`, `supplier_name` (all three copied at the event, null for a move), `work_order_id` (null except for a move), `note varchar(500)` (the delete reason) | CHECK `scope_shape`, `month`, `year` as the sign-off row. CHECK that `po_slug` is set for the three Draft PO events and null for the two move events | `@@index([scope, year, month])`, `@@index([prodev_projection_id])`, `@@index([sign_off_id])` | planned |
+| `RecommendationActionRequest` (`recommendation_action_requests`) | New. One row per signed request: `idempotency_scope varchar(100)` (`recommendation:<action>:<actor id>`), `idempotency_key uuid`, `request_hash varchar(64)`, `result jsonb`, `created_at`. The row is written in the transaction of the action, with the first result of every success status, 200 and 201 (BR12, A22). A replay answers 200 | Unique `(idempotency_scope, idempotency_key)`. The same key with another hash answers 409 `IDEMPOTENCY_CONFLICT` in the service (`assertSameRequest`, S11) | the unique index | planned |
+| `RecommendationUnitEvent` (`recommendation_unit_events`) | New. One append-only row per lifecycle event that no other row holds with a unit identity (A25). Columns: the unit shape of the sign-off (`scope`, `planning_group`, `prodev_projection_id`, `month`, `year`), `event_type`, `occurred_at`, `actor_email varchar(100)`, `sign_off_id` (FK to the APPROVER row, Restrict, null for a move), `po_slug`, `po_number`, `supplier_name` (all three copied at the event, null for a move), `work_order_id` (null except for a move), `note varchar(500)` (the delete reason) | CHECK `scope_shape`, `month`, `year` as the sign-off row. Two CHECKs for the two shapes of the event (Data rules) | `@@index([scope, year, month])`, `@@index([prodev_projection_id])`, `@@index([sign_off_id])` | planned |
 | `RecommendationReleaseSetting` (`recommendation_release_settings`) | New column `approval_released_at timestamp(3)` (UTC, as `released_at`), NULL until the backfill script stores it (BR20, A20). `released_at` is unchanged: it serves wo-signature BR30 | The existing one-row CHECK `id = 1` | none | planned |
 | `RMWorkOrder` (`rm_work_orders`) | New column `priority "RMWorkOrderPriority"` NOT NULL default `NON_PRIORITY` (BR2) | none new | `@@index([year, month, priority])` | planned |
-| `RMWorkOrderChange` (`rm_work_order_changes`) | New change type `PRIORITY_UPDATED`. `before` and `after` hold `{ "priority": ... }`. No new column | none | none | planned |
+| `RMWorkOrderChange` (`rm_work_order_changes`) | New change type `PRIORITY_UPDATED`. `before` and `after` hold `{ "priority": ... }`. New nullable columns `unit_scope` (`RecommendationSignOffScope`), `unit_planning_group` (`RmPlanningGroup`), `unit_prodev_projection_id varchar(36)`: the unit that held the WO when the change happened (BR22, A29). A row from before the migration keeps all three null | CHECK `rm_work_order_changes_unit_shape_check`: all three null, or the shape of `scope_shape` (RM_GROUP has a group and no Projection, PRODEV has a Projection and no group, DISCONTINUE has neither) | `@@index([unit_scope, year, month, created_at])` | planned |
 | `POWorkOrderAllocation` (`po_work_order_allocations`) | New columns `recommendation_sign_off_id` (FK to `recommendation_sign_offs`, Restrict, null) and `work_order_priority "RMWorkOrderPriority"` (null). Null in both means the allocation came from the old flow or from a manual draft. The Priority is a snapshot of the WO at the approve (BR11) | Partial unique `(work_order_id, recommendation_sign_off_id) WHERE recommendation_sign_off_id IS NOT NULL` (BR12). CHECK: the two new columns are both null or both set. The existing `@@unique([work_order_id, po_item_id])` stays | `@@index([recommendation_sign_off_id])` | planned |
+| `POAllocationCancelRepair` (`po_allocation_cancel_repairs`) | New. One row per allocation that migration C repaired (BR29): `allocation_id` (FK to `po_work_order_allocations`, Restrict), `po_item_id`, `old_cancelled_qty numeric(18,2)`, `new_cancelled_qty numeric(18,2)`, `ratio_n`, `ratio_d` (copies of the line ratio at the repair), `repaired_at` | Unique `(allocation_id)`: the repair runs once. CHECK `old_cancelled_qty >= 0` and `new_cancelled_qty >= 0` (the ratio can be below 1, so no order between the two values) | `@@index([po_item_id])` | planned |
+| `POWorkOrderAllocation` cancel values | The column `cancelled_qty` keeps its name and its scale. Its unit is the item unit, as `allocated_qty` (BR29). Migration C repairs the stored values | none new | none | planned |
 | `PurchaseOrderDeletionAudit` (`purchase_order_deletion_audits`) | No change. The history read no longer needs a unit column here: the delete writes `DRAFT_PO_DELETED` rows in `recommendation_unit_events` (BR22) | none | none | planned |
 
 Facts that are **derived, not stored**:
@@ -115,9 +125,11 @@ Meaning of the new `end_reason` values:
 | `RecommendationLegacyUnit` (`recommendation_legacy_units`) | `id`. The natural key (scope shape, `month`, `year`) is unique | `scope`, the group or Projection id, `month`, `year`, and `created_at` depend on the row only. No derived value is stored | BCNF |
 | `RecommendationActionRequest` (`recommendation_action_requests`) | `id`. The key `(idempotency_scope, idempotency_key)` is unique | `request_hash` and `result` depend on the row only. The scope holds the action and the actor, the same way as the other idempotency tables | BCNF |
 | `RecommendationUnitEvent` (`recommendation_unit_events`) | `id` | The unit shape, the Draft PO copy (`po_slug`, `po_number`, `supplier_name`), and `note` are facts of the moment of the event. They are stored on purpose: the PO row and the unit membership can change or disappear later (BR22) | BCNF |
+| `POAllocationCancelRepair` (`po_allocation_cancel_repairs`) | `id`. `allocation_id` is unique | The old and the new value, the ratio, and the time are facts of the repair. They are stored on purpose, because the allocation row holds only the new value afterwards | BCNF |
 
-The new columns of existing tables depend on the row key. `end_note` and `maker_sign_off_id` depend on the sign-off
-row. `is_empty_confirmation` depends on the row. `priority` depends on the WO. `work_order_priority` depends on the
+The new columns of existing tables depend on the row key. `seq`, `end_note`, and `maker_sign_off_id` depend on the sign-off
+row. The three unit columns of a WO change row depend on the change row: they are the unit at one moment, so they are
+not derived from the WO now. `is_empty_confirmation` depends on the row. `priority` depends on the WO. `work_order_priority` depends on the
 allocation: it is the WO Priority at one moment. The deletion audit gets no column.
 
 ## Delete strategy (D11)
@@ -129,6 +141,7 @@ allocation: it is the WO Priority at one moment. The deletion audit gets no colu
 | `RecommendationReleaseSetting` | never delete | Forever | One-row setting. The backfill script fills `approval_released_at` once |
 | `RecommendationActionRequest` | never delete | Forever | Audit of every signed request and its first result. The rows are small (the result holds slugs and counts) |
 | `RecommendationUnitEvent` | never delete | Forever | The trace of the Draft POs after replace, delete, or a group move (BR22). It has no FK to the PO |
+| `POAllocationCancelRepair` | never delete | Forever | The audit of the one-time repair of the allocation cancel values (BR29) |
 | `POWorkOrderAllocation` | unchanged (hard delete with its Draft PO) | The `DRAFT_PO_DELETED` event rows keep the trace. A replace never drops a Recommendation allocation (BR28) | The event row is the trace after the allocation row is gone |
 | `PurchaseOrderDeletionAudit` | never delete | Forever | Existing |
 
@@ -152,18 +165,29 @@ Each rule has a database constraint (D13). A rule that no CHECK or unique index 
   unit lock, because a CHECK cannot tell old rows from new rows (L223). A service test asserts it.
 - **Existing CHECKs stay:** `scope_shape`, `end` (the three end columns are all null or all set, so a reject always
   carries `ended_by`), `month`, `year` (`20261123170808_recommendation_sign_off`).
+- **`seq` of the sign-off row (R15).** `seq bigint NOT NULL` with a unique index, filled from a database sequence at
+  the insert. The service inserts a row only under the EXCLUSIVE lock of its unit, so within one unit the order of
+  `seq` is the order of the transitions. The latest row of a unit is the row with the greatest `seq`. The lifecycle
+  id and stage row 4 read it, and never a timestamp (S1-R3-F7). The migration fills the old rows in the order of
+  `signed_at, id`. This order has no effect on a new-flow unit, because old rows belong to legacy units only.
+- **CHECK `rm_work_order_changes_unit_shape_check`.** The three unit columns are all null, or they follow the shape of
+  `scope_shape`. A service rule fills them on every new change row (a helper that every WO writer calls). The plan lists
+  every `rMWorkOrderChange.create` site with CodeGraph, and a service test per writer asserts the columns.
 - **Partial unique on active rows (existing)** is the final judge of D13 for submit and approve: a second active
   MAKER or APPROVER row of a unit fails with P2002. The service maps it to 409.
 - **Partial unique on `maker_sign_off_id`.** One APPROVER row per MAKER row. A stale approve request that names an
   old MAKER row finds no active row, or an APPROVER row that already exists, and never creates a second set (BR12).
 - **Partial unique on the allocation link (BR12).** One allocation per WO per APPROVER row. The service catches P2002.
 - **Unique on the action request (BR12).** `(idempotency_scope, idempotency_key)` judges a repeat of a signed request.
-  The service reads the row after the unit locks. The same key with another `request_hash` answers 409
-  `RECOMMENDATION_IDEMPOTENCY_CONFLICT`. Two parallel first requests with one key cannot both commit: the second fails
+  The service reads the row before every bound and state check, and again after the unit locks. The same key with
+  another `request_hash` answers 409 `IDEMPOTENCY_CONFLICT`. Two parallel first requests with one key cannot both commit: the second fails
   with P2002 and the service reads the stored row. The scope is 100 characters at most (`recommendation:<action>:<uuid>` is 61).
-- **CHECK `recommendation_unit_events_scope_shape_check`, `_month_check`, `_year_check`** copy the sign-off CHECKs. CHECK
-  `recommendation_unit_events_po_check`: `po_slug` is not null for `DRAFT_PO_CREATED`, `PO_ALLOCATED`, and
-  `DRAFT_PO_DELETED`, and `work_order_id` is not null for `WO_MOVED_OUT` and `WO_MOVED_IN`. The writers are the approve
+- **CHECK `recommendation_unit_events_scope_shape_check`, `_month_check`, `_year_check`** copy the sign-off CHECKs. Two
+  CHECKs fix the two shapes of an event (S1-R3-F15). `recommendation_unit_events_po_event_check`: for `DRAFT_PO_CREATED`,
+  `PO_ALLOCATED`, and `DRAFT_PO_DELETED`, `po_slug`, `supplier_name`, and `sign_off_id`
+  are set, and `work_order_id` is null (`po_number` may be null: a draft has no number). `recommendation_unit_events_move_event_check`: for
+  `WO_MOVED_OUT` and `WO_MOVED_IN`, `work_order_id` is set, and `po_slug`, `po_number`, `supplier_name`, `sign_off_id`, and
+  `note` are null. The writers are the approve
   (created), the PO commercial approval (allocated), the draft delete (deleted), and the planning group move. Each writes
   in the transaction of its own change, so an event never exists without its change.
 - **CHECK `po_work_order_allocations_recommendation_pair_check`.** `recommendation_sign_off_id` and
@@ -177,8 +201,8 @@ Each rule has a database constraint (D13). A rule that no CHECK or unique index 
   approval snapshot. The revise sets the WOs of the unit to DRAFT and clears the snapshot columns in the same UPDATE.
 - **Allocation carry-over on a Draft PO replace.** The replace path (`po.service.ts:1928`) deletes every allocation
   of the PO and writes new ones. It copies `recommendation_sign_off_id` and `work_order_priority` of each kept pair
-  (same WO, same quantity). A request that drops or lowers a Recommendation allocation answers 409 (BR28). A service
-  test covers both.
+  (same WO, same quantity). A request that drops or lowers a Recommendation allocation, or adds an allocation of any
+  other WO to any line of that draft, answers 409 (BR28). A service test covers each.
 - **BR26.** `assertNoActivePoLineForItem` (`po.service.ts:1330`) skips a line with a non-null
   `recommendation_sign_off_id`, in the saved PO and among the other POs. The skip reads the link column, so no flag is
   stored on the PO line.
@@ -202,8 +226,11 @@ Production data stays. No reset (see the memory rule "production DB never reset"
    enum value in the transaction that adds it.
 2. **Migration B, the rest, in one transaction:**
    1. `CREATE TYPE "RMWorkOrderPriority"`, then `ADD COLUMN priority ... NOT NULL DEFAULT 'NON_PRIORITY'` and the index.
-   2. `ADD COLUMN end_note`, `is_empty_confirmation`, `maker_sign_off_id`, the four sign-off CHECKs of Data rules (end
-      reason by role, end note, empty confirmation, maker link), and the indexes.
+   2. `CREATE SEQUENCE`, `ADD COLUMN seq`, fill the old rows in the order of `signed_at, id`, then `SET NOT NULL`, the
+      default `nextval`, and the unique index. `ADD COLUMN end_note`, `is_empty_confirmation`, `maker_sign_off_id`, the
+      four sign-off CHECKs of Data rules (end reason by role, end note, empty confirmation, maker link), and the indexes.
+      `ADD COLUMN unit_scope`, `unit_planning_group`, `unit_prodev_projection_id` (nullable) on `rm_work_order_changes`,
+      the CHECK, and the index. A nullable column with no default does not rewrite the table.
    3. `CREATE TABLE recommendation_legacy_units`, its indexes and CHECKs. Fill it with the legacy units that SQL can
       name (BR20, A27). Prodev and Discontinue units: any unit with an active sign-off row (`WHERE ended_at IS NULL`),
       and any unit that holds a WO with `status = 'APPROVED'` or with an allocation. Wo-signature BR30 is a subset of
@@ -211,25 +238,42 @@ Production data stays. No reset (see the memory rule "production DB never reset"
       (wo-signature BR23) is included. A unit that matches several rules is inserted once (`ON CONFLICT DO NOTHING`).
    4. `ADD COLUMN approval_released_at timestamp(3)` as a nullable column. The migration does not fill it.
    5. `ADD COLUMN recommendation_sign_off_id` and `work_order_priority` on the allocations, with the FK, the pair CHECK, the index, and the partial unique index.
-   6. `CREATE TYPE "RecommendationUnitEventType"`, `CREATE TABLE recommendation_unit_events` and `recommendation_action_requests`, with their indexes, CHECKs, and the FK of the events to the sign-off rows.
-3. **Backfill script after the migration (General WOs, then the release time).** The unit of a General WO is the planning
+   6. `CREATE TYPE "RecommendationUnitEventType"`, `CREATE TABLE recommendation_unit_events`, `recommendation_action_requests`, and `po_allocation_cancel_repairs`, with their indexes, CHECKs, and the FK of the events to the sign-off rows.
+3. **Migration C, the allocation cancel repair (BR29, Q40), own file, after B.** Data-preserving, one transaction.
+   1. Select every allocation whose PO line has a ratio (`item_unit_ratio_n` and `_d` not null) with `n / d` other
+      than 1 and `cancelled_qty > 0`. Lock the rows (`FOR UPDATE`).
+   2. For each, compute `round(cancelled_qty * n / d, 2)`. When any value is above `allocated_qty`, `RAISE EXCEPTION`
+      with the allocation ids and change nothing.
+   3. Insert one `po_allocation_cancel_repairs` row per allocation (old value, new value, ratio), update the allocation,
+      and `RAISE NOTICE` with the row count.
+   4. It runs once, before the new API starts. Until then every stored row is in the unconverted form, because the old
+      writer was the only writer, so no row is converted twice. A line without a ratio is not touched (factor 1). A
+      rehearsal on a clone of the production dump checks: the row count, the sum of `cancelled_qty` before and after,
+      and that no allocation has `cancelled_qty` above `allocated_qty`. A production deployment that has no ratio
+      column yet at that time repairs 0 rows (the probe of 2026-12-24: no ratio column on the three deployments).
+4. **Backfill script after the migrations (General WOs, then the release time).** The unit of a General WO is the planning
    group of its item, which only code resolves (`unitsOfWorkOrders`). A script
    `bun run --cwd apps/api recommendation:legacy-backfill` adds the General units that the rules of step 2.3 name
-   (an active sign-off, an APPROVED WO, an allocation). It uses the same helper as the runtime. It is idempotent. In
-   its last statement of one transaction it stores `approval_released_at = NOW()` (UTC) when the value is null. So the
-   release time and the complete legacy set become visible together (S1-R2-F14). The new API answers 503
+   (an active sign-off, an APPROVED WO, an allocation). It uses the same helper as the runtime. It runs as one
+   transaction with this order (R17):
+   1. `SELECT approval_released_at FROM recommendation_release_settings WHERE id = 1 FOR UPDATE`.
+   2. When the value is not null, the script ends at once with exit code 0 and changes no row. A repeat after the
+      release never adds a unit (AC27f).
+   3. Otherwise it inserts the General units, and then sets `approval_released_at = NOW()` (UTC). Every statement
+      also carries the guard `approval_released_at IS NULL`, so no statement acts after a concurrent release.
+   So the release time and the complete legacy set become visible together (S1-R2-F14). The new API answers 503
    `RECOMMENDATION_NOT_RELEASED` on every endpoint of this module while the value is null. A rehearsal on a clone of
    the production dump proves both counts.
-4. **Deploy order (S1-F2).** Stop the API and the worker, run migration A, B, and the script, then start the new API.
+5. **Deploy order (S1-F2).** Stop the API and the worker, run migration A, B, C, and the script, then start the new API.
    The old build cannot write a sign-off or approve a WO between the snapshot and the start. After the start, the old
    endpoints check the legacy set and answer 409 for any unit outside it. Two post-deploy checks must return 0: (1) the
    active sign-off rows whose unit is not in `recommendation_legacy_units`; (2) the APPROVED WOs, and the WOs with an
    allocation, whose unit is not in `recommendation_legacy_units`. A migration test covers the maker-revoke case (AC27d).
-5. **Rehearse** on a clone of the production dump, and run `bun run --cwd apps/api test:migration`.
-6. **Fixtures (L137, L290, L144).** Before the plan: grep every delete of `recommendation_sign_offs` in tests and
+6. **Rehearse** on a clone of the production dump, and run `bun run --cwd apps/api test:migration`.
+7. **Fixtures (L137, L290, L144).** Before the plan: grep every delete of `recommendation_sign_offs` in tests and
    scripts. Known hits: `apps/api/src/test/forecast/sign-off/sign-off.fixtures.ts:29` and `:212`, and
    `apps/api/src/test/forecast/discontinue/material-work-order.gate.test.ts:15`. The new Restrict FKs (allocation to
-   sign-off, event to sign-off, approver row to maker row) mean each of them deletes unit events and allocations first,
+   sign-off, event to sign-off, approver row to maker row) mean each of them deletes unit events, cancel repair rows, and allocations first,
    then APPROVER rows, then MAKER rows.
-7. **Deploy together.** The old web build still posts the old sign and approve calls. Those calls keep working for
+8. **Deploy together.** The old web build still posts the old sign and approve calls. Those calls keep working for
    legacy units. Deploy API and web together ([api.md](api.md#contract-changes)).
