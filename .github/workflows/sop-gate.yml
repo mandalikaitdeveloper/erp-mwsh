@@ -18,7 +18,7 @@ name: SOP Gate
 #   backend-integration:  apps/api's real test suite against a live Postgres + Redis,
 #                         since `gate` above does not run it and no local machine is
 #                         assumed to always have both services up for every push.
-#                         3 shards (`--shard=n/3`), each with its own Postgres and Redis services.
+#                         4 shards (`--shard=n/4`), each with its own Postgres and Redis services.
 #   frontend-ui:          existing component integration tests, separate from logic; 2 shards.
 #   backend-migration:    migration contracts and query plans on a disposable DB.
 # Every job runs on a GitHub-hosted runner (ubuntu-24.04). The independent jobs and shard legs run at the same time.
@@ -242,12 +242,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-24.04
-    # test:serial runs each file in its own module registry (--isolate); 3 shards split the files.
+    # test:serial runs each file in its own module registry (--isolate); 4 shards split the files.
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://Flamboyan@localhost:5432/flamboyan_test?schema=public
@@ -302,7 +302,7 @@ jobs:
         working-directory: apps/api
 
       - name: Backend integration tests
-        run: bun run test:serial --shard=${{ matrix.shard }}/3
+        run: bun run test:serial --shard=${{ matrix.shard }}/4
         working-directory: apps/api
 
   frontend-ui:

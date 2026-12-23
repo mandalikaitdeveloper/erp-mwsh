@@ -12,7 +12,7 @@ services. The GitHub runner uses service containers, because it has no host serv
 Every job runs on a GitHub-hosted runner (`ubuntu-24.04`). Three jobs split into parallel matrix
 legs, and each leg has its own runner:
 
-- `backend-integration`: 3 shards. Each shard has its own Postgres and Redis service.
+- `backend-integration`: 4 shards. Each shard has its own Postgres and Redis service.
 - `frontend-ui`: 2 shards.
 - `sop-gate`: one leg per package (`@erp/api`, `@erp/web`, `@erp/shared`).
 
@@ -27,7 +27,8 @@ legs, and each leg has its own runner:
 - Tests use a real Postgres and a real Redis. Never skip them in CI.
 - A local check reads a policy file at the same revision as the CI check of the same PR (`policyRef`, L349).
 - Before you route CI jobs to a runner, compare their peak memory with its RAM. Cap the runner memory (L385).
-- Cost: each matrix leg bills its own minutes on GitHub Free. A full run costs about 55–60 billed minutes (estimate until measured).
+- Cost: each matrix leg bills its own minutes on GitHub Free. A full run costs about 55–60 billed minutes (estimate until measured). A full run has one more leg since `backend-integration` runs 4 shards.
+- Split shards by file count. A time-based split (PR #1082) gave no gain: runner speed varies about ±30%.
 - A draft PR runs no job. Mark the PR ready for review to start the run (`ready_for_review`).
 - A push to `main` or `staging` runs every job, so every commit on them is fully checked.
 - On a pull request, `changes` runs `scripts/ci-changes.ts` on `git diff <base>...<head>` and
@@ -89,7 +90,7 @@ To add a job:
 | `positions` (PR only) | none | Checks out the PR **base** (full history), fetches `refs/pull/<n>/head` as data, runs the base `scripts/check-positions.ts --base --head --head-ref --pr-author` with a read-only `GITHUB_TOKEN`. The checker reads the pusher of the head SHA from the GitHub activity API, never `github.actor`. Installs nothing from the PR. Skips once with a note when the base has no checker (`docs/team.md` → Position guard). Then runs the base `scripts/check-protected-branch.ts --branch <head ref> --base <base ref>`: only `staging` and `hotfix/*` target `main`, a `hotfix/*` never targets `staging`, and the head needs a job-type prefix (flow §2.0.1). It skips with a note when the base has no `validatePrBase` | `bun run check:positions -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` (advisory, by commit email); `bun scripts/check-protected-branch.ts --branch <branch> --base <pr-base>` |
 | `sop-gate` (if `gate`) | none (`DATABASE_URL` is a placeholder for Prisma generate) | Matrix `package`: `@erp/api`, `@erp/web`, `@erp/shared`; each leg on its own runner, limit 30 minutes. Each leg: `bunx prisma generate` (apps/api; not in the `@erp/shared` leg) → `bunx turbo run gate --filter=<package>` (`NODE_OPTIONS=--max-old-space-size=6144`; the API typecheck needs about 5.6 GB, so it has a runner of its own, L386, L425). The `@erp/shared` leg also runs `bun scripts/check-parity.ts --strict` → `verify-greps.ts --base <PR base or push before>` (frontend canonical greps 6a–6i on added lines only) | `bunx turbo run gate` per package: API conventions + arch + typecheck; web conventions + arch + typecheck + `test:logic`; shared conventions + typecheck + tests; `bun .agents/skills/frontend-verify/scripts/verify-greps.ts` (default base: the PR base, flow §2.0.1) |
 | `SECURITY QUALITY` (`security-quality`) | none | `bun run check:security` with `GITHUB_BASE_SHA` and `GITHUB_SHA`: changed-file scans of `apps/api/src/` and `apps/web/src/`, plus the security evidence file check (`docs/ai-development-flow.md` §7) | `bun run check:security` |
-| `backend-integration` (if `api`) | `postgres:16` (`flamboyan_test`, user `Flamboyan`, trust auth), `redis:7` | `bun run test:setup` (migrate `flamboyan_test`; without `apps/api/.env.test` it uses the CI URL, with the file it uses `scripts/prisma-test-target.sh` and the file's local URL) → `bun run test:serial --shard=<n>/3` in `apps/api` (matrix `shard` 1–3, each shard in one process with `--isolate`, limit 30 minutes) with `NODE_ENV=test`, `REDIS_DB: "1"`, and a CI-only `PASETO_LOCAL_KEY`. The destructive test guard refuses a run without `REDIS_DB` (L431) | `bun run --cwd apps/api test:setup && bun run --cwd apps/api test:serial` |
+| `backend-integration` (if `api`) | `postgres:16` (`flamboyan_test`, user `Flamboyan`, trust auth), `redis:7` | `bun run test:setup` (migrate `flamboyan_test`; without `apps/api/.env.test` it uses the CI URL, with the file it uses `scripts/prisma-test-target.sh` and the file's local URL) → `bun run test:serial --shard=<n>/4` in `apps/api` (matrix `shard` 1–4, each shard in one process with `--isolate`, limit 30 minutes) with `NODE_ENV=test`, `REDIS_DB: "1"`, and a CI-only `PASETO_LOCAL_KEY`. The destructive test guard refuses a run without `REDIS_DB` (L431) | `bun run --cwd apps/api test:setup && bun run --cwd apps/api test:serial` |
 | `frontend-ui` (if `web`) | none | `bun run test:ui --shard=<n>/2` in `apps/web` (matrix `shard` 1–2, limit 20 minutes) | `bun run --cwd apps/web test:ui` |
 | `backend-migration` (if `migration`) | `postgres:16` on port 55439 (`purchase_hardening_test`) | `bunx prisma generate` → `bunx prisma migrate deploy` → `bun run test:migration` in `apps/api` (limit 20 minutes) | `bun run --cwd apps/api test:migration` on a disposable `_test` database |
 
