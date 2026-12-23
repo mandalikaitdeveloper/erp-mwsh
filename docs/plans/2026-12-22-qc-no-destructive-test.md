@@ -79,6 +79,8 @@ Notes:
   `LOT_DECIDED`, `special_sample_qty`, `special_test_blockers`, the request `reason` of a move, `destructiveTestAtRe`, and their types.
   ARC also edits these lines outside its paths: the constant of N2, the constant and the `omit` key of N4, their test fixtures, and the route
   tests of AC58 and AB13.
+  CODE review be r1 F4 and F5 add three: the `reason` cases of `incoming.full-inspection.routes.test.ts`, the old tick in
+  `incoming.special-test-issue.test.ts`, and the BR13 comment in `decision-calculation.ts` (BR26).
   Last check: `rg -n -i -e special_sample_qty -e special_samples -e specialSample -e special_test_blockers -e LOT_DECIDED -e destructiveTestAtRe -e takenByRecheck -e "[.]destructive"
   -e "destructive: (true|false)" -e merusak apps/api/src apps/web/src packages/shared/src`. `takenByRecheck` may stay with its new rule.
   The rest shows only the refusal tests, the draft strip and its test, the migration tests, and the `destructive` prop of `qc-reason-dialog`.
@@ -166,3 +168,4 @@ Notes:
 | be | T9 | claude:claude-opus-5-5 (orca, ctx_7a3cc62090db) | `8e4968902` → `f5f0cde7d` | `test src/test/purchase/po/`; `apps/api gate`; web type check | 0 | 1214 pass; the mutation catches AC52 |
 | be | T10 | claude:claude-opus-5-5 (orca, ctx_91cf5c45d979) | `f5f0cde7d` → `33f62abfc` | `check:security` | 0 | `docs/reviews/2026-12-23-qc-no-destructive-test-be-security.md` PASS, no finding |
 | self-review BE | – | claude:claude-opus-5-5 | `33f62abfc` | backend security checklist | 0 | same evidence file |
+| review-CODE be | r1 | antigravity:gemini-4-neon-high | `f5f0cde7d`, `d268f70d5` | `agy --mode plan --sandbox` | REVISE, 2 medium, 3 low | `docs/reviews/2026-12-23-qc-no-destructive-test-code-be-r1.md`; F2, F4, F5 accepted; F1, F3 rejected with evidence |
