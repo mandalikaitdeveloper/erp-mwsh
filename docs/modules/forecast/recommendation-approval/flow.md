@@ -337,7 +337,7 @@ The helper `resolveUnitFlow` reads the table for many units in one query. A lega
 ### Old endpoints on a new-flow unit
 
 These old endpoints call `resolveUnitFlow`: the maker sign and revoke and the approver sign and revoke
-(`forecast/rm/sign-off/sign-off.route.ts:14-20`, `prodev/sign-off/sign-off.route.ts:15-20`), the `approvers` read
+(`forecast/rm/sign-off/sign-off.route.ts:14-20`, `prodev/sign-off/sign-off.route.ts:15-21`), the `approvers` read
 (`candidates.route.ts:52-54`), the WO approve, the correction, and the add-to-draft endpoints. They call it after the
 unit lock. The `approvers` read has no lock and reads the table once. A new-flow unit answers 409 `RECOMMENDATION_FLOW_UNIT` (BR21, AC28, AC45). A bulk row fails with the
 same code. A finished legacy unit answers 409 `RECOMMENDATION_LEGACY_CLOSED` (BR27, AC27c). The same applies to the
