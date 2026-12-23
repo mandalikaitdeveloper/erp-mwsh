@@ -27,7 +27,8 @@ legs, and each leg has its own runner:
 - Tests use a real Postgres and a real Redis. Never skip them in CI.
 - A local check reads a policy file at the same revision as the CI check of the same PR (`policyRef`, L349).
 - Before you route CI jobs to a runner, compare their peak memory with its RAM. Cap the runner memory (L385).
-- Cost: each matrix leg bills its own minutes on GitHub Free. A full run costs about 55–60 billed minutes (estimate until measured). A full run has one more leg since `backend-integration` runs 4 shards.
+- Cost: each matrix leg bills its own minutes on GitHub Free. With 3 shards, a full run billed 76–92 minutes (four runs, 2026-12-23).
+  The fourth `backend-integration` shard adds one leg to that.
 - Split shards by file count. A time-based split (PR #1082) gave no gain: runner speed varies about ±30%.
 - A draft PR runs no job. Mark the PR ready for review to start the run (`ready_for_review`).
 - A push to `main` or `staging` runs every job, so every commit on them is fully checked.
