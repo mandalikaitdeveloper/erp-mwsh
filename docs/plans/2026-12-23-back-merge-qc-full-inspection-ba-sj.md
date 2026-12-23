@@ -139,7 +139,7 @@ Files that merge without a conflict still get the BR2 and BR3 port: every file o
 | `20261222090500_qc_full_inspection` | main | byte-equal to `e113537ce` (BR4) |
 | `20261222160000_qc_hold_actions` | main | byte-equal to `e113537ce` (BR4) |
 | `20261222230000_qc_internal_sj` | main name | main's SQL with BR5 names: `delivery_note_number`, `delivery_note_date`, `delivery_note_number_internal`, `qc_incomings_internal_delivery_note_check`, `qc_incomings_delivery_note_guard` (function, trigger, and the `CONSTRAINT` value of its `RAISE`). Same rules, same messages apart from the names. A header comment says why the file differs from main |
-| `20261223090000_qc_internal_delivery_note_repair` | new | BR6, below |
+| `20261223100000_qc_internal_delivery_note_repair` | new | BR6, below |
 
 The repair migration (BR6), one transaction:
 
@@ -152,9 +152,9 @@ The repair migration (BR6), one transaction:
 
 Postgres keeps the CHECK expression and the trigger column list (`UPDATE OF`, `WHEN`) by column number, so the renames of `20261221100200` and of step 1 carry them. Only the plpgsql body is text; step 2 replaces it.
 
-Order after T2 (the last 5 folders before `migration_lock.toml`): `20261222130000_item_special_test_required`, `20261222130100_qc_category_scope_keys`, `20261222160000_qc_hold_actions`, `20261222230000_qc_internal_sj`, `20261223090000_qc_internal_delivery_note_repair`. `20261222090500_qc_full_inspection` sorts between `20261222090400_qc_special_test` and `20261222130000`. On a fresh database it runs before the two staging folders of 2026-12-22 13:00; it touches only `qc_counts`, `qc_decisions`, and its own table, so the order is safe (the probe of Codebase findings applied it after them; AC6 proves the fresh order).
+Order after T2 (the last 6 folders before `migration_lock.toml`): `20261222130000_item_special_test_required`, `20261222130100_qc_category_scope_keys`, `20261222160000_qc_hold_actions`, `20261222230000_qc_internal_sj`, `20261223090000_qc_no_destructive_test` (main #1085, Addendum), `20261223100000_qc_internal_delivery_note_repair`. `20261222090500_qc_full_inspection` sorts between `20261222090400_qc_special_test` and `20261222130000`. On a fresh database it runs before the two staging folders of 2026-12-22 13:00; it touches only `qc_counts`, `qc_decisions`, and its own table, so the order is safe (the probe of Codebase findings applied it after them; AC6 proves the fresh order).
 
-Release path (production, for the PR text and the release runbook): the database already ran the three main folders. At release, `migrate deploy` applies the pending staging folders in name order, `20261221100200_qc_delivery_note_names` first among them, and `20261223090000` last. The reconciliation of the #1049 renamed folders (`20261222090000`–`090400`) is the work of `docs/release-qc-migration-rename`, not of this branch.
+Release path (production, for the PR text and the release runbook): the database already ran the three main folders. At release, `migrate deploy` applies the pending staging folders in name order, `20261221100200_qc_delivery_note_names` first among them, and `20261223100000` last. The reconciliation of the #1049 renamed folders (`20261222090000`–`090400`) is the work of `docs/release-qc-migration-rename`, not of this branch.
 
 ### Contract and permissions
 
@@ -174,7 +174,7 @@ No new permission key. Main's three new routes keep main's `requirePerm` and the
 ## Change brief
 
 - Merge `origin/main` `e113537ce` (#1077, #1078, #1079) into this branch. Main's QC behavior wins (BR1). Every read, write, and stock posting uses items (BR2). Code and contract use the BR3 names.
-- Keep the main migration folders. Two stay byte-equal (BR4). `20261222230000_qc_internal_sj` gets the BR5 names. The new `20261223090000_qc_internal_delivery_note_repair` repairs production at release (BR6). Renumber main lessons `L610`–`L616` to `L648`–`L654` (BR7).
+- Keep the main migration folders. Two stay byte-equal (BR4). `20261222230000_qc_internal_sj` gets the BR5 names. The new `20261223100000_qc_internal_delivery_note_repair` repairs production at release (BR6). Renumber main lessons `L610`–`L616` to `L648`–`L654` (BR7).
 - Design: `## Design` above. Module docs come from main with the merge: `docs/modules/qc/{full-inspection,form-templates}/`, `docs/modules/qc/final-decision/`, `docs/modules/qc/special-test/README.md`. T14 ports their old names.
 - Non-goals: no behavior beyond the three PRs, no change to `main`, no deploy, no reconciliation of the #1049 folders.
 
@@ -194,7 +194,7 @@ No new permission key. Main's three new routes keep main's `requirePerm` and the
 |---|---|---|---|---|---|---|---|---|
 | T0 | docs | ARC | docs | this plan (Execution Context: approval, mode, base commit) | `feature-plan` | – | Commit `docs(plan): back-merge QC full inspection, BA texts, internal SJ approved` exists before T1; `bun scripts/base-branch.ts --fetch --require` exits 0; `git merge-base --is-ancestor origin/staging HEAD` exits 0 (when not, merge `origin/staging` first and record it, L487); the dev database `flamboyan_qcbm3` is at the base head: `migrate status` up to date | T3 |
 | T1 | contract | ARC | merge | merge commit of `e113537ce`: the 72 paths of Design → Conflict resolution per layer; the T1 rows of N2 as main has them, with renumbered lesson citations; `docs/lessons/L610`–`L616` renamed to `L648`–`L654` with their index rows and every citation (BR7) | `backend-dev-flow`, `frontend-dev-flow`, `lessons-learned` | A08 | `git diff --name-only --diff-filter=U` prints nothing; `rg -n -e '^<<<<<<< ' -e '^>>>>>>> ' apps packages docs` finds nothing (positive control: the same `rg` on `/tmp/qc-back-merge-1077-1079/marker.txt`, a file with one `<<<<<<< x` line, prints it); `rg -n -e 'L61[0-6]' <the main files of N2>` shows only renumbered ids or staging ids that the line already had (positive control: `rg -c L648 docs/lessons/README.md`); `bun .agents/skills/lessons-learned/scripts/lessons.ts check` ok (AC9); the resolution rule per path in the ledger. Typecheck may stay red until T5 and T11; T2 records the caller list | T0 |
-| T2 | contract | ARC | migration, shared contract | `apps/api/prisma/migrations/20261222230000_qc_internal_sj/migration.sql` (BR5), `apps/api/prisma/migrations/20261223090000_qc_internal_delivery_note_repair/migration.sql` (new, BR6), `apps/api/prisma/schema.prisma` (BR3 names, no RM relation), `packages/shared/src/qc/**`, `packages/shared/src/purchase/tracking/**`, `packages/shared/src/enums.ts`, their `.schema.test.ts` | `backend-database`, `backend-endpoint` | D01, D13, H01, H06 | `cmp` of `20261222090500` and `20261222160000` with `git show e113537ce:<path>` (AC6); from `apps/api`: `env DATABASE_URL=<dev> bunx prisma migrate deploy` on the dev database at the base head applies exactly the 4 folders of Design → Migrations in order (AC6), `migrate status` up to date, the same deploy on an empty database `flamboyan_qcbm3_empty` (AC6, drop it after), `bunx prisma generate`, the same deploy on the test URL; `bun run --cwd packages/shared gate`; `rg -n -e sj_number -e sj_date -e sj_qty -e sj_document_required -e matches_sj -e SURAT_JALAN packages/shared/src apps/api/prisma/schema.prisma` finds nothing (positive control: `rg -c delivery_note_number packages/shared/src`); `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` caller list (file, errors, owner task) in the ledger (L566) | T1 |
+| T2 | contract | ARC | migration, shared contract | `apps/api/prisma/migrations/20261222230000_qc_internal_sj/migration.sql` (BR5), `apps/api/prisma/migrations/20261223100000_qc_internal_delivery_note_repair/migration.sql` (new, BR6), `apps/api/prisma/schema.prisma` (BR3 names, no RM relation), `packages/shared/src/qc/**`, `packages/shared/src/purchase/tracking/**`, `packages/shared/src/enums.ts`, their `.schema.test.ts` | `backend-database`, `backend-endpoint` | D01, D13, H01, H06 | `cmp` of `20261222090500` and `20261222160000` with `git show e113537ce:<path>` (AC6); from `apps/api`: `env DATABASE_URL=<dev> bunx prisma migrate deploy` on the dev database at the base head applies exactly the 4 folders of Design → Migrations in order (AC6), `migrate status` up to date, the same deploy on an empty database `flamboyan_qcbm3_empty` (AC6, drop it after), `bunx prisma generate`, the same deploy on the test URL; `bun run --cwd packages/shared gate`; `rg -n -e sj_number -e sj_date -e sj_qty -e sj_document_required -e matches_sj -e SURAT_JALAN packages/shared/src apps/api/prisma/schema.prisma` finds nothing (positive control: `rg -c delivery_note_number packages/shared/src`); `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` caller list (file, errors, owner task) in the ledger (L566) | T1 |
 | T3 | contract | ARC | self-review | – | `feature-plan` | – | Ledger rows `self-review SA` and `self-review ARC` (plan checklist, plan-checks greps) before the start bundle | – |
 | T4 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA (the T2 commit) and the T2 caller list in the ledger; next BE and FE (Mikael Aditya N). ARC stops | T2 |
 | T5 | be | BE | service, endpoint | `apps/api/src/modules/application/qc/**`, `apps/api/src/modules/application/purchase/tracking/**` (main hunks on items, BR2, BR3; the list is `git diff --name-only 0369fc96a e113537ce -- apps/api/src/modules apps/api/src/lib`); `qc/incoming/internal/incoming-stored-result.shared.ts` (`LEGACY_KEYS`, AC11); `apps/api/src/app.ts` and `apps/api/src/modules/application/purchase/internal/reject-followup.shared.ts` (main hunks) | `backend-endpoint`, `backend-database`, `backend-testing` | A01, A08, D03, D09, S11, T07 | `rg -n -e rm_id -e rawMaterial -e raw_materials` on the T5 files finds no line that `origin/staging` does not have (AC3); `rg -n qc_incomings_sj_guard apps/api/src` finds nothing (positive control: `rg -c qc_incomings_delivery_note_guard apps/api/src`); `bun run --cwd apps/api typecheck` exit 0 for `src/modules`; `bun run --cwd apps/api check:conventions` exit 0 | T4 |
@@ -216,6 +216,47 @@ No new permission key. Main's three new routes keep main's `requirePerm` and the
 - N2: path map of `git diff --name-only 0369fc96a e113537ce` (385 paths, counted 2026-12-23, `/tmp/qc-back-merge-1077-1079/main-paths.txt`): `apps/api/prisma/` 4 and `packages/shared/` 23 → T2; `apps/api/src/` outside `test/` 31 → T5; `apps/api/src/test/` outside `migration/` 46 → T6; `apps/api/src/test/migration/` 3 → T7; `apps/web/` 174 → T11; `docs/modules/`, `docs/prd/` 18 and `apps/api/docs/` 1 → T14; `docs/lessons/` 8 and the other docs (plans 4, QA report 1, review records 70, `docs/product-context.md`, `docs/testing/agent-transport-probes.md`) → T1.
 - N1: T1 and T2 run in one worker session; the T1 merge commit may keep a red typecheck, and T2 records the callers.
 
+## Addendum 2026-12-23: main #1085 (QC without a destructive special test)
+
+After the start bundle, main moved from `e113537ce` to `6ce6ff1311`: #1085 `hotfix/qc-no-destructive-test`. The user decided on 2026-12-23 that #1085 joins this branch ("Ikut di branch ini"). This addendum adds its rules, cases, and tasks. Every other section stays valid. Where AC6 says "the 4 new folders", read "the 5 new folders".
+
+### Codebase findings (#1085, checked 2026-12-23)
+
+- `git log e113537ce..6ce6ff1311`: 62 commits; `git diff --name-only`: 132 paths, +4001/−2500. Code: 43 files under `apps/api/src/modules`, `apps/web/src/features`, `packages/shared/src`, +297/−634.
+- `git merge-tree --write-tree HEAD 6ce6ff1311` (HEAD `3eabe49fdb`): 25 conflict paths (`/tmp/qc-back-merge-1077-1079/conflicts-1085.txt`). API modules 6 (`incoming.decision.service.ts`, `incoming.full-inspection.service.ts`, `internal/incoming-decision-{posting,rules,view}.shared.ts`, `qc/internal/goods-issue.shared.ts`); API tests 9 (special-test, final decision, `qc/issue`, `qc.fixture.ts`, `setup.ts`); web 6 (`incoming-decision-history.tsx`, `incoming-lot-quantities.tsx`, `special-test-card.tsx`, `incoming-decision-forms.ts`, `ba-hold-print.ts`, `quality-report-print.ts`); shared 2 (`incoming.schema.ts`, `issue.schema.test.ts`); docs 2 (`docs/modules/qc/special-test/api.md`, `docs/prd/README.md`).
+- Migration `20261223090000_qc_no_destructive_test` (80 lines, own `BEGIN`/`COMMIT`): a guard that refuses destructive data, then drops 9 triggers, 8 functions, 5 constraints, 1 index, and the columns `qc_decision_special_tests.destructive`, `qc_issues.special_test_id`, `qc_lots.special_sample_qty`. It restores the `qc_lots_quality_status_check` text of the lot-quality migration. Probe: applied to a copy of `flamboyan_qcbm3` at `3eabe49fdb`, exit 0; the CHECK afterwards equals the text of staging `20261221090300_qc_lot_quality`. Staging holds the dropped objects in `20261222090400_qc_special_test` (the #1049 name of main `20261221152205_qc_special_test`).
+- Its folder name sorts after the repair folder of BR6 only by the text after the timestamp; both used `20261223090000`.
+- Added lines of #1085 under `apps` and `packages` hold no `sj_` name. Its migration test inserts `qc_lots` rows with `rm_id` and names main folders `20261221152205` and `20261222230000`. #1085 adds no lesson.
+
+### Business rules (addendum)
+
+| ID | Rule | Source |
+|---|---|---|
+| BR9 | Main wins for #1085 (BR1 applies). Staging adapts it for BR2, BR3, and BR8 only. After the merge, no module, shared, or web QC file reads or writes `special_sample_qty`, `special_test_id` of `qc_issues`, or the `destructive` field of a special test, also in staging-only code paths. | User 2026-12-23 |
+| BR10 | `20261223090000_qc_no_destructive_test` keeps its main folder name and stays byte-equal to `6ce6ff1311`. | BR4 rule; L138 |
+| BR11 | The BR6 repair folder becomes `20261223100000_qc_internal_delivery_note_repair`, so it sorts after the #1085 folder. No database outside this worktree ran it, so the rename is free. | Addendum finding |
+
+### Acceptance criteria (addendum)
+
+| ID | BR | Example | Test |
+|---|---|---|---|
+| AC12 | BR10, BR11 | Given the merged branch, `cmp` of `20261223090000_qc_no_destructive_test` with `git show 6ce6ff1311:<path>` exits 0. Given an empty `_test` database, `migrate deploy` applies every folder, the #1085 folder before the repair folder, and `migrate status` says up to date. Given a database at the `staging` base `ee020374b`, `migrate deploy` applies exactly the 5 new folders, in order. | `cmp`, `test:migration` |
+| AC13 | BR9, BR10 | Given the ported `qc-no-destructive-test.migration.test.ts` on the staging folder names (`20261222090400_qc_special_test`) and item fixtures, when it runs, then AB15 (destructive data refuses, nothing changes) and AC54 (the migration commits, the kept objects still refuse) pass. | `test:migration` |
+| AC14 | BR9 | Given the merged branch, every test title that #1085 adds (`git diff e113537ce 6ce6ff1311` of the test files) exists in the branch, or the ledger maps it to its renamed title. `rg -n -e special_sample_qty -e special_test_id -e '\bdestructive\b' apps/api/src/modules packages/shared/src apps/web/src/features/qc apps/api/prisma/schema.prisma` finds no line that `6ce6ff1311` does not have, apart from `variant="destructive"` (positive control: the same `rg` on `3eabe49fdb` finds lines). | title check, `rg` |
+
+### Tasks (addendum)
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T20 | contract | ARC | merge, migration, contract | merge commit of `6ce6ff1311` (the 25 paths above; the #1085 docs, plan, QA report, and review records as main has them); `git mv` of the repair folder to `20261223100000_qc_internal_delivery_note_repair` (BR11) and every reference to the old name in code, tests, and docs outside the ledger; `apps/api/prisma/schema.prisma`; `packages/shared/src/qc/**` | `backend-database`, `backend-endpoint` | D01, D13, H06 | `git diff --name-only --diff-filter=U` prints nothing; conflict-marker `rg` as T1; `cmp` of the BR4 and BR10 folders; `rg -n 20261223090000_qc_internal_delivery_note_repair apps docs/modules docs/plans/2026-12-23-back-merge-qc-full-inspection-ba-sj.md` finds only ledger rows; `prisma validate`; `migrate deploy` on the dev database (applies the #1085 folder and the renamed repair folder) and on the test database; `migrate deploy` on an empty `flamboyan_qcbm3_empty` (AC12, drop it after); `bunx prisma generate`; `bun run --cwd packages/shared gate`; `bun run check:parity`; contract SHA in the ledger | T14 |
+| T21 | be | BE | service, tests | the 6 API module conflicts and the 9 API test conflicts; every staging-only path of BR9 (`purchase/internal/reject-followup.shared.ts`, `purchase/po/reject-followup/reject-followup.service.ts`, `qc/incoming/internal/incoming-decision-correction.shared.ts`, `qc/internal/recheck-issue.shared.ts`, `qc/issue/issue.service.ts`, as the AC14 `rg` shows); every other #1085 test under `apps/api/src/test/` outside `migration/`, on item fixtures | `backend-endpoint`, `backend-testing` | A01, D03, D09, S11, T07 | AC14 `rg` and title check; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/api check:conventions`; `bun run --cwd apps/api test src/test/qc/ src/test/purchase/` green | T20 |
+| T22 | be | BE | tests | `apps/api/src/test/migration/qc-no-destructive-test.migration.test.ts` (staging folder names, item fixtures); the repair migration test and the names catalog test on the BR11 folder | `backend-database`, `backend-testing` | D13 | AC12, AC13: `bun run --cwd apps/api test:migration` green, alone, after the API suite (L620) | T21 |
+| T23 | fe | FE | ui, api-client, tests | the 6 web conflicts and every other #1085 web change with its tests; `packages/shared/src/qc/issue/issue.schema.test.ts` | `frontend-dev-flow`, `frontend-testing` | FA02, FT02 | AC14 `rg` on `apps/web/src/features/qc`; `bun run --cwd apps/web test:logic src/test/qc src/test/purchase`; `test:ui src/test/qc src/test/purchase` green | T20 |
+| T24 | docs | ARC | docs | `docs/modules/qc/special-test/*.md`, `docs/modules/qc/{full-inspection,final-decision,lot-inspection}/*.md`, `docs/modules/README.md`, `docs/prd/README.md`, `docs/product-context.md` as main has them with the BR3 names | `module-documentation` | – | old-name `rg` of T14 on `docs/modules/qc/special-test` finds nothing; `postman:validate`; `bun scripts/check-parity.ts --strict` | T21, T23 |
+| T25 | be, fe | BE, FE | verify | – | `backend-verify`, `frontend-verify` | – | api gate, full API suite (AC10), `test:migration`, shared gate, web gate, `test:ui`, web build, `check:security` (update both security evidence files for #1085), `lessons.ts check`, AC4 `rg`; ledger rows per task | T22, T24 |
+
+Order: T20 → T21, T23 (one worker, in order) → T22 → T24 → T25 → the CODE review of the whole branch (T10, T13) → T15 → QA (T16–T19 also cover AC12–AC14 and BR9–BR11).
+
 ## Ownership
 
 | Track | May write | Owner |
@@ -228,7 +269,7 @@ No new permission key. Main's three new routes keep main's `requirePerm` and the
 
 ## Execution Context
 
-- Plan approved: user 2026-12-23 (start bundle: "1 = Full execution"; DESIGN+PLAN r2 APPROVED)
+- Plan approved: user 2026-12-23 (start bundle: "1 = Full execution"; DESIGN+PLAN r2 APPROVED); Addendum #1085: user 2026-12-23 ("Ikut di branch ini")
 - Execution mode: 1 (Full execution)
 - Transport: inline, in an Orca worker session of the Main executor (orca `worker-start`, L277)
 - Orchestrator: claude:claude-opus-5-5 (this session: dispatch, review loops, finish)
@@ -241,7 +282,7 @@ No new permission key. Main's three new routes keep main's `requirePerm` and the
 - GitHub tracking: no
 - Team mode: team
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
-- QA report: docs/qa/2026-12-23-back-merge-qc-full-inspection-ba-sj.md (AC1–AC11, AB1–AB3, BR1–BR8)
+- QA report: docs/qa/2026-12-23-back-merge-qc-full-inspection-ba-sj.md (AC1–AC14, AB1–AB3, BR1–BR11)
 - Base commit: ee020374b (origin/staging, checked 2026-12-23)
 - Contract SHA: `b79bd2a97c` (T2)
 - Environment: worktree `/Users/mandalika/Documents/Mandalika/ERP-FLAMBOYAN-qc-bm-1077-1079`; dev database `flamboyan_qcbm3` (Redis 6383 DB 15); test database `flamboyan_qcbm3_test` (Redis 6383 DB 14; parallel workers on 6380); API port 3013
