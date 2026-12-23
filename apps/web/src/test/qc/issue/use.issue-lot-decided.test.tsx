@@ -17,14 +17,15 @@ import { useIssueCreate, useIssueDetail, useIssueReturn, useIssueReverseCommand,
 import { wireIncoming, wireIssue } from "../qc.fixtures";
 import { signedIn } from "../incoming/render-incoming-hook";
 
-// C1 (special-test BR19, BR23, AC42): the Goods Issue of a special test sample shows whether its lot is decided. A write on another
-// document changes that, and the detail in a fresh cache (staleTime 15 minutes, @/lib/query) must not keep the old answer.
+// C1 (full-inspection AC23, special-test AC57): the Goods Issue of a sample shows whether an active sort result of its lot blocks the
+// reversal. A write on another document changes that, and the detail in a fresh cache (staleTime 15 minutes, @/lib/query) must not
+// keep the old answer.
 const SAMPLE = "iss-sample";
 const sample = (reversal_blocked: QCIssueReversalBlockedDTO | null) => ResponseQCIssueSchema.parse({
     ...wireIssue, slug: SAMPLE, issue_number: "QCG-202612-00013", type: "CONSUMPTION", due_date: null,
     summary: { issued_qty: 13, returned_qty: 0, settled_qty: 0, outstanding_qty: 0, item_count: 1 },
     items: [{ ...wireIssue.items[0]!, source_condition: "HOLD", issued_qty: 13, returned_qty: 0, settled_qty: 0, outstanding_qty: 0 }],
-    lot_code: "L1", special_test: { name: "Uji Bocor" }, reversal_blocked, corrections: [], timeline: [], attachments: [],
+    lot_code: "L1", reversal_blocked, corrections: [], timeline: [], attachments: [],
 });
 const detail = vi.mocked(issueService.detail);
 const items = [{ issue_item_slug: "iss-item-1", qty: 2, expected_lot_version: 2 }];
@@ -53,29 +54,24 @@ const submitWith = (hook: () => unknown, body: object) => async (wrapper: Return
 };
 
 describe("C1: a Goods Issue write that changes the undecided rest of a lot refreshes every Goods Issue detail", () => {
-    it("a manual Goods Issue of the rest shows LOT_DECIDED on the sample detail", () => {
+    it("a manual Goods Issue of the rest shows LOT_SORTED on the sample detail", () => {
         vi.mocked(issueService.create).mockResolvedValue(saved);
-        return returnAfter(null, "LOT_DECIDED", submitWith(useIssueCreate, { type: "CONSUMPTION", items: [{ lot_slug: "lot-1", qty: 17 }] }));
+        return returnAfter(null, "LOT_SORTED", submitWith(useIssueCreate, { type: "CONSUMPTION", items: [{ lot_slug: "lot-1", qty: 17 }] }));
     });
 
-    it("a loan return into the lot clears LOT_DECIDED on the sample detail", () => {
+    it("a loan return into the lot clears LOT_SORTED on the sample detail", () => {
         vi.mocked(issueService.recordReturn).mockResolvedValue(saved);
-        return returnAfter("LOT_DECIDED", null, submitWith(() => useIssueReturn("iss-loan"), { expected_version: 1, event_items: items }));
+        return returnAfter("LOT_SORTED", null, submitWith(() => useIssueReturn("iss-loan"), { expected_version: 1, event_items: items }));
     });
 
-    it("the reversal of the manual Goods Issue clears LOT_DECIDED on the sample detail", () => {
+    it("the reversal of the manual Goods Issue clears LOT_SORTED on the sample detail", () => {
         vi.mocked(issueService.reverse).mockResolvedValue(saved);
-        return returnAfter("LOT_DECIDED", null, submitWith(() => useIssueReverseCommand("iss-manual"), { expected_version: 1, reason: "Salah input" }));
+        return returnAfter("LOT_SORTED", null, submitWith(() => useIssueReverseCommand("iss-manual"), { expected_version: 1, reason: "Salah input" }));
     });
 
-    it("full-inspection A5: the reversal of the final Goods Issue leaves LOT_SORTED on the sample detail, because the sort result is still active", () => {
-        vi.mocked(issueService.reverse).mockResolvedValue(saved);
-        return returnAfter("LOT_DECIDED", "LOT_SORTED", submitWith(() => useIssueReverseCommand("iss-manual"), { expected_version: 1, reason: "Salah input" }));
-    });
-
-    it("the reversal of a loan return shows LOT_DECIDED on the sample detail", () => {
+    it("the reversal of a loan return shows LOT_SORTED on the sample detail", () => {
         vi.mocked(issueService.reverseReturn).mockResolvedValue(saved);
-        return returnAfter(null, "LOT_DECIDED", async (wrapper) => {
+        return returnAfter(null, "LOT_SORTED", async (wrapper) => {
             const own = renderHook(() => useIssueReverseReturn("iss-loan"), { wrapper });
             await act(async () => { await own.result.current.mutateAsync({ event_slug: "ret-1", expected_version: 1, reason: "Salah input" }); });
         });
@@ -83,11 +79,9 @@ describe("C1: a Goods Issue write that changes the undecided rest of a lot refre
 });
 
 describe("C1: a decision correction refreshes every Goods Issue detail", () => {
-    it.each([
-        ["REJECT_LOT", "LOT_DECIDED"], ["a sort result (full-inspection A5)", "LOT_SORTED"],
-    ] as const)("the correction of %s clears %s on the sample detail", (_name, blocked) => {
+    it("the correction of a sort result (full-inspection A5) clears LOT_SORTED on the sample detail", () => {
         vi.mocked(incomingService.correct).mockResolvedValue(ResponseQCIncomingSchema.parse(wireIncoming));
-        return returnAfter(blocked, null, async (wrapper) => {
+        return returnAfter("LOT_SORTED", null, async (wrapper) => {
             const own = renderHook(() => useIncomingCorrect("inc-1"), { wrapper });
             await act(async () => {
                 await own.result.current.mutateAsync({ expected_version: 3, expected_po_version: 5, correction_kind: "DECISION", source_event_slug: "dec-1", reason: "Salah tolak" });

@@ -452,7 +452,7 @@ it("a later check of a partly decided lot shows the issue sampel read-only (fina
   expect(good()).toBe("390 Pcs");
 });
 
-// special-test BR13, BR16: the first check holds visual baris issue 3 and "Uji Kekuatan" with baris issue 1 (n 13, Ac 0 / Re 1).
+// special-test BR16: the first check holds visual baris issue 3 and "Uji Kekuatan" with baris issue 1 (n 13, Ac 0 / Re 1).
 it("a later check shows only the visual lines of the first check as Issue sampel, never a special test line", async () => {
   const specialPlan = { ...planFields, standard: { ...planFields.standard, slug: "uji-khusus", name: "Uji Khusus AQL 1,0" }, cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1 };
   await openDecision(pcs({
@@ -460,7 +460,7 @@ it("a later check shows only the visual lines of the first check as Issue sampel
     decisions: [wireDecision("qcd-1", {
       good_qty: 597, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields,
       defects: [wireDefect(1, 3, "Bocor"), { ...wireDefect(2, 1, "Retak di segel"), special_test_position: 1 }],
-      special_tests: [{ position: 1, name: "Uji Kekuatan", destructive: false, sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD", issue: null }],
+      special_tests: [{ position: 1, name: "Uji Kekuatan", sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD" }],
     })],
   }));
   const earlier = within(screen.getByRole("region", { name: "Issue sampel" }));
@@ -473,14 +473,14 @@ it("a later check shows only the visual lines of the first check as Issue sampel
 // Ac 0, so only the special test holds it. The later check reuses that sample and its recommendation.
 it("C4 a later check names the stored special test that holds the first sample in the HOLD recommendation", async () => {
   const specialPlan = { ...planFields, standard: { ...planFields.standard, slug: "uji-khusus", name: "Uji Khusus AQL 1,0" }, cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1 };
-  const passed = { position: 2, name: "Uji Tekan", destructive: false, sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 0, recommendation: "ACCEPT", issue: null };
+  const passed = { position: 2, name: "Uji Tekan", sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 0, recommendation: "ACCEPT" };
   await openDecision(pcs({
     good_qty: 597, reject_qty: 3, hold_qty: 400, sampling_plan: planFields,
     decisions: [wireDecision("qcd-1", {
       good_qty: 597, reject_qty: 3, sample_defect_qty: 3, recommendation: "HOLD", sampling_plan: planFields, deviation_reason: "Bocor kecil, dipakai",
       defects: [wireDefect(1, 3, "Bocor"), { ...wireDefect(2, 1, "Retak di segel"), special_test_position: 1 }],
       special_tests: [
-        { position: 1, name: "Uji Kekuatan", destructive: false, sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD", issue: null },
+        { position: 1, name: "Uji Kekuatan", sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD" },
         passed,
       ],
     })],
@@ -491,21 +491,22 @@ it("C4 a later check names the stored special test that holds the first sample i
   expect(screen.queryByText(/^Uji Tekan: /)).toBeNull();
 });
 
-// special-test BR16, ui.md Elements: the first check destroyed 13 Pcs for "Uji Kekuatan" (QCG-202612-00013). The later check reuses that sample.
-it("F11 a later check shows the stored special test read-only with its line and Goods Issue, offers no card or tick, and sends no special test", async () => {
+// special-test BR16, BR25, ui.md Elements: the first check stored "Uji Kekuatan". The later check reuses that sample. The answer still
+// carries the old flag and its Goods Issue (H06): the stored test names neither (AC51).
+it("F11 a later check shows the stored special test read-only with its line and no Goods Issue, offers no card or tick, and sends no special test", async () => {
   const specialPlan = { ...planFields, standard: { ...planFields.standard, slug: "uji-khusus", name: "Uji Khusus AQL 1,0" }, cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1 };
-  const issue = { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" };
+  const oldFlag = { destructive: true, issue: { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" } };
   await openDecision(pcs({
-    good_qty: 584, reject_qty: 3, hold_qty: 400, special_sample_qty: 13, sampling_plan: planFields,
+    good_qty: 597, reject_qty: 3, hold_qty: 400, sampling_plan: planFields,
     decisions: [wireDecision("qcd-1", {
-      good_qty: 584, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields,
+      good_qty: 597, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields,
       defects: [wireDefect(1, 3, "Bocor"), { ...wireDefect(2, 1, "Retak di segel"), special_test_position: 1 }],
-      special_tests: [{ position: 1, name: "Uji Kekuatan", destructive: true, sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD", issue }],
+      special_tests: [{ position: 1, name: "Uji Kekuatan", sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD", ...oldFlag }],
     })],
   }));
   const stored = within(screen.getByRole("region", { name: "Uji khusus" }));
   expect(stored.getByText(/^Uji khusus 1: Uji Kekuatan/).textContent)
-    .toBe("Uji khusus 1: Uji Kekuatan · Sampel 13 pcs · Ac 0 / Re 1 · Uji Khusus AQL 1,0 Default Uji Khusus · 1 cacat · Uji merusak sampel: QCG-202612-00013 13 Pcs (Diposting)");
+    .toBe("Uji khusus 1: Uji Kekuatan · Sampel 13 pcs · Ac 0 / Re 1 · Uji Khusus AQL 1,0 Default Uji Khusus · 1 cacat");
   expect(stored.getByText(/^Issue Uji Kekuatan/).textContent).toContain("Issue Uji Kekuatan 1 · Retak di segel");
   expect(stored.getByRole("button", { name: "Lihat Foto 1: Retak di segel" })).toBeTruthy();
   expect(stored.queryByRole("textbox")).toBeNull();

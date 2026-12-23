@@ -165,7 +165,7 @@ const COMMANDS: CommandCase[] = [
         // The refusals that issue.service.ts raises after its second replay lookup, under the lot lock (N9; full-inspection api.md → Lost answers).
         name: "useIssueReverseCommand", hook: () => useIssueReverseCommand("iss-1") as unknown as PageCommand, service: issueService.reverse as unknown as Mock, vars: reverseVars,
         title: "Goods Issue QCG-1 dibalik",
-        codes: [[409, "QC_STATE_INVALID"], [409, "STALE_VERSION"], [409, "QC_DOWNSTREAM_EXISTS"], [409, "QC_SPECIAL_SAMPLE_LOT_DECIDED"], [409, "QC_LOT_SORTED"]],
+        codes: [[409, "QC_STATE_INVALID"], [409, "STALE_VERSION"], [409, "QC_DOWNSTREAM_EXISTS"], [409, "QC_LOT_SORTED"]],
     },
     {
         // The return of a loan (full-inspection N12). Its screen states: issue-return.test.tsx.
