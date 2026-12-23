@@ -309,7 +309,7 @@ QA scope: black box AC1–AC64 (with the lettered rows), white box BR1–BR29.
 |---|---|---|---|---|---|---|
 | AB1 | Tampered quantity or price | Approve body carries a quantity, a price, or a supplier | 400 (strict schema); the server reads the WO and the preferred supplier | S10 | route test | planned |
 | AB2 | Double approve | The same approve (same key) sent twice, or in parallel | One set of Draft POs; the second gets the stored result | S11 | race test | planned |
-| AB3 | Change between view and approve | PPIC revises while Manager SC approves | The fingerprint check refuses the approve with 409 | D12–D14 | race test | planned |
+| AB3 | Change between view and approve | PPIC revises while Manager SC approves | When the revise commits first, the approve gets 409 `RECOMMENDATION_WRONG_STAGE` with `current_stage` REVISION_REQUIRED (the cause `WRONG_STAGE` in a multi-unit request), because the stage check runs before the id and fingerprint checks (R34). The fingerprint check refuses the approve with 409 `SIGN_OFF_STALE` only when the stage and the id still match and the content changed (BR7) | D12–D14 | race test | planned |
 | AB4 | Approve without the key | A token with only `forecast:rm:submit` approves | 403 | S01 | route test | planned |
 | AB5 | Revision behind an open PO | PPIC revises a unit with an open PO allocation | 409 with the PO list | BR15 | route test | planned |
 | AB6 | Silent draft delete | Purchase deletes a generated draft without a reason | 400 | BR17 | route test | planned |
