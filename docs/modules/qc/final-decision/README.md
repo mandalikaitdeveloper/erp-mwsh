@@ -1,9 +1,9 @@
 # QC checks with an outcome, and the final decision (S4)
 
-Status: implemented ([plan](../../../plans/2026-12-17-qc-final-decision.md)); change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented ([plan](../../../plans/2026-12-19-qc-supplier-batch.md)); change 2026-12-19 (BA number and defect photos): implemented ([plan](../../../plans/2026-12-19-qc-ba-number-photos.md)); change 2026-12-21 (batch per box line, goods without a batch): implemented ([plan](../../../plans/2026-12-21-qc-receipt-batch-per-row.md)); change 2026-12-22 (the issues of a "Cek ulang" stay in REJECT; BR32 and AC41 change for Cek Kualitas, see [full-inspection](../full-inspection/README.md) BR19): planned ([plan](../../../plans/2026-12-22-qc-full-inspection-main.md))
+Status: implemented ([plan](../../../plans/2026-12-17-qc-final-decision.md)); change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented ([plan](../../../plans/2026-12-19-qc-supplier-batch.md)); change 2026-12-19 (BA number and defect photos): implemented ([plan](../../../plans/2026-12-19-qc-ba-number-photos.md)); change 2026-12-21 (batch per box line, goods without a batch): implemented ([plan](../../../plans/2026-12-21-qc-receipt-batch-per-row.md)); change 2026-12-22 (the issues of a "Cek ulang" stay in REJECT; BR32 and AC41 change for Cek Kualitas, see [full-inspection](../full-inspection/README.md) BR19): planned ([plan](../../../plans/2026-12-22-qc-full-inspection-main.md)); change 2026-12-22 (automatic SJ number): implemented ([plan](../../../plans/2026-12-22-qc-auto-sj.md))
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, contract `packages/shared/src/qc/incoming/`, frontend `apps/web/src/features/qc/incoming/`
 Base path: `/api/app/qc`
-Plans: [2026-12-17-qc-final-decision](../../../plans/2026-12-17-qc-final-decision.md), [2026-12-19-qc-supplier-batch](../../../plans/2026-12-19-qc-supplier-batch.md), [2026-12-19-qc-ba-number-photos](../../../plans/2026-12-19-qc-ba-number-photos.md)
+Plans: [2026-12-17-qc-final-decision](../../../plans/2026-12-17-qc-final-decision.md), [2026-12-19-qc-supplier-batch](../../../plans/2026-12-19-qc-supplier-batch.md), [2026-12-19-qc-ba-number-photos](../../../plans/2026-12-19-qc-ba-number-photos.md), [2026-12-21-qc-receipt-batch-per-row](../../../plans/2026-12-21-qc-receipt-batch-per-row.md), [2026-12-22-qc-auto-sj](../../../plans/2026-12-22-qc-auto-sj.md)
 
 ## Purpose
 
@@ -68,6 +68,19 @@ Change 2026-12-21 (batch per box line and goods without a supplier batch):
   inventory (the batch is a QC record: "intinya ini untuk catatan qc").
 - Affected data: the supplier batch and a new internal-batch mark on `qc_lots`, the receive request, "Ubah Terima Fisik", and the screens
   and prints that show the batch. No stock moves differently.
+
+Change 2026-12-22 (goods without a Surat Jalan number):
+
+- Problem: some goods arrive without a Surat Jalan number. `Terima Fisik` needs the number, the date, and the file (BR24), so the
+  warehouse cannot receive the goods, or it types a number that does not exist.
+- Who: the warehouse that receives, QC that waits for the lot, and Purchasing, which compares the Surat Jalan with the invoice.
+- Outcome: the check "Tidak ada nomor SJ" gives the receipt one internal number, in the format of the number for goods without a batch.
+  The same number serves both cases. "Ubah Terima Fisik" replaces it when the real Surat Jalan comes.
+- Success signal: AC89–AC101 pass.
+- Non-goals: a receipt without a Packing List (it stays required); a change of a Surat Jalan number that the supplier gave; a second
+  number sequence; "Tidak ada nomor SJ" in the shipment form of PO Tracking; a reminder for a receipt that still has the internal number.
+- Affected data: `sj_number`, `sj_date`, and `internal_batch_number` of `qc_incomings`, the receive request, "Ubah Terima Fisik", and the
+  screens and prints that show the Surat Jalan number. No stock moves differently.
 
 ## Codebase findings
 
@@ -244,6 +257,38 @@ Weak points of this change (told to the user):
 - W17: the suggestion is not reserved. Two sessions can see the same number; the second save is refused with a new suggestion (BR59).
 - W18: the supplier source can change in the master after the receipt. The number keeps the source of its save.
 
+Change 2026-12-22 (goods without a Surat Jalan number):
+
+- Exists: the receive refuses a missing SJ number, date, or file, and a missing Packing List
+  (`apps/api/src/modules/application/qc/incoming/incoming.receive.service.ts:229-258`). A stored value fills a missing request value.
+- Exists: no database rule asks for `sj_number` and `sj_date` after a receipt, or keeps them fixed. Only the date bound stays
+  (`qc_incomings_received_on_check`: not after Tanggal terima). The CHECK `qc_incomings_sj_after_receipt_check` is gone
+  since migration `20261217120000_qc_receive_packing_list`, which needs one active Packing List file. Only the service asks for the SJ data.
+- Reuse: the internal number of an Incoming, with its suggestion, its lock, and its unique key
+  (`internal/incoming-internal-batch.shared.ts`). The number of an Incoming never changes after the first store
+  (trigger `qc_incomings_internal_batch_guard`).
+- Change: the contract refuses `internal_batch_number` without a row "Tidak ada batch" (`packages/shared/src/qc/incoming/incoming.schema.ts:365-371`).
+- Exists: "Ubah Terima Fisik" changes only batches: `lots` has at least one line, and a Surat Jalan field answers 422 (`incoming.schema.ts:404-424`).
+  Its audit event is `INCOMING_UPDATED` with a `kind` (`incoming.supplier-batch.service.ts`).
+- Exists: a user adds a file of type Surat Jalan to a received Incoming with "Tambah Lampiran".
+- Exists: the SJ number shows in the Incoming list, the detail, the PO coverage, "Ubah Terima Fisik", Goods Issue, the arrival print, and the
+  lot documents. Search and sort of the list read the same columns (`incoming.service.ts:178-190`).
+- Exists: PO Tracking changes the SJ number only before the receipt (`internal/incoming-arrival.shared.ts:437`).
+- No reader: no invoice, forecast, or integration code reads `sj_number` (search of `apps/api/src`, 2026-12-22).
+- Practice: SAP matches an invoice with a goods receipt by the delivery note number, and it cannot process the invoice document when no
+  receipt has that number (https://help.sap.com/saphelp_afs64/helpdata/en/44/f50acbea3b11d194dc0000e83dd751/content.htm) [Certain]. So a
+  stand-in number must be visible as a stand-in, and the real number must be able to replace it. [Likely]
+- Practice: the delivery note field is not mandatory in the SAP app F0843 "Post Goods Receipts for Purchase Order"
+  (https://userapps.support.sap.com/sap/support/knowledge/en/2634437) [Certain]. No source was found for an automatic stand-in number;
+  the format is the choice of the user.
+
+Weak points of this change (told to the user):
+
+- W19: the internal number starts with `SJ-`, so a reader can take it for a number of the supplier. The mark "Nomor internal" (BR67) answers this.
+- W20: a receipt can keep the internal number for ever, because there is no reminder. The replacement has no time limit (BR68), so the
+  number can always be corrected.
+- W21: without a Surat Jalan file, the Packing List is the only document of the receipt.
+
 ## Actors and permissions
 
 | Actor | Can | Permission key | Scope (S05) | Status |
@@ -256,6 +301,7 @@ Weak points of this change (told to the user):
 | QC reader | Print the reports and the BA | `qc:incoming:read` + PO category `read` key | as above | implemented |
 | Warehouse staff | "Ubah Terima Fisik": see the receipt and change the supplier batch of a lot (BR41–BR46) | `qc:incoming:receive` + PO category `read` and `receive` keys, as `Terima Fisik`. No new key | PO categories of the role | implemented |
 | Warehouse staff | Batch per box line, "Tidak ada batch", and the internal batch number at `Terima Fisik` and "Ubah Terima Fisik" (BR54–BR62) | the same keys. No new key | PO categories of the role | implemented |
+| Warehouse staff | "Tidak ada nomor SJ" at `Terima Fisik`, and the real SJ number and date at "Ubah Terima Fisik" (BR63–BR71) | the same keys. No new key | PO categories of the role | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
 
 Two new keys, `qc:incoming:release` and `qc:penyerahan:receive`. No role gets them by itself: an administrator gives the first to Kepala QC and the
 second to the warehouse staff before the release, else only a system account can do that step. The final decision sends the goods without `qc:penyerahan:submit`, because the transfer is part of the decision.
@@ -326,6 +372,15 @@ second to the warehouse staff before the release, else only a system account can
 | BR60 | A lot with the internal number has the mark "Tanpa batch supplier". The Incoming detail, the "Riwayat", "Ubah Terima Fisik", and the prints show the mark beside the number. The number counts as the batch for BR43 | user 2026-12-21 (round 2: "Ya, tandai 'Tanpa batch supplier'"); SAP vendor batch and internal batch | contract, service, page, print | implemented |
 | BR61 | "Ubah Terima Fisik" has "Tidak ada batch" on an open lot without a batch. The lot takes the internal number of its Incoming: the stored one, or a new suggestion from the month of the receipt date. BR57–BR59 apply, and BR45 adds a history row | user 2026-12-21 (round 2: "Ya, sama seperti Terima Fisik") | contract, service, form | implemented |
 | BR62 | "Ubah Terima Fisik" can replace the internal number of an open lot with a supplier batch. The mark then goes, and the history shows the old and the new value (BR45). After the decision of the lot the value is fixed (BR44) | user 2026-12-21 (round 2: the mark lets "Ubah Terima Fisik" put the real batch later) | service, form | implemented |
+| BR63 | `Terima Fisik` has the check "Tidak ada nomor SJ" at "Nomor SJ". It is there only while the Incoming stores no SJ number. A direct request with the mark for an Incoming that stores one is refused | user 2026-12-22 ("tanpa nomer sj, isi otomatis"); ASSUMPTION (stored number) | contract, service, form | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR64 | With the check, the SJ number is the internal number of the Incoming (BR57–BR59). One field and one number serve "Tidak ada nomor SJ" and "Tidak ada batch". The field shows while at least one of them is checked | user 2026-12-22 (one number for both, one sequence) | contract, service, form | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR65 | With the check, the SJ date is Tanggal terima. The server sets it, and the form shows it as text. A date that the Incoming stores already stays | user 2026-12-22 (date follows Tanggal terima); ASSUMPTION (stored date) | service, form | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR66 | With the check, the Surat Jalan file is optional. The Packing List stays required. Without the check, BR24 stays as it is | user 2026-12-22 | service, form | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR67 | An SJ number that a receipt got through "Tidak ada nomor SJ" has the mark "Nomor internal" (data.md I22). Each screen and print that shows the SJ number shows the mark | user 2026-12-22 | contract, page, print | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR68 | "Ubah Terima Fisik" can replace the internal SJ number with the real number and its date. Both are required. The file is optional and goes through "Tambah Lampiran". It is possible at any time after the receipt, also when every lot is decided. The batch of a decided lot stays fixed (BR44) | user 2026-12-22 (number and date, file optional; second round: no time limit) | contract, service, form | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR69 | Only an internal SJ number can be replaced, so a real number stays fixed. The real number of a replacement differs from the internal number, and its date is not after Tanggal terima | user 2026-12-22 (automatic number only); `STOCK_DATE_INVALID` of the receive | contract, service, form | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR70 | The replacement changes no batch. A lot with "Tanpa batch supplier" keeps the internal number, and the Incoming keeps it for a later "Tidak ada batch" (BR61) | ASSUMPTION; follows BR57, I19 | service | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR71 | The replacement needs no reason. Riwayat shows the old and the new number and date, the account, and the time. The permission is that of BR46 | user 2026-12-22 (with history); BR45, BR46 | service, page | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
 
 Example for BR38: QC sends 997 and 970 arrive. The warehouse gets 970, and 27 wait in "Siap Diserahkan" again.
 
@@ -355,6 +410,14 @@ Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Tota
 | AC51, "only \"Batch supplier\" is a field" | An open lot without a batch also has "Tidak ada batch" (BR61). A lot with a supplier batch has no checkbox. The read-only receipt, the permission, and the 403 assertions stay |
 | AC52, "The dialog has no choice for a lot without a batch" | The dialog has "Tidak ada batch" for that lot (BR61). The 100-character, the save, and the "Batch supplier wajib diisi" assertions stay |
 | AC26, "the lot keeps both lines" | The two lines of one batch form one lot; two batches form two lots (BR54). The total rule stays |
+| BR24, "the SJ number, date, and at least one SJ file are required" | Not with "Tidak ada nomor SJ" (BR63–BR66). The Packing List rule stays |
+| BR41, "Only the supplier batch of each lot can change" and "the Surat Jalan stay as received" | An internal SJ number can become the real one, with its date (BR68, BR69). The rest stays as text |
+| BR57, "Its field shows … while at least one line has "Tidak ada batch"" | It shows also with "Tidak ada nomor SJ" (BR64) |
+| AC32, "refused and names the SJ number, date, and file" | Stays for a receive without the mark. AC89 covers the mark |
+| AC51, "the Surat Jalan … show as text, and only "Batch supplier" is a field" | Stays for an Incoming with a real SJ number. AC96 covers the internal number |
+| AC56, "When no lot is open, the page has no "Ubah Terima Fisik"" | Stays for a real SJ number. With an internal one, AC99 covers it |
+| AC78, the field label "Nomor tanpa batch" | The label is "Nomor internal" (BR64) |
+| AB16, "a Surat Jalan field" answers 422 | Stays for a field at the root of the request. The new object `sj` has its own rules (AB34). A quantity, a box line, or an item still answers 422 |
 
 ## Acceptance criteria
 
@@ -457,6 +520,25 @@ terima 21/12/2026. No internal number of December 2026 is stored unless the exam
 | AC87 | BR56, BR57 | Given a direct receive request with a row that has both `supplier_batch` "B-2411" and `supplier_batch_absent` true, or a root `internal_batch_number` "SJ-2612-IMP-001" and a row with its own `internal_batch_number` "SJ-2612-IMP-002", then it is refused with 422 at that row and nothing is saved | – | API test |
 | AC88 | BR54 | Given 6 items with 17 batches each (102 lots), when the warehouse presses "Terima ke Gudang QC", then the form refuses before the send with "Maksimal 100 lot per Terima Fisik". With 100 lots it sends | Terima Fisik | FE logic test, FE UI test |
 
+Change 2026-12-22: the item is BOX PARFUM, 1.000 Pcs sent, from a PO whose supplier has source `IMPORT`. Tanggal terima is 22/12/2026, and the
+highest stored `SJ-2612-IMP-` number is 004. The Packing List file is there, and no SJ data is stored.
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC89 | BR63, BR64, BR65, BR66 | Given the box lines with the batch "B-2411", when the warehouse checks "Tidak ada nomor SJ" and saves without an SJ file, then the Incoming has the SJ number "SJ-2612-IMP-005" and the SJ date 22/12/2026, and the lot "B-2411" is HOLD in Gudang QC | Terima Fisik | API test, FE UI test |
+| AC90 | BR64 | Given "Tidak ada nomor SJ" checked, when the warehouse also checks "Tidak ada batch" on a line, then one number field shows with "SJ-2612-IMP-005". After the save, the SJ number and the batch of the lot are both "SJ-2612-IMP-005", and the next suggestion of the head is "SJ-2612-IMP-006" | Terima Fisik | API test, FE UI test |
+| AC91 | BR66 | Given "Tidak ada nomor SJ" checked and no Packing List file, when the warehouse saves, then the form refuses it with "File Packing List wajib diunggah". A direct request answers `QC_PACKING_LIST_REQUIRED` with "File Packing List wajib dilampirkan", and nothing is saved | Terima Fisik | API test, FE logic test |
+| AC92 | BR63 | Given an Incoming that stores the SJ number "SJ-01" from PO Tracking, when the warehouse opens `Terima Fisik`, then "Tidak ada nomor SJ" is not there | Terima Fisik | FE UI test |
+| AC93 | BR64 | Given "Tidak ada nomor SJ" checked and the number field with "SJ-2612-IMP-004", which another Incoming stores, when the warehouse saves, then it is refused at the field with "Nomor SJ-2612-IMP-004 sudah dipakai", and the field gets "SJ-2612-IMP-005" | Terima Fisik | API test, FE UI test |
+| AC94 | BR65 | Given an Incoming that stores the SJ date 20/12/2026 and no SJ number, when the warehouse saves with the check, then the SJ date stays 20/12/2026 | Terima Fisik | API test, FE UI test |
+| AC95 | BR67 | Given the Incoming of AC89, then the list, the detail, the PO coverage, "Ubah Terima Fisik", Goods Issue, the shipment form of PO Tracking, the arrival print, and the lot documents show "SJ-2612-IMP-005" with "Nomor internal". After the replacement of AC96 they show the real number without the mark. An Incoming with "SJ-01" shows no mark, also when its internal number is "SJ-01" | Incoming, Goods Issue, prints | API test, FE UI test, FE logic test |
+| AC96 | BR68, BR71 | Given the Incoming of AC89 with one open lot, when the warehouse enters "SJ/XII/778" and 21/12/2026 in "Ubah Terima Fisik" and saves, then the Incoming shows them without the mark, and Riwayat shows "SJ-2612-IMP-005 (22/12/2026) → SJ/XII/778 (21/12/2026)" with the account and the time | Ubah Terima Fisik | API test, FE UI test |
+| AC97 | BR68, BR69 | Given the Incoming of AC89, when the warehouse enters a number without a date, the number "SJ-2612-IMP-005", or the date 23/12/2026, then each is refused at its field, and nothing is saved | Ubah Terima Fisik | API test, FE logic test |
+| AC98 | BR69 | Given the Incoming of AC96 with the real number, when the warehouse opens "Ubah Terima Fisik" again, then the Surat Jalan shows as text, and a direct change of it is refused | Ubah Terima Fisik | API test, FE UI test |
+| AC99 | BR68, BR44 | Given the Incoming of AC89 with every lot decided, when the warehouse opens "Ubah Terima Fisik", then every batch shows as text, and the real SJ number and date can be saved. After the save the page has no "Ubah Terima Fisik". An Incoming whose whole receipt was corrected (`CANCELLED`) has no "Ubah Terima Fisik", and a direct replacement answers `QC_STATE_INVALID`. A direct batch change of a decided lot is still refused with `QC_STATE_INVALID` | Ubah Terima Fisik | API test, FE UI test |
+| AC100 | BR70 | Given the Incoming of AC90, when the warehouse replaces only the SJ number, then the lot keeps "SJ-2612-IMP-005" with "Tanpa batch supplier" | Ubah Terima Fisik | API test |
+| AC101 | BR68, BR45 | Given the Incoming of AC90, when the warehouse enters the real SJ number, its date, and the batch "B-2411" in one save, then all are saved. When one of them is refused, nothing is saved | Ubah Terima Fisik | API test |
+
 QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 
 Change 2026-12-19 (BA number and defect photos): report `docs/qa/2026-12-19-qc-ba-number-photos.md`: black box AC60–AC74 and
@@ -465,6 +547,9 @@ AB23–AB26, white box BR48–BR53, plus the re-run rows of the plan note N8. AC
 
 Change 2026-12-21 (batch per box line): report needed: black box AC75–AC88 and AB27–AB31, white box BR54–BR62, plus the re-run of
 AC26, AC27, AC51, AC52, AC57 with the assertions of "Rules that this change replaces" (their form changes).
+
+Change 2026-12-22 (goods without a Surat Jalan number): report needed: black box AC89–AC101 and AB32–AB36, white box BR63–BR71, plus the re-run
+of AC32, AC51, AC75–AC88.
 
 ## Abuse cases
 
@@ -501,6 +586,11 @@ AC26, AC27, AC51, AC52, AC57 with the assertions of "Rules that this change repl
 | AB29 | Forged mark | A direct request marks a row "Tidak ada batch" and also sends a batch, or sends two internal numbers for one Incoming | 422; nothing is saved | S10, BR56, BR57 | API test | implemented |
 | AB30 | Cross-scope suggestion | An account without the PO category `read` and `receive` keys, or without `qc:incoming:receive`, asks the suggestion of an Incoming | 403; no number | S05, BR58 | API test | implemented |
 | AB31 | Replay after the number is taken | A client resends a saved receive, with the same key and body, after another Incoming took the next number. The same key with another `internal_batch_number` or another mark | The first answer replays; no refusal and no second lot. Another number or mark answers 409 `IDEMPOTENCY_CONFLICT`. A request from before the change keeps its hash and replays | S11, BR59 | API test | implemented |
+| AB32 | Forged mark | A direct receive marks "Tidak ada nomor SJ" and also sends an SJ number or an SJ date, or marks it for an Incoming that stores an SJ number | Refused at the field; nothing is saved | S10, BR63, BR65 | API test | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| AB33 | Number race | Two receives of two Incomings of different POs, one with "Tidak ada nomor SJ" and one with "Tidak ada batch", send the same internal number at the same time | One stores it; the other is refused with `QC_INTERNAL_BATCH_TAKEN`. Two Incomings of one PO: the second gets 409 `STALE_VERSION`, and `QC_INTERNAL_BATCH_TAKEN` on a retry with the fresh version (AB28) | D14, BR59, BR64 | API test | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| AB34 | Real number changed | A direct request of "Ubah Terima Fisik" changes an SJ number that is not internal, to hide which document came with the goods | Refused; nothing changes | S13, BR69 | API test | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| AB35 | Double or stale replacement | The same replacement is sent twice with one key; or two users replace the number at the same time with different values | The replay gives the first answer and one history row. The second user is refused as stale; the first number stays | S11, D12 | API test | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| AB36 | Cross-scope replacement | An account without `qc:incoming:receive`, or without the PO category `read` and `receive` keys, replaces the number | 403; nothing changes | S01, S05, BR71 | API test | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
 
 ## SOP decisions
 
@@ -540,6 +630,11 @@ AC26, AC27, AC51, AC52, AC57 with the assertions of "Rules that this change repl
 | Number check (2026-12-21) | Advisory lock on the number after the Incoming lock, one read, then the unique index as the backstop. A taken number is 400 at the field; the web reads the suggestion again. No reservation table: the suggestion is a read. Deviation from D14 "advisory lock as the first statement": the lock follows the QC document-number order of `nextInSequence` (`internal/qc.shared.ts:168`, taken after the domain locks). Both writers take the Incoming lock first and this lock second, and no writer takes them in the other order, so no reversed pair exists | D14, S11 |
 | Lot limit (2026-12-21) | The receive request keeps at most 100 rows, so a receipt has at most 100 lots. The form counts the lots before the send (AC88). A split of one receipt into two requests is not safe: the receive consumes every allocation of the Incoming at once | H02, S10 |
 | Suggestion read (2026-12-21) | Its own read endpoint with the keys of `Terima Fisik`, because the number depends on the date of the form and on the stored numbers of other Incomings | S01, S05, H06 |
+| Mark of an internal SJ number (2026-12-22) | A stored column, set only by "Tidak ada nomor SJ". Equal texts cannot decide it: an older receipt could store one text as the real SJ number and as the internal number. A CHECK and a trigger guard it | D11, D13, L223 |
+| Refusal of a second replacement (2026-12-22) | 400 `QC_STATE_INVALID`, the convention of this module for a state refusal, not the 409 of D12. A stale number keeps 409 | D12 |
+| Replacement (2026-12-22) | The same endpoint as the batch change, because one save can hold both (AC101). It compares the number that the dialog showed, not a `version` | S10, S11, D12 |
+| History of the replacement (2026-12-22) | An `INCOMING_UPDATED` audit event that the timeline reads. No new table: an Incoming has at most one replacement | S02, S22 |
+| Label (2026-12-22) | "Nomor tanpa batch" becomes "Nomor internal", because the number now also serves goods without an SJ number (BR64) | DS wording |
 
 ## Coverage
 
@@ -612,6 +707,24 @@ Change 2026-12-21 (batch per box line and goods without a supplier batch):
 | C11 | Impact on modules and the contract | Clear | Codebase findings: the receive request, the batch change request, the lot response, the prints |
 | C12 | Terminology | Clear | "Batch supplier", "Tidak ada batch", "Nomor tanpa batch", "Tanpa batch supplier" |
 | C13 | Completion signal | Clear | AC75–AC88 |
+
+Change 2026-12-22 (goods without a Surat Jalan number):
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | user 2026-12-22 |
+| C2 | Actors, permissions, scope | Clear | the keys of `Terima Fisik` and "Ubah Terima Fisik"; no new key (BR71) |
+| C3 | Scope and non-goals | Clear | user 2026-12-22 (Packing List stays required; file optional) |
+| C4 | Rules and examples | Clear | BR63–BR71, AC89–AC101 |
+| C5 | Data, lifecycle, delete strategy | Clear | the internal number of the Incoming never changes (BR70); the history keeps the old SJ number (BR71); nothing is deleted |
+| C6 | States and transitions | Clear | internal → real, once, at any time after the receipt (BR68, BR69) |
+| C7 | UX flow and list mode | Clear | the existing dialogs; no new list |
+| C8 | Edge, failure, and abuse cases | Clear | AC93, AC94, AC97, AC99; AB32–AB36 |
+| C9 | Integrations and background work | N/A | no reader outside `qc` and PO Tracking (Codebase findings) |
+| C10 | Non-functional, privacy, compliance | Clear | audit of the change (S02, BR71); the mark keeps a stand-in number apart from a supplier number (BR67) |
+| C11 | Impact on modules and the contract | Clear | Codebase findings: the receive request, the batch change request, the readers of the SJ number, the prints |
+| C12 | Terminology | Clear | "Tidak ada nomor SJ" and "Nomor internal" (user 2026-12-22) |
+| C13 | Completion signal | Clear | AC89–AC101 |
 
 ## Clarifications
 
@@ -729,6 +842,23 @@ Design review r1 (2026-12-19, codex), decisions derived from the answers above, 
   is one Incoming of one PO, so the same batch in it is one lot (BR54). A later shipment of the same PO with the same batch is its own lot,
   because a lot belongs to its Incoming. The batch is a QC record only: no batch stock in inventory (non-goal)
 
+### Session 2026-12-22 (goods without a Surat Jalan number)
+
+- Q: What happens without an SJ number? → A: "tanpa nomer sj, isi otomatis sj nya kayak isi batch otomatis. formatnya nomornya sama kayak
+  nomor batch" (user)
+- Q: Which base? → A: `main`, as an urgent `hotfix/` branch, in its own worktree. A port to `staging` follows (user)
+- Q: One number for the SJ and the batch, or two? → A: one number per Incoming for both, with one sequence (user, BR64)
+- Q: Can the real number replace the automatic one later? → A: yes, in "Ubah Terima Fisik", only for an automatic number, with a history of
+  the old and the new value (user, BR68, BR69, BR71)
+- Q: What does the replacement need? → A: the number and the date; the file is optional through "Tambah Lampiran" (user, BR68)
+- Q: Until when? → A: first "while at least one lot is open"; then the user found a number that cannot change dangerous, and accepted a
+  replacement at any time after the receipt (user, BR68)
+- Q: SJ date and documents without an SJ number? → A: the date follows Tanggal terima; no SJ file is needed; the Packing List stays required
+  (user, BR65, BR66)
+- ASSUMPTION A1: "Tidak ada nomor SJ" is not there when Purchasing stored an SJ number already (BR63)
+- ASSUMPTION A2: an SJ date that Purchasing stored without a number stays; else the date is Tanggal terima (BR65)
+- ASSUMPTION A3: the replacement changes only the SJ number and date. A lot without a supplier batch keeps the internal number (BR70)
+
 ## Ready
 
 Ready: 2026-12-17, Kujangga (SA). The user waived the Ready stop and the start bundle in the message above.
@@ -745,7 +875,13 @@ the detail notes, the prints row, and the permission rows are written. Self-revi
 docs; each AC75–AC87 is a black-box case; every new element names its data, endpoint, key, and AC; no empty matrix cell). Open questions
 for `ARC`: none.
 
+Change 2026-12-22 (goods without a Surat Jalan number): Ready: 2026-12-22, Kujangga (SA). The user answered the Ready stop with "oke lanjut", with
+the new BR68 and the assumptions A1–A3. The removal of the destructive special test moves to its own branch
+`hotfix/qc-no-destructive-test`, and the user wants it done too.
+
 ## Open questions
+
+Change 2026-12-22: none.
 
 Change 2026-12-21: none before Ready; the ASSUMPTION rows of the session 2026-12-21 go to the start bundle.
 

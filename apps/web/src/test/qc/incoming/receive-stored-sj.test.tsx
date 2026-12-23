@@ -213,3 +213,49 @@ describe("CR branch r2 F2: a Surat Jalan conflict shows the server value and has
     expect(receiveMock.mock.calls[1]?.[1]).toMatchObject({ expected_version: 4, sj_number: "SJ-B", sj_date: "2026-12-09" });
   });
 });
+
+// final-decision BR63 (change 2026-12-22): "Tidak ada nomor SJ" shows only while the Incoming stores no SJ number.
+describe("Tidak ada nomor SJ follows the stored SJ number (BR63, ui.md → Terima Fisik dialog)", () => {
+  const withoutSj = (overrides: Record<string, unknown> = {}) => stored({ sj_number: null, sj_date: null, ...overrides });
+  const sjMark = () => dialog().queryByRole("checkbox", { name: "Tidak ada nomor SJ" });
+  beforeEach(() => {
+    vi.spyOn(service, "internalBatchSuggestion").mockResolvedValue({ number: "SJ-2612-IMP-005", stored: false });
+  });
+
+  it("a stored number that arrives while the dialog is open removes the checkbox and its value; the send carries the number", async () => {
+    const reload = vi.fn(async () => true);
+    const view = render(<Host incoming={withoutSj()} reload={reload} />, { wrapper: wrapper() });
+    enterBoxes();
+    fireEvent.click(sjMark()!);
+    await waitFor(() => expect(dialog().queryByLabelText(/Nomor SJ/)).toBeNull());
+
+    view.rerender(<Host incoming={withoutSj({ version: 4, sj_number: "SJ-B", sj_date: "2026-12-09" })} reload={reload} />);
+
+    await waitFor(() => expect(sjMark()).toBeNull());
+    expect(numberInput().value).toBe("SJ-B");
+    expect(dateInput().value).toBe("2026-12-09");
+    receiveMock.mockResolvedValueOnce(received());
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
+    expect(receiveMock.mock.calls[0]?.[1]).toMatchObject({ sj_number: "SJ-B", sj_date: "2026-12-09" });
+    expect(receiveMock.mock.calls[0]?.[1]).not.toHaveProperty("sj_number_absent");
+    expect(receiveMock.mock.calls[0]?.[1]).not.toHaveProperty("internal_batch_number");
+  });
+
+  it("a held attempt with the mark reopens with the mark checked, also after a read that stores the number", async () => {
+    const reload = vi.fn(async () => true);
+    const view = render(<Host incoming={withoutSj()} reload={reload} />, { wrapper: wrapper() });
+    enterBoxes();
+    fireEvent.click(sjMark()!);
+    await waitFor(() => expect((dialog().getByRole("textbox", { name: /^Nomor internal/ }) as HTMLInputElement).value).toBe("SJ-2612-IMP-005"));
+    receiveMock.mockRejectedValueOnce(new TypeError("Lost"));
+    fireEvent.click(sendButton());
+    expect(await dialog().findByText(UNCERTAIN)).toBeDefined();
+
+    view.rerender(<Host incoming={withoutSj({ sj_number: "SJ-2612-IMP-005", sj_date: "2026-12-10" })} reload={reload} open={false} />);
+    view.rerender(<Host incoming={withoutSj({ sj_number: "SJ-2612-IMP-005", sj_date: "2026-12-10" })} reload={reload} />);
+
+    expect(sjMark()?.getAttribute("data-state")).toBe("checked");
+    expect(dialog().queryByLabelText(/Nomor SJ/)).toBeNull();
+  });
+});

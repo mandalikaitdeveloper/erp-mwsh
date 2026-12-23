@@ -382,6 +382,8 @@ export type TrackingIncomingRow = {
     version?: number;
     sj_number?: string | null;
     sj_date?: Date | null;
+    // final-decision BR67: the stored mark of an internal SJ number (I22), read with sj_number in the same select (D09).
+    sj_number_internal?: boolean;
     items?: Array<{
         destination_kind: QCDestinationKindDTO | null;
         destination_warehouse: { slug: string; name: string } | null;
@@ -504,6 +506,7 @@ export const toShipment = (
     note: row.note ?? null,
     sj_number: row.qc_incoming?.sj_number ?? null,
     sj_date: row.qc_incoming?.sj_date ?? null,
+    sj_number_internal: row.qc_incoming?.sj_number_internal ?? false,
     destination: shipmentDestinationOf(row.qc_incoming),
     documents: (row.qc_incoming?.attachments ?? []).map((file) => ({
         slug: file.slug,

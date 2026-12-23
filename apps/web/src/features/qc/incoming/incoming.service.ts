@@ -51,10 +51,11 @@ export const edit = (
 // One multipart request (arrival-document api.md): part `payload` holds the JSON text, then one `sj_files` or
 // `packing_list_files` part per file.
 // The SJ number and the SJ date are optional (final-decision BR24). The server keeps the stored values without them.
+// `sj_number_absent` ("Tidak ada nomor SJ") goes without both: the server takes the internal number and the date (BR63–BR65).
 // A lost answer is reported as ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
 export const receive = async (
   slug: string,
-  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "notes" | "sj_number" | "sj_date" | "internal_batch_number">
+  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "notes" | "sj_number" | "sj_date" | "sj_number_absent" | "internal_batch_number">
     & Required<Pick<RequestQCIncomingDTO, "expected_version" | "expected_po_version" | "received_on">>
     & {
       items: Array<Pick<QCIncomingItemInputDTO,
@@ -78,7 +79,8 @@ export const receive = async (
   }));
 };
 
-// "Ubah Terima Fisik": only the supplier batch of open lots (final-decision api.md → Supplier batch request, BR41–BR47).
+// "Ubah Terima Fisik": the supplier batch of open lots (final-decision api.md → Supplier batch request, BR41–BR47), the real SJ
+// number of an internal one (`sj`, BR68), or both in one request.
 // A lost answer is reported as ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
 export const updateSupplierBatches = async (
   slug: string,
@@ -102,7 +104,7 @@ export const orderFullInspection = async (
     method: "POST", json: { idempotency_key, ...body }, isCurrent, throwOnUnknownOutcome: true,
   }));
 
-// The suggestion of "Nomor tanpa batch" (final-decision api.md → Suggestion read, BR58). Before the receipt the date of the form
+// The suggestion of "Nomor internal" (final-decision api.md → Suggestion read, BR58). Before the receipt the date of the form
 // names the month; after it (`received_on` undefined) the server takes the stored date. The read reserves nothing.
 export const internalBatchSuggestion = async (
   slug: string,

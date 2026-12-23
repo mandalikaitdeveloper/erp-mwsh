@@ -18,7 +18,7 @@ import { loanOverdue } from "../issue-forms";
 import { AttachmentList, AttachmentUploadDialog } from "../../attachment/components";
 import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_REVERSAL_BLOCKED, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "../../components/qc-labels";
 import { QCReasonDialog } from "../../components/qc-reason-dialog";
-import { QCError, QCField, QCFormError, QCLoading, QCStat, QCStatusBadge, QCTimeline } from "../../components/qc-ui";
+import { QCError, QCField, QCFormError, QCLoading, QCSjText, QCStat, QCStatusBadge, QCTimeline } from "../../components/qc-ui";
 import { formatAuditTime, formatBusinessDate, qty, sjLabel } from "../../qc-format";
 import { todayInJakarta } from "../../qc-form";
 import { IssueReturnDialog } from "./issue-return-dialog";
@@ -174,7 +174,7 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
                       ) : (
                         <span className="font-mono">{item.lot.incoming_number}</span>
                       )}
-                      <span className="block text-[10px] text-muted-foreground">{item.lot.po_number ?? "—"} · {sjLabel(item.lot.sj_number)}</span>
+                      <QCSjText className="flex text-[10px] text-muted-foreground" text={`${item.lot.po_number ?? "—"} · ${sjLabel(item.lot.sj_number)}`} internal={item.lot.sj_number_internal} />
                     </TableCell>
                     <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{CONDITION_LABEL[item.source_condition]}</TableCell>
                     <TableCell className={num}>{qty(item.issued_qty, item.lot.rm.uom)}</TableCell>

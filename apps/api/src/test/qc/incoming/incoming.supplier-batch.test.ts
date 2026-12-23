@@ -42,11 +42,18 @@ const DUPLICATE = "Item PO dan batch supplier tidak boleh duplikat";
 type Seeded = Pick<SeededPlanIncoming, "id" | "slug" | "lot_slugs" | "lot_ids">;
 type Line = { lot: number; expected: string | null; to: string; slug?: string };
 
+/** A lot-only body: `lots` is optional since BR68, and the fixtures of this file always send it. */
+type LotBody = SupplierBatchInput & { lots: NonNullable<SupplierBatchInput["lots"]> };
+const withLots = (body: SupplierBatchInput): LotBody => {
+    if (body.lots === undefined) throw new Error("withLots: the body has no lots");
+    return { ...body, lots: body.lots };
+};
+
 /** The validated body, as the route hands it to the service: the shared schema trims the batch. */
-const bodyOf = (seeded: Seeded, lines: readonly Line[], key: string = crypto.randomUUID()): SupplierBatchInput => RequestQCIncomingSupplierBatchSchema.parse({
+const bodyOf = (seeded: Seeded, lines: readonly Line[], key: string = crypto.randomUUID()): LotBody => withLots(RequestQCIncomingSupplierBatchSchema.parse({
     idempotency_key: key,
     lots: lines.map((line) => ({ lot_slug: line.slug ?? seeded.lot_slugs[line.lot]!, expected_supplier_batch: line.expected, supplier_batch: line.to })),
-});
+}));
 const change = (seeded: Pick<Seeded, "slug">, body: SupplierBatchInput, actor = SYSTEM_ACTOR) => changeSupplierBatches(seeded.slug, body, actor);
 
 /** Sets the stored batch of each lot; the lots are open, so the guard of I15 lets it pass. */
@@ -250,14 +257,14 @@ const NUMBER = "SJ-2612-IMP-001";
 type MarkLine = { lot: number; expected: string | null; to?: string; absent?: true };
 
 /** A validated body with supplier batch lines or marked lines ("Tidak ada batch"), and the optional root number. */
-const markBodyOf = (seeded: Seeded, lines: readonly MarkLine[], number?: string, key: string = crypto.randomUUID()): SupplierBatchInput =>
-    RequestQCIncomingSupplierBatchSchema.parse({
+const markBodyOf = (seeded: Seeded, lines: readonly MarkLine[], number?: string, key: string = crypto.randomUUID()): LotBody =>
+    withLots(RequestQCIncomingSupplierBatchSchema.parse({
         idempotency_key: key,
         ...(number !== undefined && { internal_batch_number: number }),
         lots: lines.map((line) => ({
             lot_slug: seeded.lot_slugs[line.lot]!, expected_supplier_batch: line.expected, ...(line.absent ? { supplier_batch_absent: true } : { supplier_batch: line.to }),
         })),
-    });
+    }));
 /** The Incoming stores the number, then the lots get it with the mark, in the order of a receive (I19, I20). */
 const markLots = async (seeded: Pick<Seeded, "id" | "lot_ids">, number: string, lots: readonly number[]): Promise<void> => {
     await prisma.qCIncoming.update({ where: { id: seeded.id }, data: { internal_batch_number: number } });
@@ -339,7 +346,7 @@ describe("Tidak ada batch in Ubah Terima Fisik (BR61)", () => {
     test("QC_INTERNAL_BATCH_FIXED: another root number than the stored one answers 400 at internal_batch_number and changes nothing", async () => {
         const seeded = await seedOpen([[null], [null]]);
         await markLots(seeded, NUMBER, [0]);
-        const message = `Nomor tanpa batch Incoming ini sudah ${NUMBER}`;
+        const message = `Nomor internal Incoming ini sudah ${NUMBER}`;
 
         await expectNoMarkChange(seeded, () => expect(change(seeded, markBodyOf(seeded, [{ lot: 1, expected: null, absent: true }], "SJ-2612-IMP-009")))
             .rejects.toMatchObject({ statusCode: 400, code: "QC_INTERNAL_BATCH_FIXED", message, details: [{ path: ["internal_batch_number"], message }] }));
@@ -384,7 +391,7 @@ describe("Tidak ada batch in Ubah Terima Fisik (BR61)", () => {
         const seeded = await seedOpen([[null, null]]);
         await markLots(seeded, NUMBER, [0]);
         await expectNoMarkChange(seeded, () => expect(change(seeded, markBodyOf(seeded, [{ lot: 1, expected: null, absent: true }])))
-            .rejects.toMatchObject(duplicateAt(["lots", 0, "supplier_batch_absent"], "Item PO ini sudah punya lot dengan nomor tanpa batch")));
+            .rejects.toMatchObject(duplicateAt(["lots", 0, "supplier_batch_absent"], "Item PO ini sudah punya lot dengan nomor internal")));
     });
 });
 
@@ -444,7 +451,7 @@ describe("the idempotency key with the internal batch number (S11, AB31)", () =>
 
         const again = await change(seeded, body);
 
-        expect(again).toEqual({ incoming: first.incoming, replayed: true, changed_lots: 0 });
+        expect(again).toEqual({ incoming: first.incoming, replayed: true, changed_lots: 0, sj_change: null });
         await expect(change(seeded, markBodyOf(seeded, [{ lot: 0, expected: null, absent: true }], "SJ-2612-IMP-002", key)))
             .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
         await expect(change(seeded, markBodyOf(seeded, [{ lot: 0, expected: null, to: "B-2411" }], undefined, key)))
@@ -524,7 +531,7 @@ describe("idempotency key (AB21, S11)", () => {
         const again = await change(seeded, body);
 
         expect(first.changed_lots).toBe(1);
-        expect(again).toEqual({ incoming: first.incoming, replayed: true, changed_lots: 0 });
+        expect(again).toEqual({ incoming: first.incoming, replayed: true, changed_lots: 0, sj_change: null });
         expect([(await historyOf(seeded)).length, (await batchEventsOf(seeded)).length]).toEqual([1, 1]);
     });
 
@@ -625,7 +632,7 @@ describe("unique violations of the audit key at the write (N6)", () => {
         return lock;
     };
     /** The request hash of the service (its slug and the three fields of each line), so the held event matches the request. */
-    const hashOf = (seeded: Pick<Seeded, "slug">, body: SupplierBatchInput) => qcShared.qcRequestHash({
+    const hashOf = (seeded: Pick<Seeded, "slug">, body: LotBody) => qcShared.qcRequestHash({
         slug: seeded.slug,
         lots: body.lots.map((line) => ({ lot_slug: line.lot_slug, expected_supplier_batch: line.expected_supplier_batch, supplier_batch: line.supplier_batch })),
     });

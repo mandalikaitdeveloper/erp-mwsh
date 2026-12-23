@@ -1,12 +1,13 @@
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import { AlertTriangle, Inbox, type LucideIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form as BaseForm } from "@/components/ui/form/main";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { QCTimelineEventDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { formatAuditTime, qty } from "../qc-format";
+import { INTERNAL_SJ_MARK, formatAuditTime, formatSjChange, qty } from "../qc-format";
 import { AUDIT_EVENT, type QCTone } from "./qc-labels";
 
 // reason: Form spreads ...rest to the native <form>, but FormProps omits standard form attributes.
@@ -138,13 +139,33 @@ export function QCEmpty({ title, hint }: { title: string; hint?: string }) {
   );
 }
 
+/** The muted mark beside an internal SJ number: "Nomor internal" (final-decision BR67). Every QC screen uses it. */
+export function QCInternalSjBadge() {
+  return <Badge variant="outline" className="text-muted-foreground">{INTERNAL_SJ_MARK}</Badge>;
+}
+
+/** An SJ text, such as "SJ SJ-01 · 22 Des 2026", with the badge "Nomor internal" when the number is internal (BR67, AC95). */
+export function QCSjText({ text, internal, className }: { text: string; internal: boolean | undefined; className?: string }) {
+  return (
+    <span className={cn("inline-flex min-w-0 max-w-full flex-wrap items-center gap-1", className)}>
+      {/* A 100-character number wraps inside its card and keeps its inner spaces (BR67, DS-L05). */}
+      <span className="min-w-0 whitespace-pre-wrap break-all">{text}</span>
+      {internal === true && <QCInternalSjBadge />}
+    </span>
+  );
+}
+
+/** The business events of a document. The event of an SJ replacement names the old and the new number (BR71, AC96). */
 export function QCTimeline({ events }: { events: QCTimelineEventDTO[] }) {
   if (events.length === 0) return <p className="text-xs text-muted-foreground">Belum ada riwayat.</p>;
   return (
     <ol className="flex flex-col gap-2">
       {events.map((event) => (
         <li key={event.slug} className="flex flex-col gap-0.5 rounded-md border border-border px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-sm font-semibold text-foreground">{AUDIT_EVENT[event.event_type]}</span>
+          {/* A replacement keeps the inner spaces of both numbers, so "SJ  1" and "SJ 1" differ, and wraps inside the row (BR71). */}
+          <span className={cn("min-w-0 text-sm font-semibold text-foreground", event.sj_change && "whitespace-pre-wrap break-all")}>
+            {event.sj_change ? formatSjChange(event.sj_change) : AUDIT_EVENT[event.event_type]}
+          </span>
           <span className="text-xs text-muted-foreground">
             {event.actor_email} · {formatAuditTime(event.created_at)}
           </span>

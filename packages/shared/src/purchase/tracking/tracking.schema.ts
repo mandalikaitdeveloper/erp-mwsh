@@ -480,6 +480,8 @@ export const ResponsePurchaseTrackingShipmentSchema = z.object({
   note: z.string().nullable().optional(),
   sj_number: z.string().nullable().optional(),
   sj_date: zDate.nullable().optional(),
+  // Additive (final-decision BR67): true when sj_number is the internal number of its QC Incoming (I22), from the same snapshot.
+  sj_number_internal: z.boolean().optional(),
   destination: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
   documents: z.array(ResponsePurchaseTrackingShipmentDocumentSchema).optional(),
   // arrived_on != null; the web locks the sheet on it (BR6).

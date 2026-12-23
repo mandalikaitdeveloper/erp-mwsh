@@ -18,7 +18,7 @@ import type { IncomingWorkSearch } from "../incoming-work-search";
 import { incomingStatusView } from "../incoming-status";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
-import { QCField, QCStatusBadge, QCTimeline } from "@/features/qc/components/qc-ui";
+import { QCField, QCSjText, QCStatusBadge, QCTimeline } from "@/features/qc/components/qc-ui";
 import { formatAuditTime, formatBusinessDate, formatSjDate, formatSjNumber } from "@/features/qc/qc-format";
 import { IncomingLotHistory, IncomingLots } from "./incoming-lots";
 import type { LotActions } from "./incoming-lot-work";
@@ -181,7 +181,7 @@ export function IncomingDetailView({ incoming, listSearch, decision, count, rece
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <QCField label="Surat Jalan">
-              {formatSjNumber(incoming.sj_number)} · {formatSjDate(incoming.sj_date)}
+              <QCSjText text={`${formatSjNumber(incoming.sj_number)} · ${formatSjDate(incoming.sj_date)}`} internal={incoming.sj_number_internal} />
             </QCField>
             <QCField label="PO">
               {categoryRead ? (

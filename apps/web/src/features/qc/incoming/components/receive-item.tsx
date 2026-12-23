@@ -25,11 +25,13 @@ export type ReceiveFormValues = {
   absent: Record<string, boolean>;
   sj_number: string;
   sj_date: string;
+  /** "Tidak ada nomor SJ": the SJ number is the internal number, and the server sets the SJ date (BR63–BR65). */
+  sj_number_absent: boolean;
   sj_files: QCFileSelection[];
   packing_list_files: QCFileSelection[];
   // Part B (BR14): the destination warehouse of each item, keyed by PO item slug.
   destinations: Record<string, string>;
-  /** "Nomor tanpa batch": one per Incoming, for the lines with "Tidak ada batch" (BR57). */
+  /** "Nomor internal": one per Incoming, for "Tidak ada nomor SJ" and the lines with "Tidak ada batch" (BR57, BR64). */
   internal_batch_number: string;
 };
 type Form = UseFormReturn<ReceiveFormValues>;

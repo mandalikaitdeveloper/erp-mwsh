@@ -219,6 +219,26 @@ describe("incomingService receive (multipart)", () => {
         expect(JSON.parse(form.get("payload") as string)).toEqual(body);
     });
 
+    it("AC89: sends sj_number_absent and the internal number without an SJ field and without an SJ file, in the payload part only", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const { sj_number: _number, sj_date: _date, ...withoutSj } = receiveWithFiles;
+        const body = { ...withoutSj, sj_number_absent: true as const, internal_batch_number: "SJ-2612-IMP-005" };
+        const packingList = sjFile("sel-2", "pl-1.pdf");
+        const isCurrent = () => true;
+
+        await incomingService.receive("inc-1", { ...body, packing_list_files: [packingList] }, isCurrent);
+
+        // C10: the exact call: the receive route, POST, the lost-answer option of FS12, the session check, and the form data.
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/qc/incoming/inc-1/receive", { method: "POST", formData: expect.any(FormData), throwOnUnknownOutcome: true, isCurrent }],
+        ]);
+        const form = apiFetchMock.mock.calls[0]?.[1]?.formData as FormData;
+        expect([...form.keys()]).toEqual(["payload", "packing_list_files"]);
+        expect(JSON.parse(form.get("payload") as string)).toEqual(body);
+        expect(form.getAll("packing_list_files")).toHaveLength(1);
+        expect(form.get("packing_list_files")).toBe(packingList.file);
+    });
+
     it("AC7: throws ApiClientError(502) when the multipart response fails the shared schema", async () => {
         apiFetchMock.mockResolvedValueOnce({ ...wireIncoming, status: "UNKNOWN" });
 
@@ -280,6 +300,32 @@ describe("incomingService supplier batches (final-decision api.md → Supplier b
             { method: "PATCH", json: { idempotency_key: KEY_1, lots: batchBody.lots }, isCurrent, throwOnUnknownOutcome: true },
         ]]);
         expect(res.updated_at).toBeInstanceOf(Date);
+    });
+
+    it("AC96, AC100: an SJ-only replacement PATCHes once with the key and sj, and with no lots", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const isCurrent = () => true;
+        const sj = { expected_sj_number: "SJ-2612-IMP-005", sj_number: "SJ/XII/778", sj_date: "2026-12-21" };
+
+        await incomingService.updateSupplierBatches("inc-1", { sj }, KEY_1, isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([[
+            "/qc/incoming/inc-1/supplier-batches",
+            { method: "PATCH", json: { idempotency_key: KEY_1, sj }, isCurrent, throwOnUnknownOutcome: true },
+        ]]);
+    });
+
+    it("AC101: the SJ number, its date, and a lot go in one request", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const isCurrent = () => true;
+        const body = { sj: { expected_sj_number: "SJ-2612-IMP-005", sj_number: "SJ/XII/778", sj_date: "2026-12-21" }, lots: batchBody.lots };
+
+        await incomingService.updateSupplierBatches("inc-1", body, KEY_1, isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([[
+            "/qc/incoming/inc-1/supplier-batches",
+            { method: "PATCH", json: { idempotency_key: KEY_1, ...body }, isCurrent, throwOnUnknownOutcome: true },
+        ]]);
     });
 
     it("throws ApiClientError(502) when the response fails the shared schema", async () => {

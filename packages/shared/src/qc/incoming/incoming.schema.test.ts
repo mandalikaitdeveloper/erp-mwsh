@@ -1138,9 +1138,9 @@ describe("receive: Tidak ada batch and the internal batch number (BR54–BR57, A
   });
 
   test("a marked row needs the internal batch number, and the number needs a marked row (BR57)", () => {
-    expect(issueAt(receive([row({ supplier_batch_absent: true })]), "internal_batch_number")).toEqual(["Nomor tanpa batch wajib diisi"]);
+    expect(issueAt(receive([row({ supplier_batch_absent: true })]), "internal_batch_number")).toEqual(["Nomor internal wajib diisi"]);
     expect(issueAt(receive([row({ supplier_batch: "B-2411" })], NUMBER), "internal_batch_number"))
-      .toEqual(["Nomor tanpa batch hanya untuk baris Tidak ada batch"]);
+      .toEqual(["Nomor internal hanya untuk Tidak ada nomor SJ atau baris Tidak ada batch"]);
   });
 
   test("the duplicate key is the item, the row kind, and the text: two marked rows of one item fail", () => {
@@ -1156,7 +1156,7 @@ describe("receive: Tidak ada batch and the internal batch number (BR54–BR57, A
   test("ASSUMPTION 3: a supplier batch equal to the internal batch number is refused at its field, after the trim", () => {
     const result = receive([row({ supplier_batch: " SJ-2612-IMP-001 " }), row({ po_item_slug: "poi-b", supplier_batch_absent: true })], NUMBER);
 
-    expect(issueAt(result, "items.0.supplier_batch")).toEqual(["Batch sama dengan nomor tanpa batch"]);
+    expect(issueAt(result, "items.0.supplier_batch")).toEqual(["Batch sama dengan nomor internal"]);
   });
 
   test("the internal batch number follows the text rules of a batch (AC82)", () => {
@@ -1211,7 +1211,7 @@ describe("batch change: the mark and the internal batch number (BR61, BR62)", ()
 
   test("the number without a marked line is refused; a marked line without a number is left to the server (stored number)", () => {
     expect(issueAt(command([line({ supplier_batch: "B-2413" })], { internal_batch_number: "SJ-2612-IMP-002" }), "internal_batch_number"))
-      .toEqual(["Nomor tanpa batch hanya untuk baris Tidak ada batch"]);
+      .toEqual(["Nomor internal hanya untuk baris Tidak ada batch"]);
     expect(issuePaths(command([line({ supplier_batch_absent: true })]))).toEqual([]);
     expect(issuePaths(command([line({ supplier_batch_absent: true })], { internal_batch_number: "SJ-2612-IMP-002" }))).toEqual([]);
   });
@@ -1267,6 +1267,213 @@ describe("internal batch response fields are optional in the lock (L212, BR60)",
     expect(ResponseQCIncomingSchema.safeParse({ ...incoming, internal_batch_number: 1 }).success).toBe(false);
     expect(ResponseQCIncomingSchema.safeParse(detail({ supplier_batch_internal: "ya" })).success).toBe(false);
     expect(ResponseQCIncomingSchema.safeParse(detail({ batch_changes: [{ ...change, to_internal: "ya" }] })).success).toBe(false);
+  });
+});
+
+// ─── Goods without an SJ number (final-decision BR63–BR71; plan 2026-12-22-qc-auto-sj N1) ──
+// The new exports and fields are read through the module namespace or built inside each test, so a missing one fails each test.
+describe("the label Nomor internal in the message constants (BR64)", () => {
+  test("the messages of the internal number say Nomor internal", () => {
+    expect(contract.QC_INTERNAL_BATCH_REQUIRED_MESSAGE).toBe("Nomor internal wajib diisi");
+    expect(contract.QC_INTERNAL_BATCH_UNUSED_MESSAGE).toBe("Nomor internal hanya untuk baris Tidak ada batch");
+    expect(contract.QC_INTERNAL_BATCH_RECEIVE_UNUSED_MESSAGE).toBe("Nomor internal hanya untuk Tidak ada nomor SJ atau baris Tidak ada batch");
+    expect(contract.QC_BATCH_EQUALS_INTERNAL_MESSAGE).toBe("Batch sama dengan nomor internal");
+  });
+});
+
+describe("receive: Tidak ada nomor SJ (BR63–BR66, AC89, AC90, AB32)", () => {
+  // The receive route picks the SJ fields, the mark, and the number (api.md → Goods without an SJ number).
+  const markedReceive = () => contract.RequestQCIncomingSchema.pick({
+    expected_version: true, expected_po_version: true, idempotency_key: true, received_on: true, sj_number: true, sj_date: true,
+    sj_number_absent: true, internal_batch_number: true, items: true,
+  }).required({ expected_version: true, expected_po_version: true, received_on: true, items: true })
+    .superRefine(contract.validateQCIncomingRequest);
+  const receive = (items: Record<string, unknown>[], rest: Record<string, unknown> = {}) => markedReceive().safeParse({
+    expected_version: 2, expected_po_version: 3, idempotency_key: KEY, received_on: "2026-12-22", items, ...rest,
+  });
+  const row = (rest: Record<string, unknown>) => ({ po_item_slug: "poi-a", received_qty: 10, ...rest });
+  const MARK = { sj_number_absent: true, internal_batch_number: "SJ-2612-IMP-005" };
+
+  test("AC89: the mark with the internal number and a batch row is valid without an SJ number and an SJ date", () => {
+    const result = receive([row({ supplier_batch: "B-2411" })], MARK);
+
+    expect(issuePaths(result)).toEqual([]);
+    expect(result.data).toMatchObject({ sj_number_absent: true, internal_batch_number: "SJ-2612-IMP-005" });
+    expect(result.data?.sj_number).toBeUndefined();
+    expect(result.data?.sj_date).toBeUndefined();
+  });
+
+  test("AC90: the mark and a Tidak ada batch row share one internal number", () => {
+    const result = receive([row({ supplier_batch_absent: true }), row({ po_item_slug: "poi-b", supplier_batch: "B-2411" })], MARK);
+
+    expect(issuePaths(result)).toEqual([]);
+    expect(result.data?.items.map((item) => item.supplier_batch_absent)).toEqual([true, undefined]);
+  });
+
+  test("AB32: the mark with an SJ number is refused at sj_number", () => {
+    const result = receive([row({ supplier_batch: "B-2411" })], { ...MARK, sj_number: "SJ/XII/778" });
+
+    expect(issueAt(result, "sj_number")).toEqual(["Pilih salah satu: nomor SJ atau Tidak ada nomor SJ"]);
+    expect(contract.QC_SJ_OR_ABSENT_MESSAGE).toBe("Pilih salah satu: nomor SJ atau Tidak ada nomor SJ");
+  });
+
+  test("AB32: the mark with an SJ date is refused at sj_date (BR65: the server sets the date)", () => {
+    const result = receive([row({ supplier_batch: "B-2411" })], { ...MARK, sj_date: "2026-12-21" });
+
+    expect(issueAt(result, "sj_date")).toEqual(["Tanggal SJ mengikuti tanggal terima bila Tidak ada nomor SJ"]);
+    expect(contract.QC_SJ_DATE_WITH_ABSENT_MESSAGE).toBe("Tanggal SJ mengikuti tanggal terima bila Tidak ada nomor SJ");
+  });
+
+  test("AB32: the mark without the internal number is refused at internal_batch_number", () => {
+    const result = receive([row({ supplier_batch: "B-2411" })], { sj_number_absent: true });
+
+    expect(issueAt(result, "internal_batch_number")).toEqual(["Nomor internal wajib diisi"]);
+  });
+
+  test("sj_number_absent is the literal true when present", () => {
+    expect(issueAt(receive([row({ supplier_batch: "B-2411" })], { ...MARK, sj_number_absent: false }), "sj_number_absent")).toHaveLength(1);
+    expect(issueAt(receive([row({ supplier_batch: "B-2411" })], { ...MARK, sj_number_absent: "true" }), "sj_number_absent")).toHaveLength(1);
+  });
+
+  test("the internal number without the mark and without a Tidak ada batch row is refused, as before", () => {
+    const result = receive([row({ supplier_batch: "B-2411" })], { internal_batch_number: "SJ-2612-IMP-005" });
+
+    expect(issueAt(result, "internal_batch_number")).toEqual(["Nomor internal hanya untuk Tidak ada nomor SJ atau baris Tidak ada batch"]);
+  });
+
+  test("a receive without the mark keeps its SJ fields; an SJ number equal to the internal number is valid there (I22)", () => {
+    expect(issuePaths(receive([row({ supplier_batch: "B-2411" })], { sj_number: "SJ-01", sj_date: "2026-12-21" }))).toEqual([]);
+    const equal = receive([row({ supplier_batch_absent: true })], { sj_number: "SJ-2612-IMP-005", internal_batch_number: "SJ-2612-IMP-005" });
+    expect(issuePaths(equal)).toEqual([]);
+    expect(equal.data?.sj_number_absent).toBeUndefined();
+  });
+
+  test("the base request stays strict: the mark on an item is an unknown key", () => {
+    const result = receive([row({ supplier_batch: "B-2411", sj_number_absent: true })], MARK);
+
+    expect(result.error?.issues[0]).toMatchObject({ code: "unrecognized_keys", keys: ["sj_number_absent"], path: ["items", 0] });
+  });
+});
+
+describe("batch change: the SJ replacement (BR68, BR69, AB34, AB35)", () => {
+  const SJ = { expected_sj_number: "SJ-2612-IMP-005", sj_number: "SJ/XII/778", sj_date: "2026-12-21" };
+  const lotLine = { lot_slug: "qcl-1", expected_supplier_batch: null, supplier_batch: "B-2413" };
+  const command = (body: Record<string, unknown>) =>
+    contract.RequestQCIncomingSupplierBatchSchema.superRefine(contract.validateQCSupplierBatchRequest).safeParse({ idempotency_key: KEY, ...body });
+
+  test("an SJ-only request is valid without lots, and its texts are trimmed", () => {
+    const result = command({ sj: { expected_sj_number: " SJ-2612-IMP-005 ", sj_number: "  SJ/XII/778 ", sj_date: "2026-12-21" } });
+
+    expect(issuePaths(result)).toEqual([]);
+    expect(result.data?.sj).toEqual(SJ);
+    expect(result.data?.lots).toBeUndefined();
+  });
+
+  test("AC101: sj and lots save together in one request", () => {
+    const result = command({ sj: SJ, lots: [lotLine] });
+
+    expect(issuePaths(result)).toEqual([]);
+    expect(result.data).toMatchObject({ sj: SJ, lots: [lotLine] });
+  });
+
+  test("a request with neither sj nor lots is refused at the root", () => {
+    const result = command({});
+
+    expect(issueAt(result, "")).toEqual(["Tidak ada perubahan untuk disimpan"]);
+    expect(contract.QC_SUPPLIER_BATCH_CHANGE_EMPTY_MESSAGE).toBe("Tidak ada perubahan untuk disimpan");
+  });
+
+  test("lots, when present, keeps 1 to 200 lines", () => {
+    expect(issueAt(command({ sj: SJ, lots: [] }), "lots")).toHaveLength(1);
+  });
+
+  test("the internal number without lots is refused, as without a marked line", () => {
+    expect(issueAt(command({ sj: SJ, internal_batch_number: "SJ-2612-IMP-005" }), "internal_batch_number"))
+      .toEqual(["Nomor internal hanya untuk baris Tidak ada batch"]);
+  });
+
+  test("sj is strict: another key answers unrecognized keys at sj (AB34)", () => {
+    for (const extra of [{ sj_number_internal: false }, { internal_batch_number: "SJ-2612-IMP-006" }, { sj_files: [] }]) {
+      const result = command({ sj: { ...SJ, ...extra } });
+      expect(result.error?.issues[0]).toMatchObject({ code: "unrecognized_keys", keys: Object.keys(extra), path: ["sj"] });
+    }
+  });
+
+  test("the three fields of sj are required", () => {
+    for (const field of Object.keys(SJ)) {
+      const { [field as keyof typeof SJ]: _omitted, ...rest } = SJ;
+      expect(issueAt(command({ sj: rest }), `sj.${field}`)).toHaveLength(1);
+    }
+  });
+
+  test("the SJ numbers have the text rules of the receive, without NUL", () => {
+    for (const field of ["expected_sj_number", "sj_number"]) {
+      expect(issueAt(command({ sj: { ...SJ, [field]: "   " } }), `sj.${field}`)).toEqual(["Nomor SJ wajib diisi"]);
+      expect(issueAt(command({ sj: { ...SJ, [field]: "S".repeat(101) } }), `sj.${field}`)).toEqual(["Nomor SJ maksimal 100 karakter"]);
+      expect(issueAt(command({ sj: { ...SJ, [field]: "SJ\u0000778" } }), `sj.${field}`)).toEqual(["Teks tidak boleh berisi karakter NUL"]);
+      expect(issuePaths(command({ sj: { ...SJ, [field]: "S".repeat(100) } }))).toEqual([]);
+    }
+  });
+
+  test("sj_date is a business date", () => {
+    // StockBusinessDateSchema reports the format and the calendar check together for a malformed text.
+    expect(issueAt(command({ sj: { ...SJ, sj_date: "21/12/2026" } }), "sj.sj_date")).toContain("Format tanggal YYYY-MM-DD");
+    expect(issueAt(command({ sj: { ...SJ, sj_date: "2026-02-30" } }), "sj.sj_date")).toEqual(["Tanggal tidak valid"]);
+  });
+
+  test("the sj object stays strict and unrefined, so the web form can extend it and omit the key of the request", () => {
+    const extended = contract.QCSupplierBatchSjInputSchema.extend({ sj_number: z.string() });
+
+    expect(extended.safeParse({ ...SJ, sj_number: "", extra: 1 }).error?.issues[0]).toMatchObject({ code: "unrecognized_keys", keys: ["extra"] });
+    expect(() => contract.RequestQCIncomingSupplierBatchSchema.omit({ idempotency_key: true })).not.toThrow();
+    expect(contract.QCSupplierBatchSjInputSchema.parse(SJ)).toEqual(SJ);
+  });
+});
+
+describe("sj_number_internal and sj_change in the reads (BR67, BR71, H06)", () => {
+  const reference = {
+    slug: "lot-a", lot_code: "LOT-202612-0001", supplier_batch: "B-2411", version: 1,
+    incoming_slug: "incoming-a", incoming_number: "QCI-202612-0001", po_slug: "po-a", po_number: "PO-202612-0001",
+    sj_number: "SJ-2612-IMP-005", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+    qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: null,
+  };
+  const event = { slug: "event-a", event_type: "INCOMING_UPDATED", lot_slug: null, actor_email: "gudang@test.local", created_at: "2026-12-23T02:00:00.000Z" };
+  const SJ_CHANGE = { from: "SJ-2612-IMP-005", from_date: "2026-12-22", to: "SJ/XII/778", to_date: "2026-12-21" };
+
+  test("the Incoming carries the stored mark; an answer from before the change parses without it", () => {
+    const marked = ResponseQCIncomingSchema.parse({ ...incoming, sj_number: "SJ-2612-IMP-005", sj_number_internal: true });
+
+    expect(marked).toMatchObject({ sj_number: "SJ-2612-IMP-005", sj_number_internal: true });
+    expect(ResponseQCIncomingSchema.parse({ ...incoming, sj_number_internal: false })).toMatchObject({ sj_number_internal: false });
+    expect(ResponseQCIncomingSchema.parse(incoming)).not.toHaveProperty("sj_number_internal");
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, sj_number_internal: "ya" }).success).toBe(false);
+  });
+
+  test("the list row shares the mark", () => {
+    expect(contract.ResponseQCIncomingListRowSchema.parse({ ...incoming, sj_number_internal: true })).toMatchObject({ sj_number_internal: true });
+  });
+
+  test("the lot reference of Goods Issue carries the mark of its Incoming", () => {
+    expect(QCLotReferenceSchema.parse({ ...reference, sj_number_internal: true })).toMatchObject({ sj_number_internal: true });
+    expect(QCLotReferenceSchema.parse(reference)).not.toHaveProperty("sj_number_internal");
+    expect(QCLotReferenceSchema.safeParse({ ...reference, sj_number_internal: 1 }).success).toBe(false);
+  });
+
+  test("AC96: the timeline event of a replacement carries the old and the new number and date", () => {
+    const parsed = ResponseQCIncomingSchema.parse({ ...incoming, timeline: [event, { ...event, slug: "event-b", sj_change: SJ_CHANGE }] });
+
+    expect(parsed.timeline?.[0]).not.toHaveProperty("sj_change");
+    expect(parsed.timeline?.[1]?.sj_change).toEqual(SJ_CHANGE);
+    expect(contract.QCTimelineSjChangeSchema.parse(SJ_CHANGE)).toEqual(SJ_CHANGE);
+  });
+
+  test("an sj_change has two numbers and two business dates", () => {
+    for (const field of Object.keys(SJ_CHANGE)) {
+      const { [field as keyof typeof SJ_CHANGE]: _omitted, ...rest } = SJ_CHANGE;
+      expect(contract.QCTimelineSjChangeSchema.safeParse(rest).success).toBe(false);
+    }
+    expect(contract.QCTimelineSjChangeSchema.safeParse({ ...SJ_CHANGE, to_date: "2026-02-30" }).success).toBe(false);
+    expect(contract.QCTimelineSjChangeSchema.safeParse({ ...SJ_CHANGE, from: null }).success).toBe(false);
   });
 });
 
