@@ -70,10 +70,10 @@ because the ACs of the README name 400 (AC18, AC24). A list of units holds no du
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/forecast/recommendation/unit?kind&key&month&year` | Unit panel read: `flow`, `stage`, `empty`, `blockers[]`, `totals`, `fingerprint`, `maker`, `approver` (each with its sign-off id), the reject note (screens: unit panel, print) | `requireAnyPerm(forecast:rm:read, prodev:read, forecast:rm:submit, forecast:rm:approve)`; the service checks the scope | 200 | 400, 401, 403, 404 | planned |
-| GET | `/api/app/forecast/recommendation/unit/draft-pos?kind&key&month&year&page&take` | Draft POs per WO (BR22): one row per allocation, with `po_slug`, `po_number` (null for a draft), `po_category` (the key category of the PO, so the screen checks `purchase:po:<category>:read` before it draws a link), `supplier_name`, `po_status`. `page` and `take` (default 20, max 100) with the paged envelope of `CONVENTIONS.md` | same | 200 | 400, 401, 403, 404 | planned |
+| GET | `/api/app/forecast/recommendation/unit?kind&key&month&year` | Unit panel read: `flow`, `stage`, `empty`, `blockers[]`, `totals`, `fingerprint`, `maker`, `approver` (each with its sign-off id), the reject note, and `legacy_finished` for a legacy unit (screens: unit panel, print) | `requireAnyPerm(forecast:rm:read, prodev:read, forecast:rm:submit, forecast:rm:approve)`; the service checks the scope | 200 | 400, 401, 403, 404 | planned |
+| GET | `/api/app/forecast/recommendation/unit/draft-pos?kind&key&month&year&page&take` | Draft POs per WO (BR22): one row per allocation, with `po_slug`, `po_number` (null for a draft), `po_category` (the key category of the PO, so the screen checks `purchase:po:<category>:read` before it draws a link), `supplier_name`, `po_status`. The row also holds `work_order_id`, the item (`item_id`, `sku`, `name`), the WO `quantity`, the Priority snapshot of the allocation (`work_order_priority`), and `allocated_qty` (the item unit), so the tab of [ui.md](ui.md#unit-panel-shared-region-of-the-three-recommendation-screens) needs no second read (S3-R3-F11). `page` and `take` (default 20, max 100) with the paged envelope of `CONVENTIONS.md` (`items`, `total`, `page`, `take`) | same | 200 | 400, 401, 403, 404 | planned |
 | GET | `/api/app/forecast/recommendation/unit/history?kind&key&month&year&page&take` | Activity history of the unit (BR22), newest first. See [History events](#history-events) | same | 200 | 400, 401, 403, 404 | planned |
-| GET | `/api/app/forecast/recommendation/units?months&filter&cursor&limit` | Units of the months of the Sheet. `months` is a list of `month-year` pairs, at most 12. `filter` is the tab: `ALL` (default), `READY`, `EMPTY`, `NOT_READY`, `DONE`. The server applies the filter **before** the limit and pages by `cursor` (opaque, keyset on year, month, kind, key). `limit` is at most 200 (default 50). One row per unit: the unit, `stage`, `empty`, `fingerprint`, `lifecycle_id`, the active sign-off ids, `work_order_count`, `priority_count`, `non_priority_count`, all `blockers[]`, `maker`, `draft_po_count`, `ready`. The response also holds `next_cursor` (null at the end) and `counts` for every tab over all pages. `READY` = WAITING_APPROVAL, in the new flow, with no cause that blocks the approve (`SUPPLIER_MISSING`, `RATE_MISSING`, `RM_PERIOD_FINALIZED`). `EMPTY` = `empty` and not confirmed. `DONE` = APPROVED or CONFIRMED_EMPTY | `forecast:rm:approve` | 200 | 400, 401, 403 | planned |
+| GET | `/api/app/forecast/recommendation/units?months&filter&cursor&limit` | Units of the months of the Sheet. `months` is a list of `month-year` pairs, at most 12. `filter` is the tab: `ALL` (default), `READY`, `EMPTY`, `NOT_READY`, `DONE`. The server applies the filter **before** the limit and pages by `cursor` (opaque, keyset on year, month, kind, key). `limit` is at most 200 (default 50). One row per unit: the unit, `stage`, `empty`, `fingerprint`, `lifecycle_id`, the active sign-off ids, `work_order_count`, `priority_count`, `non_priority_count`, all `blockers[]`, `maker`, `draft_po_count`, `ready`. The response also holds `next_cursor` (null at the end) and `counts` for every tab over all pages. `READY` = WAITING_APPROVAL, in the new flow, and none of the causes that the approve would skip: `SIGN_OFF_STALE` (the fingerprint of the content now differs from the fingerprint on the active MAKER row), `RM_PERIOD_FINALIZED`, `SUPPLIER_MISSING`, `RATE_MISSING`. The filter evaluates these before the `limit`, so a stale unit never takes a place in a page of ready units (S2-R3-F8). `EMPTY` = a new-flow unit with no WO above 0 that is not CONFIRMED_EMPTY. A legacy unit is never `EMPTY` (S3-R3-F4). `DONE` = APPROVED or CONFIRMED_EMPTY | `forecast:rm:approve` | 200 | 400, 401, 403 | planned |
 | PATCH | `/api/app/forecast/recommendation/work-orders/priority` | Set the Priority of WOs of one unit, one or many (BR3). Body: `unit`, `rows[]` (`work_order_id`, `expected_version`), at most 500, `priority`. Every WO id must belong to `unit`, checked after the lock (AB7) | `forecast:rm:submit` | 200 | 400, 401, 403, 404, 409, 422 | planned |
 | POST | `/api/app/forecast/recommendation/submit` | PPIC submit, level 1 (BR5, BR6). Body: `idempotency_key`, `unit`, `fingerprint`, `lifecycle_id` (null when the unit has no sign-off row) | `forecast:rm:submit` + `forbidActAs` | 201 (200 on replay) | 400, 401, 403, 409, 422 | planned |
 | POST | `/api/app/forecast/recommendation/revise` | PPIC starts a revision of an APPROVED unit (BR15, BR16). Body: `idempotency_key`, `unit`, `approver_sign_off_id` | `forecast:rm:submit` (act-as allowed, Q39) | 200 | 400, 401, 403, 409 | planned |
@@ -89,27 +89,35 @@ because the ACs of the README name 400 (AC18, AC24). A list of units holds no du
 | `mode` | Fields | For |
 |---|---|---|
 | `SIGNED` | `unit`, `fingerprint`, `maker_sign_off_id` (required, the active level-1 sign-off the screen read) | A unit with a WO above 0 in WAITING_APPROVAL |
-| `EMPTY` | `unit`, `fingerprint` (the empty fingerprint), `lifecycle_id` (null when the unit has no row). No `maker_sign_off_id`: an empty unit has no level 1 (BR14) | A unit without a WO above 0. All `EMPTY` entries of one request are in one month (400 otherwise, AC44) |
+| `EMPTY` | `unit`, `fingerprint` (the empty fingerprint), `lifecycle_id` (null when the unit has no row). No `maker_sign_off_id`: an empty unit has no level 1 (BR14) | A new-flow unit without a WO above 0 that is not CONFIRMED_EMPTY. All `EMPTY` entries of one request are in one month (400 otherwise, AC44) |
 
 The server decides the real class of each unit. An entry whose `mode` does not match the unit is not trusted. A
-`SIGNED` entry whose sign-off id is not the active one gets the cause `SIGN_OFF_STALE`. An `EMPTY` entry for a unit with
-a WO above 0 gets the cause `NOT_EMPTY` ([flow.md](flow.md#approve-algorithm)). There is no `include_empty` field. The screen adds `EMPTY` entries
-when the user ticks "Konfirmasi juga n unit kosong", and the entries come from `GET units?filter=EMPTY`. A DRAFT unit
-with WOs has no active level-1 sign-off, so the screen does not send it (BR8): the dialog lists it as "Belum diajukan PPIC".
+`SIGNED` entry whose sign-off id is not the active MAKER row gets the cause `SIGN_OFF_STALE`. A `SIGNED` entry whose id
+the active APPROVER row already approved gets `ALREADY_APPROVED` ([flow.md](flow.md#the-id-check), AC16j). An `EMPTY`
+entry for a unit with a WO above 0 gets the cause `NOT_EMPTY` ([flow.md](flow.md#approve-algorithm)). There is no
+`include_empty` field. The screen builds the `EMPTY` entries from the units it holds: in "Setujui (n)" from the selected
+rows that are new-flow empty units, and in "Setujui Semua yang Siap" from `GET units?filter=EMPTY` when the user ticks
+"Konfirmasi juga n unit kosong" ([ui.md](ui.md#setujui-dialog)). A DRAFT unit with WOs has no active level-1 sign-off,
+so the screen does not send it (BR8): the dialog lists it as "Belum diajukan PPIC".
 
 Consumers: the unit panel (`GET unit`, `draft-pos`, `history`, `submit`, `revise`, `reject`, `confirm-empty`,
 `approve`, `preview`), the Sheet (`GET units`, the same actions), the row and selection menus
 (`PATCH priority`), and the print (`GET unit`). No endpoint lacks a consumer.
 
-**Limits (S15, S22).** A request holds at most 200 units, else 400. A request of several units holds at most 2000 WOs,
-else 422 `RECOMMENDATION_BATCH_TOO_LARGE`. A request of one unit has no WO bound (A15, AC54). Nothing changes on any of
-these (AB11). The body size limit of the route is 64 KiB (`bodyLimit` with `PayloadTooLargeError`, the pattern of
+**Limits (S15, S22, R18).** A request holds at most 200 units (`SIGNED` and `EMPTY` entries together), else 400. A
+request of several units holds at most 2000 WOs in total, else 422 `RECOMMENDATION_BATCH_TOO_LARGE`. A request of one
+unit has no WO bound: one unit is always accepted, whatever its WO count (A15, AC54). There is no 413 for a large
+unit. Every batch statement runs in chunks of 1000 rows, so the query count is ceil(rows / 1000) per statement
+([flow.md](flow.md#approve-algorithm)). Nothing changes on any of these (AB11). The server returns the stored first
+result of a key before it checks the 2000-WO bound, so a replay never answers 422 (AC16i). The body size limit of the
+route is 64 KiB (`bodyLimit` with `PayloadTooLargeError`, the pattern of
 `stock-document.route.ts:19`): a larger body answers 413 `PAYLOAD_TOO_LARGE` before the validation runs. Preview and
 approve have a per-actor rate limit of 10 requests per minute (`rateLimiter`, namespace `recommendation-approval`), on
 top of the global limiter of 100 per 15 seconds in production (`app.ts:99-110`); the 429 envelope is the existing one.
 "Setujui Semua yang Siap" reads the ready units from `GET units?filter=READY` in pages, and the screen builds the
-first batch from them: at most 200 units and 2000 WOs, and at least one unit. The dialog says the rest needs a
-second action. The next action reads the list again, and the units that the first run approved are no longer `READY`
+first batch from them: the `SIGNED` entries plus the `EMPTY` entries that the user adds are at most 200 units and 2000
+WOs, and at least one unit. The screen fills the ready units up to 200 minus the empty units (AC43b). The dialog says
+the rest needs a second action. The next action reads the list again, and the units that the first run approved are no longer `READY`
 (AC43).
 
 ### Request errors and unit causes
@@ -117,14 +125,17 @@ second action. The next action reads the list again, and the units that the firs
 Two kinds of failure exist (S3-R2-F9). A **request error** applies to the whole request. The status is the HTTP
 status, and nothing changes: 400 (a bad body, a duplicate unit, more than 200 units, two months in `EMPTY` entries),
 401, 403 (no key, act-as, scope), 413, 422 `RECOMMENDATION_BATCH_TOO_LARGE`, 429, 503 `RECOMMENDATION_NOT_RELEASED`, 409
-`RECOMMENDATION_IDEMPOTENCY_CONFLICT`, and 409 `RECOMMENDATION_GROUPING_REQUIRED`. A **unit cause** applies to one unit.
+`IDEMPOTENCY_CONFLICT`, and 409 `RECOMMENDATION_GROUPING_REQUIRED`. The screen shows a request error in the dialog, never as a result row
+([ui.md](ui.md#forms), S3-R3-F13). A **unit cause** applies to one unit.
 It appears only in a multi-unit request, as `cause` of a `SKIPPED` unit, and the other units go on. The causes are in
 the table of [Request and response shape](#request-and-response-shape).
 
 ### Single-unit rule
 
 Each action endpoint takes one or many units (`submit` and `revise`: exactly one). When the body holds one
-unit and that unit is refused, the response carries the error status of the unit (AC8 409, AC20 422).
+unit and that unit is refused, the response carries the error status of the unit (AC8 409, AC20 422). The cause
+`SUPPLIER_CHANGED` of a single-unit approve answers 409 `RECOMMENDATION_SUPPLIER_CHANGED`, as the submit does (AC55b).
+The cause `ALREADY_APPROVED` is not an error: a single-unit approve answers 200 with `result = ALREADY_APPROVED`.
 When the body holds several units, the response is 200 and carries one result per unit (BR8): a refused
 unit gets `result = SKIPPED` and its `cause`. The other units are processed.
 
@@ -134,11 +145,11 @@ The schemas live in `@erp/shared`. This table names what each screen needs.
 
 | Endpoint | Response carries |
 |---|---|
-| `GET unit` | `flow`, `stage`, `empty`, `fingerprint`, `lifecycle_id`, `totals` (`work_order_count`, `priority_count`, `non_priority_count`), `maker`, `approver` (`sign_off_id`, signer, signature, `signed_at`, `is_empty_confirmation`), `reject_note`, `blockers[]` |
+| `GET unit` | `flow`, `stage`, `empty`, `fingerprint`, `lifecycle_id`, `totals` (`work_order_count`, `priority_count`, `non_priority_count`), `maker`, `approver` (`sign_off_id`, signer, signature, `signed_at`, `is_empty_confirmation`), `reject_note`, `blockers[]`, `legacy_finished` (a boolean for `flow = LEGACY`, else null) |
 | `GET units` | `units[]` (the row of the endpoint table), `next_cursor`, `counts` (`all`, `ready`, `empty`, `not_ready`, `done`, over all pages). The row has the `fingerprint`, the `lifecycle_id`, and the active sign-off ids that a bulk action needs |
 | `blockers[]` | `cause` (code), `owner` (code), `action` (code), `rows[]` for a list cause (item, `cause`). All causes of the unit, not only the first |
 | `PATCH priority` | `updated_count`, `rows[]` (`work_order_id`, new `version`) |
-| `submit` | `unit`, `stage` (`WAITING_APPROVAL`), `maker_sign_off_id` (the new level-1 row), `replayed` |
+| `submit` | `unit`, `stage` (`WAITING_APPROVAL`), `maker_sign_off_id` (the new level-1 row), `replayed`. The first answer has status 201, and the server stores it. A replay answers 200 with the stored body |
 | `revise` | `unit`, `stage` (`REVISION_REQUIRED`), `ended_sign_off_ids[]` (the two rows that the revise ended), `reset_work_order_count`, `replayed`. It creates no sign-off row |
 | `reject`, `confirm-empty` | `results[]` (`unit`, `result`, `cause`), `rejected_count` or `confirmed_empty_count`, `skipped_count`, `replayed` |
 | `preview` | `unit_count`, `work_order_count`, `merge_po_count`, `separate_po_count`, `grouping_required`, `empty_unit_count`, `skipped[]` (`unit`, `cause`), `min_buy_notes[]` (item, quantity, `min_buy`) |
@@ -166,14 +177,16 @@ Draft PO or an allocation that still exists (S1-R2-F7, R9):
 | `event` | Source | Reference |
 |---|---|---|
 | `SUBMITTED`, `APPROVED`, `REJECTED` (with the note), `REVISED`, `EMPTY_CONFIRMED`, `EMPTY_ENDED` | the sign-off rows of the unit (never deleted) | sign-off id |
-| `WO_CREATED`, `WO_QUANTITY_UPDATED`, `WO_PRIORITY_UPDATED`, `WO_APPROVED`, `WO_RESET` | `rm_work_order_changes` of the WOs that are in the unit now. The `PO_ALLOCATED` rows of this table are not read here | work order id |
+| `WO_CREATED`, `WO_QUANTITY_UPDATED`, `WO_PRIORITY_UPDATED`, `WO_APPROVED`, `WO_RESET` | `rm_work_order_changes` rows that carry the unit identity of this unit (`unit_scope`, `unit_planning_group`, `unit_prodev_projection_id`, `month`, `year`), plus the rows with no unit identity (written before the deploy) of the WOs that are in the unit now. A WO that moved keeps its earlier rows in the origin unit (R21, A29, AC48b). The `PO_ALLOCATED` rows of this table are not read here | work order id |
 | `DRAFT_PO_CREATED`, `PO_ALLOCATED`, `DRAFT_PO_DELETED` (with the reason), `WO_MOVED_OUT`, `WO_MOVED_IN` | `recommendation_unit_events` found by the unit shape stored in each row | `po_slug`, `po_number`, `supplier_name`, or the work order id |
 
 The approve writes the `DRAFT_PO_CREATED` rows. The commercial approval of the PO writes the `PO_ALLOCATED` rows (one
 per PO and unit, with the PO number). The draft delete writes the `DRAFT_PO_DELETED` rows with the reason. A planning
 group move writes `WO_MOVED_OUT` for the origin unit and `WO_MOVED_IN` for the destination unit. A Draft PO replace
-changes none of these rows. The WO events follow the WO to its new unit, and the move rows show the transfer in both
-units (AC47, AC48).
+changes none of these rows. The WO change rows stay in the unit that held the WO at the time of the change, and the
+move rows show the transfer in both units (AC47, AC48, AC48b). A row from before the deploy has no unit identity and
+shows under the unit that holds the WO now. The history row of a WO change carries `unit_known` (false for such a row),
+and the screen shows the text "Dicatat sebelum pembaruan, ditampilkan di unit saat ini".
 
 ## Changed behavior of existing endpoints
 
@@ -181,13 +194,13 @@ Additive only (H06), except the rows marked yes. No endpoint is renamed, so ther
 
 | Endpoint | Change | Breaking |
 |---|---|---|
-| `GET /api/app/forecast/rm`, `GET /api/app/prodev/projections/:id/recommendation`, `GET /api/app/forecast/discontinue/materials` | Each row adds `work_order_priority` and `has_allocation` (true when the WO holds an allocation with `allocated_qty` above `cancelled_qty`, BR16, AC52). Each list adds the query `priority` | no |
+| `GET /api/app/forecast/rm`, `GET /api/app/prodev/projections/:id/recommendation`, `GET /api/app/forecast/discontinue/materials` | Each row adds `work_order_priority` and `has_allocation` (true when any allocation row of the WO exists, also one that is fully cancelled: `cancelled_qty` equal to `allocated_qty`, because BR16 still refuses a reset and a discard, R22, AC52). Each list adds the query `priority` | no |
 | Work Order save and reset (General), Prodev upsert and discard, Prodev corrections, Discontinue save | The writer gate admits DRAFT, REVISION_REQUIRED, and CONFIRMED_EMPTY units of the new flow and refuses the other two with 409 `RECOMMENDATION_LOCKED`. The allocation guard becomes the below-allocated rule: 422 `WORK_ORDER_BELOW_ALLOCATED` ([flow.md](flow.md#wo-writer-guards)). A save with quantity above 0 in a CONFIRMED_EMPTY unit ends the confirmation (BR14b) | no |
-| Item save that moves the planning group (`item.service.ts:688-757`) | Refused with 409 `RECOMMENDATION_LOCKED` when the origin or the destination unit is WAITING_APPROVAL or APPROVED (A14) | no |
-| Maker and approver sign and revoke of wo-signature (`.../sign-off`, `.../sign-off/approver`, and the Prodev copies), and the `approvers` read of Kandidat WO | 409 `RECOMMENDATION_FLOW_UNIT` for a unit of the new flow, 409 `RECOMMENDATION_LEGACY_CLOSED` for a finished legacy unit ([Legacy endpoints](#legacy-endpoints)). The `approvers` read omits these units | no |
+| Item save that moves the planning group (`item.service.ts:688-757`) | Refused with 409 `RECOMMENDATION_LOCKED` when the origin or the destination unit is WAITING_APPROVAL or APPROVED (A14), or when a moved WO is in a legacy unit that is not finished, is APPROVED, or holds an allocation (A28). Answers 409 `RECOMMENDATION_LOCK_SET_CHANGED` when the group or the month set of the item changed after its locks ([flow.md](flow.md#wo-writer-guards)). The General WO writer answers the same code when the group changed after its item lock | no |
+| Maker and approver sign and revoke of wo-signature (`.../sign-off`, `.../sign-off/approver`, and the Prodev copies), and the `approvers` read of Kandidat WO | The sign and revoke answer 409 `RECOMMENDATION_FLOW_UNIT` for a unit of the new flow and 409 `RECOMMENDATION_LEGACY_CLOSED` for a finished legacy unit ([Legacy endpoints](#legacy-endpoints)). The `approvers` read is a collection: it answers 200, omits these units, and returns an empty list when none is left (AC27e) | no |
 | Candidates WO approve (single and bulk), correction save and delete, add-to-draft, and the Forecast RM routes `POST /workorder/:item_id/approve`, `PUT` and `DELETE /workorder/:item_id/correction` (`rm-forecast.route.ts:113-134`) | 409 `RECOMMENDATION_FLOW_UNIT` for a WO of a new-flow unit (BR21, AC28). A bulk row fails with the same code. For an unfinished legacy unit they work. For a finished legacy unit, 409 `RECOMMENDATION_LEGACY_CLOSED` (BR27) | yes for a deployed web build: `PurchaseRmCandidateBulkApproveCode` gains the codes. Deploy API and web together |
-| PO cancel (`po.service.ts:1634-1700`, the allocation cancel in `allocation_cancellations`) | `cancel_qty` stays in the PO line unit. The service converts it to the item unit with the line ratio before it compares with `allocated_qty` and before it stores `cancelled_qty` (A24, AC23f). A line without a ratio uses factor 1 | yes in effect for a line with another unit than the item: the stored allocation cancel changes. Rows already stored do not change |
-| Draft create, draft replace, supplier compare draft | An allocation of a new-flow WO that the PO does not hold yet, or a higher `allocated_qty`, answers 409 `RECOMMENDATION_FLOW_UNIT`. A replace that drops or lowers a Recommendation allocation, or adds any other allocation to a Recommendation line, answers 409 `RECOMMENDATION_ALLOCATION_LOCKED` (BR28, AC41, AC41b). A replace that keeps them unchanged passes and keeps the link | no |
+| PO cancel (`po.service.ts:1634-1700`, the allocation cancel in `allocation_cancellations`) | `cancel_qty` stays in the PO line unit. The service converts it to the item unit with the line ratio before it compares with `allocated_qty` and before it stores `cancelled_qty` (A24, BR29, AC23f). A line without a ratio uses factor 1. The wire shape does not change. The web cancel dialog fills the allocation buckets in the line unit (`active_qty` stays in the item unit in the response, [flow.md](flow.md#po-cancel-and-the-allocation-unit-a24)) | yes in effect for a line with another unit than the item: the stored allocation cancel changes. Migration C converts the stored values once, before the new API starts (Q40, [data.md](data.md#migration-notes), AC23g, AC23h) |
+| Draft create, draft replace, supplier compare draft | An allocation of a new-flow WO that the PO does not hold yet, or a higher `allocated_qty`, answers 409 `RECOMMENDATION_FLOW_UNIT`. A replace that drops or lowers a Recommendation allocation, adds any other allocation to a Recommendation line, or adds an allocation of a legacy WO to any new line of a draft that holds a Recommendation allocation, answers 409 `RECOMMENDATION_ALLOCATION_LOCKED` (BR28, AC41, AC41b, AC41c). A replace that keeps them unchanged passes and keeps the link. A new line with a manual quantity passes | no |
 | Draft delete and PO commercial approval | The delete writes `DRAFT_PO_DELETED` rows. The approval writes `PO_ALLOCATED` rows ([History events](#history-events)) | no |
 | Add-to-draft target search (`findMergeDrafts`) | Skips a Draft PO that holds a Recommendation allocation | no |
 | `DELETE /api/app/purchase/po/:slug` (`deleted-draft.route.ts:17`) | `reason` becomes required when the draft holds a line with a Recommendation allocation. Answer 400 without it (BR17, AC24). The request schema is unchanged (`po.schema.ts:278-281`); the service checks it. The detail response adds `has_recommendation_lines` | no |
@@ -197,16 +210,19 @@ Additive only (H06), except the rows marked yes. No endpoint is renamed, so ther
 ### Legacy endpoints
 
 The old endpoints keep their keys. This table lists each one with its key, its category scope, and its closing
-condition (S3-R2-F4, S2-R2-F10, R3, R11). Every one checks the unit of its own WO (BR27): it works only for a legacy unit
-that is not finished. A new-flow unit answers 409 `RECOMMENDATION_FLOW_UNIT`. A finished legacy unit answers 409
-`RECOMMENDATION_LEGACY_CLOSED`. A test per endpoint covers 401, 403, a new-flow unit, a finished legacy unit, and an
-unfinished legacy unit.
+condition (S3-R2-F4, S2-R2-F10, R3, R11, R25). Every per-unit endpoint checks the unit of its own WO (BR27): it works
+only for a legacy unit that is not finished. A new-flow unit answers 409 `RECOMMENDATION_FLOW_UNIT`. A finished legacy
+unit answers 409 `RECOMMENDATION_LEGACY_CLOSED`. The `approvers` read is a collection and never answers 409: it omits
+the units that no longer qualify and answers 200 with an empty list when none is left. A test per endpoint covers 401,
+403, a new-flow unit, a finished legacy unit, and an unfinished legacy unit (the `approvers` test checks the filtered
+list). The retirement chore of Q38 removes this table, the keys, the routes, the role grants, and the guards
+([README.md](README.md#actors-and-permissions)).
 
 | Endpoint | Key (unchanged unless marked) | Category scope | Closing condition |
 |---|---|---|---|
 | `GET /api/app/purchase/po/candidates/<category>` | **changed**: any of `forecast:rm:submit`, `forecast:rm:approve`, `purchase:po:<category>:candidate-approve`, `purchase:po:<category>:candidate-correction`. `purchase:po:<category>:read` alone answers 403 (AC28b). A forecast key reads the totals of the new flow ([flow.md](flow.md#kandidat-wo-totals-a19)) and the legacy rows read-only. An old key sees only unfinished legacy units | the category of the path | the rows of a finished legacy unit are not returned to an old key |
 | `GET .../candidates/<category>/:item_id/suppliers` | `purchase:po:<category>:read` (`candidates.route.ts:57,64,71`). It lists supplier choices of an item and holds no unit data | the category | none. The legacy "Tambah ke PO" needs it, so a user of that action needs the read key of the category (R11) |
-| `GET .../<category>/approvers` (`candidates.route.ts:52-54`) | `purchase:po:<category>:read` | the category | returns the boxes of unfinished legacy units only. A new-flow unit and a finished legacy unit are omitted |
+| `GET .../<category>/approvers` (`candidates.route.ts:52-54`) | `purchase:po:<category>:read` | the category | a collection: answers 200 with the boxes of unfinished legacy units only. A new-flow unit and a finished legacy unit are omitted, and an empty list means that none is left. Never 409 (AC27e) |
 | `POST .../<category>/:item_id/add-to-draft` | `purchase:po:<category>:write` (`candidates.route.ts:58,65,72`) | the category | per unit as above |
 | `POST .../<category>/:item_id/work-order/approve` and `approve-bulk` | `purchase:po:<category>:candidate-approve` + `forbidActAs` | the category | per unit as above. A bulk row fails with the code |
 | `PUT` and `DELETE .../<category>/:item_id/correction` | `purchase:po:<category>:candidate-correction` | the category | per unit as above |
@@ -228,12 +244,13 @@ categories for the totals.
 | 403 | `FORBIDDEN` | Missing key | planned |
 | 403 | `ACT_AS_BLOCKED` | Submit, approve, reject, or confirm empty under act-as (`forbidActAs`, `apps/api/src/middleware/act-as.ts:10-12`, BR19). Revise is allowed (Q39) | planned |
 | 404 | `NOT_FOUND` | Projection not found | planned |
-| 409 | `SIGN_OFF_STALE` | Approve: the request fingerprint, the fingerprint of the content now, and the MAKER fingerprint are not all equal (BR7, AC8, AC8b). Reject: the request fingerprint differs from the fingerprint now (BR13). Any action: the lifecycle id is not the current one (BR12, AC16b, AC16f). Existing code | planned |
-| 409 | `RECOMMENDATION_IDEMPOTENCY_CONFLICT` | The same `idempotency_key` with another request hash (BR12, AC16d, AB13). Nothing changes | planned |
-| 409 | `RECOMMENDATION_SUPPLIER_CHANGED` | Submit: a preferred supplier outside the locked set after the item lock (A23). In a multi-unit approve it is the cause `SUPPLIER_CHANGED` | planned |
+| 409 | `SIGN_OFF_STALE` | Approve: the request fingerprint, the fingerprint of the content now, and the MAKER fingerprint are not all equal (BR7, AC8, AC8b). Reject: the request fingerprint differs from the fingerprint now (BR13). Any action: the id of the entry is not the expected row ([flow.md](flow.md#the-id-check), BR12, AC16b, AC16f). An approve whose MAKER id is already approved by the active APPROVER row is not this error: it is the cause `ALREADY_APPROVED` (AC16j). Existing code | planned |
+| 409 | `IDEMPOTENCY_CONFLICT` | The same `idempotency_key` with another request hash (BR12, AC16d, AB13). The code of rule S11. Nothing changes | planned |
+| 409 | `RECOMMENDATION_SUPPLIER_CHANGED` | Submit or a single-unit approve: the preferred supplier of an item differs from the first read after the item lock (A23, AC55b). In a multi-unit approve it is the cause `SUPPLIER_CHANGED` | planned |
+| 409 | `RECOMMENDATION_LOCK_SET_CHANGED` | A planning group move: the group or the month set of the item changed after its locks. A General WO write: the group changed after its item lock (flow.md → WO writer guards, AC40b, AC40c). Nothing changes. The user repeats the action | planned |
 | 503 | `RECOMMENDATION_NOT_RELEASED` | Any endpoint of this module while `approval_released_at` is not stored (BR20, A20). `ServiceUnavailableError` | planned |
 | 409 | `RECOMMENDATION_WRONG_STAGE` | The unit is not in the stage that the action needs. The body carries `current_stage` | planned |
-| 409 | `RECOMMENDATION_LOCKED` | A WO, Priority, or group move write on a WAITING_APPROVAL or APPROVED unit (BR3, AC4, AC40). Existing code | planned |
+| 409 | `RECOMMENDATION_LOCKED` | A WO, Priority, or group move write on a WAITING_APPROVAL or APPROVED unit (BR3, AC4, AC40). A group move that carries a WO of an unfinished legacy unit, an APPROVED WO, or a WO with an allocation (A28, AC40d). Existing code | planned |
 | 409 | `RECOMMENDATION_HAS_OPEN_PO` | Revise while a linked PO line has open quantity (BR15, AC21) | planned |
 | 409 | `RECOMMENDATION_LEGACY_UNIT` | A new endpoint on a legacy unit (BR20, AC45) | planned |
 | 409 | `RECOMMENDATION_FLOW_UNIT` | An old endpoint on a new-flow unit (BR20, BR21, AC28) | planned |
@@ -246,7 +263,7 @@ categories for the totals.
 | 422 | `RECOMMENDATION_EMPTY` | Submit on an empty unit (BR14, AC20a). It replaces `SIGN_OFF_NO_WORK_ORDER` for new-flow units | planned |
 | 422 | `RECOMMENDATION_NOT_EMPTY` | Confirm empty on a unit with a WO above 0 (AC20) | planned |
 | 422 | `RECOMMENDATION_RATE_MISSING` | Approve a unit with a non-IDR supplier line and no valid rate snapshot ([flow.md](flow.md#draft-po-fields)) | planned |
-| 422 | `RECOMMENDATION_BATCH_TOO_LARGE` | More than 2000 WOs in a request of several units (AB11, AC54). A request of one unit has no WO bound | planned |
+| 422 | `RECOMMENDATION_BATCH_TOO_LARGE` | More than 2000 WOs in a request of several units (AB11, AC54). A request of one unit has no WO bound. A replay of a stored key answers its first result before this check (AC16i). A request error: the screen shows it in the dialog | planned |
 | 422 | `WORK_ORDER_BELOW_ALLOCATED` | A WO quantity below the sum of (allocated − cancelled), on save (BR16, AC23b) | planned |
 | 429 | `TOO_MANY_REQUESTS` | The per-actor limit of preview and approve. Existing envelope | planned |
 
@@ -270,8 +287,13 @@ Each new endpoint has these cases, per `backend-testing`:
 | `POST preview` | yes | `submit` only | – | – | yes | – |
 | `POST approve` | yes | `submit` only (AB4) | – | 403 (AC25) | yes (AC38) | parallel approve (AC16), stale approve (AC16b), same key with another payload (AC16d), supplier change (AC55) |
 
-Every signed endpoint also has: a missing `idempotency_key` (400), a replay with the same key (stored result), the same
-key with another payload (409), and the order of checks of [flow.md](flow.md#replay-and-idempotency) (AC46). Changed
+Every signed endpoint also has: a missing `idempotency_key` (400), a replay with the same key (stored result, status
+200, also after a 201 submit, AC16h), the same key with another payload (409 `IDEMPOTENCY_CONFLICT`), a key of another
+actor (the scope is per actor, so no replay), and the order of checks of [flow.md](flow.md#replay-and-idempotency)
+(AC46, AC16i: the replay before the 2000-WO bound). The approve also has a case for `ALREADY_APPROVED` with a new key
+(AC16j) and the chunk count of a unit with 2500 WOs (AC54). The PO cancel has the ratio cases (AC23f). The group move
+has the two race tests (AC40b, AC40c) and the refusal of A28 (AC40d). The `approvers` read has the filtered list (AC27e).
+The draft replace has AC41, AC41b, and AC41c. Changed
 legacy endpoints: 401 and 403 stay, and each gets a case for 409 `RECOMMENDATION_FLOW_UNIT`, one for a finished legacy
 unit, and one for an unfinished legacy unit (AC27c, AC45).
 
@@ -282,3 +304,4 @@ unit, and one for an unfinished legacy unit (AC27c, AC45).
 | 2026-12-24 | New endpoints, schemas, enums (`RMWorkOrderPriority`, the approval stage, the result and cause enums), two keys, new error codes | no | PENDING |
 | 2026-12-24 | `PurchaseRmCandidateBulkApproveCode` gains `RECOMMENDATION_FLOW_UNIT` and `RECOMMENDATION_LEGACY_CLOSED`. The candidates read key set changes. The tab "Kebutuhan WO" has its own route guard ([ui.md](ui.md)) | yes: deploy API and web together | PENDING |
 | 2026-12-24 | The PO cancel converts the allocation cancel to the item unit with the line ratio (A24). Every signed request gains a required `idempotency_key`. `GET units` gains `filter`, `cursor`, `next_cursor`, and `counts`, and loses `truncated`. The approve body uses the `mode` union and has no `include_empty` | yes in effect for the PO cancel (stored values for lines with another unit). The rest is new in this change | PENDING |
+| 2026-12-24 | DESIGN review r3: the error code of a key conflict is `IDEMPOTENCY_CONFLICT` (S11). New code `RECOMMENDATION_LOCK_SET_CHANGED`. The `draft-pos` row gains the WO, item, quantity, Priority, and `allocated_qty` fields. The unit read gains `legacy_finished`. The history row of a WO change gains `unit_known`. The list rows gain `has_allocation` for every allocation row. The cancel dialog of the web converts `active_qty` to the line unit, and migration C repairs stored allocation cancel values (Q40) | yes in effect: the stored allocation cancel values change once. Deploy API and web together | PENDING |
