@@ -11,6 +11,7 @@ vi.mock("@tanstack/react-router", () => ({
 
 import { ResponseQCIncomingListRowSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { IncomingListTable } from "@/features/qc/incoming/components/incoming-list-table";
+import { formatSjDate } from "@/features/qc/qc-format";
 import { wireIncoming } from "../qc.fixtures";
 
 // ResizeObserver: the table measures its container.
@@ -29,6 +30,21 @@ describe("IncomingListTable SJ before the receive (AC5)", () => {
     it("AC5: shows - for a missing SJ number and a missing SJ date", () => {
         view([row({ delivery_note_number: null, delivery_note_date: null })]);
         expect(screen.getByText("SJ belum diisi")).toBeTruthy();
+    });
+});
+
+// The mark of an internal SJ number (final-decision BR67, AC95).
+describe("IncomingListTable internal SJ number (AC95)", () => {
+    const cellOf = (text: string) => within(screen.getByText(text).parentElement!);
+    it("AC95 SJ-2612-IMP-005 shows with Nomor internal; SJ-01 has no mark, also when it equals the internal number; a replaced number has none", () => {
+        view([
+            row({ slug: "inc-a", incoming_number: "QCI-A", delivery_note_number: "SJ-2612-IMP-005", delivery_note_date: "2026-12-22", delivery_note_number_internal: true }),
+            row({ slug: "inc-b", incoming_number: "QCI-B", delivery_note_number: "SJ-01", delivery_note_date: "2026-12-20", delivery_note_number_internal: false, internal_batch_number: "SJ-01" }),
+            row({ slug: "inc-c", incoming_number: "QCI-C", delivery_note_number: "SJ/XII/778", delivery_note_date: "2026-12-21", delivery_note_number_internal: false }),
+        ]);
+        expect(cellOf(`SJ SJ-2612-IMP-005 · ${formatSjDate("2026-12-22")}`).getByText("Nomor internal")).toBeTruthy();
+        expect(cellOf(`SJ SJ-01 · ${formatSjDate("2026-12-20")}`).queryByText("Nomor internal")).toBeNull();
+        expect(cellOf(`SJ SJ/XII/778 · ${formatSjDate("2026-12-21")}`).queryByText("Nomor internal")).toBeNull();
     });
 });
 

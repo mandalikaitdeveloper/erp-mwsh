@@ -6,6 +6,8 @@ import {
     QC_BATCH_EQUALS_INTERNAL_MESSAGE,
     QC_INTERNAL_BATCH_REQUIRED_MESSAGE,
     QC_PACKING_TOTAL_MESSAGE,
+    QC_SJ_DATE_WITH_ABSENT_MESSAGE,
+    QC_SJ_OR_ABSENT_MESSAGE,
     QCPackingLineSchema,
     type QCPackingLineDTO,
 } from "./incoming.schema.js";
@@ -75,8 +77,10 @@ export type ReceiveIncomingInput = {
     idempotency_key: string;
     received_on: string;
     notes?: string | undefined;
-    /** The internal batch number of the rows with `supplier_batch_absent` (final-decision BR57). One per Incoming. */
+    /** The internal batch number of the rows with `supplier_batch_absent` and of `delivery_note_number_absent` (final-decision BR57, BR64). One per Incoming. */
     internal_batch_number?: string | undefined;
+    /** "Tidak ada nomor SJ" (BR63–BR66): the SJ number is the internal number, the SJ date the stored one or `received_on`. Never with an SJ field. */
+    delivery_note_number_absent?: true | undefined;
     items: Array<{
         po_item_slug: string;
         received_qty: number;
@@ -130,14 +134,36 @@ const assertBatchesApartFromInternal = (data: ReceiveIncomingInput, internalBatc
     throw new ValidationError(QC_BATCH_EQUALS_INTERNAL_MESSAGE, [{ path: ["items", index, "supplier_batch"], message: QC_BATCH_EQUALS_INTERNAL_MESSAGE }]);
 };
 
+/** The internal number that a mark needs (BR57, BR64): a mark without it answers 422 at the field, as the shared schema does (I20). */
+const requiredInternalBatch = (internalBatch: string | undefined): string => {
+    if (internalBatch !== undefined) return internalBatch;
+    throw new ValidationError(QC_INTERNAL_BATCH_REQUIRED_MESSAGE, [{ path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_REQUIRED_MESSAGE }]);
+};
+
 /**
  * The batch of the "Tidak ada batch" rows (BR56, BR57): the internal number, or null without a marked row. A marked row without a
  * number answers 422 at the field, as the shared schema does, before any write (I20).
  */
-const markedRowsBatch = (data: ReceiveIncomingInput, internalBatch: string | undefined): string | null => {
-    if (!data.items.some((item) => item.supplier_batch_absent)) return null;
-    if (internalBatch !== undefined) return internalBatch;
-    throw new ValidationError(QC_INTERNAL_BATCH_REQUIRED_MESSAGE, [{ path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_REQUIRED_MESSAGE }]);
+const markedRowsBatch = (data: ReceiveIncomingInput, internalBatch: string | undefined): string | null =>
+    data.items.some((item) => item.supplier_batch_absent) ? requiredInternalBatch(internalBatch) : null;
+
+/**
+ * "Tidak ada nomor SJ" (BR63, BR64, AB32): the SJ number of the receipt is the internal number, or null without the mark. The mark on
+ * an Incoming that stores an SJ number answers 400 at the mark; the mark with an SJ field or without a number answers 422 at the
+ * field, as the shared schema does, before any write.
+ */
+const sjAbsentNumber = (data: ReceiveIncomingInput, internalBatch: string | undefined, storedSjNumber: string | null): string | null => {
+    if (data.delivery_note_number_absent !== true) return null;
+    if (storedSjNumber) {
+        const message = `Nomor SJ sudah tersimpan (${storedSjNumber})`;
+        throw new ValidationError(message, [{ path: ["delivery_note_number_absent"], message }], 400, "QC_STATE_INVALID");
+    }
+    const forged = [
+        ...(data.delivery_note_number === undefined ? [] : [{ path: ["delivery_note_number"], message: QC_SJ_OR_ABSENT_MESSAGE }]),
+        ...(data.delivery_note_date === undefined ? [] : [{ path: ["delivery_note_date"], message: QC_SJ_DATE_WITH_ABSENT_MESSAGE }]),
+    ];
+    if (forged.length > 0) throw new ValidationError(forged.map(({ message }) => message).join(". "), forged);
+    return requiredInternalBatch(internalBatch);
 };
 
 /**
@@ -197,6 +223,8 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             notes: data.notes?.trim() || null,
             items: receiveItemsHash(data.items),
             ...(internalBatch === undefined ? {} : { internal_batch_number: internalBatch }),
+            // BR63: the mark joins the hash only when present, so an older request keeps its hash (L464).
+            ...(data.delivery_note_number_absent === true ? { delivery_note_number_absent: true } : {}),
             ...receiveDocumentHash(data, files),
         }),
     };
@@ -221,6 +249,8 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         // final-decision BR59 (flow.md → Internal batch number): after the version checks, so a stale request answers 409 first (AB28),
         // and before the shipment arrival and the number sequences. The Incoming stores the number before its lots (I19, I20).
         // Step 1 is the first check of the block, after the replay lookup, so a resend of a saved request still replays (L578).
+        // BR63 (flow.md → SJ number of goods without a Surat Jalan): the mark on a stored SJ number is refused before the number check.
+        const internalSjNumber = sjAbsentNumber(data, internalBatch, incoming.delivery_note_number);
         const markedBatch = markedRowsBatch(data, internalBatch);
         if (internalBatch !== undefined) {
             assertBatchesApartFromInternal(data, internalBatch);
@@ -230,8 +260,11 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         // BR15, BR16: the receive date is not before the ship date; the shipment ATA becomes the receive date. A later refusal rolls both back.
         if (shipment) await recordShipmentArrival(tx, { shipment, receivedOn: receivedOn.date, actorEmail: actor.email });
         // final-decision BR24: the delivery note number, date, and file are required. The request values win, or the stored ones stay.
-        const deliveryNoteNumber = data.delivery_note_number?.trim() || incoming.delivery_note_number;
-        const deliveryNoteDate = data.delivery_note_date ? new Date(`${data.delivery_note_date}T00:00:00.000Z`) : incoming.delivery_note_date;
+        // BR64, BR65: with the mark, the number is the internal number, and the date the stored one, else Tanggal terima.
+        const deliveryNoteNumber = internalSjNumber ?? (data.delivery_note_number?.trim() || incoming.delivery_note_number);
+        const deliveryNoteDate = internalSjNumber !== null
+            ? incoming.delivery_note_date ?? receivedOn.date
+            : data.delivery_note_date ? new Date(`${data.delivery_note_date}T00:00:00.000Z`) : incoming.delivery_note_date;
         if (!deliveryNoteNumber || !deliveryNoteDate) {
             throw deliveryNoteRequired([
                 ...(deliveryNoteNumber ? [] : [{ path: ["delivery_note_number"], message: "Nomor SJ wajib diisi" }]),
@@ -242,7 +275,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             throw new BadRequestError("Tanggal terima tidak boleh sebelum tanggal SJ", "STOCK_DATE_INVALID");
         }
         // The delivery note data and the new files are written under the incoming lock. The deferred trigger and the check below
-        // count the stored and the new files together.
+        // count the stored and the new files together. The guard of I23 reads the old status, so the delivery note data go in while it still waits.
         await tx.qCIncoming.update({
             where: { id: incoming.id },
             data: { delivery_note_number: deliveryNoteNumber, delivery_note_date: deliveryNoteDate, delivery_note_document_required: true },
@@ -250,14 +283,16 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         const attachments = stored.length === 0 ? [] : await createIncomingAttachments(tx, {
             incomingId: incoming.id,
             files: stored,
-            title: (file) => `${file.kind === "DELIVERY_NOTE" ? "Surat Jalan" : "Packing List"} ${deliveryNoteNumber}`,
+            // api.md: with the mark the title holds the Incoming number, so it stays right after a replacement of the SJ number.
+            title: (file) => `${file.kind === "DELIVERY_NOTE" ? "Surat Jalan" : "Packing List"} ${internalSjNumber === null ? deliveryNoteNumber : incoming.incoming_number}`,
             uploadedBy: actor.email,
         });
         if (await tx.qCAttachment.count({ where: { incoming_id: incoming.id, document_type: "PACKING_LIST", deleted_at: null } }) === 0) {
             const message = "File Packing List wajib dilampirkan";
             throw new ValidationError(message, [{ path: ["packing_list_files"], message }], 400, "QC_PACKING_LIST_REQUIRED");
         }
-        if (await tx.qCAttachment.count({ where: { incoming_id: incoming.id, document_type: "DELIVERY_NOTE", deleted_at: null } }) === 0) {
+        // BR66: with the mark the Surat Jalan file is optional.
+        if (internalSjNumber === null && await tx.qCAttachment.count({ where: { incoming_id: incoming.id, document_type: "DELIVERY_NOTE", deleted_at: null } }) === 0) {
             throw deliveryNoteRequired([{ path: ["sj_files"], message: "File Surat Jalan wajib dilampirkan" }]);
         }
 
@@ -423,7 +458,11 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         }
         await tx.qCIncoming.update({
             where: { id: incoming.id },
-            data: { status: "QUANTITY_CHECK", received_on: receivedOn.date, receipt_id: receiptId, version: { increment: 1 } },
+            // I22: the mark goes in with the receipt and the new status (flow.md → SJ number of goods without a Surat Jalan).
+            data: {
+                status: "QUANTITY_CHECK", received_on: receivedOn.date, receipt_id: receiptId, version: { increment: 1 },
+                ...(internalSjNumber === null ? {} : { delivery_note_number_internal: true }),
+            },
         });
         // receive-quantity-difference BR4, BR8: an item whose received total differs from its reference, an absent item
         // included, tells Purchasing once per recipient, in this transaction. A replay never reaches this line (BR6).
@@ -460,6 +499,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                     ...(internalBatch === undefined ? {} : { internal_batch_number: internalBatch }),
                     delivery_note_number: deliveryNoteNumber,
                     delivery_note_date: deliveryNoteDate.toISOString().slice(0, 10),
+                    ...(internalSjNumber === null ? {} : { delivery_note_number_internal: true }),
                     attachments: attachments.map((file) => ({ slug: file.slug, document_type: file.document_type })),
                 }
                 : { receipt_number: receiptNumber },

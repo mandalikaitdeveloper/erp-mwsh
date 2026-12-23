@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
 import { QCAttachmentDocumentTypeEnumSchema, QCAttachmentOwnerTypeEnumSchema } from "../../enums.js";
 import {
   DOCUMENT_ATTACHMENT_MAX_ACTIVE,
@@ -27,6 +27,9 @@ export const RequestQCAttachmentSchema = z.strictObject({
   title: z.string().trim().min(1, "Judul lampiran wajib diisi").max(120, "Judul maksimal 120 karakter").optional(),
   expected_version: zQueryNumber.pipe(z.number().int("Versi harus bilangan bulat").positive("Versi harus > 0")),
   idempotency_key: z.uuid("Idempotency key harus UUID"),
+  // Upload of a signed BA (DECISION, COUNT): the client sends the lot version of its opening. A tab from before the Berita Acara texts
+  // raises its version by itself and never sends this, so its upload can lock texts that nobody compared (form-templates AB7).
+  keeps_opening_version: zQueryBool.optional(),
   reason: StockReasonSchema.optional(),
 });
 export type RequestQCAttachmentDTO = z.input<typeof RequestQCAttachmentSchema>;

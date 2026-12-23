@@ -29,7 +29,7 @@ import { wireIncoming } from "../qc.fixtures";
 import { DETAIL, signedIn } from "./render-incoming-hook";
 import { answer, deferred, mountSuggestion, refusal } from "./internal-batch.render";
 
-// final-decision BR57–BR59 (change 2026-12-21): the suggestion of "Nomor tanpa batch" and the sure refusals of its number.
+// final-decision BR57–BR59 (change 2026-12-21): the suggestion of "Nomor internal" and the sure refusals of its number.
 const suggest = vi.mocked(incomingService.internalBatchSuggestion);
 const receive = vi.mocked(incomingService.receive);
 const updateBatches = vi.mocked(incomingService.updateSupplierBatches);

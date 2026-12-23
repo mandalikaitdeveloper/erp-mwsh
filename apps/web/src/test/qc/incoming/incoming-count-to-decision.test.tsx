@@ -21,6 +21,7 @@ import * as decisionService from "@/features/qc/incoming/incoming-decision.servi
 import { watchIncomingScope } from "@/features/qc/incoming/incoming-scope";
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
 import { signInWith } from "../../purchase/tracking/render-with-store";
+import { draftRead } from "../draft-read";
 import { wireDecision } from "./decision.fixtures";
 import { click, countIncoming, countLot, dialogText, type } from "./render-count-dialog";
 
@@ -53,6 +54,7 @@ async function openCount(keys: string[], start = before) {
   stops.push(watchIncomingScope(client, store), () => client.clear());
   render(<Provider store={store}><QueryClientProvider client={client}><IncomingDetailPage slug="inc-1" /></QueryClientProvider></Provider>);
   fireEvent.click((await screen.findAllByRole("button", { name: "Cek Kuantitas" }))[0]!);
+  await draftRead();
   return { read, count, decide };
 }
 /** 6 box @ 10 with 4 opened boxes: exactly the received 60. */
@@ -82,6 +84,7 @@ describe("After Cek Kuantitas (final-decision BR28, AC38)", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByRole("button", { name: "Cek Kualitas" })).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Cek Kuantitas" }));
+    await draftRead();
     enterCount();
     read.mockResolvedValue(after);
     click("Simpan");

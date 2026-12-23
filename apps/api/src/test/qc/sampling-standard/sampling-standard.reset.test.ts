@@ -7,9 +7,11 @@ import { resetDatabase, TEST_STAFF_ID } from "../../setup.js";
 import {
     cleanupQcCoverageWarehouses,
     cleanupQcRows,
+    fullInspectionRows,
     seedCountBoxes,
     seedCountNotification,
     seedDestructiveSpecialTests,
+    seedFullInspectionOrders,
     specialTestRows,
 } from "../qc.fixture.js";
 import {
@@ -226,6 +228,34 @@ describe("T10 resets of a graph with two destructive special tests", () => {
 
             expect(await specialTestRows()).toEqual(SPECIAL_EMPTY);
             expect(await samplingCounts()).toEqual(EMPTY);
+        });
+    }
+});
+
+// T10 of docs/plans/2026-12-22-qc-full-inspection.md (N8, L290): both resets truncate the full inspection orders inside their
+// transaction, so a reset that fails after that truncate keeps every order.
+describe("T10 resets of a lot with a full inspection order of each check", () => {
+    const ORDERS_SEEDED = { count_orders: 1, decision_orders: 1, held_counts: 1, held_decisions: 1, lots: 1 };
+    const ORDERS_EMPTY = { count_orders: 0, decision_orders: 0, held_counts: 0, held_decisions: 0, lots: 0 };
+
+    for (const { name, reset } of [{ name: "resetDatabase()", reset: resetDatabase }, { name: "cleanupQcRows()", reset: cleanupQcRows }]) {
+        test(`T10 ${name} that fails after the truncate keeps both orders; without the failure it empties them`, async () => {
+            await seedFullInspectionOrders(await seedDecisionFixture());
+            await addRefusingTrigger();
+
+            let failure: unknown;
+            try {
+                failure = await failureOf(reset());
+            } finally {
+                await dropRefusingTrigger();
+            }
+
+            expect(String(failure)).toContain("qcs_reset_probe");
+            expect(await fullInspectionRows()).toEqual(ORDERS_SEEDED);
+
+            await reset();
+
+            expect(await fullInspectionRows()).toEqual(ORDERS_EMPTY);
         });
     }
 });

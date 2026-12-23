@@ -1,24 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Controller, useForm, useWatch, type FieldError, type UseFormReturn } from "react-hook-form";
+import { useSetAtom } from "jotai";
+import { useForm, useWatch } from "react-hook-form";
 import { PencilLine } from "lucide-react";
-import { Checkbox } from "@/components/ui/checkbox";
 import { InputForm } from "@/components/ui/form/input";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { apiErrorCode } from "@/lib/api";
 import { formatQuantity } from "@/lib/utils";
+import { errorAtom } from "@/shared/store";
+import { PERMISSIONS } from "@/shared/permissions";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { poPermission } from "@/features/purchase/po/po-permissions";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { showQCApiError } from "@/features/qc/qc-form";
-import { formatSjDate, formatSjNumber, qty } from "@/features/qc/qc-format";
+import { qty } from "@/features/qc/qc-format";
+import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
 import { QCFormError, QCStatusBadge } from "@/features/qc/components/qc-ui";
 import { isCountableLot } from "../incoming-count-forms";
 import {
-  absentBatchNumberOf, canMarkAbsentBatch, hasNewAbsentBatch, rematchSupplierBatchRows, storedInternalBatch, supplierBatchFieldOf, supplierBatchFormSchema, supplierBatchRows,
-  toSupplierBatchCommand, type SupplierBatchFormValues,
+  absentBatchNumberOf, batchChangedByOtherMessage, canMarkAbsentBatch, hasNewAbsentBatch, refreshSupplierBatchRows, rematchSupplierBatchRows, storedInternalBatch,
+  supplierBatchFieldOf, supplierBatchFormSchema, supplierBatchRows, toSupplierBatchCommand, type SupplierBatchFormValues,
 } from "../incoming-supplier-batch-form.schema";
 import { useInternalBatchSuggestion, useSuggestionActivation } from "../use.incoming";
 import type { SupplierBatchRecovery } from "../use.incoming-supplier-batch";
@@ -26,6 +31,7 @@ import { useLotDialogGuard } from "../use.lot-dialog-guard";
 import { IncomingLotStatus } from "./incoming-lot-status";
 import { LotPlace } from "./incoming-lot-quantities";
 import { InternalBatchBadge } from "./internal-batch-badge";
+import { AbsentBatchBox, RealSjFields, StoredSjText } from "./incoming-batch-fields";
 import { InternalBatchNumber, InternalBatchText } from "./internal-batch-number";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
@@ -40,36 +46,7 @@ const boxesText = (lot: Lot, uom: string | null): string => {
   return [boxes.join(" · "), qty(lot.received_qty, uom)].filter(Boolean).join(" = ");
 };
 
-type Form = UseFormReturn<SupplierBatchFormValues>;
-
 const NEW_MARK_FIELD = /^lots\.\d+\.supplier_batch_absent$/;
-
-type AbsentBatchBoxProps = { form: Form; index: number; lotCode: string; error: FieldError | undefined };
-
-/**
- * "Tidak ada batch" of an open lot (BR61, BR62). A change empties the batch input: checked, the lot takes the internal number;
- * unchecked, the input comes back empty. A server refusal of the mark shows under it (QC_SUPPLIER_BATCH_DUPLICATE).
- */
-function AbsentBatchBox({ form, index, lotCode, error }: AbsentBatchBoxProps) {
-  const name = `lots.${index}.supplier_batch_absent` as const;
-  const errorId = `${name}-error`;
-  return (
-    <Controller control={form.control} name={name} render={({ field }) => (
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2 max-sm:min-h-11">
-          <Checkbox id={name} ref={field.ref} checked={field.value === true} aria-label={`Tidak ada batch ${lotCode}`} aria-invalid={error ? true : undefined}
-            aria-describedby={error?.message ? errorId : undefined} onCheckedChange={(checked) => {
-              field.onChange(checked === true);
-              form.setValue(`lots.${index}.supplier_batch`, "");
-              form.clearErrors([`lots.${index}.supplier_batch`, name]);
-            }} />
-          <label htmlFor={name} className="text-xs font-medium text-foreground">Tidak ada batch</label>
-        </div>
-        {error?.message && <p id={errorId} className="text-xs text-destructive">{error.message}</p>}
-      </div>
-    )} />
-  );
-}
 
 type ClosedLotStatusProps = { lot: Lot; uom: string | null };
 
@@ -91,19 +68,24 @@ type IncomingBatchDialogProps = {
 
 /**
  * "Ubah Terima Fisik": the receipt of the Incoming as text, in the layout of Terima Fisik. Only the supplier batch of an open
- * lot and its "Tidak ada batch" are fields (final-decision BR41–BR47, BR61, BR62). The page owns the attempt (FS12, L472);
- * mount this dialog while it is open.
+ * lot, its "Tidak ada batch", and the real SJ number of an internal one are fields (final-decision BR41–BR47, BR61, BR62,
+ * BR68). The page owns the attempt (FS12, L472); mount this dialog while it is open.
  */
 export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, onClose }: IncomingBatchDialogProps) {
   const { command, stale, setStale } = recovery;
   const attempt = command.attempt?.payload;
-  // The rule of "Nomor tanpa batch" follows the stored number, which a read or a suggestion can change while the dialog is open.
+  // The rule of "Nomor internal" follows the stored number, which a read or a suggestion can change while the dialog is open. The
+  // date of "Tanggal SJ asli" may not pass Tanggal terima (BR69).
   const storedNumber = useRef<string | null>(null);
+  const receivedOn = useRef(incoming.received_on);
+  receivedOn.current = incoming.received_on;
   const form = useForm<SupplierBatchFormValues>({
     defaultValues: supplierBatchRows(incoming, attempt), shouldFocusError: false,
-    resolver: (values, context, options) => zodResolver(supplierBatchFormSchema(storedNumber.current))(values, context, options),
+    resolver: (values, context, options) => zodResolver(supplierBatchFormSchema(storedNumber.current, receivedOn.current))(values, context, options),
   });
-  const [rows, typedNumber] = useWatch({ control: form.control, name: ["lots", "internal_batch_number"] });
+  const [rows, typedNumber, sjEntry] = useWatch({ control: form.control, name: ["lots", "internal_batch_number", "sj"] });
+  const { has } = usePermissions();
+  const setError = useSetAtom(errorAtom);
   const newMark = hasNewAbsentBatch(rows);
   const storedOfIncoming = storedInternalBatch(incoming);
   const uncertain = recovery.uncertain;
@@ -122,7 +104,9 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   const stored = attempt?.internal_batch_number !== undefined ? null
     : attempt?.display?.internal_batch_number ?? storedOfIncoming ?? (suggestion.stored ? suggestion.number : null);
   storedNumber.current = stored;
-  const changed = toSupplierBatchCommand({ lots: rows }, stored).lots.length > 0;
+  // A typed SJ input counts, so a half pair reaches its field message (AC97).
+  const sjTyped = sjEntry !== undefined && (sjEntry.delivery_note_number.trim() !== "" || (sjEntry.delivery_note_date ?? "") !== "");
+  const changed = sjTyped || (toSupplierBatchCommand({ lots: rows }, stored).lots ?? []).length > 0;
   // CR branch r1 F2: a typed number that the stored one replaces waits for a read that shows the stored number (FS12, BR61).
   const storedUnread = !held && storedOfIncoming === null && suggestion.stored && (typedNumber ?? "").trim() !== suggestion.number;
   // "Muat Ulang" runs: the fields wait for the new read, so nothing typed meanwhile is lost at the reset.
@@ -133,10 +117,11 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   // QC_INTERNAL_BATCH_TAKEN: the field takes the focus once the form is open again (BR59).
   const [focusNumber, setFocusNumber] = useState(false);
   const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
-  const body = useRef<HTMLDivElement>(null);
   const startRequest = useQCDialogSession(true);
   const busy = form.formState.isSubmitting || command.isSaving;
   const locked = busy || uncertain || reading;
+  // DS-O04: a refusal waits until the fields are open again.
+  const [body, focusFirstError] = useFocusFirstError<HTMLDivElement>(locked || held);
   const close = () => {
     setStale(false);
     onClose();
@@ -147,16 +132,18 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   useEffect(() => { if (!command.attempt) command.discard(); }, []);
 
   // The rows are the open lots of the read: a lot that closed is text now, and the typed rows stay (BR44, F1).
-  // A field message moves with its lot, and the form message stays (DS-O04).
-  const rematch = (): SupplierBatchFormValues => {
+  // A field message moves with its lot, and the form message stays (DS-O04). The read after a 409 or a QC_STATE_INVALID also
+  // gives a typed lot whose stored batch changed the stored batch, with its message (ui.md → Simpan, change 2026-12-22).
+  const rematch = (refresh = false): SupplierBatchFormValues => {
     const current = form.getValues();
-    const next = rematchSupplierBatchRows(current, incoming);
+    const { values: next, replaced } = refresh ? refreshSupplierBatchRows(current, incoming) : { values: rematchSupplierBatchRows(current, incoming), replaced: [] };
     if (next === current) return current;
     const { errors } = form.formState;
     const messages = current.lots.map((row, index) =>
       [row.lot_slug, errors.lots?.[index]?.supplier_batch?.message, errors.lots?.[index]?.supplier_batch_absent?.message] as const);
     const root = errors.root?.message;
     const number = errors.internal_batch_number?.message;
+    const sjMessages = [["sj.delivery_note_number", errors.sj?.delivery_note_number?.message], ["sj.delivery_note_date", errors.sj?.delivery_note_date?.message]] as const;
     // A refused save stays submitted, so a corrected field is checked again at once (DS-M06).
     form.reset(next, { keepIsSubmitted: true });
     for (const [slug, batch, absent] of messages) {
@@ -164,36 +151,49 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
       if (batch && index >= 0) form.setError(`lots.${index}.supplier_batch`, { type: "server", message: batch });
       if (absent && index >= 0) form.setError(`lots.${index}.supplier_batch_absent`, { type: "server", message: absent });
     }
+    // A lot that now holds the internal number is checked and hides its batch input: the message stands at its box (DS-O04).
+    for (const { lot_slug: slug, batch } of replaced) {
+      const index = next.lots.findIndex((row) => row.lot_slug === slug);
+      const field = next.lots[index]?.supplier_batch_absent === true ? "supplier_batch_absent" : "supplier_batch";
+      if (index >= 0) form.setError(`lots.${index}.${field}`, { type: "server", message: batchChangedByOtherMessage(batch) });
+    }
+    for (const [name, message] of sjMessages) if (message && next.sj) form.setError(name, { type: "server", message });
     if (number) form.setError("internal_batch_number", { type: "server", message: number });
     if (root) form.setError("root", { type: "server", message: root });
     return next;
   };
 
-  // A kept attempt shows what it sent (DS-M07). "Muat Ulang" shows the latest batches and keeps the typed number for a lot that
-  // is checked again. Any other read matches the rows again.
+  // A kept attempt shows what it sent (DS-M07). The read after a 409 or a refusal derives each part from the fresh data and
+  // keeps an unaffected entry, also the SJ entry (ui.md → Simpan, change 2026-12-22). Any other read matches the rows again.
   useEffect(() => {
     if (attempt) form.reset(supplierBatchRows(incoming, attempt));
-    else if (resync) form.reset({ ...supplierBatchRows(incoming), internal_batch_number: form.getValues("internal_batch_number") });
-    else rematch();
+    else rematch(resync);
     setResync(false);
     setReadFailed(false);
   }, [incoming, resync]);
 
+  // A cancelled Incoming takes no change (AC99). An attempt with an unknown result keeps its notice on the page.
+  useEffect(() => {
+    if (incoming.status !== "CANCELLED") return;
+    setError({ message: "Incoming sudah dibatalkan" });
+    close();
+  }, [incoming.status]);
+
   // DS-M06: react-hook-form checks a change again only after handleSubmit. A refusal resets the form, and "Kirim Ulang"
   // after a reopen never passes handleSubmit, so a field that shows a message is checked again at each change (BR1-S2-06).
   // The number is checked again only at an edit of the user: the next suggestion keeps "Nomor ... sudah dipakai" (BR59).
+  // The two SJ inputs depend on each other, so a change of one checks both again while one shows a message (AC97).
   useEffect(() => {
     const subscription = form.watch((_values, { name, type }) => {
+      if (name === "sj.delivery_note_number" || name === "sj.delivery_note_date") {
+        if (form.getFieldState("sj.delivery_note_number").error || form.getFieldState("sj.delivery_note_date").error) void form.trigger(["sj.delivery_note_number", "sj.delivery_note_date"]);
+        return;
+      }
       if (!name || !(/^lots\.\d+\.supplier_batch$/.test(name) || (name === "internal_batch_number" && type === "change"))) return;
       if (form.getFieldState(name).error) void form.trigger(name);
     });
     return () => subscription.unsubscribe();
   }, [form]);
-
-  // The error text needs one render before its field can be found (DS-O04).
-  const focusFirstError = () => {
-    setTimeout(() => body.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(), 0);
-  };
 
   // A server refusal shows once at its field; 409 STALE_VERSION has its own Alert (ui.md → Simpan). Each sure refusal ends
   // the attempt, so the rows match the latest read again: a lot that closed while the attempt was kept is text now.
@@ -230,13 +230,15 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   // A held attempt waits for its outcome first.
   useEffect(() => { if (suggestion.stored && storedOfIncoming === null && !held) void readClosedLots(); }, [suggestion.stored]);
 
-  // The fields wait for the read. Its success matches the rows again by slug (the effect above); a failure offers a retry.
+  // The fields wait for the read. Its success derives the rows again from the fresh data (the effect above); a failure offers
+  // a retry.
   async function readClosedLots() {
     setReadFailed(false);
     setReading(true);
     const fresh = await onReload().catch(() => false);
     setReading(false);
     setReadFailed(!fresh);
+    if (fresh) setResync(true);
   }
 
   const submit = form.handleSubmit(async (values) => {
@@ -246,7 +248,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
     if (reading || storedUnread) return;
     const request = toSupplierBatchCommand(values, stored);
     // The stored number goes with the attempt for display only (DS-M07).
-    const display = stored !== null && request.lots.some((line) => line.supplier_batch_absent === true) ? { display: { internal_batch_number: stored } } : {};
+    const display = stored !== null && (request.lots ?? []).some((line) => line.supplier_batch_absent === true) ? { display: { internal_batch_number: stored } } : {};
     const result = await command.submit({ ...request, ...display }).catch(() => null);
     if (result?.sent && isCurrent()) close();
   }, focusFirstError);
@@ -270,10 +272,13 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
   const attachments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
   const preview = canPreview ? setPreviewing : undefined;
   const { errors } = form.formState;
+  // "Tambah Lampiran" of the page takes the file of the real SJ number (BR68).
+  const canUpload = has(PERMISSIONS.qc.incomingCreate) && has(poPermission(incoming.po.category, "read"));
   return (
     <>
       <LotDialogFrame
-        icon={PencilLine} title="Ubah Terima Fisik" description="Hanya batch supplier yang dapat diubah." lots={[]} lot="" onLotChange={() => undefined}
+        icon={PencilLine} title="Ubah Terima Fisik"
+        description={sjEntry ? "Hanya nomor SJ internal dan batch supplier yang dapat diubah." : "Hanya batch supplier yang dapat diubah."} lots={[]} lot="" onLotChange={() => undefined}
         onClose={guard.requestClose} methods={form} onSubmit={submit} locked={locked}
         notice={uncertain ? (
           <MutationOutcomeNotice title="Status penyimpanan belum pasti"
@@ -282,7 +287,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
               : "Tutup dan periksa data Incoming sebelum mencoba lagi."}
             actionLabel={command.canResend ? "Periksa Data" : "Periksa Akses"} onAction={() => void onReload()} disabled={busy} />
         ) : stale ? (
-          <MutationOutcomeNotice description="Batch sudah diubah. Muat ulang untuk melihat batch terbaru." actionLabel="Muat Ulang" disabled={busy || reading}
+          <MutationOutcomeNotice description="Data sudah diubah. Muat ulang untuk melihat data terbaru." actionLabel="Muat Ulang" disabled={busy || reading}
             onAction={() => void readAgain()} />
         ) : readFailed && (
           <MutationOutcomeNotice description="Data terbaru gagal dimuat. Coba lagi." actionLabel="Muat Ulang" disabled={busy || reading}
@@ -291,10 +296,7 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
         // "Lihat" stays usable while the batch input is locked (ui.md:116).
         reference={(
           <section aria-label="Dokumen" className="flex flex-col gap-3 rounded-md border border-border p-3">
-            <div>
-              <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Surat Jalan</p>
-              <p className="text-sm text-foreground">{formatSjNumber(incoming.delivery_note_number)} · {formatSjDate(incoming.delivery_note_date)}</p>
-            </div>
+            <StoredSjText incoming={incoming} />
             <StoredDocuments title="Packing List" documents={attachments.filter((file) => file.document_type === "PACKING_LIST")} onPreview={preview} />
             <StoredDocuments title="Surat Jalan dan dokumen lain" documents={attachments.filter((file) => file.document_type !== "PACKING_LIST")} onPreview={preview} />
           </section>
@@ -304,10 +306,12 @@ export function IncomingBatchDialog({ incoming, recovery, onReload, canPreview, 
           onResend={() => void resend()} onClose={guard.requestClose} />}
       >
         <div ref={body} className="flex flex-col gap-4">
-          {/* "Nomor tanpa batch": once, while a lot is newly checked and the Incoming stores no number (BR61, AC84). */}
+          {/* "Nomor SJ asli": only while the SJ number is internal (BR68, BR69); a real number stays text (AC98). */}
+          {sjEntry && <RealSjFields form={form} canUpload={canUpload} />}
+          {/* "Nomor internal": once, while a lot is newly checked and the Incoming stores no number (BR61, AC84). */}
           {stored === null && newMark && (
             <InternalBatchNumber suggestion={suggestion} field={(
-              <InputForm name="internal_batch_number" control={form.control} label="Nomor tanpa batch" required autoComplete="off" className={touchField}
+              <InputForm name="internal_batch_number" control={form.control} label="Nomor internal" required autoComplete="off" className={touchField}
                 error={errors.internal_batch_number} onChange={suggestion.markEdited} />
             )} />
           )}

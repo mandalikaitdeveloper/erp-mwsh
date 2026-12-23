@@ -221,7 +221,7 @@ describe("the two checks run in any order (BR28, AC38)", () => {
     test("AC38: the quality check is stored before the count and during its HOLD, and it moves no stock", async () => {
         const lot = await seedReceived();
         const movements = await prisma.itemStockMovement.count();
-        await decide(lot, await requestOf(lot, { result: "RECHECK", total_reject_qty: 3, defects: THREE }));
+        await decide(lot, await requestOf(lot, { result: "RECHECK", total_reject_qty: 3, defects: THREE, deviation_reason: "Sampel salah ambil" }));
         await count(lot, "HOLD");
         await decide(lot, await requestOf(lot, { result: "RELEASED", total_reject_qty: 0 }));
         expect(await steps(lot)).toEqual(["RECHECK", "RELEASED"]);

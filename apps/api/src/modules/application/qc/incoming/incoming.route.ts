@@ -7,12 +7,16 @@ import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.j
 import type { RequestUser } from "../../../../types/index.js";
 import { incomingBodyLimit, multipartFilesBodyLimit } from "./internal/incoming-multipart.shared.js";
 import {
+    ParamQCCountHoldActionSchema,
+    ParamQCDecisionHoldActionSchema,
     ParamQCIncomingSchema,
     QCIncomingItemInputSchema,
     QCInternalBatchSuggestionQuerySchema,
     QueryQCIncomingSchema,
+    RequestQCHoldActionSchema,
     RequestQCIncomingCountCorrectionSchema,
     RequestQCIncomingCountSchema,
+    RequestQCIncomingFullInspectionSchema,
     RequestQCIncomingSchema,
     RequestQCIncomingSupplierBatchSchema,
     validateQCIncomingRequest,
@@ -22,8 +26,11 @@ import {
     cancelHandler,
     correctionHandler,
     countHandler,
+    countHoldActionHandler,
     createHandler,
+    decisionHoldActionHandler,
     detailHandler,
+    fullInspectionHandler,
     internalBatchSuggestionHandler,
     listDestinationWarehousesHandler,
     listHandler,
@@ -109,7 +116,8 @@ incomingRoute.post(
 );
 
 // Ubah Terima Fisik (final-decision BR41-BR47): the keys of Terima Fisik; the service checks the PO category read and receive keys
-// (BR46). The strict body refuses every other receive field (AB16); the body is bounded before it is parsed (S06, AB22).
+// (BR46). The same keys replace the internal SJ number with the strict object `sj` (BR68, BR71, AB36). The strict body refuses
+// every other receive field (AB16); the body is bounded before it is parsed (S06, AB22).
 incomingRoute.patch(
     "/:slug/supplier-batches",
     requirePerm(PERMISSIONS.qc.incomingReceive),
@@ -127,6 +135,16 @@ incomingRoute.post(
     validate("json", RequestQCIncomingCountSchema),
     countHandler,
 );
+// full-inspection BR13, AB5: only Kepala QC, or another holder of the release key, moves a HOLD. The service checks the PO category read
+// key and never asks for receive (AC16). The strict body refuses every value that the server computes (S10).
+incomingRoute.post(
+    "/:slug/full-inspections",
+    requirePerm(PERMISSIONS.qc.incomingRelease),
+    validate("param", ParamQCIncomingSchema),
+    incomingBodyLimit,
+    validate("json", RequestQCIncomingFullInspectionSchema),
+    fullInspectionHandler,
+);
 incomingRoute.post(
     "/:slug/corrections",
     // BR15: the gate is the union; the service checks the key of the correction kind before any write.
@@ -135,6 +153,25 @@ incomingRoute.post(
     incomingBodyLimit,
     validate("json", CorrectIncomingSchema),
     correctionHandler,
+);
+
+// The texts of a HOLD (form-templates BR9): the keys of the signed BA upload. The service checks the PO category keys, read for a
+// quality HOLD and read and receive for a quantity HOLD, and that the HOLD is of this Incoming (S05, AB4).
+incomingRoute.patch(
+    "/:slug/decisions/:decisionSlug/hold-action",
+    requirePerm(PERMISSIONS.qc.incomingDecide),
+    validate("param", ParamQCDecisionHoldActionSchema),
+    incomingBodyLimit,
+    validate("json", RequestQCHoldActionSchema),
+    decisionHoldActionHandler,
+);
+incomingRoute.patch(
+    "/:slug/counts/:countSlug/hold-action",
+    requirePerm(PERMISSIONS.qc.incomingCount),
+    validate("param", ParamQCCountHoldActionSchema),
+    incomingBodyLimit,
+    validate("json", RequestQCHoldActionSchema),
+    countHoldActionHandler,
 );
 
 // The decision part has its own route file: the plans of a chosen version and the quality decisions.

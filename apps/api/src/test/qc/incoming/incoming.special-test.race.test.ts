@@ -7,7 +7,7 @@ import * as issueService from "../../../modules/application/qc/issue/issue.servi
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
-import { checkItem, decisionBody, defectItem, specialTestItem } from "./incoming.decision-body.fixture.js";
+import { checkItem, decisionBody, destroyingTestItem, recheckRow } from "./incoming.decision-body.fixture.js";
 import { seedSampledLot } from "./incoming.decision-lot.fixture.js";
 import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { cleanupPlanIncoming, countedLot, pcsItem, publishNamedVersion, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
@@ -36,13 +36,11 @@ const seedVersions = async (): Promise<SeededPlanIncoming> => {
 };
 
 type Lots = { slug: string; lot_slugs: string[] };
-/** Cek ulang with one destructive test of 13 (Total Issue 1), on a fresh detail read. */
+/** Cek ulang with one visual issue and one destructive test of 13 without an issue, on a fresh detail read (full-inspection BR15). */
 const destructiveCheckOf = async (seeded: Lots): Promise<DecideIncomingInput> => {
     const view = await incomingService.detail(seeded.slug, SYSTEM_ACTOR);
     const row = view.items!.flatMap((item) => item.lots).find((lot) => lot.slug === seeded.lot_slugs[0])!;
-    return decisionBody(view, [checkItem(row, {
-        result: "RECHECK", special_tests: [specialTestItem(row.special_plan!.plan_key, { destructive: true, defects: [defectItem(1, "Bocor", [1])] })],
-    })]);
+    return decisionBody(view, [checkItem(row, recheckRow({ special_tests: [destroyingTestItem(row.special_plan!.plan_key)] }))]);
 };
 
 /** The lot and its stock agree: the undecided quantity never goes below 0, and the special balance is the posted special issues. */

@@ -9,8 +9,8 @@ import { wireBatchIncoming, wireBatchLot, wireDecidedLot } from "../qc.fixtures"
 // "Ubah Terima Fisik": one field per open lot, named as on the wire (FF02, FF03; final-decision BR41, BR42, BR44).
 const incomingWith = (lots: readonly Record<string, unknown>[]) => ResponseQCIncomingSchema.parse(wireBatchIncoming(lots));
 const line = (lot_slug: string, expected_supplier_batch: string | null, supplier_batch: string) => ({ lot_slug, expected_supplier_batch, supplier_batch });
-const issues = (values: SupplierBatchFormValues, stored: string | null = null) =>
-  supplierBatchFormSchema(stored).safeParse(values).error?.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) ?? [];
+const issues = (values: SupplierBatchFormValues, stored: string | null = null, receivedOn: string | null = null) =>
+  supplierBatchFormSchema(stored, receivedOn).safeParse(values).error?.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) ?? [];
 
 describe("supplierBatchRows", () => {
   it("gives one row per open lot with its stored batch; a closed lot has no row (BR44)", () => {
@@ -149,12 +149,12 @@ describe("Tidak ada batch in Ubah Terima Fisik (BR61, BR62)", () => {
   });
 
   it("a lot with the internal number that stays checked is unchanged and is not sent", () => {
-    expect(toSupplierBatchCommand({ internal_batch_number: "", lots: [internal("lot-a")] }, NUMBER)).toEqual({ lots: [] });
+    expect(toSupplierBatchCommand({ internal_batch_number: "", lots: [internal("lot-a")] }, NUMBER)).toEqual({});
   });
 
-  it("AC84 a checked lot without a stored number needs Nomor tanpa batch; 101 characters are refused at that field", () => {
+  it("AC84 a checked lot without a stored number needs Nomor internal; 101 characters are refused at that field", () => {
     expect(issues({ internal_batch_number: " ", lots: [marked("lot-a")] })).toEqual([
-      { path: "internal_batch_number", message: "Nomor tanpa batch wajib diisi" },
+      { path: "internal_batch_number", message: "Nomor internal wajib diisi" },
     ]);
     expect(issues({ internal_batch_number: "S".repeat(101), lots: [marked("lot-a")] })).toEqual([
       { path: "internal_batch_number", message: "Batch supplier maksimal 100 karakter" },
@@ -163,12 +163,12 @@ describe("Tidak ada batch in Ubah Terima Fisik (BR61, BR62)", () => {
     expect(issues({ internal_batch_number: "", lots: [line("lot-a", null, "B-2412")] })).toEqual([]);
   });
 
-  it("refuses a typed batch equal to the number at its field: Batch sama dengan nomor tanpa batch", () => {
+  it("refuses a typed batch equal to the number at its field: Batch sama dengan nomor internal", () => {
     expect(issues({ internal_batch_number: "SJ-2612-IMP-002", lots: [marked("lot-a"), line("lot-b", null, "SJ-2612-IMP-002")] })).toEqual([
-      { path: "lots.1.supplier_batch", message: "Batch sama dengan nomor tanpa batch" },
+      { path: "lots.1.supplier_batch", message: "Batch sama dengan nomor internal" },
     ]);
     expect(issues({ internal_batch_number: "", lots: [internal("lot-a", false, NUMBER)] }, NUMBER)).toEqual([
-      { path: "lots.0.supplier_batch", message: "Batch sama dengan nomor tanpa batch" },
+      { path: "lots.0.supplier_batch", message: "Batch sama dengan nomor internal" },
     ]);
   });
 
@@ -213,5 +213,79 @@ describe("Tidak ada batch in Ubah Terima Fisik (BR61, BR62)", () => {
     expect(fieldOf("lots.0.supplier_batch")).toBeNull();
     expect(fieldOf("lots.1.supplier_batch_absent")).toBeNull();
     expect(supplierBatchFieldOf(values, toSupplierBatchCommand(values, NUMBER))("internal_batch_number")).toBeNull();
+  });
+});
+
+// The replacement of an internal SJ number in Ubah Terima Fisik (final-decision BR68, BR69, change 2026-12-22).
+describe("Nomor SJ asli in Ubah Terima Fisik (BR68, BR69)", () => {
+  const INTERNAL = "SJ-2612-IMP-005";
+  const RECEIVED_ON = "2026-12-22";
+  const internalIncoming = (lots: readonly Record<string, unknown>[] = [wireBatchLot("lot-a", "LOT-A", { supplier_batch: "B-2411" })]) =>
+    ResponseQCIncomingSchema.parse({ ...wireBatchIncoming(lots), delivery_note_number: INTERNAL, delivery_note_date: RECEIVED_ON, delivery_note_number_internal: true, received_on: RECEIVED_ON });
+  const sj = (delivery_note_number: string, delivery_note_date: string) => ({ expected_delivery_note_number: INTERNAL, delivery_note_number, delivery_note_date });
+  const sjIssues = (value: ReturnType<typeof sj>) => issues({ lots: [], sj: value }, null, RECEIVED_ON);
+
+  it("AC96 an internal SJ number gives two empty inputs with the number that the dialog showed; a real number gives none", () => {
+    expect(supplierBatchRows(internalIncoming())).toEqual({ internal_batch_number: "", lots: [line("lot-a", "B-2411", "B-2411")], sj: sj("", "") });
+    expect(supplierBatchRows(ResponseQCIncomingSchema.parse({ ...wireBatchIncoming(), delivery_note_number_internal: false }))).not.toHaveProperty("sj");
+  });
+
+  it("AC99 every lot decided: the SJ inputs stay, with no lot row", () => {
+    expect(supplierBatchRows(internalIncoming([wireDecidedLot("lot-a", "LOT-A", { supplier_batch: "B-2411" })]))).toEqual({ internal_batch_number: "", lots: [], sj: sj("", "") });
+  });
+
+  it("a kept attempt shows the SJ number and date it sent, also when a read shows the real number since (DS-M07)", () => {
+    const real = ResponseQCIncomingSchema.parse({ ...wireBatchIncoming(), delivery_note_number: "SJ/XII/778", delivery_note_number_internal: false });
+
+    expect(supplierBatchRows(real, { sj: sj("SJ/XII/778", "2026-12-21") })).toMatchObject({ sj: sj("SJ/XII/778", "2026-12-21") });
+  });
+
+  it("AC97 a number without a date, a date without a number, the internal number, and a date after Tanggal terima are refused at their field", () => {
+    expect(sjIssues(sj("SJ/XII/778", ""))).toEqual([{ path: "sj.delivery_note_date", message: "Tanggal SJ wajib diisi" }]);
+    expect(sjIssues(sj(" ", "2026-12-21"))).toEqual([{ path: "sj.delivery_note_number", message: "Nomor SJ wajib diisi" }]);
+    expect(sjIssues(sj(` ${INTERNAL} `, "2026-12-21"))).toEqual([{ path: "sj.delivery_note_number", message: "Nomor sama dengan nomor internal" }]);
+    expect(sjIssues(sj("SJ/XII/778", "2026-12-23"))).toEqual([{ path: "sj.delivery_note_date", message: "Tanggal SJ tidak boleh setelah tanggal terima" }]);
+    expect(sjIssues(sj("S".repeat(101), "2026-12-21"))).toEqual([{ path: "sj.delivery_note_number", message: "Nomor SJ maksimal 100 karakter" }]);
+  });
+
+  it("both inputs empty is no replacement; a valid pair on Tanggal terima passes", () => {
+    expect(sjIssues(sj("", ""))).toEqual([]);
+    expect(sjIssues(sj("SJ/XII/778", RECEIVED_ON))).toEqual([]);
+  });
+
+  // C8: both cases start from the lot of AC90, which holds the internal number and starts checked.
+  const internalRow = (overrides: Record<string, unknown> = {}) => ({
+    lot_slug: "lot-a", expected_supplier_batch: INTERNAL, supplier_batch: "", supplier_batch_absent: true, supplier_batch_internal: true, ...overrides,
+  });
+
+  it("AC100 an SJ-only change sends sj, trimmed, and no lots: the checked lot of AC90 stays as it is", () => {
+    expect(toSupplierBatchCommand({ lots: [internalRow()], sj: sj(" SJ/XII/778 ", "2026-12-21") }, INTERNAL)).toEqual({ sj: sj("SJ/XII/778", "2026-12-21") });
+  });
+
+  it("AC101 the SJ number, its date, and the batch of the unchecked lot of AC90 go in one command, with the internal batch as expected; empty SJ inputs send no sj", () => {
+    const unchecked = internalRow({ supplier_batch_absent: false, supplier_batch: " B-2411 " });
+    const lots = [line("lot-a", INTERNAL, "B-2411")];
+
+    expect(toSupplierBatchCommand({ lots: [unchecked], sj: sj("SJ/XII/778", "2026-12-21") }, INTERNAL)).toEqual({ sj: sj("SJ/XII/778", "2026-12-21"), lots });
+    expect(toSupplierBatchCommand({ lots: [unchecked], sj: sj("", "") }, INTERNAL)).toEqual({ lots });
+  });
+
+  it("a fresh read keeps the SJ entry while the number is internal, and drops it after a replacement elsewhere", () => {
+    const shown = { lots: [line("lot-a", "B-2411", "B-2411")], sj: sj("SJ/XII/778", "") };
+    const real = ResponseQCIncomingSchema.parse({ ...wireBatchIncoming([wireBatchLot("lot-a", "LOT-A", { supplier_batch: "B-2411" })]), delivery_note_number: "SJ/XII/779", delivery_note_number_internal: false });
+
+    expect(rematchSupplierBatchRows(shown, internalIncoming())).toBe(shown);
+    expect(rematchSupplierBatchRows(shown, real)).toEqual({ lots: [line("lot-a", "B-2411", "B-2411")] });
+    expect(rematchSupplierBatchRows({ lots: shown.lots }, internalIncoming())).toEqual({ lots: shown.lots, sj: sj("", "") });
+  });
+
+  it("QC_SJ_NUMBER_INTERNAL and STOCK_DATE_INVALID paths map to the SJ inputs only when the request sent sj", () => {
+    const values = { lots: [line("lot-a", null, "B-2411")], sj: sj("SJ/XII/778", "2026-12-21") };
+    const fieldOf = supplierBatchFieldOf(values, toSupplierBatchCommand(values, null));
+
+    expect(fieldOf("sj.delivery_note_number")).toBe("sj.delivery_note_number");
+    expect(fieldOf("sj.delivery_note_date")).toBe("sj.delivery_note_date");
+    expect(fieldOf("lots.0.supplier_batch")).toBe("lots.0.supplier_batch");
+    expect(supplierBatchFieldOf(values, { lots: [line("lot-a", null, "B-2411")] })("sj.delivery_note_number")).toBeNull();
   });
 });

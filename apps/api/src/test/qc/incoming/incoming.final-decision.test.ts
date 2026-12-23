@@ -224,7 +224,7 @@ describe("refusals store nothing", () => {
         const refused = async () => expect(finish(lot, await finalRequestOf(lot))).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
 
         await refused();
-        await decide(lot, await requestOf(lot, { result: "RECHECK", defects: THREE }));
+        await decide(lot, await requestOf(lot, { result: "RECHECK", defects: THREE, deviation_reason: "Sampel salah ambil" }));
         await refused();
         await decide(lot, await requestOf(lot, { result: "HOLD", defects: [defectItem(9)] }));
         await refused();

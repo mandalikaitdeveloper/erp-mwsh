@@ -74,7 +74,8 @@ middleware, dan test yang relevan tersedia.
 | Ada kelebihan / Ada kekurangan | Penanda untuk Purchasing per item PO, dari jumlah diterima dan hasil hitung. Di atas 110% dari jumlah pesanan bersih: "Kelebihan lebih dari 10%". |
 | Baris cacat | Satu baris temuan mutu: jumlah unit cacat, alasan, dan foto. "Cacat sampel" ditemukan di sampel, "cacat sortir" saat lot disortir (`docs/modules/qc/lot-inspection/`). |
 | Jumlah cacat | Jumlah cacat sampel satu uji: Uji Visual dan tiap Uji Khusus punya Jumlah cacat sendiri terhadap Ac / Re rencananya. Bila semua uji sampai Ac, ERP menyarankan "Terima". Bila satu uji saja mencapai Re, ERP menyarankan "HOLD" (`docs/modules/qc/special-test/`). |
-| HOLD (lot) | Hasil keputusan yang menahan lot. QC mencetak Berita Acara (BA) HOLD dan mengunggah BA bertanda tangan. Sesudah itu lot disortir atau ditolak. Jumlah tanpa keputusan disebut "Belum diputuskan", bukan HOLD. |
+| HOLD (lot) | Hasil keputusan yang menahan lot. QC mencetak Berita Acara (BA) HOLD dan mengunggah BA bertanda tangan. Sesudah itu lot disortir atau ditolak. QC mengisi Akar Permasalahan, Tindakan Perbaikan, Tindakan Pencegahan, dan Kesimpulan BA di ERP; isinya terkunci setelah BA bertanda tangan diunggah. Jumlah tanpa keputusan disebut "Belum diputuskan", bukan HOLD. |
+| Pemeriksaan Barang Datang | Form hasil pemeriksaan satu lot (FRM-QC-02): jumlah, uji khusus, uji fisik/visual, dan status. ERP menghitung isinya dari hasil cek; QC mencetaknya untuk ditandatangani. |
 | RELEASE (lot) | Lot dengan GOOD dari keputusan dan tanpa HOLD yang terbuka. Hanya lot ini yang bisa diserahkan dan punya Laporan Kualitas serta Label QC. |
 | Gudang QC | Warehouse dengan peran `QC_INCOMING`. Semua barang datang menunggu di sini sejak `Terima Fisik` (`docs/modules/qc/lot-release/`). |
 | Gudang Reject QC | Stok REJECT di dalam Gudang QC. Bukan Warehouse sendiri. Layar QC menyebutnya "Gudang Issue QC". |

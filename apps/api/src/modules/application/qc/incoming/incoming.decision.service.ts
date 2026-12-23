@@ -32,6 +32,7 @@ import {
     type QCClient,
     type QCIdempotency,
 } from "../internal/qc.shared.js";
+import { readWaitingIssues } from "../internal/recheck-issue.shared.js";
 import { computeSamplingPlan } from "../internal/sampling-plan.calc.utils.js";
 import { readPublishedSamplingStandard, toSamplingPlanStandard } from "../internal/sampling-standard.shared.js";
 import { discardArrivalObjects } from "./internal/incoming-arrival-files.shared.js";
@@ -49,14 +50,17 @@ import { postSpecialTestIssues, storeDecision } from "./internal/incoming-decisi
 import {
     assertCheckAllowed,
     assertCheckRules,
+    assertFullSortOffered,
     assertItemUnitQuantities,
     assertLotBatch,
+    assertSortResultAllowed,
     assertSpecialSamplesFit,
     assertSpecialTestsAllowed,
     historyBeforeRecheck,
     loadDecisionHistory,
     planDecision,
     toDecisionLot,
+    waitsForSort,
     type PlannedSpecialTest,
 } from "./internal/incoming-decision-rules.shared.js";
 import { planInput } from "./internal/incoming-decision-view.shared.js";
@@ -97,7 +101,7 @@ const samplingPlanLotsSelect = {
                 where: { receive_corrections: { none: {} }, hold_qty: { gt: 0 } },
                 orderBy: { lot_code: "asc" },
                 select: {
-                    slug: true, counted_at: true, received_qty: true, accepted_qty: true, hold_qty: true,
+                    id: true, slug: true, counted_at: true, received_qty: true, accepted_qty: true, hold_qty: true,
                     decisions: {
                         where: { corrections: { none: {} } }, orderBy: [{ created_at: "asc" }, { id: "asc" }],
                         select: { result: true, defect_qty: true, sample_decision_id: true },
@@ -114,8 +118,8 @@ const samplingPlanLotsSelect = {
  * decision (flow.md → Main flow — decision with a chosen version), so the default version gives the keys of the detail.
  * `purpose` SPECIAL gives the plans of a special test (special-test BR5, BR7): the mark "Default Uji Khusus" in place of the
  * default mark and the special key (plan N5), so the Default Uji Khusus gives the `special_plan` keys of the detail.
- * Two reads, one statement per table and none per lot (D09): the Incoming with its decidable lots and their units, then
- * the version with its matrix. Throws 404 QC_DOCUMENT_NOT_FOUND, 403 without the PO category grant, 404
+ * One statement per table and none per lot (D09): the Incoming with its decidable lots and their units, the version with its matrix, and
+ * the waiting issues of a "Cek ulang" (full-inspection BR19). Throws 404 QC_DOCUMENT_NOT_FOUND, 403 without the PO category grant, 404
  * SAMPLING_STANDARD_NOT_FOUND, and 409 SAMPLING_STANDARD_NOT_PUBLISHED.
  */
 export const samplingPlans = async (slug: string, query: QueryQCIncomingSamplingPlansDTO, actor: QCActor): Promise<ResponseQCIncomingSamplingPlansDTO> => {
@@ -127,6 +131,7 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
     // The visual answer stays the answer of today (H06): only a special one shows the mark.
     const mark = purpose === "SPECIAL" ? { is_special_default: version.is_special_default } : {};
     const standard = { ...toSamplingPlanStandard(version), ...mark };
+    const waiting = await readWaitingIssues(prisma, incoming.items.flatMap((item) => item.lots.map((lot) => lot.id)));
     return {
         standard: { slug: version.slug, version_number: standard.version_number, name: version.name, is_default: version.is_default, ...mark },
         lots: incoming.items.flatMap((item) => {
@@ -135,9 +140,11 @@ export const samplingPlans = async (slug: string, query: QueryQCIncomingSampling
             return item.lots.flatMap((lot) => {
                 const active = activeDecisions(lot.decisions);
                 // A held lot can start a new check (final-decision BR34). BR44: a later decision keeps the plan of the first one, so its lot has no version choice.
-                const before = decisionsBeforeRecheck(active) ?? active;
+                const restarted = decisionsBeforeRecheck(active);
+                const before = restarted ?? active;
                 if (before.some((decision) => decision.defect_qty !== null)) return [];
-                return [{ lot_slug: lot.slug, sampling_plan: computeSamplingPlan(planInput(line, lot, before), standard, purpose) }];
+                const waitingQty = restarted ? 0 : waiting.get(lot.id) ?? 0;
+                return [{ lot_slug: lot.slug, sampling_plan: computeSamplingPlan(planInput(line, lot, before, waitingQty), standard, purpose) }];
             });
         }),
     };
@@ -251,30 +258,44 @@ type CheckContext = {
 async function checkLot(tx: QCClient, { identity, data, item, stored, actor, idempotency }: CheckContext): Promise<Outcome> {
     const locked = await lockDecidableLot(tx, { identity, expected_version: data.expected_version, item, actor, idempotency });
     if (!locked) return null;
-    // After the replay read under the locks: a resend of an older request replays instead (final-decision BR50, BR53, AB26).
-    assertDecisionPhotoRules(item);
     const { lot } = locked;
-    const defects = item.defects ?? [];
-    const specialTests = item.special_tests ?? [];
-    const visual: QualityCheckEntry = { result: item.result, total_reject_qty: item.total_reject_qty ?? 0, defects, deviation_reason: item.deviation_reason };
-    // BR9, BR15: a rejected quantity in the item unit is whole for an FG item. One read of the PO line, one check per quantity.
-    await assertItemUnitQuantities(tx, lot, [visual.total_reject_qty, ...defects.map((defect) => defect.defect_qty)].map((quantity) => ({ quantity, path: ["decision_items", 0, "total_reject_qty"] })));
-
+    // The step of the lot and its keys go before the field rules, so a field error never hides a 400 or a 403 (full-inspection api.md →
+    // Cases while a HOLD is open).
     // special-test N10: the locked history gives each line its test and each test its destructive flag to the rules.
     const loaded = await loadDecisionHistory(tx, lot.id);
     // BR34: a check of a held lot that names its plan takes a new sample, so it replaces the HOLD. Without a plan it follows the HOLD.
     const restarted = item.sampling_plan_key !== undefined && item.result !== "REJECT_LOT" ? historyBeforeRecheck(loaded) : undefined;
-    assertCheckAllowed(lot, loaded, item.result, restarted !== undefined);
+    const waits = await waitsForSort(tx, loaded);
+    assertCheckAllowed(lot, loaded, item.result, { starts: restarted !== undefined, waits });
     // final-decision BR43: the rejection of the whole lot is a final decision, so it needs the batch before any posting.
     if (item.result === "REJECT_LOT") assertLotBatch(lot);
-    // BR36: without a new sample the Release overrules the HOLD, so it needs the release key. A new check only ends the check.
-    if (item.result === "RELEASED" && !restarted && loaded.decisions.at(-1)?.result === "HOLD") assertPermission(actor, PERMISSIONS.qc.incomingRelease);
+    // BR36: without a new sample the Release overrules the HOLD, so it needs the release key. A new check only ends the check, and the
+    // result of an open order answers the HOLD (full-inspection BR7). A result without an order keeps the key check first (AB6).
+    const answersOrder = waits && item.checked_qty !== undefined;
+    if (item.result === "RELEASED" && !restarted && !answersOrder && loaded.decisions.at(-1)?.result === "HOLD") assertPermission(actor, PERMISSIONS.qc.incomingRelease);
+    if (item.checked_qty !== undefined) assertSortResultAllowed(lot, loaded, waits);
+
+    // After the replay read under the locks: a resend of an older request replays instead (final-decision BR50, BR53, AB26).
+    assertDecisionPhotoRules(item);
+    const defects = item.defects ?? [];
+    const specialTests = item.special_tests ?? [];
+    const visual: QualityCheckEntry = {
+        result: item.result, total_reject_qty: item.total_reject_qty ?? 0, defects, deviation_reason: item.deviation_reason, full_inspection: item.full_inspection,
+        checked_qty: item.checked_qty,
+    };
+    // BR9, BR15: a quantity in the item unit is whole for an FG item. One read of the PO line, one check per quantity.
+    await assertItemUnitQuantities(tx, lot, [
+        ...[visual.total_reject_qty, ...defects.map((defect) => defect.defect_qty)].map((quantity) => ({ quantity, path: ["decision_items", 0, "total_reject_qty"] })),
+        ...(item.checked_qty === undefined ? [] : [{ quantity: item.checked_qty, path: ["decision_items", 0, "checked_qty"] }]),
+    ]);
     const history = restarted ?? loaded;
     assertSpecialTestsAllowed(item, history);
     const { active, special, row: plan, specialTests: planned } = await planDecision(tx, lot, history, item);
     const decisionLot = toDecisionLot(lot, history, plan);
     // special-test BR9, BR24: the recommendation, the deviation reason, and the n unit bound read every test.
-    const checks: SpecialTestCheck[] = planned.map((test, index) => ({ total_issue_qty: specialTests[index]!.total_issue_qty, plan: test.plan }));
+    const checks: SpecialTestCheck[] = planned.map((test, index) => ({
+        total_issue_qty: specialTests[index]!.total_issue_qty, plan: test.plan, destructive: specialTests[index]!.destructive,
+    }));
     const entry: QualityCheckEntry = { ...visual, special_tests: checks };
     // special-test BR12 before BR21 (api.md → Sample and destructive rules), so a full inspection names its own reason.
     assertDestructiveAllowed(lot, specialTests, planned);
@@ -284,7 +305,10 @@ async function checkLot(tx: QCClient, { identity, data, item, stored, actor, ide
     // special-test BR11: the server takes the destroyed units from the stored plan of each destructive test (S10, AB1).
     const destroyed = specialTests.flatMap((test, index) => (test.destructive ? [{ index, name: test.name, qty: planned[index]!.plan.sample_size }] : []));
     const destroyedQty = destroyed.reduce((total, test) => total.plus(test.qty), ZERO);
-    assertCheckRules(entry, decisionLot);
+    // A HOLD keeps the undecided quantity without the units that this check destroys.
+    const heldQty = lot.hold_qty.minus(destroyedQty);
+    if (item.full_inspection) assertFullSortOffered(history.sample === undefined ? plan?.sample_size ?? null : null, heldQty, history, ["decision_items", 0, "full_inspection"]);
+    assertCheckRules(entry, decisionLot, restarted && { recheck_reason: item.recheck_reason });
 
     const occurredOn = serverBusinessDate();
     const decision = await storeDecision(tx, { ...locked, occurredOn, actor, idempotency }, {
@@ -293,12 +317,16 @@ async function checkLot(tx: QCClient, { identity, data, item, stored, actor, ide
         quantity: { good: ZERO, reject: item.result === "REJECT_LOT" ? lot.hold_qty : ZERO },
         // A HOLD moves no stock. It keeps the undecided quantity that its Berita Acara names (lot-inspection BR51), after the destroyed
         // units of this check left (special-test BR18, flow.md → Values before the insert: the qc_decisions CHECK needs it at insert).
-        hold: item.result === "HOLD" ? { held_qty: lot.hold_qty.minus(destroyedQty), ba_number: await nextBaNumber(tx, "BAH", occurredOn.value) } : undefined,
+        hold: item.result === "HOLD" ? { held_qty: heldQty, ba_number: await nextBaNumber(tx, "BAH", occurredOn.value) } : undefined,
         sample: history.sample
             ? { sample_decision_id: history.sample.id }
             : { defect_qty: entry.total_reject_qty, recommendation: entryRecommendation(decisionLot, entry.total_reject_qty, checks) },
-        // A reason that no rule asks for is not stored, so "against the recommendation" is never shown by mistake.
-        deviation_reason: needsDeviationReason(entry, decisionLot) ? item.deviation_reason : null,
+        // A reason that no rule asks for is not stored, so "against the recommendation" is never shown by mistake. A Cek ulang always
+        // has one (full-inspection BR15).
+        deviation_reason: item.result === "RECHECK" || needsDeviationReason(entry, decisionLot) ? item.deviation_reason : null,
+        recheck_reason: restarted ? item.recheck_reason : null,
+        full_inspection: item.full_inspection,
+        checked_qty: item.checked_qty,
         notes: item.notes,
         plan,
     });

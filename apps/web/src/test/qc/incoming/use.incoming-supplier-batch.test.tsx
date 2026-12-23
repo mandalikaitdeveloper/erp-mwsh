@@ -25,9 +25,11 @@ import { DETAIL, LISTS, UUID, signedIn } from "./render-incoming-hook";
 const incoming = ResponseQCIncomingSchema.parse(wireIncoming);
 const send = vi.mocked(incomingService.updateSupplierBatches);
 const detail = vi.mocked(incomingService.detail);
-const command: SupplierBatchCommand = {
-    lots: [{ lot_slug: "lot-1", expected_supplier_batch: "B-2411", supplier_batch: "B-2412" }],
-};
+const lot = { lot_slug: "lot-1", expected_supplier_batch: "B-2411", supplier_batch: "B-2412" };
+const command: SupplierBatchCommand = { lots: [lot] };
+// "Ubah Terima Fisik" with the real SJ number (final-decision BR68, change 2026-12-22).
+const sj = { expected_delivery_note_number: "SJ-2612-IMP-005", delivery_note_number: "SJ/XII/778", delivery_note_date: "2026-12-21" };
+const sjCommand: SupplierBatchCommand = { sj };
 const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
 /** What the service gets for one attempt: the path slug, the body, the key, and the per-send guard. */
 const sentWith = (key: unknown) => ["inc-1", command, key, expect.any(Function)];
@@ -93,7 +95,7 @@ describe("useIncomingSupplierBatch (FS10, FS12, N12)", () => {
         expect(result.current.batch.command.attempt).toMatchObject({ phase: "uncertain", payload: command });
         expect(result.current.batch.uncertain).toBe(true);
         expect(result.current.batch.pending).toBe(true);
-        await act(async () => { expect(await result.current.batch.command.submit({ lots: [{ ...command.lots[0]!, supplier_batch: "B-9" }] })).toEqual({ sent: false, reason: "blocked" }); });
+        await act(async () => { expect(await result.current.batch.command.submit({ lots: [{ ...lot, supplier_batch: "B-9" }] })).toEqual({ sent: false, reason: "blocked" }); });
 
         await act(async () => { expect(await result.current.batch.command.resend()).toEqual({ sent: true, response: replay }); });
 
@@ -129,9 +131,10 @@ describe("useIncomingSupplierBatch (FS10, FS12, N12)", () => {
         expect(result.current.batch.pending).toBe(false);
     });
 
-    it("lists exactly the six refusals that the server gives after its replay check", () => {
+    it("lists exactly the eight refusals that the server gives after its replay check", () => {
         expect([...SUPPLIER_BATCH_POST_REPLAY_CODES].sort()).toEqual([
-            "QC_INTERNAL_BATCH_FIXED", "QC_INTERNAL_BATCH_TAKEN", "QC_STATE_INVALID", "QC_SUPPLIER_BATCH_DUPLICATE", "QC_SUPPLIER_BATCH_UNCHANGED", "STALE_VERSION",
+            "QC_INTERNAL_BATCH_FIXED", "QC_INTERNAL_BATCH_TAKEN", "QC_SJ_NUMBER_INTERNAL", "QC_STATE_INVALID", "QC_SUPPLIER_BATCH_DUPLICATE", "QC_SUPPLIER_BATCH_UNCHANGED",
+            "STALE_VERSION", "STOCK_DATE_INVALID",
         ]);
     });
 
@@ -162,7 +165,7 @@ describe("useIncomingSupplierBatch (FS10, FS12, N12)", () => {
         await act(() => expect(result.current.batch.command.submit(command)).rejects.toBe(refusal));
         expect(result.current.batch.uncertain).toBe(false);
         act(() => expect(result.current.batch.command.acknowledge(result.current.batch.command.firstSendFailure!.key)).toBe(true));
-        const corrected: SupplierBatchCommand = { lots: [{ ...command.lots[0]!, supplier_batch: "B-2415" }] };
+        const corrected: SupplierBatchCommand = { lots: [{ ...lot, supplier_batch: "B-2415" }] };
         await act(async () => { expect(await result.current.batch.command.submit(corrected)).toMatchObject({ sent: true }); });
 
         const [first, second] = send.mock.calls.map(([, , key]) => key);
@@ -234,5 +237,74 @@ describe("useIncomingSupplierBatch with Tidak ada batch (BR61, FS10)", () => {
         act(() => expect(result.current.batch.command.acknowledge(result.current.batch.command.postReplayRejection!.key)).toBe(true));
         await waitFor(() => expect(result.current.batch.pending).toBe(false));
         expect(result.current.batch.uncertain).toBe(false);
+    });
+});
+
+describe("useIncomingSupplierBatch with Nomor SJ asli (BR68, BR69, BR71)", () => {
+    it("AC96 an SJ-only save sends sj with one key, toasts Nomor SJ tersimpan, and refreshes Goods Issue and PO Tracking", async () => {
+        const { result, store, client } = await mount();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+
+        await act(async () => { expect(await result.current.batch.command.submit(sjCommand)).toEqual({ sent: true, response: incoming }); });
+
+        expect(send.mock.calls).toEqual([["inc-1", sjCommand, expect.stringMatching(UUID), expect.any(Function)]]);
+        expect(store.get(notificationAtom)).toEqual({ title: "Nomor SJ tersimpan", message: "" });
+        expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue"], ["purchase-tracking"]]));
+    });
+
+    it("AC101 a combined save toasts Nomor SJ dan batch supplier tersimpan; a lot-only save refreshes no Goods Issue or PO Tracking", async () => {
+        const { result, store, client } = await mount();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+
+        await act(async () => { await result.current.batch.command.submit({ sj, lots: [lot] }); });
+        expect(store.get(notificationAtom)).toEqual({ title: "Nomor SJ dan batch supplier tersimpan", message: "" });
+        invalidate.mockClear();
+
+        await act(async () => { await result.current.batch.command.submit(command); });
+        expect(store.get(notificationAtom)).toEqual({ title: "Batch supplier tersimpan", message: "" });
+        expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL]));
+    });
+
+    it("an unknown SJ-only result keeps its key and body; the same-key resend that commits refreshes Goods Issue and PO Tracking once", async () => {
+        const { result, store, client } = await mount();
+        send.mockRejectedValueOnce(lost()).mockResolvedValueOnce(incoming);
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+
+        await act(() => expect(result.current.batch.command.submit(sjCommand)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
+        const key = result.current.batch.command.attempt?.key;
+        expect(result.current.batch.command.attempt).toMatchObject({ phase: "uncertain", payload: sjCommand });
+        expect(invalidatedKeys(invalidate)).toEqual([]);
+
+        await act(async () => { expect(await result.current.batch.command.resend()).toMatchObject({ sent: true }); });
+
+        expect(send.mock.calls).toEqual([["inc-1", sjCommand, key, expect.any(Function)], ["inc-1", sjCommand, key, expect.any(Function)]]);
+        expect(store.get(notificationAtom)).toEqual({ title: "Nomor SJ tersimpan", message: "" });
+        expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue"], ["purchase-tracking"]]));
+    });
+
+    it.each([[400, "QC_SJ_NUMBER_INTERNAL"], [400, "STOCK_DATE_INVALID"]] as const)("a resend answered %i %s is a sure refusal that unlocks the page", async (status, code) => {
+        const { result } = await mount();
+        const refusal = new ApiClientError(status, "Ditolak", { code });
+        send.mockRejectedValueOnce(lost()).mockRejectedValueOnce(refusal);
+
+        await act(() => expect(result.current.batch.command.submit(sjCommand)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
+        await act(() => expect(result.current.batch.command.resend()).rejects.toBe(refusal));
+
+        expect(result.current.batch.command.postReplayRejection?.error).toBe(refusal);
+        act(() => expect(result.current.batch.command.acknowledge(result.current.batch.command.postReplayRejection!.key)).toBe(true));
+        await waitFor(() => expect(result.current.batch.pending).toBe(false));
+    });
+
+    it("a resend of the SJ number answered by a generic 422 stays unknown with the same key and body", async () => {
+        const { result } = await mount();
+        send.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR" }));
+
+        await act(() => expect(result.current.batch.command.submit(sjCommand)).rejects.toBeInstanceOf(ApiOutcomeUnknownError));
+        const key = result.current.batch.command.attempt?.key;
+        await act(() => expect(result.current.batch.command.resend()).rejects.toBeInstanceOf(ApiClientError));
+
+        expect(result.current.batch.command.attempt).toMatchObject({ phase: "uncertain", key, payload: sjCommand });
+        expect(result.current.batch.command.postReplayRejection).toBeNull();
+        expect(send.mock.calls).toEqual([["inc-1", sjCommand, key, expect.any(Function)], ["inc-1", sjCommand, key, expect.any(Function)]]);
     });
 });

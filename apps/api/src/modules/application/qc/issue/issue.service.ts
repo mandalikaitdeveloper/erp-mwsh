@@ -15,6 +15,7 @@ import {
     postGoodsIssue,
     returnCondition,
 } from "../internal/goods-issue.shared.js";
+import { assertWaitingIssuesRemain } from "../internal/recheck-issue.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
@@ -244,10 +245,32 @@ const specialSampleLotDecided = (lotCode: string) => new ConflictError(
     "QC_SPECIAL_SAMPLE_LOT_DECIDED",
 );
 
-/** Why "Balik" is refused now (special-test api.md → Goods Issue detail): only a POSTED Goods Issue of a special test is checked. */
+/**
+ * full-inspection A5: a lot with an active result of "Sortir 100%" among the lines that credit HOLD. Nobody sorted those units, and the
+ * final decision would count them as GOOD. The final decision keeps the result active. One statement, and none without such a line (D09).
+ * A mutation calls it under the lot locks. The reversal of a return debits HOLD, and a settlement moves no stock, so neither needs it.
+ */
+async function creditsSortedLot(client: QCClient, lines: ReadonlyArray<{ lot_id: string; condition: StockCondition }>): Promise<boolean> {
+    const lotIds = lines.filter((line) => line.condition === "HOLD").map((line) => line.lot_id);
+    if (lotIds.length === 0) return false;
+    return (await client.qCDecision.count({ where: { lot_id: { in: lotIds }, checked_qty: { not: null }, corrections: { none: {} } } })) > 0;
+}
+
+/** The lines of a reversal: each one goes back to the condition that the Goods Issue took. */
+const reversalLines = (items: ReadonlyArray<{ lot_id: string; source_condition: StockCondition }>) =>
+    items.map((item) => ({ lot_id: item.lot_id, condition: item.source_condition }));
+
+/** The text of full-inspection ui.md → Goods Issue detail; the return dialog shows it too. */
+const lotSorted = () => new ConflictError("Lot sudah disortir. Koreksi hasil sortir dulu.", "QC_LOT_SORTED");
+
+/**
+ * Why "Balik" is refused now, in the order of `reverse`: the decided lot of a special test (special-test api.md → Goods Issue detail),
+ * then the sorted lot of any Goods Issue from HOLD (full-inspection A5).
+ */
 async function reversalBlockedOf(client: QCClient, row: Pick<IssueRow, "status" | "special_test" | "items">): Promise<QCIssueReversalBlockedDTO | null> {
-    if (row.special_test === null || row.status === "REVERSED") return null;
-    return (await decidedLotOf(client, row.items.map((item) => item.lot_id))) ? "LOT_DECIDED" : null;
+    if (row.status === "REVERSED") return null;
+    if (row.special_test !== null && (await decidedLotOf(client, row.items.map((item) => item.lot_id)))) return "LOT_DECIDED";
+    return (await creditsSortedLot(client, reversalLines(row.items))) ? "LOT_SORTED" : null;
 }
 
 async function loadIssue(client: QCClient, id: string): Promise<ResponseQCIssueDTO> {
@@ -471,6 +494,7 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
         });
         // BR15: the item-unit rule (whole for an FG item) also covers a settlement, which moves no stock.
         await assertItemUnitQuantities(tx, matched.map(({ lot, qty }, index) => ({ lot, qty, path: ["event_items", index, "qty"] })));
+        if (kind === "RETURN" && (await creditsSortedLot(tx, matched.map(({ lot }) => ({ lot_id: lot.id, condition: returnCondition(lot) }))))) throw lotSorted();
         const rows = matched.map(({ item, lot, qty }) => {
             // returned + settled never exceeds issued (QC-12).
             if (qty.gt(outstandingOf(item, issue.type))) throw quantityMismatch("Jumlah melebihi sisa pinjaman yang belum kembali");
@@ -572,6 +596,8 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
                 settlements: { where: { corrections: { none: {} } }, select: { id: true } },
             },
         });
+        // Before the returns: a return cannot be reversed while the lot waits for its final decision, so the result goes first (A5).
+        if (await creditsSortedLot(tx, reversalLines(items))) throw lotSorted();
         if (items.some((item) => item.returns.length > 0 || item.settlements.length > 0)) {
             throw downstreamExists("Balik pengembalian dan penyelesaian pinjaman terlebih dahulu");
         }
@@ -650,6 +676,7 @@ async function reverseLoanEvent(kind: EventKind, slug: string, eventSlug: string
             if (condition === "HOLD") {
                 assertHoldRemains(lot, source.qty);
                 await assertNoFinalDecisionWaits(tx, [lot]);
+                await assertWaitingIssuesRemain(tx, [{ lot, left: lot.hold_qty.minus(source.qty) }]);
             }
             postingGroupId = crypto.randomUUID();
             if (targets.size === 0) await assertQcWarehouse(tx, issue.qc_warehouse_id);

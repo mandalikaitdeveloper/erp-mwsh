@@ -16,9 +16,9 @@ import { terminalIncomingError } from "@/features/qc/incoming/incoming-errors";
 import { useQCSession } from "@/features/qc/use.qc-session";
 import { loanOverdue } from "../issue-forms";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
-import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "@/features/qc/components/qc-labels";
+import { CONDITION_LABEL, ISSUE_PURPOSE, ISSUE_REVERSAL_BLOCKED, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "@/features/qc/components/qc-labels";
 import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
-import { QCError, QCField, QCFormError, QCLoading, QCStat, QCStatusBadge, QCTimeline } from "@/features/qc/components/qc-ui";
+import { QCError, QCField, QCFormError, QCLoading, QCSjText, QCStat, QCStatusBadge, QCTimeline } from "@/features/qc/components/qc-ui";
 import { formatAuditTime, formatBusinessDate, sjLabel } from "@/features/qc/qc-format";
 import { QCItemName, QCItemQty, qcQty, qcSku } from "@/features/qc/components/qc-item-display";
 import { todayInJakarta } from "@/features/qc/qc-form";
@@ -46,12 +46,12 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
   const reversing = reverse.uncertain || reverse.command.isSaving || reverse.saved !== null;
   const locked = recordReturn.uncertain || recordReturn.command.isSaving || reversing;
   const active = issue.status !== "REVERSED";
-  // special-test BR23: the lot of a special test sample is decided, so the reversal is refused. The server checks it again.
-  const reverseBlocked = issue.reversal_blocked === "LOT_DECIDED";
+  // special-test BR23, full-inspection AC23: the lot is decided or sorted, so the reversal is refused. The server checks it again.
+  const reverseBlocked = issue.reversal_blocked ? ISSUE_REVERSAL_BLOCKED[issue.reversal_blocked] : null;
   // A fresh reversal waits for the current document: a reversed document, a decided lot, or a stored reversal whose page read
   // has not answered. A reopened dialog follows it too; an unknown resend keeps "Kirim Ulang" (FS12).
   const reverseHold = !active ? "Pengeluaran sudah dibalik"
-    : reverseBlocked ? "Lot sudah diputuskan" : reverse.saved !== null ? "Pembalikan sudah tersimpan" : null;
+    : reverseBlocked ?? (reverse.saved !== null ? "Pembalikan sudah tersimpan" : null);
   // A refusal that arrives while the reason dialog is closed shows here, once, and the page reads the document again (FS12).
   const [reverseRefusal, setReverseRefusal] = useState<string | null>(null);
   const closedRefusal = dialog === "reverse" ? null : reverse.command.firstSendFailure ?? reverse.command.postReplayRejection;
@@ -117,7 +117,7 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
             {active && has(PERMISSIONS.qc.issueReverse) && (
               <>
-                {reverseBlocked && <span id={blockedHintId} className="text-xs text-muted-foreground">Lot sudah diputuskan</span>}
+                {reverseBlocked && <span id={blockedHintId} className="text-xs text-muted-foreground">{reverseBlocked}</span>}
                 <Button type="button" size="sm" variant="outline" disabled={locked || reverseHold !== null} aria-describedby={reverseBlocked ? blockedHintId : undefined}
                   onClick={() => { setReverseRefusal(null); setDialog("reverse"); }}>
                   <RotateCcw className="mr-1.5 size-3.5" aria-hidden /> Balik Pengeluaran
@@ -176,7 +176,7 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
                       ) : (
                         <span className="font-mono">{item.lot.incoming_number}</span>
                       )}
-                      <span className="block text-[10px] text-muted-foreground">{item.lot.po_number ?? "—"} · {sjLabel(item.lot.delivery_note_number)}</span>
+                      <QCSjText className="flex text-[10px] text-muted-foreground" text={`${item.lot.po_number ?? "—"} · ${sjLabel(item.lot.delivery_note_number)}`} internal={item.lot.delivery_note_number_internal} />
                     </TableCell>
                     <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{CONDITION_LABEL[item.source_condition]}</TableCell>
                     <TableCell className={num}><QCItemQty row={item.lot} value={item.issued_qty} /></TableCell>

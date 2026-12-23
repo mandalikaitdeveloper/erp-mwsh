@@ -1,6 +1,6 @@
 # QC final decision (S4) — data
 
-Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (back-merge on items, item ledger delta below): implemented ([plan](../../../plans/2026-12-21-back-merge-qc-final-decision.md)); change 2026-12-21 (internal batch number): implemented (docs/plans/2026-12-21-qc-receipt-batch-per-row.md). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
+Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (back-merge on items, item ledger delta below): implemented ([plan](../../../plans/2026-12-21-back-merge-qc-final-decision.md)); change 2026-12-21 (internal batch number): implemented (docs/plans/2026-12-21-qc-receipt-batch-per-row.md); change 2026-12-22 (automatic SJ number): implemented (docs/plans/2026-12-22-qc-auto-sj.md). Base tables: [lot-inspection data](../lot-inspection/data.md), [lot-release data](../lot-release/data.md).
 
 The text below is the #995 design from `main`. On `staging` it reads RM and FG where the next section says items. Read "Item ledger delta (back-merge 2026-12-21)" first: it wins where the two differ.
 
@@ -26,6 +26,7 @@ The text below is the #995 design from `main`. On `staging` it reads RM and FG w
 | `qc_incomings.internal_batch_number` | implemented 2026-12-21: text up to 100, nullable, unique index `qc_incomings_internal_batch_number_key` (NULL values distinct); the pattern CHECK of I17; set once (I19). Old rows stay NULL | BR57, BR59 |
 | `qc_lots.supplier_batch_internal` | implemented 2026-12-21: boolean, required, default false. Old rows get false, so no old lot gets the mark (L223) | BR60 |
 | `qc_lot_batch_changes.old_internal`, `new_internal` | implemented 2026-12-21: boolean, required, default false: the mark of the old and the new value. Old rows get false | BR60, BR62 |
+| `qc_incomings.sj_number_internal` | implemented (docs/plans/2026-12-22-qc-auto-sj.md): boolean, required, default false. Old rows get false, so no old SJ number gets the mark (L223) | BR67, BR69 |
 
 ## Invariants
 
@@ -52,6 +53,8 @@ The text below is the #995 design from `main`. On `staging` it reads RM and FG w
 | I19 | The internal number of an Incoming is set once: NULL to a value. It never changes and never goes back to NULL. When it is set, no lot of the Incoming without the mark has that text as its batch | trigger `qc_incomings_internal_batch_guard` before an update of `internal_batch_number`: it refuses a change of a set value, and on NULL to a value it reads the lots of the Incoming for that text. The update holds the row lock of the Incoming, so a lot write that reads the Incoming `FOR SHARE` (I20) waits for it |
 | I20 | A lot with `supplier_batch_internal` has a batch, and that batch equals `internal_batch_number` of its Incoming. A lot without the mark never has a batch equal to that number | CHECK `qc_lots_internal_batch_check` (`NOT supplier_batch_internal OR supplier_batch IS NOT NULL`); trigger `qc_lots_internal_batch_guard` before an insert or an update of `supplier_batch`, `supplier_batch_internal`, or `incoming_id`, which reads the Incoming row `FOR SHARE`; an update of `incoming_id` is refused. The service sets the Incoming number before it writes the lots, and refuses a number equal to a supplier batch of the Incoming (ASSUMPTION 3) |
 | I21 | A batch change row with `old_internal` has an old value. A row never has both marks, because an Incoming has one number (I19). A marked value equals the number of the Incoming of the lot | CHECK `qc_lot_batch_changes_internal_check` (`(NOT old_internal OR old_value IS NOT NULL) AND NOT (old_internal AND new_internal)`); trigger `qc_lot_batch_changes_internal_guard` before an insert, which reads the Incoming through the lot. Old rows have both marks false |
+| I22 | `sj_number_internal` is true only for a receipt that used "Tidak ada nomor SJ". Then the SJ number equals `internal_batch_number`, the SJ date is set, and the receipt exists. Equal texts without the mark prove nothing: an older receipt could store them, and its SJ number stays fixed | implemented (docs/plans/2026-12-22-qc-auto-sj.md): CHECK `qc_incomings_internal_sj_check` (`NOT sj_number_internal OR (sj_number IS NOT NULL AND sj_date IS NOT NULL AND internal_batch_number IS NOT NULL AND receipt_id IS NOT NULL AND sj_number = internal_batch_number)`). A waiting row has no receipt, so it never commits the mark; a cancelled one keeps its receipt after a full correction |
+| I23 | Before the receipt, the SJ number and date can change. After it, they change once: from the mark to a number without the mark that differs from the internal number, with a date. The new number follows the text rule of I17: 1 to 100 characters, no whitespace at the ends. A cancelled Incoming never changes them. The mark never becomes true after the receipt | implemented (docs/plans/2026-12-22-qc-auto-sj.md): trigger `qc_incomings_sj_guard` before an update of `sj_number`, `sj_date`, or `sj_number_internal` that changes one of them. It reads the old status, so the receive writes the SJ data while the status is still `AWAITING_RECEIPT`, as today, and the mark with the receipt and the status. The service checks first, under the Incoming lock, for the message |
 
 I8 replaces I1 and I3 of [arrival-document](../arrival-document/data.md). `qc_counts.opened_box_reason` stays for older counts; a new count leaves it empty.
 
@@ -69,6 +72,12 @@ I8 replaces I1 and I3 of [arrival-document](../arrival-document/data.md). `qc_co
 |---|---|---|---|
 | `QCIncoming` (`qc_incomings`), `internal_batch_number` | `id`, `slug`, `incoming_number`, `internal_batch_number` (a candidate key when not NULL) | the number is a fact of the Incoming: one per Incoming (BR57), one Incoming per number (BR59). Storing it on each lot only would repeat it and could not hold "one per Incoming" | BCNF |
 | `QCLot` (`qc_lots`), `supplier_batch_internal` | `id`, `slug`, `lot_code` | the mark depends on the lot: two lots of one Incoming can differ (a supplier batch and the internal number). `supplier_batch` repeats the Incoming number on a marked lot on purpose: the batch reads, the unique index I12, the batch gate I16, and the prints keep one column. I20 keeps the copy equal | 3NF with a guarded copy |
+
+## Normalization (change 2026-12-22)
+
+| Model (table) | Determinants | Check | Form |
+|---|---|---|---|
+| `QCIncoming` (`qc_incomings`), `sj_number_internal` | `id`, `slug`, `incoming_number` | the mark says how the receipt got its number. Equal texts do not decide it (I22), so it is a fact of the row | 3NF with a guarded copy: `sj_number` repeats the internal number while the mark is true |
 
 ## Calculation rules
 
@@ -106,6 +115,10 @@ Pure functions in `packages/shared/src/qc/incoming/final-decision-calculation.ts
    to the text of the Incoming number is refused by I20 too. A rollback of the API therefore blocks these two batch changes only; every
    other change and every other command works. The audit event of an internal number
    stays `INCOMING_UPDATED` (batch change) or the receive event.
+9. `20261222230000_qc_internal_sj` (implemented (docs/plans/2026-12-22-qc-auto-sj.md)): the column `qc_incomings.delivery_note_number_internal` with the CHECK of I22 and the
+   trigger of I23. The default gives every old row false, so it changes no meaning of a row. It is forward-only. After a rollback of the API,
+   the older API ignores the column: it receives goods with a real number as before, and it has no writer of the SJ data after the receipt.
+   Its screens show an internal number without the mark. The CHECK `qc_incomings_sj_after_receipt_check` is gone since migration 4.
 
 ## Item ledger delta (back-merge 2026-12-21)
 

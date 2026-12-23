@@ -2,7 +2,7 @@ import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.sch
 import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
 import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
-import { formatBusinessDate, formatSjDate, formatSjNumber, qty } from "@/features/qc/qc-format";
+import { formatBusinessDate, formatSjDate, formatSjNumberWithMark, qty } from "@/features/qc/qc-format";
 import { batchText, signatureBox } from "./lot-document";
 
 type Lot = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number];
@@ -25,7 +25,7 @@ export function buildArrivalDocument(incoming: ResponseQCIncomingDTO): PrintDocu
     status: INCOMING_STATUS[incoming.status].label,
     watermark: incoming.status === "CANCELLED" ? "DIBATALKAN" : null,
     fields: [
-      { label: "No. Surat Jalan", value: formatSjNumber(incoming.delivery_note_number) },
+      { label: "No. Surat Jalan", value: formatSjNumberWithMark(incoming.delivery_note_number, incoming.delivery_note_number_internal) },
       { label: "Tanggal Terbit", value: formatSjDate(incoming.delivery_note_date) },
       { label: "Department", value: "" },
       { label: "Total Carton", value: boxes.length > 0 ? formatQuantity(boxes.reduce((sum, count) => sum + count, 0)) : "" },

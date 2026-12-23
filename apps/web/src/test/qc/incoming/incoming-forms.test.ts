@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
-  PACKING_LIST_REQUIRED_MESSAGE, buildReceiveRequest, itemsAboveTolerance, receiveDocumentProblems, receiveItemLotCount, receiveItemsOfRequest, receiveLotLimitMessage,
-  receiveProblems, receiveReferences, receiveRestLine, receivedQuantity, sjDifferenceText, suggestBoxes, validateArrivalFile, type ReceiveItemLines, type ReceiveLine,
+  PACKING_LIST_REQUIRED_MESSAGE, RECEIVE_SUGGESTION_FIELDS, buildReceiveRequest, itemsAboveTolerance, needsInternalNumber, receiveAbsentSjDate, receiveDocumentProblems,
+  receiveItemLotCount, receiveItemsOfRequest, receiveLotLimitMessage, receiveSjFields, receiveSuggestionDate, receiveProblems, receiveReferences, receiveRestLine, receivedQuantity, sjDifferenceText, suggestBoxes, validateArrivalFile, type ReceiveItemLines, type ReceiveLine,
 } from "@/features/qc/incoming/incoming-forms";
 
 const fileOf = (name: string, size: number, type: string): File => {
@@ -89,6 +89,60 @@ describe("receiveDocumentProblems (final-decision BR24)", () => {
     expect(receiveDocumentProblems({ ...filled, delivery_note_number: "" }, { delivery_note_number: "SJ-OLD" }, none)).toEqual([
       { field: "delivery_note_number", message: "Nomor SJ sudah tersimpan (SJ-OLD) dan tidak bisa dikosongkan" },
     ]);
+  });
+});
+
+// final-decision BR63–BR66 (change 2026-12-22): "Tidak ada nomor SJ" takes the internal number and Tanggal terima.
+describe("receiveDocumentProblems with Tidak ada nomor SJ (BR66, AC91)", () => {
+  const marked = { packing_list_files: [] as File[], delivery_note_number: "", delivery_note_date: "", sj_files: [] as File[], delivery_note_number_absent: true };
+  const none = { packingList: false, sj: false };
+
+  test("AC91 without a Packing List file only the Packing List is refused: no SJ number, SJ date, or SJ file", () => {
+    expect(receiveDocumentProblems(marked, { delivery_note_number: null }, none)).toEqual([{ field: "packing_list_files", message: "File Packing List wajib diunggah" }]);
+  });
+
+  test("AC89 with a Packing List file and no SJ file nothing is refused", () => {
+    expect(receiveDocumentProblems({ ...marked, packing_list_files: [pdf("pl.pdf")] }, { delivery_note_number: null }, none)).toEqual([]);
+  });
+});
+
+describe("receiveSjFields (BR63, BR65, AB32)", () => {
+  test("AC89 the mark sends only delivery_note_number_absent: never a typed number or a date", () => {
+    expect(receiveSjFields({ delivery_note_number: "SJ-TYPED", delivery_note_date: "2026-12-20", delivery_note_number_absent: true })).toEqual({ delivery_note_number_absent: true });
+  });
+
+  test("without the mark the trimmed number and the date go, and an empty field is not sent", () => {
+    expect(receiveSjFields({ delivery_note_number: " SJ-01 ", delivery_note_date: "2026-12-20", delivery_note_number_absent: false })).toEqual({ delivery_note_number: "SJ-01", delivery_note_date: "2026-12-20" });
+    expect(receiveSjFields({ delivery_note_number: " ", delivery_note_date: "" })).toEqual({});
+  });
+});
+
+describe("receiveAbsentSjDate (BR65, AC94)", () => {
+  test("AC94 a stored SJ date stays; without one the SJ date is Tanggal terima", () => {
+    expect(receiveAbsentSjDate("2026-12-20", "2026-12-22")).toBe("2026-12-20");
+    expect(receiveAbsentSjDate(null, "2026-12-22")).toBe("2026-12-22");
+  });
+});
+
+describe("the internal number of Tidak ada nomor SJ (BR64, AC89, AC90)", () => {
+  const references = new Map([["poi-1", 1000]]);
+  const items = [{ po_item_slug: "poi-1", lines: [{ box_count: 40, box_content_qty: 25, supplier_batch: "B-2411", supplier_batch_absent: false }], over_receipt_reason: "" }];
+
+  test("AC89 the mark sends the trimmed number without a marked line; without the mark no number goes", () => {
+    expect(buildReceiveRequest(items, references, {}, " SJ-2612-IMP-005 ", new Set(), true).internal_batch_number).toBe("SJ-2612-IMP-005");
+    expect(buildReceiveRequest(items, references, {}, "SJ-2612-IMP-005", new Set(), false).internal_batch_number).toBeUndefined();
+  });
+
+  test("the mark alone starts the suggestion for Tanggal terima; a change of the mark is a field that can start it", () => {
+    expect(receiveSuggestionDate({ items, absent: {}, received_on: "2026-12-22", delivery_note_number_absent: true })).toEqual({ receivedOn: "2026-12-22" });
+    expect(receiveSuggestionDate({ items, absent: {}, received_on: "2026-12-22", delivery_note_number_absent: false })).toBeNull();
+    expect(RECEIVE_SUGGESTION_FIELDS.test("delivery_note_number_absent")).toBe(true);
+  });
+
+  test("the field shows while the mark or a Tidak ada batch line is checked (one number for both)", () => {
+    expect(needsInternalNumber(items, {}, true)).toBe(true);
+    expect(needsInternalNumber(items, {}, false)).toBe(false);
+    expect(needsInternalNumber([{ ...items[0]!, lines: [{ ...items[0]!.lines[0]!, supplier_batch_absent: true }] }], {}, false)).toBe(true);
   });
 });
 

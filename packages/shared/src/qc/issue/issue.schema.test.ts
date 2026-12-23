@@ -222,7 +222,9 @@ describe("Goods Issue of a special test (special-test BR11, BR23)", () => {
     expect(row.special_test).toEqual({ name: "Uji Bocor" });
     const detail = ResponseQCIssueSchema.parse({ ...special, special_test: { name: "Uji Bocor" }, reversal_blocked: "LOT_DECIDED" });
     expect(detail.reversal_blocked).toBe("LOT_DECIDED");
-    expect(QCIssueReversalBlocked).toEqual(["LOT_DECIDED"]);
+    expect(QCIssueReversalBlocked).toEqual(["LOT_DECIDED", "LOT_SORTED"]);
+    // full-inspection A5: also a Goods Issue without a special test can be blocked by a sort result.
+    expect(ResponseQCIssueSchema.parse({ ...issue, special_test: null, reversal_blocked: "LOT_SORTED" }).reversal_blocked).toBe("LOT_SORTED");
   });
 
   test("a plain Goods Issue has special_test null and reversal_blocked null", () => {

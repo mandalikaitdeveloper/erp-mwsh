@@ -1,6 +1,6 @@
 # QC special test (Uji Khusus)
 
-Status: implemented ([plan](../../../plans/2026-12-21-qc-special-test.md))
+Status: implemented ([plan](../../../plans/2026-12-21-qc-special-test.md)); change 2026-12-22 ([full-inspection](../full-inspection/README.md): a HOLD can get "Sortir 100%", and the issues of a "Cek ulang" stay in REJECT): planned ([plan](../../../plans/2026-12-22-qc-full-inspection-main.md))
 Owner modules: backend `apps/api/src/modules/application/qc/incoming/`, `qc/sampling-standard/`, `qc/internal/`; contract `packages/shared/src/qc/incoming/`, `packages/shared/src/qc/sampling-standard/`; frontend `apps/web/src/features/qc/incoming/`, `apps/web/src/features/qc/sampling-standard/`
 Base path: `/api/app/qc`
 Plans: [2026-12-21-qc-special-test](../../../plans/2026-12-21-qc-special-test.md)

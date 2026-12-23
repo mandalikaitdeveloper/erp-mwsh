@@ -142,7 +142,7 @@ describe("the decisions of the detail", () => {
 
 test("a Cek ulang keeps the live plan with its key, so the next check is a first one", async () => {
     const lot = await seedSampledLot(observer);
-    await save(lot, { result: "RECHECK", defects: THREE });
+    await save(lot, { result: "RECHECK", defects: THREE, deviation_reason: "Sampel salah ambil" });
     const view = await detailOf(lot);
     expect(view.decisions).toMatchObject([{ result: "RECHECK", sample_defect_qty: 3, recommendation: "ACCEPT" }]);
     expect(view.sampling_plan).toHaveProperty("plan_key");

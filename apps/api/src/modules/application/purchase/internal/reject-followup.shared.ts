@@ -1,5 +1,5 @@
-import { Prisma, type QCDecisionResult } from "@prisma/client";
-import { rejectDefects, sumDefects } from "@erp/shared/qc/incoming/decision-calculation";
+import { Prisma } from "@prisma/client";
+import { carriedRechecks, rejectDefects, sumDefects } from "@erp/shared/qc/incoming/decision-calculation";
 import type { ResponsePurchaseRejectFollowupDTO } from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
 import type { ResponseQCDecisionDefectDTO } from "@erp/shared/qc/incoming/decision-defect.schema";
 import { ConflictError } from "../../../../lib/errors.js";
@@ -13,8 +13,6 @@ import { assertPurchaseOrderPermission, type PurchaseOrderSupplierCategory } fro
 // The caller holds the PO row lock first (plan N2, flow.md Locking D14).
 
 const PENDING_HASH = "PENDING";
-
-type DefectRows = Parameters<typeof toDecisionDefects>[0];
 
 export type NewRejectFollowup = {
     po_id: string;
@@ -59,62 +57,62 @@ export async function refreshPurchaseOrderCoverage(
     return { status, version: po.version + 1 };
 }
 
-/** The lines of a decision with what special-test BR13 reads: its own Jumlah cacat (null: it reuses a sample) and its tests. */
-const followupLines = {
-    defect_qty: true,
+/**
+ * One check of a lot with its lines and what the rules read: its own Jumlah cacat (null: it reuses a sample) and its tests (special-test
+ * BR13), and the reason and the corrections of a "Cek ulang" (full-inspection BR19).
+ */
+const followupCheck = {
+    id: true, result: true, created_at: true, sample_decision_id: true, deviation_reason: true, defect_qty: true,
     defects: { orderBy: { position: "asc" }, select: decisionDefectSelect },
     special_tests: { select: { position: true, destructive: true } },
+    corrections: { select: { created_at: true } },
 } satisfies Prisma.QCDecisionSelect;
+type FollowupCheck = Prisma.QCDecisionGetPayload<{ select: typeof followupCheck }>;
 
-const followupSample = {
-    result: true, ...followupLines,
-    // A corrected check stays: a VOIDED follow-up keeps the lines that it had.
-    later_decisions: { where: { result: { not: "RECHECK" } }, orderBy: [{ created_at: "asc" }, { id: "asc" }], select: { result: true, created_at: true, corrections: { select: { created_at: true } }, ...followupLines } },
-} satisfies Prisma.QCDecisionSelect;
-
-type DecisionLines = { defect_qty: Prisma.Decimal | null; defects: DefectRows; special_tests: Array<{ position: number; destructive: boolean }> };
-type FollowupDecision = DecisionLines & {
-    reject_qty: Prisma.Decimal;
-    created_at: Date;
-    sample_decision: (DecisionLines & { result: QCDecisionResult; later_decisions: Array<DecisionLines & { result: QCDecisionResult; created_at: Date; corrections: Array<{ created_at: Date }> }> }) | null;
-};
+/** Every check of the lot, also a corrected one: a VOIDED follow-up keeps the lines that it had. One statement for all lots (D09). */
+const followupChecks = { orderBy: [{ created_at: "asc" }, { id: "asc" }], select: followupCheck } satisfies Prisma.QCLot$decisionsArgs;
+type FollowupSource = { qc_decision_id: string; reject_qty: Prisma.Decimal; lot: { decisions: FollowupCheck[] } };
 
 /**
  * The lines of one decision that make up REJECT (special-test BR13, AB11): the shared rule of the REJECT count. A line of a destructive
  * test never reaches Purchasing, nor does its photo. `rejectDefects` filters, so it returns the same line objects.
  */
-function rejectLinesOf(decision: DecisionLines): ResponseQCDecisionDefectDTO[] {
+function rejectLinesOf(decision: FollowupCheck): ResponseQCDecisionDefectDTO[] {
     const lines = toDecisionDefects(decision.defects);
     const counted = new Set(rejectDefects({ sample_defect_qty: decision.defect_qty?.toNumber() ?? null, defects: lines, special_tests: decision.special_tests }));
     return lines.filter((line) => counted.has(line));
 }
 
 /**
- * The baris cacat that a REJECT covers (lot-inspection BR47, BR48). The cacat sampel of the first decision stand before the own
- * lines of a later decision in two cases. A HOLD makes no follow-up of its own. And sorted lines below the REJECT mean that the
- * cacat sampel cover the rest. A final decision has no own lines: its cacat sortir stand on the checks before it that were
- * active at that moment, back to the decision before (final-decision BR13). Each decision gives only its lines of special-test BR13.
- * The lines get one series of positions.
+ * The baris cacat that a REJECT covers, as they were at its decision (lot-inspection BR47, BR48). Only the checks before it that were not
+ * corrected at that moment count, back to the decision before (final-decision BR13). First stand the issues of each "Cek ulang"
+ * (full-inspection BR19). Then the cacat sampel, in two cases: a HOLD makes no follow-up of its own, and lines below the REJECT mean that
+ * the cacat sampel cover the rest. Last stand the own lines of the decision. A final decision has none: its cacat sortir stand on the
+ * checks that reuse its sample. Each check gives only its lines of special-test BR13. The lines get one series of positions.
  */
-function defectsOf(decision: FollowupDecision): ResponseQCDecisionDefectDTO[] {
-    const { reject_qty, created_at, sample_decision: sample } = decision;
-    const before = sample?.later_decisions
-        .filter((later) => later.created_at < created_at && !later.corrections.some((correction) => correction.created_at < created_at)) ?? [];
-    const checks = before.slice(before.map((later) => later.result).lastIndexOf("DECIDED") + 1);
+function defectsOf({ qc_decision_id, reject_qty, lot }: FollowupSource): ResponseQCDecisionDefectDTO[] {
+    const decision = lot.decisions.find((check) => check.id === qc_decision_id)!;
+    const sample = lot.decisions.find((check) => check.id === decision.sample_decision_id);
+    const before = lot.decisions.filter((check) =>
+        check.created_at < decision.created_at && !check.corrections.some((correction) => correction.created_at < decision.created_at));
+    const cut = before.map((check) => check.result).lastIndexOf("DECIDED");
+    // Older rows can share a millisecond, and then the id gives no real order. A check that reuses the sample of that DECIDED is newer than it.
+    const checks = before.filter((check, index) => index > cut || (check.sample_decision_id !== null && check.sample_decision_id === before[cut]?.id));
+    const counted = new Set(carriedRechecks(before));
+    const rechecked = checks.filter((check) => counted.has(check)).flatMap(rejectLinesOf);
     const own = rejectLinesOf(decision);
-    const sorted = own.length > 0 ? own : checks.flatMap(rejectLinesOf);
-    const isSampleShown = sample?.result === "HOLD" || new Prisma.Decimal(sumDefects(sorted)).lt(reject_qty);
-    return [...(isSampleShown && sample ? rejectLinesOf(sample) : []), ...sorted].map((defect, index) => ({ ...defect, position: index + 1 }));
+    const reused = checks.filter((check) => check.result !== "RECHECK" && sample !== undefined && check.sample_decision_id === sample.id);
+    const sorted = own.length > 0 ? own : reused.flatMap(rejectLinesOf);
+    const isSampleShown = sample?.result === "HOLD" || new Prisma.Decimal(sumDefects([...rechecked, ...sorted])).lt(reject_qty);
+    return [...rechecked, ...(isSampleShown && sample ? rejectLinesOf(sample) : []), ...sorted].map((defect, index) => ({ ...defect, position: index + 1 }));
 }
-
-const followupDecision = {
-    reason: true, reject_qty: true, created_at: true, created_by_id: true, ...followupLines, sample_decision: { select: followupSample },
-} satisfies Prisma.QCDecisionSelect;
 
 /** The photo link accepts only a photo of a line that a follow-up of the PO shows (lot-inspection AB12). */
 export async function isFollowupPhoto(db: Prisma.TransactionClient, poId: string, photoSlug: string): Promise<boolean> {
-    const rows = await db.purchaseRejectFollowup.findMany({ where: { po_id: poId }, select: { decision: { select: followupDecision } } });
-    return rows.some((row) => defectsOf(row.decision).some((defect) => defect.photos.some((photo) => photo.slug === photoSlug)));
+    const rows = await db.purchaseRejectFollowup.findMany({
+        where: { po_id: poId }, select: { qc_decision_id: true, reject_qty: true, lot: { select: { decisions: followupChecks } } },
+    });
+    return rows.some((row) => defectsOf(row).some((defect) => defect.photos.some((photo) => photo.slug === photoSlug)));
 }
 
 /** The PO detail rows (api.md). viewer_can_follow_up is a display flag; the command stays the authority (BR16). */
@@ -128,8 +126,8 @@ export async function loadRejectFollowups(
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         include: {
             po_item: { select: { slug: true } },
-            lot: { select: { lot_code: true, incoming: { select: { incoming_number: true } } } },
-            decision: { select: followupDecision },
+            lot: { select: { lot_code: true, incoming: { select: { incoming_number: true } }, decisions: followupChecks } },
+            decision: { select: { reason: true, created_by_id: true } },
             voided_by_correction: { select: { reason: true } },
         },
     });
@@ -140,7 +138,7 @@ export async function loadRejectFollowups(
         holdsOrderKey = false;
     }
     return rows.map((row) => {
-        const defects = defectsOf(row.decision);
+        const defects = defectsOf(row);
         return {
             slug: row.slug,
             po_item_slug: row.po_item.slug,

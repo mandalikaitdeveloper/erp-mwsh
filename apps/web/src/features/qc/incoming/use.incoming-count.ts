@@ -3,7 +3,7 @@ import type { RequestQCIncomingCountCorrectionDTO, RequestQCIncomingCountDTO } f
 import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { CountFormValues } from "./incoming-count-form.schema";
-import { countLots } from "./incoming-count-forms";
+import { countLots, type CountLot } from "./incoming-count-forms";
 import * as incomingCountService from "./incoming-count.service";
 import { INCOMING_PURCHASE_KEYS } from "./use.incoming";
 import { useLotCommandRecovery, type LotCommandRecovery } from "./use.lot-command-recovery";
@@ -19,7 +19,14 @@ export type CountCommand = {
   after: AfterCount;
   body: Omit<RequestQCIncomingCountDTO, "idempotency_key"> | Omit<RequestQCIncomingCountCorrectionDTO, "idempotency_key">;
 };
-export type CountRecovery = LotCommandRecovery<CountCommand>;
+export type CountRecovery = LotCommandRecovery<CountCommand> & {
+  /**
+   * The lot of the last send as the dialog showed it. The dialog shows it until the answer is sure, also after a reopen (DS-M07). It stays
+   * out of the payload, because a fresh read of an unchanged lot must not end the key of an unchanged save (FS10).
+   */
+  sentLot: CountLot | null;
+  onSend: (lot: CountLot) => void;
+};
 
 // The count and its correction raise these codes after their replay check, below the lock of the PO: a resend with one of
 // them did not commit (FS12). A field error (422 VALIDATION_ERROR) can come before that check, so it is not listed.
@@ -29,6 +36,8 @@ export const COUNT_POST_REPLAY_CODES = [
   "QC_RECHECK_LIMIT",
   "QC_LOT_ALREADY_COUNTED",
   "QC_DOWNSTREAM_EXISTS",
+  // "Hitung 100%" (full-inspection api.md → Lost answers).
+  "QC_FULL_INSPECTION_NOT_OFFERED",
   "QC_COUNT_CONFIRMATION_REQUIRED",
   "QC_FG_QTY_NOT_WHOLE",
   "STOCK_INSUFFICIENT",
@@ -37,7 +46,8 @@ export const COUNT_POST_REPLAY_CODES = [
 
 /** The count and the correction share one attempt, so the page never sends two writes of the quantity at once. */
 export function useIncomingCountCommand(slug: string): CountRecovery {
-  return useLotCommandRecovery<CountCommand>({
+  const [sentLot, onSend] = useState<CountLot | null>(null);
+  const recovery = useLotCommandRecovery<CountCommand>({
     slug,
     send: (target, { body }, idempotency_key, isCurrent) => "correction_kind" in body
       ? incomingCountService.correctCount(target, { ...body, idempotency_key }, isCurrent)
@@ -51,6 +61,7 @@ export function useIncomingCountCommand(slug: string): CountRecovery {
       void invalidateItemStockCaches(client);
     },
   });
+  return { ...recovery, sentLot, onSend };
 }
 
 /** What the page opens: the count, or the correction of one stored count. */
@@ -67,8 +78,12 @@ export function useIncomingCountPart(slug: string) {
     recovery,
     target,
     /** A kept attempt opens its own dialog, whatever the user chose (DS-M07). */
-    open: (chosen: CountTarget) => setTarget(!kept ? chosen : "correction_kind" in kept.body
-      ? { kind: "CORRECTION", sourceSlug: kept.body.source_event_slug, lotSlug: kept.lot.slug } : { kind: "COUNT" }),
+    open: (chosen: CountTarget) => {
+      // FS10: a new open without a kept attempt starts with a new key, also after a sure refusal.
+      if (!kept) recovery.command.discard();
+      setTarget(!kept ? chosen : "correction_kind" in kept.body
+        ? { kind: "CORRECTION", sourceSlug: kept.body.source_event_slug, lotSlug: kept.lot.slug } : { kind: "COUNT" });
+    },
     close: () => setTarget(null),
     /** Closes the dialog after a saved count of this lot. A correction only closes it. */
     finish: (lotSlug: string) => {

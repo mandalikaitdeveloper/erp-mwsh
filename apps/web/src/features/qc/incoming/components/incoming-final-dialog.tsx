@@ -11,6 +11,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { QCFormError } from "@/features/qc/components/qc-ui";
 import { showQCApiError } from "@/features/qc/qc-form";
 import { qty } from "@/features/qc/qc-format";
+import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
 import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { useQCDraft } from "@/features/qc/use.qc-draft";
 import { finalLots, type DecisionLotRow } from "../incoming-decision-forms";
@@ -25,14 +26,15 @@ import { FinalSamples } from "./final-samples";
 import { DecisionStatusNotice } from "./incoming-decision-status";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
-import { LotDraftNotice } from "./lot-draft-notice";
+import { LotDraftMessage, LotDraftNotice } from "./lot-draft-notice";
 import { sectionTitle, touchField } from "./lot-fields";
 import { SupplierBatchAlert } from "./supplier-batch-alert";
 
 const NOTES_MAX = 2000;
+const leftList = (lotCode: string) => `Lot ${lotCode} tidak menunggu keputusan akhir lagi. Isian lot itu belum tersimpan. Periksa statusnya di halaman Incoming.`;
 
 type IncomingFinalDialogProps = { incoming: ResponseQCIncomingDTO; recovery: DecisionRecovery; initialLot?: string | undefined; onClose: () => void };
-/** The entries of the last sent save: a reopened dialog shows them while its answer is unknown (DS-M07). */
+/** The entries of the last sent save: its lot shows them until the answer is sure and shown, also in a reopened dialog (DS-M07, FS12). */
 type SentFinal = { row: DecisionLotRow; values: FinalFormValues };
 
 /** "Keputusan Akhir": the lots that both checks released, one per view (final-decision ui.md). Mount it at the page root. */
@@ -48,9 +50,14 @@ function OpenFinalDialog({ incoming, recovery, initialLot, sent, onSend, onClose
   const returnFocus = useReturnFocusToPage(true);
   const rows = finalLots(incoming);
   const [slug, setSlug] = useState(() => sent?.row.lot.slug ?? initialLot ?? rows[0]?.lot.slug);
-  // An unknown save keeps its lot, also when the Incoming already shows it as decided.
-  const uncertainRow = recovery.command.attempt?.replay ? rows.find(({ lot }) => lot.slug === sent?.row.lot.slug) ?? sent?.row : undefined;
-  const row = uncertainRow ?? rows.find(({ lot }) => lot.slug === slug) ?? rows[0];
+  // A sent save keeps its lot until its answer is sure and shown, also when the Incoming already shows that lot as decided (FS12).
+  const listedRow = rows.find(({ lot }) => lot.slug === sent?.row.lot.slug);
+  const sentRow = listedRow ?? sent?.row;
+  const row = sentRow ?? rows.find(({ lot }) => lot.slug === slug) ?? rows[0];
+  const shownRows = sentRow && (recovery.command.attempt?.replay || !listedRow) ? [sentRow] : rows;
+  // The refused lot can leave the list. Its form goes with it, so the next lot or the closing text shows this message.
+  const [refusedLot, setRefusedLot] = useState<DecisionLotRow["lot"] | null>(null);
+  const refusal = refusedLot && !shownRows.some(({ lot }) => lot.slug === refusedLot.slug) ? leftList(refusedLot.lot_code) : undefined;
 
   // BR2-F1: a failed read of the Incoming holds until the next successful read, so the Alert never shows it as an answer.
   // The read belongs to the Incoming, so the state lives above the lot key and stays through a lot change (CODE branch r3 F1).
@@ -68,10 +75,11 @@ function OpenFinalDialog({ incoming, recovery, initialLot, sent, onSend, onClose
   // FS10: a new open without an active or uncertain attempt starts with a new key, also after a sure refusal.
   useEffect(() => { if (!recovery.command.attempt) recovery.command.discard(); }, []);
 
-  if (!row) return <CountDoneDialog title="Keputusan Akhir" message="Tidak ada lot yang menunggu keputusan akhir." onClose={onClose} onCloseAutoFocus={returnFocus} />;
+  if (!row) return <CountDoneDialog title="Keputusan Akhir" message="Tidak ada lot yang menunggu keputusan akhir." refusal={refusal} onClose={onClose} onCloseAutoFocus={returnFocus} />;
   return (
-    <FinalLotDialog key={row.lot.slug} incoming={incoming} recovery={recovery} rows={uncertainRow ? [uncertainRow] : rows} row={row} sent={sent} onSend={onSend} onClose={onClose}
-      onLotChange={setSlug} onReadBatch={readBatch} batchReadFailed={batchReadFailedAt === recovery.readAt}
+    <FinalLotDialog key={row.lot.slug} incoming={incoming} recovery={recovery} rows={shownRows} row={row} sent={sent} onClose={onClose}
+      onSend={(entries) => { setRefusedLot(null); onSend(entries); }} onLotChange={(changed) => { setRefusedLot(null); setSlug(changed); }}
+      refusal={refusal} onRefusedLot={() => setRefusedLot(row.lot)} onReadBatch={readBatch} batchReadFailed={batchReadFailedAt === recovery.readAt}
       batchRefused={batchRefusedAt[row.lot.slug] === recovery.readAt}
       onBatchRefused={() => setBatchRefusedAt((refused) => ({ ...refused, [row.lot.slug]: recovery.readAt }))} />
   );
@@ -81,6 +89,10 @@ type FinalLotDialogProps = OpenFinalDialogProps & {
   rows: readonly DecisionLotRow[];
   row: DecisionLotRow;
   onLotChange: (slug: string) => void;
+  /** The refused lot that left the list. */
+  refusal: string | undefined;
+  /** Records a refusal of this lot that keeps the dialog open. */
+  onRefusedLot: () => void;
   /** Reads the Incoming again for the batch; false when the read failed. */
   onReadBatch: () => Promise<boolean>;
   /** The last read for the batch failed and no read succeeded since (BR2-F1). */
@@ -91,7 +103,7 @@ type FinalLotDialogProps = OpenFinalDialogProps & {
   onBatchRefused: () => void;
 };
 
-function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, onLotChange, onReadBatch, batchReadFailed, batchRefused, onBatchRefused }: FinalLotDialogProps) {
+function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, onLotChange, refusal, onRefusedLot, onReadBatch, batchReadFailed, batchRefused, onBatchRefused }: FinalLotDialogProps) {
   const { item, lot } = row;
   const uom = item.unit.name;
   const { command } = recovery;
@@ -100,38 +112,42 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
   const { has } = usePermissions();
   // Each sample is a Goods Issue, so it needs the key of that screen too (final-decision BR16).
   const canSample = has(PERMISSIONS.qc.issueWrite);
-  const body = useRef<HTMLDivElement>(null);
   const batchAlert = useRef<HTMLDivElement>(null);
   // BR43: the lot needs its supplier batch; a server refusal counts until the next successful read (OpenFinalDialog).
   const batchMissing = lot.supplier_batch === null || batchRefused;
   const stored = lot.destination_warehouse ?? item.destination_warehouse ?? incoming.destination_warehouse;
   const form = useForm<FinalFormValues>({ defaultValues: blankFinalValues(stored?.slug), resolver: zodResolver(finalFormSchema(row, canSample)), shouldFocusError: false });
   const values = form.watch();
-  const { isDirty, errors } = form.formState;
+  const { isDirty, errors, isSubmitting } = form.formState;
+  // DS-O04. react-hook-form shows the errors of a refused save when the submit ends, so the focus waits for that too.
+  const [body, focusFirstError] = useFocusFirstError<HTMLDivElement>(busy || uncertain || isSubmitting);
+  // Each refusal for a missing batch moves the focus to its Alert, after the render that shows it.
+  const [batchRefusals, setBatchRefusals] = useState(0);
+  useEffect(() => { if (batchRefusals > 0) batchAlert.current?.focus(); }, [batchRefusals]);
   const draft = useQCDraft<FinalFormValues>({
-    form: "final", lot: lot.slug, values, dirty: isDirty, paused: uncertain, parse: parseFinalDraft,
+    form: "final", lot: lot.slug, values, dirty: isDirty, paused: uncertain, sending: busy, parse: parseFinalDraft,
     onRestore: (entries) => form.reset(entries, { keepDefaultValues: true }),
   });
+  // full-inspection BR20: the form opens after the draft of the lot is read. A sent save shows its own entries.
+  const opening = draft.opening && !uncertain && !busy;
   const guard = useLotDialogGuard({ dirty: isDirty && !draft.kept, uncertain, busy, onClose });
   useEffect(() => {
     if (sent) form.reset(sent.values, { keepDefaultValues: true });
   }, []);
 
-  // The error text needs one render before its field can be found (DS-O04).
-  const focusFirstError = () => {
-    setTimeout(() => (body.current?.querySelector<HTMLElement>("[aria-invalid=true]") ?? body.current?.querySelector<HTMLElement>("[data-form-error]"))?.focus(), 0);
-  };
   useQCRefusal({ command }, (error) => {
+    draft.resume();
     if (terminalIncomingError(error)) {
       onClose();
       void recovery.reload();
       return;
     }
+    onRefusedLot();
     if (apiErrorCode(error) === "QC_SUPPLIER_BATCH_REQUIRED") {
       // A sure refusal (N11): the entries stay, the page reloads the lot, and its other writes stay open.
       onBatchRefused();
       void onReadBatch();
-      setTimeout(() => batchAlert.current?.focus(), 0);
+      setBatchRefusals((count) => count + 1);
       return;
     }
     if (apiErrorCode(error) === "STALE_VERSION") form.setError("root", { type: "server", message: "Data Incoming berubah. Periksa lagi isian Anda." });
@@ -146,7 +162,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
     onClose();
   };
   // Enter in a field submits the form too: a lot without a batch sends nothing and shows no field message.
-  const save = batchMissing ? (event?: { preventDefault: () => void }) => event?.preventDefault() : form.handleSubmit(async (entered) => {
+  const save = batchMissing || opening ? (event?: { preventDefault: () => void }) => event?.preventDefault() : form.handleSubmit(async (entered) => {
     if (busy || uncertain) return;
     onSend({ row, values: entered });
     try {
@@ -179,16 +195,18 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
         lots={rows.map((entry) => ({ slug: entry.lot.slug, label: `${entry.lot.lot_code} · ${entry.item.item.name}` }))} lot={lot.slug}
         onLotChange={(slug) => guard.requestLot(() => onLotChange(slug))}
         fact={<>Jumlah diterima <strong>{qty(lot.received_qty, uom)}</strong></>}
-        onClose={guard.requestClose} methods={form} onSubmit={save} locked={busy || uncertain}
+        onClose={guard.requestClose} methods={form} onSubmit={save} locked={busy || uncertain} opening={opening}
         notice={<>
+          <QCFormError message={refusal} />
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
           {/* The read of a refusal: the page keeps the dialog through a failed read, so the entries stay (L472). */}
           {batchMissing && !uncertain && <SupplierBatchAlert alertRef={batchAlert} lotCode={lot.lot_code} onReload={onReadBatch}
             readFailed={batchReadFailed} />}
-          {draft.restored && !uncertain && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues(stored?.slug)); }} />}
+          {draft.restored && !uncertain && !busy && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues(stored?.slug)); }} />}
+          {!uncertain && <LotDraftMessage failed={draft.failed} />}
         </>}
-        summary={overdrawn ? "Total Good — · Total Issue —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Issue ${qty(summary.total_reject_qty, uom)}`}
-        actions={<LotSaveActions saveLabel="Simpan" busy={busy} waiting={batchMissing}
+        summary={opening ? null : overdrawn ? "Total Good — · Total Issue —" : `Total Good ${qty(summary.total_good_qty, uom)} · Total Issue ${qty(summary.total_reject_qty, uom)}`}
+        actions={<LotSaveActions saveLabel="Simpan" busy={busy} waiting={batchMissing || opening}
           uncertain={uncertain} canResend={command.canResend} onResend={resend} onClose={guard.requestClose} kept />}
       >
         <div ref={body} className="flex flex-col gap-4">

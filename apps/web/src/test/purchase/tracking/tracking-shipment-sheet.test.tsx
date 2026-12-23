@@ -1769,7 +1769,7 @@ describe("documents in the shipment sheet (BR1, BR3, BR4)", () => {
 });
 
 describe("locked state after Terima Fisik (BR6, AC9)", () => {
-    const received = () => setShipment({
+    const receivedFields = () => ({
         arrived_on: "2026-12-15T00:00:00.000Z",
         is_received: true,
         qc_incoming: { ...INCOMING, status: "QUANTITY_CHECK" },
@@ -1777,6 +1777,7 @@ describe("locked state after Terima Fisik (BR6, AC9)", () => {
         destination: { slug: "gudang-rm-a", name: "Gudang RM A" },
         items: [{ po_item_slug: "item-a", ...lineItem("rm-a", "RM-A", "Bahan A"), unit: "KG", quantity: 60 }],
     });
+    const received = () => setShipment(receivedFields());
     beforeEach(() => { qcGrant = true; received(); });
 
     test("AC9: the note says what stays editable and the quantity, the dates, and the documents are read-only", () => {
@@ -1817,6 +1818,56 @@ describe("locked state after Terima Fisik (BR6, AC9)", () => {
         save();
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
         expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 1, note: "Barang sudah di gudang" } });
+    });
+
+    // final-decision BR67, AC95: the SJ fields and the mark come from one shipment snapshot.
+    test("AC95 the internal SJ number shows with Nomor internal, and a refresh with the same revision keeps the fields and the mark together", () => {
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(screen.queryByText("Nomor internal")).toBeNull();
+        view.unmount();
+
+        setShipment({ ...receivedFields(), delivery_note_number: "SJ-2612-IMP-005", delivery_note_date: "2026-12-22", delivery_note_number_internal: true });
+        const marked = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(input("Nomor SJ").value).toBe("SJ-2612-IMP-005");
+        expect(screen.getByText("Nomor internal")).toBeTruthy();
+
+        // The replacement raises no revision: the open form keeps its snapshot, so the number and its mark stay together.
+        setShipment({ ...receivedFields(), delivery_note_number: "SJ/XII/778", delivery_note_date: "2026-12-21", delivery_note_number_internal: false });
+        marked.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(input("Nomor SJ").value).toBe("SJ-2612-IMP-005");
+        expect(screen.getByText("Nomor internal")).toBeTruthy();
+        marked.unmount();
+
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(input("Nomor SJ").value).toBe("SJ/XII/778");
+        expect(screen.queryByText("Nomor internal")).toBeNull();
+    });
+
+    // C3: a pre-receipt update sent SJ-A of 20/12/2026 and lost its answer; QC then received with an internal number.
+    // The locked number, date, and mark come from the received shipment; the pending body stays only for the resend.
+    test("AC95 a restored attempt sent before the receipt does not show its SJ number and date in the locked fields beside Nomor internal", () => {
+        const pending: HeldAttempt = {
+            ...makePendingShipmentAttempt(),
+            payload: { kind: "update", variables: { poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, delivery_note_number: "SJ-A", delivery_note_date: "2026-12-20" } } },
+        };
+        setShipment({ ...receivedFields(), delivery_note_number: "SJ-2612-IMP-005", delivery_note_date: "2026-12-22", delivery_note_number_internal: true });
+        updateStatus = "uncertain";
+        updateError = new ApiOutcomeUnknownError("network", new TypeError("offline"));
+        const view = render(<SheetWithAttempt open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" attempt={pending} />);
+
+        expect(input("Nomor SJ").value).toBe("SJ-2612-IMP-005");
+        expect(input("Nomor SJ").disabled).toBe(true);
+        expect(input("Tanggal SJ").value).toBe("2026-12-22");
+        expect(screen.getByText("Nomor internal")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+        view.unmount();
+
+        // Before the receipt the same attempt shows what it sent, so a reopen never edits the payload of its key (DS-M07).
+        setShipment({ delivery_note_number: null, delivery_note_date: null });
+        render(<SheetWithAttempt open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" attempt={pending} />);
+        expect(input("Nomor SJ").value).toBe("SJ-A");
+        expect(input("Tanggal SJ").value).toBe("2026-12-20");
+        expect(screen.queryByText("Nomor internal")).toBeNull();
     });
 
     test("AC9: a 409 SHIPMENT_ALREADY_RECEIVED from the server shows its message on the form", async () => {

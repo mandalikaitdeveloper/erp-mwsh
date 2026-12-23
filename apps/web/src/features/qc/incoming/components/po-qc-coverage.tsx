@@ -8,7 +8,7 @@ import { lineItemName, lineSku } from "@/features/purchase/po/po-item-display";
 import { PoItemTypeChip } from "@/features/purchase/po/components/po-item-type-chip";
 import { useIncomingList } from "../use.incoming";
 import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
-import { QCStatusBadge } from "@/features/qc/components/qc-ui";
+import { QCSjText, QCStatusBadge } from "@/features/qc/components/qc-ui";
 import { formatSjDate, formatSjNumber, qty } from "@/features/qc/qc-format";
 
 const head = "border border-border bg-muted px-2 py-1.5 text-[9px] uppercase text-muted-foreground";
@@ -31,7 +31,9 @@ function PurchaseOrderIncomingList({ poSlug }: { poSlug: string }) {
               <Link to="/qc/incoming/$slug" params={{ slug: incoming.slug }} className="font-mono font-bold text-info hover:underline">
                 {incoming.incoming_number}
               </Link>{" "}
-              · {incoming.delivery_note_number ? `SJ ${formatSjNumber(incoming.delivery_note_number)} (${formatSjDate(incoming.delivery_note_date)})` : "SJ belum diisi"} · terverifikasi {qty(incoming.summary.accepted_qty)}
+              · {incoming.delivery_note_number
+                ? <QCSjText text={`SJ ${formatSjNumber(incoming.delivery_note_number)} (${formatSjDate(incoming.delivery_note_date)})`} internal={incoming.delivery_note_number_internal} />
+                : "SJ belum diisi"} · terverifikasi {qty(incoming.summary.accepted_qty)}
               {incoming.summary.count_adjustment_qty !== 0 && <> · koreksi hitung {qty(incoming.summary.count_adjustment_qty)}</>}
             </span>
             <QCStatusBadge label={status.label} tone={status.tone} />

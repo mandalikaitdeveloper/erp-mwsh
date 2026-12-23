@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import { QC_BA_MAX_BYTES } from "@erp/shared/qc/attachment/attachment.schema";
+import { QC_BA_MAX_ACTIVE, QC_BA_MAX_BYTES } from "@erp/shared/qc/attachment/attachment.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -10,6 +10,7 @@ import { TEST_STAFF_ID } from "../../setup.js";
 import { LOCAL_PURCHASE_KEYS, seedCountedLot, staffActor, SYSTEM_ACTOR, type IssueLot } from "../issue/issue.item.fixture.js";
 import { seedBaFiles, seedDecisionCorrection, seedHold, seedLaterDecision, type SeededDecision } from "../incoming/incoming.decision-place.fixture.js";
 import { cleanupPenyerahan } from "../penyerahan/penyerahan.fixture.js";
+import { seedHold as seedHoldOf, type HoldKind, type SeededHold } from "../qc.fixture.js";
 
 // Signed Berita Acara of a HOLD (lot-inspection BR52, BR53, AC62, AB14, AB17). The owner is the decision; its version is the one of the lot.
 // The lot is an item lot (back-merge T7b); the HOLD rows are written directly, as before.
@@ -170,6 +171,55 @@ describe("delete of a BA (BR53, AC62, AB17)", () => {
         await expect(attachmentService.remove("DECISION", hold.slug, attachment.slug, await removeInput(), SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 409, code: "QC_ATTACHMENT_LOCKED" });
     });
+});
+
+describe("delete of a BA of each owner kind (BR53; form-templates plan N5)", () => {
+    const TYPES = { decision: "DECISION", count: "COUNT" } as const;
+    const correct = async (incoming_id: string, hold: SeededHold) => {
+        await prisma.qCIncomingCorrection.create({
+            data: {
+                slug: `qcx-${crypto.randomUUID()}`, incoming_id, reason: "Koreksi fixture", occurred_on: new Date(new Date().toISOString().slice(0, 10)),
+                created_by: "qc@test.local", created_by_id: "qc", ...(hold.kind === "decision" ? { kind: "DECISION", decision_id: hold.id } : { kind: "COUNT", count_id: hold.id }),
+            },
+        });
+    };
+
+    test.each([["decision", "count"], ["count", "decision"]] as const)(
+        "a %s HOLD: works while it is open or open again, refused while a later check ends it and after its correction",
+        async (kind: HoldKind, other: HoldKind) => {
+            const { incoming_id } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lotId }, select: { incoming_id: true } });
+            const seed = (of: HoldKind, second: number) => seedHoldOf(of, { incoming_id, lot_id: lot.lotId }, new Date(Date.now() + second * 1_000));
+            const owner = await seed(kind, 60);
+            const upload = async () => (await attachmentService.upload(TYPES[kind], owner.slug, await uploadInput(), fileOf(), SYSTEM_ACTOR)).attachment.slug;
+            const remove = async (file: string) => attachmentService.remove(TYPES[kind], owner.slug, file, await removeInput(), SYSTEM_ACTOR);
+            const activeFiles = () => prisma.qCAttachment.count({ where: { deleted_at: null, OR: [{ decision_id: owner.id }, { count_id: owner.id }] } });
+            const locked = { statusCode: 409, code: "QC_ATTACHMENT_LOCKED" };
+            const [first, second, third] = [await upload(), await upload(), await upload()];
+            for (let file = 4; file <= QC_BA_MAX_ACTIVE; file += 1) await upload();
+            await expect(upload()).rejects.toMatchObject({ statusCode: 400, code: "DOCUMENT_LIMIT_REACHED" });
+
+            // Open. A later check of the other kind does not end it.
+            await seed(other, 120);
+            await remove(first);
+            // A deleted file is not an active one, so it gives its place back.
+            await upload();
+            expect(await activeFiles()).toBe(QC_BA_MAX_ACTIVE);
+
+            // Ended by a later check of its own kind.
+            const later = await seed(kind, 180);
+            await expect(remove(second)).rejects.toMatchObject(locked);
+            expect(await activeFiles()).toBe(QC_BA_MAX_ACTIVE);
+
+            // Open again after the correction of the later check.
+            await correct(incoming_id, later);
+            await remove(second);
+            expect(await activeFiles()).toBe(QC_BA_MAX_ACTIVE - 1);
+
+            await correct(incoming_id, owner);
+            await expect(remove(third)).rejects.toMatchObject(locked);
+            expect(await activeFiles()).toBe(QC_BA_MAX_ACTIVE - 1);
+        },
+    );
 });
 
 describe("routes", () => {

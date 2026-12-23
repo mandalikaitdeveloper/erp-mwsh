@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { baHoldPhotoSlugs, buildBaHoldDocument, renderBaHoldPrint } from "@/features/qc/incoming/prints/ba-hold-print";
-import { incomingWith, planFields, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
+import { renderCountPrint } from "@/features/qc/incoming/prints/count-report-print";
+import { lotSourceFields } from "@/features/qc/incoming/prints/lot-document";
+import { incomingWith, planFields, wireCount, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
 
 function printOf(lotFields: Record<string, unknown>, fields = {}) {
   const incoming = incomingWith([wireLot("lot-0012", { supplier_batch: "B-77", sampling_plan: planFields, ...lotFields })], fields);
@@ -37,14 +39,46 @@ describe("BA HOLD print (BR51, form FRM-QC-11)", () => {
     expect(document.signatures.map(({ title, role }) => [title, role])).toEqual([["Dibuat Oleh", "Quality Control"], ["Diperiksa Oleh", "Kepala Unit QC"], ["Diketahui Oleh", ""]]);
   });
 
-  test("the Catatan of the HOLD is Akar Masalah dan Kesimpulan; Tindakan Perbaikan and Pencegahan stay empty lines", () => {
-    const document = buildBaHoldDocument(printOf({ decisions: [{ ...wireHold(), notes: "Supplier salah cetak" }] }));
-    expect(document.blocks).toEqual([
-      { title: "IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan)", lines: [{ label: "Tindakan Perbaikan", text: null }, { label: "Tindakan Pencegahan", text: null }] },
-      { title: "V. Akar Masalah dan Kesimpulan", lines: [{ text: "Supplier salah cetak" }] },
-    ]);
-    const empty = buildBaHoldDocument(printOf({ decisions: [{ ...wireHold(), notes: null }] }));
-    expect(empty.blocks?.[1]?.lines).toEqual([{ text: null }, { text: null }]);
+
+  // full-inspection BR12: the action of the check goes on its line. Nothing after the check changes the BA (A7).
+  describe("Tindakan Perbaikan of Sortir 100% (full-inspection AC15, AC16)", () => {
+    const order = { at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" };
+    const ordered = (fields = {}) => ({ ...wireHold(), full_inspection: order, ...fields });
+    const sorted = (fields = {}) => wireDecision("qcd-2", {
+      result: "RELEASED", checked_qty: 991, sample_decision_slug: "qcd-hold", sampling_plan: planFields, defects: [wireDefect(1, 91, "Penyok", "SORTING")], ...fields,
+    });
+    const actions = (data: ReturnType<typeof printOf>) => buildBaHoldDocument(data).blocks?.[0]?.lines;
+    const SORT = [{ label: "Akar Permasalahan", text: null }, { label: "Tindakan Perbaikan", text: "Sortir 100%" },{ label: "Tindakan Pencegahan", text: null }];
+
+    test("AC15 the choice of the check fills the line, and only that line of the BA changes", () => {
+      const data = printOf({ decisions: [ordered()] });
+      expect(actions(data)).toEqual(SORT);
+      const [action, ...rest] = buildBaHoldDocument(data).blocks!;
+      const [, ...plainRest] = buildBaHoldDocument(printOf({ decisions: [wireHold()] })).blocks!;
+      expect(action!.title).toBe("IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan)");
+      expect(rest).toEqual(plainRest);
+      expect(renderBaHoldPrint(data)).toContain("Sortir 100%");
+    });
+
+    test.each([
+      ["the result", [ordered(), sorted()]],
+      ["the correction of the result", [ordered(), sorted({ reversed: true })]],
+      ["the final decision", [ordered(), sorted(), wireDecision("qcd-3", { good_qty: 900, reject_qty: 100, sample_decision_slug: "qcd-hold", sampling_plan: planFields })]],
+      ["its own correction", [ordered({ reversed: true })]],
+    ])("AC15 after %s the BA keeps the action, the held 1.000, and the 9 issues", (_name, decisions) => {
+      const data = printOf({ decisions });
+      const document = buildBaHoldDocument(data);
+      expect(document.blocks?.[0]?.lines).toEqual(SORT);
+      expect(document.rows).toMatchObject([{ qty: "1.000 Pcs" }]);
+      expect(document.sections?.[0]?.rows).toMatchObject([{ reason: "Tutup bocor", defect_qty: "9" }]);
+      expect(values(data)).toMatchObject({ "Jumlah cacat": "9 dari 80 unit" });
+    });
+
+    test("AC16 a move leaves the BA as it was: its lines stay empty and its number stays", () => {
+      const moved = printOf({ decisions: [ordered({ full_inspection: { ...order, at_check: false, reason: "Visual juga buruk", created_by: "kepala@example.com" } })] });
+      expect(buildBaHoldDocument(moved)).toEqual(buildBaHoldDocument(printOf({ decisions: [wireHold()] })));
+      expect(renderBaHoldPrint(moved)).not.toMatch(/Sortir 100%|Visual juga buruk/);
+    });
   });
 
   test("baHoldPhotoSlugs lists the photos that the BA prints", () => {
@@ -181,5 +215,127 @@ describe("BA HOLD print with special tests (special-test BR18)", () => {
     const html = renderBaHoldPrint(l1([hold({ special_tests: [bocor({ name: "<img src=x onerror=alert(1)>" })] })]));
     expect(html).not.toContain("<img src=x");
     expect(html).toContain("Uji Khusus — &lt;img src=x onerror=alert(1)&gt;");
+  });
+});
+
+// The lot documents print the mark of an internal SJ number (final-decision BR67, AC95).
+describe("an internal SJ number on the lot documents", () => {
+  const suratJalan = (fields: Record<string, unknown>) => lotSourceFields(printOf({}, fields)).find(({ label }) => label === "Surat Jalan")?.value;
+
+  test("AC95 the Surat Jalan field has (Nomor internal) for an internal number, none for SJ-01, none after a replacement", () => {
+    expect(suratJalan({ delivery_note_number: "SJ-2612-IMP-005", delivery_note_date: "2026-12-22", delivery_note_number_internal: true })).toBe("SJ-2612-IMP-005 (Nomor internal) (22 Des 2026)");
+    expect(suratJalan({ delivery_note_number: "SJ-01", delivery_note_number_internal: false, internal_batch_number: "SJ-01" })).toBe("SJ-01 (16 Okt 2026)");
+    expect(suratJalan({ delivery_note_number: "SJ/XII/778", delivery_note_date: "2026-12-21", delivery_note_number_internal: false })).toBe("SJ/XII/778 (21 Des 2026)");
+  });
+});
+
+// form-templates BR3, BR4 (ui.md → Prints → Berita Acara), on the printed HTML of both BA kinds.
+describe.each([
+  {
+    kind: "quality Hold", number: "BAH-202612-00001", action: "Sortir 100%",
+    print: (fields: Record<string, unknown>, note: string | null, lot: Record<string, unknown>) =>
+      renderBaHoldPrint(printOf({ decisions: [{ ...wireHold(), notes: note, ...fields }], ...lot })),
+  },
+  {
+    kind: "quantity Hold", number: "BAK-202612-00001", action: "Hitung 100%",
+    print: (fields: Record<string, unknown>, note: string | null, lot: Record<string, unknown>) => {
+      const data = printOf({ counts: [wireCount("c-1", { outcome: "HOLD", ba_number: "BAK-202612-00001", note, ...fields })], ...lot });
+      return renderCountPrint({ ...data, count: data.lot.counts[0]! });
+    },
+  },
+])("the texts on the BA of a $kind (form-templates BR3, BR4)", ({ number, action, print }) => {
+  const texts = { root_cause: "Segel box rusak", corrective_action: "Sortir ulang", preventive_action: "Ganti lakban", conclusion: null };
+  const cleared = { root_cause: null, corrective_action: null, preventive_action: null, conclusion: null };
+  const html = ({ note = null, lot = {}, ...fields }: { note?: string | null; lot?: Record<string, unknown> } & Record<string, unknown> = {}) => print(fields, note, lot);
+  /** Each titled text part as printed: the label and the text of each line; null is an empty ruled line. */
+  const parts = (printed: string) => Object.fromEntries([...printed.matchAll(/<section class="text-block"><h2[^>]*>([^<]*)<\/h2>(.*?)<\/section>/gs)].map(([, title, lines]) => [title,
+    lines!.split("</p>").slice(0, -1).map((line) => [/"block-label">([^<]*)/.exec(line)?.[1], line.includes('class="block-blank"') ? null : /"block-text">([^<]*)/.exec(line)?.[1]])]));
+  const IV = "IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan)";
+  const V = "V. Kesimpulan";
+  const EMPTY_IV = [["Akar Permasalahan", null], ["Tindakan Perbaikan", null], ["Tindakan Pencegahan", null]];
+  const receiptCorrected = { corrections: [{
+    slug: "k-1", kind: "RECEIVE", source_event_slug: "lot-0012", reason: "Salah", occurred_on: "2026-12-16", created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z",
+  }] };
+
+  test("AC1 AC2 part IV shows the three texts at their labels, part V the Kesimpulan; the number and the held quantity stay", () => {
+    const printed = html({ hold_action: { ...texts, conclusion: "Barang diretur" } });
+    expect(parts(printed)).toEqual({
+      [IV]: [["Akar Permasalahan", "Segel box rusak"], ["Tindakan Perbaikan", "Sortir ulang"], ["Tindakan Pencegahan", "Ganti lakban"]],
+      [V]: [[undefined, "Barang diretur"]],
+    });
+    expect(printed).toContain(`<p class="doc-number">${number}</p>`);
+    expect(printed).toContain('<td class="num">1.000 Pcs</td>');
+    expect(printed).not.toContain("Akar Masalah");
+  });
+
+  test.each([["never edited", { hold_action: null }], ["from an answer without the field", {}], ["with four cleared texts", { hold_action: cleared }]])(
+    "AC3 AC5 a Hold %s and without a note prints three empty ruled lines in IV and two in V", (_case, fields) => {
+      expect(parts(html(fields))).toEqual({ [IV]: EMPTY_IV, [V]: [[undefined, null], [undefined, null]] });
+    });
+
+  // full-inspection BR12: a typed "Tindakan Perbaikan" prints in place of the action that QC chose in the check.
+  describe("the action of the full inspection", () => {
+    const order = (fields = {}) => ({ at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z", ...fields });
+    const chosen = { full_inspection: order() };
+    const moved = { full_inspection: order({ at_check: false, reason: "Visual juga buruk", created_by: "kepala@example.com" }) };
+    const ACTION_IV = [["Akar Permasalahan", null], ["Tindakan Perbaikan", action], ["Tindakan Pencegahan", null]];
+
+    test.each([["never edited", {}], ["with four cleared texts", { hold_action: cleared }]])("BR12 a Hold %s prints the action at Tindakan Perbaikan only, and part V stays ours", (_case, fields) => {
+      expect(parts(html({ ...chosen, ...fields }))).toEqual({ [IV]: ACTION_IV, [V]: [[undefined, null], [undefined, null]] });
+      expect(parts(html({ ...chosen, ...fields, note: "Menunggu supplier" }))).toEqual({ [IV]: ACTION_IV, [V]: [[undefined, "Menunggu supplier"]] });
+    });
+
+    test("BR12 a typed Tindakan Perbaikan prints in place of the action", () => {
+      const printed = html({ ...chosen, hold_action: { ...texts, conclusion: "Barang diretur" } });
+      expect(parts(printed)).toEqual({
+        [IV]: [["Akar Permasalahan", "Segel box rusak"], ["Tindakan Perbaikan", "Sortir ulang"], ["Tindakan Pencegahan", "Ganti lakban"]], [V]: [[undefined, "Barang diretur"]],
+      });
+      expect(printed).not.toContain(action);
+    });
+
+    test("BR12 the other typed texts keep the action, and it returns after QC cleared Tindakan Perbaikan", () => {
+      expect(parts(html({ ...chosen, hold_action: { ...texts, corrective_action: null } }))[IV]).toEqual([["Akar Permasalahan", "Segel box rusak"], ["Tindakan Perbaikan", action], ["Tindakan Pencegahan", "Ganti lakban"]]);
+    });
+
+    test("BR12 a move by Kepala QC prints no action, with and without typed texts", () => {
+      expect(html(moved)).toBe(html());
+      expect(html({ ...moved, hold_action: cleared })).toBe(html());
+      expect(html({ ...moved, hold_action: texts })).toBe(html({ hold_action: texts }));
+    });
+  });
+
+  test("AC4 part V shows the note while the Kesimpulan is empty, and only the Kesimpulan after QC typed one", () => {
+    expect(parts(html({ note: "Menunggu supplier" }))[V]).toEqual([[undefined, "Menunggu supplier"]]);
+    expect(parts(html({ note: "Menunggu supplier", hold_action: cleared }))[V]).toEqual([[undefined, "Menunggu supplier"]]);
+    expect(parts(html({ note: "Menunggu supplier", hold_action: { ...texts, conclusion: "Barang diretur" } }))[V]).toEqual([[undefined, "Barang diretur"]]);
+  });
+
+  test("AC29 a corrected Hold and a corrected receipt print DIBATALKAN; the correction of another event does not", () => {
+    const mark = '<div class="watermark" aria-hidden="true">DIBATALKAN</div>';
+    expect(html({ reversed: true })).toContain(mark);
+    expect(html({ lot: receiptCorrected })).toContain(mark);
+    expect(html()).not.toContain("DIBATALKAN");
+    expect(html({ lot: { corrections: [{ ...receiptCorrected.corrections[0], kind: "COUNT", source_event_slug: "c-0" }] } })).not.toContain("DIBATALKAN");
+  });
+
+  test("AB5 a <script> in each text prints as text", () => {
+    const evil = "<script>alert(1)</script>";
+    const printed = html({ hold_action: { root_cause: evil, corrective_action: evil, preventive_action: evil, conclusion: evil } });
+    expect(printed).not.toContain("<script>alert(1)");
+    expect(printed.match(/&lt;script&gt;alert\(1\)&lt;\/script&gt;/g)).toHaveLength(4);
+  });
+
+  test("the signatures name the BA, also without texts, so a signed page cannot go with another BA", () => {
+    const line = `<div class="signature-area"><p class="sig-document">Tanda tangan untuk Berita Acara Pemeriksaan Barang ${number}</p>`;
+    expect(html()).toContain(line);
+    expect(html({ hold_action: { ...texts, root_cause: "Segel rusak. ".repeat(150) } })).toContain(line);
+    expect(html({ ba_number: "<b>1</b>" })).toContain("Tanda tangan untuk Berita Acara Pemeriksaan Barang &lt;b&gt;1&lt;/b&gt;</p>");
+  });
+
+  test("N11 a text keeps its line breaks and prints beside a label at the top; an empty line stays as before", () => {
+    const printed = html({ hold_action: { ...texts, root_cause: "Baris 1\nBaris 2", corrective_action: null } });
+    expect(printed).toContain('<p class="block-line long-text"><span class="block-label">Akar Permasalahan</span><span class="block-text">Baris 1\nBaris 2</span></p>');
+    expect(printed).toContain('<p class="block-line"><span class="block-label">Tindakan Perbaikan</span><span class="block-blank"></span></p>');
+    expect(printed).toMatch(/\.block-text \{[^}]*white-space: pre-wrap/);
   });
 });

@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { QCAttachmentDocumentType } from "@erp/shared/enums";
 import type { QCSamplingPlanNotApplicableDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCIssueReversalBlockedDTO } from "@erp/shared/qc/issue/issue.schema";
 import type { QCPenyerahanLotStatusDTO, QCPenyerahanStatusDTO } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import type {
   QCAttachmentDocumentTypeDTO,
   QCAuditEventTypeDTO,
   QCCountOutcomeDTO,
+  QCFullInspectionCheckDTO,
   QCFullInspectionReasonDTO,
   QCIncomingCorrectionKindDTO,
   QCIncomingStatusDTO,
@@ -91,6 +93,19 @@ export const SAMPLE_PURPOSE: Record<QCIssuePurposeDTO, string> = { ...ISSUE_PURP
 
 // The result of a quantity or a quality check (final-decision BR4, BR12).
 export const CHECK_OUTCOME: Record<QCCountOutcomeDTO, string> = { RECHECK: "Cek ulang", HOLD: "Hold", RELEASED: "Release" };
+
+// The full inspection of a HOLD, and the step of a lot that waits for its result (full-inspection ui.md → Work step of a lot).
+export const FULL_INSPECTION_NAME: Record<QCFullInspectionCheckDTO, string> = { COUNT: "Hitung 100%", QUALITY: "Sortir 100%" };
+export const FULL_INSPECTION_WAIT: Record<QCFullInspectionCheckDTO, StatusLabel> = {
+  COUNT: { label: "Menunggu hitung 100%", tone: "warning" },
+  QUALITY: { label: "Menunggu sortir", tone: "warning" },
+};
+
+// Why the server refuses the reversal of a Goods Issue. It sends one value, and LOT_DECIDED goes first (full-inspection A5).
+export const ISSUE_REVERSAL_BLOCKED: Record<QCIssueReversalBlockedDTO, string> = {
+  LOT_DECIDED: "Lot sudah diputuskan",
+  LOT_SORTED: "Lot sudah disortir. Koreksi hasil sortir dulu.",
+};
 
 // Attachment document type (FU07): a new enum value fails typecheck here.
 export const QC_DOCUMENT_TYPE: Record<QCAttachmentDocumentTypeDTO, string> = {

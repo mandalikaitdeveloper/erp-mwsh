@@ -58,6 +58,31 @@ describe("IssueDetailPage correction history", () => {
   });
 });
 
+// The lot of a Goods Issue names the SJ number with the mark of an internal one (final-decision BR67, AC95).
+describe("IssueDetailPage internal SJ number (AC95)", () => {
+  const issueWithSj = (lot: Record<string, unknown>) => ResponseQCIssueSchema.parse({
+    ...wireIssue, timeline: [], attachments: [], items: [{ ...wireIssue.items[0]!, lot: { ...wireIssue.items[0]!.lot, ...lot } }],
+  });
+
+  it("AC95 SJ-2612-IMP-005 shows with Nomor internal", async () => {
+    detail.mockResolvedValue(issueWithSj({ delivery_note_number: "SJ-2612-IMP-005", delivery_note_number_internal: true }));
+    renderPage();
+    const line = within((await screen.findByText(/SJ SJ-2612-IMP-005/)).parentElement!);
+    expect(line.getByText("Nomor internal")).toBeTruthy();
+  });
+
+  it("AC95 SJ-01 and a replaced number show without the mark", async () => {
+    detail.mockResolvedValue(issueWithSj({ delivery_note_number: "SJ-01", delivery_note_number_internal: false }));
+    const view = renderPage();
+    expect(within((await screen.findByText(/SJ SJ-01/)).parentElement!).queryByText("Nomor internal")).toBeNull();
+    view.unmount();
+
+    detail.mockResolvedValue(issueWithSj({ delivery_note_number: "SJ/XII/778", delivery_note_number_internal: false }));
+    renderPage();
+    expect(within((await screen.findByText(/SJ SJ\/XII\/778/)).parentElement!).queryByText("Nomor internal")).toBeNull();
+  });
+});
+
 describe("IssueDetailPage purpose and condition", () => {
   it("shows Prodev, and Belum diputuskan for an undecided source (lot-inspection AC64, BR50)", async () => {
     detail.mockResolvedValue(ResponseQCIssueSchema.parse({
@@ -133,6 +158,44 @@ describe("special-test Goods Issue detail: Balik (AC42, N9, DS-M07)", () => {
     expect(await screen.findByText("Lot sudah diputuskan")).toBeTruthy();
     expect(pageButton().disabled).toBe(true);
     expect(pageButton().getAttribute("aria-describedby")).toBe(screen.getByText("Lot sudah diputuskan").id);
+  });
+
+  // full-inspection A5: the server gives one value, and LOT_DECIDED goes first.
+  const SORTED = "Lot sudah disortir. Koreksi hasil sortir dulu.";
+  it("full-inspection AC23 Balik is off with its text while a sort result is active (reversal_blocked LOT_SORTED)", async () => {
+    detail.mockResolvedValue(specialIssue({ reversal_blocked: "LOT_SORTED" }));
+    renderPage(REVERSER);
+    const hint = await screen.findByText(SORTED);
+    expect(screen.queryByText("Lot sudah diputuskan")).toBeNull();
+    expect(pageButton().disabled).toBe(true);
+    expect(pageButton().getAttribute("aria-describedby")).toBe(hint.id);
+  });
+
+  it("full-inspection AC23 a sort result that lands before the reversal refuses it, and the open dialog and the page follow", async () => {
+    detail.mockResolvedValue(specialIssue());
+    reverse.mockImplementationOnce(async () => {
+      detail.mockResolvedValue(specialIssue({ reversal_blocked: "LOT_SORTED" }));
+      throw new ApiClientError(409, SORTED, { code: "QC_LOT_SORTED" });
+    });
+    await sendReversal();
+    await reasonDialog().findAllByText(SORTED);
+    expect(reasonField().value).toBe(REASON);
+    await waitFor(() => expect(reasonDialog().getByRole<HTMLButtonElement>("button", { name: BALIK }).disabled).toBe(true));
+    fireEvent.click(reasonDialog().getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: BALIK })).toBeNull());
+    expect(screen.getByText(SORTED)).toBeTruthy();
+    expect(pageButton().disabled).toBe(true);
+  });
+
+  it("full-inspection AC23 a lost answer that the resend answers with QC_LOT_SORTED unlocks the reason and shows the text", async () => {
+    detail.mockResolvedValue(specialIssue());
+    reverse.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockRejectedValueOnce(new ApiClientError(409, SORTED, { code: "QC_LOT_SORTED" }));
+    await sendReversal();
+    await reasonDialog().findByText(UNCERTAIN);
+    fireEvent.click(reasonDialog().getByRole("button", { name: "Kirim Ulang" }));
+    expect(await reasonDialog().findByText(SORTED)).toBeTruthy();
+    expect(reasonDialog().queryByText(UNCERTAIN)).toBeNull();
+    expect(readOnly()).toBe(false);
   });
 
   it("a lost answer keeps the reason read-only, a reopen does not reset it, and Kirim Ulang sends the same body and key", async () => {
@@ -404,5 +467,31 @@ describe("Balik with its dialog closed and a fresh open (CODE review fe r1)", ()
     renderPage(REVERSER);
     expect(await screen.findByText("Uji khusus merusak: Uji Bocor")).toBeTruthy();
     expect(screen.getAllByText(/Uji khusus merusak: Uji Bocor/)).toHaveLength(1);
+  });
+});
+
+// full-inspection BR19 (A10): the reversal of a loan return takes units out of the lot, so it follows the limit of a Goods Issue.
+describe("Balik Pengembalian (full-inspection AC46)", () => {
+  const returned = (fields: Record<string, unknown> = {}) => ({ slug: "ret-1", qty: 1, occurred_on: "2026-12-21", notes: null, created_by: "qc@example.com", created_at: "2026-12-21T03:00:00.000Z", reversed: false, ...fields });
+  const loan = (event = returned()) => ResponseQCIssueSchema.parse({
+    ...wireIssue, version: 2, summary: { issued_qty: 995, returned_qty: 1, settled_qty: 0, outstanding_qty: 994, item_count: 1 },
+    items: [{ ...wireIssue.items[0]!, source_condition: "HOLD", issued_qty: 995, returned_qty: 1, outstanding_qty: 994, returns: [event] }], corrections: [], timeline: [], attachments: [],
+  });
+
+  it("the refusal shows its text in the dialog and keeps the reason, and the reversal at the limit closes it", async () => {
+    const refusal = "Koreksi Cek ulang dulu";
+    detail.mockResolvedValue(loan());
+    const reverseReturn = vi.mocked(issueService.reverseReturn);
+    reverseReturn.mockRejectedValueOnce(new ApiClientError(400, refusal, { code: "QC_STATE_INVALID" })).mockResolvedValueOnce(loan(returned({ reversed: true })));
+    renderPage(REVERSER);
+    fireEvent.click(await screen.findByRole("button", { name: /^Balik pengembalian lot/ }));
+    const question = within(screen.getByRole("alertdialog", { name: "Balik Pengembalian" }));
+    fireEvent.change(question.getByRole("textbox"), { target: { value: "Salah catat" } });
+    fireEvent.click(question.getByRole("button", { name: "Balik" }));
+    expect(await question.findByText(refusal)).toBeTruthy();
+    expect(question.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Salah catat");
+    fireEvent.click(question.getByRole("button", { name: "Balik" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(reverseReturn.mock.calls.map(([slug, event]) => [slug, event])).toEqual([["iss-1", "ret-1"], ["iss-1", "ret-1"]]);
   });
 });

@@ -20718,7 +20718,7 @@
                     "receive"
                   ]
                 },
-                "description": "Terima Fisik: multipart/form-data with part payload (JSON, at most 128 KiB; delivery_note_number and delivery_note_date are optional only when the incoming has them (final-decision BR24); items[] rows with received_qty, packing_lines (the boxes of the Packing List, 1-20 lines of box_content_qty and box_count whose total equals received_qty), optional supplier_batch, optional destination_warehouse_slug to change the destination, BR14; optional over_receipt_reason, required when the item total is above the reference; optional confirm_over_tolerance, required true on every batch row when the item total is above 110% of the reference (receive-quantity-difference BR1-BR3). The reference is the shipment quantity, or the allocation without a shipment), 0-5 parts packing_list_files and 0-5 parts sj_files, at most 5 files together (else 400 DOCUMENT_LIMIT_REACHED) (Packing List and Surat Jalan; PDF/JPEG/PNG/WebP, 50 MB each, 100 MB total). The incoming must hold at least one active Packing List file after the request (400 QC_PACKING_LIST_REQUIRED). The receipt posts HOLD of the item of each lot in Gudang QC on the item ledger, one movement per receipt row in the item unit (back-merge BR2, R3); the QC decision then moves it to GOOD and REJECT, and a Penyerahan moves the GOOD to the destination. A saved receive with an item whose total differs from its reference, or an absent item, creates one QC_RECEIVE_DIFFERENCE notification per recipient (purchase:tracking:read and the category read key; receive-quantity-difference BR4, BR5); a replay creates none. Requires qc:incoming:receive and the PO category read and receive keys. 201 new, 200 replay; 400 QC_PACKING_LIST_REQUIRED, QC_SJ_REQUIRED (the code keeps its old name; the fields it names are delivery_note_number, delivery_note_date, sj_files), QC_STATE_INVALID, QC_QUANTITY_MISMATCH (no reference, or above the reference without a reason), STOCK_DATE_INVALID, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT (same key, other payload, files, or destinations), STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_NOT_ALLOWED, QC_RECEIVE_CONFIRMATION_REQUIRED (above 110% without the confirmation; details.items[] holds po_item_slug, reference_qty, received_qty). For an incoming from a shipment the receive also locks the shipment, refuses received_on before the shipment shipped_on with 422 at received_on, and sets the shipment ATA (arrived_on) to received_on (shipment-arrival BR15, BR16). Change 2026-12-21 (final-decision BR54-BR59): the web app sends one row per item and batch; rows of one item may repeat with other batches. A row may carry supplier_batch_absent: true (goods without a supplier batch; then no supplier_batch), at most one such row per item, and the root internal_batch_number (1-100 characters) is required exactly when a row is marked. A supplier_batch equal to internal_batch_number answers 422. At most 100 rows. 400 QC_INTERNAL_BATCH_TAKEN at internal_batch_number when another Incoming stores the number (read the suggestion again).",
+                "description": "Terima Fisik: multipart/form-data with part payload (JSON, at most 128 KiB; delivery_note_number and delivery_note_date are optional only when the incoming has them (final-decision BR24); items[] rows with received_qty, packing_lines (the boxes of the Packing List, 1-20 lines of box_content_qty and box_count whose total equals received_qty), optional supplier_batch, optional destination_warehouse_slug to change the destination, BR14; optional over_receipt_reason, required when the item total is above the reference; optional confirm_over_tolerance, required true on every batch row when the item total is above 110% of the reference (receive-quantity-difference BR1-BR3). The reference is the shipment quantity, or the allocation without a shipment), 0-5 parts packing_list_files and 0-5 parts sj_files, at most 5 files together (else 400 DOCUMENT_LIMIT_REACHED) (Packing List and Surat Jalan; PDF/JPEG/PNG/WebP, 50 MB each, 100 MB total). The incoming must hold at least one active Packing List file after the request (400 QC_PACKING_LIST_REQUIRED). The receipt posts HOLD of the item of each lot in Gudang QC on the item ledger, one movement per receipt row in the item unit (back-merge BR2, R3); the QC decision then moves it to GOOD and REJECT, and a Penyerahan moves the GOOD to the destination. A saved receive with an item whose total differs from its reference, or an absent item, creates one QC_RECEIVE_DIFFERENCE notification per recipient (purchase:tracking:read and the category read key; receive-quantity-difference BR4, BR5); a replay creates none. Requires qc:incoming:receive and the PO category read and receive keys. 201 new, 200 replay; 400 QC_PACKING_LIST_REQUIRED, QC_SJ_REQUIRED (the code keeps its old name; the fields it names are delivery_note_number, delivery_note_date, sj_files), QC_STATE_INVALID, QC_QUANTITY_MISMATCH (no reference, or above the reference without a reason), STOCK_DATE_INVALID, VALIDATION_ERROR (not multipart); 409 IDEMPOTENCY_CONFLICT (same key, other payload, files, or destinations), STALE_VERSION, STOCK_WAREHOUSE_FROZEN; 413 DOCUMENT_FILE_TOO_LARGE; 422 VALIDATION_ERROR, WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_NOT_ALLOWED, QC_RECEIVE_CONFIRMATION_REQUIRED (above 110% without the confirmation; details.items[] holds po_item_slug, reference_qty, received_qty). For an incoming from a shipment the receive also locks the shipment, refuses received_on before the shipment shipped_on with 422 at received_on, and sets the shipment ATA (arrived_on) to received_on (shipment-arrival BR15, BR16). Change 2026-12-21 (final-decision BR54-BR59): the web app sends one row per item and batch; rows of one item may repeat with other batches. A row may carry supplier_batch_absent: true (goods without a supplier batch; then no supplier_batch), at most one such row per item, and the root internal_batch_number (1-100 characters) is required exactly when a row is marked. A supplier_batch equal to internal_batch_number answers 422. At most 100 rows. 400 QC_INTERNAL_BATCH_TAKEN at internal_batch_number when another Incoming stores the number (read the suggestion again). Change 2026-12-22 (final-decision BR63-BR66): delivery_note_number_absent: true (\"Tidak ada nomor SJ\") with internal_batch_number replaces delivery_note_number, delivery_note_date, and the required sj_files part. The SJ number becomes the internal number, delivery_note_date the stored date or received_on, and the answer has delivery_note_number_internal: true. The mark with delivery_note_number or delivery_note_date, or without internal_batch_number, answers 422; on an incoming that stores an SJ number it answers 400 QC_STATE_INVALID at delivery_note_number_absent.",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
@@ -20826,6 +20826,58 @@
                     }
                   ],
                   "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Nomor SJ-2612-IMP-001 sudah dipakai\",\n  \"code\": \"QC_INTERNAL_BATCH_TAKEN\",\n  \"details\": [\n    {\n      \"path\": [\n        \"internal_batch_number\"\n      ],\n      \"message\": \"Nomor SJ-2612-IMP-001 sudah dipakai\"\n    }\n  ],\n  \"requestId\": \"example-request-id\"\n}"
+                },
+                {
+                  "name": "400 QC_STATE_INVALID (Tidak ada nomor SJ on a stored SJ number)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/receive",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "qc",
+                        "incoming",
+                        "{{qc_incoming_slug}}",
+                        "receive"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "payload",
+                          "type": "text",
+                          "value": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"received_on\": \"{{qc_today}}\",\n  \"delivery_note_number_absent\": true,\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"received_qty\": 10,\n      \"packing_lines\": [\n        {\n          \"box_count\": 2,\n          \"box_content_qty\": 5\n        }\n      ],\n      \"supplier_batch\": \"BATCH-A\",\n      \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\"\n    },\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"received_qty\": 5,\n      \"packing_lines\": [\n        {\n          \"box_count\": 1,\n          \"box_content_qty\": 5\n        }\n      ],\n      \"supplier_batch_absent\": true,\n      \"destination_warehouse_slug\": \"{{rm_warehouse_slug}}\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\",\n  \"internal_batch_number\": \"SJ-2612-IMP-001\"\n}"
+                        },
+                        {
+                          "key": "packing_list_files",
+                          "type": "file",
+                          "src": []
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Nomor SJ sudah tersimpan (SJ-01)\",\n  \"code\": \"QC_STATE_INVALID\",\n  \"details\": [\n    {\n      \"path\": [\n        \"delivery_note_number_absent\"\n      ],\n      \"message\": \"Nomor SJ sudah tersimpan (SJ-01)\"\n    }\n  ],\n  \"requestId\": \"example-request-id\"\n}"
                 }
               ]
             },
@@ -21600,6 +21652,120 @@
                 },
                 "description": "The same destination list for the Terima Fisik dialog (arrival-document BR14, security FS01-B1). Requires qc:incoming:receive. 200; 401; 403."
               },
+              "response": []
+            },
+            {
+              "name": "Fill the Berita Acara texts of a quality Hold (Isi Berita Acara)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions/{{qc_decision_slug}}/hold-action",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "decisions",
+                    "{{qc_decision_slug}}",
+                    "hold-action"
+                  ]
+                },
+                "description": "Isi Berita Acara of a quality Hold (form-templates BR1-BR11). JSON body, strict: idempotency_key, expected_lot_version, and the four texts root_cause, corrective_action, preventive_action, conclusion. Each text key is required and can be null; at most 2000 characters after trim, without NUL. A missing key answers 422. The answer is the Incoming with replayed; the texts are only in the detail read. The change adds one revision and raises the lot version, so send Detail QC Incoming again before the next change: it sets qc_lot_version. Requires qc:incoming:decide and the PO category read key (BR9). 200 also for a replay of the same key; 400 QC_STATE_INVALID (the Hold or its receipt was corrected), QC_HOLD_ACTION_UNCHANGED; 403 FORBIDDEN; 404 QC_DOCUMENT_NOT_FOUND; 409 STALE_VERSION, QC_HOLD_ACTION_LOCKED (an active signed BA file), IDEMPOTENCY_CONFLICT; 413 above 2 MB; 422 VALIDATION_ERROR.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_lot_version\": {{qc_lot_version}},\n  \"root_cause\": \"Segel box rusak\",\n  \"corrective_action\": \"Barang dipisah dan disortir\",\n  \"preventive_action\": null,\n  \"conclusion\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.eql(200));",
+                      "pm.test(\"Answers the Incoming detail\", () => pm.expect(pm.response.json().data.slug).to.eql(pm.collectionVariables.get(\"qc_incoming_slug\")));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Fill the Berita Acara texts of a quantity Hold (Isi Berita Acara)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/counts/{{qc_count_slug}}/hold-action",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "counts",
+                    "{{qc_count_slug}}",
+                    "hold-action"
+                  ]
+                },
+                "description": "Isi Berita Acara of a quantity Hold (form-templates BR1-BR11). JSON body, strict: idempotency_key, expected_lot_version, and the four texts root_cause, corrective_action, preventive_action, conclusion. Each text key is required and can be null; at most 2000 characters after trim, without NUL. A missing key answers 422. The answer is the Incoming with replayed; the texts are only in the detail read. The change adds one revision and raises the lot version, so send Detail QC Incoming again before the next change: it sets qc_lot_version. Requires qc:incoming:count and the PO category read and receive keys (BR9). 200 also for a replay of the same key; 400 QC_STATE_INVALID (the Hold or its receipt was corrected), QC_HOLD_ACTION_UNCHANGED; 403 FORBIDDEN; 404 QC_DOCUMENT_NOT_FOUND; 409 STALE_VERSION, QC_HOLD_ACTION_LOCKED (an active signed BA file), IDEMPOTENCY_CONFLICT; 413 above 2 MB; 422 VALIDATION_ERROR.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_lot_version\": {{qc_lot_version}},\n  \"root_cause\": \"Segel box rusak\",\n  \"corrective_action\": \"Barang dipisah dan disortir\",\n  \"preventive_action\": null,\n  \"conclusion\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.eql(200));",
+                      "pm.test(\"Answers the Incoming detail\", () => pm.expect(pm.response.json().data.slug).to.eql(pm.collectionVariables.get(\"qc_incoming_slug\")));"
+                    ]
+                  }
+                }
+              ],
               "response": []
             }
           ]

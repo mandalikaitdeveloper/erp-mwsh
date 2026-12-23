@@ -9,6 +9,8 @@ export type CountBoxWeightInput = { line_position: number; weight_qty: number; i
 export type CountBoxEntry = {
   box_lines: readonly CountBoxLineInput[];
   opened_box_count: number;
+  /** The result of "Hitung 100%", or its correction: QC opened every box (full-inspection BR8). */
+  full_count?: boolean | undefined;
   findings?: readonly CountBoxFindingInput[] | undefined;
   weights?: readonly CountBoxWeightInput[] | undefined;
 };
@@ -84,10 +86,19 @@ export function minimumOpenedBoxes(totalBoxCount: number): number {
 
 /**
  * "Jumlah box dibuka" of a count (final-decision BR1): the minimum, or the boxes with other contents when QC found more of them.
- * QC does not type it.
+ * QC does not type it. A full count opens every box instead (`findCountBoxIssues`, full-inspection BR8).
  */
 export function openedBoxes(totalBoxCount: number, findingBoxCount: number): number {
   return Math.min(Math.max(minimumOpenedBoxes(totalBoxCount), findingBoxCount), totalBoxCount);
+}
+
+/** Weighed boxes of one count item. A full count weighs every box, so a KG lot above it has no "Hitung 100%" (full-inspection A3). */
+export const QC_COUNT_MAX_WEIGHTS = 500;
+
+/** full-inspection BR4: "Hitung 100%" needs a box that the count did not open. Null: a count from before the count by boxes. */
+export function offersFullCount(count: { total_box_count: number; opened_box_count: number | null; unit: string | null }): boolean {
+  if (count.opened_box_count === null || count.opened_box_count >= count.total_box_count) return false;
+  return !isWeighedCountUnit(count.unit) || count.total_box_count <= QC_COUNT_MAX_WEIGHTS;
 }
 
 /**
@@ -234,8 +245,11 @@ export function findCountBoxIssues(entry: CountBoxEntry, lot: { unit: string | n
   const issues: CountBoxIssue[] = [];
   const weights = entry.weights ?? [];
   // The number follows the formula, so a correction never finds more weights than its form has (final-decision BR1).
-  const expected = openedBoxes(entry.box_lines.reduce((sum, line) => sum + line.box_count, 0), (entry.findings ?? []).reduce((sum, finding) => sum + finding.box_count, 0));
-  if (entry.opened_box_count !== expected) {
+  const total = entry.box_lines.reduce((sum, line) => sum + line.box_count, 0);
+  const expected = entry.full_count ? total : openedBoxes(total, (entry.findings ?? []).reduce((sum, finding) => sum + finding.box_count, 0));
+  if (entry.full_count && entry.opened_box_count !== expected) {
+    issues.push({ path: ["opened_box_count"], message: `Semua ${expected} box harus dibuka` });
+  } else if (entry.opened_box_count !== expected) {
     issues.push({ path: ["opened_box_count"], message: entry.opened_box_count < expected ? `Minimal ${expected} box dibuka` : `Jumlah box dibuka harus ${expected}` });
   }
   if (isWeighedCountUnit(lot.unit)) {

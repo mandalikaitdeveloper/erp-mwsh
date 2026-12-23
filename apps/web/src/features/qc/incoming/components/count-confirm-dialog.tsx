@@ -5,16 +5,18 @@ import { useReturnFocus } from "../use.return-focus";
 export type CountConfirmation = { received_qty: number; counted_qty: number };
 
 /** The question before a count above 110% of Jumlah diterima (BR25, AC26). The focus starts on "Batal". */
-export function CountConfirmDialog({ confirmation, unit, onCancel, onConfirm }: {
+export function CountConfirmDialog({ confirmation, unit, onCancel, onConfirm, onClosed }: {
   confirmation: CountConfirmation | null;
   unit: string | null;
   onCancel: () => void;
   onConfirm: () => void;
+  /** The question gave the focus back. Radix does that after the exit animation. */
+  onClosed: () => void;
 }) {
   const returnFocus = useReturnFocus(confirmation !== null);
   return (
     <ConfirmDialog
-      open={confirmation !== null} onOpenChange={(open) => { if (!open) onCancel(); }} onCloseAutoFocus={returnFocus}
+      open={confirmation !== null} onOpenChange={(open) => { if (!open) onCancel(); }} onCloseAutoFocus={(event) => { returnFocus(event); onClosed(); }}
       title={`Simpan ${qty(confirmation?.counted_qty, unit)}?`}
       description="Hasil hitung lebih dari 110% jumlah diterima. Periksa lagi isi per box dan jumlah box."
       confirmLabel="Simpan" onConfirm={onConfirm}

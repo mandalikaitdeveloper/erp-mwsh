@@ -10,7 +10,7 @@ import { itemBalance } from "../../fixtures/transfer.js";
 import { lotState, seedCountedItemLot as seedCountedLot } from "../qc-item.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { countBody, countedAs, countItem, NO_WEIGHT } from "./incoming.count-body.fixture.js";
-import { decisionBody, defectItem, sendDecision } from "./incoming.decision-body.fixture.js";
+import { decisionBody, defectItem, NEW_SAMPLE, recheckRow, sendDecision } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, decisionsOf, issuePaths, finalRequestOf, finish, requestOf, seedSampledLot, type Entry } from "./incoming.decision-lot.fixture.js";
 import { seedBaFiles } from "./incoming.decision-place.fixture.js";
 import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
@@ -148,7 +148,7 @@ describe("end a HOLD", () => {
         }
         expect(await decisionStateOf(lot)).toEqual(before);
         const { plan_key } = (await incomingService.detail(lot.slug, SYSTEM_ACTOR)).items![0]!.lots[0]!.sampling_plan!;
-        await incomingService.recordDecisions(lot.slug, await requestOf(lot, { defects: [defectItem(2, "Tutup bocor")], sampling_plan_key: plan_key }), staff);
+        await incomingService.recordDecisions(lot.slug, await requestOf(lot, { ...NEW_SAMPLE, defects: [defectItem(2, "Tutup bocor")], sampling_plan_key: plan_key }), staff);
         expect(await newestOf(lot)).toMatchObject({ result: "RELEASED", posting_group_id: null });
     });
 
@@ -221,7 +221,7 @@ describe("a new check of a held lot (final-decision BR34)", () => {
     /** The live plan of the lot: a check that names it takes a new sample. */
     const again = async (lot: Lot, entry: Entry) => {
         const view = await incomingService.detail(lot.slug, SYSTEM_ACTOR);
-        return save(lot, { ...entry, sampling_plan_key: view.items![0]!.lots[0]!.sampling_plan!.plan_key });
+        return save(lot, { ...NEW_SAMPLE, ...entry, sampling_plan_key: view.items![0]!.lots[0]!.sampling_plan!.plan_key });
     };
 
     test("AC44: 2 rejects of the new sample replace the 9 of the HOLD, so the final decision rejects 2", async () => {
@@ -237,7 +237,7 @@ describe("a new check of a held lot (final-decision BR34)", () => {
 
     test("a Cek ulang ends the HOLD, a second HOLD gets its own BA, and a correction opens the first HOLD again", async () => {
         const { lot, hold } = await seedHeldLot(0);
-        await again(lot, { result: "RECHECK", defects: [defectItem(1)] });
+        await again(lot, recheckRow());
         expect(await statusOf(lot)).toBeNull();
         await correctDecisionOf(lot, (await newestOf(lot)).slug);
         expect(await statusOf(lot)).toBe("HOLD");
@@ -254,8 +254,8 @@ describe("a new check of a held lot (final-decision BR34)", () => {
         if (sampling_plan?.state !== "APPLICABLE") throw new Error("the held lot has no plan");
         const { lots } = await incomingService.samplingPlans(lot.slug, { standard: sampling_plan.standard.slug }, SYSTEM_ACTOR);
         expect(lots.map((row) => [row.lot_slug, row.sampling_plan.plan_key])).toEqual([[lot.lot_slugs[0]!, sampling_plan.plan_key!]]);
-        for (let round = 0; round < 3; round += 1) await again(lot, { result: "RECHECK", defects: [defectItem(1)] });
-        await expect(again(lot, { result: "RECHECK", defects: [defectItem(1)] })).rejects.toMatchObject({ statusCode: 409, code: "QC_RECHECK_LIMIT" });
+        for (let round = 0; round < 3; round += 1) await again(lot, recheckRow());
+        await expect(again(lot, recheckRow())).rejects.toMatchObject({ statusCode: 409, code: "QC_RECHECK_LIMIT" });
     });
 });
 

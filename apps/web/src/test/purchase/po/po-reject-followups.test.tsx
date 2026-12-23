@@ -71,3 +71,15 @@ describe("special-test REJECT follow-up (AC44, BR13)", () => {
         expect(screen.getByRole("button", { name: "Lihat Foto 1: Segel lepas" })).toBeTruthy();
     });
 });
+
+// full-inspection BR19: the follow-up read adds the lines of each "Cek ulang" that counts. AC36 on a COUNT incoming: 5 issues in Cek 1, 0 in Cek 2.
+describe("the issues of a Cek ulang in the REJECT follow-up (full-inspection AC42)", () => {
+    test("lists the 5 issues with their reasons, and Purchasing opens their photos", () => {
+        view(followup([{ ...line(1, "Tutup retak"), defect_qty: 3 }, { ...line(2, "Label miring"), defect_qty: 2 }], 5));
+        expect(screen.getByRole("cell", { name: "5 Pcs" })).toBeTruthy();
+        expect(lines()).toEqual(["3 PcsTutup retakCacat sampelFoto 1", "2 PcsLabel miringCacat sampelFoto 1"]);
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Foto 1: Label miring" }));
+        expect(photoLink).toHaveBeenLastCalledWith("po-a", "photo-2");
+        expect(screen.getByRole("img", { name: "Foto 1: Label miring" })).toBeTruthy();
+    });
+});

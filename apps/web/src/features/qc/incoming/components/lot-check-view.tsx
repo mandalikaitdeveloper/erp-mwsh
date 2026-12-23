@@ -7,10 +7,11 @@ import { formatAuditTime, qty } from "@/features/qc/qc-format";
 import { round2 } from "@/features/qc/qc-form";
 import { countColumns, releaseReason } from "../incoming-count-forms";
 import { activeBaFiles, type IncomingLot } from "../incoming-decision-forms";
+import { checkAction, moveText } from "../full-inspection-text";
 import { CountColumn, GoodRows } from "./count-columns";
 import type { ShownDefectPhoto } from "./defect-photo-dialog";
 import { CountBoxes } from "./incoming-count-history";
-import { DecisionDefects, DecisionSpecialTests, isVisualDefect, ownSpecialTests } from "./incoming-decision-history";
+import { DecisionDefects, DecisionSpecialTests, isVisualDefect, ownSpecialTests, typedReasonLabel } from "./incoming-decision-history";
 import { samplingLimits } from "./incoming-sampling-plan";
 
 type Count = NonNullable<ResponseQCIncomingDTO["items"]>[number]["lots"][number]["counts"][number];
@@ -35,6 +36,9 @@ function CheckFacts({ rows }: { rows: readonly (readonly [string, ReactNode])[] 
 
 const fileNames = (check: Pick<Decision, "ba_files">) => activeBaFiles(check).map((file) => file.original_name).join(", ");
 
+/** The full inspection of a HOLD: the choice of the check, or its later move (full-inspection BR5, BR13). */
+const orderText = (...order: Parameters<typeof checkAction>) => checkAction(...order) ?? moveText(...order);
+
 function CountCheck({ count, uom }: { count: Count; uom: string | null }) {
   const difference = round2(count.actual_qty - count.expected_qty);
   // A count from before the count by boxes has only its quantities (lot-inspection BR43).
@@ -43,7 +47,7 @@ function CountCheck({ count, uom }: { count: Count; uom: string | null }) {
   return (
     <div className="flex flex-col gap-4">
       <CheckFacts rows={[
-        ["Hasil", CHECK_OUTCOME[count.outcome]], ["Waktu", formatAuditTime(count.created_at)], ["Oleh", count.created_by],
+        ["Hasil", CHECK_OUTCOME[count.outcome]], ["Tindakan", orderText(count.full_inspection, "COUNT")], ["Waktu", formatAuditTime(count.created_at)], ["Oleh", count.created_by],
         ["Jumlah box dibuka", count.opened_box_count === null ? null : `${formatQuantity(count.opened_box_count)} box`],
       ]} />
       <div className="grid items-start gap-3 sm:grid-cols-2">
@@ -73,11 +77,12 @@ function QualityCheck({ decision, uom, onOpenPhoto }: { decision: Decision; uom:
   return (
     <div className="flex flex-col gap-4">
       <CheckFacts rows={[
-        ["Hasil", qualityOutcome(decision)], ["Waktu", formatAuditTime(decision.created_at)], ["Oleh", decision.created_by],
+        ["Hasil", qualityOutcome(decision)], ["Tindakan", orderText(decision.full_inspection, "QUALITY")], ["Waktu", formatAuditTime(decision.created_at)], ["Oleh", decision.created_by],
         ["Sampel", plan ? `${formatNumber(plan.sample_size)} Pcs · ${samplingLimits(plan)}` : null],
         ["Total Issue", rejected === null ? null : qty(rejected, plan ? "Pcs" : uom)],
         ["Jumlah ditahan", decision.held_qty === null ? null : qty(decision.held_qty, uom)],
-        ["Alasan", decision.deviation_reason ?? decision.reason], ["Catatan", decision.notes],
+        ["Alasan cek lagi", decision.recheck_reason ?? null],
+        [decision.deviation_reason ? typedReasonLabel(decision) : "Alasan", decision.deviation_reason ?? decision.reason], ["Catatan", decision.notes],
         ["Berita Acara", decision.ba_number], ["BA bertanda tangan", fileNames(decision)],
       ]} />
       {decision.defects.some(isVisualDefect) && (

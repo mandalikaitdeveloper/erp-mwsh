@@ -8,7 +8,8 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import { changeSupplierBatches } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
 import { internalBatchHead } from "../../../modules/application/qc/incoming/internal/incoming-internal-batch.shared.js";
 import { qcRequestHash } from "../../../modules/application/qc/internal/qc.shared.js";
-import { holdLock, waitForLockWaiters, waitUntil } from "../../fixtures/race.js";
+import { waitForLockWaiters, waitUntil } from "../../fixtures/race.js";
+import { settleUnderHeldLock, takeNumberLock, waitersOn } from "./incoming.internal-batch.fixture.js";
 import { seedItemQcContext, shipToQc, type ItemQcContext } from "../qc-item.fixture.js";
 import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { cleanupItemIncoming } from "./incoming.item-cleanup.fixture.js";
@@ -83,46 +84,6 @@ const takenErrorOf = (number: string) => ({
     statusCode: 400, code: "QC_INTERNAL_BATCH_TAKEN", details: [{ path: ["internal_batch_number"], message: `Nomor ${number} sudah dipakai` }],
 });
 const takenError = takenErrorOf(NUMBER);
-
-// ─── Held-lock races (backend-testing → integrity.md, Pattern B; L036, L042, L153) ───
-/**
- * Sessions that wait now on the number lock of flow.md step 2 (`advisory`), or on the transaction of another writer, as a write at
- * the unique index of I18 does (`transactionid`).
- */
-async function waitersOn(event: "advisory" | "transactionid"): Promise<number> {
-    const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
-        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = ${event}`;
-    return row?.waiting ?? 0;
-}
-
-/** The number lock of flow.md step 2, taken by a test transaction. */
-const takeNumberLock = async (tx: Prisma.TransactionClient, number: string): Promise<void> => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`qc-internal-batch:${number}`}))`;
-};
-
-/**
- * Starts the calls while a test transaction holds a lock, waits until `ready`, then releases the lock. The release and the settle
- * of every call run in `finally`, so a setup timeout never leaves a call running into the fixture cleanup (T06).
- */
-async function settleUnderHeldLock(
-    take: (tx: Prisma.TransactionClient) => Promise<void>, start: () => Array<Promise<unknown>>, ready: () => Promise<void>,
-): Promise<Array<PromiseSettledResult<unknown>>> {
-    const holder = await holdLock(take);
-    let settled: Promise<Array<PromiseSettledResult<unknown>>> = Promise.resolve([]);
-    try {
-        settled = Promise.allSettled(start());
-        await ready();
-    } finally {
-        // A failed holder commit rejects release(); the nested finally still settles every call and keeps the release error.
-        try {
-            await holder.release();
-        } finally {
-            await settled;
-        }
-    }
-    return settled;
-}
 
 describe("Terima Fisik stores the internal batch number (BR56, BR57)", () => {
     test("AC78: two items with Tidak ada batch share one number; both lots have the mark and the Incoming stores it", async () => {

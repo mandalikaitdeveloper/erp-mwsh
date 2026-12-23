@@ -21,6 +21,8 @@ const POST_REPLAY_CODES = [
   "QC_HOLD_PHOTO_REQUIRED", "QC_DEFECT_PHOTO_LIMIT",
   // The special test rules run under the lot lock, after the replay lookup (special-test api.md, ui.md → Lost answer).
   "QC_SPECIAL_SAMPLE_ABOVE_LOT", "QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED", "QC_SPECIAL_DEFAULT_MISSING", "QC_SPECIAL_TEST_NOT_ALLOWED",
+  // "Sortir 100%" and its result (full-inspection api.md → Lost answers).
+  "QC_FULL_INSPECTION_NOT_OFFERED", "QC_DOWNSTREAM_EXISTS",
 ];
 
 /**

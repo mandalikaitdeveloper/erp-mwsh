@@ -1,7 +1,7 @@
 import type { ResponseQCInternalBatchSuggestionDTO } from "@erp/shared/qc/incoming/incoming.schema";
 
-// The states of "Nomor tanpa batch" (final-decision BR57–BR59). useInternalBatchSuggestion (use.incoming.ts) sends the events
-// and runs the reads; this file holds no side effect.
+// The states of "Nomor internal" (final-decision BR57–BR59, BR64): one field for "Tidak ada batch" and "Tidak ada nomor SJ".
+// useInternalBatchSuggestion (use.incoming.ts) sends the events and runs the reads; this file holds no side effect.
 
 /** The read of the current activation. At most one read of an activation runs at a time. */
 export type SuggestionRead =
@@ -11,7 +11,7 @@ export type SuggestionRead =
   | { status: "failed" };
 
 /**
- * `inactive`: no marked line, a closed dialog, or no date: no read. `active`: the field shows and the activation reads. A held
+ * `inactive`: no mark (no "Tidak ada batch" line and no "Tidak ada nomor SJ"), a closed dialog, or no date: no read. `active`: the field shows and the activation reads. A held
  * attempt (FS12) is not a phase: the hook shows and fills nothing while it holds, and its events start no read.
  */
 export type SuggestionPhase = "inactive" | "active";

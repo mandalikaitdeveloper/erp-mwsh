@@ -11,7 +11,7 @@ import * as issueService from "../../../modules/application/qc/issue/issue.servi
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
 import { traceStatements } from "../../fixtures/statements.js";
 import { connectTestClient, type StandardRow } from "../sampling-standard/sampling-standard.fixture.js";
-import { checkItem, decisionBody, defectItem, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
+import { checkItem, decisionBody, defectItem, destroyingTestItem, recheckRow, RELEASE_WITH_REASON, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { seedSampledLot, THREE } from "./incoming.decision-lot.fixture.js";
 import { jakartaDate, LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { cleanupPlanIncoming, countedLot, decisionStateOf, pcsItem, publishNamedVersion, seedPlanIncoming, wireOf, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
@@ -76,9 +76,9 @@ const decideAs = (seeded: { slug: string }, request: DecideIncomingInput, actor:
 /** "Uji Bocor" with "Uji merusak sampel" and one baris issue of 1 with the photo at `photo`. */
 const destructive = (key: string, row: Partial<SpecialTestItem> = {}, photo = 1): SpecialTestItem =>
     specialTestItem(key, { destructive: true, defects: [defectItem(1, "Bocor", [photo])], ...row });
-/** AC25: Cek ulang with no visual issue and one destructive test of 13 with Total Issue 1 (BR24 opens the outcome choice). */
-const recheckOf = (seeded: Lots, tests: (key: string) => SpecialTestItem[] = (key) => [destructive(key)]) =>
-    specialCheckOf(seeded, { result: "RECHECK" }, tests);
+/** AC25: Cek ulang with one visual issue and one destructive test of 13 without an issue (full-inspection BR15). */
+const recheckOf = (seeded: Lots, tests: (key: string) => SpecialTestItem[] = (key) => [destroyingTestItem(key)]) =>
+    specialCheckOf(seeded, recheckRow(), tests);
 
 const refusalOf = async (call: Promise<unknown>) => {
     const error = await call.then(() => null, (reason: unknown) => reason);
@@ -194,7 +194,7 @@ describe("T14 the save of a check posts the destroyed units (BR11, plan N3)", ()
 
     test("two destructive tests post two Goods Issues of 13 from one number allocation; 974 undecided", async () => {
         const seeded = await seedL1();
-        const request = await recheckOf(seeded, (key) => [destructive(key, { name: "Uji A" }, 1), destructive(key, { name: "Uji B" }, 2)]);
+        const request = await recheckOf(seeded, (key) => [destroyingTestItem(key, { name: "Uji A" }), destroyingTestItem(key, { name: "Uji B" })]);
 
         const { statements } = await traceStatements(() => decideAs(seeded, request));
 
@@ -214,7 +214,7 @@ describe("T14 the save of a check posts the destroyed units (BR11, plan N3)", ()
         const seeded = await seedL1();
         // An old photo that no corrected decision of this lot holds. createDefects refuses it after postSpecialTestIssues.
         const unknownPhoto = { defect_qty: 1, reason: "Bocor", photos: [{ photo_slug: `qdp-${crypto.randomUUID()}` }] };
-        const request = await recheckOf(seeded, (key) => [destructive(key, { defects: [unknownPhoto] })]);
+        const request = await specialCheckOf(seeded, RELEASE_WITH_REASON, (key) => [destructive(key, { defects: [unknownPhoto] })]);
         const before = await savedStateOf(seeded);
 
         const { result: refused, statements } = await traceStatements(() => refusalOf(decideAs(seeded, request)));
@@ -271,13 +271,13 @@ describe("T14 a destructive test is refused where it would destroy the lot or it
         expect((await lotOf(seeded)).row.special_test_blockers).toEqual(["DESTINATION"]);
         const before = await savedStateOf(seeded);
 
-        expect(await refusalOf(decideAs(seeded, await recheckOf(seeded, (key) => [specialTestItem(key, { name: "Uji Pecah" }), destructive(key, {}, 1)])))).toEqual({
+        expect(await refusalOf(decideAs(seeded, await recheckOf(seeded, (key) => [specialTestItem(key, { name: "Uji Pecah" }), destroyingTestItem(key)])))).toEqual({
             statusCode: 422, code: "QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED",
             details: [{ path: ["decision_items", 0, "special_tests", 1, "destructive"], reason: "DESTINATION" }],
         });
         expect(await savedStateOf(seeded)).toEqual(before);
 
-        await decideAs(seeded, await recheckOf(seeded, (key) => [specialTestItem(key, { defects: [defectItem(1, "Bocor", [1])] })]));
+        await decideAs(seeded, await specialCheckOf(seeded, RELEASE_WITH_REASON, (key) => [specialTestItem(key, { defects: [defectItem(1, "Bocor", [1])] })]));
         expect(await prisma.qCDecisionSpecialTest.count({ where: { decision: { lot_id: seeded.lot_ids[0]! } } })).toBe(1);
         expect(await prisma.qCIssue.count()).toBe(0);
     });
@@ -286,7 +286,7 @@ describe("T14 a destructive test is refused where it would destroy the lot or it
         const seeded = await seedCountLot(countedLot("30"));
         const before = await savedStateOf(seeded);
 
-        const refused = await refusalOf(decideAs(seeded, await recheckOf(seeded, (key) => [destructive(key, { name: "Uji A" }, 1), destructive(key, { name: "Uji B" }, 2)])));
+        const refused = await refusalOf(decideAs(seeded, await recheckOf(seeded, (key) => [destroyingTestItem(key, { name: "Uji A" }), destroyingTestItem(key, { name: "Uji B" })])));
         expect(refused).toEqual({ statusCode: 422, code: "QC_SPECIAL_SAMPLE_ABOVE_LOT", details: [{ path: ["decision_items", 0, "special_tests"] }] });
         expect(await savedStateOf(seeded)).toEqual(before);
     });

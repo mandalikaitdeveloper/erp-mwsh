@@ -10,7 +10,9 @@ import * as samplingStandardService from "../../../modules/application/qc/sampli
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { seedCountedItemLot as seedCountedLot } from "../qc-item.fixture.js";
 import { connectTestClient, type StandardRow } from "../sampling-standard/sampling-standard.fixture.js";
-import { checkItem, decisionBody, decisionForm, defectItem, sendDecision, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
+import {
+    checkItem, decisionBody, decisionForm, defectItem, destroyingTestItem, recheckRow, RELEASE_WITH_REASON, sendDecision, specialTestItem, type CheckRow, type SpecialTestItem,
+} from "./incoming.decision-body.fixture.js";
 import { seedSampledLot } from "./incoming.decision-lot.fixture.js";
 import { LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { BASE, token } from "./incoming.routes.fixture.js";
@@ -125,8 +127,8 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: the parse (B
     test("AC26, AB1: destroyed_qty or a Goods Issue line on the valid AC25 payload are refused at the field; without them it posts the Goods Issue of 13", async () => {
         const { seeded, path } = await seedL1();
         const t = await decider();
-        // AC25: Cek ulang without a visual issue and the destructive "Uji Bocor" with Total Issue 1 and its photo.
-        const ac25 = () => specialCheckOf(seeded, { result: "RECHECK" }, (key) => [specialTestItem(key, { destructive: true, defects: [defectItem(1, "Bocor", [1])] })]);
+        // AC25: Cek ulang with one visual issue and the destructive "Uji Bocor" without an issue (full-inspection BR15).
+        const ac25 = () => specialCheckOf(seeded, recheckRow(), (key) => [destroyingTestItem(key)]);
         const before = await savedStateOf(seeded);
 
         for (const [name, value] of [["destroyed_qty", 13], ["issue_lines", [{ qty: 13, source_condition: "HOLD" }]]] as const) {
@@ -168,7 +170,7 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: who may send
     test("AC25, AC27, BR11: a token with only qc:incoming:decide and the PO category read saves AC25 with 201: one Goods Issue of 13 and 987 undecided", async () => {
         const { seeded, path } = await seedL1();
         const t = await token([PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.categoryLocalRead]);
-        const ac25 = await specialCheckOf(seeded, { result: "RECHECK" }, (key) => [specialTestItem(key, { destructive: true, defects: [defectItem(1, "Bocor", [1])] })]);
+        const ac25 = await specialCheckOf(seeded, recheckRow(), (key) => [destroyingTestItem(key)]);
 
         const saved = await sendDecision(t, path, ac25);
 
@@ -186,7 +188,7 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: who may send
     test("AB4, AB5: a valid photo without the PO category grant answers 403 before any file is stored; the same request with it answers 201", async () => {
         const { seeded, path } = await seedL1();
         const before = await savedStateOf(seeded);
-        const withPhoto = () => specialCheckOf(seeded, { result: "RECHECK" }, (key) => [specialTestItem(key, { defects: [defectItem(1, "Bocor", [1])] })]);
+        const withPhoto = () => specialCheckOf(seeded, RELEASE_WITH_REASON, (key) => [specialTestItem(key, { defects: [defectItem(1, "Bocor", [1])] })]);
         put.mockClear();
 
         const refused = await answerOf(await sendDecision(await token(QC_INCOMING_KEYS), path, await withPhoto()));
@@ -256,7 +258,7 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: the codes of
         const { seeded, path } = await seedL1({ lots: 2 });
         const t = await decider();
 
-        expect(await answerOf(await sendDecision(t, path, await specialCheckOf(seeded, { result: "RECHECK" }, (key) => [
+        expect(await answerOf(await sendDecision(t, path, await specialCheckOf(seeded, RELEASE_WITH_REASON, (key) => [
             specialTestItem(key, { defects: [defectItem(1, "Bocor", [1, 2, 3]), defectItem(1, "Retak", [4, 5, 6])] }),
         ])))).toEqual({ status: 422, code: "QC_DEFECT_PHOTO_LIMIT", details: [[["decision_items", 0, "special_tests", 0, "defects"], "Paling banyak 5 foto per uji"]] });
         expect(put.mock.calls).toEqual([]);
@@ -265,7 +267,7 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: the codes of
         ])))).toEqual({ status: 422, code: "QC_HOLD_PHOTO_REQUIRED", details: [[["decision_items", 0, "special_tests", 0, "defects", 0, "photos"], "Foto wajib untuk Hold"]] });
         expect(await prisma.qCDecision.count()).toBe(0);
 
-        const saved = await sendDecision(t, path, await specialCheckOf(seeded, { result: "RECHECK", defects: [defectItem(5, "Penyok", [1, 2, 3, 4, 5])] }, (key) => [
+        const saved = await sendDecision(t, path, await specialCheckOf(seeded, { ...RELEASE_WITH_REASON, defects: [defectItem(5, "Penyok", [1, 2, 3, 4, 5])] }, (key) => [
             specialTestItem(key, { defects: [defectItem(1, "Bocor", [6, 7, 8, 9, 10])] }),
         ]));
         expect(saved.status).toBe(201);

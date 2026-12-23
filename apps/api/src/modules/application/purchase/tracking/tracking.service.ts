@@ -162,6 +162,7 @@ const shipmentSelect = {
             version: true,
             delivery_note_number: true,
             delivery_note_date: true,
+            delivery_note_number_internal: true,
             items: {
                 // The lots with their active count are the count result of the item (lot-inspection BR32).
                 select: {
