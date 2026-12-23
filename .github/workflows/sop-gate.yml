@@ -243,6 +243,7 @@ jobs:
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-24.04
     # test:serial runs each file in its own module registry (--isolate); 3 shards split the files by the committed per-file times (apps/api/test-timings.json).
+    # Each green shard uploads its measured times; a refresh merges the three artifacts (docs/testing/ci.md).
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -302,8 +303,17 @@ jobs:
         working-directory: apps/api
 
       - name: Backend integration tests
-        run: bun run test:serial --shard=${{ matrix.shard }}/3 --timings=test-timings.json
+        run: bun run test:serial --shard=${{ matrix.shard }}/3 --timings=shard-timings.json --timings=test-timings.json --update-timings
         working-directory: apps/api
+
+      # The measured per-file times of this shard; a refresh merges the three artifacts (docs/testing/ci.md).
+      - name: Upload this shard's test timings
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-test-timings-${{ matrix.shard }}
+          path: apps/api/shard-timings.json
+          if-no-files-found: error
+          retention-days: 30
 
   frontend-ui:
     needs: changes
