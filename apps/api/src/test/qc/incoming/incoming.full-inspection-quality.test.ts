@@ -95,7 +95,7 @@ describe("the choice Sortir 100% (BR1, BR2, BR3)", () => {
 describe("Sortir 100% with a special test (special-test BR31)", () => {
     test("special-test AC55: 3 visual issues and 1 at the Re of a special test of 13, each with a photo, save without a reason; no Goods Issue, the BA holds 1.000, and 996 are left to sort", async () => {
         const seeded = await seedSpecialLot();
-        const movements = await prisma.stockMovement.count();
+        const movements = await prisma.itemStockMovement.count();
 
         await saveSortWithTest(seeded);
 
@@ -103,7 +103,7 @@ describe("Sortir 100% with a special test (special-test BR31)", () => {
         expect([hold.result, Number(hold.held_qty), hold.deviation_reason]).toEqual(["HOLD", 1000, null]);
         expect(hold.ba_number).toMatch(/^BA-QC-KUA-/);
         expect(await prisma.qCIssue.count()).toBe(0);
-        expect(await prisma.stockMovement.count()).toBe(movements);
+        expect(await prisma.itemStockMovement.count()).toBe(movements);
         expect(await ordersOf(seeded.lot_ids[0]!)).toHaveLength(1);
         const rest = await prisma.$transaction(async (tx) => {
             const [lot] = await qcShared.lockItemLots(tx, seeded.lot_ids);

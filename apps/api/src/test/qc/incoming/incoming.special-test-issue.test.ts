@@ -87,14 +87,14 @@ const holdBalance = async (seeded: { item_ids: string[]; qc_warehouse_id: string
 describe("a check with a special test posts no Goods Issue (BR27, plan N2)", () => {
     test("AC48: Cek ulang, Hold, and Release with a special test on L1 post no Goods Issue; each lot keeps 1.000 undecided, and the Hold holds 1.000", async () => {
         const seeded = await seedL1(3);
-        const movements = await prisma.stockMovement.count();
+        const movements = await prisma.itemStockMovement.count();
 
         await decideAs(seeded, await specialCheckOf(seeded, recheckRow(), (key) => [specialTestItem(key)], 0));
         await decideAs(seeded, await specialCheckOf(seeded, { result: "HOLD", defects: THREE }, (key) => [leaking(key, 3)], 1));
         await decideAs(seeded, await specialCheckOf(seeded, RELEASE_WITH_REASON, (key) => [leaking(key)], 2));
 
         expect(await prisma.qCIssue.count()).toBe(0);
-        expect(await prisma.stockMovement.count()).toBe(movements);
+        expect(await prisma.itemStockMovement.count()).toBe(movements);
         expect(await Promise.all(seeded.lot_ids.map(lotQuantities))).toEqual([
             { hold: 1000, issued: 0, status: null },
             { hold: 1000, issued: 0, status: "HOLD" },
