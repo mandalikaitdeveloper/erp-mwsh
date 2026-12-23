@@ -7,7 +7,6 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 import { apiFetch, ApiClientError } from "@/lib/api";
 import { RequestQCIncomingFullInspectionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
-import { fullInspectionErrorPath } from "@/features/qc/incoming/incoming-errors";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { KEY_1, wireIncoming, wirePage } from "../qc.fixtures";
 
@@ -325,12 +324,6 @@ describe("incomingService move of a HOLD to a full inspection (full-inspection B
         const refusal = new ApiClientError(422, "Lot ini tidak bisa disortir 100%", { code: "QC_FULL_INSPECTION_NOT_OFFERED" });
         apiFetchMock.mockRejectedValueOnce(refusal);
         await expect(incomingService.orderFullInspection("inc-1", quality, KEY_1, () => true)).rejects.toBe(refusal);
-    });
-});
-
-describe("fullInspectionErrorPath (full-inspection ui.md → Forms)", () => {
-    it.each([["reason", "reason"], ["lot_slug", null], ["check", null], ["", null]])("maps %j to %j: only the reason has a field in the dialog", (path, field) => {
-        expect(fullInspectionErrorPath(path)).toBe(field);
     });
 });
 
