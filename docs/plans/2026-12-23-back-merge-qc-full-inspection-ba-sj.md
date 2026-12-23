@@ -228,8 +228,8 @@ No new permission key. Main's three new routes keep main's `requirePerm` and the
 
 ## Execution Context
 
-- Plan approved: PENDING (start bundle)
-- Execution mode: PENDING (start bundle)
+- Plan approved: user 2026-12-23 (start bundle: "1 = Full execution"; DESIGN+PLAN r2 APPROVED)
+- Execution mode: 1 (Full execution)
 - Transport: inline, in an Orca worker session of the Main executor (orca `worker-start`, L277)
 - Orchestrator: claude:claude-opus-5-5 (this session: dispatch, review loops, finish)
 - Doc author: claude:claude-opus-5-5 (this session; SA and ARC)
@@ -255,3 +255,4 @@ Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <co
 | self-review SA | – | claude:claude-opus-5-5 (inline) | `23fd6e5c9` | `feature-discovery` Definition of Ready | 0 | Every category Clear or N/A; BR1–BR8 each with an AC; Q1 answered; 0 ASSUMPTION. Pass |
 | self-review ARC | T3 | claude:claude-opus-5-5 (inline) | (plan commit) | `feature-plan` checklist, plan-checks greps | 0 | Every task has Owner, skill, rules, Verification; groups in hand-off order with self-review and hand-off rows; QA group complete; N2 maps all 385 main paths; the contract task holds no `apps/api/src` path; BR1–BR8 and AC1–AC11 each map to a task. Greps: the renamed fields `sj_number_internal`, `sj_number_absent` and the guard name reach 56 main files, all under T2, T5, T6, T7, T11, or T14; `LEGACY_KEYS` (S11) got AC11; no test outside `src/test/migration/` lists `qc_incomings` constraint names. Pass |
 | review DESIGN+PLAN | – | codex:gpt-6-luna medium | `284a357a78` → `4614ecc88d` | `.agents/prompt-review.md` stage DESIGN+PLAN; r1 two Orca slices, r2 one delta slice | 0 | r1 REVISE (S1 F1 partly accepted: AC4 wording; S2 both findings withdrawn; author added 6 explicit main paths to T2, T5, T11), r2 REVISE then APPROVED after the evidence (F1 quoted a command that the plan does not hold) ([r1](../reviews/2026-12-23-back-merge-qc-full-inspection-ba-sj-design-plan-r1.md), [r2](../reviews/2026-12-23-back-merge-qc-full-inspection-ba-sj-design-plan-r2.md)); no lesson (a reviewer misquote, no rule gap) |
+| task | T0 | claude:claude-opus-5-5 (inline) | `1226591eee` → (this commit) | `bun scripts/base-branch.ts --fetch --require`; `git merge-base --is-ancestor origin/staging HEAD`; `prisma migrate status` on `flamboyan_qcbm3` | 0 | base `origin/staging` `ee020374b` is an ancestor; dev database up to date; approval and mode recorded |
