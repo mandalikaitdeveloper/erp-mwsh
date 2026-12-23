@@ -133,7 +133,7 @@ Both prints stay neutral grayscale (DS-P01). They hold no company name, logo, fo
 | Part | Content | AC |
 |---|---|---|
 | I to III | as today. The watermark "DIBATALKAN" shows for a corrected Hold and for a corrected receipt | AC29 |
-| IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan) | Akar Permasalahan, Tindakan Perbaikan, Tindakan Pencegahan, in this order. A long text wraps beside its label, the label stays at the top, and line breaks stay. An empty text is one ruled line | AC1, AC3 |
+| IV. Tindakan Koreksi dan Pencegahan (diisi bila diperlukan) | Akar Permasalahan, Tindakan Perbaikan, Tindakan Pencegahan, in this order. A long text wraps beside its label, the label stays at the top, and line breaks stay. An empty text is one ruled line. An empty Tindakan Perbaikan prints the full inspection that QC chose in the check | AC1, AC3 |
 | V. Kesimpulan | `conclusion`; without it the note of the check; without both, two ruled lines | AC4, AC5 |
 | Statement and signatures | as today. The line "Tanda tangan untuk Berita Acara Pemeriksaan Barang <number>" stays with the signature boxes, so a signature page without other content still names its document | – |
 

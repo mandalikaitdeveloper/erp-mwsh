@@ -59,7 +59,7 @@ Read on `origin/main` `63743280d`. Development data: not read. CodeGraph: no ind
   prints on the existing builder. No saved check gets an update path.
 - Affected: draft PR #1068 into `staging` built the same feature on the item model. The user had it closed and deleted on 2026-12-22. Its
   code was not merged and is not reused ("buat ulang").
-- Affected: `feature/qc-full-sorting` prints its action in "Tindakan Perbaikan" of the same BA.
+- Affected: [full-inspection](../full-inspection/README.md) prints its action in "Tindakan Perbaikan" of the same BA (BR3).
 - Practice: the correction of a nonconforming output (ISO 9001:2015 clause 8.7) is separate from the corrective action that removes its
   cause (clause 10.2). Secondary source: <https://www.isms.online/iso-9001/clause-8-7-control-of-nonconforming-outputs>.
 - Practice: the supplier finds the root cause of a nonconformance in its goods, and the buyer verifies the answer. Source:
@@ -88,7 +88,7 @@ No new permission key. Every row also needs the PO category `read` key.
 |---|---|---|---|---|
 | BR1 | A Hold has four texts: Akar Permasalahan, Tindakan Perbaikan, Tindakan Pencegahan, and Kesimpulan. They exist for a quality Hold and for a quantity Hold | user 2026-12-22; FRM-QC-11 | contract, service, form | implemented |
 | BR2 | All four texts are optional. A Hold is saved and its BA prints without them | user 2026-12-22 ("ya tapi opsional kan?") | contract, service, form | implemented |
-| BR3 | Part IV of the BA prints Akar Permasalahan, Tindakan Perbaikan, and Tindakan Pencegahan, each on its own line. An empty text prints as an empty ruled line | FRM-QC-11 | print | implemented |
+| BR3 | Part IV of the BA prints Akar Permasalahan, Tindakan Perbaikan, and Tindakan Pencegahan, each on its own line. An empty Tindakan Perbaikan prints the full inspection that QC chose in the check, "Sortir 100%" or "Hitung 100%"; a move by Kepala QC does not print (full-inspection BR12). Another empty text prints as an empty ruled line | FRM-QC-11; user 2026-12-22 (full-inspection) | print | implemented |
 | BR4 | Part V of the BA is "Kesimpulan". It prints the text Kesimpulan. When that is empty, it prints the note of the check, and without a note two empty ruled lines | user 2026-12-22 (round 1) | print | implemented |
 | BR5 | QC types and changes the texts in the Berita Acara section after the Hold is saved | user 2026-12-22 ("ya", staff and Kepala QC) | service, form | implemented |
 | BR6 | The texts are locked while the Hold has an active signed BA file. The upload form says so before the upload. An upload is refused when the lot changed after the upload form opened | user 2026-12-22 ("oke") | service, form | implemented |
