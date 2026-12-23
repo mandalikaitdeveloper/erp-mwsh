@@ -19,6 +19,10 @@ import {
     keyFromUrl,
 } from "../../lib/s3.js";
 
+// An earlier file of the same process can leave a fake putObject or deleteObject: `fakeS3Storage` (qc/incoming/incoming.fixture.ts)
+// is restored only after the first file that loads the fixture. This file tests the real functions, so it restores them first.
+mock.restore();
+
 const fileSpy = spyOn(S3Client.prototype, "file").mockImplementation((_key: string) => {
     return { write: mockWrite, delete: mockDelete, presign: mockPresign } as any;
 });

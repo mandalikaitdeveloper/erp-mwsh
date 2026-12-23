@@ -48,10 +48,11 @@ Coverage: C1–C10 Clear. The user confirmed the example table and the refusals 
 | verify | T1–T3 | claude:claude-opus-5-6 | `34f087b6c` | `apps/web gate`; parity; `verify-greps`; `check:security` | 0 | web logic 5768 pass; security PASS |
 | self-review ARC, FE | T1–T3 | claude:claude-opus-5-6 | `34f087b6c` | – | – | BR72 and AC103–AC105 match the form, the columns, and the draft parser |
 | review-CODE | branch r1 | codex:gpt-6-luna | `34f087b6c` | `codex exec -s read-only` | 0 | [r1](../reviews/2026-12-24-qc-count-actual-content-code-branch-r1.md): APPROVED. The review ran through `codex exec`, not through an Orca worker as L274 asks. The reviewer sandbox was read-only, and the tree stayed clean. |
+| ci-fix | – | claude:claude-opus-5-6 | `f200dd7fc` → this commit | `bun test --serial` in the CI file order | 0 | PR #1088 `backend-integration`: 4 S3 tests failed on a fake that another test file left. 4 fail before the fix, 88 pass after. The branch also holds `bugfix/qc-sj-file-required` (user decision: one PR) |
 
 ## Record
 
 - Result: Cek Kuantitas and Koreksi Hitung take the actual contents of a box and show the Selisih at once.
 - Not run: the full UI suite (left to CI, user decision), and a browser check. The look of the columns is not checked.
-- Lessons: none. L201 already covers a test that times out under host load.
+- Lessons: L617 (the CI failure). L201 already covers a test that times out under host load.
 - QA report: n/a, Fast tier (`docs/qa/README.md`).
