@@ -3,10 +3,11 @@ import type { RequestUser } from "../../../types/index.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
 import { changeHoldAction, type HoldActionInput, type HoldActionTarget } from "../../../modules/application/qc/incoming/incoming.hold-action.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { attachReceiveDocuments, type HoldKind } from "../qc.fixture.js";
+import { receiveAtQc, seedItemQcContext, shipToQc } from "../qc-item.fixture.js";
+import type { HoldKind } from "../qc.fixture.js";
 import { boxEntry, countBody } from "./incoming.count-body.fixture.js";
 import { decide, requestOf, THREE } from "./incoming.decision-lot.fixture.js";
-import { createInput, jakartaDate, pdfFile, seedQcContext, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { pdfFile, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // One received lot of 1.000 pcs with a HOLD that the services wrote, for the write of the Berita Acara texts (docs/modules/qc/
 // form-templates; plan 2026-12-22 T14). A quality HOLD needs no count (final-decision BR28), so each lot has one check kind.
@@ -19,19 +20,13 @@ export type HeldLot = Awaited<ReturnType<typeof seedHeldLot>>;
 type Lot = { slug: string; lot_slugs: string[] };
 
 const seedReceivedLot = async () => {
-    const ctx = await seedQcContext({ ordered: [1_000] });
-    const po_item_slug = ctx.po.po_item_slugs[0]!;
-    const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug, delivery_note_qty: 1_000 }] }), SYSTEM_ACTOR);
-    await attachReceiveDocuments(incoming.slug);
-    await incomingService.receive(incoming.slug, {
-        expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
-        items: [{ po_item_slug, received_qty: 1_000, supplier_batch: "B-1" }],
-    }, SYSTEM_ACTOR);
     // A lot in pcs of the new flow, as in incoming.count-outcome.test.ts.
-    await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: incoming.slug } }, data: { uom_snapshot: "PCS" } });
-    const { id } = await prisma.qCIncoming.update({ where: { slug: incoming.slug }, data: { coverage_rule: "DIRECT" }, select: { id: true } });
+    const ctx = await seedItemQcContext({ ordered: [1_000], lines: [{ unit: "PCS", ratio: 1, item_unit: "PCS" }] });
+    const created = await shipToQc(ctx, 1_000);
+    await receiveAtQc(ctx, created.slug, [{ qty: 1_000, batch: "B-1" }]);
+    const { id } = await prisma.qCIncoming.update({ where: { slug: created.slug }, data: { coverage_rule: "DIRECT" }, select: { id: true } });
     const lot = await prisma.qCLot.findFirstOrThrow({ where: { incoming_id: id }, select: { id: true, slug: true } });
-    return { incomingId: id, slug: incoming.slug, poId: ctx.po.po_id, rmId: ctx.po.rm_ids[0]!, lotId: lot.id, lot_slugs: [lot.slug] };
+    return { incomingId: id, slug: created.slug, poId: ctx.po.po_id, itemId: ctx.po.item_ids[0]!, lotId: lot.id, lot_slugs: [lot.slug] };
 };
 
 export const readLot = async (lot: Lot) => {
@@ -132,8 +127,8 @@ export const stockOf = async (lot: HeldLot) => ({
     }),
     incoming: await prisma.qCIncoming.findUniqueOrThrow({ where: { id: lot.incomingId }, select: { status: true, version: true } }),
     po: await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: lot.poId }, select: { status: true, version: true } }),
-    movements: await prisma.stockMovement.count({ where: { entity_type: "RM", entity_id: lot.rmId } }),
-    balances: await prisma.rMStock.findMany({ where: { rm_id: lot.rmId }, orderBy: { id: "asc" }, select: { location_id: true, stock_condition: true, qty: true } }),
+    movements: await prisma.itemStockMovement.count({ where: { item_id: lot.itemId } }),
+    balances: await prisma.itemStockBalance.findMany({ where: { item_id: lot.itemId }, orderBy: { id: "asc" }, select: { warehouse_id: true, stock_condition: true, qty: true } }),
     decisions: await prisma.qCDecision.findMany({ where: { lot_id: lot.lotId }, orderBy: { slug: "asc" } }),
     counts: await prisma.qCCount.findMany({ where: { lot_id: lot.lotId }, orderBy: { slug: "asc" } }),
 });

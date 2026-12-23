@@ -17,7 +17,7 @@ import { seedBaFiles } from "../../qc/incoming/incoming.decision-place.fixture.j
 import { correctDecisionOf, decide, decisionsOf, finalRequestOf, finish, requestOf, seedSampledLot } from "../../qc/incoming/incoming.decision-lot.fixture.js";
 import { coverageOf, incomingOf, raceBehindPoLock } from "../../qc/incoming/incoming.coverage.fixture.js";
 import {
-    cleanupPlanIncoming, countedLot, pcsItem, publishNamedVersion, seedPlanIncoming, type SeededPlanIncoming,
+    countedLot, pcsItem, publishNamedVersion, seedPlanIncoming, type SeededPlanIncoming,
 } from "../../qc/incoming/incoming.sampling-plan.fixture.js";
 import { connectTestClient } from "../../qc/sampling-standard/sampling-standard.fixture.js";
 import { statementsOf } from "../../fixtures/statements.js";
@@ -42,6 +42,7 @@ import {
     type RejectScenario,
 } from "./reject-followup.fixture.js";
 import { cleanupItemQcPos, seedItemRejectScenario } from "./po-item-qc.fixture.js";
+import { cleanupItemAndPlanIncoming } from "../../qc/incoming/incoming.item-cleanup.fixture.js";
 
 // bun test --serial src/test/purchase/po/po.reject-followup.test.ts
 // Receipt flow T6: the REJECT follow-up command (AC8–AC10, AC21, AB3, T07, T08) and the PO detail rows.
@@ -570,8 +571,8 @@ describe("full-inspection BR19: the issues of a Cek ulang in the follow-up", () 
     let presign: ReturnType<typeof spyOn<typeof s3Lib, "presignUrl">>;
     beforeAll(() => { presign = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`); });
     afterAll(() => { presign.mockRestore(); });
-    beforeEach(cleanupPlanIncoming);
-    afterEach(cleanupPlanIncoming);
+    beforeEach(cleanupItemAndPlanIncoming);
+    afterEach(cleanupItemAndPlanIncoming);
 
     type Lot = { slug: string; lot_slugs: string[]; lot_id: string; po_slug: string };
     const RECHECK = (qty: number, reason: string) => recheckRow({ defects: [defectItem(qty, reason)] });
@@ -737,8 +738,8 @@ describe("special-test BR13: the follow-up shows only the lines that make up REJ
         presign.mockRestore();
         await observer.end();
     });
-    beforeEach(cleanupPlanIncoming);
-    afterEach(cleanupPlanIncoming);
+    beforeEach(cleanupItemAndPlanIncoming);
+    afterEach(cleanupItemAndPlanIncoming);
 
     const photoSlugOf = (line: { photos: Array<{ slug: string }> }) => line.photos[0]!.slug;
     /** The photo slug of every stored line of lot 0, by its reason. */

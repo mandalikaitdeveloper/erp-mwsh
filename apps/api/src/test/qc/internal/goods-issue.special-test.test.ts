@@ -6,7 +6,7 @@ import type { DecideIncomingInput } from "../../../modules/application/qc/incomi
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { postQcLotStock, postQcReceiptRows } from "../../../modules/application/qc/internal/qc-item-stock.shared.js";
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
-import { checkItem, decisionBody, defectItem, specialTestItem, type SpecialTestItem } from "../incoming/incoming.decision-body.fixture.js";
+import { checkItem, decisionBody, specialTestItem, type SpecialTestItem } from "../incoming/incoming.decision-body.fixture.js";
 import { SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { cleanupPlanIncoming, countedLot, pcsItem, publishNamedVersion, seedPlanIncoming, type SeededPlanIncoming } from "../incoming/incoming.sampling-plan.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
@@ -50,12 +50,15 @@ const seedDestructiveLots = async (input: { lots?: number; hold: number }): Prom
     return seeded;
 };
 
-/** Cek ulang of lot `lot` with one destructive "Uji Bocor" (13 units) and one baris issue of 1, on a fresh detail read. */
+/**
+ * Cek ulang of lot `lot` with one destructive "Uji Bocor" (13 units, no issue: a test at Re is refused as a new sample, full-inspection BR15)
+ * and a reason (BR15), on a fresh detail read.
+ */
 const destructiveCheckOf = async (seeded: SeededPlanIncoming, lot = 0): Promise<DecideIncomingInput> => {
     const view = await incomingService.detail(seeded.slug, SYSTEM_ACTOR);
     const row = view.items!.flatMap((item) => item.lots).find((candidate) => candidate.slug === seeded.lot_slugs[lot])!;
-    const test: SpecialTestItem = specialTestItem(row.special_plan!.plan_key, { name: "Uji Bocor", destructive: true, defects: [defectItem(1, "Bocor", [1])] });
-    return decisionBody(view, [checkItem(row, { result: "RECHECK", special_tests: [test] })]);
+    const test: SpecialTestItem = specialTestItem(row.special_plan!.plan_key, { name: "Uji Bocor", destructive: true, defects: [] });
+    return decisionBody(view, [checkItem(row, { result: "RECHECK", special_tests: [test], deviation_reason: "Sampel salah ambil" })]);
 };
 
 const holdInQc = async (seeded: SeededPlanIncoming): Promise<number> => {

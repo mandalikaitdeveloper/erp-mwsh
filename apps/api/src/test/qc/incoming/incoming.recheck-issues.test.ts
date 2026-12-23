@@ -37,7 +37,7 @@ const RECHECK = (qty: number): CheckRow => recheckRow(qty > 0 ? issues(qty) : { 
 const seedLot = (): Promise<SeededPlanIncoming> => seedDirectLot(observer);
 /** The quantities that Keputusan Akhir proposes for the lot as it is now. */
 const proposalOf = async (seeded: SeededPlanIncoming): Promise<[good: number, reject: number]> => prisma.$transaction(async (tx) => {
-    const [lot] = await qcShared.lockLots(tx, [seeded.lot_ids[0]!]);
+    const [lot] = await qcShared.lockItemLots(tx, [seeded.lot_ids[0]!]);
     const summary = summarizeFinalDecision({ received_qty: 1000, lot: toDecisionLot(lot!, await loadDecisionHistory(tx, lot!.id), null), samples: [] });
     return [summary.good_qty, summary.reject_quality_qty];
 });

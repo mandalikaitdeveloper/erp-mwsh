@@ -5,7 +5,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
-import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import type { CountIncomingInput } from "../../../modules/application/qc/incoming/incoming.count.service.js";
 import { moveToFullInspection } from "../../../modules/application/qc/incoming/incoming.full-inspection.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
@@ -14,10 +14,10 @@ import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { statementsOf } from "../../fixtures/statements.js";
 import { boxEntry, countBody, fortyBoxes, weighedBoxes } from "./incoming.count-body.fixture.js";
 import { correctDecisionOf, decide, requestOf, THREE } from "./incoming.decision-lot.fixture.js";
-import { receiveInDirectFlow, seedDirectScenario } from "./incoming.direct.fixture.js";
-import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
-import { FORBIDDEN, inOrder, refusalOf, seedReceivedLots, STALE, STATE_INVALID, type ReceivedLots } from "./incoming.full-inspection.fixture.js";
+import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { FORBIDDEN, holdAtQ, inOrder, refusalOf, seedReceivedLots, STALE, STATE_INVALID, type ReceivedLots } from "./incoming.full-inspection.fixture.js";
 import { BASE, send, token } from "./incoming.routes.fixture.js";
+import { cleanupItemAndPlanIncoming } from "./incoming.item-cleanup.fixture.js";
 
 // T10 and T11 of docs/plans/2026-12-22-qc-full-inspection-main.md: the choice "Hitung 100%" of Cek Kuantitas, the full count, and its
 // correction (docs/modules/qc/full-inspection/README.md BR1, BR2, BR4, BR8–BR10, A3, A6; api.md → Cases while a HOLD is open; notes N7,
@@ -30,8 +30,8 @@ afterAll(() => {
     put.mockRestore();
     del.mockRestore();
 });
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+beforeEach(cleanupItemAndPlanIncoming);
+afterEach(cleanupItemAndPlanIncoming);
 
 const STAFF_KEYS = [PERMISSIONS.qc.incomingCount, ...LOCAL_PURCHASE_KEYS];
 /** QC staff: the keys of a count, without the release key. */
@@ -89,7 +89,7 @@ const countsOf = (seeded: Seeded, lot = 0) => prisma.qCCount.findMany({
 const quantityOf = async (seeded: Seeded) => {
     const [coverage] = await loadSupplierCoverage(prisma, [seeded.po_id]);
     const row = await prisma.qCLot.findUniqueOrThrow({ where: { id: seeded.lot_ids[0]! } });
-    return { accepted: Number(row.accepted_qty), hold: await balanceOf(seeded.rm_ids[0]!, seeded.qc_warehouse_id, "HOLD", jakartaPeriod()), counted: row.counted_at !== null, open: Number(coverage!.open_qty) };
+    return { accepted: Number(row.accepted_qty), hold: await holdAtQ(seeded), counted: row.counted_at !== null, open: Number(coverage!.open_qty) };
 };
 const WAITING = { accepted: 1000, hold: 1000, counted: false, open: 0 };
 /** Everything that a refused request must leave as it was. */
@@ -99,7 +99,7 @@ const savedStateOf = async (seeded: Seeded) => ({
     orders: await prisma.qCFullInspection.count(),
     corrections: await prisma.qCIncomingCorrection.count({ where: { incoming_id: seeded.id } }),
     coverage: await prisma.purchaseReceiptQuantityCorrection.count({ where: { po_id: seeded.po_id } }),
-    movements: await prisma.stockMovement.count({ where: { entity_type: "RM", entity_id: { in: seeded.rm_ids } } }),
+    movements: await prisma.itemStockMovement.count({ where: { item_id: { in: seeded.item_ids } } }),
     events: await prisma.qCAuditEvent.count({ where: { incoming_id: seeded.id } }),
     incoming: await prisma.qCIncoming.findUniqueOrThrow({ where: { id: seeded.id }, select: { version: true, status: true } }),
     po: await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: seeded.po_id }, select: { version: true, status: true } }),
@@ -301,7 +301,7 @@ describe("who can save what while a HOLD is open (BR10, N7, N18)", () => {
         const seeded = await seedOrder();
         const other = await seedLot();
         const outsider = staffActor([PERMISSIONS.qc.incomingCount, PERMISSIONS.qc.incomingRelease]);
-        const reader = staffActor([PERMISSIONS.qc.incomingCount, PERMISSIONS.purchase.localRead]);
+        const reader = staffActor([PERMISSIONS.qc.incomingCount, PERMISSIONS.qc.categoryLocalRead]);
         for (const actor of [outsider, reader]) {
             await expectRefused(other, [() => count(other, ORDER, actor)], FORBIDDEN);
             await expectRefused(seeded, [() => count(seeded, fullCount(998), actor), () => correct(seeded, undefined, actor), () => correct(seeded, ORDER, actor)], FORBIDDEN);
@@ -568,16 +568,15 @@ describe("a count of 0 while a quality HOLD is open (A6, AC32, N11)", () => {
     });
 });
 
-test("M1: for a lot at an FG warehouse the audit event of a full count and of its correction keeps the paired FG beside full_count", async () => {
-    const s = await seedDirectScenario();
-    await receiveInDirectFlow(s, [{ index: 1, qty: 50 }]);
-    await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: s.incoming.slug } }, data: { uom_snapshot: "PCS" } });
-    const { id: lotId } = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: s.incoming.slug } } });
+test("M1: the audit event of a full count and of its correction keeps full_count and the quantity delta, and no paired FG", async () => {
+    // 50 in 10 boxes of 5. The old paired FG of a Kujangga lot is gone: an item lot has no pair (BR2).
+    const s = await seedReceivedLots([50], "PCS");
+    const lotId = s.lot_ids[0]!;
     const lotOf = async () => {
-        const view = await incomingService.detail(s.incoming.slug, SYSTEM_ACTOR);
+        const view = await incomingService.detail(s.slug, SYSTEM_ACTOR);
         return { view, row: view.items!.flatMap((item) => item.lots)[0]! };
     };
-    /** 50 in 10 boxes of 5; the first box holds the difference. */
+    /** The first box holds the difference. */
     const tenBoxes = (counted: number, opened: number): Entry => ({
         box_lines: [{ box_content_qty: 5, box_count: 10, has_remainder_box: false }], opened_box_count: opened, findings: [{ line_position: 1, box_count: 1, content_qty: counted - 45 }],
     });
@@ -585,10 +584,10 @@ test("M1: for a lot at an FG warehouse the audit event of a full count and of it
     const entries: Entry[] = [{ ...tenBoxes(48, minimum), outcome: "HOLD", full_inspection: true }, { ...tenBoxes(47, 10), full_count: true }];
     for (const entry of entries) {
         const { view, row } = await lotOf();
-        await incomingService.recordCounts(s.incoming.slug, countBody(view, [boxEntry(row, entry)]), STAFF);
+        await incomingService.recordCounts(s.slug, countBody(view, [boxEntry(row, entry)]), STAFF);
     }
     const { view, row } = await lotOf();
-    await incomingService.correct(s.incoming.slug, {
+    await incomingService.correct(s.slug, {
         expected_version: view.version, expected_po_version: view.po.version, idempotency_key: crypto.randomUUID(), correction_kind: "COUNT",
         source_event_slug: row.counts.at(-1)!.slug, reason: "Salah hitung", count_items: [boxEntry(row, { ...tenBoxes(46, 10), full_count: true })],
     }, STAFF);
@@ -596,13 +595,13 @@ test("M1: for a lot at an FG warehouse the audit event of a full count and of it
     const events = await prisma.qCAuditEvent.findMany({
         where: { lot_id: lotId, event_type: { in: ["INCOMING_COUNTED", "INCOMING_CORRECTED"] }, posting_group_id: { not: null } }, select: { event_type: true, payload: true },
     });
-    const paired_fgs = { [lotId]: s.ktFgId };
     expect(events).toHaveLength(3);
-    expect(events.filter((event) => event.event_type === "INCOMING_CORRECTED")).toMatchObject([{ payload: { kind: "COUNT", delta_qty: "3.00", paired_fgs } }]);
+    expect(events.filter((event) => event.event_type === "INCOMING_CORRECTED")).toMatchObject([{ payload: { kind: "COUNT", delta_qty: "3.00" } }]);
     const counted = events.filter((event) => event.event_type === "INCOMING_COUNTED");
     for (const delta_qty of ["-3.00", "-4.00"]) {
-        expect(counted.filter((event) => (event.payload as { delta_qty?: string }).delta_qty === delta_qty)).toMatchObject([{ payload: { outcome: "RELEASED", full_count: true, paired_fgs } }]);
+        expect(counted.filter((event) => (event.payload as { delta_qty?: string }).delta_qty === delta_qty)).toMatchObject([{ payload: { outcome: "RELEASED", full_count: true } }]);
     }
+    for (const event of events) expect(event.payload).not.toHaveProperty("paired_fgs");
 });
 
 describe("replay, request hash, and races (S11, D14, N17)", () => {

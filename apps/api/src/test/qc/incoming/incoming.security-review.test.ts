@@ -10,7 +10,7 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { countBody, countedAs, countItem } from "./incoming.count-body.fixture.js";
+import { countBody, countedAs, countItem, NO_WEIGHT } from "./incoming.count-body.fixture.js";
 import {
     createInput,
     fakeS3Storage,
@@ -20,7 +20,7 @@ import {
     QC_INCOMING_KEYS,
 } from "./incoming.fixture.js";
 import { cleanupDirectScenario } from "./incoming.direct.fixture.js";
-import { seedItemQcContext, shipToQc, type ItemQcContext } from "../qc-item.fixture.js";
+import { seedItemQcContext, shipToQc, unlinkFromShipment, type ItemQcContext } from "../qc-item.fixture.js";
 import { receivedIncoming, send } from "./incoming.routes.fixture.js";
 
 // bun run --cwd apps/api test src/test/qc/incoming/incoming.security-review.test.ts
@@ -64,6 +64,13 @@ const receivePayload = (sjNumber: string, versions: { incoming: number; po: numb
     received_on: jakartaDate(),
     items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60 }],
 });
+
+/** An arrival that waits for the receive with its shipment link cut, so the cancel is allowed (BR10). */
+const awaitingUnlinked = async () => {
+    const arrival = await shipToQc(ctx, 60);
+    await unlinkFromShipment(arrival.slug);
+    return arrival;
+};
 
 const activityRowsContaining = (text: string) =>
     prisma.loggingActivity.findMany({ where: { description: { contains: text } }, select: { description: true } });
@@ -113,7 +120,7 @@ describe("BE-SEC-01: user text in the activity log keeps no control character", 
     });
 
     test("L139: a cancel with a multiline reason logs one line without the breaks", async () => {
-        const { incoming } = await incomingService.create(createInput(ctx), SYSTEM_ACTOR);
+        const incoming = await awaitingUnlinked();
 
         const res = await send(localToken, "POST", `${BASE}/${incoming.slug}/cancel`, {
             expected_version: incoming.version, idempotency_key: crypto.randomUUID(), reason: "Batal\r\nFORGED\tline",
@@ -126,7 +133,7 @@ describe("BE-SEC-01: user text in the activity log keeps no control character", 
 
     test("L139: a correction with a multiline reason logs one line without the breaks", async () => {
         const received = await receivedIncoming(ctx, localToken);
-        const counted = await send(localToken, "POST", `${BASE}/${received.slug}/counts`, countBody(received, [countItem(received.items![0]!.lots[0]!, countedAs(98))]));
+        const counted = await send(localToken, "POST", `${BASE}/${received.slug}/counts`, countBody(received, [countItem(received.items![0]!.lots[0]!, { ...countedAs(98), ...NO_WEIGHT })]));
         expect(counted.status).toBe(201);
         const countedBody = ((await counted.json()) as { data: ResponseQCIncomingDTO }).data;
         const sourceSlug = countedBody.items![0]!.lots[0]!.counts[0]!.slug;
@@ -143,7 +150,7 @@ describe("BE-SEC-01: user text in the activity log keeps no control character", 
 
     // qc-full-inspection T11: the same rule for the reason of a cancel (S26, L139).
     test("a cancel with a line break in the reason logs one line without the break, and the stored reason keeps it", async () => {
-        const { incoming } = await incomingService.create(createInput(ctx), SYSTEM_ACTOR);
+        const incoming = await awaitingUnlinked();
 
         const res = await app.request(`${BASE}/${incoming.slug}/cancel`, {
             method: "POST",

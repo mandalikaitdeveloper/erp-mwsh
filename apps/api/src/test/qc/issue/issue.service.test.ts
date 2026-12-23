@@ -15,6 +15,14 @@ import {
     addDays, cleanupIssueLots, decideLot, holdAtQ, issueInput, jakartaToday, ledgerOf, LOCAL_PURCHASE_KEYS, lotState, lotVersion,
     seedCountedLot, staffActor, SYSTEM_ACTOR, type IssueLot,
 } from "./issue.item.fixture.js";
+import { finalRequestOf, finish } from "../incoming/incoming.decision-lot.fixture.js";
+import { jakartaDate } from "../incoming/incoming.fixture.js";
+import {
+    correctNewest, save, saveDestructiveSort, savedStateOf, seedDirectLot, seedDirectSpecialLot, seedOlderLots, SORT, sortResult, STAFF,
+} from "../incoming/incoming.full-inspection.fixture.js";
+import { cleanupPlanIncoming, countedLot, type SeededPlanIncoming } from "../incoming/incoming.sampling-plan.fixture.js";
+import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
+import { statementsOf } from "../../fixtures/statements.js";
 
 // Main's Goods Issue, loan return, and reversal tests on ITEM lots and the item ledger (back-merge T7, BR2, BR5, BR9). A lot holds HOLD at
 // Gudang QC in the item ledger (T6b receive). The S4-2c exits are gone (BR5): there is no release and no return without a stock move.

@@ -187,8 +187,8 @@ describe("delete of a BA of each owner kind (BR53; form-templates plan N5)", () 
     test.each([["decision", "count"], ["count", "decision"]] as const)(
         "a %s HOLD: works while it is open or open again, refused while a later check ends it and after its correction",
         async (kind: HoldKind, other: HoldKind) => {
-            const { incoming_id } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lotId }, select: { incoming_id: true } });
-            const seed = (of: HoldKind, second: number) => seedHoldOf(of, { incoming_id, lot_id: lot.lotId }, new Date(Date.now() + second * 1_000));
+            const { incoming_id } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lot_id }, select: { incoming_id: true } });
+            const seed = (of: HoldKind, second: number) => seedHoldOf(of, { incoming_id, lot_id: lot.lot_id }, new Date(Date.now() + second * 1_000));
             const owner = await seed(kind, 60);
             const upload = async () => (await attachmentService.upload(TYPES[kind], owner.slug, await uploadInput(), fileOf(), SYSTEM_ACTOR)).attachment.slug;
             const remove = async (file: string) => attachmentService.remove(TYPES[kind], owner.slug, file, await removeInput(), SYSTEM_ACTOR);

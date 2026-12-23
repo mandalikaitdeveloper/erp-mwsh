@@ -4,9 +4,10 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
-import { cleanupQcIncoming, LOCAL_PURCHASE_KEYS, pdfFile, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { LOCAL_PURCHASE_KEYS, pdfFile, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { change, FOUR_TEXTS, HOLD_KINDS, lotVersion, NO_TEXTS, removeFile, rowsOf, seedHeldLot, type HeldLot } from "../incoming/incoming.hold-action.fixture.js";
 import { auth, token } from "../incoming/incoming.routes.fixture.js";
+import { cleanupItemAndPlanIncoming } from "../incoming/incoming.item-cleanup.fixture.js";
 
 // A signed BA from a tab of before the Berita Acara texts (form-templates AB7, BR6, D14; CODE branch review B1). Such a tab raises its
 // version by itself after a refresh, so its request can carry the present version although the user signed the older texts.
@@ -18,11 +19,11 @@ afterAll(() => {
     del.mockRestore();
 });
 beforeEach(async () => {
-    await cleanupQcIncoming();
+    await cleanupItemAndPlanIncoming();
     put.mockClear();
     del.mockClear();
 });
-afterEach(cleanupQcIncoming);
+afterEach(cleanupItemAndPlanIncoming);
 
 const TYPES = { decision: "DECISION", count: "COUNT" } as const;
 const KEYS: Record<HeldLot["kind"], PermissionKey[]> = { decision: [PERMISSIONS.qc.incomingDecide], count: [PERMISSIONS.qc.incomingCount] };

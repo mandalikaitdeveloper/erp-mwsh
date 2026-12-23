@@ -117,7 +117,7 @@ describe("Sortir 100% with a destructive test (BR14)", () => {
         expect(goodsIssues.map((issue) => [issue.decision_id, issue.items.map((item) => [item.source_condition, Number(item.issued_qty)])])).toEqual([[hold.id, [["HOLD", 13]]]]);
         expect(await ordersOf(seeded.lot_ids[0]!)).toHaveLength(1);
         const rest = await prisma.$transaction(async (tx) => {
-            const [lot] = await qcShared.lockLots(tx, seeded.lot_ids);
+            const [lot] = await qcShared.lockItemLots(tx, seeded.lot_ids);
             return startDecisionQuantities(toDecisionLot(lot!, await loadDecisionHistory(tx, lot!.id), null));
         });
         expect(rest).toEqual({ good_qty: 984, reject_qty: 3 });

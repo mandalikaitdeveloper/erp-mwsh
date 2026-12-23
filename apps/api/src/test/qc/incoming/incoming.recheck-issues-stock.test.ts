@@ -11,7 +11,8 @@ import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
     correctNewest, correctionOf, inOrder, issues, lotRowOf, newestOf, newSample, PLAIN_HOLD, save, savedStateOf, seedOlderLots, seedReceivedLots, sendAs, STATE_INVALID,
 } from "./incoming.full-inspection.fixture.js";
-import { cleanupPlanIncoming, publishNamedVersion, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+import { publishNamedVersion, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+import { cleanupItemAndPlanIncoming } from "./incoming.item-cleanup.fixture.js";
 
 // T12 of docs/plans/2026-12-22-qc-full-inspection-main.md: the units of a "Cek ulang" stay in the lot while they wait for the final
 // decision (docs/modules/qc/full-inspection/README.md BR19, A10, AC44, AC46; data.md → Units that stay in the lot).
@@ -26,10 +27,10 @@ afterAll(async () => {
     await observer.end();
 });
 beforeEach(async () => {
-    await cleanupPlanIncoming();
+    await cleanupItemAndPlanIncoming();
     await publishNamedVersion(observer, 1, { name: "Umum AQL 4,0", aql: 4 });
 });
-afterEach(cleanupPlanIncoming);
+afterEach(cleanupItemAndPlanIncoming);
 
 const RECHECK = (qty: number): CheckRow => recheckRow(qty > 0 ? issues(qty) : { defects: [] });
 const CORRECT_RECHECK_FIRST = { ...STATE_INVALID, message: expect.stringContaining("Koreksi Cek ulang dulu") };

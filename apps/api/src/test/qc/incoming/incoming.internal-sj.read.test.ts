@@ -13,23 +13,25 @@ import { internalBatchHead } from "../../../modules/application/qc/incoming/inte
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { statementsOf } from "../../fixtures/statements.js";
 import { seedShipment } from "../../purchase/tracking/tracking.fixture.js";
-import { countBody, countItem, MATCHES_SJ } from "./incoming.count-body.fixture.js";
-import { cleanupQcIncoming, createArrivalWithFile, jakartaDate, pdfFile, seedQcContext, SYSTEM_ACTOR, type QcContext } from "./incoming.fixture.js";
+import { countBody, countItem, MATCHES_SJ, NO_WEIGHT } from "./incoming.count-body.fixture.js";
+import { createArrivalWithFile, jakartaDate, pdfFile, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { qcQty, seedItemQcContext, type ItemQcContext } from "../qc-item.fixture.js";
 import { receiveBody, type ReceiveRow } from "./incoming.internal-sj.fixture.js";
+import { cleanupItemAndPlanIncoming } from "./incoming.item-cleanup.fixture.js";
 
 // bun run --cwd apps/api test src/test/qc/incoming/incoming.internal-sj.read.test.ts
 // The mark "Nomor internal" in every reader of the SJ number (final-decision BR67, AC95; api.md → Goods without an SJ number;
 // plan T9 and N4): the Incoming list and detail, Goods Issue (the lot reference), and the shipment of PO Tracking. Each select adds
 // the column, so no reader gets a new statement (D09). The one exception of N4: the Incoming detail reads the SJ payload of Riwayat
 // in one statement, only after a replacement.
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+beforeEach(cleanupItemAndPlanIncoming);
+afterEach(cleanupItemAndPlanIncoming);
 
 const HEAD = internalBatchHead("LOCAL", jakartaDate());
 const REAL = "SJ/XII/778";
 const YESTERDAY = jakartaDate(-1);
 
-type Received = { ctx: QcContext; slug: string; shipment_slug: string; lots: Array<{ slug: string; version: number; received_qty: number }> };
+type Received = { ctx: ItemQcContext; slug: string; shipment_slug: string; lots: Array<{ slug: string; version: number; received_qty: number }> };
 
 /**
  * An arrival of PO Tracking with only a Packing List, received with "Tidak ada nomor SJ" and the internal number `HEAD + suffix`
@@ -38,9 +40,9 @@ type Received = { ctx: QcContext; slug: string; shipment_slug: string; lots: Arr
  */
 const seedReceived = async (suffix: string, input: { items?: number; typed?: string } = {}): Promise<Received> => {
     const items = input.items ?? 1;
-    const ctx = await seedQcContext({ ordered: Array.from({ length: items }, () => 100) });
+    const ctx = await seedItemQcContext({ ordered: Array.from({ length: items }, () => 100) });
     const { incoming, shipment } = input.typed === undefined
-        ? await createArrivalWithFile(ctx, { sj_data: false, files: { sj_files: [], packing_list_files: [pdfFile("pl.pdf", "pl")] } })
+        ? await createArrivalWithFile(ctx, { delivery_note_data: false, files: { sj_files: [], packing_list_files: [pdfFile("pl.pdf", "pl")] } })
         : await createArrivalWithFile(ctx, { delivery_note_number: input.typed });
     const rows: ReceiveRow[] = Array.from({ length: items }, (_value, index) => (
         input.typed === undefined ? { index, qty: 60, batch: `B-24${index + 11}` } : { index, qty: 60, absent: true as const }
@@ -57,7 +59,7 @@ const countAll = async (received: Received): Promise<void> => {
     for (const lot of received.lots) {
         const current = await incomingService.detail(received.slug, SYSTEM_ACTOR);
         const fresh = current.items!.flatMap((item) => item.lots).find((candidate) => candidate.slug === lot.slug)!;
-        await incomingService.recordCounts(received.slug, countBody(current, [countItem(fresh, MATCHES_SJ)]), SYSTEM_ACTOR);
+        await incomingService.recordCounts(received.slug, countBody(current, [countItem(fresh, { ...MATCHES_SJ, ...NO_WEIGHT })]), SYSTEM_ACTOR);
     }
 };
 
@@ -133,8 +135,9 @@ describe("the mark Nomor internal in every reader (BR67, AC95)", () => {
     });
 
     test("a shipment without a QC Incoming shows no SJ number and no mark", async () => {
-        const ctx = await seedQcContext({ ordered: [100] });
-        const shipment = await seedShipment({ ...ctx.po, category: "LOCAL", supplier_slug: "", supplier_name: "" }, { items: [{ index: 0, qty: 60 }] });
+        const ctx = await seedItemQcContext({ ordered: [100] });
+        const po = { ...ctx.po, category: "LOCAL" as const, supplier_slug: "", supplier_name: "" };
+        const shipment = await seedShipment(po, { items: [{ index: 0, qty: 60 }] });
 
         const read = ResponsePurchaseTrackingShipmentSchema.parse(await trackingService.getShipment(ctx.po.po_slug, shipment.slug, SYSTEM_ACTOR));
 

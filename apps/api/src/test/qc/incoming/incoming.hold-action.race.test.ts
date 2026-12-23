@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { cleanupQcIncoming } from "./incoming.fixture.js";
 import {
     activeFiles, change, correctionOf, FOUR_TEXTS, HOLD_KINDS, lotVersion, readLot, revisionsOf, seedHeldLot, send, textsOf, uploadOf, type HeldLot,
 } from "./incoming.hold-action.fixture.js";
+import { cleanupItemAndPlanIncoming } from "./incoming.item-cleanup.fixture.js";
 
 // The races of a change of the Berita Acara texts (docs/modules/qc/form-templates: AB2, AB6, AB7, BR6, BR8; flow.md → Change the texts;
 // plan 2026-12-22 T14; T07, T08, D14). A test transaction holds the row of the Incoming. Each call starts only after the one before it
@@ -14,11 +14,11 @@ import {
 const put = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
 const del = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
 beforeEach(async () => {
-    await cleanupQcIncoming();
+    await cleanupItemAndPlanIncoming();
     put.mockClear();
     del.mockClear();
 });
-afterEach(cleanupQcIncoming);
+afterEach(cleanupItemAndPlanIncoming);
 
 const LOCKED = { status: "rejected", reason: { statusCode: 409, code: "QC_HOLD_ACTION_LOCKED" } };
 const CLOSED = { status: "rejected", reason: { statusCode: 400, code: "QC_STATE_INVALID" } };

@@ -92,7 +92,7 @@ describe("the result of Sortir 100% (BR5, BR6, BR7)", () => {
         expect(event.payload).toMatchObject({ checked_qty: "991.00" });
 
         expect(await finalOf(seeded)).toEqual(["DECIDED", 900, 100]);
-        const reject = await prisma.rMStock.findMany({ where: { rm_id: seeded.rm_ids[0]!, stock_condition: "REJECT" } });
+        const reject = await prisma.itemStockBalance.findMany({ where: { item_id: seeded.item_ids[0]!, stock_condition: "REJECT" } });
         expect(reject.map((balance) => Number(balance.qty))).toEqual([100]);
         expect(await lotRowOf(seeded)).toMatchObject({ hold_qty: 0, reject_qty: 100 });
     });
@@ -299,11 +299,10 @@ describe("the correction of a result (BR17, S13)", () => {
 });
 
 describe("who can save what (api.md → Cases while a HOLD is open, N18)", () => {
-    /** A counted lot of 1.000 PCS that goes to an FG warehouse, held by `entry` of staff. */
+    /** A counted lot of 1.000 PCS of an FG item (whole units only, BR9), held by `entry` of staff. */
     const seedFg = async (entry: CheckRow) => {
         await seedLot();
-        const seeded = await seedPlanIncoming([pcsItem(countedLot("1000"))], { coverage_rule: "COUNT", hold_balance: true });
-        await prisma.qCIncoming.update({ where: { id: seeded.id }, data: { destination_kind: "FG" } });
+        const seeded = await seedPlanIncoming([{ ...pcsItem(countedLot("1000")), item_type: "FG" }], { coverage_rule: "COUNT", hold_balance: true });
         await save(seeded, entry, STAFF);
         return { seeded, before: await savedStateOf(seeded) };
     };
@@ -316,7 +315,7 @@ describe("who can save what (api.md → Cases while a HOLD is open, N18)", () =>
         expect(await savedStateOf(seeded)).toEqual(before);
     });
 
-    test("AB6: the open HOLD answers before the whole units of a lot for an FG warehouse: a result of 991.5 is 403 for staff and 400 for Kepala QC", async () => {
+    test("AB6: the open HOLD answers before the whole units of a lot of an FG item: a result of 991.5 is 403 for staff and 400 for Kepala QC", async () => {
         const { seeded, before } = await seedFg(PLAIN_HOLD);
         const fraction = sortResult(991.5);
         expect(await refusalOf(save(seeded, fraction, STAFF))).toMatchObject(FORBIDDEN);
@@ -324,13 +323,13 @@ describe("who can save what (api.md → Cases while a HOLD is open, N18)", () =>
         // The Release without a result: the key goes before the fraction of its issue.
         const release: CheckRow = { ...issues(1.5), deviation_reason: "Diterima apa adanya" };
         expect(await refusalOf(save(seeded, release, STAFF))).toMatchObject(FORBIDDEN);
-        expect(await refusalOf(save(seeded, release, KEPALA_QC))).toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE" });
+        expect(await refusalOf(save(seeded, release, KEPALA_QC))).toMatchObject({ statusCode: 422, code: "QC_ITEM_UNIT_QTY_INVALID" });
         expect(await savedStateOf(seeded)).toEqual(before);
     });
 
-    test("a result of 991.5 of a lot for an FG warehouse that waits is refused at checked_qty with QC_FG_QTY_NOT_WHOLE", async () => {
+    test("a result of 991.5 of a lot of an FG item that waits is refused at checked_qty with QC_ITEM_UNIT_QTY_INVALID", async () => {
         const { seeded, before } = await seedFg(SORT);
-        expect(await refusalOf(save(seeded, sortResult(991.5), STAFF))).toEqual({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE", paths: [["decision_items", 0, "checked_qty"]] });
+        expect(await refusalOf(save(seeded, sortResult(991.5), STAFF))).toEqual({ statusCode: 422, code: "QC_ITEM_UNIT_QTY_INVALID", paths: [["decision_items", 0, "checked_qty"]] });
         expect(await savedStateOf(seeded)).toEqual(before);
     });
 

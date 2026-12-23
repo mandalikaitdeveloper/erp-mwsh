@@ -7,10 +7,10 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import type { QCActor } from "../../../modules/application/qc/internal/qc.shared.js";
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { attachReceiveDocuments } from "../qc.fixture.js";
+import { receiveAtQc, seedItemQcContext, shipToQc } from "../qc-item.fixture.js";
 import { defectItem, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { decisionsOf, requestOf, seedSampledLot } from "./incoming.decision-lot.fixture.js";
-import { createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { countedLot, decisionStateOf, pcsItem, publishNamedVersion, seedPlanIncoming, type PlanLotInput, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
 // "Sortir 100%" and its result (docs/modules/qc/full-inspection/). The lot has 1.000 pcs: the visual sample is 80, Ac 7 / Re 8.
@@ -49,27 +49,32 @@ export async function seedOlderRecheck(seeded: SeededPlanIncoming): Promise<{ id
     });
 }
 
-export type ReceivedLots = { id: string; slug: string; po_id: string; qc_warehouse_id: string; rm_ids: string[]; lot_ids: string[]; lot_slugs: string[] };
+export type ReceivedLots = { id: string; slug: string; po_id: string; qc_warehouse_id: string; item_ids: string[]; lot_ids: string[]; lot_slugs: string[] };
 /**
- * A DIRECT Incoming with one received lot per quantity, not counted yet. The receive service makes it, so the HOLD of each lot is a real
- * posting. The PO orders exactly the sum. `unit` is the unit of the box rules: only a KG lot is weighed (lot-inspection BR16).
+ * A DIRECT Incoming with one received lot per quantity, not counted yet. The receive service makes it from a real shipment, so the HOLD
+ * of each lot is a real posting. The PO orders exactly the sum. `unit` is the unit of the item and of its PO line: only a KG lot is
+ * weighed (lot-inspection BR16).
  */
 export const seedReceivedLots = async (batches: readonly number[] = [1000], unit = "PCS"): Promise<ReceivedLots> => {
     const total = batches.reduce((sum, qty) => sum + qty, 0);
-    const ctx = await seedQcContext({ ordered: [total] });
-    const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, delivery_note_qty: total }] }), SYSTEM_ACTOR);
-    await attachReceiveDocuments(incoming.slug);
-    await incomingService.receive(incoming.slug, {
-        expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
-        items: batches.map((received_qty, index) => ({ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty, supplier_batch: `B-${index + 1}` })),
-    }, SYSTEM_ACTOR);
-    const { id } = await prisma.qCIncoming.update({ where: { slug: incoming.slug }, data: { coverage_rule: "DIRECT" }, select: { id: true } });
-    await prisma.qCIncomingItem.updateMany({ where: { incoming_id: id }, data: { uom_snapshot: unit } });
+    const ctx = await seedItemQcContext({ ordered: [total], lines: [{ unit, ratio: 1, item_unit: unit }] });
+    const created = await shipToQc(ctx, total);
+    await receiveAtQc(ctx, created.slug, batches.map((qty, index) => ({ qty, batch: `B-${index + 1}` })));
+    const { id } = await prisma.qCIncoming.update({ where: { slug: created.slug }, data: { coverage_rule: "DIRECT" }, select: { id: true } });
     const lots = await prisma.qCLot.findMany({ where: { incoming_id: id }, orderBy: { supplier_batch: "asc" }, select: { id: true, slug: true } });
     return {
-        id, slug: incoming.slug, po_id: ctx.po.po_id, qc_warehouse_id: ctx.qcWarehouse.id, rm_ids: ctx.po.rm_ids,
+        id, slug: created.slug, po_id: ctx.po.po_id, qc_warehouse_id: ctx.qcWarehouse.id, item_ids: ctx.po.item_ids,
         lot_ids: lots.map((lot) => lot.id), lot_slugs: lots.map((lot) => lot.slug),
     };
+};
+
+/** The HOLD balance of the first item at the QC warehouse (item ledger); a missing row reads as zero. */
+export const holdAtQ = async (seeded: { item_ids: string[]; qc_warehouse_id: string }): Promise<number> => {
+    const row = await prisma.itemStockBalance.findUnique({
+        where: { item_id_warehouse_id_stock_condition: { item_id: seeded.item_ids[0]!, warehouse_id: seeded.qc_warehouse_id, stock_condition: "HOLD" } },
+        select: { qty: true },
+    });
+    return Number(row?.qty ?? 0);
 };
 
 export const issues = (qty: number) => ({ defects: [defectItem(qty, "Tutup bocor")] });

@@ -1,7 +1,6 @@
 import prisma from "../../../config/prisma.js";
-import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { attachReceiveDocuments } from "../qc.fixture.js";
-import { createInput, jakartaDate, SYSTEM_ACTOR, type QcContext } from "./incoming.fixture.js";
+import { shipToQc, unlinkFromShipment, type ItemQcContext } from "../qc-item.fixture.js";
+import { fakeS3Storage, jakartaDate, pdfFile } from "./incoming.fixture.js";
 
 // "Tidak ada nomor SJ" (final-decision BR63–BR71): the Incoming without an SJ number and the receive body. Used by the receive tests
 // (incoming.internal-sj.receive, plan T7) and the replacement tests (incoming.internal-sj.replace, plan T8).
@@ -15,28 +14,41 @@ export type ReceiveExtra = {
 };
 
 /**
- * A LEGACY arrival (no shipment) of one PO without an SJ number. It keeps the stored SJ date, when given, and has the files of `kinds`:
- * a Packing List by default, no Surat Jalan file (BR66).
+ * A LEGACY arrival (no shipment link) of one PO without a delivery note number. The shipment save makes it, then the link is cut, so the
+ * receive checks the stored SJ date and the allocation of each item (BR26), as it did for an arrival without a shipment. It keeps the
+ * stored delivery note date, when given, and has the files of `kinds`: a Packing List by default, no Surat Jalan file (BR66). `kinds: []` keeps one Surat Jalan file and no Packing List.
  */
 export const arrivalWithoutSj = async (
-    ctx: QcContext, sjQty: number[], over: { delivery_note_date?: string | null; kinds?: Array<"PACKING_LIST" | "DELIVERY_NOTE"> } = {},
+    ctx: ItemQcContext, sjQty: number[], over: { delivery_note_date?: string | null; kinds?: Array<"PACKING_LIST" | "DELIVERY_NOTE">; linked?: true } = {},
 ) => {
-    const { incoming } = await incomingService.create(createInput(ctx, {
-        expected_po_version: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } })).version,
-        items: sjQty.map((qty, index) => ({ po_item_slug: ctx.po.po_item_slugs[index]!, delivery_note_qty: qty })),
-    }), SYSTEM_ACTOR);
-    // Before the receipt the SJ data can change (data.md I23).
-    const sjDate = over.delivery_note_date ?? null;
-    await prisma.qCIncoming.update({
-        where: { slug: incoming.slug },
-        data: { delivery_note_number: null, delivery_note_date: sjDate === null ? null : new Date(`${sjDate}T00:00:00.000Z`) },
-    });
     const kinds = over.kinds ?? ["PACKING_LIST"];
-    if (kinds.length > 0) await attachReceiveDocuments(incoming.slug, kinds);
-    return incoming;
+    const variant = crypto.randomUUID().slice(0, 8);
+    fakeS3Storage();
+    // The shipment save needs one file (`qc_arrival_delivery_note_document`). A case without any file saves one and removes it below.
+    const files = kinds.length > 0 ? kinds : ["DELIVERY_NOTE" as const];
+    const arrival = await shipToQc(ctx, sjQty, {
+        delivery_note_number: null,
+        delivery_note_date: over.delivery_note_date ?? null,
+        fileInput: {
+            sj_files: files.includes("DELIVERY_NOTE") ? [pdfFile("sj.pdf", `${variant}-sj`)] : [],
+            ...(files.includes("PACKING_LIST") && { packing_list_files: [pdfFile("pl.pdf", variant)] }),
+        },
+    });
+    // An arrival that was saved before the rule has no required file. The row is set up in one transaction with the document triggers off,
+    // because the rule refuses to take the last file away, or to clear its flag.
+    if (kinds.length === 0) {
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
+            await tx.qCIncoming.update({ where: { slug: arrival.slug }, data: { delivery_note_document_required: false } });
+            await tx.qCAttachment.deleteMany({ where: { incoming: { slug: arrival.slug } } });
+        });
+    }
+    // Two arrivals of one PO keep their links (`linked`): a cut link would count their quantities twice in the room of the PO line.
+    if (!over.linked) await unlinkFromShipment(arrival.slug);
+    return arrival;
 };
 
-export const receiveBody = (ctx: QcContext, incoming: ReceiveVersions, rows: ReceiveRow[], extra: ReceiveExtra = {}) => {
+export const receiveBody = (ctx: ItemQcContext, incoming: ReceiveVersions, rows: ReceiveRow[], extra: ReceiveExtra = {}) => {
     const { idempotency_key, received_on, ...rest } = extra;
     return {
         expected_version: incoming.version,

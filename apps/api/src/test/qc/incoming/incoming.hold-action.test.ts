@@ -4,17 +4,18 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import type { HoldActionInput } from "../../../modules/application/qc/incoming/incoming.hold-action.service.js";
 import { seedHold, seedHoldRevisions } from "../qc.fixture.js";
-import { cleanupQcIncoming, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
     change, correct, endHold, FOUR_TEXTS, HOLD_KINDS, holdRow, lotVersion, NO_TEXTS, readLot, removeFile, revisionsOf, rowsOf, seedHeldLot, send, stockOf, textsOf,
     upload, type HeldLot,
 } from "./incoming.hold-action.fixture.js";
+import { cleanupItemAndPlanIncoming } from "./incoming.item-cleanup.fixture.js";
 
 // The change of the four Berita Acara texts of a HOLD (docs/modules/qc/form-templates: BR1, BR5-BR10; api.md → Change request; flow.md →
 // Change the texts; plan 2026-12-22 T14), for a quality and a quantity HOLD. The races stand in incoming.hold-action.race.test.ts.
 
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+beforeEach(cleanupItemAndPlanIncoming);
+afterEach(cleanupItemAndPlanIncoming);
 
 const LOCKED = { statusCode: 409, code: "QC_HOLD_ACTION_LOCKED" };
 const CLOSED = { statusCode: 400, code: "QC_STATE_INVALID" };
@@ -54,7 +55,7 @@ describe.each([...HOLD_KINDS])("the texts of a %s HOLD", (kind) => {
         const lot = await seedHeldLot(kind);
         const started = Date.now();
         await change(lot, { root_cause: "A", conclusion: "Tetap" });
-        const officer = staffActor([PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive]);
+        const officer = staffActor([PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localReceive]);
         await send(lot, await textsOf(lot, { root_cause: "B", conclusion: "Tetap" }), officer);
         await change(lot, NO_TEXTS);
 
@@ -234,7 +235,7 @@ describe.each([...HOLD_KINDS])("the texts of a %s HOLD", (kind) => {
         const request = await textsOf(lot, FOUR_TEXTS);
         await send(lot, request);
 
-        const officer = staffActor([PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive]);
+        const officer = staffActor([PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localReceive]);
         const own = await textsOf(lot, { idempotency_key: request.idempotency_key, root_cause: "Akun lain" });
         expect((await send(lot, own, officer)).replayed).toBe(false);
         expect(await revisionsOf(lot)).toHaveLength(2);
@@ -242,7 +243,7 @@ describe.each([...HOLD_KINDS])("the texts of a %s HOLD", (kind) => {
 });
 
 test("BR9: a quality HOLD needs the PO category read key, a quantity HOLD the receive key too", async () => {
-    const reader = staffActor([PERMISSIONS.purchase.localRead]);
+    const reader = staffActor([PERMISSIONS.qc.categoryLocalRead]);
     const quality = await seedHeldLot("decision");
     expect((await send(quality, await textsOf(quality, FOUR_TEXTS), reader)).replayed).toBe(false);
     const quantity = await seedHeldLot("count");

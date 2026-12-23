@@ -7,23 +7,23 @@ import { logger } from "../../../lib/logger.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { seedHold, seedHoldRevisions, type HoldKind } from "../qc.fixture.js";
-import { cleanupQcIncoming } from "./incoming.fixture.js";
 import {
     correct, endHold, FOUR_TEXTS, HOLD_KINDS, readLot, revisionsOf, rowsOf, seedHeldLot, textsOf, upload, type HeldLot,
 } from "./incoming.hold-action.fixture.js";
 import { auth, BASE, OVER_JSON_LIMIT, token } from "./incoming.routes.fixture.js";
+import { cleanupItemAndPlanIncoming } from "./incoming.item-cleanup.fixture.js";
 
 // PATCH /qc/incoming/:slug/decisions/:decisionSlug/hold-action and .../counts/:countSlug/hold-action (docs/modules/qc/form-templates:
 // BR9-BR11; AC11, AC12, AC14; AB3, AB4, AB6, AB8; api.md; plan 2026-12-22 T15), for an account that is not a system account.
 // The service cases and the races stand in incoming.hold-action.test.ts and incoming.hold-action.race.test.ts.
 
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+beforeEach(cleanupItemAndPlanIncoming);
+afterEach(cleanupItemAndPlanIncoming);
 
 /** The exact minimum keys of each path (api.md → table). */
 const KEYS: Record<HoldKind, PermissionKey[]> = {
-    decision: [PERMISSIONS.qc.incomingDecide, PERMISSIONS.purchase.localRead],
-    count: [PERMISSIONS.qc.incomingCount, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive],
+    decision: [PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.categoryLocalRead],
+    count: [PERMISSIONS.qc.incomingCount, PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localReceive],
 };
 const SEGMENTS = { decision: "decisions", count: "counts" } as const;
 const pathOf = (lot: HeldLot, over: { slug?: string; hold?: string } = {}) =>
@@ -73,7 +73,7 @@ describe.each([...HOLD_KINDS])("PATCH hold-action of a %s HOLD", (kind) => {
         const lot = await seedHeldLot(kind);
         const other = await seedHold(kind === "count" ? "decision" : "count", { incoming_id: lot.incomingId, lot_id: lot.lotId });
         await seedHoldRevisions(other, [{ revision: 1, root_cause: "TEKS-LAIN", changed_at: new Date() }]);
-        const receiver = await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive]);
+        const receiver = await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localReceive]);
         const batch = {
             idempotency_key: crypto.randomUUID(), lots: [{ lot_slug: lot.lot_slugs[0], expected_supplier_batch: "B-1", supplier_batch: "B-2" }],
         };
@@ -94,7 +94,7 @@ describe.each([...HOLD_KINDS])("PATCH hold-action of a %s HOLD", (kind) => {
         // The detail has the texts, and it needs the read key.
         const read = async (t: string) => app.request(`${BASE}/${lot.slug}`, { headers: auth(t) });
         expect((await read(await officer())).status).toBe(403);
-        const shown = await (await read(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.localRead]))).text();
+        const shown = await (await read(await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.categoryLocalRead]))).text();
         for (const text of ["TEKS-LAIN", "TEKS-SENDIRI"]) expect(shown).toContain(text);
     });
 

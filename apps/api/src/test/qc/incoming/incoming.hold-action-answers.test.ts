@@ -4,13 +4,15 @@ import { moveToFullInspection } from "../../../modules/application/qc/incoming/i
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { changeSupplierBatches } from "../../../modules/application/qc/incoming/incoming.supplier-batch.service.js";
 import { traceStatements } from "../../fixtures/statements.js";
-import { attachReceiveDocuments, seedHold, seedHoldRevisions, type HoldKind } from "../qc.fixture.js";
+import { seedHold, seedHoldRevisions, type HoldKind } from "../qc.fixture.js";
+import { seedItemQcContext, shipToQc, unlinkFromShipment } from "../qc-item.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { boxEntry, countBody, fortyBoxes } from "./incoming.count-body.fixture.js";
 import { decide, finalRequestOf, finish, requestOf } from "./incoming.decision-lot.fixture.js";
-import { cleanupQcIncoming, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { change, correctionOf, countOf, endHold, readLot, seedHeldLot, send, textsOf, type HeldLot } from "./incoming.hold-action.fixture.js";
 import { publishNamedVersion } from "./incoming.sampling-plan.fixture.js";
+import { cleanupItemAndPlanIncoming } from "./incoming.item-cleanup.fixture.js";
 
 // The answer of every Incoming write, its replay, and its stored result have no Berita Acara text, no history, and no inspection form
 // (docs/modules/qc/form-templates/api.md → Response fields; CODE review 2026-12-22 round 1, F1). A writer can lack qc:incoming:read, so
@@ -20,8 +22,8 @@ const observer = await connectTestClient();
 afterAll(async () => {
     await observer.end();
 });
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+beforeEach(cleanupItemAndPlanIncoming);
+afterEach(cleanupItemAndPlanIncoming);
 
 const SECRET = "TEKS-BERITA-ACARA";
 const HISTORY_TABLE = "qc_hold_actions";
@@ -29,11 +31,12 @@ type Write = () => Promise<incomingService.IncomingResult>;
 /** `key` is the idempotency key of the request. `own` counts the statements on the text revisions that the write itself needs. */
 type Case = { name: string; own?: number; prepare: () => Promise<{ key: string; write: Write }> };
 
-const created = async () => {
-    const ctx = await seedQcContext({ ordered: [1_000] });
-    const po_item_slug = ctx.po.po_item_slugs[0]!;
-    const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug, delivery_note_qty: 1_000 }] }), SYSTEM_ACTOR);
-    return { slug: incoming.slug, po_item_slug };
+/** An arrival of 1.000 that waits for the receive. `unlinked` cuts the shipment link, so the cancel is allowed (BR10). */
+const created = async (unlinked = false) => {
+    const ctx = await seedItemQcContext({ ordered: [1_000] });
+    const arrival = await shipToQc(ctx, 1_000);
+    if (unlinked) await unlinkFromShipment(arrival.slug);
+    return { slug: arrival.slug, po_item_slug: ctx.po.po_item_slugs[0]!, version: arrival.version, po_version: arrival.po.version };
 };
 /** A lot whose HOLD has texts. */
 const edited = async (kind: HoldKind): Promise<HeldLot> => {
@@ -84,25 +87,18 @@ const changeTexts = (kind: HoldKind): Case => ({
 });
 
 const CASES: Case[] = [
-    { name: "create", prepare: async () => keyed(createInput(await seedQcContext()), (input) => incomingService.create(input, SYSTEM_ACTOR)) },
-    {
-        name: "update", prepare: async () => {
-            const { slug } = await created();
-            return keyed({ expected_version: 1, idempotency_key: crypto.randomUUID(), notes: "Catatan" }, (input) => incomingService.update(slug, input, SYSTEM_ACTOR));
-        },
-    },
+    // The create and update writes of an Incoming are gone on staging: an arrival starts from a tracking shipment (shipToQc).
     {
         name: "cancel", prepare: async () => {
-            const { slug } = await created();
-            return keyed({ expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Batal" }, (input) => incomingService.cancel(slug, input, SYSTEM_ACTOR));
+            const { slug, version } = await created(true);
+            return keyed({ expected_version: version, idempotency_key: crypto.randomUUID(), reason: "Batal" }, (input) => incomingService.cancel(slug, input, SYSTEM_ACTOR));
         },
     },
     {
         name: "receive", prepare: async () => {
-            const { slug, po_item_slug } = await created();
-            await attachReceiveDocuments(slug);
+            const { slug, po_item_slug, version, po_version } = await created();
             return keyed({
-                expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+                expected_version: version, expected_po_version: po_version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
                 items: [{ po_item_slug, received_qty: 1_000, supplier_batch: "B-1" }],
             }, (input) => incomingService.receive(slug, input, SYSTEM_ACTOR));
         },

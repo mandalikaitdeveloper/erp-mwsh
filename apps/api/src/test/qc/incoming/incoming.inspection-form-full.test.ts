@@ -10,7 +10,8 @@ import { SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
     correctNewest, issues, KEPALA_QC, lotRowOf, newSample, PLAIN_HOLD, save, saveDestructiveSort, seedDirectSpecialLot, seedReceivedLots, SORT, sortResult, STAFF,
 } from "./incoming.full-inspection.fixture.js";
-import { cleanupPlanIncoming, publishNamedVersion, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+import { publishNamedVersion, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+import { cleanupItemAndPlanIncoming } from "./incoming.item-cleanup.fixture.js";
 
 // The form FRM-QC-02 (docs/modules/qc/form-templates BR15-BR22) of a lot with a full inspection (docs/modules/qc/full-inspection BR5-BR8,
 // BR11, BR19), on rows that the services wrote. The lot has 1.000 pcs in 40 boxes of 25; the visual sample is 80, Ac 7 / Re 8.
@@ -23,8 +24,8 @@ afterAll(async () => {
     del.mockRestore();
     await observer.end();
 });
-beforeEach(cleanupPlanIncoming);
-afterEach(cleanupPlanIncoming);
+beforeEach(cleanupItemAndPlanIncoming);
+afterEach(cleanupItemAndPlanIncoming);
 
 const PLAN = { sample_size: 80, ac: 7, re: 8 };
 const NOT_DECIDED = { good_qty: null, issue_qty: null };
@@ -174,7 +175,7 @@ describe("the issues of a Cek ulang are in Issue, never in the sample (BR19)", (
         await save(corrected, {}, STAFF);
         expect(await decidedFormOf(corrected)).toMatchObject({ status: "RELEASE", good_qty: 1000, issue_qty: 0 });
 
-        await cleanupPlanIncoming();
+        await cleanupItemAndPlanIncoming();
         const replaced = await seedCounted();
         await save(replaced, recheck(5), STAFF);
         await save(replaced, PLAIN_HOLD, STAFF);

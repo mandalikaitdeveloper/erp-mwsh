@@ -12,16 +12,18 @@ import { changeSupplierBatches, type SupplierBatchInput } from "../../../modules
 import { internalBatchHead } from "../../../modules/application/qc/incoming/internal/incoming-internal-batch.shared.js";
 import { waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
-import { cleanupQcIncoming, jakartaDate, seedQcContext, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { jakartaDate, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { qcQty, seedItemQcContext, type ItemQcContext } from "../qc-item.fixture.js";
 import { settleUnderHeldLock } from "./incoming.internal-batch.fixture.js";
 import { arrivalWithoutSj, receiveBody, storedSjOf } from "./incoming.internal-sj.fixture.js";
 import { auth, BASE, send, token } from "./incoming.routes.fixture.js";
+import { cleanupItemAndPlanIncoming } from "./incoming.item-cleanup.fixture.js";
 
 // bun run --cwd apps/api test src/test/qc/incoming/incoming.internal-sj.replace.test.ts
 // "Ubah Terima Fisik" replaces the internal SJ number with the real number and its date (final-decision BR68–BR71, api.md → Goods
 // without an SJ number, flow.md → Replacement, plan T8 and N3). AC96–AC101, AB34–AB36.
-beforeEach(cleanupQcIncoming);
-afterEach(cleanupQcIncoming);
+beforeEach(cleanupItemAndPlanIncoming);
+afterEach(cleanupItemAndPlanIncoming);
 
 const NUMBER = `${internalBatchHead("IMPORT", jakartaDate())}005`;
 const REAL = "SJ/XII/778";
@@ -43,7 +45,7 @@ const logsOf = async (email: string, value: string) =>
     (await prisma.loggingActivity.findMany({ where: { email, description: { contains: value } }, select: { description: true } })).map((row) => row.description);
 
 /** The keys of Terima Fisik for an IMPORT PO (BR46, BR71). */
-const RECEIVER_KEYS = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importReceive];
+const RECEIVER_KEYS = [PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.categoryImportRead, PERMISSIONS.purchase.importReceive];
 const RECEIVER = staffActor(RECEIVER_KEYS);
 /** A second account with the same keys and its own ID, so a stale check scoped to one account fails the races (AB35, T11). */
 const OTHER_RECEIVER = staffActor(RECEIVER_KEYS, TEST_SUPERADMIN_ID, "other@test.local");
@@ -60,7 +62,7 @@ type Marked = { id: string; slug: string; lot_slugs: string[] };
  * `absentLine` it is the Incoming of AC90: a second item with "Tidak ada batch", so its lot has the internal number too.
  */
 const seedMarked = async (absentLine = false, number = NUMBER): Promise<Marked> => {
-    const ctx = await seedQcContext({ ordered: absentLine ? [100, 50] : [100], category: "IMPORT" });
+    const ctx = await seedItemQcContext({ ordered: absentLine ? [100, 50] : [100], category: "IMPORT" });
     const arrival = await arrivalWithoutSj(ctx, absentLine ? [100, 50] : [100]);
     const rows = absentLine ? [{ index: 0, qty: 100, batch: "B-2411" }, { index: 1, qty: 50, absent: true as const }] : [{ qty: 100, batch: "B-2411" }];
     await incomingService.receive(arrival.slug, receiveBody(ctx, arrival, rows, { delivery_note_number_absent: true, internal_batch_number: number }), SYSTEM_ACTOR);
@@ -150,7 +152,7 @@ describe("Ubah Terima Fisik replaces the internal SJ number (BR68–BR71)", () =
     });
 
     test("BR65 with a stored SJ date: the history names the stored date as the old date", async () => {
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const arrival = await arrivalWithoutSj(ctx, [100], { delivery_note_date: YESTERDAY });
         await incomingService.receive(arrival.slug, receiveBody(ctx, arrival, [{ qty: 100, batch: "B-2411" }], { delivery_note_number_absent: true, internal_batch_number: NUMBER }), SYSTEM_ACTOR);
 
@@ -196,7 +198,7 @@ describe("Ubah Terima Fisik replaces the internal SJ number (BR68–BR71)", () =
     });
 
     test("AB34: an Incoming received with a real SJ number refuses a replacement; nothing changes", async () => {
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const arrival = await arrivalWithoutSj(ctx, [100], { kinds: ["PACKING_LIST", "DELIVERY_NOTE"] });
         await incomingService.receive(arrival.slug, receiveBody(ctx, arrival, [{ qty: 100, batch: "B-2411" }], { delivery_note_number: "SJ-01", delivery_note_date: TODAY }), SYSTEM_ACTOR);
 
@@ -285,7 +287,7 @@ describe("Ubah Terima Fisik: the status of the Incoming and its lots (AC99, BR44
     });
 
     test("AC99: an Incoming before its receipt answers QC_STATE_INVALID; nothing changes", async () => {
-        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const arrival = await arrivalWithoutSj(ctx, [100]);
 
         await expect(replace({ slug: arrival.slug }, bodyOf())).rejects.toMatchObject({ statusCode: 400, code: "QC_STATE_INVALID" });
@@ -416,11 +418,11 @@ describe("PATCH /qc/incoming/:slug/supplier-batches with sj (BR71, AB36)", () =>
     test("AB36: 403 without qc:incoming:receive, without the PO category read key, and without its receive key; nothing changes", async () => {
         const seeded = await seedMarked();
         const tokens = [
-            await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importReceive]),
+            await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.categoryImportRead, PERMISSIONS.purchase.importReceive]),
             await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.importReceive]),
-            await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.importRead]),
+            await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.categoryImportRead]),
             // The keys of another PO category do not count (S05).
-            await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive]),
+            await token([PERMISSIONS.qc.incomingReceive, PERMISSIONS.qc.categoryLocalRead, PERMISSIONS.purchase.localReceive]),
         ];
 
         const statuses = [];

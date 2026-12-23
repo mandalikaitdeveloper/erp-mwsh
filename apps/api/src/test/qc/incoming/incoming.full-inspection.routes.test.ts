@@ -20,7 +20,8 @@ import {
     correctNewest, DESTRUCTIVE_AT_RE, inOrder, issues, newSample, PLAIN_HOLD, save, seedDirectLot, seedDirectSpecialLot, seedReceivedLots, sendAs, sortResult, STAFF, withTest,
 } from "./incoming.full-inspection.fixture.js";
 import { auth, BASE, OVER_JSON_LIMIT, send, token } from "./incoming.routes.fixture.js";
-import { cleanupPlanIncoming, countedLot, pcsItem, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
+import { cleanupItemAndPlanIncoming } from "./incoming.item-cleanup.fixture.js";
+import { countedLot, pcsItem, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 import { recordSplit, splitBody } from "./incoming.split-decision.fixture.js";
 
 // bun run --cwd apps/api test src/test/qc/incoming/incoming.full-inspection.routes.test.ts
@@ -36,14 +37,14 @@ afterAll(async () => {
     del.mockRestore();
     await observer.end();
 });
-beforeEach(cleanupPlanIncoming);
-afterEach(cleanupPlanIncoming);
+beforeEach(cleanupItemAndPlanIncoming);
+afterEach(cleanupItemAndPlanIncoming);
 
-type Seeded = Pick<SeededPlanIncoming, "id" | "slug" | "rm_ids" | "lot_ids" | "lot_slugs">;
+type Seeded = Pick<SeededPlanIncoming, "id" | "slug" | "item_ids" | "lot_ids" | "lot_slugs">;
 type Entry = Omit<CountIncomingInput["count_items"][0], "lot_slug" | "expected_lot_version">;
 
 /** Kepala QC with only the keys of the move: no `qc:incoming:read`, no key of a check, and no category `receive`. */
-const MOVE_KEYS = [PERMISSIONS.qc.incomingRelease, PERMISSIONS.purchase.localRead];
+const MOVE_KEYS = [PERMISSIONS.qc.incomingRelease, PERMISSIONS.qc.categoryLocalRead];
 const COUNTER = staffActor([PERMISSIONS.qc.incomingCount, ...LOCAL_PURCHASE_KEYS]);
 const HELD_COUNT: Entry = { ...fortyBoxes(998), outcome: "HOLD" };
 
@@ -123,7 +124,7 @@ const stateOf = async (seeded: Seeded) => ({
     versions: await versionsOf(seeded),
     lots: await prisma.qCLot.findMany({ where: { incoming_id: seeded.id }, select: { hold_qty: true, good_qty: true, reject_qty: true, special_sample_qty: true, quality_status: true, counted_at: true } }),
     issues: await prisma.qCIssue.count(),
-    movements: await prisma.stockMovement.count({ where: { entity_type: "RM", entity_id: { in: seeded.rm_ids } } }),
+    movements: await prisma.itemStockMovement.count({ where: { item_id: { in: seeded.item_ids } } }),
     events: await prisma.qCAuditEvent.count({ where: { incoming_id: seeded.id } }),
     logs: await prisma.loggingActivity.count({ where: { description: { contains: seeded.slug } } }),
 });
@@ -161,7 +162,7 @@ describe("POST /qc/incoming/:slug/full-inspections: access (S01, S05, AB5)", () 
                 PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingDecide, PERMISSIONS.qc.incomingCount, PERMISSIONS.qc.incomingCorrect, ...LOCAL_PURCHASE_KEYS,
             ]);
             await expectRefused(seeded, [body], FORBIDDEN, staff);
-            const otherCategory = await token([PERMISSIONS.qc.incomingRelease, PERMISSIONS.purchase.localReceive, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.fragranceRead]);
+            const otherCategory = await token([PERMISSIONS.qc.incomingRelease, PERMISSIONS.qc.categoryImportRead, PERMISSIONS.qc.categoryFragranceRead]);
             await expectRefused(seeded, [body], FORBIDDEN, otherCategory);
         });
     }
@@ -450,7 +451,7 @@ describe("replay, versions, and races (S11, D14, T08, N17)", () => {
         const seeded = await seedHeldQuality();
         const body = await bodyOf(seeded, "QUALITY");
         expect((await post(seeded, body)).status).toBe(201);
-        for (const keys of [[PERMISSIONS.qc.incomingRelease], [PERMISSIONS.purchase.localRead]]) await expectRefused(seeded, [body], FORBIDDEN, await token(keys));
+        for (const keys of [[PERMISSIONS.qc.incomingRelease], [PERMISSIONS.qc.categoryLocalRead]]) await expectRefused(seeded, [body], FORBIDDEN, await token(keys));
     });
 
     const rivals: ReadonlyArray<{ name: string; check: QCFullInspectionCheckDTO; seed: () => Promise<{ seeded: Seeded; rival: () => Promise<unknown> }> }> = [

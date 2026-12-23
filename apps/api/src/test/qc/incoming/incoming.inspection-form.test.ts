@@ -4,16 +4,14 @@ import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as samplingStandardService from "../../../modules/application/qc/sampling-standard/sampling-standard.service.js";
-import { receiveAll } from "../penyerahan/penyerahan.fixture.js";
-import { attachReceiveDocuments } from "../qc.fixture.js";
-import { lotState } from "../qc-flow.fixture.js";
+import { lotState, seedItemQcContext, shipToQc } from "../qc-item.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { boxEntry, countBody } from "./incoming.count-body.fixture.js";
 import { checkItem, decisionBody, defectItem, NEW_SAMPLE, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, finalRequestOf, finish } from "./incoming.decision-lot.fixture.js";
-import { seedWarehouse } from "./incoming.direct.fixture.js";
-import { createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR } from "./incoming.fixture.js";
-import { cleanupPlanIncoming, publishNamedVersion } from "./incoming.sampling-plan.fixture.js";
+import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { cleanupItemAndPlanIncoming } from "./incoming.item-cleanup.fixture.js";
+import { publishNamedVersion } from "./incoming.sampling-plan.fixture.js";
 
 // `inspection_form` of the detail read on rows that the services wrote (form-templates BR13, BR15-BR22, BR24; flow.md → Results of the
 // inspection form; plan 2026-12-22 T12). Every branch of the calculation has its case in @erp/shared inspection-form-calculation.test.ts.
@@ -27,10 +25,10 @@ afterAll(async () => {
     del.mockRestore();
     await observer.end();
 });
-beforeEach(cleanupPlanIncoming);
+beforeEach(cleanupItemAndPlanIncoming);
 afterEach(async () => {
     setSystemTime();
-    await cleanupPlanIncoming();
+    await cleanupItemAndPlanIncoming();
 });
 
 const RECEIVED = 52_000;
@@ -44,19 +42,17 @@ const OPENED_BOXES = 12;
 
 const seedReceived = async () => {
     await publishNamedVersion(observer, 1, { name: "Umum AQL 4,0", aql: 4 });
-    const ctx = await seedQcContext({ ordered: [RECEIVED] });
+    // A lot in pcs of the new flow, as in incoming.count-outcome.test.ts.
+    const ctx = await seedItemQcContext({ ordered: [RECEIVED], lines: [{ unit: "PCS", ratio: 1, item_unit: "PCS" }] });
     const po_item_slug = ctx.po.po_item_slugs[0]!;
-    const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug, delivery_note_qty: RECEIVED }] }), SYSTEM_ACTOR);
-    await attachReceiveDocuments(incoming.slug);
-    await incomingService.receive(incoming.slug, {
-        expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+    const arrival = await shipToQc(ctx, RECEIVED);
+    await incomingService.receive(arrival.slug, {
+        expected_version: arrival.version, expected_po_version: arrival.po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
         items: [{ po_item_slug, received_qty: RECEIVED, supplier_batch: "B-1", packing_lines: [{ box_count: PACKED_BOXES, box_content_qty: 1_000 }] }],
     }, SYSTEM_ACTOR);
-    // A lot in pcs of the new flow, as in incoming.count-outcome.test.ts.
-    await prisma.qCIncomingItem.updateMany({ where: { incoming: { slug: incoming.slug } }, data: { uom_snapshot: "PCS" } });
-    await prisma.qCIncoming.update({ where: { slug: incoming.slug }, data: { coverage_rule: "DIRECT" } });
-    const { id, slug } = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: incoming.slug } } });
-    return { slug: incoming.slug, lotId: id, lot_slugs: [slug] };
+    await prisma.qCIncoming.update({ where: { slug: arrival.slug }, data: { coverage_rule: "DIRECT" } });
+    const { id, slug } = await prisma.qCLot.findFirstOrThrow({ where: { incoming: { slug: arrival.slug } } });
+    return { slug: arrival.slug, lotId: id, lot_slugs: [slug] };
 };
 type Lot = Awaited<ReturnType<typeof seedReceived>>;
 
@@ -218,22 +214,18 @@ describe("the tests and the status (BR16-BR20)", () => {
         });
     });
 
-    test("BR20: samples of Keputusan Akhir and the receipt of the warehouse lower the stock, not the Good of the form", async () => {
+    test("BR20: samples of Keputusan Akhir lower the stock, not the Good of the form", async () => {
         const lot = await seedReceived();
-        const gudang = await seedWarehouse("Gudang RM", ["RAW_MATERIAL"]);
         await count(lot);
         await check(lot, issues(12));
         await decideFinal(lot, {
-            destination_warehouse_slug: gudang.slug, samples: [{ purpose: "SAMPLING", recipient_name: "Lab QC", qty: 88, purpose_detail: "Uji stabilitas" }],
+            samples: [{ purpose: "SAMPLING", recipient_name: "Lab QC", qty: 88, purpose_detail: "Uji stabilitas" }],
         });
         const result = { status: "PARTIAL_RELEASE", good_qty: 51_988, issue_qty: 12 };
-        expect((await lotState(lot.lot_slugs[0]!)).good).toBe(51_900);
-        expect(await formOf(lot)).toMatchObject(result);
 
-        const handover = await prisma.qCHandover.findFirstOrThrow({ where: { items: { some: { lot_id: lot.lotId } } } });
-        await receiveAll(handover.slug);
-
-        expect((await lotState(lot.lot_slugs[0]!)).good).toBe(0);
+        // The 88 units of the samples leave the lot (issued); the form still reads the 51.988 Good of the check. The warehouse receipt of the
+        // old handover is gone on staging (a lot with a destination moves its Good in the final decision), so the case ends here.
+        expect(await lotState(lot.lot_slugs[0]!)).toMatchObject({ good: 51_900, issued: 88, reject: 12 });
         expect(await formOf(lot)).toMatchObject(result);
     });
 });
