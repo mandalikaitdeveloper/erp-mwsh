@@ -153,7 +153,7 @@ type CountInput = { at?: string; outcome?: "HOLD" | "RECHECK" | "RELEASED"; open
 function countInsert(id: string, lot: string, input: CountInput = {}): QueryConfig<unknown[]> {
     const { at = HOLD_AT, outcome = "HOLD", opened = 4 } = input;
     return sql`
-        INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_sj", "expected_qty", "previous_qty", "actual_qty",
+        INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_delivery_note", "expected_qty", "previous_qty", "actual_qty",
           "delta_qty", "occurred_on", "created_by", "created_by_id", "created_at", "opened_box_count", "minimum_opened_box_count", "outcome", "ba_number")
         VALUES (${id}, ${`qcc-${id}`}, ${INCOMING}, ${lot}, true, 100, 100, 100, 0, '2026-12-22', 'qc-staff@test.local', 'qc-staff', ${at},
                 ${opened}, ${opened === null ? null : 3}, ${outcome}, ${outcome === "HOLD" ? `KTS-${id.slice(-20)}` : null})`;
@@ -161,7 +161,7 @@ function countInsert(id: string, lot: string, input: CountInput = {}): QueryConf
 const fullCountInsert = (id: string, lot: string, input: CountInput = {}): Statement => {
     const { at = RESULT_AT, outcome = "RELEASED", opened = 4 } = input;
     return sql`
-        INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_sj", "expected_qty", "previous_qty", "actual_qty",
+        INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_delivery_note", "expected_qty", "previous_qty", "actual_qty",
           "delta_qty", "occurred_on", "created_by", "created_by_id", "created_at", "opened_box_count", "minimum_opened_box_count", "outcome",
           "ba_number", "full_count")
         VALUES (${id}, ${`qcc-${id}`}, ${INCOMING}, ${lot}, true, 100, 100, 100, 0, '2026-12-22', 'qc-staff@test.local', 'qc-staff', ${at},
@@ -398,7 +398,7 @@ describe("I3: a full count is RELEASED, and its opened boxes are the sum of its 
         name: "no lines at 0 opened boxes", rule: "qc_counts_full_count_boxes", phase: "commit", off: ["boxesOfHeader"],
         statements: (ids) => [
             ...orderedCount(ids),
-            sql`INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_sj", "expected_qty", "previous_qty", "actual_qty",
+            sql`INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "matches_delivery_note", "expected_qty", "previous_qty", "actual_qty",
                   "delta_qty", "occurred_on", "created_by", "created_by_id", "created_at", "opened_box_count", "minimum_opened_box_count", "full_count")
                 VALUES (${ids.result}, ${`qcc-${ids.result}`}, ${INCOMING}, ${ids.lot}, true, 0, 0, 0, 0, '2026-12-22', 'qc-staff@test.local',
                         'qc-staff', ${RESULT_AT}, 0, 0, true)`,

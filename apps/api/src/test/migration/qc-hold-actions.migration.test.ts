@@ -38,7 +38,7 @@ const insertDecision = (result: keyof typeof DECISION): Statement => {
           ${hold ? "Menunggu supplier" : null}, ${decided ? uuid(31) : null}, '2026-12-22', 'qc@test.local', 'account-qc')`;
 };
 const insertCount = (outcome: keyof typeof COUNT): Statement => sql`
-    INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "outcome", "matches_sj", "expected_qty", "previous_qty", "actual_qty", "delta_qty", "reason",
+    INSERT INTO "qc_counts" ("id", "slug", "incoming_id", "lot_id", "outcome", "matches_delivery_note", "expected_qty", "previous_qty", "actual_qty", "delta_qty", "reason",
       "ba_number", "posting_group_id", "occurred_on", "created_by", "created_by_id")
     VALUES (${COUNT[outcome]}, ${`qcc-${outcome}`}, ${INCOMING}, ${LOT}, ${outcome}, false, 100, 100, 98, ${outcome === "RELEASED" ? -2 : 0}, 'Kurang 2',
       ${outcome === "HOLD" ? "BA-KUN" : null}, ${outcome === "RELEASED" ? uuid(32) : null}, '2026-12-22', 'qc@test.local', 'account-qc')`;
