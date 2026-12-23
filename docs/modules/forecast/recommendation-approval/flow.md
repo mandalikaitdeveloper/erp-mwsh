@@ -116,7 +116,7 @@ first, then the id, then the content. The server runs these steps in this order.
 | 4 | Check 1 and 2 again (a parallel first request of the same key may have committed while this one waited). Then, on the data read under the locks, the bound that depends on the database: the WO total of a request of several units | The same answers as 1 and 2, or 422 `RECOMMENDATION_BATCH_TOO_LARGE`. Nothing is stored (AC54b) |
 | 5 | The stage of each unit. An approve entry `SIGNED` whose MAKER id is the one that the active APPROVER row approved gets `ALREADY_APPROVED` first. Otherwise a stage that the action does not accept gives `WRONG_STAGE` with `current_stage` (AC9, AC16j) | 409 `RECOMMENDATION_WRONG_STAGE` for a single unit, or the cause `WRONG_STAGE` for a unit in a multi-unit request. `ALREADY_APPROVED` is a 200 result (AC60). Nothing is stored for that unit |
 | 6 | The id of an entry is not the expected one ([below](#the-id-check)) | 409 `SIGN_OFF_STALE` for a single unit, or the cause `SIGN_OFF_STALE` for a unit in a multi-unit request. Nothing is stored for that unit (AC16b, AC16f, AB8, AB12) |
-| 7 | The fingerprint and the other classification checks (period, supplier, rate) | The result of the action, or the cause of the skipped unit |
+| 7 | The content checks: for an `EMPTY` entry `NOT_EMPTY` (the unit has a WO above 0) first, then the fingerprint. Then the other classification checks (period, supplier, rate) | The result of the action, or the cause of the skipped unit |
 
 Check 1 and 2 read the key row without a lock, and the unique index judges the rare race. The server stores the first
 result for every success status (200 for reject, confirm empty, revise, and approve, and 201 for submit), in the same
@@ -271,7 +271,7 @@ after the locks and then writes only the units that can be written, in one trans
    every unit of the request in batch: flow, stage, the latest row, the active rows, the WOs, the items, the supplier
    links, and the reserved quantities. All reads are set-based over the whole request, and every `IN` list runs in chunks
    of 1000 ids (R18). Then check the bound on these rows: a request of several units holds at most 2000 WOs in total over
-   the `SIGNED` and `EMPTY` entries, else 422 `RECOMMENDATION_BATCH_TOO_LARGE` and the transaction stores nothing
+   the `SIGNED` and `EMPTY` entries (all WO rows of the units, also WOs of quantity 0 that an empty unit can hold, G1), else 422 `RECOMMENDATION_BATCH_TOO_LARGE` and the transaction stores nothing
    (AC54b). A request of one unit has no WO bound, so one large unit always has a way through (S4-R2-F4, A15, AC54). The
    preview runs without locks and reports the same bound on its own read: the approve decides again.
 3. **Classify each unit.** The kind of the entry decides the branch. The `EMPTY` branch runs before any check of a level-1 sign-off
@@ -279,9 +279,9 @@ after the locks and then writes only the units that can be written, in one trans
    then the content (R34):
    1. `LEGACY`: the unit is of the old flow.
    2. Entry `EMPTY`:
-      1. The unit has a WO above 0: `NOT_EMPTY`.
-      2. The stage is not DRAFT or REVISION_REQUIRED (after the stale-empty recovery): `WRONG_STAGE`, with the current stage.
-      3. The `lifecycle_id` is not the current one: `SIGN_OFF_STALE`.
+      1. The stage is not DRAFT or REVISION_REQUIRED (after the stale-empty recovery): `WRONG_STAGE`, with the current stage.
+      2. The `lifecycle_id` is not the current one: `SIGN_OFF_STALE`.
+      3. The unit has a WO above 0: `NOT_EMPTY`. A unit that fails 1 or 2 never gets `NOT_EMPTY` (G3, AC20f).
       4. The fingerprint differs from the empty fingerprint now: `SIGN_OFF_STALE`.
       The unit is then classified as an empty confirmation and goes to step 6.4. It has no lines, no suppliers, and no rate.
    3. Entry `SIGNED`:
@@ -461,7 +461,7 @@ An allocation stores `allocated_qty` and `cancelled_qty` in the unit of the item
 frozen ratio `item_unit_ratio_n / item_unit_ratio_d` (the item quantity of one line unit, `schema.prisma:2171-2173`). The
 cancel of a PO line (`po.service.ts:1634-1700`) takes the allocation cancel `cancel_qty` in the line unit. Today it
 compares it with `allocated_qty` and adds it to `cancelled_qty` without a conversion. The user decided to fix this on
-this branch (Q40, BR29, D9). The change has five parts:
+this branch (Q40, BR29, D9). The change has six parts:
 
 1. **The running total (R28).** Each allocation keeps `cancelled_line_qty`, the running total of its cancels in the line
    unit ([data.md](data.md#data-rules)). The cancel does not convert and round each cancel on its own: that would add a
@@ -475,10 +475,19 @@ this branch (Q40, BR29, D9). The change has five parts:
    decimals.
 3. `assertCancellationDistribution` keeps comparing the sums in the line unit (the item `cancel_qty` is in the line
    unit too).
-4. **The web dialog.** The cancel dialog (`cancel-dialog.tsx:54-69`) takes `active_qty` of an allocation in the item
-   unit. It converts it to the line unit (`active_qty × d / n`) before `distributeAllocationFirst` fills the buckets, so
-   the bucket and the remainder are in one unit. The response `active_qty` stays in the item unit.
-5. **The data repair.** Migration C repairs every stored allocation `cancelled_qty` once ([data.md](data.md#migration-notes)).
+4. **The web dialog (G2).** The cancel dialog (`cancel-dialog.tsx:54-69`) today fills the buckets from `active_qty`,
+   which is in the item unit. A conversion of that rounded value back to the line unit loses the residue of a stepwise
+   cancel. So the PO response adds `allocations[].active_line_qty` (item `allocations` of `po.service.ts:255`), the
+   remainder in the line unit: `max(0, floor2(allocated_qty × d / n) − cancelled_line_qty)`, with the exact helpers of
+   part 2 and `floor2` = round down to 2 decimals (README A31). `distributeAllocationFirst` fills the buckets from
+   `active_line_qty`, so the bucket and the remainder are in one unit and the dialog never converts. The response
+   `active_qty` stays in the item unit.
+5. **The check order (G4).** The cancel checks the permission, then `expected_version`, then the status of the PO. Today the
+   status check (`po.service.ts:1586-1590`, 400) runs before the version check (`:1591`, 409). A cancel can end the PO
+   in `CANCELLED`, which is not a mutable status, so a resend of a cancel whose answer was lost would get 400 and the
+   dialog could not tell it from a refusal. With the version first, the resend gets 409 `STALE_PURCHASE_ORDER_VERSION`
+   and the dialog reloads the PO (AC62).
+6. **The data repair.** Migration C repairs every stored allocation `cancelled_qty` once ([data.md](data.md#migration-notes)).
    The old writer stored each cancel as sent, so the stored value is the old running total in the line unit: migration B
    copies it to `cancelled_line_qty`, and C derives `cancelled_qty` from it by the rule of part 2. It runs before the new
    API starts, so no stored value is converted twice, and the new writer keeps both columns together. It raises when a
@@ -494,6 +503,15 @@ check uses one unit.
 Example 2, a fractional ratio: an allocation of 2.00 kg on a line of 3 ROLL, ratio 2/3 kg per ROLL. Three cancels of 1
 ROLL store the running totals 1, 2, 3 and `cancelled_qty` 0.67, 1.33, 2.00 (the exact values 0.666…, 1.333…, 2). The
 third cancel passes. A rounding of each cancel would store 0.67, 1.34, 2.01, and the third would fail (AC23j).
+
+Example 3, the dialog with a fractional ratio (AC23l). An allocation of 1.00 kg on a line of 3 ROLL, ratio 1/3 kg per
+ROLL. The first cancel of 2 ROLL stores `cancelled_line_qty` 2 and `cancelled_qty` 0.67. The response then holds
+`active_qty` 0.33 and `active_line_qty` 1 (`floor2(3) − 2`). A conversion of `active_qty` gives 0.99 ROLL and would
+leave 0.01 ROLL that the dialog cannot cancel. With `active_line_qty` the second cancel takes the full 1 ROLL and
+stores `cancelled_qty` 1.00. A second case: 0.01 kg on 3 units, ratio 1/300, after a cancel of 1 unit: `cancelled_qty`
+0.00 (0.0033 rounds to 0.00) and `active_line_qty` 2. A third case: totals of 2.99 ROLL give `cancelled_qty` 1.00 (0.9967
+rounds to 1.00), `active_qty` 0, and `active_line_qty` 0.01, so the 0.01 ROLL that is left stays
+cancellable in the line unit although `active_qty` is 0.
 
 ## Cross-module calls
 
