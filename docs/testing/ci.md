@@ -13,7 +13,7 @@ Every job runs on a GitHub-hosted runner (`ubuntu-24.04`). Three jobs split into
 legs, and each leg has its own runner:
 
 - `backend-integration`: 3 shards. Each shard has its own Postgres and Redis service.
-  The shards split the test files by the per-file times in `apps/api/test-timings.json` (`--timings`).
+  The shards split the test files by the per-file times in `apps/api/test-timings.json` (`--timings`). Each green shard uploads its measured times.
 - `frontend-ui`: 2 shards.
 - `sop-gate`: one leg per package (`@erp/api`, `@erp/web`, `@erp/shared`).
 
@@ -23,9 +23,12 @@ legs, and each leg has its own runner:
 
 - Run every job on a GitHub-hosted runner. Do not add a self-hosted runner (user decision, 2026-12-23).
 - Refresh `apps/api/test-timings.json` when the slowest `backend-integration` shard takes over 20% more than the fastest.
-  Run `bun run --cwd apps/api test:timings` on a `_test` database of your worktree.
-  Keep the new file only when the run reports 0 fail. A failed or timed-out file gets a wrong time.
-  A file that fails only in the full run: measure that file alone and replace only its entry. Record it in the plan.
+  Only a green shard uploads its times (artifact `api-test-timings-<n>`, kept 30 days). A failed run never feeds the file.
+  1. Take a green `backend-integration` run on `staging`.
+  2. Download the artifacts: `gh run download <run id> -p 'api-test-timings-*' -D /tmp/<topic>/timings`.
+  3. Merge them: `bun scripts/merge-test-timings.ts apps/api/test-timings.json /tmp/<topic>/timings/*/shard-timings.json`.
+  4. Commit the file.
+
   A test file that is not in the timings file still runs.
 - The Bun version comes from root `package.json` → `packageManager`
   (`oven-sh/setup-bun` with `bun-version-file`). Every job installs with
@@ -95,7 +98,7 @@ To add a job:
 | `positions` (PR only) | none | Checks out the PR **base** (full history), fetches `refs/pull/<n>/head` as data, runs the base `scripts/check-positions.ts --base --head --head-ref --pr-author` with a read-only `GITHUB_TOKEN`. The checker reads the pusher of the head SHA from the GitHub activity API, never `github.actor`. Installs nothing from the PR. Skips once with a note when the base has no checker (`docs/team.md` → Position guard). Then runs the base `scripts/check-protected-branch.ts --branch <head ref> --base <base ref>`: only `staging` and `hotfix/*` target `main`, a `hotfix/*` never targets `staging`, and the head needs a job-type prefix (flow §2.0.1). It skips with a note when the base has no `validatePrBase` | `bun run check:positions -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` (advisory, by commit email); `bun scripts/check-protected-branch.ts --branch <branch> --base <pr-base>` |
 | `sop-gate` (if `gate`) | none (`DATABASE_URL` is a placeholder for Prisma generate) | Matrix `package`: `@erp/api`, `@erp/web`, `@erp/shared`; each leg on its own runner, limit 30 minutes. Each leg: `bunx prisma generate` (apps/api; not in the `@erp/shared` leg) → `bunx turbo run gate --filter=<package>` (`NODE_OPTIONS=--max-old-space-size=6144`; the API typecheck needs about 5.6 GB, so it has a runner of its own, L386, L425). The `@erp/shared` leg also runs `bun scripts/check-parity.ts --strict` → `verify-greps.ts --base <PR base or push before>` (frontend canonical greps 6a–6i on added lines only) | `bunx turbo run gate` per package: API conventions + arch + typecheck; web conventions + arch + typecheck + `test:logic`; shared conventions + typecheck + tests; `bun .agents/skills/frontend-verify/scripts/verify-greps.ts` (default base: the PR base, flow §2.0.1) |
 | `SECURITY QUALITY` (`security-quality`) | none | `bun run check:security` with `GITHUB_BASE_SHA` and `GITHUB_SHA`: changed-file scans of `apps/api/src/` and `apps/web/src/`, plus the security evidence file check (`docs/ai-development-flow.md` §7) | `bun run check:security` |
-| `backend-integration` (if `api`) | `postgres:16` (`flamboyan_test`, user `Flamboyan`, trust auth), `redis:7` | `bun run test:setup` (migrate `flamboyan_test`; without `apps/api/.env.test` it uses the CI URL, with the file it uses `scripts/prisma-test-target.sh` and the file's local URL) → `bun run test:serial --shard=<n>/3 --timings=test-timings.json` in `apps/api` (matrix `shard` 1–3, each shard in one process with `--isolate`, limit 30 minutes) with `NODE_ENV=test`, `REDIS_DB: "1"`, and a CI-only `PASETO_LOCAL_KEY`. The destructive test guard refuses a run without `REDIS_DB` (L431) | `bun run --cwd apps/api test:setup && bun run --cwd apps/api test:serial` |
+| `backend-integration` (if `api`) | `postgres:16` (`flamboyan_test`, user `Flamboyan`, trust auth), `redis:7` | `bun run test:setup` (migrate `flamboyan_test`; without `apps/api/.env.test` it uses the CI URL, with the file it uses `scripts/prisma-test-target.sh` and the file's local URL) → `bun run test:serial --shard=<n>/3 --timings=shard-timings.json --timings=test-timings.json --update-timings` in `apps/api`, then upload `shard-timings.json` as artifact `api-test-timings-<n>` (matrix `shard` 1–3, each shard in one process with `--isolate`, limit 30 minutes) with `NODE_ENV=test`, `REDIS_DB: "1"`, and a CI-only `PASETO_LOCAL_KEY`. The destructive test guard refuses a run without `REDIS_DB` (L431) | `bun run --cwd apps/api test:setup && bun run --cwd apps/api test:serial` |
 | `frontend-ui` (if `web`) | none | `bun run test:ui --shard=<n>/2` in `apps/web` (matrix `shard` 1–2, limit 20 minutes) | `bun run --cwd apps/web test:ui` |
 | `backend-migration` (if `migration`) | `postgres:16` on port 55439 (`purchase_hardening_test`) | `bunx prisma generate` → `bunx prisma migrate deploy` → `bun run test:migration` in `apps/api` (limit 20 minutes) | `bun run --cwd apps/api test:migration` on a disposable `_test` database |
 

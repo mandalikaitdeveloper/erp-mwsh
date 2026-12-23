@@ -20,6 +20,14 @@ Modules: `-` (CI workflow)
 - Expected gain [Guessing]: 2387 s of test time / 3 ≈ 800 s per shard. The run drops from about 17.5 to about 14.5 minutes.
   Local times differ from CI times; only the ratios between files matter.
 
+## Revision 1
+
+- User decision, 2026-12-23: build the timings file from CI measurements. Local times do not match CI hardware.
+- Evidence: PR run 51190643178 passed, but the shard test times were 653 / 818 / 511 s.
+- Bun reads several `--timings` files and merges them. `--update-timings` writes only the first file, and under `--shard` only this shard's files.
+- Each shard runs `--timings=shard-timings.json --timings=test-timings.json --update-timings` and uploads `shard-timings.json` after a pass.
+- `scripts/merge-test-timings.ts` merges the three artifacts into `apps/api/test-timings.json`. The script `test:timings` is removed.
+
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
@@ -55,6 +63,8 @@ its hand-off.
 | review | DESIGN r2 | codex:gpt-6-luna high (2 Orca slices) | `6f1e7ee155` | delta review | 0 | APPROVED; `docs/reviews/2026-12-23-ci-shard-timings-design-r2.md` |
 | finish | T3 | claude:claude-opus-5-5 | `6f1e7ee155` | `check:bun`; `check-protected-branch --base staging`; `check:positions`; `check-commit-msg`; `check:plan-gate`; `check:golden`; `check:security`; `lessons.ts check`; `test:scripts`; `typecheck:scripts` | 0 | all exit 0; security PASS (5 files, 0 scope); 0 fail |
 | self-review QA | T3 | claude:claude-opus-5-5 | `6f1e7ee155` | workflow and package diff; key count of the timings file | 0 | `--timings` reaches `bun test` from `apps/api`; 829 keys = 829 test files (reviewer T1 compared them) |
+| build | Rev 1 | claude:claude-sonnet-5-5 | `2082998270` → `f8f4a8bcbe` | `bun test scripts/__tests__/merge-test-timings.test.ts` (red first, then green); `bun run test:scripts`; `bun run typecheck:scripts`; `bun run check:workflow`; `bun run --cwd apps/api check:conventions`; `git diff --check` | 0 | all exit 0; merge CLI smoke test: 829 keys, invalid input exit 1; `test:timings` removed |
+| self-review ARC | Rev 1 | claude:claude-sonnet-5-5 | – | diff review | 0 | only the allowed files changed; upload step runs only after a pass |
 
 ## Record
 
