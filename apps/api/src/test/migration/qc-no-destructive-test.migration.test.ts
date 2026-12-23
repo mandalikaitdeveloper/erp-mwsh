@@ -16,7 +16,7 @@ import {
 // bun run --cwd apps/api test:migration
 // T16 of docs/plans/2026-12-22-qc-no-destructive-test.md (N5; BR29, AC54, AB15). Rules: docs/modules/qc/special-test/data.md ->
 // "Change 2026-12-22", Migration rules. The real migration.sql runs on scratch schemas that stop at the migration before it:
-// copies of the tables as they were before 20261221152205_qc_special_test, then the real files of the sampling chain and of the
+// copies of the tables as they were before 20261222090400_qc_special_test, then the real files of the sampling chain and of the
 // special test. No other folder between them and this change names a removed part (a case reads each one; other branches add
 // folders there), so the four tables of this change are the same as on a migrated database. Public tables are
 // only read. Every fixture value is a bind parameter of the `sql` tag, and a run that crashed is cleaned by the first statement.
@@ -27,7 +27,7 @@ import {
 const MIGRATIONS = new URL("../../../prisma/migrations/", import.meta.url);
 const SCHEMA = "test_qc_no_destructive_test_migration";
 const GUARD_SCHEMA = "test_qc_no_destructive_test_migration_guard";
-/** The migration of another open branch (hotfix/qc-auto-sj-number); this change must sort after it (plan, Dependencies). */
+/** The migration of the other open branch (hotfix/qc-auto-sj-number, main #1079, folder kept on staging); this change must sort after it (plan, Dependencies). */
 const LATEST_OTHER_BRANCH_MIGRATION = "20261222230000";
 const SAMPLING_CHAIN = [
     "qc_sampling_standard",
@@ -198,7 +198,7 @@ const namesRemovedPart = (statement: string): boolean => {
 
 /**
  * A new scratch schema at the migration before this change; `db` keeps it first on its search_path. The tables of
- * 20261221152205 are copied as they were before it, then the real files of the sampling chain and the special test run.
+ * 20261222090400 are copied as they were before it, then the real files of the sampling chain and the special test run.
  * Returns the earlier text of qc_lots_quality_status_check (20261216094251_qc_lot_quality:199-204), as PostgreSQL prints it.
  */
 async function buildBefore(db: Client, schema: string): Promise<string> {
@@ -341,18 +341,18 @@ const caseIds = (): CaseIds => ({
 type LotQuantities = { accepted?: number; good?: number; hold?: number; reject?: number; issued?: number; status?: "HOLD" | "REJECT" | "RELEASE" | null };
 /** One lot without special_sample_qty, so the insert runs before and after the change. */
 const lotInsert = (id: string, q: LotQuantities): Statement => sql`
-    INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id",
+    INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "item_id", "item_type", "qc_warehouse_id",
       "receipt_item_id", "received_qty", "accepted_qty", "good_qty", "hold_qty", "reject_qty", "issued_permanent_qty",
       "quality_status", "stock_place", "updated_at")
-    VALUES (${id}, ${`lot-${id}`}, ${`LOT-${id}`}, ${INCOMING}, ${INCOMING_ITEM}, 'poi', 'rm', ${WAREHOUSE}, ${`ri-${id}`},
+    VALUES (${id}, ${`lot-${id}`}, ${`LOT-${id}`}, ${INCOMING}, ${INCOMING_ITEM}, 'poi', 'item', 'FG', ${WAREHOUSE}, ${`ri-${id}`},
             ${q.accepted ?? LOT_QTY}, ${q.accepted ?? LOT_QTY}, ${q.good ?? 0}, ${q.hold ?? 0}, ${q.reject ?? 0}, ${q.issued ?? 0},
             ${q.status ?? null}, 'QC_WAREHOUSE', '2026-12-21')`;
 /** A lot that holds 13 destroyed units in special_sample_qty: a Hold of 987 after a destructive test. Before the change only. */
 const lotWithSamplesInsert = (id: string): Statement => sql`
-    INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "rm_id", "qc_warehouse_id",
+    INSERT INTO "qc_lots" ("id", "slug", "lot_code", "incoming_id", "incoming_item_id", "po_item_id", "item_id", "item_type", "qc_warehouse_id",
       "receipt_item_id", "received_qty", "accepted_qty", "hold_qty", "issued_permanent_qty", "special_sample_qty",
       "quality_status", "stock_place", "updated_at")
-    VALUES (${id}, ${`lot-${id}`}, ${`LOT-${id}`}, ${INCOMING}, ${INCOMING_ITEM}, 'poi', 'rm', ${WAREHOUSE}, ${`ri-${id}`},
+    VALUES (${id}, ${`lot-${id}`}, ${`LOT-${id}`}, ${INCOMING}, ${INCOMING_ITEM}, 'poi', 'item', 'FG', ${WAREHOUSE}, ${`ri-${id}`},
             ${LOT_QTY}, ${LOT_QTY}, ${HELD}, ${SAMPLE}, ${SAMPLE}, 'HOLD', 'QC_WAREHOUSE', '2026-12-21')`;
 const lotSet = (id: string, q: Required<Pick<LotQuantities, "hold" | "reject" | "issued" | "status">>): Statement => sql`
     UPDATE "qc_lots" SET "hold_qty" = ${q.hold}, "reject_qty" = ${q.reject}, "issued_permanent_qty" = ${q.issued}, "quality_status" = ${q.status}
@@ -425,7 +425,7 @@ const MAIN = {
 /**
  * Rows without destructive data (AC54): the Default Uji Khusus on version 1 and its event, a check with its visual plan, two
  * special tests that are not destructive with their baris issue, a REJECT, a RELEASE, and an open lot, a posted and a reversed
- * plain sampling Goods Issue. All of it commits with every guard of 20261221152205 on.
+ * plain sampling Goods Issue. All of it commits with every guard of 20261222090400 on.
  */
 async function seedMain(db: Client): Promise<{ standardId: string; draftId: string; markedId: string }> {
     const published = await insertPublishedStandard(db, 1, { slug: "qcs-main-1" });
@@ -464,7 +464,12 @@ describe("BR29 the migration file", () => {
         expect(folderOf("qc_no_destructive_test").slice(0, 14) > LATEST_OTHER_BRANCH_MIGRATION).toBe(true);
     });
 
-    test("the harness stops at the folder before it: no other folder between 20261221152205 and it names a removed part", async () => {
+    // Back-merge BR11: the repair of the delivery note names must run after this change, so it sorts after it.
+    test("its folder sorts before the repair folder of the delivery note names", () => {
+        expect(folderOf("qc_no_destructive_test") < folderOf("qc_internal_delivery_note_repair")).toBe(true);
+    });
+
+    test("the harness stops at the folder before it: no other folder between 20261222090400 and it names a removed part", async () => {
         const folders = migrationFolders();
         const between = folders.slice(folders.indexOf(folderOf("qc_special_test")) + 1, folders.indexOf(folderOf("qc_no_destructive_test")));
 
