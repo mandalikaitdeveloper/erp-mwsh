@@ -161,3 +161,4 @@ Notes:
 | fe | T14, dead code | claude:claude-opus-5-5 (orca, ctx_7264c2b16e14) | `7bd3686f6` → `32810b088` | web gate; QC logic and UI tests; `check:security` | 0 | `docs/reviews/2026-12-23-qc-no-destructive-test-fe-security.md` PASS, no finding; `fullInspectionErrorPath` removed |
 | self-review FE | – | claude:claude-opus-5-5 | `32810b088` | frontend security checklist | 0 | same evidence file |
 | review-CODE fe | r1 | antigravity:gemini-4-neon-high | `32810b088` | `agy --mode plan --sandbox` | APPROVED, 4 low | `docs/reviews/2026-12-23-qc-no-destructive-test-code-fe-r1.md`; all 4 accepted |
+| fe | CODE r1 fixes | claude:claude-opus-5-5 (orca, ctx_0455549278f2) | `32810b088` → `da68b1feb` | web gate; `test:ui src/test/qc`; verify-greps; `check:security` | 0 | 5624 and 1520 pass; F1–F4 fixed. The web track is settled |
