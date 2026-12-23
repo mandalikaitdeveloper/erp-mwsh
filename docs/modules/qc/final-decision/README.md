@@ -79,7 +79,7 @@ Change 2026-12-22 (goods without a Surat Jalan number):
 - Success signal: AC89–AC101 pass.
 - Non-goals: a receipt without a Packing List (it stays required); a change of a Surat Jalan number that the supplier gave; a second
   number sequence; "Tidak ada nomor SJ" in the shipment form of PO Tracking; a reminder for a receipt that still has the internal number.
-- Affected data: `sj_number`, `sj_date`, and `internal_batch_number` of `qc_incomings`, the receive request, "Ubah Terima Fisik", and the
+- Affected data: `delivery_note_number`, `delivery_note_date`, and `internal_batch_number` of `qc_incomings`, the receive request, "Ubah Terima Fisik", and the
   screens and prints that show the Surat Jalan number. No stock moves differently.
 
 ## Codebase findings
@@ -261,7 +261,7 @@ Change 2026-12-22 (goods without a Surat Jalan number):
 
 - Exists: the receive refuses a missing SJ number, date, or file, and a missing Packing List
   (`apps/api/src/modules/application/qc/incoming/incoming.receive.service.ts:229-258`). A stored value fills a missing request value.
-- Exists: no database rule asks for `sj_number` and `sj_date` after a receipt, or keeps them fixed. Only the date bound stays
+- Exists: no database rule asks for `delivery_note_number` and `delivery_note_date` after a receipt, or keeps them fixed. Only the date bound stays
   (`qc_incomings_received_on_check`: not after Tanggal terima). The CHECK `qc_incomings_sj_after_receipt_check` is gone
   since migration `20261217120000_qc_receive_packing_list`, which needs one active Packing List file. Only the service asks for the SJ data.
 - Reuse: the internal number of an Incoming, with its suggestion, its lock, and its unique key
@@ -274,7 +274,7 @@ Change 2026-12-22 (goods without a Surat Jalan number):
 - Exists: the SJ number shows in the Incoming list, the detail, the PO coverage, "Ubah Terima Fisik", Goods Issue, the arrival print, and the
   lot documents. Search and sort of the list read the same columns (`incoming.service.ts:178-190`).
 - Exists: PO Tracking changes the SJ number only before the receipt (`internal/incoming-arrival.shared.ts:437`).
-- No reader: no invoice, forecast, or integration code reads `sj_number` (search of `apps/api/src`, 2026-12-22).
+- No reader: no invoice, forecast, or integration code reads `delivery_note_number` (search of `apps/api/src`, 2026-12-22).
 - Practice: SAP matches an invoice with a goods receipt by the delivery note number, and it cannot process the invoice document when no
   receipt has that number (https://help.sap.com/saphelp_afs64/helpdata/en/44/f50acbea3b11d194dc0000e83dd751/content.htm) [Certain]. So a
   stand-in number must be visible as a stand-in, and the real number must be able to replace it. [Likely]

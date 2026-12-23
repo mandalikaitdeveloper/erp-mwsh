@@ -29,11 +29,11 @@ On `staging` (back-merge 2026-12-21, [plan](../../../plans/2026-12-21-back-merge
 | `PATCH /qc/incoming/:slug/supplier-batches` | as above | implemented 2026-12-21, additive: `internal_batch_number` and `lots[].supplier_batch_absent` (BR61, BR62) | Ubah Terima Fisik |
 | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | implemented 2026-12-21, additive and optional: `internal_batch_number`; `items[].lots[].supplier_batch_internal`; `items[].lots[].batch_changes[].from_internal` and `to_internal` (BR60, H06). The list `GET /qc/incoming` returns `internal_batch_number` on each row too, because it shares `ResponseQCIncomingSchema` | Incoming detail, Riwayat, Ubah Terima Fisik, the arrival and lot prints |
 | `GET /qc/penyerahan/:slug` | `qc:penyerahan:read` + PO category `read`, or the keys of a receiver (as before) | implemented 2026-12-21, additive and optional: `items[].lot.supplier_batch_internal` (BR60). `GET /qc/penyerahan/lots` does not change: "Siap Diserahkan" shows no batch | Penyerahan detail, Penyerahan print |
-| `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `read` and `receive` | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive: `sj_number_absent` (BR63–BR66) | Terima Fisik |
+| `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `read` and `receive` | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive: `delivery_note_number_absent` (BR63–BR66) | Terima Fisik |
 | `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` (BR46) | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive: `sj`; `lots` becomes optional (BR68–BR71) | Ubah Terima Fisik |
-| `GET /qc/incoming`, `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `sj_number_internal`; the detail also has `timeline[].sj_change` (BR67, BR71) | Incoming list and detail, PO coverage, Goods Issue dialog, prints |
-| `GET /qc/issue/:slug` | `qc:issue:read` + PO category `read` | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `items[].lot.sj_number_internal` (BR67) | Goods Issue detail |
-| The reads and writes of PO Tracking that return a shipment ([shipment-arrival api](../../purchase/shipment-arrival/api.md)) | the keys of each endpoint, no change | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `sj_number_internal` (BR67) | Shipment form of PO Tracking |
+| `GET /qc/incoming`, `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `delivery_note_number_internal`; the detail also has `timeline[].sj_change` (BR67, BR71) | Incoming list and detail, PO coverage, Goods Issue dialog, prints |
+| `GET /qc/issue/:slug` | `qc:issue:read` + PO category `read` | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `items[].lot.delivery_note_number_internal` (BR67) | Goods Issue detail |
+| The reads and writes of PO Tracking that return a shipment ([shipment-arrival api](../../purchase/shipment-arrival/api.md)) | the keys of each endpoint, no change | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `delivery_note_number_internal` (BR67) | Shipment form of PO Tracking |
 
 ## Boxes of the Packing List
 
@@ -200,18 +200,18 @@ Supplier batch request, additive:
 
 implemented (docs/plans/2026-12-22-qc-auto-sj.md).
 
-Receive request, additive: `"sj_number_absent": true` with `"internal_batch_number": "SJ-2612-IMP-005"`.
+Receive request, additive: `"delivery_note_number_absent": true` with `"internal_batch_number": "SJ-2612-IMP-005"`.
 
-- `sj_number_absent` is the literal `true` when present. The shared schema refuses with 422: the mark with `sj_number` (at `sj_number`) or
-  with `sj_date` (at `sj_date`), and the mark without `internal_batch_number` (at `internal_batch_number`). `internal_batch_number` is now
+- `delivery_note_number_absent` is the literal `true` when present. The shared schema refuses with 422: the mark with `delivery_note_number` (at `delivery_note_number`) or
+  with `delivery_note_date` (at `delivery_note_date`), and the mark without `internal_batch_number` (at `internal_batch_number`). `internal_batch_number` is now
   valid with the mark, with a `supplier_batch_absent` row, or with both. With neither it answers 422, as before.
-- An Incoming that stores an SJ number answers 400 `QC_STATE_INVALID` at `["sj_number_absent"]`: "Nomor SJ sudah tersimpan (<number>)" (BR63).
-- With the mark, `sj_number` is the internal number. `sj_date` is the stored date, else `received_on`. A receive date before a stored SJ date
+- An Incoming that stores an SJ number answers 400 `QC_STATE_INVALID` at `["delivery_note_number_absent"]`: "Nomor SJ sudah tersimpan (<number>)" (BR63).
+- With the mark, `delivery_note_number` is the internal number. `delivery_note_date` is the stored date, else `received_on`. A receive date before a stored SJ date
   is still refused. `sj_files` may be empty; the Packing List rule stays.
-- The mark sets `sj_number_internal`. Without the mark it stays false, also when a typed SJ number equals the internal number (I22).
+- The mark sets `delivery_note_number_internal`. Without the mark it stays false, also when a typed SJ number equals the internal number (I22).
 - The title of a file that a receive with the mark stores holds the Incoming number, not the internal number, so it stays right after a
   replacement.
-- Replay (S11): the hash adds `sj_number_absent` only when present, so an older request keeps its hash.
+- Replay (S11): the hash adds `delivery_note_number_absent` only when present, so an older request keeps its hash.
 - `QC_INTERNAL_BATCH_TAKEN` acts as before.
 
 Batch change request, additive:
@@ -219,22 +219,22 @@ Batch change request, additive:
 ```json
 {
   "idempotency_key": "uuid",
-  "sj": { "expected_sj_number": "SJ-2612-IMP-005", "sj_number": "SJ/XII/778", "sj_date": "2026-12-21" }
+  "sj": { "expected_delivery_note_number": "SJ-2612-IMP-005", "delivery_note_number": "SJ/XII/778", "delivery_note_date": "2026-12-21" }
 }
 ```
 
 - The request has `sj`, `lots`, or both; neither answers 422. `lots`, when present, keeps its rules. All changes save together (AC101).
-- `sj` is strict, and its three fields are required. `expected_sj_number` and `sj_number` have the text rules of the receive (trimmed, 1 to 100
-  characters), without NUL. `sj_date` is a business date. A malformed `sj`, or an SJ field at the root, answers 422. The comparison and the
+- `sj` is strict, and its three fields are required. `expected_delivery_note_number` and `delivery_note_number` have the text rules of the receive (trimmed, 1 to 100
+  characters), without NUL. `delivery_note_date` is a business date. A malformed `sj`, or an SJ field at the root, answers 422. The comparison and the
   hash use the parsed values.
 - The order of the checks under the Incoming lock: an Incoming before its receipt or cancelled answers 400 `QC_STATE_INVALID`, as for `lots`.
-  Another stored number than `expected_sj_number` answers 409 `STALE_VERSION` (AB35). A stored number without the mark answers 400
+  Another stored number than `expected_delivery_note_number` answers 409 `STALE_VERSION` (AB35). A stored number without the mark answers 400
   `QC_STATE_INVALID` at `["sj"]`: "Nomor SJ asli tidak dapat diubah" (AB34). A new number equal to the internal number answers 400
-  `QC_SJ_NUMBER_INTERNAL` at `["sj", "sj_number"]`. A date after the receipt date answers 400 `STOCK_DATE_INVALID` at `["sj", "sj_date"]`.
+  `QC_SJ_NUMBER_INTERNAL` at `["sj", "delivery_note_number"]`. A date after the receipt date answers 400 `STOCK_DATE_INVALID` at `["sj", "delivery_note_date"]`.
 - `sj` needs no open lot (BR68). Each line of `lots` still does (BR44).
 - The change raises no `version`, as the batch change. The hash adds `sj` only when present. `lots` keeps its place in the hash.
 
-Responses: `sj_number_internal` is the stored mark (I22).
+Responses: `delivery_note_number_internal` is the stored mark (I22).
 `timeline[].sj_change` is present only on the event of a replacement.
 
 ## BA number and defect photos (change 2026-12-19, implemented)

@@ -226,9 +226,9 @@ stateDiagram-v2
 ```
 
 Receive: the steps of "Internal batch number" stay. After the version checks and before the number check, the service refuses the mark on an
-Incoming that stores an SJ number. After `storeInternalBatch`, the final SJ number and date follow api.md. The count of `SURAT_JALAN` files
+Incoming that stores an SJ number. After `storeInternalBatch`, the final SJ number and date follow api.md. The count of `DELIVERY_NOTE` files
 runs only without the mark. The first update writes the number, the date, and
-`sj_document_required`, as today. The last update of the Incoming (`incoming.receive.service.ts:401`) writes the mark with the receipt and the
+`delivery_note_document_required`, as today. The last update of the Incoming (`incoming.receive.service.ts:401`) writes the mark with the receipt and the
 new status (I22, I23).
 
 Replacement, in the transaction of "Change the supplier batch", after its step 2 (Incoming lock, replay look-up, keys, status):
@@ -236,7 +236,7 @@ Replacement, in the transaction of "Change the supplier batch", after its step 2
 1. The checks of api.md run in their order, on the locked row. The internal number and the mark come from the read of step 2. The Incoming
    lock is the guard: two replacements wait for each other, and the second one answers 409 (AB35).
 2. With `lots`, the checks and the writes of the lots run (steps 3 to 7, without the event and `storeResult`). Without `lots`, no lot is locked.
-3. With `sj`, one update writes `sj_number`, `sj_date`, and the mark false. It touches no lot and not `internal_batch_number` (BR70, I19).
+3. With `sj`, one update writes `delivery_note_number`, `delivery_note_date`, and the mark false. It touches no lot and not `internal_batch_number` (BR70, I19).
 4. The events come after every write: the keyed `INCOMING_UPDATED` event, one per request, with `lots: []` when only the SJ number changed;
    and with `sj`, a second `INCOMING_UPDATED` event without a key, with `source_type` `QC_SJ_NUMBER` and the payload `from`, `from_date`, `to`,
    `to_date`. The timeline reads the second one (BR71). An Incoming has at most one, so the stored answers do not grow (S22).
