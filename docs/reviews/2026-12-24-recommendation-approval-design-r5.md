@@ -212,4 +212,5 @@ No high finding is open. The medium findings form five groups:
 - G5 Result messages (S4-R5-F3, S2-R5-F5, S3-R5-F3, S4-R5-F4, S4-R5-F5): an empty-only success needs its own toast;
   bulk reject needs `rejected_count` in the result; the cancel dialog uses the DS-M07 text.
 
-Decision: pending (user).
+Decision (user, 2026-12-24): fix G1–G5 and run one extra delta round r6 on the promax account. A medium finding
+still open after r6 stops the loop again for a user decision. Every finding of this round is ACCEPTED; G1–G5 are the fix directions.
