@@ -421,10 +421,9 @@ it.each([
     // The resend sends the same body as the first send.
     expect(service().mock.calls[1]?.[1]).toEqual(service().mock.calls[0]?.[1]);
 });
-// special-test ui.md → Lost answer of "Simpan": the server raises these four after the replay lookup, under the lot lock (api.md, N4).
+// special-test ui.md → Lost answer of "Simpan": the server raises these three after the replay lookup, under the lot lock (api.md, N4).
 it.each([
-    [422, "QC_SPECIAL_SAMPLE_ABOVE_LOT"], [422, "QC_SPECIAL_TEST_DESTRUCTIVE_REFUSED"],
-    [422, "QC_SPECIAL_DEFAULT_MISSING"], [422, "QC_SPECIAL_TEST_NOT_ALLOWED"],
+    [422, "QC_SPECIAL_SAMPLE_ABOVE_LOT"], [422, "QC_SPECIAL_DEFAULT_MISSING"], [422, "QC_SPECIAL_TEST_NOT_ALLOWED"],
 ] as const)("special-test a resend refused with %i %s is a sure refusal that unlocks the page", async (status, code) => {
     const { result } = mountDecide();
     const refusal = new ApiClientError(status, code, { code });

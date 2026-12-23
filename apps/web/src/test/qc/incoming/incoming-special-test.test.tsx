@@ -53,9 +53,8 @@ const specialPlan = (fields: Wire = {}): Wire => ({
   ...livePlan, standard: ujiKhusus, level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1, plan_key: SPECIAL_KEY, ...fields,
 });
 const kritisPlan = (plan_key = KRITIS_KEY) => specialPlan({ standard: kritis, cell_sample_size: 20, sample_size: 20, plan_key });
-/** L1 with its Default Uji Khusus and nothing that blocks "Uji merusak sampel". */
-const l1 = (lot: Wire = {}, rest: Wire = {}) =>
-  incomingWith([wireLot("lot-0012", { special_plan: specialPlan(), special_test_blockers: [], special_sample_qty: 0, ...lot })], rest);
+/** L1 with its Default Uji Khusus. */
+const l1 = (lot: Wire = {}, rest: Wire = {}) => incomingWith([wireLot("lot-0012", { special_plan: specialPlan(), ...lot })], rest);
 const plansRead = (plan: Wire) => ({ standard: kritis, lots: [{ lot_slug: "lot-0012", sampling_plan: plan }] });
 const listRow = (slug: string, name: string, version_number: number, is_default: boolean): ResponseQCSamplingStandardListItemDTO => ({
   slug, name, status: "PUBLISHED", is_default, iso_based: true, version_number, document_code: "", revision: "", basis: "", aql: 1,
@@ -254,46 +253,58 @@ describe("the fields of a card", () => {
   });
 });
 
-describe("Uji merusak sampel", () => {
-  const destructive = (n = 1) => card(n).getByRole("checkbox", { name: "Uji merusak sampel" });
-
-  it("AC28 a full inspection plan turns it off with its reason", async () => {
-    // A counted lot of 10 Pcs and cell n 13: the plan checks all 10 units.
-    const full = { lot_qty: 10, sample_size: 10, full_inspection: "LOT_NOT_ABOVE_SAMPLE" };
-    await openDecision(l1({ received_qty: 10, accepted_qty: 10, hold_qty: 10, sampling_plan: { ...livePlan, ...full, ac: 0, re: 1 }, special_plan: specialPlan(full) }));
-    tick();
-    expect(destructive().hasAttribute("disabled")).toBe(true);
-    expect(card(1).getByText("Uji merusak tidak bisa dipakai pada pemeriksaan penuh")).toBeTruthy();
-  });
-
-  it("AC38 a lot that is not counted yet turns it off with Selesaikan Cek Kuantitas dulu", async () => {
-    await openDecision(l1({ counted_at: null, special_test_blockers: ["NOT_COUNTED"] }));
-    tick();
-    expect(destructive().hasAttribute("disabled")).toBe(true);
-    expect(card(1).getByText("Selesaikan Cek Kuantitas dulu")).toBeTruthy();
-  });
-
-  it("AC39 a lot in the destination warehouse turns it off with its reason, and a non-destructive test saves", async () => {
-    await openDecision(l1({ stock_place: "DESTINATION", special_test_blockers: ["DESTINATION"] }));
-    typeTotal("0");
-    tick();
-    expect(destructive().hasAttribute("disabled")).toBe(true);
-    expect(card(1).getByText("Uji merusak tidak bisa dipakai: stok lot sudah di gudang tujuan")).toBeTruthy();
-    fillCard(1, "Uji Bocor", "0");
-    click(SAVE);
-    await waitFor(() => expect(item().special_tests).toEqual([sentTest()]));
-  });
-
-  it("AC39 a lot in Gudang QC takes the tick: 13 Pcs leave the stock at the save", async () => {
+describe("a special test follows the visual test (BR25)", () => {
+  it("AC46 the card has its name, standard, formula, Total Issue, lines, and photos, and no tick Uji merusak sampel", async () => {
     await openDecision(l1());
     typeTotal("0");
     tick();
-    fireEvent.click(destructive());
-    expect(formula(1)).toContain("13 Pcs keluar dari stok saat disimpan");
-    fillCard(1, "Uji Bocor", "0");
+    expect(card(1).queryByRole("checkbox")).toBeNull();
+    expect(card(1).queryByText(/merusak|keluar dari stok/)).toBeNull();
+    expect(card(1).getByText("Uji Khusus AQL 1,0 (Default Uji Khusus)")).toBeTruthy();
+    expect(formula(1)).toContain("Diperiksa13 Pcs");
+    fillCard(1, "Uji Bocor", "1");
+    await fillCardLine(1, 1, "1", "Bocor di segel", ["segel.jpg"]);
+    pick("Hold");
     click(SAVE);
-    // The request names no quantity of the destroyed units (AB1).
-    await waitFor(() => expect(item().special_tests).toEqual([sentTest({ destructive: true })]));
+    // The request names no sample quantity (AB1), and `destructive` stays the constant false until the contract drops it.
+    await waitFor(() => expect(item().special_tests).toEqual([
+      sentTest({ total_issue_qty: 1, defects: [{ defect_qty: 1, reason: "Bocor di segel", photos: [{ file_position: 1 }] }] }),
+    ]));
+  });
+
+  it("AC58 BR30 kept entries whose card has the old tick open with every visual and special-test entry, without the tick, and save", async () => {
+    const visit = async () => {
+      await openDecision(l1());
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    };
+    // The entries are written 300 ms after the last change.
+    const written = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+    await visit();
+    typeTotal("3");
+    await fillDefect(1, "3", "Tutup retak", "retak.jpg");
+    tick();
+    fillCard(1, "Uji Bocor", "1");
+    await fillCardLine(1, 1, "1", "Bocor di segel", ["segel.jpg"]);
+    pick("Hold");
+    await written();
+    cleanup();
+    // The device kept the card with the tick of the old form.
+    const [key, kept] = [...drafts.entries()][0]! as [string, { special_tests: Wire[] }];
+    drafts.set(key, { ...kept, special_tests: kept.special_tests.map((entry) => ({ ...entry, destructive: true })) });
+
+    await visit();
+    expect(await screen.findByText("Isian terakhir dipulihkan.")).toBeTruthy();
+    expect(screen.getAllByRole<HTMLInputElement>("textbox", { name: /^Total Issue/ })[0]!.value).toBe("3");
+    expect(screen.getByRole("button", { name: "Lihat Foto 1: Tutup retak" })).toBeTruthy();
+    expect(cardField(1, "Nama uji").value).toBe("Uji Bocor");
+    expect(cardField(1, "Total Issue").value).toBe("1");
+    expect(cardLine(1, 1).getByRole("button", { name: "Lihat Foto 1: Bocor di segel" })).toBeTruthy();
+    expect(card(1).queryByRole("checkbox")).toBeNull();
+    click(SAVE);
+    await waitFor(() => expect(item()).toMatchObject({
+      result: "HOLD", total_reject_qty: 3,
+      special_tests: [sentTest({ total_issue_qty: 1, defects: [{ defect_qty: 1, reason: "Bocor di segel", photos: [{ file_position: 2 }] }] })],
+    }));
   });
 });
 
