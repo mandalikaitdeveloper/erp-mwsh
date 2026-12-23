@@ -2,10 +2,8 @@
 
 Date: 2026-12-23 · Branch: `hotfix/qc-no-destructive-test` · Plan: [2026-12-22-qc-no-destructive-test](../plans/2026-12-22-qc-no-destructive-test.md)
 Modules: [qc/special-test](../modules/qc/special-test/README.md), [qc/full-inspection](../modules/qc/full-inspection/README.md)
-Head commit: `6919fa684` (the last commit that changes `apps/` or `packages/`) · Base: `8037fb5a6` · Team mode: team · QA holder: Kujangga
-Result: PENDING (reviews) · Sign-off: pending
-
-The rows are PASS. Two reviews are open: the CODE branch review r2 of `8a740f7df..6919fa684`, and the QA final review. The reviewer has no quota until 12:37.
+Head commit: `7d0cf658c` (the last commit that changes `apps/` or `packages/`; it adds one web test to `6919fa684`) · Base: `8037fb5a6` · Team mode: team · QA holder: Kujangga
+Result: PASS · Sign-off: see the last section
 
 ## Environment
 
@@ -13,7 +11,7 @@ The rows are PASS. Two reviews are open: the CODE branch review r2 of `8a740f7df
   So the look of the screens and the printed layout are not checked. The content is proved by the UI and print tests.
 - Databases: `flamboyan_qcnd_full_test` with its clones `_w1` to `_w4`, and `flamboyan_qcnd_mig_test`, on `127.0.0.1:5432`. Never the production database.
 - Accounts: each route test builds a token with an exact key set. This report holds no password, token, or cookie.
-- Full run on `6919fa684`, every command exit 0:
+- Full run on `6919fa684`, every command exit 0. On `7d0cf658c` the web suites and `check:security` ran again, exit 0; no source changed between them:
 
 | Command | Result |
 |---|---|
@@ -22,10 +20,10 @@ The rows are PASS. Two reviews are open: the CODE branch review r2 of `8a740f7df
 | `bun run --cwd packages/shared gate` | 2767 pass, 0 fail |
 | `bun run --cwd apps/api gate` | conventions 0 error; arch 74 pass; type check |
 | `bun run --cwd apps/web gate` | conventions 0 error, 2 warn; arch 11 pass; logic 5625 pass; type check |
-| `bun run --cwd apps/web test:ui` | 5164 pass |
+| `bun run --cwd apps/web test:ui` | 5164 pass; 5165 on `7d0cf658c` |
 | `bun run --cwd apps/web build` | built |
 | `bun scripts/check-parity.ts --strict`, `bun run check:bun`, `bun run check:workflow` | 0 error |
-| `bun run check:security` | PASS (120 changed files, 2 security scopes) |
+| `bun run check:security` | PASS (120 changed files, 2 security scopes); 122 or more files on later commits |
 | `verify-greps.ts --include-ui` | no hit |
 
 - An earlier run on `8a740f7df` had 9 API fails from local settings (plan ledger, row `baseline`). They pass here with corrected settings and a temporary Redis on 6379.
@@ -60,7 +58,7 @@ AC25–AC28, AC31–AC35, AC38–AC42, and AC44 are removed rules, so they have 
 | BB18 | AC55 | main | "Sortir 100%" with the special test at its Re, without a reason | It saves; no warning; no Goods Issue; 996 to sort | as expected | PASS | api:incoming/incoming.full-inspection-quality.test.ts → AC55; api:incoming/incoming.full-inspection-result.test.ts → AC55; web:incoming/incoming-full-inspection-quality.test.tsx → AC55 (2 cases) |
 | BB19 | AC56 | main, negative | Move the Hold to "Sortir 100%"; send an old `reason` | It saves without a reason; an old `reason` answers 422 | as expected | PASS | api:incoming/incoming.full-inspection.routes.test.ts → AC56 and "a reason that an older screen still sends is refused"; web:incoming/incoming-full-inspection-move.test.tsx → AC56 |
 | BB20 | AC57 | negative | Reverse a Goods Issue of a sorted lot, then correct the result | Refused with "Lot sudah disortir. Koreksi hasil sortir dulu."; it posts after the correction | as expected | PASS | api:issue/issue.service.test.ts → AC57; web:issue/issue-detail.test.tsx → AC57 |
-| BB21 | AC58, AB13 | state, negative | Open a kept entry with the old tick; send `destructive` true and false | Every entry is back and it saves; 422 with nothing saved and no file stored; the web shows a form message | as expected | PASS | web:incoming/incoming-special-test.test.tsx → AC58; api:incoming/incoming.special-test.routes.test.ts → AC58, AB13; web:incoming/incoming-decision-form.schema.test.ts → AB13 |
+| BB21 | AC58, AB13 | state, negative | Open a kept entry with the old tick; send `destructive` true and false | Every entry is back and it saves; 422 with nothing saved and no file stored; the web shows a form message | as expected | PASS | web:incoming/incoming-special-test.test.tsx → AC58; api:incoming/incoming.special-test.routes.test.ts → AC58, AB13; web:incoming/incoming-special-test.test.tsx → AB13 (the visible form message); web:incoming/incoming-decision-form.schema.test.ts → AB13 |
 | BB22 | AB1 | negative | Send `destroyed_qty` or a Goods Issue line | 422 at the field | as expected | PASS | api:incoming/incoming.special-test.routes.test.ts → AB1 |
 | BB23 | AB14 | race | Send one check twice, and ten times in parallel; replay a check saved before this change | One decision; the replay gives the first answer; another body answers 409 | as expected | PASS | api:incoming/incoming.special-test-issue.test.ts → AB14 (4 cases); api:incoming/incoming.special-test.race.test.ts → AB14; api:incoming/incoming.decision-view.test.ts → AB14, H06 |
 
@@ -84,8 +82,10 @@ AC25–AC28, AC31–AC35, AC38–AC42, and AC44 are removed rules, so they have 
 | be | `docs/reviews/2026-12-23-qc-no-destructive-test-be-security.md` | 0 | PASS |
 | fe | `docs/reviews/2026-12-23-qc-no-destructive-test-fe-security.md` | 0 | PASS |
 
-CODE review: `antigravity:gemini-4-neon-high`. fe r1 APPROVED, be r2 APPROVED, branch r1 APPROVED at `8a740f7df`
-(`docs/reviews/2026-12-23-qc-no-destructive-test-code-*.md`). Branch r2 on the fixes of r1 is pending.
+Both files hold a re-review up to `7d0cf658c`, with the migration and the contract removal.
+
+CODE review: `antigravity:gemini-4-neon-high` for fe r1, be r1 and r2, and branch r1 (APPROVED at `8a740f7df`).
+`codex:gpt-6-luna` for branch r2 (APPROVED at `6919fa684`, no findings). Records: `docs/reviews/2026-12-23-qc-no-destructive-test-code-*.md`.
 
 ## Findings
 
@@ -93,12 +93,14 @@ CODE review: `antigravity:gemini-4-neon-high`. fe r1 APPROVED, be r2 APPROVED, b
 |---|---|---|---|---|---|
 | Q1 | low | BB21 | The refusal of the old tick showed at "Standar" | FE | fixed in `6919fa684` |
 | Q2 | low | WB3 | The rollback test of a check left with the removed tests | BE | fixed in `39aabe483` |
+| Q3 | medium | BB21 | No test proved that the refusal of the old tick is visible | FE | fixed in `7d0cf658c` |
+| Q4 | medium | QA review r1 | The report used a result that team mode does not allow | QA | fixed in this report |
+| Q5 | medium | QA review r1 | The security evidence stopped before the contract and migration commits | BE, FE | fixed in `a4066ed09` |
 
 ## Sign-off
 
 - [x] Every BB and WB row is PASS.
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
-- [ ] CODE branch review r2 and the QA final review are APPROVED.
 
-QA sign-off: pending.
+QA sign-off: given after the QA final review r2 and the CODE review of `7d0cf658c` are APPROVED.
