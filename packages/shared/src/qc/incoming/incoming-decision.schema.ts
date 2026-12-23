@@ -85,8 +85,8 @@ export const QCSpecialTestDefectInputSchema = QCDecisionDefectInputSchema.extend
 });
 export type QCSpecialTestDefectInputDTO = z.input<typeof QCSpecialTestDefectInputSchema>;
 
-// One special test without the cross-field rules, so a form can extend it (FF02). The object is strict: the server takes the
-// destroyed quantity from the stored plan (sample_size), so a quantity or a Goods Issue line answers 422 (AB1, S10).
+// One special test without the cross-field rules, so a form can extend it (FF02). The object is strict: it refuses the old tick
+// `destructive` (BR30, AB13) and every sample quantity, which the server takes from the plan (AB1, S10), with 422.
 export const QCSpecialTestFieldsSchema = z.strictObject({
   name: QCSpecialTestNameSchema,
   // The special plan that the card showed (BR5). The server compares it with the current special plan.

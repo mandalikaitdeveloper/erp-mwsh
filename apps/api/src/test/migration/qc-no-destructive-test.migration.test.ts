@@ -180,11 +180,15 @@ const statementsOf = (text: string): string[] =>
         .filter((statement) => statement.length > 0);
 
 /**
- * A statement names a removed part: a removed column, or the name of a removed constraint, index, trigger, or function.
+ * A statement names a part that this migration removes or rewrites: a removed column, the name of a removed constraint, index,
+ * trigger, or function, or qc_lots_quality_status_check, which it restores. An earlier change to that CHECK would be overwritten.
  * qc_decision_defects.special_test_id stays, so special_test_id counts only beside qc_issues.
  */
 const namesRemovedPart = (statement: string): boolean => {
-    const names = [...REMOVED.constraints, ...REMOVED.indexes, ...REMOVED.triggers, ...REMOVED.functions.map((name) => name.replace(/\(.*$/, ""))];
+    const names = [
+        ...REMOVED.constraints, ...REMOVED.indexes, ...REMOVED.triggers, ...REMOVED.functions.map((name) => name.replace(/\(.*$/, "")),
+        "qc_lots_quality_status_check",
+    ];
     return (
         /"destructive"|\bspecial_sample_qty\b/.test(statement) ||
         (/\bqc_issues\b/.test(statement) && /\bspecial_test_id\b/.test(statement)) ||

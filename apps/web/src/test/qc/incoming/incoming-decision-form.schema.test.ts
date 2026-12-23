@@ -536,7 +536,6 @@ describe("special-test: drafts, start values, and field paths", () => {
             ...ticked(special(), special({ name: "Uji Tekan", total_issue_qty: "2", defects: [line("1", "b", [photo(), photo()]), line("1")] })),
         });
         expect(mapPath("decision_items.0.special_tests.1.name")).toBe("special_tests.1.name");
-        expect(mapPath("decision_items.0.special_tests.1")).toBe("special_tests.1.sampling_standard_slug");
         expect(mapPath("decision_items.0.special_tests.1.sampling_plan_key")).toBe("special_tests.1.sampling_standard_slug");
         expect(mapPath("decision_items.0.special_tests.1.sampling_reason")).toBe("special_tests.1.sampling_reason");
         expect(mapPath("decision_items.0.special_tests.1.defects")).toBe("special_tests.1.total_issue_qty");
@@ -562,6 +561,18 @@ describe("special-test: drafts, start values, and field paths", () => {
         });
         expect(decisionPathMapper(entered, context, "QC_DEFECT_PHOTO_LIMIT")("decision_items.0.special_tests.1.defects")).toBe("special_tests.1.defects");
         expect(decisionPathMapper(entered, context, "VALIDATION_ERROR")("decision_items.0.special_tests.1.defects")).toBe("special_tests.1.total_issue_qty");
+    });
+
+    test("AB13 the bare path of a card reaches its Standar only for QC_SPECIAL_DEFAULT_MISSING; an unknown key of the card is a form message", () => {
+        const { entered, context } = specialFormOf({}, ticked(special(), special({ name: "Uji Tekan" })));
+        const atCard = (code?: string) => decisionPathMapper(entered, context, code)("decision_items.0.special_tests.1");
+        expect(atCard("QC_SPECIAL_DEFAULT_MISSING")).toBe("special_tests.1.sampling_standard_slug");
+        for (const code of ["VALIDATION_ERROR", undefined]) expect(atCard(code)).toBeNull();
+        // The refusals of the whole set keep the notice above "Simpan" (BR8, BR21); a plan key keeps its Standar (BR5).
+        for (const code of ["QC_SPECIAL_TEST_NOT_ALLOWED", "QC_SPECIAL_SAMPLE_ABOVE_LOT"]) {
+            expect(decisionPathMapper(entered, context, code)("decision_items.0.special_tests")).toBe("special_tests");
+        }
+        expect(decisionPathMapper(entered, context, "VALIDATION_ERROR")("decision_items.0.special_tests.1.sampling_plan_key")).toBe("special_tests.1.sampling_standard_slug");
     });
 });
 

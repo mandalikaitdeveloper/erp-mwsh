@@ -41,7 +41,7 @@ type MovedHold = { owner: { count_id: string } | { decision_id: string }; ba_num
  * Refusals: 404 `QC_DOCUMENT_NOT_FOUND` for an unknown Incoming or a lot of another Incoming; 403 without the category key; 409
  * `STALE_VERSION` for an old version of the Incoming or the lot; 400 `QC_STATE_INVALID` when the newest check is no HOLD or already has
  * an order; 422 `QC_FULL_INSPECTION_NOT_OFFERED` at `check` (BR4, A3); 409 `IDEMPOTENCY_CONFLICT` for the same key with another
- * request. The move needs no reason, and a sent reason is not stored (special-test BR31).
+ * request. The move takes no reason: the strict request refuses a sent reason with 422 before this runs (special-test BR31).
  */
 export const moveToFullInspection = async (slug: string, data: FullInspectionInput, actor: QCActor): Promise<IncomingResult> => {
     const { idempotency_key, ...content } = data;
@@ -62,7 +62,7 @@ async function orderFullInspection(
     const { incoming, lot } = locked;
     const { owner, ba_number } = data.check === "QUALITY" ? await sortableHold(tx, lot) : await countableHold(tx, lot);
 
-    // No rule asks for a reason of the move, so the order stores none (special-test BR31; plan 2026-12-22-qc-no-destructive-test N2).
+    // The request has no reason (special-test BR31), so the order stores none.
     const { id: orderId } = await tx.qCFullInspection.create({
         data: { slug: `qcfi-${crypto.randomUUID()}`, ...owner, at_check: false, reason: null, created_by: actor.email, created_by_id: actor.id },
         select: { id: true },

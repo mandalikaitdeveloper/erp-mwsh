@@ -583,8 +583,11 @@ function specialTestField(path: string, tests: readonly SpecialTestLine[], code:
   const test = tests[index];
   if (!test) return null;
   switch (field) {
-    // QC_SPECIAL_DEFAULT_MISSING names the card, and a plan key is the plan of the chosen version (BR5, BR7).
-    case undefined: case "sampling_standard_slug": case "sampling_plan_key": return `special_tests.${index}.sampling_standard_slug`;
+    // Only QC_SPECIAL_DEFAULT_MISSING names the bare card: its Standar. Another refusal there, such as an unknown key (AB13), is a
+    // form message.
+    case undefined: return code === "QC_SPECIAL_DEFAULT_MISSING" ? `special_tests.${index}.sampling_standard_slug` : null;
+    // A plan key is the plan of the chosen version (BR5, BR7).
+    case "sampling_standard_slug": case "sampling_plan_key": return `special_tests.${index}.sampling_standard_slug`;
     case "name": case "sampling_reason": case "total_issue_qty": return `special_tests.${index}.${field}`;
     case "defects": {
       // The photo limit of the test shows in its photo part (ui.md → Forms). The message of all lines together shows at the number
