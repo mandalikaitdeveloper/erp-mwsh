@@ -306,6 +306,37 @@ describe("a special test follows the visual test (BR25)", () => {
       special_tests: [sentTest({ total_issue_qty: 1, defects: [{ defect_qty: 1, reason: "Bocor di segel", photos: [{ file_position: 2 }] }] })],
     }));
   });
+
+  it("AB13 the 422 of the old tick at the bare card path shows as the form message, not at Standar; the dialog keeps every entry", async () => {
+    const refusal = 'Unrecognized key: "destructive"';
+    await openDecision(l1());
+    typeTotal("3");
+    await fillDefect(1, "3", "Tutup retak", "retak.jpg");
+    tick();
+    fillCard(1, "Uji Bocor", "1");
+    await fillCardLine(1, 1, "1", "Bocor di segel", ["segel.jpg"]);
+    pick("Hold");
+    // The answer of the API to a card that still sends the old tick (special-test BR30, AB13).
+    decideMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
+      code: "VALIDATION_ERROR", details: [{ path: ["decision_items", 0, "special_tests", 0], message: refusal }],
+    }));
+    click(SAVE);
+
+    const alert = await screen.findByText(refusal);
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(alert.hasAttribute("data-form-error")).toBe(true);
+    expect(cardGroup(1).contains(alert)).toBe(false);
+    expect(cardGroup(1).querySelector("[data-field-error]")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Cek Kualitas" })).toBeTruthy();
+    expect(save().hasAttribute("disabled")).toBe(false);
+    expect(screen.getAllByRole<HTMLInputElement>("textbox", { name: /^Total Issue/ })[0]!.value).toBe("3");
+    expect(screen.getByRole("button", { name: "Lihat Foto 1: Tutup retak" })).toBeTruthy();
+    expect(card(1).getByText("Uji Khusus AQL 1,0 (Default Uji Khusus)")).toBeTruthy();
+    expect(cardField(1, "Nama uji").value).toBe("Uji Bocor");
+    expect(cardField(1, "Total Issue").value).toBe("1");
+    expect(cardLine(1, 1).getByRole("button", { name: "Lihat Foto 1: Bocor di segel" })).toBeTruthy();
+    expect(decideMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("the recommendation and the outcome read every test", () => {
