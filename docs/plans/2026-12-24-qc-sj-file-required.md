@@ -33,7 +33,7 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 - Execution mode: 1
 - Transport: inline
 - Main executor: claude:claude-opus-5-6 (this session)
-- Code reviewer: codex, chosen by the user
+- Code reviewer: codex:gpt-6-luna, effort high, chosen by the user
 - Review cap: 5
 - Finish: stop before push
 - Team mode: team
@@ -43,7 +43,16 @@ Modules: [qc/final-decision](../modules/qc/final-decision/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1–T3 | claude:claude-opus-5-6 | `6ce6ff131` → `8b70e4923` | `bun test` and `bunx vitest run`, before the fix | 1 | RED: the BR66 tests fail (API 1, web 4) |
+| verify | T1–T3 | claude:claude-opus-5-6 | `8b70e4923` | `bun test src/test/qc/incoming/`; `bunx vitest run src/test/qc/incoming` | 0 | API 1181 pass; web 2261 pass |
+| verify | T1–T3 | claude:claude-opus-5-6 | `8b70e4923` | `apps/api gate`; `apps/web gate`; parity; `verify-greps`; `check:security` | 0 | API arch 74 pass; web logic 5765 pass; security PASS |
+| self-review ARC, BE, FE | T1–T3 | claude:claude-opus-5-6 | `8b70e4923` | – | – | BR66 and AC102 match the server check, the form check, and the hint |
+| review-CODE | branch r1 | codex:gpt-6-luna | `8b70e4923` | `codex exec -s read-only` | 0 | [r1](../reviews/2026-12-24-qc-sj-file-required-code-branch-r1.md): F1 low, fixed. The review ran through `codex exec`, not through an Orca worker as L274 asks. The reviewer sandbox was read-only, and the tree stayed clean. |
 
 ## Record
 
-PENDING
+- Result: the Surat Jalan file is required at Terima Fisik in both SJ modes, on the server and in the form.
+- Not run: the full API and UI suites (left to CI, user decision), and a browser check.
+- One focus test failed once under host load and passed in three runs after it. The next full QC Incoming run passed.
+- Lessons: none. F1 is the case of L121 (grep every caller and fixture), which `feature-plan` already holds.
+- QA report: n/a, Bug tier (`docs/qa/README.md`).

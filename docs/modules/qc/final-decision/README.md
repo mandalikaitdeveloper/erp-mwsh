@@ -287,7 +287,7 @@ Weak points of this change (told to the user):
 - W19: the internal number starts with `SJ-`, so a reader can take it for a number of the supplier. The mark "Nomor internal" (BR67) answers this.
 - W20: a receipt can keep the internal number for ever, because there is no reminder. The replacement has no time limit (BR68), so the
   number can always be corrected.
-- W21: without a Surat Jalan file, the Packing List is the only document of the receipt.
+- W21: goods without any Surat Jalan paper still need a file (BR66, changed 2026-12-24). The warehouse attaches a photo of another delivery document.
 
 ## Actors and permissions
 
