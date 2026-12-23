@@ -182,3 +182,4 @@ Notes:
 | review-CODE branch | r2 | antigravity:gemini-4-neon-high | `6919fa684` | `agy --mode plan --sandbox` | no verdict | quota 429 on 2026-12-23 10:00, reset 12:37; the retry runs at 12:40 |
 | verify | – | claude:claude-opus-5-6 | `6919fa684` | every suite and gate of the QA report | 0 | API 11103, migration 855, shared 2767, web logic 5625, web UI 5164 pass; 0 fail; `check:security` PASS (120 files, 2 scopes) |
 | qa | T19, T20 | claude:claude-opus-5-6 (QA) | `6919fa684` | `docs/qa/2026-12-23-qc-no-destructive-test.md` | – | 23 black box and 8 white box rows PASS; no browser check; the result waits for two reviews |
+| review-CODE branch, review-QA | r2, r1 | codex:gpt-6.2-sol (high; user choice 2026-12-23) | `6919fa684`, `d517d9687` | `codex exec -s read-only` | no verdict | usage limit until 2026-12-27 21:35; both go back to `antigravity:gemini-4-neon-high` at 12:40 |
