@@ -1,14 +1,11 @@
 import type { z } from "zod";
-import { destructiveTestAtRe } from "@erp/shared/qc/incoming/decision-calculation";
 import prisma from "../../../../config/prisma.js";
-import { ValidationError } from "../../../../lib/errors.js";
 import { readLotUnits } from "../internal/lot-unit.shared.js";
 import {
     qcRequestHash,
     qcScope,
     refreshIncomingStatuses,
     stateInvalid,
-    toQty,
     writeAuditEvents,
     type LockedItemLot,
     type QCActor,
@@ -43,8 +40,8 @@ type MovedHold = { owner: { count_id: string } | { decision_id: string }; ba_num
  * category `read` key, never `receive` (AC16). A replay of the same key returns the first answer (S11).
  * Refusals: 404 `QC_DOCUMENT_NOT_FOUND` for an unknown Incoming or a lot of another Incoming; 403 without the category key; 409
  * `STALE_VERSION` for an old version of the Incoming or the lot; 400 `QC_STATE_INVALID` when the newest check is no HOLD or already has
- * an order; 422 `QC_FULL_INSPECTION_NOT_OFFERED` at `check` (BR4, A3); 422 at `reason` (BR14); 409 `IDEMPOTENCY_CONFLICT` for the same
- * key with another request.
+ * an order; 422 `QC_FULL_INSPECTION_NOT_OFFERED` at `check` (BR4, A3); 409 `IDEMPOTENCY_CONFLICT` for the same key with another
+ * request. The move takes no reason: the strict request refuses a sent reason with 422 before this runs (special-test BR31).
  */
 export const moveToFullInspection = async (slug: string, data: FullInspectionInput, actor: QCActor): Promise<IncomingResult> => {
     const { idempotency_key, ...content } = data;
@@ -63,11 +60,11 @@ async function orderFullInspection(
     const locked = await lockDecidableLot(tx, { identity, expected_version: data.expected_version, item: data, actor, idempotency });
     if (!locked) return null;
     const { incoming, lot } = locked;
-    const { owner, ba_number } = data.check === "QUALITY" ? await sortableHold(tx, lot, data.reason) : await countableHold(tx, lot);
+    const { owner, ba_number } = data.check === "QUALITY" ? await sortableHold(tx, lot) : await countableHold(tx, lot);
 
-    // The order stores every reason that the request has, for both checks, so the history shows it (BR13; data.md → Reasons).
+    // The request has no reason (special-test BR31), so the order stores none.
     const { id: orderId } = await tx.qCFullInspection.create({
-        data: { slug: `qcfi-${crypto.randomUUID()}`, ...owner, at_check: false, reason: data.reason ?? null, created_by: actor.email, created_by_id: actor.id },
+        data: { slug: `qcfi-${crypto.randomUUID()}`, ...owner, at_check: false, reason: null, created_by: actor.email, created_by_id: actor.id },
         select: { id: true },
     });
     // The new lot version makes a check that read the plain HOLD stale (flow.md → Locks). `refreshIncomingStatuses` does so for the Incoming.
@@ -82,22 +79,15 @@ async function orderFullInspection(
 }
 
 /**
- * The quality HOLD that can move to "Sortir 100%" (BR4, BR14): the newest check that is not corrected, with its own sample below the
- * undecided quantity without the waiting issues of a "Cek ulang" (AC48). A HOLD of the rest of a lot copies the plan of the first sample, so the plan alone does not show an own sample. Only
- * a destructive test at its Re makes the reason required.
+ * The quality HOLD that can move to "Sortir 100%" (BR4): the newest check that is not corrected, with its own sample below the
+ * undecided quantity without the waiting issues of a "Cek ulang" (AC48). A HOLD of the rest of a lot copies the plan of the first sample, so the plan alone does not show an own sample.
  */
-async function sortableHold(tx: QCClient, lot: LockedItemLot, typedReason: string | undefined): Promise<MovedHold> {
+async function sortableHold(tx: QCClient, lot: LockedItemLot): Promise<MovedHold> {
     const history = await loadDecisionHistory(tx, lot.id);
     const hold = history.rows.at(-1);
     if (hold?.result !== "HOLD") throw stateInvalid(`Lot ${lot.lot_code} tidak HOLD di Cek Kualitas`);
     if (await waitsForSort(tx, history)) throw stateInvalid(`Lot ${lot.lot_code} sudah menunggu hasil Sortir 100%`);
     assertFullSortOffered(hold.defect_qty === null ? null : hold.sampling_plan?.sample_size ?? null, lot.hold_qty, history, ["check"]);
-
-    const tests = await tx.qCDecisionSpecialTest.findMany({
-        where: { decision_id: hold.id }, orderBy: { position: "asc" }, select: { destructive: true, defect_qty: true, sample_size: true, ac: true },
-    });
-    const needsReason = destructiveTestAtRe(tests.map(({ destructive, defect_qty, sample_size, ac }) => ({ destructive, total_issue_qty: toQty(defect_qty), plan: { sample_size, ac } })));
-    if (needsReason && !typedReason) throw new ValidationError("Alasan wajib diisi", [{ path: ["reason"], message: "Alasan wajib diisi" }]);
     return { owner: { decision_id: hold.id }, ba_number: hold.ba_number };
 }
 

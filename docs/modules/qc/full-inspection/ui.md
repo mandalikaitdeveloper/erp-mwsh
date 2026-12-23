@@ -55,8 +55,7 @@ Simpan @success | Batal @muted
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Sortir 100% | hint "Sisa lot disortir semua. Lot ditahan dan Berita Acara dibuat." Absent when BR4 applies | sends `result: HOLD` and `full_inspection: true` → `POST /api/app/qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | AC1, AC3, AC5 |
-| Alasan menahan lot | `deviation_reason`; required when the recommendation is "Terima", or when a destructive test is at its Re | same | same | AC4, AC17 |
-| Warning | "Uji khusus merusak sampel: sortir tidak bisa memeriksa karakteristik ini." when a destructive test is at its Re and "Sortir 100%" is chosen | – | same | AC17 |
+| Alasan menahan lot | `deviation_reason`; required only when the recommendation is "Terima" | same | same | AC4 |
 | Cek ulang | off at or above Re of any test, with "Issue sudah mencapai batas tolak. Sampel baru tidak boleh menggantikannya." | same | same | AC18 |
 | Alasan cek ulang | `deviation_reason`; always required for "Cek ulang" | same | same | AC18, AC19 |
 | Hint of Cek ulang | "Pisahkan barang issue. Issue cek ini tetap dihitung." | – | same | AC36 |
@@ -115,14 +114,14 @@ The count form of today with "Jumlah box dibuka" at all boxes and the text "Semu
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Pindahkan ke Sortir 100%, Pindahkan ke Hitung 100% | a card with "Berita Acara lama tetap berlaku." Absent when BR4 applies. The card needs only its own keys, so it also shows to a user who cannot post a count. When a destructive test is at its Re, it shows the warning of Cek Kualitas and a required reason | `POST /api/app/qc/incoming/:slug/full-inspections` | `qc:incoming:release` + PO category `read` | AC16, AC29 |
+| Pindahkan ke Sortir 100%, Pindahkan ke Hitung 100% | a card with "Berita Acara lama tetap berlaku." Absent when BR4 applies. The card needs only its own keys, so it also shows to a user who cannot post a count. It has no reason and no warning (special-test BR31) | `POST /api/app/qc/incoming/:slug/full-inspections` | `qc:incoming:release` + PO category `read` | AC16, AC29 |
 | Cek lagi (quality) | the text "Pakai bila supplier sudah mengganti atau memperbaiki barang." with the required field "Alasan cek lagi" (`recheck_reason`) | sent with the new check → `POST /api/app/qc/incoming/:slug/decisions` | `qc:incoming:decide` + PO category `read` | AC20 |
 
 ### Riwayat, BA, and reports
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| HOLD line | "Sortir 100%" or "Hitung 100%". For a move also its account, time, and reason | `GET /api/app/qc/incoming/:slug` | `qc:incoming:read` + PO category | AC16 |
+| HOLD line | "Sortir 100%" or "Hitung 100%". For a move also its account and time, and the reason of an older move | `GET /api/app/qc/incoming/:slug` | `qc:incoming:read` + PO category | AC16 |
 | Result line | "Hasil sortir: <checked_qty> diperiksa" or "Hasil hitung 100%" | same | same | AC7, AC10 |
 | New check after a HOLD | "Alasan cek lagi: <recheck_reason>". A "Cek ulang" result also shows "Alasan cek ulang: <deviation_reason>" | same | same | AC20, AC31 |
 | "Cek ulang" line | "<n> issue tetap dihitung" when the check counts (BR19) | same | same | AC36, AC41 |
@@ -148,7 +147,7 @@ The count form of today with "Jumlah box dibuka" at all boxes and the text "Semu
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Balik Pengeluaran | off with "Lot sudah disortir. Koreksi hasil sortir dulu." when `reversal_blocked` is `LOT_SORTED`. `LOT_DECIDED` keeps its text and goes first | the existing reversal endpoint | `qc:issue:reverse` | AC23 |
+| Balik Pengeluaran | off with "Lot sudah disortir. Koreksi hasil sortir dulu." when `reversal_blocked` is `LOT_SORTED` | the existing reversal endpoint | `qc:issue:reverse` | AC23 |
 | Balik Pengembalian | a refusal of A10 shows its text in the dialog | the existing reversal endpoint of a return | as today | AC46 |
 | Pengembalian of a loan | a refusal shows the same text in the dialog | the existing return endpoint | as today | AB8 |
 
@@ -179,7 +178,7 @@ No new list.
 | Cek Kualitas | adds `full_inspection`, `recheck_reason` | 422 → fields; 400 and 409 → above "Simpan" | planned |
 | Hasil Sortir 100% | `checked_qty`, `total_reject_qty`, `defects`, `notes` | 422 → fields; 400 and 409 → above "Simpan" | planned |
 | Cek Kuantitas, Hasil Hitung 100% | adds `full_inspection`, `full_count` | 422 → fields; 400 and 409 → above "Simpan" | planned |
-| Move | `check`, `reason` | 422 of `reason` → the reason; `QC_FULL_INSPECTION_NOT_OFFERED`, 400, and 409 → dialog | planned |
+| Move | `check` | every refusal → the message of the card | planned |
 
 ## States
 

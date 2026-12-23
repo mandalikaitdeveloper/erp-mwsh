@@ -168,7 +168,7 @@ async function assertCountAllowed(tx: QCClient, item: CountItemInput, lot: Locke
         throw stateInvalid(`Lot ${lot.lot_code} menunggu hasil Hitung 100%. Isi hasil hitung dulu`);
     }
     if (countedQty === 0) await assertNoQualityHold(tx, lot);
-    // A10, AC44: the lot has only undecided units here (`hasDownstream`), but a destroyed sample already left them.
+    // A10: the lot has only undecided units here (`hasDownstream`), but a Goods Issue from HOLD may already have taken some of them.
     if (outcomeOf(item) === "RELEASED") await assertWaitingIssuesRemain(tx, [{ lot, left: lot.hold_qty.plus(countedQty).minus(lot.accepted_qty) }]);
 }
 

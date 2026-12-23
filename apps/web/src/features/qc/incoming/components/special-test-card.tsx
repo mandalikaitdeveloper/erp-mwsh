@@ -11,7 +11,7 @@ import { formatNumber } from "@/lib/utils";
 import { QCIconButton } from "@/features/qc/components/qc-icon-button";
 import { qty } from "@/features/qc/qc-format";
 import {
-  blankDefectLine, blankSpecialTest, destructiveRefusal, readQuantity, specialTestsLocked, type DecisionContext, type DecisionFormValues, type SpecialTestLine,
+  blankDefectLine, blankSpecialTest, readQuantity, specialTestsLocked, type DecisionContext, type DecisionFormValues, type SpecialTestLine,
 } from "../incoming-decision-forms";
 import { samplingVersionName } from "../incoming-decision-plans";
 import type { IncomingDecisionForm } from "../use.incoming-decision-form";
@@ -25,11 +25,10 @@ import { touchField } from "./lot-fields";
 // "Ada uji khusus" and the special test cards of "Cek Kualitas" (docs/modules/qc/special-test/ui.md → Cek Kualitas dialog).
 
 type Special = IncomingDecisionForm["special"];
-type TickName = "has_special_tests" | `special_tests.${number}.destructive`;
 
 type TickFieldProps = {
   form: UseFormReturn<DecisionFormValues>;
-  name: TickName;
+  name: "has_special_tests";
   label: string;
   disabled?: boolean;
   /** The tick shows on whatever the form holds (a locked tick of a flagged item). */
@@ -59,7 +58,7 @@ function TickField({ form, name, label, disabled, forcedOn, hint, onChecked }: T
 }
 
 /** A card that QC has not filled in leaves without a question (DS-M03). */
-const isBlank = (test: SpecialTestLine | undefined): boolean => !test || (test.name.trim() === "" && !test.destructive && test.sampling_standard_slug === ""
+const isBlank = (test: SpecialTestLine | undefined): boolean => !test || (test.name.trim() === "" && test.sampling_standard_slug === ""
   && test.sampling_reason.trim() === "" && test.total_issue_qty.trim() === "" && test.defects.length === 0);
 
 // The combobox of a card has no default entry: the card names "(Default Uji Khusus)" itself, and a lot without one shows the
@@ -132,7 +131,7 @@ export function SpecialTestSection({ form, values, context, special, canChoose, 
 /** `onRemove` is undefined for the last card of a flagged item (special-test-required BR5). */
 type SpecialTestCardProps = Omit<SpecialTestSectionProps, "values"> & { index: number; onRemove: (() => void) | undefined };
 
-/** One special test (BR3–BR5, BR7, BR10, BR12): its name, its own plan and version, the destructive tick, Total Issue, and its lines. */
+/** One special test (BR3–BR5, BR7, BR10, BR25): its name, its own plan and version, Total Issue, and its lines, as the visual test. */
 function SpecialTestCard({ form, index, context, special, canChoose, search, disabled, onRemove, onPreparing, onOpenPhoto }: SpecialTestCardProps) {
   const id = useId();
   const [opened, setOpened] = useState(false);
@@ -148,7 +147,6 @@ function SpecialTestCard({ form, index, context, special, canChoose, search, dis
   const shownName = slug ? special.selectedName(index) ?? (plan ? samplingVersionName(plan.standard) : "") : defaultName;
   // A card without a default opens with the picker: its version must be picked (BR7). A failed read shows its retry (ui.md → States).
   const pickerOpen = slug !== "" || defaultPlan === null || opened || special.readFailed(index);
-  const refusal = destructiveRefusal(context, index);
   const slugError = form.getFieldState(`${path}.sampling_standard_slug`, form.formState).error?.message;
   // BR4: the lines stay open while Total Issue is above 0, also after the last line left, so "Tambah Keterangan" brings one back.
   const counts = readQuantity(test.total_issue_qty) > 0;
@@ -177,19 +175,14 @@ function SpecialTestCard({ form, index, context, special, canChoose, search, dis
         )}
         {slugError && <p role="alert" tabIndex={-1} data-field-error className="text-xs text-destructive">{slugError}</p>}
       </div>
-      <TickField form={form} name={`${path}.destructive`} label="Uji merusak sampel" disabled={refusal !== null && !test.destructive} hint={refusal} />
       <div role="group" aria-labelledby={`${id}-formula`} className={CARD}>
         <h4 id={`${id}-formula`} className="text-sm font-semibold text-foreground">Rumus pengecekan</h4>
         {loading ? <p role="status" className="text-sm text-muted-foreground">Memuat rencana sampling...</p> : plan ? (
-          <>
-            <dl className="divide-y divide-border text-sm">
-              <PlanRow label="Diperiksa"><strong>{qty(plan.sample_size, uom)}</strong></PlanRow>
-              <PlanRow label="Diterima">Issue {plan.ac > 0 && "0–"}{qty(plan.ac, uom)} <span className="text-xs text-muted-foreground">(Ac {formatNumber(plan.ac)})</span></PlanRow>
-              <PlanRow label="Ditahan">Issue {qty(plan.re, uom)} atau lebih <span className="text-xs text-muted-foreground">(Re {formatNumber(plan.re)})</span></PlanRow>
-            </dl>
-            {/* BR11: the save posts the n unit of the plan as one Goods Issue. */}
-            {test.destructive && <p className="text-xs font-semibold">{qty(plan.sample_size, uom)} keluar dari stok saat disimpan</p>}
-          </>
+          <dl className="divide-y divide-border text-sm">
+            <PlanRow label="Diperiksa"><strong>{qty(plan.sample_size, uom)}</strong></PlanRow>
+            <PlanRow label="Diterima">Issue {plan.ac > 0 && "0–"}{qty(plan.ac, uom)} <span className="text-xs text-muted-foreground">(Ac {formatNumber(plan.ac)})</span></PlanRow>
+            <PlanRow label="Ditahan">Issue {qty(plan.re, uom)} atau lebih <span className="text-xs text-muted-foreground">(Re {formatNumber(plan.re)})</span></PlanRow>
+          </dl>
         ) : <p className="text-sm text-muted-foreground">Pilih standar sampling untuk uji ini.</p>}
       </div>
       <div role="group" aria-labelledby={`${id}-result`} className={CARD}>

@@ -99,10 +99,10 @@ export const newSample = async (seeded: SeededPlanIncoming, entry: CheckRow, lot
 /** A check with one special test, "Uji Bakar", on the special plan that the detail shows. */
 export const withTest = async (seeded: SeededPlanIncoming, entry: CheckRow, row: Partial<SpecialTestItem>, lot = 0): Promise<CheckRow> =>
     ({ ...entry, special_tests: [specialTestItem((await lotRowOf(seeded, lot)).special_plan!.plan_key, { name: "Uji Bakar", ...row })] });
-export const DESTRUCTIVE_AT_RE: Partial<SpecialTestItem> = { destructive: true, defects: [defectItem(1, "Tutup lepas", [2])] };
-/** AC24: 3 visual issues and 1 in a destructive test of 13, so 987 stay undecided and 984 are left to sort. */
-export const saveDestructiveSort = async (seeded: SeededPlanIncoming) =>
-    save(seeded, { ...(await withTest(seeded, { ...SORT, ...issues(3) }, DESTRUCTIVE_AT_RE)), deviation_reason: "Uji bakar gagal" }, STAFF);
+/** A special test of 13 with one issue line at its Re 1, with its own photo. */
+export const AT_RE: Partial<SpecialTestItem> = { defects: [defectItem(1, "Tutup lepas", [2])] };
+/** special-test AC55: "Sortir 100%" with 3 visual issues and 1 at the Re of a special test of 13, without a reason: 996 are left to sort. */
+export const saveSortWithTest = async (seeded: SeededPlanIncoming) => save(seeded, await withTest(seeded, { ...SORT, ...issues(3) }, AT_RE), STAFF);
 
 export const refusalOf = async (call: Promise<unknown>) => {
     const error = await call.then(() => null, (reason: unknown) => reason);

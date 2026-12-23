@@ -592,54 +592,46 @@ it("FE-fix-r3 F1 BR14 a detail read paused offline after SAMPLING_PLAN_CHANGED h
 });
 
 // special-test (docs/modules/qc/special-test/README.md → Acceptance criteria): lot L1 of 1.000 Pcs, counted, in Gudang QC, with a plan.
-// The visual default gives n 80, Ac 7 / Re 8. The Default Uji Khusus "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1. The destructive
-// test "Uji Bocor" destroys its 13 units at the save: one Goods Issue of 13, so the lot has 1.000 − 13 = 987 undecided (BR11).
-describe("special-test: the lot and the Hold follow-up after a destructive test", () => {
+// The visual default gives n 80, Ac 7 / Re 8. The Default Uji Khusus "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1. The special
+// test "Uji Bocor" follows the visual test: the check moves no stock, so the lot keeps 1.000 undecided (BR25, BR27).
+describe("special-test: the lot and the Hold follow-up after a special test", () => {
   const releaser = () => signInWith([...grants, "qc:incoming:release"]);
   const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
   const ujiKhusus = { slug: "uji-khusus", version_number: 3, document_code: "STD", revision: "01", name: "Uji Khusus AQL 1,0" };
   const specialFields = { ...planFields, standard: ujiKhusus, level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1 };
+  /** The answer still carries the old flag, which parses (H06): the follow-up treats the test as any other (BR31). */
   const bocor = {
     position: 1, name: "Uji Bocor", destructive: true, sampling_plan: { ...specialFields, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD",
-    issue: { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" },
   };
   /** Visual baris issue 3 (Jumlah cacat 3 of 80, below Re 8) and the line of "Uji Bocor" (1 of 13, at Re 1), each with a photo. */
   const lines = [wireDefect(1, 3, "Tutup retak"), { ...wireDefect(2, 1, "Bocor di segel"), special_test_position: 1 }];
   const check = (slug: string, fields = {}) => wireDecision(slug, { sample_defect_qty: 3, recommendation: "HOLD", sampling_plan: planFields, defects: lines, special_tests: [bocor], ...fields });
   const l1 = (fields: Record<string, unknown>) => incomingWith([wireLot("lot-0012", {
-    hold_qty: 987, special_sample_qty: 13, special_test_blockers: [], special_plan: { ...livePlan, ...specialFields, plan_key: "c".repeat(64) }, ...fields,
+    special_plan: { ...livePlan, ...specialFields, plan_key: "c".repeat(64) }, ...fields,
   })]);
-  /** AC32: the check saved as Hold: BA number, held 987, and the Goods Issue of 13. */
-  const heldL1 = () => l1({ quality_status: "HOLD", decisions: [check("qcd-hold", { result: "HOLD", ba_number: "BA-QC-KUA-26-12-21-001", held_qty: 987 })] });
+  /** AC49: the check saved as Hold: BA number, held 1.000. */
+  const heldL1 = () => l1({ quality_status: "HOLD", decisions: [check("qcd-hold", { result: "HOLD", ba_number: "BA-QC-KUA-26-12-21-001", held_qty: 1000 })] });
   async function followUp() {
     fireEvent.click(await screen.findByRole("button", { name: "Tindak Lanjut Hold" }));
     return within(await screen.findByRole("dialog", { name: "Tindak Lanjut Hold" }));
   }
 
-  it("AC25 after Cek ulang with the destructive test the lot shows 987 undecided and the 13 Pcs that left for the test", async () => {
-    page(signInWith(grants), undefined, l1({ decisions: [check("qcd-1", { result: "RECHECK" })] }));
-    const row = (await screen.findByRole("table", { name: "Perbandingan hitung Box Parfum 50 ml" })).textContent;
-    expect(row).toContain("Belum diputuskan 987 Pcs");
-    expect(row).toContain("Keluar untuk uji khusus 13 Pcs");
-  });
-
-  it("AC32 the follow-up sorts from 984, shows the hint of BR15, the 3 visual lines, and the stored test read-only with its Goods Issue", async () => {
+  it("AC49 the follow-up holds 1.000 without a hint, shows the 3 visual lines and the stored test read-only, and Release sorts from 996", async () => {
     page(releaser(), undefined, heldL1());
     const dialog = await followUp();
-    expect(dialog.getByText("Ditahan 987 Pcs")).toBeTruthy();
-    expect(dialog.getByText("Uji khusus merusak sampel: sortir tidak bisa memeriksa karakteristik ini.")).toBeTruthy();
+    expect(dialog.getByText("Ditahan 1.000 Pcs")).toBeTruthy();
+    expect(dialog.queryByText(/sortir tidak bisa memeriksa/)).toBeNull();
     expect(dialog.getByRole("region", { name: "Issue sampel" }).textContent).toBe("Issue sampel3Tutup retakfoto-1.jpg");
     const stored = dialog.getByRole("region", { name: "Uji khusus" }).textContent;
     expect(stored).toContain("Uji khusus 1: Uji Bocor · Sampel 13 pcs · Ac 0 / Re 1 · Uji Khusus AQL 1,0");
-    expect(stored).toContain("1 cacat · Uji merusak sampel: QCG-202612-00013 13 Pcs (Diposting)");
     expect(stored).toContain("Issue Uji Bocor 1 · Bocor di segel");
     expect(dialog.queryByRole("checkbox", { name: "Ada uji khusus" })).toBeNull();
     pick("Release");
-    expect(dialog.getByRole("group", { name: "Hasil sortir" }).textContent).toContain("Diperiksa984 Pcs");
+    expect(dialog.getByRole("group", { name: "Hasil sortir" }).textContent).toContain("Diperiksa996 Pcs");
     expect(dialog.getByRole("textbox", { name: /^Total Issue Hasil Sortir/ })).toBeTruthy();
   });
 
-  it("ui.md Tab of an earlier check: the visual Total Issue and line, then the special test read-only with its Goods Issue number", async () => {
+  it("ui.md Tab of an earlier check: the visual Total Issue and line, then the special test read-only", async () => {
     page(releaser(), undefined, heldL1());
     const dialog = await followUp();
     fireEvent.mouseDown(dialog.getByRole("tab", { name: "Cek 1 · Hold" }), { button: 0 });
@@ -648,19 +640,7 @@ describe("special-test: the lot and the Hold follow-up after a destructive test"
     expect(panel.getByRole("region", { name: "Keterangan issue" }).textContent).not.toContain("Bocor di segel");
     const stored = panel.getByRole("region", { name: "Uji khusus" }).textContent;
     expect(stored).toContain("Uji khusus 1: Uji Bocor · Sampel 13 pcs · Ac 0 / Re 1");
-    expect(stored).toContain("Uji merusak sampel: QCG-202612-00013 13 Pcs (Diposting)");
     expect(stored).toContain("Issue Uji Bocor 1 · Bocor di segel");
-  });
-
-  it("BR15 a destructive test below its Re and a test that is not destructive show no hint", async () => {
-    const passed = { ...bocor, defect_qty: 0, recommendation: "ACCEPT" };
-    const kept = { ...bocor, position: 2, name: "Uji Aroma", destructive: false, issue: null };
-    page(releaser(), undefined, l1({ quality_status: "HOLD", decisions: [check("qcd-hold", {
-      result: "HOLD", ba_number: "BA-QC-KUA-26-12-21-001", held_qty: 987, defects: [lines[0], { ...lines[1], special_test_position: 2 }], special_tests: [passed, kept],
-    })] }));
-    const dialog = await followUp();
-    expect(dialog.getByRole("region", { name: "Uji khusus" }).textContent).toContain("Uji khusus 2: Uji Aroma");
-    expect(dialog.queryByText(/sortir tidak bisa memeriksa/)).toBeNull();
   });
 
   it("AC33 Mulai Cek 2 starts without a special test and copies only the visual lines", async () => {
@@ -674,20 +654,18 @@ describe("special-test: the lot and the Hold follow-up after a destructive test"
     expect(dialog.queryByRole("group", { name: "Issue 2" })).toBeNull();
   });
 
-  it("AC40 F15 F21 a Release from the follow-up sends no special test, so no Goods Issue is added and 987 stays", async () => {
+  it("F15 F21 a Release from the follow-up sends no special test, 1.000 stays undecided, and Riwayat names the test once", async () => {
     const p = page(releaser(), undefined, heldL1());
-    // The answer and the next read: L1 released with 987 undecided, and the Release reuses the sample of the HOLD with its one Goods Issue.
+    // The answer and the next read: L1 released with 1.000 undecided, and the Release reuses the sample of the HOLD.
     // As the API sends it (special-test api.md → Stored result, incoming.decision-view.test.ts T12), the Release has no Jumlah cacat,
     // no recommendation, no SAMPLE line, and an empty special_tests: sample_decision_slug names the HOLD that owns the special tests.
     // Before Keputusan Akhir good_qty is 0, so quality_status is null (decision-calculation.ts).
-    const hold = check("qcd-hold", { result: "HOLD", ba_number: "BA-QC-KUA-26-12-21-001", held_qty: 987 });
+    const hold = check("qcd-hold", { result: "HOLD", ba_number: "BA-QC-KUA-26-12-21-001", held_qty: 1000 });
     const release = check("qcd-release", {
       result: "RELEASED", sample_decision_slug: "qcd-hold", deviation_reason: "Disetujui pembeli", sample_defect_qty: null, recommendation: null,
       defects: [], special_tests: [],
     });
-    const released = incomingWith([wireLot("lot-0012", {
-      version: 3, quality_status: null, hold_qty: 987, special_sample_qty: 13, special_test_blockers: [], decisions: [hold, release],
-    })], { version: 9 });
+    const released = incomingWith([wireLot("lot-0012", { version: 3, quality_status: null, decisions: [hold, release] })], { version: 9 });
     p.write.mockResolvedValue(released);
     p.read.mockResolvedValue(released);
     const dialog = await followUp();
@@ -702,24 +680,20 @@ describe("special-test: the lot and the Hold follow-up after a destructive test"
     // The page goes on with Keputusan Akhir (BR14), which hides the lot table behind its dialog.
     const table = () => screen.getByRole("table", { name: "Perbandingan hitung Box Parfum 50 ml", hidden: true }).textContent;
     await waitFor(() => expect(p.read.mock.calls.length).toBeGreaterThanOrEqual(2));
-    await waitFor(() => expect(table()).toContain("Belum diputuskan 987 Pcs"));
+    await waitFor(() => expect(table()).toContain("Belum diputuskan 1.000 Pcs"));
     // No status before Keputusan Akhir: the lot shows no RELEASE label.
     expect(table()).not.toContain("RELEASE");
-    // One Goods Issue of 13 left for the test: a second one would show 26.
-    expect(table()).toContain("Keluar untuk uji khusus 13 Pcs");
-    // The refreshed Riwayat names that Goods Issue once: at the HOLD that took the sample, not again at the Release.
+    // The refreshed Riwayat names the test once: at the HOLD that took the sample, not again at the Release.
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Riwayat/, hidden: true }), { button: 0 });
     expect(await screen.findByText(/^HOLD .*BA-QC-KUA-26-12-21-001/)).toBeTruthy();
     expect(screen.getByText(/Cek kualitas .*: Release/)).toBeTruthy();
-    expect(screen.getAllByText(/QCG-202612-00013/).map((line) => line.textContent)).toEqual([
-      expect.stringContaining("Uji khusus 1: Uji Bocor · Sampel 13 pcs · Ac 0 / Re 1"),
-    ]);
+    expect(screen.getAllByText(/^Uji khusus 1: Uji Bocor · Sampel 13 pcs · Ac 0 \/ Re 1/)).toHaveLength(1);
   });
 
-  it("AC41 Tolak seluruh lot stays after the 13 destroyed units and rejects the 987 undecided", async () => {
+  it("AC50 BR27 Tolak seluruh lot of the Hold of AC49 rejects the 1.000 undecided", async () => {
     page(releaser(), undefined, heldL1());
     await followUp();
     pick("Tolak seluruh lot");
-    expect(screen.getByText("ISSUE 987 Pcs")).toBeTruthy();
+    expect(screen.getByText("ISSUE 1.000 Pcs")).toBeTruthy();
   });
 });

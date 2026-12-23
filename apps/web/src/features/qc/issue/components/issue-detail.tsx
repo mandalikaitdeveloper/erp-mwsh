@@ -46,9 +46,9 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
   const reversing = reverse.uncertain || reverse.command.isSaving || reverse.saved !== null;
   const locked = recordReturn.uncertain || recordReturn.command.isSaving || reversing;
   const active = issue.status !== "REVERSED";
-  // special-test BR23, full-inspection AC23: the lot is decided or sorted, so the reversal is refused. The server checks it again.
+  // full-inspection AC23: an active sort result of the lot refuses the reversal. The server checks it again.
   const reverseBlocked = issue.reversal_blocked ? ISSUE_REVERSAL_BLOCKED[issue.reversal_blocked] : null;
-  // A fresh reversal waits for the current document: a reversed document, a decided lot, or a stored reversal whose page read
+  // A fresh reversal waits for the current document: a reversed document, a sorted lot, or a stored reversal whose page read
   // has not answered. A reopened dialog follows it too; an unknown resend keeps "Kirim Ulang" (FS12).
   const reverseHold = !active ? "Pengeluaran sudah dibalik"
     : reverseBlocked ?? (reverse.saved !== null ? "Pembalikan sudah tersimpan" : null);
@@ -88,10 +88,8 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
             <CardTitle className="font-mono text-lg font-bold">{issue.issue_number}</CardTitle>
             <p className="text-sm font-bold text-foreground">
               {ISSUE_TYPE[issue.type]} · {ISSUE_PURPOSE[issue.purpose]}
-              {/* api.md: the purpose detail of a special test sample repeats its name, so the label below names it once. */}
-              {issue.purpose_detail && !issue.special_test && <span className="font-normal text-muted-foreground"> ({issue.purpose_detail})</span>}
+              {issue.purpose_detail && <span className="font-normal text-muted-foreground"> ({issue.purpose_detail})</span>}
             </p>
-            {issue.special_test && <p className="text-xs font-semibold text-foreground">Uji khusus merusak: {issue.special_test.name}</p>}
             <p className="text-xs text-muted-foreground">dibuat {issue.created_by} · {formatAuditTime(issue.created_at)}</p>
           </div>
           <div className="flex flex-wrap gap-2">

@@ -35,7 +35,6 @@ type Check = "Hitung 100%" | "Sortir 100%";
 const COUNT = "Hitung 100%";
 const SORT = "Sortir 100%";
 const FOLLOW = "Tindak Lanjut Hold";
-const WARNING = "Uji khusus merusak sampel: sortir tidak bisa memeriksa karakteristik ini.";
 const UNKNOWN = "Status penyimpanan belum pasti";
 const ENDED = "Lot ini tidak bisa dipindahkan lagi. Periksa status terbarunya di halaman Incoming.";
 
@@ -50,15 +49,19 @@ const countHold = (fields: Wire = {}) => wireCount("c-1", { outcome: "HOLD", ba_
 const checked = wireDecision("qcd-1", { result: "RELEASED", sample_defect_qty: 0, sampling_plan: planFields });
 const heldCount = (hold: Wire = {}, fields: Wire = {}) => wireLot("lot-0012", { version: 3, counted_at: null, counts: [countHold(hold)], decisions: [checked], ...fields });
 const heldQuality = (hold: Wire = {}, fields: Wire = {}, slug = "lot-0012") => wireLot(slug, { version: 3, quality_status: "HOLD", decisions: [{ ...wireHold(), ...hold }], ...fields });
-/** The destructive test "Uji Bocor" with 1 failure of 13, at its Re. */
+/**
+ * The special test "Uji Bocor" with 1 failure of 13, at its Re. The answer still carries the old flag, which parses (H06): the Hold
+ * moves as any other (special-test BR31).
+ */
 const bocor = {
   position: 1, name: "Uji Bocor", destructive: true, sampling_plan: { ...planFields, level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1, was_default: true, chosen_reason: null },
-  defect_qty: 1, recommendation: "HOLD", issue: { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" },
+  defect_qty: 1, recommendation: "HOLD",
 };
+/** The Hold of AC49: 3 visual issues and the line of "Uji Bocor". No stock left the lot, so 1.000 are held. */
 const failedTest = heldQuality({
-  sample_defect_qty: 3, held_qty: 987, special_tests: [bocor],
+  sample_defect_qty: 3, held_qty: 1000, special_tests: [bocor],
   defects: [wireDefect(1, 3, "Tutup retak"), { ...wireDefect(2, 1, "Bocor di segel"), special_test_position: 1 }],
-}, { hold_qty: 987, special_sample_qty: 13 });
+});
 
 const stops: Array<() => void> = [];
 async function openPage(incoming: ResponseQCIncomingDTO, grants = KEPALA) {
@@ -77,7 +80,6 @@ const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const openMove = (check: Check) => { fireEvent.click(opener(check)!); return dialog(); };
 const save = (check: Check) => fireEvent.click(dialog().getByRole("button", { name: `Pindahkan ke ${check}` }));
-const reason = () => dialog().getByRole<HTMLInputElement>("textbox", { name: /^Alasan/ });
 const openTab = (name: RegExp) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
 const disabled = (name: string) => screen.getAllByRole("button", { name }).map((button) => button.matches(":disabled"));
 const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
@@ -178,16 +180,15 @@ describe("the move of a Hold from the Incoming page (BR13)", () => {
     expect(opener(COUNT)).not.toBeNull();
   });
 
-  it("BR14 a destructive test at its Re shows the warning and needs a reason", async () => {
+  it("AC56 BR31 the Hold of AC49 moves to Sortir 100% without a reason: the card equals Pindahkan ke Hitung 100%", async () => {
     const p = await openPage(incomingWith([failedTest]));
-    expect(openMove(SORT).getByText(WARNING)).toBeTruthy();
-    save(SORT);
-    expect(await dialog().findByText("Alasan wajib diisi")).toBeTruthy();
-    expect(p.move).not.toHaveBeenCalled();
-    fireEvent.change(reason(), { target: { value: "Visual juga buruk" } });
+    const move = openMove(SORT);
+    expect(move.queryByText(/sortir tidak bisa memeriksa/)).toBeNull();
+    expect(move.queryByRole("textbox")).toBeNull();
     save(SORT);
     await closed();
-    expect(p.move.mock.calls[0]![1]).toMatchObject({ check: "QUALITY", reason: "Visual juga buruk" });
+    expect(p.move.mock.calls[0]![1]).toMatchObject({ lot_slug: "lot-0012", expected_lot_version: 3, check: "QUALITY" });
+    expect(p.move.mock.calls[0]![1]).not.toHaveProperty("reason");
   });
 
   it("a refusal shows in the dialog; when the lot no longer offers the move, the dialog says so", async () => {
@@ -224,10 +225,9 @@ describe("the move of a Hold from the Incoming page (BR13)", () => {
       expect(dialog().queryByRole("textbox")).toBeNull();
     };
 
-    it.each([COUNT, SORT] as const)("%s: a refresh with another HOLD ends the offer, and the new HOLD starts without the old reason", async (check) => {
+    it.each([COUNT, SORT] as const)("%s: a refresh with another HOLD ends the offer, and the new HOLD opens its own move", async (check) => {
       const p = await openPage(first[check]());
       openMove(check);
-      if (check === SORT) fireEvent.change(reason(), { target: { value: "Alasan Hold lama" } });
       p.read.mockResolvedValue(next[check]());
       await p.refetch();
       await dialog().findByText(REPLACED);
@@ -238,20 +238,15 @@ describe("the move of a Hold from the Incoming page (BR13)", () => {
       await closed();
       openMove(check);
       expect(dialog().queryByText(REPLACED)).toBeNull();
-      if (check === SORT) {
-        expect(reason().value).toBe("");
-        fireEvent.change(reason(), { target: { value: "Alasan Hold baru" } });
-      }
       save(check);
       await closed();
-      expect(p.move.mock.calls.map(([, body]) => body)).toEqual([expect.objectContaining({ expected_version: 5, expected_lot_version: 5, ...(check === SORT && { reason: "Alasan Hold baru" }) })]);
+      expect(p.move.mock.calls.map(([, body]) => body)).toEqual([expect.objectContaining({ expected_version: 5, expected_lot_version: 5 })]);
     });
 
     it.each([COUNT, SORT] as const)("%s: a 409 that loads another HOLD ends the offer", async (check) => {
       const p = await openPage(first[check]());
       p.move.mockRejectedValueOnce(new ApiClientError(409, "Data sudah berubah. Muat ulang.", { code: "STALE_VERSION" }));
       openMove(check);
-      if (check === SORT) fireEvent.change(reason(), { target: { value: "Alasan Hold lama" } });
       p.read.mockResolvedValue(next[check]());
       save(check);
       await dialog().findByText(REPLACED);
@@ -263,7 +258,6 @@ describe("the move of a Hold from the Incoming page (BR13)", () => {
       const p = await openPage(first[check]());
       p.move.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(409, "Data sudah berubah.", { code: "STALE_VERSION" }));
       openMove(check);
-      if (check === SORT) fireEvent.change(reason(), { target: { value: "Alasan Hold lama" } });
       save(check);
       await dialog().findByText(UNKNOWN);
       await leave();
@@ -271,7 +265,6 @@ describe("the move of a Hold from the Incoming page (BR13)", () => {
       await p.refetch();
       click("Lihat Pemindahan");
       expect(dialog().queryByText(REPLACED)).toBeNull();
-      if (check === SORT) expect(reason().value).toBe("Alasan Hold lama");
       fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
       await dialog().findByText(REPLACED);
       ended(check);
@@ -383,10 +376,8 @@ describe("the page lock of the move (DS-M07, FS12)", () => {
     const p = await openPage(incomingWith([failedTest, second, open]), WRITER);
     p.move.mockRejectedValueOnce(lost());
     fireEvent.click(screen.getAllByRole("button", { name: `Pindahkan ke ${SORT}` })[0]!);
-    fireEvent.change(reason(), { target: { value: "Visual juga buruk" } });
     save(SORT);
     await dialog().findByText(UNKNOWN);
-    expect(reason().matches(":disabled")).toBe(true);
     await leave();
 
     expect(screen.getByText(UNKNOWN)).toBeTruthy();
@@ -402,7 +393,6 @@ describe("the page lock of the move (DS-M07, FS12)", () => {
 
     click("Lihat Pemindahan");
     expect(dialog().getByText("Cek Kualitas · LOT-0012 · Box Parfum 50 ml")).toBeTruthy();
-    expect(reason().value).toBe("Visual juga buruk");
     fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
     await closed();
     expect(p.move.mock.calls).toHaveLength(2);

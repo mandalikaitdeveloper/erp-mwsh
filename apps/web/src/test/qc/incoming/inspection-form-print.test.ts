@@ -17,7 +17,7 @@ const checkOf = (result: "HOLD" | "RELEASED", sample_defect_qty: number, fields:
 const finalOf = (good_qty: number, reject_qty: number, fields: Wire = {}): Wire =>
   wireDecision("qcd-final", { good_qty, reject_qty, sample_decision_slug: "qcd-check", sampling_plan: PLAN, special_tests: [], ...fields });
 const specialTest = (position: number, name: string, defect_qty: number): Wire =>
-  ({ position, name, destructive: false, sampling_plan: SMALL_PLAN, defect_qty, recommendation: defect_qty > 0 ? "HOLD" : "ACCEPT", issue: null });
+  ({ position, name, sampling_plan: SMALL_PLAN, defect_qty, recommendation: defect_qty > 0 ? "HOLD" : "ACCEPT" });
 
 /** The lot of AC18: 52.000 Pcs received and counted, without a quality check. */
 function sourceOf(lotFields: Wire = {}, incomingFields: Wire & { uom?: string } = {}, form: Partial<ResponseQCInspectionFormDTO> = {}) {

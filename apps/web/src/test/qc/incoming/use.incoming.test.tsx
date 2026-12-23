@@ -281,7 +281,7 @@ describe("useIncomingFullInspection: the move of a HOLD (full-inspection BR13, F
     const incoming = ResponseQCIncomingSchema.parse(wireIncoming);
     const send = vi.mocked(incomingService.orderFullInspection);
     const move: FullInspectionCommand = {
-        lot_code: "LOT-0012", body: { expected_version: 3, lot_slug: "lot-1", expected_lot_version: 2, check: "QUALITY", reason: "Visual juga buruk" },
+        lot_code: "LOT-0012", body: { expected_version: 3, lot_slug: "lot-1", expected_lot_version: 2, check: "QUALITY" },
     };
     const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
     /** The lot code names the toast; it stays out of the strict request. */
@@ -320,9 +320,9 @@ describe("useIncomingFullInspection: the move of a HOLD (full-inspection BR13, F
         expect([...FULL_INSPECTION_POST_REPLAY_CODES].sort()).toEqual(["QC_FULL_INSPECTION_NOT_OFFERED", "QC_STATE_INVALID", "STALE_VERSION"]);
     });
 
-    it("a refused first send unlocks the form: the same input keeps its key, another reason gets another", async () => {
+    it("a refused first send unlocks the form: the same input keeps its key, another check gets another", async () => {
         const { result } = await mount();
-        const refusal = new ApiClientError(422, "Alasan wajib diisi", { code: "VALIDATION_ERROR", details: [{ path: "reason", message: "Alasan wajib diisi" }] });
+        const refusal = new ApiClientError(422, "Sortir 100% tidak tersedia", { code: "QC_FULL_INSPECTION_NOT_OFFERED", details: [{ path: "check", message: "Sortir 100% tidak tersedia" }] });
         send.mockRejectedValueOnce(refusal).mockRejectedValueOnce(refusal);
         for (let attempt = 0; attempt < 2; attempt += 1) {
             await act(() => expect(result.current.move.command.submit(move)).rejects.toBe(refusal));
@@ -330,7 +330,7 @@ describe("useIncomingFullInspection: the move of a HOLD (full-inspection BR13, F
             act(() => expect(result.current.move.command.acknowledge(result.current.move.command.firstSendFailure!.key)).toBe(true));
             expect(result.current.move.command.attempt).toBeNull();
         }
-        await act(async () => { await result.current.move.command.submit({ ...move, body: { ...move.body, reason: "Banyak lecet" } }); });
+        await act(async () => { await result.current.move.command.submit({ ...move, body: { ...move.body, check: "COUNT" } }); });
         const [first, same, other] = keysOf();
         expect(same).toBe(first);
         expect(other).not.toBe(first);

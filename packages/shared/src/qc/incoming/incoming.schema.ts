@@ -17,7 +17,6 @@ import {
   QCIncomingStatusEnumSchema,
   QCInspectionLevelEnumSchema,
   QCIssuePurposeEnumSchema,
-  QCIssueStatusEnumSchema,
   QCLotQualityStatusEnumSchema,
   QCLotStockPlaceEnumSchema,
 } from "../../enums.js";
@@ -234,28 +233,16 @@ export const QCSamplingPlanPurpose = ["VISUAL", "SPECIAL"] as const;
 export const QCSamplingPlanPurposeSchema = z.enum(QCSamplingPlanPurpose, { error: "Tujuan rencana sampling tidak valid" });
 export type QCSamplingPlanPurposeDTO = z.infer<typeof QCSamplingPlanPurposeSchema>;
 
-// Why a lot refuses "Uji merusak sampel" now (BR12): no count yet, or the stock is in the destination warehouse. A full-inspection
-// plan is a third reason that the card reads from its own plan.
-export const QCSpecialTestBlocker = ["NOT_COUNTED", "DESTINATION"] as const;
-export const QCSpecialTestBlockerSchema = z.enum(QCSpecialTestBlocker);
-export type QCSpecialTestBlockerDTO = z.infer<typeof QCSpecialTestBlockerSchema>;
-
 // One stored special test of a decision (api.md → Stored result and read model). The plan is the stored snapshot of the test
-// (BR20); a destructive test names its Goods Issue, a test that is not destructive has null.
+// (BR20). A special test follows the rules of the visual test (BR25). The object is not strict, so a stored answer that still
+// carries the old `destructive` and `issue` parses without them (AB14, H06).
 export const ResponseQCDecisionSpecialTestSchema = z.object({
   position: z.number().int().min(1).max(3),
   name: z.string(),
-  destructive: z.boolean(),
   sampling_plan: QCSamplingPlanStoredSchema,
   // Jumlah cacat of this test: a whole number (BR4).
   defect_qty: z.number().int().nonnegative(),
   recommendation: QCDecisionRecommendationEnumSchema,
-  issue: z.object({
-    slug: z.string(),
-    issue_number: z.string(),
-    qty: RMStockBalanceQuantitySchema,
-    status: QCIssueStatusEnumSchema,
-  }).nullable(),
 });
 export type ResponseQCDecisionSpecialTestDTO = z.infer<typeof ResponseQCDecisionSpecialTestSchema>;
 
@@ -765,10 +752,6 @@ const QCIncomingLotResponseSchema = z.object({
   // Additive (special-test BR5, BR6): the plan of the Default Uji Khusus for a decidable lot with a plan, or null when no version
   // holds the mark. Absent on a lot without a plan and in an answer stored before the change.
   special_plan: QCSamplingPlanApplicableSchema.nullable().optional(),
-  // Additive (special-test BR12): why "Uji merusak sampel" is refused now; empty when nothing blocks it.
-  special_test_blockers: z.array(QCSpecialTestBlockerSchema).optional(),
-  // Additive (special-test BR22): the units of the posted special-test Goods Issues of the lot.
-  special_sample_qty: RMStockBalanceQuantitySchema.optional(),
   // Additive (special-test-required api.md): the flag "Wajib uji khusus" of the lot item. Absent in an answer stored before it.
   special_test_required: z.boolean().optional(),
   // Additive, detail read only (form-templates BR10): the 20 newest changes of the Berita Acara texts of the lot, oldest first.

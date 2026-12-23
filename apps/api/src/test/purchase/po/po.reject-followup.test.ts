@@ -29,12 +29,12 @@ import {
     DECIDER,
     cleanupRejectFollowup,
     decideLot,
+    bocorTest,
     correctDecision,
-    destructiveTest,
     followupBody,
     followupRow,
     poVersionOf,
-    seedAc31Lot,
+    seedAc47Lot,
     seedRejectScenario,
     seedSpecialTestLot,
     specialCheckOf,
@@ -667,22 +667,23 @@ describe("full-inspection BR19: the issues of a Cek ulang in the follow-up", () 
         expect(await statusOf(other.po_slug, shown.photo)).toBe(200);
     });
 
-    test("the photo of a destructive test of a Cek ulang answers 404, and the visual one opens", async () => {
-        // A version with Ac 1 for the special test, so one destroyed issue stays below Re and allows the Cek ulang.
+    test("special-test BR26, BR31: the line of a special test of a Cek ulang stands in the follow-up, and its photo opens with the visual one", async () => {
+        // A version with Ac 1 for the special test, so one issue stays below Re and allows the Cek ulang.
         const seeded = await seedSpecialTestLot(observer);
         const { slug } = await publishNamedVersion(observer, 3, { name: "Uji Khusus AQL 6,5", aql: 6.5, default_level: "II" });
         const [plan] = (await incomingService.samplingPlans(seeded.slug, { standard: slug, purpose: "SPECIAL" }, SYSTEM_ACTOR)).lots;
         if (plan!.sampling_plan.state !== "APPLICABLE") throw new Error("the version gives no plan");
         await decide(seeded, await requestOf(seeded, { ...RECHECK(5, "Tutup bocor"), special_tests: [
-            { ...destructiveTest(plan!.sampling_plan.plan_key!, 2), sampling_standard_slug: slug, sampling_reason: "Uji longgar" },
+            { ...bocorTest(plan!.sampling_plan.plan_key!, 2), sampling_standard_slug: slug, sampling_reason: "Uji longgar" },
         ] }));
         await decide(seeded, await requestOf(seeded, {}));
         await finish(seeded, await finalRequestOf(seeded));
         const photos = new Map((await decisionsOf(seeded.lot_ids[0]!)).flatMap((row) => row.defects.map((line) => [line.reason!, line.photos[0]!.slug] as const)));
 
-        expect(await linesOf(seeded.po_slug)).toEqual([["PENDING", 5, [[1, "SAMPLE", 5, "Tutup bocor"]]]]);
+        // REJECT = 5 visual + 1 of the special test of the Cek ulang = 6.
+        expect(await linesOf(seeded.po_slug)).toEqual([["PENDING", 6, [[1, "SAMPLE", 5, "Tutup bocor"], [2, "SAMPLE", 1, "Bocor"]]]]);
         expect(await statusOf(seeded.po_slug, photos.get("Tutup bocor")!)).toBe(200);
-        expect(await statusOf(seeded.po_slug, photos.get("Bocor")!)).toBe(404);
+        expect(await statusOf(seeded.po_slug, photos.get("Bocor")!)).toBe(200);
     });
 
     test("after a loan returns to a decided lot, the next follow-up shows its own Cek ulang, not the lines of the first decision", async () => {
@@ -729,9 +730,9 @@ describe("full-inspection BR19: the issues of a Cek ulang in the follow-up", () 
     });
 });
 
-// T16 of docs/plans/2026-12-21-qc-special-test.md (docs/modules/qc/special-test/README.md BR13, AC44, AB11): the follow-up shows
-// only the lines that make up REJECT, and the photo link opens only their photos (lot-inspection AB12, S05).
-describe("special-test BR13: the follow-up shows only the lines that make up REJECT", () => {
+// T9 of docs/plans/2026-12-22-qc-no-destructive-test.md (docs/modules/qc/special-test/README.md BR26, AC52): the follow-up shows the
+// lines of every special test with the visual lines, and the photo link opens their photos (lot-inspection AB12, S05).
+describe("special-test BR26: the follow-up shows the lines of every special test", () => {
     let presign: ReturnType<typeof spyOn<typeof s3Lib, "presignUrl">>;
     beforeAll(() => { presign = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`); });
     afterAll(async () => {
@@ -745,45 +746,42 @@ describe("special-test BR13: the follow-up shows only the lines that make up REJ
     /** The photo slug of every stored line of lot 0, by its reason. */
     const storedPhotos = async (lotId: string) => new Map((await decisionsOf(lotId)).flatMap((decision) => decision.defects.map((line) => [line.reason!, photoSlugOf(line)] as const)));
 
-    test("AC44, AB11: the follow-up of the AC31 lot (REJECT 3) shows the 3 visual lines and their photos, not the line of the destructive test", async () => {
-        const seeded = await seedAc31Lot(observer);
+    test("AC52: the follow-up of the AC47 lot (REJECT 4) shows the 3 visual lines and the line of 'Uji Bocor' with their photos", async () => {
+        const seeded = await seedAc47Lot(observer);
 
         const [row, ...more] = await followupsOf(seeded.po_slug);
 
         expect(more).toEqual([]);
-        expect(row).toMatchObject({ status: "PENDING", reject_qty: 3, qc_reason: "Tutup bocor; Cetakan miring; Label sobek" });
+        expect(row).toMatchObject({ status: "PENDING", reject_qty: 4, qc_reason: "Tutup bocor; Cetakan miring; Label sobek; Bocor" });
         expect(row!.defects!.map((line) => [line.position, line.source, line.defect_qty, line.reason, line.special_test_position])).toEqual([
-            [1, "SAMPLE", 1, "Tutup bocor", null], [2, "SAMPLE", 1, "Cetakan miring", null], [3, "SAMPLE", 1, "Label sobek", null],
+            [1, "SAMPLE", 1, "Tutup bocor", null], [2, "SAMPLE", 1, "Cetakan miring", null], [3, "SAMPLE", 1, "Label sobek", null], [4, "SAMPLE", 1, "Bocor", 1],
         ]);
         const photos = await storedPhotos(seeded.lot_ids[0]!);
-        expect(row!.defects!.map(photoSlugOf)).toEqual([photos.get("Tutup bocor")!, photos.get("Cetakan miring")!, photos.get("Label sobek")!]);
+        expect(row!.defects!.map(photoSlugOf)).toEqual([photos.get("Tutup bocor")!, photos.get("Cetakan miring")!, photos.get("Label sobek")!, photos.get("Bocor")!]);
     });
 
-    test("AB11: the photo of a destructive line answers 404 on the same PO; the visual, non-destructive, and sorting photos of REJECT open", async () => {
-        // Hold with the visual lines of 3 (photos 1-3), "Uji Tekan" (not destructive) with 2 (photo 4), and "Uji Bocor" (destructive)
-        // with 1 (photo 5): both tests reach Re 1. The Release sorts 10 more. REJECT = 3 + 2 + 10 = 15; the destructive line is not in it.
+    test("BR26: after a Hold with two special tests and a sorting Release, every line of REJECT and its photo open on the PO", async () => {
+        // Hold with the visual lines of 3 (photos 1-3), "Uji Tekan" with 2 (photo 4), and "Uji Bocor" with 1 (photo 5): both tests reach
+        // Re 1. The Release sorts 10 more and reuses the sample, so each line counts once. REJECT = 3 + 2 + 1 + 10 = 16.
         const seeded = await seedSpecialTestLot(observer);
         await decide(seeded, await specialCheckOf(seeded, { result: "HOLD", defects: VISUAL_THREE }, (key) => [
             specialTestItem(key, { name: "Uji Tekan", defects: [defectItem(2, "Retak", [4])] }),
-            destructiveTest(key, 5),
+            bocorTest(key, 5),
         ]));
         await decide(seeded, await specialCheckOf(seeded, { deviation_reason: "Sudah disortir", defects: [defectItem(10, "Penyok")] }));
         await finish(seeded, await finalRequestOf(seeded));
         const photos = await storedPhotos(seeded.lot_ids[0]!);
 
-        const destroyed = await photoOf(tokens.buyer, seeded.po_slug, photos.get("Bocor")!);
-
-        expect(destroyed.status).toBe(404);
-        for (const reason of ["Tutup bocor", "Cetakan miring", "Label sobek", "Retak", "Penyok"]) {
+        for (const reason of ["Tutup bocor", "Cetakan miring", "Label sobek", "Retak", "Bocor", "Penyok"]) {
             const response = await photoOf(tokens.buyer, seeded.po_slug, photos.get(reason)!);
             expect([reason, response.status]).toEqual([reason, 200]);
             expect(ResponseQCDefectPhotoLinkSchema.parse(await dataOf(response)).url).toStartWith("https://s3.test/qc-attachments/decision-defects/");
         }
         const [row] = await followupsOf(seeded.po_slug);
-        expect(row).toMatchObject({ reject_qty: 15 });
+        expect(row).toMatchObject({ reject_qty: 16 });
         expect(row!.defects!.map((line) => [line.position, line.source, line.defect_qty, line.reason, line.special_test_position])).toEqual([
             [1, "SAMPLE", 1, "Tutup bocor", null], [2, "SAMPLE", 1, "Cetakan miring", null], [3, "SAMPLE", 1, "Label sobek", null],
-            [4, "SAMPLE", 2, "Retak", 1], [5, "SORTING", 10, "Penyok", null],
+            [4, "SAMPLE", 2, "Retak", 1], [5, "SAMPLE", 1, "Bocor", 2], [6, "SORTING", 10, "Penyok", null],
         ]);
     });
 });

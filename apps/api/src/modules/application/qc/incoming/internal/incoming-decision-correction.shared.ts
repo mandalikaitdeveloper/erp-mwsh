@@ -18,10 +18,8 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
     if (decision.corrections.length > 0) throw stateInvalid("Keputusan sudah dikoreksi");
     await assertNotHandedOver(tx, lot);
     // BR55: the samples of this decision came out of its GOOD. The balance check below does not see them when another decision gave GOOD.
-    // special-test BR19: the Goods Issue of the destroyed units of a special test stays POSTED and does not block the correction; the
-    // units are gone, so the lot keeps its lower undecided quantity.
     const samples = await tx.qCIssue.findMany({
-        where: { decision_id: decision.id, special_test_id: null, status: { not: "REVERSED" } }, orderBy: { issue_number: "asc" }, select: { issue_number: true },
+        where: { decision_id: decision.id, status: { not: "REVERSED" } }, orderBy: { issue_number: "asc" }, select: { issue_number: true },
     });
     if (samples.length > 0) {
         throw downstreamExists(`Keputusan ini punya permintaan sampel ${samples.map((issue) => issue.issue_number).join(", ")}. Balik Goods Issue itu dulu`);

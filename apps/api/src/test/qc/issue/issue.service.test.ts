@@ -1,10 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { Client } from "pg";
-import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
-import { encryptAccess } from "../../../lib/paseto.js";
 import * as s3Lib from "../../../lib/s3.js";
-import { TEST_STAFF_ID } from "../../setup.js";
 import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import { QueryQCIssueSchema } from "../../../modules/application/qc/issue/issue.schema.js";
@@ -18,11 +15,11 @@ import {
 import { finalRequestOf, finish } from "../incoming/incoming.decision-lot.fixture.js";
 import { jakartaDate } from "../incoming/incoming.fixture.js";
 import {
-    correctNewest, save, saveDestructiveSort, savedStateOf, seedDirectLot, seedDirectSpecialLot, seedOlderLots, SORT, sortResult, STAFF,
+    correctNewest, save, savedStateOf, seedDirectLot, seedOlderLots, SORT, sortResult, STAFF,
 } from "../incoming/incoming.full-inspection.fixture.js";
 import { cleanupPlanIncoming, countedLot, type SeededPlanIncoming } from "../incoming/incoming.sampling-plan.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
-import { statementsOf } from "../../fixtures/statements.js";
+import { statementsOf, traceStatements } from "../../fixtures/statements.js";
 
 // Main's Goods Issue, loan return, and reversal tests on ITEM lots and the item ledger (back-merge T7, BR2, BR5, BR9). A lot holds HOLD at
 // Gudang QC in the item ledger (T6b receive). The S4-2c exits are gone (BR5): there is no release and no return without a stock move.
@@ -452,8 +449,9 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
             issue_number: expect.stringMatching(/^QCG-\d{6}-\d{5}$/), notes: null, occurred_on: jakartaToday(), purpose: "SAMPLING", purpose_detail: null,
             qc_warehouse: { name: text, slug: text }, reason: null, recipient_name: "Lab QC", reverse_reason: null, reversed_at: null, reversed_by: null,
             slug, updated_at: stamp,
-            // special-test api.md → Goods Issue list: the one lot of the items, and no special test for a manual Goods Issue.
-            lot_code: expect.stringMatching(/^LOT-\d{6}-\d{5}$/), special_test: null, ...overrides,
+            // special-test api.md → Goods Issue list: the one lot of the items. A Goods Issue has no special test (BR27), so the row has no
+            // `special_test`: toEqual refuses an extra key.
+            lot_code: expect.stringMatching(/^LOT-\d{6}-\d{5}$/), ...overrides,
         });
         const summary = (issued_qty: number, returned_qty: number, settled_qty: number, outstanding_qty: number, item_count: number) => ({ issued_qty, returned_qty, settled_qty, outstanding_qty, item_count });
         const expectedRows = [
@@ -488,7 +486,7 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
         const detailA = await issueService.detail(loanA.slug, SYSTEM_ACTOR);
         expect({ ...detailA, items: [...detailA.items!].sort((left, right) => left.source_condition.localeCompare(right.source_condition)) }).toEqual(pinned({
             ...expectedRows[1],
-            // special-test BR23: only a Goods Issue of a special test can be blocked.
+            // full-inspection A5: only a lot with an active result of "Sortir 100%" blocks the reversal.
             reversal_blocked: null,
             items: [
                 { issued_qty: 8, item_unit_qty: 8, lot: lotView, outstanding_qty: 4, returned_qty: 4, returns: [event({ notes: null, qty: 4 })], settled_qty: 0, settlements: [], slug: text, source_condition: "GOOD" },
@@ -564,45 +562,6 @@ describe("Goods Issue list category scope (ADR 0026 §3, Q1)", () => {
     });
 });
 
-// special-test plan N3 (T14): `specialTestHold` is an option of the internal posting of a quality check only. The Goods Issue route
-// and the Goods Issue service never take it, so a DIRECT lot in Gudang QC still issues GOOD only (A4).
-// Back-merge T6: the lot is an item lot (`IssueLot`); `issueInput` is async on staging.
-describe("special-test N3: a manual Goods Issue never takes the internal specialTestHold option", () => {
-    const seedDirectLotInQc = async (): Promise<IssueLot> => {
-        const lot = await seedCountedLot({ qty: 20 });
-        await prisma.qCIncoming.update({ where: { slug: lot.incoming_slug }, data: { coverage_rule: "DIRECT" } });
-        await prisma.qCLot.update({ where: { id: lot.lot_id }, data: { stock_place: "QC_WAREHOUSE" } });
-        return lot;
-    };
-
-    test("the Goods Issue route refuses a body with specialTestHold (strict object) and posts nothing", async () => {
-        const lot = await seedDirectLotInQc();
-        const before = await lotState(lot.lot_slug);
-        const token = await encryptAccess({
-            sub: TEST_STAFF_ID, role: "staff", perms: [PERMISSIONS.qc.issueRead, PERMISSIONS.qc.issueWrite, ...LOCAL_PURCHASE_KEYS], is_system: false, email: "staff@test.local",
-        });
-
-        const res = await app.request("/api/app/qc/issue", {
-            method: "POST", headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
-            body: JSON.stringify({ ...(await issueInput(lot, { type: "CONSUMPTION", qty: 1, version: before.version })), specialTestHold: true }),
-        });
-
-        expect(res.status).toBe(422);
-        expect(await res.json()).toMatchObject({ code: "VALIDATION_ERROR" });
-        expect(await lotState(lot.lot_slug)).toEqual(before);
-        expect(await prisma.qCIssue.count({ where: { items: { some: { lot_id: lot.lot_id } } } })).toBe(0);
-    });
-
-    test("the Goods Issue service ignores a specialTestHold field: a HOLD issue of a DIRECT lot in Gudang QC is refused", async () => {
-        const lot = await seedDirectLotInQc();
-        const before = await lotState(lot.lot_slug);
-        const input = { ...(await issueInput(lot, { type: "CONSUMPTION", qty: 1, version: before.version })), specialTestHold: true };
-
-        await expect(issueService.create(input, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "QC_ISSUE_CONDITION_INVALID" });
-        expect(await lotState(lot.lot_slug)).toEqual(before);
-    });
-});
-
 // T9 of docs/plans/2026-12-22-qc-full-inspection-main.md: units that nobody sorted never come back into the undecided quantity while a
 // result of "Sortir 100%" is active (docs/modules/qc/full-inspection/README.md A5; plan N6).
 describe("the Goods Issue of a lot with a result of Sortir 100% (full-inspection A5)", () => {
@@ -647,16 +606,18 @@ describe("the Goods Issue of a lot with a result of Sortir 100% (full-inspection
         return seedOlderLots(...Array.from({ length: lots }, () => countedLot("1000")));
     };
 
-    test("AC23: after a destructive test of 13 and the result, the reversal by a user with qc:issue:reverse is refused; after the correction of the result it posts", async () => {
-        const seeded = await seedDirectSpecialLot(observer);
-        await saveDestructiveSort(seeded);
-        const issue = await prisma.qCIssue.findFirstOrThrow();
+    test("AC57: a Goods Issue of 13 undecided units of a COUNT lot and the result: the reversal by a user with qc:issue:reverse is refused; after the correction of the result it posts", async () => {
+        const seeded = await olderLots();
+        const issue = await issueOf(seeded, "CONSUMPTION", 13);
         expect(await blockedOf(issue)).toBeNull();
-        await save(seeded, sortResult(984), STAFF);
+        await save(seeded, SORT, STAFF);
+        // 1.000 − 13 taken − 9 issues of the check leave 978 to sort.
+        await save(seeded, sortResult(978), STAFF);
         expect(await blockedOf(issue)).toBe("LOT_SORTED");
         const before = await savedStateOf(seeded);
 
-        await expect(issueService.reverse(issue.slug, reversalBody(issue.version), REVERSER)).rejects.toMatchObject(LOT_SORTED);
+        await expect(issueService.reverse(issue.slug, reversalBody(issue.version), REVERSER))
+            .rejects.toMatchObject({ ...LOT_SORTED, message: "Lot sudah disortir. Koreksi hasil sortir dulu." });
         expect(await savedStateOf(seeded)).toEqual(before);
 
         await correctNewest(seeded);
@@ -664,17 +625,6 @@ describe("the Goods Issue of a lot with a result of Sortir 100% (full-inspection
         const { issue: reversed } = await issueService.reverse(issue.slug, reversalBody(issue.version), REVERSER);
         expect(reversed).toMatchObject({ status: "REVERSED", reversal_blocked: null });
         expect(await lotState(seeded.lot_slugs[0]!)).toMatchObject({ hold: 1000, issued: 0 });
-    });
-
-    test("LOT_DECIDED goes first for a destructive Goods Issue after the final decision", async () => {
-        const seeded = await seedDirectSpecialLot(observer);
-        await saveDestructiveSort(seeded);
-        await save(seeded, sortResult(984), STAFF);
-        await finish(seeded, await finalRequestOf(seeded));
-        const issue = await prisma.qCIssue.findFirstOrThrow();
-
-        expect(await blockedOf(issue)).toBe("LOT_DECIDED");
-        await expect(issueService.reverse(issue.slug, reversalBody(issue.version), REVERSER)).rejects.toMatchObject({ statusCode: 409, code: "QC_SPECIAL_SAMPLE_LOT_DECIDED" });
     });
 
     test("AB8: an ordinary Goods Issue from HOLD cannot be reversed after the result, also after the final decision; without the result it can", async () => {
@@ -776,13 +726,22 @@ describe("the Goods Issue of a lot with a result of Sortir 100% (full-inspection
         expect([await statements(one), await statements(three)]).toEqual([count, count]);
     });
 
-    test("D09: the detail of a destructive Goods Issue has a fixed number of statements before and after the result", async () => {
-        const seeded = await seedDirectSpecialLot(observer);
-        await saveDestructiveSort(seeded);
-        const issue = await prisma.qCIssue.findFirstOrThrow();
-        const statements = () => statementsOf(() => issueService.detail(issue.slug, SYSTEM_ACTOR));
-        const before = await statements();
-        await save(seeded, sortResult(984), STAFF);
-        expect(await statements()).toBe(before);
+    test("D09: the list of one Goods Issue and of three sends the same number of statements, gives each row its lot_code, and reads no special test", async () => {
+        const seeded = await olderLots(3);
+        const list = () => issueService.list(QueryQCIssueSchema.parse({ take: 25 }), SYSTEM_ACTOR);
+        await issueOf(seeded, "CONSUMPTION", 5, { lots: [0] });
+        const one = await traceStatements(list);
+        await issueOf(seeded, "CONSUMPTION", 5, { lots: [1] });
+        await issueOf(seeded, "LOAN", 5, { lots: [2] });
+
+        const three = await traceStatements(list);
+
+        expect([one.result.items.length, three.result.items.length]).toEqual([1, 3]);
+        expect(three.statements.length).toBe(one.statements.length);
+        expect([...one.statements, ...three.statements].filter((text) => text.includes("qc_decision_special_tests"))).toEqual([]);
+        const codes = await prisma.qCLot.findMany({ where: { id: { in: seeded.lot_ids } }, select: { id: true, lot_code: true } });
+        const codeOf = (lot: number) => codes.find((row) => row.id === seeded.lot_ids[lot])!.lot_code;
+        // Newest first.
+        expect(three.result.items.map((item) => [item.type, item.lot_code])).toEqual([["LOAN", codeOf(2)], ["CONSUMPTION", codeOf(1)], ["CONSUMPTION", codeOf(0)]]);
     });
 });

@@ -130,7 +130,7 @@ describe("T13 a check with special tests is stored (BR2–BR5, BR7, BR24)", () =
 
         const [stored] = await specialTestsOf(seeded.lot_ids[0]!);
         expect(stored).toMatchObject({
-            position: 1, name: "Uji Pecah", destructive: false, standard_id: kritis.id, level: "S2", sample_size: 20, ac: 0,
+            position: 1, name: "Uji Pecah", standard_id: kritis.id, level: "S2", sample_size: 20, ac: 0,
             recommendation: "ACCEPT", was_default: false, chosen_reason: "Botol kaca baru", full_inspection_reason: null, defects: [],
         });
         expect(Number(stored!.defect_qty)).toBe(0);
@@ -204,18 +204,15 @@ describe("T13 the recommendation and the outcome read every test (BR9, BR24)", (
         expect(await prisma.qCDecision.findFirstOrThrow({ where: { lot_id: seeded.lot_ids[0]! } })).toMatchObject({ recommendation: "ACCEPT", deviation_reason: null });
     });
 
-    test("AC43, full-inspection BR15: visual Total Issue 0 and a special test with 1 refuse Cek ulang, destructive or not; Hold needs no reason, and Release needs one against HOLD", async () => {
+    test("AC43, full-inspection BR15: visual Total Issue 0 and a special test with 1 refuse Cek ulang; Hold needs no reason, and Release needs one against HOLD", async () => {
         const { seeded } = await seedL1({ lots: 2 });
         const tests = (key: string) => [specialTestItem(key, { defects: [defectItem(1, "Bocor")] })];
         const before = await savedStateOf(seeded);
 
         expect(await refusalOf(decideAs(seeded, await specialCheckOf(seeded, {}, tests, 0))))
             .toMatchObject({ statusCode: 422, paths: [["decision_items", 0, "deviation_reason"]] });
-        for (const destructive of [false, true]) {
-            const failed = (key: string) => [specialTestItem(key, { destructive, defects: [defectItem(1, "Bocor")] })];
-            expect(await refusalOf(decideAs(seeded, await specialCheckOf(seeded, recheckRow({ defects: [] }), failed, 0))))
-                .toEqual({ statusCode: 422, code: "VALIDATION_ERROR", paths: [["decision_items", 0, "result"]] });
-        }
+        expect(await refusalOf(decideAs(seeded, await specialCheckOf(seeded, recheckRow({ defects: [] }), tests, 0))))
+            .toEqual({ statusCode: 422, code: "VALIDATION_ERROR", paths: [["decision_items", 0, "result"]] });
         expect(await savedStateOf(seeded)).toEqual(before);
         await decideAs(seeded, await specialCheckOf(seeded, { result: "HOLD" }, tests, 0));
         await decideAs(seeded, await specialCheckOf(seeded, RELEASE_WITH_REASON, tests, 1));
@@ -416,14 +413,14 @@ describe("T13 the photos of every test (BR10, S19, plan N4)", () => {
 });
 
 describe("T13 the locked history gives the rules the test of each line (N10)", () => {
-    test("each line carries its special_test_position, and each decision its tests with the destructive flag", async () => {
+    test("each line carries its special_test_position, and each decision its tests by position", async () => {
         const { seeded } = await seedL1();
         await decideAs(seeded, await specialCheckOf(seeded, { defects: [defectItem(1, "Penyok", [])], deviation_reason: "Disetujui kepala QC" }, (key) => [
             specialTestItem(key, { defects: [defectItem(1, "Bocor", [])] }),
         ]));
         const stored = (await specialTestsOf(seeded.lot_ids[0]!))[0]!;
 
-        // A destructive test needs its Goods Issue at the commit (T14), so this probe writes one in a transaction that rolls back.
+        // The probe writes a second decision with its own test in a transaction that rolls back.
         const probe = await prisma.$transaction(async (tx) => {
             const { id: _id, decision_id: _decision, defects: _defects, ...plan } = stored;
             const { id: decisionId } = await tx.qCDecision.create({
@@ -434,7 +431,7 @@ describe("T13 the locked history gives the rules the test of each line (N10)", (
                 },
                 select: { id: true },
             });
-            const { id: testId } = await tx.qCDecisionSpecialTest.create({ data: { ...plan, decision_id: decisionId, destructive: true }, select: { id: true } });
+            const { id: testId } = await tx.qCDecisionSpecialTest.create({ data: { ...plan, decision_id: decisionId }, select: { id: true } });
             await tx.qCDecisionDefect.create({ data: { decision_id: decisionId, position: 1, source: "SAMPLE", defect_qty: 1, reason: "Probe", special_test_id: testId } });
             const history = await loadDecisionHistory(tx, seeded.lot_ids[0]!);
             throw Object.assign(new Error("rollback"), { history });
@@ -442,8 +439,8 @@ describe("T13 the locked history gives the rules the test of each line (N10)", (
 
         expect(probe!.rows.map((row) => row.defects.map((defect) => defect.special_test_id === null))).toEqual([[true, false], [false]]);
         expect(probe!.decisions.map((decision) => [decision.special_tests, decision.defects])).toEqual([
-            [[{ position: 1, destructive: false }], [{ source: "SAMPLE", defect_qty: 1, special_test_position: null }, { source: "SAMPLE", defect_qty: 1, special_test_position: 1 }]],
-            [[{ position: 1, destructive: true }], [{ source: "SAMPLE", defect_qty: 1, special_test_position: 1 }]],
+            [[{ position: 1 }], [{ source: "SAMPLE", defect_qty: 1, special_test_position: null }, { source: "SAMPLE", defect_qty: 1, special_test_position: 1 }]],
+            [[{ position: 1 }], [{ source: "SAMPLE", defect_qty: 1, special_test_position: 1 }]],
         ]);
     });
 });

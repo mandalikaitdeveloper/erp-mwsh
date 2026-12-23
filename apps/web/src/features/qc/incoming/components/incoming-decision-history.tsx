@@ -7,10 +7,9 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { qcCategoryRead } from "@/features/qc/qc-category-permissions";
 import { formatNumber, formatQuantity } from "@/lib/utils";
 import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
-import { ISSUE_STATUS, SAMPLE_PURPOSE } from "@/features/qc/components/qc-labels";
+import { SAMPLE_PURPOSE } from "@/features/qc/components/qc-labels";
 import { QCStatusBadge } from "@/features/qc/components/qc-ui";
 import { formatAuditTime, formatBusinessDate, qty } from "@/features/qc/qc-format";
-import { round2 } from "@/features/qc/qc-form";
 import { activeBaFiles, type IncomingLot } from "../incoming-decision-forms";
 import { samplingVersionName } from "../incoming-decision-plans";
 import { checkAction, moveText } from "../full-inspection-text";
@@ -49,8 +48,7 @@ export function IncomingDecisionHistory({ lot, uom, incoming, ...actions }: Deci
           target={{ kind: "DECISION", sourceSlug: decision.slug, label: `keputusan lot ${lot.lot_code} ${formatAuditTime(decision.created_at)}` }}>
           <DecisionFacts decision={decision} uom={uom} counts={carried.has(decision)} />
           <DecisionDefects decision={decision} uom={uom} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
-          <DecisionSpecialTests decision={decision} uom={uom} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
-          {decision.reversed && <KeptSpecialIssues decision={decision} uom={uom} />}
+          <DecisionSpecialTests decision={decision} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
           <BaFiles decision={decision} onOpen={canOpen ? (file) => setOpen({ file, decision: decision.slug }) : undefined} />
           {decision.samples.map((sample) => (
             <Line key={sample.issue_slug}>
@@ -127,28 +125,28 @@ export function DecisionDefects({ decision, uom, onOpen }: DecisionDefectsProps)
 
 /**
  * The special tests that a decision took its own sample for (special-test BR16, BR20). A later decision that reuses that sample
- * carries the same tests, so it shows none of them again: each Goods Issue shows once.
+ * carries the same tests, so it shows none of them again: each test shows once.
  */
 export const ownSpecialTests = (decision: Pick<Decision, "sample_decision_slug" | "special_tests">): SpecialTest[] =>
   (decision.sample_decision_slug === null ? decision.special_tests ?? [] : []);
 
-type StoredSpecialTestsProps = { decision: Decision; uom: string | null; onOpenPhoto: (photo: ShownDefectPhoto) => void };
+type StoredSpecialTestsProps = { decision: Decision; onOpenPhoto: (photo: ShownDefectPhoto) => void };
 
 /** special-test BR16: a follow-up that reuses the first sample shows the stored special tests of that sample read-only. */
-export function StoredSpecialTests({ decision, uom, onOpenPhoto }: StoredSpecialTestsProps) {
+export function StoredSpecialTests({ decision, onOpenPhoto }: StoredSpecialTestsProps) {
   if (ownSpecialTests(decision).length === 0) return null;
   return (
     <section aria-label="Uji khusus" className="flex flex-col text-sm">
       <h3 className={sectionTitle}>Uji khusus</h3>
-      <DecisionSpecialTests decision={decision} uom={uom} onOpen={onOpenPhoto} />
+      <DecisionSpecialTests decision={decision} onOpen={onOpenPhoto} />
     </section>
   );
 }
 
-/** Riwayat (special-test ui.md): each stored special test with its plan, its Jumlah cacat, its Goods Issue, and its baris issue. */
-export function DecisionSpecialTests({ decision, uom, onOpen }: DecisionDefectsProps) {
+/** Riwayat (special-test ui.md): each stored special test with its plan, its Jumlah cacat, and its baris issue. */
+export function DecisionSpecialTests({ decision, onOpen }: Omit<DecisionDefectsProps, "uom">) {
   return ownSpecialTests(decision).map((test) => {
-    const { sampling_plan: plan, issue } = test;
+    const { sampling_plan: plan } = test;
     return (
       <Fragment key={test.position}>
         <Line>
@@ -156,7 +154,6 @@ export function DecisionSpecialTests({ decision, uom, onOpen }: DecisionDefectsP
           {plan.was_default && <> <QCStatusBadge label="Default Uji Khusus" tone="success" /></>}
           {plan.chosen_reason && <> · Alasan standar: {plan.chosen_reason}</>}
           <> · {formatNumber(test.defect_qty)} cacat</>
-          {issue && <> · Uji merusak sampel: {issue.issue_number} {qty(issue.qty, uom)} ({ISSUE_STATUS[issue.status].label})</>}
         </Line>
         {decision.defects.filter((defect) => defect.special_test_position === test.position).map((defect) => (
           <Line key={defect.position}>
@@ -167,14 +164,6 @@ export function DecisionSpecialTests({ decision, uom, onOpen }: DecisionDefectsP
       </Fragment>
     );
   });
-}
-
-type KeptSpecialIssuesProps = { decision: Decision; uom: string | null };
-
-/** special-test BR19, AC35: a correction keeps the Goods Issue of the destroyed units, so the corrected row says what stays out. */
-function KeptSpecialIssues({ decision, uom }: KeptSpecialIssuesProps) {
-  const kept = round2(ownSpecialTests(decision).reduce((sum, { issue }) => sum + (issue && issue.status !== "REVERSED" ? issue.qty : 0), 0));
-  return kept > 0 ? <Line>Goods Issue uji khusus tetap keluar: {qty(kept, uom)}</Line> : null;
 }
 
 type BaFilesProps = { decision: Decision; onOpen?: (file: ResponseQCAttachmentDTO) => void };

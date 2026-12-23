@@ -35,18 +35,16 @@ export async function postDecidedStock(tx: QCClient, lot: LockedItemLot, { good,
     ], ledger);
 }
 
-type LotQuantities = { accepted_qty: Prisma.Decimal; hold_qty: Prisma.Decimal; reject_qty: Prisma.Decimal; special_sample_qty: Prisma.Decimal };
+type LotQuantities = { accepted_qty: Prisma.Decimal; hold_qty: Prisma.Decimal; reject_qty: Prisma.Decimal };
 
 /**
  * The status of BR50 that the quantities of the lot still carry (I13). A loan of an older lot returns as undecided, so a GOOD
- * decision alone does not make a RELEASE. The posted special-test Goods Issues are out of the whole (special-test BR22), as in the
- * `qc_lots` status CHECK: REJECT is `reject_qty + special_sample_qty = accepted_qty`.
+ * decision alone does not make a RELEASE. REJECT needs the whole accepted quantity in REJECT.
  */
 function statusOf(lot: LotQuantities, decisions: readonly LotDecision[]): QCLotQualityStatus | null {
-    const whole = lot.accepted_qty.minus(lot.special_sample_qty);
-    const status = lotQualityStatus(toQty(lot.accepted_qty), decisions, toQty(lot.special_sample_qty));
-    if (status === "RELEASE" && whole.lte(lot.hold_qty.plus(lot.reject_qty))) return null;
-    if (status === "REJECT" && !lot.reject_qty.equals(whole)) return null;
+    const status = lotQualityStatus(toQty(lot.accepted_qty), decisions);
+    if (status === "RELEASE" && lot.accepted_qty.lte(lot.hold_qty.plus(lot.reject_qty))) return null;
+    if (status === "REJECT" && !lot.reject_qty.equals(lot.accepted_qty)) return null;
     return status;
 }
 
@@ -57,7 +55,7 @@ export async function applyDecidedQuantity(tx: QCClient, lot: LockedItemLot, { g
     const reject_qty = lot.reject_qty.plus(reject);
     const values = {
         hold_qty, good_qty: lot.good_qty.plus(good), reject_qty,
-        quality_status: statusOf({ accepted_qty: lot.accepted_qty, hold_qty, reject_qty, special_sample_qty: lot.special_sample_qty }, decisions),
+        quality_status: statusOf({ accepted_qty: lot.accepted_qty, hold_qty, reject_qty }, decisions),
         version: lot.version + 1,
     };
     await tx.qCLot.update({ where: { id: lot.id }, data: values });
@@ -146,29 +144,4 @@ export async function postDecisionSamples(
         },
         lines: [{ lot, expected_version: lot.version, source_condition: "GOOD", qty: new Prisma.Decimal(sample.qty) }],
     })), { period: occurredOn.period, actor });
-}
-
-/** One destructive special test of a saved check: its row, its name, and the n unit of its stored plan (special-test BR11). */
-export type DestroyedSample = { special_test_id: string; name: string; qty: number };
-
-/**
- * The Goods Issues of the destroyed units of a check (special-test BR11; api.md → Destructive Goods Issue), in its transaction under
- * the lot lock. One `CONSUMPTION` `SAMPLING` Goods Issue per destructive test, from HOLD in Gudang QC, with the quantity of the stored
- * plan (S10). One number allocation for all, one batch; the Goods Issues store no key of their own, because the decision command
- * owns the idempotency key. `lot` is the lot after the decision. Raises `special_sample_qty` in the same write.
- */
-export async function postSpecialTestIssues(
-    tx: QCClient, lot: LockedItemLot, destroyed: readonly DestroyedSample[],
-    { decision_id, occurredOn, actor }: { decision_id: string; occurredOn: BusinessDate; actor: QCActor },
-): Promise<void> {
-    if (destroyed.length === 0) return;
-    const numbers = await nextQcNumbers(tx, "QCG", destroyed.length);
-    await postGoodsIssueBatch(tx, destroyed.map((test, index) => ({
-        document: {
-            issue_number: numbers[index]!, decision_id, special_test_id: test.special_test_id, type: "CONSUMPTION", purpose: "SAMPLING",
-            purpose_detail: `Uji khusus merusak: ${test.name}`, occurred_on: occurredOn.date, recipient_name: "QC", custodian_location: null,
-            due_date: null, reason: "Uji khusus merusak", notes: null,
-        },
-        lines: [{ lot, expected_version: lot.version, source_condition: "HOLD", qty: new Prisma.Decimal(test.qty) }],
-    })), { period: occurredOn.period, actor, specialTestHold: true });
 }

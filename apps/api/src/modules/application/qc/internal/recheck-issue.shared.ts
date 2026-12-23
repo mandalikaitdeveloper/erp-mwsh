@@ -9,7 +9,7 @@ const checkSelect = {
     result: true, good_qty: true, reject_qty: true, defect_qty: true, sample_decision_id: true, recommendation: true, deviation_reason: true,
     corrections: { select: { id: true } },
     defects: { orderBy: { position: "asc" }, select: { source: true, defect_qty: true, special_test: { select: { position: true } } } },
-    special_tests: { orderBy: { position: "asc" }, select: { position: true, destructive: true } },
+    special_tests: { orderBy: { position: "asc" }, select: { position: true } },
 } satisfies Prisma.QCDecisionSelect;
 type CheckRow = Prisma.QCDecisionGetPayload<{ select: typeof checkSelect }>;
 
@@ -24,7 +24,7 @@ export const toLotCheck = (row: CheckRow): LotCheck => ({
     uses_earlier_sample: row.sample_decision_id !== null,
     recommendation: row.recommendation,
     defects: row.defects.map((defect) => ({ source: defect.source, defect_qty: toQty(defect.defect_qty), special_test_position: defect.special_test?.position ?? null })),
-    special_tests: row.special_tests.map(({ position, destructive }) => ({ position, destructive })),
+    special_tests: row.special_tests.map(({ position }) => ({ position })),
 });
 
 /** The waiting issue of a lot from all its checks, from the oldest to the newest. */

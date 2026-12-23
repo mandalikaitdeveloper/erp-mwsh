@@ -44,7 +44,6 @@ import {
   ResponseQCIncomingSchema,
   ResponseQCDecisionSpecialTestSchema,
   QCSamplingPlanPurpose,
-  QCSpecialTestBlocker,
   validateQCIncomingRequest,
   type ResponseQCIncomingListRowDTO,
   type ResponseQCInspectionFormDTO,
@@ -1056,10 +1055,9 @@ describe("special tests in the Incoming read (special-test BR2, BR5, BR12, BR22;
   const { plan_key: _key, ...storedSpecialPlan } = specialPlan;
   const decisionRow = lot.decisions[0]!;
   const specialTest = {
-    position: 1, name: "Uji Bocor", destructive: true,
+    position: 1, name: "Uji Bocor",
     sampling_plan: { ...storedSpecialPlan, was_default: true, chosen_reason: null },
     defect_qty: 1, recommendation: "HOLD",
-    issue: { slug: "qc-issue-a", issue_number: "QCG-202612-0001", qty: 13, status: "POSTED" },
   };
 
   test("AC2: a lot carries special_plan (the Default Uji Khusus plan), or null without a mark", () => {
@@ -1069,23 +1067,27 @@ describe("special tests in the Incoming read (special-test BR2, BR5, BR12, BR22;
     expect(QCSamplingPlanApplicableSchema.parse(specialPlan).standard.is_special_default).toBe(true);
   });
 
-  test("BR12, BR22: special_test_blockers names NOT_COUNTED or DESTINATION; special_sample_qty is the posted special units", () => {
-    expect(QCSpecialTestBlocker).toEqual(["NOT_COUNTED", "DESTINATION"]);
-    const parsed = lotSchema.parse({ ...lot, special_test_blockers: ["NOT_COUNTED", "DESTINATION"], special_sample_qty: 13 });
-    expect(parsed.special_test_blockers).toEqual(["NOT_COUNTED", "DESTINATION"]);
-    expect(parsed.special_sample_qty).toBe(13);
-    expect(lotSchema.parse({ ...lot, special_test_blockers: [] }).special_test_blockers).toEqual([]);
-    expect(lotSchema.safeParse({ ...lot, special_test_blockers: ["FULL_INSPECTION"] }).success).toBe(false);
-    expect(lotSchema.safeParse({ ...lot, special_sample_qty: -1 }).success).toBe(false);
+  test("AB14, H06: a lot stored with special_test_blockers and special_sample_qty still parses, without them (literal old JSON)", () => {
+    const stored = JSON.parse('{"special_test_blockers":["NOT_COUNTED","DESTINATION"],"special_sample_qty":13}') as object;
+    const parsed = lotSchema.parse({ ...lot, ...stored });
+    expect(parsed).not.toHaveProperty("special_test_blockers");
+    expect(parsed).not.toHaveProperty("special_sample_qty");
   });
 
-  test("a decision carries its special tests with the stored plan, Jumlah cacat, the recommendation, and the Goods Issue", () => {
-    const parsed = decisionSchema.parse({ ...decisionRow, special_tests: [specialTest, { ...specialTest, position: 2, name: "Uji Tarik", destructive: false, issue: null, defect_qty: 0, recommendation: "ACCEPT" }] });
-    expect(parsed.special_tests?.map((test) => [test.position, test.name, test.issue?.qty ?? null])).toEqual([[1, "Uji Bocor", 13], [2, "Uji Tarik", null]]);
+  test("a decision carries its special tests with the stored plan, Jumlah cacat, and the recommendation (special-test BR25)", () => {
+    const parsed = decisionSchema.parse({ ...decisionRow, special_tests: [specialTest, { ...specialTest, position: 2, name: "Uji Tarik", defect_qty: 0, recommendation: "ACCEPT" }] });
+    expect(parsed.special_tests?.map((test) => [test.position, test.name, test.defect_qty, test.recommendation])).toEqual([[1, "Uji Bocor", 1, "HOLD"], [2, "Uji Tarik", 0, "ACCEPT"]]);
     expect(ResponseQCDecisionSpecialTestSchema.safeParse({ ...specialTest, sampling_plan: specialPlan }).success).toBe(false);
     expect(ResponseQCDecisionSpecialTestSchema.safeParse({ ...specialTest, position: 4 }).success).toBe(false);
     expect(ResponseQCDecisionSpecialTestSchema.safeParse({ ...specialTest, defect_qty: 1.5 }).success).toBe(false);
-    expect(ResponseQCDecisionSpecialTestSchema.safeParse({ ...specialTest, issue: { ...specialTest.issue, status: "LOST" } }).success).toBe(false);
+  });
+
+  test("AB14, H06: a special test stored with the old tick and its Goods Issue still parses, without them (literal old JSON)", () => {
+    const ticked = JSON.parse('{"destructive":true,"issue":{"slug":"qc-issue-a","issue_number":"QCG-202612-0001","qty":13,"status":"POSTED"}}') as object;
+    const unticked = JSON.parse('{"destructive":false,"issue":null}') as object;
+    for (const stored of [ticked, unticked]) {
+      expect(ResponseQCDecisionSpecialTestSchema.parse({ ...specialTest, ...stored })).toEqual(ResponseQCDecisionSpecialTestSchema.parse(specialTest));
+    }
   });
 
   test("N10: a defect line names its special test position; a visual line has null", () => {
@@ -1101,8 +1103,6 @@ describe("special tests in the Incoming read (special-test BR2, BR5, BR12, BR22;
   test("H06: a lot, a decision, and a line stored before the change still parse without the new fields", () => {
     const parsed = lotSchema.parse(lot);
     expect(parsed.special_plan).toBeUndefined();
-    expect(parsed.special_test_blockers).toBeUndefined();
-    expect(parsed.special_sample_qty).toBeUndefined();
     expect(parsed.decisions[0]?.special_tests).toBeUndefined();
     const oldLine = { position: 1, source: "SAMPLE", defect_qty: 2, reason: "Penyok", photos: [] };
     expect(ResponseQCDecisionDefectSchema.parse(oldLine).special_test_position).toBeUndefined();

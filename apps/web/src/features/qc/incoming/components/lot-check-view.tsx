@@ -90,10 +90,10 @@ function QualityCheck({ decision, uom, onOpenPhoto }: { decision: Decision; uom:
           <DecisionDefects decision={decision} uom={uom} onOpen={onOpenPhoto} />
         </section>
       )}
-      {/* special-test ui.md → Tab of an earlier check: each special test of that check, read-only, with its Goods Issue. */}
+      {/* special-test ui.md → Tab of an earlier check: each special test of that check, read-only. */}
       {ownSpecialTests(decision).length > 0 && (
         <section aria-label="Uji khusus" className="rounded-md border border-border p-3 text-sm">
-          <DecisionSpecialTests decision={decision} uom={uom} onOpen={onOpenPhoto} />
+          <DecisionSpecialTests decision={decision} onOpen={onOpenPhoto} />
         </section>
       )}
     </div>

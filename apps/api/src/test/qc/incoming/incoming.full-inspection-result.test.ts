@@ -14,7 +14,7 @@ import { decisionsOf, finalRequestOf, finish, requestOf } from "./incoming.decis
 import { jakartaDate, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
     correctionOf, correctNewest, CORRECTOR, FORBIDDEN, invalidAt, issues, KEPALA_QC, lotRowOf, newestOf, newSample, ordersOf, PLAIN_HOLD, refusalOf, REJECT_LOT, save,
-    saveDestructiveSort, savedStateOf, seedDirectLot, seedDirectSpecialLot, seedOlderLots, sendAs, SORT, sortResult, STAFF, STAFF_KEYS, STALE, STATE_INVALID,
+    savedStateOf, saveSortWithTest, seedDirectLot, seedDirectSpecialLot, seedOlderLots, sendAs, SORT, sortResult, STAFF, STAFF_KEYS, STALE, STATE_INVALID,
 } from "./incoming.full-inspection.fixture.js";
 import { BASE, token } from "./incoming.routes.fixture.js";
 import { cleanupPlanIncoming, countedLot, decisionStateOf, pcsItem, seedPlanIncoming, type SeededPlanIncoming } from "./incoming.sampling-plan.fixture.js";
@@ -124,18 +124,18 @@ describe("the result of Sortir 100% (BR5, BR6, BR7)", () => {
         expect(await finalOf(seeded)).toEqual(["DECIDED", 830, 170]);
     });
 
-    test("AC24: after a destructive test of 13 the rest is 984; its result posts nothing, and the final decision gives 984 and 3", async () => {
+    test("special-test AC55: after a special-test line of 1 and 3 visual issues the rest is 996; its result posts nothing, and the final decision gives 996 and 4", async () => {
         const seeded = await seedDirectSpecialLot(observer);
-        await saveDestructiveSort(seeded);
+        await saveSortWithTest(seeded);
         const before = await savedStateOf(seeded);
-        expect(await refusalOf(save(seeded, sortResult(987), STAFF))).toEqual(invalidAt("checked_qty"));
+        expect(await refusalOf(save(seeded, sortResult(997), STAFF))).toEqual(invalidAt("checked_qty"));
         expect(await savedStateOf(seeded)).toEqual(before);
 
-        await save(seeded, sortResult(984), STAFF);
+        await save(seeded, sortResult(996), STAFF);
 
         const after = await savedStateOf(seeded);
         expect([after.movements, after.balances, after.issues]).toEqual([before.movements, before.balances, before.issues]);
-        expect(await finalOf(seeded)).toEqual(["DECIDED", 984, 3]);
+        expect(await finalOf(seeded)).toEqual(["DECIDED", 996, 4]);
     });
 
     test("the route answers 201 for staff, and 422 at checked_qty with the rest", async () => {

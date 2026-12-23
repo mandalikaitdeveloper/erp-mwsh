@@ -189,19 +189,13 @@ describe("GET /qc/incoming/:slug/defect-photos/:photoSlug", () => {
 });
 
 // ─── T12 (plan 2026-12-21-qc-special-test): the special tests in the decision view ────────────────────────────
-// docs/modules/qc/special-test/api.md → Stored result and read model; README BR2, BR11, BR13, BR17, BR20, BR22; plan N10.
-// The save of special tests is T13, so these cases write the rows as that save will: three tests of one decision on
-// "Uji Khusus AQL 1,0" (Level S2: n 13, Ac 0 / Re 1 for the counted lot of 1.000), test 1 with one baris issue, tests 2
-// and 3 destructive with their Goods Issue of 13 from HOLD; the Goods Issue of test 3 is reversed. The deferred triggers
-// of data.md check every row at the commit.
+// docs/modules/qc/special-test/api.md → Stored result and read model, Change 2026-12-22; README BR2, BR20, BR25, BR27; plan N10.
+// These cases write the rows as the save does: three tests of one decision on "Uji Khusus AQL 1,0" (Level S2: n 13, Ac 0 / Re 1 for
+// the counted lot of 1.000), test 1 with one baris issue. A test has no flag "Uji merusak sampel" and no Goods Issue (BR25, BR27).
 
-const SPECIAL_ACTOR = { created_by: "qc-special-view@test.local", created_by_id: "qc-special-view" };
-
-/** The three special tests of `decision` and the line of test 1, then the reversal of the Goods Issue of test 3. */
-const seedSpecialTests = async (lot: Lot & { qc_warehouse_id: string }, decision: { id: string }, standardId: string) => {
-    const tag = crypto.randomUUID().slice(0, 8);
+/** The three special tests of `decision` and the line of test 1. */
+const seedSpecialTests = async (decision: { id: string }, standardId: string) => {
     const testIds = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()] as const;
-    const issueIds = [crypto.randomUUID(), crypto.randomUUID()] as const;
     const plan = {
         standard_id: standardId, level: "S2" as const, lot_min: 501, lot_max: 1200, lot_qty: 1000,
         cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, was_default: true, decision_id: decision.id,
@@ -210,37 +204,16 @@ const seedSpecialTests = async (lot: Lot & { qc_warehouse_id: string }, decision
         const visualLines = await tx.qCDecisionDefect.count({ where: { decision_id: decision.id } });
         await tx.qCDecisionSpecialTest.createMany({
             data: [
-                { ...plan, id: testIds[0], position: 1, name: "Uji Bocor", destructive: false, defect_qty: 1, recommendation: "HOLD" },
-                { ...plan, id: testIds[1], position: 2, name: "Uji bakar", destructive: true, defect_qty: 0, recommendation: "ACCEPT" },
-                { ...plan, id: testIds[2], position: 3, name: "Uji tekan", destructive: true, defect_qty: 0, recommendation: "ACCEPT" },
+                { ...plan, id: testIds[0], position: 1, name: "Uji Bocor", defect_qty: 1, recommendation: "HOLD" },
+                { ...plan, id: testIds[1], position: 2, name: "Uji bakar", defect_qty: 0, recommendation: "ACCEPT" },
+                { ...plan, id: testIds[2], position: 3, name: "Uji tekan", defect_qty: 0, recommendation: "ACCEPT" },
             ],
         });
         // N2: one numbering per decision, the visual lines first.
         await tx.qCDecisionDefect.create({
             data: { decision_id: decision.id, position: visualLines + 1, source: "SAMPLE", defect_qty: 1, reason: "Bocor di tutup", special_test_id: testIds[0] },
         });
-        await tx.qCIssue.createMany({
-            data: issueIds.map((id, index) => ({
-                id, slug: `qcg-sv-${tag}-${index + 1}`, issue_number: `QCG-SV-${tag}-${index + 1}`, type: "CONSUMPTION" as const, purpose: "SAMPLING" as const,
-                qc_warehouse_id: lot.qc_warehouse_id, occurred_on: new Date(), recipient_name: "QC", reason: "Uji khusus merusak",
-                purpose_detail: `Uji khusus merusak: ${index === 0 ? "Uji bakar" : "Uji tekan"}`, decision_id: decision.id, special_test_id: testIds[index + 1], ...SPECIAL_ACTOR,
-            })),
-        });
-        await tx.qCIssueItem.createMany({
-            data: issueIds.map((issue_id, index) => ({
-                slug: `qcgi-sv-${tag}-${index + 1}`, issue_id, lot_id: lot.lot_ids[0]!, qc_warehouse_id: lot.qc_warehouse_id, source_condition: "HOLD" as const, issued_qty: 13,
-            })),
-        });
-        await tx.qCLot.update({ where: { id: lot.lot_ids[0]! }, data: { special_sample_qty: 26 } });
     });
-    await prisma.$transaction(async (tx) => {
-        await tx.qCIssue.update({
-            where: { id: issueIds[1] },
-            data: { status: "REVERSED", reversed_by: SPECIAL_ACTOR.created_by, reversed_at: new Date(), reverse_reason: "Salah input", version: { increment: 1 } },
-        });
-        await tx.qCLot.update({ where: { id: lot.lot_ids[0]! }, data: { special_sample_qty: 13 } });
-    });
-    return prisma.qCIssue.findMany({ where: { id: { in: [...issueIds] } }, orderBy: { issue_number: "asc" }, select: { slug: true, issue_number: true } });
 };
 
 /** A HOLD of the lot of 1.000 with one visual line of 9, and the three special tests of seedSpecialTests on it. */
@@ -249,8 +222,8 @@ const seedHoldWithSpecialTests = async () => {
     const ujiKhusus = await publishNamedVersion(observer, 2, { name: "Uji Khusus AQL 1,0", aql: 1, default_level: "S2" });
     await save(lot, { result: "HOLD", defects: [defectItem(9, "Tutup bocor")] });
     const [hold] = await decisionsOf(lot.lot_ids[0]!);
-    const issues = await seedSpecialTests(lot, hold!, ujiKhusus.id);
-    return { lot, ujiKhusus, hold: hold!, issues };
+    await seedSpecialTests(hold!, ujiKhusus.id);
+    return { lot, ujiKhusus, hold: hold! };
 };
 
 /** The stored plan of every special test of seedSpecialTests (special-test BR20: the snapshot, never a live value). */
@@ -269,32 +242,26 @@ const withoutSpecialFields = (value: unknown): unknown => {
     return Object.fromEntries(Object.entries(value).filter(([key]) => !removed.has(key)).map(([key, inner]) => [key, withoutSpecialFields(inner)]));
 };
 
-describe("T12 the special tests of a decision (BR2, BR13, BR17, BR20, BR22, N10)", () => {
-    test("T12 the detail gives each special test by position with its stored plan, Jumlah cacat, recommendation, and Goods Issue; each line its special_test_position; the lot its special_sample_qty", async () => {
-        const { lot, ujiKhusus, issues } = await seedHoldWithSpecialTests();
+describe("T12 the special tests of a decision (BR2, BR20, BR25, BR27, N10)", () => {
+    test("T12 the detail gives each special test by position with its stored plan, Jumlah cacat, and recommendation, and each line its special_test_position; no test has a flag or a Goods Issue, and the lot no special balance", async () => {
+        const { lot, ujiKhusus } = await seedHoldWithSpecialTests();
 
         const view = await detailOf(lot);
         const [decision] = view.decisions;
 
         expect(decision!.special_tests).toEqual([
-            { position: 1, name: "Uji Bocor", destructive: false, sampling_plan: storedSpecialPlan(ujiKhusus), defect_qty: 1, recommendation: "HOLD", issue: null },
-            {
-                position: 2, name: "Uji bakar", destructive: true, sampling_plan: storedSpecialPlan(ujiKhusus), defect_qty: 0, recommendation: "ACCEPT",
-                issue: { slug: issues[0]!.slug, issue_number: issues[0]!.issue_number, qty: 13, status: "POSTED" },
-            },
-            {
-                position: 3, name: "Uji tekan", destructive: true, sampling_plan: storedSpecialPlan(ujiKhusus), defect_qty: 0, recommendation: "ACCEPT",
-                issue: { slug: issues[1]!.slug, issue_number: issues[1]!.issue_number, qty: 13, status: "REVERSED" },
-            },
+            { position: 1, name: "Uji Bocor", sampling_plan: storedSpecialPlan(ujiKhusus), defect_qty: 1, recommendation: "HOLD" },
+            { position: 2, name: "Uji bakar", sampling_plan: storedSpecialPlan(ujiKhusus), defect_qty: 0, recommendation: "ACCEPT" },
+            { position: 3, name: "Uji tekan", sampling_plan: storedSpecialPlan(ujiKhusus), defect_qty: 0, recommendation: "ACCEPT" },
         ]);
         expect(decision!.defects).toMatchObject([
             { position: 1, source: "SAMPLE", defect_qty: 9, reason: "Tutup bocor", special_test_position: null },
             { position: 2, source: "SAMPLE", defect_qty: 1, reason: "Bocor di tutup", special_test_position: 1, photos: [] },
         ]);
-        // api.md → Stored result and read model: the Goods Issues of special tests show only under their test.
         expect(decision!.samples).toEqual([]);
-        // BR22: the posted special-test Goods Issues of the lot; the reversed one does not count.
-        expect(view.special_sample_qty).toBe(13);
+        // api.md → Change 2026-12-22: the lot loses special_sample_qty and special_test_blockers.
+        expect(view).not.toHaveProperty("special_sample_qty");
+        expect(view).not.toHaveProperty("special_test_blockers");
     });
 
     test("T12 a decision without special tests gives an empty list, and its lines special_test_position null", async () => {
@@ -317,11 +284,11 @@ describe("T12 the special tests of a decision (BR2, BR13, BR17, BR20, BR22, N10)
         expect([first.replayed, again.replayed]).toEqual([false, true]);
         for (const answer of [first, again]) {
             const [hold, release] = answer.incoming.items![0]!.lots[0]!.decisions;
-            expect(hold!.special_tests?.map((test) => [test.position, test.destructive, test.issue?.status ?? null])).toEqual([[1, false, null], [2, true, "POSTED"], [3, true, "REVERSED"]]);
+            expect(hold!.special_tests?.map((test) => [test.position, test.name])).toEqual([[1, "Uji Bocor"], [2, "Uji bakar"], [3, "Uji tekan"]]);
+            for (const test of hold!.special_tests ?? []) expect(Object.keys(test).filter((key) => key === "destructive" || key === "issue")).toEqual([]);
             expect(hold!.defects.map((defect) => defect.special_test_position)).toEqual([null, 1]);
             expect(hold!.samples).toEqual([]);
             expect(release).toMatchObject({ result: "RELEASED", special_tests: [], samples: [] });
-            expect(answer.incoming.items![0]!.lots[0]!.special_sample_qty).toBe(13);
         }
         expect(wireOf(again.incoming.items![0]!.lots[0]!.decisions)).toEqual(wireOf(first.incoming.items![0]!.lots[0]!.decisions));
     });
@@ -339,5 +306,21 @@ describe("T12 the special tests of a decision (BR2, BR13, BR17, BR20, BR22, N10)
         expect(replayedLot.decisions[0]).not.toHaveProperty("special_tests");
         expect(replayedLot.decisions[0]!.defects[0]).not.toHaveProperty("special_test_position");
         expect(replayedLot.decisions.map((decision) => decision.result)).toEqual(["HOLD", "RELEASED"]);
+    });
+
+    test("AB14, H06: a stored result with the fields of a destructive test still parses at its replay", async () => {
+        const { lot } = await seedHoldWithSpecialTests();
+        const { incoming } = await decide(lot, await requestOf(lot, { deviation_reason: "Sudah disortir" }));
+        const old = wireOf(incoming) as { items: Array<{ lots: Array<Record<string, unknown> & { decisions: Array<{ special_tests: Array<Record<string, unknown>> }> }> }> };
+        const oldLot = old.items[0]!.lots[0]!;
+        Object.assign(oldLot, { special_test_blockers: [], special_sample_qty: 13 });
+        oldLot.decisions[0]!.special_tests = oldLot.decisions[0]!.special_tests.map((test) => ({
+            ...test, destructive: true, issue: { slug: "qcg-old", issue_number: "QCG-000000-00001", qty: 13, status: "POSTED" },
+        }));
+
+        const replayed = parseStoredIncoming(old);
+
+        expect(replayed.items![0]!.lots[0]!.decisions[0]!.special_tests?.map((test) => [test.position, test.name, test.defect_qty]))
+            .toEqual([[1, "Uji Bocor", 1], [2, "Uji bakar", 0], [3, "Uji tekan", 0]]);
     });
 });

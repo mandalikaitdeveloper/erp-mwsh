@@ -59,12 +59,12 @@ export async function refreshPurchaseOrderCoverage(
 
 /**
  * One check of a lot with its lines and what the rules read: its own Jumlah cacat (null: it reuses a sample) and its tests (special-test
- * BR13), and the reason and the corrections of a "Cek ulang" (full-inspection BR19).
+ * BR26), and the reason and the corrections of a "Cek ulang" (full-inspection BR19).
  */
 const followupCheck = {
     id: true, result: true, created_at: true, sample_decision_id: true, deviation_reason: true, defect_qty: true,
     defects: { orderBy: { position: "asc" }, select: decisionDefectSelect },
-    special_tests: { select: { position: true, destructive: true } },
+    special_tests: { select: { position: true } },
     corrections: { select: { created_at: true } },
 } satisfies Prisma.QCDecisionSelect;
 type FollowupCheck = Prisma.QCDecisionGetPayload<{ select: typeof followupCheck }>;
@@ -74,8 +74,8 @@ const followupChecks = { orderBy: [{ created_at: "asc" }, { id: "asc" }], select
 type FollowupSource = { qc_decision_id: string; reject_qty: Prisma.Decimal; lot: { decisions: FollowupCheck[] } };
 
 /**
- * The lines of one decision that make up REJECT (special-test BR13, AB11): the shared rule of the REJECT count. A line of a destructive
- * test never reaches Purchasing, nor does its photo. `rejectDefects` filters, so it returns the same line objects.
+ * The lines of one decision that make up REJECT (special-test BR26): the shared rule of the REJECT count. A visual line counts, and a
+ * line of a special test counts on the decision that took the sample. `rejectDefects` filters, so it returns the same line objects.
  */
 function rejectLinesOf(decision: FollowupCheck): ResponseQCDecisionDefectDTO[] {
     const lines = toDecisionDefects(decision.defects);
@@ -88,7 +88,7 @@ function rejectLinesOf(decision: FollowupCheck): ResponseQCDecisionDefectDTO[] {
  * corrected at that moment count, back to the decision before (final-decision BR13). First stand the issues of each "Cek ulang"
  * (full-inspection BR19). Then the cacat sampel, in two cases: a HOLD makes no follow-up of its own, and lines below the REJECT mean that
  * the cacat sampel cover the rest. Last stand the own lines of the decision. A final decision has none: its cacat sortir stand on the
- * checks that reuse its sample. Each check gives only its lines of special-test BR13. The lines get one series of positions.
+ * checks that reuse its sample. Each check gives only its lines of special-test BR26. The lines get one series of positions.
  */
 function defectsOf({ qc_decision_id, reject_qty, lot }: FollowupSource): ResponseQCDecisionDefectDTO[] {
     const decision = lot.decisions.find((check) => check.id === qc_decision_id)!;

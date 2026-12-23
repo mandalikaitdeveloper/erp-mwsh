@@ -20,8 +20,7 @@ After the contract lock, the source of truth is `packages/shared/src/qc/incoming
 | Decision item | `recheck_reason` | why a new sample replaces an open HOLD. The server knows when it is required |
 | Count item | `full_inspection` | `true` only with `outcome: HOLD`: "Hitung 100%" |
 | Count item | `full_count` | `true` only with `outcome: RELEASED` or without an outcome: this item is the full count |
-| Move | `check` | `COUNT` or `QUALITY` |
-| Move | `reason` | required when a destructive test of the HOLD is at its Re. The order stores every reason that the request has |
+| Move | `check` | `COUNT` or `QUALITY`. A move takes no reason: a sent `reason` is an unknown key and answers 422 (special-test BR31) |
 
 Each reason is trimmed, not blank, at most 500 characters, and has no NUL. `recheck_reason` and `deviation_reason` are separate: a new check of
 a held lot that ends in "Cek ulang" needs both.
@@ -50,7 +49,7 @@ The move also has `lot_slug`, `expected_version`, `expected_lot_version`, and `i
 computes the rest to sort, the opened boxes, the BA number, and the account (S10).
 
 Request hash: a new field joins the hash only when the request has it. No schema gives it a default. `full_inspection` and `full_count` join the
-count hash, also in a correction. The hash of a move holds the Incoming, lot, both versions, `check`, and `reason`, in the scope of its account.
+count hash, also in a correction. The hash of a move holds the Incoming, lot, both versions, and `check`, in the scope of its account.
 
 ## Changed readers of other modules
 
@@ -77,7 +76,7 @@ All are optional, so a stored first result from before this change still parses 
 | 403 | `FORBIDDEN` as today | a missing key; staff move a HOLD, send a result for a HOLD that has no order, or correct a held count whose full count waits (BR18) | planned |
 | 400 | `QC_STATE_INVALID` (its status today) | a new check while a result waits; a sort result before the count is finished; a second order; a result without an order; any count of 0 while a quality HOLD is open; a correction that would open a quality HOLD again on a lot with nothing undecided; nothing left to sort | planned |
 | 400 | `QC_DOWNSTREAM_EXISTS` (its status today) | a count correction while a sort result is active | planned |
-| 409 | `QC_LOT_SORTED` | a Goods Issue reversal, or a loan return with the present lot version, that puts units back into the undecided quantity while a sort result is active. `QC_SPECIAL_SAMPLE_LOT_DECIDED` goes first | planned |
+| 409 | `QC_LOT_SORTED` | a Goods Issue reversal, or a loan return with the present lot version, that puts units back into the undecided quantity while a sort result is active | planned |
 | 409 | `STALE_VERSION`, `IDEMPOTENCY_CONFLICT` | as today | planned |
 | 422 | `QC_FULL_INSPECTION_NOT_OFFERED` | BR4 or A3 refuses the choice or the move | planned |
 | 400 | `QC_STATE_INVALID` | a write that leaves no more undecided units than the issues of an earlier "Cek ulang": a count, a correction, a Goods Issue from HOLD, or the reversal of a loan return ([data.md](data.md#units-that-stay-in-the-lot-a10)). The message names the recovery. A count, a Goods Issue, or a return reversal: "Koreksi Cek ulang dulu". A quality correction: "Sisa lot harus lebih dari <n> untuk issue Cek ulang. Periksa Goods Issue dan Cek Kuantitas lot ini" | planned |

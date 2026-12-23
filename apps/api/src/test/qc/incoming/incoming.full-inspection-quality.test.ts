@@ -15,7 +15,7 @@ import { defectItem, sendDecision, type CheckRow } from "./incoming.decision-bod
 import { correctDecisionOf, decide, decisionsOf, requestOf } from "./incoming.decision-lot.fixture.js";
 import { jakartaDate, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import {
-    DESTRUCTIVE_AT_RE, FORBIDDEN, invalidAt, issues, KEPALA_QC, lotRowOf, newestOf, newSample, ordersOf, PLAIN_HOLD, refusalOf, REJECT_LOT, save, savedStateOf,
+    AT_RE, FORBIDDEN, invalidAt, issues, KEPALA_QC, lotRowOf, newestOf, newSample, ordersOf, PLAIN_HOLD, refusalOf, REJECT_LOT, save, savedStateOf, saveSortWithTest,
     seedDirectLot, seedDirectSpecialLot, seedOlderLots, seedOlderRecheck, sendAs, SORT, STAFF, STAFF_KEYS, STATE_INVALID, withTest,
 } from "./incoming.full-inspection.fixture.js";
 import { BASE, token } from "./incoming.routes.fixture.js";
@@ -92,35 +92,24 @@ describe("the choice Sortir 100% (BR1, BR2, BR3)", () => {
     });
 });
 
-describe("Sortir 100% with a destructive test (BR14)", () => {
-    test("AC17: a destructive test at its Re needs a reason, also when the visual test recommends HOLD; a plain Hold needs none", async () => {
-        const seeded = await seedSpecialLot(2);
-        const before = await savedStateOf(seeded);
-        expect(await refusalOf(save(seeded, await withTest(seeded, SORT, DESTRUCTIVE_AT_RE), STAFF))).toEqual(invalidAt("deviation_reason"));
-        expect(await savedStateOf(seeded)).toEqual(before);
-
-        await save(seeded, await withTest(seeded, PLAIN_HOLD, DESTRUCTIVE_AT_RE, 1), STAFF, 1);
-        expect(await newestOf(seeded, 1)).toMatchObject({ result: "HOLD", deviation_reason: null });
-        // A test that destroys nothing asks for no reason: the sort can check its characteristic.
-        await save(seeded, await withTest(seeded, SORT, { ...DESTRUCTIVE_AT_RE, destructive: false }), STAFF);
-        expect(await newestOf(seeded)).toMatchObject({ result: "HOLD", deviation_reason: null });
-    });
-
-    test("AC24: 3 visual issues and 1 in a destructive test of 13 with a reason post one Goods Issue of 13, hold 987, and leave 984 to sort", async () => {
+describe("Sortir 100% with a special test (special-test BR31)", () => {
+    test("special-test AC55: 3 visual issues and 1 at the Re of a special test of 13, each with a photo, save without a reason; no Goods Issue, the BA holds 1.000, and 996 are left to sort", async () => {
         const seeded = await seedSpecialLot();
+        const movements = await prisma.stockMovement.count();
 
-        await save(seeded, { ...(await withTest(seeded, { ...SORT, ...issues(3) }, DESTRUCTIVE_AT_RE)), deviation_reason: "Uji bakar gagal" }, STAFF);
+        await saveSortWithTest(seeded);
 
         const hold = await newestOf(seeded);
-        expect([hold.result, Number(hold.held_qty), hold.deviation_reason]).toEqual(["HOLD", 987, "Uji bakar gagal"]);
-        const goodsIssues = await prisma.qCIssue.findMany({ include: { items: true } });
-        expect(goodsIssues.map((issue) => [issue.decision_id, issue.items.map((item) => [item.source_condition, Number(item.issued_qty)])])).toEqual([[hold.id, [["HOLD", 13]]]]);
+        expect([hold.result, Number(hold.held_qty), hold.deviation_reason]).toEqual(["HOLD", 1000, null]);
+        expect(hold.ba_number).toMatch(/^BA-QC-KUA-/);
+        expect(await prisma.qCIssue.count()).toBe(0);
+        expect(await prisma.stockMovement.count()).toBe(movements);
         expect(await ordersOf(seeded.lot_ids[0]!)).toHaveLength(1);
         const rest = await prisma.$transaction(async (tx) => {
             const [lot] = await qcShared.lockItemLots(tx, seeded.lot_ids);
             return startDecisionQuantities(toDecisionLot(lot!, await loadDecisionHistory(tx, lot!.id), null));
         });
-        expect(rest).toEqual({ good_qty: 984, reject_qty: 3 });
+        expect(rest).toEqual({ good_qty: 996, reject_qty: 4 });
     });
 });
 
@@ -141,20 +130,6 @@ describe("Sortir 100% is refused when the sample covered the lot (BR4)", () => {
             await save(seeded, { result: "HOLD", ...issues(3), deviation_reason: "Tunggu supplier" });
         }
     });
-
-    test("the destroyed units are out of the undecided quantity: 26 − 13 leaves the 13 of the sample and is refused; 27 is saved", async () => {
-        await seedSpecialLot();
-        const seeded = await seedPlanIncoming([pcsItem(countedLot("26"), countedLot("27"))], { coverage_rule: "COUNT", hold_balance: true });
-        const entry = async (lot: number) => ({ ...(await withTest(seeded, { ...SORT, ...issues(2) }, DESTRUCTIVE_AT_RE, lot)), deviation_reason: "Uji bakar gagal" });
-        expect((await lotRowOf(seeded)).sampling_plan).toMatchObject({ sample_size: 13 });
-        const before = await savedStateOf(seeded);
-
-        expect(await refusalOf(save(seeded, await entry(0)))).toEqual(NOT_OFFERED);
-        expect(await savedStateOf(seeded)).toEqual(before);
-
-        await save(seeded, await entry(1), SYSTEM_ACTOR, 1);
-        expect(Number((await newestOf(seeded, 1)).held_qty)).toBe(14);
-    });
 });
 
 describe("the reason of a Cek ulang (BR15)", () => {
@@ -171,13 +146,11 @@ describe("the reason of a Cek ulang (BR15)", () => {
         expect((await lotRowOf(seeded)).decisions.at(-1)).toMatchObject({ result: "RECHECK", deviation_reason: "Sampel salah ambil", recheck_reason: null });
     });
 
-    test("BR15: a special test at its Re refuses a Cek ulang with a reason, destructive or not", async () => {
+    test("BR15: a special test at its Re refuses a Cek ulang with a reason", async () => {
         const seeded = await seedSpecialLot();
         const before = await savedStateOf(seeded);
-        for (const destructive of [true, false]) {
-            const entry = await withTest(seeded, { result: "RECHECK", ...issues(1), deviation_reason: "Alat uji rusak" }, { ...DESTRUCTIVE_AT_RE, destructive });
-            expect(await refusalOf(save(seeded, entry))).toEqual(invalidAt("result"));
-        }
+        const entry = await withTest(seeded, { result: "RECHECK", ...issues(1), deviation_reason: "Alat uji rusak" }, AT_RE);
+        expect(await refusalOf(save(seeded, entry))).toEqual(invalidAt("result"));
         expect(await savedStateOf(seeded)).toEqual(before);
     });
 

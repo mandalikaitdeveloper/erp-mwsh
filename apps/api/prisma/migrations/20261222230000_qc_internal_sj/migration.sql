@@ -2,7 +2,7 @@
 -- Production already ran main's version of this file, with the sj_ names (sj_number_internal, qc_incomings_internal_sj_check,
 -- qc_incomings_sj_guard). Staging renamed sj_number and sj_date in 20261221100200_qc_delivery_note_names, which sorts before this
 -- file, so this copy creates the same objects with the delivery note names (BR3). The rules and the messages are the same.
--- 20261223090000_qc_internal_delivery_note_repair repairs a database that ran main's version of this file.
+-- 20261223100000_qc_internal_delivery_note_repair repairs a database that ran main's version of this file.
 
 -- AlterTable
 -- The default gives every old row false, so no old SJ number gets the mark (L223). No backfill.
