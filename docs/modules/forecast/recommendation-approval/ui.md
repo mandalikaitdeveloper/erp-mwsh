@@ -184,21 +184,23 @@ Batal @muted | Setujui (3) @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Filter "Bulan" (multi-select, up to 12 months) | the months of the units of the action. Default: the months of the selected units. In "Setujui (n)" a month can only be removed, which drops the selected units of that month from the action. In "Setujui Semua yang Siap" a month change re-reads the ready units of the chosen months. Both show the line "Cakupan: n unit di <bulan>" and disable "Setujui" until "Perbarui Pratinjau" ran the preview for the new scope. Both scopes build the batch with one rule (README BR8, R32). The batch holds at most 200 entries, `SIGNED` and `EMPTY` together. The dialog adds the empty units of the box first (at most 200), then the ready units in table order, while the batch stays at 2000 WOs (the `work_order_count` of each row). A ready unit above 2000 WOs is never added to a batch of several units: when it is the first ready unit of the walk and the box adds no empty unit, the batch is that unit alone, otherwise it waits and the walk goes on. For "Setujui Semua yang Siap" the ready units come from the server list (`GET units?filter=READY`). For "Setujui (n)" they are the selected rows with `ready = true`. The dialog recomputes when the box changes, and shows the final scope line "Cakupan: n unit di <bulan>" (ready and empty counted apart) before the preview and before "Setujui" (S4-R3-F5). It says how many units wait: "<n> unit siap menunggu aksi berikutnya" (and "<k> unit kosong" when empty units wait), for both scopes (AC43b, AC43d, AC43e) | read → `GET /api/app/forecast/recommendation/units?months&filter=READY&cursor` | `forecast:rm:approve` | AC42, AC43, AC43b, AC43d, AC43e |
+| Filter "Bulan" (multi-select, up to 12 months) | the months of the units of the action. Default: the months of the selected units. In "Setujui (n)" a month can only be removed, which drops the selected units of that month from the action. In "Setujui Semua yang Siap" a month change re-reads the ready units of the chosen months. Both show the line "Cakupan: n unit di <bulan>" and disable "Setujui" until "Perbarui Pratinjau" ran the preview for the new scope. Both scopes build the batch with one rule (README BR8, R32). The batch holds at most 200 entries, `SIGNED` and `EMPTY` together. The dialog adds the empty units of the box first, then the ready units in table order. It applies both bounds to every entry, `EMPTY` and `SIGNED` alike: the batch stays at 200 entries and at 2000 WOs (the `work_order_count` of each row, all WO rows of the unit, also WOs of quantity 0) (G1). A unit of either kind above 2000 WOs is never added to a batch of several units: when it is the first unit of the walk, the batch is that unit alone, otherwise it waits and the walk goes on. For "Setujui Semua yang Siap" the ready units come from the server list (`GET units?filter=READY`). For "Setujui (n)" they are the selected rows with `ready = true`. The dialog recomputes when the box changes, and shows the final scope line "Cakupan: n unit di <bulan>" (ready and empty counted apart) before the preview and before "Setujui" (S4-R3-F5). It says how many units wait: "<n> unit siap menunggu aksi berikutnya" (and "<k> unit kosong" when empty units wait), for both scopes (AC43b, AC43d, AC43e, AC43f) | read → `GET /api/app/forecast/recommendation/units?months&filter=READY&cursor` | `forecast:rm:approve` | AC42, AC43, AC43b, AC43d, AC43e, AC43f |
 | Summary | `unit_count`, `work_order_count`, `skipped[]` (unit, cause, each with owner and action). A selected unit without an active level-1 sign-off is listed here as "Belum diajukan PPIC" and is not sent (BR8) | read → `POST /api/app/purchase/po/recommendation-approval/preview` | `forecast:rm:approve` | AC9 |
 | Grouping choice (`RadioGroup`, DS-O02) | `merge_po_count`, `separate_po_count`. Shown only when the two counts differ; no default is selected. Until a choice is made, "Setujui" is disabled with the reason "Pilih pengelompokan" | – | `forecast:rm:approve` | AC10, AC10b, AC11, AC12 |
-| Checkbox "Konfirmasi juga n unit kosong" | `n` = the new-flow empty units that are not confirmed (`filter=EMPTY` of the API, never a legacy unit and never CONFIRMED_EMPTY). In "Setujui (n)" it counts the selected rows that qualify, taken from the rows the user selected, with no re-read of units (the same rows give the `EMPTY` entries). In "Setujui Semua yang Siap" it is `counts.empty` of the chosen months, and the entries come from `GET units?filter=EMPTY`. The box shows whenever `n` is above 0, also when the units of the dialog are all ready units. Disabled with the reason "Hanya untuk satu bulan" when the empty units span more than one month (BR14). Unchecked by default. Ticked: the dialog adds one `EMPTY` entry per empty unit, at most 200, before any ready unit, and counts them in the 200-entry cap. Above 200 empty units it sends the first 200 and shows how many wait (AC43d) | read → `GET /api/app/forecast/recommendation/units?months&filter=EMPTY` (only for "Setujui Semua yang Siap") | `forecast:rm:approve` | AC9, AC43b, AC44 |
+| Checkbox "Konfirmasi juga n unit kosong" | `n` = the new-flow empty units that are not confirmed (`filter=EMPTY` of the API, never a legacy unit and never CONFIRMED_EMPTY). In "Setujui (n)" it counts the selected rows that qualify, taken from the rows the user selected, with no re-read of units (the same rows give the `EMPTY` entries). In "Setujui Semua yang Siap" it is `counts.empty` of the chosen months, and the entries come from `GET units?filter=EMPTY`. The box shows whenever `n` is above 0, also when the units of the dialog are all ready units. Disabled with the reason "Hanya untuk satu bulan" when the empty units span more than one month (BR14). Unchecked by default. Ticked: the dialog adds one `EMPTY` entry per empty unit before any ready unit. It counts them in the 200-entry cap and in the 2000-WO bound by `work_order_count`, because an empty unit can hold WOs of quantity 0 (G1). Above the bounds it sends the units that fit and shows how many wait (AC43d, AC43f). An empty unit above 2000 WOs goes alone | read → `GET /api/app/forecast/recommendation/units?months&filter=EMPTY` (only for "Setujui Semua yang Siap") | `forecast:rm:approve` | AC9, AC43b, AC43f, AC44 |
 | MOQ info list | per line: item, `quantity`, `min_buy`, only when `quantity` < `min_buy`; information only | read → the preview endpoint | `forecast:rm:approve` | AC14 |
 | Setujui (n) (`success`) | `idempotency_key` of this dialog open, `grouping`, and `units[]`: a `SIGNED` entry (`unit`, `fingerprint`, `maker_sign_off_id`) for each ready unit and an `EMPTY` entry (`unit`, `fingerprint`, `lifecycle_id`) for each empty unit that the box adds | `POST /api/app/purchase/po/recommendation-approval/approve` | `forecast:rm:approve` | AC7, AC8, AC9, AC16, AC16b, AC16d |
 
 When the approve answers 409 `RECOMMENDATION_GROUPING_REQUIRED` (the counts changed after the preview), the dialog
 shows the new counts and the choice again. A chosen grouping is followed even when the preview counts moved.
 
-Messages (R37). Success: toast "3 unit disetujui, 2 Draft PO dibuat" (it adds "n unit kosong dikonfirmasi"
-when the run confirmed empty units). It shows only when `approved_count` or `confirmed_empty_count` is above 0.
-A run with skipped or failed units, or with `already_approved_count` above 0, opens the "Hasil" dialog (after the
-toast when the toast shows). So a response with `approved_count` 0 never shows "0 unit disetujui": it opens "Hasil"
-with the rows and the Draft PO links (AC60). **One status per kind of failure:** a request with one unit that the
+Messages (R37, G5). Success: toast "3 unit disetujui, 2 Draft PO dibuat" (when the run also confirmed empty units it
+adds the sentence "1 unit kosong dikonfirmasi"). A run that confirmed only empty units (`approved_count` 0) shows the
+toast "200 unit kosong dikonfirmasi" and never "0 unit disetujui" (AC63). The toast shows when `approved_count` or
+`confirmed_empty_count` is above 0. The "Hasil" dialog opens only when `skipped_count`, a failed unit, or
+`already_approved_count` is above 0 (after the toast when the toast shows). It never opens by the value of
+`approved_count` alone: a clean empty-only run shows the toast and no "Hasil". A response with `approved_count` 0 and
+`already_approved_count` above 0 opens "Hasil" with the rows and the Draft PO links (AC60). **One status per kind of failure:** a request with one unit that the
 server refuses answers the status of the cause, and the dialog shows an `Alert` with the cause (for example 409
 `SIGN_OFF_STALE`: "Isi berubah. Muat ulang."); a request with several units answers 200, and each refused unit is a row of
 "Hasil" with its cause while the other units stay processed (BR8). 409 `IDEMPOTENCY_CONFLICT` is a request error, never a unit
@@ -211,7 +213,7 @@ Floorplan: message dialog (DS: a bulk action with mixed results shows the rows a
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Counts | `approved_count`, `already_approved_count`, `confirmed_empty_count`, `draft_po_count`, `skipped_count`. After a replay (`replayed: true`) the counts are those of the first run | – | – | AC9, AC16c |
+| Counts | By action, the counts that the response of that action holds. Setujui: `approved_count`, `already_approved_count`, `confirmed_empty_count`, `draft_po_count`, `skipped_count`. Tolak: `rejected_count`, `skipped_count`. Konfirmasi Kosong: `confirmed_empty_count`, `skipped_count`. The dialog shows only the counts of its action. After a replay (`replayed: true`) the counts are those of the first run | – | – | AC9, AC16c, AC64 |
 | Rows | per unit: label, `result` (Disetujui, Sudah disetujui, Kosong dikonfirmasi, Dilewati, Ditolak), `cause` with its owner and action from the blocking table | – | – | AC9 |
 | Draft PO links | `draft_pos[]` per unit (`po_slug`, `po_category`, `supplier_name`), also for a unit that an earlier call approved. A link shows only when the user holds `purchase:po:<po_category>:read`; otherwise the supplier name is plain text | link → `/purchase/po/$slug` | `purchase:po:<po_category>:read` | AC16, AC16c |
 | Tutup | – | closes | – | – |
@@ -237,6 +239,8 @@ Messages. Success: toast "Rekomendasi FFO Januari 2027 ditolak. Menunggu revisi 
 Failures follow the same split as Setujui (R37): a request error (400 reason, 409 `IDEMPOTENCY_CONFLICT`, 413, 429, 503) shows
 in the dialog and never as a unit cause; a request with one unit that the server refuses answers 409 and the dialog
 shows an `Alert` with "Muat Ulang"; a request with several units answers 200 and each refused unit is a row of "Hasil".
+A bulk reject of several units shows the toast "2 unit ditolak" from `rejected_count`. "Hasil" opens only when
+`skipped_count` is above 0, and it shows `rejected_count` and `skipped_count` (G5, AC64).
 
 ### Konfirmasi Kosong dialog
 
@@ -253,7 +257,8 @@ Batal @muted | Konfirmasi Kosong @primary
 |---|---|---|---|---|
 | Konfirmasi Kosong | the `idempotency_key` of this dialog open, the units (`unit`, `fingerprint`, `lifecycle_id`) of one month | `POST /api/app/forecast/recommendation/confirm-empty` | `forecast:rm:approve` | AC19, AC20, AC16g |
 
-Messages. Success: toast "15 unit kosong dikonfirmasi". 422 for a single non-empty unit: the dialog
+Messages. Success: toast "15 unit kosong dikonfirmasi" from `confirmed_empty_count`. "Hasil" opens only when
+`skipped_count` is above 0 (AC63). 422 for a single non-empty unit: the dialog
 stays with the `Alert` "Unit ini punya WO dengan qty. Gunakan Setujui." One unit that the server refuses
 for another reason (409 `SIGN_OFF_STALE` or `RECOMMENDATION_WRONG_STAGE`) shows an `Alert` with "Muat Ulang". Several
 units answer 200: each refused unit is a row of "Hasil" with its cause (`NOT_EMPTY`, `SIGN_OFF_STALE`, `WRONG_STAGE`,
@@ -354,17 +359,20 @@ Floorplan: the existing dialog `features/purchase/po/components/actions/cancel-d
 of the allocation buckets, so the dialog is a touched write dialog (L510). The Known Deviations row of DS-M07
 (`docs/DESIGN.md:949`, "lost answer shown as a failure") names every write dialog except a short list that does not
 hold this dialog, so the row applies to it (S4-R4-F9, R37). The cancel request has no `idempotency_key`, so the outcome
-layer of FS12 does not apply. The dialog adopts DS-M07 through the version guard of the cancel (README A30): on a lost
-answer it shows "Hasil belum pasti" and is read-only, and "Kirim Ulang" sends the same body with the same
-`expected_version`. A resend that answers 409 `STALE_PURCHASE_ORDER_VERSION` is not a success and not a failure: the
-dialog reloads the PO, shows the cancelled quantities, and the user decides again. The FS12 part stays a Known
-Deviation of this dialog (AC62).
+layer of FS12 does not apply. The dialog adopts DS-M07 through the version guard of the cancel (README A30), with the
+texts and controls of `docs/DESIGN.md:706-712`: on a lost answer it becomes read-only and shows the warning `Alert`
+"Status penyimpanan belum pasti" with the action "Periksa Data". The footer primary is "Kirim Ulang", and it sends the
+same body with the same `expected_version`. Closing asks "Tutup tanpa memastikan status?" with "Tutup" and "Batal".
+A resend that answers 409 `STALE_PURCHASE_ORDER_VERSION` is not a success and not a failure: the dialog reloads the PO,
+shows the cancelled quantities, and the user decides again. This also holds when the first attempt ended the PO in
+`CANCELLED`, because the cancel checks the version before the status (G4). The FS12 part stays a Known Deviation of
+this dialog (AC62).
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Allocation bucket of a WO | `active_qty` of the allocation is in the item unit. The dialog converts it to the line unit (`active_qty × d / n`, with the line ratio `n / d`) before `distributeAllocationFirst` fills the bucket. A line without a ratio uses factor 1. The bucket label shows the line unit | – | `purchase:po:<category>:order` (existing) | AC23i |
+| Allocation bucket of a WO | `allocations[].active_line_qty` of the PO response: the remainder in the line unit, `max(0, floor2(allocated_qty × d / n) − cancelled_line_qty)`, computed by the server with the line ratio `n / d` (README A31). The dialog fills the bucket in `distributeAllocationFirst` from `active_line_qty`. It never converts the rounded item-unit `active_qty`, because that loses the residue of a stepwise cancel. A line without a ratio has `active_line_qty` equal to the active quantity. The bucket label shows the line unit | – | `purchase:po:<category>:order` (existing) | AC23i, AC23l |
 | Sent values | `cancel_qty`, `allocation_cancellations[].cancel_qty`, and `manual_cancel_qty`, all in the line unit. The server converts the allocation cancel to the item unit | `PATCH /api/app/purchase/po/:slug/cancel` (existing, `po.route.ts:102`) | `purchase:po:<category>:order` (existing) | AC23f, AC23i, AC23j |
-| Lost answer | – | "Hasil belum pasti", read-only form, "Kirim Ulang" with the same body and `expected_version`; a 409 stale version reloads the PO | `purchase:po:<category>:order` (existing) | AC62 |
+| Lost answer | – | DS-M07: read-only form, `Alert` "Status penyimpanan belum pasti" with "Periksa Data", footer primary "Kirim Ulang" with the same body and `expected_version`, close asks "Tutup tanpa memastikan status?"; a 409 stale version reloads the PO | `purchase:po:<category>:order` (existing) | AC62 |
 
 ### Print
 
@@ -483,7 +491,7 @@ All other params stay as today. The Sheet month, the Sheet tab, and the panel ta
 | Setujui | `grouping` (`MERGE` or `SEPARATE`), `idempotency_key`, the entries (`SIGNED` with the sign-off id, `EMPTY` with the unit) | **Request errors** (the status of the whole request, shown in the dialog, no result row): 409 grouping required → show the choice; 409 `IDEMPOTENCY_CONFLICT` → toast and a new key; 413 → `Alert` "Permintaan terlalu besar. Kurangi jumlah unit."; 422 `RECOMMENDATION_BATCH_TOO_LARGE` → `Alert` "Terlalu banyak WO dalam satu aksi. Kurangi unit yang dipilih." with the action "Kurangi Pilihan" (back to the scope line); 429 → toast "Terlalu sering. Coba lagi sebentar."; 503 `RECOMMENDATION_NOT_RELEASED` → `Alert` "Fitur belum aktif." **Single-unit errors**: 409 `SIGN_OFF_STALE` or `RECOMMENDATION_WRONG_STAGE` → `Alert` with "Muat Ulang"; 409 `RECOMMENDATION_SUPPLIER_CHANGED` → `Alert` "Supplier berubah saat diproses. Muat ulang, lalu setujui lagi."; 422 supplier or rate → the rows in the strip. **A multi-unit run** answers 200: each skipped unit is a result row with its `cause` in the "Hasil" dialog, never an error toast | planned |
 | Konfirmasi Kosong | the units of one month (`unit`, `fingerprint`, `lifecycle_id`), `idempotency_key` | **Request errors**: 400 several months → `Alert` "Pilih unit dalam satu bulan"; 409 `IDEMPOTENCY_CONFLICT` → toast and a new key at the next open, never a unit cause; 413, 429, 503 as Setujui. **Single-unit errors**: 422 `RECOMMENDATION_NOT_EMPTY` → `Alert` "Unit ini punya WO dengan qty. Gunakan Setujui."; 409 `SIGN_OFF_STALE` or `RECOMMENDATION_WRONG_STAGE` → `Alert` with "Muat Ulang". **A multi-unit run** answers 200: each refused unit is a row of "Hasil" with its `cause` (`NOT_EMPTY`, `SIGN_OFF_STALE`, `WRONG_STAGE`, `LEGACY`) | planned |
 | Mulai Revisi | the unit, `approver_sign_off_id`, `idempotency_key` | 409 open PO → blocking list; 409 stale → toast and reload | planned |
-| Batalkan qty PO (existing cancel dialog, `PATCH .../cancel`) | the per-line `cancel_qty` in the line unit, `allocation_cancellations[]` in the line unit, `manual_cancel_qty` | 400 or 422 distribution or above the allocation → field message as today; a lost answer → "Hasil belum pasti" and "Kirim Ulang" with the same `expected_version`; 409 `STALE_PURCHASE_ORDER_VERSION` → reload the PO (README A30, AC62) | planned |
+| Batalkan qty PO (existing cancel dialog, `PATCH .../cancel`) | the per-line `cancel_qty` in the line unit, `allocation_cancellations[]` in the line unit, `manual_cancel_qty` | 400 or 422 distribution or above the allocation → field message as today; a lost answer → "Status penyimpanan belum pasti", "Periksa Data", and "Kirim Ulang" with the same `expected_version`; 409 `STALE_PURCHASE_ORDER_VERSION` → reload the PO (README A30, AC62) | planned |
 
 Every signed dialog makes one `idempotency_key` (a UUID) when it opens and sends it with every try of that open
 (DS-M07, `frontend-forms`). "Kirim Ulang" after a lost answer keeps the key. Closing and opening the dialog makes a new
