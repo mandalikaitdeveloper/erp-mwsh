@@ -155,3 +155,4 @@ Notes:
 | merge | – | claude:claude-opus-5-6 | `4159156e2` → `8f40213e1` | `git merge origin/main` | 0 | PR #1077 merged; one conflict in `docs/prd/README.md`; the search of N8 finds no file without an owner |
 | probe | worker | claude:claude-opus-5-5 (orca) | `8f40213e1` | worker probe | 0 | pass, `docs/testing/agent-transport-probes.md` |
 | contract | T4 | claude:claude-opus-5-5 (orca, ctx_f8e0a71fb829) | `297320218` → `d268f70d5` | `packages/shared gate`; API and web type check | 0 | 2766 pass; six RED → GREEN groups, three mutations. 4 web logic tests are red and belong to T12 (3) and T13 (1) |
+| be | T7 | claude:claude-opus-5-5 (orca, ctx_dbee33bbdcf5) | `c1f2f05ea` → `bc37d66f9` | scoped QC Incoming tests; `apps/api gate`; web type check | tests 1, others 0 | 1601 pass, 1 red that belongs to T8 (AC36); 8 RED → GREEN cases, three mutations |
