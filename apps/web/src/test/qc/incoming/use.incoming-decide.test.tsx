@@ -264,7 +264,7 @@ const rejectWhole: CheckCommand = { ...decision, decision_items: [{ lot_slug: "l
 it.each<[string, CheckCommand | FinalCommand]>([
     ["Tolak seluruh lot", rejectWhole],
     ["a final decision", final],
-])("F7 %s marks a fresh cached Goods Issue detail stale, so its Balik reads reversal_blocked again (special-test BR23)", async (_, command) => {
+])("F7 %s marks a fresh cached Goods Issue detail stale, so its Balik reads reversal_blocked again (full-inspection AC23)", async (_, command) => {
     const { result, client } = mountDecide();
     const issueDetail = ["qc.issue", "detail", "iss-1"];
     client.setQueryData(issueDetail, { slug: "iss-1", reversal_blocked: null });

@@ -92,7 +92,7 @@ describe("issue mutation hooks", () => {
             vars: { event_slug: "ret-1", ...reverseVars },
             service: issueService.reverseReturn,
             args: (_vars: object, key: string) => ["iss-1", "ret-1", { ...reverseVars, idempotency_key: key }],
-            // A stock movement changes the undecided rest of the lot: every Goods Issue detail reads again (BR23).
+            // A stock movement changes the undecided rest of the lot: every Goods Issue detail reads again (full-inspection AC23).
             keys: [["qc.issue"], INCOMING, PO, ...RM_STOCK_KEYS],
         },
         {

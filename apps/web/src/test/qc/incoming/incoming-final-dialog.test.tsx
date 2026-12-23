@@ -434,8 +434,8 @@ describe("refused and lost saves", () => {
   });
 });
 
-// special-test BR17, BR26, BR28 (ui.md → Keputusan Akhir dialog): lot L1 of 1.000 Pcs received and counted. "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1.
-describe("Keputusan Akhir after special tests (special-test BR17, BR26)", () => {
+// special-test BR26, BR28 (ui.md → Keputusan Akhir dialog): lot L1 of 1.000 Pcs received and counted. "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1.
+describe("Keputusan Akhir after special tests (special-test BR26, BR28)", () => {
   const ujiKhusus = { ...planFields, standard: { slug: "uji-khusus", version_number: 3, document_code: "STD", revision: "01", name: "Uji Khusus AQL 1,0" },
     level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1, was_default: true, chosen_reason: null };
   // An answer that still carries the old flag and its Goods Issue (H06): the issue of the test still counts.

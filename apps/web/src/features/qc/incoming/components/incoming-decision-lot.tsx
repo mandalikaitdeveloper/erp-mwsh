@@ -202,11 +202,11 @@ export function DecisionLotForm({ form, values, context, lot, onPreparing, onOpe
     <>
       {stage === "LATER" && (
         <>
-          {/* special-test BR13: a special test line is not a visual issue of the sample. */}
+          {/* special-test N10: a special test line is not a visual issue of the sample; its test shows it below. */}
           <StoredDefectLines title={whole ? "Issue sampel" : "Issue"} defects={(first?.defects ?? []).filter((defect) => defect.source === "SAMPLE" && isVisualDefect(defect))}
             uom={whole ? null : context.uom} onOpenPhoto={onOpenPhoto} />
           {/* special-test BR16: this check reuses the first sample, so its special tests show read-only and nothing is sent. */}
-          {first && <StoredSpecialTests decision={first} uom={context.uom} onOpenPhoto={onOpenPhoto} />}
+          {first && <StoredSpecialTests decision={first} onOpenPhoto={onOpenPhoto} />}
         </>
       )}
       {held && outcome}

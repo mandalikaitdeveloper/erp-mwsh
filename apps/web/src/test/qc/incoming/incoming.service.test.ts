@@ -299,11 +299,10 @@ describe("incomingService supplier batches (final-decision api.md → Supplier b
 });
 
 describe("incomingService move of a HOLD to a full inspection (full-inspection BR13)", () => {
-    const quality: Parameters<typeof incomingService.orderFullInspection>[1] = { expected_version: 3, lot_slug: "lot-1", expected_lot_version: 2, check: "QUALITY", reason: "Visual juga buruk" };
-    const { reason: _reason, ...withoutReason } = quality;
-    const count: typeof quality = { ...withoutReason, check: "COUNT" };
+    const quality: Parameters<typeof incomingService.orderFullInspection>[1] = { expected_version: 3, lot_slug: "lot-1", expected_lot_version: 2, check: "QUALITY" };
+    const count: typeof quality = { ...quality, check: "COUNT" };
 
-    it.each([{ name: "Sortir 100% with a reason", body: quality }, { name: "Hitung 100% without a reason", body: count }])(
+    it.each([{ name: "Sortir 100%", body: quality }, { name: "Hitung 100%", body: count }])(
         "POSTs $name once to the encoded full-inspections path with the key, isCurrent, and throwOnUnknownOutcome, and parses the detail", async ({ body }) => {
             apiFetchMock.mockResolvedValueOnce(wireIncoming);
             const isCurrent = () => true;

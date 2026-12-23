@@ -161,9 +161,9 @@ describe("Laporan Kualitas (BR9)", () => {
   });
 });
 
-// special-test BR17, BR20, BR25 (ui.md → Laporan Kualitas): lot L1 of 1.000 Pcs. "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1; "Kritis AQL 0,65"
+// special-test BR20, BR25 (ui.md → Laporan Kualitas): lot L1 of 1.000 Pcs. "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1; "Kritis AQL 0,65"
 // gives n 20, Ac 0 / Re 1. One row per special test of a check that took its sample; a corrected check has no row.
-describe("Laporan Kualitas with special tests (special-test BR17, BR20)", () => {
+describe("Laporan Kualitas with special tests (special-test BR20)", () => {
   const standard = (slug: string, name: string, version_number: number) => ({ slug, version_number, document_code: "STD", revision: "01", name });
   const specialPlan = (fields = {}) => ({
     ...planFields, standard: standard("uji-khusus", "Uji Khusus AQL 1,0", 3), level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1,

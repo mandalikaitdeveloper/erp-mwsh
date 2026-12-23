@@ -46,7 +46,7 @@ function IssueDetailView({ issue, recordReturn, reverse }: IssueDetailViewProps)
   const locked = recordReturn.uncertain || recordReturn.command.isSaving || reversing;
   const active = issue.status !== "REVERSED";
   // full-inspection AC23: an active sort result of the lot refuses the reversal. The server checks it again.
-  const reverseBlocked = issue.reversal_blocked ? ISSUE_REVERSAL_BLOCKED[issue.reversal_blocked] ?? null : null;
+  const reverseBlocked = issue.reversal_blocked && issue.reversal_blocked !== "LOT_DECIDED" ? ISSUE_REVERSAL_BLOCKED[issue.reversal_blocked] : null;
   // A fresh reversal waits for the current document: a reversed document, a sorted lot, or a stored reversal whose page read
   // has not answered. A reopened dialog follows it too; an unknown resend keeps "Kirim Ulang" (FS12).
   const reverseHold = !active ? "Pengeluaran sudah dibalik"

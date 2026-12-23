@@ -5,6 +5,7 @@ Skill: frontend-security-review
 Findings: none
 Remediation: none needed
 Re-review: bun run check:security -- --base 8037fb5a6 (merge base of origin/main and HEAD) --head HEAD → security-quality: PASS (58 changed files, 1 security scope(s))
+Re-review: after CODE review r1 F1–F4 (type, test, prop, and comment cleanup; no new request, storage, or rendering) → security-quality: PASS (61 changed files, 1 security scope(s))
 Status: PASS
 
 ## Frontend Security Review — remove "Uji merusak sampel" (T14, plan 2026-12-22-qc-no-destructive-test)

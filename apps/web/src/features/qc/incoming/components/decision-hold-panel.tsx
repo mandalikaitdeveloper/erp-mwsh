@@ -38,7 +38,7 @@ export function DecisionHoldPanel({ context, row, onOpen, onPrint, printing, onO
         </AlertDescription>
       </Alert>
       <StoredDefectLines title={plan ? "Issue sampel" : "Issue"} defects={defects.filter(isVisualDefect)} uom={plan ? null : context.uom} onOpenPhoto={onOpenPhoto} />
-      <StoredSpecialTests decision={tested} uom={context.uom} onOpenPhoto={onOpenPhoto} />
+      <StoredSpecialTests decision={tested} onOpenPhoto={onOpenPhoto} />
       <LotBaSection hold={baHoldOf(row, hold)} files={activeBaFiles(hold)} onOpen={onOpen} printing={printing} onPrint={() => onPrint(hold)} />
     </>
   );

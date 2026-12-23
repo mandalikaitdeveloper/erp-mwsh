@@ -48,7 +48,7 @@ export function IncomingDecisionHistory({ lot, uom, incoming, ...actions }: Deci
           target={{ kind: "DECISION", sourceSlug: decision.slug, label: `keputusan lot ${lot.lot_code} ${formatAuditTime(decision.created_at)}` }}>
           <DecisionFacts decision={decision} uom={uom} counts={carried.has(decision)} />
           <DecisionDefects decision={decision} uom={uom} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
-          <DecisionSpecialTests decision={decision} uom={uom} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
+          <DecisionSpecialTests decision={decision} onOpen={canOpen ? (photo) => setOpen({ photo }) : undefined} />
           <BaFiles decision={decision} onOpen={canOpen ? (file) => setOpen({ file, decision: decision.slug }) : undefined} />
           {decision.samples.map((sample) => (
             <Line key={sample.issue_slug}>
@@ -130,21 +130,21 @@ export function DecisionDefects({ decision, uom, onOpen }: DecisionDefectsProps)
 export const ownSpecialTests = (decision: Pick<Decision, "sample_decision_slug" | "special_tests">): SpecialTest[] =>
   (decision.sample_decision_slug === null ? decision.special_tests ?? [] : []);
 
-type StoredSpecialTestsProps = { decision: Decision; uom: string | null; onOpenPhoto: (photo: ShownDefectPhoto) => void };
+type StoredSpecialTestsProps = { decision: Decision; onOpenPhoto: (photo: ShownDefectPhoto) => void };
 
 /** special-test BR16: a follow-up that reuses the first sample shows the stored special tests of that sample read-only. */
-export function StoredSpecialTests({ decision, uom, onOpenPhoto }: StoredSpecialTestsProps) {
+export function StoredSpecialTests({ decision, onOpenPhoto }: StoredSpecialTestsProps) {
   if (ownSpecialTests(decision).length === 0) return null;
   return (
     <section aria-label="Uji khusus" className="flex flex-col text-sm">
       <h3 className={sectionTitle}>Uji khusus</h3>
-      <DecisionSpecialTests decision={decision} uom={uom} onOpen={onOpenPhoto} />
+      <DecisionSpecialTests decision={decision} onOpen={onOpenPhoto} />
     </section>
   );
 }
 
 /** Riwayat (special-test ui.md): each stored special test with its plan, its Jumlah cacat, and its baris issue. */
-export function DecisionSpecialTests({ decision, onOpen }: DecisionDefectsProps) {
+export function DecisionSpecialTests({ decision, onOpen }: Omit<DecisionDefectsProps, "uom">) {
   return ownSpecialTests(decision).map((test) => {
     const { sampling_plan: plan } = test;
     return (

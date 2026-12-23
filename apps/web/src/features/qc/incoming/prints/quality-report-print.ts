@@ -63,7 +63,7 @@ function defectSections(lot: IncomingLot, uom: string | null): PrintDocumentSect
 }
 
 /**
- * special-test BR17, BR20, ui.md → Laporan Kualitas: one row per stored special test of the check that took its sample, also of a
+ * special-test BR20, ui.md → Laporan Kualitas: one row per stored special test of the check that took its sample, also of a
  * check that a later one replaced (Cek ulang, a replaced HOLD). A corrected check has no row. A later decision that reuses the sample
  * carries the same tests, so it adds none.
  */
