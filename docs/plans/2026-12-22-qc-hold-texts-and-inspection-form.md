@@ -212,3 +212,4 @@ Notes:
 | final verify | after the integration | claude:claude-opus-5-6 | `43655bc87` | backend-verify; frontend checks; test:migration; check:security | 0 | API 11,297 pass; shared 2,832 pass; migration 829 pass, 3 skip; logic 5,744 pass; UI 5,383 pass, 0 fail; build 0; security PASS (134 files) |
 | self-review QA | after the integration | claude:claude-opus-5-6 | `43655bc87` | – | – | BB45 to BB49, WB27, and WB28 added; all citations moved to the lines of the new head |
 | review-QA | round 3 (after the integration) | agy:gemini-4-neon-high | `fd23a9201` | orca worker-start | REVISE at `fd23a9201`: 1 medium, 1 low, both citations | `docs/reviews/2026-12-22-qc-hold-texts-qa-r3.md` |
+| review-QA | round 4 | agy:gemini-4-neon-high | `e2cc270fa` | orca worker-start | APPROVED at `e2cc270fa` | `docs/reviews/2026-12-22-qc-hold-texts-qa-r4.md` |

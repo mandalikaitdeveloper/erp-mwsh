@@ -3,7 +3,7 @@
 Date: 2026-12-23 · Branch: `feature/qc-ba-template` · Plan: [2026-12-22-qc-hold-texts-and-inspection-form](../plans/2026-12-22-qc-hold-texts-and-inspection-form.md)
 Modules: [qc/form-templates](../modules/qc/form-templates/README.md)
 Head commit: `43655bc87` (the merge of PR #1077, full inspection, is in it) · Base: `8037fb5a6` · Team mode: team · QA holder: Kujangga
-Result: PENDING (integration of full inspection) · Sign-off: pending
+Result: PASS · Sign-off: Kujangga (QA), 2026-12-23, after the QA final review r4 `APPROVED` at `e2cc270fa`
 
 Scope: black box AC1–AC29, AB1–AB8, and the states of `ui.md`; white box BR1–BR24, and the integration with [qc/full-inspection](../modules/qc/full-inspection/README.md) (BB45 to BB49, WB27, WB28).
 
@@ -140,4 +140,4 @@ rounds 2 and 3.
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending.
+QA sign-off: Kujangga (QA, by the QA session claude:claude-opus-5-6), 2026-12-23.

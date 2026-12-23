@@ -1,0 +1,12 @@
+# QA final review, round 4 (two citations)
+
+- Reviewed SHA: `e2cc270fa` (delta `fd23a9201..e2cc270fa`)
+- Reviewer: agy:gemini-4-neon-high (AGY 1.6.2), Orca, detached review worktree (clean before and after)
+- Author: claude:claude-opus-5-6
+
+Verdict QA: APPROVED
+Verdict CODE (fix-only delta): APPROVED
+Summary: [Certain] Verified the docs-only round 4 delta fd23a9201..e2cc270fa at HEAD e2cc270fa. Both round 3 findings are fixed: BB45 now cites the exact tests for all three clauses (:271, :276, :288) and WB27 now cites the exact tests covering all three branches of lot-document.ts:67 (:276 typed text, :271 and :284 action of the check, :260 and :288 neither). The delta touches nothing else in the QA report and adds only the round 3 review record and plan ledger row; carrying forward round 3, no findings remain.
+Findings: None.
+Coverage: Verified HEAD e2cc270fa (git rev-parse --short HEAD) and clean working tree (git status --short empty). Reviewed complete git diff fd23a9201..e2cc270fa (3 files: docs/qa/2026-12-22-qc-hold-texts-and-inspection-form.md lines 79 and 115 only; docs/plans/2026-12-22-qc-hold-texts-and-inspection-form.md line 214 ledger row for review-QA round 3; docs/reviews/2026-12-22-qc-hold-texts-qa-r3.md new record with F1/F2 dispositions). Verified against apps/web/src/test/qc/incoming/ba-hold-print.test.ts (lines 259-293, inside describe.each for both quality Hold and quantity Hold) and apps/web/src/features/qc/incoming/prints/lot-document.ts (line 67): BB45 (:271 no typed text/cleared -> chosen action; :276 typed Tindakan Perbaikan -> typed text, not action; :288 move by Kepala QC -> no action / empty line) and WB27 (:276 typed text branch; :271 and :284 action of the check branch; :260 and :288 neither branch). Confirmed no other lines in docs/qa/2026-12-22-qc-hold-texts-and-inspection-form.md changed and no code, schema, config, or test files changed. Carried forward all remaining QA rows, Environment checks, security evidence files, self-review ledger rows, and CODE review coverage from round 3 (docs/reviews/2026-12-22-qc-hold-texts-qa-r3.md).
+Limitations: Read-only narrow round 4 static review at e2cc270fa; no tests, builds, migrations, or security scans were executed. Unchanged rows and earlier verification results are carried forward from round 3 (fd23a9201) and round 2 (824d9c355). The unexecuted browser check was explicitly declined by the user on 2026-12-23, noted in the QA report, and not counted as a finding.
