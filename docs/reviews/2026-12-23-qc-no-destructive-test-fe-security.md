@@ -4,7 +4,7 @@ Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/issue, apps/w
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD
+Re-review: bun run check:security -- --base 8037fb5a6 (merge base of origin/main and HEAD) --head HEAD → security-quality: PASS (58 changed files, 1 security scope(s))
 Status: PASS
 
 ## Frontend Security Review — remove "Uji merusak sampel" (T14, plan 2026-12-22-qc-no-destructive-test)
