@@ -53,7 +53,7 @@ Entry per role:
 | Materials | The table calculates again after each change of a field. It never waits for the save, because the shortage decides the quantity | README BR10, BR18, BR21 |
 | Recipe option | A radio group above the table, one per set. The proposal has a short reason. After a choice of the maker, the group keeps that choice and still shows the proposal | DS-O02; README BR14–BR16 |
 | Rework | The table gets a checkbox per line. The other two types have no checkbox, so nobody can leave out a line by mistake | DS-O03; README BR7 |
-| "Jatah Stok" | The column shows the stock that this request gets, not the stock on hand. A helper text explains it, because the number can differ from "Stok RM" | README BR19, BR30 |
+| "Jatah Stok" | The column shows the stock that this request gets, not the stock on hand. A helper text explains it, because the number can differ from "Stok RM". The text also says that oil counts per day | README BR19, BR30, BR54 |
 | Name of GM | Each text shows the name of the marked Warehouse, for example "Gudang Manukan". The code holds no name | README BR18, BR22, BR52 |
 | Document | Object page in display mode. "Kembalikan" and "Terima" stand in the footer, because the acceptor reads the materials first. The other actions stand in the header | DS-B02, B03; floorplans.md |
 | Terima | The dialog lists each request that loses stock. This is the guard against an acceptance by mistake | README BR53 |
@@ -196,15 +196,15 @@ Kembalikan @muted | Terima @primary
 | Cancel reason | Reason, name, and time, while the status is "Dibatalkan" | – | `…:read` | AC44 |
 | "Pilihan bahan n" | The used option as text: "Pengganti, usulan sistem" or "Opsi utama, dipilih {nama}", with the reason of the proposal | – | `…:read` | AC17, AC20, AC25 |
 | Material table, before the acceptance | The columns of the new page | – | `…:read` | AC21, AC22, AC24, AC25, AC58 |
-| Material table, after the acceptance | SKU, name, Kebutuhan, Dipesan (reserved), Kekurangan, stock at the marked Warehouse, status | – | `…:read` | AC21, AC26, AC28, AC31, AC33, AC34, AC41, AC47, AC60, AC61 |
+| Material table, after the acceptance | SKU, name, Kebutuhan, Dipesan (reserved), Kekurangan, stock at the marked Warehouse, status | – | `…:read` | AC21, AC26, AC28, AC31, AC33, AC34, AC41, AC47, AC60, AC61, AC64, AC65, AC68 |
 | "Bisa dibuat sekarang: n dari m" | Pieces that the Jatah GP covers, and the quantity | – | `…:read` | AC23, AC47 |
-| Text after a loss | "Sebagian stok dialihkan ke PP-202612-00002 (22 Des)." After an opname: "Stok berkurang setelah opname SO-202612-00001." Shows above the table while the request has a Kekurangan that BR30 caused. The number of a request opens it. The opname number is plain text | open → that request | `…:read` | AC47, AC59 |
-| "Riwayat" | Each event with time, user, old and new value, and reason. A loss of stock names the item, the quantity, and the other request or the opname | – | `…:read` | AC47, AC56, AC59 |
+| Text after a loss | "Sebagian stok dialihkan ke PP-202612-00002 (22 Des)." After an opname: "Stok berkurang setelah opname SO-202612-00001." After a return of oil: "Bibit dikembalikan ke Gudang Manukan (KB-202612-00001)." Shows above the table while the request has a Kekurangan from that loss. The number of a request opens it. The other numbers are plain text | open → that request | `…:read` | AC47, AC59, AC67 |
+| "Riwayat" | Each event with time, user, old and new value, and reason. A loss of stock names the item, the quantity, and the cause: the other request, the return, the opname, or the new date | – | `…:read` | AC47, AC56, AC59, AC66, AC67 |
 | "Ubah" | – | open → the edit page | `…:write` | AC36 |
 | "Terima" | Version, the lines that the acceptor saw, idempotency key | `ConfirmDialog` "Terima" → accept (ARC) | `…:accept`, not a creator or an editor of the request | AC26, AC29, AC32, AC46, AC59 |
 | "Kembalikan" | Reason (required), version | `ConfirmDialog` → return (ARC) | `…:accept`, not a creator or an editor of the request | AC29, AC35 |
 | Text in place of the pair | "Permintaan ini harus diterima orang lain." for an acceptor who created or changed the request | – | `…:accept` | AC29 |
-| "Pindah Tanggal" | – | open → the side panel | `…:write` | AC37, AC38, AC63 |
+| "Pindah Tanggal" | – | open → the side panel | `…:write` | AC37, AC38, AC63, AC66 |
 | "Ubah Jumlah" | – | open → the side panel | `…:write` | AC37, AC39 |
 | Alert "Perubahan jumlah" | Old and new quantity, reason, name, time, and "menunggu diterima" or "dikembalikan" with its reason | – | `…:read` | AC39, AC43 |
 | "Terima Jumlah Baru", "Kembalikan Jumlah Baru" | Version, new quantity; a reason for the return. The acceptance shows the list of requests that lose stock, as "Terima" | `ConfirmDialog` → accept or return the quantity (ARC) | `…:accept`, not the creator of the request or of the new quantity | AC40, AC41, AC43, AC46 |
@@ -230,7 +230,7 @@ P3 ends "Pindah Tanggal", "Ubah Jumlah", and "Batalkan Permintaan" at the start 
 Terima PP-202612-00002?
 DW110E-GOR-T, 300 pcs, 22 Des 2026. Stok dipesan untuk permintaan ini.
 Stok permintaan lain berkurang:
-PP-202612-00001 (23 Des) | FO-GOR 1.300 ml | DP-GGMFK 100 pcs @table
+PP-202612-00001 (23 Des) | SPRY-GMFK 50 pcs | DP-GGMFK 100 pcs @table
 Batal @muted | Terima @primary
 ```
 
@@ -250,7 +250,7 @@ Pindah Tanggal
 PP-202612-00002, sekarang 28 Des 2026 @muted
 Tanggal Produksi Baru
 Alasan
-Stok permintaan lain berkurang: PP-202612-00001 (23 Des) FO-GOR 1.300 ml, DP-GGMFK 100 pcs
+Stok permintaan lain berkurang: PP-202612-00001 (23 Des) SPRY-GMFK 50 pcs, DP-GGMFK 100 pcs
 Batal @muted | Pindah Tanggal @primary
 ```
 
@@ -258,7 +258,7 @@ Batal @muted | Pindah Tanggal @primary
 |---|---|---|---|---|
 | "Tanggal Produksi Baru" | Today or later (WIB) | pick → load the effect (ARC) | `…:write` | AC5, AC38, AC45 |
 | "Alasan" | Required text | type | `…:write` | AC37 |
-| Effect | The list of the confirmation "Terima". It also says when this request loses stock: "Permintaan ini kehilangan …" | – | `…:write` | AC38, AC63 |
+| Effect | The list of the confirmation "Terima". It also says when this request loses stock: "Permintaan ini kehilangan …" For oil: "Permintaan ini melepas FO-GOR 11.550 ml. Minta lagi untuk 28 Des di Permintaan Bahan." | – | `…:write` | AC38, AC63, AC66 |
 | "Pindah Tanggal" | New date, reason, version | save → (ARC). It takes effect at once | `…:write` | AC38, AC45, AC46 |
 
 ### Side panel "Ubah Jumlah"
@@ -351,8 +351,8 @@ A change of the tab, of a filter, or of `take` goes back to page 1.
 | Date moved | toast | "Tanggal produksi dipindah" |
 | New quantity asked, accepted, returned, withdrawn | toast | "Perubahan jumlah diajukan", "Jumlah baru diterima", "Perubahan jumlah dikembalikan", "Perubahan jumlah ditarik" |
 | GM is not set | `Alert` (warning) above the table | "Gudang Utama RM belum diatur. Pemeriksaan hanya memakai stok Gudang Produksi." |
-| Helper text of "Jatah Stok" | below the table title | "Stok di Gudang Produksi untuk permintaan ini. Tanggal produksi terdekat didahulukan." |
-| Lewat jadwal | `Alert` (warning) on the document | "Tanggal produksi sudah lewat. Stoknya bisa dipakai permintaan lain. Pindahkan tanggal atau batalkan permintaan." |
+| Helper text of "Jatah Stok" | below the table title | "Stok di Gudang Produksi untuk permintaan ini. Tanggal produksi terdekat didahulukan. Bibit dihitung hanya jika diminta untuk tanggal ini." |
+| Lewat jadwal | `Alert` (warning) on the document | "Tanggal produksi sudah lewat. Stoknya bisa dipakai permintaan lain. Pindahkan tanggal atau batalkan permintaan." A request that still holds oil also shows: "Bibitnya harus kembali ke Gudang Manukan." |
 | Kembalikan | `ConfirmDialog` with "Alasan" | "Kembalikan PP-202612-00001?" "Pembuat memperbaiki permintaan ini, lalu menyimpannya lagi." [Batal] [Kembalikan] |
 | Terima Jumlah Baru | `ConfirmDialog` | "Ubah jumlah PP-202612-00001 dari 300 menjadi 191?" "Pesanan stok mengikuti jumlah baru." [Batal] [Terima Jumlah Baru] |
 | Tarik Perubahan | `ConfirmDialog` | "Tarik perubahan jumlah menjadi 191?" "Jumlah tetap 300." [Batal] [Tarik Perubahan] |

@@ -6,19 +6,21 @@ Base path: `/api/app/production/request` (`ARC` confirms)
 Plans: none yet
 
 This file needs the recipe rules BR56–BR77 (P0b). They are on the branch `feature/production-recipe-data`, in `docs/modules/production/recipe/README.md`, and not in `staging` yet. "P0b BRn" below points to them.
+It also needs the mark and the return of oil from the material request (P2). They are on the branch `feature/production-material-request`, in `docs/modules/production/material-request/README.md`. "P2 BRn" below points to them.
 
 ## Purpose
 
 A production request ("Permintaan Produksi") says which FG item production makes, how many, and on which day.
 The request calculates its materials from the recipe and checks them against the stock.
 A second person accepts it at Gudang Produksi (GP). The acceptance reserves the stock. The request with the nearest production date gets the stock first.
+Oil is the exception. It goes back to Gudang Manukan (GM) each day, so it serves only the day for which it was asked.
 
 ## Problem and impact
 
 - **Problem 1.** The team plans production in a spreadsheet with one tab per day. ERP has no request, so ERP does not know which stock production needs.
 - **Problem 2.** The spreadsheet compares each day with the same stock number. Two days can both be green for the same oil (Workbook findings, `FO-GOR`).
 - **Problem 3.** The spreadsheet counts materials that are not used: all bottles of a 2 ml FG, and the oil of leftover mix and rework.
-- **Who has it.** Admin Produksi, who plans. The staff of GP, who receive the plan. Gudang Manukan (GM), who gets the material requests.
+- **Who has it.** Admin Produksi, who plans. The staff of GP, who receive the plan. The staff of GM, who get the material requests.
 - **Outcome.** Each production has one request in ERP with a correct material list, a stock status, an acceptor, and a reservation.
 - **Success signal.** In the parallel run, ERP and the spreadsheet show the same FG, quantity, and date for each request. No quantity is reserved twice.
 - **Go-live rule (user).** The spreadsheet closes at once. No work stays in it, because that doubles the work. So this slice goes live only together with P2, P3, P4, and the rework part of P12.
@@ -103,21 +105,22 @@ Read on 2026-12-22 and 2026-12-23 at `staging` = `6330c09eb`. The workbook is li
 
 ### Recommendation
 
-Build one document with three types. Copy the recipe lines at the acceptance. Reserve through the item stock ledger, but allow a partial reservation. Give the stock at GP to the nearest production date, also when a later request was accepted first.
+Build one document with three types. Copy the recipe lines at the acceptance. Reserve through the item stock ledger, but allow a partial reservation. Give the stock at GP to the nearest production date, also when a later request was accepted first. Keep oil with the day for which it was asked.
 Reuse the second person, the return, and the tab "Perlu Tindakan Saya" from the stock documents.
 
 ## Weak points of the request
 
 1. **W1. An acceptance is no promise of stock.** A request with a nearer date takes stock from an accepted request with a later date (BR30). A new date does the same, and it needs no acceptance (BR34). BR53 names each request that loses stock before the user confirms.
-2. **W2. A short request can lock other materials.** `DW110E-GOR-T` 300 reserves 11,550 ml `FO-GOR`, but 191 pieces need only 7,353.5 ml. A later request cannot use the other 4,196.5 ml until someone lowers the quantity.
+2. **W2. A short request can lock other materials.** `DW110E-GOR-T` 300 reserves 11,550 ml `FO-GOR`, but 191 pieces need only 7,353.5 ml. Another request of that day cannot use the other 4,196.5 ml until someone lowers the quantity.
 3. **W3. The need of a rework is an estimate.** It is quantity × recipe. The rework of 18 December (1,897) used 850 plate stickers, but 2,001 bottles. So a rework can reserve too much or too little. P3 corrects it.
 4. **W4. P1 cannot go live alone.** Only P3 uses up a reservation. Without P3, reserved stock stays locked.
 5. **W5. GM stock can be counted twice.** Until P2 reserves stock at GM, two requests can both show "Perlu dari GM" for the same stock.
-6. **W6. A forgotten request loses its stock.** A request with a past date ranks last (BR40). A production that slips by one day needs a new date first. Its place in "Perlu Tindakan Saya" tells the maker.
+6. **W6. A forgotten request loses its stock.** A request with a past date ranks last (BR40). A production that slips by one day needs a new date first. Its oil goes back to GM and is asked again for the new day (BR34). Its place in "Perlu Tindakan Saya" tells the maker.
 7. **W7. The minutes of a day do not show all work.** Rework and leftover mix have no minutes (Q16). On 18 December the total is 134 minutes, but the day also has a rework of 1,897 pieces. The mark above 480 would show on 2 of the 6 days.
 8. **W8. The need is as good as the recipe.** The overfill of 10 ml and 2 ml is still an open question of P0b.
 9. **W9. A recipe option cannot change after the acceptance.** The team often looks for a replacement after it accepts (Q2), and BR30 can make a request short later. The only way is a cancel and a new request. The new request needs a new acceptance. Its date gives it the same place, except behind other requests of that day.
 10. **W10. The empty atomizer disappears from the need of six 10 ml products.** After the item release, the atomizer and the finished product are one item. A recipe cannot hold its own item, so the import drops the atomizer line. The request then does not check or reserve atomizers, and both goods share one stock number. December made 5,015 pieces of four of these products (OQ4).
+11. **W11. A request looks short until its oil arrives.** Oil at GP for one day does not count for another day (BR54). So "Bisa dibuat sekarang" is 0 until GP receives the oil of that day, also when only the packaging is short. Oil that is still at GP for today does not count for tomorrow. When GM has none left, tomorrow shows "Kurang" until the return arrives (OQ5).
 
 ## Terms
 
@@ -129,7 +132,8 @@ Reuse the second person, the return, and the tab "Perlu Tindakan Saya" from the 
 | GM | The Warehouse with the mark "Gudang Utama RM". For an FG component, see BR52 |
 | Kebutuhan | The need of an item for the request |
 | Urutan stok | The order in which accepted requests get the stock at GP (BR30) |
-| Jatah GP | The stock of an item at GP that a request gets by the Urutan stok. Before the acceptance, it is what the request would get if it were accepted now. After the acceptance, it is the reservation of the request |
+| Jatah GP | The stock of an item at GP that a request gets by the Urutan stok. Before the acceptance, it is what the request would get if it were accepted now. After the acceptance, it is the reservation of the request. For a daily-return item, see BR54 |
+| Kembali setiap hari | The mark of a category whose items go back to GM each day, today "Fragrance Oil" (P2 BR29). In this file, such an item is a daily-return item |
 | Kekurangan | Kebutuhan minus the quantity that the request has reserved at GP |
 | Bahan kurang | The mark of a request that GP and GM together cannot cover |
 | Bisa dibuat sekarang | The number of pieces that the Jatah GP covers |
@@ -198,31 +202,31 @@ Out of scope:
 | BR16 | The maker can choose another option before the acceptance. A recipe option needs no BA. A change of the quantity, the date, or GP calculates the proposal again, but it never replaces an option that the maker chose. A later change of stock does not change a saved option. The request shows the option, who chose it (system or maker), and the reason of the proposal: the short item with its stock and its need | user 2026-12-23 (Q5, Q9) | service, page | planned |
 | BR17 | An item with "Tidak dilacak stok" shows its Kebutuhan only. It has no stock status, no Kekurangan, and no reservation | P0b BR69; user 2026-12-22 | service, page | planned |
 | BR18 | Each tracked item has one status. "Cukup": the Jatah GP covers the Kebutuhan. "Perlu dari GM": the Jatah GP plus the Tersedia of GM cover it. "Kurang": they do not. The page shows the name of the Warehouse in place of "GM" | workbook (color rules); user 2026-12-23 (Q2) | service, page | planned |
-| BR19 | Before the acceptance, the Jatah GP counts the free stock at GP plus the stock that accepted requests behind this request hold. After the acceptance, it is the reservation of the request | derived from BR30 | service, page | planned |
+| BR19 | Before the acceptance, the Jatah GP counts the free stock at GP plus the stock that accepted requests behind this request hold. After the acceptance, it is the reservation of the request. BR54 limits both for a daily-return item | derived from BR30 | service, page | planned |
 | BR20 | A request with at least one item "Kurang" has the mark "Bahan kurang" in the list and in the request. Without it, the list shows the worst item status of the request | user 2026-12-23 (Q2); derived | service, page | planned |
 | BR21 | "Bisa dibuat sekarang" is the largest whole quantity whose tracked items are all covered by the Jatah GP. It is never above the quantity of the request | user 2026-12-23 (Q2) | service, page | planned |
 | BR22 | The check reads the mark "Gudang Utama RM" each time, so a moved mark needs no code change. When no Warehouse has the mark, or GP has it, the check uses GP only. The page says that GM is not set | supply BR10, BR11; user 2026-12-23 (Q14); ASSUMPTION A2 | service, page | planned |
 | BR23 | A shortage never refuses a save or an acceptance | user 2026-12-23 (Q2) | service | planned |
-| BR24 | The stock quantity of GM shows only to a user who may read the stock of GM. Another user sees the status only, also in the reason of BR16. Each request reader sees the GP quantities of the request, because its scope is GP | access-scope; ASSUMPTION A12 | service | planned |
+| BR24 | The stock quantity of GM shows only to a user who may read the stock of GM. Another user sees the status only, also in the reason of BR16. Each request reader sees the GP quantities of the request, because its scope is GP. The form of a material request is an exception (P2 BR10) | access-scope; ASSUMPTION A12 | service | planned |
 | BR25 | A saved request has the status "Menunggu Diterima" and reserves nothing | user 2026-12-23 (Q8) | service | planned |
 | BR26 | A user who created the request, or changed it before its acceptance, cannot accept or return it | user 2026-12-23 (Q1); S14 | service | planned |
 | BR27 | The acceptance calculates the lines from the recipe of that moment and copies them into the request. A later change of the recipe does not change an accepted request | recipe BR9; ERPNext practice | service | planned |
 | BR28 | The acceptance is refused when the recipe result differs from what the acceptor saw. The page then shows the new lines | D12; coverage C6 | service | planned |
 | BR29 | The acceptance puts the request into the Urutan stok. Each tracked item reserves the smaller of its Kebutuhan and its Jatah GP. All items of all changed requests are saved in one step, or nothing | user 2026-12-23 (Q8); ADR 0025 (changed: partial) | service | planned |
-| BR30 | The Urutan stok is the production date, the nearest first. On one date, the request with the earlier first acceptance comes first. An accepted request never lacks an item at GP while an accepted request behind it holds that item. This holds after each acceptance, new date, new quantity, cancel, and change of the stock at GP | user 2026-12-23 (Q13); ASSUMPTION A15 | service | planned |
+| BR30 | The Urutan stok is the production date, the nearest first. On one date, the request with the earlier first acceptance comes first. An accepted request never lacks an item at GP while an accepted request behind it holds that item. This holds after each acceptance, new date, new quantity, cancel, and change of the stock at GP. For a daily-return item, it holds only between requests of one date (BR54) | user 2026-12-23 (Q13, Q17); ASSUMPTION A15 | service | planned |
 | BR31 | The acceptor can return a waiting request with a reason. It gets the status "Dikembalikan" | stock-opname BR18, BR19; derived from Q1 | service | planned |
 | BR32 | Before the acceptance, a maker can change every field except the number. A save sets the status to "Menunggu Diterima" | derived from Q1, Q4 | service | planned |
 | BR33 | After the acceptance, only the date and the quantity can change, each with a reason. The start of production (P3) ends this | user 2026-12-23 (Q4, A10) | service, form | planned |
-| BR34 | A new date takes effect at once, also in the Urutan stok. So a nearer date can take stock from another accepted request, and a later date can lose stock to one | user 2026-12-23 (Q7, Q13) | service | planned |
+| BR34 | A new date takes effect at once, also in the Urutan stok. So a nearer date can take stock from another accepted request, and a later date can lose stock to one. For a daily-return item, the request releases the stock of the old date. It gets a share of the stock that GP has for the new date, if there is any | user 2026-12-23 (Q7, Q13, Q17) | service | planned |
 | BR35 | A new quantity, up or down, waits for an acceptance. Until then the old quantity and its reservation stay. A request has at most one open new quantity (waiting or returned). A maker can withdraw it | user 2026-12-23 (Q7) | service, DB constraint | planned |
 | BR36 | A user who created the request, or asked for the new quantity, cannot accept or return the new quantity | user 2026-12-23 (Q1, Q7); S14 | service | planned |
 | BR37 | The acceptance of a new quantity calculates the Kebutuhan from the copied lines of BR27. BR30 then holds with the new Kebutuhan. The date and the first acceptance of the request stay | user 2026-12-23 (Q4, Q7) | service | planned |
 | BR38 | An acceptor can return a new quantity with a reason. The request shows "Perubahan jumlah dikembalikan" until a maker asks again or withdraws it. The old quantity stays | derived from Q7 | service | planned |
 | BR39 | A maker can cancel a request with a reason until the start of production (P3). The cancel is final, releases the whole reservation, and ends a waiting quantity | item-stock BR52; user 2026-12-23 (A7) | service | planned |
 | BR40 | An accepted request with a past date and no start of production shows "Lewat jadwal". It ranks behind each request of today or later in the Urutan stok, until a maker gives it a new date. Among such requests, the oldest date comes first | derived from Q13; ASSUMPTION A17 | service, page | planned |
-| BR41 | During an active opname at GP, each acceptance that raises a reservation is refused. No reservation moves from one request to another. Every other action of a request passes. BR30 holds again after the opname | item-stock BR8 | service | planned |
-| BR42 | When an opname lowers the stock at GP, BR30 uses the new stock. The last request in the Urutan stok loses first. The reservations of other documents stay, and requests share only the rest | derived from BR30; ASSUMPTION A18; differs from item-stock BR61 (For `ARC`) | service | planned |
-| BR43 | No other document can take the stock that a request has reserved. A request never takes the reservation of a transfer or a BA | item-stock BR53 | service | planned |
+| BR41 | During an active opname at GP, each acceptance that raises a reservation is refused. No reservation moves from one request to another. Every other action of a request passes. BR30, BR34, and BR54 hold again after the opname | item-stock BR8 | service | planned |
+| BR42 | When an opname lowers the stock at GP, BR30 uses the new stock. The last request in the Urutan stok loses first. The reservations of other documents stay, and requests share only the rest. For a daily-return item, see BR55 | derived from BR30; ASSUMPTION A18; differs from item-stock BR61 (For `ARC`) | service | planned |
+| BR43 | No other document can take the stock that a request has reserved. The return of a daily-return item is the one exception (P2 BR27). A request never takes the reservation of a transfer or a BA | item-stock BR53; user 2026-12-23 (Q17) | service | planned |
 | BR44 | The tab "Semua" is paged with 25 requests per page. It has a search on number and FG, and filters for status, Jenis, date, GP, and "Bahan kurang" | user 2026-12-23 (Q10); filters derived | service, page | planned |
 | BR45 | The first tab "Perlu Tindakan Saya" holds each request or new quantity that the user may accept now. It also holds each returned request, returned new quantity, and request "Lewat jadwal" that the user created. The menu item shows its count as a badge. Count 0 shows no badge | user 2026-12-23 (Q10); ux-flow BR16, BR17; user 2026-12-23 (A8); ASSUMPTION A17 | service, page | planned |
 | BR46 | The tab "Jadwal" shows the requests of one week, Monday to Sunday, grouped by production date. It opens each past and each later week. It leaves out cancelled requests | user 2026-12-23 (Q10); `JADWAL PRODUKSI` | service, page | planned |
@@ -230,9 +234,11 @@ Out of scope:
 | BR48 | An FG size has an optional time: the seconds that the team needs to make one piece. It is above 0, with at most 2 decimals. The first values are 2 ml 3.52, 10 ml 6.34, 15 ml 5.87, and 100, 110, and 120 ml 15.84 | user 2026-12-23 (Q11); `DB` tab; ASSUMPTION A11 | DB constraint, migration | planned |
 | BR49 | "Jadwal" shows the total minutes of each day: the sum of the exact minutes, then rounded half-up. A shown total above 480 has the mark "Lewat 480 menit". On a day with a Sisa racik or a Rework, the total says that it counts Produksi biasa only. It never refuses anything | user 2026-12-23 (Q11, Q16) | page | planned |
 | BR50 | A request of Produksi biasa whose size has no time shows "–". The day total leaves it out and says how many of these requests have no time | derived from BR48 | page | planned |
-| BR51 | A request shows its history: each save, acceptance, return, change, and cancel, with the user, the time, the old and new values, and the reason. A loss of stock by BR30 is a line too, with the item, the quantity, and the cause: the number of the other request, or the opname | S02, S14; derived from Q13 | service, page | planned |
+| BR51 | A request shows its history: each save, acceptance, return, change, and cancel, with the user, the time, the old and new values, and the reason. A loss of stock is a line too, with the item, the quantity, and the cause: the number of the other request, the return, or the opname, or the new date of the request itself | S02, S14; derived from Q13 | service, page | planned |
 | BR52 | For an FG component, the Warehouse with the mark "Gudang Utama FG" takes the place of GM in BR14, BR15, BR18, BR20, BR22, and BR24. The status shows the name of that Warehouse | supply BR9; user 2026-12-23 (A14) | service, page | planned |
-| BR53 | Before a user confirms an acceptance, a new date, or the acceptance of a new quantity, the page names each accepted request that would lose stock, with its date, the item, and the quantity | derived from Q13 | service, page | planned |
+| BR53 | Before a user confirms an acceptance, a new date, or the acceptance of a new quantity, the page names each accepted request that would lose stock, with its date, the item, and the quantity. For a new date, it also names the stock that the request itself loses | derived from Q13, Q17 | service, page | planned |
+| BR54 | The stock of a daily-return item at GP counts only for requests of the production date for which it was asked (P2 BR25). The Urutan stok, the Jatah GP, and the reservation of such an item hold inside that date. This includes a request "Lewat jadwal", until its oil goes back or it gets a new date | user 2026-12-23 (Q17) | service | planned |
+| BR55 | A stock change at GP can name no production date, for example an opname. For a daily-return item, a decrease takes the free stock first and then the reservations, each from the last date in the Urutan stok. An increase counts for the day of its posting | derived from BR42, BR54; ASSUMPTION A19 | service | planned |
 
 ### States
 
@@ -251,13 +257,15 @@ P3 and P4 add the states after "Diterima".
 ## Acceptance criteria
 
 Fixture: the server date is Tuesday, 22 December 2026 (WIB). GM has the mark "Gudang Utama RM". S1 and S2 hold read and write. A1 holds read, write, and accept. A2 holds read and accept.
-All four can read the stock of GP and GM. The overfill is 2 ml for size 120, 0.5 ml for size 10, and 0 for 110 and 2. `FO-ALK` has "Tidak dilacak stok".
+All four can read the stock of GP and GM. The overfill is 2 ml for size 120, 0.5 ml for size 10, and 0 for 110 and 2. `FO-ALK` has "Tidak dilacak stok". The category of `FO-GOR` has the mark "Kembali setiap hari".
+The 14,100 `FO-GOR` at GP were asked for 22 December. GP has no oil for another day. A request without a date in its AC is for 22 December.
 
 | Item | Tersedia GP | Tersedia GM |
 |---|---|---|
 | `FO-GOR` | 14,100 | 20,000 |
 | `DP-GGMFK` | 191 | 0 |
-| `SPRY-GMFK`, `TS110E-GOR` | 600 each | 0 |
+| `SPRY-GMFK` | 350 | 0 |
+| `TS110E-GOR` | 600 | 0 |
 | `GB-2GOREXT` | 5 | 0 |
 | `GB-2L` | 277 | 6,000 |
 | `TS2E-GOR` | 1,868 | 0 |
@@ -271,7 +279,7 @@ Recipes per piece ("size" means that "Hitung per ukuran" is on):
 - `PP120E-ONL-D` (120 ml): `FO-ONL` 0.3 size, `FO-ALK` 0.7 size, `MBC-120BL-D` 1, `SHR-HB` 1, `SPRY-G120` 1, `MB120V1-BL-D` 1, `PHB120E-ONL` 1, `SP120E-ONL` 1.
 - `DP120E-ONL-T-D` (120 ml): `FO-ONL` 0.3 size, `FO-ALK` 0.7 size, `SPRY-G120` 1, `DP-MB120V1-BL-D` 1.
 
-"R1" is an accepted request of `DW110E-GOR-T` 300 for 22 December (AC26), created by S1. "R2" is an accepted request of `DW110E-GOR-T` 100 for 23 December. It needs 3,850 `FO-GOR` and 100 `DP-GGMFK`. In AC59, R2 was accepted before R1.
+"R1" is an accepted request of `DW110E-GOR-T` 300 for 22 December (AC26), created by S1. "R2" is an accepted request of `DW110E-GOR-T` 100 for 23 December. It needs 3,850 `FO-GOR`, 100 `SPRY-GMFK`, and 100 `DP-GGMFK`. In AC59, R2 was accepted before R1.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
@@ -307,21 +315,21 @@ Recipes per piece ("size" means that "Hitung per ukuran" is on):
 | AC30 | BR26 | Given S1 created a request and A1 changed its quantity before the acceptance, when A1 accepts it, then it is refused | – | route test |
 | AC31 | BR27 | Given R1, when a recipe editor changes `DP-GGMFK` to 2 per piece, then R1 still needs 300. A new request of 300 needs 600 | request | service test |
 | AC32 | BR28 | Given A2 has a waiting request open, when the recipe changes and A2 accepts, then it is refused with 409, nothing is reserved, and the page shows the new lines | request | service test |
-| AC33 | BR29, BR30 | Given R1 and two accepted requests for 22 December that reserve 700 and 1,000 `FO-GOR`, then Tersedia is 850. When A2 accepts `V2E-GOR` 2,000 for 23 December (1,400 `FO-GOR`), then it reserves 850 and lacks 550 | request | service test + QA black box |
-| AC34 | BR30, BR39 | Given AC33, when S1 cancels R1, then the request of 23 December has its full 1,400 without any other action | request | service test |
+| AC33 | BR29, BR30 | Given R1 and two accepted requests for 22 December that reserve 700 and 1,000 `FO-GOR`, then Tersedia is 850. When A2 accepts `V2E-GOR` 2,000 for 22 December (1,400 `FO-GOR`), then it reserves 850 and lacks 550 | request | service test + QA black box |
+| AC34 | BR30, BR39 | Given AC33, when S1 cancels R1, then the request of `V2E-GOR` 2,000 has its full 1,400 `FO-GOR` without any other action | request | service test |
 | AC35 | BR31 | Given a waiting request, when A2 returns it without a reason, then it is refused. With a reason it shows "Dikembalikan" and the reason | request | service test + QA black box |
 | AC36 | BR32 | Given a returned request of 300, when S1 changes it to 191 and saves, then it has "Menunggu Diterima" and the same number | request form | service test + QA black box |
 | AC37 | BR33 | Given R1, when S1 opens it, then only the date and the quantity can change. A direct request that changes the FG, the Jenis, the option, GP, or a ticked line is refused. A change without a reason is refused | request | route test |
-| AC38 | BR34, BR30 | Given AC59, when S1 moves R1 to 28 December with a reason, then the date changes at once. R2 has 3,850 `FO-GOR` and 100 `DP-GGMFK` again. R1 has 10,250 and 91 | request | service test + QA black box |
+| AC38 | BR34, BR30 | Given AC59, when S1 moves R1 to 28 December with a reason, then the date changes at once. R2 has 100 `SPRY-GMFK` and 100 `DP-GGMFK` again. R1 has 250 and 91, and 0 `FO-GOR` | request | service test + QA black box |
 | AC39 | BR35 | Given R1, when S1 asks for 191, then R1 still shows 300 and 11,550 reserved, with "Perubahan jumlah menunggu: 191". A second new quantity is refused | request | service test + QA black box |
-| AC40 | BR37, BR30 | Given AC59, when S1 asks for 191 for R1 and A2 accepts it, then R1 has 191 with 7,353.5 `FO-GOR`, 191 `SPRY-GMFK`, and 191 `DP-GGMFK`, and its Kekurangan is 0. R2 has 3,850 `FO-GOR` again and still 0 `DP-GGMFK` | request | service test + QA black box |
+| AC40 | BR37, BR30 | Given AC59, when S1 asks for 191 for R1 and A2 accepts it, then R1 has 191 with 7,353.5 `FO-GOR`, 191 `SPRY-GMFK`, and 191 `DP-GGMFK`, and its Kekurangan is 0. R2 has 100 `SPRY-GMFK` again and still 0 `DP-GGMFK`. R2 gets none of the 4,196.5 `FO-GOR` that R1 releases | request | service test + QA black box |
 | AC41 | BR35, BR37, BR53 | Given an accepted request of `DW110E-GOR-T` 100 for 22 December and then R2, which has 91 `DP-GGMFK`, when S1 asks for 150 for the first one and A2 opens the confirmation, then it names R2 with 50 `DP-GGMFK`. When A2 confirms, `FO-GOR` of the first one rises from 3,850 to 5,775, and R2 has 41 `DP-GGMFK` | request | service test |
 | AC42 | BR36 | Given R1 was created by S1, when A1 asks for 191 and accepts it, then it is refused. When S1 has the accept key and accepts it, then it is refused too. A2 can accept it | – | route test |
 | AC43 | BR38, BR45 | Given AC39, when A2 returns it with a reason, then R1 has 300 and 11,550 reserved, shows "Perubahan jumlah dikembalikan", and is in "Perlu Tindakan Saya" of S1. When S1 asks for 200, it waits again. When S1 withdraws it, waiting or returned, the mark is gone, and R1 keeps 300 | request | service test |
 | AC44 | BR39 | Given R1 with a waiting quantity, when S1 cancels it with a reason, then its status is "Dibatalkan", its reservations are 0, and the waiting quantity is closed. Without a reason it is refused. A cancelled request has no action | request | service test + QA black box |
-| AC45 | BR40, BR45 | Given AC59, when the date is 23 December and R1 has no start of production, then R1 shows "Lewat jadwal" and is in "Perlu Tindakan Saya" of S1. R2 has 3,850 `FO-GOR` and 100 `DP-GGMFK`, and R1 has 10,250 and 91. When S1 moves R1 to 23 December, the mark is gone. Both requests now have one date, and R2 has the earlier first acceptance, so no stock moves | request list | service test |
+| AC45 | BR40, BR45 | Given AC59, when the date is 23 December and R1 has no start of production, then R1 shows "Lewat jadwal" and is in "Perlu Tindakan Saya" of S1. R2 has 100 `SPRY-GMFK` and 100 `DP-GGMFK`, and R1 has 250 and 91. R1 keeps its 11,550 `FO-GOR`. When S1 moves R1 to 23 December, the mark is gone, and R1 has 0 `FO-GOR`. No packaging moves, because R2 has the same date and the earlier first acceptance | request list | service test |
 | AC46 | BR41 | Given AC59 and a counting opname at GP, when A2 accepts a request or a higher quantity, then it is refused, and the message names the opname. S1 can save a new request and cancel. A2 can accept a lower quantity. When S1 moves R1 to 28 December, the date changes, and both reservations stay until the opname ends | request | service test |
-| AC47 | BR42, BR51 | Given AC59, when an opname posts 180 `DP-GGMFK` and 12,000 `FO-GOR` at GP, then R1 has 180 and 11,550, and R2 has 0 and 450. Both histories name the opname. "Bisa dibuat sekarang" of R1 is 180 | request | service test |
+| AC47 | BR42, BR51 | Given AC59, when an opname posts 180 `DP-GGMFK` and 320 `SPRY-GMFK` at GP, then R1 has 180 and 300, and R2 has 0 and 20. Both histories name the opname. "Bisa dibuat sekarang" of R1 is 180 | request | service test |
 | AC48 | BR43 | Given R1, when a transfer takes 1 `DP-GGMFK` out of GP, then it is refused with Tersedia 0. Given a transfer that reserves 50 of the 191 first, when A2 accepts the request of AC1, then it reserves 141 | transfer form | service test |
 | AC49 | BR44 | Given 26 requests, when a reader opens "Semua", then page 1 has 25 and page 2 has 1. A search for "V2E-GOR" and the filter "Bahan kurang" each show only the matching requests | request list | route test + QA black box |
 | AC50 | BR45 | Given one waiting request of S1 and one of A1, when A1 opens the list, then "Perlu Tindakan Saya" has the one of S1 only, and the badge is 1. For A2 it is 2. When A2 returns the one of S1, it moves to the tab of S1 | request list | service test + QA black box |
@@ -333,13 +341,18 @@ Recipes per piece ("size" means that "Hitung per ukuran" is on):
 | AC56 | BR51 | Given AC40, when a reader opens the history of R1, then it shows the change from 300 to 191, the reason, S1 with a time, and A2 with a time | request | service test + QA black box |
 | AC57 | BR13, BR14 | Given `V2E-GOR` 10 as Rework with only `PB2E-GOR` ticked, then the need is `PB2E-GOR` 10, and no bottle is counted or proposed. With `GB-2GOREXT` and `GB-2L` ticked together it is refused. With `GB-2L` and `TS2E-GOR` ticked it is saved | request form | service test |
 | AC58 | BR52 | Given a recipe with the FG component `KEM-GIF` 1, 0 at GP, 0 at GM, and 100 at the Warehouse with the mark "Gudang Utama FG", when the quantity is 50, then `KEM-GIF` shows "Perlu dari" with the name of that Warehouse. For 150 it is "Kurang" | request form | service test |
-| AC59 | BR30, BR53, BR51 | Given only R2 is accepted, with 3,850 `FO-GOR` and 100 `DP-GGMFK`, when A2 opens the confirmation for the request of AC1 (300 for 22 December), then it names R2 with 1,300 `FO-GOR` and 100 `DP-GGMFK`. When A2 confirms, that request has 11,550 and 191, and R2 has 2,550 and 0. The history of R2 names both losses and the other request | request | service test + QA black box |
+| AC59 | BR30, BR53, BR51 | Given only R2 is accepted, with 100 `SPRY-GMFK`, 100 `DP-GGMFK`, and 0 `FO-GOR`, when A2 opens the confirmation for the request of AC1 (300 for 22 December), then it names R2 with 50 `SPRY-GMFK` and 100 `DP-GGMFK`. When A2 confirms, that request has 300 and 191, and R2 has 50 and 0. The history of R2 names both losses and the other request | request | service test + QA black box |
 | AC60 | BR30 | Given R1, when A2 accepts `DW110E-GOR-T` 100 for 22 December, then it reserves 2,550 `FO-GOR` and 0 `DP-GGMFK`, and R1 keeps 11,550 and 191 | request | service test |
 | AC61 | BR30 | Given AC59, when 200 `DP-GGMFK` arrive at GP, then R1 has 300 and R2 has 91 | request | service test |
-| AC62 | BR19, BR21 | Given only R2 is accepted, when S1 enters `DW110E-GOR-T` 300 for 22 December, then the Jatah GP of `DP-GGMFK` is 191, and "Bisa dibuat sekarang" is 191. For 28 December both are 91 | request form | service test |
-| AC63 | BR34, BR53 | Given R2 for 23 December and R1 moved to 28 December, when S1 opens a new date for R1 and enters 22 December, then the page names R2 with 1,300 `FO-GOR` and 100 `DP-GGMFK` before S1 saves. For 29 December it names no request | request | service test + QA black box |
+| AC62 | BR19, BR21 | Given only R2 is accepted, when S1 enters `DW110E-GOR-T` 300 for 22 December, then the Jatah GP of `DP-GGMFK` is 191, and "Bisa dibuat sekarang" is 191. For 28 December, the Jatah GP of `DP-GGMFK` is 91. "Bisa dibuat sekarang" is 0, because GP has no oil for that day | request form | service test |
+| AC63 | BR34, BR53 | Given R2 for 23 December and R1 moved to 28 December, when S1 opens a new date for R1 and enters 22 December, then the page names R2 with 50 `SPRY-GMFK` and 100 `DP-GGMFK` before S1 saves. For 29 December it names no request | request | service test + QA black box |
+| AC64 | BR54, BR18 | Given only R2 is accepted, when a reader opens R2, then it has 0 `FO-GOR` and "Perlu dari GM", although 14,100 are free at GP. When GP receives 5,000 `FO-GOR` for 23 December, then R2 has 3,850 | request | service test + QA black box |
+| AC65 | BR54, BR30 | Given R1 and R2, with 5,000 `FO-GOR` at GP for 23 December, when A2 accepts `DW110E-GOR-T` 100 for 22 December, then it has 2,550 `FO-GOR` and lacks 1,300. R2 keeps 3,850, and 1,150 for 23 December stay free | request | service test |
+| AC66 | BR34, BR53, BR54, BR51 | Given R1, when S1 opens a new date for R1 and enters 28 December, then the page says that R1 loses 11,550 `FO-GOR`. After the save, R1 has 0 `FO-GOR` and keeps 191 `DP-GGMFK`. Its history names the oil and the new date. Given 12,000 `FO-GOR` at GP for 28 December, R1 gets 11,550 of them | request | service test + QA black box |
+| AC67 | BR43, BR51 | Given R1, when GP returns 4,000 `FO-GOR` of 22 December to GM (P2 BR27), then R1 has 10,100, because only 2,550 were free. The history of R1 names 1,450 `FO-GOR` and the return | request | service test + QA black box |
+| AC68 | BR55 | Given R1 and R2, with 5,000 `FO-GOR` at GP for 23 December, then GP has 19,100, and 2,550 and 1,150 are free. When an opname posts 14,000 on 22 December, then R1 keeps 11,550, R2 has 2,450, and no oil is free. When it posts 19,600 instead, both requests keep their oil, and the 500 more count for 22 December | request | service test |
 
-QA scope: report needed: black box AC1–AC63, white box BR1–BR53.
+QA scope: report needed: black box AC1–AC68, white box BR1–BR55.
 
 ## Abuse cases
 
@@ -364,16 +377,16 @@ QA scope: report needed: black box AC1–AC63, white box BR1–BR53.
 | C1 | Problem and outcome | Clear | Problem and impact; workbook 2026-12-22; user Q3 |
 | C2 | Actors, permissions, scope | Clear | user Q1; access-scope. The key names are for `ARC` |
 | C3 | Scope and non-goals | Clear | user Q3, Q5, Q6; "Where each part of the sheet goes" |
-| C4 | Rules and examples | Clear | BR1–BR53, AC1–AC63 |
+| C4 | Rules and examples | Clear | BR1–BR55, AC1–AC68 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR27, BR39: a request is never deleted, only cancelled |
 | C6 | States and transitions | Clear | States; BR28 for a recipe change before the acceptance |
 | C7 | UX flow and list mode | Clear | user Q10 (paged, 25 per page, with "Jadwal"). The screens stand in [ui.md](ui.md) |
-| C8 | Edge, failure, and abuse cases | Clear | BR40–BR42, AB1–AB11 |
+| C8 | Edge, failure, and abuse cases | Clear | BR40–BR42, BR55, AB1–AB11 |
 | C9 | Integrations and background work | Clear | No Google Sheets link and no file. `ARC` decides how BR30 holds |
 | C10 | Non-functional, privacy, compliance | Clear | 2 to 13 requests per day. S02 activity log on each write. No personal data |
 | C11 | Impact on modules and the contract | Clear | Problem and impact; For `ARC` |
 | C12 | Terminology | Clear | Terms. `docs/product-context.md` needs an update before the code (For `ARC`) |
-| C13 | Completion signal | Clear | AC1–AC63; the parallel run |
+| C13 | Completion signal | Clear | AC1–AC68; the parallel run |
 
 ## Clarifications
 
@@ -399,6 +412,7 @@ Settled in P0b and used here: the merged recipe list, one option per piece and p
 - Q14: Is the mark of GM fixed? → A: no, it must be configurable, for example when a Warehouse moves (user). ERP can do this today (supply BR10) → BR22
 - Q15: Is the `DAY` tab printed? → A: not as far as the user knows. The team keeps a PDF or a screenshot, because the tabs have almost no log. The user asked for the opinion of `SA` → ASSUMPTION A16
 - Q16: Does the time per piece hold for rework and leftover mix? → A: not for now, because they are no routine (user) → BR47, BR49
+- Q17: Does the leftover oil of a day stay at GP for the next day? → A: no, it goes back to GM each day, as today (user, P2 Q2). The user approved the change of this file for it → BR34, BR43, BR54, BR55. The order of Q13 holds for each other item
 
 Confirmed by the user on 2026-12-23 (they were assumptions before the Ready stop):
 - A1: the maker chooses GP in the request, because no mark for a production Warehouse exists. The form fills it in when the user has one Warehouse only.
@@ -421,18 +435,24 @@ Assumptions that still apply:
 - ASSUMPTION A16: P1 has no print. (Recommendation of `SA`, Q15)
 - ASSUMPTION A17: a request "Lewat jadwal" ranks last, so a forgotten request does not lock stock. (Recommendation of `SA`, Q13)
 - ASSUMPTION A18: after an opname, production requests give way before transfers and BAs. Today each reservation stays after an opname (item-stock BR61). (Recommendation of `SA`, Q13)
+- ASSUMPTION A19: an opname counts the oil of all days together, so BR55 decides which day loses or gets the difference. The user has not confirmed it yet. (Recommendation of `SA`, Q17)
 
 ## Ready
 
 Ready: 2026-12-23, Epheyy (SA) — the Definition of Ready holds (`feature-discovery` step 7). The ASSUMPTION rows A2, A3, A11, A12, and A15 to A18 apply. The user left the details of the stock order (A15, A17, A18) to the recommendation of `SA`.
 
+Change after the Ready (2026-12-23, approved by the user): the leftover oil goes back to GM each day (Q17).
+- New: BR54, BR55, AC64 to AC68, W11, A19, and OQ5.
+- Changed rules: BR19, BR24, BR30, BR34, BR41, BR42, BR43, BR51, and BR53.
+- Changed examples: AC33, AC34, AC38, AC40, AC45, AC47, AC59, AC62, and AC63. No example moves oil between two days any more. `SPRY-GMFK` has 350 at GP in place of 600, so that a partial loss still has an example.
+
 SA hand-off (2026-12-23, holder Epheyy, SA executor Claude Code in this session):
-- **Self-review SA:** pass. 53 rules, 63 examples, and 11 abuse cases. Each user answer (Q1–Q16) is in the docs. Each AC with a screen of this feature stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
-- **What is new for ERP:** a reservation that moves from one document to another (BR30), a partial reservation (BR29), and requests that give way after an opname (BR42, A18). The three need one decision record.
+- **Self-review SA:** pass, repeated after the change of Q17. 55 rules, 68 examples, and 11 abuse cases. Each user answer (Q1–Q17) is in the docs. Each AC with a screen of this feature stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
+- **What is new for ERP:** a reservation that moves from one document to another (BR30), a partial reservation (BR29), and requests that give way after an opname (BR42, A18). The three need one decision record. The stock of a daily-return item also belongs to a production date (BR54), which the stock balance does not know.
 - **Risk 1, the go-live:** P1 alone locks stock, because only P3 uses up a reservation (W4). It goes live only together with P2, P3, P4, and the rework part of P12.
 - **Risk 2, the empty atomizer:** without an own SKU, the need of six 10 ml products has no atomizer (W10, OQ4). The choice must come before the item release.
 - **Risk 3, the marks:** "Gudang Utama RM" and "Gudang Utama FG" must be set before go-live. Without them, each item that GP lacks shows "Kurang" (BR22).
-- **Not blocking the design:** OQ3 and OQ4.
+- **Not blocking the design:** OQ3, OQ4, and OQ5.
 - **Open for `ARC`:** the list "For `ARC`" below, the endpoints with the mark "(ARC)" in `ui.md`, the route, folder, and key names, and the tier.
 - **Next:** `ARC`.
 
@@ -442,13 +462,15 @@ These do not stop the design. OQ1 (print) and OQ2 (time for rework) are answered
 
 - OQ3: The overfill of 10 ml and 2 ml (open question of P0b). — owner: production team, blocks: the numbers of the need, not the rules
 - OQ4: Does the empty 10 ml atomizer get its own SKU before the item release? The release plan makes one item of the empty and the finished `A10M-CHA`, `A10M-GOR`, `A10M-HOL`, `A10M-HOL-EX`, `A10M-NO1`, `A10M-ONL`, and `A10M-UNS` (release Q34, runbook step 1a). For production they are two goods. The release script can give the RM another SKU (release AC5, example `A10M-GOR-AT`). — owner: user with `ARC`, blocks: a correct need for these products (W10), not the rules
+- OQ5: "Bisa dibuat sekarang" is 0 until the oil of the day is at GP (W11). Does the team also need the number of pieces that GP and GM cover together? — owner: user, blocks: nothing. Without an answer, the page shows the number for GP only
 
 For `ARC`:
 - **Release order.** Merge P0b first: BR10, BR13, BR14, and BR17 need it. Do not release P1 without P2, P3, and P4 (W4).
 - **The SKU of the empty atomizer** (OQ4). Change the `PAIR` rows of the mapping file before the release. A later split must also divide the stock.
 - **The partial reservation of BR29** differs from ADR 0025, which reserves all or nothing. It needs a decision record.
-- **How BR30 holds.** Stock at GP changes through many flows (transfer, BA, opname, cancel), and at midnight a request can become "Lewat jadwal". Decide if each of them moves the reservations, or if the share of each request is calculated from the order when someone reads it. AC34, AC38, AC45, AC47, and AC59 to AC61 must hold in both cases.
-- **BR30 and P2.** The Kekurangan of a request can change after P2 asked GM for it. Stock that GM sends for one request can go to a nearer date. P2 must decide if it asks per request or per item and day.
+- **How BR30 holds.** Stock at GP changes through many flows (transfer, BA, opname, cancel), and at midnight a request can become "Lewat jadwal". Decide if each of them moves the reservations, or if the share of each request is calculated from the order when someone reads it. AC34, AC38, AC45, AC47, AC59 to AC61, and AC64 to AC68 must hold in both cases.
+- **Oil per date (BR54).** The stock balance has no production date. The receipts and returns of P2 and the use of P3 give the oil per date. BR54 reads the mark of P2 BR29, so it needs that part of P2 in the build.
+- **BR30 and P2.** The Kekurangan of a request can change after P2 asked GM for it. P2 asks per item and production day (P2 BR1, BR3). Packaging that GM sends for one day can still go to a nearer date. Oil stays with its day.
 - **BR42 differs from item-stock BR61 and ADR 0025 (decision 5).** There, reservations stay after an opname, and each transfer of the item is held. Here, requests give way first, so they never hold a transfer. It needs the same decision record as BR29.
 - **The link from a reservation to its request.** The balance holds one sum per item (`reserved_qty`). BR30, BR37, BR39, and BR51 need the quantity per request and item.
 - **"Kurangi reservasi"** (item-stock BR54) stays for transfers only. BR42 makes it unnecessary for a request.
