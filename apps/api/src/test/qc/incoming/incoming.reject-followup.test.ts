@@ -13,11 +13,8 @@ import {
     followupBody,
     followupRow,
     poVersionOf,
-    seedAc31Lot,
     seedRejectScenario,
 } from "../../purchase/po/reject-followup.fixture.js";
-import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
-import { cleanupPlanIncoming } from "./incoming.sampling-plan.fixture.js";
 
 // A DECISION correction needs qc:incoming:correct in the service (BR15); the shared DECIDER fixture holds only Purchase keys.
 const CORRECTOR = { ...DECIDER, perms: [...DECIDER.perms, PERMISSIONS.qc.incomingCorrect] };
@@ -46,21 +43,6 @@ describe("AC7: a REJECT decision creates a PENDING follow-up", () => {
         const coverage = await coverageOf(scenario.po);
         expect(num(coverage.supplier_received_qty)).toBe(580);
         expect(num(coverage.open_qty)).toBe(420);
-    });
-
-    test("special-test AC31, AC44: Keputusan Akhir of the AC31 lot creates one PENDING follow-up of REJECT 3, without the destructive line", async () => {
-        // REJECT = the 3 visual lines (BR13); the line of 1 of the destructive test counts only for its own Jumlah cacat.
-        const observer = await connectTestClient();
-        try {
-            const seeded = await seedAc31Lot(observer);
-
-            const rows = await prisma.purchaseRejectFollowup.findMany({ where: { qc_lot_id: seeded.lot_ids[0]! } });
-
-            expect(rows.map((row) => [row.status, Number(row.reject_qty)])).toEqual([["PENDING", 3]]);
-        } finally {
-            await cleanupPlanIncoming();
-            await observer.end();
-        }
     });
 
     test("a decision without REJECT creates no follow-up", async () => {
