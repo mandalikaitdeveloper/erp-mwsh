@@ -33,7 +33,7 @@ Coverage: C1–C10 Clear. The user confirmed the example table and the refusals 
 - Execution mode: 1
 - Transport: inline
 - Main executor: claude:claude-opus-5-6 (this session)
-- Code reviewer: codex, chosen by the user
+- Code reviewer: codex:gpt-6-luna, effort high, chosen by the user
 - Review cap: 2
 - Finish: stop before push
 - Team mode: team
@@ -43,7 +43,15 @@ Coverage: C1–C10 Clear. The user confirmed the example table and the refusals 
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1–T3 | claude:claude-opus-5-6 | `6ce6ff131` → `34f087b6c` | `bunx vitest run` on three count files, before the source change | 1 | RED: 37 fail, 101 pass |
+| verify | T1–T3 | claude:claude-opus-5-6 | `34f087b6c` | `bunx vitest run src/test/qc` | 1 | 3174 pass, 9 fail in two files of Penyerahan under host load. The two files pass alone (46 pass), and this change does not touch them |
+| verify | T1–T3 | claude:claude-opus-5-6 | `34f087b6c` | `apps/web gate`; parity; `verify-greps`; `check:security` | 0 | web logic 5768 pass; security PASS |
+| self-review ARC, FE | T1–T3 | claude:claude-opus-5-6 | `34f087b6c` | – | – | BR72 and AC103–AC105 match the form, the columns, and the draft parser |
+| review-CODE | branch r1 | codex:gpt-6-luna | `34f087b6c` | `codex exec -s read-only` | 0 | [r1](../reviews/2026-12-24-qc-count-actual-content-code-branch-r1.md): APPROVED. The review ran through `codex exec`, not through an Orca worker as L274 asks. The reviewer sandbox was read-only, and the tree stayed clean. |
 
 ## Record
 
-PENDING
+- Result: Cek Kuantitas and Koreksi Hitung take the actual contents of a box and show the Selisih at once.
+- Not run: the full UI suite (left to CI, user decision), and a browser check. The look of the columns is not checked.
+- Lessons: none. L201 already covers a test that times out under host load.
+- QA report: n/a, Fast tier (`docs/qa/README.md`).
