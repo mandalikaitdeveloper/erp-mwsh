@@ -316,7 +316,7 @@ Neither source is correct everywhere:
 
 | Pattern | ERP | December BOM | December use | Merged list | Status |
 |---|---|---|---|---|---|
-| Obsolete 110 ml lines (23 recipes) | Has PB15-HS, HS-GMFK or HS-SMFK, and 2 TRANS | Removed | 0 of PB15-HS, HS-GMFK, and HS-SMFK, for 7,967 units | December BOM | final, except the head sprayer parts of 22 recipes (see below) |
+| Obsolete 110 ml lines (23 recipes) | Has PB15-HS, HS-GMFK or HS-SMFK, and 2 TRANS | Removed, except TRANS on PW110E-UNS and PW110P-UNS | 0 of PB15-HS, HS-GMFK, and HS-SMFK, for 7,967 units | December BOM | final, except the head sprayer parts of 22 recipes (see below) |
 | Size switch off on vials (11) | Oil for 1 ml, not 2 ml | Correct | - | December BOM | final |
 | New recipes (33) | Missing, PP120E-ONL-D included (952 new, 1,838 reworked) | Present | - | December BOM, with the answers below | final, except the lines below |
 | Liquid ratio (7) | V2P-MRF adds up to 1.1, V2E-REM has no oil | Adds up to 1 | - | V2P-MRF 0.45. DW110E-SWE and DW110E-FEE 0.35. The others as in the BOM | final |
@@ -336,7 +336,7 @@ Neither source is correct everywhere:
 Three more points:
 
 - **Unit of shrink wrap.** The ERP recipes have SHR-HB, SHR-10, and SHR-15 at 1 ROLL per unit, on 68 lines. The sheet counts pieces.
-- **Planning today.** While the ERP uses these recipes, it plans PB15-HS, HS-GMFK, and TRANS for 110 ml products. The December BOM does not have them on these products. Do not change these recipes before the answer on the head sprayer.
+- **Planning today.** While the ERP uses these recipes, it plans PB15-HS, HS-GMFK, and TRANS for 110 ml products. The December BOM does not have PB15-HS and HS-GMFK on these products. It keeps TRANS on 2 of them, PW110E-UNS and PW110P-UNS. Do not change these recipes before the answer on the head sprayer.
 - **Head sprayer, open since 2026-12-23.** In December, the sheet moved 12,500 PB15-HS and 13,000 HS-GMFK to Gudang Produksi. The recorded use of both is 0. The merged list removed PB15-HS from 22 recipes of 110 ml, and HS-GMFK from 20 of them. The production team must say what these parts are for. The answer changes recipe data only, not a rule.
 
 ## Weak points of the request
