@@ -16,7 +16,7 @@ export type ReceiveExtra = {
 
 /**
  * A LEGACY arrival (no shipment) of one PO without an SJ number. It keeps the stored SJ date, when given, and has the files of `kinds`:
- * a Packing List by default, no Surat Jalan file (BR66).
+ * a Packing List and a Surat Jalan by default, because the receive needs both (BR24, BR66).
  */
 export const arrivalWithoutSj = async (
     ctx: QcContext, sjQty: number[], over: { sj_date?: string | null; kinds?: Array<"PACKING_LIST" | "SURAT_JALAN"> } = {},
@@ -31,7 +31,7 @@ export const arrivalWithoutSj = async (
         where: { slug: incoming.slug },
         data: { sj_number: null, sj_date: sjDate === null ? null : new Date(`${sjDate}T00:00:00.000Z`) },
     });
-    const kinds = over.kinds ?? ["PACKING_LIST"];
+    const kinds = over.kinds ?? ["PACKING_LIST", "SURAT_JALAN"];
     if (kinds.length > 0) await attachReceiveDocuments(incoming.slug, kinds);
     return incoming;
 };

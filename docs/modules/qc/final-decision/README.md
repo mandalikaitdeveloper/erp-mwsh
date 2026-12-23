@@ -287,7 +287,7 @@ Weak points of this change (told to the user):
 - W19: the internal number starts with `SJ-`, so a reader can take it for a number of the supplier. The mark "Nomor internal" (BR67) answers this.
 - W20: a receipt can keep the internal number for ever, because there is no reminder. The replacement has no time limit (BR68), so the
   number can always be corrected.
-- W21: without a Surat Jalan file, the Packing List is the only document of the receipt.
+- W21: goods without any Surat Jalan paper still need a file (BR66, changed 2026-12-24). The warehouse attaches a photo of another delivery document.
 
 ## Actors and permissions
 
@@ -311,7 +311,7 @@ second to the warehouse staff before the release, else only a system account can
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR1 | "Jumlah box dibuka" is ⌈√N⌉ + 1 of the N physical boxes, at most N. The form shows it as text with its formula; QC does not type it. When "Reject" and "Box isi lebih" hold more boxes, the number rises to them | user 2026-12-17 ("tidak dapat diinput tapi langsung muncul"; "ikut rumus, naik otomatis") | shared calculation, service, form | implemented |
-| BR2 | The form has the columns Good and Reject, each with its boxes and pcs. In Reject, QC enters the boxes first, then the pcs that each box misses; Good follows. A box of 25 with 23 is 1 reject box with Reject 2, and its other 23 pcs are Good. "Box isi lebih" holds a box with too many pcs | user 2026-12-17 ("2 pcs"; "harusnya ada kolom good kemudian reject") | pure calculation, form | implemented |
+| BR2 | The form has the columns Good and Reject, each with its boxes and pcs. In Reject, QC enters the boxes first, then the pcs that each box holds (BR72); Good follows. A box of 25 with 23 is 1 reject box with Reject 2, and its other 23 pcs are Good. "Box isi lebih" holds a box with too many pcs | user 2026-12-17 ("2 pcs"; "harusnya ada kolom good kemudian reject") | pure calculation, form | implemented |
 | BR3 | Reject kuantitas of a lot is Jumlah diterima − Hasil hitung, and 0 for a surplus. A missing box counts too | follows BR2 and S2 BR6 | pure calculation | implemented |
 | BR4 | A count with a difference needs an outcome: Cek ulang, Hold, or Release. The first entry in Reject replaces "Simpan" with three buttons: Ulangi Pengecekan, Hold, and Release. A count without a difference is a Release | user 2026-12-17 | service, form | implemented |
 | BR5 | Cek ulang stores the count and moves no stock. A lot has at most 3 of them in the quantity check | user 2026-12-17 | service, form | implemented |
@@ -375,12 +375,13 @@ second to the warehouse staff before the release, else only a system account can
 | BR63 | `Terima Fisik` has the check "Tidak ada nomor SJ" at "Nomor SJ". It is there only while the Incoming stores no SJ number. A direct request with the mark for an Incoming that stores one is refused | user 2026-12-22 ("tanpa nomer sj, isi otomatis"); ASSUMPTION (stored number) | contract, service, form | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
 | BR64 | With the check, the SJ number is the internal number of the Incoming (BR57–BR59). One field and one number serve "Tidak ada nomor SJ" and "Tidak ada batch". The field shows while at least one of them is checked | user 2026-12-22 (one number for both, one sequence) | contract, service, form | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
 | BR65 | With the check, the SJ date is Tanggal terima. The server sets it, and the form shows it as text. A date that the Incoming stores already stays | user 2026-12-22 (date follows Tanggal terima); ASSUMPTION (stored date) | service, form | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
-| BR66 | With the check, the Surat Jalan file is optional. The Packing List stays required. Without the check, BR24 stays as it is | user 2026-12-22 | service, form | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR66 | With the check, the Surat Jalan file and the Packing List stay required, stored or new, as in BR24. The check replaces only the number and the date | user 2026-12-23 ("opsional di file itu diganti wajib"); replaces user 2026-12-22 (file optional) | service, form | implemented (docs/plans/2026-12-24-qc-sj-file-required.md) |
 | BR67 | An SJ number that a receipt got through "Tidak ada nomor SJ" has the mark "Nomor internal" (data.md I22). Each screen and print that shows the SJ number shows the mark | user 2026-12-22 | contract, page, print | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
 | BR68 | "Ubah Terima Fisik" can replace the internal SJ number with the real number and its date. Both are required. The file is optional and goes through "Tambah Lampiran". It is possible at any time after the receipt, also when every lot is decided. The batch of a decided lot stays fixed (BR44) | user 2026-12-22 (number and date, file optional; second round: no time limit) | contract, service, form | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
 | BR69 | Only an internal SJ number can be replaced, so a real number stays fixed. The real number of a replacement differs from the internal number, and its date is not after Tanggal terima | user 2026-12-22 (automatic number only); `STOCK_DATE_INVALID` of the receive | contract, service, form | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
 | BR70 | The replacement changes no batch. A lot with "Tanpa batch supplier" keeps the internal number, and the Incoming keeps it for a later "Tidak ada batch" (BR61) | ASSUMPTION; follows BR57, I19 | service | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
 | BR71 | The replacement needs no reason. Riwayat shows the old and the new number and date, the account, and the time. The permission is that of BR46 | user 2026-12-22 (with history); BR45, BR46 | service, page | implemented (docs/plans/2026-12-22-qc-auto-sj.md) |
+| BR72 | Cek Kuantitas and Koreksi Hitung take the actual contents of a box ("Isi Aktual per Box"), never the missing or extra pcs. The row shows its Selisih at once. The column Issue shows Jumlah isi (what its boxes hold) and "Selisih lot" (every difference of the lot). A row of Issue holds less than Isi per Box, also 0. A row of "Box isi lebih" holds more. A KG lot keeps its weights | user 2026-12-24 ("jumlah isi = actual isi box jadi nanti ada muncul selisihnya langsung") | form | implemented (docs/plans/2026-12-24-qc-count-actual-content.md) |
 
 Example for BR38: QC sends 997 and 970 arrive. The warehouse gets 970, and 27 wait in "Siap Diserahkan" again.
 
@@ -410,7 +411,7 @@ Example for BR17: 1.000 received, reject 10 and 5, samples 15. Good is 985. Tota
 | AC51, "only \"Batch supplier\" is a field" | An open lot without a batch also has "Tidak ada batch" (BR61). A lot with a supplier batch has no checkbox. The read-only receipt, the permission, and the 403 assertions stay |
 | AC52, "The dialog has no choice for a lot without a batch" | The dialog has "Tidak ada batch" for that lot (BR61). The 100-character, the save, and the "Batch supplier wajib diisi" assertions stay |
 | AC26, "the lot keeps both lines" | The two lines of one batch form one lot; two batches form two lots (BR54). The total rule stays |
-| BR24, "the SJ number, date, and at least one SJ file are required" | Not with "Tidak ada nomor SJ" (BR63–BR66). The Packing List rule stays |
+| BR24, "the SJ number, date, and at least one SJ file are required" | The number and the date: not with "Tidak ada nomor SJ" (BR63–BR65). The file and the Packing List stay required (BR66) |
 | BR41, "Only the supplier batch of each lot can change" and "the Surat Jalan stay as received" | An internal SJ number can become the real one, with its date (BR68, BR69). The rest stays as text |
 | BR57, "Its field shows … while at least one line has "Tidak ada batch"" | It shows also with "Tidak ada nomor SJ" (BR64) |
 | AC32, "refused and names the SJ number, date, and file" | Stays for a receive without the mark. AC89 covers the mark |
@@ -426,7 +427,7 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
 | AC1 | BR1 | Given 40 boxes, then Jumlah box dibuka is 8 and the form shows "√40 + 1 = 8 box" as text, without a field | Cek Kuantitas | shared test, FE UI test |
-| AC2 | BR2, BR3 | Given 1 box with Reject 2, then its Good is 23, Hasil hitung is 998, and Reject kuantitas is 2 | Cek Kuantitas | shared test, FE UI test |
+| AC2 | BR2, BR3, BR72 | Given 1 box of 25 with the actual contents 23, then its Good is 23, Hasil hitung is 998, and Reject kuantitas is 2 | Cek Kuantitas | shared test, FE UI test |
 | AC3 | BR4 | Given the count of AC2 without an outcome, then the save is refused. A count of 1.000 needs none | Cek Kuantitas | API test, FE UI test |
 | AC4 | BR5 | Given AC2 with Cek ulang, then Gudang QC still holds HOLD 1.000 and the lot can be counted. A fourth Cek ulang is refused | Cek Kuantitas | API test |
 | AC5 | BR6 | Given AC2 with Release, then HOLD is 998, PO Open rises by 2, and the Laporan Kuantitas shows 2 missing | Incoming | API test, FE UI test |
@@ -464,8 +465,8 @@ The lot is BOX PARFUM, 1.000 Pcs received, 40 boxes of 25, n unit 80, Ac 7, Re 8
 | AC37 | BR27 | Given a lot with one held check, then the tabs are "Cek 1 · Hold" and "Tindak Lanjut". After "Cek lagi" the last tab is "Cek 2 · Sekarang". "Cek 1" shows its Good, Reject, time, user, and BA without a save button. The entries of "Cek 2" stay | Cek Kuantitas, Cek Kualitas | FE UI test |
 | AC38 | BR28 | Given a received lot without a check, then its row shows "Cek Kuantitas" and "Cek Kualitas". A quality Release before the count is stored and moves no stock. "Keputusan Akhir" shows only after both are released; a request for it before the count is refused | Incoming detail | FE UI test, API test |
 | AC39 | BR29 | Given 5.952 Pcs sent, when QC types Isi per Box 200, then Jumlah Box is 29 and a new line shows 1 box of 152. With Jumlah Box typed as 10, it stays 10 and the line of the rest goes | Terima Fisik | FE logic test, FE UI test |
-| AC40 | BR31 | Given 12 boxes of 1.000, then 5 are opened and Good shows 5. When QC types 4 in Good, then Issue has 1 box and waits for its pcs. With Issue 2 the lot has Good 11.998. With 6 in Good, the save is refused: "Paling banyak 5 box dibuka" | Cek Kuantitas | FE logic test, FE UI test |
-| AC41 | BR32 | Given Cek 1 with 1 box that misses 2 and Cek ulang, then Cek 2 opens with 1 box and 2. When QC changes it to 1 box and 5, then the lot has Issue 5, not 7 | Cek Kuantitas, Cek Kualitas | FE logic test, FE UI test |
+| AC40 | BR31 | Given 12 boxes of 1.000, then 5 are opened and Good shows 5. When QC types 4 in Good, then Issue has 1 box and waits for its pcs. With the actual contents 998 the lot has Good 11.998. With 6 in Good, the save is refused: "Paling banyak 5 box dibuka" | Cek Kuantitas | FE logic test, FE UI test |
+| AC41 | BR32 | Given Cek 1 with 1 box of 25 that holds 23 and Cek ulang, then Cek 2 opens with 1 box and 23. When QC changes it to 1 box and 20, then the lot has Issue 5, not 7 | Cek Kuantitas, Cek Kualitas | FE logic test, FE UI test |
 | AC42 | BR33 | Given a lot of 1.000 with 8 opened boxes, then the card shows 80 to check, 10 per box, accepted at 0–7, and held from 8. With Total Issue 3 the second card shows 80 − 3 = 77 | Cek Kualitas | FE UI test |
 | AC43 | BR7, BR13, BR35 | Given AC2 or 9 rejects of 80, when QC presses Hold, then the dialog closes and the row shows "Hold", "Unduh BA", and "Tindak Lanjut Hold". A Release there without a reason is refused; with one it is saved without a BA file | Cek Kuantitas, Cek Kualitas | API test, FE UI test |
 | AC44 | BR34 | Given a quality Hold with 9 rejects, when QC starts "Cek lagi" and releases with 2, then the final decision has Reject kualitas 2, not 11. A quantity Hold takes a new Cek ulang, Hold, or Release in "Cek 2" | Cek Kuantitas, Cek Kualitas | API test, FE UI test |
@@ -525,7 +526,8 @@ highest stored `SJ-2612-IMP-` number is 004. The Packing List file is there, and
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC89 | BR63, BR64, BR65, BR66 | Given the box lines with the batch "B-2411", when the warehouse checks "Tidak ada nomor SJ" and saves without an SJ file, then the Incoming has the SJ number "SJ-2612-IMP-005" and the SJ date 22/12/2026, and the lot "B-2411" is HOLD in Gudang QC | Terima Fisik | API test, FE UI test |
+| AC89 | BR63, BR64, BR65, BR66 | Given the box lines with the batch "B-2411", when the warehouse checks "Tidak ada nomor SJ" and saves with an SJ file, then the Incoming has the SJ number "SJ-2612-IMP-005" and the SJ date 22/12/2026, and the lot "B-2411" is HOLD in Gudang QC | Terima Fisik | API test, FE UI test |
+| AC102 | BR66 | Given "Tidak ada nomor SJ" checked, a Packing List file, and no Surat Jalan file, when the warehouse saves, then the form refuses it with "File Surat Jalan wajib diunggah". A direct request answers `QC_SJ_REQUIRED` with "File Surat Jalan wajib dilampirkan", and nothing is saved | Terima Fisik | API test, FE UI test |
 | AC90 | BR64 | Given "Tidak ada nomor SJ" checked, when the warehouse also checks "Tidak ada batch" on a line, then one number field shows with "SJ-2612-IMP-005". After the save, the SJ number and the batch of the lot are both "SJ-2612-IMP-005", and the next suggestion of the head is "SJ-2612-IMP-006" | Terima Fisik | API test, FE UI test |
 | AC91 | BR66 | Given "Tidak ada nomor SJ" checked and no Packing List file, when the warehouse saves, then the form refuses it with "File Packing List wajib diunggah". A direct request answers `QC_PACKING_LIST_REQUIRED` with "File Packing List wajib dilampirkan", and nothing is saved | Terima Fisik | API test, FE logic test |
 | AC92 | BR63 | Given an Incoming that stores the SJ number "SJ-01" from PO Tracking, when the warehouse opens `Terima Fisik`, then "Tidak ada nomor SJ" is not there | Terima Fisik | FE UI test |
@@ -538,6 +540,9 @@ highest stored `SJ-2612-IMP-` number is 004. The Packing List file is there, and
 | AC99 | BR68, BR44 | Given the Incoming of AC89 with every lot decided, when the warehouse opens "Ubah Terima Fisik", then every batch shows as text, and the real SJ number and date can be saved. After the save the page has no "Ubah Terima Fisik". An Incoming whose whole receipt was corrected (`CANCELLED`) has no "Ubah Terima Fisik", and a direct replacement answers `QC_STATE_INVALID`. A direct batch change of a decided lot is still refused with `QC_STATE_INVALID` | Ubah Terima Fisik | API test, FE UI test |
 | AC100 | BR70 | Given the Incoming of AC90, when the warehouse replaces only the SJ number, then the lot keeps "SJ-2612-IMP-005" with "Tanpa batch supplier" | Ubah Terima Fisik | API test |
 | AC101 | BR68, BR45 | Given the Incoming of AC90, when the warehouse enters the real SJ number, its date, and the batch "B-2411" in one save, then all are saved. When one of them is refused, nothing is saved | Ubah Terima Fisik | API test |
+| AC103 | BR72 | Given a lot of 1.000 in 40 box @ 25, when QC enters 1 box with 23 in Issue, then the row shows "Selisih −2 Pcs", Issue shows Jumlah isi 23 and Selisih lot −2, and the request holds the contents 23 | Cek Kuantitas | FE logic test, FE UI test |
+| AC104 | BR72 | Given the lot of AC103, when QC enters 27 in "Box isi lebih", then the row shows "Selisih +2 Pcs" and the save is possible. With 25 or more in Issue, or 25 or less in "Box isi lebih", the row shows an error and nothing is sent. With 0 in Issue the box is empty, and the Selisih is −25 | Cek Kuantitas | FE logic test, FE UI test |
+| AC105 | BR72 | Given a draft from before this change with 1 box of 25 that misses 2, when QC opens the lot, then the field shows 23 | Cek Kuantitas | FE logic test |
 
 QA scope: report needed: black box AC1–AC59, white box BR1–BR47.
 
@@ -714,7 +719,7 @@ Change 2026-12-22 (goods without a Surat Jalan number):
 |---|---|---|---|
 | C1 | Problem and outcome | Clear | user 2026-12-22 |
 | C2 | Actors, permissions, scope | Clear | the keys of `Terima Fisik` and "Ubah Terima Fisik"; no new key (BR71) |
-| C3 | Scope and non-goals | Clear | user 2026-12-22 (Packing List stays required; file optional) |
+| C3 | Scope and non-goals | Clear | user 2026-12-22 (Packing List stays required); user 2026-12-23 (Surat Jalan file required, BR66) |
 | C4 | Rules and examples | Clear | BR63–BR71, AC89–AC101 |
 | C5 | Data, lifecycle, delete strategy | Clear | the internal number of the Incoming never changes (BR70); the history keeps the old SJ number (BR71); nothing is deleted |
 | C6 | States and transitions | Clear | internal → real, once, at any time after the receipt (BR68, BR69) |
@@ -854,7 +859,7 @@ Design review r1 (2026-12-19, codex), decisions derived from the answers above, 
 - Q: Until when? → A: first "while at least one lot is open"; then the user found a number that cannot change dangerous, and accepted a
   replacement at any time after the receipt (user, BR68)
 - Q: SJ date and documents without an SJ number? → A: the date follows Tanggal terima; no SJ file is needed; the Packing List stays required
-  (user, BR65, BR66)
+  (user, BR65, BR66). Changed 2026-12-23: the SJ file is required (user, BR66)
 - ASSUMPTION A1: "Tidak ada nomor SJ" is not there when Purchasing stored an SJ number already (BR63)
 - ASSUMPTION A2: an SJ date that Purchasing stored without a number stays; else the date is Tanggal terima (BR65)
 - ASSUMPTION A3: the replacement changes only the SJ number and date. A lot without a supplier batch keeps the internal number (BR70)
