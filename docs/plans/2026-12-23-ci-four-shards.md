@@ -25,13 +25,13 @@ Modules: `-` (CI workflow)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-23 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
-- Transport: inline
-- Main executor: PENDING
-- Code reviewer: PENDING
+- Transport: inline, in an Orca worker session of the Main executor (orca `worker-start`, L277)
+- Main executor: claude:claude-sonnet-5-5 (user, Plan stop)
+- Code reviewer: codex:gpt-6-luna medium (DESIGN stage, workflow docs; user, Plan stop), 1 slice
 - Review cap: 2
-- Finish: PENDING
+- Finish: stop before push (default; the user named none at this Plan stop)
 - Team mode: team
 - Positions: SA=n/a; ARC=Mikael Aditya N; BE=n/a; FE=n/a; QA=Mikael Aditya N
 
