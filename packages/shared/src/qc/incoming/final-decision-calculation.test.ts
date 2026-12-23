@@ -58,12 +58,10 @@ describe("summarizeFinalDecision with special tests (special-test BR26)", () => 
     });
   });
 
-  test("AC47: visual issue lines of 3 and the line of 1 of \"Uji Bocor\" give Issue Kualitas 4 and Good 996, also with the old tick", () => {
-    for (const decision of [released(1), released(1, [{ position: 1, destructive: true }])]) {
-      expect(summarizeFinalDecision({ received_qty: 1_000, lot: lotOf(1_000, [decision]), samples: [] })).toEqual({
-        good_qty: 996, reject_quantity_qty: 0, reject_quality_qty: 4, sample_qty: 0, total_good_qty: 996, total_reject_qty: 4,
-      });
-    }
+  test("AC47: visual issue lines of 3 and the line of 1 of \"Uji Bocor\" give Issue Kualitas 4 and Good 996", () => {
+    expect(summarizeFinalDecision({ received_qty: 1_000, lot: lotOf(1_000, [released(1)]), samples: [] })).toEqual({
+      good_qty: 996, reject_quantity_qty: 0, reject_quality_qty: 4, sample_qty: 0, total_good_qty: 996, total_reject_qty: 4,
+    });
   });
 });
 

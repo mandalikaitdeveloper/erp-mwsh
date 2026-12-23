@@ -638,8 +638,8 @@ describe("special-test: the save", () => {
     await act(async () => { await result.current.save(); });
     await waitFor(() => expect(decideMock).toHaveBeenCalledTimes(1));
     expect(item().special_tests).toEqual([
-      { name: "Uji Bocor", destructive: false, sampling_plan_key: SPECIAL_KEY, total_issue_qty: 0 },
-      { name: "Uji Tekan", destructive: false, sampling_plan_key: planOf("kritis", "SPECIAL").plan_key, sampling_standard_slug: "kritis", sampling_reason: "Botol kaca baru", total_issue_qty: 0 },
+      { name: "Uji Bocor", sampling_plan_key: SPECIAL_KEY, total_issue_qty: 0 },
+      { name: "Uji Tekan", sampling_plan_key: planOf("kritis", "SPECIAL").plan_key, sampling_standard_slug: "kritis", sampling_reason: "Botol kaca baru", total_issue_qty: 0 },
     ]);
     const [{ values, specialReads }] = onDraft.mock.calls[0]!;
     expect(values).toMatchObject({ has_special_tests: true, special_tests: result.current.form.getValues("special_tests") });

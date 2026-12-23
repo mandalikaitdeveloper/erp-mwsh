@@ -32,7 +32,7 @@ const DefectLineSchema = z.object({
  * One special test card (special-test BR2–BR4): the shared item with the text of the form (FF02). It stays strict, so no sample
  * quantity can enter (AB1). The plan key is no entry: it comes from the plan that the card shows. The card has no tick (BR25).
  */
-export const SpecialTestFormSchema = QCSpecialTestFieldsSchema.omit({ sampling_plan_key: true, destructive: true }).extend({
+export const SpecialTestFormSchema = QCSpecialTestFieldsSchema.omit({ sampling_plan_key: true }).extend({
   name: z.string(),
   sampling_standard_slug: z.string(),
   sampling_reason: z.string(),

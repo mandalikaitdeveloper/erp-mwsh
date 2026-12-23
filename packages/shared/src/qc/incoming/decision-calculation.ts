@@ -11,10 +11,8 @@ export type DecisionDefectInput = {
 };
 /** Re is always Ac + 1, so the rules read Ac only. */
 export type DecisionPlan = { sample_size: number; ac: number };
-/** A stored special test of a decision, as the API reads it. The REJECT rule reads only `position` (special-test BR26). */
-export type DecisionSpecialTest = { position: number; destructive: boolean };
 /** A special test of a new check with its own plan (special-test BR5, BR9, BR21). */
-export type SpecialTestCheck = { total_issue_qty: number; plan: DecisionPlan; destructive?: boolean | undefined };
+export type SpecialTestCheck = { total_issue_qty: number; plan: DecisionPlan };
 
 /** One active decision of a lot. A corrected decision and a RECHECK have no effect on the lot, so the caller leaves them out (`activeDecisions`). */
 export type LotDecision = {
@@ -27,8 +25,8 @@ export type LotDecision = {
   uses_earlier_sample: boolean;
   recommendation: QCDecisionRecommendationDTO | null;
   defects: readonly DecisionDefectInput[];
-  /** The special tests of the decision, by position. Absent: none. The rules ignore `destructive`, so a read without it fits. */
-  special_tests?: readonly { position: number; destructive?: boolean | undefined }[] | undefined;
+  /** The special tests of the decision, by position. Absent: none. The REJECT rule reads only `position` (special-test BR26). */
+  special_tests?: readonly { position: number }[] | undefined;
 };
 /** One stored check of a lot, also a corrected one and a "Cek ulang": what the carried issue reads (full-inspection BR19). */
 export type LotCheck = LotDecision & { reversed?: boolean | undefined; deviation_reason: string | null };
@@ -36,8 +34,6 @@ export type DecisionLot = {
   /** Counted quantity of the lot. */
   lot_qty: number;
   undecided_qty: number;
-  /** The units of the posted special-test Goods Issues of the lot (special-test BR22). Absent: 0. */
-  special_sample_qty?: number | undefined;
   /** The issues of every "Cek ulang" that count for REJECT (`recheckIssues`, full-inspection BR19). Absent: 0. */
   carried_issue_qty?: number | undefined;
   /** The part of the carried issues that no final decision has posted yet. Those units stay in the lot. Absent: 0. */
@@ -82,11 +78,6 @@ export function recommendDecision(sampleDefectQty: number, plan: DecisionPlan | 
 /** special-test BR9: the positions (1–3) of the special tests whose Jumlah cacat is at or above their Re. */
 export function specialTestsAtRe(specialTests: readonly SpecialTestCheck[]): number[] {
   return specialTests.flatMap((test, index) => (test.total_issue_qty > test.plan.ac ? [index + 1] : []));
-}
-
-/** The special tests flagged `destructive` at their Re. No rule of this file reads it (special-test BR31). */
-export function destructiveTestAtRe(specialTests: readonly SpecialTestCheck[]): boolean {
-  return specialTestsAtRe(specialTests.filter((test) => test.destructive)).length > 0;
 }
 
 /** full-inspection BR4: a sort needs a sample of its own plan, and units that the sample did not cover. Null: no plan or no own sample. */
@@ -170,7 +161,7 @@ export function recheckIssues(checks: readonly LotCheck[]): { carried_issue_qty:
 export type LotDecisionTotals = {
   good_qty: number;
   reject_qty: number;
-  /** Sum of the baris cacat that make up REJECT (special-test BR13). The REJECT of a decision from before the release counts as covered. */
+  /** Sum of the baris cacat that make up REJECT (special-test BR26). The REJECT of a decision from before the release counts as covered. */
   covered_defect_qty: number;
 };
 export function summarizeLotDecisions(decisions: readonly LotDecision[]): LotDecisionTotals {
@@ -227,17 +218,11 @@ export function needsDeviationReason(
 }
 
 /**
- * special-test BR22: the reject and status rules compare with the accepted quantity minus the posted special-test Goods Issues. The
- * count comparison (`rejectedByCount`) keeps the accepted quantity.
- */
-const withoutSpecialSamples = (lotQty: number, specialSampleQty = 0): bigint => toHundredths(lotQty) - toHundredths(specialSampleQty);
-
-/**
  * lot-inspection BR47: a lot is rejected without lines only as a whole. A lot that lost goods to GOOD or to a Goods Issue needs the
- * lines of its rest, so QC releases it with them. The posted special-test Goods Issues are out of the whole (special-test BR22).
+ * lines of its rest, so QC releases it with them.
  */
 export const canRejectLot = (lot: DecisionLot): boolean =>
-  toHundredths(summarizeLotDecisions(lot.decisions).reject_qty) + toHundredths(lot.undecided_qty) === withoutSpecialSamples(lot.lot_qty, lot.special_sample_qty);
+  toHundredths(summarizeLotDecisions(lot.decisions).reject_qty) + toHundredths(lot.undecided_qty) === toHundredths(lot.lot_qty);
 
 const REASON_REQUIRED: DecisionIssue = { path: ["deviation_reason"], message: "Alasan wajib diisi" };
 
@@ -297,13 +282,10 @@ export function hasOpenHold(decisions: readonly Pick<LotDecision, "result">[]): 
   return decisions.at(-1)?.result === "HOLD";
 }
 
-/**
- * Quality status of a lot (BR50, lot-release BR6). Null before a decision gives one. `specialSampleQty`: the posted special-test
- * Goods Issues of the lot; REJECT is the whole rest after them (special-test BR22).
- */
-export function lotQualityStatus(lotQty: number, decisions: readonly LotDecision[], specialSampleQty = 0): QCLotQualityStatusDTO | null {
+/** Quality status of a lot (BR50, lot-release BR6). Null before a decision gives one. */
+export function lotQualityStatus(lotQty: number, decisions: readonly LotDecision[]): QCLotQualityStatusDTO | null {
   if (hasOpenHold(decisions)) return "HOLD";
   const { good_qty, reject_qty } = summarizeLotDecisions(decisions);
-  if (reject_qty > 0 && toHundredths(reject_qty) === withoutSpecialSamples(lotQty, specialSampleQty)) return "REJECT";
+  if (reject_qty > 0 && toHundredths(reject_qty) === toHundredths(lotQty)) return "REJECT";
   return good_qty > 0 ? "RELEASE" : null;
 }

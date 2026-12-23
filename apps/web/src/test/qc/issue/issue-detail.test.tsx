@@ -113,12 +113,14 @@ async function sendReversal() {
 }
 
 describe("Goods Issue detail of a QC lot: Balik (special-test AC57, N9, DS-M07)", () => {
-  it("AC57 shows the lot code and no mark of a special test, and Balik is on", async () => {
+  it("AC57 shows the lot code and no mark of a special test, and Balik is on without a text", async () => {
+    // The answer still carries the old special_test (H06): the contract leaves it out.
     detail.mockResolvedValue(lotIssue());
     renderPage(REVERSER);
     expect((await screen.findAllByText("L1")).length).toBeGreaterThan(0);
     expect(screen.queryByText(/uji khusus/i)).toBeNull();
     expect(pageButton().disabled).toBe(false);
+    expect(pageButton().hasAttribute("aria-describedby")).toBe(false);
   });
 
   it("permission matrix: a reader without qc:issue:reverse sees the Goods Issue but no Balik", async () => {
@@ -126,15 +128,6 @@ describe("Goods Issue detail of a QC lot: Balik (special-test AC57, N9, DS-M07)"
     renderPage(["qc:issue:read"]);
     expect((await screen.findAllByText("L1")).length).toBeGreaterThan(0);
     expect(screen.queryByText(BALIK, { selector: "button" })).toBeNull();
-  });
-
-  it("AC57 a decided lot blocks no reversal: an answer that still says LOT_DECIDED leaves Balik on, without a text", async () => {
-    detail.mockResolvedValue(lotIssue({ reversal_blocked: "LOT_DECIDED" }));
-    renderPage(REVERSER);
-    expect((await screen.findAllByText("L1")).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Lot sudah diputuskan")).toBeNull();
-    expect(pageButton().disabled).toBe(false);
-    expect(pageButton().hasAttribute("aria-describedby")).toBe(false);
   });
 
   it("full-inspection AC23 Balik is off with its text while a sort result is active (reversal_blocked LOT_SORTED)", async () => {

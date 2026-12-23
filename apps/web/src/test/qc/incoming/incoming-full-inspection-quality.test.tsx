@@ -175,7 +175,7 @@ describe("the choice Sortir 100% of Cek Kualitas", () => {
     expect(screen.queryByText(/sortir tidak bisa memeriksa/)).toBeNull();
     expect(screen.queryByRole("textbox", { name: /^Alasan/ })).toBeNull();
     click(SAVE);
-    await waitFor(() => expect(item()).toMatchObject({ result: "HOLD", full_inspection: true, total_reject_qty: 3, special_tests: [{ destructive: false, total_issue_qty: 1 }] }));
+    await waitFor(() => expect(item()).toMatchObject({ result: "HOLD", full_inspection: true, total_reject_qty: 3, special_tests: [{ name: "Uji Bocor", total_issue_qty: 1 }] }));
     expect(item()).not.toHaveProperty("deviation_reason");
   });
 });

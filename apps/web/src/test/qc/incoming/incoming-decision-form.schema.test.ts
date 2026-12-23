@@ -317,7 +317,7 @@ describe("special-test: the entries and the request", () => {
         expect(form.result).toBe("RELEASED");
     });
 
-    test("AB1 BR25 the request sends each card without a quantity, and `destructive` as the constant false; its photos follow the visual photos", () => {
+    test("AB1 BR25 the request sends each card without a quantity and without the old tick; its photos follow the visual photos", () => {
         const visual = photo("visual.jpg");
         const bocor = photo("bocor.jpg");
         const form = specialFormOf({}, {
@@ -328,17 +328,17 @@ describe("special-test: the entries and the request", () => {
         const { photos, decision_items: [item] } = form.command();
         expect(photos).toEqual([visual, bocor]);
         expect(item.special_tests).toEqual([{
-            name: "Uji Bocor", destructive: false, sampling_plan_key: SPECIAL_KEY, total_issue_qty: 1,
+            name: "Uji Bocor", sampling_plan_key: SPECIAL_KEY, total_issue_qty: 1,
             defects: [{ defect_qty: 1, reason: "Bocor di tutup", photos: [{ file_position: 2 }] }],
         }]);
-        expect(Object.keys(item.special_tests![0]!).sort()).toEqual(["defects", "destructive", "name", "sampling_plan_key", "total_issue_qty"]);
+        expect(Object.keys(item.special_tests![0]!).sort()).toEqual(["defects", "name", "sampling_plan_key", "total_issue_qty"]);
     });
 
     test("AC15 a chosen version sends its slug, its reason, and the key of its SPECIAL read", () => {
         const form = specialFormOf({}, ticked(special({ sampling_standard_slug: "kritis", sampling_reason: " Botol kaca baru " })));
         expect(form.context.special.plans[0]).toEqual({ plan: kritisSpecial, chosen: true });
         expect(form.command().decision_items[0].special_tests).toEqual([{
-            name: "Uji Bocor", destructive: false, sampling_plan_key: KRITIS_KEY, sampling_standard_slug: "kritis", sampling_reason: "Botol kaca baru", total_issue_qty: 0,
+            name: "Uji Bocor", sampling_plan_key: KRITIS_KEY, sampling_standard_slug: "kritis", sampling_reason: "Botol kaca baru", total_issue_qty: 0,
         }]);
         expect(specialFormOf({}, ticked(special({ sampling_standard_slug: "kritis" }))).errors).toEqual({ "special_tests.0.sampling_reason": "Alasan wajib diisi" });
     });
@@ -364,7 +364,7 @@ describe("special-test: the entries and the request", () => {
         expect(specialFormOf({}, ticked(special({ total_issue_qty: "" }))).errors).toEqual({ "special_tests.0.total_issue_qty": "Total issue wajib diisi" });
         const zero = specialFormOf({}, ticked(special({ total_issue_qty: "0" })));
         expect(zero.errors).toEqual({});
-        expect(zero.command().decision_items[0].special_tests).toEqual([{ name: "Uji Bocor", destructive: false, sampling_plan_key: SPECIAL_KEY, total_issue_qty: 0 }]);
+        expect(zero.command().decision_items[0].special_tests).toEqual([{ name: "Uji Bocor", sampling_plan_key: SPECIAL_KEY, total_issue_qty: 0 }]);
     });
 
     test("AC9 Total Issue 14 of a 13 pcs test is refused; 13 saves", () => {
@@ -499,8 +499,9 @@ describe("special-test: drafts, start values, and field paths", () => {
         const form = specialFormOf({}, restored!);
         expect(form.errors).toEqual({});
         expect(form.command().decision_items[0]).toMatchObject({
-            result: "HOLD", total_reject_qty: 3, special_tests: [{ name: "Uji Bocor", destructive: false, total_issue_qty: 1, defects: [{ defect_qty: 1, reason: "Bocor di segel" }] }],
+            result: "HOLD", total_reject_qty: 3, special_tests: [{ name: "Uji Bocor", total_issue_qty: 1, defects: [{ defect_qty: 1, reason: "Bocor di segel" }] }],
         });
+        expect(form.command().decision_items[0].special_tests![0]).not.toHaveProperty("destructive");
     });
 
     // A check with mixed lines: the visual line 3 and the line 1 of its special test "Uji Bocor".
@@ -535,8 +536,6 @@ describe("special-test: drafts, start values, and field paths", () => {
             ...ticked(special(), special({ name: "Uji Tekan", total_issue_qty: "2", defects: [line("1", "b", [photo(), photo()]), line("1")] })),
         });
         expect(mapPath("decision_items.0.special_tests.1.name")).toBe("special_tests.1.name");
-        // BR25: the card has no tick, so a refusal of the old field is a form message.
-        expect(mapPath("decision_items.0.special_tests.1.destructive")).toBeNull();
         expect(mapPath("decision_items.0.special_tests.1")).toBe("special_tests.1.sampling_standard_slug");
         expect(mapPath("decision_items.0.special_tests.1.sampling_plan_key")).toBe("special_tests.1.sampling_standard_slug");
         expect(mapPath("decision_items.0.special_tests.1.sampling_reason")).toBe("special_tests.1.sampling_reason");
@@ -603,7 +602,7 @@ describe("full-inspection: the choice Sortir 100% (BR1–BR4, BR14)", () => {
         expect(asksDeviationReason(form.entered, form.context)).toBe(false);
         expect(form.errors).toEqual({});
         const item = form.command().decision_items[0];
-        expect(item).toMatchObject({ result: "HOLD", full_inspection: true, total_reject_qty: 3, special_tests: [{ name: "Uji Bocor", destructive: false, total_issue_qty: 1 }] });
+        expect(item).toMatchObject({ result: "HOLD", full_inspection: true, total_reject_qty: 3, special_tests: [{ name: "Uji Bocor", total_issue_qty: 1 }] });
         expect(item).not.toHaveProperty("deviation_reason");
     });
 

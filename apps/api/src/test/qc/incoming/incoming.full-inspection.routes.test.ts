@@ -260,7 +260,7 @@ describe("the move is not offered (BR4, AC29, A3)", () => {
         await save(seeded, { result: "HOLD", defects: [], deviation_reason: "Cetakan pudar" });
         // The HOLD keeps the plan of the first sample (80), which is below the 400 that are left.
         expect((await checksOf(seeded)).decisions.at(-1)).toMatchObject({ result: "HOLD", defect_qty: null, sampling_plan: { sample_size: 80 } });
-        await expectRefused(seeded, [await bodyOf(seeded, "QUALITY"), await bodyOf(seeded, "QUALITY", { reason: "Sortir saja" })], NOT_OFFERED);
+        await expectRefused(seeded, [await bodyOf(seeded, "QUALITY")], NOT_OFFERED);
     });
 
     test("a HOLD without a plan, and a HOLD whose sample covered the lot, are refused", async () => {
@@ -304,20 +304,17 @@ describe("the move needs no reason (special-test BR31; plan 2026-12-22-qc-no-des
     });
 
     for (const { check, seed } of [{ check: "QUALITY", seed: () => seedHeldTest(AT_RE) }, { check: "COUNT", seed: () => seedHeldCount() }] as const) {
-        test(`${check}: a reason that an older screen still sends is not stored`, async () => {
+        test(`${check}: a reason that an older screen still sends is refused at the request, also a blank one; nothing changes`, async () => {
             const seeded = await seed();
-            const answer = await move(seeded, check, { reason: "  Supplier minta sortir  " });
-            expect(answer.status).toBe(201);
-            expect(await ordersOf(seeded)).toMatchObject([{ at_check: false, reason: null }]);
-            const lot = incomingOf(answer).items![0]!.lots[0]!;
-            const held = check === "QUALITY" ? lot.decisions[0]! : lot.counts[0]!;
-            expect(held.full_inspection).toMatchObject({ reason: null });
+            const withReason = (reason: string) => bodyOf(seeded, check, { reason });
+            await expectRefused(seeded, [await withReason("  Supplier minta sortir  "), await withReason("")], { status: 422, code: "VALIDATION_ERROR", paths: [[]] });
+            expect(await ordersOf(seeded)).toEqual([]);
         });
     }
 });
 
 describe("the request (H02, S06)", () => {
-    test("422 for an unknown check, a hidden field, a NUL, a long reason, and a missing key; nothing changes", async () => {
+    test("422 for an unknown check, a hidden field, a NUL, and a missing key; nothing changes", async () => {
         const seeded = await seedHeldQuality();
         const body = await bodyOf(seeded, "QUALITY");
         const { idempotency_key: _key, ...withoutKey } = body;
@@ -326,8 +323,6 @@ describe("the request (H02, S06)", () => {
             [{ ...body, at_check: true }, [[]]],
             [{ ...body, ba_number: "BA-QC-KUA-1" }, [[]]],
             [{ ...body, lot_slug: "lot\u0000" }, [["lot_slug"]]],
-            [{ ...body, reason: "a\u0000b" }, [["reason"]]],
-            [{ ...body, reason: "x".repeat(501) }, [["reason"]]],
             [withoutKey, [["idempotency_key"]]],
         ];
         for (const [invalid, paths] of cases) await expectRefused(seeded, [invalid], { status: 422, code: "VALIDATION_ERROR", paths });
@@ -405,12 +400,12 @@ describe("replay, versions, and races (S11, D14, T08, N17)", () => {
         });
     }
 
-    test("the same key with another check, reason, version, or lot gets 409 IDEMPOTENCY_CONFLICT", async () => {
+    test("the same key with another check, version, or lot gets 409 IDEMPOTENCY_CONFLICT", async () => {
         const seeded = await seedHeldQuality();
         const body = await bodyOf(seeded, "QUALITY");
         expect((await post(seeded, body)).status).toBe(201);
         const changes: Body[] = [
-            { check: "COUNT" }, { reason: "Alasan lain" }, { expected_version: Number(body.expected_version) + 1 },
+            { check: "COUNT" }, { expected_version: Number(body.expected_version) + 1 },
             { expected_lot_version: Number(body.expected_lot_version) + 1 }, { lot_slug: "lot-other" },
         ];
         await expectRefused(seeded, changes.map((change) => ({ ...body, ...change })), { status: 409, code: "IDEMPOTENCY_CONFLICT" });

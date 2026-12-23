@@ -89,8 +89,6 @@ export type QCSpecialTestDefectInputDTO = z.input<typeof QCSpecialTestDefectInpu
 // destroyed quantity from the stored plan (sample_size), so a quantity or a Goods Issue line answers 422 (AB1, S10).
 export const QCSpecialTestFieldsSchema = z.strictObject({
   name: QCSpecialTestNameSchema,
-  // "Uji merusak sampel" (BR11).
-  destructive: z.boolean({ error: "Pilih apakah uji merusak sampel" }),
   // The special plan that the card showed (BR5). The server compares it with the current special plan.
   sampling_plan_key: QCSamplingPlanKeySchema,
   // Absent: the Default Uji Khusus. Present: a chosen PUBLISHED version with its reason (BR7).
@@ -263,13 +261,12 @@ export const RequestQCIncomingFinalDecisionSchema = z.strictObject({
 export type RequestQCIncomingFinalDecisionDTO = z.input<typeof RequestQCIncomingFinalDecisionSchema>;
 
 // POST /api/app/qc/incoming/:slug/full-inspections (full-inspection BR13): Kepala QC moves an open HOLD to "Sortir 100%" or
-// "Hitung 100%". The server knows when the reason is required (BR14).
+// "Hitung 100%". The move takes no reason (special-test BR31), so a sent reason is an unknown key.
 export const RequestQCIncomingFullInspectionSchema = z.strictObject({
   expected_version: QCVersionSchema,
   idempotency_key: QCIdempotencyKeySchema,
   lot_slug: refuseNulCharacter(StockSlugSchema),
   expected_lot_version: QCVersionSchema,
   check: QCFullInspectionCheckEnumSchema,
-  reason: DecisionReasonSchema.optional(),
 });
 export type RequestQCIncomingFullInspectionDTO = z.input<typeof RequestQCIncomingFullInspectionSchema>;

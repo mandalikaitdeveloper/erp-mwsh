@@ -138,6 +138,26 @@ describe("T13 POST /qc/incoming/:slug/decisions with special tests: the parse (B
         expect((await sendDecision(t, path, await recheck())).status).toBe(201);
         expect(await prisma.qCIssue.count()).toBe(0);
     });
+
+    test("AC58, AB13: the old tick destructive, true or false, is refused at special_tests.0 before any file is stored; without it the Hold answers 201", async () => {
+        const { seeded, path } = await seedL1();
+        const t = await decider();
+        // A Hold at the Re of "Uji Bocor" (1 issue, Ac 0): an old tab would send the tick to take its 13 units out of the lot.
+        const hold = () => specialCheckOf(seeded, { result: "HOLD", defects: [defectItem(1, "Penyok", [1])] }, (key) => [specialTestItem(key, { defects: [defectItem(1, "Bocor", [2])] })]);
+        const before = await savedStateOf(seeded);
+
+        for (const destructive of [true, false]) {
+            const tick = (item: Record<string, unknown>) => ({ ...item, special_tests: (item.special_tests as Array<Record<string, unknown>>).map((test) => ({ ...test, destructive })) });
+            put.mockClear();
+            expect(await answerOf(await sendRaw(t, path, await hold(), tick)))
+                .toEqual({ status: 422, code: "VALIDATION_ERROR", details: [[["decision_items", 0, "special_tests", 0], 'Unrecognized key: "destructive"']] });
+            expect(put.mock.calls).toEqual([]);
+        }
+        expect(await savedStateOf(seeded)).toEqual(before);
+
+        expect((await sendDecision(t, path, await hold())).status).toBe(201);
+        expect(await prisma.qCIssue.count()).toBe(0);
+    });
 });
 
 describe("T13 POST /qc/incoming/:slug/decisions with special tests: who may send it (S01, S05, BR7)", () => {

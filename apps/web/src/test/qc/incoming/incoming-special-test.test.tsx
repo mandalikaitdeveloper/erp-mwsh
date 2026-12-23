@@ -88,7 +88,7 @@ const formula = (n: number) => card(n).getByRole("group", { name: "Rumus pengece
 const save = () => screen.getByRole("button", { name: SAVE });
 const item = (call = 0) => decideMock.mock.calls[call]![1].decision_items[0];
 /** One sent special test: the names of the shared item, the plan key of the plan that the card showed. */
-const sentTest = (fields: Wire = {}) => ({ name: "Uji Bocor", destructive: false, sampling_plan_key: SPECIAL_KEY, total_issue_qty: 0, ...fields });
+const sentTest = (fields: Wire = {}) => ({ name: "Uji Bocor", sampling_plan_key: SPECIAL_KEY, total_issue_qty: 0, ...fields });
 
 beforeEach(() => {
   drafts.clear();
@@ -266,7 +266,7 @@ describe("a special test follows the visual test (BR25)", () => {
     await fillCardLine(1, 1, "1", "Bocor di segel", ["segel.jpg"]);
     pick("Hold");
     click(SAVE);
-    // The request names no sample quantity (AB1), and `destructive` stays the constant false until the contract drops it.
+    // The request names no sample quantity (AB1) and no tick (BR25).
     await waitFor(() => expect(item().special_tests).toEqual([
       sentTest({ total_issue_qty: 1, defects: [{ defect_qty: 1, reason: "Bocor di segel", photos: [{ file_position: 1 }] }] }),
     ]));

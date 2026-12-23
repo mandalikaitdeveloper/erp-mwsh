@@ -23,11 +23,10 @@ export const defectItem = (defect_qty: number, reason = "Kemasan rusak", positio
 
 /**
  * One special test (special-test api.md → Special test item) on the given special plan key: "Uji Bocor", and without
- * `total_issue_qty` its Total Issue is the sum of its lines. The request keeps `destructive: false` until T16 of
- * docs/plans/2026-12-22-qc-no-destructive-test.md removes the field.
+ * `total_issue_qty` its Total Issue is the sum of its lines.
  */
 export const specialTestItem = (sampling_plan_key: string, row: Partial<SpecialTestItem> = {}): SpecialTestItem => ({
-    name: "Uji Bocor", destructive: false, sampling_plan_key,
+    name: "Uji Bocor", sampling_plan_key,
     total_issue_qty: (row.defects ?? []).reduce((total, defect) => total + defect.defect_qty, 0), ...row,
 });
 

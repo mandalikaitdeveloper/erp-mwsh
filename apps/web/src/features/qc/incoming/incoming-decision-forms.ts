@@ -515,13 +515,10 @@ const isNewPhoto = (photo: DefectPhoto): photo is QCFileSelection => "file" in p
 
 type PhotoInput = QCDecisionDefectInputDTO["photos"] extends (infer Photo)[] | undefined ? Photo : never;
 
-/**
- * One card of the request. It never names a sample quantity: the plan gives n unit (AB1). The card has no tick (BR25), so `destructive`
- * is the constant false until the contract drops the field (plan N4).
- */
+/** One card of the request. It never names a sample quantity: the plan gives n unit (AB1). The card has no tick (BR25). */
 function toSpecialTest(test: SpecialTestLine, shown: SpecialTestPlan | undefined, photoOf: (photo: DefectPhoto) => PhotoInput): QCSpecialTestFieldsDTO {
   const body: QCSpecialTestFieldsDTO = {
-    name: test.name.trim(), destructive: false, sampling_plan_key: shown?.plan?.plan_key ?? "", total_issue_qty: readQuantity(test.total_issue_qty),
+    name: test.name.trim(), sampling_plan_key: shown?.plan?.plan_key ?? "", total_issue_qty: readQuantity(test.total_issue_qty),
   };
   if (test.sampling_standard_slug) {
     body.sampling_standard_slug = test.sampling_standard_slug;
