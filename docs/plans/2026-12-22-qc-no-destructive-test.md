@@ -187,3 +187,6 @@ Notes:
 | review-QA | r1 | codex:gpt-6-luna (high, two slices) | `d517d9687` | `worker-start --agent codex` (ctx_35703b60ed67, ctx_3180bfed6b48) | REVISE, 3 medium | `docs/reviews/2026-12-23-qc-no-destructive-test-qa-r1.md`; all accepted |
 | contract | QA r1 fixes | claude:claude-opus-5-5 (orca, ctx_cc89ff21c54a) | `17eda6b77` → `a4066ed09` | UI test AB13 with a mutation; security re-review of both tracks; web gate; two migration tests | 0 | no source change; no security finding |
 | verify | – | claude:claude-opus-5-6 | `a4066ed09` | web `test:ui`, web gate, `check:security` | 0 | web UI 5165, web logic 5625 pass; the API, shared, and migration results of `6919fa684` stand because no file of them changed |
+| review-CODE branch | r3 | codex:gpt-6-luna (high) | `7d0cf658c` | ctx_01debd095fce | APPROVED, 0 findings | `docs/reviews/2026-12-23-qc-no-destructive-test-code-branch-r3.md` |
+| review-QA | r2 | codex:gpt-6-luna (high) | `47c008f03` | ctx_3395b0bfd9c5 | APPROVED, 0 findings | `docs/reviews/2026-12-23-qc-no-destructive-test-qa-r2.md` |
+| integration | main `c7995607e` | – | – | `git merge-tree` | 7 conflicts | PR #1078 (form templates) merged; its new code reads `destructive` and `special_test_id`. The worker merges `main`; then verify, CODE delta review, and QA again |
