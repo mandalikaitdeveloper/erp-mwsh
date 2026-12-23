@@ -239,7 +239,8 @@ Messages. Success: toast "Rekomendasi FFO Januari 2027 ditolak. Menunggu revisi 
 Failures follow the same split as Setujui (R37): a request error (400 reason, 409 `IDEMPOTENCY_CONFLICT`, 413, 429, 503) shows
 in the dialog and never as a unit cause; a request with one unit that the server refuses answers 409 and the dialog
 shows an `Alert` with "Muat Ulang"; a request with several units answers 200 and each refused unit is a row of "Hasil".
-A bulk reject of several units shows the toast "2 unit ditolak" from `rejected_count`. "Hasil" opens only when
+A bulk reject of several units shows the toast "2 unit ditolak" from `rejected_count`, only when `rejected_count` is
+above 0: a run where every unit is skipped shows no success toast, never "0 unit ditolak". "Hasil" opens only when
 `skipped_count` is above 0, and it shows `rejected_count` and `skipped_count` (G5, AC64).
 
 ### Konfirmasi Kosong dialog
@@ -257,8 +258,8 @@ Batal @muted | Konfirmasi Kosong @primary
 |---|---|---|---|---|
 | Konfirmasi Kosong | the `idempotency_key` of this dialog open, the units (`unit`, `fingerprint`, `lifecycle_id`) of one month | `POST /api/app/forecast/recommendation/confirm-empty` | `forecast:rm:approve` | AC19, AC20, AC16g |
 
-Messages. Success: toast "15 unit kosong dikonfirmasi" from `confirmed_empty_count`. "Hasil" opens only when
-`skipped_count` is above 0 (AC63). 422 for a single non-empty unit: the dialog
+Messages. Success: toast "15 unit kosong dikonfirmasi" from `confirmed_empty_count`, only when it is above 0: a run
+where every unit is skipped shows no success toast. "Hasil" opens only when `skipped_count` is above 0 (AC63). 422 for a single non-empty unit: the dialog
 stays with the `Alert` "Unit ini punya WO dengan qty. Gunakan Setujui." One unit that the server refuses
 for another reason (409 `SIGN_OFF_STALE` or `RECOMMENDATION_WRONG_STAGE`) shows an `Alert` with "Muat Ulang". Several
 units answer 200: each refused unit is a row of "Hasil" with its cause (`NOT_EMPTY`, `SIGN_OFF_STALE`, `WRONG_STAGE`,
