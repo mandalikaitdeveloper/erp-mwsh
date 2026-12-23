@@ -97,6 +97,7 @@ Facts that are **derived, not stored**:
 - `source_units` of a PO line (BR22): read from the allocation, its WO, and its sign-off rows.
 - The Draft POs of a unit (BR22): read from the allocations that carry the APPROVER row id. No column on the PO. The history of their creation and deletion is not derived: the event rows hold it.
 - The finished state of a legacy unit (BR27): computed from its WOs and allocations on each request. No status column.
+- `active_line_qty` of an allocation (BR29, A31): the remainder in the PO line unit, `max(0, floor2(allocated_qty × d / n) − cancelled_line_qty)`. The PO read computes it. No column.
 
 The WO Priority on an allocation is **stored on purpose**: the PO line keeps the Priority of the approve, also after
 PPIC changes the WO later (BR11). It is a fact of a moment, not a derived value.
