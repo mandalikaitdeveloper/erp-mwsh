@@ -1,7 +1,7 @@
 import type { QCInspectionQuantityResultDTO, QCInspectionStatusDTO, ResponseQCInspectionFormDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
-import { formatBusinessDate, qty } from "../../qc-format";
+import { formatBusinessDate, qty } from "@/features/qc/qc-format";
 import { lotSourceFieldsWithoutItem, signatureBox, type LotPrint } from "./lot-document";
 
 /** `form`: the `inspection_form` of the lot. The server computes it, and this print only formats it (FA10). */

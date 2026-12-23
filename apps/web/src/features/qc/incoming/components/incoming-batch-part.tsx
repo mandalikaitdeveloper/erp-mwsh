@@ -10,7 +10,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
 import { isLotBatchOpen } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { useQCRefusal } from "../../use.qc-command";
+import { useQCRefusal } from "@/features/qc/use.qc-command";
 import { useIncomingSupplierBatch, type SupplierBatchRecovery } from "../use.incoming-supplier-batch";
 import { IncomingBatchDialog } from "./incoming-batch-dialog";
 

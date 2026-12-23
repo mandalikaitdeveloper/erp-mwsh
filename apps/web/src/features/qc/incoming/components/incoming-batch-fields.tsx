@@ -3,7 +3,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { formatSjDate, formatSjNumber } from "../../qc-format";
+import { formatSjDate, formatSjNumber } from "@/features/qc/qc-format";
 import type { SupplierBatchFormValues } from "../incoming-supplier-batch-form.schema";
 import { InternalSjBadge } from "./internal-batch-badge";
 import { dateTouchField, touchField } from "./lot-fields";

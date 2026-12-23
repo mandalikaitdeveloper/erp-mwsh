@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import { QCInternalSjBadge } from "../../components/qc-ui";
+import { QCInternalSjBadge } from "@/features/qc/components/qc-ui";
 import { INTERNAL_BATCH_MARK } from "../prints/lot-document";
 
 /** The muted mark beside an internal batch number: "Tanpa batch supplier" (final-decision BR60). */
