@@ -1,0 +1,337 @@
+import { useEffect, useState, type RefObject } from "react";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft, PackageCheck, PackageMinus, Paperclip, FileText, Undo2, XCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Can } from "@/components/auth/can";
+import { usePageTitle } from "@/components/providers/page-title";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { poPermission } from "@/features/purchase/po/po-permissions";
+import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
+import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
+import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { canCancelIncoming, useIncomingCancel, useIncomingCorrect } from "../use.incoming";
+import { useAfterLastCount, type IncomingCountPart } from "../use.incoming-count";
+import { lotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
+import type { IncomingWorkSearch } from "../incoming-work-search";
+import { incomingStatusView } from "../incoming-status";
+import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
+import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
+import { QCField, QCStatusBadge, QCTimeline } from "@/features/qc/components/qc-ui";
+import { formatAuditTime, formatBusinessDate, formatSjDate, formatSjNumber } from "@/features/qc/qc-format";
+import { IncomingLotHistory, IncomingLots } from "./incoming-lots";
+import type { LotActions } from "./incoming-lot-work";
+import type { IncomingCorrectionTarget, IncomingReasonCorrectionTarget } from "./incoming-history-row";
+import { IncomingReceiveDialog } from "./incoming-receive-dialog";
+import { IncomingReceiveNotice, type IncomingReceivePart } from "./incoming-receive-part";
+import { ArrivalPrintButton } from "./arrival-print-button";
+import { IncomingCountDialogs, IncomingCountNotice } from "./incoming-count-actions";
+import { isCountableLot, openCountHold } from "../incoming-count-forms";
+import { decidableLots, finalLots, isHeldLot } from "../incoming-decision-forms";
+import { IncomingDecisionNotice, type IncomingDecisionPart } from "./incoming-decision-actions";
+import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
+import { IssueCreateNotice, IssueDialog } from "@/features/qc/issue/components/issue-dialog";
+import type { IssueCreate } from "@/features/qc/issue/use.issue";
+import { BaUploadNotice, useBaUpload } from "./ba-upload-provider";
+import { FullInspectionMoveDialog, FullInspectionMoveNotice, moveActionOf, type FullInspectionMovePart } from "./full-inspection-move-card";
+import { HoldActionNotice, useHoldAction } from "./hold-action-provider";
+import { IncomingBatchOpener, type IncomingBatchPartState } from "./incoming-batch-part";
+
+type Dialog = "receive" | "cancel" | "attach" | "issue" | "sj" | null;
+
+type IncomingDetailViewProps = {
+  incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO; decision: IncomingDecisionPart; count: IncomingCountPart; batch: IncomingBatchPartState;
+  receive: IncomingReceivePart; move: FullInspectionMovePart;
+  reload: () => Promise<boolean>;
+  issue: IssueCreate;
+  /** The step to open at once. The page keeps it, so a hidden detail does not open it again. */
+  work: RefObject<IncomingWorkSearch>;
+};
+
+/** The loaded Incoming with its tabs, actions, and dialogs. The page (`incoming-detail.tsx`) owns the attempts of every write (FS12, L472). */
+export function IncomingDetailView({ incoming, listSearch, decision, count, receive, move, reload, issue, batch, work }: IncomingDetailViewProps) {
+  usePageTitle(incoming.incoming_number);
+  const { has } = usePermissions();
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [correction, setCorrection] = useState<IncomingReasonCorrectionTarget | null>(null);
+  const cancel = useIncomingCancel(incoming.slug);
+  const correct = useIncomingCorrect(incoming.slug);
+  const status = incomingStatusView(incoming);
+  const items = incoming.items ?? [];
+  const lots = items.flatMap((item) => item.lots);
+  const uncounted = lots.filter(isCountableLot).length;
+  const ready = decidableLots(incoming).length;
+  // BR34: a held lot waits for a decision, not for a check.
+  const countHolds = new Set(lots.filter(openCountHold).map((lot) => lot.slug));
+  const qualityHolds = decidableLots(incoming).filter(isHeldLot).map(({ lot }) => lot.slug);
+  const toCount = uncounted - countHolds.size;
+  const toCheck = ready - qualityHolds.length;
+  const heldLots = new Set([...countHolds, ...qualityHolds]).size;
+  const released = finalLots(incoming).length;
+  const [tab, setTab] = useState("inspection");
+  // QC keys never grant Purchase category access: actions that touch the PO also need the category key (contract §5).
+  const category = incoming.po.category;
+  const categoryRead = has(poPermission(category, "read"));
+  const categoryReceive = has(poPermission(category, "receive"));
+  const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
+  const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryRead && categoryReceive;
+  const canCancel = canCancelIncoming(incoming) && has(PERMISSIONS.qc.incomingCancel);
+  // The count and its correction show the PO, so the server also asks for the category read key (ui.md → Permission matrix).
+  const countKeys = [PERMISSIONS.qc.incomingCount, poPermission(category, "read"), poPermission(category, "receive")];
+  const countAllowed = countKeys.every(has);
+  // One unknown save at a time: the other writes of this Incoming wait for its result (ui.md → Uncertain save).
+  const decisionUncertain = decision.recovery.command.attempt?.replay ?? false;
+  const upload = useBaUpload();
+  const holdAction = useHoldAction();
+  // An open command keeps its own button, because that button opens its attempt again.
+  const locked = count.uncertain || decisionUncertain || upload.uncertain || holdAction.uncertain || issue.uncertain || batch.uncertain || move.move.uncertain;
+  const otherThan = (own: boolean) => locked && !own;
+  const canCount = received && uncounted > 0 && countAllowed;
+  const decisionAttempt = decision.recovery.command.attempt?.payload;
+  const attempted = decisionAttempt?.kind;
+  const canDecide = decision.allowed && ((received && ready > 0) || attempted === "CHECK");
+  const canFinish = decision.finalAllowed && ((received && released > 0) || attempted === "FINAL");
+  // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).
+  const attachmentWriteKeys = [PERMISSIONS.qc.incomingCreate, poPermission(category, "read")];
+  const attachmentWritable = incoming.status !== "CANCELLED";
+  // Goods Issue starts after the count (spec A3); the API rechecks the rule per lot.
+  const canIssue = received && lots.some((lot) => lot.counted_at !== null) && has(PERMISSIONS.qc.issueWrite);
+  const correctable = (kind: QCIncomingCorrectionKindDTO): boolean => {
+    if (kind === "COUNT") return received && !otherThan(count.uncertain) && countAllowed;
+    return received && !locked && has(PERMISSIONS.qc.incomingCorrect) && (kind === "DECISION" || has(poPermission(category, "reverse")));
+  };
+  const correctionPermissions = (kind: QCIncomingCorrectionKindDTO): PermissionKey[] =>
+    kind === "COUNT"
+      ? countKeys
+      : kind === "DECISION"
+        ? [PERMISSIONS.qc.incomingCorrect]
+        : [PERMISSIONS.qc.incomingCorrect, poPermission(category, "reverse")];
+
+  const attachments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
+  const sjFiles = attachments.filter((attachment) => attachment.document_type === "SURAT_JALAN");
+  let inspectionTitle = status.label;
+  if (canCount && toCount > 0 && canDecide && toCheck > 0) inspectionTitle = "Cek kuantitas dan kualitas tiap lot";
+  else if (canCount && toCount > 0) inspectionTitle = "Cek kuantitas tiap lot";
+  else if (canDecide && toCheck > 0) inspectionTitle = "Cek kualitas tiap lot";
+  else if (canFinish) inspectionTitle = "Simpan keputusan akhir dan kirim barang";
+  else if (canReceive) inspectionTitle = "Terima barang sesuai surat jalan";
+  else if (received && toCount > 0) inspectionTitle = toCheck > 0 ? "Menunggu cek kuantitas dan kualitas" : "Menunggu cek kuantitas";
+  else if (received && toCheck > 0) inspectionTitle = "Menunggu cek kualitas";
+  else if (received && released > 0) inspectionTitle = "Menunggu keputusan rilis Kepala QC";
+  else if (received && heldLots > 0) inspectionTitle = "Lot di-hold, menunggu keputusan rilis";
+
+  // The automatic open checks what the manual buttons check: no other dialog, and no other write with an unknown result.
+  useAfterLastCount(count, incoming, (lotSlug) => {
+    const isReady = finalLots(incoming).some(({ lot }) => lot.slug === lotSlug);
+    const free = dialog === null && correction === null && move.target === null && !batch.dialogOpen && !holdAction.shown && !locked;
+    if (canFinish && isReady && free) decision.show("FINAL", lotSlug);
+  });
+
+  // BR28: each lot has its own buttons, so the two checks do not wait for each other.
+  const decisionDisabled = otherThan(decisionUncertain);
+  const lotActions: LotActions = {
+    count: canCount ? { start: (lotSlug) => count.open({ kind: "COUNT", lotSlug }), disabled: otherThan(count.uncertain) } : undefined,
+    quality: canDecide ? { start: (lotSlug) => decision.show("QUALITY", lotSlug), disabled: decisionDisabled,
+      keptLot: decisionAttempt?.kind === "CHECK" ? decisionAttempt.decision_items[0].lot_slug : undefined } : undefined,
+    final: canFinish ? { start: (lotSlug) => decision.show("FINAL", lotSlug), disabled: decisionDisabled,
+      keptLot: decisionAttempt?.kind === "FINAL" ? decisionAttempt.body.lot_slug : undefined } : undefined,
+    // full-inspection BR13: the keys of the move are the release key and the category read key, never `receive`.
+    move: received && decision.finalAllowed ? moveActionOf(move, incoming, locked) : undefined,
+  };
+
+  // "Putuskan" of Penyerahan opens its step one time, when the user can still do it.
+  useEffect(() => {
+    const { lot: lotSlug, step } = work.current;
+    work.current = {};
+    const lot = lots.find(({ slug }) => slug === lotSlug);
+    if (!lot || !step) return;
+    const steps = lotSteps(lot);
+    if (step === "final" ? steps.final === "READY" : steps[step] !== "DONE") lotActions[step]?.start(lot.slug);
+  }, []);
+
+  const openCorrection = (target: IncomingCorrectionTarget) => {
+    if (target.kind === "COUNT") count.open({ kind: "CORRECTION", sourceSlug: target.sourceSlug, lotSlug: target.lotSlug });
+    else setCorrection(target);
+  };
+  const close = (open: boolean) => { if (!open) setDialog(null); };
+
+  return (
+    <div className="flex w-full flex-col gap-5">
+      <IncomingReceiveNotice receive={receive} onReload={reload} open={dialog === "receive"} />
+      <IncomingCountNotice count={count} allowed={countAllowed} reload={reload} />
+      {(canDecide || canFinish) && <IncomingDecisionNotice decision={decision} />}
+      <HoldActionNotice />
+      <BaUploadNotice />
+      <FullInspectionMoveNotice part={move} onOpen={() => move.open()} onCheck={() => void move.move.check()} />
+      {issue.uncertain && dialog !== "issue" && <IssueCreateNotice create={issue} onOpen={() => setDialog("issue")} />}
+      <Link to="/qc/incoming" search={listSearch} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-3.5" aria-hidden /> Kembali ke daftar Incoming
+      </Link>
+
+      <Card className="rounded-md border-border shadow-none">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">{incoming.incoming_number}</h1>
+            <p className="text-sm font-bold text-foreground">{incoming.supplier.name}</p>
+            <p className="text-xs text-muted-foreground">{incoming.supplier.code} · dibuat {incoming.created_by} · {formatAuditTime(incoming.created_at)}</p>
+          </div>
+          <QCStatusBadge label={status.label} tone={status.tone} />
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <QCField label="Surat Jalan">
+              {formatSjNumber(incoming.sj_number)} · {formatSjDate(incoming.sj_date)}
+            </QCField>
+            <QCField label="PO">
+              {categoryRead ? (
+                <Link to="/purchase/po/$slug" params={{ slug: incoming.po.slug }} className="font-mono text-info hover:underline">
+                  {incoming.po.po_number ?? incoming.po.slug}
+                </Link>
+              ) : (
+                <span className="font-mono">{incoming.po.po_number ?? "—"}</span>
+              )}
+            </QCField>
+            <QCField label="Gudang QC">
+              {incoming.qc_warehouse.name}
+              {incoming.destination_warehouse && <span className="block text-xs text-muted-foreground">Tujuan {incoming.destination_warehouse.name}</span>}
+            </QCField>
+            <QCField label="Terima fisik">
+              {incoming.received_on ? formatBusinessDate(incoming.received_on) : "Belum diterima"}
+              {incoming.receipt && <span className="block font-mono text-xs text-muted-foreground">{incoming.receipt.receipt_number}</span>}
+            </QCField>
+          </div>
+          {incoming.notes && <QCField label="Catatan">{incoming.notes}</QCField>}
+          {incoming.cancel_reason && (
+            <p className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              Dibatalkan oleh {incoming.cancelled_by ?? "—"} ({formatAuditTime(incoming.cancelled_at)}): {incoming.cancel_reason}
+            </p>
+          )}
+          {canCancel && (
+            <div>
+              <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setDialog("cancel")}>
+                <XCircle className="mr-1.5 size-3.5" aria-hidden /> Batalkan
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Tabs value={tab} onValueChange={setTab} className="gap-4">
+        <TabsList aria-label="Bagian Incoming" className="max-w-full">
+          <TabsTrigger value="inspection">Pemeriksaan</TabsTrigger>
+          <TabsTrigger value="documents">Dokumen ({attachments.length})</TabsTrigger>
+          <TabsTrigger value="history">Riwayat</TabsTrigger>
+        </TabsList>
+        <TabsContent value="inspection" className="space-y-4">
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-md border-l-4 border-primary bg-muted/60 px-4 py-3">
+            <div aria-live="polite">
+              <h2 className="font-semibold">{inspectionTitle}</h2>
+              {received && <p className="text-sm text-muted-foreground">
+                {toCount > 0 && `${toCount} lot menunggu cek kuantitas. `}
+                {toCheck > 0 && `${toCheck} lot menunggu cek kualitas. `}
+                {heldLots > 0 && `${heldLots} lot di-hold. `}
+                {released > 0 && `${released} lot menunggu keputusan rilis. `}
+                {incoming.summary.outstanding_loan_qty > 0 && "Masih ada pinjaman yang perlu diselesaikan."}
+              </p>}
+              {incoming.status === "AWAITING_RECEIPT" && !canReceive && (
+                <p className="text-sm text-muted-foreground">Menunggu petugas penerimaan mencatat barang yang tiba.</p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {canReceive && (
+                <Button type="button" size="sm" onClick={() => setDialog("receive")}>
+                  <PackageCheck className="mr-1.5 size-3.5" aria-hidden /> Terima Fisik
+                </Button>
+              )}
+              <IncomingBatchOpener batch={batch} incoming={incoming} locked={locked} />
+              <ArrivalPrintButton incoming={incoming} />
+            </div>
+          </section>
+          <Card>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+              <CardTitle>Item dan lot</CardTitle>
+              {sjFiles.length > 0 && categoryRead && <Button size="sm" variant="ghost" onClick={() => sjFiles.length === 1 ? setDialog("sj") : setTab("documents")}>
+                <FileText aria-hidden /> Lihat SJ
+              </Button>}
+            </CardHeader>
+            <CardContent><IncomingLots incoming={incoming} locked={locked} actions={lotActions} /></CardContent>
+          </Card>
+          {canIssue && (
+            <Button type="button" size="sm" variant="outline" disabled={otherThan(issue.uncertain)} onClick={() => setDialog("issue")}>
+              <PackageMinus className="mr-1.5 size-3.5" aria-hidden /> Keluarkan Barang
+            </Button>
+          )}
+        </TabsContent>
+        <TabsContent value="documents">
+          <Card className="rounded-md border-border shadow-none">
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
+              <CardTitle className="text-sm font-bold">Dokumen kiriman</CardTitle>
+              {attachmentWritable && (
+                <Can allOf={attachmentWriteKeys}>
+                  <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setDialog("attach")}>
+                    <Paperclip className="mr-1.5 size-3.5" aria-hidden /> Tambah Lampiran
+                  </Button>
+                </Can>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {attachments.some((file) => file.document_type === "PACKING_LIST") && (
+                <p className="text-sm text-muted-foreground">Gunakan packing list untuk mencocokkan rincian kemasan. Jumlah dokumen per item berasal dari surat jalan.</p>
+              )}
+              <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={attachmentWritable && !locked && has(PERMISSIONS.qc.incomingCreate) && categoryRead} deleteAllOf={attachmentWriteKeys} canDownload={categoryRead} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="history">
+          <Card className="rounded-md border-border shadow-none">
+            <CardHeader>
+              <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <IncomingLotHistory incoming={incoming} correctable={correctable} correctionPermissions={correctionPermissions} onCorrect={openCorrection} />
+              <QCTimeline events={incoming.timeline ?? []} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+      {dialog === "sj" && sjFiles[0] && categoryRead && <AttachmentPreviewDialog open onOpenChange={close} attachment={sjFiles[0]} ownerType="INCOMING" ownerSlug={incoming.slug} />}
+      <IncomingReceiveDialog open={dialog === "receive" && !receive.landed} onOpenChange={close} incoming={incoming} receive={receive.command} reload={reload} canPreview={categoryRead}
+        onRecoveryChange={receive.setRecovering} />
+      <IncomingCountDialogs incoming={incoming} count={count} reload={reload} />
+      <FullInspectionMoveDialog incoming={incoming} part={move} locked={locked} />
+      <IssueDialog open={dialog === "issue"} onOpenChange={close} incomingSlug={incoming.slug} create={issue} />
+      <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} />
+      <QCReasonDialog
+        open={dialog === "cancel"}
+        onOpenChange={close}
+        icon={XCircle}
+        title="Batalkan Kedatangan"
+        description="Alokasi sisa PO dilepas. Pembatalan hanya berlaku sebelum barang diterima fisik."
+        confirmLabel="Batalkan Kedatangan"
+        destructive
+        onSubmit={(reason) => cancel.mutateAsync({ expected_version: incoming.version, reason })}
+      />
+      {correction !== null && (
+        <QCReasonDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setCorrection(null);
+          }}
+          icon={Undo2}
+          title="Koreksi Transaksi Lot"
+          description={`Membalik ${correction.label}. Transaksi turunan aktif harus diselesaikan dahulu.`}
+          confirmLabel="Simpan Koreksi"
+          destructive
+          onSubmit={(reason) => correct.mutateAsync({
+            expected_version: incoming.version,
+            expected_po_version: correction.kind === "DECISION" ? undefined : incoming.po.version,
+            correction_kind: correction.kind,
+            source_event_slug: correction.sourceSlug,
+            reason,
+          })}
+        />
+      )}
+    </div>
+  );
+}

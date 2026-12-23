@@ -6,6 +6,7 @@ import { useIncomingDetail } from "@/features/qc/incoming/use.incoming";
 import { useIncomingCountPart, type CountTarget } from "@/features/qc/incoming/use.incoming-count";
 import { ResponseQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { plainLot, wireIncoming } from "../qc.fixtures";
+import { draftRead } from "../draft-read";
 import { WithBaUpload } from "./ba-upload.render";
 import { signedIn } from "./render-incoming-hook";
 
@@ -42,13 +43,14 @@ function Page({ incoming, target, reload }: { incoming: ResponseQCIncomingDTO; t
   );
 }
 
-export function openCount(incoming: ResponseQCIncomingDTO, target: CountTarget = { kind: "COUNT" }, grants = ["qc:incoming:read", "qc:incoming:release"]) {
+export async function openCount(incoming: ResponseQCIncomingDTO, target: CountTarget = { kind: "COUNT" }, grants = ["qc:incoming:read", "qc:incoming:release"]) {
   const { wrapper } = signedIn(grants);
   vi.mocked(incomingService.detail).mockResolvedValue(incoming);
   const reload = vi.fn(async () => true);
   const view = render(<Page incoming={incoming} target={target} reload={reload} />, { wrapper });
   const open = () => fireEvent.click(screen.getByRole("button", { name: "Buka" }));
   open();
+  await draftRead();
   return { open, reload, show: (fresh: ResponseQCIncomingDTO) => view.rerender(<Page incoming={fresh} target={target} reload={reload} />) };
 }
 

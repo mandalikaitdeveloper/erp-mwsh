@@ -1,5 +1,6 @@
 import type { QCPackingLineDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { rechecksLeft, rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
+import { minimumOpenedBoxes, offersFullCount } from "@erp/shared/qc/incoming/count-calculation";
+import { openFullInspection, rechecksLeft, rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { formatQuantity } from "@/lib/utils";
 import { round2 } from "../qc-form";
 import { qty } from "../qc-format";
@@ -18,6 +19,8 @@ export type CountLot = CountFormLot & {
   checks: readonly LotCount[];
   /** The open HOLD of the lot: it waits for its follow-up (final-decision BR34). */
   hold: LotCount | undefined;
+  /** Kepala QC can move the open HOLD to "Hitung 100%": it has no order yet, and its count left a box closed (full-inspection BR4, BR13). */
+  can_order_full_count: boolean;
   /** The boxes of the Packing List (final-decision BR22). */
   packing_lines: readonly QCPackingLineDTO[];
 };
@@ -28,12 +31,27 @@ export function openCountHold(lot: Pick<IncomingLot, "counted_at" | "counts">): 
   return lot.counted_at === null && newest?.outcome === "HOLD" ? newest : undefined;
 }
 
+/** The correction of this count ends a "Hitung 100%" that still waits for its result, so it also needs the release key (full-inspection BR18). */
+export function correctionNeedsRelease(lot: Pick<IncomingLot, "counts">, count: Pick<LotCount, "slug">): boolean {
+  const newest = lot.counts.filter((entry) => !entry.reversed).at(-1);
+  return newest?.slug === count.slug && openFullInspection(lot.counts) !== null;
+}
+
+const leavesClosedBox = ({ box_lines, opened_box_count }: LotCount, unit: string | null): boolean =>
+  offersFullCount({ total_box_count: box_lines.reduce((sum, line) => sum + line.box_count, 0), opened_box_count, unit });
+
 /** The lots of the count dialogs. `corrected`: the count that a correction replaces, so it no longer counts as a check. */
 export const countLots = (incoming: ResponseQCIncomingDTO, corrected?: string): CountLot[] =>
   (incoming.items ?? []).flatMap((item) => item.lots.map((lot) => {
     const checks = lot.counts.filter((count) => !count.reversed && count.slug !== corrected);
     const hold = corrected === undefined ? openCountHold(lot) : undefined;
+    // Without the corrected count, the order that it answered is open again (full-inspection api.md → Cases while a HOLD is open).
+    const waits = openFullInspection(lot.counts.filter((count) => count.slug !== corrected)) !== null;
+    const ordered = hold !== undefined && waits;
     return {
+      // The correction of a full count is a full count again (full-inspection BR12).
+      full_count: corrected === undefined ? ordered : waits || lot.counts.some((count) => count.slug === corrected && count.full_count === true),
+      can_order_full_count: hold !== undefined && !ordered && leavesClosedBox(hold, item.rm.uom),
       slug: lot.slug, version: lot.version, unit: item.rm.uom, received_qty: lot.received_qty, surplus_remainder_qty: lot.surplus_remainder_qty,
       lot_code: lot.lot_code, label: `${lot.lot_code} · ${item.rm.name}`, countable: isCountableLot(lot), hold, packing_lines: lot.packing_lines ?? [],
       // A correction of the Release after a HOLD opens that HOLD again, so the same quantity needs its reason again.
@@ -52,11 +70,11 @@ export function countResultText(receivedQty: number, countedQty: number, unit: s
   return `Good ${qty(countedQty, unit)} · ${rest}`;
 }
 
-/** "√40 + 1 = 8 box": where "Jumlah box dibuka" comes from (final-decision BR1). */
+/** "√40 + 1 = 8 box": where "Jumlah box dibuka" comes from (final-decision BR1). A full count has every box as its minimum (full-inspection BR8). */
 export function openedBoxFormula(boxes: number, minimum: number, opened: number): string {
   const root = Math.sqrt(boxes);
   if (opened > minimum) return `Naik dari ${formatQuantity(minimum)} box karena ${formatQuantity(opened)} box tidak sesuai`;
-  if (root + 1 > boxes) return `Semua box dibuka: ${formatQuantity(minimum)} box`;
+  if (root + 1 > boxes || minimum > minimumOpenedBoxes(boxes)) return `Semua box dibuka: ${formatQuantity(minimum)} box`;
   return `√${formatQuantity(boxes)} + 1 = ${formatQuantity(minimum)} box${Number.isInteger(root) ? "" : ", dibulatkan ke atas"}`;
 }
 

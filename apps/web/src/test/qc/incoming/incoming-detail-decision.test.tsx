@@ -22,6 +22,7 @@ import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-d
 import { signInWith, testUser } from "../../purchase/tracking/render-with-store";
 import { plainLot, wireIncoming } from "../qc.fixtures";
 import { leaveUnknown } from "../qc.render";
+import { draftRead } from "../draft-read";
 import { incomingWith, livePlan, noPlan, planFields, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
 
 vi.mock("@tanstack/react-router", async original => ({ ...await original<typeof import("@tanstack/react-router")>(),
@@ -85,6 +86,7 @@ describe("the release decision (final-decision BR36)", () => {
 });
 async function decide(save = "Simpan") {
   fireEvent.click((await screen.findAllByRole("button", { name: "Cek Kualitas" }))[0]!);
+  await draftRead();
   fireEvent.change(screen.getByRole("textbox", { name: /^Total Issue/ }), { target: { value: "0" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Catatan (opsional)" }), { target: { value: "payload-private" } });
   click(save);
@@ -273,6 +275,7 @@ it("DS-M07 an uncertain Unggah BA from Cek Kualitas stays on the page and stops 
   const held = wireLot("lot-hold", { quality_status: "HOLD", decisions: [wireHold()], sampling_plan: planFields });
   page(signInWith(WRITER), undefined, incomingWith([held]));
   fireEvent.click(await screen.findByRole("button", { name: "Tindak Lanjut Hold" }));
+  await draftRead();
   click("Unggah BA");
   const dialog = () => within(screen.getByRole("dialog", { name: "Unggah BA BAH-202612-00001" }));
   fireEvent.change(dialog().getByLabelText("File BA bertanda tangan"), { target: { files: [new File(["%PDF"], "ba.pdf", { type: "application/pdf" })] } });
@@ -547,6 +550,7 @@ describe("T18 AC19 a chosen version refused at the detail page", () => {
       .mockResolvedValue(plansOf(plan(kritis, 1, "e".repeat(64), 20)));
     p.write.mockRejectedValueOnce(changed);
     fireEvent.click(await screen.findByRole("button", { name: "Cek Kualitas" }));
+    await draftRead();
     click("Ubah Standar");
     const standard = screen.getByRole("combobox", { name: "Standar sampling" });
     await waitFor(() => expect(standard.hasAttribute("disabled")).toBe(false));

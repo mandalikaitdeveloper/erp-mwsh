@@ -24,8 +24,8 @@ vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 it.each([
   { list: "baris isi", add: "Tambah Isi Lain", remove: `Hapus baris isi ${QC_COUNT_MAX_BOX_LINES}`, clicks: QC_COUNT_MAX_BOX_LINES - 1 },
   { list: "reject", add: "Tambah Issue", remove: "Hapus issue 2", clicks: 1 },
-])("a removal at the limit of $list gives the focus to $add", ({ add, remove, clicks }) => {
-  openCount(countIncoming([countLot("a", 9_000)]));
+])("a removal at the limit of $list gives the focus to $add", async ({ add, remove, clicks }) => {
+  await openCount(countIncoming([countLot("a", 9_000)]));
   for (let step = 0; step < clicks; step++) click(add);
   expect(dialog().queryByRole("button", { name: add })).toBeNull();
 

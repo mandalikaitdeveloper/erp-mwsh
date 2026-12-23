@@ -9,7 +9,7 @@ import { attachReceiveDocuments } from "../qc.fixture.js";
 import { lotState } from "../qc-flow.fixture.js";
 import { connectTestClient } from "../sampling-standard/sampling-standard.fixture.js";
 import { boxEntry, countBody } from "./incoming.count-body.fixture.js";
-import { checkItem, decisionBody, defectItem, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
+import { checkItem, decisionBody, defectItem, NEW_SAMPLE, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, decide, finalRequestOf, finish } from "./incoming.decision-lot.fixture.js";
 import { seedWarehouse } from "./incoming.direct.fixture.js";
 import { createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR } from "./incoming.fixture.js";
@@ -208,7 +208,7 @@ describe("the tests and the status (BR16-BR20)", () => {
         const lot = await seedReceived();
         await count(lot);
         await check(lot, { ...issues(25), result: "HOLD", notes: "Cek pertama" });
-        await check(lot, { ...issues(3), notes: "Cek kedua", sampling_plan_key: (await read(lot)).row.sampling_plan!.plan_key });
+        await check(lot, { ...issues(3), ...NEW_SAMPLE, notes: "Cek kedua",sampling_plan_key: (await read(lot)).row.sampling_plan!.plan_key });
 
         const { row } = await read(lot);
 

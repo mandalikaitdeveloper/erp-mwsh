@@ -12,6 +12,7 @@ import type {
     ParamQCCountHoldActionDTO, ParamQCDecisionHoldActionDTO, ParamQCIncomingDTO, QCInternalBatchSuggestionQueryDTO, QueryQCIncomingDTO,
 } from "./incoming.schema.js";
 import * as incomingCountService from "./incoming.count.service.js";
+import * as incomingFullInspectionService from "./incoming.full-inspection.service.js";
 import * as incomingHoldActionService from "./incoming.hold-action.service.js";
 import * as incomingReceiveService from "./incoming.receive.service.js";
 import * as incomingService from "./incoming.service.js";
@@ -61,7 +62,7 @@ export const cancelHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
     const body = getValidated<incomingService.CancelIncomingInput>(c, "json");
     const { incoming, replayed } = await incomingService.cancel(slug, body, c.get("user"));
-    if (!replayed) await logActivity(c, "UPDATE", `Cancelled QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.reason}`);
+    if (!replayed) await logActivity(c, "UPDATE", `Cancelled QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${withoutControlChars(body.reason)}`);
     return sendSuccess(c, { ...incoming, replayed }, 200);
 };
 
@@ -95,13 +96,23 @@ export const countHandler = async (c: QCContext) => {
     return sendSuccess(c, { ...incoming, replayed }, 201);
 };
 
+// The move of an open HOLD to "Sortir 100%" or "Hitung 100%" (full-inspection BR13): it creates the order, so the first save is 201.
+export const fullInspectionHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
+    const body = getValidated<incomingFullInspectionService.FullInspectionInput>(c, "json");
+    const { incoming, replayed } = await incomingFullInspectionService.moveToFullInspection(slug, body, c.get("user"));
+    if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
+    await logActivity(c, "CREATE", `Moved a HOLD of QC Incoming ${incoming.incoming_number} (${incoming.slug}) to a full inspection: ${body.check} of lot ${body.lot_slug}`);
+    return sendSuccess(c, { ...incoming, replayed }, 201);
+};
+
 export const correctionHandler = async (c: QCContext) => {
     const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
     const body = getValidated<incomingService.CorrectIncomingInput>(c, "json");
     const { incoming, replayed } = await incomingService.correct(slug, body, c.get("user"));
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
     await logActivity(c, "CREATE",
-        `Corrected QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.correction_kind} ${body.source_event_slug} (${body.reason})`);
+        `Corrected QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.correction_kind} ${body.source_event_slug} (${withoutControlChars(body.reason)})`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
 };
 

@@ -45,6 +45,50 @@ describe("the documents of Cek Kuantitas (final-decision BR6, BR7)", () => {
     expect(renderCountPrint(printOf({ outcome: "HOLD", ba_number: "BAK-202612-00001", reversed: true }))).toContain("DIBATALKAN");
   });
 
+  // full-inspection AC10, AC15, AC16, AC21: the lot of 1.000 in 40 boxes, held at 998 and counted again at 995.
+  describe("Hitung 100% (full-inspection BR8, BR12)", () => {
+    const order = { at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" };
+    const held = (fields: Record<string, unknown> = {}) => ({ outcome: "HOLD", ba_number: "KTS-202612-00001", full_inspection: order, ...fields });
+    const full = (fields: Record<string, unknown> = {}) => wireCount("c-2", { actual_qty: 995, delta_qty: -5, opened_box_count: 40, minimum_opened_box_count: 8, full_count: true, ...fields });
+    const actions = (data: ReturnType<typeof printOf>) => buildCountDocument(data).blocks?.[0]?.lines;
+    const COUNT = [{ label: "Akar Permasalahan", text: null }, { label: "Tindakan Perbaikan", text: "Hitung 100%" }, { label: "Tindakan Pencegahan", text: null }];
+
+    test("AC10 the Laporan Kuantitas of the result names the full count and a shortage of 5, not 7", () => {
+      const data = printOf(held(), { accepted_qty: 995, counts: [wireCount("c-1", held()), full()] });
+      const result = { ...data, count: data.lot.counts[1]! };
+      expect(values(result)).toMatchObject({ "Cara hitung": "Hitung 100%: semua box dibuka", Good: "995 Pcs", "Issue (barang kurang)": "5 Pcs" });
+      expect(renderCountPrint(result)).toContain("Hitung 100%: semua box dibuka");
+    });
+
+    test("AC21 a count of a sample of the boxes has no such line", () => {
+      expect(values(printOf())).not.toHaveProperty("Cara hitung");
+      expect(renderCountPrint(printOf())).not.toContain("Hitung 100%");
+    });
+
+    test("AC15 the choice of the check fills Tindakan Perbaikan of the BA", () => {
+      expect(actions(printOf(held()))).toEqual(COUNT);
+      expect(renderCountPrint(printOf(held()))).toContain("Hitung 100%");
+    });
+
+    test.each([
+      ["a result of 995", { accepted_qty: 995, counts: [wireCount("c-1", held()), full()] }],
+      ["the correction of that result", { counts: [wireCount("c-1", held()), full({ reversed: true })] }],
+      ["a corrected result of 996", { accepted_qty: 996, counts: [wireCount("c-1", held()), full({ reversed: true }), full({ slug: "c-3", actual_qty: 996, delta_qty: -4 })] }],
+    ])("AC15 A7 after %s the BA keeps 998, the held 1.000, its finding, and its action", (_name, lot) => {
+      const data = printOf({}, lot);
+      expect(values(data)).toMatchObject({ Good: "998 Pcs", "Issue (barang kurang)": "2 Pcs" });
+      expect(buildCountDocument(data).rows).toMatchObject([{ qty: "1.000 Pcs" }]);
+      expect(buildCountDocument(data).sections?.[0]?.rows).toMatchObject([{ good: "23 Pcs", reject: "2 Pcs" }]);
+      expect(actions(data)).toEqual(COUNT);
+    });
+
+    test("AC16 a move leaves the BA as it was", () => {
+      const moved = printOf(held({ full_inspection: { ...order, at_check: false, reason: "Banyak box penyok", created_by: "kepala@example.com" } }));
+      expect(buildCountDocument(moved)).toEqual(buildCountDocument(printOf(held({ full_inspection: null }))));
+      expect(renderCountPrint(moved)).not.toMatch(/Hitung 100%|Banyak box penyok/);
+    });
+  });
+
   test("the Laporan Kuantitas stays landscape and keeps Rincian selisih", () => {
     const data = printOf({ note: "Box 3 kurang 2" });
     expect(buildCountDocument(data).orientation).toBeUndefined();

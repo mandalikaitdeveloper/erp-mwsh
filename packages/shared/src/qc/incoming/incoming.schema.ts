@@ -495,6 +495,17 @@ export const ResponseQCHoldActionChangeSchema = z.object({
 });
 export type ResponseQCHoldActionChangeDTO = z.infer<typeof ResponseQCHoldActionChangeSchema>;
 
+// The order of "Sortir 100%" or "Hitung 100%" on a HOLD (docs/modules/qc/full-inspection/api.md → Response fields).
+export const ResponseQCFullInspectionSchema = z.object({
+  // True when QC chose it in the check; false for a move by Kepala QC.
+  at_check: z.boolean(),
+  // The reason of a move. The reason of a check is its deviation_reason.
+  reason: z.string().nullable(),
+  created_by: z.string(),
+  created_at: zDate,
+});
+export type ResponseQCFullInspectionDTO = z.infer<typeof ResponseQCFullInspectionSchema>;
+
 const QCIncomingCountResponseSchema = z.object({
   slug: z.string(),
   matches_sj: z.boolean(),
@@ -520,6 +531,9 @@ const QCIncomingCountResponseSchema = z.object({
   ba_files: z.array(ResponseQCAttachmentSchema),
   // Additive (form-templates BR1): null for a HOLD that was never edited and for another outcome. Absent in a result stored before it.
   hold_action: ResponseQCHoldActionSchema.nullable().optional(),
+  // Additive (full-inspection BR2, BR8): the order of a HOLD, or null; full_count is true for a full count. Absent in an older answer.
+  full_inspection: ResponseQCFullInspectionSchema.nullable().optional(),
+  full_count: z.boolean().optional(),
 });
 
 const QCIncomingDecisionResponseSchema = z.object({
@@ -561,6 +575,11 @@ const QCIncomingDecisionResponseSchema = z.object({
   special_tests: z.array(ResponseQCDecisionSpecialTestSchema).optional(),
   // Additive (form-templates BR1): null for a HOLD that was never edited and for another result. Absent in a result stored before it.
   hold_action: ResponseQCHoldActionSchema.nullable().optional(),
+  // Additive (full-inspection BR2, BR6, BR16): the order of a HOLD, the checked quantity of a sort result, and the reason of a new
+  // check after a HOLD. Each is null when it does not apply, and absent in an older answer.
+  full_inspection: ResponseQCFullInspectionSchema.nullable().optional(),
+  checked_qty: RMStockBalanceQuantitySchema.nullable().optional(),
+  recheck_reason: z.string().nullable().optional(),
 });
 
 const QCIncomingCorrectionResponseSchema = z.object({

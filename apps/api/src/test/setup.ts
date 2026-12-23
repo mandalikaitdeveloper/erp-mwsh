@@ -30,6 +30,7 @@ export async function resetDatabase(): Promise<void> {
     // restricts its decision, and a line restricts its count (L144, L290). A batch change restricts its lot, and its guard refuses
     // a row delete (final-decision I14). A revision of the BA texts does the same with its decision or count (form-templates I6).
     // A special test is frozen and restricts its decision and its version (special-test S13).
+    // An order of a full inspection is frozen and restricts its count or decision (full-inspection I2).
     // PostgreSQL truncates a referenced table only with every table that references it in the same command, so the Goods Issue
     // chain joins: qc_issues and qc_decision_defects reference the special tests, and the items, corrections, attachments, and
     // audit events reference qc_issues; returns and settlements reference the items (pg_constraint, special-test plan N6).
@@ -43,7 +44,7 @@ export async function resetDatabase(): Promise<void> {
         "qc_sampling_cells", "qc_sampling_ranges", "qc_decision_sampling_plans",
         "qc_sampling_standard_events", "qc_sampling_standards",
         "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines",
-        "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_batch_changes", "qc_hold_actions"`;
+        "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_batch_changes", "qc_hold_actions", "qc_full_inspections"`;
     await tx.qCApproval.deleteMany();
     await tx.qCHandoverItem.deleteMany();
     await tx.qCHandover.deleteMany();

@@ -35,10 +35,11 @@ export function CountHoldPanel({ form, lot, hold, source, disabled, uncertain, c
       </Alert>
       <LotBaSection incoming={source.incoming} lotSlug={source.lot.slug} hold={baCountHoldOf(source, hold)} state={baStateOf(source.lot, hold, true)} texts={hold.hold_action}
         files={activeBaFiles(hold)} uncertain={uncertain} onOpen={onOpen} />
-      <HoldRecheckCard checkNumber={lot.check_number} example="Pakai bila supplier sudah mengirim kekurangannya." disabled={disabled} onStart={onRecheck} />
+      {/* A HOLD that waits for its full count takes no new sample (full-inspection BR10). */}
+      {!lot.full_count && <HoldRecheckCard checkNumber={lot.check_number} example="Pakai bila supplier sudah mengirim kekurangannya." disabled={disabled} onStart={onRecheck} />}
       {!canRelease ? <ReleaseKeyNotice /> : <section aria-labelledby="hold-release" className="flex flex-col gap-3 rounded-md border border-border bg-muted/40 px-3 py-2.5">
         <div>
-          <h3 id="hold-release" className="text-sm font-semibold text-foreground">Release tanpa cek lagi</h3>
+          <h3 id="hold-release" className="text-sm font-semibold text-foreground">{lot.full_count ? "Release tanpa hasil hitung 100%" : "Release tanpa cek lagi"}</h3>
           <p className="text-xs text-muted-foreground">Barang diterima sesuai hasil Hold: {countResultText(hold.expected_qty, hold.actual_qty, lot.unit)}.</p>
         </div>
         <TextareaForm name="release_reason" control={form.control} label="Alasan release" required maxLength={500}

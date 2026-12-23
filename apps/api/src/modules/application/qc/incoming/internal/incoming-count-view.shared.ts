@@ -20,6 +20,8 @@ export const countLotInclude = {
         include: {
             corrections: { select: { id: true } },
             receipt_correction: { select: { over_receipt_reason: true } },
+            // The order of "Hitung 100%" (full-inspection BR5, BR13): one statement for all counts (D09).
+            full_inspection: { select: { at_check: true, reason: true, created_by: true, created_at: true } },
             box_lines: countBoxInclude,
             attachments: { where: { deleted_at: null }, orderBy: [{ created_at: "asc" }, { id: "asc" }] },
         },
@@ -105,6 +107,8 @@ export function mapCountPart({ lot, coverage, holdActions }: CountPartSource): C
             outcome: count.outcome,
             ba_number: count.ba_number,
             ba_files: count.attachments.map((file) => toQcAttachment(file)),
+            full_inspection: count.full_inspection,
+            full_count: count.full_count,
             ...(holdActions && { hold_action: holdActions.get(count.id) ?? null }),
         })),
     };

@@ -30,6 +30,17 @@ export const specialTestItem = (sampling_plan_key: string, row: Partial<SpecialT
     total_issue_qty: (row.defects ?? []).reduce((total, defect) => total + defect.defect_qty, 0), ...row,
 });
 
+/** "Uji merusak sampel" with 0 issues: it destroys its units and stays below its Re, so it allows every end of the check. */
+export const destroyingTestItem = (sampling_plan_key: string, row: Partial<SpecialTestItem> = {}): SpecialTestItem =>
+    specialTestItem(sampling_plan_key, { destructive: true, ...row });
+
+/** A Cek ulang needs a reason and stays below every Re (full-inspection BR15). Without `defects` it has one visual issue. */
+export const recheckRow = (row: CheckRow = {}): CheckRow => ({ result: "RECHECK", deviation_reason: "Sampel salah ambil", defects: [defectItem(1, "Penyok", [1])], ...row });
+/** The reason of a new sample that replaces an open HOLD (full-inspection BR16). */
+export const NEW_SAMPLE = { recheck_reason: "Diganti supplier" } satisfies CheckRow;
+/** A Release against the recommendation (final-decision BR12). */
+export const RELEASE_WITH_REASON = { deviation_reason: "Disetujui kepala QC" } satisfies CheckRow;
+
 export const checkItem = (lot: { slug: string; version: number }, row: CheckRow = {}): DecisionItem => ({
     lot_slug: lot.slug, expected_lot_version: lot.version, result: "RELEASED",
     total_reject_qty: (row.defects ?? []).reduce((total, defect) => total + defect.defect_qty, 0), ...row,

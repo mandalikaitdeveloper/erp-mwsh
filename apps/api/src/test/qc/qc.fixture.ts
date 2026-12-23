@@ -43,6 +43,7 @@ export const cleanupQcRows = async (): Promise<void> => {
         // with every table that references it in the same command, so the Goods Issue chain joins: qc_issues and
         // qc_decision_defects reference the special tests; the items, corrections, attachments, and audit events reference
         // qc_issues; returns and settlements reference the items (pg_constraint, special-test plan N6, as src/test/setup.ts).
+        // An order of a full inspection is frozen and restricts its count or decision (full-inspection I2).
         // A row delete of a special-test item would also queue the deferred balance check of its lot.
         // TRUNCATE fires no row trigger and rolls back with this transaction. It runs first: attachments and audit events
         // restrict their handovers, and every truncated row goes before the decision and lot deletes.
@@ -53,7 +54,7 @@ export const cleanupQcRows = async (): Promise<void> => {
               "qc_sampling_cells", "qc_sampling_ranges", "qc_decision_sampling_plans",
               "qc_sampling_standard_events", "qc_sampling_standards",
               "qc_count_box_findings", "qc_count_box_lines", "qc_lot_box_lines",
-              "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_batch_changes", "qc_hold_actions"`;
+              "qc_decision_defect_photos", "qc_decision_defects", "qc_lot_batch_changes", "qc_hold_actions", "qc_full_inspections"`;
         await tx.qCApproval.deleteMany();
         await tx.qCHandoverItem.deleteMany();
         await tx.qCHandover.deleteMany();
@@ -113,6 +114,37 @@ export const seedHoldRevisions = async (hold: Pick<SeededHold, "kind" | "id">, r
         })),
     });
 };
+
+/**
+ * One HOLD of each check on the lot, each with its full inspection order (full-inspection I2). An order is frozen and restricts its
+ * check, so only cleanupQcRows and resetDatabase remove these rows (plan 2026-12-22 T10, L290).
+ */
+export const seedFullInspectionOrders = async (target: { incoming_id: string; lot_id: string }): Promise<void> => {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const actor = { created_by: "qc-full-inspection-fixture@test.local", created_by_id: "qc-full-inspection-fixture" };
+    const row = { incoming_id: target.incoming_id, lot_id: target.lot_id, occurred_on: new Date(), ...actor };
+    await prisma.qCCount.create({
+        data: {
+            ...row, slug: `qcc-fi-${tag}`, matches_sj: true, expected_qty: 90, previous_qty: 90, actual_qty: 90, delta_qty: 0,
+            outcome: "HOLD", ba_number: `KTS-FI-${tag}`, full_inspection: { create: { slug: `qcfi-c-${tag}`, at_check: true, ...actor } },
+        },
+    });
+    await prisma.qCDecision.create({
+        data: {
+            ...row, slug: `qcd-fi-${tag}`, good_qty: 0, reject_qty: 0, result: "HOLD", defect_qty: 9, recommendation: "HOLD", held_qty: 90,
+            ba_number: `KUA-FI-${tag}`, full_inspection: { create: { slug: `qcfi-d-${tag}`, at_check: false, reason: "Uji bakar gagal", ...actor } },
+        },
+    });
+};
+
+/** The rows of seedFullInspectionOrders, counted over every table that a test reset must empty. */
+export const fullInspectionRows = async () => ({
+    count_orders: await prisma.qCFullInspection.count({ where: { count_id: { not: null } } }),
+    decision_orders: await prisma.qCFullInspection.count({ where: { decision_id: { not: null } } }),
+    held_counts: await prisma.qCCount.count({ where: { outcome: "HOLD" } }),
+    held_decisions: await prisma.qCDecision.count({ where: { result: "HOLD" } }),
+    lots: await prisma.qCLot.count(),
+});
 
 /** The plan snapshot of a special test: the columns of a stored visual plan (special-test data.md → Models). */
 export type SpecialTestPlan = Pick<

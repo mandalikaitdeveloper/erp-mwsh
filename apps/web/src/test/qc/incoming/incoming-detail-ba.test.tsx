@@ -26,6 +26,7 @@ import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { signInWith } from "../../purchase/tracking/render-with-store";
+import { draftRead } from "../draft-read";
 import { leaveUnknown, setupQueryClient } from "../qc.render";
 import { incomingWith, planFields, wireBaFile, wireCount, wireDecision, wireHold, wireLot } from "./decision.fixtures";
 
@@ -47,6 +48,11 @@ const countHeld = (version: number, hold: Fields = {}, lot: Fields = {}) =>
   incomingWith([wireLot("lot-hold", { version, counted_at: null, counts: [wireCount("c-1", { outcome: "HOLD", ba_number: COUNT_BA, ...hold })], sampling_plan: planFields, ...lot })]);
 
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+/** The follow-up of a Hold opens after the read of its draft (full-inspection BR20). */
+const startFollowUp = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Tindak Lanjut Hold" }));
+  await draftRead();
+};
 const disabled = (element: HTMLElement) => element.matches(":disabled") || element.hasAttribute("data-disabled");
 const openMenu = async () => fireEvent.keyDown(await screen.findByRole("button", { name: "Dokumen LOT-HOLD" }), { key: "Enter" });
 const closeMenu = async () => {
@@ -102,7 +108,7 @@ describe.each([
   const PRINTS = {
     "beside the step": async () => fireEvent.click(besideStep()),
     "in Dokumen": async () => { await openMenu(); fireEvent.click(screen.getByRole("menuitem", { name: item })); },
-    "in the follow-up": async () => { click("Tindak Lanjut Hold"); fireEvent.click(followUp().getByRole("button", { name: "Unduh BA" })); },
+    "in the follow-up": async () => { await startFollowUp(); fireEvent.click(followUp().getByRole("button", { name: "Unduh BA" })); },
   };
   const places = Object.keys(PRINTS) as (keyof typeof PRINTS)[];
 
@@ -112,7 +118,7 @@ describe.each([
       await openMenu();
       fireEvent.click(screen.getByRole("menuitem", { name: `Isi ${number}` }));
     } else {
-      click("Tindak Lanjut Hold");
+      await startFollowUp();
       fireEvent.click(followUp().getByRole("button", { name: "Isi Berita Acara" }));
     }
     const dialog = within(screen.getByRole("dialog", { name: `Isi Berita Acara ${number}` }));
@@ -481,7 +487,6 @@ describe("B2 the inspection form reads the detail in its click (form-templates B
 
 describe("F2 the BA part of an open follow-up reads its Hold from the present detail (BR8, AC10)", () => {
   const followUp = () => within(screen.getByRole("dialog", { name: "Tindak Lanjut Hold" }));
-  const openFollowUp = async () => fireEvent.click(await screen.findByRole("button", { name: "Tindak Lanjut Hold" }));
   const expectReadOnly = (scope: ReturnType<typeof followUp>) => {
     for (const name of ["Isi Berita Acara", "Unggah BA", /^Hapus /]) expect(scope.queryByRole("button", { name })).toBeNull();
   };
@@ -491,7 +496,7 @@ describe("F2 the BA part of an open follow-up reads its Hold from the present de
     ["the receipt", {}, RECEIPT_CORRECTION],
   ])("a correction of %s ends the changes and prints DIBATALKAN with the present texts, and the entries stay", async (_case, hold, lot) => {
     const p = page(qualityHeld(7, { hold_action: texts("Kesimpulan A") }));
-    await openFollowUp();
+    await startFollowUp();
     fireEvent.click(followUp().getByRole("radio", { name: "Release" }));
     fireEvent.change(followUp().getByRole("textbox", { name: /^Alasan release/ }), { target: { value: "Disetujui pembeli" } });
     expect(followUp().getByRole("button", { name: "Unggah BA" })).toBeTruthy();
@@ -511,7 +516,7 @@ describe("F2 the BA part of an open follow-up reads its Hold from the present de
 
   it("a Hold that a check of another operator ended takes no upload, and its texts and its print stay", async () => {
     const p = page(qualityHeld(7));
-    await openFollowUp();
+    await startFollowUp();
     p.read.mockResolvedValue(incomingWith([wireLot("lot-hold", {
       version: 8, quality_status: "RELEASE", decisions: [wireHold(), wireDecision("qcd-2", { result: "RELEASED", good_qty: 0, reject_qty: 0 })], sampling_plan: planFields,
     })]));
@@ -524,7 +529,7 @@ describe("F2 the BA part of an open follow-up reads its Hold from the present de
 
   it("a corrected quantity Hold leaves the follow-up", async () => {
     const p = page(countHeld(7));
-    await openFollowUp();
+    await startFollowUp();
     expect(followUp().getByRole("button", { name: "Unggah BA" })).toBeTruthy();
     p.read.mockResolvedValue(countHeld(8, { reversed: true }));
     await p.readAgain();
@@ -535,7 +540,7 @@ describe("F2 the BA part of an open follow-up reads its Hold from the present de
   it("DS-M07 the follow-up of a quantity Hold that an unknown save keeps open takes no upload after a receipt correction", async () => {
     vi.spyOn(countService, "count").mockRejectedValue(new TypeError("Lost"));
     const p = page(countHeld(7));
-    await openFollowUp();
+    await startFollowUp();
     fireEvent.change(followUp().getByRole("textbox", { name: /^Alasan release/ }), { target: { value: "Disetujui pembeli" } });
     fireEvent.click(followUp().getByRole("button", { name: "Release" }));
     await followUp().findByText("Status penyimpanan belum pasti");
@@ -556,7 +561,7 @@ describe("F2 the BA part of an open follow-up reads its Hold from the present de
   it("R2-8 BR6 a signed Hold that another operator ended keeps the reason of its lock, without the advice to delete", async () => {
     const LOCKED = "Isi Berita Acara terkunci karena BA bertanda tangan sudah diunggah.";
     const p = page(qualityHeld(7, { ba_files: [wireBaFile()] }));
-    await openFollowUp();
+    await startFollowUp();
     expect(followUp().getByText(`${LOCKED} Hapus semua file itu dulu untuk mengubahnya.`)).toBeTruthy();
     p.read.mockResolvedValue(incomingWith([wireLot("lot-hold", {
       version: 8, quality_status: "RELEASE", decisions: [wireHold([wireBaFile()]), wireDecision("qcd-2", { result: "RELEASED", good_qty: 0, reject_qty: 0 })], sampling_plan: planFields,
@@ -782,7 +787,7 @@ describe("F4 Unggah BA after a refused version (AB7)", () => {
     expect(disabled(uploadItem())).toBe(true);
     fireEvent.click(uploadItem());
     await closeMenu();
-    click("Tindak Lanjut Hold");
+    await startFollowUp();
     const follow = within(screen.getByRole("dialog", { name: "Tindak Lanjut Hold" }));
     expect(disabled(follow.getByRole("button", { name: "Unggah BA" }))).toBe(true);
     fireEvent.click(follow.getByRole("button", { name: "Unggah BA" }));

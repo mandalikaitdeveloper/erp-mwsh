@@ -5,6 +5,7 @@ import { formatBusinessDate, qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
 import { countBoxText, releaseReason } from "../incoming-count-forms";
 import type { IncomingLot } from "../incoming-decision-forms";
+import { checkAction } from "../full-inspection-text";
 import { BA_FINDINGS_TITLE, BA_PHOTOS_TITLE, baForm, lotSourceFields, lotSourceFieldsWithoutItem, signatureBox, type LotPrint } from "./lot-document";
 
 export type CountPrint = LotPrint & { count: IncomingLot["counts"][number] };
@@ -26,6 +27,7 @@ export function buildCountDocument({ count, ...source }: CountPrint): PrintDocum
     { label: "Jumlah diterima", value: qty(lot.received_qty, uom) },
     { label: "Box fisik", value: count.box_lines.length > 0 ? countBoxText(count.box_lines) : null },
     { label: "Box dibuka", value: count.opened_box_count === null ? null : `${formatQuantity(count.opened_box_count)} dari minimal ${formatQuantity(count.minimum_opened_box_count ?? 0)}` },
+    ...(count.full_count ? [{ label: "Cara hitung", value: "Hitung 100%: semua box dibuka" }] : []),
     { label: "Good", value: qty(count.actual_qty, uom) },
     { label: "Issue (barang kurang)", value: qty(missing, uom) },
     ...(surplus > 0 ? [{ label: "Barang lebih", value: qty(surplus, uom) }] : []),
@@ -49,7 +51,7 @@ export function buildCountDocument({ count, ...source }: CountPrint): PrintDocum
   if (held) {
     // The whole received quantity waits (baCountHoldOf). The count has no photos, so the form keeps its paste boxes.
     return {
-      ...baForm({ item: source.item, lot, check: count, heldQty: qty(lot.received_qty, uom), note: count.note }),
+      ...baForm({ item: source.item, lot, check: count, heldQty: qty(lot.received_qty, uom), note: count.note, action: checkAction(count.full_inspection, "COUNT") }),
       documentNumber: count.ba_number ?? "—",
       fields: [...lotSourceFieldsWithoutItem(source), ...countFields, ...reasonFields],
       sections: [{ title: BA_FINDINGS_TITLE, columns: boxColumns, rows: boxRows }],

@@ -46,6 +46,9 @@ export const countItemHash = (item: CountItemInput) => ({
     confirm_over_tolerance: item.confirm_over_tolerance ?? false,
     // Absent on a request from before final-decision, so its hash stays the same.
     ...(item.outcome && { outcome: item.outcome }),
+    // The same for a request from before full-inspection (S11, H06).
+    ...(item.full_inspection && { full_inspection: true }),
+    ...(item.full_count && { full_count: true }),
 });
 
 /**

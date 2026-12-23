@@ -3,9 +3,11 @@ import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.sch
 import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import { formatAuditTime, formatBusinessDate, qty } from "../../qc-format";
 import { round2 } from "../../qc-form";
-import { countBoxText, releaseReason } from "../incoming-count-forms";
+import { correctionNeedsRelease, countBoxText, releaseReason } from "../incoming-count-forms";
 import { CHECK_OUTCOME } from "../../components/qc-labels";
+import { PERMISSIONS } from "@/shared/permissions";
 import { activeBaFiles } from "../incoming-decision-forms";
+import { checkAction, moveText } from "../full-inspection-text";
 import { HOLD_ACTION_LABEL } from "../incoming-hold-action-form.schema";
 import { batchText } from "../prints/lot-document";
 import { IncomingChangeRow, IncomingHistoryRow, type IncomingHistoryActions } from "./incoming-history-row";
@@ -41,13 +43,18 @@ export function CountBoxes({ count, uom }: { count: Count; uom: string | null })
 function CountLine({ count, uom }: { count: Count; uom: string | null }) {
   const counted = count.box_lines.length > 0;
   const difference = round2(count.actual_qty - count.expected_qty);
+  const action = checkAction(count.full_inspection, "COUNT");
+  const moved = moveText(count.full_inspection, "COUNT");
+  // The result of "Hitung 100%" says so, also without a difference (full-inspection AC10).
+  const outcome = count.full_count ? "Hasil hitung 100%" : (counted && difference !== 0) || count.outcome !== "RELEASED" ? CHECK_OUTCOME[count.outcome] : null;
   return (
     <span className="flex flex-col gap-0.5">
       <span>
         Hitung {formatBusinessDate(count.occurred_on)}: <strong>{qty(count.actual_qty, uom)}</strong>
         {counted && <>, selisih <span className={difference === 0 ? undefined : "font-semibold text-warning"}>{formatSignedQuantity(difference, uom)}</span></>}
-        {((counted && difference !== 0) || count.outcome !== "RELEASED") && <> · {CHECK_OUTCOME[count.outcome]}</>}{count.ba_number && <> · {count.ba_number}</>} · {count.created_by}
+        {outcome && <> · {outcome}</>}{count.ba_number && <> · {count.ba_number}</>}{action && <> · {action}</>} · {count.created_by}
       </span>
+      {moved && <span className="block break-words">{moved}</span>}
       <CountBoxes count={count} uom={uom} />
       {activeBaFiles(count).length > 0 && <span className="block break-words">BA bertanda tangan: {activeBaFiles(count).map((file) => file.original_name).join(", ")}</span>}
       {count.note && <span className="block break-words">Catatan: {count.note}</span>}
@@ -75,6 +82,7 @@ export function IncomingCountHistory({ lot, uom, ...actions }: IncomingHistoryAc
       ))}
       {lot.counts.map((count) => (
         <IncomingHistoryRow key={count.slug} {...actions} corrected={count.reversed}
+          correctionPermissions={(kind) => [...actions.correctionPermissions(kind), ...(correctionNeedsRelease(lot, count) ? [PERMISSIONS.qc.incomingRelease] : [])]}
           target={{ kind: "COUNT", sourceSlug: count.slug, lotSlug: lot.slug, label: `hitung lot ${lot.lot_code} ${formatAuditTime(count.created_at)}` }}>
           <CountLine count={count} uom={uom} />
         </IncomingHistoryRow>

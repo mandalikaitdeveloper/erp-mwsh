@@ -62,7 +62,7 @@ const count = async (lot: Lot, outcome: Outcome): Promise<void> => {
 export const seedHeldLot = async (kind: HoldKind, { recheck = false } = {}) => {
     const lot = await seedReceivedLot();
     if (recheck && kind === "count") await count(lot, "RECHECK");
-    if (recheck && kind === "decision") await decide(lot, await requestOf(lot, { result: "RECHECK", total_reject_qty: 3, defects: THREE }));
+    if (recheck && kind === "decision") await decide(lot, await requestOf(lot, { result: "RECHECK", total_reject_qty: 3, defects: THREE, deviation_reason: "Sampel salah ambil" }));
     if (kind === "count") await count(lot, "HOLD");
     else await decide(lot, await requestOf(lot, { result: "HOLD", total_reject_qty: 3, defects: THREE, deviation_reason: "Perlu sortir" }));
     const hold = (await checksOf(lot, kind)).at(-1);

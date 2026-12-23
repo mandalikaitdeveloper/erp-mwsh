@@ -58,12 +58,15 @@ export function useIssueCreate() {
 }
 export type IssueCreate = ReturnType<typeof useIssueCreate>;
 
+// The return of a loan also stops on an active sort result of its lot (full-inspection AB8, api.md → Lost answers).
+const RETURN_POST_REPLAY_CODES = [...POST_REPLAY_CODES, "QC_LOT_SORTED"] as const;
+
 /** "Catat Pengembalian" (FS10, FS12). The detail page owns the attempt. */
 export function useIssueReturn(slug: string) {
   return useQCCommand<Vars<Parameters<typeof issueService.recordReturn>[1]>, ResponseQCIssueDTO>({
     target: slug,
     send: (body, idempotency_key, isCurrent, target) => issueService.recordReturn(target, { ...body, idempotency_key }, isCurrent),
-    postReplayCodes: POST_REPLAY_CODES,
+    postReplayCodes: RETURN_POST_REPLAY_CODES,
     refreshQueryKeys: [qcIssueKeys.detail(slug)],
     savedTitle: ({ issue_number }) => `Pengembalian ${issue_number} tersimpan`,
     onCommit: invalidateMovement,
@@ -81,8 +84,9 @@ export function useIssueSettle(slug: string) {
 }
 
 // The refusals that the reversal raises after its second replay lookup (special-test N9): already reversed, a stale version,
-// a downstream document, and the lot of a special test sample that is decided. The refusals before it stay uncertain.
-const REVERSE_POST_REPLAY_CODES = ["QC_STATE_INVALID", "STALE_VERSION", "QC_DOWNSTREAM_EXISTS", "QC_SPECIAL_SAMPLE_LOT_DECIDED"] as const;
+// a downstream document, the lot of a special test sample that is decided, and a lot with an active sort result (full-inspection
+// AC23). The refusals before it stay uncertain.
+const REVERSE_POST_REPLAY_CODES = ["QC_STATE_INVALID", "STALE_VERSION", "QC_DOWNSTREAM_EXISTS", "QC_SPECIAL_SAMPLE_LOT_DECIDED", "QC_LOT_SORTED"] as const;
 
 /** "Balik" (FS10, FS12, special-test N9). The detail page owns the attempt, so it outlives the reason dialog (L472). */
 export function useIssueReverseCommand(slug: string) {

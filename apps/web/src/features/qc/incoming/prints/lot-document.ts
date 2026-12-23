@@ -57,12 +57,14 @@ const ACTION_FIELDS = ["root_cause", "corrective_action", "preventive_action"] a
  * statement, the signatures, and the mark of a corrected Hold or receipt (form-templates AC29). The third box has no printed role,
  * as on the paper form. An empty text of IV is a ruled line (form-templates BR3). V prints the Kesimpulan, else the Catatan of the
  * check, else two ruled lines to fill in by hand (form-templates BR4).
+ * `action` is the full inspection that QC chose in the check. "Tindakan Perbaikan" prints it when it has no typed text (full-inspection BR12).
  */
-export function baForm({ item, lot, check, heldQty, note }: {
-  item: LotPrint["item"]; lot: IncomingLot; check: HeldCheck; heldQty: string; note: string | null;
+export function baForm({ item, lot, check, heldQty, note, action }: {
+  item: LotPrint["item"]; lot: IncomingLot; check: HeldCheck; heldQty: string; note: string | null; action: string | null;
 }): Pick<PrintDocumentOptions, "title" | "status" | "watermark" | "orientation" | "intro" | "tableTitle" | "columns" | "rows" | "blocks" | "statement" | "signatures"> {
   const { day, date } = formatBusinessDayAndDate(check.occurred_on);
-  const texts = check.hold_action ?? NO_HOLD_ACTION;
+  const typed = check.hold_action ?? NO_HOLD_ACTION;
+  const texts = { ...typed, corrective_action: typed.corrective_action ?? action };
   const conclusion = texts.conclusion ?? (note?.trim() ? note : null);
   return {
     title: "Berita Acara Pemeriksaan Barang",
