@@ -1,7 +1,8 @@
-import { renderDocumentPrintHtml, type PrintDocumentOptions, type PrintDocumentSection } from "@/lib/utils/print-report";
+import { renderDocumentPrintHtml, type PrintDocumentField, type PrintDocumentOptions, type PrintDocumentSection } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
 import { rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
-import { ISSUE_STATUS, SAMPLE_PURPOSE } from "@/features/qc/components/qc-labels";
+import { carriedRechecks, rejectDefects } from "@erp/shared/qc/incoming/decision-calculation";
+import { SAMPLE_PURPOSE } from "@/features/qc/components/qc-labels";
 import { formatBusinessDate, qty } from "@/features/qc/qc-format";
 import { round2 } from "@/features/qc/qc-form";
 import type { IncomingLot } from "../incoming-decision-forms";
@@ -9,10 +10,18 @@ import { samplingVersionName } from "../incoming-decision-plans";
 import { activeDecisions, defectTotal, lotSourceFields, planFields, signatureBox, type LotPrint } from "./lot-document";
 
 type Decision = IncomingLot["decisions"][number];
-type SpecialTest = NonNullable<Decision["special_tests"]>[number];
 
 const DECISION_NAME: Record<Decision["result"], string> = { DECIDED: "Keputusan", HOLD: "HOLD", RELEASED: "Release", RECHECK: "Cek ulang" };
-const decisionName = (decision: Decision) => `${DECISION_NAME[decision.result]} ${formatBusinessDate(decision.occurred_on)}`;
+/** The result of "Sortir 100%": it stores the quantity that QC checked (full-inspection BR6). */
+const isSortResult = (decision: Decision): boolean => (decision.checked_qty ?? null) !== null;
+const decisionName = (decision: Decision) => `${isSortResult(decision) ? "Hasil sortir" : DECISION_NAME[decision.result]} ${formatBusinessDate(decision.occurred_on)}`;
+
+/** The checked quantity and the issues of the sort, apart from the ones of the sample (full-inspection BR12, AC15). */
+function sortFields(sort: Decision | undefined, uom: string | null): PrintDocumentField[] {
+  if (!sort) return [];
+  const found = round2(sort.defects.reduce((sum, defect) => sum + (defect.source === "SORTING" ? defect.defect_qty : 0), 0));
+  return [{ label: "Jumlah diperiksa (sortir)", value: qty(sort.checked_qty ?? 0, uom) }, { label: "Issue sortir", value: qty(found, uom) }];
+}
 
 const decisionRow = (decision: Decision, uom: string | null) => ({
   decision: decisionName(decision),
@@ -30,43 +39,45 @@ function lineSource(decision: Decision, defect: Decision["defects"][number]): st
   return test ? `Uji khusus ${test.name}` : "Sampel";
 }
 
-/** One block per decision with baris cacat. */
-const defectSection = (decision: Decision, uom: string | null): PrintDocumentSection => ({
+const defectSection = (decision: Decision, defects: Decision["defects"], uom: string | null): PrintDocumentSection => ({
   title: `Issue · ${decisionName(decision)}`,
   columns: [{ key: "no", label: "No" }, { key: "source", label: "Ditemukan di" }, { key: "reason", label: "Keterangan" }, { key: "defect_qty", label: "Jumlah", align: "right" }, { key: "photos", label: "Foto", align: "right" }],
-  rows: decision.defects.map((defect, index) => ({
+  rows: defects.map((defect, index) => ({
     no: index + 1, source: lineSource(decision, defect), reason: defect.reason,
     defect_qty: qty(defect.defect_qty, decision.sampling_plan ? null : uom), photos: defect.photos.length,
   })),
 });
 
 /**
- * special-test BR17, BR20, ui.md → Laporan Kualitas: one row per stored special test of the check that took its sample, also of a
- * check that a later one replaced (Cek ulang, a replaced HOLD). A corrected check keeps a row only for its Goods Issue, because its
- * destroyed units stay out. A later decision that reuses the sample carries the same tests, so it adds none: each Goods Issue shows
- * once. The units never leave GOOD here, and GOOD reads only the active decisions.
+ * One block per check with baris cacat, from the oldest to the newest: each active decision, and each "Cek ulang" whose issues count
+ * (full-inspection BR19). That "Cek ulang" shows the lines that make up ISSUE, also the lines of its special tests (special-test BR26).
  */
-function specialTestSection(lot: IncomingLot, uom: string | null): PrintDocumentSection[] {
-  const shownIssues = new Set<string>();
-  const shows = (decision: Decision, { issue }: SpecialTest): boolean => {
-    if (!issue) return !decision.reversed;
-    if (shownIssues.has(issue.slug)) return false;
-    shownIssues.add(issue.slug);
-    return true;
-  };
-  const rows = lot.decisions.filter((decision) => decision.sample_decision_slug === null).flatMap((decision) => (decision.special_tests ?? [])
-    .filter((test) => shows(decision, test))
-    .map(({ name, sampling_plan: plan, defect_qty, issue }) => ({
-      check: `${decisionName(decision)}${decision.reversed ? " (dikoreksi)" : ""}`, name, standard: samplingVersionName(plan.standard),
+function defectSections(lot: IncomingLot, uom: string | null): PrintDocumentSection[] {
+  const active = new Set(activeDecisions(lot));
+  const carried = new Set(carriedRechecks(lot.decisions));
+  return lot.decisions.flatMap((decision) => {
+    const counted = new Set<unknown>(carried.has(decision) ? rejectDefects(decision) : active.has(decision) ? decision.defects : []);
+    const defects = decision.defects.filter((defect) => counted.has(defect));
+    return defects.length > 0 ? [defectSection(decision, defects, uom)] : [];
+  });
+}
+
+/**
+ * special-test BR20, ui.md → Laporan Kualitas: one row per stored special test of the check that took its sample, also of a
+ * check that a later one replaced (Cek ulang, a replaced HOLD). A corrected check has no row. A later decision that reuses the sample
+ * carries the same tests, so it adds none.
+ */
+function specialTestSection(lot: IncomingLot): PrintDocumentSection[] {
+  const rows = lot.decisions.filter((decision) => decision.sample_decision_slug === null && !decision.reversed).flatMap((decision) => (decision.special_tests ?? [])
+    .map(({ name, sampling_plan: plan, defect_qty }) => ({
+      check: decisionName(decision), name, standard: samplingVersionName(plan.standard),
       sample: formatQuantity(plan.sample_size), limits: `${formatQuantity(plan.ac)} / ${formatQuantity(plan.re)}`, defects: formatQuantity(defect_qty),
-      destroyed: issue ? qty(issue.qty, uom) : null, issue: issue?.issue_number ?? null, status: issue ? ISSUE_STATUS[issue.status].label : null,
     })));
   return rows.length === 0 ? [] : [{
     title: "Uji khusus",
     columns: [
       { key: "check", label: "Cek" }, { key: "name", label: "Uji" }, { key: "standard", label: "Standar" }, { key: "sample", label: "Unit diperiksa (n)", align: "right" },
-      { key: "limits", label: "Ac / Re", align: "right" }, { key: "defects", label: "Jumlah cacat", align: "right" }, { key: "destroyed", label: "Unit rusak", align: "right" },
-      { key: "issue", label: "Goods Issue" }, { key: "status", label: "Status" },
+      { key: "limits", label: "Ac / Re", align: "right" }, { key: "defects", label: "Jumlah cacat", align: "right" },
     ],
     rows,
   }];
@@ -102,6 +113,7 @@ export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptio
       { label: "Box dibuka", value: formatOptional(count?.opened_box_count) },
       ...planFields(plan),
       { label: "Issue sampel", value: defectTotal(sampled?.sample_defect_qty ?? null, plan, uom) },
+      ...sortFields(decisions.filter(isSortResult).at(-1), uom),
       { label: "Rekomendasi", value: sampled?.recommendation ? (sampled.recommendation === "HOLD" ? "HOLD" : "Terima") : null },
       ...(decided ? [{ label: "GOOD", value: qty(total("good_qty"), uom) }, { label: "ISSUE", value: qty(total("reject_qty"), uom) }] : []),
       { label: "Issue kuantitas", value: qty(missing, uom) },
@@ -120,8 +132,8 @@ export function buildQualityReportDocument(source: LotPrint): PrintDocumentOptio
     ],
     rows: decisions.map((decision) => decisionRow(decision, uom)),
     sections: [
-      ...decisions.filter((decision) => decision.defects.length > 0).map((decision) => defectSection(decision, uom)),
-      ...specialTestSection(lot, uom),
+      ...defectSections(lot, uom),
+      ...specialTestSection(lot),
       ...(samples.length > 0 ? [{
         title: "Pengambilan sampel",
         columns: [{ key: "number", label: "Nomor" }, { key: "purpose", label: "Peminta" }, { key: "recipient", label: "Penerima" }, { key: "detail", label: "Keperluan" }, { key: "qty", label: "Jumlah", align: "right" as const }],

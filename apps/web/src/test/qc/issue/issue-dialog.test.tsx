@@ -7,7 +7,7 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has
 vi.mock("@/features/qc/incoming/incoming.service", () => ({ list: vi.fn(), detail: vi.fn() }));
 vi.mock("@/features/qc/issue/issue.service", () => ({ create: vi.fn() }));
 
-import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { ResponseQCIncomingListSchema, ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { ApiClientError } from "@/lib/api";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import * as issueService from "@/features/qc/issue/issue.service";
@@ -18,7 +18,7 @@ import { getDefaultStore } from "jotai";
 import { authScopeFromStore } from "@/features/auth/auth-scope";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { testUser } from "../../purchase/tracking/render-with-store";
-import { plainLot, wireIncoming, wireItemFields } from "../qc.fixtures";
+import { plainLot, wireIncoming, wireItemFields, wirePage } from "../qc.fixtures";
 import { leaveUnknown, setupQueryClient, stayUnknown } from "../qc.render";
 
 const counted = ResponseQCIncomingSchema.parse({
@@ -73,6 +73,30 @@ const openWith = async (incoming: typeof counted) => {
 };
 
 const postButton = () => screen.getByRole("button", { name: "Posting Pengeluaran" });
+
+// The Incoming choice names the SJ number with the mark of an internal one (final-decision BR67, AC95).
+describe("IssueDialog internal SJ number (AC95)", () => {
+    it("AC95 the choice of SJ-2612-IMP-005 has (Nomor internal); SJ-01 and a replaced number have none", async () => {
+        const row = (slug: string, code: string, fields: Record<string, unknown>) => ResponseQCIncomingSchema.parse({ ...counted, slug, incoming_number: code, ...fields });
+        const rows = [
+            row("inc-a", "QCI-A", { delivery_note_number: "SJ-2612-IMP-005", delivery_note_number_internal: true }),
+            row("inc-b", "QCI-B", { delivery_note_number: "SJ-01", delivery_note_number_internal: false, internal_batch_number: "SJ-01" }),
+            row("inc-c", "QCI-C", { delivery_note_number: "SJ/XII/778", delivery_note_number_internal: false }),
+        ];
+        vi.mocked(incomingService.list).mockResolvedValue(ResponseQCIncomingListSchema.parse({ ...wirePage(rows[0], {}), items: rows, total: 3 }));
+        const { wrapper } = setupQueryClient();
+        render(<IssueDialog open onOpenChange={vi.fn()} incomingSlug="" />, { wrapper });
+
+        // The choice waits for the list read: it is off while the read runs.
+        const choice = screen.getByRole<HTMLButtonElement>("combobox", { name: "Pilih Incoming" });
+        await waitFor(() => expect(choice.disabled).toBe(false));
+        fireEvent.click(choice);
+
+        expect(await screen.findByText("QCI-A · SJ SJ-2612-IMP-005 (Nomor internal)")).toBeTruthy();
+        expect(screen.getByText("QCI-B · SJ SJ-01")).toBeTruthy();
+        expect(screen.getByText("QCI-C · SJ SJ/XII/778")).toBeTruthy();
+    });
+});
 
 describe("IssueDialog", () => {
     // UIT D2: opened from the Incoming detail, the detail is already in the cache when the dialog opens.
@@ -205,6 +229,26 @@ describe("IssueDialog", () => {
         await waitFor(() => expect(issueService.create).toHaveBeenCalledTimes(2));
         const [first, second] = vi.mocked(issueService.create).mock.calls;
         expect(second![0].idempotency_key).not.toBe(first![0].idempotency_key);
+    });
+
+    // full-inspection BR19 (A10): 5 issues of a "Cek ulang" wait in the lot of 1.000, so 994 can leave it and 995 cannot.
+    it("full-inspection AC46: 995 from HOLD shows the refusal above the save button, and 994 is saved", async () => {
+        const REFUSAL = "Koreksi Cek ulang dulu";
+        vi.mocked(issueService.create).mockRejectedValueOnce(new ApiClientError(400, REFUSAL, { code: "QC_STATE_INVALID" }))
+            .mockResolvedValueOnce({ slug: "iss-1", issue_number: "QCG-1" } as never);
+        const balance = { received_qty: 1000, accepted_qty: 1000, good_qty: 0, free_good_qty: 0, hold_qty: 1000, reject_qty: 0 };
+        await openWith(ResponseQCIncomingSchema.parse({ ...counted, items: counted.items!.map((item) => ({ ...item, lots: item.lots.map((lot) => ({ ...lot, ...balance })) })) }));
+        fillLoan();
+        fireEvent.change(screen.getByLabelText("Jumlah"), { target: { value: "995" } });
+        fireEvent.click(postButton());
+        const alert = await screen.findByText(REFUSAL);
+        expect(alert.compareDocumentPosition(postButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getByLabelText<HTMLInputElement>("Jumlah").value).toBe("995");
+        fireEvent.change(screen.getByLabelText("Jumlah"), { target: { value: "994" } });
+        fireEvent.click(postButton());
+        await waitFor(() => expect(issueService.create).toHaveBeenCalledTimes(2));
+        expect(vi.mocked(issueService.create).mock.calls.map(([body]) => body.items[0])).toMatchObject([{ source_condition: "HOLD", qty: 995 }, { source_condition: "HOLD", qty: 994 }]);
+        await waitFor(() => expect(screen.queryByText(REFUSAL)).toBeNull());
     });
 
     it("AC64: a loan of 10 with the purpose Prodev is sent", async () => {

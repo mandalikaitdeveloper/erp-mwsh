@@ -78,7 +78,10 @@ export const cleanupQcIncoming = async (): Promise<void> => {
     await legacyRmStock.deleteMany({ where: { rm_id: { in: rmIds } } });
     await cleanupReceiptFixtures();
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: QC_WAREHOUSE_PREFIX } } });
-    await prisma.loggingActivity.deleteMany({ where: { email: { in: ["qc-system@test.local", "qc-staff@test.local", "superadmin@test.local", "staff@test.local"] } } });
+    // `qc-admin@test.local` is the real actor of the act-as log tests (incoming.internal-sj.receive and .replace).
+    await prisma.loggingActivity.deleteMany({
+        where: { email: { in: ["qc-system@test.local", "qc-staff@test.local", "superadmin@test.local", "staff@test.local", "qc-admin@test.local"] } },
+    });
 };
 
 const isMocked = (fn: unknown): boolean => typeof fn === "function" && "mock" in fn;
@@ -158,7 +161,7 @@ export const saveShipmentDocuments = async (poSlug: string, shipmentSlug: string
  * `saveShipmentDocuments` with S3 faked. The LEGACY incoming create service is gone (S4-2b T20, BR12).
  */
 export const createArrivalWithFile = async (
-    ctx: QcContext,
+    ctx: { po: Pick<QcContext["po"], "po_id" | "po_slug" | "po_item_ids" | "po_item_slugs">; destination: { slug: string } },
     over: {
         delivery_note_number?: string; qty?: number; files?: ArrivalFilesInput; actor?: RequestUser; delivery_note_data?: false;
         destination_warehouse_slug?: string; items?: Array<{ po_item_slug: string; destination_warehouse_slug: string }>;

@@ -55,3 +55,20 @@ describe("Penerimaan Barang Datang (form FRM-QC-01)", () => {
     expect(html).toContain("size: A4 portrait");
   });
 });
+
+// The mark of an internal SJ number on the prints (final-decision BR67, AC95).
+describe("an internal SJ number on Penerimaan Barang Datang", () => {
+  const sjOf = (fields: Record<string, unknown>) => values(buildArrivalDocument(incomingWith([wireLot("lot-0012")], fields)))["No. Surat Jalan"];
+
+  test("AC95 SJ-2612-IMP-005 prints with (Nomor internal); SJ-01 without it, also when it equals an internal number; the real number after a replacement without it", () => {
+    expect(sjOf({ delivery_note_number: "SJ-2612-IMP-005", delivery_note_number_internal: true })).toBe("SJ-2612-IMP-005 (Nomor internal)");
+    expect(sjOf({ delivery_note_number: "SJ-01", delivery_note_number_internal: false, internal_batch_number: "SJ-01" })).toBe("SJ-01");
+    expect(sjOf({ delivery_note_number: "SJ/XII/778", delivery_note_number_internal: false })).toBe("SJ/XII/778");
+  });
+
+  test("FS03 the marked number is escaped in the HTML", () => {
+    const html = renderArrivalPrint(incomingWith([wireLot("lot-0012")], { delivery_note_number: "<b>SJ</b>", delivery_note_number_internal: true }));
+    expect(html).toContain("&lt;b&gt;SJ&lt;/b&gt; (Nomor internal)");
+    expect(html).not.toContain("<b>SJ</b>");
+  });
+});

@@ -139,7 +139,7 @@ describe("the first check", () => {
 });
 
 describe("Cek ulang (BR12, AC10)", () => {
-    const recheck: Entry = { result: "RECHECK", defects: THREE };
+    const recheck: Entry = { result: "RECHECK", defects: THREE, deviation_reason: "Sampel salah ambil" };
 
     test("three are saved without a stock change, the fourth is refused, and a Release is then the first decision of the lot", async () => {
         const seeded = await seedSampledLot(observer);
@@ -245,7 +245,7 @@ describe("the photos", () => {
 
     test("AB11: a photo of an active decision of the lot is refused", async () => {
         const seeded = await seedSampledLot(observer);
-        await decide(seeded, await requestOf(seeded, { result: "RECHECK", defects: [defectItem(1)] }));
+        await decide(seeded, await requestOf(seeded, { result: "RECHECK", defects: [defectItem(1)], deviation_reason: "Sampel salah ambil" }));
         const slug = (await decisionsOf(seeded.lot_ids[0]!))[0]!.defects[0]!.photos[0]!.slug;
         await expect(decide(seeded, await requestOf(seeded, { defects: [{ defect_qty: 1, reason: "Bocor", photos: [{ photo_slug: slug }] }] })))
             .rejects.toMatchObject({ statusCode: 422, code: "QC_DEFECT_PHOTO_INVALID" });
@@ -426,7 +426,7 @@ describe("the photo rules (final-decision BR50, BR53)", () => {
     test.each(["RECHECK", "RELEASED"] as const)("AC66: %s with Total Reject 5 in two lines without photos is saved", async (result) => {
         const seeded = await seedSampledLot(observer);
 
-        await decide(seeded, await requestOf(seeded, { result, defects: [bare(3, "Tutup bocor"), bare(2)] }));
+        await decide(seeded, await requestOf(seeded, { result, defects: [bare(3, "Tutup bocor"), bare(2)], ...(result === "RECHECK" && { deviation_reason: "Sampel salah ambil" }) }));
 
         expect((await decisionsOf(seeded.lot_ids[0]!)).map((decision) => [decision.result, decision.defects.map((defect) => defect.photos.length)])).toEqual([[result, [0, 0]]]);
     });

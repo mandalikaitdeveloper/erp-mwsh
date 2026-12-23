@@ -15,6 +15,7 @@ import {
     postGoodsIssue,
     returnCondition,
 } from "../internal/goods-issue.shared.js";
+import { assertWaitingIssuesRemain } from "../internal/recheck-issue.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
@@ -85,12 +86,8 @@ export type ReverseIssueInput = { expected_version: number; idempotency_key: str
 const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
 
 // ─── Response projection ─────────────────────────────────────────────────────
-// special-test BR11: the destructive special test whose destroyed units the Goods Issue posts, read with the page (no per-row read).
-const specialTestSelect = { select: { name: true } } as const;
-
 const issueInclude = {
     qc_warehouse: { select: { slug: true, name: true } },
-    special_test: specialTestSelect,
     items: {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         include: {
@@ -118,7 +115,6 @@ const issueListSelect = {
     recipient_name: true, custodian_location: true, due_date: true, reason: true, notes: true, reversed_by: true, reversed_at: true,
     reverse_reason: true, created_by: true, created_at: true, updated_at: true,
     qc_warehouse: { select: { slug: true, name: true } },
-    special_test: specialTestSelect,
     items: { select: { issued_qty: true, returned_qty: true, settled_qty: true, lot: { select: { lot_code: true } } } },
 } satisfies Prisma.QCIssueSelect;
 type IssueListRow = Prisma.QCIssueGetPayload<{ select: typeof issueListSelect }>;
@@ -166,7 +162,6 @@ function mapIssueListRow(row: IssueListRow): ResponseQCIssueDTO {
             item_count: row.items.length,
         },
         lot_code: lotCodeOf(row.items),
-        special_test: row.special_test,
     };
 }
 
@@ -224,30 +219,27 @@ function mapIssue(row: IssueRow, reversalBlocked: QCIssueReversalBlockedDTO | nu
 }
 
 /**
- * special-test BR23: the lot of a destructive Goods Issue that is no longer undecided: no undecided quantity left, a final decision or
- * "Tolak seluruh lot" (an active DECIDED decision), or a Penyerahan. Undefined while every lot is undecided. The reversal calls it
- * under the lot locks. One statement for the lots and one for their final decisions (D09).
+ * full-inspection A5: a lot with an active result of "Sortir 100%" among the lines that credit HOLD. Nobody sorted those units, and the
+ * final decision would count them as GOOD. The final decision keeps the result active. One statement, and none without such a line (D09).
+ * A mutation calls it under the lot locks. The reversal of a return debits HOLD, and a settlement moves no stock, so neither needs it.
  */
-async function decidedLotOf(client: QCClient, lotIds: readonly string[]): Promise<{ lot_code: string } | undefined> {
-    const lots = await client.qCLot.findMany({
-        where: { id: { in: [...lotIds] } },
-        select: {
-            lot_code: true, hold_qty: true, handed_over_qty: true,
-            decisions: { where: { result: "DECIDED", corrections: { none: {} } }, select: { id: true } },
-        },
-    });
-    return lots.find((lot) => lot.hold_qty.lte(0) || lot.handed_over_qty.gt(0) || lot.decisions.length > 0);
+async function creditsSortedLot(client: QCClient, lines: ReadonlyArray<{ lot_id: string; condition: StockCondition }>): Promise<boolean> {
+    const lotIds = lines.filter((line) => line.condition === "HOLD").map((line) => line.lot_id);
+    if (lotIds.length === 0) return false;
+    return (await client.qCDecision.count({ where: { lot_id: { in: lotIds }, checked_qty: { not: null }, corrections: { none: {} } } })) > 0;
 }
 
-const specialSampleLotDecided = (lotCode: string) => new ConflictError(
-    `Lot ${lotCode} sudah diputuskan atau tidak punya jumlah yang belum diputuskan. Goods Issue uji khusus tidak bisa dibalik`,
-    "QC_SPECIAL_SAMPLE_LOT_DECIDED",
-);
+/** The lines of a reversal: each one goes back to the condition that the Goods Issue took. */
+const reversalLines = (items: ReadonlyArray<{ lot_id: string; source_condition: StockCondition }>) =>
+    items.map((item) => ({ lot_id: item.lot_id, condition: item.source_condition }));
 
-/** Why "Balik" is refused now (special-test api.md → Goods Issue detail): only a POSTED Goods Issue of a special test is checked. */
-async function reversalBlockedOf(client: QCClient, row: Pick<IssueRow, "status" | "special_test" | "items">): Promise<QCIssueReversalBlockedDTO | null> {
-    if (row.special_test === null || row.status === "REVERSED") return null;
-    return (await decidedLotOf(client, row.items.map((item) => item.lot_id))) ? "LOT_DECIDED" : null;
+/** The text of full-inspection ui.md → Goods Issue detail; the return dialog shows it too. */
+const lotSorted = () => new ConflictError("Lot sudah disortir. Koreksi hasil sortir dulu.", "QC_LOT_SORTED");
+
+/** Why "Balik" is refused now, as `reverse` refuses it: the sorted lot of a Goods Issue from HOLD (full-inspection A5). */
+async function reversalBlockedOf(client: QCClient, row: Pick<IssueRow, "status" | "items">): Promise<QCIssueReversalBlockedDTO | null> {
+    if (row.status === "REVERSED") return null;
+    return (await creditsSortedLot(client, reversalLines(row.items))) ? "LOT_SORTED" : null;
 }
 
 async function loadIssue(client: QCClient, id: string): Promise<ResponseQCIssueDTO> {
@@ -301,14 +293,14 @@ async function storedReplay(idempotency: QCIdempotency, actor: QCActor): Promise
     return replay?.issue_id ? loadReplay({ ...replay, issue_id: replay.issue_id }, actor) : null;
 }
 
-type LockedIssue = { id: string; type: QCIssueType; status: QCIssueStatus; version: number; qc_warehouse_id: string; special_test_id: string | null };
+type LockedIssue = { id: string; type: QCIssueType; status: QCIssueStatus; version: number; qc_warehouse_id: string };
 
 /** Locks the Incoming documents and lots of an issue, then the issue row (global lock order). */
 async function lockIssueWithLots(tx: QCClient, issueId: string): Promise<{ issue: LockedIssue; lots: Map<string, LockedItemLot> }> {
     const items = await tx.qCIssueItem.findMany({ where: { issue_id: issueId }, select: { lot_id: true } });
     const lots = await lockItemLotsWithIncomings(tx, items.map((item) => item.lot_id));
     const [issue] = await tx.$queryRaw<LockedIssue[]>`
-        SELECT id, type, status, version, qc_warehouse_id, special_test_id FROM qc_issues WHERE id = ${issueId}::uuid FOR UPDATE
+        SELECT id, type, status, version, qc_warehouse_id FROM qc_issues WHERE id = ${issueId}::uuid FOR UPDATE
     `;
     if (!issue) throw qcNotFound("Goods Issue tidak ditemukan");
     return { issue, lots: new Map(lots.map((lot) => [lot.id, lot])) };
@@ -471,6 +463,7 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
         });
         // BR15: the item-unit rule (whole for an FG item) also covers a settlement, which moves no stock.
         await assertItemUnitQuantities(tx, matched.map(({ lot, qty }, index) => ({ lot, qty, path: ["event_items", index, "qty"] })));
+        if (kind === "RETURN" && (await creditsSortedLot(tx, matched.map(({ lot }) => ({ lot_id: lot.id, condition: returnCondition(lot) }))))) throw lotSorted();
         const rows = matched.map(({ item, lot, qty }) => {
             // returned + settled never exceeds issued (QC-12).
             if (qty.gt(outstandingOf(item, issue.type))) throw quantityMismatch("Jumlah melebihi sisa pinjaman yang belum kembali");
@@ -561,10 +554,6 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
         if (concurrent?.issue_id) return null;
         if (issue.status === "REVERSED") throw stateInvalid("Goods Issue sudah dibalik");
         if (issue.version !== data.expected_version) throw staleVersion();
-        // special-test BR23, AB10: the destroyed units come back only while the lot is undecided. The lots are locked, so a final
-        // decision or "Tolak seluruh lot" that waits for them reads this reversal, and the other way around.
-        const decided = issue.special_test_id === null ? undefined : await decidedLotOf(tx, [...lots.keys()]);
-        if (decided) throw specialSampleLotDecided(decided.lot_code);
         const items = await tx.qCIssueItem.findMany({
             where: { issue_id: issue.id },
             include: {
@@ -572,6 +561,8 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
                 settlements: { where: { corrections: { none: {} } }, select: { id: true } },
             },
         });
+        // Before the returns: a return cannot be reversed while the lot waits for its final decision, so the result goes first (A5).
+        if (await creditsSortedLot(tx, reversalLines(items))) throw lotSorted();
         if (items.some((item) => item.returns.length > 0 || item.settlements.length > 0)) {
             throw downstreamExists("Balik pengembalian dan penyelesaian pinjaman terlebih dahulu");
         }
@@ -588,8 +579,6 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
             lotId: item.lot_id,
             ...conditionChange(item.source_condition, item.issued_qty),
             ...(issue.type === "LOAN" ? { loan: item.issued_qty.negated() } : { issued: item.issued_qty.negated() }),
-            // special-test BR22: the special balance counts only the posted special-test Goods Issues (deferred balance trigger).
-            ...(issue.special_test_id !== null && { special: item.issued_qty.negated() }),
         })));
         const correctionId = crypto.randomUUID();
         await tx.qCIssueCorrection.create({
@@ -650,6 +639,7 @@ async function reverseLoanEvent(kind: EventKind, slug: string, eventSlug: string
             if (condition === "HOLD") {
                 assertHoldRemains(lot, source.qty);
                 await assertNoFinalDecisionWaits(tx, [lot]);
+                await assertWaitingIssuesRemain(tx, [{ lot, left: lot.hold_qty.minus(source.qty) }]);
             }
             postingGroupId = crypto.randomUUID();
             if (targets.size === 0) await assertQcWarehouse(tx, issue.qc_warehouse_id);

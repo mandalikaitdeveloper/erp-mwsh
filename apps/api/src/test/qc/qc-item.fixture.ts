@@ -129,7 +129,7 @@ export const seedItemQcContext = async (input: {
 };
 
 /** `delivery_note_number` and `delivery_note_date` default to a random number and today; `null` leaves the field out of the save (Packing List only, BR1). */
-export type ShipOptions = { delivery_note_number?: string | null; delivery_note_date?: string | null; key?: string; fileInput?: ArrivalFilesInput };
+export type ShipOptions = { delivery_note_number?: string | null; delivery_note_date?: string | null; key?: string; fileInput?: ArrivalFilesInput; /** `false` saves the shipment with no file at all (an arrival without documents). */ files?: false };
 
 /**
  * One shipment of the context PO through the real shipment save: `quantities` by PO line index (a number is the quantity of line
@@ -144,6 +144,7 @@ export const shipToQc = async (ctx: ItemQcContext, quantities: number | number[]
         ...(options.delivery_note_date !== null && { delivery_note_date: options.delivery_note_date ?? jakartaDate() }),
         ...(options.key !== undefined && { key: options.key }),
         ...(options.fileInput !== undefined && { fileInput: options.fileInput }),
+        ...(options.files === false && { files: false as const }),
     });
     return incomingService.detail(incoming.slug, SYSTEM_ACTOR);
 };

@@ -84,7 +84,7 @@ export const correctDecision = async (incomingSlug: string, actor: RequestUser =
     }, actor);
 };
 
-// ─── special-test BR13 (T16 of docs/plans/2026-12-21-qc-special-test.md) ──────────────────────────────────────────────
+// ─── special-test BR26 (T9 of docs/plans/2026-12-22-qc-no-destructive-test.md) ────────────────────────────────────────
 // L1 of docs/modules/qc/special-test/README.md: the counted PCS lot of 1.000, a DIRECT lot in Gudang QC of a LOCAL PO. The visual
 // default "Umum AQL 4,0" (Level II) gives n 80, Ac 7 / Re 8; the Default Uji Khusus "Uji Khusus AQL 1,0" (Level S2) gives n 13,
 // Ac 0 / Re 1.
@@ -110,17 +110,17 @@ export const specialCheckOf = async (seeded: SeededPlanIncoming, entry: CheckRow
 
 /** Three visual lines of 1 (Jumlah cacat 3) with the photos at positions 1, 2, and 3. */
 export const VISUAL_THREE = [defectItem(1, "Tutup bocor", [1]), defectItem(1, "Cetakan miring", [2]), defectItem(1, "Label sobek", [3])];
-/** "Uji Bocor" with "Uji merusak sampel" (13 pcs) and one baris issue of 1 with the photo at `photo`. */
-export const destructiveTest = (key: string, photo: number): SpecialTestItem =>
-    specialTestItem(key, { name: "Uji Bocor", destructive: true, defects: [defectItem(1, "Bocor", [photo])] });
+/** "Uji Bocor" (13 pcs) with one baris issue of 1, "Bocor", with the photo at `photo`. */
+export const bocorTest = (key: string, photo: number): SpecialTestItem =>
+    specialTestItem(key, { name: "Uji Bocor", defects: [defectItem(1, "Bocor", [photo])] });
 
 /**
- * AC31 on L1: the visual lines of VISUAL_THREE and the destructive test of 13 with its line of 1 (photo 4), saved as Release with a
- * reason, then Keputusan Akhir without samples. REJECT counts the visual lines only: 3. GOOD is 1.000 − 13 − 3 = 984.
+ * AC47 on L1: the visual lines of VISUAL_THREE and "Uji Bocor" with its line of 1 (photo 4), saved as Release with a reason, then
+ * Keputusan Akhir without samples. REJECT counts every line: 3 + 1 = 4 (special-test BR26). GOOD is 1.000 − 4 = 996.
  */
-export const seedAc31Lot = async (observer: Client): Promise<SeededPlanIncoming> => {
+export const seedAc47Lot = async (observer: Client): Promise<SeededPlanIncoming> => {
     const seeded = await seedSpecialTestLot(observer);
-    await decide(seeded, await specialCheckOf(seeded, { deviation_reason: "Disetujui kepala QC", defects: VISUAL_THREE }, (key) => [destructiveTest(key, 4)]));
+    await decide(seeded, await specialCheckOf(seeded, { deviation_reason: "Disetujui kepala QC", defects: VISUAL_THREE }, (key) => [bocorTest(key, 4)]));
     await finish(seeded, await finalRequestOf(seeded));
     return seeded;
 };

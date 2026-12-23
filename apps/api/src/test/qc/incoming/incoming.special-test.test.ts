@@ -10,7 +10,7 @@ import * as samplingStandardService from "../../../modules/application/qc/sampli
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { seedCountedItemLot as seedCountedLot } from "../qc-item.fixture.js";
 import { connectTestClient, type StandardRow } from "../sampling-standard/sampling-standard.fixture.js";
-import { checkItem, decisionBody, defectItem, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
+import { checkItem, decisionBody, defectItem, recheckRow, RELEASE_WITH_REASON, specialTestItem, type CheckRow, type SpecialTestItem } from "./incoming.decision-body.fixture.js";
 import { correctDecisionOf, seedSampledLot } from "./incoming.decision-lot.fixture.js";
 import { seedHold } from "./incoming.decision-place.fixture.js";
 import { LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, staffActor, SYSTEM_ACTOR } from "./incoming.fixture.js";
@@ -130,7 +130,7 @@ describe("T13 a check with special tests is stored (BR2–BR5, BR7, BR24)", () =
 
         const [stored] = await specialTestsOf(seeded.lot_ids[0]!);
         expect(stored).toMatchObject({
-            position: 1, name: "Uji Pecah", destructive: false, standard_id: kritis.id, level: "S2", sample_size: 20, ac: 0,
+            position: 1, name: "Uji Pecah", standard_id: kritis.id, level: "S2", sample_size: 20, ac: 0,
             recommendation: "ACCEPT", was_default: false, chosen_reason: "Botol kaca baru", full_inspection_reason: null, defects: [],
         });
         expect(Number(stored!.defect_qty)).toBe(0);
@@ -153,7 +153,7 @@ describe("T13 a check with special tests is stored (BR2–BR5, BR7, BR24)", () =
     test("N2: the lines are numbered once per decision, visual first, then the lines of tests 1 to 3, each with its test", async () => {
         const { seeded } = await seedL1();
 
-        await decideAs(seeded, await specialCheckOf(seeded, { result: "RECHECK", defects: [defectItem(2, "V1", []), defectItem(1, "V2", [])] }, (key) => [
+        await decideAs(seeded, await specialCheckOf(seeded, { ...RELEASE_WITH_REASON, defects: [defectItem(2, "V1", []), defectItem(1, "V2", [])] }, (key) => [
             specialTestItem(key, { name: "Uji A", defects: [defectItem(1, "A1", [])] }),
             specialTestItem(key, { name: "Uji B", total_issue_qty: 0 }),
             specialTestItem(key, { name: "Uji C", defects: [defectItem(1, "C1", []), defectItem(1, "C2", [])] }),
@@ -169,11 +169,11 @@ describe("T13 a check with special tests is stored (BR2–BR5, BR7, BR24)", () =
         const { seeded } = await seedL1();
         const before = await savedStateOf(seeded);
 
-        const refused = await refusalOf(decideAs(seeded, await specialCheckOf(seeded, { result: "RECHECK" }, (key) => [specialTestItem(key, { defects: [defectItem(14, "Bocor", [])] })])));
+        const refused = await refusalOf(decideAs(seeded, await specialCheckOf(seeded, RELEASE_WITH_REASON, (key) => [specialTestItem(key, { defects: [defectItem(14, "Bocor", [])] })])));
         expect(refused).toEqual({ statusCode: 422, code: "VALIDATION_ERROR", paths: [["decision_items", 0, "special_tests", 0, "total_issue_qty"]] });
         expect(await savedStateOf(seeded)).toEqual(before);
 
-        await decideAs(seeded, await specialCheckOf(seeded, { result: "RECHECK" }, (key) => [specialTestItem(key, { defects: [defectItem(13, "Bocor", [])] })]));
+        await decideAs(seeded, await specialCheckOf(seeded, RELEASE_WITH_REASON, (key) => [specialTestItem(key, { defects: [defectItem(13, "Bocor", [])] })]));
         expect(Number((await specialTestsOf(seeded.lot_ids[0]!))[0]!.defect_qty)).toBe(13);
     });
 });
@@ -204,18 +204,21 @@ describe("T13 the recommendation and the outcome read every test (BR9, BR24)", (
         expect(await prisma.qCDecision.findFirstOrThrow({ where: { lot_id: seeded.lot_ids[0]! } })).toMatchObject({ recommendation: "ACCEPT", deviation_reason: null });
     });
 
-    test("AC43: visual Total Issue 0 and a special test with 1 open Cek ulang and Hold without a reason; Release needs one against HOLD", async () => {
-        const { seeded } = await seedL1({ lots: 3 });
+    test("AC43, full-inspection BR15: visual Total Issue 0 and a special test with 1 refuse Cek ulang; Hold needs no reason, and Release needs one against HOLD", async () => {
+        const { seeded } = await seedL1({ lots: 2 });
         const tests = (key: string) => [specialTestItem(key, { defects: [defectItem(1, "Bocor")] })];
+        const before = await savedStateOf(seeded);
 
         expect(await refusalOf(decideAs(seeded, await specialCheckOf(seeded, {}, tests, 0))))
             .toMatchObject({ statusCode: 422, paths: [["decision_items", 0, "deviation_reason"]] });
-        await decideAs(seeded, await specialCheckOf(seeded, { result: "RECHECK" }, tests, 0));
-        await decideAs(seeded, await specialCheckOf(seeded, { result: "HOLD" }, tests, 1));
-        await decideAs(seeded, await specialCheckOf(seeded, { deviation_reason: "Disetujui kepala QC" }, tests, 2));
+        expect(await refusalOf(decideAs(seeded, await specialCheckOf(seeded, recheckRow({ defects: [] }), tests, 0))))
+            .toEqual({ statusCode: 422, code: "VALIDATION_ERROR", paths: [["decision_items", 0, "result"]] });
+        expect(await savedStateOf(seeded)).toEqual(before);
+        await decideAs(seeded, await specialCheckOf(seeded, { result: "HOLD" }, tests, 0));
+        await decideAs(seeded, await specialCheckOf(seeded, RELEASE_WITH_REASON, tests, 1));
 
         const results = await Promise.all(seeded.lot_ids.map((id) => prisma.qCDecision.findFirstOrThrow({ where: { lot_id: id } })));
-        expect(results.map((row) => [row.result, row.recommendation, Number(row.defect_qty)])).toEqual([["RECHECK", "HOLD", 0], ["HOLD", "HOLD", 0], ["RELEASED", "HOLD", 0]]);
+        expect(results.map((row) => [row.result, row.recommendation, Number(row.defect_qty)])).toEqual([["HOLD", "HOLD", 0], ["RELEASED", "HOLD", 0]]);
     });
 });
 
@@ -318,7 +321,7 @@ describe("T13 the photos of every test (BR10, S19, plan N4)", () => {
     test("AC22: the visual test with 5 photos and a special test with 5 photos save; each photo stays on its line", async () => {
         const { seeded } = await seedL1();
 
-        await decideAs(seeded, await specialCheckOf(seeded, { result: "RECHECK", defects: [defectItem(5, "Penyok", [1, 2, 3, 4, 5])] }, (key) => [
+        await decideAs(seeded, await specialCheckOf(seeded, { ...RELEASE_WITH_REASON, defects: [defectItem(5, "Penyok", [1, 2, 3, 4, 5])] }, (key) => [
             specialTestItem(key, { defects: [defectItem(2, "Bocor", [6, 7, 8]), defectItem(1, "Retak", [9, 10])] }),
         ]));
 
@@ -334,11 +337,11 @@ describe("T13 the photos of every test (BR10, S19, plan N4)", () => {
         const { seeded } = await seedL1();
         const before = await savedStateOf(seeded);
 
-        expect(await refusalOf(decideAs(seeded, await specialCheckOf(seeded, { result: "RECHECK" }, (key) => [
+        expect(await refusalOf(decideAs(seeded, await specialCheckOf(seeded, RELEASE_WITH_REASON, (key) => [
             specialTestItem(key, { defects: [defectItem(1, "Bocor", [1, 2, 3])] }),
             specialTestItem(key, { name: "Uji Tekan", defects: [defectItem(1, "Retak", [4, 5, 6]), defectItem(1, "Penyok", [7, 8, 9])] }),
         ])))).toEqual({ statusCode: 422, code: "QC_DEFECT_PHOTO_LIMIT", paths: [["decision_items", 0, "special_tests", 1, "defects"]] });
-        expect(await refusalOf(decideAs(seeded, await specialCheckOf(seeded, { result: "RECHECK", defects: [defectItem(1, "A", [1, 2, 3]), defectItem(1, "B", [4, 5, 6])] }, (key) => [specialTestItem(key)]))))
+        expect(await refusalOf(decideAs(seeded, await specialCheckOf(seeded, { ...RELEASE_WITH_REASON, defects: [defectItem(1, "A", [1, 2, 3]), defectItem(1, "B", [4, 5, 6])] }, (key) => [specialTestItem(key)]))))
             .toEqual({ statusCode: 422, code: "QC_DEFECT_PHOTO_LIMIT", paths: [["decision_items", 0, "defects"]] });
 
         expect(put.mock.calls).toEqual([]);
@@ -347,7 +350,7 @@ describe("T13 the photos of every test (BR10, S19, plan N4)", () => {
 
     test("N4: a new request above a limit takes the PO and Incoming locks and looks up the replay again before its refusal; it stores no file", async () => {
         const { seeded } = await seedL1();
-        const request = await specialCheckOf(seeded, { result: "RECHECK" }, (key) => [specialTestItem(key, { defects: [defectItem(1, "Bocor", [1, 2, 3]), defectItem(1, "Retak", [4, 5, 6])] })]);
+        const request = await specialCheckOf(seeded, RELEASE_WITH_REASON,(key) => [specialTestItem(key, { defects: [defectItem(1, "Bocor", [1, 2, 3]), defectItem(1, "Retak", [4, 5, 6])] })]);
         const lock = await holdLock(async (tx) => {
             await tx.$queryRaw`SELECT id FROM qc_incomings WHERE slug = ${seeded.slug} FOR UPDATE`;
         });
@@ -374,8 +377,8 @@ describe("T13 the photos of every test (BR10, S19, plan N4)", () => {
 
     test("photos: a file_position named by two cards, and a file that no line names, are refused at the path of the card", async () => {
         const { seeded } = await seedL1();
-        const twice = await specialCheckOf(seeded, { result: "RECHECK", defects: [defectItem(1, "Penyok", [1])] }, (key) => [specialTestItem(key, { defects: [defectItem(1, "Bocor", [1])] })]);
-        const unnamed = await specialCheckOf(seeded, { result: "RECHECK" }, (key) => [specialTestItem(key, { defects: [defectItem(1, "Bocor", [1])] })]);
+        const twice = await specialCheckOf(seeded, { ...RELEASE_WITH_REASON,defects: [defectItem(1, "Penyok", [1])] }, (key) => [specialTestItem(key, { defects: [defectItem(1, "Bocor", [1])] })]);
+        const unnamed = await specialCheckOf(seeded, RELEASE_WITH_REASON,(key) => [specialTestItem(key, { defects: [defectItem(1, "Bocor", [1])] })]);
 
         expect(await refusalOf(decideAs(seeded, twice)))
             .toEqual({ statusCode: 422, code: "QC_DEFECT_PHOTO_INVALID", paths: [["decision_items", 0, "special_tests", 0, "defects", 0, "photos", 0]] });
@@ -386,12 +389,12 @@ describe("T13 the photos of every test (BR10, S19, plan N4)", () => {
 
     test("photos: an earlier photo of a corrected decision is used again on a special-test line of its own lot and refused on another lot", async () => {
         const { seeded } = await seedL1({ lots: 2 });
-        await decideAs(seeded, await specialCheckOf(seeded, { result: "RECHECK", defects: [defectItem(1, "Penyok", [1])] }, (key) => [specialTestItem(key)], 1));
+        await decideAs(seeded, await specialCheckOf(seeded, recheckRow(), (key) => [specialTestItem(key)], 1));
         const [source] = await prisma.qCDecision.findMany({ where: { lot_id: seeded.lot_ids[1]! }, select: { slug: true } });
         const [earlier] = await prisma.qCDecisionDefectPhoto.findMany({ where: { defect: { decision: { lot_id: seeded.lot_ids[1]! } } } });
         // AB11: the correction makes the photo usable again, so only the lot filter can refuse it on lot 0.
         await correctDecisionOf(seeded, source!.slug);
-        const withEarlier = (lot: number) => specialCheckOf(seeded, { result: "RECHECK", defects: [defectItem(1, "Penyok", [1])] }, (key) => [
+        const withEarlier = (lot: number) => specialCheckOf(seeded, { ...RELEASE_WITH_REASON,defects: [defectItem(1, "Penyok", [1])] }, (key) => [
             specialTestItem(key, { defects: [{ defect_qty: 1, reason: "Lama", photos: [{ photo_slug: earlier!.slug }] }] }),
         ], lot);
         put.mockClear();
@@ -410,14 +413,14 @@ describe("T13 the photos of every test (BR10, S19, plan N4)", () => {
 });
 
 describe("T13 the locked history gives the rules the test of each line (N10)", () => {
-    test("each line carries its special_test_position, and each decision its tests with the destructive flag", async () => {
+    test("each line carries its special_test_position, and each decision its tests by position", async () => {
         const { seeded } = await seedL1();
         await decideAs(seeded, await specialCheckOf(seeded, { defects: [defectItem(1, "Penyok", [])], deviation_reason: "Disetujui kepala QC" }, (key) => [
             specialTestItem(key, { defects: [defectItem(1, "Bocor", [])] }),
         ]));
         const stored = (await specialTestsOf(seeded.lot_ids[0]!))[0]!;
 
-        // A destructive test needs its Goods Issue at the commit (T14), so this probe writes one in a transaction that rolls back.
+        // The probe writes a second decision with its own test in a transaction that rolls back.
         const probe = await prisma.$transaction(async (tx) => {
             const { id: _id, decision_id: _decision, defects: _defects, ...plan } = stored;
             const { id: decisionId } = await tx.qCDecision.create({
@@ -428,7 +431,7 @@ describe("T13 the locked history gives the rules the test of each line (N10)", (
                 },
                 select: { id: true },
             });
-            const { id: testId } = await tx.qCDecisionSpecialTest.create({ data: { ...plan, decision_id: decisionId, destructive: true }, select: { id: true } });
+            const { id: testId } = await tx.qCDecisionSpecialTest.create({ data: { ...plan, decision_id: decisionId }, select: { id: true } });
             await tx.qCDecisionDefect.create({ data: { decision_id: decisionId, position: 1, source: "SAMPLE", defect_qty: 1, reason: "Probe", special_test_id: testId } });
             const history = await loadDecisionHistory(tx, seeded.lot_ids[0]!);
             throw Object.assign(new Error("rollback"), { history });
@@ -436,8 +439,8 @@ describe("T13 the locked history gives the rules the test of each line (N10)", (
 
         expect(probe!.rows.map((row) => row.defects.map((defect) => defect.special_test_id === null))).toEqual([[true, false], [false]]);
         expect(probe!.decisions.map((decision) => [decision.special_tests, decision.defects])).toEqual([
-            [[{ position: 1, destructive: false }], [{ source: "SAMPLE", defect_qty: 1, special_test_position: null }, { source: "SAMPLE", defect_qty: 1, special_test_position: 1 }]],
-            [[{ position: 1, destructive: true }], [{ source: "SAMPLE", defect_qty: 1, special_test_position: 1 }]],
+            [[{ position: 1 }], [{ source: "SAMPLE", defect_qty: 1, special_test_position: null }, { source: "SAMPLE", defect_qty: 1, special_test_position: 1 }]],
+            [[{ position: 1 }], [{ source: "SAMPLE", defect_qty: 1, special_test_position: 1 }]],
         ]);
     });
 });

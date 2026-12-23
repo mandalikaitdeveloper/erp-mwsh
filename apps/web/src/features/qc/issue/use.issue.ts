@@ -16,7 +16,7 @@ type ReverseVars = Vars<Parameters<typeof issueService.reverse>[1]>;
 const own = (slug: string) => [qcIssueKeys.lists(), qcIssueKeys.detail(slug), qcIncomingKeys.all];
 const reloadOwn = (slug: string) => [qcIssueKeys.lists(), qcIssueKeys.detail(slug)];
 // A stock movement out of or back into a QC lot also changes the PO "Dalam QC" quantity (in_qc_qty). It changes the undecided
-// rest of the lot too, so every Goods Issue detail reads again: a special test sample shows whether its lot is decided (BR23).
+// rest of the lot too, so every Goods Issue detail reads again: each one shows whether a sort result blocks its reversal (full-inspection AC23).
 const MOVED = [qcIssueKeys.all, qcIncomingKeys.all, purchasePoKeys.all];
 // The same for a save that the page owns. Its own detail reads through refreshQueryKeys, which tells a failed read (FS12), so
 // the details only go stale here: each one reads again when it shows next.
@@ -58,12 +58,15 @@ export function useIssueCreate() {
 }
 export type IssueCreate = ReturnType<typeof useIssueCreate>;
 
+// The return of a loan also stops on an active sort result of its lot (full-inspection AB8, api.md → Lost answers).
+const RETURN_POST_REPLAY_CODES = [...POST_REPLAY_CODES, "QC_LOT_SORTED"] as const;
+
 /** "Catat Pengembalian" (FS10, FS12). The detail page owns the attempt. */
 export function useIssueReturn(slug: string) {
   return useQCCommand<Vars<Parameters<typeof issueService.recordReturn>[1]>, ResponseQCIssueDTO>({
     target: slug,
     send: (body, idempotency_key, isCurrent, target) => issueService.recordReturn(target, { ...body, idempotency_key }, isCurrent),
-    postReplayCodes: POST_REPLAY_CODES,
+    postReplayCodes: RETURN_POST_REPLAY_CODES,
     refreshQueryKeys: [qcIssueKeys.detail(slug)],
     savedTitle: ({ issue_number }) => `Pengembalian ${issue_number} tersimpan`,
     onCommit: invalidateMovement,
@@ -81,8 +84,8 @@ export function useIssueSettle(slug: string) {
 }
 
 // The refusals that the reversal raises after its second replay lookup (special-test N9): already reversed, a stale version,
-// a downstream document, and the lot of a special test sample that is decided. The refusals before it stay uncertain.
-const REVERSE_POST_REPLAY_CODES = ["QC_STATE_INVALID", "STALE_VERSION", "QC_DOWNSTREAM_EXISTS", "QC_SPECIAL_SAMPLE_LOT_DECIDED"] as const;
+// a downstream document, and a lot with an active sort result (full-inspection AC23). The refusals before it stay uncertain.
+const REVERSE_POST_REPLAY_CODES = ["QC_STATE_INVALID", "STALE_VERSION", "QC_DOWNSTREAM_EXISTS", "QC_LOT_SORTED"] as const;
 
 /** "Balik" (FS10, FS12, special-test N9). The detail page owns the attempt, so it outlives the reason dialog (L472). */
 export function useIssueReverseCommand(slug: string) {

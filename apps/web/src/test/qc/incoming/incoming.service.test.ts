@@ -6,6 +6,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 import { apiFetch, ApiClientError } from "@/lib/api";
+import { RequestQCIncomingFullInspectionSchema } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { KEY_1, wireIncoming, wirePage } from "../qc.fixtures";
 
@@ -217,6 +218,26 @@ describe("incomingService receive (multipart)", () => {
         expect(JSON.parse(form.get("payload") as string)).toEqual(body);
     });
 
+    it("AC89: sends delivery_note_number_absent and the internal number without an SJ field and without an SJ file, in the payload part only", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const { delivery_note_number: _number, delivery_note_date: _date, ...withoutSj } = receiveWithFiles;
+        const body = { ...withoutSj, delivery_note_number_absent: true as const, internal_batch_number: "SJ-2612-IMP-005" };
+        const packingList = sjFile("sel-2", "pl-1.pdf");
+        const isCurrent = () => true;
+
+        await incomingService.receive("inc-1", { ...body, packing_list_files: [packingList] }, isCurrent);
+
+        // C10: the exact call: the receive route, POST, the lost-answer option of FS12, the session check, and the form data.
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/qc/incoming/inc-1/receive", { method: "POST", formData: expect.any(FormData), throwOnUnknownOutcome: true, isCurrent }],
+        ]);
+        const form = apiFetchMock.mock.calls[0]?.[1]?.formData as FormData;
+        expect([...form.keys()]).toEqual(["payload", "packing_list_files"]);
+        expect(JSON.parse(form.get("payload") as string)).toEqual(body);
+        expect(form.getAll("packing_list_files")).toHaveLength(1);
+        expect(form.get("packing_list_files")).toBe(packingList.file);
+    });
+
     it("AC7: throws ApiClientError(502) when the multipart response fails the shared schema", async () => {
         apiFetchMock.mockResolvedValueOnce({ ...wireIncoming, status: "UNKNOWN" });
 
@@ -280,6 +301,32 @@ describe("incomingService supplier batches (final-decision api.md → Supplier b
         expect(res.updated_at).toBeInstanceOf(Date);
     });
 
+    it("AC96, AC100: an SJ-only replacement PATCHes once with the key and sj, and with no lots", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const isCurrent = () => true;
+        const sj = { expected_delivery_note_number: "SJ-2612-IMP-005", delivery_note_number: "SJ/XII/778", delivery_note_date: "2026-12-21" };
+
+        await incomingService.updateSupplierBatches("inc-1", { sj }, KEY_1, isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([[
+            "/qc/incoming/inc-1/supplier-batches",
+            { method: "PATCH", json: { idempotency_key: KEY_1, sj }, isCurrent, throwOnUnknownOutcome: true },
+        ]]);
+    });
+
+    it("AC101: the SJ number, its date, and a lot go in one request", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+        const isCurrent = () => true;
+        const body = { sj: { expected_delivery_note_number: "SJ-2612-IMP-005", delivery_note_number: "SJ/XII/778", delivery_note_date: "2026-12-21" }, lots: batchBody.lots };
+
+        await incomingService.updateSupplierBatches("inc-1", body, KEY_1, isCurrent);
+
+        expect(apiFetchMock.mock.calls).toEqual([[
+            "/qc/incoming/inc-1/supplier-batches",
+            { method: "PATCH", json: { idempotency_key: KEY_1, ...body }, isCurrent, throwOnUnknownOutcome: true },
+        ]]);
+    });
+
     it("throws ApiClientError(502) when the response fails the shared schema", async () => {
         apiFetchMock.mockResolvedValueOnce({ ...wireIncoming, status: "UNKNOWN" });
 
@@ -294,6 +341,34 @@ describe("incomingService supplier batches (final-decision api.md → Supplier b
         apiFetchMock.mockRejectedValueOnce(refusal);
 
         await expect(incomingService.updateSupplierBatches("inc-1", batchBody, KEY_1, () => true)).rejects.toBe(refusal);
+    });
+});
+
+describe("incomingService move of a HOLD to a full inspection (full-inspection BR13)", () => {
+    const quality: Parameters<typeof incomingService.orderFullInspection>[1] = { expected_version: 3, lot_slug: "lot-1", expected_lot_version: 2, check: "QUALITY" };
+    const count: typeof quality = { ...quality, check: "COUNT" };
+
+    it.each([{ name: "Sortir 100%", body: quality }, { name: "Hitung 100%", body: count }])(
+        "POSTs $name once to the encoded full-inspections path with the key, isCurrent, and throwOnUnknownOutcome, and parses the detail", async ({ body }) => {
+            apiFetchMock.mockResolvedValueOnce(wireIncoming);
+            const isCurrent = () => true;
+
+            const res = await incomingService.orderFullInspection("inc/1", body, KEY_1, isCurrent);
+
+            expect(apiFetchMock.mock.calls).toEqual([[
+                "/qc/incoming/inc%2F1/full-inspections", { method: "POST", json: { idempotency_key: KEY_1, ...body }, isCurrent, throwOnUnknownOutcome: true },
+            ]]);
+            expect(RequestQCIncomingFullInspectionSchema.safeParse(apiFetchMock.mock.calls[0]![1]!.json).success).toBe(true);
+            expect(res.updated_at).toBeInstanceOf(Date);
+        });
+
+    it("throws ApiClientError(502) when the response fails the shared schema, and passes a refusal on", async () => {
+        apiFetchMock.mockResolvedValueOnce({ ...wireIncoming, status: "UNKNOWN" });
+        await expect(incomingService.orderFullInspection("inc-1", quality, KEY_1, () => true)).rejects.toMatchObject({ status: 502 });
+
+        const refusal = new ApiClientError(422, "Lot ini tidak bisa disortir 100%", { code: "QC_FULL_INSPECTION_NOT_OFFERED" });
+        apiFetchMock.mockRejectedValueOnce(refusal);
+        await expect(incomingService.orderFullInspection("inc-1", quality, KEY_1, () => true)).rejects.toBe(refusal);
     });
 });
 

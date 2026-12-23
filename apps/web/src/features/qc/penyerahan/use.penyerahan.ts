@@ -4,20 +4,19 @@ import {
   QC_PENYERAHAN_MAX_LOTS_READ,
   type QueryQCPenyerahanDTO, type QueryQCPenyerahanLotDTO, type RequestQCPenyerahanDTO, type RequestQCPenyerahanReceiveDTO,
   type RequestQCPenyerahanReverseDTO,
-  type ResponseQCPenyerahanDTO, type ResponseQCPenyerahanLotDTO, type ResponseQCPenyerahanLotListDTO,
+  type ResponseQCPenyerahanDTO, type ResponseQCPenyerahanLotDTO,
 } from "@erp/shared/qc/penyerahan/penyerahan.schema";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { ApiClientError } from "@/lib/api";
 import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { findLot } from "../incoming/incoming-ba-state";
 import { incomingQueries, qcIncomingKeys } from "../incoming/incoming.queries";
 import { renderCountPrint } from "../incoming/prints/count-report-print";
 import { renderQualityReportPrint } from "../incoming/prints/quality-report-print";
-import { useBaHoldRender } from "../incoming/use.ba-hold-print";
 import { useActionLotPrint } from "../incoming/use.lot-print";
 import { useBaUploadPart } from "../incoming/use.ba-upload";
 import { useQCCommand } from "../use.qc-command";
-import { findLot, type RowHold } from "./penyerahan-hold";
 import type { PenyerahanSearch, ReadySearch } from "./penyerahan-search";
 import * as penyerahanService from "./penyerahan.service";
 import { penyerahanQueries, qcPenyerahanKeys } from "./penyerahan.queries";
@@ -25,26 +24,6 @@ import { penyerahanQueries, qcPenyerahanKeys } from "./penyerahan.queries";
 export const usePenyerahanLots = (query: Partial<QueryQCPenyerahanLotDTO>) => useQuery(penyerahanQueries.lots(query));
 export const usePenyerahanList = (query: Partial<QueryQCPenyerahanDTO>) => useQuery(penyerahanQueries.list(query));
 export const usePenyerahanDetail = (slug: string) => useQuery(penyerahanQueries.detail(slug));
-
-/** "Unduh BA" of one HOLD of a row (BR14). The row has only its number, so the print reads the Incoming of the lot. */
-export function useActionBaPrint() {
-  const client = useQueryClient();
-  const store = useStore();
-  const scope = useAuthScope();
-  const { print, isPending } = useActionLotPrint();
-  const renderBaHold = useBaHoldRender();
-  const printBa = ({ incoming, slug }: ResponseQCPenyerahanLotDTO, hold: RowHold) =>
-    print(async () => {
-      const detail = await client.query({ ...incomingQueries.detail(incoming.slug, scope, () => authScopeFromStore(store)), staleTime: 0 });
-      const found = findLot(detail, slug);
-      const count = found?.lot.counts.find((entry) => entry.slug === hold.slug);
-      if (found && count) return renderCountPrint({ incoming: detail, ...found, count });
-      const decision = found?.lot.decisions.find((entry) => entry.slug === hold.slug);
-      if (!found || !decision) throw new ApiClientError(404, "BA tidak ditemukan. Muat ulang daftar.");
-      return renderBaHold({ incoming: detail, ...found, hold: decision });
-    });
-  return { printBa, isPending };
-}
 
 /** "Laporan" of a row: the print reads the Incoming of the lot, so it shows the newest result of the check. */
 export function useActionReportPrint() {
@@ -107,15 +86,16 @@ export function usePenyerahanCreate() {
 }
 export type PenyerahanCreate = ReturnType<typeof usePenyerahanCreate>;
 
+type LotList = Awaited<ReturnType<typeof penyerahanService.listLots>>;
 const lotsKey = ({ tab: _tab, ...query }: ReadySearch) => qcPenyerahanKeys.lotList(query);
 
 /** "Unggah BA" of the list. The search is the one of the open tab; the history shows no HOLD. */
 export function usePenyerahanBaUpload(search: PenyerahanSearch) {
-  const shown = search.tab === "ready" ? [lotsKey(search)] : [];
+  const client = useQueryClient();
+  const key = search.tab === "ready" ? lotsKey(search) : null;
   return useBaUploadPart({
-    refreshQueryKeys: shown,
-    readVersion: (client, holdSlug) =>
-      shown.flatMap((queryKey) => client.getQueryData<ResponseQCPenyerahanLotListDTO>(queryKey)?.items ?? []).find(({ holds }) => holds.some(({ slug }) => slug === holdSlug))?.version,
+    refreshQueryKeys: key ? [key] : [],
+    shownVersion: (lotCode) => (key ? client.getQueryData<LotList>(key)?.items.find(({ lot_code }) => lot_code === lotCode)?.version : undefined),
   });
 }
 

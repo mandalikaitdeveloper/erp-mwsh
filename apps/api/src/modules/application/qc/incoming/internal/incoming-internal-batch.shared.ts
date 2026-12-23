@@ -17,9 +17,12 @@ export const internalBatchTaken = (number: string): ValidationError => {
     return new ValidationError(message, [{ path: ["internal_batch_number"], message }], 400, "QC_INTERNAL_BATCH_TAKEN");
 };
 
-/** 400 at the field: a batch change sends another number than the one the Incoming stores (BR57, I19, api.md → Supplier batch request). */
+/**
+ * 400 at the field: a batch change sends another number than the one the Incoming stores (BR57, I19, api.md → Supplier batch request).
+ * The label is "Nomor internal" (BR64).
+ */
 export const internalBatchFixed = (stored: string): ValidationError => {
-    const message = `Nomor tanpa batch Incoming ini sudah ${stored}`;
+    const message = `Nomor internal Incoming ini sudah ${stored}`;
     return new ValidationError(message, [{ path: ["internal_batch_number"], message }], 400, "QC_INTERNAL_BATCH_FIXED");
 };
 

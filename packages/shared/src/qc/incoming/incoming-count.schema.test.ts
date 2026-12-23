@@ -127,3 +127,27 @@ describe("RequestQCIncomingCountCorrectionSchema", () => {
     expect(RequestQCIncomingCountCorrectionSchema.safeParse({ ...correction, count_items: [{ ...item, actual_qty: 9_000 }] }).success).toBe(false);
   });
 });
+
+describe("full count fields (full-inspection BR2, BR8, AB10)", () => {
+  test("Hitung 100% is a HOLD with the flag, and only true", () => {
+    expect(pathsOf(body({ ...item, outcome: "HOLD", full_inspection: true }))).toEqual([]);
+    for (const outcome of ["RECHECK", "RELEASED", undefined]) {
+      expect(pathsOf(body({ ...item, outcome, full_inspection: true }))).toEqual(["count_items.0.full_inspection"]);
+    }
+    expect(pathsOf(body({ ...item, outcome: "HOLD", full_inspection: false }))).toEqual(["count_items.0.full_inspection"]);
+  });
+
+  test("a full count is a Release, or has no outcome", () => {
+    for (const outcome of ["RELEASED", undefined]) expect(pathsOf(body({ ...item, outcome, full_count: true }))).toEqual([]);
+    for (const outcome of ["HOLD", "RECHECK"]) expect(pathsOf(body({ ...item, outcome, full_count: true }))).toEqual(["count_items.0.full_count"]);
+    expect(pathsOf(body({ ...item, full_count: false }))).toEqual(["count_items.0.full_count"]);
+  });
+
+  test("a correction carries a full count, and no flag has a default (H06)", () => {
+    const { expected_version, expected_po_version, idempotency_key } = body();
+    const correction = { expected_version, expected_po_version, idempotency_key, correction_kind: "COUNT", source_event_slug: "count-a", reason: "Salah catat" };
+    expect(RequestQCIncomingCountCorrectionSchema.parse({ ...correction, count_items: [{ ...item, full_count: true }] }).count_items?.[0]?.full_count).toBe(true);
+    const parsed = RequestQCIncomingCountSchema.parse(body(item)).count_items[0];
+    for (const key of ["full_inspection", "full_count"]) expect(parsed).not.toHaveProperty(key);
+  });
+});

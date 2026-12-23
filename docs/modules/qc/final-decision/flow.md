@@ -209,3 +209,41 @@ Batch change (`PATCH /qc/incoming/:slug/supplier-batches`): the steps of "Change
   the number answers `QC_SUPPLIER_BATCH_DUPLICATE` at `lots[i].supplier_batch_absent` (ASSUMPTION 4).
 - The request hash adds the number and each line mark only when present (api.md → Replay).
 
+## SJ number of goods without a Surat Jalan (BR63–BR71)
+
+implemented (docs/plans/2026-12-22-qc-auto-sj.md).
+
+```mermaid
+stateDiagram-v2
+  [*] --> Empty: shipment saved without an SJ number
+  [*] --> Entered: shipment saved with an SJ number
+  Empty --> Entered: edit before the receipt
+  Entered --> Empty: edit before the receipt
+  Empty --> Real: Terima Fisik with an SJ number
+  Entered --> Real: Terima Fisik
+  Empty --> Internal: Terima Fisik, Tidak ada nomor SJ
+  Internal --> Real: Ubah Terima Fisik, once
+```
+
+Receive: the steps of "Internal batch number" stay. After the version checks and before the number check, the service refuses the mark on an
+Incoming that stores an SJ number. After `storeInternalBatch`, the final SJ number and date follow api.md. The count of `DELIVERY_NOTE` files
+runs only without the mark. The first update writes the number, the date, and
+`delivery_note_document_required`, as today. The last update of the Incoming (`incoming.receive.service.ts:401`) writes the mark with the receipt and the
+new status (I22, I23).
+
+Replacement, in the transaction of "Change the supplier batch", after its step 2 (Incoming lock, replay look-up, keys, status):
+
+1. The checks of api.md run in their order, on the locked row. The internal number and the mark come from the read of step 2. The Incoming
+   lock is the guard: two replacements wait for each other, and the second one answers 409 (AB35).
+2. With `lots`, the checks and the writes of the lots run (steps 3 to 7, without the event and `storeResult`). Without `lots`, no lot is locked.
+3. With `sj`, one update writes `delivery_note_number`, `delivery_note_date`, and the mark false. It touches no lot and not `internal_batch_number` (BR70, I19).
+4. The events come after every write: the keyed `INCOMING_UPDATED` event, one per request, with `lots: []` when only the SJ number changed;
+   and with `sj`, a second `INCOMING_UPDATED` event without a key, with `source_type` `QC_SJ_NUMBER` and the payload `from`, `from_date`, `to`,
+   `to_date`. The timeline reads the second one (BR71). An Incoming has at most one, so the stored answers do not grow (S22).
+5. `storeResult` runs once, last, for every payload. So a replay returns the saved SJ number, date, history, and lots.
+6. The activity log entry of the handler names the old and the new number. When both do not fit in 255 characters with the act-as prefix, the entry
+   points to the Riwayat, which keeps both in full.
+
+The writers of the SJ data before the receipt are the shipment form of PO Tracking (`internal/incoming-arrival.shared.ts:437`) and
+`PATCH /qc/incoming/:slug` for an Incoming without a shipment (`incoming.service.ts:344`). Both refuse a received Incoming, so they never
+meet an internal number.

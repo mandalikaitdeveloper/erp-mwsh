@@ -5,7 +5,7 @@ import { DataTable } from "@/components/ui/table/data";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { ResponseQCIncomingListRowDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { QCQty, QCStatusBadge } from "@/features/qc/components/qc-ui";
+import { QCQty, QCSjText, QCStatusBadge } from "@/features/qc/components/qc-ui";
 import { formatSjDate, formatSjNumber } from "@/features/qc/qc-format";
 import { formatShipmentEta, incomingStatusView } from "../incoming-status";
 
@@ -88,9 +88,9 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
       cell: ({ row }) => (
         <div className="flex flex-col">
           <span className="font-mono text-sm font-bold text-foreground">{row.original.po.po_number ?? "—"}</span>
-          <span className="text-[9px] text-muted-foreground">
-            {row.original.delivery_note_number ? `SJ ${formatSjNumber(row.original.delivery_note_number)} · ${formatSjDate(row.original.delivery_note_date)}` : "SJ belum diisi"}
-          </span>
+          {row.original.delivery_note_number
+            ? <QCSjText className="text-[9px] text-muted-foreground" text={`SJ ${formatSjNumber(row.original.delivery_note_number)} · ${formatSjDate(row.original.delivery_note_date)}`} internal={row.original.delivery_note_number_internal} />
+            : <span className="text-[9px] text-muted-foreground">SJ belum diisi</span>}
         </div>
       ),
     },

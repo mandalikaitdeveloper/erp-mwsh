@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { DecisionLot, LotDecision } from "./decision-calculation.js";
-import { isLotBatchOpen, lotSteps, openRechecks, rechecksLeft, summarizeFinalDecision } from "./final-decision-calculation.js";
+import { isLotBatchOpen, lotSteps, openFullInspection, openRechecks, rechecksLeft, summarizeFinalDecision } from "./final-decision-calculation.js";
 
 // The numbers are the examples of docs/modules/qc/final-decision/README.md (AC2–AC24), computed by hand.
 const PLAN = { sample_size: 80, ac: 7 };
@@ -46,24 +46,21 @@ describe("summarizeFinalDecision (BR3, BR15–BR18)", () => {
   });
 });
 
-// special-test AC30, AC31 (BR13, BR17, BR22): L1 of 1.000 PCS received and counted 1.000; a special test of 13 pcs.
-describe("summarizeFinalDecision with special tests (special-test BR13, BR17, BR22)", () => {
+// special-test AC30, AC47 (BR26): L1 of 1.000 PCS received and counted 1.000; a special test of 13 pcs.
+describe("summarizeFinalDecision with special tests (special-test BR26)", () => {
   const line = (defect_qty: number, special_test_position?: number) => ({ source: "SAMPLE" as const, defect_qty, special_test_position });
-  const released = (destructive: boolean): LotDecision =>
-    check("RELEASED", 3, { defects: [line(3), line(destructive ? 1 : 2, 1)], special_tests: [{ position: 1, destructive }] });
+  const released = (specialQty: number, special_tests: LotDecision["special_tests"] = [{ position: 1 }]): LotDecision =>
+    check("RELEASED", 3, { defects: [line(3), line(specialQty, 1)], special_tests });
 
-  test("AC30: visual baris issue 3 and a non-destructive test with baris issue 2 give Issue Kualitas 5", () => {
-    expect(summarizeFinalDecision({ received_qty: 1_000, lot: lotOf(1_000, [released(false)]), samples: [] })).toEqual({
+  test("AC30: visual baris issue 3 and a special test with baris issue 2 give Issue Kualitas 5", () => {
+    expect(summarizeFinalDecision({ received_qty: 1_000, lot: lotOf(1_000, [released(2)]), samples: [] })).toEqual({
       good_qty: 995, reject_quantity_qty: 0, reject_quality_qty: 5, sample_qty: 0, total_good_qty: 995, total_reject_qty: 5,
     });
   });
 
-  test("AC31: a destructive test with baris issue 1 gives Issue Kualitas 3, Issue Kuantitas 0, Good 984, and no sample line", () => {
-    // 1.000 − 13 destroyed = 987 undecided; Good = 987 − 3. The count compares 1.000 received with 1.000 accepted.
-    const lot: DecisionLot = { ...lotOf(1_000, [released(true)]), undecided_qty: 987, special_sample_qty: 13 };
-
-    expect(summarizeFinalDecision({ received_qty: 1_000, lot, samples: [] })).toEqual({
-      good_qty: 984, reject_quantity_qty: 0, reject_quality_qty: 3, sample_qty: 0, total_good_qty: 984, total_reject_qty: 3,
+  test("AC47: visual issue lines of 3 and the line of 1 of \"Uji Bocor\" give Issue Kualitas 4 and Good 996", () => {
+    expect(summarizeFinalDecision({ received_qty: 1_000, lot: lotOf(1_000, [released(1)]), samples: [] })).toEqual({
+      good_qty: 996, reject_quantity_qty: 0, reject_quality_qty: 4, sample_qty: 0, total_good_qty: 996, total_reject_qty: 4,
     });
   });
 });
@@ -118,5 +115,32 @@ describe("isLotBatchOpen (data.md I15, BR44)", () => {
     const partlyDecided = { counted_at: new Date(), hold_qty: 400, counts: [], decisions: [{ result: "DECIDED" as const, reversed: false }] };
     expect(isLotBatchOpen(partlyDecided)).toBe(true);
     expect(lotSteps(partlyDecided).final).not.toBe("DONE");
+  });
+});
+
+describe("openFullInspection: the order that waits for a result (full-inspection BR5, BR17)", () => {
+  const order = { at_check: true };
+  const decision = (result: "HOLD" | "RECHECK" | "RELEASED" | "DECIDED", full_inspection: typeof order | null = null, reversed = false) => ({ result, full_inspection, reversed });
+  const count = (outcome: "HOLD" | "RECHECK" | "RELEASED", full_inspection: typeof order | null = null, reversed = false) => ({ outcome, full_inspection, reversed });
+
+  test("a HOLD with an order waits; a plain HOLD, a Cek ulang, and no check do not", () => {
+    expect(openFullInspection([decision("RECHECK"), decision("HOLD", order)])).toBe(order);
+    expect(openFullInspection([count("HOLD", order)])).toBe(order);
+    expect(openFullInspection([decision("HOLD")])).toBeNull();
+    // An answer stored before this change has no field.
+    expect(openFullInspection([{ result: "HOLD", reversed: false }])).toBeNull();
+    expect(openFullInspection([decision("RECHECK")])).toBeNull();
+    expect(openFullInspection([])).toBeNull();
+  });
+
+  test("a result closes it, and its correction opens it again (AC27)", () => {
+    expect(openFullInspection([decision("HOLD", order), decision("RELEASED")])).toBeNull();
+    expect(openFullInspection([decision("HOLD", order), decision("RELEASED", null, true)])).toBe(order);
+    expect(openFullInspection([count("HOLD", order), count("RELEASED")])).toBeNull();
+    expect(openFullInspection([count("HOLD", order), count("RELEASED", null, true), count("RELEASED")])).toBeNull();
+  });
+
+  test("AC33: after the correction of the newer HOLD, the lot is on the plain HOLD again", () => {
+    expect(openFullInspection([decision("HOLD"), decision("HOLD", order, true)])).toBeNull();
   });
 });

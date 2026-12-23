@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/features/qc/incoming/incoming-count.service", () => ({ count: vi.fn(), correctCount: vi.fn() }));
 vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn() }));
 
+import { onlineManager } from "@tanstack/react-query";
 import { ApiClientError } from "@/lib/api";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useIncomingDetail } from "@/features/qc/incoming/use.incoming";
+import { testUser } from "../../purchase/tracking/render-with-store";
 import { notificationAtom } from "@/shared/store";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import * as incomingCountService from "@/features/qc/incoming/incoming-count.service";
@@ -96,5 +100,153 @@ describe("useIncomingCountCommand (FS10, FS12)", () => {
 
         act(() => { result.current.command.acknowledge(result.current.command.postReplayRejection!.key); });
         await waitFor(() => expect(result.current.pending).toBe(false));
+    });
+});
+
+// docs/modules/qc/full-inspection, N12: the full count and its correction use the outcome layer of the count.
+const fullItem = { ...item, opened_box_count: 10, full_count: true as const };
+const withItem = (sent: CountCommand, count_items: CountCommand["body"]["count_items"]): CountCommand => ({ ...sent, body: { ...sent.body, count_items } as CountCommand["body"] });
+describe.each([
+    { name: "a full count", sent: withItem(command, [fullItem]), service: count },
+    { name: "the correction of a full count", sent: withItem(correction, [fullItem]), service: correctCount },
+])("full-inspection: $name (FS10, FS12, N12)", ({ sent, service }) => {
+    /** The page reads the detail next to the attempt, so a save refreshes that read. */
+    const mountPage = async () => {
+        const { wrapper, store, client } = signedIn();
+        const view = renderHook(({ open }) => {
+            const recovery = useIncomingCountCommand("inc-1");
+            return { detail: useIncomingDetail("inc-1"), saved: recovery.saved, command: open ? recovery.command : null };
+        }, { wrapper, initialProps: { open: true } });
+        await waitFor(() => expect(view.result.current.detail.isSuccess).toBe(true));
+        return { ...view, store, client };
+    };
+    const sentWith = (key: unknown) => ["inc-1", { ...sent.body, idempotency_key: key }, expect.any(Function)];
+    const keysOf = () => service.mock.calls.map(([, body]) => body.idempotency_key);
+
+    it("a refused first send unlocks the form: the same input keeps its key, a changed input gets another", async () => {
+        const { result } = await mountPage();
+        const refusal = new ApiClientError(422, "Tidak tersedia", { code: "QC_FULL_INSPECTION_NOT_OFFERED" });
+        service.mockRejectedValueOnce(refusal).mockRejectedValueOnce(refusal);
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            await act(() => expect(result.current.command!.submit(sent)).rejects.toBe(refusal));
+            act(() => expect(result.current.command!.acknowledge(result.current.command!.firstSendFailure!.key)).toBe(true));
+            expect(result.current.command!.attempt).toBeNull();
+        }
+        await act(async () => { await result.current.command!.submit(withItem(sent, [item])); });
+        const [first, same, other] = keysOf();
+        expect(same).toBe(first);
+        expect(other).not.toBe(first);
+    });
+
+    it("a lost answer, then the replay: the same key and body, and one success", async () => {
+        const { result, store } = await mountPage();
+        service.mockRejectedValueOnce(new TypeError("Lost"));
+        const toasts: unknown[] = [];
+        store.sub(notificationAtom, () => toasts.push(store.get(notificationAtom).title));
+        await act(() => expect(result.current.command!.submit(sent)).rejects.toThrow("Lost"));
+        const key = result.current.command!.attempt?.key;
+        await act(async () => { expect(await result.current.command!.resend()).toMatchObject({ sent: true }); });
+        expect(service.mock.calls).toEqual([sentWith(key), sentWith(key)]);
+        expect(result.current.command!.attempt).toBeNull();
+        expect(toasts).toEqual(["Hitungan LOT-0001 tersimpan"]);
+    });
+
+    it.each([[422, "QC_FULL_INSPECTION_NOT_OFFERED"], [400, "QC_STATE_INVALID"], [400, "QC_DOWNSTREAM_EXISTS"]] as const)(
+        "a resend refused with %i %s shows the refusal, unlocks the form, and ends the key", async (status, code) => {
+            const { result } = await mountPage();
+            const refusal = new ApiClientError(status, "Ditolak", { code });
+            service.mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(refusal);
+            await act(() => expect(result.current.command!.submit(sent)).rejects.toThrow("Lost"));
+            await act(() => expect(result.current.command!.resend()).rejects.toBe(refusal));
+            expect(result.current.command!.postReplayRejection?.error).toBe(refusal);
+            act(() => expect(result.current.command!.acknowledge(result.current.command!.postReplayRejection!.key)).toBe(true));
+            expect(result.current.command!.attempt).toBeNull();
+            await act(async () => { await result.current.command!.submit(sent); });
+            const [first, second, third] = keysOf();
+            expect(second).toBe(first);
+            expect(third).not.toBe(first);
+        });
+
+    it.each([[422, "VALIDATION_ERROR"], [429, "RATE_LIMITED"]] as const)("a resend answered %i %s stays uncertain with its key", async (status, code) => {
+        const { result } = await mountPage();
+        service.mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(new ApiClientError(status, code, { code }));
+        await act(() => expect(result.current.command!.submit(sent)).rejects.toThrow("Lost"));
+        const key = result.current.command!.attempt?.key;
+        await act(() => expect(result.current.command!.resend()).rejects.toThrow(code));
+        expect(result.current.command!.postReplayRejection).toBeNull();
+        expect(result.current.command!.attempt).toMatchObject({ phase: "uncertain", key, payload: sent });
+        expect(service.mock.calls).toEqual([sentWith(key), sentWith(key)]);
+    });
+
+    it.each(["reconnect", "account change"] as const)("a send offline waits, then %s decides whether it goes out", async (next) => {
+        const { result, store, client } = await mountPage();
+        let queued: Promise<unknown> | undefined;
+        try {
+            onlineManager.setOnline(false);
+            act(() => { queued = result.current.command!.submit(sent).catch(() => undefined); });
+            await waitFor(() => expect(client.getMutationCache().getAll().some((entry) => entry.state.isPaused)).toBe(true));
+            expect(service).not.toHaveBeenCalled();
+            if (next === "account change") act(() => store.set(currentUserAtom, testUser([], { id: "other" })));
+            onlineManager.setOnline(true);
+            await act(async () => { await queued; });
+            expect(service.mock.calls).toEqual(next === "reconnect" ? [sentWith(expect.stringMatching(UUID))] : []);
+        } finally { onlineManager.setOnline(true); }
+    });
+
+    it.each(["online", "queued offline"] as const)("FE-r1 F9 a lost answer, then an account change before the %s resend: nothing goes out again", async (mode) => {
+        const { result, store, client } = await mountPage();
+        service.mockRejectedValueOnce(new TypeError("Lost"));
+        await act(() => expect(result.current.command!.submit(sent)).rejects.toThrow("Lost"));
+        const { resend } = result.current.command!;
+        let queued: Promise<unknown> | undefined;
+        try {
+            if (mode === "queued offline") {
+                onlineManager.setOnline(false);
+                act(() => { queued = resend().catch(() => undefined); });
+                await waitFor(() => expect(client.getMutationCache().getAll().some((entry) => entry.state.isPaused)).toBe(true));
+            }
+            act(() => store.set(currentUserAtom, testUser([], { id: "other" })));
+            onlineManager.setOnline(true);
+            await act(async () => { await (queued ?? resend()); });
+            expect(service).toHaveBeenCalledTimes(1);
+            expect(result.current.command!.attempt).toBeNull();
+        } finally { onlineManager.setOnline(true); }
+    });
+
+    it("FE-r1 F9 a first send refused with IDEMPOTENCY_CONFLICT ends the key: the same input gets another", async () => {
+        const { result } = await mountPage();
+        const refusal = new ApiClientError(409, "Kunci dipakai", { code: "IDEMPOTENCY_CONFLICT" });
+        service.mockRejectedValueOnce(refusal);
+        await act(() => expect(result.current.command!.submit(sent)).rejects.toBe(refusal));
+        act(() => expect(result.current.command!.acknowledge(result.current.command!.firstSendFailure!.key)).toBe(true));
+        await act(async () => { expect(await result.current.command!.submit(sent)).toMatchObject({ sent: true }); });
+        const [first, second] = keysOf();
+        expect(service.mock.calls).toEqual([sentWith(first), sentWith(second)]);
+        expect(second).toMatch(UUID);
+        expect(second).not.toBe(first);
+    });
+
+    it.each(["fails", "pauses"] as const)("a save whose reload %s stays saved and sends nothing again", async (reload) => {
+        const { result } = await mountPage();
+        if (reload === "fails") vi.mocked(incomingService.detail).mockRejectedValueOnce(new ApiClientError(403, "Refused"));
+        else service.mockImplementationOnce(async () => { onlineManager.setOnline(false); return incoming; });
+        try {
+            await act(async () => { expect(await result.current.command!.submit(sent)).toEqual({ sent: true, response: incoming }); });
+            await waitFor(() => expect(result.current.saved).toBe("failed"));
+            expect(result.current.command!.attempt).toBeNull();
+            expect(service).toHaveBeenCalledTimes(1);
+        } finally { onlineManager.setOnline(true); }
+    });
+
+    it("a closed and opened dialog keeps the attempt", async () => {
+        const { result, rerender } = await mountPage();
+        service.mockRejectedValueOnce(new TypeError("Lost"));
+        await act(() => expect(result.current.command!.submit(sent)).rejects.toThrow("Lost"));
+        const first = result.current.command!.attempt;
+        rerender({ open: false });
+        rerender({ open: true });
+        expect(result.current.command!.attempt).toEqual(first);
+        expect(result.current.command!.attempt?.payload).toEqual(sent);
+        expect(service).toHaveBeenCalledTimes(1);
     });
 });

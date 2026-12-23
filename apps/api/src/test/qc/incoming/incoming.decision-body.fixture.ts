@@ -22,13 +22,20 @@ export const defectItem = (defect_qty: number, reason = "Kemasan rusak", positio
 });
 
 /**
- * One special test (special-test api.md → Special test item) on the given special plan key: "Uji Bocor", not destructive, and
- * without `total_issue_qty` its Total Issue is the sum of its lines.
+ * One special test (special-test api.md → Special test item) on the given special plan key: "Uji Bocor", and without
+ * `total_issue_qty` its Total Issue is the sum of its lines.
  */
 export const specialTestItem = (sampling_plan_key: string, row: Partial<SpecialTestItem> = {}): SpecialTestItem => ({
-    name: "Uji Bocor", destructive: false, sampling_plan_key,
+    name: "Uji Bocor", sampling_plan_key,
     total_issue_qty: (row.defects ?? []).reduce((total, defect) => total + defect.defect_qty, 0), ...row,
 });
+
+/** A Cek ulang needs a reason and stays below every Re (full-inspection BR15). Without `defects` it has one visual issue. */
+export const recheckRow = (row: CheckRow = {}): CheckRow => ({ result: "RECHECK", deviation_reason: "Sampel salah ambil", defects: [defectItem(1, "Penyok", [1])], ...row });
+/** The reason of a new sample that replaces an open HOLD (full-inspection BR16). */
+export const NEW_SAMPLE = { recheck_reason: "Diganti supplier" } satisfies CheckRow;
+/** A Release against the recommendation (final-decision BR12). */
+export const RELEASE_WITH_REASON = { deviation_reason: "Disetujui kepala QC" } satisfies CheckRow;
 
 export const checkItem = (lot: { slug: string; version: number }, row: CheckRow = {}): DecisionItem => ({
     lot_slug: lot.slug, expected_lot_version: lot.version, result: "RELEASED",

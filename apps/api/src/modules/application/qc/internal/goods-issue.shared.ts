@@ -3,6 +3,7 @@ import { BadRequestError } from "../../../../lib/errors.js";
 import { lockItemStockWarehouse } from "../../../../lib/item-stock-ledger.js";
 import { DIRECT_STOCK_SHORT_MESSAGE, directEntry, directTargets, itemQtyOfLine, readItemLines, type DirectTarget } from "./direct-stock.shared.js";
 import { postQcLotStock, type QcLotStockEntry } from "./qc-item-stock.shared.js";
+import { assertWaitingIssuesRemain } from "./recheck-issue.shared.js";
 import {
     insufficientBalance,
     staleVersion,
@@ -86,50 +87,47 @@ export async function assertQcWarehouse(tx: QCClient, warehouseId: string): Prom
  */
 export async function assertItemUnitQuantities(
     tx: QCClient,
-    checks: ReadonlyArray<{ lot: Pick<LockedLot, "po_item_id">; qty: Prisma.Decimal; path: Array<string | number> }>,
+    checks: ReadonlyArray<{ lot: Pick<LockedItemLot, "po_item_id">; qty: Prisma.Decimal; path: Array<string | number> }>,
 ): Promise<void> {
     const lines = await readItemLines(tx, checks.map(({ lot }) => lot.po_item_id));
     for (const { lot, qty, path } of checks) itemQtyOfLine(lines.get(lot.po_item_id)!, qty, path);
 }
 
-// `special`: the posted special-test Goods Issues of the lot (special-test BR22, `special_sample_qty`).
-const LOT_COLUMNS = ["good", "hold", "reject", "issued", "loan", "handed_over", "allocated", "special"] as const;
+const LOT_COLUMNS = ["good", "hold", "reject", "issued", "loan", "handed_over", "allocated"] as const;
 export type LotChange = { lotId: string } & Partial<Record<(typeof LOT_COLUMNS)[number], Prisma.Decimal>>;
 
 /**
  * Updates lot balances with one statement: signed changes per column, version + 1. Changes are summed per lot
  * first, because UPDATE … FROM applies only one source row to a target row (one issue can hold GOOD and HOLD of a lot).
  * The loan of an older lot returns as HOLD. A RELEASE lot with nothing but undecided and REJECT units loses that status
- * (lot-inspection I13), and it gets the status back when the return is reversed. The posted special-test units are out of the whole
- * (special-test BR22), as in `statusOf` of the decision posting: the new `special_sample_qty` leaves the accepted quantity first.
+ * (lot-inspection I13), and it gets the status back when the return is reversed. The status compares with the accepted quantity
+ * (special-test BR27).
  */
 export async function applyLotChanges(tx: QCClient, changes: readonly LotChange[]): Promise<void> {
     const totals = new Map<string, Record<(typeof LOT_COLUMNS)[number], Prisma.Decimal>>();
     for (const change of changes) {
-        const total = totals.get(change.lotId) ?? { good: ZERO, hold: ZERO, reject: ZERO, issued: ZERO, loan: ZERO, handed_over: ZERO, allocated: ZERO, special: ZERO };
+        const total = totals.get(change.lotId) ?? { good: ZERO, hold: ZERO, reject: ZERO, issued: ZERO, loan: ZERO, handed_over: ZERO, allocated: ZERO };
         for (const column of LOT_COLUMNS) total[column] = total[column].plus(change[column] ?? ZERO);
         totals.set(change.lotId, total);
     }
     const rows = [...totals].map(([lotId, total]) => Prisma.sql`(${lotId}::uuid, ${total.good.toFixed(2)}::numeric,
         ${total.hold.toFixed(2)}::numeric, ${total.reject.toFixed(2)}::numeric,
-        ${total.issued.toFixed(2)}::numeric, ${total.loan.toFixed(2)}::numeric, ${total.handed_over.toFixed(2)}::numeric, ${total.allocated.toFixed(2)}::numeric,
-        ${total.special.toFixed(2)}::numeric)`);
+        ${total.issued.toFixed(2)}::numeric, ${total.loan.toFixed(2)}::numeric, ${total.handed_over.toFixed(2)}::numeric, ${total.allocated.toFixed(2)}::numeric)`);
     await tx.$executeRaw`
         UPDATE qc_lots AS lot
         SET good_qty = lot.good_qty + change.good, hold_qty = lot.hold_qty + change.hold, reject_qty = lot.reject_qty + change.reject,
             issued_permanent_qty = lot.issued_permanent_qty + change.issued, loan_outstanding_qty = lot.loan_outstanding_qty + change.loan,
             handed_over_qty = lot.handed_over_qty + change.handed_over, allocated_good_qty = lot.allocated_good_qty + change.allocated,
-            special_sample_qty = lot.special_sample_qty + change.special,
             quality_status = CASE
                 WHEN lot.quality_status IN ('HOLD', 'REJECT') THEN lot.quality_status
-                WHEN lot.accepted_qty - (lot.special_sample_qty + change.special) > lot.hold_qty + change.hold + lot.reject_qty + change.reject AND EXISTS (
+                WHEN lot.accepted_qty > lot.hold_qty + change.hold + lot.reject_qty + change.reject AND EXISTS (
                     SELECT 1 FROM qc_decisions AS decision
                     WHERE decision.lot_id = lot.id AND decision.good_qty > 0
                       AND NOT EXISTS (SELECT 1 FROM qc_incoming_corrections AS correction WHERE correction.decision_id = decision.id)
                 ) THEN 'RELEASE'::"QCLotQualityStatus"
             END,
             version = lot.version + 1, updated_at = NOW() AT TIME ZONE 'UTC'
-        FROM (VALUES ${Prisma.join(rows)}) AS change(id, good, hold, reject, issued, loan, handed_over, allocated, special)
+        FROM (VALUES ${Prisma.join(rows)}) AS change(id, good, hold, reject, issued, loan, handed_over, allocated)
         WHERE lot.id = change.id
     `;
 }
@@ -147,8 +145,6 @@ export type GoodsIssueDocument = {
     notes: string | null;
     /** The decision that made this sample (lot-inspection BR55). */
     decision_id?: string;
-    /** The destructive special test whose destroyed units this Goods Issue posts (special-test BR11). Raises `special_sample_qty`. */
-    special_test_id?: string;
 };
 export type GoodsIssueLine = { lot: LockedLot; expected_version: number; source_condition: StockCondition; qty: Prisma.Decimal };
 
@@ -156,17 +152,6 @@ export type GoodsIssueInput = { document: GoodsIssueDocument; lines: readonly Go
 
 /** `period` is not read: the item ledger has no stock month. The caller of the decision samples still passes it. */
 type PostingContext = { period?: Date; actor: QCActor; idempotency?: QCIdempotency };
-
-/**
- * The destroyed units of the quality check that the caller is saving (special-test BR11, plan N3). Internal only: the decision
- * service passes it, a Goods Issue route never does. It skips the wait for the final decision, because the newest decision is the
- * check itself, and it lets a DIRECT lot in Gudang QC give HOLD. Every other guard stays.
- */
-type SpecialTestHold = { specialTestHold?: true };
-
-/** A4: a DIRECT lot issues GOOD only. The destroyed units of a check take HOLD of a DIRECT lot in Gudang QC (special-test BR12). */
-const holdAllowed = (lot: LockedLot, { specialTestHold }: SpecialTestHold): boolean =>
-    !isDirect(lot) || (specialTestHold === true && lot.stock_place === "QC_WAREHOUSE");
 
 /**
  * Checks the lines, posts their stock, and writes each Goods Issue with its items, the lot balances, and its audit event.
@@ -177,20 +162,18 @@ const holdAllowed = (lot: LockedLot, { specialTestHold }: SpecialTestHold): bool
 async function postGoodsIssues(
     tx: QCClient,
     issues: readonly GoodsIssueInput[],
-    context: PostingContext & SpecialTestHold,
+    context: PostingContext,
 ): Promise<Array<{ id: string }>> {
     const { actor } = context;
     const lines = issues.flatMap((issue) => issue.lines);
     const targets = destinationTargets(lines.map(({ lot }) => lot));
-    if (!context.specialTestHold) {
-        await assertNoFinalDecisionWaits(tx, lines.filter((line) => line.source_condition === "HOLD" && !isDirect(line.lot)).map(({ lot }) => lot));
-    }
+    await assertNoFinalDecisionWaits(tx, lines.filter((line) => line.source_condition === "HOLD" && !isDirect(line.lot)).map(({ lot }) => lot));
     const taken = new Map<string, Prisma.Decimal>();
     await assertItemUnitQuantities(tx, lines.map(({ lot, qty }, index) => ({ lot, qty, path: ["items", index, "qty"] })));
     for (const { lot, expected_version, source_condition, qty } of lines) {
         const target = targets.get(lot.id);
         // A4: a DIRECT lot issues GOOD only; its undecided quantity waits for the QC decision.
-        if (source_condition !== "GOOD" && !holdAllowed(lot, context)) {
+        if (source_condition !== "GOOD" && isDirect(lot)) {
             throw new BadRequestError(target ? "Lot gudang tujuan hanya dikeluarkan dari stok GOOD" : `Lot ${lot.lot_code} hanya dikeluarkan dari stok GOOD`, "QC_ISSUE_CONDITION_INVALID");
         }
         if (lot.receive_corrections.length > 0) throw stateInvalid(`Lot ${lot.lot_code} sudah dikoreksi penerimaannya`);
@@ -206,6 +189,9 @@ async function postGoodsIssues(
         }
         if (source_condition === "HOLD") assertHoldRemains(lot, total);
     }
+    // full-inspection A10, AC46: the balance after all lines of the call.
+    const held = new Map(lines.filter((line) => line.source_condition === "HOLD").map(({ lot }) => [lot.id, lot]));
+    await assertWaitingIssuesRemain(tx, [...held.values()].map((lot) => ({ lot, left: lot.hold_qty.minus(taken.get(`${lot.id}|HOLD`)!) })));
     if (targets.size > 0) {
         // A Goods Issue at a destination takes GOOD from one warehouse; the header keeps the QC warehouse of its first lot.
         if (lines.some((line) => !targets.has(line.lot.id))) throw stateInvalid("Goods Issue tidak boleh mencampur lot gudang tujuan dan lot lama");
@@ -244,7 +230,6 @@ async function postGoodsIssues(
         lotId: lot.id,
         ...conditionChange(source_condition, qty.negated()),
         ...(document.type === "LOAN" ? { loan: qty } : { issued: qty }),
-        ...(document.special_test_id !== undefined && { special: qty }),
     }))));
     await writeAuditEvents(tx, rows.map(({ id, document, lines: own, posting }) => ({
         event_type: "ISSUE_POSTED", owner: { issue_id: id }, actor, ...(context.idempotency && { idempotency: context.idempotency }), posting_group_id: posting.posting_group_id,
@@ -264,9 +249,6 @@ export async function postGoodsIssue(
     return issue!;
 }
 
-/**
- * The Goods Issues that one command writes together. The command owns the idempotency key. Only the save of a quality check passes
- * `specialTestHold`, for the destroyed units of its own special tests (special-test plan N3).
- */
-export const postGoodsIssueBatch = (tx: QCClient, issues: readonly GoodsIssueInput[], context: PostingContext & SpecialTestHold) =>
+/** The Goods Issues that one command writes together. The command owns the idempotency key. */
+export const postGoodsIssueBatch = (tx: QCClient, issues: readonly GoodsIssueInput[], context: PostingContext) =>
     postGoodsIssues(tx, issues, context);

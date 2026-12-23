@@ -17,7 +17,7 @@ export type QCActor = Pick<RequestUser, "id" | "email" | "perms" | "is_system" |
 
 // ─── Errors (contract §12) ───────────────────────────────────────────────────
 export const qcNotFound = (message = "Dokumen QC tidak ditemukan") => new NotFoundError(message, "QC_DOCUMENT_NOT_FOUND");
-export const staleVersion = () => new ConflictError("Versi dokumen sudah berubah, muat ulang data", "STALE_VERSION");
+export const staleVersion = (message = "Versi dokumen sudah berubah, muat ulang data") => new ConflictError(message, "STALE_VERSION");
 // A count names a lot with an active count. The user corrects the last count first (BR7).
 export const lotAlreadyCounted = (lotCode: string) =>
     new ConflictError(`Lot ${lotCode} sudah dihitung. Koreksi hitung terakhir untuk menghitung ulang.`, "QC_LOT_ALREADY_COUNTED");
@@ -402,12 +402,25 @@ export async function assertUndecided(tx: QCClient, lot: LockedItemLot): Promise
 
 /**
  * A quality check moves no stock, so it does not block the correction of the count (final-decision BR28). A decision that gave GOOD or
- * REJECT does. The caller holds the lot lock.
+ * REJECT does, and so does the result of "Sortir 100%": its checked quantity comes from the count (full-inspection A1, AC28). The
+ * caller holds the lot lock.
  */
 export async function assertCountCorrectable(tx: QCClient, lot: LockedItemLot): Promise<void> {
     await assertNotHandedOver(tx, lot);
-    if (hasDownstream(lot) || (await tx.qCDecision.count({ where: { lot_id: lot.id, result: "DECIDED", corrections: { none: {} } } })) > 0) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
+    const blocker = hasDownstream(lot) ? null : await tx.qCDecision.findFirst({
+        where: { lot_id: lot.id, corrections: { none: {} }, OR: [{ result: "DECIDED" }, { checked_qty: { not: null } }] },
+        orderBy: [{ created_at: "desc" }, { id: "desc" }], select: { result: true },
+    });
+    if (blocker?.result === "RELEASED") throw downstreamExists(`Lot ${lot.lot_code} sudah punya hasil Sortir 100%. Koreksi hasil sortir dulu`);
+    if (blocker || hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan atau pengeluaran; selesaikan dokumen terkait");
 }
+
+/**
+ * The time of a new check: now, but at least 1 ms after `newest`, the newest check of the same kind and lot (full-inspection data.md →
+ * Data rules). Two checks of the same millisecond would have no sure order. The caller holds the lock of the lot. A corrected check
+ * counts too.
+ */
+export const nextCheckTime = (newest: Date | null): Date => new Date(Math.max(Date.now(), newest === null ? 0 : newest.getTime() + 1));
 
 type StatusLot = { counted_at: Date | null; hold_qty: Prisma.Decimal.Value; loan_outstanding_qty: Prisma.Decimal.Value; corrected: boolean };
 
@@ -479,7 +492,7 @@ export const lotReferenceSelect = {
     version: true,
     incoming: {
         select: {
-            slug: true, incoming_number: true, delivery_note_number: true, destination_kind: true,
+            slug: true, incoming_number: true, delivery_note_number: true, delivery_note_number_internal: true, destination_kind: true,
             qc_warehouse: { select: { slug: true, name: true } },
             destination_warehouse: { select: { slug: true, name: true } },
             po: { select: { slug: true, po_number: true, supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } } } },
@@ -506,6 +519,7 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => {
         po_slug: lot.incoming.po.slug,
         po_number: lot.incoming.po.po_number,
         delivery_note_number: lot.incoming.delivery_note_number,
+        delivery_note_number_internal: lot.incoming.delivery_note_number_internal,
         qc_warehouse: lot.incoming.qc_warehouse,
         destination_warehouse: lot.incoming.destination_warehouse,
         destination_kind: lot.incoming.destination_kind ?? undefined,

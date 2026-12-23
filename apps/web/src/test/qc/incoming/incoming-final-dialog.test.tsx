@@ -21,9 +21,10 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(), useBlocker: () => ({ status: "idle" }),
 }));
 
-import { incomingWith, planFields, wireDecision, wireDefect, wireLot } from "./decision.fixtures";
+import { incomingWith, planFields, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
 import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { click, DECIDE_GRANTS, field, openFinal, reload, type } from "./decision.render";
+import { clickWithFocus, RENDER_ORDERS, rendersAfterTimers } from "../render-order";
 
 const SAVE = "Simpan";
 /** The example of the requirement: 1.000 received, 5 short at the count, 10 issue at the quality check. */
@@ -51,16 +52,32 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
-  it("AC15 Card 1 shows Good and both rejects without an input", () => {
-    openFinal(one());
+  it("AC15 Card 1 shows Good and both rejects without an input", async () => {
+    await openFinal(one());
     expect(card()).toEqual({ Good: "985 Pcs", "Issue kuantitas": "5 Pcs", "Issue kualitas": "10 Pcs" });
     expect(within(screen.getByRole("region", { name: "Hasil pemeriksaan" })).queryByRole("textbox")).toBeNull();
     expect(screen.getByText("Total Good 985 Pcs · Total Issue 15 Pcs")).toBeTruthy();
     expect(screen.getByText("985 Pcs dikirim ke Gudang RM")).toBeTruthy();
   });
 
+  // full-inspection BR6, BR7: a sample of 80 of 1.000, then the sort of the rest.
+  it.each([
+    ["AC7", 9, 991, 91, "900 Pcs", "100 Pcs"], ["AC9", 9, 991, 0, "991 Pcs", "9 Pcs"], ["AC22", 20, 980, 150, "830 Pcs", "170 Pcs"],
+  ])("full-inspection %s: %i issues in the sample and a sort of %i with %i propose Good %s and Issue %s", async (_name, sample, checked_qty, found, good, issue) => {
+    const hold = {
+      ...wireHold(), sample_defect_qty: sample, defects: [wireDefect(1, sample, "Tutup bocor")],
+      full_inspection: { at_check: true, reason: null, created_by: "qc@example.com", created_at: "2026-12-16T03:00:00.000Z" },
+    };
+    const sorted = wireDecision("qcd-2", {
+      result: "RELEASED", checked_qty, sample_decision_slug: "qcd-hold", sampling_plan: planFields, defects: found > 0 ? [wireDefect(1, found, "Penyok", "SORTING")] : [],
+    });
+    await openFinal(one({ accepted_qty: 1000, hold_qty: 1000, decisions: [hold, sorted] }));
+    expect(card()).toEqual({ Good: good, "Issue kuantitas": "0 Pcs", "Issue kualitas": issue });
+    expect(screen.getByText(`Total Good ${good} · Total Issue ${issue}`)).toBeTruthy();
+  });
+
   it("AC16 samples for QC and two added lines lower Total Good, and only the samples and the warehouse are sent", async () => {
-    const { onOpenChange } = openFinal(one());
+    const { onOpenChange } = await openFinal(one());
     fill("Sampel QC", "8", "Uji segel");
     click("Tambah Pengambilan");
     expect(document.activeElement).toBe(field("Jumlah", group("Pengambilan 2")));
@@ -86,7 +103,7 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
   });
 
   it("a sample needs its Keterangan, and samples above Good show no negative total", async () => {
-    openFinal(one());
+    await openFinal(one());
     fill("Sampel QC", "986", "");
     expect(screen.getByText("Total Good — · Total Issue —")).toBeTruthy();
     click(SAVE);
@@ -95,7 +112,7 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
   });
 
   it("AC17 a sample above Good names the most that is left, and nothing is sent", async () => {
-    openFinal(one());
+    await openFinal(one());
     fill("Sampel QC", "986", "Uji segel");
     click(SAVE);
     await screen.findByText("Paling banyak 985 Pcs");
@@ -104,8 +121,27 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     expect(decideFinalMock).not.toHaveBeenCalled();
   });
 
-  it("the line for QC cannot go away; an added one can, and ten lines are the most", () => {
-    openFinal(one());
+  it.each(RENDER_ORDERS)("%s: the first error of a refused save gets the focus", async (_name, order) => {
+    await openFinal(one());
+    fill("Sampel QC", "986", "Uji segel");
+    order();
+    clickWithFocus(screen.getByRole("button", { name: SAVE }));
+    await screen.findByText("Paling banyak 985 Pcs");
+    await waitFor(() => expect(document.activeElement).toBe(field("Jumlah", group("Sampel QC"))));
+    expect(decideFinalMock).not.toHaveBeenCalled();
+  });
+
+  it("a slow computer: a refusal for the missing batch gives the focus to its Alert", async () => {
+    decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Batch supplier belum diisi", { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
+    await openFinal(one({ supplier_batch: "B-2411" }));
+    rendersAfterTimers();
+    clickWithFocus(screen.getByRole("button", { name: SAVE }));
+    const alert = (await screen.findByText("Batch supplier belum diisi")).closest("[role=alert]");
+    await waitFor(() => expect(document.activeElement).toBe(alert));
+  });
+
+  it("the line for QC cannot go away; an added one can, and ten lines are the most", async () => {
+    await openFinal(one());
     expect(screen.queryByRole("button", { name: /^Hapus/ })).toBeNull();
     click("Tambah Pengambilan");
     click("Hapus pengambilan 2");
@@ -115,7 +151,7 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
   });
 
   it("without qc:issue:write there is no Card 2, and the decision can still be saved", async () => {
-    openFinal(one(), DECIDE_GRANTS);
+    await openFinal(one(), DECIDE_GRANTS);
     expect(screen.queryByRole("region", { name: "Pengambilan barang" })).toBeNull();
     click(SAVE);
     await waitFor(() => expect(sent()).toEqual({ expected_version: 3, lot_slug: "lot-0012", expected_lot_version: 3, idempotency_key: expect.any(String), destination_warehouse_slug: "wh-rm" }));
@@ -125,14 +161,17 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     ["no destination", {}, { destination_warehouse: null }, "Pilih gudang tujuan untuk barang ini."],
     ["the destination of its own lot", { destination_warehouse: { slug: "wh-fg", name: "Gudang FG", kind: "FG" } }, {}, "985 Pcs dikirim ke Gudang FG"],
     ["goods that are at their destination", { stock_place: "DESTINATION" }, {}, "Barang sudah berada di Gudang RM"],
-  ])("%s: the dialog says where the goods go", (_name, lot, fields, text) => {
-    openFinal(incomingWith([finalLot("lot-0012", lot)], fields));
+  ])("%s: the dialog says where the goods go", async (_name, lot, fields, text) => {
+    await openFinal(incomingWith([finalLot("lot-0012", lot)], fields));
     expect(screen.getByText(text)).toBeTruthy();
   });
 
   it("AC35 QC picks another warehouse; an FG warehouse is no choice without a paired FG (final-decision BR26)", async () => {
-    openFinal(one());
-    fireEvent.click(await screen.findByRole("combobox", { name: /Gudang tujuan/ }));
+    await openFinal(one());
+    // The select is off while its warehouses load, and a click on it is lost.
+    const warehouse = await screen.findByRole<HTMLButtonElement>("combobox", { name: /Gudang tujuan/ });
+    await waitFor(() => expect(warehouse.disabled).toBe(false));
+    fireEvent.click(warehouse);
     expect(await screen.findByRole("option", { name: "Gudang RM B" })).toBeTruthy();
     expect(screen.queryByRole("option", { name: "Gudang FG" })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: "Gudang RM B" }));
@@ -142,14 +181,14 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
   });
 
   it("AC35 a lot without a destination is not saved before QC picks a warehouse", async () => {
-    openFinal(incomingWith([finalLot()], { destination_warehouse: null }));
+    await openFinal(incomingWith([finalLot()], { destination_warehouse: null }));
     click(SAVE);
     expect(await screen.findByText("Gudang tujuan wajib dipilih")).toBeTruthy();
     expect(decideFinalMock).not.toHaveBeenCalled();
   });
 
   it("has only 'Simpan' and 'Tutup', and 'Simpan' closes, also with another lot after it", async () => {
-    const { onOpenChange } = openFinal(incomingWith([finalLot(), finalLot("lot-0013")]));
+    const { onOpenChange } = await openFinal(incomingWith([finalLot(), finalLot("lot-0013")]));
     expect(screen.queryByRole("button", { name: "Simpan & Lanjut" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Batal" })).toBeNull();
     expect(screen.getAllByRole("button", { name: "Tutup" }).some((button) => button.textContent === "Tutup")).toBe(true);
@@ -159,8 +198,8 @@ describe("Keputusan Akhir (final-decision BR15 to BR18)", () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
-  it("a page without a released lot says so", () => {
-    openFinal(incomingWith([wireLot("lot-0012")]));
+  it("a page without a released lot says so", async () => {
+    await openFinal(incomingWith([wireLot("lot-0012")]));
     expect(screen.getByText("Tidak ada lot yang menunggu keputusan akhir.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
   });
@@ -181,7 +220,7 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
   };
 
   it("AC53 a lot without a batch names the lot and Ubah Terima Fisik; its save and Enter are off, and Tutup stays", async () => {
-    const { onOpenChange, update } = openFinal(incomingWith([noBatch()]));
+    const { onOpenChange, update } = await openFinal(incomingWith([noBatch()]));
     expect(alertText()).toContain(BATCH_ALERT);
     expect(alertText()).toContain("LOT-0012");
     expect(alertText()).toContain("Ubah Terima Fisik");
@@ -202,7 +241,7 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
 
   // BR1-S2-02: the detail stays fresh for minutes and has no focus read, so the Alert itself reads the Incoming again.
   it("AC53 Muat Ulang on the Alert reads the Incoming again: a batch saved in another session opens the save, and the entries stay", async () => {
-    const { update } = openFinal(incomingWith([noBatch()]));
+    const { update } = await openFinal(incomingWith([noBatch()]));
     fill("Sampel QC", "8", "Uji segel");
     const alert = within(screen.getAllByRole("alert").find((shown) => shown.textContent?.includes(BATCH_ALERT))!);
     fireEvent.click(alert.getByRole("button", { name: "Muat Ulang" }));
@@ -216,7 +255,7 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
 
   // BR2-F1: a failed read is no answer about the batch, so the Alert says that the read failed and keeps its retry (FU04).
   it("AC53 a failed Muat Ulang says so in the Alert and keeps the entries; the next read with B-2412 opens the save", async () => {
-    const { update } = openFinal(incomingWith([noBatch()]));
+    const { update } = await openFinal(incomingWith([noBatch()]));
     fill("Sampel QC", "8", "Uji segel");
     const batchAlert = () => within(screen.getAllByRole("alert").find((shown) => shown.textContent?.includes(BATCH_ALERT))!);
     reload.mockResolvedValueOnce(false);
@@ -236,7 +275,7 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
   });
 
   it("a 422 whose read fails shows the failed read in the Alert; a successful read that still has no batch removes it", async () => {
-    const { update } = openFinal(one({ supplier_batch: "B-2411" }));
+    const { update } = await openFinal(one({ supplier_batch: "B-2411" }));
     fill("Sampel QC", "8", "Uji segel");
     reload.mockResolvedValueOnce(false);
     decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Batch supplier belum diisi", { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
@@ -253,7 +292,7 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
 
   // CODE branch r3 F1: the failed read belongs to the Incoming, not to the lot, so a lot change keeps it until a read succeeds.
   it("AC53, AC54 a failed Muat Ulang stays through a lot change; the lot with a batch still saves, and a successful read removes it", async () => {
-    const { update } = openFinal(incomingWith([noBatch(), finalLot("lot-0013", { supplier_batch: "B-2411" })]));
+    const { update } = await openFinal(incomingWith([noBatch(), finalLot("lot-0013", { supplier_batch: "B-2411" })]));
     reload.mockResolvedValueOnce(false);
     fireEvent.click(within(screen.getAllByRole("alert").find((shown) => shown.textContent?.includes(BATCH_ALERT))!).getByRole("button", { name: "Muat Ulang" }));
     await waitFor(() => expect(alertText()).toContain("Data terbaru gagal dimuat. Coba lagi."));
@@ -273,7 +312,7 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
 
   // CODE branch r4 F1: a 422 refusal of a lot that still shows a batch holds through a lot change until a read succeeds.
   it("AC54 a 422 whose read fails keeps lot A refused through a lot change; lot B still saves, and A stays off until a read", async () => {
-    const { update } = openFinal(incomingWith([finalLot("lot-0012", { supplier_batch: "B-2411" }), finalLot("lot-0013", { supplier_batch: "B-2412" })]));
+    const { update } = await openFinal(incomingWith([finalLot("lot-0012", { supplier_batch: "B-2411" }), finalLot("lot-0013", { supplier_batch: "B-2412" })]));
     fill("Sampel QC", "8", "Uji segel");
     reload.mockResolvedValueOnce(false);
     decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Batch supplier belum diisi", { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
@@ -296,7 +335,7 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
   });
 
   it("AC54 'Simpan' is off for the lot without a batch; the lot select moves to the lot with a batch, whose save is on", async () => {
-    openFinal(incomingWith([noBatch(), finalLot("lot-0013", { supplier_batch: "B-2411" })]));
+    await openFinal(incomingWith([noBatch(), finalLot("lot-0013", { supplier_batch: "B-2411" })]));
     expect(button("Simpan").disabled).toBe(true);
     pickLot("Lot 1 dari 2", /^LOT-0013/);
     await waitFor(() => expect(button("Simpan").disabled).toBe(false));
@@ -306,7 +345,7 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
   });
 
   it("a server 422 QC_SUPPLIER_BATCH_REQUIRED keeps the entries, reloads, and names the lot and Ubah Terima Fisik; nothing is uncertain", async () => {
-    openFinal(one());
+    await openFinal(one());
     fill("Sampel QC", "8", "Uji segel");
     decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Batch supplier belum diisi: isi batch supplier LOT-0012 lewat Ubah Terima Fisik sebelum keputusan akhir.", { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
     click(SAVE);
@@ -324,7 +363,7 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
 
   // FE1-02: the batch write raises no lot version, so the refusal holds only for the read that it refused (api.md).
   it("after a 422 the next reads decide at the same lot version: no batch keeps the Alert, B-2412 opens the save, and the entries stay", async () => {
-    const { update } = openFinal(one({ supplier_batch: "B-2411" }));
+    const { update } = await openFinal(one({ supplier_batch: "B-2411" }));
     fill("Sampel QC", "8", "Uji segel");
     decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Batch supplier belum diisi", { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
     click(SAVE);
@@ -344,7 +383,7 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
   });
 
   it("FS10 a reopen after a sure refusal sends a new key with the same body", async () => {
-    const { update } = openFinal(one({ supplier_batch: "B-2411" }));
+    const { update } = await openFinal(one({ supplier_batch: "B-2411" }));
     decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Batch supplier belum diisi", { code: "QC_SUPPLIER_BATCH_REQUIRED" }));
     click(SAVE);
     await waitFor(() => expect(alertText()).toContain(BATCH_ALERT));
@@ -362,7 +401,7 @@ describe("the batch gate (final-decision BR43, ui.md → Batch gate)", () => {
 
 describe("refused and lost saves", () => {
   it("an archived destination shows its message, and the entries stay", async () => {
-    openFinal(one());
+    await openFinal(one());
     fill("Sampel QC", "8", "Uji segel");
     decideFinalMock.mockRejectedValueOnce(new ApiClientError(409, "Gudang tujuan sudah diarsipkan", { code: "WAREHOUSE_ARCHIVED" }));
     click(SAVE);
@@ -371,7 +410,7 @@ describe("refused and lost saves", () => {
   });
 
   it("a sample that the server refuses shows at the line that QC typed", async () => {
-    openFinal(one());
+    await openFinal(one());
     click("Tambah Pengambilan");
     fill("Pengambilan 2", "5", "Uji aroma", "Prodev");
     decideFinalMock.mockRejectedValueOnce(new ApiClientError(422, "Invalid", { code: "VALIDATION_ERROR", details: [{ path: ["samples", 0, "qty"], message: "Jumlah tidak cocok" }] }));
@@ -380,7 +419,7 @@ describe("refused and lost saves", () => {
   });
 
   it("a lost answer locks the form, survives a close, and 'Kirim Ulang' sends the same body and key (DS-M07)", async () => {
-    const { onOpenChange, update } = openFinal(one());
+    const { onOpenChange, update } = await openFinal(one());
     fill("Sampel QC", "8", "Uji segel");
     decideFinalMock.mockRejectedValueOnce(new TypeError("Lost"));
     click(SAVE);
@@ -395,38 +434,42 @@ describe("refused and lost saves", () => {
   });
 });
 
-// special-test BR13, BR17 (ui.md → Keputusan Akhir dialog): lot L1 of 1.000 Pcs received and counted. "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1.
-describe("Keputusan Akhir after special tests (special-test BR13, BR17)", () => {
+// special-test BR26, BR28 (ui.md → Keputusan Akhir dialog): lot L1 of 1.000 Pcs received and counted. "Uji Khusus AQL 1,0" gives n 13, Ac 0 / Re 1.
+describe("Keputusan Akhir after special tests (special-test BR26, BR28)", () => {
   const ujiKhusus = { ...planFields, standard: { slug: "uji-khusus", version_number: 3, document_code: "STD", revision: "01", name: "Uji Khusus AQL 1,0" },
     level: "S2", cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1, was_default: true, chosen_reason: null };
-  const test = (destructive: boolean, defect_qty: number) => ({
-    position: 1, name: "Uji Bocor", destructive, sampling_plan: ujiKhusus, defect_qty, recommendation: "HOLD",
-    issue: destructive ? { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" } : null,
-  });
+  // An answer that still carries the old flag and its Goods Issue (H06): the issue of the test still counts.
+  const oldFlag = { destructive: true, issue: { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" } };
+  const test = (defect_qty: number, stored = {}) => ({ position: 1, name: "Uji Bocor", sampling_plan: ujiKhusus, defect_qty, recommendation: "HOLD", ...stored });
   /** A Release of visual baris issue 3 and one special test, with its own baris issue. */
-  const releasedL1 = (destructive: boolean, specialIssue: number) => incomingWith([wireLot("lot-0012", {
-    version: 3, accepted_qty: 1000, hold_qty: destructive ? 987 : 1000, special_sample_qty: destructive ? 13 : 0, sampling_plan: planFields, quality_status: null,
+  const releasedL1 = (specialIssue: number, stored = {}) => incomingWith([wireLot("lot-0012", {
+    version: 3, accepted_qty: 1000, hold_qty: 1000, sampling_plan: planFields, quality_status: null,
     decisions: [wireDecision("qcd-1", {
       result: "RELEASED", sample_defect_qty: 3, recommendation: "HOLD", deviation_reason: "Disetujui pembeli", sampling_plan: planFields,
-      defects: [wireDefect(1, 3, "Tutup retak"), { ...wireDefect(2, specialIssue, "Bocor di segel"), special_test_position: 1 }], special_tests: [test(destructive, specialIssue)],
+      defects: [wireDefect(1, 3, "Tutup retak"), { ...wireDefect(2, specialIssue, "Bocor di segel"), special_test_position: 1 }], special_tests: [test(specialIssue, stored)],
     })],
   })]);
 
-  it("AC30 a special test that is not destructive adds its 2 issues: Issue Kualitas is 5", () => {
-    openFinal(releasedL1(false, 2));
+  it("AC30 a special test adds its 2 issues: Issue Kualitas is 5", async () => {
+    await openFinal(releasedL1(2));
     expect(card()).toEqual({ Good: "995 Pcs", "Issue kuantitas": "0 Pcs", "Issue kualitas": "5 Pcs" });
     expect(screen.getByText("Total Good 995 Pcs · Total Issue 5 Pcs")).toBeTruthy();
   });
 
-  it("AC31 a destructive test of 13 with 1 issue: Issue Kualitas 3, Issue Kuantitas 0, Good 984, and no line for its sample", async () => {
-    openFinal(releasedL1(true, 1));
-    expect(card()).toEqual({ Good: "984 Pcs", "Issue kuantitas": "0 Pcs", "Issue kualitas": "3 Pcs" });
-    expect(screen.getByText("Total Good 984 Pcs · Total Issue 3 Pcs")).toBeTruthy();
-    expect(screen.getByText("984 Pcs dikirim ke Gudang RM")).toBeTruthy();
+  it.each([["a stored test", {}], ["an answer with the old flag", oldFlag]])("AC47 AC53 %s of 13 with 1 issue: Issue Kualitas 4, Good 996; the 12 units that the test destroyed are a sample, so Total Good is 984", async (_, stored) => {
+    await openFinal(releasedL1(1, stored));
+    expect(card()).toEqual({ Good: "996 Pcs", "Issue kuantitas": "0 Pcs", "Issue kualitas": "4 Pcs" });
+    expect(screen.getByText("Total Good 996 Pcs · Total Issue 4 Pcs")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/uji khusus/i);
     const samples = within(screen.getByRole("region", { name: "Pengambilan barang" })).getAllByRole("group").map((entry) => entry.getAttribute("aria-label"));
     expect(samples).toEqual(["Sampel QC"]);
+    fill("Sampel QC", "12", "Rusak saat uji bocor");
+    expect(screen.getByText("Total Good 984 Pcs · Total Issue 16 Pcs")).toBeTruthy();
+    expect(screen.getByText("984 Pcs dikirim ke Gudang RM")).toBeTruthy();
     click(SAVE);
-    await waitFor(() => expect(sent()).toEqual({ expected_version: 3, lot_slug: "lot-0012", expected_lot_version: 3, idempotency_key: expect.any(String), destination_warehouse_slug: "wh-rm" }));
+    await waitFor(() => expect(sent()).toEqual({
+      expected_version: 3, lot_slug: "lot-0012", expected_lot_version: 3, idempotency_key: expect.any(String), destination_warehouse_slug: "wh-rm",
+      samples: [{ purpose: "SAMPLING", recipient_name: "QC", qty: 12, purpose_detail: "Rusak saat uji bocor" }],
+    }));
   });
 });

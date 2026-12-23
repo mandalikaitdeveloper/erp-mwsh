@@ -115,6 +115,56 @@ describe("Terima Fisik: a refusal of the form focuses its first field (DS-O04)",
   });
 });
 
+// "Tidak ada nomor SJ" (final-decision BR63–BR66): the field "Nomor internal" stands below the Surat Jalan part and above the
+// box lines. Without a session no suggestion is read, so the field starts empty.
+describe("Terima Fisik with Tidak ada nomor SJ: a refusal focuses its first field (DS-O04)", () => {
+  const numberField = () => dialog().getByRole("textbox", { name: /^Nomor internal/ });
+  const markSjAbsent = async () => {
+    fireEvent.click(dialog().getByRole("checkbox", { name: "Tidak ada nomor SJ" }));
+    await waitFor(() => expect(numberField()).toBeDefined());
+  };
+  const typeNumber = (value: string) => fireEvent.change(numberField(), { target: { value } });
+
+  it("AC91: only the Packing List file is missing: its button takes the focus", async () => {
+    show({ delivery_note_number: null, delivery_note_date: null, attachments: [] });
+    await markSjAbsent();
+    typeNumber("SJ-2612-IMP-005");
+    enterBoxes();
+    save();
+    await focused(() => dialog().getByRole("button", { name: /^Pilih file\s*Tambah file Packing List$/ }));
+    expect(receiveMock).not.toHaveBeenCalled();
+  });
+
+  it("the missing Packing List comes before an empty Nomor internal", async () => {
+    show({ delivery_note_number: null, delivery_note_date: null, attachments: [] });
+    await markSjAbsent();
+    save();
+    await focused(() => dialog().getByRole("button", { name: /^Pilih file\s*Tambah file Packing List$/ }));
+  });
+
+  it("AC93: an empty Nomor internal takes the focus before the box line", async () => {
+    show({ delivery_note_number: null, delivery_note_date: null, attachments: [PACKING_LIST] });
+    await markSjAbsent();
+    save();
+    await focused(numberField);
+    expect(receiveMock).not.toHaveBeenCalled();
+  });
+
+  it("AC93: QC_INTERNAL_BATCH_TAKEN focuses Nomor internal after the form opens again", async () => {
+    refuse(400, "Nomor SJ-2612-IMP-004 sudah dipakai", {
+      code: "QC_INTERNAL_BATCH_TAKEN", details: [{ path: ["internal_batch_number"], message: "Nomor SJ-2612-IMP-004 sudah dipakai" }],
+    });
+    show({ delivery_note_number: null, delivery_note_date: null, attachments: [PACKING_LIST] });
+    await markSjAbsent();
+    typeNumber("SJ-2612-IMP-004");
+    enterBoxes();
+    save();
+    expect(await dialog().findByText("Nomor SJ-2612-IMP-004 sudah dipakai")).toBeDefined();
+    expect(receiveMock.mock.calls[0]?.[1]).toMatchObject({ delivery_note_number_absent: true, internal_batch_number: "SJ-2612-IMP-004" });
+    await focused(numberField);
+  });
+});
+
 describe("Terima Fisik: a refusal of the server focuses its first field (DS-O04)", () => {
   it("the receive date, after the form opens again", async () => {
     refuse(400, "Tanggal terima tidak boleh sebelum tanggal SJ", { code: "STOCK_DATE_INVALID" });

@@ -97,8 +97,6 @@ export function IncomingLotQuantities({ incoming, item, locked, actions }: { inc
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Hasil hitung</span>
                 {counted === null ? "—" : <QCItemQty row={item} value={counted} />}
-                {/* special-test BR11, BR22: the destroyed units left the lot, so its undecided quantity is lower than the count. */}
-                {lot.special_sample_qty ? <span className="block text-xs tabular-nums text-muted-foreground">Keluar untuk uji khusus {qcQty(item, lot.special_sample_qty)}</span> : null}
               </TableCell>
               <TableCell className="md:text-right">
                 <span className="block text-xs text-muted-foreground md:hidden">Selisih</span>

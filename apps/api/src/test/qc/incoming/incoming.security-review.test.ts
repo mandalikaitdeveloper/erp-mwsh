@@ -1,10 +1,16 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { QC_INCOMING_RECEIVE_PAYLOAD_FIELD, QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, QC_INCOMING_RECEIVE_SJ_FILES_FIELD } from "@erp/shared/qc/incoming/incoming.schema";
+import {
+    QC_INCOMING_RECEIVE_PAYLOAD_FIELD,
+    QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD,
+    QC_INCOMING_RECEIVE_SJ_FILES_FIELD,
+    type ResponseQCIncomingDTO,
+} from "@erp/shared/qc/incoming/incoming.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { countBody, countedAs, countItem, NO_WEIGHT } from "./incoming.count-body.fixture.js";
 import {
     createInput,
     fakeS3Storage,
@@ -14,7 +20,8 @@ import {
     QC_INCOMING_KEYS,
 } from "./incoming.fixture.js";
 import { cleanupDirectScenario } from "./incoming.direct.fixture.js";
-import { seedItemQcContext, shipToQc, type ItemQcContext } from "../qc-item.fixture.js";
+import { seedItemQcContext, shipToQc, unlinkFromShipment, type ItemQcContext } from "../qc-item.fixture.js";
+import { receivedIncoming, send } from "./incoming.routes.fixture.js";
 
 // bun run --cwd apps/api test src/test/qc/incoming/incoming.security-review.test.ts
 // Be security review of po-arrival-document-open-po (2026-12-10): BE-SEC-01 (control characters in the activity log) and
@@ -58,6 +65,13 @@ const receivePayload = (sjNumber: string, versions: { incoming: number; po: numb
     items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60 }],
 });
 
+/** An arrival that waits for the receive with its shipment link cut, so the cancel is allowed (BR10). */
+const awaitingUnlinked = async () => {
+    const arrival = await shipToQc(ctx, 60);
+    await unlinkFromShipment(arrival.slug);
+    return arrival;
+};
+
 const activityRowsContaining = (text: string) =>
     prisma.loggingActivity.findMany({ where: { description: { contains: text } }, select: { description: true } });
 
@@ -90,6 +104,64 @@ describe("BE-SEC-01: user text in the activity log keeps no control character", 
         const rows = await activityRowsContaining("SJ SJ-REFFORGED");
         expect(rows).toHaveLength(1);
         expect(rows[0]!.description.includes("\n")).toBe(false);
+    });
+
+    // L139, C4 of the CODE review r1 of the automatic SJ number: every request text in the logs of this controller is one line.
+    test("L139: a refused create with a line break in the PO slug logs one line without the break", async () => {
+        const res = await app.request(BASE, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${localToken}`, "content-type": "application/json" },
+            body: JSON.stringify({ ...createInput(ctx, { delivery_note_number: "SJ-REF-PO" }), po_slug: "PO-REF\nFORGED" }),
+        });
+
+        expect(res.status).toBe(409);
+        expect((await activityRowsContaining("SJ-REF-PO")).map((row) => row.description))
+            .toEqual(["Refused QC Incoming create for PO PO-REFFORGED, SJ SJ-REF-PO: arrival starts from Tracking"]);
+    });
+
+    test("L139: a cancel with a multiline reason logs one line without the breaks", async () => {
+        const incoming = await awaitingUnlinked();
+
+        const res = await send(localToken, "POST", `${BASE}/${incoming.slug}/cancel`, {
+            expected_version: incoming.version, idempotency_key: crypto.randomUUID(), reason: "Batal\r\nFORGED\tline",
+        });
+
+        expect(res.status).toBe(200);
+        expect((await activityRowsContaining(`Cancelled QC Incoming ${incoming.incoming_number}`)).map((row) => row.description))
+            .toEqual([`Cancelled QC Incoming ${incoming.incoming_number} (${incoming.slug}): BatalFORGEDline`]);
+    });
+
+    test("L139: a correction with a multiline reason logs one line without the breaks", async () => {
+        const received = await receivedIncoming(ctx, localToken);
+        const counted = await send(localToken, "POST", `${BASE}/${received.slug}/counts`, countBody(received, [countItem(received.items![0]!.lots[0]!, { ...countedAs(98), ...NO_WEIGHT })]));
+        expect(counted.status).toBe(201);
+        const countedBody = ((await counted.json()) as { data: ResponseQCIncomingDTO }).data;
+        const sourceSlug = countedBody.items![0]!.lots[0]!.counts[0]!.slug;
+
+        const res = await send(localToken, "POST", `${BASE}/${received.slug}/corrections`, {
+            expected_version: countedBody.version, expected_po_version: countedBody.po.version, idempotency_key: crypto.randomUUID(),
+            correction_kind: "COUNT", source_event_slug: sourceSlug, reason: "Salah\nhitung\r\tX",
+        });
+
+        expect(res.status).toBe(201);
+        expect((await activityRowsContaining(`Corrected QC Incoming ${received.incoming_number}`)).map((row) => row.description))
+            .toEqual([`Corrected QC Incoming ${received.incoming_number} (${received.slug}): COUNT ${sourceSlug} (SalahhitungX)`]);
+    });
+
+    // qc-full-inspection T11: the same rule for the reason of a cancel (S26, L139).
+    test("a cancel with a line break in the reason logs one line without the break, and the stored reason keeps it", async () => {
+        const incoming = await awaitingUnlinked();
+
+        const res = await app.request(`${BASE}/${incoming.slug}/cancel`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${localToken}`, "content-type": "application/json" },
+            body: JSON.stringify({ expected_version: incoming.version, idempotency_key: crypto.randomUUID(), reason: "Batal\nFORGED" }),
+        });
+
+        expect(res.status).toBe(200);
+        const rows = await activityRowsContaining(`(${incoming.slug}): Batal`);
+        expect(rows.map((row) => row.description.endsWith(": BatalFORGED"))).toEqual([true]);
+        expect(await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { cancel_reason: true } })).toEqual({ cancel_reason: "Batal\nFORGED" });
     });
 });
 

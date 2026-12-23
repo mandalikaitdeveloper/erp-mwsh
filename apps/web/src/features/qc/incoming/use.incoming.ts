@@ -18,6 +18,9 @@ import * as incomingService from "./incoming.service";
 import type { ReceiveAttemptDisplay } from "./incoming-forms";
 import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
 import { qcIssueKeys } from "../issue/issue.queries";
+import { FULL_INSPECTION_NAME } from "@/features/qc/components/qc-labels";
+import type { RequestQCIncomingFullInspectionDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
+import { useLotCommandRecovery, type LotCommandRecovery } from "./use.lot-command-recovery";
 import { useQCMutation } from "./qc-mutation";
 import { fieldTarget, initialSuggestionState, suggestionTransition, type SuggestionEvent, type SuggestionState } from "./internal-batch-suggestion";
 
@@ -90,7 +93,7 @@ type InternalBatchSuggestionInput = {
    * no answer shows. A read from before the send can still end (or retry) while held; its answer shows only after the release.
    */
   held: boolean;
-  /** The value of the field "Nomor tanpa batch", and how a suggestion goes into it. */
+  /** The value of the field "Nomor internal", and how a suggestion goes into it. */
   value: string;
   fill: (number: string) => void;
 };
@@ -98,7 +101,7 @@ type InternalBatchSuggestionInput = {
 type SuggestionReadInFlight = { activationId: number; queryKey: readonly unknown[]; promise: Promise<void> };
 
 /**
- * The suggestion of "Nomor tanpa batch" (final-decision BR57–BR59). The states and their transitions are in
+ * The suggestion of "Nomor internal" (final-decision BR57–BR59). The states and their transitions are in
  * internal-batch-suggestion.ts. Only an event starts a read (FT05), never a render or a change of the props: the query has
  * no observer, and each read is one `client.query` that an event function starts. `activate` (a mark, a new date, the open
  * after its reset) starts one read per activation; `retry` ("Coba Lagi") and `replace` (QC_INTERNAL_BATCH_TAKEN, a new
@@ -213,7 +216,7 @@ export function useInternalBatchSuggestion(slug: string, { receivedOn, enabled, 
 }
 
 /**
- * Sends the activation events of "Nomor tanpa batch" from the change events of the form (FT05): a change of a field that
+ * Sends the activation events of "Nomor internal" from the change events of the form (FT05): a change of a field that
  * `fields` matches, and a reset (the open). `live` reads the form after the event: the date of a live field, or null.
  */
 export function useSuggestionActivation<T extends FieldValues>(
@@ -314,10 +317,31 @@ export function useIncomingReceive(slug: string, slot: IncomingReceiveSlot, onRe
 export function useIncomingCorrect(slug: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.correct>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
-    // Every Goods Issue detail too: a corrected decision or receipt changes whether the lot of a special test sample is decided (BR23).
+    // Every Goods Issue detail too: a corrected sort result changes whether its lot blocks a reversal (full-inspection AC23, LOT_SORTED).
     invalidates: () => [...incomingOwnKeys(slug), ...INCOMING_PURCHASE_KEYS, qcIssueKeys.all],
     alsoInvalidate: invalidateItemStockCaches,
     reloads: () => incomingOwnKeys(slug),
+  });
+}
+
+/** One move of a HOLD to "Sortir 100%" or "Hitung 100%" (full-inspection BR13). `lot_code` names the toast and stays out of the request. */
+export type FullInspectionCommand = { lot_code: string; body: Omit<RequestQCIncomingFullInspectionDTO, "idempotency_key"> };
+
+// Refusals that the server gives only after its replay check (FS12, L305; full-inspection api.md → Lost answers). A 422
+// VALIDATION_ERROR can come before that check, so it is not listed.
+export const FULL_INSPECTION_POST_REPLAY_CODES = ["STALE_VERSION", "QC_STATE_INVALID", "QC_FULL_INSPECTION_NOT_OFFERED"] as const;
+
+/**
+ * The move that the Incoming page owns, so its key and body outlive the dialog (FS10, FS12, L472). It changes no stock and no PO,
+ * so only the Incoming and its lists refresh. It keeps no entries on the device.
+ */
+export function useIncomingFullInspection(slug: string): LotCommandRecovery<FullInspectionCommand> {
+  return useLotCommandRecovery<FullInspectionCommand>({
+    slug,
+    send: (target, { body }, idempotencyKey, isCurrent) => incomingService.orderFullInspection(target, body, idempotencyKey, isCurrent),
+    postReplayCodes: FULL_INSPECTION_POST_REPLAY_CODES,
+    savedTitle: ({ lot_code, body }) => `${lot_code} dipindahkan ke ${FULL_INSPECTION_NAME[body.check]}`,
+    draftOf: () => null,
   });
 }
 

@@ -208,38 +208,30 @@ describe("ResponseQCIssueSchema after the S4-2c release removal", () => {
   });
 });
 
-// special-test T6 (docs/modules/qc/special-test/api.md → Goods Issue list and detail; BR11, BR23; H06).
-describe("Goods Issue of a special test (special-test BR11, BR23)", () => {
-  const special = {
-    ...issue, type: "CONSUMPTION", purpose: "SAMPLING", purpose_detail: "Uji khusus merusak: Uji Bocor", status: "POSTED",
-    recipient_name: "QC", custodian_location: null, due_date: null, reason: "Uji khusus merusak",
-    summary: { issued_qty: 13, returned_qty: 0, settled_qty: 0, outstanding_qty: 0, item_count: 1 },
-  };
-
-  test("a list row adds lot_code and special_test; a detail adds reversal_blocked", () => {
-    const row = ResponseQCIssueSchema.parse({ ...special, lot_code: "LOT-202612-0001", special_test: { name: "Uji Bocor" } });
+// special-test T6 and T16 (docs/modules/qc/special-test/api.md → Goods Issue list and detail; BR27, BR31; H06). A check posts no
+// Goods Issue, so a Goods Issue names no special test, and only an active sort result blocks "Balik" (full-inspection A5).
+describe("Goods Issue list and detail after the destructive test (special-test BR27, BR31)", () => {
+  test("a list row adds lot_code; a detail adds reversal_blocked, whose only value is LOT_SORTED", () => {
+    const row = ResponseQCIssueSchema.parse({ ...issue, lot_code: "LOT-202612-0001" });
     expect(row.lot_code).toBe("LOT-202612-0001");
-    expect(row.special_test).toEqual({ name: "Uji Bocor" });
-    const detail = ResponseQCIssueSchema.parse({ ...special, special_test: { name: "Uji Bocor" }, reversal_blocked: "LOT_DECIDED" });
-    expect(detail.reversal_blocked).toBe("LOT_DECIDED");
-    expect(QCIssueReversalBlocked).toEqual(["LOT_DECIDED"]);
+    expect(QCIssueReversalBlocked).toEqual(["LOT_SORTED"]);
+    expect(ResponseQCIssueSchema.parse({ ...issue, reversal_blocked: "LOT_SORTED" }).reversal_blocked).toBe("LOT_SORTED");
+    expect(ResponseQCIssueSchema.safeParse({ ...issue, reversal_blocked: "LOT_DECIDED" }).success).toBe(false);
   });
 
-  test("a plain Goods Issue has special_test null and reversal_blocked null", () => {
-    const plain = ResponseQCIssueSchema.parse({ ...issue, lot_code: null, special_test: null, reversal_blocked: null });
-    expect(plain.special_test).toBeNull();
+  test("a plain Goods Issue has reversal_blocked null", () => {
+    const plain = ResponseQCIssueSchema.parse({ ...issue, lot_code: null, reversal_blocked: null });
     expect(plain.reversal_blocked).toBeNull();
     expect(plain.lot_code).toBeNull();
   });
 
-  test("H06: an answer from before the change still parses; a wrong value is refused", () => {
+  test("H06: an answer from before the change still parses; the old special_test leaves it; a wrong value is refused", () => {
     const older = ResponseQCIssueSchema.parse(issue);
     expect(older.lot_code).toBeUndefined();
-    expect(older.special_test).toBeUndefined();
     expect(older.reversal_blocked).toBeUndefined();
-    expect(ResponseQCIssueSchema.safeParse({ ...special, special_test: "Uji Bocor" }).success).toBe(false);
-    expect(ResponseQCIssueSchema.safeParse({ ...special, special_test: {} }).success).toBe(false);
-    expect(ResponseQCIssueSchema.safeParse({ ...special, reversal_blocked: "DECIDED" }).success).toBe(false);
+    const stored = JSON.parse('{"special_test":{"name":"Uji Bocor"},"reversal_blocked":null}') as object;
+    expect(ResponseQCIssueSchema.parse({ ...issue, ...stored })).not.toHaveProperty("special_test");
+    expect(ResponseQCIssueSchema.safeParse({ ...issue, reversal_blocked: "DECIDED" }).success).toBe(false);
   });
 });
 

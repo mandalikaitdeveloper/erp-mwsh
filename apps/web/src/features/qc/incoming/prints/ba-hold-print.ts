@@ -1,8 +1,8 @@
 import { renderDocumentPrintHtml, type PrintDocumentOptions, type PrintDocumentSection } from "@/lib/utils/print-report";
 import { formatQuantity } from "@/lib/utils";
 import { qty } from "@/features/qc/qc-format";
-import { round2 } from "@/features/qc/qc-form";
 import { holdSample, type IncomingLot } from "../incoming-decision-forms";
+import { checkAction } from "../full-inspection-text";
 import { samplingVersionName } from "../incoming-decision-plans";
 import { BA_FINDINGS_TITLE, BA_PHOTOS_TITLE, baForm, defectTotal, lotSourceFieldsWithoutItem, planFields, type LotPrint } from "./lot-document";
 
@@ -49,10 +49,6 @@ const byPosition = <T extends { position: number }>(items: readonly T[]): T[] =>
 export const baHoldPhotoSlugs = (data: Pick<BaHoldPrint, "hold" | "lot">): string[] =>
   testParts(data).parts.flatMap(({ lines }) => lines.flatMap((defect) => byPosition(defect.photos).map((photo) => photo.slug)));
 
-/** special-test BR18, BR22: the units that the destructive tests of the HOLD destroyed, and that its Goods Issues still hold. */
-const destroyedQty = (tests: readonly SpecialTest[]): number =>
-  round2(tests.reduce((sum, { destructive, issue }) => sum + (destructive && issue && issue.status !== "REVERSED" ? issue.qty : 0), 0));
-
 const FINDING_COLUMNS: PrintDocumentSection["columns"] = [
   { key: "no", label: "No" }, { key: "reason", label: "Temuan" }, { key: "defect_qty", label: "Jumlah", align: "right" }, { key: "photos", label: "Foto", align: "right" },
 ];
@@ -70,18 +66,14 @@ function specialTitle({ name, sampling_plan: plan, defect_qty }: SpecialTest): s
 export function buildBaHoldDocument({ hold, photoLinks = new Map(), ...source }: BaHoldPrint): PrintDocumentOptions {
   const { plan, defectQty, tests, parts } = testParts({ hold, lot: source.lot });
   const uom = source.item.unit.name;
-  const form = baForm({ item: source.item, occurredOn: hold.occurred_on, heldQty: qty(hold.held_qty ?? 0, uom), note: hold.notes });
-  const destroyed = destroyedQty(tests);
+  const form = baForm({ item: source.item, lot: source.lot, check: hold, heldQty: qty(hold.held_qty ?? 0, uom), note: hold.notes, action: checkAction(hold.full_inspection, "QUALITY") });
   const tableOf = ({ lines, test }: TestPart): PrintDocumentSection["rows"] => (lines.length > 0
     ? lines.map((defect, index) => ({ no: index + 1, reason: defect.reason, defect_qty: qty(defect.defect_qty, plan || test ? null : uom), photos: defect.photos.length }))
     : [{ reason: "Tidak ada cacat" }]);
   let photoNumber = 0;
   return {
     ...form,
-    rows: destroyed > 0 ? [...form.rows, { no: "", name: "Unit rusak karena uji", code: "", qty: qty(destroyed, uom) }] : form.rows,
     documentNumber: hold.ba_number ?? "—",
-    status: "HOLD",
-    watermark: hold.reversed ? "DIBATALKAN" : null,
     fields: [
       ...lotSourceFieldsWithoutItem(source),
       ...planFields(plan),

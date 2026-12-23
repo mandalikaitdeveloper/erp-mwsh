@@ -53,11 +53,12 @@ type Saved = ReturnType<typeof parse> | null;
 let latest: UseFormReturn<ShipmentFormValues>;
 
 function Harness({ saved, locked = false, disabled = false }: { saved: Saved; locked?: boolean; disabled?: boolean }) {
+    // The form body passes the mark of the snapshot that seeded the form (final-decision BR67).
     const form = useForm<ShipmentFormValues>({ defaultValues: shipmentFormDefaults(saved, [item]) });
     latest = form;
     return (
         <Form methods={form} onSubmit={(event) => event.preventDefault()}>
-            <TrackingShipmentDocuments form={form} category="IMPORT" saved={saved} warehouses={WAREHOUSES} locked={locked} disabled={disabled} />
+            <TrackingShipmentDocuments form={form} category="IMPORT" saved={saved} warehouses={WAREHOUSES} locked={locked} disabled={disabled} sjNumberInternal={saved?.delivery_note_number_internal === true} />
         </Form>
     );
 }
@@ -308,5 +309,26 @@ describe("locked state after Terima Fisik (BR6)", () => {
         expect(screen.getByRole<HTMLButtonElement>("button", { name: /Pilih file/ }).disabled).toBe(true);
         expect(screen.getByLabelText<HTMLInputElement>("Nomor SJ").disabled).toBe(true);
         expect(screen.getByText("sj-0123.pdf · Surat Jalan")).toBeTruthy();
+    });
+});
+
+// The mark of an internal SJ number below the locked field (final-decision BR67, AC95).
+describe("an internal SJ number after Terima Fisik (AC95)", () => {
+    const received = (fields: Record<string, unknown>) => parse({ qc_incoming: { ...INCOMING, status: "QUANTITY_CHECK" }, documents: [storedDocument()], ...fields });
+    const sjBox = () => within(screen.getByLabelText<HTMLInputElement>("Nomor SJ").closest<HTMLElement>(".flex-col")!);
+
+    test("AC95 SJ-2612-IMP-005 stands in the locked field with the text Nomor internal below it", () => {
+        view(received({ delivery_note_number: "SJ-2612-IMP-005", delivery_note_number_internal: true }), KEYS, { locked: true });
+        expect(screen.getByLabelText<HTMLInputElement>("Nomor SJ").value).toBe("SJ-2612-IMP-005");
+        expect(sjBox().getByText("Nomor internal")).toBeTruthy();
+    });
+
+    test("AC95 SJ-01 and a replaced number show no mark", () => {
+        const first = view(received({ delivery_note_number: "SJ-01", delivery_note_number_internal: false }), KEYS, { locked: true });
+        expect(screen.queryByText("Nomor internal")).toBeNull();
+        first.unmount();
+        view(received({ delivery_note_number: "SJ/XII/778", delivery_note_number_internal: false }), KEYS, { locked: true });
+        expect(screen.getByLabelText<HTMLInputElement>("Nomor SJ").value).toBe("SJ/XII/778");
+        expect(screen.queryByText("Nomor internal")).toBeNull();
     });
 });

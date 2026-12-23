@@ -19,6 +19,7 @@ import {
   type ResponseQCIncomingListDTO,
   type ResponseQCInternalBatchSuggestionDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
+import type { RequestQCIncomingFullInspectionDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import { INCOMING_BASE, INCOMING_INVALID, incomingPath, parseIncoming } from "./incoming-request";
 import { parseQCResponse } from "./qc-response";
 
@@ -50,10 +51,11 @@ export const edit = (
 // One multipart request (arrival-document api.md): part `payload` holds the JSON text, then one `sj_files` or
 // `packing_list_files` part per file.
 // The SJ number and the SJ date are optional (final-decision BR24). The server keeps the stored values without them.
+// `delivery_note_number_absent` ("Tidak ada nomor SJ") goes without both: the server takes the internal number and the date (BR63–BR65).
 // A lost answer is reported as ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
 export const receive = async (
   slug: string,
-  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "notes" | "delivery_note_number" | "delivery_note_date" | "internal_batch_number">
+  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "notes" | "delivery_note_number" | "delivery_note_date" | "delivery_note_number_absent" | "internal_batch_number">
     & Required<Pick<RequestQCIncomingDTO, "expected_version" | "expected_po_version" | "received_on">>
     & {
       items: Array<Pick<QCIncomingItemInputDTO,
@@ -77,7 +79,8 @@ export const receive = async (
   }));
 };
 
-// "Ubah Terima Fisik": only the supplier batch of open lots (final-decision api.md → Supplier batch request, BR41–BR47).
+// "Ubah Terima Fisik": the supplier batch of open lots (final-decision api.md → Supplier batch request, BR41–BR47), the real SJ
+// number of an internal one (`sj`, BR68), or both in one request.
 // A lost answer is reported as ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
 export const updateSupplierBatches = async (
   slug: string,
@@ -89,7 +92,19 @@ export const updateSupplierBatches = async (
     method: "PATCH", json: { idempotency_key, ...body }, isCurrent, throwOnUnknownOutcome: true,
   }));
 
-// The suggestion of "Nomor tanpa batch" (final-decision api.md → Suggestion read, BR58). Before the receipt the date of the form
+// Kepala QC moves an open HOLD to "Sortir 100%" or "Hitung 100%" (full-inspection BR13). A lost answer is reported as
+// ApiOutcomeUnknownError (throwOnUnknownOutcome), so the hook keeps the attempt (FS12).
+export const orderFullInspection = async (
+  slug: string,
+  body: Omit<RequestQCIncomingFullInspectionDTO, "idempotency_key">,
+  idempotency_key: string,
+  isCurrent: () => boolean,
+): Promise<ResponseQCIncomingDTO> =>
+  parseIncoming(await apiFetch<unknown>(incomingPath(slug, "full-inspections"), {
+    method: "POST", json: { idempotency_key, ...body }, isCurrent, throwOnUnknownOutcome: true,
+  }));
+
+// The suggestion of "Nomor internal" (final-decision api.md → Suggestion read, BR58). Before the receipt the date of the form
 // names the month; after it (`received_on` undefined) the server takes the stored date. The read reserves nothing.
 export const internalBatchSuggestion = async (
   slug: string,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { goodBoxCount, withGoodBoxes,
-  blankCountValues, countFormPath, countFormSchema, countStartValues, growWeights, isPackingEntry, nextCheckValues, packingStartValues, readCountForm, removeBoxLine,
+  blankCountValues, confirmedCount, countEntriesFor, CountFormFieldsSchema, countFormPath, countFormSchema, countOriginOf, countStartOf, countStartValues, growWeights, isPackingEntry, nextCheckValues, packingStartValues, readCountForm, removeBoxLine,
   type CountFormLot, type CountFormValues,
 } from "@/features/qc/incoming/incoming-count-form.schema";
 import { QCCountItemInputSchema } from "@erp/shared/qc/incoming/incoming-count.schema";
@@ -124,7 +124,11 @@ describe("readCountForm: lot that is not weighed", () => {
   test("AC26: the confirmation is part of the body, so it is another request (N6)", () => {
     const typo = entry({ box_lines: [line("30", "2.400")] });
     expect(readCountForm(typo, lot(7_200, { surplus_remainder_qty: 100_000 })).item).not.toHaveProperty("confirm_over_tolerance");
-    expect(readCountForm(typo, lot(7_200, { surplus_remainder_qty: 100_000 }), true)).toMatchObject({ summary: { counted_qty: 72_000 }, item: { confirm_over_tolerance: true } });
+    const { item, summary } = readCountForm(typo, lot(7_200, { surplus_remainder_qty: 100_000 }));
+    expect(summary).toMatchObject({ counted_qty: 72_000 });
+    const body = { expected_version: 3, count_items: [item!] };
+    expect(confirmedCount(body)).toEqual({ expected_version: 3, count_items: [{ ...item, confirm_over_tolerance: true }] });
+    expect(body.count_items[0]).not.toHaveProperty("confirm_over_tolerance");
   });
 
   test("a number that cannot be read shows its error with the errors of the other rows, and the result waits", () => {
@@ -236,8 +240,185 @@ describe("Koreksi Hitung", () => {
   });
 });
 
+// docs/modules/qc/full-inspection: 1.000 pcs in 40 boxes of 25, of which the count opens 8.
+describe("full-inspection: Hitung 100%", () => {
+  const short = (overrides: Partial<CountFormValues> = {}) => entry({ box_lines: [line("25", "40")], findings: [finding("1", "2")], ...overrides });
+  const full = (overrides: Partial<CountFormLot> = {}) => lot(1_000, { full_count: true, held_qty: 998, ...overrides });
+
+  test("AC2 the choice sends a HOLD with full_inspection; a plain Hold and another choice send no flag", () => {
+    const reading = readCountForm(short({ outcome: "HOLD", full_inspection: true }), lot(1_000));
+    expect(reading).toMatchObject({ offersFullCount: true, fullCount: false, issues: [], item: { outcome: "HOLD", full_inspection: true, opened_box_count: 8 } });
+    expect(QCCountItemInputSchema.safeParse(reading.item).success).toBe(true);
+    for (const other of [short({ outcome: "HOLD", full_inspection: false }), short({ outcome: "RELEASED", full_inspection: true }), short({ findings: [], outcome: "HOLD", full_inspection: true })]) {
+      const { item, issues } = readCountForm(other, lot(1_000));
+      expect(issues).toEqual([]);
+      expect(item).not.toHaveProperty("full_inspection");
+      expect(item).not.toHaveProperty("full_count");
+    }
+  });
+
+  test("AC5 a count that opened every box offers no Hitung 100%, and an older choice asks again", () => {
+    const three = entry({ box_lines: [line("25", "3")], findings: [finding("1", "2")], outcome: "HOLD", full_inspection: true });
+    expect(readCountForm(three, lot(75)).offersFullCount).toBe(false);
+    expect(errorsOf(three, lot(75))).toEqual({ outcome: "Pilih cek ulang, hold, atau release" });
+  });
+
+  test("A3 a KG lot offers it up to 500 boxes", () => {
+    const offered = (boxes: number) => readCountForm(entry({ box_lines: [line("1", String(boxes))] }), lot(boxes, { unit: "KG" })).offersFullCount;
+    expect(offered(500)).toBe(true);
+    expect(offered(501)).toBe(false);
+  });
+
+  test("AC10 and AC11 a full count opens all 40 boxes and sends full_count; the choice does not show", () => {
+    const reading = readCountForm(short({ findings: [finding("1", "2"), finding("1", "3")] }), full());
+    expect(reading).toMatchObject({
+      minimum: 40, opened: 40, fullCount: true, asksOutcome: false, offersOutcome: false, offersFullCount: false, issues: [],
+      summary: { counted_qty: 995, difference_qty: -5 }, item: { opened_box_count: 40, full_count: true, outcome: "RELEASED" },
+    });
+    expect(QCCountItemInputSchema.safeParse(reading.item).success).toBe(true);
+    const match = readCountForm(short({ findings: [] }), full());
+    expect(match).toMatchObject({ issues: [], item: { opened_box_count: 40, full_count: true } });
+    expect(match.item).not.toHaveProperty("outcome");
+  });
+
+  test("AC12 a full count of the held 998 needs no release reason and sends none, also with choices of an earlier visit", () => {
+    const reading = readCountForm(short({ outcome: "HOLD", full_inspection: true, recheck: true, release_reason: "Lama" }), full());
+    expect(reading).toMatchObject({ needsReleaseReason: false, issues: [], item: { outcome: "RELEASED", full_count: true } });
+    expect(reading.item).not.toHaveProperty("release_reason");
+    expect(reading.item).not.toHaveProperty("full_inspection");
+  });
+
+  test("a full count above the PO still needs its reason", () => {
+    const more = entry({ box_lines: [line("25", "41", false)] });
+    expect(errorsOf(more, full({ surplus_remainder_qty: 0 }))).toEqual({ over_receipt_reason: "Alasan jumlah melebihi sisa PO wajib diisi" });
+  });
+
+  test("a KG full count weighs every box", () => {
+    const kg = full({ unit: "KG", received_qty: 500, held_qty: undefined });
+    const weighed = (boxes: number) => entry({ box_lines: [line("25", "20")], weights: Array.from({ length: boxes }, () => weight("25")) });
+    expect(readCountForm(weighed(20), kg)).toMatchObject({ opened: 20, issues: [], item: { opened_box_count: 20, full_count: true, weights: { length: 20 } } });
+    expect(errorsOf(weighed(6), kg)).toEqual({ weights: "Berat bersih wajib diisi untuk setiap box yang dibuka" });
+  });
+
+  test("AC25 Putuskan tanpa hasil is the Release of today: 8 boxes, a reason, and no full_count", () => {
+    const values = short({ outcome: "RELEASED", without_result: true });
+    expect(errorsOf(values, full())).toEqual({ release_reason: "Alasan release wajib diisi" });
+    const { item, fullCount } = readCountForm({ ...values, release_reason: "Dipakai segera" }, full());
+    expect(fullCount).toBe(false);
+    expect(item).toMatchObject({ outcome: "RELEASED", opened_box_count: 8, release_reason: "Dipakai segera" });
+    expect(item).not.toHaveProperty("full_count");
+  });
+
+  test("the start of the full count keeps the boxes and the issues of the HOLD, weighs again, and has no choice", () => {
+    const hold = {
+      over_receipt_reason: null,
+      box_lines: [{ position: 1, box_content_qty: 25, box_count: 40, remainder_qty: null, normal_box_count: 39, average_weight_qty: null, is_average_below: false, findings: [
+        { position: 1, box_count: 1, content_qty: 23, tolerance_qty: null, is_remainder_box: false, counted_content_qty: 23, effect_qty: -2, is_strong_shortage: false },
+      ] }],
+    };
+    const held = { hold, checks: [hold], packing_lines: [], unit: "PCS" };
+    const boxes = { box_lines: [line("25", "40", false)], findings: [finding("1", "2")] };
+    expect(countStartOf({ ...held, full_count: true })).toEqual(entry(boxes));
+    expect(countStartOf({ ...held, unit: "KG", full_count: true })).toMatchObject({ weights: [], outcome: "" });
+    expect(countStartOf({ ...held, full_count: true }, true)).toEqual(entry({ ...boxes, outcome: "RELEASED", without_result: true }));
+    // A HOLD without the order keeps its follow-up of today.
+    expect(countStartOf(held)).toEqual(entry({ ...boxes, outcome: "RELEASED" }));
+  });
+
+  describe("countEntriesFor: the entries on the lot as it is now (final-decision BR32, full-inspection BR13)", () => {
+    const weighed = { position: 1, box_count: 1, tolerance_qty: 0.25, is_remainder_box: false, counted_content_qty: 24, effect_qty: 0, is_strong_shortage: false };
+    const hold = {
+      slug: "c-1", over_receipt_reason: null,
+      box_lines: [{ position: 1, box_content_qty: 25, box_count: 20, remainder_qty: null, normal_box_count: 20, average_weight_qty: 24.5, is_average_below: true, findings: [
+        { ...weighed, content_qty: 24 }, { ...weighed, position: 2, content_qty: 25 },
+      ] }],
+    };
+    const held = { slug: "a", hold, checks: [hold], packing_lines: [], unit: "KG" };
+    const ordered = { ...held, full_count: true };
+    const open = { slug: "a", hold: undefined, checks: [], packing_lines: [], unit: "KG" };
+    const otherHold = { ...held, hold: { ...hold, slug: "c-9" } };
+    const started = (values: CountFormValues, on: Parameters<typeof countOriginOf>[1]) => ({ ...values, origin: countOriginOf(values, on) });
+    const followUp = started(countStartOf(held), held);
+    const fullStart = started(countStartOf(ordered), ordered);
+
+    test("names the lot, the stage, and the HOLD of the entries", () => {
+      expect(started(countStartOf(open), open).origin).toEqual({ lot: "a", stage: "CHECK", hold: null });
+      expect(followUp.origin).toEqual({ lot: "a", stage: "FOLLOW_UP", hold: "c-1" });
+      expect(fullStart.origin).toEqual({ lot: "a", stage: "RESULT", hold: "c-1" });
+      expect(started(countStartOf(ordered, true), ordered).origin).toEqual({ lot: "a", stage: "FOLLOW_UP", hold: "c-1" });
+      expect(started({ ...nextCheckValues(held), recheck: true }, held).origin).toEqual({ lot: "a", stage: "CHECK", hold: "c-1" });
+    });
+
+    test("FE-r2 F1 entries of another lot fit nothing, also in the same stage", () => {
+      const firstCheck = started(entry({ box_lines: [line("25", "20")] }), open);
+      expect(countEntriesFor(firstCheck, { ...open, slug: "b" })).toBeNull();
+    });
+
+    test("a move takes nothing of a follow-up, whatever its weights are: the full count starts without weights", () => {
+      expect(followUp.weights).toEqual([weight("24"), weight("25")]);
+      for (const weights of [followUp.weights, growWeights(followUp.weights, 20), [weight("24"), weight("24,5")]]) {
+        expect(countEntriesFor({ ...followUp, weights }, ordered)).toBeNull();
+      }
+      expect(fullStart.weights).toEqual([]);
+    });
+
+    test("keeps the weights that QC typed in Cek lagi or in the full count", () => {
+      const nextCheck = started({ ...nextCheckValues(held), recheck: true, outcome: "RELEASED", weights: [weight("24"), weight("25")] }, held);
+      expect(countEntriesFor(nextCheck, held)).toEqual(nextCheck);
+      expect(countEntriesFor(nextCheck, ordered)).toEqual({ ...nextCheck, origin: fullStart.origin });
+      const result = { ...fullStart, weights: [weight("24"), weight("25")] };
+      expect(countEntriesFor(result, ordered)).toEqual(result);
+    });
+
+    test("a follow-up keeps only its typed reasons, with the boxes of the HOLD", () => {
+      const typed = { ...followUp, release_reason: "Dipakai segera", outcome: "HOLD" as const, box_lines: [line("25", "9")], weights: [] };
+      expect(countEntriesFor(typed, held)).toEqual({ ...followUp, release_reason: "Dipakai segera" });
+      const withoutResult = started({ ...countStartOf(ordered, true), release_reason: "Dipakai segera" }, ordered);
+      expect(countEntriesFor(withoutResult, ordered)).toEqual(withoutResult);
+    });
+
+    test("entries of another HOLD fit nothing, and a check outlives the HOLD that it replaced", () => {
+      const firstCheck = started(entry({ box_lines: [line("25", "20")] }), open);
+      const nextCheck = started({ ...nextCheckValues(held), recheck: true, weights: [weight("24")] }, held);
+      for (const values of [followUp, fullStart, nextCheck, firstCheck]) expect(countEntriesFor(values, otherHold)).toBeNull();
+      expect(countEntriesFor(firstCheck, ordered)).toBeNull();
+      expect(countEntriesFor(firstCheck, open)).toEqual(firstCheck);
+      expect(countEntriesFor(nextCheck, open)).toEqual({ ...nextCheck, recheck: false, origin: { lot: "a", stage: "CHECK", hold: null } });
+      for (const values of [followUp, fullStart]) expect(countEntriesFor(values, open)).toBeNull();
+    });
+
+    test("FE-r2 F2 a draft that names no origin returns without its choice and without a reason for a HOLD", () => {
+      const before = entry({ box_lines: [line("25", "20")], outcome: "RELEASED", release_reason: "Dipakai segera", over_receipt_reason: "Bonus" });
+      expect(countEntriesFor(before, open)).toEqual({ ...before, outcome: "", release_reason: "", origin: { lot: "a", stage: "CHECK", hold: null } });
+      const nextCheck = { ...before, recheck: true };
+      expect(countEntriesFor(nextCheck, held)).toEqual({ ...nextCheck, outcome: "", origin: { lot: "a", stage: "CHECK", hold: "c-1" } });
+      expect(countEntriesFor(nextCheck, ordered)).toBeNull();
+    });
+
+    test("a draft from before the origin was kept fits a first check only", () => {
+      const before = entry({ box_lines: [line("25", "20")] });
+      expect(countEntriesFor(before, open)).toEqual({ ...before, origin: { lot: "a", stage: "CHECK", hold: null } });
+      expect(countEntriesFor(before, held)).toBeNull();
+      expect(countEntriesFor(before, ordered)).toBeNull();
+      expect(countEntriesFor({ ...before, recheck: true }, open)).toBeNull();
+      expect(countEntriesFor({ ...before, without_result: true }, open)).toBeNull();
+    });
+  });
+
+  test("a draft from before this change opens, and a new draft keeps the choice", () => {
+    const before = short({ outcome: "HOLD" });
+    expect(before).not.toHaveProperty("full_inspection");
+    expect(CountFormFieldsSchema.parse(before)).toEqual(before);
+    for (const chosen of [{ full_inspection: true }, { full_inspection: false }, { without_result: true }]) {
+      expect(CountFormFieldsSchema.parse({ ...before, ...chosen })).toEqual({ ...before, ...chosen });
+    }
+  });
+});
+
 describe("countFormPath", () => {
   test.each([
+    ["count_items.0.full_inspection", "outcome"],
+    ["count_items.0.full_count", null],
     ["count_items.0.findings.1.content_qty", "findings.1.reject_qty"],
     ["count_items.0.over_receipt_reason", "over_receipt_reason"],
     // QC has no field for the opened boxes.

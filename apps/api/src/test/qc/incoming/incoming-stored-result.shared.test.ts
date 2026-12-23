@@ -82,4 +82,14 @@ describe("parseStoredIncoming: a stored first result with the names before BR15"
         expect(parseStoredIncoming(stored).delivery_note_number).toBe("DN-NEW");
         expect(parseStoredIncoming(JSON.parse(JSON.stringify(parseStoredIncoming(storedOldIncoming())))).delivery_note_number).toBe("SJ-1");
     });
+
+    // AC11 (back-merge plan 2026-12-23, BR3): production stored the answers of #1079 with the key sj_number_internal.
+    test("AC11: a receive answer stored under main with sj_number_internal replays with the delivery note names", () => {
+        const stored = { ...storedOldIncoming(), sj_number: "SJ-2612-IMP-005", sj_number_internal: true };
+        const parsed = parseStoredIncoming(stored);
+
+        expect(parsed.delivery_note_number).toBe("SJ-2612-IMP-005");
+        expect(parsed.delivery_note_number_internal).toBe(true);
+        expect(JSON.stringify(parsed)).not.toMatch(/sj_number/);
+    });
 });

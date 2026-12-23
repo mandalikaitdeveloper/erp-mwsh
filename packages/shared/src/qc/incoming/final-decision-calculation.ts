@@ -36,6 +36,18 @@ export function lotSteps(lot: StagedLot): LotSteps {
  */
 export const isLotBatchOpen = (lot: Pick<StagedLot, "hold_qty">): boolean => lot.hold_qty > 0;
 
+type OrderedCheck<T> = { reversed: boolean; full_inspection?: T | null | undefined } & ({ result: QCDecisionResultDTO } | { outcome: QCCountOutcomeDTO });
+
+/**
+ * The order of "Sortir 100%" or "Hitung 100%" that waits for its result (full-inspection BR5): the newest check that is not corrected is
+ * a HOLD with an order. Null when nothing waits. The caller passes the checks of one kind, from the oldest to the newest.
+ */
+export function openFullInspection<T>(checks: readonly OrderedCheck<T>[]): T | null {
+  const newest = checks.filter((check) => !check.reversed).at(-1);
+  if (!newest || ("result" in newest ? newest.result : newest.outcome) !== "HOLD") return null;
+  return newest.full_inspection ?? null;
+}
+
 type CheckRow = { result: QCCountOutcomeDTO | QCDecisionResultDTO; reversed: boolean };
 export const openRechecks = (checks: readonly CheckRow[]): number => checks.filter((check) => check.result === "RECHECK" && !check.reversed).length;
 export const rechecksLeft = (checks: readonly CheckRow[]): number => Math.max(0, QC_MAX_RECHECKS - openRechecks(checks));
@@ -43,10 +55,7 @@ export const rechecksLeft = (checks: readonly CheckRow[]): number => Math.max(0,
 const toHundredths = (value: number): number => Math.round(value * 100);
 const fromHundredths = (value: number): number => value / 100;
 
-/**
- * BR3: the shortage of the count. A surplus has none. The caller passes the accepted quantity without subtracting the special-test
- * Goods Issues: destroyed units are no count difference (special-test BR22, AC31).
- */
+/** BR3: the shortage of the count. A surplus has none. The caller passes the accepted quantity. */
 export const rejectedByCount = (receivedQty: number, countedQty: number): number => Math.max(0, fromHundredths(toHundredths(receivedQty) - toHundredths(countedQty)));
 
 export type FinalDecisionSummary = {

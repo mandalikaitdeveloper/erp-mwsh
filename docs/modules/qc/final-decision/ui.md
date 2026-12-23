@@ -1,6 +1,6 @@
 # QC final decision (S4) — UI
 
-Status: implemented; change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (batch per box line, goods without a batch): implemented (docs/plans/2026-12-21-qc-receipt-batch-per-row.md). Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
+Status: implemented; change 2026-12-19 (supplier batch, "Ubah Terima Fisik"): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (batch per box line, goods without a batch): implemented (docs/plans/2026-12-21-qc-receipt-batch-per-row.md); change 2026-12-22 (automatic SJ number): implemented (docs/plans/2026-12-22-qc-auto-sj.md). Frame, accessibility, and uncertain saves: as [lot-inspection ui](../lot-inspection/ui.md). This file replaces its
 "Keputusan Kualitas dialog", its decisions D5 and D13, and the parts of "Hitung Kuantitas dialog" named below.
 
 ## Screen flow
@@ -58,6 +58,16 @@ Change 2026-12-21 (BR54–BR62), implemented:
   batch supplier)", "Batch supplier SJ-2612-IMP-001 (Tanpa batch supplier) → B-2413" (BR60, BR62).
 - The step box "Keputusan Akhir" treats an internal number as a batch: it never says "Batch supplier belum diisi" for that lot (BR60).
 - The `Penyerahan` detail shows the same badge beside an internal number (`supplier_batch_internal` of its lot lines, BR60).
+
+Change 2026-12-22 (BR63–BR71), implemented (docs/plans/2026-12-22-qc-auto-sj.md):
+
+- The floorplans stay: no new screen, dialog, or list (DS-F03).
+- "Ubah Terima Fisik" shows with the keys of `Terima Fisik` while the status is `QUANTITY_CHECK`, `QUALITY_CHECK`, or `INSPECTION_COMPLETED`,
+  and a lot is open or `delivery_note_number_internal` is true (BR68). `AWAITING_RECEIPT` and `CANCELLED` hide it, as the API refuses them.
+- An internal SJ number shows with the muted badge "Nomor internal" beside it (BR67), in every place of the table "Mark of an internal SJ
+  number".
+- The "Riwayat" of the Incoming has one row for the replacement: "Nomor SJ SJ-2612-IMP-005 (22/12/2026) → SJ/XII/778 (21/12/2026)", the
+  account, and the time (BR71).
 
 ## Elements
 
@@ -186,6 +196,68 @@ Simpan @success | Batal @muted
 | Batch supplier, closed lot | text as before, plus the badge "Tanpa batch supplier" for an internal number | – | same | AC56 |
 | Simpan | sends the changed lots: a supplier batch, or `supplier_batch_absent` for a checked lot, plus `internal_batch_number` when the Incoming has none. 400 `QC_INTERNAL_BATCH_TAKEN` acts as in `Terima Fisik`. 400 `QC_INTERNAL_BATCH_FIXED` means another session gave the Incoming a number: the dialog reads the Incoming again, shows the stored number as text on the checked lots, hides the field, keeps the other entries, and the warehouse saves again. A suggestion read that answers `stored: true` while the dialog had no number does the same. 400 `QC_SUPPLIER_BATCH_DUPLICATE` shows at the field that the API names, found by lot slug: `lots[i].supplier_batch` at that lot's "Batch supplier" field ("Batch sama dengan nomor tanpa batch"), `lots[i].supplier_batch_absent` at that lot's "Tidak ada batch" checkbox ("Item PO ini sudah punya lot dengan nomor tanpa batch"), `internal_batch_number` at "Nomor tanpa batch" ("Nomor sama dengan batch supplier LOT-…"). Both new codes are sure refusals, given after the locked replay check; the uncertain-save rule stays for a lost answer. The other answers stay as in the 2026-12-19 table | `PATCH /qc/incoming/:slug/supplier-batches` | same | AC84, AC86 |
 
+### Terima Fisik dialog (change 2026-12-22)
+
+implemented (docs/plans/2026-12-22-qc-auto-sj.md). "Tidak ada nomor SJ" stands in the Surat Jalan part. The other parts stay.
+
+```wireframe
+Surat Jalan @primary
+[x] Tidak ada nomor SJ
+Nomor SJ: SJ-2612-IMP-005 · Nomor internal | Tanggal SJ: 22/12/2026
+Tambah File Surat Jalan (opsional) @muted
+Tanggal terima * 22/12/2026
+Nomor internal * [SJ-2612-IMP-005] @primary
+Saran dari sistem; boleh diubah. Nomor tidak boleh sama dengan Incoming lain. @muted
+Terima ke Gudang QC @success | Batal @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Tidak ada nomor SJ | checkbox, shown only while `delivery_note_number` of the Incoming is null. Checked: the inputs Nomor SJ and Tanggal SJ go. Unchecked: they come back empty, or with the stored date. A stored number that arrives while the dialog is open removes the checkbox and its value | sent as `delivery_note_number_absent` | `qc:incoming:receive` + PO category `read` and `receive` | AC89, AC92 |
+| Nomor SJ, Tanggal SJ (checked) | text: the value of "Nomor internal" with the badge "Nomor internal", or "Nomor internal belum diisi" while it is empty; the stored `delivery_note_date`, else Tanggal terima. A changed Tanggal terima changes the text | – | same | AC89, AC94 |
+| File Surat Jalan (checked) | the upload area stays, without the required mark. The Packing List stays required: "File Packing List wajib diunggah" | Pilih file, sent as `sj_files` | same | AC89, AC91 |
+| Nomor internal | the one field "Nomor tanpa batch" of the change 2026-12-21, with its suggestion, its read states, and its refusals. It shows while "Tidak ada nomor SJ" or a "Tidak ada batch" is checked. Its label becomes "Nomor internal" in both dialogs, so the messages say "Nomor internal wajib diisi", "Ketik nomor internal.", "Nomor internal belum diisi", and "Batch sama dengan nomor internal". The badge of a batch stays "Tanpa batch supplier" | `GET /qc/incoming/:slug/internal-batch-suggestion` | same | AC90, AC93 |
+| Terima ke Gudang QC | adds `delivery_note_number_absent` and `internal_batch_number`, and sends no `delivery_note_number` and no `delivery_note_date` with the mark. A refusal at `delivery_note_number_absent` reads the Incoming again and shows the stored number. An uncertain save keeps the mark, so a reopen shows it and a resend sends the same body. Only "Tutup" in "Tutup tanpa memastikan status?" ends the attempt (DS-M07). | `POST /qc/incoming/:slug/receive` | same | AC89, AC93 |
+
+### Ubah Terima Fisik dialog (change 2026-12-22)
+
+implemented (docs/plans/2026-12-22-qc-auto-sj.md). The two inputs show only while `delivery_note_number_internal` is true. Else the Surat Jalan stays text.
+
+```wireframe
+Ubah Terima Fisik @primary
+Hanya nomor SJ internal dan batch supplier yang dapat diubah. @muted
+Surat Jalan: SJ-2612-IMP-005 · Nomor internal · 22/12/2026 @card
+Nomor SJ asli [SJ/XII/778]
+Tanggal SJ asli [21/12/2026]
+Setelah disimpan, nomor SJ asli tidak dapat diubah lagi. @muted
+Tambah file lewat Tambah Lampiran. @muted
+LOT-202612-00020: 10 box @ 100 = 1.000 Pcs · RELEASE
+Batch supplier: B-2411 @muted
+Simpan @success | Batal @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Hint | the text above while the SJ number is internal; else the text of 2026-12-19 | – | `qc:incoming:receive` + PO category `read` and `receive` | AC98 |
+| Nomor SJ asli, Tanggal SJ asli | two empty inputs, one below the other (DS-O01). Both empty: no replacement. One filled: the other is required, "Nomor SJ wajib diisi" or "Tanggal SJ wajib diisi". Refusals at the field: "Nomor SJ maksimal 100 karakter", "Nomor sama dengan nomor internal", "Tanggal SJ tidak boleh setelah tanggal terima" | – | same | AC96, AC97 |
+| Lots | as before: an open lot has its batch field, a decided lot is text. With no open lot, only the two inputs are fields | – | same | AC99 |
+| Simpan | sends `sj` when both inputs are filled, and `lots` when a lot changed; off while neither changed. 409 `STALE_VERSION` shows "Data sudah diubah. Muat ulang untuk melihat data terbaru." After a 409 or a `QC_STATE_INVALID`, the dialog reads the Incoming again and derives each part from the fresh data: the SJ inputs from the status and `delivery_note_number_internal`, each batch field from its lot. An unaffected entry stays, also the SJ entry. A lot whose stored batch changed takes the stored batch as its field value and its expected value, with "Batch diubah pengguna lain menjadi <batch>. Isi lagi bila perlu." at the field, so nobody overwrites a batch unseen. A closed part becomes text. A `CANCELLED` Incoming closes the dialog with "Incoming sudah dibatalkan"; an attempt with an unknown result keeps its notice. So a lot that closed does not stop the replacement: the next save sends only `sj` | `PATCH /qc/incoming/:slug/supplier-batches` | same | AC96, AC99, AC100, AC101 |
+| Unknown result | the attempt keeps its key and its body: `sj` with the expected number, the lots, or both. It survives a close and a refresh, also when the fresh read shows the real number and no open lot. The notice says "Kirim ulang data yang sama untuk memastikan statusnya." The saved title is "Nomor SJ tersimpan", "Batch supplier tersimpan", or "Nomor SJ dan batch supplier tersimpan". The sure refusals of this command add `QC_SJ_NUMBER_INTERNAL` and `STOCK_DATE_INVALID`; a 422 stays unknown for a resend | the same request with the same key | same | AC96, AC101 |
+| Upload hint | "Tambah file lewat Tambah Lampiran.", only for a user who sees that button on the page | – | `qc:incoming:create` + PO category `read` | AC96 |
+
+### Mark of an internal SJ number (change 2026-12-22)
+
+implemented (docs/plans/2026-12-22-qc-auto-sj.md). A confirmed replacement refreshes the Incoming, Goods Issue, and PO Tracking queries (FD05). The badge is "Nomor internal". A print has the text "SJ-2612-IMP-005 (Nomor internal)".
+
+| Place | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Incoming list, Incoming detail, PO coverage | `delivery_note_number`, `delivery_note_number_internal` | – | `qc:incoming:read` + PO category `read` | AC95 |
+| Goods Issue dialog and detail | `delivery_note_number_internal` of the Incoming and of `items[].lot` | – | as the screen today | AC95 |
+| Shipment form of PO Tracking, after the receipt | `delivery_note_number`, `delivery_note_date`, and `delivery_note_number_internal`, all three from one shipment snapshot. The text "Nomor internal" stands below the locked field | – | as the screen today | AC95 |
+| Arrival print, lot documents | `delivery_note_number_internal` of the Incoming | – | as the print today | AC95 |
+| File titles of the Incoming | a file of a receive with the mark has the Incoming number in its title, so it needs no mark | – | as the file list today | AC95 |
+| "Riwayat" of the Incoming | `timeline[].sj_change`: `from`, `from_date`, `to`, `to_date` | – | `qc:incoming:read` + PO category `read` | AC96 |
+
 ### Cek Kuantitas dialog
 
 ```wireframe
@@ -312,8 +384,8 @@ Status labels: "Menunggu diterima gudang", "Diterima gudang", "Ditolak gudang", 
 
 Berita Acara layout (form FRM-QC-11, user decision 2026-12-19; implemented by [2026-12-19-qc-print-form-templates](../../../plans/2026-12-19-qc-print-form-templates.md)): A4 portrait, title "Berita Acara
 Pemeriksaan Barang", the BA number of the server, the sentence "Pada hari …, tanggal …", I Data Barang (name, code, held quantity),
-II Hasil Temuan, III Dokumentasi, IV Tindakan Perbaikan and Tindakan Pencegahan as empty lines, V Akar Masalah dan Kesimpulan from the
-Catatan of the check (empty lines without one), the form statement, and the boxes "Dibuat Oleh" Quality Control, "Diperiksa Oleh"
+II Hasil Temuan, III Dokumentasi, IV Tindakan Koreksi dan Pencegahan and V Kesimpulan with the typed texts of the Hold
+([form-templates](../form-templates/ui.md), implemented), the form statement, and the boxes "Dibuat Oleh" Quality Control, "Diperiksa Oleh"
 Kepala Unit QC, and "Diketahui Oleh" without a role. The ERP fields (PO, Supplier, SJ, Lot, Batch, n and Ac/Re) stay in the identity
 block. No company name, logo, or form number prints (AGENTS.md → Project). The BA number is the stored `ba_number`: a new BA has
 `BA-QC-KUA-YY-MM-DD-NNN` (quality) or `BA-QC-KTS-YY-MM-DD-NNN` (quantity), an older BA keeps `BAH-` or `BAK-YYYYMM-NNNNN`
@@ -331,6 +403,8 @@ block. No company name, logo, or form number prints (AGENTS.md → Project). The
 | Print the BA of a quality Hold with its photos (`qc:incoming:read` + PO category `read`), implemented | allow | allow | allow | allow |
 | Terima Fisik and Ubah Terima Fisik: batch per box line, "Tidak ada batch", "Nomor tanpa batch", and its suggestion (`qc:incoming:receive` + PO category `read` and `receive`), implemented 2026-12-21 | allow | deny | deny | deny |
 | See "Tanpa batch supplier" on the detail, in "Riwayat", in `Penyerahan`, and on the prints (`qc:incoming:read` + PO category `read`, or the `Penyerahan` keys), implemented 2026-12-21 | allow | allow | allow | allow |
+| Terima Fisik "Tidak ada nomor SJ", and Ubah Terima Fisik "Nomor SJ asli" (`qc:incoming:receive` + PO category `read` and `receive`), implemented (docs/plans/2026-12-22-qc-auto-sj.md) | allow | deny | deny | deny |
+| See "Nomor internal" and the replacement in "Riwayat" (`qc:incoming:read` + PO category `read`), implemented (docs/plans/2026-12-22-qc-auto-sj.md) | allow | allow | allow | allow |
 
 Roles are table-driven. The columns name the usual grants; an account with both keys can do both actions.
 

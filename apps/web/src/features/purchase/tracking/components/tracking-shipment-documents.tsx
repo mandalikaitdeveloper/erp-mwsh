@@ -14,6 +14,7 @@ import { ArrivalFileAreaField } from "@/features/qc/incoming/components/arrival-
 import { ARRIVAL_DOCUMENT_KINDS, type ArrivalDocument } from "@/features/qc/incoming/incoming-forms";
 import type { useDestinationWarehouseOptions } from "@/features/qc/incoming/use.incoming";
 import { formatFileSize } from "@/features/qc/attachment/qc-attachment-files";
+import { INTERNAL_SJ_MARK } from "@/features/qc/qc-format";
 import { useTrackingDocumentAccess } from "../tracking-access";
 import type { ShipmentFormValues } from "../tracking-form.schema";
 import { useActionTrackingDocumentDelete } from "../use.tracking";
@@ -59,6 +60,11 @@ export type TrackingShipmentDocumentsProps = {
     locked: boolean;
     /** A save runs, or the sheet is read-only. */
     disabled: boolean;
+    /**
+     * The SJ number of the form is the internal number of its QC Incoming (final-decision BR67). It comes from the snapshot
+     * that seeded the form, so the number and its mark stay together.
+     */
+    sjNumberInternal?: boolean;
 };
 
 function StoredDocuments({ documents, canDelete, onDelete }: {
@@ -101,7 +107,7 @@ function StoredDocuments({ documents, canDelete, onDelete }: {
 }
 
 /** Group `Dokumen dan tujuan` of the shipment sheet: new files, stored documents, SJ data, destination, and the QC hint. */
-export function TrackingShipmentDocuments({ form, category, saved, warehouses, locked, disabled }: TrackingShipmentDocumentsProps) {
+export function TrackingShipmentDocuments({ form, category, saved, warehouses, locked, disabled, sjNumberInternal = false }: TrackingShipmentDocumentsProps) {
     const { canSend, canDelete, canOpenIncoming } = useTrackingDocumentAccess(category);
     const incoming = saved?.qc_incoming ?? null;
     const stored = saved?.documents ?? [];
@@ -179,7 +185,10 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
                     )}
                     <p className="text-xs text-muted-foreground">{SJ_OPTIONAL_HINT}</p>
                     <div className="grid gap-3 sm:grid-cols-2">
-                        <InputForm control={form.control} name="delivery_note_number" label="Nomor SJ" maxLength={100} disabled={frozen} error={form.formState.errors.delivery_note_number} />
+                        <div className="flex min-w-0 flex-col gap-1">
+                            <InputForm control={form.control} name="delivery_note_number" label="Nomor SJ" maxLength={100} disabled={frozen} error={form.formState.errors.delivery_note_number} />
+                            {sjNumberInternal && <p className="text-xs text-muted-foreground">{INTERNAL_SJ_MARK}</p>}
+                        </div>
                         <DatePickerForm control={form.control} name="delivery_note_date" label="Tanggal SJ" clearable disabled={frozen} error={form.formState.errors.delivery_note_date} onClear={() => form.setValue("delivery_note_date", "", { shouldDirty: true })} />
                     </div>
                     <div className="space-y-1.5">

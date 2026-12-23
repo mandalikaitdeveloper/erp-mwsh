@@ -21,6 +21,9 @@ import {
 // event states CHECK); qc_lots, qc_issues, qc_issue_items, and qc_decision_defects are copies of the migrated tables minus the
 // objects of 20261222090400. Public tables are only read. Every fixture value is a bind parameter of the `sql` tag, and a run
 // that crashed is cleaned by the first statement.
+// History: 20261223090000_qc_no_destructive_test (BR29) later removes the destructive test, its Goods Issue link,
+// special_sample_qty, and their triggers. The BR11, BR22, BR23, and AB12 cases below prove the historical 20261221152205 file
+// on its own scratch schema; qc-no-destructive-test.migration.test.ts proves the removal.
 // - Main schema: old rows before the change prove the data migration and the order of the two folders. Each AB12 case then runs
 //   on the migrated schema and is refused at the commit, by the name of its deferred rule (special-test data.md -> Data rules).
 // - RED schema: the same build; for each AB12 case the function of that one rule gets an empty body, and the same forged
@@ -135,7 +138,9 @@ async function buildBefore(db: Client, schema: string): Promise<void> {
     }
     // DROP COLUMN takes the CHECKs and the index on that column with it; the REJECT branch of
     // 20261216094251_qc_lot_quality:199-204 comes back, so the main folder finds the constraint that it replaces.
-    await db.query(`ALTER TABLE "qc_lots" DROP COLUMN "special_sample_qty"`);
+    // IF EXISTS: 20261223090000_qc_no_destructive_test removed the columns from the public tables and restored that CHECK there.
+    await db.query(`ALTER TABLE "qc_lots" DROP COLUMN IF EXISTS "special_sample_qty"`);
+    await db.query(`ALTER TABLE "qc_lots" DROP CONSTRAINT IF EXISTS "qc_lots_quality_status_check"`);
     await db.query(`
         ALTER TABLE "qc_lots" ADD CONSTRAINT "qc_lots_quality_status_check" CHECK (
           "quality_status" IS NULL
@@ -143,7 +148,7 @@ async function buildBefore(db: Client, schema: string): Promise<void> {
           OR ("quality_status" = 'REJECT' AND "accepted_qty" > 0 AND "reject_qty" = "accepted_qty")
           OR ("quality_status" = 'RELEASE' AND "accepted_qty" > "hold_qty" + "reject_qty")
         )`);
-    await db.query(`ALTER TABLE "qc_issues" DROP COLUMN "special_test_id"`);
+    await db.query(`ALTER TABLE "qc_issues" DROP COLUMN IF EXISTS "special_test_id"`);
     await db.query(`ALTER TABLE "qc_decision_defects" DROP COLUMN "special_test_id"`);
 }
 

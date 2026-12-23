@@ -14,6 +14,7 @@ import {
   qcDecisionPhotoRuleIssues,
   RequestQCIncomingDecisionSchema,
   RequestQCIncomingFinalDecisionSchema,
+  RequestQCIncomingFullInspectionSchema,
   ResponseQCDecisionPhotoLinksSchema,
   ResponseQCDefectPhotoLinkSchema,
 } from "./incoming-decision.schema.js";
@@ -112,7 +113,7 @@ describe("special tests of a check (special-test BR2–BR4, BR24)", () => {
   const PLAN_KEY = "b".repeat(64);
   const specialLine = { defect_qty: 1, reason: "Bocor", photos: [] };
   const special = (patch: Record<string, unknown> = {}): Record<string, unknown> => ({
-    name: "Uji Bocor", destructive: false, sampling_plan_key: PLAN_KEY, total_issue_qty: 0, defects: [], ...patch,
+    name: "Uji Bocor", sampling_plan_key: PLAN_KEY, total_issue_qty: 0, defects: [], ...patch,
   });
   const withTests = (tests: unknown, patch: Record<string, unknown> = {}): Record<string, unknown> =>
     ({ ...item, total_reject_qty: 0, defects: [], special_tests: tests, ...patch });
@@ -197,7 +198,13 @@ describe("special tests of a check (special-test BR2–BR4, BR24)", () => {
     for (const reason of ["   ", "x".repeat(501), "Botol\u0000kaca"]) {
       expect(itemPaths(withTests([special({ sampling_standard_slug: "std", sampling_reason: reason })]))).toEqual(["special_tests.0.sampling_reason"]);
     }
-    expect(itemPaths(withTests([special({ destructive: "ya" })]))).toEqual(["special_tests.0.destructive"]);
+  });
+
+  test("AC58, AB13: the old tick destructive, true or false, is an unknown key of the test (BR30, S10)", () => {
+    for (const destructive of [true, false]) {
+      expect(itemPaths(withTests([special({ destructive })]))).toEqual(["special_tests.0"]);
+      expect(messages(withTests([special({ destructive })]))).toEqual(['Unrecognized key: "destructive"']);
+    }
   });
 
   test("AB1: a test object is strict; a destroyed quantity or a Goods Issue line is refused (S10)", () => {
@@ -340,4 +347,67 @@ test("the photo link holds only the link and its end time", () => {
   const link = { url: "https://s3.test/a?sig=1", expires_at: "2026-12-16T02:05:00.000Z" };
   expect(ResponseQCDefectPhotoLinkSchema.safeParse(link).success).toBe(true);
   expect(ResponseQCDefectPhotoLinkSchema.safeParse({ ...link, file_key: "qc/a" }).success).toBe(false);
+});
+
+describe("full inspection fields of a check (full-inspection BR2, BR6, BR9, BR16, AB10)", () => {
+  const { sampling_plan_key: _none, ...plain } = { ...item, sampling_plan_key: undefined };
+  const PLAN_KEY = "a".repeat(64);
+  const held = { ...plain, result: "HOLD", full_inspection: true };
+  const result = { ...plain, result: "RELEASED", checked_qty: 991 };
+
+  test("Sortir 100% is a HOLD with the flag, and only true", () => {
+    expect(itemPaths(held)).toEqual([]);
+    for (const other of ["RELEASED", "RECHECK"]) expect(itemPaths({ ...held, result: other })).toEqual(["full_inspection"]);
+    expect(itemPaths({ ...held, result: "REJECT_LOT", total_reject_qty: undefined, defects: undefined })).toEqual(["full_inspection"]);
+    expect(itemPaths({ ...held, full_inspection: false })).toEqual(["full_inspection"]);
+    expect(itemPaths({ ...held, total_reject_qty: 0, defects: [] })).toEqual(["result"]);
+  });
+
+  test("a sort result is a Release with a checked quantity above 0, also without an issue", () => {
+    expect(itemPaths(result)).toEqual([]);
+    expect(itemPaths({ ...result, total_reject_qty: 0, defects: undefined })).toEqual([]);
+    for (const other of ["HOLD", "RECHECK"]) expect(itemPaths({ ...result, result: other })).toEqual(["checked_qty"]);
+    for (const wrong of [0, -1, 1.001, "991"]) expect(itemPaths({ ...result, checked_qty: wrong })).toEqual(["checked_qty"]);
+  });
+
+  test("AB10: a sort result takes no new sample", () => {
+    const parsed = QCDecisionItemInputSchema.safeParse({ ...result, sampling_plan_key: PLAN_KEY });
+    expect(paths(parsed).filter((path) => path !== "sampling_plan_key")).toEqual(["checked_qty"]);
+    const tests = [{ name: "Uji A", sampling_plan_key: PLAN_KEY, total_issue_qty: 0 }];
+    expect(itemPaths({ ...result, special_tests: tests }).filter((path) => !path.endsWith("sampling_plan_key"))).toEqual(["checked_qty"]);
+  });
+
+  test("recheck_reason is trimmed text; the server knows when it is required", () => {
+    expect(QCDecisionItemInputSchema.parse({ ...plain, recheck_reason: " Diganti supplier " }).recheck_reason).toBe("Diganti supplier");
+    for (const wrong of ["", "  ", "x".repeat(501), "a\u0000b"]) expect(itemPaths({ ...plain, recheck_reason: wrong })).toEqual(["recheck_reason"]);
+    expect(itemPaths(plain)).toEqual([]);
+  });
+
+  test("no field has a default, so the hash of an older request stays (H06)", () => {
+    const parsed = QCDecisionItemInputSchema.parse(plain);
+    for (const key of ["full_inspection", "checked_qty", "recheck_reason"]) expect(parsed).not.toHaveProperty(key);
+  });
+});
+
+describe("RequestQCIncomingFullInspectionSchema (full-inspection BR13, S10, S11)", () => {
+  const move = { expected_version: 3, idempotency_key: KEY, lot_slug: "lot-a", expected_lot_version: 2, check: "QUALITY" };
+  const movePaths = (value: unknown) => paths(RequestQCIncomingFullInspectionSchema.safeParse(value));
+
+  test("names the check; a reason is an unknown key, also a blank one (special-test BR31)", () => {
+    expect(movePaths(move)).toEqual([]);
+    expect(movePaths({ ...move, check: "COUNT" })).toEqual([]);
+    expect(movePaths({ ...move, check: "SORT" })).toEqual(["check"]);
+    for (const reason of ["Diminta produksi", "", "a\u0000b"]) expect(movePaths({ ...move, reason })).toEqual([""]);
+  });
+
+  test("needs both versions and the key, and refuses a value that the server computes", () => {
+    for (const key of ["expected_version", "expected_lot_version", "idempotency_key", "lot_slug", "check"] as const) {
+      const { [key]: _removed, ...rest } = move;
+      expect(movePaths(rest)).toEqual([key]);
+    }
+    expect(movePaths({ ...move, lot_slug: "lot-a\u0000" })).toEqual(["lot_slug"]);
+    for (const extra of [{ checked_qty: 991 }, { at_check: true }, { ba_number: "BAH-202612-00001" }, { created_by: "qc" }]) {
+      expect(RequestQCIncomingFullInspectionSchema.safeParse({ ...move, ...extra }).success).toBe(false);
+    }
+  });
 });

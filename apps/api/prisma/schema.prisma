@@ -3601,6 +3601,9 @@ model QCIncoming {
   coverage_rule            QCIncomingCoverageRule @default(COUNT)
   delivery_note_number     String?                @db.VarChar(100)
   delivery_note_date       DateTime?              @db.Date
+  // True only for a receipt that used "Tidak ada nomor SJ": delivery_note_number is then the internal batch number (final-decision I22).
+  // SQL only (migration): the CHECK qc_incomings_internal_delivery_note_check (I22) and the trigger qc_incomings_delivery_note_guard (I23).
+  delivery_note_number_internal Boolean             @default(false)
   status                   QCIncomingStatus       @default(AWAITING_RECEIPT)
   version                  Int                    @default(1)
   // Business date of the physical receipt; sets receipt_date and the stock period.
@@ -3728,9 +3731,6 @@ model QCLot {
   issued_permanent_qty     Decimal   @default(0) @db.Decimal(18, 2)
   loan_outstanding_qty     Decimal   @default(0) @db.Decimal(18, 2)
   handed_over_qty          Decimal   @default(0) @db.Decimal(18, 2)
-  // Posted (not REVERSED) special-test Goods Issues of the lot, written with each posting and reversal (special-test BR22).
-  // SQL only (migration): special_sample_qty >= 0, the REJECT branch of qc_lots_quality_status_check, and the deferred balance trigger.
-  special_sample_qty       Decimal   @default(0) @db.Decimal(18, 2)
   counted_at               DateTime?
   // Written by each decision and each correction under the lot lock (lot-inspection BR50).
   // SQL only (migration): the CHECKs qc_lots_quality_status_check and qc_lots_stock_place_check.
@@ -3843,6 +3843,9 @@ model QCCount {
   outcome                  QCCountOutcome @default(RELEASED)
   // HOLD only: the number of its Berita Acara (final-decision BR7).
   ba_number                String? @unique @db.VarChar(30)
+  // The result of "Hitung 100%", or its correction (full-inspection BR8). SQL only (migration): the CHECK qc_counts_full_count_check
+  // and the triggers of docs/modules/qc/full-inspection/data.md I3, I5, I7.
+  full_count               Boolean @default(false)
 
   lot                QCLot                              @relation(fields: [lot_id, incoming_id], references: [id, incoming_id], onDelete: Restrict, map: "qc_counts_lot_incoming_id_fkey")
   receipt_correction PurchaseReceiptQuantityCorrection?
@@ -3851,6 +3854,10 @@ model QCCount {
   notifications      Notification[]
   // Signed BA files of a HOLD.
   attachments        QCAttachment[]
+  // The revisions of the BA texts of a HOLD (form-templates BR1).
+  hold_actions       QCHoldAction[]
+  // The order of "Hitung 100%" on a HOLD.
+  full_inspection    QCFullInspection?
 
   @@unique([id, incoming_id])
   @@index([lot_id, created_at])
@@ -3925,6 +3932,11 @@ model QCDecision {
   // HOLD only: the undecided quantity that the signed BA names, and the BA number (BR39, BR51).
   held_qty           Decimal?                  @db.Decimal(18, 2)
   ba_number          String?                   @unique @db.VarChar(30)
+  // "Jumlah diperiksa" of a sort result (full-inspection BR6). SQL only (migration): the CHECKs qc_decisions_checked_qty_check and
+  // qc_decisions_recheck_reason_check, and the triggers of docs/modules/qc/full-inspection/data.md I5, I7.
+  checked_qty        Decimal?                  @db.Decimal(18, 2)
+  // Why a new sample replaced a HOLD (full-inspection BR16).
+  recheck_reason     String?                   @db.VarChar(500)
 
   lot         QCLot                  @relation(fields: [lot_id, incoming_id], references: [id, incoming_id], onDelete: Restrict, map: "qc_decisions_lot_incoming_id_fkey")
   corrections QCIncomingCorrection[]
@@ -3939,6 +3951,10 @@ model QCDecision {
   // Signed BA files of a HOLD (BR52), and the Goods Issues of "Permintaan Sampel" (BR55).
   attachments     QCAttachment[]
   issues          QCIssue[]
+  // The revisions of the BA texts of a HOLD (form-templates BR1).
+  hold_actions    QCHoldAction[]
+  // The order of "Sortir 100%" on a HOLD.
+  full_inspection QCFullInspection?
 
   sample_decision QCDecision?  @relation("QCDecisionSample", fields: [sample_decision_id, lot_id], references: [id, lot_id], onDelete: Restrict, map: "qc_decisions_sample_decision_lot_fkey")
   later_decisions QCDecision[] @relation("QCDecisionSample")
@@ -3950,6 +3966,58 @@ model QCDecision {
   @@index([incoming_id, created_at])
   @@index([sample_decision_id])
   @@map("qc_decisions")
+}
+
+// One revision of the four Berita Acara texts of one HOLD (form-templates BR1, BR10). The newest revision is the current state.
+// History: never updated or deleted (form-templates I6, D11). changed_by and changed_by_id are a snapshot of the account at the change.
+// SQL only (migration): the CHECKs qc_hold_actions_owner_check (I1), one per text (I3), and qc_hold_actions_first_revision_check (I5),
+// and the triggers qc_hold_actions_insert_guard (I2, I4) and qc_hold_actions_frozen_guard (I6).
+model QCHoldAction {
+  id                String   @id @default(uuid()) @db.Uuid
+  slug              String   @unique(map: "qc_hold_actions_slug_key") @db.VarChar(255)
+  // Exactly one owner: the quality HOLD or the quantity HOLD (I1).
+  decision_id       String?  @db.Uuid
+  count_id          String?  @db.Uuid
+  // 1, 2, 3 without a gap per HOLD (I4).
+  revision          Int
+  root_cause        String?  @db.VarChar(2000)
+  corrective_action String?  @db.VarChar(2000)
+  preventive_action String?  @db.VarChar(2000)
+  conclusion        String?  @db.VarChar(2000)
+  changed_by        String   @db.VarChar(100)
+  changed_by_id     String   @db.VarChar(36)
+  // The time after the lot lock. It has no default, because now() is the start of the transaction.
+  changed_at        DateTime
+
+  decision QCDecision? @relation(fields: [decision_id], references: [id], onDelete: Restrict)
+  count    QCCount?    @relation(fields: [count_id], references: [id], onDelete: Restrict)
+
+  // Both unique indexes also serve the newest revision per HOLD.
+  @@unique([decision_id, revision], map: "qc_hold_actions_decision_id_revision_key")
+  @@unique([count_id, revision], map: "qc_hold_actions_count_id_revision_key")
+  @@map("qc_hold_actions")
+}
+
+// The order of a full inspection on a HOLD: "Hitung 100%" of a count, "Sortir 100%" of a decision
+// (docs/modules/qc/full-inspection/data.md). It has exactly one owner and never changes. SQL only (migration): the CHECKs
+// qc_full_inspections_owner_check and _reason_check, and the triggers of I2.
+model QCFullInspection {
+  id            String   @id @default(uuid()) @db.Uuid
+  slug          String   @unique @db.VarChar(255)
+  count_id      String?  @unique @db.Uuid
+  decision_id   String?  @unique @db.Uuid
+  // True when QC chose it in the check; false for a move by Kepala QC.
+  at_check      Boolean
+  // The reason of a move. The reason of a check is its deviation_reason.
+  reason        String?  @db.VarChar(500)
+  created_by    String   @db.VarChar(100)
+  created_by_id String   @db.VarChar(36)
+  created_at    DateTime @default(now())
+
+  count    QCCount?    @relation(fields: [count_id], references: [id], onDelete: Restrict)
+  decision QCDecision? @relation(fields: [decision_id], references: [id], onDelete: Restrict)
+
+  @@map("qc_full_inspections")
 }
 
 // Reverses exactly one source event once: RECEIVE (lot), COUNT (count), or DECISION (decision).
@@ -4084,16 +4152,11 @@ model QCIssue {
   created_by_id      String         @db.VarChar(36)
   // The decision that made this sample (lot-inspection BR55); null for an issue from the Goods Issue screen.
   decision_id        String?        @db.Uuid
-  // The destructive special test whose destroyed units this issue posts (special-test BR11); one issue per test.
-  // SQL only (migration): the CHECK that ties it to decision_id, purpose SAMPLING, and type CONSUMPTION, and the deferred match triggers.
-  special_test_id    String?        @unique @db.Uuid
   created_at         DateTime       @default(now())
   updated_at         DateTime       @updatedAt
 
-  qc_warehouse Warehouse              @relation(fields: [qc_warehouse_id], references: [id], onDelete: Restrict)
-  decision     QCDecision?            @relation(fields: [decision_id], references: [id], onDelete: Restrict)
-  // Composite key: the test belongs to the decision of this issue.
-  special_test QCDecisionSpecialTest? @relation(fields: [special_test_id, decision_id], references: [id, decision_id], onDelete: Restrict, map: "qc_issues_special_test_fkey")
+  qc_warehouse Warehouse           @relation(fields: [qc_warehouse_id], references: [id], onDelete: Restrict)
+  decision     QCDecision?         @relation(fields: [decision_id], references: [id], onDelete: Restrict)
   items        QCIssueItem[]
   corrections  QCIssueCorrection[]
   attachments  QCAttachment[]
@@ -4531,7 +4594,7 @@ model QCDecisionSamplingPlan {
 // One special test (Uji Khusus) of one quality decision (special-test BR2, BR3, BR5). Frozen as QCDecisionSamplingPlan: a trigger
 // refuses update and delete (BR20, S13). The plan snapshot has the columns and types of qc_decision_sampling_plans.
 // SQL only (migration): the expression index on (decision_id, lower(btrim(name))) (BR3), the CHECKs of position, name, defect_qty,
-// destructive, and the plan, the frozen and published-standard triggers, and the deferred Goods Issue match triggers (D13).
+// and the plan, and the frozen and published-standard triggers.
 model QCDecisionSpecialTest {
   id                     String                   @id @default(uuid()) @db.Uuid
   decision_id            String                   @db.Uuid
@@ -4539,8 +4602,6 @@ model QCDecisionSpecialTest {
   position               Int
   // Typed name, unique in its decision without case and outer spaces (BR3).
   name                   String                   @db.VarChar(100)
-  // "Uji merusak sampel": one Goods Issue of n unit from HOLD; never with a full inspection (BR11, BR12).
-  destructive            Boolean
   // Jumlah cacat of this test: a whole number from 0 to sample_size (BR4).
   defect_qty             Decimal                  @db.Decimal(18, 2)
   recommendation         QCDecisionRecommendation
@@ -4564,12 +4625,9 @@ model QCDecisionSpecialTest {
   standard QCSamplingStandard @relation(fields: [standard_id], references: [id], onDelete: Restrict)
   // The baris issue of this test.
   defects  QCDecisionDefect[]
-  // The Goods Issue of the destroyed units of a destructive test (BR11). A list for Prisma only: the composite FK is not a
-  // one-to-one key, and the unique qc_issues.special_test_id keeps at most one row.
-  issues   QCIssue[]
 
   @@unique([decision_id, position])
-  // Target of the composite FKs of qc_decision_defects and qc_issues: a line or a Goods Issue stays on the decision of its test.
+  // Target of the composite FK of qc_decision_defects: a line stays on the decision of its test.
   @@unique([id, decision_id])
   @@index([standard_id])
   @@map("qc_decision_special_tests")

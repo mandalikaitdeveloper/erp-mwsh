@@ -1,20 +1,22 @@
 import type { FieldPath } from "react-hook-form";
 import {
-  activeDecisions, canRejectLot, decisionsBeforeRecheck, entryRecommendation, findSampleDecision, hasOpenHold, needsDeviationReason, specialTestsAtRe,
-  startDecisionQuantities, type DecisionLot, type LotDecision, type SpecialTestCheck,
+  activeDecisions, canRejectLot, decisionsBeforeRecheck, entryRecommendation, findRecheckIssues, findSampleDecision, hasOpenHold,
+  needsDeviationReason, offersFullSort, quantityToCheck, recheckIssues, specialTestsAtRe, startDecisionQuantities,
+  type DecisionLot, type LotDecision, type QualityCheckEntry, type SpecialTestCheck,
 } from "@erp/shared/qc/incoming/decision-calculation";
-import { lotSteps, rechecksLeft, type LotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
+import { lotSteps, openFullInspection, rechecksLeft, type LotSteps } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { openedBoxes } from "@erp/shared/qc/incoming/count-calculation";
 import {
   defectSumMessage, QC_DECISION_MAX_PAYLOAD_BYTES, qcDecisionHasIssue, type QCDecisionDefectInputDTO, type QCDecisionItemInputDTO, type QCSpecialTestFieldsDTO,
   type RequestQCIncomingDecisionDTO, type RequestQCIncomingFinalDecisionDTO,
 } from "@erp/shared/qc/incoming/incoming-decision.schema";
-import type { QCSamplingPlanDTO, QCSpecialTestBlockerDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { QCSamplingPlanDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { QCDecisionRecommendationDTO, QCQualityCheckResultDTO } from "@erp/shared/enums";
 import { formatQuantity } from "@/lib/utils";
 import { optionalText, round2 } from "../qc-form";
 import type { QCFileSelection } from "../qc-file-selection";
 import type { SpecialTestPlan } from "./incoming-decision-plans";
+import { lotEntryOrigin, lotEntryStep, type LotEntryOrigin, type LotHoldState } from "./lot-entry-origin";
 import { isExactQuantity, parseQCNumber } from "./qc-number";
 
 // Form model of "Cek Kualitas": one lot per save (docs/modules/qc/final-decision/ui.md). The check of its entries is in
@@ -56,15 +58,19 @@ export type BaHold = {
 /** A new photo, or a stored photo of a corrected decision of the same lot (AB11). */
 export type DefectPhoto = QCFileSelection | { slug: string; original_name: string };
 /** A baris reject as the user types it. The numbers stay text: an Indonesian number is read at the save. */
-export type DefectLine = { defect_qty: string; reason: string; photos: DefectPhoto[] };
+export type DefectLine = {
+  defect_qty: string;
+  reason: string;
+  photos: DefectPhoto[];
+  /** The form started with this line of another check, so QC checks it again (full-inspection BR20). It stays in the form. */
+  copied?: true | undefined;
+};
 /**
  * A special test card as the user types it (special-test BR2–BR4). The names are those of the shared item (FF03); the numbers
- * stay text. The plan key is no entry: it comes from the plan that the card shows.
+ * stay text. The plan key is no entry: it comes from the plan that the card shows. The card follows the visual test (BR25).
  */
 export type SpecialTestLine = {
   name: string;
-  /** "Uji merusak sampel" (BR11). */
-  destructive: boolean;
   /** The chosen version; "" is the Default Uji Khusus (BR7). */
   sampling_standard_slug: string;
   sampling_reason: string;
@@ -76,6 +82,14 @@ export type DecisionFormValues = {
   defects: DefectLine[];
   /** What QC does with the lot (final-decision BR12, BR13). Empty until QC chooses. */
   result: "" | QCQualityCheckResultDTO;
+  /** "Sortir 100%" (full-inspection BR1): it counts only with the result HOLD, so a plain Hold sets it to false. */
+  full_inspection: boolean;
+  /** "Jumlah diperiksa" of the sort result (full-inspection BR6). QC types it, so it starts empty. */
+  checked_qty: string;
+  /** "Alasan cek lagi": why a new sample replaces the open HOLD (full-inspection BR16). */
+  recheck_reason: string;
+  /** "Putuskan tanpa hasil": Kepala QC decides an ordered HOLD without its sort result (full-inspection BR10). */
+  without_result: boolean;
   deviation_reason: string;
   notes: string;
   /** The chosen sampling version; "" is the default. It belongs to the shown lot (D6). */
@@ -83,14 +97,24 @@ export type DecisionFormValues = {
   standard_reason: string;
   /** QC started "Cek lagi" of a held lot, so the form is a new first check (final-decision BR34). */
   recheck: boolean;
+  /** The lot, the stage, and the HOLD of these entries. Absent in an older draft. */
+  origin?: LotEntryOrigin | undefined;
+  /** The checks that the lot had when these entries started. Absent in an older draft. */
+  base?: DecisionBase | undefined;
   /** "Ada uji khusus" (special-test BR1). */
   has_special_tests: boolean;
   special_tests: SpecialTestLine[];
 };
 
+/**
+ * The entries of a quality form belong to one check (full-inspection BR20, ui.md → States): the slug of the newest check of the lot, a corrected
+ * one included, and of the newest one that is not corrected. The origin next to it names the action.
+ */
+export type DecisionBase = { newest: string | null; kept: string | null };
+
 export const blankDefectLine = (): DefectLine => ({ defect_qty: "", reason: "", photos: [] });
 export const blankSpecialTest = (): SpecialTestLine => ({
-  name: "", destructive: false, sampling_standard_slug: "", sampling_reason: "", total_issue_qty: "", defects: [],
+  name: "", sampling_standard_slug: "", sampling_reason: "", total_issue_qty: "", defects: [],
 });
 
 /** FIRST checks the sample. LATER sorts the rest of a lot that has a first decision (BR44). HOLD is the follow-up of an open HOLD (BR53). */
@@ -112,12 +136,19 @@ export type DecisionContext = {
   opened_boxes: number | null;
   /**
    * special-test: `offered` is a first check of a lot with a plan (BR8, BR16). `plans` is the plan that each card shows, by card.
-   * `blockers` say why the lot refuses "Uji merusak sampel" now (BR12). `required`: the item of the lot is "Wajib uji khusus"; it
-   * locks the tick only where `offered` (special-test-required BR5, BR7).
+   * `required`: the item of the lot is "Wajib uji khusus"; it locks the tick only where `offered` (special-test-required BR5, BR7).
    */
-  special: { offered: boolean; plans: readonly SpecialTestPlan[]; blockers: readonly QCSpecialTestBlockerDTO[]; required: boolean };
+  special: { offered: boolean; plans: readonly SpecialTestPlan[]; required: boolean };
+  /** The new sample of this check replaces an open HOLD ("Cek lagi"), so it needs its reason (full-inspection BR16). */
+  replaces_hold: boolean;
+  /**
+   * "Sortir 100%". `offered`: a first check can choose it, or an open HOLD can move to it (full-inspection BR4). `order`: the order
+   * of the open HOLD that waits for its result (BR5).
+   */
+  full_sort: { offered: boolean; order: LotDecisionResponse["full_inspection"] | null };
 };
 
+/** What the shared rules read of a check. */
 const toLotDecision = (decision: LotDecisionResponse): LotDecision & { response: LotDecisionResponse } => ({
   response: decision,
   result: decision.result,
@@ -127,8 +158,8 @@ const toLotDecision = (decision: LotDecisionResponse): LotDecision & { response:
   uses_earlier_sample: Boolean(decision.sample_decision_slug),
   recommendation: decision.recommendation,
   defects: decision.defects,
-  // special-test BR13: the destructive tests of the sample decision do not count to REJECT.
-  special_tests: decision.special_tests?.map(({ position, destructive }) => ({ position, destructive })),
+  // special-test BR26: the lines of every special test of the sample decision count to REJECT.
+  special_tests: decision.special_tests?.map(({ position }) => ({ position })),
 });
 
 /** The signed BA files of a HOLD that were not deleted (BR52). */
@@ -159,8 +190,21 @@ export const baCountHoldOf = ({ item, lot }: DecisionLotRow, hold: IncomingLot["
 
 /** A quality HOLD that waits for its follow-up keeps the lot out of the lots to check (final-decision BR34). */
 export const isHeldLot = ({ lot }: DecisionLotRow): boolean => lotSteps(lot).quality === "HOLD";
-/** "Cek lagi" replaces the open HOLD. A HOLD of the rest of an older lot has no sample of its own, so it only ends with a Release. */
-export const canRecheck = ({ lot }: DecisionLotRow): boolean => decisionsBeforeRecheck(activeDecisions(lot.decisions)) !== null;
+/**
+ * The decisions that "Cek lagi" starts from, without the open HOLD. Null when the lot refuses it: no HOLD, a HOLD of the rest of an
+ * older lot, which has no sample of its own, or a HOLD that waits for its sort result (full-inspection BR10).
+ */
+const beforeRecheck = (lot: IncomingLot): LotDecisionResponse[] | null =>
+  openFullInspection(lot.decisions) === null ? decisionsBeforeRecheck(activeDecisions(lot.decisions)) : null;
+export const canRecheck = ({ lot }: DecisionLotRow): boolean => beforeRecheck(lot) !== null;
+
+/** The number of units of a plan, or null for a lot without a plan. */
+const sampleSizeOf = (plan: LotDecisionResponse["sampling_plan"] | QCSamplingPlanDTO | undefined): number | null =>
+  (plan && "sample_size" in plan ? plan.sample_size : null);
+
+/** The issues of the "Cek ulang" that still count (full-inspection BR19). The rule reads the whole history, corrected checks included. */
+const recheckIssuesOf = ({ decisions }: IncomingLot) =>
+  recheckIssues(decisions.map((decision) => ({ ...toLotDecision(decision), reversed: decision.reversed, deviation_reason: decision.deviation_reason })));
 
 /**
  * `recheck`: the new check of a held lot, which starts without its HOLD (final-decision BR34). `specialPlans`: the plan of each
@@ -169,8 +213,8 @@ export const canRecheck = ({ lot }: DecisionLotRow): boolean => decisionsBeforeR
 export function decisionContext(
   lot: IncomingLot, uom: string | null, live: QCSamplingPlanDTO | undefined, recheck = false, specialPlans: readonly SpecialTestPlan[] = [],
 ): DecisionContext {
-  const active = activeDecisions(lot.decisions);
-  const decisions = (recheck ? decisionsBeforeRecheck(active) ?? active : active).map(toLotDecision);
+  const before = recheck ? beforeRecheck(lot) : null;
+  const decisions = (before ?? activeDecisions(lot.decisions)).map(toLotDecision);
   const first = findSampleDecision(decisions)?.response;
   const hold = hasOpenHold(decisions) ? decisions.at(-1)?.response : undefined;
   // The follow-up of a HOLD keeps the plan of its sample; the live plan belongs to "Cek lagi".
@@ -178,14 +222,18 @@ export function decisionContext(
   const packed = (lot.packing_lines ?? []).reduce((sum, line) => sum + line.box_count, 0);
   const count = lot.counts.filter((entry) => !entry.reversed && entry.outcome === "RELEASED").at(-1);
   const stage: DecisionStage = hold ? "HOLD" : first ? "LATER" : "FIRST";
+  // full-inspection BR19: "Cek lagi" checks replaced goods, so no earlier issue counts.
+  const issues = before ? { carried_issue_qty: 0, waiting_issue_qty: 0 } : recheckIssuesOf(lot);
   const samplePlan = plan && "sample_size" in plan ? { sample_size: plan.sample_size, ac: plan.ac } : null;
+  const order = hold ? openFullInspection(lot.decisions) : null;
+  // full-inspection BR4: a HOLD moves only with its own sample. A later check reuses the first sample, so it offers no sort.
+  const ownSample = stage === "FIRST" ? samplePlan?.sample_size ?? null : hold && hold.sample_defect_qty !== null ? sampleSizeOf(hold.sampling_plan) : null;
   return {
     stage,
     lot: {
       lot_qty: lot.accepted_qty,
       undecided_qty: lot.hold_qty,
-      // special-test BR22: the reject and status rules leave the destroyed units out.
-      special_sample_qty: lot.special_sample_qty,
+      ...issues,
       decisions,
       plan: samplePlan,
     },
@@ -197,27 +245,32 @@ export function decisionContext(
     counted: lot.counted_at !== null,
     opened_boxes: lot.counted_at === null && packed > 0 ? openedBoxes(packed, 0) : count?.opened_box_count ?? null,
     special: {
-      offered: stage === "FIRST" && samplePlan !== null, plans: specialPlans, blockers: lot.special_test_blockers ?? [],
+      offered: stage === "FIRST" && samplePlan !== null, plans: specialPlans,
       required: lot.special_test_required === true,
     },
+    replaces_hold: before !== null,
+    full_sort: { offered: order === null && offersFullSort(ownSample, quantityToCheck({ undecided_qty: lot.hold_qty, ...issues })), order },
   };
 }
 
 /**
- * The check whose baris issue start the new first check: the last Cek ulang or, for `recheck`, the HOLD (final-decision BR32), or the
- * corrected check (lot-inspection ui.md → Start values). A lot with an active sample has none: its next rejects come on top of that sample.
+ * The check whose baris issue start the new first check: for `recheck` the HOLD (final-decision BR32), or the corrected check (lot-inspection
+ * ui.md → Start values). A Cek ulang, corrected or not, gives none (full-inspection BR19), and neither does a check before it. A lot with an active sample has none: its next rejects come on top of that sample.
  */
 export function startingCheck(lot: IncomingLot, recheck = false): LotDecisionResponse | undefined {
   const active = activeDecisions(lot.decisions);
-  const replaced = recheck && decisionsBeforeRecheck(active) ? active.at(-1) : undefined;
+  const replaced = recheck && beforeRecheck(lot) ? active.at(-1) : undefined;
   if (active.some((decision) => decision !== replaced && decision.sample_defect_qty !== null)) return undefined;
-  return lot.decisions.filter((decision) => (decision === replaced || (decision.result === "RECHECK") !== decision.reversed)
+  const lastRecheck = lot.decisions.map((decision) => decision.result).lastIndexOf("RECHECK");
+  return lot.decisions.filter((decision, index) => (decision === replaced || (decision.reversed && index > lastRecheck))
     && decision.sample_defect_qty !== null && decision.defects.length > 0).at(-1);
 }
 
-export function startDecisionValues(lot: IncomingLot, recheck = false): DecisionFormValues {
+/** `withoutResult`: "Putuskan tanpa hasil" of a HOLD that waits for its sort result (full-inspection BR10). */
+export function startDecisionValues(lot: IncomingLot, recheck = false, withoutResult = false): DecisionFormValues {
   const before = startingCheck(lot, recheck);
-  const held = !recheck && hasOpenHold(activeDecisions(lot.decisions).map(toLotDecision));
+  // The sort result starts without a number, so QC types what the sort found.
+  const held = !recheck && openDecisionHold(lot) !== undefined && (withoutResult || openFullInspection(lot.decisions) === null);
   // special-test BR16: a new sample has its own special tests, so only the visual lines are copied.
   const defects = (before?.defects ?? []).filter((defect) => defect.source === "SAMPLE" && (defect.special_test_position ?? null) === null);
   // special-test-required BR5: a check that offers the special test for a flagged item starts with the tick on and its first card.
@@ -228,13 +281,18 @@ export function startDecisionValues(lot: IncomingLot, recheck = false): Decision
     defects: defects.map((defect) => ({
       defect_qty: formatQuantity(defect.defect_qty),
       reason: defect.reason,
-      // Only the photos of a corrected check can be used again (AB11). Those of a Cek ulang stay with that check.
+      // Only the photos of a corrected check can be used again (AB11). Those of a HOLD stay with that check.
       photos: before?.reversed ? defect.photos.map(({ slug, original_name }) => ({ slug, original_name })) : [],
+      copied: true,
     })),
-    result: "", deviation_reason: "", notes: "", standard: "", standard_reason: "", recheck,
+    result: "", full_inspection: false, checked_qty: "", recheck_reason: "", without_result: withoutResult, deviation_reason: "", notes: "", standard: "", standard_reason: "", recheck,
     has_special_tests: locked, special_tests: locked ? [blankSpecialTest()] : [],
   };
 }
+
+/** The start of a form whose entries belonged to another check: it has no line, quantity, or photo of a corrected check (full-inspection BR20). */
+export const withoutCopiedLines = (start: DecisionFormValues): DecisionFormValues =>
+  (start.defects.length > 0 ? { ...start, total_reject_qty: "", defects: [] } : start);
 
 /** A quantity of the form: 0 for a text that is empty, unreadable, or too large for the rules. The check of the form reports those. */
 export function readQuantity(text: string): number {
@@ -246,20 +304,76 @@ const isReadable = (text: string): boolean => {
   return text.trim() === "" || (value !== null && isExactQuantity(value));
 };
 
+/** The entries are the result of "Sortir 100%" (full-inspection BR6): the open HOLD has an order, and Kepala QC did not choose to decide without a result. */
+export const savesSortResult = (values: DecisionFormValues, { full_sort }: DecisionContext): boolean => full_sort.order !== null && !values.without_result;
+
+/** The open HOLD of the lot, also while "Cek lagi" replaces it. */
+export const openDecisionHold = (lot: IncomingLot): LotDecisionResponse | undefined => {
+  const active = activeDecisions(lot.decisions);
+  return hasOpenHold(active.map(toLotDecision)) ? active.at(-1) : undefined;
+};
+const holdStateOf = (lot: IncomingLot): LotHoldState => ({ lot: lot.slug, hold: openDecisionHold(lot)?.slug ?? null, ordered: openFullInspection(lot.decisions) !== null });
+
+/** The origin of entries that start on this lot now. */
+export const decisionOriginOf = (values: DecisionFormValues, lot: IncomingLot): LotEntryOrigin => lotEntryOrigin(values, holdStateOf(lot));
+
+/** The base of entries that start on this lot now. */
+export const decisionBaseOf = ({ decisions }: IncomingLot): DecisionBase =>
+  ({ newest: decisions.at(-1)?.slug ?? null, kept: decisions.filter((decision) => !decision.reversed).at(-1)?.slug ?? null });
+/** An older draft names no base, so it only fits a lot without any check. */
+const isBasedOn = ({ base }: DecisionFormValues, { newest, kept }: DecisionBase): boolean =>
+  (base ? base.newest === newest && base.kept === kept : newest === null);
+
+/** A sort result or a rejection of a held lot is no first check, also in a draft that names no origin. */
+const fitsFirstCheck = (values: DecisionFormValues): boolean => values.checked_qty.trim() === "" && values.result !== "REJECT_LOT";
+
+/**
+ * The entries of an open dialog or of an earlier visit on the lot as it is now, or null when none of them fits: the lot has another check
+ * (full-inspection BR20), or another stage (lot-entry-origin.ts).
+ * A sort checks other goods than the sample (full-inspection BR6, BR7), so nothing fits another stage. A draft that names no origin can be
+ * the Release of a follow-up, whose Total Issue of 0 nobody counted: QC enters the result, and that 0, again.
+ */
+export function decisionEntriesFor(values: DecisionFormValues, lot: IncomingLot): DecisionFormValues | null {
+  const base = decisionBaseOf(lot);
+  if (!isBasedOn(values, base)) return null;
+  const move = lotEntryStep(values, holdStateOf(lot));
+  if (move === null || move.from.stage !== move.to.stage || (!values.origin && !fitsFirstCheck(values))) return null;
+  const { to } = move;
+  const entries = { ...values, recheck: to.stage === "CHECK" && to.hold !== null, origin: to, base };
+  if (values.origin) return entries;
+  const uncounted = values.defects.length === 0 && parseQCNumber(values.total_reject_qty, 2) === 0;
+  return { ...entries, result: "", full_inspection: false, ...(uncounted && { total_reject_qty: "" }) };
+}
+
+const SORT_WAITS_FOR_COUNT = "Selesaikan Cek Kuantitas dulu, lalu isi hasil sortir.";
+const SORT_NOTHING_LEFT = "Tidak ada sisa untuk disortir. Kepala QC memutuskan tanpa hasil.";
+/** Why an ordered lot takes no sort result now, or null (full-inspection ui.md → Hasil Sortir 100% dialog). The rest to sort is `checkedQuantity`. */
+export function sortResultBlocker(context: DecisionContext): string | null {
+  if (!context.counted) return SORT_WAITS_FOR_COUNT;
+  return checkedQuantity(context) > 0 ? null : SORT_NOTHING_LEFT;
+}
+
 /**
  * "Tolak seluruh lot" has no Total Reject and no lines (final-decision BR13). It moves the stock, so it waits for the count
  * (BR28). A draft can hold it for a lot that no longer offers it, for example after a count correction cleared the count.
  */
-export const rejectsLot = (values: DecisionFormValues, { stage, lot, counted }: DecisionContext): boolean =>
-  stage === "HOLD" && values.result === "REJECT_LOT" && counted && canRejectLot(lot);
+export const rejectsLot = (values: DecisionFormValues, context: DecisionContext): boolean =>
+  context.stage === "HOLD" && !savesSortResult(values, context) && values.result === "REJECT_LOT" && context.counted && canRejectLot(context.lot);
+
+/** QC chose "Sortir 100%". A draft can hold it for a lot that no longer offers it: then QC chooses again (full-inspection BR4). */
+const picksFullSort = (values: DecisionFormValues): boolean => values.result === "HOLD" && values.full_inspection;
 
 /** The result that the save sends, or undefined while QC still has to choose. Without a reject it is a Release (BR12). */
 export function entryResult(values: DecisionFormValues, context: DecisionContext): QCQualityCheckResultDTO | undefined {
+  if (savesSortResult(values, context)) return "RELEASED";
   if (context.stage === "HOLD") return values.result === "RELEASED" || rejectsLot(values, context) ? values.result || undefined : undefined;
   if (values.total_reject_qty.trim() === "" || !isReadable(values.total_reject_qty)) return undefined;
   if (!hasDecisionIssue(values, context)) return "RELEASED";
+  if (picksFullSort(values) && !context.full_sort.offered) return undefined;
   return values.result === "" || values.result === "REJECT_LOT" ? undefined : values.result;
 }
+/** The save sends "Sortir 100%". */
+const sendsFullSort = (values: DecisionFormValues, context: DecisionContext): boolean => entryResult(values, context) === "HOLD" && picksFullSort(values);
 
 /** The lines show and count only with a Total Reject above 0 (final-decision BR10). */
 export const showsDefects = (values: DecisionFormValues, context: DecisionContext): boolean =>
@@ -288,7 +402,9 @@ type SpecialCard = { position: number; test: SpecialTestLine; check: SpecialTest
 function specialCards(values: DecisionFormValues, context: DecisionContext): SpecialCard[] {
   return sentSpecialTests(values, context).flatMap((test, index) => {
     const plan = context.special.plans[index]?.plan;
-    return plan ? [{ position: index + 1, test, check: { total_issue_qty: readQuantity(test.total_issue_qty), plan: { sample_size: plan.sample_size, ac: plan.ac } } }] : [];
+    return plan ? [{ position: index + 1, test, check: {
+      total_issue_qty: readQuantity(test.total_issue_qty), plan: { sample_size: plan.sample_size, ac: plan.ac },
+    } }] : [];
   });
 }
 export const specialTestChecks = (values: DecisionFormValues, context: DecisionContext): SpecialTestCheck[] =>
@@ -307,10 +423,15 @@ export function specialTestsOnHold(values: DecisionFormValues, context: Decision
     .map(({ position, test, check }) => ({ position, name: test.name.trim(), defect_qty: check.total_issue_qty, ac: check.plan.ac }));
 }
 
-/** The stored special tests of the first sample at or above their Re, by the shared rule (BR9) on their stored plans (BR20). */
+/** The stored special tests of a check as the shared rules read them, on their stored plans (BR20). */
+const storedChecks = (tests: LotDecisionResponse["special_tests"] = []): SpecialTestCheck[] => tests.map((test) => ({
+  total_issue_qty: test.defect_qty, plan: { sample_size: test.sampling_plan.sample_size, ac: test.sampling_plan.ac },
+}));
+
+/** The stored special tests of the first sample at or above their Re, by the shared rule (BR9). */
 function storedSpecialTestsOnHold(first: LotDecisionResponse | undefined): SpecialTestOnHold[] {
   const tests = first?.special_tests ?? [];
-  const atRe = new Set(specialTestsAtRe(tests.map((test) => ({ total_issue_qty: test.defect_qty, plan: { sample_size: test.sampling_plan.sample_size, ac: test.sampling_plan.ac } }))));
+  const atRe = new Set(specialTestsAtRe(storedChecks(tests)));
   return tests.filter((_, index) => atRe.has(index + 1))
     .map((test) => ({ position: test.position, name: test.name, defect_qty: test.defect_qty, ac: test.sampling_plan.ac }));
 }
@@ -318,22 +439,6 @@ function storedSpecialTestsOnHold(first: LotDecisionResponse | undefined): Speci
 /** The recommendation reads special tests: the sent cards, or on a later check the stored tests of the first sample (BR9, BR16). */
 export const recommendsSpecialTests = (values: DecisionFormValues, context: DecisionContext): boolean =>
   (context.stage === "LATER" ? context.first?.special_tests ?? [] : sentSpecialTests(values, context)).length > 0;
-
-const DESTRUCTIVE_REFUSALS: Record<QCSpecialTestBlockerDTO, string> = {
-  NOT_COUNTED: "Selesaikan Cek Kuantitas dulu",
-  DESTINATION: "Uji merusak tidak bisa dipakai: stok lot sudah di gudang tujuan",
-};
-const FULL_INSPECTION_REFUSAL = "Uji merusak tidak bisa dipakai pada pemeriksaan penuh";
-
-/**
- * BR12: why the card `index` cannot tick "Uji merusak sampel", or null. The lot gives its blockers in the order of the server; the
- * plan of the card gives the full inspection. The server checks them again under the lot lock.
- */
-export function destructiveRefusal(context: DecisionContext, index: number): string | null {
-  const blocker = context.special.blockers[0];
-  if (blocker) return DESTRUCTIVE_REFUSALS[blocker];
-  return context.special.plans[index]?.plan?.full_inspection ? FULL_INSPECTION_REFUSAL : null;
-}
 
 /** BR11: both numbers, and whether they match. Null while the lines do not count, or while a number is unreadable. */
 export function defectSum(values: DecisionFormValues, context: DecisionContext): { matches: boolean; text: string } | null {
@@ -354,14 +459,28 @@ export function checkedGood(values: DecisionFormValues, context: DecisionContext
   return Math.max(0, round2(checkedQuantity(context) - readQuantity(values.total_reject_qty)));
 }
 
-/** The entry that the shared rules read: the same values as the request. A check without a choice reads as "Cek ulang", which asks for nothing more. */
-export const decisionEntry = (values: DecisionFormValues, context: DecisionContext) => ({
-  result: entryResult(values, context) ?? "RECHECK",
+/** The entry that the shared rules read for `result`: the same values as the request. */
+const entryFor = (values: DecisionFormValues, context: DecisionContext, result: QCQualityCheckResultDTO): QualityCheckEntry => ({
+  result,
   total_reject_qty: rejectsLot(values, context) ? 0 : readQuantity(values.total_reject_qty),
   defects: sentLines(values, context).map((line) => ({ defect_qty: readQuantity(line.defect_qty) })),
   deviation_reason: values.deviation_reason,
   special_tests: specialTestChecks(values, context),
+  ...(sendsFullSort(values, context) && { full_inspection: true }),
+  ...(savesSortResult(values, context) && { checked_qty: readQuantity(values.checked_qty) }),
 });
+
+/**
+ * The result that the number rules and the contract read before QC chooses. `findQualityCheckIssues` has no rule of its own for a
+ * Cek ulang, so it only checks the numbers. The rules of a real Cek ulang (`findRecheckIssues`) never read it, and no save sends it.
+ */
+const UNCHOSEN_RESULT = "RECHECK";
+export const decisionEntry = (values: DecisionFormValues, context: DecisionContext): QualityCheckEntry =>
+  entryFor(values, context, entryResult(values, context) ?? UNCHOSEN_RESULT);
+
+/** full-inspection BR15: why "Cek ulang" is off for these numbers, also before QC chooses it. Null below Re of every test. */
+export const recheckRefusal = (values: DecisionFormValues, context: DecisionContext): string | null =>
+  findRecheckIssues(entryFor(values, context, "RECHECK"), context.lot).find(({ path }) => path[0] === "result")?.message ?? null;
 
 /** What the numbers of the sample recommend. Null before QC typed a Total Reject, and without a plan. */
 export const shownRecommendation = (values: DecisionFormValues, context: DecisionContext): QCDecisionRecommendationDTO | null =>
@@ -369,9 +488,14 @@ export const shownRecommendation = (values: DecisionFormValues, context: Decisio
     ? null
     : entryRecommendation(context.lot, readQuantity(values.total_reject_qty), specialTestChecks(values, context));
 
-/** The reason of a choice against the sampling plan shows only when a rule asks for it (final-decision BR12). */
-export const asksDeviationReason = (values: DecisionFormValues, context: DecisionContext): boolean =>
-  needsDeviationReason(decisionEntry(values, context), context.lot);
+/**
+ * The reason of the choice shows only when a rule asks for it: a choice against the sampling plan (final-decision BR12), and every
+ * Cek ulang (full-inspection BR15). Before QC chooses, nothing asks for it.
+ */
+export function asksDeviationReason(values: DecisionFormValues, context: DecisionContext): boolean {
+  const result = entryResult(values, context);
+  return result !== undefined && (result === "RECHECK" || needsDeviationReason(entryFor(values, context, result), context.lot));
+}
 
 /** One quality check of one lot. The photos have an id each, so the key layer sees another photo as another payload (FS10). */
 export type CheckCommand = {
@@ -404,10 +528,10 @@ const isNewPhoto = (photo: DefectPhoto): photo is QCFileSelection => "file" in p
 
 type PhotoInput = QCDecisionDefectInputDTO["photos"] extends (infer Photo)[] | undefined ? Photo : never;
 
-/** One card of the request. It never names a quantity of the destroyed units: the server posts n unit of the plan (AB1). */
+/** One card of the request. It never names a sample quantity: the plan gives n unit (AB1). The card has no tick (BR25). */
 function toSpecialTest(test: SpecialTestLine, shown: SpecialTestPlan | undefined, photoOf: (photo: DefectPhoto) => PhotoInput): QCSpecialTestFieldsDTO {
   const body: QCSpecialTestFieldsDTO = {
-    name: test.name.trim(), destructive: test.destructive, sampling_plan_key: shown?.plan?.plan_key ?? "", total_issue_qty: readQuantity(test.total_issue_qty),
+    name: test.name.trim(), sampling_plan_key: shown?.plan?.plan_key ?? "", total_issue_qty: readQuantity(test.total_issue_qty),
   };
   if (test.sampling_standard_slug) {
     body.sampling_standard_slug = test.sampling_standard_slug;
@@ -435,6 +559,14 @@ export function toDecisionCommand(values: DecisionFormValues, context: DecisionC
   };
   if (!rejectsLot(values, context) && values.total_reject_qty.trim()) item.total_reject_qty = readQuantity(values.total_reject_qty);
   if (defects.length > 0) item.defects = defects;
+  if (sendsFullSort(values, context)) item.full_inspection = true;
+  if (savesSortResult(values, context)) {
+    // The contract takes a quantity above 0. The form refuses an empty number and a 0 at the field.
+    const checked = readQuantity(values.checked_qty);
+    if (checked > 0) item.checked_qty = checked;
+  }
+  const recheckReason = optionalText(values.recheck_reason);
+  if (recheckReason && context.replaces_hold) item.recheck_reason = recheckReason;
   if (sendsSpecialTests(values, context)) {
     item.special_tests = values.special_tests.map((test, index) => toSpecialTest(test, context.special.plans[index], photoOf));
   }
@@ -464,9 +596,12 @@ function specialTestField(path: string, tests: readonly SpecialTestLine[], code:
   const test = tests[index];
   if (!test) return null;
   switch (field) {
-    // QC_SPECIAL_DEFAULT_MISSING names the card, and a plan key is the plan of the chosen version (BR5, BR7).
-    case undefined: case "sampling_standard_slug": case "sampling_plan_key": return `special_tests.${index}.sampling_standard_slug`;
-    case "name": case "destructive": case "sampling_reason": case "total_issue_qty": return `special_tests.${index}.${field}`;
+    // Only QC_SPECIAL_DEFAULT_MISSING names the bare card: its Standar. Another refusal there, such as an unknown key (AB13), is a
+    // form message.
+    case undefined: return code === "QC_SPECIAL_DEFAULT_MISSING" ? `special_tests.${index}.sampling_standard_slug` : null;
+    // A plan key is the plan of the chosen version (BR5, BR7).
+    case "sampling_standard_slug": case "sampling_plan_key": return `special_tests.${index}.sampling_standard_slug`;
+    case "name": case "sampling_reason": case "total_issue_qty": return `special_tests.${index}.${field}`;
     case "defects": {
       // The photo limit of the test shows in its photo part (ui.md → Forms). The message of all lines together shows at the number
       // that they must add up to, as for the visual test.
@@ -489,6 +624,7 @@ export function decisionPathMapper(values: DecisionFormValues, context: Decision
     ...tests.flatMap((test, card) => sentSpecialLines(test).map((line, index) => [`special_tests.${card}.defects.${index}.photos`, line] as const)),
   ];
   const lines = sentLines(values, context);
+  const sorted = savesSortResult(values, context);
   return (wirePath: string): FieldPath<DecisionFormValues> | null => {
     const file = /^photos\.(\d+)$/.exec(wirePath);
     if (file) {
@@ -512,7 +648,12 @@ export function decisionPathMapper(values: DecisionFormValues, context: Decision
       // The message of all lines together shows at the number that they must add up to.
       case "defects": case "total_reject_qty": return "total_reject_qty";
       case "sampling_reason": case "sampling_standard_slug": return "standard_reason";
-      case "result": case "deviation_reason": case "notes": return path;
+      // The sort result has no "Kelanjutan lot" and no reason, so their errors are form messages.
+      case "result": case "full_inspection": return sorted ? null : "result";
+      case "deviation_reason": return sorted ? null : path;
+      case "checked_qty": return sorted ? path : null;
+      case "recheck_reason": return context.replaces_hold ? path : null;
+      case "notes": return path;
       default: return null;
     }
   };

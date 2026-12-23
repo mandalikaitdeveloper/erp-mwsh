@@ -2,7 +2,7 @@
 
 Status: implemented; change 2026-12-19 (supplier batch): implemented (docs/plans/2026-12-19-qc-supplier-batch.md); change 2026-12-19
 (BA number and defect photos): implemented (docs/plans/2026-12-19-qc-ba-number-photos.md); change 2026-12-21 (batch per box line, goods
-without a batch): implemented (docs/plans/2026-12-21-qc-receipt-batch-per-row.md). Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
+without a batch): implemented (docs/plans/2026-12-21-qc-receipt-batch-per-row.md); change 2026-12-22 (automatic SJ number): implemented (docs/plans/2026-12-22-qc-auto-sj.md). Errors and envelopes: as [lot-inspection api](../lot-inspection/api.md).
 
 On `staging` (back-merge 2026-12-21, [plan](../../../plans/2026-12-21-back-merge-qc-final-decision.md)): the rows below hold with these differences. Lots, items, and Penyerahan lines carry the item fields (`item`, item unit, PO line unit, frozen factor) where `main` has `rm` and `fg`; no `fg` or `paired_fg` exists (BR13). The delivery note fields are `delivery_note_number`, `delivery_note_date`, `delivery_note_document_required`, `delivery_note_qty`, `matches_delivery_note`, and the document type `DELIVERY_NOTE` (BR15; the multipart part `sj_files` and the error code `QC_SJ_REQUIRED` keep their names). The S4-2c routes `POST /qc/issue/:slug/releases` and its reversal answer 404, and the permission key `qc:issue:release` is gone (BR5). The Postman collection holds the requests.
 
@@ -29,6 +29,11 @@ On `staging` (back-merge 2026-12-21, [plan](../../../plans/2026-12-21-back-merge
 | `PATCH /qc/incoming/:slug/supplier-batches` | as above | implemented 2026-12-21, additive: `internal_batch_number` and `lots[].supplier_batch_absent` (BR61, BR62) | Ubah Terima Fisik |
 | `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | implemented 2026-12-21, additive and optional: `internal_batch_number`; `items[].lots[].supplier_batch_internal`; `items[].lots[].batch_changes[].from_internal` and `to_internal` (BR60, H06). The list `GET /qc/incoming` returns `internal_batch_number` on each row too, because it shares `ResponseQCIncomingSchema` | Incoming detail, Riwayat, Ubah Terima Fisik, the arrival and lot prints |
 | `GET /qc/penyerahan/:slug` | `qc:penyerahan:read` + PO category `read`, or the keys of a receiver (as before) | implemented 2026-12-21, additive and optional: `items[].lot.supplier_batch_internal` (BR60). `GET /qc/penyerahan/lots` does not change: "Siap Diserahkan" shows no batch | Penyerahan detail, Penyerahan print |
+| `POST /qc/incoming/:slug/receive` | `qc:incoming:receive` + PO category `read` and `receive` | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive: `delivery_note_number_absent` (BR63–BR66) | Terima Fisik |
+| `PATCH /qc/incoming/:slug/supplier-batches` | `qc:incoming:receive` + PO category `read` and `receive` (BR46) | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive: `sj`; `lots` becomes optional (BR68–BR71) | Ubah Terima Fisik |
+| `GET /qc/incoming`, `GET /qc/incoming/:slug` | `qc:incoming:read` + PO category `read` | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `delivery_note_number_internal`; the detail also has `timeline[].sj_change` (BR67, BR71) | Incoming list and detail, PO coverage, Goods Issue dialog, prints |
+| `GET /qc/issue/:slug` | `qc:issue:read` + PO category `read` | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `items[].lot.delivery_note_number_internal` (BR67) | Goods Issue detail |
+| The reads and writes of PO Tracking that return a shipment ([shipment-arrival api](../../purchase/shipment-arrival/api.md)) | the keys of each endpoint, no change | implemented (docs/plans/2026-12-22-qc-auto-sj.md), additive and optional: `delivery_note_number_internal` (BR67) | Shipment form of PO Tracking |
 
 ## Boxes of the Packing List
 
@@ -191,6 +196,47 @@ Supplier batch request, additive:
 - Replay (S11): the hash adds `internal_batch_number` and each line mark only when present; the same rules as the receive apply.
   `QC_INTERNAL_BATCH_TAKEN` and `QC_INTERNAL_BATCH_FIXED` come after the locked replay check.
 
+## Goods without an SJ number (change 2026-12-22)
+
+implemented (docs/plans/2026-12-22-qc-auto-sj.md).
+
+Receive request, additive: `"delivery_note_number_absent": true` with `"internal_batch_number": "SJ-2612-IMP-005"`.
+
+- `delivery_note_number_absent` is the literal `true` when present. The shared schema refuses with 422: the mark with `delivery_note_number` (at `delivery_note_number`) or
+  with `delivery_note_date` (at `delivery_note_date`), and the mark without `internal_batch_number` (at `internal_batch_number`). `internal_batch_number` is now
+  valid with the mark, with a `supplier_batch_absent` row, or with both. With neither it answers 422, as before.
+- An Incoming that stores an SJ number answers 400 `QC_STATE_INVALID` at `["delivery_note_number_absent"]`: "Nomor SJ sudah tersimpan (<number>)" (BR63).
+- With the mark, `delivery_note_number` is the internal number. `delivery_note_date` is the stored date, else `received_on`. A receive date before a stored SJ date
+  is still refused. `sj_files` may be empty; the Packing List rule stays.
+- The mark sets `delivery_note_number_internal`. Without the mark it stays false, also when a typed SJ number equals the internal number (I22).
+- The title of a file that a receive with the mark stores holds the Incoming number, not the internal number, so it stays right after a
+  replacement.
+- Replay (S11): the hash adds `delivery_note_number_absent` only when present, so an older request keeps its hash.
+- `QC_INTERNAL_BATCH_TAKEN` acts as before.
+
+Batch change request, additive:
+
+```json
+{
+  "idempotency_key": "uuid",
+  "sj": { "expected_delivery_note_number": "SJ-2612-IMP-005", "delivery_note_number": "SJ/XII/778", "delivery_note_date": "2026-12-21" }
+}
+```
+
+- The request has `sj`, `lots`, or both; neither answers 422. `lots`, when present, keeps its rules. All changes save together (AC101).
+- `sj` is strict, and its three fields are required. `expected_delivery_note_number` and `delivery_note_number` have the text rules of the receive (trimmed, 1 to 100
+  characters), without NUL. `delivery_note_date` is a business date. A malformed `sj`, or an SJ field at the root, answers 422. The comparison and the
+  hash use the parsed values.
+- The order of the checks under the Incoming lock: an Incoming before its receipt or cancelled answers 400 `QC_STATE_INVALID`, as for `lots`.
+  Another stored number than `expected_delivery_note_number` answers 409 `STALE_VERSION` (AB35). A stored number without the mark answers 400
+  `QC_STATE_INVALID` at `["sj"]`: "Nomor SJ asli tidak dapat diubah" (AB34). A new number equal to the internal number answers 400
+  `QC_SJ_NUMBER_INTERNAL` at `["sj", "delivery_note_number"]`. A date after the receipt date answers 400 `STOCK_DATE_INVALID` at `["sj", "delivery_note_date"]`.
+- `sj` needs no open lot (BR68). Each line of `lots` still does (BR44).
+- The change raises no `version`, as the batch change. The hash adds `sj` only when present. `lots` keeps its place in the hash.
+
+Responses: `delivery_note_number_internal` is the stored mark (I22).
+`timeline[].sj_change` is present only on the event of a replacement.
+
 ## BA number and defect photos (change 2026-12-19, implemented)
 
 - BA number (BR48, BR49): `BA-QC-<type>-YY-MM-DD-NNN`, type `KUA` for `qc_decisions` and `KTS` for `qc_counts`. The date is the
@@ -221,6 +267,7 @@ Supplier batch request, additive:
 | `QC_SUPPLIER_BATCH_UNCHANGED` | 400 | implemented (a rule on stored data, as `QC_STATE_INVALID`): a batch change where no line changes; field `lots` |
 | `QC_INTERNAL_BATCH_TAKEN` | 400 | implemented 2026-12-21 (a duplicate is 400): another Incoming stores the internal number; field `internal_batch_number`. The service check and the unique index give it (BR59, AB27, AB28) |
 | `QC_INTERNAL_BATCH_FIXED` | 400 | implemented 2026-12-21: a batch change sends another internal number than the stored one; field `internal_batch_number` (BR57) |
+| `QC_SJ_NUMBER_INTERNAL` | 400 | implemented (docs/plans/2026-12-22-qc-auto-sj.md): the real number of a replacement equals the internal number of the Incoming (BR69) |
 | `QC_STATE_INVALID` | 400 | a receipt or a reversal of a document that no longer waits; a final decision or a `REJECT_LOT` before the count, a final decision without a quality Release (AB3), or a Goods Issue of undecided goods of a lot that waits for the final decision (AB8) |
 
 `QC_HOLD_REQUIRED` goes away with S2 BR39, and `QC_HOLD_BA_REQUIRED` with S2 BR53.

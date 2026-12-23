@@ -1,18 +1,23 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { Provider } from "jotai";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponseQCDecisionPhotoLinksDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 
 vi.mock("@/features/qc/incoming/incoming-decision.service", () => ({ decisionPhotoLinks: vi.fn() }));
+vi.mock("@/features/qc/incoming/incoming.service", () => ({ detail: vi.fn() }));
+vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: vi.fn() }));
 
 import { ApiClientError } from "@/lib/api";
 import { MakeQueryClient } from "@/lib/query";
 import { actAsGenerationAtom } from "@/features/auth/auth.store";
 import { decisionPhotoLinks } from "@/features/qc/incoming/incoming-decision.service";
-import { useBaHoldRender } from "@/features/qc/incoming/use.ba-hold-print";
+import { detail } from "@/features/qc/incoming/incoming.service";
+import { useActionBaPrint, useBaHoldRender } from "@/features/qc/incoming/use.ba-hold-print";
+import { printHtmlInHost } from "@/lib/utils/print-host";
+import { errorAtom } from "@/shared/store";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { setupQueryClient } from "../qc.render";
 import { incomingWith, planFields, wireDecision, wireDefect, wireHold, wireLot } from "./decision.fixtures";
@@ -20,10 +25,13 @@ import { incomingWith, planFields, wireDecision, wireDefect, wireHold, wireLot }
 type Wire = Record<string, unknown>;
 
 /** The test client turns retries off; pass `MakeQueryClient()` for the retry rule of the app. */
-function mount(client: QueryClient = setupQueryClient().client) {
+function mount(client?: QueryClient) {
+  return mountHook(() => useBaHoldRender(), client);
+}
+function mountHook<T>(hook: () => T, client: QueryClient = setupQueryClient().client) {
   const store = signInWith(["qc:incoming:read"]);
   const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>;
-  return { client, store, ...renderHook(() => useBaHoldRender(), { wrapper }) };
+  return { client, store, ...renderHook(hook, { wrapper }) };
 }
 function source(defects: Wire[] = [wireDefect(1, 6, "Tutup bocor"), wireDefect(2, 3, "Cetakan miring")], hold: Wire = {}, decisions: Wire[] = []) {
   const incoming = incomingWith([wireLot("lot-0012", { sampling_plan: planFields, decisions: [...decisions, { ...wireHold(), defects, ...hold }] })]);
@@ -127,5 +135,23 @@ describe("useBaHoldRender (FRM-QC-11 III Dokumentasi, final-decision BR52)", () 
     store.set(actAsGenerationAtom, store.get(actAsGenerationAtom) + 1);
     await expect(render(source())).rejects.toMatchObject({ status: 401 });
     expect(decisionPhotoLinks).not.toHaveBeenCalled();
+  });
+});
+
+describe("useActionBaPrint", () => {
+  // CODE review R3-2: the print tab hides this page, and a hidden page pauses each retry until the print tab gives up.
+  it.each([404, 503])("R3-2 with the retry rule of the app, a %i of the detail stops the print at once: one read, its error, and no print", async (status) => {
+    const { incoming, lot, hold } = source([]);
+    vi.mocked(detail).mockRejectedValueOnce(new ApiClientError(status, "Gagal membaca Incoming")).mockResolvedValue(incoming);
+    const printed = vi.fn();
+    vi.mocked(printHtmlInHost).mockImplementation(async (load) => printed(await load()));
+    const { result, store } = mountHook(() => useActionBaPrint(), MakeQueryClient());
+
+    await act(() => result.current.printBa(incoming.slug, lot.slug, hold.slug));
+
+    expect(detail).toHaveBeenCalledTimes(1);
+    expect(store.get(errorAtom)?.message).toBe("Gagal membaca Incoming");
+    expect(printed).not.toHaveBeenCalled();
+    expect(result.current.isPending).toBe(false);
   });
 });

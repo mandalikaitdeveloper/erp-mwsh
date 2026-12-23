@@ -14,6 +14,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(), useBlocker: () => ({ status: "idle" }),
 }));
 
+import { draftRead } from "../draft-read";
 import { incomingWith, noPlan, planFields, PLAN_KEY, wireCount, wireDecision, wireDefect, wireLot } from "./decision.fixtures";
 import { click, field, fillDefect, image, line, openDecision, pick, total, type, typeTotal } from "./decision.render";
 
@@ -32,8 +33,8 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 describe("the first check of a lot with a plan", () => {
-  it("AC7 shows the units to check with the opened boxes, and Good follows Total Issue", () => {
-    openDecision(pcs({ counts: [wireCount("c-1")] }));
+  it("AC7 shows the units to check with the opened boxes, and Good follows Total Issue", async () => {
+    await openDecision(pcs({ counts: [wireCount("c-1")] }));
     const formula = screen.getByRole("group", { name: "Rumus pengecekan" }).textContent;
     expect(formula).toContain("Jumlah lot1.000 PcsMasuk rentang 501–1.200, level II");
     expect(formula).toContain("Diperiksa80 Pcs dari 8 box yang dibuka10 Pcs per box");
@@ -47,7 +48,7 @@ describe("the first check of a lot with a plan", () => {
   });
 
   it("without a issue there are no lines and no choice, and the save is a Release", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("0");
     expect(screen.queryByRole("region", { name: "Rincian issue" })).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
@@ -56,7 +57,7 @@ describe("the first check of a lot with a plan", () => {
   });
 
   it("an empty Total Issue is refused at its field", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     click(SAVE);
     await waitFor(() => expect(total().getAttribute("aria-invalid")).toBe("true"));
     expect(document.activeElement).toBe(total());
@@ -64,7 +65,7 @@ describe("the first check of a lot with a plan", () => {
   });
 
   it("the first line opens by itself, and the save stays off until the lines are the Total Issue (final-decision BR11)", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("5");
     await fillDefect(1, "3", "Tutup bocor");
     expect(screen.getByText(/^Jumlah baris 3 dari 5\. Samakan dulu untuk menyimpan\.$/)).toBeTruthy();
@@ -79,7 +80,7 @@ describe("the first check of a lot with a plan", () => {
   });
 
   it("the lines are sent with their keterangan; photos are optional", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("3");
     await fillDefect(1, "2", "Tutup bocor", "tutup.jpg");
     await fillDefect(2, "1", "Cetakan miring");
@@ -94,7 +95,7 @@ describe("the first check of a lot with a plan", () => {
   });
 
   it("a line without a keterangan and a check without a choice are refused at their fields", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("1");
     await fillDefect(1, "1", " ");
     click(SAVE);
@@ -105,7 +106,7 @@ describe("the first check of a lot with a plan", () => {
   });
 
   it("7 recommend Terima in green; 8 recommend HOLD in red, and a Release then needs its reason", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("7");
     await fillDefect(1, "7", "Tutup bocor");
     const box = (name: string) => screen.getByText(name).closest("div.rounded-md")!;
@@ -128,41 +129,45 @@ describe("the first check of a lot with a plan", () => {
     await waitFor(() => expect(item()).toMatchObject({ result: "RELEASED", total_reject_qty: 8, deviation_reason: "Disetujui Kepala QC" }));
   });
 
-  it("Cek ulang keeps the dialog on the lot and starts the next check from its lines, without its photos (final-decision BR12, BR32)", async () => {
-    const { onOpenChange, onFinal, update } = openDecision(pcs());
+  it("Cek ulang keeps the dialog on the lot and starts the next check empty (final-decision BR12, full-inspection AC37)", async () => {
+    const { onOpenChange, onFinal, update } = await openDecision(pcs());
     typeTotal("1");
     await fillDefect(1, "1", "Salah lihat");
     pick("Cek ulang");
+    type(/^Alasan cek ulang/, "Salah ambil sampel");
     const fresh = pcs({ version: 3, decisions: [recheck("qcd-1")] }, { version: 9 });
     decideMock.mockResolvedValue(fresh);
     click(SAVE);
-    await waitFor(() => expect(item()).toMatchObject({ result: "RECHECK" }));
+    await waitFor(() => expect(item()).toMatchObject({ result: "RECHECK", deviation_reason: "Salah ambil sampel" }));
     update(fresh);
     expect(await screen.findByText("Cek ke-2 · Hasil hitung 1.000 Pcs")).toBeTruthy();
-    expect(total().value).toBe("1");
-    expect(screen.getByDisplayValue("Salah lihat")).toBeTruthy();
-    expect(screen.getByText("Diisi dari Cek 1. Periksa lagi.")).toBeTruthy();
+    await draftRead();
+    expect(total().value).toBe("");
+    expect(screen.queryByDisplayValue("Salah lihat")).toBeNull();
+    expect(screen.queryByText("Diisi dari Cek 1. Periksa lagi.")).toBeNull();
     expect(screen.queryByText("foto-1.jpg")).toBeNull();
+    // QC saved those entries, so nothing was dropped.
+    expect(screen.queryByText("Isian dari cek sebelumnya tidak dipakai.")).toBeNull();
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(onFinal).not.toHaveBeenCalled();
   });
 
   it("after 3 Cek ulang the choice is off", async () => {
-    openDecision(pcs({ decisions: ["a", "b", "c"].map(recheck) }));
+    await openDecision(pcs({ decisions: ["a", "b", "c"].map(recheck) }));
     typeTotal("1");
     expect(screen.getByRole("radio", { name: "Cek ulang" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("radio", { name: "Hold" }).hasAttribute("disabled")).toBe(false);
   });
 
   it("a removed line gives the focus to Tambah Keterangan", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("1");
     click("Hapus issue 1");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tambah Keterangan" }));
   });
 
-  it("AB11 a corrected first check starts with its lines and asks to check them again", () => {
-    openDecision(pcs({ decisions: [wireDecision("qcd-1", { result: "RELEASED", reversed: true, sample_defect_qty: 3, recommendation: "ACCEPT", defects: [wireDefect(1, 3, "Bocor")] })] }));
+  it("AB11 a corrected first check starts with its lines and asks to check them again", async () => {
+    await openDecision(pcs({ decisions: [wireDecision("qcd-1", { result: "RELEASED", reversed: true, sample_defect_qty: 3, recommendation: "ACCEPT", defects: [wireDefect(1, 3, "Bocor")] })] }));
     expect(screen.getByText("Diisi dari pemeriksaan yang dikoreksi. Periksa lagi.")).toBeTruthy();
     expect(total().value).toBe("3");
     expect(screen.getByRole("button", { name: "Lihat Foto 1: Bocor" }).textContent).toBe("foto-1.jpg");
@@ -172,7 +177,7 @@ describe("the first check of a lot with a plan", () => {
 describe("the photos of a line", () => {
   const choose = (files: File[]) => fireEvent.change(screen.getByLabelText("File foto issue 1"), { target: { files } });
   beforeEach(async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("1");
     await fillDefect(1, "1", "Tutup bocor");
     pick("Release");
@@ -240,7 +245,7 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
   const images = (count: number, prefix = "f") => Array.from({ length: count }, (_value, index) => image(`${prefix}${index + 1}.jpg`));
 
   it("AC65: a Hold with a line without a photo shows Foto wajib untuk Hold at that line and sends nothing; a photo frees it", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("10");
     await fillDefect(1, "6", "Tutup bocor", "tutup.jpg");
     await fillDefect(2, "4", "Cetakan miring");
@@ -260,24 +265,25 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
   });
 
   it("AC65: Cek ulang sends a line without a photo", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("5");
     await fillDefect(1, "3", "Tutup bocor", "tutup.jpg");
     await fillDefect(2, "2", "Cetakan miring");
     pick("Cek ulang");
+    type(/^Alasan cek ulang/, "Salah ambil sampel");
     click(SAVE);
-    await waitFor(() => expect(item()).toMatchObject({ result: "RECHECK", defects: [{ photos: [{ file_position: 1 }] }, { reason: "Cetakan miring", photos: [] }] }));
+    await waitFor(() => expect(item()).toMatchObject({ result: "RECHECK", deviation_reason: "Salah ambil sampel", defects: [{ photos: [{ file_position: 1 }] }, { reason: "Cetakan miring", photos: [] }] }));
   });
 
   it("AC68: the photo part of a line shows no opsional text", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("1");
     await fillDefect(1, "1", "Tutup bocor");
     expect(screen.getByRole("region", { name: "Rincian issue" }).textContent).not.toMatch(/opsional/i);
   });
 
   it("AC71: a pick of 6 files keeps 5, turns every Tambah Foto off, and shows the cap below the lines", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("2");
     await fillDefect(1, "1", "Tutup bocor");
     choose(1, images(6));
@@ -294,7 +300,7 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
   });
 
   it("AC71: two lines that copy at once stay at 5", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("2");
     await fillDefect(1, "1", "Tutup bocor");
     choose(1, images(4));
@@ -313,7 +319,7 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
   });
 
   it("AC71: a photo removed during a copy frees a place for the copy, and the count stays at 5", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("1");
     await fillDefect(1, "1", "Tutup bocor");
     choose(1, images(4));
@@ -332,7 +338,7 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
   });
 
   it("AC65 with 5 + 0 photos: Simpan puts the focus on the message of line 2, whose Tambah Foto is off", async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("10");
     await fillDefect(1, "6", "Tutup bocor");
     choose(1, images(5));
@@ -353,7 +359,7 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
 
   it("AC65 after an unreadable file: Simpan shows Foto wajib untuk Hold first and keeps the file problem", async () => {
     const unreadable = "Foto tidak bisa dibaca. Gunakan JPEG, PNG, atau WebP.";
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("10");
     await fillDefect(1, "10", "Tutup bocor");
     copyMock.mockRejectedValueOnce(new Error("unreadable"));
@@ -372,7 +378,7 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
 
   it("AC71: a corrected check with 6 earlier photos shows the cap as an error and sends nothing until a photo goes", async () => {
     const stored = (from: number) => [from, from + 1, from + 2].map((position) => ({ slug: `photo-${position}`, position: position - from + 1, original_name: `foto-${position}.jpg` }));
-    openDecision(pcs({ decisions: [wireDecision("qcd-1", {
+    await openDecision(pcs({ decisions: [wireDecision("qcd-1", {
       result: "RELEASED", reversed: true, sample_defect_qty: 3, recommendation: "ACCEPT",
       defects: [{ ...wireDefect(1, 2, "Bocor"), photos: stored(1) }, { ...wireDefect(2, 1, "Miring"), photos: stored(4) }],
     })] }));
@@ -396,7 +402,7 @@ describe("the photo rules of a check (final-decision BR50, BR51, BR53)", () => {
 
 describe("refused saves", () => {
   beforeEach(async () => {
-    openDecision(pcs());
+    await openDecision(pcs());
     typeTotal("3");
     await fillDefect(1, "2", "Tutup bocor", "tutup.jpg");
     await fillDefect(2, "1", "Cetakan miring", "cetakan.jpg");
@@ -425,8 +431,8 @@ describe("refused saves", () => {
   });
 });
 
-it("a KG lot has no plan and no recommendation, and takes decimals", () => {
-  openDecision(incomingWith([wireLot("lot-0012", { received_qty: 100, accepted_qty: 100, hold_qty: 100, sampling_plan: noPlan })], { uom: "KG" }));
+it("a KG lot has no plan and no recommendation, and takes decimals", async () => {
+  await openDecision(incomingWith([wireLot("lot-0012", { received_qty: 100, accepted_qty: 100, hold_qty: 100, sampling_plan: noPlan })], { uom: "KG" }));
   expect(screen.getByText("Lot ini tidak memakai rencana sampling.")).toBeTruthy();
   typeTotal("5,5");
   expect(good()).toBe("94,5 KG");
@@ -434,8 +440,8 @@ it("a KG lot has no plan and no recommendation, and takes decimals", () => {
   expect(total().getAttribute("inputmode")).toBe("decimal");
 });
 
-it("a later check of a partly decided lot shows the issue sampel read-only (final-decision BR19)", () => {
-  openDecision(pcs({
+it("a later check of a partly decided lot shows the issue sampel read-only (final-decision BR19)", async () => {
+  await openDecision(pcs({
     good_qty: 597, reject_qty: 3, hold_qty: 400, sampling_plan: planFields,
     decisions: [wireDecision("qcd-1", { good_qty: 597, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", defects: [wireDefect(1, 3, "Bocor")], sampling_plan: planFields })],
   }));
@@ -446,15 +452,15 @@ it("a later check of a partly decided lot shows the issue sampel read-only (fina
   expect(good()).toBe("390 Pcs");
 });
 
-// special-test BR13, BR16: the first check holds visual baris issue 3 and "Uji Kekuatan" with baris issue 1 (n 13, Ac 0 / Re 1).
-it("a later check shows only the visual lines of the first check as Issue sampel, never a special test line", () => {
+// special-test BR16: the first check holds visual baris issue 3 and "Uji Kekuatan" with baris issue 1 (n 13, Ac 0 / Re 1).
+it("a later check shows only the visual lines of the first check as Issue sampel, never a special test line", async () => {
   const specialPlan = { ...planFields, standard: { ...planFields.standard, slug: "uji-khusus", name: "Uji Khusus AQL 1,0" }, cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1 };
-  openDecision(pcs({
+  await openDecision(pcs({
     good_qty: 597, reject_qty: 3, hold_qty: 400, sampling_plan: planFields,
     decisions: [wireDecision("qcd-1", {
       good_qty: 597, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields,
       defects: [wireDefect(1, 3, "Bocor"), { ...wireDefect(2, 1, "Retak di segel"), special_test_position: 1 }],
-      special_tests: [{ position: 1, name: "Uji Kekuatan", destructive: false, sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD", issue: null }],
+      special_tests: [{ position: 1, name: "Uji Kekuatan", sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD" }],
     })],
   }));
   const earlier = within(screen.getByRole("region", { name: "Issue sampel" }));
@@ -465,16 +471,16 @@ it("a later check shows only the visual lines of the first check as Issue sampel
 
 // special-test BR9, BR16, ui.md Elements (CODE review branch r1 C4): the first sample has visual 3 below Ac 7 and "Uji Kekuatan" 1 above
 // Ac 0, so only the special test holds it. The later check reuses that sample and its recommendation.
-it("C4 a later check names the stored special test that holds the first sample in the HOLD recommendation", () => {
+it("C4 a later check names the stored special test that holds the first sample in the HOLD recommendation", async () => {
   const specialPlan = { ...planFields, standard: { ...planFields.standard, slug: "uji-khusus", name: "Uji Khusus AQL 1,0" }, cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1 };
-  const passed = { position: 2, name: "Uji Tekan", destructive: false, sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 0, recommendation: "ACCEPT", issue: null };
-  openDecision(pcs({
+  const passed = { position: 2, name: "Uji Tekan", sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 0, recommendation: "ACCEPT" };
+  await openDecision(pcs({
     good_qty: 597, reject_qty: 3, hold_qty: 400, sampling_plan: planFields,
     decisions: [wireDecision("qcd-1", {
       good_qty: 597, reject_qty: 3, sample_defect_qty: 3, recommendation: "HOLD", sampling_plan: planFields, deviation_reason: "Bocor kecil, dipakai",
       defects: [wireDefect(1, 3, "Bocor"), { ...wireDefect(2, 1, "Retak di segel"), special_test_position: 1 }],
       special_tests: [
-        { position: 1, name: "Uji Kekuatan", destructive: false, sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD", issue: null },
+        { position: 1, name: "Uji Kekuatan", sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD" },
         passed,
       ],
     })],
@@ -485,21 +491,22 @@ it("C4 a later check names the stored special test that holds the first sample i
   expect(screen.queryByText(/^Uji Tekan: /)).toBeNull();
 });
 
-// special-test BR16, ui.md Elements: the first check destroyed 13 Pcs for "Uji Kekuatan" (QCG-202612-00013). The later check reuses that sample.
-it("F11 a later check shows the stored special test read-only with its line and Goods Issue, offers no card or tick, and sends no special test", async () => {
+// special-test BR16, BR25, ui.md Elements: the first check stored "Uji Kekuatan". The later check reuses that sample. The answer still
+// carries the old flag and its Goods Issue (H06): the stored test names neither (AC51).
+it("F11 a later check shows the stored special test read-only with its line and no Goods Issue, offers no card or tick, and sends no special test", async () => {
   const specialPlan = { ...planFields, standard: { ...planFields.standard, slug: "uji-khusus", name: "Uji Khusus AQL 1,0" }, cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, re: 1 };
-  const issue = { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" };
-  openDecision(pcs({
-    good_qty: 584, reject_qty: 3, hold_qty: 400, special_sample_qty: 13, sampling_plan: planFields,
+  const oldFlag = { destructive: true, issue: { slug: "iss-13", issue_number: "QCG-202612-00013", qty: 13, status: "POSTED" } };
+  await openDecision(pcs({
+    good_qty: 597, reject_qty: 3, hold_qty: 400, sampling_plan: planFields,
     decisions: [wireDecision("qcd-1", {
-      good_qty: 584, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields,
+      good_qty: 597, reject_qty: 3, sample_defect_qty: 3, recommendation: "ACCEPT", sampling_plan: planFields,
       defects: [wireDefect(1, 3, "Bocor"), { ...wireDefect(2, 1, "Retak di segel"), special_test_position: 1 }],
-      special_tests: [{ position: 1, name: "Uji Kekuatan", destructive: true, sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD", issue }],
+      special_tests: [{ position: 1, name: "Uji Kekuatan", sampling_plan: { ...specialPlan, was_default: true, chosen_reason: null }, defect_qty: 1, recommendation: "HOLD", ...oldFlag }],
     })],
   }));
   const stored = within(screen.getByRole("region", { name: "Uji khusus" }));
   expect(stored.getByText(/^Uji khusus 1: Uji Kekuatan/).textContent)
-    .toBe("Uji khusus 1: Uji Kekuatan · Sampel 13 pcs · Ac 0 / Re 1 · Uji Khusus AQL 1,0 Default Uji Khusus · 1 cacat · Uji merusak sampel: QCG-202612-00013 13 Pcs (Diposting)");
+    .toBe("Uji khusus 1: Uji Kekuatan · Sampel 13 pcs · Ac 0 / Re 1 · Uji Khusus AQL 1,0 Default Uji Khusus · 1 cacat");
   expect(stored.getByText(/^Issue Uji Kekuatan/).textContent).toContain("Issue Uji Kekuatan 1 · Retak di segel");
   expect(stored.getByRole("button", { name: "Lihat Foto 1: Retak di segel" })).toBeTruthy();
   expect(stored.queryByRole("textbox")).toBeNull();

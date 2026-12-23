@@ -27,6 +27,7 @@ import {
     type QCAuditOwner,
     type QCClient,
 } from "../internal/qc.shared.js";
+import { countActiveHoldFiles, holdOwnerFk, isCorrectedHold, isOpenHold, type HoldRef } from "../internal/hold-lock.shared.js";
 import {
     QC_ATTACHMENT_MAX_ACTIVE,
     QC_BA_MAX_ACTIVE,
@@ -44,7 +45,9 @@ export type AttachmentResult = { attachment: ResponseQCAttachmentDTO; replayed: 
 export type AttachmentDocumentType = ResponseQCAttachmentDTO["document_type"];
 // document_type: required for owner INCOMING; ISSUE accepts only OTHER, DECISION and COUNT only BERITA_ACARA (api.md → Upload request).
 type QCAttachmentOwnerType = QCAttachmentOwnerTypeDTO;
-export type UploadAttachmentInput = { document_type?: AttachmentDocumentType | undefined; title: string; expected_version: number; idempotency_key: string };
+export type UploadAttachmentInput = {
+    document_type?: AttachmentDocumentType | undefined; title: string; expected_version: number; idempotency_key: string; keeps_opening_version?: boolean | undefined;
+};
 export type RemoveAttachmentInput = { expected_version: number; idempotency_key: string; reason: string };
 
 // An attachment inherits the read and write permission of its owner document.
@@ -81,7 +84,7 @@ type Owner = {
     is_closed: boolean;
 };
 /** The owners of a Berita Acara: the HOLD of a quality check (lot-inspection BR51) or of a quantity check (final-decision BR7). */
-const isHold = (type: QCAttachmentOwnerType): type is "DECISION" | "COUNT" => type === "DECISION" || type === "COUNT";
+const isHold = (type: QCAttachmentOwnerType): type is HoldRef["type"] => type === "DECISION" || type === "COUNT";
 const supplierSelect = { select: { is_fragrance: true, source: true } } as const;
 const lotSupplierSelect = { select: { lot: { select: { incoming: { select: { po: { select: { supplier: supplierSelect } } } } } } } } as const;
 
@@ -125,10 +128,11 @@ async function authorizeOwner(type: QCAttachmentOwnerType, slug: string, actor: 
 function ownerFk(type: QCAttachmentOwnerType, id: string): { incoming_id: string } | { issue_id: string } | { decision_id: string } | { count_id: string } {
     if (type === "INCOMING") return { incoming_id: id };
     if (type === "ISSUE") return { issue_id: id };
-    return type === "DECISION" ? { decision_id: id } : { count_id: id };
+    return holdOwnerFk({ type, id });
 }
 
-const ownerFkOfHold = (type: "DECISION" | "COUNT", id: string) => (type === "DECISION" ? { decision_id: id } : { count_id: id });
+/** The version row of a HOLD is its lot. */
+const holdOf = (type: HoldRef["type"], owner: Owner): HoldRef => ({ type, id: owner.id, lot_id: owner.version_id });
 
 /** Locks the row with the version of the owner. A HOLD locks its Incoming before its lot, as a check does: the audit event needs the Incoming too. */
 async function lockOwnerVersion(tx: QCClient, type: QCAttachmentOwnerType, owner: Owner): Promise<number> {
@@ -150,8 +154,9 @@ async function bumpOwnerVersion(tx: QCClient, type: QCAttachmentOwnerType, owner
     return row!.version;
 }
 
-const activeCount = (client: QCClient, type: QCAttachmentOwnerType, ownerId: string) =>
-    client.qCAttachment.count({ where: { ...ownerFk(type, ownerId), deleted_at: null } });
+const activeCount = (client: QCClient, type: QCAttachmentOwnerType, ownerId: string) => isHold(type)
+    ? countActiveHoldFiles(client, { type, id: ownerId })
+    : client.qCAttachment.count({ where: { ...ownerFk(type, ownerId), deleted_at: null } });
 
 async function assertBelowLimit(client: QCClient, type: QCAttachmentOwnerType, ownerId: string): Promise<void> {
     const { active } = OWNER_LIMITS[type];
@@ -190,19 +195,11 @@ const lockedIncomingStatus = async (tx: QCClient, id: string): Promise<QCIncomin
 /** `is_closed`, read again after the row lock: a cancel or a correction that committed first is visible (D14). */
 async function isClosedUnderLock(tx: QCClient, type: QCAttachmentOwnerType, owner: Owner): Promise<boolean> {
     if (type === "INCOMING") return await lockedIncomingStatus(tx, owner.id) === "CANCELLED";
-    return isHold(type) && await tx.qCIncomingCorrection.count({ where: { OR: [ownerFkOfHold(type, owner.id), { lot_id: owner.version_id, kind: "RECEIVE" }] } }) > 0;
+    return isHold(type) && isCorrectedHold(tx, holdOf(type, owner));
 }
 
-/** lot-inspection BR53: a HOLD is open while it is the newest active check of its kind. The caller holds the lock of the lot. */
-async function isOpenHold(tx: QCClient, type: "DECISION" | "COUNT", owner: Owner): Promise<boolean> {
-    const newestFirst = {
-        where: { lot_id: owner.version_id, corrections: { none: {} } },
-        orderBy: [{ created_at: "desc" as const }, { id: "desc" as const }],
-        select: { id: true },
-    };
-    const newest = type === "DECISION" ? await tx.qCDecision.findFirst(newestFirst) : await tx.qCCount.findFirst(newestFirst);
-    return newest?.id === owner.id;
-}
+/** A HOLD whose texts were saved at least once, also when they are cleared now. */
+const hasSavedTexts = async (tx: QCClient, hold: HoldRef): Promise<boolean> => await tx.qCHoldAction.count({ where: holdOwnerFk(hold) }) > 0;
 
 /** The first response of an upload or a delete, stored on its audit event (contract §4: a retry returns the first result). */
 async function storedResult(client: QCClient, eventType: "ATTACHMENT_ADDED" | "ATTACHMENT_DELETED", attachmentId: string): Promise<ResponseQCAttachmentDTO> {
@@ -261,6 +258,10 @@ export const upload = async (
             const concurrent = await findUploadReplay(tx, type, input.idempotency_key, hash);
             if (concurrent) return { replay: concurrent };
             if (await isClosedUnderLock(tx, type, owner)) throw uploadLocked(type);
+            // The version of an old tab proves nothing about the texts that the user saw (AB7). The request hash leaves the marker out.
+            if (isHold(type) && !input.keeps_opening_version && await hasSavedTexts(tx, holdOf(type, owner))) {
+                throw staleVersion("Halaman ini versi lama. Muat ulang halaman, lalu cocokkan BA terbaru sebelum mengunggah.");
+            }
             if (version !== input.expected_version) throw staleVersion();
             await assertBelowLimit(tx, type, owner.id);
             const created = await tx.qCAttachment.create({
@@ -332,7 +333,7 @@ export const remove = async (
             }
             // BR7: only an arrival that waits for the receive lets a file go. The status is read under the lock the receive also takes (AB4).
             if (type === "INCOMING" && await lockedIncomingStatus(tx, owner.id) !== "AWAITING_RECEIPT") throw deleteLocked();
-            if (isHold(type) && (await isClosedUnderLock(tx, type, owner) || !await isOpenHold(tx, type, owner))) throw baDeleteLocked();
+            if (isHold(type) && (await isClosedUnderLock(tx, type, owner) || !await isOpenHold(tx, holdOf(type, owner)))) throw baDeleteLocked();
             if (version !== input.expected_version) throw staleVersion();
             if (attachment.deleted_at) throw qcNotFound("Lampiran tidak ditemukan");
             // BR5: the last active Surat Jalan (DELIVERY_NOTE, BR15) or Packing List file stays. One count under the lock; no per-row query (T09).

@@ -1,4 +1,6 @@
 import { voidRejectFollowupForDecision } from "../../../purchase/internal/reject-followup.shared.js";
+import { recheckIssues } from "@erp/shared/qc/incoming/decision-calculation";
+import { assertCorrectionLeavesIssues } from "../../internal/recheck-issue.shared.js";
 import { assertNotHandedOver, downstreamExists, lockItemLots, qcNotFound, refreshIncomingStatuses, stateInvalid, writeAuditEvents } from "../../internal/qc.shared.js";
 import { applyDecidedQuantity, postDecidedStock, reversed } from "./incoming-decision-posting.shared.js";
 import { loadDecisionHistory } from "./incoming-decision-rules.shared.js";
@@ -16,10 +18,8 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
     if (decision.corrections.length > 0) throw stateInvalid("Keputusan sudah dikoreksi");
     await assertNotHandedOver(tx, lot);
     // BR55: the samples of this decision came out of its GOOD. The balance check below does not see them when another decision gave GOOD.
-    // special-test BR19: the Goods Issue of the destroyed units of a special test stays POSTED and does not block the correction; the
-    // units are gone, so the lot keeps its lower undecided quantity.
     const samples = await tx.qCIssue.findMany({
-        where: { decision_id: decision.id, special_test_id: null, status: { not: "REVERSED" } }, orderBy: { issue_number: "asc" }, select: { issue_number: true },
+        where: { decision_id: decision.id, status: { not: "REVERSED" } }, orderBy: { issue_number: "asc" }, select: { issue_number: true },
     });
     if (samples.length > 0) {
         throw downstreamExists(`Keputusan ini punya permintaan sampel ${samples.map((issue) => issue.issue_number).join(", ")}. Balik Goods Issue itu dulu`);
@@ -28,7 +28,7 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
     if (lot.good_qty.minus(lot.allocated_good_qty).lt(decision.good_qty) || lot.reject_qty.lt(decision.reject_qty)) {
         throw downstreamExists("Saldo keputusan sudah dialokasikan atau dipakai dokumen lain; selesaikan dokumen terkait");
     }
-    const { rows } = await loadDecisionHistory(tx, lot.id);
+    const { rows, checks } = await loadDecisionHistory(tx, lot.id);
     const later = rows.slice(rows.findIndex((row) => row.id === decision.id) + 1);
     // A check is the ground of every row after it. A HOLD or a Release after a decision names the undecided quantity of that moment
     // (lot-inspection BR39, final-decision BR14), so no older decision gives a quantity back under it.
@@ -36,6 +36,14 @@ export async function correctDecision({ tx, incoming, po, data, actor, occurredO
         const newest = later.at(-1)!;
         throw downstreamExists(`Lot ${lot.lot_code} punya ${newest.ba_number ? `HOLD ${newest.ba_number}` : "pemeriksaan atau keputusan"} sesudah ini. Koreksi yang terbaru dulu`);
     }
+    // full-inspection A6, AC34: the check that is newest after this correction must not be a HOLD of a lot with nothing undecided.
+    const left = rows.filter((row) => row.id !== decision.id).at(-1);
+    const undecided = lot.hold_qty.plus(decision.good_qty).plus(decision.reject_qty);
+    if (left?.result === "HOLD" && undecided.lte(0)) {
+        throw stateInvalid(`Koreksi ini membuka lagi HOLD${left.ba_number ? ` ${left.ba_number}` : ""}, tetapi lot ${lot.lot_code} tidak punya jumlah yang belum diputuskan. Koreksi hitungnya dulu`);
+    }
+    // full-inspection A10, AC44: a "Cek ulang" that this correction brings back keeps its units in the lot.
+    assertCorrectionLeavesIssues(recheckIssues(checks.filter(({ row }) => row.id !== decision.id)).waiting_issue_qty, undecided);
     const returned = reversed({ good: decision.good_qty, reject: decision.reject_qty });
     // Only a final decision moved stock, so the correction of a check moves none (BR57).
     const postingGroupId = decision.result === "DECIDED" ? crypto.randomUUID() : null;
