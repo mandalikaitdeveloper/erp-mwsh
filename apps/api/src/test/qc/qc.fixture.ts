@@ -115,9 +115,8 @@ export type SeededSpecialTests = { test_ids: [string, string] };
 
 /**
  * Two special tests of one decision, and one issue line of the first test (special-test data.md → Models). The rows commit in one
- * transaction, as the save of a check does, so every deferred trigger checks them at the commit. A special test refuses a row
- * delete (S13): only cleanupQcRows and resetDatabase remove these rows. The column `destructive` stays false until T16 of
- * docs/plans/2026-12-22-qc-no-destructive-test.md removes it.
+ * transaction, as the save of a check does. A special test refuses a row delete (S13): only cleanupQcRows and resetDatabase remove
+ * these rows.
  */
 export const seedSpecialTests = async (target: { decision_id: string }, plan: SpecialTestPlan): Promise<SeededSpecialTests> => {
     const testIds: [string, string] = [crypto.randomUUID(), crypto.randomUUID()];
@@ -129,7 +128,6 @@ export const seedSpecialTests = async (target: { decision_id: string }, plan: Sp
                 decision_id: target.decision_id,
                 position: index + 1,
                 name: index === 0 ? "Uji bakar" : "Uji tekan",
-                destructive: false,
                 defect_qty: index === 0 ? 1 : 0,
                 recommendation: index === 0 ? ("HOLD" as const) : ("ACCEPT" as const),
                 was_default: true,

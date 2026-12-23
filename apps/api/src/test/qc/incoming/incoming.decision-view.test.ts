@@ -192,15 +192,14 @@ describe("GET /qc/incoming/:slug/defect-photos/:photoSlug", () => {
 // ─── T12 (plan 2026-12-21-qc-special-test): the special tests in the decision view ────────────────────────────
 // docs/modules/qc/special-test/api.md → Stored result and read model, Change 2026-12-22; README BR2, BR20, BR25, BR27; plan N10.
 // These cases write the rows as the save does: three tests of one decision on "Uji Khusus AQL 1,0" (Level S2: n 13, Ac 0 / Re 1 for
-// the counted lot of 1.000), test 1 with one baris issue. A test has no flag "Uji merusak sampel" and no Goods Issue
-// (docs/plans/2026-12-22-qc-no-destructive-test.md T7): the column stays false until T16 removes it.
+// the counted lot of 1.000), test 1 with one baris issue. A test has no flag "Uji merusak sampel" and no Goods Issue (BR25, BR27).
 
 /** The three special tests of `decision` and the line of test 1. */
 const seedSpecialTests = async (decision: { id: string }, standardId: string) => {
     const testIds = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()] as const;
     const plan = {
         standard_id: standardId, level: "S2" as const, lot_min: 501, lot_max: 1200, lot_qty: 1000,
-        cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, was_default: true, decision_id: decision.id, destructive: false,
+        cell_sample_size: 13, cell_ac: 0, sample_size: 13, ac: 0, was_default: true, decision_id: decision.id,
     };
     await prisma.$transaction(async (tx) => {
         const visualLines = await tx.qCDecisionDefect.count({ where: { decision_id: decision.id } });

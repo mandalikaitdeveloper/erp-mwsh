@@ -86,13 +86,11 @@ const holdBalance = async (seeded: { rm_ids: string[]; qc_warehouse_id: string }
 describe("a check with a special test posts no Goods Issue (BR27, plan N2)", () => {
     test("AC48: Cek ulang, Hold, and Release with a special test on L1 post no Goods Issue; each lot keeps 1.000 undecided, and the Hold holds 1.000", async () => {
         const seeded = await seedL1(3);
-        // Until T16 refuses it, a request with the old tick of "Uji merusak sampel" saves a normal special test (BR25).
-        const oldTick = (test: SpecialTestItem): SpecialTestItem => ({ ...test, destructive: true });
         const movements = await prisma.stockMovement.count();
 
-        await decideAs(seeded, await specialCheckOf(seeded, recheckRow(), (key) => [oldTick(specialTestItem(key))], 0));
-        await decideAs(seeded, await specialCheckOf(seeded, { result: "HOLD", defects: THREE }, (key) => [oldTick(leaking(key, 3))], 1));
-        await decideAs(seeded, await specialCheckOf(seeded, RELEASE_WITH_REASON, (key) => [oldTick(leaking(key))], 2));
+        await decideAs(seeded, await specialCheckOf(seeded, recheckRow(), (key) => [specialTestItem(key)], 0));
+        await decideAs(seeded, await specialCheckOf(seeded, { result: "HOLD", defects: THREE }, (key) => [leaking(key, 3)], 1));
+        await decideAs(seeded, await specialCheckOf(seeded, RELEASE_WITH_REASON, (key) => [leaking(key)], 2));
 
         expect(await prisma.qCIssue.count()).toBe(0);
         expect(await prisma.stockMovement.count()).toBe(movements);
@@ -107,9 +105,7 @@ describe("a check with a special test posts no Goods Issue (BR27, plan N2)", () 
         expect(byLot.map((decision) => [decision.result, decision.held_qty === null ? null : Number(decision.held_qty)])).toEqual([
             ["RECHECK", null], ["HOLD", 1000], ["RELEASED", null],
         ]);
-        expect(byLot.map((decision) => decision.special_tests.map((test) => [test.name, test.destructive]))).toEqual([
-            [["Uji Bocor", false]], [["Uji Bocor", false]], [["Uji Bocor", false]],
-        ]);
+        expect(byLot.map((decision) => decision.special_tests.map((test) => test.name))).toEqual([["Uji Bocor"], ["Uji Bocor"], ["Uji Bocor"]]);
     });
 
     test("AC48: a token with only qc:incoming:decide and the PO category read saves Cek ulang with a special test; no qc:issue key is needed", async () => {

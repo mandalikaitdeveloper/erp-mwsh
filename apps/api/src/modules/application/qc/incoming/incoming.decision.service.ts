@@ -336,8 +336,7 @@ async function createSpecialTests(tx: QCClient, decisionId: string, tests: reado
     const rows = tests.map((test, index) => {
         const { row, plan } = planned[index]!;
         return {
-            // The column has no default, so it gets the constant false until T16 of docs/plans/2026-12-22-qc-no-destructive-test.md drops it.
-            id: crypto.randomUUID(), decision_id: decisionId, position: index + 1, name: test.name, destructive: false,
+            id: crypto.randomUUID(), decision_id: decisionId, position: index + 1, name: test.name,
             // A test always has a plan, so it always has a recommendation.
             defect_qty: test.total_issue_qty, recommendation: recommendDecision(test.total_issue_qty, plan)!, ...row,
         };
