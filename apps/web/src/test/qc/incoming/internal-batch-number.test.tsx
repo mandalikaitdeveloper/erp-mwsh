@@ -10,7 +10,7 @@ const classesOf = (container: HTMLElement) => [...container.querySelectorAll("*"
 
 afterEach(cleanup);
 
-describe("Nomor tanpa batch: the compact layout", () => {
+describe("Nomor internal: the compact layout", () => {
   it("stays one column with the hint below the field without compact (Ubah Terima Fisik)", () => {
     const { container } = render(<><InternalBatchNumber suggestion={suggestion} field={<input />} /><InternalBatchText number="" /></>);
     const classes = classesOf(container);

@@ -13,6 +13,8 @@ import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { useIncomingSupplierBatch } from "@/features/qc/incoming/use.incoming-supplier-batch";
 import { useQCSession } from "@/features/qc/use.qc-session";
 import { IncomingBatchDialog } from "@/features/qc/incoming/components/incoming-batch-dialog";
+import { IncomingBatchOpener, IncomingBatchPart, useIncomingBatchPart } from "@/features/qc/incoming/components/incoming-batch-part";
+import { errorAtom } from "@/shared/store";
 import { formatSjDate } from "@/features/qc/qc-format";
 import { signInWith } from "../../purchase/tracking/render-with-store";
 import { wireBatchIncoming, wireBatchLot, wireDecidedLot, wireInternalBatchSuggestion } from "../qc.fixtures";
@@ -24,6 +26,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
 }));
+vi.mock("@/components/ui/form/date-picker", () => import("@/test/purchase/tracking/date-picker.stub"));
 
 // "Ubah Terima Fisik" with the page state around it: the real attempt hook; only the service is spied (FQ03).
 const RECEIVE_GRANTS = ["qc:incoming:read", "qc:incoming:receive", "purchase:po:local:read", "purchase:po:local:receive"];
@@ -53,15 +56,18 @@ function Page({ incoming, opener }: PageProps) {
   );
 }
 
-function openDialog(incoming: ResponseQCIncomingDTO) {
+function openDialog(incoming: ResponseQCIncomingDTO, grants = RECEIVE_GRANTS) {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   const { wrapper } = setupQueryClient();
-  const store = signInWith(RECEIVE_GRANTS);
+  const store = signInWith(grants);
+  currentStore = store;
   const ui = (next: ResponseQCIncomingDTO, opener = true) => <Provider store={store}><Page incoming={next} opener={opener} /></Provider>;
   const { rerender } = render(ui(incoming), { wrapper });
   update = (next, opener) => rerender(ui(next, opener));
   return within(screen.getByRole("dialog", { name: "Ubah Terima Fisik" }));
 }
+/** The jotai store of the last open: its toasts. */
+let currentStore: ReturnType<typeof signInWith> | undefined;
 /** A new read of the page; `opener: false` removes the opener. */
 let update: (next: ResponseQCIncomingDTO, opener?: boolean) => void = () => undefined;
 const lost = () => new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
@@ -74,7 +80,7 @@ const reopen = async () => {
 };
 
 const save = vi.spyOn(service, "updateSupplierBatches");
-// "Nomor tanpa batch" reads its suggestion after the receipt without a date (final-decision api.md → Suggestion read).
+// "Nomor internal" reads its suggestion after the receipt without a date (final-decision api.md → Suggestion read).
 const suggest = vi.spyOn(service, "internalBatchSuggestion");
 const dialog = () => within(screen.getByRole("dialog", { name: "Ubah Terima Fisik" }));
 const batchField = (lotCode: string) => dialog().getByRole<HTMLInputElement>("textbox", { name: `Batch supplier ${lotCode}` });
@@ -299,7 +305,7 @@ describe("Ubah Terima Fisik: save and close", () => {
     expect(batchField(LOT_D).disabled).toBe(false);
   });
 
-  it("a 409 STALE_VERSION shows the Alert Batch sudah diubah with Muat Ulang, which reloads the Incoming", async () => {
+  it("a 409 STALE_VERSION shows the Alert Data sudah diubah with Muat Ulang, which reloads the Incoming", async () => {
     openDialog(incomingWith([wireBatchLot("lot-a", LOT_A)]));
     save.mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
 
@@ -307,7 +313,7 @@ describe("Ubah Terima Fisik: save and close", () => {
     fireEvent.click(saveButton());
 
     const alert = within(await dialog().findByRole("alert"));
-    expect(alert.getByText("Batch sudah diubah. Muat ulang untuk melihat batch terbaru.")).toBeDefined();
+    expect(alert.getByText("Data sudah diubah. Muat ulang untuk melihat data terbaru.")).toBeDefined();
     fireEvent.click(alert.getByRole("button", { name: "Muat Ulang" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
   });
@@ -352,7 +358,7 @@ describe("Ubah Terima Fisik: Muat Ulang after 409 STALE_VERSION", () => {
     await act(async () => answer(true));
     await waitFor(() => expect(batchField(LOT_A).value).toBe("B-2413"));
     expect(batchField(LOT_A).matches(":disabled")).toBe(false);
-    expect(dialog().queryByText("Batch sudah diubah. Muat ulang untuk melihat batch terbaru.")).toBeNull();
+    expect(dialog().queryByText("Data sudah diubah. Muat ulang untuk melihat data terbaru.")).toBeNull();
   });
 
   it("a failed read keeps the dialog, the Alert, and the typed batch", async () => {
@@ -363,7 +369,7 @@ describe("Ubah Terima Fisik: Muat Ulang after 409 STALE_VERSION", () => {
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(batchField(LOT_A).matches(":disabled")).toBe(false));
     expect(batchField(LOT_A).value).toBe("B-2412");
-    expect(dialog().getByText("Batch sudah diubah. Muat ulang untuk melihat batch terbaru.")).toBeDefined();
+    expect(dialog().getByText("Data sudah diubah. Muat ulang untuk melihat data terbaru.")).toBeDefined();
   });
 });
 
@@ -438,7 +444,7 @@ describe("Ubah Terima Fisik: an attempt whose lot closed", () => {
 
     update(incomingWith([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B3" }), wireBatchLot("lot-d", LOT_D)]));
     fireEvent.click(dialog().getByRole("button", { name: "Kirim Ulang" }));
-    await dialog().findByText("Batch sudah diubah. Muat ulang untuk melihat batch terbaru.");
+    await dialog().findByText("Data sudah diubah. Muat ulang untuk melihat data terbaru.");
 
     await waitFor(() => expect(lotGroup(LOT_A).queryByRole("textbox")).toBeNull());
     expect(lotGroup(LOT_A).getByText("Batch supplier: B3")).toBeDefined();
@@ -717,7 +723,7 @@ describe("Ubah Terima Fisik: the key per open", () => {
 describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61, BR62)", () => {
   const LOT_G = "LOT-202612-00023";
   const STORED = "SJ-2612-IMP-001";
-  const NUMBER = /^Nomor tanpa batch/;
+  const NUMBER = /^Nomor internal/;
   /** BOX PARFUM in `boxLots`, BOTOL KACA in `glassLots`, and the Incoming fields of `overrides`. */
   const incomingOf = (boxLots: readonly Record<string, unknown>[], overrides: Record<string, unknown> = {}, glassLots: readonly Record<string, unknown>[] = []) => {
     const wire = wireBatchIncoming(boxLots);
@@ -731,7 +737,7 @@ describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61
   const numberField = () => dialog().getByRole<HTMLInputElement>("textbox", { name: NUMBER });
   const refusal = (code: string, path: string, message: string) => new ApiClientError(400, message, { code, details: [{ path, message }] });
   const taken = (number: string) => refusal("QC_INTERNAL_BATCH_TAKEN", "internal_batch_number", `Nomor ${number} sudah dipakai`);
-  const fixed = (number: string) => refusal("QC_INTERNAL_BATCH_FIXED", "internal_batch_number", `Nomor tanpa batch Incoming ini sudah ${number}`);
+  const fixed = (number: string) => refusal("QC_INTERNAL_BATCH_FIXED", "internal_batch_number", `Nomor internal Incoming ini sudah ${number}`);
   const errorOf = (element: HTMLElement) => {
     const id = element.getAttribute("aria-describedby");
     return id ? document.getElementById(id)?.textContent : undefined;
@@ -831,7 +837,7 @@ describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61
     expect(lotGroup(LOT_A).getByText("SJ-2612-IMP-003")).toBeDefined();
     expect(absentBox(LOT_A).getAttribute("aria-checked")).toBe("true");
     expect(batchField(LOT_D).value).toBe("B-2412");
-    expect(dialog().getByText("Nomor tanpa batch Incoming ini sudah SJ-2612-IMP-003")).toBeDefined();
+    expect(dialog().getByText("Nomor internal Incoming ini sudah SJ-2612-IMP-003")).toBeDefined();
     save.mockResolvedValueOnce(incomingOf([wireBatchLot("lot-a", LOT_A), wireBatchLot("lot-d", LOT_D)]));
     fireEvent.click(saveButton());
     await screen.findByText("Dialog tertutup");
@@ -860,27 +866,27 @@ describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61
     expect(sentBodies()[0]).not.toHaveProperty("internal_batch_number");
   });
 
-  it("QC_SUPPLIER_BATCH_DUPLICATE at lots.N.supplier_batch shows Batch sama dengan nomor tanpa batch at the batch field of that lot", async () => {
+  it("QC_SUPPLIER_BATCH_DUPLICATE at lots.N.supplier_batch shows Batch sama dengan nomor internal at the batch field of that lot", async () => {
     openDialog(incomingOf([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2410" }), wireBatchLot("lot-d", LOT_D)]));
-    save.mockRejectedValueOnce(refusal("QC_SUPPLIER_BATCH_DUPLICATE", "lots.0.supplier_batch", "Batch sama dengan nomor tanpa batch"));
+    save.mockRejectedValueOnce(refusal("QC_SUPPLIER_BATCH_DUPLICATE", "lots.0.supplier_batch", "Batch sama dengan nomor internal"));
     typeBatch(LOT_D, "SJ-2612-IMP-009");
 
     fireEvent.click(saveButton());
 
-    await waitFor(() => expect(fieldError(LOT_D)).toBe("Batch sama dengan nomor tanpa batch"));
+    await waitFor(() => expect(fieldError(LOT_D)).toBe("Batch sama dengan nomor internal"));
     expect(fieldError(LOT_A)).toBeUndefined();
   });
 
   it("QC_SUPPLIER_BATCH_DUPLICATE at lots.N.supplier_batch_absent shows at the Tidak ada batch checkbox of that lot", async () => {
     openDialog(incomingOf([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2410" }), wireBatchLot("lot-d", LOT_D)]));
-    save.mockRejectedValueOnce(refusal("QC_SUPPLIER_BATCH_DUPLICATE", "lots.0.supplier_batch_absent", "Item PO ini sudah punya lot dengan nomor tanpa batch"));
+    save.mockRejectedValueOnce(refusal("QC_SUPPLIER_BATCH_DUPLICATE", "lots.0.supplier_batch_absent", "Item PO ini sudah punya lot dengan nomor internal"));
     await markWithSuggestion(LOT_D);
 
     fireEvent.click(saveButton());
 
-    await waitFor(() => expect(errorOf(absentBox(LOT_D))).toBe("Item PO ini sudah punya lot dengan nomor tanpa batch"));
+    await waitFor(() => expect(errorOf(absentBox(LOT_D))).toBe("Item PO ini sudah punya lot dengan nomor internal"));
     expect(absentBox(LOT_D).getAttribute("aria-invalid")).toBe("true");
-    expect(dialog().queryByText("Item PO ini sudah punya lot dengan nomor tanpa batch", { selector: "[role=alert] *" })).toBeNull();
+    expect(dialog().queryByText("Item PO ini sudah punya lot dengan nomor internal", { selector: "[role=alert] *" })).toBeNull();
   });
 
   it("QC_SUPPLIER_BATCH_DUPLICATE at internal_batch_number shows Nomor sama dengan batch supplier with the lot code at the number field", async () => {
@@ -1043,5 +1049,420 @@ describe("Ubah Terima Fisik: Tidak ada batch and the internal batch number (BR61
     expect(suggest).not.toHaveBeenCalled();
     expect(numberField().value).toBe("SJ-2612-IMP-002");
     expect(numberField().matches(":disabled")).toBe(true);
+  });
+});
+
+// "Nomor SJ asli" of an internal SJ number (final-decision BR68–BR71, ui.md → Ubah Terima Fisik dialog, change 2026-12-22).
+describe("Ubah Terima Fisik: the real SJ number of an internal one (AC96–AC101)", () => {
+  const INTERNAL_SJ = "SJ-2612-IMP-005";
+  const REAL_SJ = "SJ/XII/778";
+  const STALE = "Data sudah diubah. Muat ulang untuk melihat data terbaru.";
+  const SJ_HINT = "Hanya nomor SJ internal dan batch supplier yang dapat diubah.";
+  const UPLOAD_HINT = "Tambah file lewat Tambah Lampiran.";
+  /** The Incoming of AC89: the SJ number is the internal number, with the date of Tanggal terima 22/12/2026. */
+  const internalSj = (lots: readonly Record<string, unknown>[], overrides: Record<string, unknown> = {}) => ResponseQCIncomingSchema.parse({
+    ...wireBatchIncoming(lots), sj_number: INTERNAL_SJ, sj_date: "2026-12-22", sj_number_internal: true, received_on: "2026-12-22",
+    internal_batch_number: INTERNAL_SJ, ...overrides,
+  });
+  /** After the replacement of AC96: the real number without the mark. */
+  const replaced = (lots: readonly Record<string, unknown>[]) => internalSj(lots, { sj_number: REAL_SJ, sj_date: "2026-12-21", sj_number_internal: false });
+  const sjNumberField = () => dialog().getByRole<HTMLInputElement>("textbox", { name: /^Nomor SJ asli/ });
+  // Anchored: the clearable picker also has "Hapus Tanggal SJ asli" while a date is set (C4).
+  const sjDateField = () => dialog().getByLabelText<HTMLInputElement>(/^Tanggal SJ asli/);
+  const typeSj = (number: string, date: string) => {
+    fireEvent.change(sjNumberField(), { target: { value: number } });
+    fireEvent.change(sjDateField(), { target: { value: date } });
+  };
+  const numberError = () => {
+    const id = sjNumberField().getAttribute("aria-describedby");
+    return id ? document.getElementById(id)?.textContent : undefined;
+  };
+  const dateBox = () => within(sjDateField().parentElement!);
+  const sjBody = (number = REAL_SJ, date = "2026-12-21") => ({ expected_sj_number: INTERNAL_SJ, sj_number: number, sj_date: date });
+  const internalLot = (slug: string, lotCode: string) => wireBatchLot(slug, lotCode, { supplier_batch: INTERNAL_SJ, supplier_batch_internal: true });
+
+  it("AC96 shows the internal number with Nomor internal, saves SJ/XII/778 of 21/12/2026 alone, and closes", async () => {
+    const incoming = internalSj([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2411" })]);
+    save.mockResolvedValue(replaced([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2411" })]));
+    const view = openDialog(incoming);
+
+    expect(view.getByText(SJ_HINT)).toBeDefined();
+    const reference = within(view.getByRole("region", { name: "Dokumen" }));
+    expect(reference.getByText(new RegExp(`${INTERNAL_SJ} · ${formatSjDate("2026-12-22")}`))).toBeDefined();
+    expect(reference.getByText("Nomor internal")).toBeDefined();
+    expect(view.getByText("Setelah disimpan, nomor SJ asli tidak dapat diubah lagi.")).toBeDefined();
+    expect(saveButton().disabled).toBe(true);
+    typeSj(` ${REAL_SJ} `, "2026-12-21");
+    fireEvent.click(saveButton());
+
+    await screen.findByText("Dialog tertutup");
+    expect(save.mock.calls).toEqual([["inc-1", { sj: sjBody() }, expect.stringMatching(UUID), expect.any(Function)]]);
+  });
+
+  it("AC100 a replacement of only the SJ number sends no lots, and the lot keeps SJ-2612-IMP-005 with Tanpa batch supplier", async () => {
+    const incoming = internalSj([internalLot("lot-a", LOT_A)]);
+    save.mockResolvedValue(replaced([internalLot("lot-a", LOT_A)]));
+    openDialog(incoming);
+
+    expect(lotGroup(LOT_A).getByText(INTERNAL_SJ)).toBeDefined();
+    expect(lotGroup(LOT_A).getByText("Tanpa batch supplier")).toBeDefined();
+    typeSj(REAL_SJ, "2026-12-21");
+    fireEvent.click(saveButton());
+
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies()).toEqual([{ sj: sjBody() }]);
+
+    // C8: the refreshed data of AC100 keeps the batch and its badge, and the SJ part is the real number as text.
+    update(replaced([internalLot("lot-a", LOT_A)]));
+    await reopen();
+    const box = lotGroup(LOT_A).getByRole("checkbox", { name: `Tidak ada batch ${LOT_A}` });
+    expect(box.getAttribute("aria-checked")).toBe("true");
+    expect(lotGroup(LOT_A).getByText(INTERNAL_SJ)).toBeDefined();
+    expect(lotGroup(LOT_A).getByText("Tanpa batch supplier")).toBeDefined();
+    const reference = within(dialog().getByRole("region", { name: "Dokumen" }));
+    expect(reference.getByText(new RegExp(`${REAL_SJ} · ${formatSjDate("2026-12-21")}`))).toBeDefined();
+    expect(reference.queryByText("Nomor internal")).toBeNull();
+    expect(dialog().queryByRole("textbox", { name: /^Nomor SJ asli/ })).toBeNull();
+  });
+
+  it("AC97 a number without a date, a date without a number, the internal number, and 23/12/2026 are each refused at the field, and nothing is sent", async () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+
+    fireEvent.change(sjNumberField(), { target: { value: REAL_SJ } });
+    expect(saveButton().disabled).toBe(false);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(dateBox().getByText("Tanggal SJ wajib diisi")).toBeDefined());
+
+    fireEvent.change(sjNumberField(), { target: { value: "" } });
+    fireEvent.change(sjDateField(), { target: { value: "2026-12-21" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(numberError()).toBe("Nomor SJ wajib diisi"));
+
+    typeSj(INTERNAL_SJ, "2026-12-23");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(numberError()).toBe("Nomor sama dengan nomor internal"));
+    expect(dateBox().getByText("Tanggal SJ tidak boleh setelah tanggal terima")).toBeDefined();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("AC97 a corrected SJ field clears its message without a new save", async () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+    typeSj(INTERNAL_SJ, "2026-12-21");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(numberError()).toBe("Nomor sama dengan nomor internal"));
+
+    fireEvent.change(sjNumberField(), { target: { value: REAL_SJ } });
+
+    await waitFor(() => expect(numberError() ?? "").toBe(""));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("QC_SJ_NUMBER_INTERNAL and STOCK_DATE_INVALID of the server land at their fields", async () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+    save.mockRejectedValueOnce(new ApiClientError(400, "Nomor sama dengan nomor internal", {
+      code: "QC_SJ_NUMBER_INTERNAL", details: [{ path: "sj.sj_number", message: "Nomor sama dengan nomor internal" }],
+    })).mockRejectedValueOnce(new ApiClientError(400, "Tanggal SJ tidak boleh setelah tanggal terima", {
+      code: "STOCK_DATE_INVALID", details: [{ path: ["sj", "sj_date"], message: "Tanggal SJ tidak boleh setelah tanggal terima" }],
+    }));
+    typeSj(REAL_SJ, "2026-12-21");
+
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(numberError()).toBe("Nomor sama dengan nomor internal"));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(dateBox().getByText("Tanggal SJ tidak boleh setelah tanggal terima")).toBeDefined());
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  // DS-O04 after the merge of the full inspection: the focus on the first error reaches the SJ inputs, which come first on the screen.
+  it("an empty Nomor SJ asli with a date puts the focus on the number, before a refused batch below it", async () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+    fireEvent.change(sjDateField(), { target: { value: "2026-12-21" } });
+    typeBatch(LOT_A, "B".repeat(101));
+    batchField(LOT_A).focus();
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(numberError()).toBe("Nomor SJ wajib diisi"));
+    expect(batchField(LOT_A).getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(sjNumberField()));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("the refusal QC_SJ_NUMBER_INTERNAL of the server puts the focus on Nomor SJ asli", async () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+    save.mockRejectedValueOnce(new ApiClientError(400, "Nomor sama dengan nomor internal", {
+      code: "QC_SJ_NUMBER_INTERNAL", details: [{ path: "sj.sj_number", message: "Nomor sama dengan nomor internal" }],
+    }));
+    typeSj(REAL_SJ, "2026-12-21");
+    batchField(LOT_A).focus();
+
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(numberError()).toBe("Nomor sama dengan nomor internal"));
+    await waitFor(() => expect(document.activeElement).toBe(sjNumberField()));
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("AC98 a real SJ number shows as text without the mark and without SJ inputs, with the hint of the batch", () => {
+    const view = openDialog(replaced([wireBatchLot("lot-a", LOT_A)]));
+
+    expect(view.getByText("Hanya batch supplier yang dapat diubah.")).toBeDefined();
+    expect(view.queryByText(SJ_HINT)).toBeNull();
+    expect(view.getByText(new RegExp(`${REAL_SJ} · ${formatSjDate("2026-12-21")}`))).toBeDefined();
+    expect(view.queryByText("Nomor internal")).toBeNull();
+    expect(view.queryByRole("textbox", { name: /^Nomor SJ asli/ })).toBeNull();
+    expect(view.queryByLabelText(/Tanggal SJ asli/)).toBeNull();
+  });
+
+  it("AC99 with every lot decided the batches are text, and the real SJ number and date are the only fields and are saved", async () => {
+    const decided = [wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B-2411" }), wireDecidedLot("lot-b", LOT_B, { supplier_batch: "B-2412" })];
+    save.mockResolvedValue(replaced(decided));
+    const view = openDialog(internalSj(decided));
+
+    expect(lotGroup(LOT_A).getByText("Batch supplier: B-2411")).toBeDefined();
+    expect(lotGroup(LOT_B).getByText("Batch supplier: B-2412")).toBeDefined();
+    expect(view.getAllByRole("textbox").map((input) => input.getAttribute("aria-label") ?? input.getAttribute("name"))).toEqual(["sj.sj_number"]);
+    typeSj(REAL_SJ, "2026-12-21");
+    fireEvent.click(saveButton());
+
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies()).toEqual([{ sj: sjBody() }]);
+  });
+
+  // C8: from the checked lot of AC90, which holds the internal number; the uncheck sends that number as the expected batch.
+  it("AC101 the real SJ number, its date, and the batch B-2411 of the unchecked AC90 lot go in one request", async () => {
+    save.mockResolvedValue(replaced([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2411" })]));
+    openDialog(internalSj([internalLot("lot-a", LOT_A)]));
+
+    typeSj(REAL_SJ, "2026-12-21");
+    fireEvent.click(lotGroup(LOT_A).getByRole("checkbox", { name: `Tidak ada batch ${LOT_A}` }));
+    typeBatch(LOT_A, "B-2411");
+    fireEvent.click(saveButton());
+
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies()).toEqual([{ sj: sjBody(), lots: [{ lot_slug: "lot-a", expected_supplier_batch: INTERNAL_SJ, supplier_batch: "B-2411" }] }]);
+  });
+
+  it("Batal with only a typed SJ number asks Buang perubahan?", async () => {
+    openDialog(internalSj([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B-2411" })]));
+
+    fireEvent.change(sjNumberField(), { target: { value: REAL_SJ } });
+    fireEvent.click(dialog().getByRole("button", { name: "Batal" }));
+
+    expect(await screen.findByRole("dialog", { name: "Buang perubahan?" })).toBeDefined();
+  });
+
+  it("a combined save that gets 409 after another user changed the batch: Muat Ulang shows the stored batch with its message, keeps the SJ entry, and the next save sends only sj", async () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2410" }), wireBatchLot("lot-d", LOT_D)]));
+    save.mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
+    typeSj(REAL_SJ, "2026-12-21");
+    typeBatch(LOT_A, "B-2411");
+    typeBatch(LOT_D, "B-2413");
+    fireEvent.click(saveButton());
+    const alert = within(await dialog().findByRole("alert"));
+    expect(alert.getByText(STALE)).toBeDefined();
+
+    update(internalSj([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2499" }), wireBatchLot("lot-d", LOT_D)]));
+    fireEvent.click(alert.getByRole("button", { name: "Muat Ulang" }));
+
+    await waitFor(() => expect(batchField(LOT_A).value).toBe("B-2499"));
+    expect(fieldError(LOT_A)).toBe("Batch diubah pengguna lain menjadi B-2499. Isi lagi bila perlu.");
+    expect(batchField(LOT_D).value).toBe("B-2413");
+    expect(sjNumberField().value).toBe(REAL_SJ);
+    expect(sjDateField().value).toBe("2026-12-21");
+    expect(dialog().queryByText(STALE)).toBeNull();
+
+    save.mockResolvedValueOnce(replaced([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2499" }), wireBatchLot("lot-d", LOT_D, { supplier_batch: "B-2413" })]));
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies().at(-1)).toEqual({ sj: sjBody(), lots: [{ lot_slug: "lot-d", expected_supplier_batch: null, supplier_batch: "B-2413" }] });
+  });
+
+  // C5: the refreshed lot holds the internal number, so its batch input hides: the message stands at the visible checkbox (DS-O04).
+  it("AC101 a 409 after another user saved Tidak ada batch: Muat Ulang checks the lot with the message at its box, and the next save sends the internal batch as expected", async () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+    save.mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
+    typeSj(REAL_SJ, "2026-12-21");
+    typeBatch(LOT_A, "B-2413");
+    fireEvent.click(saveButton());
+    const alert = within(await dialog().findByRole("alert"));
+
+    update(internalSj([internalLot("lot-a", LOT_A)]));
+    fireEvent.click(alert.getByRole("button", { name: "Muat Ulang" }));
+
+    const changed = "Batch diubah pengguna lain menjadi SJ-2612-IMP-005. Isi lagi bila perlu.";
+    const box = await lotGroup(LOT_A).findByRole("checkbox", { name: `Tidak ada batch ${LOT_A}`, description: changed });
+    expect(box.getAttribute("aria-checked")).toBe("true");
+    expect(lotGroup(LOT_A).getByText(INTERNAL_SJ)).toBeDefined();
+    expect(sjNumberField().value).toBe(REAL_SJ);
+
+    fireEvent.click(box);
+    typeBatch(LOT_A, "B-2413");
+    save.mockResolvedValueOnce(replaced([wireBatchLot("lot-a", LOT_A, { supplier_batch: "B-2413" })]));
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies().at(-1)).toEqual({ sj: sjBody(), lots: [{ lot_slug: "lot-a", expected_supplier_batch: INTERNAL_SJ, supplier_batch: "B-2413" }] });
+  });
+
+  it("a lot that closed during a combined save turns into text after QC_STATE_INVALID; the SJ entry stays, and the next save sends only sj", async () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+    save.mockRejectedValueOnce(new ApiClientError(400, "Lot sudah diputuskan", { code: "QC_STATE_INVALID" }));
+    let answer: (fresh: boolean) => void = () => undefined;
+    reload.mockImplementationOnce(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+    typeSj(REAL_SJ, "2026-12-21");
+    typeBatch(LOT_A, "B-2411");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+
+    update(internalSj([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B-2410" })]));
+    await act(async () => answer(true));
+
+    await waitFor(() => expect(lotGroup(LOT_A).queryByRole("textbox")).toBeNull());
+    expect(lotGroup(LOT_A).getByText("Batch supplier: B-2410")).toBeDefined();
+    expect(sjNumberField().value).toBe(REAL_SJ);
+    save.mockResolvedValueOnce(replaced([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B-2410" })]));
+    fireEvent.click(saveButton());
+    await screen.findByText("Dialog tertutup");
+    expect(sentBodies().at(-1)).toEqual({ sj: sjBody() });
+  });
+
+  it("a read that shows the real number of another session turns the SJ part into text and drops the SJ entry", async () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+    typeSj(REAL_SJ, "2026-12-21");
+
+    update(replaced([wireBatchLot("lot-a", LOT_A)]));
+
+    await waitFor(() => expect(dialog().queryByRole("textbox", { name: /^Nomor SJ asli/ })).toBeNull());
+    expect(dialog().getByText("Hanya batch supplier yang dapat diubah.")).toBeDefined();
+  });
+
+  it("a cancel during the edit closes the dialog with Incoming sudah dibatalkan, and sends nothing", async () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+    typeSj(REAL_SJ, "2026-12-21");
+
+    update(internalSj([wireBatchLot("lot-a", LOT_A)], { status: "CANCELLED" }));
+
+    await screen.findByText("Dialog tertutup");
+    expect(currentStore?.get(errorAtom).message).toBe("Incoming sudah dibatalkan");
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("the hint Tambah file lewat Tambah Lampiran shows only for a receiver who may add attachments", () => {
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]));
+    expect(dialog().queryByText(UPLOAD_HINT)).toBeNull();
+    cleanup();
+
+    openDialog(internalSj([wireBatchLot("lot-a", LOT_A)]), [...RECEIVE_GRANTS, "qc:incoming:create"]);
+    expect(dialog().getByText(UPLOAD_HINT)).toBeDefined();
+  });
+
+  /** The page part around the opener: its attempt, notice, and dialog (N12). */
+  function PartPage({ incoming }: { incoming: ResponseQCIncomingDTO }) {
+    const batch = useIncomingBatchPart(incoming.slug);
+    useQuery({ queryKey: qcIncomingKeys.scopedDetail(incoming.slug, useQCSession().scope), queryFn: () => incoming });
+    return (
+      <>
+        <IncomingBatchPart batch={batch} incoming={incoming} readAt={0} onReload={reload} />
+        <IncomingBatchOpener batch={batch} incoming={incoming} locked={false} />
+      </>
+    );
+  }
+  const renderPart = (incoming: ResponseQCIncomingDTO) => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const { wrapper } = setupQueryClient();
+    const store = signInWith(RECEIVE_GRANTS);
+    currentStore = store;
+    const ui = (next: ResponseQCIncomingDTO) => <Provider store={store}><PartPage incoming={next} /></Provider>;
+    const { rerender } = render(ui(incoming), { wrapper });
+    return (next: ResponseQCIncomingDTO) => rerender(ui(next));
+  };
+  const opener = () => screen.queryByRole("button", { name: "Ubah Terima Fisik" });
+
+  it.each([
+    ["AWAITING_RECEIPT", false],
+    ["QUANTITY_CHECK", true],
+    ["QUALITY_CHECK", true],
+    ["INSPECTION_COMPLETED", true],
+    ["CANCELLED", false],
+  ] as const)("BR68 with every lot decided and an internal SJ number, status %s shows Ubah Terima Fisik: %s", (status, shown) => {
+    renderPart(internalSj([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B-2411" })], { status }));
+    expect(opener() !== null).toBe(shown);
+  });
+
+  it("AC99 with every lot decided and the real number the page has no Ubah Terima Fisik", () => {
+    renderPart(replaced([wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B-2411" })]));
+    expect(opener()).toBeNull();
+  });
+
+  it("an unknown SJ-only result survives a close and a refresh with the real number and no open lot: the notice resends the same key and body", async () => {
+    const decided = [wireDecidedLot("lot-a", LOT_A, { supplier_batch: "B-2411" })];
+    const refresh = renderPart(internalSj(decided));
+    save.mockRejectedValueOnce(lost()).mockResolvedValueOnce(replaced(decided));
+    fireEvent.click(opener()!);
+    typeSj(REAL_SJ, "2026-12-21");
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+    fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ubah Terima Fisik" })).toBeNull());
+
+    refresh(replaced(decided));
+
+    expect(opener()).toBeNull();
+    expect(screen.getByText("Kirim ulang data yang sama untuk memastikan statusnya.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    expect((await screen.findByRole<HTMLInputElement>("textbox", { name: /^Nomor SJ asli/ })).value).toBe(REAL_SJ);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1]?.[1]).toEqual({ sj: sjBody() });
+    expect(save.mock.calls[1]?.[2]).toBe(save.mock.calls[0]?.[2]);
+  });
+
+  /** An unknown SJ-only result, closed, then a read that shows the Incoming cancelled; "Kirim Ulang" of the page waits on `answer`. */
+  const resendOnCancelled = async () => {
+    const lots = [wireBatchLot("lot-a", LOT_A)];
+    const refresh = renderPart(internalSj(lots));
+    let answer: (error: unknown) => void = () => undefined;
+    save.mockRejectedValueOnce(lost()).mockImplementationOnce(() => new Promise((_resolve, reject) => { answer = reject; }));
+    fireEvent.click(opener()!);
+    typeSj(REAL_SJ, "2026-12-21");
+    fireEvent.click(saveButton());
+    await dialog().findByText("Status penyimpanan belum pasti");
+    fireEvent.click(dialog().getByRole("button", { name: "Tutup" }));
+    await leaveUnknown();
+    refresh(internalSj(lots, { status: "CANCELLED" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    // The cancelled Incoming closes the dialog at once (AC99); the resend still waits for its answer.
+    await waitFor(() => expect(currentStore?.get(errorAtom).message).toBe("Incoming sudah dibatalkan"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ubah Terima Fisik" })).toBeNull());
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    return (error: unknown) => act(async () => answer(error));
+  };
+
+  // C2: a sure refusal that arrives after the cancellation closed the dialog is shown by the page, and ends the attempt (FS12).
+  it("AC99 a QC_STATE_INVALID that answers the page resend after the dialog closed ends the attempt with its message", async () => {
+    const reject = await resendOnCancelled();
+
+    await reject(new ApiClientError(400, "Status Incoming tidak dapat diubah", { code: "QC_STATE_INVALID" }));
+
+    await waitFor(() => expect(currentStore?.get(errorAtom).message).toBe("Status Incoming tidak dapat diubah"));
+    expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Periksa Akses" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+  });
+
+  // C2: a generic 422 comes before the replay check, so the result stays unknown and the same attempt can go again (ui.md → Unknown result).
+  it("AC99 a generic 422 after the dialog closed keeps the same attempt with Kirim Ulang and its key", async () => {
+    const reject = await resendOnCancelled();
+
+    await reject(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR" }));
+
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Periksa Data" })).toBeDefined();
+    save.mockRejectedValueOnce(lost());
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(3));
+    expect(save.mock.calls[2]?.[1]).toEqual({ sj: sjBody() });
+    expect(save.mock.calls[2]?.[2]).toBe(save.mock.calls[0]?.[2]);
   });
 });

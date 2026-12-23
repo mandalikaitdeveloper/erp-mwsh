@@ -164,6 +164,7 @@ const shipmentSelect = {
             version: true,
             sj_number: true,
             sj_date: true,
+            sj_number_internal: true,
             items: {
                 // The lots with their active count are the count result of the item (lot-inspection BR32).
                 select: {

@@ -92,6 +92,8 @@ export const QCLotReferenceSchema = z.object({
   po_number: z.string().nullable(),
   // Null when the goods came without a Surat Jalan number (final-decision BR24).
   sj_number: z.string().nullable(),
+  // Additive (final-decision BR67): the stored mark of an internal SJ number of the Incoming (I22). Absent in an older answer.
+  sj_number_internal: z.boolean().optional(),
   rm: QCRawMaterialReferenceSchema,
   qc_warehouse: QCWarehouseReferenceSchema,
   // Null for a lot of an old arrival; a new arrival takes the destination of its shipment (shipment-arrival).
@@ -102,6 +104,15 @@ export const QCLotReferenceSchema = z.object({
 });
 export type QCLotReferenceDTO = z.infer<typeof QCLotReferenceSchema>;
 
+// The replacement of an internal SJ number by the real number and its date (final-decision BR68, BR71): the old and the new values.
+export const QCTimelineSjChangeSchema = z.object({
+  from: z.string(),
+  from_date: StockBusinessDateSchema,
+  to: z.string(),
+  to_date: StockBusinessDateSchema,
+});
+export type QCTimelineSjChangeDTO = z.infer<typeof QCTimelineSjChangeSchema>;
+
 // Business event log entry (QCAuditEvent) on aggregate details.
 export const QCTimelineEventSchema = z.object({
   slug: z.string(),
@@ -109,6 +120,8 @@ export const QCTimelineEventSchema = z.object({
   lot_slug: z.string().nullable(),
   actor_email: z.string(),
   created_at: zDate,
+  // Additive (BR71): present only on the event of an SJ number replacement.
+  sj_change: QCTimelineSjChangeSchema.optional(),
 });
 export type QCTimelineEventDTO = z.infer<typeof QCTimelineEventSchema>;
 
@@ -281,7 +294,11 @@ export const RequestQCIncomingSchema = z.strictObject({
   destination_warehouse_slug: StockSlugSchema.optional(),
   // Business date of the physical receipt: sets receipt_date and the stock period.
   received_on: StockBusinessDateSchema.optional(),
-  // One per Incoming, for the rows with supplier_batch_absent (final-decision BR57). The text rules of a supplier batch apply.
+  // "Tidak ada nomor SJ" at the receive (final-decision BR63–BR66): the SJ number becomes the internal batch number, and the server
+  // sets the SJ date. Never with sj_number or sj_date. Optional, so an older request keeps its hash (S11).
+  sj_number_absent: z.literal(true).optional(),
+  // One per Incoming, for the rows with supplier_batch_absent and for sj_number_absent (final-decision BR57, BR64). The text rules
+  // of a supplier batch apply.
   internal_batch_number: QCSupplierBatchSchema.optional(),
   notes: StockNotesSchema.optional(),
   reason: StockReasonSchema.optional(),
@@ -311,15 +328,25 @@ type QCIncomingRequestRules = {
     packing_lines?: readonly QCPackingLineDTO[] | undefined;
   }> | undefined;
   internal_batch_number?: string | undefined;
+  sj_number?: string | undefined;
+  sj_date?: string | undefined;
+  sj_number_absent?: true | undefined;
   correction_kind?: string | undefined;
   source_event_slug?: string | undefined;
 };
 
-// The field messages of the internal batch number (final-decision BR56, BR57, ASSUMPTION 3; ui.md wording).
+// The field messages of the internal batch number (final-decision BR56, BR57, ASSUMPTION 3; ui.md wording). The label is
+// "Nomor internal" since the number also serves "Tidak ada nomor SJ" (BR64).
 export const QC_BATCH_OR_ABSENT_MESSAGE = "Pilih salah satu: batch supplier atau Tidak ada batch";
-export const QC_INTERNAL_BATCH_REQUIRED_MESSAGE = "Nomor tanpa batch wajib diisi";
-export const QC_INTERNAL_BATCH_UNUSED_MESSAGE = "Nomor tanpa batch hanya untuk baris Tidak ada batch";
-export const QC_BATCH_EQUALS_INTERNAL_MESSAGE = "Batch sama dengan nomor tanpa batch";
+export const QC_INTERNAL_BATCH_REQUIRED_MESSAGE = "Nomor internal wajib diisi";
+// The batch change: the number needs a marked line (BR61).
+export const QC_INTERNAL_BATCH_UNUSED_MESSAGE = "Nomor internal hanya untuk baris Tidak ada batch";
+// The receive: the number needs "Tidak ada nomor SJ" or a marked row (BR57, BR64).
+export const QC_INTERNAL_BATCH_RECEIVE_UNUSED_MESSAGE = "Nomor internal hanya untuk Tidak ada nomor SJ atau baris Tidak ada batch";
+export const QC_BATCH_EQUALS_INTERNAL_MESSAGE = "Batch sama dengan nomor internal";
+// "Tidak ada nomor SJ" with an SJ field (AB32): the number is the internal number, and the server sets the date (BR64, BR65).
+export const QC_SJ_OR_ABSENT_MESSAGE = "Pilih salah satu: nomor SJ atau Tidak ada nomor SJ";
+export const QC_SJ_DATE_WITH_ABSENT_MESSAGE = "Tanggal SJ mengikuti tanggal terima bila Tidak ada nomor SJ";
 
 /** The row kind of the duplicate key: a supplier batch, no batch, or the internal batch number (final-decision BR54, BR56). */
 const receiveRowKey = (item: { po_item_slug: string; supplier_batch?: string | undefined; supplier_batch_absent?: true | undefined }): string => {
@@ -350,12 +377,20 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
     }
   });
 
+  if (value.sj_number_absent && value.sj_number !== undefined) {
+    ctx.addIssue({ code: "custom", path: ["sj_number"], message: QC_SJ_OR_ABSENT_MESSAGE });
+  }
+  if (value.sj_number_absent && value.sj_date !== undefined) {
+    ctx.addIssue({ code: "custom", path: ["sj_date"], message: QC_SJ_DATE_WITH_ABSENT_MESSAGE });
+  }
+
   const hasAbsentRow = value.items?.some((item) => item.supplier_batch_absent) ?? false;
-  if (hasAbsentRow && value.internal_batch_number === undefined) {
+  const needsNumber = hasAbsentRow || value.sj_number_absent === true;
+  if (needsNumber && value.internal_batch_number === undefined) {
     ctx.addIssue({ code: "custom", path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_REQUIRED_MESSAGE });
   }
-  if (!hasAbsentRow && value.internal_batch_number !== undefined) {
-    ctx.addIssue({ code: "custom", path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_UNUSED_MESSAGE });
+  if (!needsNumber && value.internal_batch_number !== undefined) {
+    ctx.addIssue({ code: "custom", path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_RECEIVE_UNUSED_MESSAGE });
   }
 
   if ((value.correction_kind === undefined) !== (value.source_event_slug === undefined)) {
@@ -380,11 +415,30 @@ export const QCSupplierBatchLotInputSchema = z.strictObject({
 });
 export type QCSupplierBatchLotInputDTO = z.input<typeof QCSupplierBatchLotInputSchema>;
 
+// The SJ number text of the replacement: the text rules of the receive (trimmed, 1 to 100 characters), without NUL (api.md → Goods
+// without an SJ number).
+const QCSupplierBatchSjNumberSchema = refuseNulCharacter(
+  z.string().trim().min(1, "Nomor SJ wajib diisi").max(100, "Nomor SJ maksimal 100 karakter"),
+);
+
+// "Ubah Terima Fisik": the real SJ number and date replace the internal SJ number (BR68, BR69). Strict and unrefined, because the
+// web form extends it. The service compares expected_sj_number with the stored number under the Incoming lock (AB35).
+export const QCSupplierBatchSjInputSchema = z.strictObject({
+  expected_sj_number: QCSupplierBatchSjNumberSchema,
+  sj_number: QCSupplierBatchSjNumberSchema,
+  sj_date: StockBusinessDateSchema,
+});
+export type QCSupplierBatchSjInputDTO = z.input<typeof QCSupplierBatchSjInputSchema>;
+
 // The line object stays strict and unrefined, because the web form extends it; the array checks the line rule.
+// The request has sj, lots, or both (validateQCSupplierBatchRequest); all changes save together (AC101).
 export const RequestQCIncomingSupplierBatchSchema = z.strictObject({
   idempotency_key: QCIdempotencyKeySchema,
   // The first internal batch number of the Incoming, or its stored one (api.md → Supplier batch request, BR57).
   internal_batch_number: QCSupplierBatchSchema.optional(),
+  // Additive (BR68): the replacement of the internal SJ number.
+  sj: QCSupplierBatchSjInputSchema.optional(),
+  // Optional since BR68: an SJ-only request has no lots. When present, its rules stay.
   lots: z
     .array(QCSupplierBatchLotInputSchema)
     .min(1, "Minimal 1 lot")
@@ -398,20 +452,31 @@ export const RequestQCIncomingSupplierBatchSchema = z.strictObject({
         if (seen.has(line.lot_slug)) ctx.addIssue({ code: "custom", path: [index, "lot_slug"], message: "Lot tidak boleh duplikat" });
         seen.add(line.lot_slug);
       });
-    }),
+    })
+    .optional(),
 });
 export type RequestQCIncomingSupplierBatchDTO = z.input<typeof RequestQCIncomingSupplierBatchSchema>;
 
+// A batch change request with neither sj nor lots (api.md → Goods without an SJ number).
+export const QC_SUPPLIER_BATCH_CHANGE_EMPTY_MESSAGE = "Tidak ada perubahan untuk disimpan";
+
 /**
- * Cross-field rule of the batch change: the number needs a marked line. Zod rejects .omit() on a refined object, and the web form
- * omits the key, so the route applies .superRefine(validateQCSupplierBatchRequest). A marked line without a number is a server
- * check, because the Incoming may have a stored number (api.md → Supplier batch request).
+ * Cross-field rules of the batch change: the request has sj, lots, or both, and the number needs a marked line. Zod rejects .omit()
+ * on a refined object, and the web form omits the key, so the route applies .superRefine(validateQCSupplierBatchRequest). A marked
+ * line without a number is a server check, because the Incoming may have a stored number (api.md → Supplier batch request).
  */
 export function validateQCSupplierBatchRequest(
-  value: { internal_batch_number?: string | undefined; lots: ReadonlyArray<{ supplier_batch_absent?: true | undefined }> },
+  value: {
+    internal_batch_number?: string | undefined;
+    sj?: unknown;
+    lots?: ReadonlyArray<{ supplier_batch_absent?: true | undefined }> | undefined;
+  },
   ctx: z.RefinementCtx,
 ): void {
-  if (value.internal_batch_number !== undefined && !value.lots.some((line) => line.supplier_batch_absent)) {
+  if (value.sj === undefined && value.lots === undefined) {
+    ctx.addIssue({ code: "custom", path: [], message: QC_SUPPLIER_BATCH_CHANGE_EMPTY_MESSAGE });
+  }
+  if (value.internal_batch_number !== undefined && !(value.lots ?? []).some((line) => line.supplier_batch_absent)) {
     ctx.addIssue({ code: "custom", path: ["internal_batch_number"], message: QC_INTERNAL_BATCH_UNUSED_MESSAGE });
   }
 }
@@ -743,6 +808,8 @@ export const ResponseQCIncomingSchema = z.object({
   supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }),
   sj_number: z.string().nullable(),
   sj_date: StockBusinessDateSchema.nullable(),
+  // Additive (final-decision BR67): true when sj_number is the internal number of "Tidak ada nomor SJ" (I22). Absent in an older answer.
+  sj_number_internal: z.boolean().optional(),
   received_on: StockBusinessDateSchema.nullable(),
   // Additive (final-decision BR57): the internal batch number of the Incoming; null before one is set, absent in an older answer.
   internal_batch_number: z.string().nullable().optional(),

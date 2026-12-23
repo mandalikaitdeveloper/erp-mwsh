@@ -116,7 +116,8 @@ incomingRoute.post(
 );
 
 // Ubah Terima Fisik (final-decision BR41-BR47): the keys of Terima Fisik; the service checks the PO category read and receive keys
-// (BR46). The strict body refuses every other receive field (AB16); the body is bounded before it is parsed (S06, AB22).
+// (BR46). The same keys replace the internal SJ number with the strict object `sj` (BR68, BR71, AB36). The strict body refuses
+// every other receive field (AB16); the body is bounded before it is parsed (S06, AB22).
 incomingRoute.patch(
     "/:slug/supplier-batches",
     requirePerm(PERMISSIONS.qc.incomingReceive),

@@ -466,7 +466,7 @@ export const lotReferenceSelect = {
     version: true,
     incoming: {
         select: {
-            slug: true, incoming_number: true, sj_number: true, destination_kind: true,
+            slug: true, incoming_number: true, sj_number: true, sj_number_internal: true, destination_kind: true,
             qc_warehouse: { select: { slug: true, name: true } },
             destination_warehouse: { select: { slug: true, name: true } },
             po: { select: { slug: true, po_number: true, supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } } } },
@@ -491,6 +491,7 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => ({
     po_slug: lot.incoming.po.slug,
     po_number: lot.incoming.po.po_number,
     sj_number: lot.incoming.sj_number,
+    sj_number_internal: lot.incoming.sj_number_internal,
     rm: {
         slug: lot.incoming_item.po_item.rm.slug,
         code: lot.incoming_item.po_item.rm_code_snapshot ?? lot.incoming_item.po_item.rm.barcode,

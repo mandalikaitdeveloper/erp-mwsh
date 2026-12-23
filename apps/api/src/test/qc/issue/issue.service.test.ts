@@ -485,6 +485,8 @@ describe("Goods Issue list rows and detail (ADR 0026 §3: output pinned literall
             destination_kind: "RM", destination_warehouse: { name: text, slug: text }, fg: null, incoming_number: expect.stringMatching(/^QCI-\d{6}-\d{5}$/),
             incoming_slug: text, lot_code: expect.stringMatching(/^LOT-\d{6}-\d{5}$/), po_number: text, po_slug: text, qc_warehouse: { name: text, slug: text },
             rm: { code: text, name: text, slug: text, uom: "KG" }, sj_number: text, slug: lot.lotSlug, supplier_batch: null, version: 13,
+            // Additive (final-decision BR67, plan 2026-12-22 T9): the mark of an internal SJ number; a typed SJ number has none.
+            sj_number_internal: false,
         };
         const event = (overrides: Record<string, unknown>) => ({ created_at: stamp, created_by: "qc-system@test.local", occurred_on: jakartaDate(), reversed: false, slug: text, ...overrides });
         const timelineEntry = (event_type: string, lot_slug: string | null) => ({ actor_email: "qc-system@test.local", created_at: stamp, event_type, lot_slug, slug: text });

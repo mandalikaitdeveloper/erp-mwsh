@@ -3315,6 +3315,9 @@ model QCIncoming {
   coverage_rule            QCIncomingCoverageRule @default(COUNT)
   sj_number                String?                @db.VarChar(100)
   sj_date                  DateTime?              @db.Date
+  // True only for a receipt that used "Tidak ada nomor SJ": sj_number is then the internal batch number (final-decision I22).
+  // SQL only (migration): the CHECK qc_incomings_internal_sj_check (I22) and the trigger qc_incomings_sj_guard (I23).
+  sj_number_internal       Boolean                @default(false)
   status                   QCIncomingStatus       @default(AWAITING_RECEIPT)
   version                  Int                    @default(1)
   // Business date of the physical receipt; sets receipt_date and the stock period.

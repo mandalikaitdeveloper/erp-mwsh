@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
+import { useSetAtom } from "jotai";
 import { PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
+import { errorAtom } from "@/shared/store";
 import { isLotBatchOpen } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { useQCRefusal } from "../../use.qc-command";
 import { useIncomingSupplierBatch, type SupplierBatchRecovery } from "../use.incoming-supplier-batch";
 import { IncomingBatchDialog } from "./incoming-batch-dialog";
 
@@ -53,7 +56,8 @@ export function IncomingBatchNotice({ batch, allowed, onReload, open = false, on
   const { command, saved } = batch;
   if (open) return null;
   if (saved === "failed") {
-    return <MutationOutcomeNotice title="Batch supplier tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" onAction={() => void onReload()} />;
+    // One text for every save of the dialog: the SJ number, the batches, or both (BR68).
+    return <MutationOutcomeNotice title="Perubahan Terima Fisik tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" onAction={() => void onReload()} />;
   }
   if (!batch.uncertain) return null;
   const canResend = command.canResend && allowed && onOpen !== undefined;
@@ -64,11 +68,22 @@ export function IncomingBatchNotice({ batch, allowed, onReload, open = false, on
   };
   return (
     <div className="flex flex-col gap-2">
-      <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={canResend ? "Kirim ulang batch yang sama untuk memastikan statusnya." : undefined}
+      <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={canResend ? "Kirim ulang data yang sama untuk memastikan statusnya." : undefined}
         actionLabel={canResend ? "Periksa Data" : "Periksa Akses"} onAction={() => void onReload()} disabled={command.isSaving} />
       {canResend && <Button type="button" size="sm" variant="outline" className="w-fit max-sm:h-11" disabled={command.isSaving} onClick={resend}>Kirim Ulang</Button>}
     </div>
   );
+}
+
+/**
+ * The page shows a sure refusal that arrives while the dialog is closed, for example the answer of "Kirim Ulang" after a
+ * cancelled Incoming closed the dialog (AC99). Showing it ends the attempt, so the notice of an unknown result goes (FS12). Any
+ * other rejection, also a generic 422, keeps the attempt for a resend.
+ */
+function IncomingBatchRefusal({ batch }: { batch: SupplierBatchRecovery }) {
+  const setError = useSetAtom(errorAtom);
+  useQCRefusal(batch, (error) => setError({ message: error.message }));
+  return null;
 }
 
 type IncomingBatchPartProps = {
@@ -102,6 +117,8 @@ export function IncomingBatchPart({ batch, incoming, readAt, onReload }: Incomin
   return (
     <>
       <IncomingBatchNotice batch={batch} allowed={allowed} onReload={onReload} open={open} onOpen={() => setDialogOpen(true)} onClose={() => setDialogOpen(false)} />
+      {/* The dialog shows the refusals of its own saves at their fields; the page owner takes them only while it is closed. */}
+      {!open && <IncomingBatchRefusal batch={batch} />}
       {open && (
         <IncomingBatchDialog incoming={incoming} recovery={batch} onReload={onReload} canPreview={has(poPermission(incoming.po.category, "read"))}
           onClose={() => setDialogOpen(false)} />
@@ -117,12 +134,18 @@ type IncomingBatchOpenerProps = {
   locked: boolean;
 };
 
-/** "Ubah Terima Fisik" beside "Terima Fisik": after the receipt, while a lot is open (BR41, BR44), with its keys (BR46). */
+// The statuses after the receipt that the API accepts for a change (BR68): `AWAITING_RECEIPT` and `CANCELLED` refuse it.
+const EDITABLE_STATUSES: ReadonlySet<ResponseQCIncomingDTO["status"]> = new Set(["QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED"]);
+
+/**
+ * "Ubah Terima Fisik" beside "Terima Fisik": after the receipt, while a lot is open (BR41, BR44) or the SJ number is internal
+ * (BR68), with its keys (BR46).
+ */
 export function IncomingBatchOpener({ batch, incoming, locked }: IncomingBatchOpenerProps) {
   const allowed = useReceiveAllowed(incoming);
-  const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
   const lots = (incoming.items ?? []).flatMap((item) => item.lots);
-  if (!received || !allowed || !lots.some(isLotBatchOpen)) return null;
+  const editable = lots.some(isLotBatchOpen) || incoming.sj_number_internal === true;
+  if (!EDITABLE_STATUSES.has(incoming.status) || !allowed || !editable) return null;
   // An open command keeps its own button, because that button opens its attempt again.
   return (
     <Button type="button" size="sm" variant="outline" className="max-sm:h-11" disabled={locked && !batch.uncertain} onClick={() => batch.setDialogOpen(true)}>

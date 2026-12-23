@@ -94,7 +94,7 @@ type InternalBatchSuggestionInput = {
    * no answer shows. A read from before the send can still end (or retry) while held; its answer shows only after the release.
    */
   held: boolean;
-  /** The value of the field "Nomor tanpa batch", and how a suggestion goes into it. */
+  /** The value of the field "Nomor internal", and how a suggestion goes into it. */
   value: string;
   fill: (number: string) => void;
 };
@@ -102,7 +102,7 @@ type InternalBatchSuggestionInput = {
 type SuggestionReadInFlight = { activationId: number; queryKey: readonly unknown[]; promise: Promise<void> };
 
 /**
- * The suggestion of "Nomor tanpa batch" (final-decision BR57–BR59). The states and their transitions are in
+ * The suggestion of "Nomor internal" (final-decision BR57–BR59). The states and their transitions are in
  * internal-batch-suggestion.ts. Only an event starts a read (FT05), never a render or a change of the props: the query has
  * no observer, and each read is one `client.query` that an event function starts. `activate` (a mark, a new date, the open
  * after its reset) starts one read per activation; `retry` ("Coba Lagi") and `replace` (QC_INTERNAL_BATCH_TAKEN, a new
@@ -217,7 +217,7 @@ export function useInternalBatchSuggestion(slug: string, { receivedOn, enabled, 
 }
 
 /**
- * Sends the activation events of "Nomor tanpa batch" from the change events of the form (FT05): a change of a field that
+ * Sends the activation events of "Nomor internal" from the change events of the form (FT05): a change of a field that
  * `fields` matches, and a reset (the open). `live` reads the form after the event: the date of a live field, or null.
  */
 export function useSuggestionActivation<T extends FieldValues>(

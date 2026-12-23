@@ -72,11 +72,11 @@ const received = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({
 
 const stops: Array<() => void> = [];
 
-function page() {
+function page(detail: ResponseQCIncomingDTO = awaitingReceipt()) {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   const store = signInWith(grants);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const read = vi.spyOn(service, "detail").mockResolvedValue(awaitingReceipt());
+  const read = vi.spyOn(service, "detail").mockResolvedValue(detail);
   const write = vi.spyOn(service, "receive").mockResolvedValue(received());
   stops.push(watchIncomingScope(client, store), () => client.clear());
   render(
@@ -377,5 +377,35 @@ describe("AB28: a sure 409 STALE_VERSION keeps the receive dialog through its de
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(p.write).toHaveBeenCalledTimes(1);
+  });
+});
+
+// final-decision BR63–BR66 (change 2026-12-22): an uncertain save keeps the mark "Tidak ada nomor SJ" (ui.md → Terima ke Gudang QC).
+describe("Tidak ada nomor SJ through an uncertain save", () => {
+  const withoutSj = (): ResponseQCIncomingDTO => ResponseQCIncomingSchema.parse({ ...awaitingReceipt(), sj_number: null, sj_date: null });
+  const sjMark = () => dialog().getByRole("checkbox", { name: "Tidak ada nomor SJ" });
+
+  it("a lost answer keeps the checked mark read-only, and Kirim Ulang sends the same key and body with sj_number_absent", async () => {
+    vi.spyOn(service, "internalBatchSuggestion").mockResolvedValue({ number: "SJ-2612-IMP-005", stored: false });
+    const p = page(withoutSj());
+    fireEvent.click(await screen.findByRole("button", { name: "Terima Fisik" }));
+    fireEvent.change(dialog().getByRole("spinbutton", { name: "Jumlah Box Bahan" }), { target: { value: "10" } });
+    fireEvent.change(dialog().getByRole("spinbutton", { name: "Isi per Box Bahan" }), { target: { value: "10" } });
+    fireEvent.click(sjMark());
+    await waitFor(() => expect((dialog().getByRole("textbox", { name: /^Nomor internal/ }) as HTMLInputElement).value).toBe("SJ-2612-IMP-005"));
+    p.write.mockRejectedValueOnce(new TypeError("Lost"));
+
+    submit();
+
+    expect(await dialog().findByText(uncertainTitle)).toBeDefined();
+    expect(sjMark().getAttribute("data-state")).toBe("checked");
+    expect(sjMark().matches(":disabled")).toBe(true);
+    fireEvent.click(resendButton());
+
+    await waitFor(() => expect(p.write).toHaveBeenCalledTimes(2));
+    const [first, second] = p.write.mock.calls;
+    expect(second?.[1]).toEqual(first?.[1]);
+    expect(first?.[1]).toMatchObject({ sj_number_absent: true, internal_batch_number: "SJ-2612-IMP-005" });
+    expect(first?.[1]).not.toHaveProperty("sj_number");
   });
 });
