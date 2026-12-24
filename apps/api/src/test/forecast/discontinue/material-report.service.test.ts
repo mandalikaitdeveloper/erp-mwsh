@@ -64,11 +64,11 @@ describe("AC16 material CSV on items", () => {
 
     expect(csv.startsWith("﻿")).toBe(true);
     const lines = csv.slice(1).split("\r\n");
-    expect(lines[0]).toBe("SKU,Nama,Satuan,Stok,Open PO,Total Kebutuhan,Rekomendasi,Status Work Order,Kuantitas Work Order,Catatan");
+    expect(lines[0]).toBe("SKU,Nama,Satuan,Stok,Open PO,Total Kebutuhan,Rekomendasi,Status Work Order,Kuantitas Work Order,Priority,Catatan");
     expect(lines[0]).not.toContain("Di QC");
     expect(lines[0]).not.toContain("Kode RM");
-    expect(lines[1]).toBe(`${a.sku},${a.name},${UOM},0,0,10,10,,,`);
-    expect(lines[2]).toBe(`${s.sku},"'=SUM(1,2)",${UOM},0,0,20,20,APPROVED,20,`);
+    expect(lines[1]).toBe(`${a.sku},${a.name},${UOM},0,0,10,10,,,,`);
+    expect(lines[2]).toBe(`${s.sku},"'=SUM(1,2)",${UOM},0,0,20,20,APPROVED,20,,`);
     expect(lines[3]).toBe("");
   });
 
