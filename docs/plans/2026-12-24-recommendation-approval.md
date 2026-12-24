@@ -701,6 +701,7 @@ Format: `docs/ai-development-flow.md` §7. The rows below record the design phas
 Each table below is appended by its track holder only (N12): one row per task commit (`feature-execute`), `self-review` with the security checklist, each CODE
 review round (`review-CODE`, Codex, effort high, with its review record), each mutation check (RED and GREEN, N18), and the hand-off row. A basis table with a REVISE row
 and no later `APPROVED` row blocks T23.
+| decision | review loop | user (2026-12-25, "Lewati ronde low-only") | – | – | – | After a per-track CODE review is APPROVED (no high, no medium), its lows are fixed without another per-track round. The hand-off SHA of T17 and T22 (LF1) is the head after those low fixes; the whole-branch CODE review of O7 covers that head code |
 
 ### Ledger — be-basis
 
