@@ -334,7 +334,14 @@ describe("EMPTY_ENDED recovery under the locks (S1-F5, AC16l)", () => {
       lock: { units: [unit], supplierCategory: false, actorEmail: ACTOR_A.email },
       parse,
       // The bound of a request of several units (flow.md check 4); the stand-in refuses with the code of AC54b.
-      assertBound: async () => { boundCalls += 1; throw new ValidationError("Terlalu banyak Work Order", undefined, 422, "RECOMMENDATION_BATCH_TOO_LARGE"); },
+      assertBound: async (tx) => {
+        boundCalls += 1;
+        // B2-R2-F2: read through the transaction. A recovery that ran before the bound would have ended the row here, and a
+        // later rollback would hide it from the checks after the call.
+        const row = await tx.recommendationSignOff.findUniqueOrThrow({ where: { id: e1!.id } });
+        if (row.ended_at !== null) throw new Error("the EMPTY_ENDED recovery ran before the bound");
+        throw new ValidationError("Terlalu banyak Work Order", undefined, 422, "RECOMMENDATION_BATCH_TOO_LARGE");
+      },
       run: async () => { runs += 1; return { unit: unitKeyOf(unit), marker: "never" }; },
     })).rejects.toMatchObject({ statusCode: 422, code: "RECOMMENDATION_BATCH_TOO_LARGE" });
 

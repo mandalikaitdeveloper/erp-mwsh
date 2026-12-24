@@ -6,7 +6,7 @@ import prisma from "../../../config/prisma.js";
 import {
   correctionTuple, fingerprintOf, loadUnitContent, type SignOffUnit,
 } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
-import { assertUnitStage, computeUnitStage, lockUnits } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
+import { assertUnitStage, computeUnitStage, lockUnits, lockUnitsByMode } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { APPROVE_GATE, WRITER_GATE } from "../../../modules/application/forecast/internal/sign-off/recommendation-gate.shared.js";
 import { approverSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.approver.shared.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
@@ -313,6 +313,41 @@ describe("lockUnits (flow.md → Lock order, PD2, L153)", () => {
       { key: keyOf(middle), granted: 1, waiting: 1 },
       { key: keyOf(last), granted: 0, waiting: 0 },
     ]);
+  });
+
+  test("B3-R2-F3: Given a mode per unit, then lockUnitsByMode takes every key in one statement with the mode asked, and an EXCLUSIVE ask wins over SHARED for one key", async () => {
+    let calls = 0;
+    const exclusiveFor = new Set([keyOf(first), keyOf(last)]);
+
+    const held = await prisma.$transaction(async (tx) => {
+      await lockUnitsByMode(countingTx(tx, () => { calls += 1; }), [last, middle, first, middle], (unit) => (exclusiveFor.has(keyOf(unit)) ? "EXCLUSIVE" : "SHARED"));
+      return tx.$queryRaw<Array<{ key: string; mode: string }>>`
+        SELECT k.key, l.mode FROM unnest(${[first, middle, last].map(keyOf)}::text[]) AS k(key)
+        JOIN pg_locks l ON l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.objsubid = 2
+          AND l.classid::bigint = (hashtext('recommendation_unit')::bigint & 4294967295)
+          AND l.objid::bigint = (hashtext(k.key)::bigint & 4294967295)
+        ORDER BY k.key`;
+    });
+
+    expect(calls).toBe(1);
+    expect(held).toEqual([
+      { key: keyOf(first), mode: "ExclusiveLock" },
+      { key: keyOf(middle), mode: "ShareLock" },
+      { key: keyOf(last), mode: "ExclusiveLock" },
+    ]);
+  });
+
+  test("B3-R2-F3: Given a SHARED holder of the middle key, then a mixed lock on all three keys waits for it only on the EXCLUSIVE ask of that key", async () => {
+    const hold = await holdLock((tx) => lockUnits(tx, [middle], "SHARED"));
+    const sharedAsk = prisma.$transaction((tx) => lockUnitsByMode(tx, [first, middle, last], (unit) => (unit === middle ? "SHARED" : "EXCLUSIVE")), { timeout: 30_000, maxWait: 10_000 });
+    await sharedAsk;
+    const exclusiveAsk = prisma.$transaction((tx) => lockUnitsByMode(tx, [first, middle, last], () => "EXCLUSIVE"), { timeout: 30_000, maxWait: 10_000 });
+    try {
+      await waitForLockWaiters(1);
+    } finally {
+      await hold.release();
+      await exclusiveAsk;
+    }
   });
 
   test("Given two overlapping key sets in reverse order, then both lock in one order and finish without a deadlock", async () => {

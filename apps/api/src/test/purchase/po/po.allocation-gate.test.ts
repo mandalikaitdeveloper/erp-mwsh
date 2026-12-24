@@ -392,4 +392,97 @@ describe("T14: the allocation gate seam", () => {
 
     expect(await storedRows(draft.slug)).toEqual([[unitId, wo.id, 20]]);
   });
+
+  test("B1-R2-F1: replace: a WO of another item that becomes visible after the gate answers 409 STALE_RM_WORK_ORDER, and the draft keeps its rows", async () => {
+    const a = await approvedWorkOrder("TG12A");
+    const itemB = await createItemRm("TG12B", "FP_LOCAL");
+    await releaseUnitsOf([a.wo.id]);
+    const unitId = await unitOf(a.rm.id);
+    const draft = await createDraft(draftBody(a.supplierSlug, a.rm, unitId, a.wo.id), system, undefined, EMAIL);
+    const before = await storedRows(draft.slug);
+    // The holder inserts an APPROVED WO of item B and keeps it uncommitted: the unit read, the row lock, and the gate do not see it.
+    // The candidate hook runs right after the gate and commits it, so the row is visible when the write collects the WO rows.
+    let lateWorkOrderId = 0;
+    const hold = await holdLock(async (tx) => {
+      const late = await tx.rMWorkOrder.create({ data: { item_id: itemB.id, item_type: "RM", ...PERIOD, quantity: 100, status: "APPROVED", approved_by: EMAIL, approved_at: new Date(), created_by: EMAIL } });
+      lateWorkOrderId = late.id;
+    });
+    const hooks = { assert: async () => { await hold.release(); }, afterWrite: async () => {} };
+    const body = replaceOf(a.supplierSlug, a.rm.id, draft.version, [{ unitId, orderedQty: 60, allocations: [{ workOrderId: a.wo.id, qty: 30 }, { workOrderId: lateWorkOrderId, qty: 30 }] }]);
+
+    const outcome = await replaceDraft(draft.slug, body, system, hooks, EMAIL).then(() => "ok", (error: { code?: string }) => error.code ?? "error");
+
+    expect(outcome).toBe("STALE_RM_WORK_ORDER");
+    expect(await storedRows(draft.slug)).toEqual(before);
+    expect(await allocations(lateWorkOrderId)).toBe(0);
+  });
+
+  test("B3-R2-F2 (S05): a line whose item is missing or in Trash and that names a WO of another item answers the item refusal, not a unit code", async () => {
+    const a = await approvedWorkOrder("TG14A");
+    const b = await approvedWorkOrder("TG14B");
+    const unitId = await unitOf(a.rm.id);
+    const refusal = (itemId: string) => createDraft(
+      { supplier_slug: a.supplierSlug, po_date: periodDate(15), items: [{ item_id: itemId, unit_id: unitId, ordered_qty: 30, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: b.wo.id, allocated_qty: 30 }] }] },
+      system, undefined, EMAIL,
+    ).then(() => null, (thrown: Error & { code?: string }) => thrown);
+
+    const missing = await refusal(randomUUID());
+    await prisma.item.update({ where: { id: a.rm.id }, data: { deleted_at: new Date() } });
+    const trashed = await refusal(a.rm.id);
+
+    for (const error of [missing, trashed]) {
+      expect(error?.message).toBe("Item tidak ditemukan atau tidak dapat dibeli");
+      expect(error?.code).not.toBe("RECOMMENDATION_FLOW_UNIT");
+    }
+    expect(await prisma.purchaseOrder.count({ where: { supplier: { slug: a.supplierSlug } } })).toBe(0);
+  });
+
+  // B3-R2-F3: a write skew over two legacy units. Item A holds WO A (unit U, 90 of 100) and WO D (unit V, 100 of 100); item B holds
+  // WO B (U, 100 of 100) and WO C (V, 90 of 100). Replace 1 raises A to 100 (closes U) and moves D to a BOX line (a target in V).
+  // Replace 2 raises C to 100 (closes V) and moves B to a BOX line (a target in U). Each serial order refuses one of them. Under
+  // SHARED unit locks both read "open" and pass. The legacy units need EXCLUSIVE locks, so the second replace waits and then answers 409.
+  test("B3-R2-F3 (D14, BR27): two replaces on two legacy units, each closing one and raising a WO in the other: the second is refused with 409 RECOMMENDATION_LEGACY_CLOSED", async () => {
+    const a = await approvedWorkOrder("TG13A");
+    const b = await approvedWorkOrder("TG13B");
+    const discontinueWorkOrder = (itemId: string) => prisma.rMWorkOrder.create({
+      data: { item_id: itemId, item_type: "RM", ...PERIOD, source: "DISCONTINUE", quantity: 100, status: "APPROVED", approved_by: EMAIL, approved_at: new Date(), created_by: EMAIL },
+    });
+    const d = await discontinueWorkOrder(a.rm.id);
+    const c = await discontinueWorkOrder(b.rm.id);
+    await releaseUnitsOf([a.wo.id, b.wo.id, c.id, d.id]);
+    const boxA = await withBox(a.rm.id);
+    const boxB = await withBox(b.rm.id);
+    const draftA = await createDraft(draftOf(a.supplierSlug, a.rm.id, [{ unitId: boxA.kg, orderedQty: 190, allocations: [{ workOrderId: a.wo.id, qty: 90 }, { workOrderId: d.id, qty: 100 }] }]), system, undefined, EMAIL);
+    const draftB = await createDraft(draftOf(b.supplierSlug, b.rm.id, [{ unitId: boxB.kg, orderedQty: 190, allocations: [{ workOrderId: b.wo.id, qty: 100 }, { workOrderId: c.id, qty: 90 }] }]), system, undefined, EMAIL);
+    // The "other unit" write is a move: the allocation of a full WO goes from the KG line to a new BOX line (1 BOX = 5 KG), a new allocation key (PI1).
+    const replace1 = replaceOf(a.supplierSlug, a.rm.id, draftA.version, [
+      { unitId: boxA.kg, orderedQty: 100, allocations: [{ workOrderId: a.wo.id, qty: 100 }] },
+      { unitId: boxA.box, orderedQty: 20, allocations: [{ workOrderId: d.id, qty: 100 }] },
+    ]);
+    const replace2 = replaceOf(b.supplierSlug, b.rm.id, draftB.version, [
+      { unitId: boxB.kg, orderedQty: 100, allocations: [{ workOrderId: c.id, qty: 100 }] },
+      { unitId: boxB.box, orderedQty: 20, allocations: [{ workOrderId: b.wo.id, qty: 100 }] },
+    ]);
+    // Replace 1 passes its gate, then waits in the candidate hook while it holds its locks.
+    let paused!: () => void;
+    const pausedInHook = new Promise<void>((resolve) => { paused = resolve; });
+    let resume!: () => void;
+    const resumed = new Promise<void>((resolve) => { resume = resolve; });
+    const hooks = { assert: async () => { paused(); await resumed; }, afterWrite: async () => {} };
+    const outcomeOf = (run: Promise<unknown>) => run.then(() => "ok", (error: { code?: string }) => error.code ?? "error");
+
+    const first = outcomeOf(replaceDraft(draftA.slug, replace1, system, hooks, EMAIL));
+    await pausedInHook;
+    const second = outcomeOf(replaceDraft(draftB.slug, replace2, system, undefined, EMAIL));
+    // Under the fix the second waits on the unit locks; under SHARED locks it finishes by itself.
+    try {
+      await Promise.race([waitForLockWaiters(1), second]);
+    } finally {
+      resume();
+    }
+
+    expect(await first).toBe("ok");
+    expect(await second).toBe("RECOMMENDATION_LEGACY_CLOSED");
+    expect(await storedRows(draftB.slug)).toEqual([[boxB.kg, b.wo.id, 100], [boxB.kg, c.id, 90]].sort((x, y) => Number(x[1]) - Number(y[1])));
+  });
 });

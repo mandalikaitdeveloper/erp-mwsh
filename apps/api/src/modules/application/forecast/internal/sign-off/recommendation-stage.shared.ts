@@ -213,12 +213,32 @@ export const lockUnits = async (
     tx: Prisma.TransactionClient,
     units: ReadonlyArray<SignOffUnit | null>,
     mode: "SHARED" | "EXCLUSIVE",
+): Promise<void> => lockUnitsByMode(tx, units, () => mode);
+
+/**
+ * `lockUnits` with a mode per unit, still one statement and one ascending key order for all modes (D14): two writers that
+ * lock the same units in different modes never take them in different orders. A key that two units share takes
+ * EXCLUSIVE when any of them asks for it.
+ */
+export const lockUnitsByMode = async (
+    tx: Prisma.TransactionClient,
+    units: ReadonlyArray<SignOffUnit | null>,
+    modeOf: (unit: SignOffUnit) => "SHARED" | "EXCLUSIVE",
 ): Promise<void> => {
-    const keys = [...new Set(units.flatMap((unit) => (unit ? [unitKeyOf(unit)] : [])))].sort();
+    const modes = new Map<string, "SHARED" | "EXCLUSIVE">();
+    for (const unit of units) {
+        if (!unit) continue;
+        const key = unitKeyOf(unit);
+        const mode = modeOf(unit);
+        if (mode === "EXCLUSIVE" || !modes.has(key)) modes.set(key, mode);
+    }
+    const keys = [...modes.keys()].sort();
     if (keys.length === 0) return;
-    const ordered = Prisma.sql`(SELECT t.key FROM unnest(${keys}::text[]) WITH ORDINALITY AS t(key, n) ORDER BY t.n) k`;
-    if (mode === "SHARED") await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${LOCK_NAMESPACE}), hashtext(k.key))::text AS locked FROM ${ordered}`;
-    else await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${LOCK_NAMESPACE}), hashtext(k.key))::text AS locked FROM ${ordered}`;
+    const exclusive = keys.map((key) => modes.get(key) === "EXCLUSIVE");
+    const ordered = Prisma.sql`(SELECT t.key, t.exclusive FROM unnest(${keys}::text[], ${exclusive}::boolean[]) WITH ORDINALITY AS t(key, exclusive, n) ORDER BY t.n) k`;
+    await tx.$queryRaw`SELECT CASE WHEN k.exclusive
+        THEN pg_advisory_xact_lock(hashtext(${LOCK_NAMESPACE}), hashtext(k.key))::text
+        ELSE pg_advisory_xact_lock_shared(hashtext(${LOCK_NAMESPACE}), hashtext(k.key))::text END AS locked FROM ${ordered}`;
 };
 
 /** What decides the unit of a Work Order. A Work Order that does not exist yet has no `id`. */

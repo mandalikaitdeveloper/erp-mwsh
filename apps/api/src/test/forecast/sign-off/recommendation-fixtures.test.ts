@@ -8,6 +8,7 @@ import {
 } from "../../fixtures/recommendation-units.js";
 import { cleanupPurchaseProdev, createCandidateItem, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
 import { PERIOD, cleanupSignOff, cleanupUnitFixtures, createItemRm, createWorkOrder, markLegacyUnitsOf, submitUnitsOf } from "./sign-off.fixtures.js";
+import { REVISION_ALLOCATION_QTY, cancelPoLine, discontinueUnit, openQtyOfPoLine, revisionRequiredUnit } from "./recommendation-flow.fixtures.js";
 
 // T10 (be-basis): the shared fixtures of the recommendation approval tracks. Before T11 no service reads the new rows,
 // so these tests assert the stored rows of each fixture (N9, N17, N5, BR20).
@@ -110,15 +111,25 @@ describe("legacy unit fixture (BR20)", () => {
 });
 
 describe("stage fixtures of a new-flow unit (N17)", () => {
-  test("Given a legacy unit with an active row, when the fixture sets DRAFT, then the unit has no legacy row and no active row", async () => {
-    await positiveWorkOrderIn(LOCAL, "FXS0");
+  test("Given a legacy unit with no sign-off row, when the fixture sets DRAFT, then the unit has no legacy row and no sign-off row", async () => {
     await markLegacyUnits([LOCAL]);
-    await setRecommendationStage(LOCAL, "WAITING_APPROVAL");
 
     await setRecommendationStage(LOCAL, "DRAFT");
 
     expect(await legacyRows(LOCAL)).toHaveLength(0);
-    expect((await signOffRows(LOCAL)).filter((row) => row.ended_at === null)).toHaveLength(0);
+    expect(await signOffRows(LOCAL)).toHaveLength(0);
+  });
+
+  test("B1-R2-F5: Given an APPROVED unit, then the DRAFT fixture refuses before any write: the rows, the legacy row, and the WO stay", async () => {
+    const wo = await positiveWorkOrderIn(LOCAL, "FXS0", 5);
+    await setRecommendationStage(LOCAL, "APPROVED");
+    const rowsBefore = await signOffRows(LOCAL);
+
+    await expect(setRecommendationStage(LOCAL, "DRAFT")).rejects.toThrow("DRAFT is not reachable");
+
+    expect(await signOffRows(LOCAL)).toEqual(rowsBefore);
+    expect(rowsBefore.every((row) => row.ended_at === null)).toBe(true);
+    expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: wo.id } })).toMatchObject({ status: "APPROVED" });
   });
 
   test("Given WAITING_APPROVAL with signed_at and seq, then one active MAKER row holds both values", async () => {
@@ -157,8 +168,11 @@ describe("stage fixtures of a new-flow unit (N17)", () => {
 
   test("Given REVISION_REQUIRED, then both rows end with REVISED, the WO is DRAFT, and it holds an allocation of the APPROVER row", async () => {
     const { wo, line } = await poLineWithWorkOrder("fxrev", 20, "PRIORITY");
+    // B1-R2-F4: a revise needs open quantity 0 on the linked line (BR15). The line is settled as cancelled; the production reader says so.
+    await cancelPoLine(line.id, 20);
+    expect(await openQtyOfPoLine(line.id)).toBe(0);
 
-    const stage = await setRecommendationStage(LOCAL, "REVISION_REQUIRED", { allocations: [{ workOrderId: wo.id, poItemId: line.id, allocatedQty: 20 }] });
+    const stage = await setRecommendationStage(LOCAL, "REVISION_REQUIRED", { allocations: [{ workOrderId: wo.id, poItemId: line.id, allocatedQty: 20, cancelledQty: 20 }] });
 
     const [maker, approver] = await signOffRows(LOCAL);
     expect([maker!.end_reason, approver!.end_reason]).toEqual(["REVISED", "REVISED"]);
@@ -170,6 +184,18 @@ describe("stage fixtures of a new-flow unit (N17)", () => {
       { sign_off: approver!.id, priority: "PRIORITY", qty: 20 },
     ]);
     expect(stage.allocations.map((row) => row.id)).toEqual(allocations.map((row) => row.id));
+  });
+
+  test("B1-R2-F4: Given revisionRequiredUnit, then its one allocation sits on a line of the same quantity and the coverage reader gives open_qty 0", async () => {
+    const unit = discontinueUnit(3, 2073);
+
+    const revised = await revisionRequiredUnit(unit, "fxrru");
+
+    expect(await openQtyOfPoLine(revised.line.id)).toBe(0);
+    expect(revised.allocations).toHaveLength(1);
+    expect(Number(revised.line.ordered_qty)).toBe(REVISION_ALLOCATION_QTY);
+    expect(Number(revised.allocations[0]!.allocated_qty)).toBe(REVISION_ALLOCATION_QTY);
+    expect((await computeRecommendationState(prisma, unit)).approvalStage).toBe("REVISION_REQUIRED");
   });
 
   test("Given REVISION_REQUIRED without an allocation, then the fixture refuses", async () => {
@@ -188,10 +214,12 @@ describe("stage fixtures of a new-flow unit (N17)", () => {
     const positive = await positiveWorkOrderIn(DISCONTINUE, "FXR2", 10);
     const zero = await positiveWorkOrderIn(DISCONTINUE, "FXR3", 0);
 
-    await setRecommendationStage(DISCONTINUE, "APPROVED");
+    const { approver } = await setRecommendationStage(DISCONTINUE, "APPROVED");
 
-    expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: positive.id } })).toMatchObject({ status: "APPROVED", approved_by: expect.any(String), approved_by_name: expect.any(String) });
-    expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: positive.id } })).approved_at).not.toBeNull();
+    // B1-R2-F3: the snapshot of the WO equals the signer and the time of the APPROVER row.
+    const approved = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: positive.id } });
+    expect(approved).toMatchObject({ status: "APPROVED", approved_by: approver!.signer_email, approved_by_name: approver!.signer_name });
+    expect(approved.approved_at).toEqual(approver!.signed_at);
     expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: zero.id } })).toMatchObject({ status: "DRAFT", approved_by: null, approved_at: null });
     expect(await computeRecommendationState(prisma, DISCONTINUE)).toMatchObject({ flow: "RECOMMENDATION", approvalStage: "APPROVED" });
   });

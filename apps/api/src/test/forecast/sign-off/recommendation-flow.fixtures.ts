@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { loadSupplierCoverageForItems } from "../../../lib/purchase-coverage/coverage.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { cleanupRecommendationStages, markLegacyUnits, setRecommendationStage, unitShape } from "../../fixtures/recommendation-units.js";
 import { cleanupPurchaseProdev, createCandidateItem, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
@@ -49,21 +50,33 @@ export async function createFlowWorkOrder(options: {
   });
 }
 
-/** The quantity of the one allocation of a REVISION_REQUIRED unit; the PO line holds exactly this quantity (open_qty 0, B1-R1-F4). */
+/** The quantity of the one allocation of a REVISION_REQUIRED unit; the PO line holds exactly this quantity (B1-R1-F4). */
 export const REVISION_ALLOCATION_QTY = 10;
+
+/** Cancels the whole quantity of a PO line, the way a cancelled line settles (BR15: open quantity 0). */
+export const cancelPoLine = (lineId: string, quantity: number) =>
+  prisma.purchaseOrderItem.update({ where: { id: lineId }, data: { cancelled_qty: new Prisma.Decimal(quantity) } });
+
+/** The "Qty terbuka" of a PO line from the production coverage reader (`loadSupplierCoverageForItems`), the value the revise reads (BR15). */
+export async function openQtyOfPoLine(lineId: string): Promise<number> {
+  const [row] = await loadSupplierCoverageForItems(prisma, [lineId]);
+  return Number(row!.open_qty);
+}
 
 /**
  * Puts a new-flow Discontinue unit in REVISION_REQUIRED (the stage fixture needs an allocation): a candidate item, an
  * APPROVED WO of the unit, and a PO line of exactly the allocated quantity with one allocation, the one of the APPROVER
- * row. A revise keeps that allocation; no second allocation sits on the line.
+ * row. A revise needs open quantity 0 on every linked line (BR15), so the line and its allocation are settled as cancelled
+ * before the stage is set; the coverage reader then reports `open_qty = 0`.
  */
 export async function revisionRequiredUnit(unit: DiscontinueUnit, key: string, options: { signedAt?: Date } = {}) {
   const supplier = await createSupplier(key, "LOCAL");
   const item = await createCandidateItem(key.toUpperCase(), supplier.id);
   const wo = await createFlowWorkOrder({ itemId: item.id, quantity: 30, month: unit.month, year: unit.year, status: "APPROVED" });
   const { item: line } = await createPoLine({ key, supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [], orderedQty: REVISION_ALLOCATION_QTY });
+  await cancelPoLine(line.id, REVISION_ALLOCATION_QTY);
   const stage = await setRecommendationStage(unit, "REVISION_REQUIRED", {
-    allocations: [{ workOrderId: wo.id, poItemId: line.id, allocatedQty: REVISION_ALLOCATION_QTY }],
+    allocations: [{ workOrderId: wo.id, poItemId: line.id, allocatedQty: REVISION_ALLOCATION_QTY, cancelledQty: REVISION_ALLOCATION_QTY }],
     ...(options.signedAt ? { makerRow: { signedAt: options.signedAt }, approverRow: { signedAt: options.signedAt } } : {}),
   });
   return { ...stage, wo, item, supplier, line };

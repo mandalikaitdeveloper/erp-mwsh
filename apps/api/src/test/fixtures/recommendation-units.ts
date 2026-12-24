@@ -1,7 +1,6 @@
 import { Prisma } from "@prisma/client";
 import type { POWorkOrderAllocation, RecommendationSignOff } from "@prisma/client";
 import prisma from "../../config/prisma.js";
-import { computeRecommendationState } from "../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { loadUnitContent, type SignOffUnit } from "../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 
 // Unit fixtures of the recommendation approval tracks (T10). Every helper writes direct rows, never through an endpoint.
@@ -93,8 +92,9 @@ async function positiveWorkOrderIds(unit: SignOffUnit): Promise<number[]> {
  * active rows with REVOKED, then writes the rows of the stage. It builds reachable states only (B1-R1-F3, B1-R1-F5):
  * - WAITING_APPROVAL and APPROVED need a WO above 0 in the unit (a submit of an empty unit is not possible). APPROVED sets
  *   the status and the approval snapshot of every positive WO; a WO of quantity 0 stays DRAFT.
- * - DRAFT needs a unit whose actual stage is DRAFT after the call: a unit whose latest row ended with REJECTED or REVISED
- *   reads REVISION_REQUIRED, so the fixture refuses it.
+ * - DRAFT is for a new unit only: a unit with any sign-off row (active or ended) is refused before any write. A unit that
+ *   was APPROVED leaves it by a revise (REVISION_REQUIRED), and one whose latest row ended with REJECTED or REVISED reads
+ *   REVISION_REQUIRED, so neither reaches DRAFT by this helper (B1-R2-F5).
  */
 export async function setRecommendationStage(unit: SignOffUnit, stage: RecommendationStage, options: StageOptions = {}): Promise<StageResult> {
   const shape = unitShape(unit);
@@ -103,22 +103,15 @@ export async function setRecommendationStage(unit: SignOffUnit, stage: Recommend
   if ((stage === "WAITING_APPROVAL" || stage === "APPROVED") && positiveIds.length === 0) {
     throw new Error(`${stage} needs a WO above 0 in the unit (a submit of a unit without one is not reachable)`);
   }
+  if (stage === "DRAFT" && (await prisma.recommendationSignOff.count({ where: shape })) > 0) {
+    throw new Error("DRAFT is not reachable: the unit already has sign-off rows (use a new unit)");
+  }
   await prisma.recommendationLegacyUnit.deleteMany({ where: shape });
   await prisma.recommendationSignOff.updateMany({
     where: { ...shape, ended_at: null },
     data: { ended_at: new Date(), ended_by: STAGE_FIXTURE_ACTOR, end_reason: "REVOKED" },
   });
-  if (stage === "DRAFT") {
-    const actual = (await computeRecommendationState(prisma, unit)).approvalStage;
-    if (actual !== "DRAFT") throw new Error(`DRAFT is not reachable for this unit: its stage is ${actual} (the latest row ended with REJECTED or REVISED)`);
-    return { maker: null, approver: null, allocations: [] };
-  }
-  if (stage === "APPROVED") {
-    await prisma.rMWorkOrder.updateMany({
-      where: { id: { in: positiveIds }, status: { not: "APPROVED" } },
-      data: { status: "APPROVED", approved_by: STAGE_FIXTURE_ACTOR, approved_at: new Date(), approved_by_name: STAGE_APPROVER.name, version: { increment: 1 } },
-    });
-  }
+  if (stage === "DRAFT") return { maker: null, approver: null, allocations: [] };
 
   const fingerprint = options.fingerprint ?? (await loadUnitContent(prisma, unit)).fingerprint;
   const insert = async (role: "MAKER" | "APPROVER", signer: StageSigner, row: StageRow = {}, extra: Pick<Prisma.RecommendationSignOffUncheckedCreateInput, "is_empty_confirmation" | "maker_sign_off_id"> = {}) => {
@@ -143,7 +136,18 @@ export async function setRecommendationStage(unit: SignOffUnit, stage: Recommend
   const maker = await insert("MAKER", options.maker ?? STAGE_MAKER, options.makerRow);
   if (stage === "WAITING_APPROVAL") return { maker, approver: null, allocations: [] };
   const approver = await insert("APPROVER", approverSigner, options.approverRow, { maker_sign_off_id: maker.id });
-  if (stage === "APPROVED") return { maker, approver, allocations: [] };
+  if (stage === "APPROVED") {
+    // The approval snapshot of every positive WO comes from the APPROVER row: the same signer and time (B1-R2-F3). A WO that
+    // is APPROVED already gets the same snapshot, so the two never differ.
+    await prisma.rMWorkOrder.updateMany({
+      where: { id: { in: positiveIds } },
+      data: {
+        status: "APPROVED", approved_by: approver.signer_email, approved_at: approver.signed_at, approved_by_name: approver.signer_name,
+        approved_signature_id: null, version: { increment: 1 },
+      },
+    });
+    return { maker, approver, allocations: [] };
+  }
 
   // REVISION_REQUIRED: a revise ended both rows, set the WOs back to DRAFT, and kept the allocations (BR15, BR16).
   const allocations = options.allocations ?? [];
