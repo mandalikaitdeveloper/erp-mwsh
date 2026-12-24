@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po (cancel dialog, page command slot, serv
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: pending the first scan on the committed head (the scan output is recorded below after the commit)
+Re-review: `fb904f107c..20379ef8e4` for apps/web (`ec28091b4f`, `5fd334e4f6`, evidence `20379ef8e4`), findings none → `bun run check:security -- --base fb904f107c --head HEAD` on `20379ef8e4`: exit 0, `security-quality: PASS (20 changed files, 1 security scope(s))`
 Status: PASS
 
 ## Frontend Security Review — PO cancel dialog in the line unit (T17, plan 2026-12-24-po-cancel-allocation-unit)
