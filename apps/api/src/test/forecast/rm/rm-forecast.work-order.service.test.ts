@@ -303,13 +303,27 @@ describe("Work Order Purchase coverage and reset guard", () => {
     // The reader never reads `cancelled_line_qty` (the line-unit running total, here 1 and 0.3).
     const system: RequestUser = { id: "system", role: "staff", perms: [], email: WO_ACTOR, is_system: true };
 
-    /** An ORDERED PO with one item line (ratio n/d) and one allocation on `forWorkOrderId`; a PO holds one line per item, so each call makes its own PO. */
+    /**
+     * T-R2-F3: the item is counted in PCS and the PO line in ROLL, so the line unit and the item unit are two different units (the
+     * ratio converts between them). Returns the ROLL unit id for the PO line.
+     */
+    async function usePcsItemWithRollLineUnit(): Promise<number> {
+        const pcs = await fixture.createRm({ sku: `${PREFIX}PCS`, unit: "PCS" });
+        const roll = await fixture.createRm({ sku: `${PREFIX}ROLL`, unit: "ROLL" });
+        const pcsUnit = (await prisma.item.findUniqueOrThrow({ where: { id: pcs.id }, select: { unit_id: true } })).unit_id;
+        const rollUnit = (await prisma.item.findUniqueOrThrow({ where: { id: roll.id }, select: { unit_id: true } })).unit_id;
+        await prisma.item.update({ where: { id: ITEM_ID }, data: { unit_id: pcsUnit } });
+        expect(rollUnit).not.toBe(pcsUnit);
+        return rollUnit;
+    }
+
+    /** An ORDERED PO with one item line (ratio n/d, line unit `lineUnitId`) and one allocation on `forWorkOrderId`; a PO holds one line per item, so each call makes its own PO. */
     async function allocateOnItemLine(
-        suffix: string, number: string, forWorkOrderId: number,
+        suffix: string, number: string, forWorkOrderId: number, lineUnitId: number,
         line: { ordered: number; manual: number; ratio: [number, number] },
         allocation: { allocated: number; cancelled?: number; cancelledLine?: number },
     ) {
-        const item = await prisma.item.findUniqueOrThrow({ where: { id: ITEM_ID }, select: { unit_id: true, sku: true } });
+        const item = await prisma.item.findUniqueOrThrow({ where: { id: ITEM_ID }, select: { sku: true } });
         const po = await prisma.purchaseOrder.create({
             data: {
                 slug: `${WO_PREFIX}ORDER-${suffix}`, po_number: number, supplier_id: supplierId, source: "MANUAL",
@@ -320,7 +334,7 @@ describe("Work Order Purchase coverage and reset guard", () => {
         });
         const row = await prisma.purchaseOrderItem.create({
             data: {
-                slug: `${WO_PREFIX}ORDER-${suffix}-ITEM`, po_id: po.id, item_id: ITEM_ID, item_type: "RM", unit_id: item.unit_id,
+                slug: `${WO_PREFIX}ORDER-${suffix}-ITEM`, po_id: po.id, item_id: ITEM_ID, item_type: "RM", unit_id: lineUnitId,
                 item_unit_ratio_n: line.ratio[0], item_unit_ratio_d: line.ratio[1], rm_code_snapshot: item.sku, rm_name_snapshot: item.sku,
                 ordered_qty: line.ordered, manual_qty: line.manual, unit_price: 1000,
             },
@@ -337,7 +351,8 @@ describe("Work Order Purchase coverage and reset guard", () => {
     test("D9 BR1, BR14: a real cancel of 1 ROLL (100 PCS) covers 100 PCS and a closed allocation covers 0 in ordered_covered_qty (B2-R1-F1)", async () => {
         await prisma.rMWorkOrder.update({ where: { id: workOrderId }, data: { quantity: 1000 } });
         // ORDER-B: 3 ROLL at 100 PCS per ROLL, an allocation of 200 PCS (2 ROLL), a manual part of 1 ROLL. The cancel runs through the service.
-        const b = await allocateOnItemLine("B", "PO-202708-0002", workOrderId, { ordered: 3, manual: 1, ratio: [100, 1] }, { allocated: 200 });
+        const rollUnit = await usePcsItemWithRollLineUnit();
+        const b = await allocateOnItemLine("B", "PO-202708-0002", workOrderId, rollUnit, { ordered: 3, manual: 1, ratio: [100, 1] }, { allocated: 200 });
         await cancelPurchaseOrder(b.po.slug, {
             expected_version: 1, reason: "Supplier tidak bisa kirim sisa",
             cancellations: [{ item_slug: b.itemSlug, cancel_qty: 1, manual_cancel_qty: 0, allocation_cancellations: [{ work_order_id: workOrderId, cancel_qty: 1 }], cancel_unit: "LINE" }],
@@ -368,13 +383,14 @@ describe("Work Order Purchase coverage and reset guard", () => {
         });
     });
 
-    test("D9 AC28 (B2-R1-F1): an allocation closed with the running total 0 (stored 0.01 of 0.01 kg at ratio 3/2) covers 0 kg on a separate Work Order", async () => {
+    test("D9 AC28 (B2-R1-F1): an allocation closed with the running total 0 (stored 0.01 of 0.01 PCS at ratio 3/2) covers 0 on a separate Work Order", async () => {
         const second = await prisma.rMWorkOrder.create({
             data: { item_id: ITEM_ID, item_type: "RM", month: 9, year: 2027, quantity: 100, status: "APPROVED", approved_by: WO_ACTOR, approved_at: new Date(), created_by: WO_ACTOR },
         });
-        // The state after the first close of AC28: cancelled_qty = allocated_qty = 0.01, cancelled_line_qty = 0. A reader that derives the reservation
-        // from the line-unit total (0.01 − 0 × 3/2) would count 0.01 kg here.
-        await allocateOnItemLine("D", "PO-202709-0001", second.id, { ordered: 0.04, manual: 0.03, ratio: [3, 2] }, { allocated: 0.01, cancelled: 0.01, cancelledLine: 0 });
+        // The state after the first close of AC28: cancelled_qty = allocated_qty = 0.01 PCS, cancelled_line_qty = 0. A reader that derives the reservation
+        // from the line-unit total (0.01 − 0 × 3/2) would count 0.01 here.
+        const rollUnit = await usePcsItemWithRollLineUnit();
+        await allocateOnItemLine("D", "PO-202709-0001", second.id, rollUnit, { ordered: 0.04, manual: 0.03, ratio: [3, 2] }, { allocated: 0.01, cancelled: 0.01, cancelledLine: 0 });
 
         const result = await listWorkOrders({ status: "APPROVED", month: 9, year: 2027, page: 1, take: 25 });
 

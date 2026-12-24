@@ -262,7 +262,11 @@ describe("RB1: the partly filled allocation with a positive floor2 share (B1-R1-
     test("ratio 0.4 kg, allocations 0.01 and 0.03 kg, 0.01 of 0.10 unit received: the close of 0.09 stores (0.03; 0.01) and (0.06; 0.02) and leaves 0.01 kg reserved", async () => {
         // e = 0.025 and 0.075; P = 0.09. a1 closes (R = 0.065), a2 is partly filled with f = 0.065: share floor2 = 0.06 unit, half_up2(0.06 × 0.4) = 0.02 kg.
         // T = 0.09 − 0.06 − floor2(0.025) = 0.01 goes to a1: share 0.02 + 0.01 = 0.03 unit, cancelled_qty = allocated_qty = 0.01 kg.
-        const po = await seedPo([{ ordered: 0.1, ratio: [2, 5], received: 0.01, allocations: [{ allocated: 0.01 }, { allocated: 0.03 }] }]);
+        // T-R2-F2: distinct created_at values, so the walk always reads the 0.01 kg allocation first (RA2), whatever the ids are.
+        const po = await seedPo([{
+            ordered: 0.1, ratio: [2, 5], received: 0.01,
+            allocations: [{ allocated: 0.01, createdAt: new Date("2026-12-01T00:00:01.000Z") }, { allocated: 0.03, createdAt: new Date("2026-12-01T00:00:02.000Z") }],
+        }]);
 
         await cancelAs(po, [closeOf(po.items[0]!.slug, 0.09)]);
 

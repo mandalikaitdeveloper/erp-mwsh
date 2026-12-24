@@ -18,6 +18,10 @@ type Step =
     | { op: "derive"; ratio: RatioInput; allocation: AllocationInput }
     | { op: "partial"; ratio: RatioInput; allocation: AllocationInput; cancel_qty: string }
     | { op: "close"; ratio: RatioInput; allocations: AllocationInput[]; close_qty: string }
+    | {
+        op: "partial_with_manual"; ratio: RatioInput; allocation: AllocationInput; cancel_qty: string;
+        line: { manual_qty: string; cancelled_qty: string }; cancelled_line_total: string; manual_cancel_qty: string;
+    }
     | { op: "manual_bound"; line: { manual_qty: string; cancelled_qty: string }; cancelled_line_total: string; manual_cancel_qty: string }
     | {
         op: "amend"; ratio: { n: string; d: string }; item_type: "FG" | "RM"; ordered: string; cancelled: string; manual: string;
@@ -69,6 +73,15 @@ const runStep = (step: Step): Record<string, unknown> => {
                     cancelled_qty: next.cancelledQty.toNumber(),
                     active_line_qty: active.toNumber(),
                 };
+            });
+        case "partial_with_manual":
+            // One request of the cancel: the manual bound first, then the allocation cancel. Either refusal refuses the whole request (T-R2-F1).
+            return refusal(() => {
+                const line = { manual_qty: dec(step.line.manual_qty), cancelled_qty: dec(step.line.cancelled_qty) };
+                assertManualCancelWithinCapacity(line, dec(step.cancelled_line_total), dec(step.manual_cancel_qty), "golden");
+                const allocation = toAllocation(step.allocation, 0);
+                const next = applyPartialAllocationCancel(allocation, dec(step.cancel_qty), step.ratio, allocation.work_order_id);
+                return { refused: false, cancelled_line_qty: next.cancelledLineQty.toNumber(), cancelled_qty: next.cancelledQty.toNumber() };
             });
         case "close":
             return refusal(() => {

@@ -41,7 +41,7 @@ async function seedDraftWithRepairedAllocation(): Promise<{ poId: string; slug: 
     });
     // The audit row of the migration: old 1 (the unconverted value), new 100 (the converted value), ratio 100/1.
     await prisma.pOAllocationCancelRepair.create({
-        data: { allocation_id: allocation.id, work_order_id: wo.id, po_item_id: line.id, old_cancelled_qty: 1, new_cancelled_qty: 100, ratio_n: 100, ratio_d: 1 },
+        data: { allocation_id: allocation.id, work_order_id: wo.id, po_item_id: line.id, old_cancelled_qty: 1, new_cancelled_qty: 100, old_cancelled_line_qty: 1, new_cancelled_line_qty: 1, ratio_n: 100, ratio_d: 1 },
     });
     auditAllocationIds.push(allocation.id);
     return { poId: po.id, slug: po.slug, lineId: line.id, allocationId: allocation.id, workOrderId: wo.id };
@@ -74,6 +74,8 @@ describe("the audit row of the repair survives the draft delete (AC24, D11)", ()
         });
         expect(audit.old_cancelled_qty.toString()).toBe("1");
         expect(audit.new_cancelled_qty.toString()).toBe("100");
+        expect(audit.old_cancelled_line_qty.toString()).toBe("1");
+        expect(audit.new_cancelled_line_qty.toString()).toBe("1");
         expect(audit.ratio_n.toString()).toBe("100");
         expect(audit.ratio_d.toString()).toBe("1");
     });

@@ -2392,21 +2392,24 @@ model POWorkOrderAllocation {
   @@map("po_work_order_allocations")
 }
 
-// D9 audit of the one-time repair of po_work_order_allocations.cancelled_qty (BR12, R30): one row per allocation whose
-// cancelled_qty the migration changed. A snapshot with no foreign key, so it never blocks an allocation delete; never
-// deleted (D11). Only the migration writes it. CHECK po_allocation_cancel_repairs_qty_check
-// (old_cancelled_qty >= 0 AND new_cancelled_qty >= 0) is hand-written SQL in the migration.
+// D9 audit of the one-time repair of po_work_order_allocations (BR12, R30): one row per allocation that the migration
+// updated (cancelled_qty, cancelled_line_qty, or both). A snapshot with no foreign key, so it never blocks an allocation
+// delete; never deleted (D11). Only the migration writes it. CHECK po_allocation_cancel_repairs_qty_check
+// (the four old_ and new_ quantities >= 0) is hand-written SQL in the migration.
 model POAllocationCancelRepair {
-  id                String   @id @default(uuid())
-  allocation_id     String   @unique @db.VarChar(36)
-  work_order_id     Int
-  po_item_id        String   @db.VarChar(36)
-  old_cancelled_qty Decimal  @db.Decimal(18, 2)
-  new_cancelled_qty Decimal  @db.Decimal(18, 2)
+  id                     String   @id @default(uuid())
+  allocation_id          String   @unique @db.VarChar(36)
+  work_order_id          Int
+  po_item_id             String   @db.VarChar(36)
+  old_cancelled_qty      Decimal  @db.Decimal(18, 2)
+  new_cancelled_qty      Decimal  @db.Decimal(18, 2)
+  // The line-unit running total before and after: the conversion keeps it, the replay of a closed line can change it.
+  old_cancelled_line_qty Decimal  @db.Decimal(18, 2)
+  new_cancelled_line_qty Decimal  @db.Decimal(18, 2)
   // Copies of the frozen line ratio (purchase_order_items.item_unit_ratio_n / _d) used by the repair.
-  ratio_n           Decimal  @db.Decimal
-  ratio_d           Decimal  @db.Decimal
-  repaired_at       DateTime @default(now())
+  ratio_n                Decimal  @db.Decimal
+  ratio_d                Decimal  @db.Decimal
+  repaired_at            DateTime @default(now())
 
   @@index([po_item_id])
   @@index([work_order_id])

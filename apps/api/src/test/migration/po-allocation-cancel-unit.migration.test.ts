@@ -252,8 +252,12 @@ type LineSpec = {
     ordered: number | string;
     line_cancelled: number | string;
     received?: number | string;
+    // M-R2-F3: receipt items of the coverage reader. `count` marks a physical receipt of a COUNT incoming (it earns coverage only through a correction).
+    receipts?: ReceiptSpec[];
+    corrections?: Array<{ receipt: string; delta: number | string }>;
     allocations: AllocationSpec[];
 };
+type ReceiptSpec = { key: string; qty: number | string; type?: "RECEIPT" | "REVERSAL"; reversal_of?: string; missing?: number | string; count?: boolean };
 
 async function writeLines(client: Client, lines: LineSpec[]): Promise<void> {
     await client.query("SET session_replication_role = replica");
@@ -266,6 +270,27 @@ async function writeLines(client: Client, lines: LineSpec[]): Promise<void> {
             if (spec.received !== undefined) {
                 await insertRow(client, "purchase_receipt_items", {
                     id: randomUUID(), slug: `d9r1-rcv-${spec.line.slice(-4)}`, receipt_id: randomUUID(), po_id: spec.po, po_item_id: spec.line, type: "RECEIPT", qty: spec.received, created_by: "d9@test.local",
+                });
+            }
+            const receiptIds = new Map<string, string>();
+            for (const receipt of spec.receipts ?? []) {
+                const receiptId = randomUUID();
+                receiptIds.set(receipt.key, receiptId);
+                await insertRow(client, "purchase_receipt_items", {
+                    id: receiptId, slug: `d9r1-${receipt.key}-${spec.line.slice(-4)}`, receipt_id: randomUUID(), po_id: spec.po, po_item_id: spec.line, type: receipt.type ?? "RECEIPT",
+                    qty: receipt.qty, missing_qty: receipt.missing ?? 0, created_by: "d9@test.local",
+                    ...(receipt.reversal_of !== undefined && { reversal_of_item_id: receiptIds.get(receipt.reversal_of) }),
+                });
+                if (receipt.count === true) {
+                    const incomingId = randomUUID();
+                    await insertRow(client, "qc_incomings", { id: incomingId, coverage_rule: "COUNT" });
+                    await insertRow(client, "qc_lots", { incoming_id: incomingId, receipt_item_id: receiptId, po_item_id: spec.line, received_qty: receipt.qty, accepted_qty: receipt.qty, hold_qty: receipt.qty, item_id: `item-${spec.line.slice(-4)}`, item_type: "RM" });
+                }
+            }
+            for (const [index, correction] of (spec.corrections ?? []).entries()) {
+                await insertRow(client, "purchase_receipt_quantity_corrections", {
+                    slug: `d9r1-corr-${index}-${spec.line.slice(-4)}`, po_id: spec.po, po_item_id: spec.line, receipt_item_id: receiptIds.get(correction.receipt),
+                    source_kind: "COUNT", count_id: randomUUID(), delta_qty: correction.delta, created_by: "d9@test.local",
                 });
             }
             for (const allocation of spec.allocations) {
@@ -311,12 +336,40 @@ const JUST_BELOW_HALF_CENT_LARGE: LineSpec = {
 };
 // A closed line whose old stored value is above the allocation after the conversion (4 ROLL on 300 PCS): the replay takes it, the refusal of 3.2 does not.
 const CLOSED_OVER_CONVERTED: LineSpec = { po: uuid(207), line: uuid(37), ratio: [100, 1], ordered: 4, line_cancelled: 4, allocations: [allocationAt(51, 21, 300, 4, 1)] };
-const R1_LINES = [CLOSED_FINDING, CLOSED_RECEIPT, CLOSED_G11, OPEN_CONVERSION, JUST_BELOW_HALF_CENT, JUST_BELOW_HALF_CENT_LARGE, CLOSED_OVER_CONVERTED];
+// M-R2-F2: different fractional parts, an equal created_at on the largest ones, an insert order against the id order. Ratio 10 kg per unit, 0.02 unit
+// ordered, 0.01 received, close 0.01 (P = 0.01). e = 0.001, 0.004, 0.004, 0.011 unit. The first three close, the fourth is partly filled (f = 0.001,
+// share 0.00). T = 0.01 goes to the largest fractional part (0.004) with the smaller id: uuid(61), not uuid(62) and not the first allocation (0.001).
+const CLOSED_FRACTIONS: LineSpec = {
+    po: uuid(208), line: uuid(38), ratio: [10, 1], ordered: "0.02", line_cancelled: "0.01", received: "0.01",
+    allocations: [
+        { id: uuid(62), work_order_id: 23, allocated: "0.04", cancelled: "0.04", created_at: "2026-01-01T00:00:02Z" },
+        { id: uuid(63), work_order_id: 24, allocated: "0.11", cancelled: "0.05", created_at: "2026-01-01T00:00:03Z" },
+        { id: uuid(61), work_order_id: 22, allocated: "0.04", cancelled: "0.04", created_at: "2026-01-01T00:00:02Z" },
+        { id: uuid(60), work_order_id: 25, allocated: "0.01", cancelled: "0.01", created_at: "2026-01-01T00:00:01Z" },
+    ],
+};
+// M-R2-F3: the coverage reader on the receipt side. Each line is 10 ROLL at 100 PCS per ROLL with 4 ROLL cancelled and one allocation of 300 PCS (3 ROLL)
+// that the old writer stored as 1. Open > 0 keeps the conversion (1 ROLL = 100 PCS, line total 1); open 0 takes the replay (all 300 PCS, line total 3).
+const receiptLine = (tail: number, workOrder: number, extra: Pick<LineSpec, "receipts" | "corrections">): LineSpec => ({
+    po: uuid(300 + tail), line: uuid(70 + tail), ratio: [100, 1], ordered: 10, line_cancelled: 4, ...extra, allocations: [allocationAt(80 + tail, workOrder, 300, 1, 1)],
+});
+// A physical receipt of a COUNT incoming earns no coverage before the QC count: open = 10 − 4 = 6, conversion.
+const COUNT_BEFORE_COUNT = receiptLine(1, 31, { receipts: [{ key: "phys", qty: 6, count: true }] });
+// After the count (a COUNT correction of 6) the receipt is covered: open = 10 − 4 − 6 = 0, replay.
+const COUNT_AFTER_COUNT = receiptLine(2, 32, { receipts: [{ key: "phys", qty: 6, count: true }], corrections: [{ receipt: "phys", delta: 6 }] });
+// A receipt of 6 and its reversal of 6 net to 0: open = 6, conversion.
+const RECEIPT_REVERSED = receiptLine(3, 33, { receipts: [{ key: "rcv", qty: 6 }, { key: "rev", qty: 6, type: "REVERSAL", reversal_of: "rcv" }] });
+// A legacy receipt of 2 that settled 4 as missing: open = 10 − 4 − 2 − 4 = 0, replay.
+const LEGACY_MISSING = receiptLine(4, 34, { receipts: [{ key: "legacy", qty: 2, missing: 4 }] });
+const R1_LINES = [
+    CLOSED_FINDING, CLOSED_RECEIPT, CLOSED_G11, OPEN_CONVERSION, JUST_BELOW_HALF_CENT, JUST_BELOW_HALF_CENT_LARGE, CLOSED_OVER_CONVERTED,
+    CLOSED_FRACTIONS, COUNT_BEFORE_COUNT, COUNT_AFTER_COUNT, RECEIPT_REVERSED, LEGACY_MISSING,
+];
 
 describe("a closed line replays the close rule and every rounding runs in whole cents (D9 CODE review r1)", () => {
     let replay: ReplayDatabase;
     let allocations: Record<string, AllocationRow>;
-    let audit: Record<string, { old_qty: string; new_qty: string; recent_utc: boolean }>;
+    let audit: Record<string, { old_qty: string; new_qty: string; old_line: string; new_line: string; recent_utc: boolean }>;
 
     beforeAll(async () => {
         replay = await createReplayDatabase("pocur1", CUTOFF);
@@ -326,12 +379,13 @@ describe("a closed line replays the close rule and every rounding runs in whole 
         await replay.client.query("SET TIME ZONE 'Asia/Jakarta'");
         await replay.client.query(migrationSql());
         allocations = await readAllocations(replay.client);
-        const { rows } = await replay.client.query<{ allocation_id: string; old_qty: string; new_qty: string; recent_utc: boolean }>(
+        const { rows } = await replay.client.query<{ allocation_id: string; old_qty: string; new_qty: string; old_line: string; new_line: string; recent_utc: boolean }>(
             `SELECT "allocation_id", "old_cancelled_qty"::text AS old_qty, "new_cancelled_qty"::text AS new_qty,
+                    "old_cancelled_line_qty"::text AS old_line, "new_cancelled_line_qty"::text AS new_line,
                     abs(extract(epoch FROM ("repaired_at" - (NOW() AT TIME ZONE 'UTC')))) < 600 AS recent_utc
              FROM "po_allocation_cancel_repairs"`,
         );
-        audit = Object.fromEntries(rows.map((row) => [row.allocation_id, { old_qty: row.old_qty, new_qty: row.new_qty, recent_utc: row.recent_utc }]));
+        audit = Object.fromEntries(rows.map((row) => [row.allocation_id, { old_qty: row.old_qty, new_qty: row.new_qty, old_line: row.old_line, new_line: row.new_line, recent_utc: row.recent_utc }]));
     }, SLOW);
 
     afterAll(async () => {
@@ -340,34 +394,60 @@ describe("a closed line replays the close rule and every rounding runs in whole 
 
     test("Q-D9-2: the finding case (200 ROLL at 0.5 kg, allocation 100 kg, old split 100 + 100) ends with 100 kg cancelled, so the reservation is 0", () => {
         expect(allocations[uuid(41)]).toMatchObject({ cancelled_qty: "100.00", cancelled_line_qty: "200.00" });
-        expect(audit[uuid(41)]).toBeUndefined();
+        // M-R2-F1: only the line-unit total changes here (100 → 200 ROLL), and the row still has its audit row.
+        expect(audit[uuid(41)]).toMatchObject({ old_qty: "100.00", new_qty: "100.00", old_line: "100.00", new_line: "200.00" });
     });
 
     test("Q-D9-2: a closed line with a receipt ends with the RB1 partly filled allocation (0.06 unit, 0.02 kg) and the cent T on the closed allocation", () => {
         expect(allocations[uuid(42)]).toMatchObject({ cancelled_qty: "0.01", cancelled_line_qty: "0.03" });
         expect(allocations[uuid(43)]).toMatchObject({ cancelled_qty: "0.02", cancelled_line_qty: "0.06" });
-        expect(audit[uuid(43)]).toMatchObject({ old_qty: "0.03", new_qty: "0.02" });
+        expect(audit[uuid(42)]).toMatchObject({ old_qty: "0.01", new_qty: "0.01", old_line: "0.01", new_line: "0.03" });
+        expect(audit[uuid(43)]).toMatchObject({ old_qty: "0.03", new_qty: "0.02", old_line: "0.03", new_line: "0.06" });
     });
 
     test("Q-D9-2: an allocation after the stop of the walk ends with 0 in both columns and an audit row", () => {
         expect(allocations[uuid(44)]).toMatchObject({ cancelled_qty: "0.00", cancelled_line_qty: "0.00" });
-        expect(audit[uuid(44)]).toMatchObject({ old_qty: "0.02", new_qty: "0.00" });
+        expect(audit[uuid(44)]).toMatchObject({ old_qty: "0.02", new_qty: "0.00", old_line: "0.02", new_line: "0.00" });
     });
 
     test("Q-D9-2: G11 closes all three allocations at 0.01 kg and the tie of the largest remainder goes to the stable order (0.01, 0.01, 0.00)", () => {
         expect(allocations[uuid(45)]).toMatchObject({ cancelled_qty: "0.01", cancelled_line_qty: "0.01" });
         expect(allocations[uuid(46)]).toMatchObject({ cancelled_qty: "0.01", cancelled_line_qty: "0.01" });
         expect(allocations[uuid(47)]).toMatchObject({ cancelled_qty: "0.01", cancelled_line_qty: "0.00" });
+        // An allocation that keeps both values has no audit row; the one that loses its 0.01 total has one.
+        expect(audit[uuid(45)]).toBeUndefined();
+        expect(audit[uuid(46)]).toBeUndefined();
+        expect(audit[uuid(47)]).toMatchObject({ old_qty: "0.01", new_qty: "0.01", old_line: "0.01", new_line: "0.00" });
+    });
+
+    test("M-R2-F2: the cent T goes to the largest fractional part (0.004), then to the smaller id when created_at is equal, whatever the insert order", () => {
+        // e = 0.001 (uuid 60), 0.004 (61), 0.004 (62), 0.011 (63, partly filled with f 0.001 and share 0.00). P = 0.01, so T = 0.01.
+        expect(allocations[uuid(61)]).toMatchObject({ cancelled_qty: "0.04", cancelled_line_qty: "0.01" });
+        expect(allocations[uuid(62)]).toMatchObject({ cancelled_qty: "0.04", cancelled_line_qty: "0.00" });
+        expect(allocations[uuid(60)]).toMatchObject({ cancelled_qty: "0.01", cancelled_line_qty: "0.00" });
+        expect(allocations[uuid(63)]).toMatchObject({ cancelled_qty: "0.00", cancelled_line_qty: "0.00" });
+        expect(audit[uuid(63)]).toMatchObject({ old_qty: "0.05", new_qty: "0.00", old_line: "0.05", new_line: "0.00" });
+    });
+
+    test("M-R2-F3: a physical COUNT receipt earns no coverage before the count (open 6, conversion) and does after the COUNT correction (open 0, replay)", () => {
+        expect(allocations[uuid(81)]).toMatchObject({ cancelled_qty: "100.00", cancelled_line_qty: "1.00" });
+        expect(allocations[uuid(82)]).toMatchObject({ cancelled_qty: "300.00", cancelled_line_qty: "3.00" });
+    });
+
+    test("M-R2-F3: a receipt with its reversal nets to 0 (open 6, conversion); a legacy receipt of 2 with missing_qty 4 leaves open 0 (replay)", () => {
+        expect(allocations[uuid(83)]).toMatchObject({ cancelled_qty: "100.00", cancelled_line_qty: "1.00" });
+        expect(allocations[uuid(84)]).toMatchObject({ cancelled_qty: "300.00", cancelled_line_qty: "3.00" });
     });
 
     test("Q-D9-2: a closed line is not in the refusal of step 3.2 and takes the replay (4 ROLL stored on 300 PCS ends closed at 300 PCS, 3 ROLL)", () => {
         expect(allocations[uuid(51)]).toMatchObject({ cancelled_qty: "300.00", cancelled_line_qty: "3.00" });
-        expect(audit[uuid(51)]).toMatchObject({ old_qty: "4.00", new_qty: "300.00" });
+        expect(audit[uuid(51)]).toMatchObject({ old_qty: "4.00", new_qty: "300.00", old_line: "4.00", new_line: "3.00" });
     });
 
     test("Q-D9-2: an open line with a line cancel keeps the conversion of step 3 (1 ROLL stores 100 PCS)", () => {
         expect(allocations[uuid(48)]).toMatchObject({ cancelled_qty: "100.00", cancelled_line_qty: "1.00" });
-        expect(audit[uuid(48)]).toMatchObject({ old_qty: "1.00", new_qty: "100.00" });
+        // The conversion keeps the line-unit total: old and new are the same value.
+        expect(audit[uuid(48)]).toMatchObject({ old_qty: "1.00", new_qty: "100.00", old_line: "1.00", new_line: "1.00" });
     });
 
     test("B1-R1-F1: an exact value just below the half cent rounds down (20000.00, not the 20000.01 that closes the allocation)", () => {
@@ -380,15 +460,16 @@ describe("a closed line replays the close rule and every rounding runs in whole 
         expect(audit[uuid(50)]).toBeUndefined();
     });
 
-    test("every changed row has one audit row, and repaired_at is UTC in a session at Asia/Jakarta (B3-R1-F3)", () => {
-        expect(Object.keys(audit).sort()).toEqual([uuid(43), uuid(44), uuid(48), uuid(51)].sort());
+    test("every updated row has one audit row (M-R2-F1), and repaired_at is UTC in a session at Asia/Jakarta (B3-R1-F3)", () => {
+        const updated = [41, 42, 43, 44, 47, 51, 60, 61, 62, 63, 82, 84, 48, 81, 83];
+        expect(Object.keys(audit).sort()).toEqual(updated.map(uuid).sort());
         expect(Object.values(audit).every((row) => row.recent_utc)).toBe(true);
     });
 
-    test("the notices: 3 eligible rows and 1 changed row by the conversion; 4 closed lines and 3 changed rows by the replay", () => {
+    test("the notices count the updated allocations: 5 eligible rows and 3 changed by the conversion; 7 closed lines and 12 changed by the replay (15 audit rows)", () => {
         expect(replay.notices.filter((message) => message.includes("po_allocation_cancel_unit"))).toEqual([
-            "po_allocation_cancel_unit: 3 eligible rows, 1 changed rows",
-            "po_allocation_cancel_unit: 4 closed lines, 3 changed rows",
+            "po_allocation_cancel_unit: 5 eligible rows, 3 changed rows",
+            "po_allocation_cancel_unit: 7 closed lines, 12 changed rows",
         ]);
     });
 });

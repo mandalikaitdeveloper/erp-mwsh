@@ -24,6 +24,8 @@ CREATE TABLE "po_allocation_cancel_repairs" (
     "po_item_id" VARCHAR(36) NOT NULL,
     "old_cancelled_qty" DECIMAL(18,2) NOT NULL,
     "new_cancelled_qty" DECIMAL(18,2) NOT NULL,
+    "old_cancelled_line_qty" DECIMAL(18,2) NOT NULL,
+    "new_cancelled_line_qty" DECIMAL(18,2) NOT NULL,
     "ratio_n" DECIMAL NOT NULL,
     "ratio_d" DECIMAL NOT NULL,
     "repaired_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -37,9 +39,10 @@ CREATE INDEX "po_allocation_cancel_repairs_po_item_id_idx" ON "po_allocation_can
 
 CREATE INDEX "po_allocation_cancel_repairs_work_order_id_idx" ON "po_allocation_cancel_repairs"("work_order_id");
 
--- A ratio below 1 is possible, so the two values have no order between them.
+-- A ratio below 1 is possible, so the two item-unit values have no order between them. One row per updated allocation: the
+-- conversion keeps cancelled_line_qty (old = new), the replay of a closed line can change both columns.
 ALTER TABLE "po_allocation_cancel_repairs" ADD CONSTRAINT "po_allocation_cancel_repairs_qty_check"
-  CHECK ("old_cancelled_qty" >= 0 AND "new_cancelled_qty" >= 0);
+  CHECK ("old_cancelled_qty" >= 0 AND "new_cancelled_qty" >= 0 AND "old_cancelled_line_qty" >= 0 AND "new_cancelled_line_qty" >= 0);
 
 -- 3. Repair (data.md steps 3, 5, and 6, BR12, BR4, Q-D9-2). Eligible: an allocation whose PO line has a ratio n/d other than 1
 -- (the ratio is a reduced fraction, so n <> d). A line without a ratio (an old RM line) or with 1/1 is not eligible.
@@ -151,13 +154,14 @@ BEGIN
   END IF;
 
   -- 3.3 The new cancelled_qty of an open line: allocated_qty when the exact value equals it, else the exact value rounded
-  -- half up to 2 decimals in whole cents. Update only where it differs; one audit row per changed row.
+  -- half up to 2 decimals in whole cents. Update only where it differs; one audit row per updated allocation.
   -- cancelled_line_qty keeps the old running total.
   WITH computed AS (
     SELECT a."id",
            a."work_order_id",
            a."po_item_id",
            a."cancelled_qty" AS old_cancelled_qty,
+           a."cancelled_line_qty" AS cancelled_line_qty,
            CASE
              WHEN a."cancelled_line_qty" * i."item_unit_ratio_n" = a."allocated_qty" * i."item_unit_ratio_d"
                THEN a."allocated_qty"
@@ -178,12 +182,13 @@ BEGIN
     FROM computed c
     WHERE a."id" = c."id"
       AND c.new_cancelled_qty <> c.old_cancelled_qty
-    RETURNING c."id", c."work_order_id", c."po_item_id", c.old_cancelled_qty, c.new_cancelled_qty, c.ratio_n, c.ratio_d
+    RETURNING c."id", c."work_order_id", c."po_item_id", c.old_cancelled_qty, c.new_cancelled_qty, c.cancelled_line_qty, c.ratio_n, c.ratio_d
   )
   INSERT INTO "po_allocation_cancel_repairs"
-    ("id", "allocation_id", "work_order_id", "po_item_id", "old_cancelled_qty", "new_cancelled_qty", "ratio_n", "ratio_d", "repaired_at")
-  SELECT gen_random_uuid()::text, "id", "work_order_id", "po_item_id", old_cancelled_qty, new_cancelled_qty, ratio_n, ratio_d,
-         NOW() AT TIME ZONE 'UTC'
+    ("id", "allocation_id", "work_order_id", "po_item_id", "old_cancelled_qty", "new_cancelled_qty",
+     "old_cancelled_line_qty", "new_cancelled_line_qty", "ratio_n", "ratio_d", "repaired_at")
+  SELECT gen_random_uuid()::text, "id", "work_order_id", "po_item_id", old_cancelled_qty, new_cancelled_qty,
+         cancelled_line_qty, cancelled_line_qty, ratio_n, ratio_d, NOW() AT TIME ZONE 'UTC'
   FROM changed;
 
   GET DIAGNOSTICS changed_count = ROW_COUNT;
@@ -265,14 +270,15 @@ BEGIN
     FROM computed c
     WHERE a."id" = c."id"
       AND (c.new_cancelled_qty <> c.old_cancelled_qty OR c.new_cancelled_line_qty <> c.old_cancelled_line_qty)
-    RETURNING c."id", c."work_order_id", c."po_item_id", c.old_cancelled_qty, c.new_cancelled_qty, c.ratio_n, c.ratio_d
+    RETURNING c."id", c."work_order_id", c."po_item_id", c.old_cancelled_qty, c.new_cancelled_qty,
+              c.old_cancelled_line_qty, c.new_cancelled_line_qty, c.ratio_n, c.ratio_d
   )
   INSERT INTO "po_allocation_cancel_repairs"
-    ("id", "allocation_id", "work_order_id", "po_item_id", "old_cancelled_qty", "new_cancelled_qty", "ratio_n", "ratio_d", "repaired_at")
-  SELECT gen_random_uuid()::text, "id", "work_order_id", "po_item_id", old_cancelled_qty, new_cancelled_qty, ratio_n, ratio_d,
-         NOW() AT TIME ZONE 'UTC'
-  FROM changed
-  WHERE new_cancelled_qty <> old_cancelled_qty;
+    ("id", "allocation_id", "work_order_id", "po_item_id", "old_cancelled_qty", "new_cancelled_qty",
+     "old_cancelled_line_qty", "new_cancelled_line_qty", "ratio_n", "ratio_d", "repaired_at")
+  SELECT gen_random_uuid()::text, "id", "work_order_id", "po_item_id", old_cancelled_qty, new_cancelled_qty,
+         old_cancelled_line_qty, new_cancelled_line_qty, ratio_n, ratio_d, NOW() AT TIME ZONE 'UTC'
+  FROM changed;
 
   GET DIAGNOSTICS closed_changed_count = ROW_COUNT;
 
@@ -296,7 +302,7 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 
-  -- 3.6 The closed lines and the changed allocations of the replay (changed = audit rows of the replay).
+  -- 3.6 The closed lines and the updated allocations of the replay (updated = audit rows of the replay: one per updated allocation).
   RAISE NOTICE 'po_allocation_cancel_unit: % closed lines, % changed rows', closed_count, closed_changed_count;
 END
 $$;
